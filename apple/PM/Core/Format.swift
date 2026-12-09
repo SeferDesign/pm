@@ -110,3 +110,37 @@ nonisolated enum Clock {
         return rest == 0 ? "\(hours)h" : "\(hours)h \(rest)m"
     }
 }
+
+nonisolated enum Lanes {
+    /// Puts items that overlap in time side by side: each gets a `lane` and the number of `lanes` in its group of overlapping
+    /// items. Items that only touch do not share a group. Mirrors `layoutLanes` in the web app.
+    static func layout(_ spans: [(top: Double, bottom: Double)]) -> [(lane: Int, lanes: Int)] {
+        let order = spans.indices.sorted { a, b in
+            if spans[a].top != spans[b].top { return spans[a].top < spans[b].top }
+            if spans[a].bottom != spans[b].bottom { return spans[a].bottom > spans[b].bottom }
+            return a < b
+        }
+        var placed = [(lane: Int, lanes: Int)](repeating: (0, 1), count: spans.count)
+        var group: [Int] = []
+        var groupEnd = -Double.infinity
+        func finish() {
+            let lanes = (group.map { placed[$0].lane }.max() ?? 0) + 1
+            for index in group { placed[index].lanes = lanes }
+            group = []
+        }
+        for index in order {
+            if !group.isEmpty && spans[index].top >= groupEnd { finish(); groupEnd = -Double.infinity }
+            var laneEnds: [Double] = []
+            for member in group {
+                let lane = placed[member].lane
+                while laneEnds.count <= lane { laneEnds.append(-Double.infinity) }
+                laneEnds[lane] = max(laneEnds[lane], spans[member].bottom)
+            }
+            placed[index].lane = laneEnds.firstIndex { $0 <= spans[index].top } ?? laneEnds.count
+            group.append(index)
+            groupEnd = max(groupEnd, spans[index].bottom)
+        }
+        if !group.isEmpty { finish() }
+        return placed
+    }
+}

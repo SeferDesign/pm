@@ -19,10 +19,10 @@ export default function PlanNav({ kind, date, today }) {
         ))}
       </div>
       <Link href={href(kind, previous(date, kind))} aria-label={`Previous ${kind}`} className={buttonVariants({ variant: 'ghost', size: 'icon' })}><ChevronLeft /></Link>
-      <span className="min-w-36 text-center text-sm font-medium">{label}</span>
+      <span className="min-w-32 text-center text-sm font-medium">{label}</span>
       <Link href={href(kind, following(date, kind))} aria-label={`Next ${kind}`} className={buttonVariants({ variant: 'ghost', size: 'icon' })}><ChevronRight /></Link>
       {date !== today ? <Link href={href(kind, today)} className={buttonVariants({ variant: 'outline', size: 'sm' })}>Today</Link> : null}
-      <Link href="/plan/settings" className={cn(buttonVariants({ variant: 'ghost', size: 'sm' }), 'ml-auto')}><Settings aria-hidden="true" /> Planning settings</Link>
+      <Link href="/plan/settings" className={cn(buttonVariants({ variant: 'ghost', size: 'sm' }), 'ml-auto')}><Settings aria-hidden="true" /> Settings</Link>
     </div>
   );
 }

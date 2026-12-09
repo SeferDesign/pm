@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { applyEdits, clock12, dayLabel, duration, following, minutesOfLocal, previous, toClock } from '../lib/plan.js';
+import { applyEdits, clock12, dayLabel, duration, following, layoutLanes, minutesOfLocal, previous, toClock } from '../lib/plan.js';
 import { mondayOf } from '../lib/schedule.js';
 
 test('times and days read the way a person says them', () => {
@@ -20,4 +20,15 @@ test('edits move and resize blocks, and removed ones disappear', () => {
   const edited = applyEdits(blocks, { a: { start: '09:30', minutes: 30 }, b: { removed: true } });
   assert.deepEqual(edited.map((block) => [block.id, block.start_local.slice(11), block.end_local.slice(11), block.minutes]), [['a', '09:30', '10:00', 30], ['c', '13:00', '14:00', 60]]);
   assert.equal(applyEdits(blocks, {}).length, 3);
+});
+
+test('items that overlap sit side by side, and the rest keep the full width', () => {
+  const lane = (items) => layoutLanes(items).map(({ lane: at, lanes }) => `${at}/${lanes}`);
+  assert.deepEqual(lane([]), []);
+  assert.deepEqual(lane([{ top: 0, bottom: 50 }, { top: 50, bottom: 100 }]), ['0/1', '0/1']);
+  assert.deepEqual(lane([{ top: 0, bottom: 60 }, { top: 30, bottom: 90 }]), ['0/2', '1/2']);
+  // A third item reuses the first lane once it is free, and the group keeps the widest count.
+  assert.deepEqual(lane([{ top: 0, bottom: 40 }, { top: 10, bottom: 100 }, { top: 50, bottom: 80 }, { top: 200, bottom: 230 }]), ['0/2', '1/2', '0/2', '0/1']);
+  // Input order does not matter, and the answer follows the input.
+  assert.deepEqual(lane([{ top: 30, bottom: 90 }, { top: 0, bottom: 60 }]), ['1/2', '0/2']);
 });

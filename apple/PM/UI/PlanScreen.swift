@@ -108,9 +108,9 @@ private struct PlanStart: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("pm looks at your calendars and your late, in-progress and upcoming tasks, then proposes where each fits. You approve it, or edit first. Nothing reaches your calendar until you book it.")
+            Text("Fits your tasks around your calendar. Nothing is booked until you approve it.")
                 .font(Theme.body).foregroundStyle(Theme.secondary)
-            TextField("Anything to keep in mind? (optional)", text: $instruction).textFieldStyle(.roundedBorder)
+            TextField("Anything to keep in mind? Optional", text: $instruction).textFieldStyle(.roundedBorder)
             Picker("Plan by", selection: $by) {
                 Text("Project").tag("project")
                 Text("Task").tag("task")
@@ -154,6 +154,12 @@ private struct PlanBody: View {
     @State private var busy: String?
     @State private var instruction = ""
     @State private var addID: Int?
+    #if !os(macOS)
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    private var phone: Bool { sizeClass == .compact }
+    #else
+    private var phone: Bool { false }
+    #endif
 
     private var blocks: [PlanBlock] {
         plan.blocks.compactMap { block in
@@ -185,13 +191,17 @@ private struct PlanBody: View {
                 .padding(10).background(Theme.raised, in: RoundedRectangle(cornerRadius: 6))
             }
             if !plan.isLocked && !plan.isDrafting {
-                Text(ignoredCount > 0 ? "The planner is ignoring \(ignoredCount) calendar \(ignoredCount == 1 ? "event" : "events"), so the time counts as free. Your calendar is unchanged. Click Re-run to plan again with that, or click an ignored event above the day to count it again." : "Click a calendar event to have the planner ignore it. Your calendar is never changed; Re-run then plans again with that time free.")
+                Text(ignoredCount > 0 ? "Ignoring \(ignoredCount) \(ignoredCount == 1 ? "event" : "events"). Re-run to use the free time. Your calendar is unchanged." : "Tap a meeting to ignore it, then Re-run. Your calendar is unchanged.")
                     .font(Theme.small).foregroundStyle(Theme.secondary)
             }
-            if plan.isDrafting { Text("The rule-based plan is below while the AI thinks. It needs `pm agent` running on this Mac.").font(Theme.small).foregroundStyle(Theme.secondary) }
-            if current.isEmpty && !plan.isDrafting { Text("Nothing fits. Add a task below, or free some time on your calendar and plan again.").font(Theme.body).foregroundStyle(Theme.secondary) }
+            if plan.isDrafting { Text("A quick plan is shown while AI works. It needs `pm agent` running.").font(Theme.small).foregroundStyle(Theme.secondary) }
+            if current.isEmpty && !plan.isDrafting { Text("Nothing fits. Add a task, or free up time and re-run.").font(Theme.body).foregroundStyle(Theme.secondary) }
 
-            if plan.kind == "week" {
+            if phone {
+                // One column, so each day gets the full width and its hour labels.
+                ForEach(plan.days) { day in dayColumn(day, current) }
+                blockList(current)
+            } else if plan.kind == "week" {
                 ScrollView(.horizontal) {
                     HStack(alignment: .top, spacing: 10) {
                         ForEach(plan.days) { day in dayColumn(day, current).frame(width: 190) }
@@ -212,28 +222,50 @@ private struct PlanBody: View {
     // MARK: Header
 
     private func header(_ current: [PlanBlock]) -> some View {
-        HStack(spacing: 10) {
-            Chip(plan.isDrafting ? "AI is working on it" : plan.isLocked ? "Booked on your calendar" : "Proposed", systemImage: plan.isLocked ? "calendar.badge.checkmark" : plan.isDrafting ? "hourglass" : "doc.text", tint: plan.isLocked ? Theme.success : Theme.secondary)
-            if plan.source == "claude" { Label("Planned by AI", systemImage: "sparkles").font(Theme.small).foregroundStyle(Theme.secondary) }
-            else if plan.source == "rules" { Text("Planned by pm's rules").font(Theme.small).foregroundStyle(Theme.secondary) }
-            Spacer()
-            if plan.isLocked {
-                Button("Unbook") { Task { await run("unlock") { try await session.client().send("POST", "/plans/\(plan.id)/unlock") } } }.buttonStyle(.quiet)
-            } else {
-                if dirty {
-                    Button("Undo edits") { edits = [:] }.buttonStyle(.quiet)
-                    Button("Save changes") { Task { await run("save") { try await save(current) } } }.buttonStyle(.quiet)
+        let status = HStack(spacing: 10) {
+            Chip(plan.isDrafting ? "AI is planning" : plan.isLocked ? "Booked" : "Proposed", systemImage: plan.isLocked ? "calendar.badge.checkmark" : plan.isDrafting ? "hourglass" : "doc.text", tint: plan.isLocked ? Theme.success : Theme.secondary)
+            if plan.source == "claude" { Label("By AI", systemImage: "sparkles").font(Theme.small).foregroundStyle(Theme.secondary) }
+            else if plan.source == "rules" { Text("By rules").font(Theme.small).foregroundStyle(Theme.secondary) }
+        }
+        return Group {
+            if phone {
+                // The main action comes first and the rest wrap under it.
+                VStack(alignment: .leading, spacing: 10) {
+                    status
+                    FlowLayout(spacing: 8) { actions(current, primaryFirst: true) }
                 }
-                Button(busy == "rerun" ? "Planning…" : "Re-run") { Task { await rerun() } }.buttonStyle(.quiet)
-                    .disabled(plan.isDrafting)
-                    .help("Plan again from scratch with the same request and settings, counting the events you ignored as free. Replaces edits made here.")
-                Button(busy == "lock" ? "Booking…" : dirty ? "Save & book" : "Approve & book") { Task { await lock(current) } }
-                    .buttonStyle(.prominent).keyboardShortcut(.return, modifiers: .command)
-                    .disabled(plan.isDrafting || current.isEmpty)
+            } else {
+                HStack(spacing: 10) {
+                    status
+                    Spacer()
+                    actions(current, primaryFirst: false)
+                }
             }
-            Button("Discard") { Task { await discard() } }.buttonStyle(.quiet)
         }
         .disabled(busy != nil)
+    }
+
+    @ViewBuilder private func actions(_ current: [PlanBlock], primaryFirst: Bool) -> some View {
+        if primaryFirst && !plan.isLocked { bookButton(current) }
+        if plan.isLocked {
+            Button("Unbook") { Task { await run("unlock") { try await session.client().send("POST", "/plans/\(plan.id)/unlock") } } }.buttonStyle(.quiet)
+        } else {
+            if dirty {
+                Button("Undo") { edits = [:] }.buttonStyle(.quiet)
+                Button("Save") { Task { await run("save") { try await save(current) } } }.buttonStyle(.quiet)
+            }
+            Button(busy == "rerun" ? "Planning…" : "Re-run") { Task { await rerun() } }.buttonStyle(.quiet)
+                .disabled(plan.isDrafting)
+                .help("Plan again from scratch with the same request, counting ignored events as free. Replaces your edits.")
+            if !primaryFirst { bookButton(current) }
+        }
+        Button("Discard") { Task { await discard() } }.buttonStyle(.quiet)
+    }
+
+    private func bookButton(_ current: [PlanBlock]) -> some View {
+        Button(busy == "lock" ? "Booking…" : dirty ? "Save & book" : "Approve & book") { Task { await lock(current) } }
+            .buttonStyle(.prominent).keyboardShortcut(.return, modifiers: .command)
+            .disabled(plan.isDrafting || current.isEmpty)
     }
 
     // MARK: Days and blocks
@@ -249,24 +281,24 @@ private struct PlanBody: View {
             let ignored = day.events.filter { $0.ignored == true }
             if !ignored.isEmpty {
                 FlowLayout(spacing: 6) {
-                    Text("Ignored:").font(Theme.small).foregroundStyle(Theme.secondary)
+                    Text("Ignored").font(Theme.small).foregroundStyle(Theme.secondary)
                     ForEach(ignored) { event in
                         Button { Task { await toggle(event) } } label: {
-                            Text("\(Clock.label(event.startLocal)) \(event.title)").font(Theme.small).strikethrough().lineLimit(1)
-                                .padding(.horizontal, 8).padding(.vertical, 2)
+                            Text("\(Clock.label(event.startLocal)) \(event.title)").font(Theme.small).lineLimit(1)
+                                .padding(.horizontal, 10).padding(.vertical, 4)
                                 .overlay(Capsule().strokeBorder(Theme.divider, style: StrokeStyle(lineWidth: 1, dash: [3, 2])))
                         }
                         .buttonStyle(.plain).foregroundStyle(Theme.secondary)
                         .disabled(plan.isLocked || plan.isDrafting || busy != nil)
-                        .help("Ignored by the planner only; your calendar is not changed. Click to count it again")
+                        .help("Ignored by the planner only. Click to count it again")
                     }
                 }
             }
-            DayTimeline(events: day.events, blocks: dayBlocks, start: plan.settings.workStart, end: plan.settings.workEnd, compact: plan.kind == "week", onEvent: plan.isLocked || plan.isDrafting || busy != nil ? nil : { event in Task { await toggle(event) } })
+            DayTimeline(events: day.events, blocks: dayBlocks, start: plan.settings.workStart, end: plan.settings.workEnd, compact: plan.kind == "week" && !phone, onEvent: plan.isLocked || plan.isDrafting || busy != nil ? nil : { event in Task { await toggle(event) } })
         }
-        .padding(12)
+        .padding(phone ? 10 : 12)
         .background(Theme.raised, in: RoundedRectangle(cornerRadius: 8))
-        .frame(maxWidth: plan.kind == "week" ? nil : .infinity)
+        .frame(maxWidth: plan.kind == "week" && !phone ? nil : .infinity)
     }
 
     private func blockList(_ current: [PlanBlock]) -> some View {
@@ -294,11 +326,12 @@ private struct PlanBody: View {
                 ForEach(plan.deferred, id: \.taskId) { Text("\($0.title ?? "Task \($0.taskId)"): \($0.reason ?? "")").font(Theme.small).foregroundStyle(Theme.secondary) }
             }
             if !plan.isLocked {
-                Text("Ask AI to change it").font(Theme.small.weight(.medium)).foregroundStyle(Theme.secondary).padding(.top, 4)
-                TextField("Keep the afternoon clear, and put the Acme work first", text: $instruction).textFieldStyle(.roundedBorder)
-                    .onSubmit { Task { await revise() } }
-                Button { Task { await revise() } } label: { Label(busy == "revise" ? "Asking…" : "Revise with AI", systemImage: "sparkles") }
-                    .buttonStyle(.quiet).disabled(instruction.trimmingCharacters(in: .whitespaces).isEmpty || busy != nil || plan.isDrafting)
+                HStack {
+                    TextField("Ask AI to change it: keep the afternoon clear", text: $instruction).textFieldStyle(.roundedBorder)
+                        .onSubmit { Task { await revise() } }
+                    Button { Task { await revise() } } label: { Label(busy == "revise" ? "Asking…" : "Revise", systemImage: "sparkles") }
+                        .buttonStyle(.quiet).disabled(instruction.trimmingCharacters(in: .whitespaces).isEmpty || busy != nil || plan.isDrafting)
+                }.padding(.top, 4)
             }
         }
     }
@@ -364,7 +397,7 @@ private struct PlanBody: View {
         let text = instruction.trimmingCharacters(in: .whitespaces)
         guard !text.isEmpty else { return }
         instruction = ""
-        await run("revise", success: "Asked the AI to revise it") { try await session.client().send("POST", "/plans/\(plan.id)/revise", body: InstructionBody(instruction: text)) }
+        await run("revise", success: "Asked AI to revise it") { try await session.client().send("POST", "/plans/\(plan.id)/revise", body: InstructionBody(instruction: text)) }
     }
 
     private func discard() async {
@@ -408,10 +441,8 @@ private struct BlockRow: View {
                     }
                 }
                 Spacer()
-                if locked {
-                    Chip("On calendar", systemImage: "calendar.badge.checkmark", tint: Theme.success)
-                } else {
-                    Button { edit { $0.removed = true } } label: { Image(systemName: "xmark") }.buttonStyle(.plain).foregroundStyle(Theme.secondary).help("Remove from the plan")
+                if !locked {
+                    Button { edit { $0.removed = true } } label: { Image(systemName: "xmark").frame(width: 28, height: 28).contentShape(Rectangle()) }.buttonStyle(.plain).foregroundStyle(Theme.secondary).help("Remove from the plan")
                 }
             }
             HStack(spacing: 8) {
@@ -443,7 +474,8 @@ private struct BlockRow: View {
     }
 }
 
-/// One day laid out by the clock: calendar events in grey, planned work in colour. An hour of padding on each side of the work day.
+/// One day laid out by the clock: calendar events in grey, planned work in colour; anything that overlaps sits side by side.
+/// An hour of padding on each side of the work day. `compact` drops the hour labels, for a narrow column beside others.
 struct DayTimeline: View {
     var events: [PlanEvent]
     var blocks: [PlanBlock]
@@ -453,71 +485,92 @@ struct DayTimeline: View {
     /// Tapping an event ignores it (or counts it again). Nil: events are only shown.
     var onEvent: ((PlanEvent) -> Void)?
 
-    private let pixelsPerHour: CGFloat = 52
+    private let pixelsPerHour: CGFloat = 56
+    private let minHeight: CGFloat = 20
+
+    private enum Item { case event(PlanEvent), block(PlanBlock) }
 
     var body: some View {
         let from = max((Clock.minutes(start) - 30) / 60 * 60, 0)
         let to = min((Clock.minutes(end) + 30 + 59) / 60 * 60, 24 * 60)
         let hours = Array(stride(from: from, through: to, by: 60))
+        let labelWidth: CGFloat = compact ? 0 : 46
         func y(_ minutes: Int) -> CGFloat { CGFloat(min(max(minutes, from), to) - from) / 60 * pixelsPerHour }
         func span(_ startLocal: String, _ endLocal: String) -> (top: CGFloat, height: CGFloat, visible: Bool) {
             let a = Clock.minutes(startLocal)
             let b = Clock.day(endLocal) > Clock.day(startLocal) ? 24 * 60 : Clock.minutes(endLocal)
-            return (y(a), max(y(b) - y(a), 14), b > from && a < to)
+            return (y(a), max(y(b) - y(a), minHeight), b > from && a < to)
         }
-        return ZStack(alignment: .topLeading) {
-            ForEach(hours, id: \.self) { minutes in
-                HStack(spacing: 4) {
-                    if !compact { Text(Clock.label(Clock.text(minutes))).font(.system(size: 9)).foregroundStyle(Theme.tertiary).frame(width: 40, alignment: .trailing) }
-                    Rectangle().fill(Theme.divider).frame(height: 1)
-                }
-                .offset(y: y(minutes) - 5)
-            }
-            // An ignored event takes no room in the plan: only a faint outline of its hour is left.
-            ForEach(events.filter { $0.ignored == true && !$0.allDay }) { event in
+        let ignored = events.filter { $0.ignored == true && !$0.allDay && span($0.startLocal, $0.endLocal).visible }
+        let items: [(item: Item, id: String, top: CGFloat, height: CGFloat)] =
+            events.filter { $0.busy && $0.ignored != true && !$0.allDay && span($0.startLocal, $0.endLocal).visible }.map { event in
                 let place = span(event.startLocal, event.endLocal)
-                if place.visible {
+                return (.event(event), "e\(event.id)", place.top, place.height)
+            } + blocks.map { block in
+                let place = span(block.startLocal, block.endLocal)
+                return (.block(block), "b\(block.id)", place.top, place.height)
+            }
+        let lanes = Lanes.layout(items.map { (top: Double($0.top), bottom: Double($0.top + $0.height)) })
+        return GeometryReader { proxy in
+            let width = max(proxy.size.width - labelWidth, 0)
+            ZStack(alignment: .topLeading) {
+                ForEach(hours, id: \.self) { minutes in
+                    HStack(spacing: 4) {
+                        if !compact { Text(Clock.label(Clock.text(minutes))).font(.system(size: 10)).foregroundStyle(Theme.tertiary).frame(width: 40, alignment: .trailing) }
+                        Rectangle().fill(Theme.divider).frame(height: 1)
+                    }
+                    .offset(y: y(minutes) - 5)
+                }
+                // An ignored event takes no room in the plan: only a faint outline of its hour is left.
+                ForEach(ignored) { event in
+                    let place = span(event.startLocal, event.endLocal)
                     RoundedRectangle(cornerRadius: 4).strokeBorder(Theme.divider.opacity(0.8), style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
-                        .frame(maxWidth: .infinity, minHeight: place.height, maxHeight: place.height)
-                        .padding(.leading, compact ? 0 : 46)
-                        .offset(y: place.top)
+                        .frame(width: width, height: place.height)
+                        .offset(x: labelWidth, y: place.top)
                         .allowsHitTesting(false)
                 }
-            }
-            ForEach(events.filter { $0.busy && $0.ignored != true && !$0.allDay }) { event in
-                let place = span(event.startLocal, event.endLocal)
-                if place.visible {
-                    Text(event.title).font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.secondary).lineLimit(2)
-                        .padding(.horizontal, 6).padding(.vertical, 2)
-                        .frame(maxWidth: .infinity, minHeight: place.height, maxHeight: place.height, alignment: .topLeading)
-                        .background(Theme.selected, in: RoundedRectangle(cornerRadius: 4))
-                        .contentShape(Rectangle())
-                        .onTapGesture { onEvent?(event) }
-                        .padding(.leading, compact ? 0 : 46)
-                        .offset(y: place.top)
-                        .help("\(event.title) (\(Clock.label(event.startLocal))–\(Clock.label(event.endLocal)))" + (onEvent == nil ? "" : ". Click to have the planner ignore it (your calendar is not changed)"))
+                ForEach(Array(items.enumerated()), id: \.element.id) { index, entry in
+                    let lane = lanes[index]
+                    let laneWidth = width / CGFloat(lane.lanes)
+                    Group {
+                        switch entry.item {
+                        case .event(let event): eventView(event, height: entry.height)
+                        case .block(let block): blockView(block, height: entry.height, alone: lane.lanes == 1)
+                        }
+                    }
+                    .frame(width: max(laneWidth - 2, 0), height: entry.height, alignment: .topLeading)
+                    .offset(x: labelWidth + laneWidth * CGFloat(lane.lane), y: entry.top)
                 }
-            }
-            ForEach(blocks) { block in
-                let place = span(block.startLocal, block.endLocal)
-                VStack(alignment: .leading, spacing: 0) {
-                    Text(block.title).font(.system(size: 11, weight: .medium)).lineLimit(2)
-                    if place.height > 34 && !compact { Text("\(Clock.label(block.startLocal))–\(Clock.label(block.endLocal))").font(.system(size: 10)).opacity(0.8) }
-                }
-                .foregroundStyle(block.onCalendar ? Theme.success : Theme.accent)
-                .padding(.horizontal, 6).padding(.vertical, 2)
-                .frame(maxWidth: .infinity, minHeight: place.height, maxHeight: place.height, alignment: .topLeading)
-                .background(Theme.canvas, in: RoundedRectangle(cornerRadius: 4))
-                .background((block.onCalendar ? Theme.success : Theme.accent).opacity(0.16), in: RoundedRectangle(cornerRadius: 4))
-                .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder((block.onCalendar ? Theme.success : Theme.accent).opacity(0.5), lineWidth: 1))
-                .padding(.leading, compact ? 0 : 46).padding(.horizontal, 3)
-                .offset(y: place.top)
-                .help(block.reason.map { "\(block.title): \($0)" } ?? block.title)
             }
         }
         .frame(height: CGFloat(to - from) / 60 * pixelsPerHour, alignment: .topLeading)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("The day's calendar and planned work")
+    }
+
+    private func eventView(_ event: PlanEvent, height: CGFloat) -> some View {
+        Text(event.title).font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.secondary).lineLimit(max(Int((height - 4) / 15), 1))
+            .padding(.horizontal, 6).padding(.vertical, 2)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(Theme.selected, in: RoundedRectangle(cornerRadius: 4))
+            .contentShape(Rectangle())
+            .onTapGesture { onEvent?(event) }
+            .help("\(event.title) (\(Clock.label(event.startLocal))–\(Clock.label(event.endLocal)))" + (onEvent == nil ? "" : ". Click to ignore it (your calendar is not changed)"))
+    }
+
+    private func blockView(_ block: PlanBlock, height: CGFloat, alone: Bool) -> some View {
+        let tint = block.onCalendar ? Theme.success : Theme.accent
+        return VStack(alignment: .leading, spacing: 0) {
+            Text(block.title).font(.system(size: 12, weight: .medium)).lineLimit(max(Int((height - 4) / 15), 1))
+            if height > 36 && !compact && alone { Text("\(Clock.label(block.startLocal))–\(Clock.label(block.endLocal))").font(.system(size: 11)).opacity(0.8) }
+        }
+        .foregroundStyle(tint)
+        .padding(.horizontal, 6).padding(.vertical, 2)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Theme.canvas, in: RoundedRectangle(cornerRadius: 4))
+        .background(tint.opacity(0.16), in: RoundedRectangle(cornerRadius: 4))
+        .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(tint.opacity(0.5), lineWidth: 1))
+        .help(block.reason.map { "\(block.title): \($0)" } ?? block.title)
     }
 }
 

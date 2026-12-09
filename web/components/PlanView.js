@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { CalendarCheck, LoaderCircle, CalendarPlus, CalendarX, Plus, Sparkles, Trash2, Undo2, X, RotateCw } from 'lucide-react';
+import { LoaderCircle, CalendarPlus, CalendarX, Plus, Sparkles, Trash2, Undo2, X, RotateCw } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { applyEdits, clock12, dayLabel, dayOfLocal, duration } from '../lib/plan.js';
@@ -11,7 +11,7 @@ import { Badge } from './ui/badge.js';
 import { Button } from './ui/button.js';
 import { Input } from './ui/input.js';
 
-const statusText = { drafting: 'AI is working on it', proposed: 'Proposed', locked: 'Booked on your calendar', discarded: 'Discarded' };
+const statusText = { drafting: 'AI is planning', proposed: 'Proposed', locked: 'Booked', discarded: 'Discarded' };
 
 /**
  * One plan: the proposed blocks beside the calendar, editable until it is booked. Edits are kept here (start time and
@@ -81,25 +81,25 @@ export default function PlanView({ initial }) {
     <div className="grid gap-5">
       <div className="flex flex-wrap items-center gap-3">
         <Badge variant={locked ? 'default' : 'outline'}>{drafting ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : null}{statusText[plan.status]}</Badge>
-        {plan.source === 'claude' ? <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Sparkles className="size-3.5" aria-hidden="true" /> Planned by AI</span> : plan.source === 'rules' ? <span className="text-xs text-muted-foreground">Planned by pm&apos;s rules</span> : null}
-        <div className="ml-auto flex flex-wrap items-center gap-2">
+        {plan.source === 'claude' ? <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Sparkles className="size-3.5" aria-hidden="true" /> By AI</span> : plan.source === 'rules' ? <span className="text-xs text-muted-foreground">By rules</span> : null}
+        <div className="flex flex-wrap items-center gap-2 max-sm:w-full sm:ml-auto">
           {locked ? (
             <Button variant="outline" size="sm" disabled={busy} onClick={() => run('unlock', () => apiFetch(`/plans/${plan.id}/unlock`, { method: 'POST' }), 'Removed from your calendar')}><CalendarX aria-hidden="true" /> Unbook</Button>
           ) : (
             <>
-              {dirty ? <Button variant="ghost" size="sm" disabled={busy} onClick={() => setEdits({})}><Undo2 aria-hidden="true" /> Undo edits</Button> : null}
-              {dirty ? <Button variant="outline" size="sm" disabled={busy || drafting} onClick={() => run('save', save, 'Saved')}>Save changes</Button> : null}
-              <Button variant="outline" size="sm" disabled={busy || drafting}
-                title="Plan again from scratch with the same request and settings, counting the events you ignored as free. Replaces any edits you have made here."
-                onClick={() => { if (dirty && !window.confirm('Re-running replaces the changes you have made here. Continue?')) return; run('rerun', () => apiFetch(`/plans/${plan.id}/rerun`, { method: 'POST', body: {} }), 'Planning again'); }}>
-                <RotateCw aria-hidden="true" /> {busy === 'rerun' ? 'Planning…' : 'Re-run'}
-              </Button>
-              <Button size="sm" disabled={busy || drafting || emptyPlan} onClick={() => run('lock', lock, `Added ${blocks.length} ${blocks.length === 1 ? 'event' : 'events'} to your calendar`)}>
+              <Button size="sm" className="max-sm:order-first max-sm:w-full" disabled={busy || drafting || emptyPlan} onClick={() => run('lock', lock, `Added ${blocks.length} ${blocks.length === 1 ? 'event' : 'events'} to your calendar`)}>
                 <CalendarPlus aria-hidden="true" /> {busy === 'lock' ? 'Booking…' : dirty ? 'Save & book' : 'Approve & book'}
+              </Button>
+              {dirty ? <Button variant="ghost" size="sm" disabled={busy} onClick={() => setEdits({})}><Undo2 aria-hidden="true" /> Undo</Button> : null}
+              {dirty ? <Button variant="outline" size="sm" disabled={busy || drafting} onClick={() => run('save', save, 'Saved')}>Save</Button> : null}
+              <Button variant="outline" size="sm" disabled={busy || drafting}
+                title="Plan again from scratch with the same request, counting ignored events as free. Replaces your edits."
+                onClick={() => { if (dirty && !window.confirm('Re-running replaces your edits. Continue?')) return; run('rerun', () => apiFetch(`/plans/${plan.id}/rerun`, { method: 'POST', body: {} }), 'Planning again'); }}>
+                <RotateCw aria-hidden="true" /> {busy === 'rerun' ? 'Planning…' : 'Re-run'}
               </Button>
             </>
           )}
-          <Button variant="ghost" size="sm" disabled={busy} onClick={() => {
+          <Button variant="ghost" size="sm" className="text-muted-foreground" disabled={busy} onClick={() => {
             if (!window.confirm(locked ? 'Discard this plan and remove its events from your calendar?' : 'Discard this plan?')) return;
             run('discard', async () => { await apiFetch(`/plans/${plan.id}`, { method: 'DELETE' }); window.location.reload(); return null; });
           }}><Trash2 aria-hidden="true" /> Discard</Button>
@@ -114,9 +114,9 @@ export default function PlanView({ initial }) {
         </ul>
       ) : null}
 
-      {drafting ? <p className="text-sm text-muted-foreground">The rule-based plan is below while the AI thinks. It needs <code>pm agent</code> running on your Mac.</p> : null}
-      {!locked ? <p className="text-sm text-muted-foreground">{ignoredCount ? `The planner is ignoring ${ignoredCount} calendar ${ignoredCount === 1 ? 'event' : 'events'}, so ${ignoredCount === 1 ? 'its time counts' : 'their time counts'} as free. Your calendar is unchanged. Click Re-run to plan again with that, or click an ignored event above the day to count it again.` : 'Click a calendar event to have the planner ignore it. Your calendar is never changed; Re-run then plans again with that time free.'}</p> : null}
-      {emptyPlan ? <p className="text-sm text-muted-foreground">Nothing fits. Add a task below, or free some time on your calendar and plan again.</p> : null}
+      {drafting ? <p className="text-sm text-muted-foreground">A quick plan is shown while AI works. It needs <code>pm agent</code> running.</p> : null}
+      {!locked ? <p className="text-sm text-muted-foreground">{ignoredCount ? `Ignoring ${ignoredCount} ${ignoredCount === 1 ? 'event' : 'events'}. Re-run to use the free time. Your calendar is unchanged.` : 'Tap a meeting to ignore it, then Re-run. Your calendar is unchanged.'}</p> : null}
+      {emptyPlan ? <p className="text-sm text-muted-foreground">Nothing fits. Add a task, or free up time and re-run.</p> : null}
 
       <div className={plan.kind === 'week' ? 'grid gap-6' : 'grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]'}>
         <div className={plan.kind === 'week' ? 'grid gap-3 md:grid-cols-3 xl:grid-cols-5' : 'grid gap-3'}>
@@ -127,11 +127,11 @@ export default function PlanView({ initial }) {
               <div className="section-heading"><h2>{dayLabel(day.day)}</h2><span className="section-note">{duration(dayBlocks.reduce((sum, block) => sum + block.minutes, 0))} planned</span></div>
               {day.events.some((event) => event.ignored) ? (
                 <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-                  <span>Ignored:</span>
+                  <span>Ignored</span>
                   {day.events.filter((event) => event.ignored).map((event) => (
                     <button key={event.id} type="button" disabled={locked || drafting || Boolean(busy)} onClick={() => toggleEvent(event)}
-                      className="max-w-full truncate rounded-full border border-dashed border-border px-2 py-0.5 line-through hover:border-foreground/40 hover:text-foreground disabled:opacity-60"
-                      title="Ignored by the planner only; your calendar is not changed. Click to count it again">
+                      className="max-w-full truncate rounded-full border border-dashed border-border px-2.5 py-1 hover:border-foreground/40 hover:text-foreground disabled:opacity-60"
+                      title="Ignored by the planner only. Click to count it again">
                       {clock12(event.start_local)} {event.title}
                     </button>
                   ))}
@@ -152,16 +152,16 @@ export default function PlanView({ initial }) {
                   {block.reason ? <div className="text-xs text-muted-foreground">{block.reason}</div> : null}
                   {block.tasks?.length ? <div className="mt-1 text-xs text-muted-foreground">{block.tasks.map((task) => task.title).join(' · ')}</div> : null}
                 </div>
-                {locked ? <Badge variant="outline"><CalendarCheck aria-hidden="true" /> On calendar</Badge> : (
-                  <Button variant="ghost" size="icon" className="size-7" aria-label={`Remove ${block.title}`} onClick={() => edit(block.id, { removed: true })}><X aria-hidden="true" /></Button>
+                {locked ? null : (
+                  <Button variant="ghost" size="icon" className="size-8 shrink-0" aria-label={`Remove ${block.title}`} onClick={() => edit(block.id, { removed: true })}><X aria-hidden="true" /></Button>
                 )}
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 {plan.kind === 'week' ? <span className="text-xs text-muted-foreground">{dayLabel(dayOfLocal(block.start_local))}</span> : null}
                 {locked ? <span className="text-muted-foreground">{clock12(block.start_local)}–{clock12(block.end_local)} · {duration(block.minutes)}</span> : (
                   <>
-                    <Input type="time" step={300} className="h-8 w-28 text-xs" aria-label={`Start of ${block.title}`} value={block.start_local.slice(11, 16)} onChange={(event) => event.target.value && edit(block.id, { start: event.target.value })} />
-                    <Input type="number" min={5} max={480} step={5} className="h-8 w-20 text-xs" aria-label={`Minutes for ${block.title}`} value={block.minutes} onChange={(event) => Number(event.target.value) > 0 && edit(block.id, { minutes: Number(event.target.value) })} />
+                    <Input type="time" step={300} className="h-9 w-32 text-sm" aria-label={`Start of ${block.title}`} value={block.start_local.slice(11, 16)} onChange={(event) => event.target.value && edit(block.id, { start: event.target.value })} />
+                    <Input type="number" min={5} max={480} step={5} className="h-9 w-20 text-sm" aria-label={`Minutes for ${block.title}`} value={block.minutes} onChange={(event) => Number(event.target.value) > 0 && edit(block.id, { minutes: Number(event.target.value) })} />
                     <span className="text-xs text-muted-foreground">min</span>
                   </>
                 )}
@@ -187,10 +187,9 @@ export default function PlanView({ initial }) {
           ) : null}
 
           {!locked ? (
-            <form className="grid gap-2" onSubmit={(event) => { event.preventDefault(); if (instruction.trim()) run('revise', () => apiFetch(`/plans/${plan.id}/revise`, { method: 'POST', body: { instruction } }), 'Asked the AI to revise it').then(() => setInstruction('')); }}>
-              <label className="text-xs font-medium uppercase tracking-wide text-muted-foreground" htmlFor="plan-instruction">Ask AI to change it</label>
-              <Input id="plan-instruction" value={instruction} onChange={(event) => setInstruction(event.target.value)} placeholder="Keep the afternoon clear, and put the Acme work first" />
-              <Button type="submit" variant="outline" size="sm" disabled={!instruction.trim() || busy || drafting}><Sparkles aria-hidden="true" /> {busy === 'revise' ? 'Asking…' : 'Revise with AI'}</Button>
+            <form className="flex gap-2" onSubmit={(event) => { event.preventDefault(); if (instruction.trim()) run('revise', () => apiFetch(`/plans/${plan.id}/revise`, { method: 'POST', body: { instruction } }), 'Asked AI to revise it').then(() => setInstruction('')); }}>
+              <Input id="plan-instruction" className="min-w-0 flex-1" aria-label="Ask AI to change the plan" value={instruction} onChange={(event) => setInstruction(event.target.value)} placeholder="Ask AI to change it: keep the afternoon clear" />
+              <Button type="submit" variant="outline" size="sm" disabled={!instruction.trim() || busy || drafting}><Sparkles aria-hidden="true" /> {busy === 'revise' ? 'Asking…' : 'Revise'}</Button>
             </form>
           ) : null}
         </section>

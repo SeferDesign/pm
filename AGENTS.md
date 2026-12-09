@@ -37,6 +37,9 @@
 - After changing `api/` or `web/`, run `npm run restart` (the stack serves built code) and check the page or endpoint responds.
 - The Mac app is the exception: `make install-mac` replaces `/Applications/PM.app`, so only run it when I ask (`apple/AGENTS.md`).
 
+## Show your work
+- When I ask for a new feature or a change to how something looks, send me a screenshot of it working (at phone width too if the screen has a compact layout), not just a description.
+
 ## What you need from me
 - End every turn where you're blocked on me, or where the next step needs me, with a short
 "**What I need from you**" section. Numbered, one concrete action per item: exactly what to do, where (which site, app, file or person), and what to send back. e.g. "Log into CommBank NetBank and export Jan to Jun 2026 as CSV, then drop it in 'inbox/'", not "I need the bank data'.
