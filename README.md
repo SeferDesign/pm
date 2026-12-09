@@ -45,6 +45,9 @@ Like Biz, the local stack runs in Docker. You need Docker and Homebrew (for `mkc
    pm agent install
    ```
 
+   `make install` does this and installs the Mac and iPhone apps too (in that order, then the CLI and agent). It replaces
+   `/Applications/PM.app` and the app on your phone; the phone needs `DEVICE_ID` in `apple/.env`.
+
 | URL | Service |
 | --- | --- |
 | https://pm.loc:9543 | Web app |
