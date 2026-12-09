@@ -5,6 +5,7 @@ struct PMApp: App {
     @State private var session = Shared.session
     @State private var router = Shared.router
 
+    #if os(macOS)
     init() {
         HotKey.registerLauncher()
     }
@@ -16,7 +17,7 @@ struct PMApp: App {
                 .environment(router)
                 .frame(minWidth: 900, minHeight: 560)
         }
-        // A pm:// link goes to the open window instead of making a new one.
+        // A seferpm:// link goes to the open window instead of making a new one.
         .handlesExternalEvents(matching: ["*"])
         .defaultSize(width: 1280, height: 800)
         .windowToolbarStyle(.unified(showsTitle: false))
@@ -46,4 +47,13 @@ struct PMApp: App {
             SettingsView().environment(session)
         }
     }
+    #else
+    var body: some Scene {
+        WindowGroup {
+            RootView()
+                .environment(session)
+                .environment(router)
+        }
+    }
+    #endif
 }

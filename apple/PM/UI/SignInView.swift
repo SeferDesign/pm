@@ -16,7 +16,7 @@ struct SignInView: View {
             Text("Sign in to pm").font(.system(size: 20, weight: .semibold))
             Text("This opens pm\u{2019}s sign-in page in a secure sheet, so saved passwords, passkeys and two-factor codes work as they do on the web.")
                 .font(Theme.small).foregroundStyle(Theme.secondary).multilineTextAlignment(.center).frame(maxWidth: 380)
-            TextField("Server address", text: $server, prompt: Text(Connection.defaultURL)).textFieldStyle(.roundedBorder).frame(maxWidth: 340)
+            TextField("Server address", text: $server, prompt: Text(Connection.defaultServer)).textFieldStyle(.roundedBorder).frame(maxWidth: 340)
             Button { Task { await signIn() } } label: {
                 if isWorking { ProgressView().controlSize(.small) } else { Text("Sign in") }
             }
@@ -37,7 +37,7 @@ struct SignInView: View {
         do {
             let session = webAuthenticationSession
             try await self.session.signIn(server: server.trimmingCharacters(in: .whitespacesAndNewlines)) { url in
-                try await session.authenticate(using: url, callback: .customScheme("pm"), additionalHeaderFields: [:])
+                try await session.authenticate(using: url, callback: .customScheme(AppLink.scheme), additionalHeaderFields: [:])
             }
         } catch let failure as ASWebAuthenticationSessionError where failure.code == .canceledLogin {
             // The sheet was closed; nothing to report.

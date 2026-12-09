@@ -13,7 +13,7 @@ reads with the account you pin it to, or with whichever connected account can se
 From any task you can start the work: a **T3 thread** in a fresh worktree, a tab in the project's **Rex** session, the
 repository in your **editor**, or the task **copied as a prompt**.
 
-There are three clients, kept in step: the web app, the `pm` command line tool, and the Mac app in `apple/`.
+There are three clients, kept in step: the web app, the `pm` command line tool, and the Apple app in `apple/` (Mac, iPhone and iPad).
 
 pm has users, like Biz, and runs in the cloud at **pm.example.com** ([docs/authentication.md](docs/authentication.md),
 [docs/operations.md](docs/operations.md)). Locally, set `SEED_USER_EMAIL` in `.env`, then sign in at http://localhost:9102 with it and `example123`; the local stack makes

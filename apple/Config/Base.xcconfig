@@ -10,4 +10,8 @@ PM_VERSION = dev
 
 DEVELOPMENT_TEAM =
 
+// The server the app offers on its sign-in page (the iPhone has no local stack to fall back on). Put your own in the git-ignored
+// PM/LocalSigning.xcconfig, with the // written as /$()/ (xcconfig reads // as a comment): PM_DEFAULT_SERVER = https:/$()/api.example.com
+PM_DEFAULT_SERVER =
+
 #include? "../PM/LocalSigning.xcconfig"

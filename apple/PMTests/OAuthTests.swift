@@ -73,7 +73,7 @@ struct OAuthTests {
         #expect(url.path() == "/oauth/authorize")
         #expect(items["response_type"] == "code")
         #expect(items["client_id"] == "pmc_app")
-        #expect(items["redirect_uri"] == "pm://oauth/callback")
+        #expect(items["redirect_uri"] == "seferpm://oauth/callback")
         #expect(items["code_challenge"] == "abc")
         #expect(items["code_challenge_method"] == "S256")
         #expect(items["scope"] == "read write")
@@ -81,15 +81,15 @@ struct OAuthTests {
     }
 
     @Test func theCodeComesFromTheCallbackOnlyWhenTheStateMatches() throws {
-        #expect(try OAuth.callbackCode(from: URL(string: "pm://oauth/callback?code=abc&state=xyz&iss=https%3A%2F%2Fapi")!, expectedState: "xyz") == "abc")
-        #expect(throws: APIError.self) { try OAuth.callbackCode(from: URL(string: "pm://oauth/callback?code=abc&state=other")!, expectedState: "xyz") }
-        #expect(throws: APIError.self) { try OAuth.callbackCode(from: URL(string: "pm://oauth/callback?code=abc")!, expectedState: "xyz") }
-        #expect(throws: APIError.self) { try OAuth.callbackCode(from: URL(string: "pm://oauth/callback?state=xyz")!, expectedState: "xyz") }
+        #expect(try OAuth.callbackCode(from: URL(string: "seferpm://oauth/callback?code=abc&state=xyz&iss=https%3A%2F%2Fapi")!, expectedState: "xyz") == "abc")
+        #expect(throws: APIError.self) { try OAuth.callbackCode(from: URL(string: "seferpm://oauth/callback?code=abc&state=other")!, expectedState: "xyz") }
+        #expect(throws: APIError.self) { try OAuth.callbackCode(from: URL(string: "seferpm://oauth/callback?code=abc")!, expectedState: "xyz") }
+        #expect(throws: APIError.self) { try OAuth.callbackCode(from: URL(string: "seferpm://oauth/callback?state=xyz")!, expectedState: "xyz") }
     }
 
     @Test func denyingOnTheConsentPageSaysSo() {
         do {
-            _ = try OAuth.callbackCode(from: URL(string: "pm://oauth/callback?error=access_denied&state=xyz")!, expectedState: "xyz")
+            _ = try OAuth.callbackCode(from: URL(string: "seferpm://oauth/callback?error=access_denied&state=xyz")!, expectedState: "xyz")
             Issue.record("a denied request must not give a code")
         } catch let APIError.server(_, message) {
             #expect(message == "Sign-in was cancelled.")
@@ -124,7 +124,7 @@ struct OAuthTests {
         let body = try #require(server.requests[0].httpBody)
         let sent = try #require(JSONSerialization.jsonObject(with: body) as? [String: Any])
         #expect(sent["client_name"] as? String == "pm on a Mac")
-        #expect(sent["redirect_uris"] as? [String] == ["pm://oauth/callback"])
+        #expect(sent["redirect_uris"] as? [String] == ["seferpm://oauth/callback"])
         #expect(sent["token_endpoint_auth_method"] as? String == "none")
     }
 
@@ -132,7 +132,7 @@ struct OAuthTests {
         let now = Date(timeIntervalSince1970: 1_000_000)
         let server = FakeServer([(200, ["access_token": "pmo_a", "refresh_token": "pmr_a", "expires_in": 3600, "scope": "read"])])
         let result = try await OAuth.exchange(code: "the-code", verifier: "the-verifier", clientId: "pmc_app", endpoints: endpoints, transport: server.transport, now: now)
-        #expect(server.bodyText(0) == "client_id=pmc_app&code=the-code&code_verifier=the-verifier&grant_type=authorization_code&redirect_uri=pm%3A%2F%2Foauth%2Fcallback")
+        #expect(server.bodyText(0) == "client_id=pmc_app&code=the-code&code_verifier=the-verifier&grant_type=authorization_code&redirect_uri=seferpm%3A%2F%2Foauth%2Fcallback")
         #expect(result.accessToken == "pmo_a")
         #expect(result.refreshToken == "pmr_a")
         #expect(result.expiresAt == now.addingTimeInterval(3600))

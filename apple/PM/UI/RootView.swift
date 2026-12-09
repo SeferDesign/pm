@@ -4,11 +4,14 @@ import SwiftUI
 struct RootView: View {
     @Environment(AppSession.self) private var session
     @Environment(AppRouter.self) private var router
+    #if !os(macOS)
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    #endif
 
     var body: some View {
         @Bindable var router = router
         Group {
-            if session.needsSignIn { SignInView() } else { window(router: router) }
+            if session.needsSignIn { SignInView() } else { content(router: router) }
         }
         .task { await session.loadOverview() }
         .task(id: session.revision) { await session.loadOverview() }
@@ -20,6 +23,15 @@ struct RootView: View {
             }
         }
         .onOpenURL { router.handle($0) }
+    }
+
+    /// The Mac and the iPad have room for a sidebar, a page and an open task side by side; the iPhone gets tabs.
+    @ViewBuilder private func content(router: AppRouter) -> some View {
+        #if os(macOS)
+        window(router: router)
+        #else
+        if sizeClass == .regular { window(router: router) } else { PhoneRoot() }
+        #endif
     }
 
     private func window(router: AppRouter) -> some View {
@@ -66,6 +78,10 @@ private struct Sidebar: View {
     @Environment(AppRouter.self) private var router
     @Environment(\.colorScheme) private var colorScheme
 
+    #if !os(macOS)
+    @State private var showSettings = false
+    #endif
+
     private let workspace: [Route] = [.inProgress, .plan, .upcoming, .tasks, .projects, .clients, .changes]
     private let system: [Route] = [.sources, .accounts]
 
@@ -81,8 +97,10 @@ private struct Sidebar: View {
             HStack(spacing: 8) {
                 logo
                 Spacer()
+                #if os(macOS)
                 Button { LauncherPanel.shared.toggle() } label: { Image(systemName: "magnifyingglass") }
                     .buttonStyle(.plain).foregroundStyle(Theme.secondary).help("Open the launcher (⌃⌥Space)")
+                #endif
             }
             .padding(.horizontal, 14).padding(.top, 12).padding(.bottom, 10)
 
@@ -100,11 +118,23 @@ private struct Sidebar: View {
                 Circle().fill(session.overviewError != nil ? Theme.danger : session.agentOnline ? Theme.success : Theme.inProgress).frame(width: 7, height: 7)
                 Text(session.overviewError != nil ? "API not reachable" : session.agentOnline ? "pm agent online" : "pm agent offline").font(Theme.tiny).foregroundStyle(Theme.secondary)
                 Spacer()
+                #if !os(macOS)
+                Button { showSettings = true } label: { Image(systemName: "gearshape") }.buttonStyle(.plain).foregroundStyle(Theme.secondary).accessibilityLabel("Settings")
+                #endif
             }
             .padding(.horizontal, 14).padding(.vertical, 10)
             .help(session.overviewError ?? "")
         }
         .background(Theme.sidebar)
+        #if !os(macOS)
+        .sheet(isPresented: $showSettings) {
+            NavigationStack {
+                SettingsView().environment(session)
+                    .navigationTitle("Settings").navigationBarTitleDisplayMode(.inline)
+                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showSettings = false } } }
+            }
+        }
+        #endif
     }
 
     private func item(for route: Route) -> some View {

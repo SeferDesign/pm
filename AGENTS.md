@@ -17,7 +17,7 @@
 - Aim for about 50 tool calls on a typical task. This is a guide, not a cap: multi-file work (a schema migration plus UI, a refactor) legitimately needs more, so spend what the task needs and avoid wasted calls rather than cutting corners to fit.
 
 ## Keep every client in step
-- When a feature is added or changed, apply it to every client that exposes it: the web app, the `pm` CLI and the Mac app in `apple/`, plus their docs. If a client can't or shouldn't get it, say which one and why in the PR.
+- When a feature is added or changed, apply it to every client that exposes it: the web app, the `pm` CLI and the Apple app in `apple/` (Mac, iPhone and iPad), plus their docs. If a client can't or shouldn't get it, say which one and why in the PR.
 
 ## Cloud and accounts
 - Nothing specific to the owner (names, emails, domains, AWS account or zone ids, the GitHub repo, Biz or Tailscale addresses, branding) goes in tracked files: it comes from `.env` (documented in `.env.sample`), the cloud secrets, or GitHub variables. Tests and docs use `example.com` and made-up names. Bundle and launchd identifiers (`com.seferdesign.*`) are the one exception.

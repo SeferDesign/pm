@@ -4,6 +4,8 @@
 <dict>
 	<key>PMVersion</key>
 	<string>$(PM_VERSION)</string>
+	<key>PMDefaultServer</key>
+	<string>$(PM_DEFAULT_SERVER)</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
@@ -13,7 +15,7 @@
 			<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
-				<string>pm</string>
+				<string>seferpm</string>
 			</array>
 		</dict>
 	</array>

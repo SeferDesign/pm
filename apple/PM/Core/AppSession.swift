@@ -86,6 +86,11 @@ final class AppSession {
         } catch {
             overviewError = error.localizedDescription
             if case APIError.unauthorized = error { needsSignIn = true }
+            #if !os(macOS)
+            // An iPhone cannot reach a local stack, so a server that does not answer and a sign-in that was never made lead to the
+            // sign-in page, where the address can be changed.
+            if case APIError.offline = error, connection.oauth == nil { needsSignIn = true }
+            #endif
         }
     }
 
@@ -97,7 +102,7 @@ final class AppSession {
         guard let api = Connection(url: server, token: "").apiURL else { throw APIError.offline(server) }
         let root = api.deletingLastPathComponent()
         let endpoints = try await OAuth.discover(api: root)
-        let clientId = try await OAuth.register(endpoints: endpoints, name: "pm on \(Host.current().localizedName ?? "this Mac")")
+        let clientId = try await OAuth.register(endpoints: endpoints, name: "pm on \(Platform.deviceName)")
         let verifier = OAuth.makeVerifier()
         let state = OAuth.makeState()
         guard let url = OAuth.authorizationURL(endpoints: endpoints, clientId: clientId, challenge: OAuth.challenge(for: verifier), state: state) else {

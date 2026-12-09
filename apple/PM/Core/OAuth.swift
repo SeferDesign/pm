@@ -17,7 +17,7 @@ nonisolated struct OAuthTokens: Codable, Equatable, Sendable {
 nonisolated enum OAuth {
     typealias Transport = @Sendable (URLRequest) async throws -> (Data, HTTPURLResponse)
 
-    static let redirectURI = "pm://oauth/callback"
+    static let redirectURI = "\(AppLink.scheme)://oauth/callback"
     /// The app reads everything and changes tasks and plans, so it asks for both; the person can untick write on the consent page.
     static let scope = "read write"
 

@@ -1,6 +1,11 @@
 import Foundation
 import Observation
 
+/// The app's own address scheme: for links into it, and the sign-in page's way back (`seferpm://oauth/callback`).
+nonisolated enum AppLink {
+    static let scheme = "seferpm"
+}
+
 enum Route: String, CaseIterable, Hashable, Identifiable {
     case inProgress, plan, upcoming, tasks, projects, clients, changes, sources, accounts
 
@@ -35,7 +40,7 @@ enum Route: String, CaseIterable, Hashable, Identifiable {
     }
 }
 
-/// Where the main window is, and which task is open beside the list. The launcher and `pm://` links set it too.
+/// Where the main window is, and which task is open beside the list. The launcher and `seferpm://` links set it too.
 @Observable
 final class AppRouter {
     enum Destination: Hashable {
@@ -75,9 +80,9 @@ final class AppRouter {
         route = .plan
     }
 
-    /// pm://tasks, pm://plan/week, pm://task/12, pm://project/acme/site, pm://client/acme.
+    /// seferpm://tasks, seferpm://plan/week, seferpm://task/12, seferpm://project/acme/site, seferpm://client/acme.
     func handle(_ url: URL) {
-        guard url.scheme == "pm" else { return }
+        guard url.scheme == AppLink.scheme else { return }
         let parts = ([url.host()].compactMap { $0 } + url.pathComponents.filter { $0 != "/" })
         switch (parts.first, parts.dropFirst().first) {
         case ("task", let id?): selectedTaskID = Int(id)

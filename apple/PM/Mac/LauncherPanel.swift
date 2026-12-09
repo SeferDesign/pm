@@ -1,3 +1,4 @@
+#if os(macOS)
 import AppKit
 import SwiftUI
 
@@ -55,8 +56,9 @@ enum MainWindow {
         NSApp.activate()
         if let window = NSApp.windows.first(where: { !($0 is NSPanel) && $0.canBecomeMain && $0.isVisible }) ?? NSApp.windows.first(where: { !($0 is NSPanel) && $0.canBecomeMain }) {
             window.makeKeyAndOrderFront(nil)
-        } else if let url = URL(string: "pm://show") {
+        } else if let url = URL(string: "\(AppLink.scheme)://show") {
             NSWorkspace.shared.open(url)
         }
     }
 }
+#endif

@@ -419,7 +419,7 @@ private struct BlockRow: View {
                 if locked {
                     Text("\(Clock.label(block.startLocal))–\(Clock.label(block.endLocal)) · \(Clock.duration(block.minutes))").font(Theme.small).foregroundStyle(Theme.secondary)
                 } else {
-                    DatePicker("", selection: startBinding, displayedComponents: .hourAndMinute).labelsHidden().datePickerStyle(.field).frame(width: 100)
+                    DatePicker("", selection: startBinding, displayedComponents: .hourAndMinute).labelsHidden().plannerPickerStyle().frame(width: 100)
                     Stepper(value: minutesBinding, in: 5...480, step: 5) { Text(Clock.duration(block.minutes)).font(Theme.small).monospacedDigit() }.fixedSize()
                 }
             }
@@ -518,5 +518,16 @@ struct DayTimeline: View {
         .frame(height: CGFloat(to - from) / 60 * pixelsPerHour, alignment: .topLeading)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("The day's calendar and planned work")
+    }
+}
+
+private extension View {
+    /// A typed-in time field on the Mac; the compact picker on iPhone and iPad.
+    @ViewBuilder func plannerPickerStyle() -> some View {
+        #if os(macOS)
+        datePickerStyle(.field)
+        #else
+        datePickerStyle(.compact)
+        #endif
     }
 }

@@ -1,23 +1,39 @@
 PROJECT := PM.xcodeproj
 SCHEME  := PM
+export DEVICE_ID SIMULATOR_ID
 
-.PHONY: help build-mac test install-mac run check
+.PHONY: help build-mac build-ios test test-ios run install-mac install-iphone install-simulator dev simulators devices beta beta-ios check
 
 help:
 	@printf '%s\n' \
-		'make build-mac     Build Debug for macOS without installing' \
-		'make test          Run the unit tests on the Mac (PM_LIVE_API=1 also reads the local stack)' \
-		'make run           Build Debug and open it' \
-		'make install-mac   Build Release, install it into /Applications (DESTINATION_DIR=... to change, OPEN=0 not to open it)' \
-		'make check         Check script syntax'
+		'make build-mac           Build Debug for macOS without installing' \
+		'make build-ios           Build Debug for the iOS Simulator without installing' \
+		'make test                Run the unit tests on the Mac (PM_LIVE_API=1 also reads the local stack)' \
+		'make test-ios            Run the unit tests in the configured simulator (SIMULATOR_ID)' \
+		'make run                 Build Debug for the Mac and open it' \
+		'make install-mac         Build Release, install it into /Applications (DESTINATION_DIR=... to change, OPEN=0 not to open it)' \
+		'make install-simulator   Build, install and launch in the iOS Simulator (SIMULATOR_ID from `make simulators`)' \
+		'make dev                 Watch edits, rebuild and relaunch in the configured simulator' \
+		'make install-iphone      Build, install and launch on every configured iPhone or iPad (DEVICE_ID, comma-separated)' \
+		'make simulators          List available simulators and their identifiers' \
+		'make devices             List connected devices and their identifiers' \
+		'make beta                Archive the iPhone and iPad build and upload it to TestFlight (needs apple/.env.beta)' \
+		'make check               Check script syntax'
 
 build-mac:
 	xcodebuild -project $(PROJECT) -scheme $(SCHEME) -configuration Debug \
 		-destination 'platform=macOS' -derivedDataPath build/macos CODE_SIGNING_ALLOWED=NO build
 
+build-ios:
+	xcodebuild -project $(PROJECT) -scheme $(SCHEME) -configuration Debug \
+		-destination 'generic/platform=iOS Simulator' -derivedDataPath build/ios-simulator CODE_SIGNING_ALLOWED=NO build
+
 test:
 	TEST_RUNNER_PM_LIVE_API=$(PM_LIVE_API) xcodebuild test -project $(PROJECT) -scheme $(SCHEME) -configuration Debug \
 		-destination 'platform=macOS' -derivedDataPath build/macos CODE_SIGNING_ALLOWED=NO
+
+test-ios:
+	bash ./scripts/test_simulator.sh
 
 run: build-mac
 	pkill -x PM || true
@@ -26,6 +42,33 @@ run: build-mac
 install-mac:
 	./scripts/install_mac.sh
 
+install-simulator:
+	bash ./scripts/install_simulator.sh
+
+dev:
+	python3 ./scripts/dev_simulator.py
+
+install-iphone:
+	./scripts/install_iphone.sh
+
+simulators:
+	xcrun simctl list devices available
+
+devices:
+	xcrun devicectl list devices
+
+beta: beta-ios
+
+beta-ios:
+	bash ./scripts/beta.sh ios
+
 check:
 	bash -n scripts/install_mac.sh
+	bash -n scripts/install_simulator.sh
+	bash -n scripts/install_device.sh
+	bash -n scripts/install_iphone.sh
+	bash -n scripts/load_env.sh
+	bash -n scripts/beta.sh
 	bash -n scripts/version.sh
+	bash -n scripts/test_simulator.sh
+	python3 -m py_compile scripts/dev_simulator.py

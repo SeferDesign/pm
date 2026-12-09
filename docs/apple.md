@@ -1,7 +1,8 @@
 # The Apple app
 
-A native SwiftUI app for macOS, in `apple/`. It talks to the same API as the web app and the `pm` command, and has two modes.
-It is built for the Mac first; the code keeps AppKit-only parts in `apple/PM/Mac/` so an iPhone and iPad target can follow.
+A native SwiftUI app for the Mac, iPhone and iPad, in `apple/` (one Xcode project, one target, like the Biz app). It talks to the
+same API as the web app and the `pm` command. On the Mac it has two modes (below); iPhone and iPad are described under
+[iPhone and iPad](#iphone-and-ipad).
 
 ## Two modes
 
@@ -24,17 +25,54 @@ beside the blocks, pick project or task, move or resize a block, remove or add o
 Which Google calendars to plan around or ignore, and which existing calendar planned events are added to, are set in the app's Settings (⌘,). Not in the app yet (use the web app or
 `pm`): creating and editing clients and projects, connecting accounts, the other planning settings, source settings, quick links and the notes folder.
 
+## iPhone and iPad
+
+The same app, in the same Linear look, laid out for touch (the type is a little larger, tasks take two lines, and the controls
+wrap):
+
+- **iPhone**: a tab bar with **In Progress**, **Plan**, **Tasks**, **Launcher** and **More**. The Launcher tab is the Mac launcher:
+  search tasks and projects, the day's agenda (*Plan my day / week / tomorrow*, review and lock today's plan), what needs you,
+  focus and due tasks; tap a row to act on it. **More** holds Projects, Upcoming, Clients, Changes, Sources, Accounts and
+  **Settings**. A task opens as a sheet, where every action works, including **Start a T3 thread**: it is queued in the cloud and
+  `pm agent` on your Mac starts it, so you can start work from your phone.
+- **iPad**: the Mac's sidebar, page and open-task panel side by side, with Settings behind the gear in the sidebar.
+- Sign in from the sign-in page it shows when there is no server to reach (an iPhone has no local stack): enter the server
+  address, or build with `PM_DEFAULT_SERVER` set (below), and it opens pm's sign-in page in a secure sheet.
+- Not on iPhone or iPad: the global shortcut, the menu bar item, and reading `~/.pm/config.json` (it signs in itself).
+
 ## Setup
 
 ```bash
 cd apple
-make test           # unit tests (PM_LIVE_API=1 make test also decodes the local stack's real answers)
-make run            # build Debug and open it
+make test           # unit tests on the Mac (PM_LIVE_API=1 make test also decodes the local stack's real answers)
+make run            # build Debug for the Mac and open it
 make install-mac    # build Release, install /Applications/PM.app and open it
+
+cp .env.sample .env                 # then set SIMULATOR_ID (make simulators) and, for a phone, DEVICE_ID (make devices)
+make test-ios                       # the unit tests in the simulator
+make install-simulator              # build, install and launch in the simulator (the local stack at http://127.0.0.1:9101 just works)
+make dev                            # rebuild and relaunch in the simulator whenever a file changes
+make install-iphone                 # build, install and launch on your iPhone or iPad (needs a development team, below)
+make beta                           # archive and upload the iPhone and iPad build to TestFlight (needs apple/.env.beta)
 ```
 
 Xcode 27 is required. The app is signed ad hoc unless `apple/PM/LocalSigning.xcconfig` (git-ignored) sets
-`DEVELOPMENT_TEAM = ABCDE12345`. It is not sandboxed, because it reads `~/.pm/config.json` (what `pm login` saved).
+`DEVELOPMENT_TEAM = ABCDE12345` (your Apple Developer Team ID, needed for a physical iPhone, an iPad and TestFlight). The Mac app
+is not sandboxed, because it reads `~/.pm/config.json` (what `pm login` saved).
+
+Everything specific to you stays out of the repository. In that same git-ignored file you can name the server the iPhone offers on
+its sign-in page (write the `//` as `/$()/`, since xcconfig reads `//` as a comment):
+
+```
+DEVELOPMENT_TEAM = ABCDE12345
+PM_DEFAULT_SERVER = https:/$()/api.example.com
+```
+
+**TestFlight** (`make beta`) needs an App Store Connect API key: copy `apple/.env.beta.sample` to `apple/.env.beta` and fill in
+`ASC_KEY_ID`, `ASC_ISSUER_ID` (and `ASC_KEY_PATH` if the `.p8` is not in `~/.appstoreconnect/private_keys/`). The app also has to
+exist in App Store Connect with the bundle id `com.seferdesign.pm` (see `APP_BUNDLE_ID` in `apple/Config/Base.xcconfig`). The build
+number is a UTC timestamp, so every upload is higher than the last. Downloads for the Mac outside the App Store, automatic updates and
+notarization are not set up (`make install-mac` is how the Mac app is installed).
 
 **Connection**: by default the local stack's API, `http://127.0.0.1:9101`, with its development token, or whatever `pm login`
 saved. For the cloud pm, open **PM → Settings** (⌘,), enter `https://api.pm.example.com` and **Sign in**: it opens pm's
@@ -44,8 +82,8 @@ out, the window shows a sign-in page. Launches and plans that use AI still need 
 
 ## Links into the app
 
-`pm://tasks`, `pm://plan`, `pm://plan/week`, `pm://task/12`, `pm://project/<client>/<project>`, `pm://client/<client>`, and the
-name of any page (`pm://upcoming`).
+`seferpm://tasks`, `seferpm://plan`, `seferpm://plan/week`, `seferpm://task/12`, `seferpm://project/<client>/<project>`, `seferpm://client/<client>`, and the
+name of any page (`seferpm://upcoming`).
 
 ## How it is built
 
@@ -54,7 +92,7 @@ name of any page (`pm://upcoming`).
 - `PM/Core`: models (all fields the screens don't need are left out, and the rest optional), `APIClient`, `Connection`,
   `AppSession` (the shared writes: change a task, launch, sync), `AppRouter`, date helpers.
 - `PM/UI`: the pages, `Theme` (colors and type), `Components` (status and priority icons, chips, rows), the launcher view.
-- `PM/Mac`: the launcher panel, the global shortcut, the pasteboard.
+- `PM/Mac`: the launcher panel and the global shortcut (macOS only). `PM/UI/PhoneRoot.swift` is the iPhone's tab layout; `PM/Core/Platform.swift` holds the few differences (pasteboard, device name).
 - `PMTests`: Swift Testing. They cover decoding, date logic, the upcoming buckets, the connection, and (with `PM_LIVE_API=1`) the
   running API. `TEST_RUNNER_PM_SNAPSHOTS=/some/dir make test` also draws a few views to PNG files.
 

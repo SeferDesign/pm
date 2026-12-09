@@ -16,7 +16,11 @@ struct SnapshotTests {
         let renderer = ImageRenderer(content: framed)
         renderer.scale = 2
         renderer.isOpaque = true
+        #if os(macOS)
         guard let image = renderer.nsImage, let tiff = image.tiffRepresentation, let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) else { return }
+        #else
+        guard let png = renderer.uiImage?.pngData() else { return }
+        #endif
         try? png.write(to: URL(fileURLWithPath: directory).appending(path: "\(name)-\(dark ? "dark" : "light").png"))
     }
 
