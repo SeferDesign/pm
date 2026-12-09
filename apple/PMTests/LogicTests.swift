@@ -23,6 +23,15 @@ struct LogicTests {
         #expect(Clock.duration(45) == "45m")
     }
 
+    @Test func overlappingItemsSitSideBySide() {
+        func lanes(_ spans: [(Double, Double)]) -> [String] { Lanes.layout(spans.map { (top: $0.0, bottom: $0.1) }).map { "\($0.lane)/\($0.lanes)" } }
+        #expect(lanes([]) == [])
+        #expect(lanes([(0, 50), (50, 100)]) == ["0/1", "0/1"])
+        #expect(lanes([(0, 60), (30, 90)]) == ["0/2", "1/2"])
+        #expect(lanes([(0, 40), (10, 100), (50, 80), (200, 230)]) == ["0/2", "1/2", "0/2", "0/1"])
+        #expect(lanes([(30, 90), (0, 60)]) == ["1/2", "0/2"])
+    }
+
     @Test func connectionURL() {
         #expect(Connection(url: "http://127.0.0.1:9101/", token: "t").apiURL?.absoluteString == "http://127.0.0.1:9101/v1")
         #expect(Connection(url: "https://pm.example.ts.net/api/v1", token: "t").apiURL?.absoluteString == "https://pm.example.ts.net/api/v1")

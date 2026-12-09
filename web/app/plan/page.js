@@ -26,11 +26,11 @@ export default async function PlanPage({ searchParams }) {
 
   return (
     <>
-      <PageHeading title="Plan" description="Your calendars and your late, in-progress and upcoming tasks, turned into an agenda you approve before it touches your calendar." />
+      <PageHeading title="Plan" description="Your tasks, planned around your calendar." />
       <PlanNav kind={kind} date={date} today={now} />
       {!calendars.error && !calendars.data.calendars.length ? (
         <Notice title="No Google calendar connected">
-          Plans work without one (they then assume you are free all day), but they cannot see your meetings or create events. <Link href="/accounts" className="underline">Connect Google</Link>.
+          Plans assume you are free all day and cannot create events. <Link href="/accounts" className="underline">Connect Google</Link>.
         </Notice>
       ) : null}
       {plan ? <PlanView key={`${plan.data.id}-${plan.data.revision}-${plan.data.status}`} initial={plan.data} /> : <PlanStart kind={kind} date={start} claudeEnabled={settings.data?.use_claude !== false} defaultBy={settings.data?.plan_by || 'project'} />}

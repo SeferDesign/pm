@@ -39,3 +39,27 @@ export function applyEdits(blocks, edits) {
 
 export const previous = (day, kind) => addDays(day, kind === 'week' ? -7 : -1);
 export const following = (day, kind) => addDays(day, kind === 'week' ? 7 : 1);
+
+/**
+ * Puts items that overlap in time side by side. Each item is `{ top, bottom }` (where it is drawn, in any unit); the result
+ * gives each one a `lane` and the number of `lanes` in its group of overlapping items, so it can be drawn
+ * `lane / lanes` of the way across at `1 / lanes` of the width. Items that only touch do not share a group.
+ */
+export function layoutLanes(items) {
+  const order = items.map((item, index) => ({ item, index })).sort((a, b) => a.item.top - b.item.top || b.item.bottom - a.item.bottom || a.index - b.index);
+  const placed = new Array(items.length);
+  let group = [];
+  let groupEnd = -Infinity;
+  const finish = () => { const lanes = Math.max(...group.map((entry) => placed[entry.index].lane)) + 1; for (const entry of group) placed[entry.index].lanes = lanes; group = []; };
+  for (const entry of order) {
+    if (group.length && entry.item.top >= groupEnd) { finish(); groupEnd = -Infinity; }
+    const laneEnds = group.reduce((ends, member) => { ends[placed[member.index].lane] = Math.max(ends[placed[member.index].lane] ?? -Infinity, member.item.bottom); return ends; }, []);
+    let lane = laneEnds.findIndex((end) => end <= entry.item.top);
+    if (lane < 0) lane = laneEnds.length;
+    placed[entry.index] = { lane, lanes: 1 };
+    group.push(entry);
+    groupEnd = Math.max(groupEnd, entry.item.bottom);
+  }
+  if (group.length) finish();
+  return placed;
+}

@@ -29,10 +29,10 @@ export default function PlanStart({ kind, date, claudeEnabled, defaultBy = 'proj
 
   return (
     <div className="grid max-w-xl gap-3 rounded-lg border border-border bg-card p-4">
-      <p className="text-sm text-muted-foreground">pm looks at your calendars and your late, in-progress and upcoming tasks, then proposes where each fits. You approve it, or edit first. Nothing reaches your calendar until you book it.</p>
+      <p className="text-sm text-muted-foreground">Fits your tasks around your calendar. Nothing is booked until you approve it.</p>
       <label className="grid gap-1 text-sm">
-        <span className="form-label">Anything to keep in mind? <span className="font-normal text-muted-foreground">(optional)</span></span>
-        <Input value={instruction} onChange={(event) => setInstruction(event.target.value)} placeholder="Leave Friday afternoon open" />
+        <span className="form-label">Anything to keep in mind?</span>
+        <Input value={instruction} onChange={(event) => setInstruction(event.target.value)} placeholder="Optional, e.g. leave Friday afternoon open" />
       </label>
       <div className="grid gap-1 text-sm">
         <span className="form-label">Plan by</span>

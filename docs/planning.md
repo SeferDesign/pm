@@ -23,7 +23,7 @@ Open **Plan** in the web app, or run `pm agenda` (see below).
    ("keep the afternoon clear"). Then **Approve & book**.
    **Click a calendar event** to have the planner ignore it (a meeting you will skip, a placeholder). Ignoring only tells
    the planner: the event on your calendar is never changed. Its time becomes free in this plan at once, and it shrinks to
-   a faint outline of its hour plus a chip above the day; click the chip to count it again (a block already in that hour
+   a faint outline of its hour plus a chip above the day (not crossed out); click the chip to count it again (a block already in that hour
    moves to "did not fit"). Blocks are not re-planned until you press **Re-run**, which plans the day again from scratch
    with the same request (your instruction) and settings, counting everything you ignored as free, and asks the AI again when
    it is on. Re-run replaces edits you made by hand. This is for this plan only; a booked plan has to be unbooked first.
@@ -31,6 +31,9 @@ Open **Plan** in the web app, or run `pm agenda` (see below).
 6. **Booking** creates one calendar event per block on the existing calendar you chose (Accounts → Google Calendar → "Add planned events to", or Planning settings; by default your main calendar). pm never creates a calendar of its own. Each event is titled after the block: "Client - project" in a plan by project (its
    description is just a link to that project in pm, so the detail stays in one place), the task's title in a plan by task, with its reason and link. **Unbook** removes them; **Discard** removes the plan and its
    events. The events pm creates are marked, and never count as busy time in later plans.
+
+Meetings and blocks that overlap in time are drawn side by side. On a phone every day is full width, with its hour labels, and
+**Approve & book** comes first.
 
 Plans are checked on the way in: a block outside your free time, overlapping another, or for an unknown task is dropped,
 whether it came from the AI or from an edit.
