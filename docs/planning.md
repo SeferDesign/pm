@@ -1,0 +1,120 @@
+# Planning your day and week
+
+pm looks at your Google calendars and your late, in-progress and upcoming tasks, and proposes an agenda for a day or a
+week. You approve it in one click, or edit it first. **Locking** a plan creates the calendar events; nothing reaches
+your calendar before that.
+
+Open **Plan** in the web app, or run `pm agenda` (see below).
+
+## How a plan is made
+
+1. **Free time.** Every calendar you use (Accounts → Google Calendar → Calendars to plan around, or Planning settings) is read for the days in question.
+   Declined, cancelled and "free" (transparent) events and all-day events don't block time; out-of-office does. What is
+   left of your work day, minus breaks and a buffer around meetings, is the free time.
+2. **Candidates.** Open tasks are ranked: overdue and missed plans first, then tasks planned or due in the range, tasks
+   in progress, focus tasks, and a bonus for priority. Done tasks and pull requests are left out. What is planned
+   depends on **Plan by** (below): by **project** (the default) the tasks of one project become a single item, named
+   "Client - project", and a block is time on that project; by **task**, each task is its own item and block.
+3. **A rule-based plan** is made at once, so there is always something to review: tasks go into free time in rank
+   order, split at your longest block, never past a due date, never beyond the day's cap.
+4. **The AI's plan** (if enabled) replaces it when ready, usually within a minute. If the AI does not answer in three
+   minutes, or answers with something that does not fit your free time, the rule-based plan stays and says why.
+5. **You review.** Move a block (start time), resize it (minutes), remove it, add a task, or tell the AI what to change
+   ("keep the afternoon clear"). Then **Approve & lock**.
+   **Click a calendar event** to have the planner ignore it (a meeting you will skip, a placeholder). Ignoring only tells
+   the planner: the event on your calendar is never changed. Its time becomes free in this plan at once, and it shrinks to
+   a faint outline of its hour plus a chip above the day; click the chip to count it again (a block already in that hour
+   moves to "did not fit"). Blocks are not re-planned until you press **Re-run**, which plans the day again from scratch
+   with the same request (your instruction) and settings, counting everything you ignored as free, and asks the AI again when
+   it is on. Re-run replaces edits you made by hand. This is for this plan only; a locked plan has to be unlocked first.
+   (To ignore a whole calendar, use Accounts → Google Calendar.)
+6. **Locking** creates one calendar event per block on the existing calendar you chose (Accounts → Google Calendar → "Add planned events to", or Planning settings; by default your main calendar). pm never creates a calendar of its own. Each event is titled after the block: "Client - project" in a plan by project (its
+   description is just a link to that project in pm, so the detail stays in one place), the task's title in a plan by task, with its reason and link. **Unlock** removes them; **Discard** removes the plan and its
+   events. The events pm creates are marked, and never count as busy time in later plans.
+
+Plans are checked on the way in: a block outside your free time, overlapping another, or for an unknown task is dropped,
+whether it came from the AI or from an edit.
+
+## The AI, and your subscription
+
+The AI is Claude, and it plans through **your Claude subscription**, with no API key: `pm agent` on your Mac runs `claude -p` (Claude
+Code's non-interactive mode) with the request and takes back structured JSON. That means:
+
+- `pm agent` must be running (`pm agent install` keeps it running) and `claude` must be signed in on the Mac.
+- **The AI sees event titles and times** from your calendars, plus task titles, due dates, projects, clients and your
+  preferences. Nothing else leaves the machine, and nothing goes to the AI when "Let AI propose plans" is off.
+- If the agent is not running, you still get the rule-based plan right away.
+
+## Settings
+
+**Plan → Planning settings** (or `pm planning`). None of it is built in:
+
+| Setting | Default |
+| --- | --- |
+| Work day | 08:30 to 16:30 |
+| Work days | Monday to Friday |
+| Breaks | none (for example `12:00-12:45`) |
+| Plan by | project ("Client - project" events); or task. Pick the other when you make a plan, or change the default here (`pm planning --by task`) |
+| Gap between blocks and around meetings | 10 minutes |
+| A task with no estimate | 45 minutes |
+| Shortest / longest block | 25 / 120 minutes |
+| Most planned in a day | 360 minutes |
+| AI proposes plans / model | on / the default model |
+| Your preferences | blank (told to the AI each time) |
+| Event title prefix | blank |
+| pm address for event links | blank: the address you lock the plan from, else `http://localhost:9102` |
+| Time zone | the server's |
+| Calendars to use or ignore, and the calendar planned events are added to | all your calendars; events go on the main calendar of your first account |
+
+## One-time setup (Google)
+
+Google only signs people in through an app registered with it, so create one. This is the part pm cannot do for you.
+
+1. Go to <https://console.cloud.google.com> and create a project (or pick one).
+2. **APIs & Services → Library → Google Calendar API → Enable.**
+3. **APIs & Services → OAuth consent screen** (Google Auth platform): choose *External*, fill in the app name and your
+   email, and add the scope `https://www.googleapis.com/auth/calendar`.
+   - Under *Audience*, set the publishing status to **In production**. Left as *Testing*, Google expires the sign-in
+     after 7 days and you would have to reconnect weekly. (An unverified app in production shows a warning screen once;
+     choose *Advanced → continue*. Only you use it.)
+4. **Credentials → Create credentials → OAuth client ID → Web application.** Add these **Authorized redirect URIs**:
+   - `http://localhost:9102/connect/google/callback`
+   - `https://pm.example.com/connect/google/callback` (the cloud pm)
+   - `https://my-mac.my-tailnet.ts.net:8443/connect/google/callback` (optional: to connect from another
+     device over Tailscale; use your own Tailscale name if it differs)
+
+   Google does not accept `pm.loc`, so sign in from `http://localhost:9102` or the Tailscale address, not `pm.loc`.
+5. Put the client id and secret in `.env`:
+
+   ```
+   GOOGLE_CLIENT_ID=...
+   GOOGLE_CLIENT_SECRET=...
+   ```
+
+   `GOOGLE_REDIRECT_URI` is optional (default `http://localhost:9102/connect/google/callback`).
+6. `npm run restart`, then **Accounts → Connect Google account** (or `pm connect google`). Connect each Google account
+   whose calendars should count. Your calendars are read as soon as it is connected.
+7. For AI plans: `npm run cli:install` (to get the newest `pm`), then `pm agent install`.
+
+## Command line
+
+| Command | |
+| --- | --- |
+| `pm agenda [day\|week] [date]` | Makes a plan and shows it. Waits for the AI's plan unless `--no-ai`. |
+| `pm agenda --show` | Shows the newest plan for the day or week instead of making one. |
+| `pm agenda --by task` | Plans by task instead of by project for this plan (the default is the **Plan by** setting). |
+| `pm agenda -i "keep the afternoon clear"` | Makes a plan with your instruction (with `--id <plan>`, asks the AI to change that plan). |
+| `pm agenda --id <plan> --lock` / `--unlock` / `--discard` | Locks the plan onto your calendar, takes it off, or removes it. `--lock` also works when making a plan. |
+| `pm calendars` | Your Google calendars: `use` (planned around) or `ignore` (never read), and the calendar planned events are added to. `pm calendars sync` re-reads the list; `pm calendars use <id…>` and `pm calendars ignore <id…>` change it; `pm calendars target <id>` picks the calendar for planned events (no id: the main one). |
+| `pm planning` | Shows the settings; flags such as `--work-start 08:30 --work-end 16:30 --workdays 1,2,3,4,5 --break "Lunch 12:00-12:30" --by project --ai on` change them. |
+
+Every command takes `--json`.
+
+## Troubleshooting
+
+- *"Google needs connecting again"*: the refresh token was revoked (or the consent screen is still in *Testing*). Connect
+  again from Accounts.
+- *The AI never answers*: check `pm status` shows the agent online, and run `claude -p "hi"` in a terminal.
+- *A meeting is missing from the free time*: its calendar is set to Ignore (Accounts → Google Calendar), or the event is marked
+  free, declined or all-day.
+- *Times look an hour off*: set the time zone in Planning settings.

@@ -1,0 +1,51 @@
+import Link from 'next/link';
+import { Plus } from 'lucide-react';
+import { getApiData, getLinks } from '../../../lib/api.js';
+import ClientForm from '../../../components/ClientForm.js';
+import NotesList from '../../../components/NotesList.js';
+import QuickLinks from '../../../components/QuickLinks.js';
+import { notesFileUrl, plural } from '../../../lib/format.js';
+import { quickLinks } from '../../../lib/quicklinks.js';
+import SummaryPanel from '../../../components/SummaryPanel.js';
+import Notice from '../../../components/Notice.js';
+import PageHeading from '../../../components/PageHeading.js';
+import { Button } from '../../../components/ui/button.js';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../../components/ui/tabs.js';
+import ProjectCard from '../../../components/ProjectCard.js';
+
+export const metadata = { title: 'Client' };
+
+export default async function ClientPage({ params, searchParams }) {
+  const { slug } = await params;
+  const { tab = 'work' } = await searchParams;
+  const [{ data: client, error }, links, notes] = await Promise.all([getApiData(`/clients/${encodeURIComponent(slug)}`), getLinks(), getApiData(`/clients/${encodeURIComponent(slug)}/notes`)]);
+  if (error) return <Notice>{error}</Notice>;
+  return (
+    <>
+      <PageHeading title={client.name} description={plural(client.projects.length, 'project')}>
+        <Button asChild size="sm" variant="outline"><Link href={`/projects/new?client=${client.slug}`}><Plus aria-hidden="true" /> Add project</Link></Button>
+      </PageHeading>
+      <QuickLinks items={quickLinks(
+        [{ name: client.name, notes_path: client.notes_folder }, ...client.projects.filter((project) => project.status === 'active')],
+        links, { notesUrl: (path) => notesFileUrl(links, path), notesTab: `/clients/${client.slug}?tab=notes`, prefix: client.projects.length > 1 }
+      )} />
+      <Tabs defaultValue={['work', 'summary', 'notes', 'settings'].includes(tab) ? tab : 'work'}>
+        <TabsList>
+          <TabsTrigger value="work">Work</TabsTrigger>
+          <TabsTrigger value="summary">Summary</TabsTrigger>
+          <TabsTrigger value="notes">Notes</TabsTrigger>
+          <TabsTrigger value="settings">Settings</TabsTrigger>
+        </TabsList>
+        <TabsContent value="work" className="grid gap-6 pt-2">
+          <section className="grid gap-3">
+            <h2 className="text-lg font-semibold">Projects</h2>
+            {client.projects.length ? <div className="project-grid">{client.projects.map((project) => <ProjectCard key={project.id} project={project} links={links} />)}</div> : <p className="text-sm text-muted-foreground">No projects.</p>}
+          </section>
+        </TabsContent>
+        <TabsContent value="summary" className="pt-2"><SummaryPanel client={client.slug} /></TabsContent>
+        <TabsContent value="notes" className="pt-2"><NotesList notes={notes.data || { path: null, files: [] }} links={links} who={client.name} /></TabsContent>
+        <TabsContent value="settings" className="pt-2"><ClientForm client={client} notesRoot={links.notesRoot} /></TabsContent>
+      </Tabs>
+    </>
+  );
+}

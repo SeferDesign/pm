@@ -1,0 +1,212 @@
+import Foundation
+import Observation
+
+/// A value for a JSON body, for the few calls that need an explicit null (clearing a planned day).
+nonisolated enum JSONValue: Encodable, Sendable {
+    case string(String)
+    case bool(Bool)
+    case int(Int)
+    case null
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        switch self {
+        case .string(let value): try container.encode(value)
+        case .bool(let value): try container.encode(value)
+        case .int(let value): try container.encode(value)
+        case .null: try container.encodeNil()
+        }
+    }
+}
+
+nonisolated struct LaunchBody: Encodable, Sendable {
+    var taskId: Int?
+    var projectId: Int?
+    var action: String
+    var newThread: Bool
+}
+
+/// A short message shown over the window: what a launch or a change did.
+struct Banner: Identifiable, Equatable {
+    enum Kind { case info, success, failure }
+    let id = UUID()
+    var kind: Kind
+    var text: String
+}
+
+/// The app's one shared state: the connection, the API client, what the sidebar and menu bar show, and the writes every screen
+/// shares (changing a task, launching one). Screens load their own data and reload when `revision` changes.
+@Observable
+final class AppSession {
+    var connection: Connection {
+        didSet {
+            guard connection != oldValue else { return }
+            connection.save()
+            api = APIClient(connection: connection)
+            didChangeData()
+        }
+    }
+    private(set) var api: APIClient?
+    private(set) var revision = 0
+    private(set) var overview: Overview?
+    private(set) var overviewError: String?
+    /// The server turned the app away: sign in (Settings, or the sign-in page that replaces the window).
+    private(set) var needsSignIn = false
+    /// Who is signed in, when the server said.
+    private(set) var email: String? = UserDefaults.standard.string(forKey: "signedInEmail")
+    var banner: Banner?
+
+    init(connection: Connection = .load()) {
+        self.connection = connection
+        api = APIClient(connection: connection)
+    }
+
+    var agentOnline: Bool { overview?.agent.online ?? false }
+    var unseenChanges: Int { overview?.changes?.unseen ?? 0 }
+
+    /// Every screen reloads after this.
+    func didChangeData() {
+        revision += 1
+    }
+
+    func client() throws -> APIClient {
+        guard let api else { throw APIError.offline(connection.url) }
+        return api
+    }
+
+    func get<T: Decodable & Sendable>(_ path: String, query: [String: String] = [:]) async throws -> T {
+        try await client().get(path, query: query)
+    }
+
+    func loadOverview() async {
+        do {
+            overview = try await get("/overview")
+            overviewError = nil
+            needsSignIn = false
+        } catch {
+            overviewError = error.localizedDescription
+            if case APIError.unauthorized = error { needsSignIn = true }
+        }
+    }
+
+    // MARK: Signing in
+
+    /// Signs in through the web page (authorization code with PKCE) in a secure browser sheet, so saved passwords, passkeys and
+    /// two-factor work as on the web. `authenticate` shows the sheet and returns the address it was sent back to.
+    func signIn(server: String, authenticate: @escaping @Sendable (URL) async throws -> URL) async throws {
+        guard let api = Connection(url: server, token: "").apiURL else { throw APIError.offline(server) }
+        let root = api.deletingLastPathComponent()
+        let endpoints = try await OAuth.discover(api: root)
+        let clientId = try await OAuth.register(endpoints: endpoints, name: "pm on \(Host.current().localizedName ?? "this Mac")")
+        let verifier = OAuth.makeVerifier()
+        let state = OAuth.makeState()
+        guard let url = OAuth.authorizationURL(endpoints: endpoints, clientId: clientId, challenge: OAuth.challenge(for: verifier), state: state) else {
+            throw APIError.badResponse
+        }
+        let callback = try await authenticate(url)
+        let code = try OAuth.callbackCode(from: callback, expectedState: state)
+        let tokens = try await OAuth.exchange(code: code, verifier: verifier, clientId: clientId, endpoints: endpoints)
+        Keychain.saveTokens(tokens)
+        email = await OAuth.email(endpoints: endpoints, accessToken: tokens.accessToken)
+        UserDefaults.standard.set(email, forKey: "signedInEmail")
+        needsSignIn = false
+        var next = connection
+        next.url = server
+        next.oauth = tokens
+        connection = next
+        await loadOverview()
+    }
+
+    /// Ends this app's sign-in on the server and forgets it here.
+    func signOut() async {
+        if let tokens = connection.oauth { await OAuth.revoke(tokens) }
+        Keychain.deleteTokens()
+        UserDefaults.standard.removeObject(forKey: "signedInEmail")
+        email = nil
+        var next = connection
+        next.oauth = nil
+        connection = next
+        await loadOverview()
+    }
+
+    func show(_ kind: Banner.Kind, _ text: String) {
+        let banner = Banner(kind: kind, text: text)
+        self.banner = banner
+        Task {
+            try? await Task.sleep(for: .seconds(kind == .failure ? 8 : 4))
+            if self.banner?.id == banner.id { self.banner = nil }
+        }
+    }
+
+    // MARK: Changing tasks
+
+    /// `status` changes a task at its source (start, done, reopen, drop). `focus` and `plannedFor` are pm's own.
+    @discardableResult
+    func update(_ task: PMTask, status: String? = nil, focus: Bool? = nil, plannedFor: String?? = nil) async -> PMTask? {
+        var body: [String: JSONValue] = [:]
+        if let status { body["status"] = .string(status) }
+        if let focus { body["focus"] = .bool(focus) }
+        if let plannedFor { body["planned_for"] = plannedFor.map(JSONValue.string) ?? .null }
+        do {
+            let updated: PMTask = try await client().send("PATCH", "/tasks/\(task.id)", body: body)
+            didChangeData()
+            return updated
+        } catch {
+            show(.failure, error.localizedDescription)
+            return nil
+        }
+    }
+
+    // MARK: Launching
+
+    static let launchNames = ["t3": "T3 thread", "rex": "Rex tab", "editor": "editor"]
+
+    /// Queues a launch for `pm agent` on this Mac and follows it for a while, so the banner says whether it worked.
+    func launch(task: PMTask? = nil, projectId: Int? = nil, action: String = "t3", newThread: Bool = false) async {
+        let name = Self.launchNames[action] ?? action
+        show(.info, "Starting \(name)…")
+        do {
+            let body = LaunchBody(taskId: task?.id, projectId: projectId ?? task?.projectId, action: action, newThread: newThread)
+            let queued: LaunchResult = try await client().send("POST", "/launches", body: body)
+            guard queued.agent.online else {
+                show(.failure, "Queued, but pm agent is not running. Run `pm agent install` on this Mac.")
+                return
+            }
+            for _ in 0..<40 {
+                try await Task.sleep(for: .seconds(1))
+                let state: LaunchState = try await get("/launches/\(queued.launch.id)")
+                switch state.status {
+                case "done": show(.success, state.message ?? "Started \(name)"); return
+                case "failed", "expired": show(.failure, state.message ?? "Could not start \(name)"); return
+                default: continue
+                }
+            }
+            show(.info, "Still waiting for pm agent.")
+        } catch {
+            show(.failure, error.localizedDescription)
+        }
+    }
+
+    /// The task written as a prompt, on the clipboard.
+    func copyPrompt(_ task: PMTask) async {
+        do {
+            let detail: TaskDetail = try await get("/tasks/\(task.id)")
+            Pasteboard.copy(detail.prompt ?? task.title)
+            show(.success, "Copied the task as a prompt")
+        } catch {
+            show(.failure, error.localizedDescription)
+        }
+    }
+
+    func sync() async {
+        show(.info, "Syncing…")
+        do {
+            let _: APIClient.Empty = try await client().send("POST", "/sync")
+            await loadOverview()
+            didChangeData()
+            show(.success, "Synced")
+        } catch {
+            show(.failure, error.localizedDescription)
+        }
+    }
+}

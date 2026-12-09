@@ -1,0 +1,92 @@
+import Foundation
+import Testing
+@testable import PM
+
+struct ModelTests {
+    private let decoder: JSONDecoder = {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        return decoder
+    }()
+
+    @Test func taskDecodesWithMissingFields() throws {
+        let json = ##"{"id":7,"title":"Fix the thing","source":"clickup","state":"active","focus":true,"client_name":"Globex","client_color":"#019eff","due_date":"2026-12-09","project_repo_path":"/tmp/x"}"##
+        let task = try decoder.decode(PMTask.self, from: Data(json.utf8))
+        #expect(task.id == 7)
+        #expect(task.isActive)
+        #expect(task.clientName == "Globex")
+        #expect(task.scheduledDay == "2026-12-09")
+        #expect(task.plannedFor == nil)
+    }
+
+    @Test func taskDetailReadsTheTaskAndItsExtras() throws {
+        let json = #"{"id":7,"title":"A","source":"github","state":"open","focus":false,"prompt":"Do A","branch":"pm-7-a","subtasks":[{"id":8,"title":"B","source":"github","state":"done","focus":false}]}"#
+        let detail = try decoder.decode(TaskDetail.self, from: Data(json.utf8))
+        #expect(detail.task.title == "A")
+        #expect(detail.prompt == "Do A")
+        #expect(detail.subtasks.map(\.id) == [8])
+        #expect(detail.subtasks[0].isDone)
+    }
+
+    @Test func aPlanByProjectCarriesItsTasks() throws {
+        let json = #"""
+        {"id":4,"kind":"day","by":"project","start_date":"2026-12-09","end_date":"2026-12-09","status":"proposed","source":"rules",
+         "settings":{"work_start":"08:30","work_end":"16:30"},
+         "blocks":[{"id":"b1","task_id":7,"title":"Globex - App","tasks":[{"id":7,"title":"Ship it"},{"id":8,"title":"Fix nav"}],"start_local":"2026-12-09T09:00","end_local":"2026-12-09T10:00","minutes":60,"on_calendar":false}],
+         "deferred":[],"days":[],"candidates":[{"id":7,"title":"Globex - App","tasks":[{"id":7,"title":"Ship it"}]}],"problems":[]}
+        """#
+        let plan = try decoder.decode(Plan.self, from: Data(json.utf8))
+        #expect(plan.by == "project")
+        #expect(plan.blocks[0].title == "Globex - App")
+        #expect(plan.blocks[0].tasks?.map(\.title) == ["Ship it", "Fix nav"])
+    }
+
+    @Test func planDecodes() throws {
+        let json = #"""
+        {"id":3,"kind":"day","start_date":"2026-12-09","end_date":"2026-12-09","status":"proposed","source":"rules","summary":"1 block","note":null,
+         "revision":1,"settings":{"work_start":"08:30","work_end":"16:30"},
+         "blocks":[{"id":"b1","task_id":7,"title":"Fix","start_local":"2026-12-09T09:00","end_local":"2026-12-09T09:45","minutes":45,"reason":"overdue","on_calendar":false}],
+         "deferred":[{"task_id":9,"title":"Later","reason":"no free time"}],
+         "days":[{"day":"2026-12-09","events":[{"id":"e1","title":"Standup","start_local":"2026-12-09T10:00","end_local":"2026-12-09T10:15","busy":true,"all_day":false,"calendar":"Work"}]}],
+         "candidates":[{"id":7,"title":"Fix","client":"Globex","project":null,"why":["overdue"],"estimate":45,"due":"2026-12-08"}],
+         "problems":[]}
+        """#
+        let plan = try decoder.decode(Plan.self, from: Data(json.utf8))
+        #expect(plan.blocks.first?.startLocal == "2026-12-09T09:00")
+        #expect(plan.days.first?.events.first?.title == "Standup")
+        #expect(!plan.isLocked)
+        #expect(plan.deferred.first?.taskId == 9)
+    }
+
+    @Test func blockEditEncodesSnakeCase() throws {
+        let encoder = JSONEncoder()
+        encoder.keyEncodingStrategy = .convertToSnakeCase
+        let data = try encoder.encode(PlanPatch(blocks: [BlockEdit(id: "b1", taskId: 7, startLocal: "2026-12-09T09:30", endLocal: "2026-12-09T10:00", reason: nil)]))
+        let text = String(decoding: data, as: UTF8.self)
+        #expect(text.contains("\"start_local\":\"2026-12-09T09:30\""))
+        #expect(text.contains("\"task_id\":7"))
+    }
+
+    /// Reads the running stack's real answers, so a change to the API shows up here. `PM_LIVE_API=1 make test`.
+    @Test func liveAPIDecodes() async throws {
+        guard ProcessInfo.processInfo.environment["PM_LIVE_API"] == "1" else { return }
+        let client = try #require(APIClient(connection: Connection(url: Connection.defaultURL, token: Connection.defaultToken)))
+        let overview: Overview = try await client.get("/overview")
+        #expect(overview.counts.open >= 0)
+        let tasks: [PMTask] = try await client.get("/tasks", query: ["limit": "200"])
+        #expect(!tasks.isEmpty)
+        let _: [Project] = try await client.get("/projects")
+        let _: [Client] = try await client.get("/clients")
+        let _: Changes = try await client.get("/changes")
+        let _: [SyncRun] = try await client.get("/sync")
+        let _: Accounts = try await client.get("/accounts")
+        let _: SearchResults = try await client.get("/search", query: ["q": "the"])
+        let detail: TaskDetail = try await client.get("/tasks/\(tasks[0].id)")
+        #expect(detail.task.id == tasks[0].id)
+        let project: ProjectDetail = try await client.get("/projects/\(tasks.compactMap(\.projectId).first ?? 1)")
+        #expect(!project.project.name.isEmpty)
+        let listing: [PlanListing] = try await client.get("/plans", query: ["date": Day.today(), "kind": "day"])
+        for item in listing { let _: Plan = try await client.get("/plans/\(item.id)") }
+        let _: CalendarList = try await client.get("/calendars")
+    }
+}

@@ -1,0 +1,91 @@
+import Foundation
+import Observation
+
+enum Route: String, CaseIterable, Hashable, Identifiable {
+    case inProgress, plan, upcoming, tasks, projects, clients, changes, sources, accounts
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .inProgress: "In Progress"
+        case .plan: "Plan"
+        case .upcoming: "Upcoming"
+        case .tasks: "Tasks"
+        case .projects: "Projects"
+        case .clients: "Clients"
+        case .changes: "Changes"
+        case .sources: "Sources"
+        case .accounts: "Accounts"
+        }
+    }
+
+    var systemImage: String {
+        switch self {
+        case .inProgress: "circle.lefthalf.filled"
+        case .plan: "calendar.badge.clock"
+        case .upcoming: "calendar"
+        case .tasks: "checklist"
+        case .projects: "square.stack.3d.up"
+        case .clients: "person.2"
+        case .changes: "bell"
+        case .sources: "arrow.triangle.2.circlepath"
+        case .accounts: "key"
+        }
+    }
+}
+
+/// Where the main window is, and which task is open beside the list. The launcher and `pm://` links set it too.
+@Observable
+final class AppRouter {
+    enum Destination: Hashable {
+        case project(String)
+        case client(String)
+    }
+
+    var route: Route = .inProgress {
+        didSet { if route != oldValue { path = [] } }
+    }
+    var path: [Destination] = []
+    var selectedTaskID: Int?
+    /// A plan to show when the Plan page opens (from the launcher).
+    var planRequest: PlanRequest?
+
+    struct PlanRequest: Equatable {
+        var kind: String
+        var date: String
+    }
+
+    func select(_ task: PMTask) { selectedTaskID = task.id }
+
+    func show(_ route: Route) {
+        self.route = route
+    }
+
+    func open(_ destination: Destination) {
+        switch destination {
+        case .project: route = .projects
+        case .client: route = .clients
+        }
+        path = [destination]
+    }
+
+    func openPlan(kind: String, date: String) {
+        planRequest = PlanRequest(kind: kind, date: date)
+        route = .plan
+    }
+
+    /// pm://tasks, pm://plan/week, pm://task/12, pm://project/acme/site, pm://client/acme.
+    func handle(_ url: URL) {
+        guard url.scheme == "pm" else { return }
+        let parts = ([url.host()].compactMap { $0 } + url.pathComponents.filter { $0 != "/" })
+        switch (parts.first, parts.dropFirst().first) {
+        case ("task", let id?): selectedTaskID = Int(id)
+        case ("plan", let kind?): openPlan(kind: kind == "week" ? "week" : "day", date: Day.today())
+        case ("project", _?): open(.project(parts.dropFirst().joined(separator: "/")))
+        case ("client", let slug?): open(.client(slug))
+        case (let name?, _): if let route = Route.allCases.first(where: { $0.rawValue.lowercased() == name.lowercased() || $0.title.lowercased() == name.lowercased() }) { show(route) }
+        default: break
+        }
+    }
+}

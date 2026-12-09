@@ -1,0 +1,132 @@
+# Sources
+
+pm reads tasks from three sources (GitHub, ClickUp and Linear) and keeps a copy in its database. Your notes are not a task
+source: they are linked to clients and projects so you can see and open them from pm. Everything refreshes every
+`SYNC_INTERVAL_MINUTES` (default 10), on **Sync** in the web app, or with `pm sync [markdown|github|clickup|linear]`.
+
+A source that fails keeps its previous tasks and shows the problem on the **Sources** page; the others still refresh.
+Tasks that leave a GitHub, ClickUp or Linear list (closed, or no longer assigned to you) are kept as done for 30 days,
+marked as having left the list, so "what did I finish" has an answer; then they go. Stars (focus) and plans (a day you planned a task for) are pm's own and survive syncs.
+
+## Notes (markdown)
+
+The notes folder (`NOTES_DIR`) holds your notes. **pm only reads them**: it lists the files, shows them on a client's or
+project's **Notes** tab, finds them in ⌘K search and opens them in your notes app. It never turns a note into a task, never
+reads checkboxes, and never writes to a file. (Earlier versions did; the tasks they made are cleared on the next sync.
+Notes in your folder are untouched.)
+
+A **client** has a notes **document or folder**, and so can a **project**; a project without its own shows its client's.
+Set them in a client's or project's settings (the Finder buttons choose them) or with
+`pm client edit <client> --choose-notes` / `--choose-notes-folder`.
+
+```
+Acme Co/             a folder at the top becomes the client "Acme Co" on its own
+  README.md
+  site-rebuild.md
+  archive/           skipped, as are hidden folders
+Globex.md         a document: joins the client whose slug matches its name ("globex")
+```
+
+- Folders at the top of the notes folder become clients on their own (named from the folder). A **document** at the top
+  joins the client whose slug matches its name; other documents and folders are listed on the **Clients** page as "not
+  linked to a client yet", each with a button that creates a client from it. pm never creates a client from a document by
+  itself, so a vault with notes on people you do not work for stays tidy.
+- Files do not create projects. Add a project yourself and, if it has notes of its own, choose them in its settings.
+- A file's title is its front matter `title:`, else its first heading, else its file name.
+- If a configured notes path is missing (a disconnected drive, iCloud not synced), the Sources page says which path.
+- The **Notes** tab lists a path's files, newest first, opening them in the notes app.
+
+Notes-file links (on projects and `pm notes`) open in the app chosen on the **Sources** page or with
+`pm settings --notes-app`: Obsidian (the default), Zed, VS Code or Cursor. For Obsidian the notes folder has to be inside
+an Obsidian vault; Obsidian opens the vault that holds the file.
+
+## Subtasks
+
+Every source's subtasks are linked to their parent: ClickUp subtasks, Linear sub-issues and GitHub sub-issues (found
+through GitHub's GraphQL API, since its REST API doesn't say; a parent can be in another repository).
+
+Task lists show subtasks under their parent when both are listed, and the parent says how many are still open. A
+subtask whose parent isn't listed (done, or not assigned to you) says "Part of …" instead; pm keeps the parent's
+title for that. A task's page lists its subtasks, done ones too, and the prompt for an agent includes them, so a thread
+started on a parent sees the whole piece of work. `pm ls` nests them the same way, and `pm show` lists them.
+
+## Dates
+
+Every task shows its **start date** if it has one ("Starts" or "Started"), otherwise its **created date**, and its
+**due date** if it has one ("Overdue" in red once it has passed, until the task is done). GitHub gives created dates
+(and a milestone's due date); ClickUp gives all three. ClickUp's start and due
+dates are read as days in your timezone (`TZ` in build.env).
+
+## Changing tasks
+
+Start, done, reopen and drop work for GitHub, ClickUp and Linear: the status circle on a task in the web app (start → done → open,
+with Undo on the message that follows), or `pm start|done|reopen|drop <id>`. pm makes the change with the account
+that reads the project:
+
+| | Start | Done | Reopen | Drop |
+| --- | --- | --- | --- | --- |
+| GitHub issue | assigned to you (GitHub has no in-progress state) | closed as completed | reopened | closed as not planned |
+| ClickUp | the list's first working status, assigned to you | the list's done status (or closed) | the list's open status | the closed status |
+| Linear | the team's first started state, assigned to you | the first completed state | the first unstarted state | the first canceled state |
+
+Pull requests are left alone: merge or close them on GitHub. Undo puts the status back but leaves an assignment in place.
+Linear accounts connected before pm could change issues only allow reading; connect them again under Accounts.
+
+## Assigned to me, or everything
+
+By default a project pulls only the GitHub issues and pull requests, ClickUp tasks and Linear issues, **assigned to the
+account that reads it** (see [accounts.md](accounts.md) for which one that is). Switch a project to **all** open issues and tasks in
+its settings, or with `pm project edit <project> --assigned all` (`--assigned mine` switches back). Pull requests count
+only when they are assigned to you, not just opened by you.
+
+## GitHub
+
+Attach a repository to a project (`owner/name` or its URL). pm reads its open issues and pull requests; open pull
+requests count as in progress. Which account reads it: see [accounts.md](accounts.md).
+
+## ClickUp
+
+A project follows any number of ClickUp **lists**, **folders** and **spaces**. A folder or space stands for every list
+in it, including lists added later; archived lists are left out. Add them by pasting their ClickUp URL (`.../v/li/<id>`,
+`.../v/f/<id>`, `.../v/s/<id>`), a list id, or `space:<id>` / `folder:<id>`, in the project's settings or with
+`pm project edit <project> --add-clickup <url>`.
+
+pm reads the open tasks (not closed) of all of them, each task once even when it sits in several lists, and uses the
+task's list as its section. Tasks in a custom ("working") status count as in progress. 
+Links to ClickUp tasks open in the ClickUp desktop app (`clickup://app.clickup.com/t/<id>`), or in the browser if you
+choose that on the Sources page or with `pm settings --clickup-links web`; choose the browser on a Mac without the app.
+Which account reads them: see [accounts.md](accounts.md).
+
+A project's ClickUp tasks refresh together: if one of its lists or spaces can't be read, the project keeps its previous
+ClickUp tasks and the Sources page says which one failed.
+
+## Linear
+
+A project follows any number of Linear **teams** and **projects**. Add them in the project's settings (the picker lists
+what your connected Linear accounts can see), by team key (`ENG`) or URL, or with
+`pm project edit <project> --add-linear team:ENG`. `pm linear` lists them with their ids.
+
+pm reads the open issues (not completed or canceled) of all of them, each once, with the issue's Linear project (or
+team) as its section. Issues in a started state count as in progress; "Started" is when an issue entered that state,
+since Linear issues have no planned start date. Branches are named after the identifier (`eng-123-fix-login`) and the
+prompt asks for `ENG-123` in commits and pull requests, so Linear's GitHub integration links the work. Links to Linear issues open in the Linear desktop app (`linear://linear.app/<workspace>/issue/<id>`), or in the browser
+if you choose that on the Sources page or with `pm settings --linear-links web`. Which account reads them: see [accounts.md](accounts.md).
+
+## Pull requests
+
+A pull request that names a task goes with it: its title or description mentions the task's reference (`CU-86bd8kgme`
+for ClickUp, `ENG-123` for Linear, `Fixes #12` for a GitHub issue; pm's prompts ask agents to include it). The task
+then shows "Pull request open" and lists the PR, and the PR is not listed a second time as a task of its own.
+
+## Planning, and what changed
+
+- **Plan** a task for a day from its row (the calendar button) or with `pm plan <id> today|tomorrow|monday|+N|<date>|none`.
+  The day is pm's own: nothing changes at the source. **Upcoming** lists everything with a planned or due day (the
+  planned day wins): overdue, today, tomorrow, the rest of the week, next week, later.
+- **Changes** lists what changed at GitHub, ClickUp and Linear between syncs: new tasks on your list, tasks started,
+  finished or reopened, and tasks that left your list. A project's first read is not news. Opening Changes marks them
+  seen; the dashboard says how many are new, and `pm changes` does the same.
+- A client's **Summary** tab (or `pm summary <client> --days 7`) writes the week as an update you can paste: done, in
+  progress, coming up. "Done" counts tasks finished through pm or seen to finish at the source, not ones that just left
+  your list.
+

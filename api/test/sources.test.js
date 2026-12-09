@@ -1,0 +1,117 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { fetchRepoIssues, mapIssue, normalizeRepo } from '../src/sources/github.js';
+import { fetchListTasks, fetchTargetTasks, mapTask, normalizeClickupTarget } from '../src/sources/clickup.js';
+import { branchFor, branchSlug, promptFor } from '../src/launch.js';
+
+test('GitHub repositories can be given as owner/name or a URL', () => {
+  for (const value of ['acme/site', 'https://github.com/acme/site', 'https://github.com/acme/site/issues', 'git@github.com:acme/site.git']) {
+    assert.equal(normalizeRepo(value), 'acme/site', value);
+  }
+  assert.equal(normalizeRepo('not a repo'), null);
+});
+
+test('issues and pull requests map to tasks; an open pull request counts as work under way', () => {
+  const issue = mapIssue('o/r', { number: 7, title: 'Bug', html_url: 'u', state: 'open', labels: [{ name: 'bug' }], assignees: [{ login: 'rob' }], updated_at: '2026-12-01T00:00:00Z' });
+  assert.deepEqual([issue.external_id, issue.kind, issue.state, issue.labels, issue.assignees], ['o/r#7', 'issue', 'open', ['bug'], ['rob']]);
+  const pull = mapIssue('o/r', { number: 8, title: 'Fix', state: 'open', draft: true, pull_request: {} });
+  assert.deepEqual([pull.kind, pull.status, pull.state], ['pr', 'draft', 'active']);
+});
+
+test('GitHub pages through results and reports errors with the repository', async () => {
+  const calls = [];
+  const fetch = async (url) => {
+    calls.push(url);
+    if (url.endsWith('/graphql')) return { ok: true, json: async () => ({ data: { repository: {} } }) };
+    const page = Number(new URL(url).searchParams.get('page'));
+    const count = page === 1 ? 100 : 3;
+    return { ok: true, json: async () => Array.from({ length: count }, (_, index) => ({ number: page * 1000 + index, title: 't', state: 'open' })) };
+  };
+  assert.equal((await fetchRepoIssues('o/r', { token: 'x', fetch })).length, 103);
+  assert.equal(calls.filter((url) => url.includes('/issues?')).length, 2);
+  const failing = async () => ({ ok: false, status: 404, json: async () => ({ message: 'Not Found' }) });
+  await assert.rejects(fetchRepoIssues('o/r', { token: 'x', fetch: failing }), /GitHub o\/r: Not Found/);
+  await assert.rejects(fetchRepoIssues('o/r', { token: '' }), /No GitHub token/);
+});
+
+test('ClickUp lists, folders and spaces can be given as ids or URLs, and closed tasks are left out', async () => {
+  const cases = {
+    901234: { kind: 'list', id: '901234' },
+    'space:9012': { kind: 'space', id: '9012' },
+    'Folder: 77': { kind: 'folder', id: '77' },
+    'https://app.clickup.com/9011/v/li/901234567': { kind: 'list', id: '901234567' },
+    'https://app.clickup.com/9011/v/l/6-901234567-1?list=55': { kind: 'list', id: '55' },
+    'https://app.clickup.com/9011/v/f/123/456': { kind: 'folder', id: '123' },
+    'https://app.clickup.com/9011/v/s/90110': { kind: 'space', id: '90110' },
+    'https://app.clickup.com/9011/v/o/s/90110': { kind: 'space', id: '90110' }
+  };
+  for (const [value, expected] of Object.entries(cases)) assert.deepEqual(normalizeClickupTarget(value), expected, value);
+  assert.deepEqual(normalizeClickupTarget({ kind: 'space', id: 4 }), { kind: 'space', id: '4' });
+  assert.equal(normalizeClickupTarget('nope'), null);
+  assert.equal(normalizeClickupTarget({ kind: 'team', id: '1' }), null);
+  const task = mapTask({ id: 'abc', name: 'Do it', status: { status: 'in review', type: 'custom' }, url: 'u', due_date: String(Date.UTC(2027, 0, 1, 12)), tags: [{ name: 'web' }], priority: { priority: 'high' } });
+  assert.deepEqual([task.state, task.status, task.due_date, task.labels, task.priority], ['active', 'in review', '2027-01-01', ['web'], 'high']);
+  const fetch = async () => ({ ok: true, json: async () => ({ last_page: true, tasks: [
+    { id: '1', name: 'Open', status: { status: 'to do', type: 'open' } },
+    { id: '2', name: 'Closed', status: { status: 'complete', type: 'closed' } }
+  ] }) });
+  assert.deepEqual((await fetchListTasks('5', { token: 'pk', fetch })).map((item) => item.external_id), ['1']);
+});
+
+test('a space stands for all its lists, in and out of folders, and each task is read once', async () => {
+  const calls = [];
+  const fetch = async (url, { headers }) => {
+    calls.push([url.replace('https://api.clickup.com/api/v2', '').split('?')[0], headers.Authorization]);
+    const ok = (body) => ({ ok: true, json: async () => body });
+    if (url.endsWith('/space/9')) return ok({ id: '9', name: 'Client Space' });
+    if (url.endsWith('/v2/team')) return ok({ teams: [{ id: '777', name: 'Workspace' }] });
+    if (url.includes('/space/9/folder')) return ok({ folders: [{ id: 'f', lists: [{ id: '1', name: 'Design' }, { id: '2', name: 'Old', archived: true }] }] });
+    if (url.includes('/space/9/list')) return ok({ lists: [{ id: '3', name: 'Backlog' }] });
+    if (url.endsWith('/list/3')) return ok({ id: '3', name: 'Backlog', space: { id: '9' } });
+    const list = url.match(/\/list\/(\d+)\/task/)[1];
+    // Task "shared" sits in both lists.
+    return ok({ last_page: true, tasks: [{ id: `t${list}`, name: `In ${list}`, status: { type: 'open' } }, { id: 'shared', name: 'Shared', status: { type: 'open' } }] });
+  };
+  const result = await fetchTargetTasks([{ kind: 'space', id: '9' }, { kind: 'list', id: '3' }], { token: 'oauth-token', fetch });
+  // Each target knows where it lives in ClickUp, for the quick links.
+  assert.deepEqual(result.targets, [
+    { kind: 'space', id: '9', name: 'Client Space', url: 'https://app.clickup.com/777/v/o/s/9' },
+    { kind: 'list', id: '3', name: 'Backlog', url: 'https://app.clickup.com/777/v/li/3' }
+  ]);
+  assert.deepEqual(result.tasks.map((task) => [task.external_id, task.section]), [['t1', 'Design'], ['shared', 'Design'], ['t3', 'Backlog']]);
+  assert.equal(calls.filter(([path]) => path.endsWith('/task')).length, 2);
+  assert.ok(calls.every(([, auth]) => auth === 'Bearer oauth-token'));
+});
+
+test('branch names follow each source\'s convention', () => {
+  assert.equal(branchSlug('Add a pause-tracking tab!'), 'Add-a-pause-tracking-tab');
+  assert.equal(branchFor({ source: 'clickup', external_id: '86bd8kfy4', title: 'Add a pause tracking tab' }), 'CU-86bd8kfy4_Add-a-pause-tracking-tab');
+  assert.equal(branchFor({ source: 'github', external_id: 'o/r#42', title: 'Fix Login' }), '42-fix-login');
+  assert.equal(branchFor({ id: 9, source: 'other', external_id: 'x', title: 'Move DNS' }), 'pm-9-move-dns');
+  assert.equal(branchSlug('!!!'), 'task');
+});
+
+test('the prompt names the branch and carries the task as markdown', () => {
+  const { branch, prompt } = promptFor({
+    id: 3, source: 'clickup', kind: 'task', external_id: 'abc', title: 'Ship it', status: 'to do', client_name: 'Acme',
+    project_name: 'Site', url: 'https://app.clickup.com/t/abc', labels: [], body: 'Details here'
+  });
+  assert.equal(branch, 'CU-abc_Ship-it');
+  assert.match(prompt, /Commit on the branch `CU-abc_Ship-it` and include `CU-abc`/);
+  assert.match(prompt, /Don't change ClickUp\./);
+  assert.match(prompt, /# Ship it\n\nClient: Acme\nProject: Site/);
+  assert.match(prompt, /## Description\n\nDetails here/);
+});
+
+test('ClickUp start and due dates are days in the local timezone; created dates come from both services', () => {
+  const previous = process.env.TZ;
+  process.env.TZ = 'America/Chicago';
+  try {
+    // 2026-12-05 04:00 UTC is still the 4th in Chicago.
+    const task = mapTask({ id: 'a', name: 'x', status: { type: 'open' }, start_date: String(Date.UTC(2026, 11, 5, 4)), due_date: String(Date.UTC(2026, 11, 20, 18)), date_created: String(Date.UTC(2026, 10, 1, 12)) });
+    assert.deepEqual([task.start_date, task.due_date, task.source_created_at], ['2026-12-04', '2026-12-20', '2026-11-01T12:00:00.000Z']);
+  } finally {
+    process.env.TZ = previous;
+  }
+  assert.equal(mapIssue('o/r', { number: 1, title: 't', state: 'open', created_at: '2026-10-01T09:00:00Z' }).source_created_at, '2026-10-01T09:00:00Z');
+});

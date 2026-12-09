@@ -1,0 +1,135 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import inject from 'light-my-request';
+import { createApp } from '../src/app.js';
+import { runSync } from '../src/sync.js';
+import { MemoryStore } from '../test-support/memory-store.js';
+
+const token = 'test-token';
+const auth = { authorization: `Bearer ${token}` };
+
+async function setup() {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'pm-app-'));
+  await fs.mkdir(path.join(root, 'acme'));
+  await fs.writeFile(path.join(root, 'acme', 'site.md'), '# Site\n- [ ] Not a task\n');
+  const store = new MemoryStore();
+  const settings = { notesRoot: root };
+  const app = createApp({ store, apiAccessToken: token, settings, sync: (options) => runSync(store, { settings, ...options }) });
+  await runSync(store, { sources: ['markdown'], settings });
+  const project = await store.createProject({ client_id: 1, slug: 'site', name: 'Site' });
+  await store.upsertTask({ client_id: 1, project_id: project.id, source: 'github', scope: 'github:acme/site', external_id: 'acme/site#7', title: 'Move DNS', state: 'open', status: 'open', kind: 'issue', seen_at: 'a' });
+  return { app, store, root };
+}
+
+test('every /v1 route needs the access token; /health does not', async () => {
+  const { app } = await setup();
+  assert.equal((await inject(app, { url: '/health' })).statusCode, 200);
+  assert.equal((await inject(app, { url: '/v1/tasks' })).statusCode, 401);
+  assert.equal((await inject(app, { url: '/v1/tasks', headers: { authorization: 'Bearer wrong' } })).statusCode, 401);
+});
+
+test('a task carries its branch and prompt', async () => {
+  const { app } = await setup();
+  const response = await inject(app, { url: '/v1/tasks/1', headers: auth });
+  assert.equal(response.statusCode, 200);
+  const task = response.json();
+  assert.equal(task.branch, '7-move-dns');
+  assert.match(task.prompt, /# Move DNS/);
+});
+
+test('a note is not a task, a task can only change at its source, and stars work for every task', async () => {
+  const { app, store, root } = await setup();
+  assert.deepEqual((await store.listTasks({ state: 'all' })).map((task) => task.title), ['Move DNS']);
+  const noAccount = await inject(app, { method: 'PATCH', url: '/v1/tasks/1', headers: auth, payload: { status: 'done' } });
+  assert.equal(noAccount.statusCode, 502);
+  assert.match(noAccount.json().error, /no account can read it/);
+  assert.equal((await inject(app, { method: 'PATCH', url: '/v1/tasks/1', headers: auth, payload: { status: 'finished' } })).statusCode, 400);
+  const focus = await inject(app, { method: 'PATCH', url: '/v1/tasks/1', headers: auth, payload: { focus: true } });
+  assert.equal(focus.json().focus, true);
+  assert.equal(await fs.readFile(path.join(root, 'acme', 'site.md'), 'utf8'), '# Site\n- [ ] Not a task\n');
+});
+
+test('pm no longer adds tasks to notes', async () => {
+  const { app, root } = await setup();
+  for (const url of ['/v1/projects/site/tasks', '/v1/clients/acme/tasks']) {
+    assert.equal((await inject(app, { method: 'POST', url, headers: auth, payload: { title: 'Write redirects' } })).statusCode, 404);
+  }
+  assert.equal(await fs.readFile(path.join(root, 'acme', 'site.md'), 'utf8'), '# Site\n- [ ] Not a task\n');
+});
+
+test('projects validate their GitHub repository and ClickUp list', async () => {
+  const { app } = await setup();
+  const bad = await inject(app, { method: 'POST', url: '/v1/projects', headers: auth, payload: { client: 'acme', name: 'App', github_repo: 'nope' } });
+  assert.equal(bad.statusCode, 400);
+  const good = await inject(app, { method: 'POST', url: '/v1/projects', headers: auth, payload: { client: 'acme', name: 'Mobile App', github_repo: 'https://github.com/acme/app', clickup_targets: ['https://app.clickup.com/1/v/li/42', 'space:9', '42'] } });
+  assert.equal(good.statusCode, 201);
+  assert.deepEqual([good.json().slug, good.json().github_repo, good.json().clickup_targets], ['mobile-app', 'acme/app', [{ kind: 'list', id: '42' }, { kind: 'space', id: '9' }]]);
+  const badList = await inject(app, { method: 'PATCH', url: `/v1/projects/${good.json().id}`, headers: auth, payload: { clickup_targets: ['team:1'] } });
+  assert.equal(badList.statusCode, 400);
+  const cleared = await inject(app, { method: 'PATCH', url: `/v1/projects/${good.json().id}`, headers: auth, payload: { clickup_targets: [] } });
+  assert.deepEqual(cleared.json().clickup_targets, []);
+  const duplicate = await inject(app, { method: 'POST', url: '/v1/projects', headers: auth, payload: { client: 'acme', name: 'Mobile App' } });
+  assert.equal(duplicate.statusCode, 409);
+});
+
+test('launches are queued for the agent, claimed once, and finished', async () => {
+  const { app, store } = await setup();
+  const missingRepo = await inject(app, { method: 'POST', url: '/v1/launches', headers: auth, payload: { task_id: 1, action: 't3' } });
+  assert.equal(missingRepo.statusCode, 409);
+  await store.updateProject(1, { repo_path: '/Users/me/sites/acme' });
+  const queued = await inject(app, { method: 'POST', url: '/v1/launches', headers: auth, payload: { task_id: 1, action: 't3' } });
+  assert.equal(queued.statusCode, 201);
+  assert.deepEqual([queued.json().launch.status, queued.json().agent.online], ['queued', false]);
+
+  const claim = (await inject(app, { method: 'POST', url: '/v1/launches/claim', headers: auth, payload: { host: 'mac' } })).json();
+  assert.equal(claim.launch.status, 'running');
+  assert.equal(claim.task.branch, '7-move-dns');
+  assert.equal(claim.project.repo_path, '/Users/me/sites/acme');
+  assert.equal((await inject(app, { method: 'POST', url: '/v1/launches/claim', headers: auth })).json().launch, null);
+
+  const finished = await inject(app, { method: 'POST', url: `/v1/launches/${claim.launch.id}/finish`, headers: auth, payload: { ok: true, message: 'Started', url: 'https://app.t3.codes/threads/env/thread-1' } });
+  assert.equal(finished.json().status, 'done');
+  // The thread is remembered, so the next launch can reopen it, unless a new one is asked for.
+  assert.deepEqual((await inject(app, { url: '/v1/tasks/1', headers: auth })).json().threads, ['https://app.t3.codes/threads/env/thread-1']);
+  await inject(app, { method: 'POST', url: '/v1/launches', headers: auth, payload: { task_id: 1, action: 't3', new_thread: true } });
+  const again = (await inject(app, { method: 'POST', url: '/v1/launches/claim', headers: auth, payload: { host: 'mac' } })).json();
+  assert.deepEqual([again.launch.options, again.task.threads.length], [{ new_thread: true }, 1]);
+  await inject(app, { method: 'POST', url: `/v1/launches/${again.launch.id}/finish`, headers: auth, payload: { ok: true } });
+  const agent = (await inject(app, { url: '/v1/agent', headers: auth })).json();
+  assert.equal(agent.online, true);
+  assert.equal(agent.host, 'mac');
+  assert.equal((await inject(app, { method: 'POST', url: '/v1/launches', headers: auth, payload: { task_id: 1, action: 'nope' } })).statusCode, 400);
+});
+
+test('the app that opens notes files is a shared setting, Obsidian unless changed', async () => {
+  // A live Biz is only offered when .env names one.
+  Object.assign(process.env, { BIZ_LIVE_WEB_URL: 'https://biz.example.test', BIZ_LIVE_API_URL: 'https://api.biz.example.test' });
+  const { app } = await setup();
+  assert.equal((await inject(app, { url: '/v1/session', headers: auth })).json().notes_app, 'obsidian');
+  const changed = await inject(app, { method: 'PATCH', url: '/v1/settings', headers: auth, payload: { notes_app: 'zed' } });
+  assert.deepEqual(changed.json(), { notes_app: 'zed', notes_apps: ['obsidian', 'zed', 'vscode', 'cursor'], clickup_links: 'app', clickup_link_targets: ['app', 'web'], linear_links: 'app', biz_environment: 'live', biz_environments: ['live', 'local'] });
+  assert.equal((await inject(app, { method: 'PATCH', url: '/v1/settings', headers: auth, payload: { linear_links: 'web' } })).json().linear_links, 'web');
+  assert.equal((await inject(app, { method: 'PATCH', url: '/v1/settings', headers: auth, payload: { clickup_links: 'web' } })).json().clickup_links, 'web');
+  assert.equal((await inject(app, { url: '/v1/session', headers: auth })).json().clickup_links, 'web');
+  assert.equal((await inject(app, { method: 'PATCH', url: '/v1/settings', headers: auth, payload: { clickup_links: 'phone' } })).statusCode, 400);
+  assert.equal((await inject(app, { url: '/v1/session', headers: auth })).json().notes_app, 'zed');
+  assert.equal((await inject(app, { method: 'PATCH', url: '/v1/settings', headers: auth, payload: { notes_app: 'word' } })).statusCode, 400);
+});
+
+test('opening a pull request is off by default, can be turned on for a client, and a project can override it', async () => {
+  const { app } = await setup();
+  const prompt = async () => (await inject(app, { url: '/v1/tasks/1', headers: auth })).json().prompt;
+  assert.match(await prompt(), /Do not push or open a pull request unless I ask\./);
+  const client = await inject(app, { method: 'PATCH', url: '/v1/clients/acme', headers: auth, payload: { auto_pr: true } });
+  assert.equal(client.json().auto_pr, true);
+  assert.match(await prompt(), /When the work is done, push the branch and open a pull request/);
+  const off = await inject(app, { method: 'PATCH', url: '/v1/projects/site', headers: auth, payload: { auto_pr: false } });
+  assert.equal(off.json().auto_pr, false);
+  assert.match(await prompt(), /Do not push/);
+  const follow = await inject(app, { method: 'PATCH', url: '/v1/projects/site', headers: auth, payload: { auto_pr: 'client' } });
+  assert.equal(follow.json().auto_pr, null);
+  assert.match(await prompt(), /open a pull request/);
+});

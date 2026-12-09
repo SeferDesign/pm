@@ -1,0 +1,22 @@
+{
+  "name": "pm-cdk-stack",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "build": "tsc --noEmit",
+    "synth": "cdk synth",
+    "diff": "cdk diff",
+    "deploy": "cdk deploy --require-approval never",
+    "cdk": "cdk"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "aws-cdk": "^2.1149.0",
+    "ts-node": "^10.9.2",
+    "typescript": "^5.9.3"
+  },
+  "dependencies": {
+    "aws-cdk-lib": "^2.182.0",
+    "constructs": "^10.4.2"
+  }
+}

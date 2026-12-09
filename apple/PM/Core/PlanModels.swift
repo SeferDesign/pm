@@ -1,0 +1,158 @@
+import Foundation
+
+// Plans, as GET /plans/:id returns them. Times come twice: as an instant (`start`) and as local text in the planning
+// time zone (`startLocal`, "2026-12-09T09:30"). The app only ever shows and sends the local text, so it never deals with zones.
+
+nonisolated struct PlanBlock: Codable, Hashable, Identifiable, Sendable {
+    var id: String
+    var taskId: Int?
+    var title: String
+    var startLocal: String
+    var endLocal: String
+    var minutes: Int
+    var reason: String?
+    var onCalendar: Bool
+    /// In a plan by project: the tasks the block is time for.
+    var tasks: [TaskRef]? = nil
+}
+
+nonisolated struct TaskRef: Codable, Hashable, Identifiable, Sendable {
+    let id: Int
+    var title: String
+}
+
+nonisolated struct PlanEvent: Codable, Hashable, Identifiable, Sendable {
+    var id: String
+    var title: String
+    var startLocal: String
+    var endLocal: String
+    var key: String?
+    var ignored: Bool?
+    var busy: Bool
+    var allDay: Bool
+    var calendar: String?
+    var pm: Bool?
+}
+
+/// The calendar events a plan ignores, by key. The plan is thought through again with their time free.
+nonisolated struct IgnoredBody: Encodable, Sendable {
+    var ignored: [String]
+}
+
+nonisolated struct PlanDay: Codable, Hashable, Identifiable, Sendable {
+    var day: String
+    var events: [PlanEvent]
+    var id: String { day }
+}
+
+nonisolated struct PlanCandidate: Codable, Hashable, Identifiable, Sendable {
+    let id: Int
+    var title: String
+    var client: String?
+    var project: String?
+    var why: [String]?
+    var estimate: Int?
+    var due: String?
+    var tasks: [TaskRef]? = nil
+}
+
+nonisolated struct Deferred: Codable, Hashable, Sendable {
+    var taskId: Int
+    var title: String?
+    var reason: String?
+}
+
+nonisolated struct PlanSettingsHours: Codable, Hashable, Sendable {
+    var workStart: String
+    var workEnd: String
+}
+
+nonisolated struct Plan: Codable, Hashable, Identifiable, Sendable {
+    let id: Int
+    var kind: String
+    /// "project" (blocks are "Client - project") or "task".
+    var by: String? = nil
+    var startDate: String
+    var endDate: String
+    var status: String
+    var source: String?
+    var summary: String?
+    var note: String?
+    var revision: Int?
+    var settings: PlanSettingsHours
+    var blocks: [PlanBlock]
+    var deferred: [Deferred]
+    var days: [PlanDay]
+    var candidates: [PlanCandidate]
+    var problems: [String]
+
+    var isLocked: Bool { status == "locked" }
+    var isDrafting: Bool { status == "drafting" }
+}
+
+/// What GET /plans lists for a day or week.
+nonisolated struct PlanListing: Codable, Hashable, Identifiable, Sendable {
+    let id: Int
+    var kind: String
+    var startDate: String
+    var status: String
+}
+
+nonisolated struct PlanningSettings: Codable, Hashable, Sendable {
+    var workStart: String
+    var workEnd: String
+    var workdays: [Int]
+    var bufferMinutes: Int
+    var planBy: String? = nil
+    var useClaude: Bool
+    var zone: String?
+}
+
+nonisolated struct BlockEdit: Codable, Hashable, Sendable {
+    var id: String
+    var taskId: Int?
+    var startLocal: String
+    var endLocal: String
+    var reason: String?
+}
+
+/// One of your Google calendars. `includeBusy` is "plan around this one"; a calendar with it off is never read.
+nonisolated struct PlanCalendar: Codable, Hashable, Identifiable, Sendable {
+    var id: Int
+    var accountId: Int
+    var accountLogin: String?
+    var name: String
+    var color: String?
+    var accessRole: String?
+    var includeBusy: Bool
+    var isTarget: Bool?
+    var googleId: String
+}
+
+nonisolated struct TargetCalendar: Codable, Hashable, Sendable {
+    var accountId: Int
+    var calendarId: String
+}
+
+nonisolated struct TargetBody: Encodable, Sendable {
+    var targetCalendar: TargetCalendar?
+    // A missing target has to reach the API as null, which clears it.
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(targetCalendar, forKey: .targetCalendar)
+    }
+    enum CodingKeys: String, CodingKey { case targetCalendar }
+}
+
+nonisolated struct CalendarList: Codable, Sendable {
+    var calendars: [PlanCalendar]
+    var target: TargetCalendar?
+}
+
+nonisolated struct CalendarUse: Encodable, Sendable {
+    var includeBusy: Bool
+}
+
+nonisolated struct ClaudeBody: Encodable, Sendable {
+    var claude: Bool
+}

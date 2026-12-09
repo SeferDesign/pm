@@ -1,0 +1,785 @@
+import path from 'node:path';
+import express from 'express';
+import helmet from 'helmet';
+import { MySqlStore, launchActions, projectStatuses } from './db/store.js';
+import { runSync, sourceNames, syncSettings, taskSourceNames } from './sync.js';
+import { markdownFiles, findUnlinked, listNotesFiles, notesKind, slugify } from './sources/markdown.js';
+import { normalizeRepo } from './sources/github.js';
+import { normalizeClickupTarget } from './sources/clickup.js';
+import { normalizeLinearTarget } from './sources/linear.js';
+import { promptFor } from './launch.js';
+import { clientSummary } from './summary.js';
+import { planningRoutes } from './planning/routes.js';
+import { syncCalendars } from './planning/service.js';
+import { completeGoogleSignIn, defaultGoogleRedirect, googleAuthorizeUrl, googleRedirect } from './google.js';
+import { bizAuthorizeUrl, bizEndpoints, bizRedirect, bizEnvironments, completeBizSignIn, createPkce, ensureBizClient, listBizClients } from './biz.js';
+import { stateForStatus, taskStatuses, writers } from './writes.js';
+import { listClickupLocations, listGithubRepos, listLinearLocations } from './directory.js';
+import { replaceNotes } from './notes-ingest.js';
+import { createAuthRouter } from './routing/auth.js';
+import { createAuthenticationMiddleware } from './routing/authentication.js';
+import { createOAuthRouters, oauthPublicCors, scopeAllowsMethod } from './routing/oauth/routes.js';
+import { createOriginProtection, createRateLimiters } from './routing/security.js';
+import { appVersion } from './version.js';
+import { authorizeUrl, completeSignIn, createState, credentialsFor, encryptToken, loadCredentials, oauthReady, oauthSettings, providerLabels, providers, readState, readWithCredentials, redirectUri } from './accounts.js';
+
+// Apps that can open a notes file from a link. Obsidian finds the vault that holds the file on its own.
+export const notesApps = ['obsidian', 'zed', 'vscode', 'cursor'];
+const defaultNotesApp = 'obsidian';
+// Where ClickUp and Linear task links open: the desktop app (clickup:// or linear://) or the browser.
+export const clickupLinkTargets = ['app', 'web'];
+const defaultClickupLinks = 'app';
+const defaultLinearLinks = 'app';
+const colorPattern = /^#[0-9a-f]{6}$/i;
+// The agent checks in every few seconds while it waits; a minute of silence means it is not running.
+const agentOnlineSeconds = 60;
+
+/** A pick as the web app sees it: the chosen path once there is one. */
+const presentPick = (launch) => ({ id: launch.id, status: launch.status, path: launch.status === 'done' ? launch.result_url : null, message: launch.message || null });
+
+class HttpError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
+const fail = (status, message) => { throw new HttpError(status, message); };
+const text = (value) => (typeof value === 'string' && value.trim() ? value.trim() : null);
+// Express 5 passes rejected promises to the error handler, so handlers can simply throw.
+const route = (handler) => handler;
+
+function clientInput(body, { creating }) {
+  const input = {};
+  if (body.name !== undefined) input.name = text(body.name) || fail(400, 'A client needs a name');
+  if (body.slug !== undefined || creating) input.slug = slugify(body.slug || body.name) || fail(400, 'A client needs a name');
+  if (body.color !== undefined) input.color = body.color ? (colorPattern.test(body.color) ? body.color : fail(400, 'Color must look like #3a7bd5')) : null;
+  if (body.notes_folder !== undefined) input.notes_folder = notesPathInput(body.notes_folder);
+  if (body.instructions !== undefined) input.instructions = text(body.instructions);
+  if (body.archived !== undefined) input.archived = Boolean(body.archived);
+  if (body.biz_client_id !== undefined) input.biz_client_id = text(String(body.biz_client_id ?? ''));
+  if (body.auto_pr !== undefined) input.auto_pr = body.auto_pr === true || body.auto_pr === 'true';
+  if (creating && !input.name) fail(400, 'A client needs a name');
+  return input;
+}
+
+/** A notes document or folder, relative to the notes folder, with no way out of it. */
+function notesPathInput(value) {
+  const clean = text(value)?.replace(/^\/+/, '').replace(/\/+$/, '');
+  if (!clean) return null;
+  if (clean.split('/').includes('..')) fail(400, 'A notes path has to stay inside the notes folder');
+  return clean;
+}
+
+function targetsInput(value, normalize, label, expected) {
+  const values = (Array.isArray(value) ? value : [value]).filter((item) => item !== null && item !== '');
+  const targets = [];
+  for (const item of values) {
+    const target = normalize(item) || fail(400, `${label} "${typeof item === 'object' ? JSON.stringify(item) : item}" is not ${expected}`);
+    if (!targets.some((known) => known.kind === target.kind && known.id === target.id)) targets.push(target);
+  }
+  return targets;
+}
+
+function projectInput(body, { creating }) {
+  const input = {};
+  if (body.name !== undefined) input.name = text(body.name) || fail(400, 'A project needs a name');
+  if (body.slug !== undefined || creating) input.slug = slugify(body.slug || body.name) || fail(400, 'A project needs a name');
+  if (body.status !== undefined) input.status = projectStatuses.includes(body.status) ? body.status : fail(400, `Status must be one of ${projectStatuses.join(', ')}`);
+  for (const field of ['description', 'repo_path', 'base_branch', 'instructions', 'agent_provider', 'agent_model']) {
+    if (body[field] !== undefined) input[field] = text(body[field]);
+  }
+  if (body.notes_file !== undefined) input.notes_file = notesPathInput(body.notes_file);
+  // Open a pull request when the work is done: true, false, or null / "client" to follow the client (the default).
+  if (body.auto_pr !== undefined) {
+    input.auto_pr = body.auto_pr === null || body.auto_pr === '' || body.auto_pr === 'client' ? null : body.auto_pr === true || body.auto_pr === 'true';
+  }
+  // On (the default): only GitHub, ClickUp and Linear issues assigned to the account that reads the project.
+  if (body.assigned_only !== undefined) input.assigned_only = body.assigned_only === true || body.assigned_only === 'true';
+  if (body.github_repo !== undefined) {
+    input.github_repo = text(body.github_repo) ? normalizeRepo(body.github_repo) || fail(400, 'GitHub repository must look like owner/name') : null;
+  }
+  // Each replaces the whole set. ClickUp: lists, folders and spaces (ids, "space:123", or URLs). Linear: teams and
+  // projects ("team:ENG", a team key, "project:<id>", or URLs).
+  if (body.clickup_targets !== undefined) input.clickup_targets = targetsInput(body.clickup_targets, normalizeClickupTarget, 'ClickUp', 'a list, folder or space id or URL');
+  if (body.linear_targets !== undefined) input.linear_targets = targetsInput(body.linear_targets, normalizeLinearTarget, 'Linear', 'a team key, team or project URL, or project:<id>');
+  if (creating && !input.name) fail(400, 'A project needs a name');
+  return input;
+}
+
+export function createApp({
+  store = new MySqlStore(),
+  apiAccessToken = process.env.API_ACCESS_TOKEN,
+  otpSecretEncryptionKey = process.env.OTP_SECRET_ENCRYPTION_KEY,
+  sessionCookieDomain = process.env.SESSION_COOKIE_DOMAIN,
+  sendResetEmail,
+  webAuthn,
+  publicAppUrl = process.env.PUBLIC_APP_URL,
+  publicApiUrl = process.env.PUBLIC_API_URL,
+  buildEnv = process.env.BUILD_ENV,
+  rateLimits = {},
+  settings = syncSettings(),
+  sync = (options) => runSync(store, { settings, ...options }),
+  oauth = oauthSettings(),
+  fetch = globalThis.fetch,
+  google = undefined,
+  corsAllowedOrigins = (process.env.CORS_ALLOWED_ORIGINS || '').split(',').map((value) => value.trim()).filter(Boolean),
+  trustProxy = process.env.TRUST_PROXY === '1' ? 1 : false
+} = {}) {
+  const app = express();
+  app.disable('x-powered-by');
+  app.set('trust proxy', trustProxy);
+  app.use(helmet({ contentSecurityPolicy: false, crossOriginResourcePolicy: false, strictTransportSecurity: buildEnv === 'prod' }));
+  app.use('/v1', (req, res, next) => {
+    res.set('Cache-Control', 'no-store');
+    return next();
+  });
+  // The notes snapshot the Mac agent sends can be large; everything else is small.
+  const smallJson = express.json({ limit: '1mb' });
+  const notesJson = express.json({ limit: '25mb' });
+  app.use((req, res, next) => (req.path === '/v1/notes/snapshot' ? notesJson : smallJson)(req, res, next));
+
+  // Discovery, registration, token and revocation endpoints are open to any origin; see oauthPublicCors.
+  app.use(oauthPublicCors);
+
+  // The web app is served from another host than the API in the cloud.
+  app.use((req, res, next) => {
+    const origin = req.headers.origin;
+    if (origin && corsAllowedOrigins.includes(origin)) {
+      res.set('Access-Control-Allow-Origin', origin);
+      res.set('Access-Control-Allow-Credentials', 'true');
+      res.set('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+      res.set('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+    }
+    res.vary('Origin');
+    if (req.method === 'OPTIONS') return res.sendStatus(204);
+    return next();
+  });
+
+  const limiters = createRateLimiters(rateLimits);
+  app.use('/v1', createOriginProtection(corsAllowedOrigins));
+  app.use('/v1/auth', limiters.auth);
+  app.use(['/v1/oauth/register', '/v1/oauth/device_authorization'], limiters.register);
+  app.use('/v1/auth/password-reset', limiters.reset);
+
+  app.get('/health', (req, res) => res.json({ status: 'ok', service: 'api' }));
+  app.get('/v1/health', (req, res) => res.json({ status: 'ok', service: 'api', version: appVersion }));
+
+  const appOAuth = createOAuthRouters(store, { publicApiUrl, publicAppUrl });
+  app.use('/.well-known', appOAuth.discovery);
+
+  // Everything under /v1 needs a signed-in user or a credential, except signing in itself and the OAuth endpoints an app
+  // uses before it has any.
+  const authenticationMiddleware = createAuthenticationMiddleware(store, apiAccessToken);
+  const publicPosts = new Set([
+    '/auth/login', '/auth/password-reset', '/auth/password-reset/confirm',
+    '/auth/passkeys/authentication/options', '/auth/passkeys/authentication/verify',
+    '/oauth/register', '/oauth/token', '/oauth/revoke', '/oauth/device_authorization'
+  ]);
+  app.use('/v1', (req, res, next) => {
+    if (req.method === 'POST' && publicPosts.has(req.path)) return next();
+    if (req.path === '/health') return next();
+    req.authenticationRequired = true;
+    return authenticationMiddleware(req, res, next);
+  });
+  app.use('/v1', limiters.api, (req, res, next) => {
+    if (!req.authenticationRequired || req.path === '/health') return next();
+    // API keys and OAuth tokens are limited to their scopes: `read` covers GET, `write` everything else.
+    if (req.authScopes && !scopeAllowsMethod(req.authScopes, req.method)) {
+      res.set('WWW-Authenticate', 'Bearer error="insufficient_scope", scope="write"');
+      return res.status(403).json({ error: 'This credential only has read access', code: 'insufficient_scope' });
+    }
+    if (req.authSource) return next();
+    res.set('WWW-Authenticate', 'Bearer');
+    return res.status(401).json({ error: 'Unauthorized' });
+  });
+  app.use('/v1/oauth', appOAuth.protocol);
+  app.use('/v1/auth/oauth', appOAuth.account);
+  app.use('/v1/auth', createAuthRouter(store, { otpSecretEncryptionKey, sessionCookieDomain, sendResetEmail, publicAppUrl, webAuthn }));
+
+  const v1 = express.Router();
+  app.use('/v1', v1);
+
+  const findClient = async (ref) => (await store.getClient(ref)) || fail(404, 'Client not found');
+  const findProject = async (ref) => (await store.getProject(ref)) || fail(404, 'Project not found');
+  const findTask = async (id) => (await store.getTask(id)) || fail(404, 'Task not found');
+
+  async function agentStatus() {
+    const seenAt = await store.getSetting('agent_seen_at');
+    const seconds = seenAt ? (Date.now() - Date.parse(seenAt)) / 1000 : null;
+    return { seen_at: seenAt, online: seconds !== null && seconds < agentOnlineSeconds, host: await store.getSetting('agent_host') };
+  }
+
+  v1.get('/session', route(async (req, res) => {
+    const accounts = await store.listAccounts();
+    const connected = (provider) => accounts.some((account) => account.provider === provider);
+    // Where the notes live on your Mac, for links that open a file: the folder mounted into the local stack, else the one
+    // `pm agent` last pushed from.
+    const notesHost = process.env.NOTES_DIR_HOST || (settings.notesFromAgent ? await store.getSetting('notes_root_host') : null) || (settings.notesFromAgent ? null : settings.notesRoot);
+    res.json({ ok: true, notes_root: settings.notesRoot ? notesHost : null, notes_from_agent: Boolean(settings.notesFromAgent),
+      notes_app: (await store.getSetting('notes_app')) || defaultNotesApp,
+      clickup_links: (await store.getSetting('clickup_links')) || defaultClickupLinks,
+      linear_links: (await store.getSetting('linear_links')) || defaultLinearLinks,
+      sources: {
+        markdown: Boolean(settings.notesRoot),
+        github: Boolean(settings.githubToken) || connected('github'),
+        clickup: Boolean(settings.clickupToken) || connected('clickup'),
+        linear: Boolean(settings.linearToken) || connected('linear')
+      } });
+  }));
+
+  // -------------------------------------------------------------------------------------------------------- settings
+
+  const readSettings = async () => ({
+    notes_app: (await store.getSetting('notes_app')) || defaultNotesApp,
+    notes_apps: notesApps,
+    biz_environment: (await useBiz()).environment,
+    biz_environments: oauth.biz.environment === 'custom' ? ['custom'] : Object.keys(bizEnvironments()),
+    clickup_links: (await store.getSetting('clickup_links')) || defaultClickupLinks,
+    clickup_link_targets: clickupLinkTargets,
+    linear_links: (await store.getSetting('linear_links')) || defaultLinearLinks
+  });
+
+  v1.get('/settings', route(async (req, res) => res.json(await readSettings())));
+
+  v1.patch('/settings', route(async (req, res) => {
+    if (req.body?.notes_app !== undefined) {
+      if (!notesApps.includes(req.body.notes_app)) fail(400, `notes_app must be one of ${notesApps.join(', ')}`);
+      await store.setSetting('notes_app', req.body.notes_app);
+    }
+    // Which Biz to connect to. Accounts and ties made against the other one mean nothing here, so switching asks first
+    // (`force`) and clears them.
+    if (req.body?.biz_environment !== undefined) {
+      if (!Object.hasOwn(bizEnvironments(), req.body.biz_environment)) fail(400, `biz_environment must be one of ${Object.keys(bizEnvironments()).join(', ')}`);
+      if ((await useBiz()).environment === 'custom') fail(409, 'BIZ_WEB_URL and BIZ_INTERNAL_URL are set in .env, so that Biz is used. Remove them to choose here');
+      const current = oauth.biz.environment;
+      if (req.body.biz_environment !== current) {
+        const connected = await store.listAccounts({ provider: 'biz' });
+        const tied = (await store.listClients({ includeArchived: true })).filter((client) => client.biz_client_id).length;
+        if ((connected.length || tied) && req.body.force !== true) {
+          fail(409, `Switching to ${req.body.biz_environment} Biz disconnects your Biz account${tied ? ` and unties ${tied} ${tied === 1 ? 'client' : 'clients'}` : ''}, since ids differ between them. Confirm to go ahead`);
+        }
+        for (const account of connected) await store.deleteAccount(account.id);
+        await store.clearBizTies();
+        await store.setSetting('biz_oauth_client', '');
+      }
+      await store.setSetting('biz_environment', req.body.biz_environment);
+    }
+    for (const name of ['clickup_links', 'linear_links']) {
+      if (req.body?.[name] === undefined) continue;
+      if (!clickupLinkTargets.includes(req.body[name])) fail(400, `${name} must be one of ${clickupLinkTargets.join(', ')}`);
+      await store.setSetting(name, req.body[name]);
+    }
+    res.json(await readSettings());
+  }));
+
+  // -------------------------------------------------------------------------------------------------------- accounts
+
+  const findProvider = (name) => (providers.includes(name) ? name : fail(404, `Accounts are for ${providers.join(', ')}`));
+  const environmentTokens = { github: settings.githubToken, clickup: settings.clickupToken, linear: settings.linearToken, google: null, biz: null };
+  // Which Biz (live or local) is a setting you can change, so the addresses are read when they are needed.
+  const useBiz = async () => {
+    const chosen = await store.getSetting('biz_environment');
+    if (chosen || !oauth.biz) oauth.biz = bizEndpoints(chosen);
+    return oauth.biz;
+  };
+  const credentialsNow = async () => { await useBiz(); return loadCredentials(store, settings, { oauth, fetch }); };
+
+  v1.get('/accounts', route(async (req, res) => {
+    await useBiz();
+    const status = (provider) => ({
+      ...(provider === 'biz' && { environment: oauth.biz.environment, environments: oauth.biz.environment === 'custom' ? ['custom'] : Object.keys(bizEnvironments()), web_url: oauth.biz.webUrl }),
+      oauth: oauthReady(oauth, provider),
+      redirect_uri: provider === 'google' ? (oauth.google?.redirectUri || defaultGoogleRedirect) : redirectUri(oauth, provider),
+      environment_token: Boolean(environmentTokens[provider])
+    });
+    res.json({ accounts: await store.listAccounts(), providers: Object.fromEntries(providers.map((provider) => [provider, status(provider)])) });
+  }));
+
+  // Starts a sign-in: returns the provider's page to send the browser to.
+  v1.post('/accounts/:provider/authorize', route(async (req, res) => {
+    const provider = findProvider(req.params.provider);
+    if (provider === 'biz') await useBiz();
+    if (!oauthReady(oauth, provider)) {
+      const prefix = provider.toUpperCase();
+      fail(409, `${providerLabels[provider]} sign-in is not set up. Set ${prefix}_CLIENT_ID and ${prefix}_CLIENT_SECRET in .env and restart (see docs/accounts.md)`);
+    }
+    if (provider === 'biz') {
+      // Biz: register pm with Biz's OAuth server if it hasn't yet, then send you to Biz's approval page (with PKCE).
+      // It returns to the address you are using pm at (`origin`), so signing in works from other devices too.
+      const redirect = bizRedirect(oauth, text(req.body?.origin));
+      const clientId = await ensureBizClient(store, oauth, { fetch, redirect }).catch((error) => fail(502, error.message));
+      const { verifier, challenge } = createPkce();
+      const state = createState(provider, oauth.tokenKey, { returnTo: text(req.body?.return_to), extra: { verifier, redirect, clientId } });
+      return res.json({ url: bizAuthorizeUrl(oauth, { clientId, state, challenge, redirect }), redirect_uri: redirect });
+    }
+    if (provider === 'google') {
+      // Google returns to localhost or your Tailscale address (never pm.loc, which it refuses); see docs/planning.md.
+      const redirect = googleRedirect(oauth, text(req.body?.origin));
+      const state = createState(provider, oauth.tokenKey, { returnTo: text(req.body?.return_to), extra: { redirect } });
+      return res.json({ url: googleAuthorizeUrl(oauth, { state, redirect }), redirect_uri: redirect });
+    }
+    const state = createState(provider, oauth.tokenKey, { returnTo: text(req.body?.return_to) });
+    return res.json({ url: authorizeUrl(provider, oauth, state), redirect_uri: redirectUri(oauth, provider) });
+  }));
+
+  // Finishes a sign-in with the code the provider sent back to the web app.
+  v1.post('/accounts/:provider/callback', route(async (req, res) => {
+    const provider = findProvider(req.params.provider);
+    if (provider === 'biz') await useBiz();
+    if (!oauthReady(oauth, provider)) fail(409, `${providerLabels[provider]} sign-in is not set up`);
+    let returnTo;
+    let extra;
+    try {
+      ({ returnTo, extra } = readState(req.body?.state, provider, oauth.tokenKey));
+    } catch (error) {
+      fail(400, error.message);
+    }
+    const { token, refreshToken, expiresAt, account } = await (provider === 'google'
+      ? completeGoogleSignIn(text(req.body?.code), { oauth, fetch, redirect: extra?.redirect || oauth.google.redirectUri })
+      : provider === 'biz'
+      ? completeBizSignIn(text(req.body?.code), {
+        oauth, fetch, verifier: extra?.verifier, clientId: extra?.clientId, redirect: extra?.redirect
+      })
+      : completeSignIn(provider, text(req.body?.code), oauth, { fetch })).catch((error) => fail(502, error.message));
+    const saved = await store.saveAccount({
+      ...account,
+      token_encrypted: encryptToken(token, oauth.tokenKey),
+      refresh_token_encrypted: refreshToken ? encryptToken(refreshToken, oauth.tokenKey) : null,
+      token_expires_at: expiresAt ? expiresAt.slice(0, 19).replace('T', ' ') : null
+    });
+    if (provider === 'google') await syncCalendars({ store, credentials: await credentialsNow(), fetch }).catch(() => {});
+    else if (provider !== 'biz') sync({ sources: [provider] }).catch(() => {});
+    res.status(201).json({ account: saved, return_to: returnTo });
+  }));
+
+  // What the connected accounts (and fallback tokens) can see, for the project form's pickers.
+  v1.get('/accounts/github/repos', route(async (req, res) => {
+    const credentials = await credentialsNow();
+    res.json(await listGithubRepos(credentials.github, { fetch, refresh: req.query.refresh === 'true' }));
+  }));
+
+  v1.get('/accounts/clickup/locations', route(async (req, res) => {
+    const credentials = await credentialsNow();
+    res.json(await listClickupLocations(credentials.clickup, { fetch, refresh: req.query.refresh === 'true' }));
+  }));
+
+  v1.get('/accounts/linear/locations', route(async (req, res) => {
+    const credentials = await credentialsNow();
+    res.json(await listLinearLocations(credentials.linear, { fetch, refresh: req.query.refresh === 'true' }));
+  }));
+
+  v1.delete('/accounts/:id', route(async (req, res) => {
+    const account = (await store.getAccount(req.params.id)) || fail(404, 'Account not found');
+    await store.deleteAccount(account.id);
+    sync({ sources: [account.provider] }).catch(() => {});
+    res.status(204).end();
+  }));
+
+  /** Turns `github_account` / `clickup_account` (an id or login, or empty for "any account") into account ids. */
+  async function accountInput(body) {
+    const input = {};
+    for (const provider of providers) {
+      const value = body[`${provider}_account_id`] ?? body[`${provider}_account`];
+      if (value === undefined) continue;
+      if (value === null || value === '') {
+        input[`${provider}_account_id`] = null;
+        continue;
+      }
+      const account = await store.findAccount(provider, value);
+      if (!account) fail(400, `No connected ${providerLabels[provider]} account ${value}`);
+      input[`${provider}_account_id`] = account.id;
+    }
+    return input;
+  }
+
+  v1.get('/overview', route(async (req, res) => {
+    const seenAt = await store.getSetting('changes_seen_at');
+    const [counts, projects, focus, active, sync, agent, unseen, agents] = await Promise.all([
+      store.taskCounts(),
+      store.listProjects({ status: 'active' }),
+      store.listTasks({ focus: true, limit: 50 }),
+      store.listTasks({ state: 'active', limit: 50 }),
+      store.listSyncRuns(),
+      agentStatus(),
+      store.countEvents({ since: seenAt }),
+      store.listTasks({ agents: true, limit: 50 })
+    ]);
+    res.json({ counts, projects, focus, active, sync, agent, agents, changes: { unseen } });
+  }));
+
+  // --------------------------------------------------------------------------------------------------------- clients
+
+  v1.get('/clients', route(async (req, res) => res.json(await store.listClients({ includeArchived: req.query.archived === 'true' }))));
+
+  v1.post('/clients', route(async (req, res) => {
+    const input = clientInput(req.body || {}, { creating: true });
+    if (await store.getClient(input.slug)) fail(409, `A client called ${input.slug} already exists`);
+    res.status(201).json(await store.createClient(input));
+  }));
+
+  v1.get('/clients/:ref', route(async (req, res) => {
+    const client = await findClient(req.params.ref);
+    const [projects, tasks] = await Promise.all([
+      store.listProjects({ clientId: client.id, status: 'all' }),
+      store.listTasks({ clientId: client.id, projectId: 'none' })
+    ]);
+    res.json({ ...client, projects, tasks });
+  }));
+
+  v1.patch('/clients/:ref', route(async (req, res) => {
+    const client = await findClient(req.params.ref);
+    const input = clientInput(req.body || {}, { creating: false });
+    if (input.slug && input.slug !== client.slug && await store.getClient(input.slug)) fail(409, `A client called ${input.slug} already exists`);
+    if (input.biz_client_id) {
+      const other = await store.getClientByBizId(input.biz_client_id);
+      if (other && other.id !== client.id) fail(409, `That Biz client is already tied to ${other.name}`);
+    }
+    res.json(await store.updateClient(client.id, input));
+  }));
+
+  // -------------------------------------------------------------------------------------------------------- projects
+
+  v1.get('/projects', route(async (req, res) => {
+    const client = req.query.client ? await findClient(req.query.client) : null;
+    res.json(await store.listProjects({ clientId: client?.id, status: req.query.status || 'active' }));
+  }));
+
+  v1.post('/projects', route(async (req, res) => {
+    const body = req.body || {};
+    const client = await findClient(body.client_id ?? body.client ?? fail(400, 'A project needs a client'));
+    const input = { ...projectInput(body, { creating: true }), ...await accountInput(body) };
+    if (await store.findProject(client.id, input.slug)) fail(409, `${client.name} already has a project called ${input.slug}`);
+    const project = await store.createProject({ ...input, client_id: client.id });
+    if (project.github_repo || project.clickup_targets?.length || project.linear_targets?.length) await sync({ sources: ['github', 'clickup', 'linear'] }).catch(() => {});
+    res.status(201).json(project);
+  }));
+
+  v1.get('/projects/:ref', route(async (req, res) => {
+    const project = await findProject(req.params.ref);
+    const tasks = await store.listTasks({ projectId: project.id, state: req.query.state || 'open' });
+    res.json({ ...project, tasks });
+  }));
+
+  v1.patch('/projects/:ref', route(async (req, res) => {
+    const project = await findProject(req.params.ref);
+    const input = { ...projectInput(req.body || {}, { creating: false }), ...await accountInput(req.body || {}) };
+    if (input.slug && input.slug !== project.slug && await store.findProject(project.client_id, input.slug)) fail(409, `That client already has a project called ${input.slug}`);
+    const updated = await store.updateProject(project.id, input);
+    const remoteFields = ['github_repo', 'clickup_targets', 'linear_targets', 'github_account_id', 'clickup_account_id', 'linear_account_id', 'assigned_only'];
+    if (remoteFields.some((field) => input[field] !== undefined)) await sync({ sources: ['github', 'clickup', 'linear'] }).catch(() => {});
+    res.json(updated);
+  }));
+
+  v1.delete('/projects/:ref', route(async (req, res) => {
+    const project = await findProject(req.params.ref);
+    await store.deleteProject(project.id);
+    res.status(204).end();
+  }));
+
+  // The client's week as text: done, in progress, coming up. `days` is how far back (and ahead) to look.
+  v1.get('/clients/:ref/summary', route(async (req, res) => {
+    const client = await findClient(req.params.ref);
+    res.json(await clientSummary(store, client, { days: Math.min(Math.max(Number(req.query.days) || 7, 1), 90) }));
+  }));
+
+  // ---------------------------------------------------------------------------------------------------------- notes
+  //
+  // A client's or project's notes are a document or a folder in the notes folder. A project without its own uses its
+  // client's, and says so (`fallback`).
+
+  const notesFor = async (path, fallback) => {
+    if (!settings.notesRoot) return { path: null, kind: null, fallback, files: [] };
+    if (!path) return { path: null, kind: null, fallback, files: [] };
+    return { path, kind: await notesKind(settings.notesRoot, path), fallback, files: await listNotesFiles(settings.notesRoot, path) };
+  };
+
+  v1.get('/clients/:ref/notes', route(async (req, res) => {
+    const client = await findClient(req.params.ref);
+    res.json(await notesFor(client.notes_folder, false));
+  }));
+
+  v1.get('/projects/:ref/notes', route(async (req, res) => {
+    const project = await findProject(req.params.ref);
+    if (project.notes_file) return res.json(await notesFor(project.notes_file, false));
+    const client = await findClient(project.client_id);
+    return res.json(await notesFor(client.notes_folder, Boolean(client.notes_folder)));
+  }));
+
+  // `pm agent` sends the notes folder's markdown files when this pm cannot read it (the cloud one). The folder is replaced by
+  // what is sent, then the notes are linked to clients again.
+  v1.put('/notes/snapshot', route(async (req, res) => {
+    if (!settings.notesFromAgent || !settings.notesRoot) fail(409, 'This pm reads the notes folder directly, so nothing needs to be sent');
+    const files = Array.isArray(req.body?.files) ? req.body.files : fail(400, 'files is required');
+    const result = await replaceNotes(settings.notesRoot, files);
+    if (text(req.body.root)) await store.setSetting('notes_root_host', text(req.body.root).slice(0, 500));
+    const synced = await sync({ sources: ['markdown'] }).catch((error) => ({ error: error.message }));
+    res.json({ ...result, synced });
+  }));
+
+  // Documents and folders in the notes folder that no client has yet, to turn into clients or link to one.
+  v1.get('/notes/unlinked', route(async (req, res) => {
+    if (!settings.notesRoot) return res.json([]);
+    const claimed = new Set();
+    for (const client of await store.listClients({ includeArchived: true })) if (client.notes_folder) claimed.add(client.notes_folder);
+    for (const project of await store.listProjects({ status: 'all' })) if (project.notes_file) claimed.add(project.notes_file);
+    return res.json(await findUnlinked(settings.notesRoot, claimed));
+  }));
+
+  // ----------------------------------------------------------------------------------------------------------- tasks
+
+  v1.get('/tasks', route(async (req, res) => {
+    const client = req.query.client ? await findClient(req.query.client) : null;
+    const project = req.query.project && req.query.project !== 'none' ? await findProject(req.query.project) : null;
+    res.json(await store.listTasks({
+      clientId: client?.id,
+      projectId: req.query.project === 'none' ? 'none' : project?.id,
+      source: taskSourceNames.includes(req.query.source) ? req.query.source : undefined,
+      state: req.query.state || 'open',
+      focus: req.query.focus === 'true',
+      scheduled: req.query.scheduled === 'true',
+      finishedSince: text(req.query.finished_since),
+      linkedPullRequests: req.query.linked_prs === 'true',
+      q: text(req.query.q),
+      limit: req.query.limit
+    }));
+  }));
+
+  // With the task's prompt and branch, and the T3 threads pm started for it before (so a launch can reopen one).
+  // Subtasks go in too: the page lists them, and the prompt hands them to the agent as part of the work.
+  const taskForLaunch = async (task) => {
+    const subtasks = await store.listSubtasks(task);
+    return { ...task, subtasks, ...promptFor({ ...task, subtasks }), threads: await store.launchResults(task.id, 't3') };
+  };
+
+  v1.get('/tasks/:id', route(async (req, res) => {
+    const task = await findTask(req.params.id);
+    // Also the pull requests that name this task, and what the agent last saw of its threads.
+    res.json({ ...await taskForLaunch(task), pull_requests: await store.listLinkedPullRequests(task), thread_states: await store.listThreads(task.id) });
+  }));
+
+  // `focus` and `planned_for` work for every task. `status` (open, in_progress, done, dropped) changes it at its source.
+  v1.patch('/tasks/:id', route(async (req, res) => {
+    const task = await findTask(req.params.id);
+    const body = req.body || {};
+    if (body.focus !== undefined) await store.updateTask(task.id, { focus: Boolean(body.focus) });
+    // A day pm keeps for the task, to plan around; it never changes at the source.
+    if (body.planned_for !== undefined) {
+      if (body.planned_for !== null && !/^\d{4}-\d{2}-\d{2}$/.test(body.planned_for)) fail(400, 'planned_for must be a day like 2026-12-31, or null to clear it');
+      await store.updateTask(task.id, { planned_for: body.planned_for });
+    }
+    let message = null;
+    if (body.status !== undefined) {
+      if (!taskStatuses.includes(body.status)) fail(400, `status must be one of ${taskStatuses.join(', ')}`);
+      // GitHub, ClickUp and Linear: changed at the source with the account that reads the project.
+      const write = writers[task.source] || fail(409, `pm can't change ${task.source} tasks`);
+      const project = task.project_id ? await store.getProject(task.project_id) : null;
+      const credentials = await credentialsNow();
+      const candidates = project ? credentialsFor(project, task.source, credentials) : credentials[task.source];
+      const result = await readWithCredentials(candidates, (token, credential) => write(task, body.status, { token, credential, fetch }),
+        { what: `${providerLabels[task.source]} ${task.external_id}` })
+        .catch((error) => fail(error.status === 409 ? 409 : 502, error.message));
+      await store.updateTask(task.id, { status: String(result.status).slice(0, 64), state: stateForStatus[body.status] });
+      message = result.message;
+      sync({ sources: [task.source] }).catch(() => {});
+    }
+    const updated = await store.getTask(task.id);
+    res.json(updated ? { ...updated, ...(message && { message }) } : { ...task, deleted: true });
+  }));
+
+  // ------------------------------------------------------------------------------------------------------------- biz
+  //
+  // Optional: with a Biz account connected (Accounts), pm lists Biz's clients and ties pm clients to them. Linking only
+  // records Biz's client id on the pm client; nothing is ever written to Biz.
+
+  const bizSuggestion = (bizClient, unlinked) => unlinked.find((client) => client.slug === slugify(bizClient.name) || client.name.toLowerCase() === String(bizClient.name).toLowerCase()) ?? null;
+
+  async function bizClients() {
+    const credentials = await credentialsNow();
+    if (!credentials.biz.length) return { connected: false, clients: [] };
+    const found = await readWithCredentials(credentials.biz, (token) => listBizClients(token, { oauth, fetch }), { what: 'Biz' }).catch((error) => fail(502, error.message));
+    const ours = await store.listClients({ includeArchived: true });
+    const linked = new Map(ours.filter((client) => client.biz_client_id).map((client) => [client.biz_client_id, client]));
+    const unlinked = ours.filter((client) => !client.biz_client_id);
+    return {
+      connected: true,
+      clients: found.map((bizClient) => {
+        const own = linked.get(bizClient.id);
+        const suggested = own ? null : bizSuggestion(bizClient, unlinked);
+        return { ...bizClient, client: own ? { slug: own.slug, name: own.name } : null, suggested: suggested ? { slug: suggested.slug, name: suggested.name } : null };
+      })
+    };
+  }
+
+  v1.get('/biz/clients', route(async (req, res) => res.json(await bizClients())));
+
+  // Creates a pm client for each Biz client that has none (`ids` picks some), or links it to the pm client with the same
+  // name when there is one.
+  v1.post('/biz/import', route(async (req, res) => {
+    const { connected, clients } = await bizClients();
+    if (!connected) fail(409, 'Connect Biz under Accounts first');
+    const wanted = Array.isArray(req.body?.ids) ? new Set(req.body.ids.map(String)) : null;
+    const unlinked = (await store.listClients({ includeArchived: true })).filter((client) => !client.biz_client_id);
+    const created = [];
+    const linked = [];
+    for (const bizClient of clients.filter((item) => !item.client && (!wanted || wanted.has(item.id)))) {
+      const match = bizSuggestion(bizClient, unlinked);
+      if (match) {
+        unlinked.splice(unlinked.indexOf(match), 1);
+        linked.push(await store.updateClient(match.id, { biz_client_id: bizClient.id }));
+        continue;
+      }
+      let slug = slugify(bizClient.name) || 'client';
+      for (let suffix = 2; await store.getClient(slug); suffix += 1) slug = `${slugify(bizClient.name) || 'client'}-${suffix}`;
+      created.push(await store.createClient({ slug, name: bizClient.name, biz_client_id: bizClient.id }));
+    }
+    res.json({ created, linked });
+  }));
+
+  v1.use(planningRoutes({ store, credentialsNow, fetch, google, agentStatus }));
+
+  // ---------------------------------------------------------------------------------------------------------- search
+  //
+  // One box for everything: tasks (title, id, section), projects and clients (name), and notes files (file name; their
+  // contents are not read).
+
+  v1.get('/search', route(async (req, res) => {
+    const q = text(req.query.q)?.toLowerCase();
+    if (!q || q.length < 2) return res.json({ tasks: [], projects: [], clients: [], notes: [] });
+    const has = (...values) => values.some((value) => String(value || '').toLowerCase().includes(q));
+    const [tasks, projects, clients, files] = await Promise.all([
+      store.listTasks({ q, state: 'all', limit: 12 }),
+      store.listProjects({ status: 'all' }),
+      store.listClients(),
+      settings.notesRoot ? markdownFiles(settings.notesRoot, path.resolve(settings.notesRoot)).catch(() => []) : []
+    ]);
+    return res.json({
+      tasks,
+      projects: projects.filter((project) => has(project.name, project.slug, project.client_name)).slice(0, 8),
+      clients: clients.filter((client) => has(client.name, client.slug)).slice(0, 8),
+      notes: files.filter((file) => has(file)).slice(0, 8).map((file) => ({ file, title: path.basename(file, path.extname(file)) }))
+    });
+  }));
+
+  // ---------------------------------------------------------------------------------------------------------- changes
+  //
+  // What changed at GitHub, ClickUp and Linear between syncs: new tasks, started, finished, reopened, cleared (closed or
+  // no longer yours). `unseen` counts those since you last looked; POST /changes/seen says you have.
+
+  v1.get('/changes', route(async (req, res) => {
+    const seenAt = await store.getSetting('changes_seen_at');
+    const events = (await store.listEvents({ limit: req.query.limit })).map((event) => ({ ...event, unseen: !seenAt || event.created_at > seenAt }));
+    res.json({ events, unseen: events.filter((event) => event.unseen).length, seen_at: seenAt });
+  }));
+
+  v1.post('/changes/seen', route(async (req, res) => {
+    await store.setSetting('changes_seen_at', new Date().toISOString());
+    res.json({ unseen: 0 });
+  }));
+
+  // ------------------------------------------------------------------------------------------------------------ sync
+
+  v1.get('/sync', route(async (req, res) => res.json(await store.listSyncRuns())));
+
+  v1.post('/sync', route(async (req, res) => {
+    const requested = [req.body?.source, req.query.source].find(Boolean);
+    if (requested && !sourceNames.includes(requested)) fail(400, `Source must be one of ${sourceNames.join(', ')}`);
+    res.json(await sync({ sources: requested ? [requested] : sourceNames }));
+  }));
+
+  // -------------------------------------------------------------------------------------------------------- launches
+  //
+  // The API runs in Docker, so it cannot start anything on your Mac. A launch is queued here and `pm agent`, running on
+  // the Mac, claims it, starts the T3 thread, Rex tab, or editor, and reports back.
+
+  // `pm agent` checks on the T3 threads pm started (they live on the Mac) and reports what it sees: which are working,
+  // which are waiting for you, which have a pull request.
+  v1.get('/threads/watch', route(async (req, res) => res.json(await store.threadsToWatch())));
+
+  v1.post('/threads/report', route(async (req, res) => {
+    const reports = [];
+    for (const item of Array.isArray(req.body?.threads) ? req.body.threads.slice(0, 100) : []) {
+      if (!item?.task_id || !text(item.thread_id) || !(await store.getTask(item.task_id))) continue;
+      reports.push({
+        task_id: Number(item.task_id), thread_id: text(item.thread_id).slice(0, 64), link: text(item.link) || '', title: text(item.title),
+        status: ['working', 'needs_you', 'idle', 'settled'].includes(item.status) ? item.status : 'idle',
+        pending_requests: Math.max(0, Number(item.pending_requests) || 0), pr_url: text(item.pr_url), pr_state: text(item.pr_state)
+      });
+    }
+    await store.saveThreads(reports);
+    res.json({ saved: reports.length });
+  }));
+
+  // Whether `pm agent` is running on the Mac (it checks in whenever it polls for launches).
+  v1.get('/agent', route(async (req, res) => res.json(await agentStatus())));
+
+  v1.post('/launches', route(async (req, res) => {
+    const body = req.body || {};
+    if (!launchActions.includes(body.action)) fail(400, `Action must be one of ${launchActions.join(', ')}`);
+    const task = body.task_id ? await findTask(body.task_id) : null;
+    const project = task?.project_id ? await findProject(task.project_id) : body.project_id ? await findProject(body.project_id) : null;
+    if (!task && !project) fail(400, 'A launch needs a task or a project');
+    if (!project?.repo_path) fail(409, `Set a repository folder on ${project ? project.name : 'the task\'s project'} first`);
+    // `new_thread`: start a fresh T3 thread even if one for this task is still open. `prompt`: the prompt as edited before
+    // launching, instead of the task's own. `provider` and `model` override the project's choice for this thread.
+    const options = body.action === 't3'
+      ? Object.fromEntries(Object.entries({
+        new_thread: body.new_thread ? true : undefined, prompt: text(body.prompt)?.slice(0, 60_000),
+        provider: text(body.provider), model: text(body.model)
+      }).filter(([, value]) => value !== undefined && value !== null))
+      : null;
+    const launch = await store.createLaunch({ taskId: task?.id, projectId: project.id, action: body.action, title: task?.title || project.name, options });
+    res.status(201).json({ launch, agent: await agentStatus() });
+  }));
+
+  // A pick: asks `pm agent` to show a Finder dialog on the Mac, since a browser never tells a page the full path of a
+  // folder or file you choose. The web app polls GET /picks/:id for the path.
+  v1.post('/picks', route(async (req, res) => {
+    const kind = ['folder', 'file'].includes(req.body?.kind) ? req.body.kind : fail(400, 'kind must be folder or file');
+    // Queued for later, a Finder dialog would pop up out of nowhere when the agent next starts, so don't queue one.
+    const agent = await agentStatus();
+    if (!agent.online) fail(409, 'pm agent is not running on your Mac, so it cannot show a Finder dialog. Run `pm agent install`, or type the path');
+    const options = { kind, start: text(req.body?.start), extensions: Array.isArray(req.body?.extensions) ? req.body.extensions.map(String).slice(0, 10) : null };
+    const pick = await store.createLaunch({ action: 'pick', title: text(req.body?.prompt) || `Choose a ${kind}`, options });
+    res.status(201).json({ pick: presentPick(pick), agent });
+  }));
+
+  v1.get('/picks/:id', route(async (req, res) => {
+    const pick = await store.getLaunch(req.params.id);
+    if (!pick || pick.action !== 'pick') fail(404, 'Pick not found');
+    res.json(presentPick(pick));
+  }));
+
+  v1.get('/launches/:id', route(async (req, res) => res.json((await store.getLaunch(req.params.id)) || fail(404, 'Launch not found'))));
+
+  // The agent's poll: records that it is alive and hands it the next launch with everything needed to run it.
+  v1.post('/launches/claim', route(async (req, res) => {
+    await store.setSetting('agent_seen_at', new Date().toISOString());
+    if (text(req.body?.host)) await store.setSetting('agent_host', text(req.body.host).slice(0, 255));
+    const launch = await store.claimLaunch();
+    if (!launch) return res.json({ launch: null });
+    const task = launch.task_id ? await store.getTask(launch.task_id) : null;
+    const project = launch.project_id ? await store.getProject(launch.project_id) : null;
+    // A planning job carries the request for Claude (the facts, the rules, the answer's shape).
+    const plan = launch.action === 'plan' ? await store.getPlan(launch.options?.plan_id) : null;
+    return res.json({ launch, task: task && await taskForLaunch(task), project, ...(plan?.request && { plan: { id: plan.id, ...plan.request } }) });
+  }));
+
+  v1.post('/launches/:id/finish', route(async (req, res) => {
+    const launch = (await store.getLaunch(req.params.id)) || fail(404, 'Launch not found');
+    res.json(await store.finishLaunch(launch.id, { ok: Boolean(req.body?.ok), message: req.body?.message, url: req.body?.url }));
+  }));
+
+  app.use((req, res) => res.status(404).json({ error: 'Route not found', path: req.path }));
+
+  // eslint-disable-next-line no-unused-vars
+  app.use((error, req, res, next) => {
+    if (error.type === 'entity.too.large') return res.status(413).json({ error: 'Request body is too large' });
+    if (error.type === 'entity.parse.failed') return res.status(400).json({ error: 'Invalid JSON body' });
+    if (error instanceof HttpError || error.status) return res.status(error.status).json({ error: error.message });
+    console.error(error);
+    return res.status(500).json({ error: 'Something went wrong' });
+  });
+
+  return app;
+}

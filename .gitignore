@@ -1,0 +1,25 @@
+# Dependencies and build output
+node_modules
+/web/.next
+/web/out
+
+# Local environment: secrets and the Docker stack's certificates
+.env
+.env.*
+!.env.sample
+/docker/certs
+
+# Generated and scratch files
+/.cache
+*.log
+
+# macOS
+.DS_Store
+
+# Rust CLI build output
+/cli/target
+
+# CDK output
+/cdk/cdk.out
+# CDK's lookup cache holds the AWS account id; it is rebuilt on the next deploy.
+/cdk/cdk.context.json

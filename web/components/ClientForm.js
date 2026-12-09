@@ -1,0 +1,84 @@
+'use client';
+
+import { useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { toast } from 'sonner';
+import { apiFetch } from '../lib/client-api.js';
+import { Button } from './ui/button.js';
+import NotesPathField from './NotesPathField.js';
+import { Input } from './ui/input.js';
+import { Textarea } from './ui/textarea.js';
+
+/** Creates a client, or edits one when `client` is given. */
+export default function ClientForm({ client, notesRoot = null, initial = {} }) {
+  const router = useRouter();
+  const [values, setValues] = useState({ name: client?.name || initial.name || '', color: client?.color || '', notes_folder: client?.notes_folder || initial.notes_folder || '', auto_pr: Boolean(client?.auto_pr), instructions: client?.instructions || '', ...(client?.biz_client_id ? { biz_client_id: client.biz_client_id } : {}), archived: Boolean(client?.archived) });
+  const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const set = (field) => (event) => setValues((previous) => ({ ...previous, [field]: event.target.type === 'checkbox' ? event.target.checked : event.target.value }));
+
+  async function submit(event) {
+    event.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      const saved = client
+        ? await apiFetch(`/clients/${client.slug}`, { method: 'PATCH', body: values })
+        : await apiFetch('/clients', { method: 'POST', body: values });
+      toast.success(client ? 'Saved' : `Added ${saved.name}`);
+      router.push(`/clients/${saved.slug}`);
+      router.refresh();
+    } catch (failure) {
+      setError(failure.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className="record-form">
+      <label className="form-field">
+        <span className="form-label">Name</span>
+        <Input value={values.name} onChange={set('name')} required />
+      </label>
+      <label className="form-field">
+        <span className="form-label">Color</span>
+        <Input value={values.color} onChange={set('color')} placeholder="#3a7bd5" />
+      </label>
+      <div className="form-field form-field-wide">
+        <label className="form-label" htmlFor="client-notes">Notes document or folder</label>
+        <NotesPathField id="client-notes" value={values.notes_folder} onChange={(path) => setValues((previous) => ({ ...previous, notes_folder: path }))}
+          notesRoot={notesRoot} who={values.name || 'this client'} placeholder="A document (Globex.md) or a folder" />
+        <span className="form-help">Relative to your notes folder. A document or a folder of documents, shown on the client&apos;s Notes tab. pm only reads them; it never makes tasks from them. Projects without notes of their own show this.</span>
+      </div>
+      {client?.biz_client_id ? (
+        <p className="form-field-wide flex items-center gap-2 text-sm text-muted-foreground">
+          Tied to Biz client #{client.biz_client_id}.
+          <button type="button" className="underline-offset-4 hover:underline" onClick={() => setValues((previous) => ({ ...previous, biz_client_id: '' }))}>
+            {values.biz_client_id === '' ? 'Untied once you save' : 'Untie'}
+          </button>
+        </p>
+      ) : null}
+      <label className="form-field form-field-wide">
+        <span className="form-label">Standing instructions for agents</span>
+        <Textarea value={values.instructions} onChange={set('instructions')} rows={3} placeholder="Our branches go through review. Never touch the staging database." />
+        <span className="form-help">Added to every prompt for this client&apos;s projects and tasks.</span>
+      </label>
+      <label className="form-field form-field-wide flex-row items-center gap-2">
+        <input type="checkbox" checked={values.auto_pr} onChange={set('auto_pr')} />
+        <span className="form-label">Open a pull request when an agent finishes a task</span>
+      </label>
+      <span className="form-help form-field-wide -mt-4">Off: agents are told not to push or open a pull request unless you ask. Each project can follow this or set its own.</span>
+      {client ? (
+        <label className="form-field form-field-wide flex-row items-center gap-2">
+          <input type="checkbox" checked={values.archived} onChange={set('archived')} />
+          <span className="form-label">Archived (hidden everywhere)</span>
+        </label>
+      ) : null}
+      {error ? <p className="form-error text-sm text-danger">{error}</p> : null}
+      <div className="form-actions">
+        <Button type="submit" disabled={busy}>{busy ? 'Saving…' : client ? 'Save' : 'Add client'}</Button>
+      </div>
+    </form>
+  );
+}

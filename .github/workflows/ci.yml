@@ -1,0 +1,83 @@
+name: CI
+
+# Lint and test every pull request, so a broken change is caught before it is merged and deployed. Master requires this
+# check on an up-to-date branch, so it is not repeated on merge; the deploy workflow calls this same workflow only for a
+# manual run on another branch.
+on:
+  pull_request:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to a pull request cancels its older run. Runs for anything else (the deploy workflow calling this one)
+# get a group of their own, so they are never cancelled.
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('ci-{0}', github.ref) || format('ci-{0}', github.run_id) }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/setup
+        with:
+          cdk: 'true'
+
+      # ESLint's own cache (see the lint script) holds the result for each file that has not changed. A new key every run
+      # saves the updated cache; restore-keys loads the newest one.
+      - uses: actions/cache@v6
+        with:
+          path: .cache/eslint
+          key: eslint-${{ runner.os }}-${{ hashFiles('package-lock.json', 'eslint.config.js') }}-${{ github.sha }}
+          restore-keys: |
+            eslint-${{ runner.os }}-${{ hashFiles('package-lock.json', 'eslint.config.js') }}-
+
+      - name: Lint
+        run: npm run lint
+
+      # Type-checks the CDK app, so a mistake in it fails the pull request instead of the deploy.
+      - name: Type-check the CDK app
+        run: npm --prefix cdk run build
+
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      # Keep in step with MYSQL_VERSION in build.env.
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: ci-root-only
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 -uroot -pci-root-only --silent"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/setup
+
+      # Runs the api and web suites, the release-numbering tests, and the CDK deploy-provider tests.
+      - name: Test
+        run: npm test
+        env:
+          TEST_DATABASE_URL: mysql://root:ci-root-only@127.0.0.1:3306
+
+  # The one status to require in branch protection. Lint and test run side by side; this passes only if both did.
+  check:
+    needs: [lint, test]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Both jobs passed
+        run: |
+          echo "lint: ${{ needs.lint.result }}, test: ${{ needs.test.result }}"
+          [[ "${{ needs.lint.result }}" == "success" && "${{ needs.test.result }}" == "success" ]]

@@ -1,0 +1,167 @@
+# pm
+
+An internal hub for client work. It pulls every in-progress project and task into one place, from four sources:
+
+- **Notes**: markdown files: a document or folder per client (and optionally per project), such as an Obsidian vault. pm links them to clients and projects and opens them; it never makes tasks from them.
+- **GitHub**: open issues and pull requests of the repositories you attach to projects.
+- **ClickUp**: open tasks of the lists, folders and spaces you attach to projects.
+- **Linear**: open issues of the teams and projects you attach to projects.
+
+Connect as many GitHub, ClickUp and Linear accounts as you work in (the **Accounts** page, or `pm connect github`). Each project
+reads with the account you pin it to, or with whichever connected account can see it. See [docs/accounts.md](docs/accounts.md).
+
+From any task you can start the work: a **T3 thread** in a fresh worktree, a tab in the project's **Rex** session, the
+repository in your **editor**, or the task **copied as a prompt**.
+
+There are three clients, kept in step: the web app, the `pm` command line tool, and the Mac app in `apple/`.
+
+pm has users, like Biz, and runs in the cloud at **pm.example.com** ([docs/authentication.md](docs/authentication.md),
+[docs/operations.md](docs/operations.md)). Locally, set `SEED_USER_EMAIL` in `.env`, then sign in at http://localhost:9102 with it and `example123`; the local stack makes
+that user for you. Everything specific to you (names, addresses, domains, AWS account) is in `.env` or GitHub variables, never in the repository.
+
+## Running it locally
+
+Like Biz, the local stack runs in Docker. You need Docker and Homebrew (for `mkcert`).
+
+1. **One-time setup** installs `mkcert` if missing, generates the `pm.loc` certificates, and adds `pm.loc` and
+   `api.pm.loc` to `/etc/hosts` (asking for `sudo` only if needed):
+
+   ```bash
+   npm run local -- setup
+   ```
+
+2. **Point pm at your notes.** Copy `.env.sample` to `.env` and set `NOTES_DIR` (default `~/notes/clients`).
+
+3. **Start the stack:**
+
+   ```bash
+   npm start
+   ```
+
+4. **Install the CLI and the agent** (the agent is what starts T3 threads, Rex tabs and the editor on your Mac):
+
+   ```bash
+   npm run cli:install
+   pm agent install
+   ```
+
+| URL | Service |
+| --- | --- |
+| https://pm.loc:9543 | Web app |
+| https://api.pm.loc:9543/v1/... | API |
+| http://127.0.0.1:9182 | AdminNeo (MySQL) |
+| http://127.0.0.1:18126 | Mailpit (password reset emails) |
+
+`npm run local -- urls` prints these again, plus the direct ports (web 9102, API 9101, MySQL 9532). Ports and domains
+differ from Biz's, so both stacks run side by side.
+
+Account tokens are stored encrypted in the database, with a key `npm start` keeps in your macOS Keychain. As a
+fallback, `npm start` also passes on `GITHUB_TOKEN` / `CLICKUP_API_TOKEN` from `.env`, or `gh auth token` and
+`~/.config/clickup/env` (read through 1Password's `op`). Neither is written to a file.
+
+Day to day:
+
+```bash
+npm run restart            # rebuild images and restart
+npm stop                   # stop, keeping the database
+npm run local -- sync      # refresh every source now (also runs every SYNC_INTERVAL_MINUTES, default 10)
+npm run local -- logs api
+npm run local -- reset     # recreate and wipe the database (your notes are untouched)
+```
+
+### Backups
+
+Your clients, projects, pins, plans and settings live in the database, so back it up:
+
+```bash
+npm run local -- backup            # a dump in ~/.pm/backups (outside the Docker volume); keeps the newest 14
+npm run local -- backups           # list them
+npm run local -- restore <file> --yes
+npm run local -- backup-schedule   # every night at 2:30 (a launchd job); backup-unschedule removes it
+```
+
+Accounts' tokens are in the dump encrypted; the key is in your macOS Keychain ("pm token encryption key"), so a restore
+on another Mac needs that key (`TOKEN_ENCRYPTION_KEY` in `.env`) or the accounts connected again.
+
+## How work is organised
+
+- A **client** is a folder in the notes folder. Folders are picked up on their own; you can also add a client first.
+- A **project** belongs to a client. Add the GitHub
+  repository, ClickUp lists, folders or spaces, and the **repository folder** on your Mac (needed for launching) in the project's settings,
+  or with `pm project edit`. In the web app, the GitHub and ClickUp fields search what your connected accounts can see,
+  and **Choose…** next to the repository folder and notes file opens a Finder dialog on your Mac (through `pm agent`,
+  since browsers never hand a page a file's full path).
+- A **task** is open, in progress, or done. Star tasks to keep them under **Focus** on the In Progress page.
+
+See [docs/sources.md](docs/sources.md) for how notes link to clients and how each source maps to tasks.
+
+Around that:
+
+- **Upcoming**, **Changes** and a client's **Summary** answer "what is going on now and next": plan a task for a day, see
+  what changed at the sources since you looked, and copy a client's week as an update.
+- The **Agents** section of the dashboard shows the T3 threads pm started that are working or waiting for you, and a
+  task shows its pull request. Edit a prompt before starting (and give a client or project standing instructions and a
+  model).
+- Every project and client page has quick links to its repository, ClickUp and Linear places and notes; ⌘K searches
+  everything; Biz (optional) can bring its clients in.
+
+## Planning
+
+**Plan** looks at your Google calendars and your late, in-progress and upcoming tasks and proposes the day's or week's
+agenda. Approve it in one click or edit first; locking creates the calendar events. The AI (Claude) proposes through your
+subscription (`claude -p`, run by `pm agent`), with pm's own rules as the backup. Work hours, breaks and block sizes are
+settings. See [docs/planning.md](docs/planning.md) for setup.
+
+## Mac app
+
+A native app in `apple/` with a Raycast-style launcher (⌃⌥Space: search tasks, plan your day, lock the plan) and the whole
+web app in a Linear-style window. `cd apple && make run`, or `make install-mac`. See [docs/apple.md](docs/apple.md).
+
+## Launching work
+
+The API runs in Docker and cannot start apps on your Mac, so the web app **queues** a launch and `pm agent`, running on
+the Mac, picks it up within two seconds, runs it, and reports back (the web app shows the result as a message). Queued launches expire
+after 10 minutes. The CLI's `pm launch` runs directly, with no queue.
+
+| Action | What happens |
+| --- | --- |
+| Start a T3 thread | If a T3 thread for the task is still open (one pm started, or one with the task's title on its branch, and not settled or archived), switches T3 to it. Otherwise `t3 thread start` in a new worktree from origin's default branch (or the project's base branch), on a branch named for the task (`CU-<id>_<Name>` for ClickUp, `<number>-<name>` for GitHub, `pm-<id>-<name>` otherwise), with the task as the prompt. Adds the folder to T3 first if needed, then switches the T3 Code app to the new thread. |
+| Open in Rex | Opens the project's Rex session (one per project, named with its slug) with a new tab for the task, and switches the Rex app to that tab. |
+| Open in editor | Opens the repository folder in Zed (or `pm config --editor ...`). |
+| Copy as prompt | Copies the task, written as a prompt, to the clipboard. |
+
+Agents don't push or open pull requests unless asked: the prompt says so. Turn that on for a client (its settings,
+or `pm client edit <client> --auto-pr true`) and its agents push the branch and open a pull request when they finish;
+a project can follow its client or set its own.
+
+## Command line
+
+```bash
+pm ls                      # open tasks, focus and in progress first
+pm launch 12               # start a T3 thread for task 12 (--rex, --editor, --copy)
+pm done 12                 # finish task 12 at its source (GitHub, ClickUp or Linear)
+pm agenda                  # plan today from your calendars and tasks (pm agenda week; --lock)
+pm project edit site --repo ~/sites/acme/site --github acme/site --clickup 901234 --clickup space:9012
+```
+
+Everything is in [docs/cli.md](docs/cli.md). Every command takes `--json`.
+
+## Tests
+
+```bash
+npm test          # API
+npm run test:cli  # CLI
+npm run test:apple # Mac app (needs Xcode)
+npm run lint
+```
+
+## Documentation
+
+- [docs/cli.md](docs/cli.md): the `pm` command and the agent.
+- [docs/sources.md](docs/sources.md): GitHub, ClickUp and Linear and how they become tasks, how notes link to clients, plus planning and history.
+- [docs/accounts.md](docs/accounts.md): connecting GitHub, ClickUp, Linear, Google and Biz accounts.
+- [docs/planning.md](docs/planning.md): planning a day or week from your calendars and tasks, with AI, and the Google setup.
+- [docs/authentication.md](docs/authentication.md): users, sign-in, sessions, API keys, and how the `pm` command and Mac app sign in.
+- [docs/operations.md](docs/operations.md): the cloud pm on AWS: first-time setup, secrets, backups, releases.
+- [docs/rex.md](docs/rex.md): how pm uses Rex.
+- [docs/apple.md](docs/apple.md): the Mac app, its launcher, and how to build it.

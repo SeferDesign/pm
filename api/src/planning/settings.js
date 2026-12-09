@@ -1,0 +1,89 @@
+// How planning behaves, kept as one setting you can change on the Plan settings page. Nothing here is fixed in code:
+// the 8:30 to 4:30 day is only the starting value.
+import { toMinutes } from './time.js';
+
+export const defaultPlanning = {
+  work_start: '08:30',
+  work_end: '16:30',
+  workdays: [1, 2, 3, 4, 5],
+  // Fixed gaps in every working day: [{ label, start: '12:00', end: '12:30' }]. None until you add some.
+  breaks: [],
+  // Room kept around meetings and between blocks.
+  buffer_minutes: 10,
+  // What a task is given when nothing says how long it takes, the shortest block worth making, and the longest one.
+  default_task_minutes: 45,
+  min_block_minutes: 25,
+  max_block_minutes: 120,
+  // The most task time to put in one day.
+  max_focus_minutes: 360,
+  // What a plan is made of: 'project' (a calendar block is time on "Client - project") or 'task' (a block per task).
+  plan_by: 'project',
+  use_claude: true,
+  claude_model: null,
+  // Your own words, given to Claude with every request ("No meetings on Fridays. Keep mornings for deep work.").
+  preferences: '',
+  timezone: null,
+  // Where locked plans become events: { account_id, calendar_id }. Empty: the main calendar of the first connected account. pm never makes a calendar of its own.
+  target_calendar: null,
+  event_prefix: '',
+  // Where pm's web app is reached from your calendar (events link back to it). Empty: the address you lock the plan from.
+  app_url: ''
+};
+
+const fail = (message) => { throw Object.assign(new Error(message), { status: 400 }); };
+
+/** Fills in what is missing and checks what is there. Throws a 400 for anything that cannot work. */
+export function normalizePlanning(input = {}, { strict = true } = {}) {
+  const merged = { ...defaultPlanning, ...input };
+  const settings = { ...merged };
+  const start = toMinutes(merged.work_start);
+  const end = toMinutes(merged.work_end);
+  if (start === null || end === null) fail('Work hours need to be times like 08:30');
+  if (end <= start) fail('The working day has to end after it starts');
+  settings.workdays = [...new Set((Array.isArray(merged.workdays) ? merged.workdays : []).map(Number))].filter((day) => Number.isInteger(day) && day >= 0 && day <= 6).sort();
+  if (strict && !settings.workdays.length) fail('Pick at least one working day');
+  settings.breaks = (Array.isArray(merged.breaks) ? merged.breaks : []).map((item) => {
+    const from = toMinutes(item?.start);
+    const to = toMinutes(item?.end);
+    if (from === null || to === null || to <= from) fail('Each break needs a start and a later end, like 12:00 to 12:30');
+    return { label: String(item.label || 'Break').slice(0, 40), start: item.start, end: item.end };
+  });
+  for (const [name, min, max] of [['buffer_minutes', 0, 120], ['default_task_minutes', 5, 480], ['min_block_minutes', 5, 240], ['max_block_minutes', 15, 480], ['max_focus_minutes', 30, 1440]]) {
+    const value = Number(merged[name]);
+    if (!Number.isFinite(value) || value < min || value > max) fail(`${name.replace(/_/g, ' ')} has to be between ${min} and ${max}`);
+    settings[name] = Math.round(value);
+  }
+  if (settings.min_block_minutes > settings.max_block_minutes) fail('The shortest block cannot be longer than the longest');
+  if (!['project', 'task'].includes(merged.plan_by)) fail('plan_by has to be project or task');
+  settings.use_claude = Boolean(merged.use_claude);
+  settings.claude_model = String(merged.claude_model || '').trim() || null;
+  settings.preferences = String(merged.preferences || '').slice(0, 4000);
+  settings.event_prefix = String(merged.event_prefix || '').slice(0, 20);
+  settings.app_url = String(merged.app_url || '').trim().replace(/\/+$/, '');
+  if (settings.app_url && !/^https?:\/\/[^\s/]+/.test(settings.app_url)) fail('The pm address has to start with http:// or https://');
+  settings.timezone = String(merged.timezone || '').trim() || null;
+  if (settings.timezone) {
+    try {
+      new Intl.DateTimeFormat('en-US', { timeZone: settings.timezone });
+    } catch {
+      fail(`${settings.timezone} is not a time zone`);
+    }
+  }
+  const target = merged.target_calendar;
+  settings.target_calendar = target?.account_id && target?.calendar_id ? { account_id: Number(target.account_id), calendar_id: String(target.calendar_id) } : null;
+  return settings;
+}
+
+/** The planning time zone: the setting, else TZ, else UTC. */
+export const planningZone = (settings, env = process.env) => settings.timezone || env.TZ || 'UTC';
+
+export async function loadPlanning(store) {
+  const saved = await store.getSetting('planning');
+  return normalizePlanning(saved ? JSON.parse(saved) : {}, { strict: false });
+}
+
+export async function savePlanning(store, changes) {
+  const merged = normalizePlanning({ ...(await loadPlanning(store)), ...changes });
+  await store.setSetting('planning', JSON.stringify(merged));
+  return merged;
+}

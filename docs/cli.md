@@ -1,0 +1,114 @@
+# The `pm` command
+
+```bash
+npm run cli:install     # builds and installs pm into ~/.cargo/bin
+```
+
+pm talks to the local stack (`https://api.pm.loc:9543`) with its development token out of the box. To use another API, such
+as the cloud one, sign in: `pm login --url https://api.pm.example.com` opens your browser (`--device` prints a code to
+enter on any device, for a terminal with none; `--password` trades your email and password for a personal API key;
+`--token <key>` saves a key you already have). A browser sign-in renews itself; each computer shows under **Account settings →
+API keys → Connected apps** on the web, where it can be disconnected. `pm logout` ends it. See
+[authentication.md](authentication.md). Settings live in `~/.pm/` (or `$PM_HOME`), readable only by you; `PM_URL`,
+`PM_TOKEN`, `PM_NOTES_DIR` and `PM_EDITOR` override them.
+
+Every command takes `--json` and then prints exactly one object: `{"ok": true, ...}`, or
+`{"ok": false, "error": "...", "code": "..."}` with exit status 1. Codes: `unauthorized`, `offline`, `invalid_input`,
+`not_found`, `conflict`, `launch_failed`, `usage`, `error`.
+
+## Tasks
+
+| Command | |
+| --- | --- |
+| `pm ls` | Open tasks, in progress and focus first. Filters: `--client`, `--project`, `--source github\|clickup\|linear`, `--state open\|active\|done\|all`, `--focus`, `-q <text>`. |
+| `pm show <id>` | One task with its details, branch and repository. |
+| `pm prompt <id> [--copy]` | The task written as a prompt for an agent. |
+| `pm start\|done\|reopen\|drop <id>` | Change a task at its source: in GitHub, ClickUp and Linear, start assigns it to you and moves it to a working status, done closes or completes it, drop cancels it. See docs/sources.md. |
+| `pm focus <id> [--off]` | Star a task. |
+| `pm sync [source]` | Refresh every source, or one (`markdown` links notes folders to clients and makes no tasks). |
+| `pm status` | API, notes folder, sources, agent and counts. |
+
+## Launching
+
+| Command | |
+| --- | --- |
+| `pm launch <id>` | Switch T3 to the task's thread if one is still open (not settled or archived), else start one in a new worktree. |
+| `pm launch <id> --new` | Start a new T3 thread even if one is open. |
+| `pm launch <id> --rex` | A tab for the task in the project's Rex session. |
+| `pm launch <id> --editor` | The repository in the editor. |
+| `pm launch <id> --copy` | Copy the prompt. |
+| `pm launch <id> --provider <instance> --model <slug>` | Use this model for this thread (T3 wants both); the project's choice otherwise. |
+| `pm open <project>` | The project's repository in the editor. |
+| `pm settings [--notes-app obsidian\|zed\|vscode\|cursor] [--clickup-links app\|web] [--linear-links app\|web] [--biz-environment live\|local [--yes]]` | The app notes files open in, and whether the web app's ClickUp and Linear links open their desktop apps or the browser, and which Biz (live or local) pm connects to. Shared with the web app (Sources page). |
+| `pm rex <project>` | The project's Rex session. |
+| `pm login [--url <url>] [--device\|--password\|--token <key>]`, `pm logout` | Sign in to an API and sign out. See above. |
+| `pm config --editor <command>`, `pm config --notes <folder>` | The editor command (default: zed, else code, else cursor), and your notes folder on this Mac, which `pm agent` sends to a pm that cannot read it (the cloud one). |
+| `pm push-notes` | Send the notes folder now. `pm agent` does it by itself when the notes change. |
+
+## Clients and projects
+
+A project can be named by id, slug, or `client/slug`.
+
+| Command | |
+| --- | --- |
+| `pm clients` | Clients with project and task counts. |
+| `pm client add <name> [--color #hex] [--folder <notes folder>]` | |
+| `pm client edit <client> [--name] [--color] [--folder] [--archive true\|false]` | |
+| `pm client edit <client> --choose-notes\|--choose-notes-folder\|--notes <path>` | The client's notes document or folder (also on `pm project edit`; "" gives a project its client's). |
+| `pm client edit <client> --instructions "..."` | Standing instructions for every agent prompt for this client (`pm project edit --instructions` adds the project's). |
+| `pm project edit <project> --agent-provider <instance> --agent-model <slug>` | The model this project's threads use. |
+| `pm client edit <client> --auto-pr true\|false` | Whether agents open a pull request when they finish a task (off unless turned on). Projects follow it unless they set their own. |
+| `pm project edit <project> --auto-pr on\|off\|client` | Override the client's pull request setting for one project, or follow the client again. |
+| `pm projects [--client <slug>] [--status active\|paused\|done\|all]` | |
+| `pm project show <project>` | |
+| `pm project add <client> <name> [--repo <folder>] [--github owner/name] [--clickup <url\|id>]... [--github-account <id\|login>] [--clickup-account <id\|login>] [--base <branch>] [--notes <file>]` | `--clickup` takes a list, folder or space (URL, list id, or `space:<id>` / `folder:<id>`) and can repeat. |
+| `pm project edit <project> [same options] [--name] [--status]` | `--clickup` replaces the whole set. Pass `""` to clear GitHub or ClickUp, or to unpin an account (any connected account then). |
+| `pm project edit <project> --assigned mine\|all` | Pull only the GitHub issues and ClickUp tasks assigned to the account reading the project (`mine`, the default for every project), or all open ones. Also on `pm project add`. |
+| `pm project edit <project> --choose-repo --choose-notes` | Choose the repository folder or the notes file in a Finder dialog. |
+| `pm repos [text] [--refresh]` | GitHub repositories your accounts can see (to use with `--github`). |
+| `pm linear [text] [--refresh]` | Linear teams and projects your accounts can see, as `team:<key>` / `project:<id>` (to use with `--add-linear`). |
+| `pm lists [text] [--refresh]` | ClickUp spaces, folders and lists your accounts can see, as `space:<id>` etc. (to use with `--add-clickup`). |
+| `pm project edit <project> --linear <team\|url>... --linear-account <id\|login>` | Linear teams and projects to follow (replaces the set), and the account that reads them. `--add-linear` / `--remove-linear` add or drop one. |
+| `pm project edit <project> --add-clickup <url\|id> --remove-clickup <id>` | Add or drop one list, folder or space, keeping the rest. Both repeat. |
+| `pm project rm <project>` | Removes it from pm; the notes file stays. |
+
+## Planning and history
+
+| Command | |
+| --- | --- |
+| `pm plan <id> today\|tomorrow\|monday\|+N\|<date>\|none` | Plan a task for a day (pm's own; nothing changes at the source). |
+| `pm upcoming` | Open tasks with a day (planned, else due), grouped: overdue, today, tomorrow, this week, next week, later. |
+| `pm changes [--keep]` | What changed at GitHub, ClickUp and Linear since you last looked, then marks it seen. |
+| `pm summary <client> [--days N] [--copy]` | The client's week as an update: done, in progress, coming up. |
+| `pm agenda [day\|week] [date]` | Plan a day or week from your calendars and tasks (the AI proposes, the rules back it up). `--by project\|task`, `--show`, `-i "<change>"`, `--id <plan> --lock\|--unlock\|--discard`, `--id <plan> --ignore "<event title>"` (or `--unignore`) to free a calendar event's time for this plan, and `--id <plan> --rerun` to plan again from scratch with the same request and settings, `--no-ai`, `--lock`. See [planning](planning.md). |
+| `pm calendars` | Your Google calendars and which are used or ignored for planning; `pm calendars sync`, `pm calendars use <id…>`, `pm calendars ignore <id…>`, `pm calendars target [id]` (the existing calendar planned events are added to). |
+| `pm planning` | Planning settings: `--work-start`, `--work-end`, `--workdays`, `--break`, `--buffer`, `--default-minutes`, `--min-block`, `--max-block`, `--max-day`, `--by project\|task`, `--ai on\|off`, `--preferences`, `--timezone`, `--app-url`. |
+
+## Finding things
+
+| Command | |
+| --- | --- |
+| `pm search <text>` | Tasks, projects, clients and notes files by name. |
+| `pm go <project\|@client> [github\|clickup\|linear\|notes]` | Open a project's (or client's) repository, ClickUp or Linear places, or notes; with no kind, list the links. |
+| `pm notes <project\|@client> [--list]` | Open its notes (a document in the notes app, a folder in Finder), or list the files. A project without notes uses its client's. |
+| `pm notes --unlinked` | Notes in the notes folder that no client has yet. |
+| `pm biz` | Biz's clients (connect it with `pm connect biz`); `pm biz import [ids]`, `pm biz link <id> <client>`, `pm biz unlink <client>`. |
+
+## Accounts
+
+| Command | |
+| --- | --- |
+| `pm accounts` | Connected accounts (GitHub, ClickUp, Linear, Google, Biz), with their ids. |
+| `pm connect github\|clickup\|linear\|google` | Opens the sign-in page in your browser and waits until the account shows up. `--no-wait` just prints the link. |
+| `pm disconnect <id>` | Forget an account. Projects pinned to it go back to any connected account. |
+
+## The agent
+
+The web app's launch buttons queue a launch; `pm agent` runs them on your Mac.
+
+| Command | |
+| --- | --- |
+| `pm agent` | Poll every two seconds and run launches, until Ctrl-C. Also shows the Finder dialogs behind the web app's **Choose…** buttons. |
+| `pm agent --once` | Run at most one queued launch. |
+| `pm agent install` | Run it in the background and at login (launchd job `com.seferdesign.pm-agent`, with your current PATH). Log: `~/.pm/agent.log`. Run it again after reinstalling pm or changing PATH. |
+| `pm agent uninstall` | Stop and remove it. |

@@ -1,0 +1,101 @@
+import Foundation
+import Testing
+@testable import PM
+
+struct LogicTests {
+    @Test func dayArithmetic() {
+        #expect(Day.adding(1, to: "2026-12-31") == "2027-01-01")
+        #expect(Day.adding(-1, to: "2026-12-09") == "2026-12-08")
+        #expect(Day.monday(of: "2026-12-09") == "2026-12-07")
+        #expect(Day.monday(of: "2026-12-07") == "2026-12-07")
+        #expect(Day.monday(of: "2026-12-13") == "2026-12-07")
+        #expect(Day.label("2026-12-09") == "Wed, Dec 9")
+        #expect(Day.relative("2026-12-10", today: "2026-12-09") == "Tomorrow")
+        #expect(Day.relative("2026-12-20", today: "2026-12-09") == "Dec 20")
+    }
+
+    @Test func clock() {
+        #expect(Clock.minutes("2026-12-09T09:30") == 570)
+        #expect(Clock.text(570) == "09:30")
+        #expect(Clock.label("2026-12-09T13:00") == "1 PM")
+        #expect(Clock.label("00:15") == "12:15 AM")
+        #expect(Clock.duration(90) == "1h 30m")
+        #expect(Clock.duration(45) == "45m")
+    }
+
+    @Test func connectionURL() {
+        #expect(Connection(url: "http://127.0.0.1:9101/", token: "t").apiURL?.absoluteString == "http://127.0.0.1:9101/v1")
+        #expect(Connection(url: "https://pm.example.ts.net/api/v1", token: "t").apiURL?.absoluteString == "https://pm.example.ts.net/api/v1")
+        #expect(Connection(url: "", token: "t").apiURL == nil)
+    }
+
+    @Test func connectionReadsTheCLIConfig() throws {
+        let home = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: home.appending(path: ".pm"), withIntermediateDirectories: true)
+        try Data(#"{"url":"https://api.pm.loc:9543","token":"abc"}"#.utf8).write(to: home.appending(path: ".pm/config.json"))
+        let defaults = UserDefaults(suiteName: UUID().uuidString)!
+        let connection = Connection.load(defaults: defaults, home: home)
+        #expect(connection.token == "abc")
+        #expect(connection.url == Connection.defaultURL, "the pm.loc address needs a local certificate, so the direct port is used")
+        defaults.set("http://x:1", forKey: "apiURL")
+        #expect(Connection.load(defaults: defaults, home: home).url == "http://x:1")
+    }
+
+    @Test func upcomingBuckets() {
+        func task(_ id: Int, due: String?, planned: String? = nil) -> PMTask {
+            PMTask(id: id, title: "T\(id)", source: "github", state: "open", dueDate: due, plannedFor: planned, focus: false)
+        }
+        let tasks = [task(1, due: "2026-12-08"), task(2, due: "2026-12-09"), task(3, due: "2026-12-10"), task(4, due: "2026-12-11"),
+                     task(5, due: "2026-12-14"), task(6, due: "2027-02-01"), task(7, due: "2026-12-30", planned: "2026-12-09")]
+        let sections = UpcomingScreen.buckets(tasks, today: "2026-12-09")
+        let byTitle = Dictionary(uniqueKeysWithValues: sections.map { ($0.title, $0.tasks.map(\.id)) })
+        #expect(byTitle["Overdue"] == [1])
+        #expect(byTitle["Today"] == [2, 7])
+        #expect(byTitle["Tomorrow"] == [3])
+        #expect(byTitle["Later this week"] == [4])
+        #expect(byTitle["Next week"] == [5])
+        #expect(byTitle["Later"] == [6])
+    }
+}
+
+@Suite struct MarkdownTests {
+    @Test func blocks() {
+        let blocks = MarkdownParser.blocks("""
+        # Title
+
+        Some **bold**
+        text.
+
+        - one
+          - nested
+        - [x] done
+        1. first
+
+        ```swift
+        let a = 1
+
+        let b = 2
+        ```
+
+        > quoted
+
+        | a | b |
+        |---|---|
+        | 1 | 2 |
+
+        ---
+        """)
+        #expect(blocks == [
+            .heading(level: 1, text: "Title"),
+            .paragraph("Some **bold** text."),
+            .item(marker: "•", text: "one", indent: 0),
+            .item(marker: "•", text: "nested", indent: 1),
+            .item(marker: "☑", text: "done", indent: 0),
+            .item(marker: "1.", text: "first", indent: 0),
+            .code("let a = 1\n\nlet b = 2"),
+            .quote("quoted"),
+            .table(["| a | b |", "| 1 | 2 |"]),
+            .rule
+        ])
+    }
+}

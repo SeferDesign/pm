@@ -1,0 +1,105 @@
+# Accounts
+
+pm reads GitHub and ClickUp with accounts you connect through OAuth, as many of each as you like: say a personal and a
+client's GitHub account, and two ClickUp workspaces' logins.
+
+## Which account reads a project
+
+- A project **pinned** to an account (project settings, or `pm project edit <project> --github-account <login>`) is
+  read with that account only.
+- Otherwise pm tries each connected account, oldest first, then the fallback token (`GITHUB_TOKEN` / `gh auth token`,
+  `CLICKUP_API_TOKEN`), and uses the first one that can see the repository or the lists. An account that gets "not found" or
+  "forbidden" is skipped; any other error is reported on the Sources page.
+
+The account that reads a project is also who "assigned to me" means: with the project set to pull only your issues
+and tasks (the default), pm asks GitHub or ClickUp for those assigned to that account. For a fallback token, pm asks
+once per sync whose token it is.
+
+Pin a project when more than one account can see it and you care which one reads it, or to stop pm trying the others.
+
+## One-time setup
+
+GitHub and ClickUp only send sign-ins back to apps registered with them, so register one app per service. Both
+callbacks go to the web app, which hands the code to the API.
+
+1. **GitHub**: github.com → Settings → Developer settings → OAuth Apps → New OAuth App.
+   - Homepage URL: `https://pm.loc:9543`
+   - Authorization callback URL: `https://pm.loc:9543/connect/github/callback`
+   - Generate a client secret. pm asks for the `repo`, `read:org` and `read:user` scopes, so private and organisation
+     repositories work. An organisation with OAuth app restrictions has to approve the app (GitHub offers this on the
+     sign-in page).
+2. **ClickUp**: ClickUp → Settings → Integrations → ClickUp API → Create an App.
+   - Redirect URL: `https://pm.loc:9543/connect/clickup/callback` (some ClickUp versions want just the domain,
+     `pm.loc:9543`). On sign-in you choose which workspaces the account shares with pm.
+3. **Linear**: Linear → Settings → API → OAuth applications → New.
+   - Callback URL: `https://pm.loc:9543/connect/linear/callback`. pm asks for `read` and `write` (to start, finish and
+     assign issues). Linear shows its consent
+     screen every time, so you can see which workspace you're connecting; connect each workspace you work in.
+4. Put the values in `.env`:
+
+   ```
+   GITHUB_CLIENT_ID=...
+   GITHUB_CLIENT_SECRET=...
+   CLICKUP_CLIENT_ID=...
+   CLICKUP_CLIENT_SECRET=...
+   LINEAR_CLIENT_ID=...
+   LINEAR_CLIENT_SECRET=...
+   GOOGLE_CLIENT_ID=...
+   GOOGLE_CLIENT_SECRET=...
+   ```
+
+5. **Google Calendar** (for planning): see [planning.md](planning.md#one-time-setup-google). Google accepts only
+   `localhost` and real domains as callbacks, so its callback is `http://localhost:9102/connect/google/callback` (and
+   your Tailscale address), never `pm.loc`; the sign-in page picks the right one for the address you use.
+6. `npm run restart`, then **Accounts → Connect** in the web app, or `pm connect github`.
+
+For the cloud pm, register the same apps again (or add a second callback) with the address
+`https://pm.example.com/connect/<provider>/callback` and set their ids and secrets as cloud secrets; see
+[operations.md](operations.md#first-time-setup).
+
+To connect a second account: GitHub shows its account picker, where you can add another account. ClickUp signs in
+whoever is signed in on clickup.com, so sign out there (or use a private window for the web app) before you press
+Connect.
+
+## Biz (optional)
+
+Connect Biz (your time-tracking and invoicing app) to bring its clients into pm, or tie the pm clients you have to
+theirs. On **Accounts → Biz → Connect**, or `pm connect biz`. There is nothing to register: pm signs itself up with
+Biz's own OAuth server the first time and asks only to read; you approve it on Biz's page.
+
+**Which Biz:** the live one (named by `BIZ_LIVE_WEB_URL` and `BIZ_LIVE_API_URL` in `.env`; without them there is only the local one) unless you choose the local one (`biz.loc`, which has to be running)
+in the "Connect to" menu on that card, or with `pm settings --biz-environment live|local`. Biz's client ids differ
+between the two, so switching asks first and then disconnects your Biz account and unties the pm clients you had tied;
+connect again afterwards. pm registers itself separately with each.
+
+Then the **Clients** page lists Biz's clients. *Create client* makes a pm client with the same name; a pm client that
+already has that name is offered to be tied instead (`pm biz import` does all of them, `pm biz link <biz id> <client>`
+one). Tying records Biz's client id on the pm client, nothing else, and nothing is ever written to Biz. Biz's access
+tokens last an hour and renew themselves.
+
+To point pm at some other Biz, set both `BIZ_WEB_URL` (where you approve pm) and `BIZ_INTERNAL_URL` (its API, as the pm
+container reaches it) in `.env`; they win over the menu.
+
+## From another device (Tailscale)
+
+pm can be used over your tailnet, for example with `tailscale serve --https=8443 http://127.0.0.1:9102`. The web app's
+dev server only runs its scripts for hostnames listed in `allowedDevOrigins` in `web/next.config.mjs` (`pm.loc` and your
+tailnet's `*.my-tailnet.ts.net` are there); a host that is not listed loads the page but every button is dead. Add
+yours there and restart the web container (`docker restart pm-web`).
+
+Signing in to **Biz** works from any address, because it sends you back to the address you are using. GitHub, ClickUp and
+Linear send you back to the callback registered in their apps (`https://pm.loc:9543/...`), so connect those on the Mac.
+
+## How tokens are kept
+
+Tokens are encrypted (AES-256-GCM) in the database. The key, `TOKEN_ENCRYPTION_KEY`, is made on first `npm start` and
+kept in the macOS Keychain as "pm token encryption key"; set it in `.env` to override. If the key changes, connected
+accounts stop working until you connect them again (the Sources page says so). Tokens never leave the API: the
+accounts list shows only the login, name and picture.
+
+GitHub OAuth app tokens and ClickUp tokens do not expire. Linear's last a day: pm keeps Linear's refresh token too
+(encrypted the same way) and renews the access token before it runs out. A refresh token lasts 30 days and every
+renewal starts a new one, so as long as pm syncs now and then it never lapses; if it does, the Sources page asks you to
+connect that account again. Instead of an account you can also set `LINEAR_API_KEY` (a personal API key), tried after
+connected accounts like the other fallback tokens. Revoke one at the provider (GitHub: Settings → Applications;
+ClickUp: Settings → Apps) or with Disconnect, which only makes pm forget it.

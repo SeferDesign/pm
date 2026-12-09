@@ -1,0 +1,28 @@
+name: Verify backup
+
+# Restores the newest production database backup into a throwaway MySQL container and checks it holds data.
+# A failure here means the backups cannot be trusted; GitHub emails the failed run.
+on:
+  schedule:
+    - cron: '17 9 * * 1'
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      # A read-only role that can read the backup bucket and the stack's deploy parameter (see cdk/lib/pm-stack.ts).
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: arn:aws:iam::${{ vars.AWS_ACCOUNT_ID }}:role/pm-prod-github-backup-verify
+          aws-region: us-east-1
+
+      - name: Restore the latest backup and check it
+        run: bash scripts/verify-backup.sh

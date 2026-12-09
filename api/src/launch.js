@@ -1,0 +1,77 @@
+// What a launch hands to the agent: a branch name and a prompt for the task, in the same shape as the ClickUp skill's.
+
+const wordSeparatorPattern = /[^A-Za-z0-9]+/g;
+
+/** "Fix the login redirect!" -> "Fix-the-login-redirect", at most `max` characters, never ending in a dash. */
+export function branchSlug(text, max = 50) {
+  return String(text || '').replace(wordSeparatorPattern, '-').replace(/^-+|-+$/g, '').slice(0, max).replace(/-+$/, '') || 'task';
+}
+
+/**
+ * ClickUp keeps its convention (CU-<id>_<Slug>) so ClickUp's GitHub integration links the pull request; Linear issues
+ * get <identifier>-<slug> (eng-123-fix-login) for the same reason; GitHub issues get <number>-<slug> so GitHub suggests
+ * closing them; everything else gets pm-<id>-<slug>.
+ */
+export function branchFor(task) {
+  if (task.source === 'clickup') return `CU-${task.external_id}_${branchSlug(task.title)}`;
+  // Linear's GitHub integration links any branch or pull request that mentions the issue's identifier (ENG-123).
+  if (task.source === 'linear') return `${String(task.external_id).toLowerCase()}-${branchSlug(task.title).toLowerCase()}`;
+  if (task.source === 'github') {
+    const number = String(task.external_id).split('#').pop();
+    return `${number}-${branchSlug(task.title).toLowerCase()}`;
+  }
+  return `pm-${task.id}-${branchSlug(task.title).toLowerCase()}`;
+}
+
+/** How a commit or pull request should mention the task, if the source has a convention for it. */
+function reference(task) {
+  if (task.source === 'clickup') return `CU-${task.external_id}`;
+  if (task.source === 'linear') return task.external_id;
+  if (task.source === 'github' && task.kind === 'issue') return `#${String(task.external_id).split('#').pop()}`;
+  return null;
+}
+
+const sourceNames = { github: 'GitHub', clickup: 'ClickUp', linear: 'Linear' };
+
+export function taskMarkdown(task) {
+  const lines = [`# ${task.title}`, ''];
+  const facts = [
+    ['Client', task.client_name],
+    ['Project', task.project_name],
+    ['Part of', task.parent_title ? `${task.parent_title}${task.parent_external_id ? ` (${task.parent_external_id})` : ''}` : null],
+    ['Source', `${sourceNames[task.source] || task.source}${task.kind === 'pr' ? ' pull request' : task.kind === 'issue' ? ' issue' : ''}`],
+    ['Status', task.status],
+    ['Section', task.section],
+    ['Due', task.due_date],
+    ['Labels', task.labels?.length ? task.labels.join(', ') : null],
+    ['URL', task.url]
+  ];
+  for (const [label, value] of facts) if (value) lines.push(`${label}: ${value}`);
+  if (task.body) lines.push('', '## Description', '', task.body.trim());
+  const instructions = [task.client_instructions, task.project_instructions].map((text) => text?.trim()).filter(Boolean);
+  if (instructions.length) lines.push('', '## Instructions', '', instructions.join('\n\n'));
+  if (task.subtasks?.length) {
+    lines.push('', '## Subtasks', '');
+    for (const subtask of task.subtasks) lines.push(`- [${subtask.state === 'done' ? 'x' : subtask.state === 'active' ? '/' : ' '}] ${subtask.title}`);
+  }
+  return lines.join('\n');
+}
+
+export function promptFor(task) {
+  const branch = branchFor(task);
+  const ref = reference(task);
+  const intro = [
+    `Work on this ${task.kind === 'pr' ? 'pull request' : 'task'} in this repo. Read the repo's AGENTS.md/CLAUDE.md first.`,
+    task.kind === 'pr'
+      ? 'Check out the pull request\'s branch and continue it there.'
+      : `Commit on the branch \`${branch}\`${ref ? ` and include \`${ref}\` in commit messages and the PR title/description` : ''}.`,
+    // Whether to open a pull request is set per client and project (off unless turned on).
+    task.kind === 'pr' ? null
+      : task.open_pr
+        ? `When the work is done, push the branch and open a pull request${ref ? ` with \`${ref}\` in its title` : ''}.`
+        : 'Do not push or open a pull request unless I ask.',
+    'If the task is ambiguous, ask before building.',
+    `Don't change ${sourceNames[task.source] || task.source}.`
+  ].filter(Boolean).join(' ');
+  return { branch, prompt: `> ${intro}\n\n${taskMarkdown(task)}\n` };
+}

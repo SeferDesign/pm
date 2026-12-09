@@ -1,0 +1,21 @@
+# Shared build definitions, extended by docker-compose.local.yml (and a cloud file, when pm gets one).
+services:
+  api-build-base:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        NODE_VERSION_MAJOR: ${NODE_VERSION_MAJOR}
+        TZ: ${TZ}
+        APP_VERSION: ${APP_VERSION:-dev}
+      target: api-production
+
+  web-build-base:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        NODE_VERSION_MAJOR: ${NODE_VERSION_MAJOR}
+        TZ: ${TZ}
+        APP_VERSION: ${APP_VERSION:-dev}
+      target: web-production

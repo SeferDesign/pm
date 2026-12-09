@@ -1,0 +1,285 @@
+'use client';
+
+import { useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { toast } from 'sonner';
+import { FolderOpen, Lock, X } from 'lucide-react';
+import { apiFetch } from '../lib/client-api.js';
+import { targetLabel } from '../lib/format.js';
+import { pickPath } from '../lib/pick.js';
+import BrandIcon from './BrandIcon.js';
+import Combobox from './Combobox.js';
+import NotesPathField from './NotesPathField.js';
+import { Button } from './ui/button.js';
+import { Input } from './ui/input.js';
+import { Textarea } from './ui/textarea.js';
+
+const fields = ['name', 'status', 'description', 'repo_path', 'base_branch', 'instructions', 'agent_provider', 'agent_model', 'auto_pr', 'github_repo', 'github_account_id', 'clickup_targets', 'clickup_account_id', 'linear_targets', 'linear_account_id', 'assigned_only', 'notes_file'];
+
+const kindLabels = { list: 'List', folder: 'Folder', space: 'Space', team: 'Team', project: 'Project' };
+
+/**
+ * The ClickUp lists, folders and spaces, or Linear teams and projects, a project follows: picked from what the connected
+ * accounts can see, or typed (the API checks typed ones when the form is saved).
+ */
+function TargetsField({ provider, label, placeholder, help, targets, onChange }) {
+  const [draft, setDraft] = useState('');
+  const add = () => {
+    const value = draft.trim();
+    if (!value) return;
+    onChange([...targets, value]);
+    setDraft('');
+  };
+  const followed = new Set(targets.filter((target) => typeof target === 'object').map((target) => `${target.kind}:${target.id}`));
+  const choose = (location) => {
+    if (!followed.has(`${location.kind}:${location.id}`)) onChange([...targets, { kind: location.kind, id: location.id, name: location.name }]);
+    setDraft('');
+  };
+  return (
+    <div className="form-field form-field-wide">
+      <span className="form-label">{label}</span>
+      {targets.length ? (
+        <ul className="flex flex-wrap gap-2">
+          {targets.map((target, index) => (
+            <li key={typeof target === 'string' ? `new-${target}-${index}` : `${target.kind}-${target.id}`} className="inline-flex items-center gap-1 rounded-md border border-border bg-muted/40 py-0.5 pl-2 pr-1 text-sm">
+              {targetLabel(target)}
+              <button type="button" className="rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground" aria-label={`Remove ${targetLabel(target)}`}
+                onClick={() => onChange(targets.filter((_, position) => position !== index))}>
+                <X className="size-3.5" aria-hidden="true" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <div className="flex gap-2">
+        <div className="min-w-0 flex-1">
+          <Combobox
+            value={draft}
+            onValueChange={setDraft}
+            placeholder={placeholder}
+            load={async (refresh) => {
+              const { locations, problems } = await apiFetch(`/accounts/${provider}/locations${refresh ? '?refresh=true' : ''}`);
+              return { items: locations, problems };
+            }}
+            matches={(item, query) => !followed.has(`${item.kind}:${item.id}`) && (!query || `${item.name} ${item.path}`.toLowerCase().includes(query))}
+            itemKey={(item) => `${item.kind}:${item.id}`}
+            renderItem={(item) => (
+              <div className="min-w-0">
+                <div className="truncate"><span className="text-muted-foreground">{kindLabels[item.kind]}</span> {item.name}</div>
+                <div className="truncate text-xs text-muted-foreground">{item.path}</div>
+              </div>
+            )}
+            onSelect={choose}
+          />
+        </div>
+        <Button type="button" variant="outline" onClick={add} disabled={!draft.trim()}>Add</Button>
+      </div>
+      <span className="form-help">{help}</span>
+    </div>
+  );
+}
+
+/** Which connected account reads the repository or list: one in particular, or any that can see it. */
+function AccountSelect({ provider, label, accounts, value, onChange }) {
+  const options = accounts.filter((account) => account.provider === provider);
+  if (!options.length) return null;
+  return (
+    <label className="form-field">
+      <span className="form-label">{label} account</span>
+      <select className="form-select" value={value ?? ''} onChange={onChange}>
+        <option value="">Any connected account</option>
+        {options.map((account) => <option key={account.id} value={account.id}>{account.login}{account.name && account.name !== account.login ? ` (${account.name})` : ''}</option>)}
+      </select>
+    </label>
+  );
+}
+
+/** A path field with a Choose… button that opens a Finder dialog on the Mac (through pm agent). */
+function PathField({ id, value, onChange, placeholder, onChoose, chooseLabel = 'Choose…' }) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className="flex gap-2">
+      <Input id={id} value={value} onChange={onChange} placeholder={placeholder} className="font-mono text-xs" />
+      <Button type="button" variant="outline" disabled={busy} onClick={async () => { setBusy(true); await onChoose(); setBusy(false); }}>
+        <FolderOpen aria-hidden="true" /> {busy ? 'Waiting…' : chooseLabel}
+      </Button>
+    </div>
+  );
+}
+
+/** Creates a project, or edits one when `project` is given. */
+export default function ProjectForm({ project, clients, defaultClient, accounts = [], notesRoot = null }) {
+  const router = useRouter();
+  const [values, setValues] = useState(() => ({
+    client: project?.client_id ? String(project.client_id) : defaultClient || '',
+    status: 'active',
+    ...Object.fromEntries(fields.map((field) => [field, project?.[field] ?? (field === 'status' ? 'active' : '')])),
+    clickup_targets: project?.clickup_targets || [],
+    linear_targets: project?.linear_targets || [],
+    auto_pr: project?.auto_pr === true ? 'true' : project?.auto_pr === false ? 'false' : 'client',
+    assigned_only: project?.assigned_only ?? true
+  }));
+  // What "the client's setting" means right now, for the Pull requests choice.
+  const clientAutoPr = project ? Boolean(project.client_auto_pr) : Boolean(clients?.find((client) => client.slug === values.client)?.auto_pr);
+  const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const set = (field) => (event) => setValues((previous) => ({ ...previous, [field]: event.target.value }));
+
+  async function submit(event) {
+    event.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      const body = Object.fromEntries(fields.map((field) => [field, values[field]]));
+      const saved = project
+        ? await apiFetch(`/projects/${project.id}`, { method: 'PATCH', body })
+        : await apiFetch('/projects', { method: 'POST', body: { ...body, client: values.client } });
+      toast.success(project ? 'Saved' : `Added ${saved.name}`);
+      router.push(`/projects/${saved.id}`);
+      router.refresh();
+    } catch (failure) {
+      setError(failure.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function remove() {
+    if (!window.confirm(`Remove ${project.name} from pm? Its notes stay where they are.`)) return;
+    try {
+      await apiFetch(`/projects/${project.id}`, { method: 'DELETE' });
+      router.push('/projects');
+      router.refresh();
+    } catch (failure) {
+      toast.error('Could not remove the project', { description: failure.message });
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className="record-form">
+      <h3 className="form-section first:mt-0 first:border-0 first:pt-0">Basics</h3>
+      {!project ? (
+        <label className="form-field">
+          <span className="form-label">Client</span>
+          <select className="form-select" value={values.client} onChange={set('client')} required>
+            <option value="">Choose…</option>
+            {clients.map((client) => <option key={client.id} value={client.slug}>{client.name}</option>)}
+          </select>
+        </label>
+      ) : null}
+      <label className="form-field">
+        <span className="form-label">Name</span>
+        <Input value={values.name} onChange={set('name')} required />
+      </label>
+      <label className="form-field">
+        <span className="form-label">Status</span>
+        <select className="form-select" value={values.status} onChange={set('status')}>
+          <option value="active">Active</option>
+          <option value="paused">Paused</option>
+          <option value="done">Done</option>
+        </select>
+      </label>
+      <label className="form-field form-field-wide">
+        <span className="form-label">Description</span>
+        <Textarea value={values.description} onChange={set('description')} rows={3} />
+      </label>
+      <h3 className="form-section">Code and agents</h3>
+      <div className="form-field form-field-wide">
+        <label className="form-label" htmlFor="project-repo-path">Repository folder</label>
+        <PathField id="project-repo-path" value={values.repo_path} onChange={set('repo_path')} placeholder="/Users/you/sites/client/app"
+          onChoose={async () => {
+            const path = await pickPath({ kind: 'folder', prompt: `Choose the repository folder for ${values.name || 'this project'}`, start: values.repo_path || '~/sites' });
+            if (path) setValues((previous) => ({ ...previous, repo_path: path }));
+          }} />
+        <span className="form-help">The folder on your Mac. Needed to start T3 threads, Rex tabs and the editor.</span>
+      </div>
+      <label className="form-field form-field-wide">
+        <span className="form-label">Standing instructions for agents</span>
+        <Textarea value={values.instructions} onChange={set('instructions')} rows={3} placeholder="Run the tests before finishing. Use pnpm." />
+        <span className="form-help">Added to every prompt for this project, after the client&apos;s own instructions.</span>
+      </label>
+      <label className="form-field">
+        <span className="form-label">Pull requests</span>
+        <select className="form-select" value={values.auto_pr} onChange={set('auto_pr')}>
+          <option value="client">Client&apos;s setting ({clientAutoPr ? 'open one' : "don't open"})</option>
+          <option value="true">Open one when an agent finishes</option>
+          <option value="false">Don&apos;t open one unless I ask</option>
+        </select>
+      </label>
+      <details className="form-field-wide col-span-full rounded-md border border-border px-3 py-2">
+        <summary className="cursor-pointer text-sm font-medium">More agent options</summary>
+        <div className="mt-3 grid grid-cols-1 gap-6 sm:grid-cols-2">
+          <label className="form-field">
+            <span className="form-label">Base branch</span>
+            <Input value={values.base_branch} onChange={set('base_branch')} placeholder="origin's default" />
+          </label>
+        <label className="form-field">
+          <span className="form-label">Agent provider</span>
+          <Input value={values.agent_provider} onChange={set('agent_provider')} placeholder="T3's default" />
+        </label>
+        <label className="form-field">
+          <span className="form-label">Agent model</span>
+          <Input value={values.agent_model} onChange={set('agent_model')} placeholder="claude-opus-5-5" />
+          <span className="form-help">T3 needs both: the provider instance id (see `t3 thread start --help`) and a model slug.</span>
+        </label>
+        </div>
+      </details>
+      <h3 className="form-section">Where its tasks come from</h3>
+      <div className="form-field">
+        <label className="form-label" htmlFor="project-github-repo">GitHub repository</label>
+        <Combobox
+          id="project-github-repo"
+          value={values.github_repo}
+          onValueChange={(text) => setValues((previous) => ({ ...previous, github_repo: text }))}
+          placeholder="Search your repositories, or owner/name"
+          load={async (refresh) => {
+            const { repos, problems } = await apiFetch(`/accounts/github/repos${refresh ? '?refresh=true' : ''}`);
+            return { items: repos, problems };
+          }}
+          matches={(repo, query) => !query || repo.full_name.toLowerCase().includes(query)}
+          itemKey={(repo) => repo.full_name}
+          renderItem={(repo) => (
+            <div className="flex min-w-0 items-center gap-2">
+              <BrandIcon source="github" className="size-3.5" />
+              <span className="truncate">{repo.full_name}</span>
+              {repo.private ? <Lock className="size-3 shrink-0 text-muted-foreground" aria-label="Private" /> : null}
+              <span className="ml-auto shrink-0 text-xs text-muted-foreground">{repo.account}</span>
+            </div>
+          )}
+          onSelect={(repo) => setValues((previous) => ({ ...previous, github_repo: repo.full_name }))}
+        />
+      </div>
+      <AccountSelect provider="github" label="GitHub" accounts={accounts} value={values.github_account_id} onChange={set('github_account_id')} />
+      <TargetsField provider="clickup" label="ClickUp lists, folders and spaces" placeholder="Search spaces, folders and lists, or paste a ClickUp URL"
+        help="Pick from your connected ClickUp accounts, or paste a URL or id and press Add. A folder or space includes every list in it."
+        targets={values.clickup_targets} onChange={(targets) => setValues((previous) => ({ ...previous, clickup_targets: targets }))} />
+      <AccountSelect provider="clickup" label="ClickUp" accounts={accounts} value={values.clickup_account_id} onChange={set('clickup_account_id')} />
+      <TargetsField provider="linear" label="Linear teams and projects" placeholder="Search teams and projects, or paste a Linear URL"
+        help="Pick from your connected Linear accounts, or type a team key (ENG) or paste a team or project URL and press Add."
+        targets={values.linear_targets} onChange={(targets) => setValues((previous) => ({ ...previous, linear_targets: targets }))} />
+      <AccountSelect provider="linear" label="Linear" accounts={accounts} value={values.linear_account_id} onChange={set('linear_account_id')} />
+      <fieldset className="form-field form-field-wide">
+        <legend className="form-label mb-2">GitHub, ClickUp and Linear issues to pull</legend>
+        <label className="flex items-center gap-2 text-sm">
+          <input type="radio" name="assigned_only" checked={values.assigned_only} onChange={() => setValues((previous) => ({ ...previous, assigned_only: true }))} />
+          Only those assigned to me (the connected account reading the project)
+        </label>
+        <label className="flex items-center gap-2 text-sm">
+          <input type="radio" name="assigned_only" checked={!values.assigned_only} onChange={() => setValues((previous) => ({ ...previous, assigned_only: false }))} />
+          All open issues and tasks
+        </label>
+      </fieldset>
+      <div className="form-field form-field-wide">
+        <label className="form-label" htmlFor="project-notes-file">Notes document or folder</label>
+        <NotesPathField id="project-notes-file" value={values.notes_file} onChange={(path) => setValues((previous) => ({ ...previous, notes_file: path }))}
+          notesRoot={notesRoot} who={values.name || 'this project'} placeholder="Left empty, the client's notes are used" />
+        <span className="form-help">Relative to your notes folder{notesRoot ? ` (${notesRoot})` : ''}. Left empty, the project shows its client&apos;s notes.</span>
+      </div>
+      {error ? <p className="form-error text-sm text-danger">{error}</p> : null}
+      <div className="form-actions">
+        <Button type="submit" disabled={busy}>{busy ? 'Saving…' : project ? 'Save' : 'Add project'}</Button>
+        {project ? <Button type="button" variant="ghost" className="text-danger" onClick={remove}>Remove project</Button> : null}
+      </div>
+    </form>
+  );
+}

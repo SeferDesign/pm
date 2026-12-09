@@ -1,0 +1,70 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { runSync } from '../src/sync.js';
+import { MemoryStore } from '../test-support/memory-store.js';
+
+test('a failing repository keeps its tasks and is reported, while the others refresh', async () => {
+  const store = new MemoryStore();
+  const client = await store.createClient({ slug: 'acme', name: 'Acme' });
+  await store.createProject({ client_id: client.id, slug: 'app', name: 'App', github_repo: 'acme/app', assigned_only: false });
+  await store.createProject({ client_id: client.id, slug: 'web', name: 'Web', github_repo: 'acme/web', clickup_targets: [{ kind: 'list', id: '55' }], assigned_only: false });
+  let broken = false;
+  const fetch = async (url) => {
+    if (url.endsWith('/list/55')) return { ok: true, json: async () => ({ id: '55', name: 'Website' }) };
+    if (url.includes('clickup')) return { ok: true, json: async () => ({ last_page: true, tasks: [{ id: 'cu1', name: 'Copy', status: { status: 'to do', type: 'open' } }] }) };
+    if (broken && url.includes('acme/web')) return { ok: false, status: 500, json: async () => ({ message: 'boom' }) };
+    const repo = url.includes('acme/web') ? 'web' : 'app';
+    return { ok: true, json: async () => [{ number: 1, title: `${repo} issue`, state: 'open' }] };
+  };
+  const settings = { githubToken: 'gh', clickupToken: 'pk' };
+  const first = await runSync(store, { sources: ['github', 'clickup'], settings, fetch, now: new Date('2026-12-08T10:00:00Z') });
+  assert.equal(first.github.ok, true);
+  assert.equal(first.clickup.count, 1);
+  assert.deepEqual(store.projects[1].clickup_targets, [{ kind: 'list', id: '55', name: 'Website', url: null }]);
+  assert.deepEqual(store.tasks.map((task) => [task.source, task.scope, task.title]).sort(), [
+    ['clickup', 'clickup:project:2', 'Copy'], ['github', 'github:acme/app', 'app issue'], ['github', 'github:acme/web', 'web issue']
+  ]);
+
+  broken = true;
+  const second = await runSync(store, { sources: ['github'], settings, fetch, now: new Date('2026-12-08T10:05:00Z') });
+  assert.deepEqual([second.github.ok, second.github.count], [false, 1]);
+  assert.match(second.github.message, /GitHub acme\/web: boom/);
+  assert.equal(store.tasks.filter((task) => task.source === 'github').length, 2);
+
+  // Detaching a repository removes its tasks on the next sync.
+  await store.updateProject(1, { github_repo: null });
+  broken = false;
+  await runSync(store, { sources: ['github'], settings, fetch, now: new Date('2026-12-08T10:10:00Z') });
+  assert.deepEqual(store.tasks.filter((task) => task.source === 'github').map((task) => task.scope), ['github:acme/web']);
+});
+
+test('a source without its settings fails on its own', async () => {
+  const results = await runSync(new MemoryStore(), { sources: ['markdown'], settings: {} });
+  assert.deepEqual(results.markdown, { ok: false, count: 0, message: 'No notes folder is set (NOTES_DIR)' });
+});
+
+test('by default a project pulls only what is assigned to the account reading it; it can pull everything', async () => {
+  const store = new MemoryStore();
+  const client = await store.createClient({ slug: 'acme', name: 'Acme' });
+  await store.createProject({ client_id: client.id, slug: 'web', name: 'Web', github_repo: 'acme/web', clickup_targets: [{ kind: 'list', id: '55' }] });
+  const urls = [];
+  const fetch = async (url) => {
+    urls.push(url);
+    const ok = (body) => ({ ok: true, json: async () => body });
+    if (url === 'https://api.github.com/user') return ok({ id: 1, login: 'rob-gh' });
+    if (url.endsWith('/v2/user')) return ok({ user: { id: 777, username: 'rob' } });
+    if (url.endsWith('/list/55')) return ok({ id: '55', name: 'Website' });
+    if (url.includes('clickup')) return ok({ last_page: true, tasks: [] });
+    return ok([]);
+  };
+  // Environment tokens: pm asks once who they belong to.
+  await runSync(store, { sources: ['github', 'clickup'], settings: { githubToken: 'gh', clickupToken: 'pk_1' }, fetch });
+  assert.ok(urls.some((url) => url.includes('/repos/acme/web/issues?') && url.includes('assignee=rob-gh')));
+  assert.ok(urls.some((url) => url.includes('/list/55/task?') && url.includes('assignees%5B%5D=777')));
+
+  urls.length = 0;
+  await store.updateProject(1, { assigned_only: false });
+  await runSync(store, { sources: ['github', 'clickup'], settings: { githubToken: 'gh', clickupToken: 'pk_1' }, fetch });
+  assert.ok(!urls.some((url) => url.includes('assignee')));
+  assert.ok(!urls.some((url) => url.endsWith('/user')));
+});

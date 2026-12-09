@@ -1,0 +1,44 @@
+## Approach
+- Think before acting. Read existing files before writing code.
+- Be concise in output but thorough in reasoning.
+- Prefer editing over rewriting whole files.
+- Do not re-read files you have already read.
+- Test your code before declaring done.
+- No sycophantic openers or closing fluff.
+- Keep solutions simple and direct. No over-engineering.
+- If unsure: say so. Never guess or invent file paths.
+- User instructions always override this file.
+
+## Efficiency
+- Read before writing. Understand the problem before coding.
+- No redundant file reads. Read each file once.
+- One focused coding pass. Avoid write-delete-rewrite cycles.
+- Test once, fix if needed, verify once. No unnecessary iterations.
+- Aim for about 50 tool calls on a typical task. This is a guide, not a cap: multi-file work (a schema migration plus UI, a refactor) legitimately needs more, so spend what the task needs and avoid wasted calls rather than cutting corners to fit.
+
+## Keep every client in step
+- When a feature is added or changed, apply it to every client that exposes it: the web app, the `pm` CLI and the Mac app in `apple/`, plus their docs. If a client can't or shouldn't get it, say which one and why in the PR.
+
+## Cloud and accounts
+- Nothing specific to the owner (names, emails, domains, AWS account or zone ids, the GitHub repo, Biz or Tailscale addresses, branding) goes in tracked files: it comes from `.env` (documented in `.env.sample`), the cloud secrets, or GitHub variables. Tests and docs use `example.com` and made-up names. Bundle and launchd identifiers (`com.seferdesign.*`) are the one exception.
+- pm has users (`api/src/routing/auth.js`, same design as Biz) and every `/v1` route needs a signed-in user or a credential. A new route needs no extra work, but a new *public* route must be added to `publicPosts` in `api/src/app.js` on purpose.
+- Infrastructure is `cdk/` (a port of Biz's), deployed by `.github/workflows/deploy.yml` on every push to `main`; `npm run cloud -- <command>` operates it (see `docs/operations.md`). Don't deploy from here unasked: it needs AWS credentials and changes production.
+- Anything that reads from this Mac (the notes folder, repos, T3) goes through `pm agent`, never the server. Notes are pushed by the agent (`api/src/notes-ingest.js`, `cli/src/notes.rs`).
+- Production needs a secret for anything new that is not in `cdk/host/deploy.sh`'s list (and `docs/operations.md`).
+
+## Wording
+- In anything the user reads (web, CLI, Mac app, docs, API messages), say "AI", not "Claude". Name Claude only where the specific system matters: connecting or setting it up (the Claude subscription, `claude -p`, Claude Code on PATH), model names, and T3 provider names. Code identifiers and API fields (`use_claude`, `source: 'claude'`) keep their names.
+
+## Descriptions from other systems
+- Show a task's description (the `body` pulled from GitHub, ClickUp, Linear or a notes file) as Markdown: web `components/Markdown.js`, Mac `MarkdownView`. Never render raw HTML from it. The CLI prints the source text, which reads fine in a terminal.
+
+## Installing what you change
+- After changing anything in `cli/` (including what `pm agent` runs), install it yourself: `npm run cli:install`, then `pm agent install` so the background agent runs the new binary. Don't ask me to. Check with `pm --help` or the new command.
+- After changing `api/` or `web/`, run `npm run restart` (the stack serves built code) and check the page or endpoint responds.
+- The Mac app is the exception: `make install-mac` replaces `/Applications/PM.app`, so only run it when I ask (`apple/AGENTS.md`).
+
+## What you need from me
+- End every turn where you're blocked on me, or where the next step needs me, with a short
+"**What I need from you**" section. Numbered, one concrete action per item: exactly what to do, where (which site, app, file or person), and what to send back. e.g. "Log into CommBank NetBank and export Jan to Jun 2026 as CSV, then drop it in 'inbox/'", not "I need the bank data'.
+- If there are several, put the quickest or most blocking one first, and say what you'll get on with in the meantime.
+- Never bury a request for me in the middle of a long update.

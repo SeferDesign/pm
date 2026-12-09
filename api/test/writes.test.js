@@ -1,0 +1,90 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import inject from 'light-my-request';
+import { createApp } from '../src/app.js';
+import { clickupStatusFor, linearStateFor } from '../src/writes.js';
+import { MemoryStore } from '../test-support/memory-store.js';
+
+const auth = { authorization: 'Bearer t' };
+
+async function setup(source, task, settings) {
+  const store = new MemoryStore();
+  const client = await store.createClient({ slug: 'acme', name: 'Acme' });
+  await store.createProject({ client_id: client.id, slug: 'app', name: 'App' });
+  await store.upsertTask({ client_id: client.id, project_id: 1, source, scope: `${source}:project:1`, state: 'open', seen_at: 'z', ...task });
+  const calls = [];
+  const app = (fetch) => createApp({ store, apiAccessToken: 't', settings, sync: async () => ({}), fetch: async (url, options = {}) => {
+    calls.push({ url, method: options.method || 'GET', body: options.body ? (options.body.startsWith('{') ? JSON.parse(options.body) : options.body) : null });
+    return fetch(url, options);
+  } });
+  return { store, calls, app };
+}
+const ok = (body) => ({ ok: true, status: 200, json: async () => body });
+const patch = (app, status) => inject(app, { method: 'PATCH', url: '/v1/tasks/1', headers: auth, payload: { status } });
+
+test('the right status is picked from a ClickUp list or a Linear team', () => {
+  const statuses = [
+    { status: 'complete', type: 'closed', orderindex: 4 }, { status: 'to do', type: 'open', orderindex: 0 },
+    { status: 'review', type: 'custom', orderindex: 2 }, { status: 'in progress', type: 'custom', orderindex: 1 }, { status: 'shipped', type: 'done', orderindex: 3 }
+  ];
+  assert.deepEqual(['open', 'in_progress', 'done', 'dropped'].map((status) => clickupStatusFor(statuses, status)), ['to do', 'in progress', 'shipped', 'complete']);
+  assert.equal(clickupStatusFor([{ status: 'open', type: 'open' }], 'in_progress'), null);
+  const states = [{ id: 'b', type: 'started', position: 2 }, { id: 'a', type: 'started', position: 1 }, { id: 'c', type: 'completed', position: 3 }];
+  assert.equal(linearStateFor(states, 'in_progress').id, 'a');
+  assert.equal(linearStateFor(states, 'dropped'), null);
+});
+
+test('GitHub: starting assigns the issue to you, done closes it, and pull requests are left alone', async () => {
+  const { store, calls, app } = await setup('github', { external_id: 'acme/app#7', kind: 'issue', title: 'Bug' }, { githubToken: 'gh' });
+  const server = app(async (url) => ok(url.endsWith('/user') ? { id: 1, login: 'rob' } : {}));
+  const started = await patch(server, 'in_progress');
+  assert.equal(started.statusCode, 200);
+  assert.deepEqual([started.json().state, started.json().message], ['active', 'Assigned acme/app#7 to rob']);
+  assert.deepEqual(calls.at(-1), { url: 'https://api.github.com/repos/acme/app/issues/7/assignees', method: 'POST', body: { assignees: ['rob'] } });
+  await patch(server, 'done');
+  assert.deepEqual(calls.at(-1), { url: 'https://api.github.com/repos/acme/app/issues/7', method: 'PATCH', body: { state: 'closed', state_reason: 'completed' } });
+  assert.equal(store.tasks[0].state, 'done');
+  store.tasks[0].kind = 'pr';
+  const pull = await patch(server, 'done');
+  assert.deepEqual([pull.statusCode, pull.json().error], [409, 'Merge or close pull requests on GitHub']);
+});
+
+test('ClickUp: starting moves the task to the list\'s first working status and assigns it to you', async () => {
+  const { calls, app } = await setup('clickup', { external_id: 'abc', title: 'Copy' }, { clickupToken: 'pk_1' });
+  const server = app(async (url, options = {}) => {
+    if (url.endsWith('/user')) return ok({ user: { id: 77, username: 'rob' } });
+    if (url.endsWith('/task/abc') && (options.method || 'GET') === 'GET') return ok({ id: 'abc', name: 'Copy', list: { id: '55' } });
+    if (url.endsWith('/list/55')) return ok({ name: 'Website', statuses: [{ status: 'to do', type: 'open', orderindex: 0 }, { status: 'doing', type: 'custom', orderindex: 1 }, { status: 'complete', type: 'closed', orderindex: 2 }] });
+    return ok({});
+  });
+  const started = await patch(server, 'in_progress');
+  assert.equal(started.json().message, 'Moved Copy to "doing" and assigned it to you');
+  assert.deepEqual(calls.at(-1), { url: 'https://api.clickup.com/api/v2/task/abc', method: 'PUT', body: { status: 'doing', assignees: { add: [77] } } });
+  assert.equal(started.json().status, 'doing');
+  await patch(server, 'done');
+  assert.deepEqual(calls.at(-1).body, { status: 'complete' });
+});
+
+test('Linear: done moves the issue to the team\'s completed state; a read-only account is told to reconnect', async () => {
+  const { calls, app } = await setup('linear', { external_id: 'ENG-5', title: 'Fix' }, { linearToken: 'lin_api_1' });
+  let allowWrites = true;
+  const server = app(async (url, options) => {
+    const { query } = JSON.parse(options.body);
+    if (query.startsWith('mutation')) {
+      return allowWrites ? ok({ data: { issueUpdate: { success: true } } }) : ok({ errors: [{ message: 'Forbidden', extensions: { code: 'FORBIDDEN' } }] });
+    }
+    return ok({ data: { viewer: { id: 'me' }, issue: { id: 'uuid-5', team: { name: 'Engineering', states: { nodes: [
+      { id: 'u1', name: 'Todo', type: 'unstarted', position: 0 }, { id: 's1', name: 'In Progress', type: 'started', position: 1 },
+      { id: 'c1', name: 'Done', type: 'completed', position: 2 }
+    ] } } } } });
+  });
+  const started = await patch(server, 'in_progress');
+  assert.equal(started.json().message, 'Moved ENG-5 to In Progress and assigned it to you');
+  assert.deepEqual(calls.at(-1).body.variables, { id: 'uuid-5', input: { stateId: 's1', assigneeId: 'me' } });
+  const done = await patch(server, 'done');
+  assert.deepEqual([done.json().status, done.json().state], ['Done', 'done']);
+  allowWrites = false;
+  const refused = await patch(server, 'open');
+  assert.equal(refused.statusCode, 502);
+  assert.match(refused.json().error, /only allows reading\. Connect it again under Accounts/);
+});

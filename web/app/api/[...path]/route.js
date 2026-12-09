@@ -1,0 +1,43 @@
+// The browser's way to the API. The browser only ever talks to this web server: it carries your session cookie to the API as
+// a bearer token, relays the cookie the API sets when you sign in, and refuses requests that did not come from this site.
+import { apiBaseUrl, sessionCookieName } from '../../../lib/api.js';
+import { isSameOriginRequest } from '../../../lib/request-origin.js';
+
+async function forward(request, context) {
+  const { path } = await context.params;
+  const method = request.method;
+  const hasBody = !['GET', 'HEAD'].includes(method);
+  if (hasBody && !isSameOriginRequest(request)) return Response.json({ error: 'Request origin is not allowed' }, { status: 403 });
+
+  const token = request.cookies.get(sessionCookieName)?.value;
+  const host = request.headers.get('x-forwarded-host') || request.headers.get('host');
+  const protocol = request.headers.get('x-forwarded-proto')?.split(',')[0].trim() || request.nextUrl.protocol.slice(0, -1);
+  const origin = request.headers.get('origin') || (host ? `${protocol}://${host}` : null);
+  try {
+    const response = await fetch(`${apiBaseUrl}/v1/${path.map(encodeURIComponent).join('/')}${request.nextUrl.search}`, {
+      method,
+      headers: {
+        ...(token && { Authorization: `Bearer ${token}` }),
+        // So the API sets a Secure cookie when you are on https, and so links it builds point back at this site.
+        'X-Forwarded-Proto': protocol,
+        ...(origin && { Origin: origin }),
+        'User-Agent': request.headers.get('user-agent') || '',
+        ...(hasBody && { 'Content-Type': 'application/json' })
+      },
+      body: hasBody ? await request.text() : undefined,
+      cache: 'no-store'
+    });
+    const headers = new Headers({ 'Content-Type': response.headers.get('content-type') || 'application/json', 'Cache-Control': 'no-store' });
+    for (const cookie of response.headers.getSetCookie()) headers.append('Set-Cookie', cookie);
+    return new Response(response.status === 204 ? null : await response.text(), { status: response.status, headers });
+  } catch {
+    return Response.json({ error: 'The API is not reachable. Check that the API service is running.' }, { status: 502 });
+  }
+}
+
+export const GET = forward;
+export const POST = forward;
+export const PUT = forward;
+export const PATCH = forward;
+export const DELETE = forward;
+export const dynamic = 'force-dynamic';

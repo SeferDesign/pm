@@ -1,0 +1,16 @@
+# Rex
+
+[Rex](https://www.superlogical.com/rex/docs/what-is-rex) is a terminal app with persistent sessions. pm uses its
+`rex` command (from PATH, else inside `/Applications/Rex.app`).
+
+- Each project gets one Rex session, labelled with the project's slug, started in the repository folder.
+- **Open in Rex** on a task adds a tab to that session, named for the task's branch, in the repository folder.
+- **Rex** on a project (or `pm rex <project>`) opens the session, creating it if needed.
+
+pm then brings Rex to the front and switches it to the session, at the new tab (or the session's first window when it
+was just created), through the Rex app's `session.select` action. If the Rex app can't be reached, the launch still
+succeeds and its message says to pick the session in Rex's sidebar.
+
+Commands pm runs: `rex ls --json`, `rex new <slug> -c <repo> --window <slug> --json`,
+`rex window new <branch> -s <session> -c <repo> --json`, `rex client ls --json` (to find the Rex app), and
+`rex -C <app> do session.select session_id=<id> window_id=<id>`.

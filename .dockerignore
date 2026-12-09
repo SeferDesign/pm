@@ -1,0 +1,24 @@
+.git
+.github
+cdk
+apple
+
+docker/certs
+
+# Installed/built artifacts — recreated inside the container
+node_modules
+**/node_modules
+web/.next
+api/coverage
+
+# Local dev / OS cruft
+.env
+.env.*
+*.local
+.DS_Store
+**/.DS_Store
+*.log
+log
+
+# The Rust CLI is built on its own, not in the images
+cli

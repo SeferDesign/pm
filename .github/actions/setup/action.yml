@@ -1,0 +1,37 @@
+name: Set up Node and install dependencies
+description: >-
+  Installs the Node version from build.env, with npm's download cache keyed on the lockfiles, then installs the root
+  workspace dependencies and, if asked, the CDK ones. Run it after actions/checkout.
+
+inputs:
+  root:
+    description: Install the root workspace dependencies (api, web, and the lint tools).
+    default: 'true'
+  cdk:
+    description: Install the CDK dependencies in cdk/.
+    default: 'false'
+
+runs:
+  using: composite
+  steps:
+    - id: versions
+      shell: bash
+      run: echo "node=$(sed -n 's/^NODE_VERSION_MAJOR=//p' build.env)" >> "$GITHUB_OUTPUT"
+
+    # Caches ~/.npm, so an install after a lockfile change only downloads what changed. The lockfiles are listed even when
+    # a job installs only one of them, so every job shares the same cache.
+    - uses: actions/setup-node@v7
+      with:
+        node-version: ${{ steps.versions.outputs.node }}
+        cache: npm
+        cache-dependency-path: |
+          package-lock.json
+          cdk/package-lock.json
+
+    - if: inputs.root == 'true'
+      shell: bash
+      run: npm ci --no-audit --no-fund
+
+    - if: inputs.cdk == 'true'
+      shell: bash
+      run: npm ci --prefix cdk --no-audit --no-fund

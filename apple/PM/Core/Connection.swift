@@ -1,0 +1,54 @@
+import Foundation
+
+/// Where the pm API is and the token it wants. Saved in UserDefaults; with nothing saved, the local stack's own address
+/// and development token are used, or the ones `pm login` saved in ~/.pm/config.json.
+nonisolated struct Connection: Equatable, Sendable {
+    static let defaultURL = "http://127.0.0.1:9101"
+    static let defaultToken = "local-development-api-token"
+
+    var url: String
+    var token: String
+    /// A browser sign-in (kept in the Keychain). Used before `token`.
+    var oauth: OAuthTokens?
+
+    init(url: String, token: String, oauth: OAuthTokens? = nil) {
+        self.url = url
+        self.token = token
+        self.oauth = oauth
+    }
+
+    /// The API root: the address with `/v1` on the end.
+    var apiURL: URL? {
+        var text = url.trimmingCharacters(in: .whitespacesAndNewlines)
+        while text.hasSuffix("/") { text.removeLast() }
+        if text.hasSuffix("/v1") { text.removeLast(3) }
+        guard !text.isEmpty, let base = URL(string: text), base.scheme != nil else { return nil }
+        return base.appending(path: "v1")
+    }
+
+    static func load(defaults: UserDefaults = .standard, home: URL = FileManager.default.homeDirectoryForCurrentUser) -> Connection {
+        let saved = Connection(url: defaults.string(forKey: "apiURL") ?? "", token: defaults.string(forKey: "apiToken") ?? "")
+        let file = Self.readCLIConfig(home: home)
+        // The CLI's default address (https://api.pm.loc:9543) needs the local certificate; the direct port does not.
+        let fileURL = file.url.flatMap { $0.contains("pm.loc") ? nil : $0 }
+        var connection = Connection(
+            url: saved.url.isEmpty ? (fileURL ?? defaultURL) : saved.url,
+            token: saved.token.isEmpty ? (file.token ?? defaultToken) : saved.token
+        )
+        // A saved sign-in only counts for the server it was made on.
+        if let tokens = Keychain.readTokens(), tokens.tokenEndpoint.host() == connection.apiURL?.host() { connection.oauth = tokens }
+        return connection
+    }
+
+    func save(defaults: UserDefaults = .standard) {
+        defaults.set(url, forKey: "apiURL")
+        defaults.set(token, forKey: "apiToken")
+    }
+
+    static func readCLIConfig(home: URL) -> (url: String?, token: String?) {
+        let file = home.appending(path: ".pm/config.json")
+        guard let data = try? Data(contentsOf: file),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return (nil, nil) }
+        return (json["url"] as? String, json["token"] as? String)
+    }
+}

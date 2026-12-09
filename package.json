@@ -1,0 +1,35 @@
+{
+  "name": "seferpm",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "api",
+    "web"
+  ],
+  "scripts": {
+    "start": "bash ./scripts/local.sh start",
+    "restart": "bash ./scripts/local.sh restart",
+    "stop": "bash ./scripts/local.sh stop",
+    "local": "bash ./scripts/local.sh",
+    "cloud": "bash ./scripts/cloud.sh",
+    "cdk": "npm --prefix cdk run",
+    "lint": "eslint . --cache --cache-location .cache/eslint/",
+    "test": "npm run test:workspaces && npm run test:scripts && npm run test:cdk",
+    "test:cli": "cargo test --manifest-path cli/Cargo.toml",
+    "test:apple": "make -C apple test",
+    "mac:run": "make -C apple run",
+    "mac:install": "make -C apple install-mac",
+    "cli:install": "cargo install --path cli --locked --force",
+    "test:workspaces": "npm test --workspaces --if-present",
+    "test:scripts": "node --test \"scripts/*.test.mjs\"",
+    "test:cdk": "python3 -m unittest discover -s cdk/test"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "eslint": "^9.39.5",
+    "eslint-plugin-react": "^7.37.5",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.15.0"
+  }
+}

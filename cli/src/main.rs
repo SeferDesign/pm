@@ -1,0 +1,2010 @@
+//! `pm`: every client project and task in one place, from the terminal. It talks to the pm API (the local Docker stack
+//! by default) and starts work on this Mac. Run `pm --help`, or see docs/cli.md.
+
+mod agent;
+mod api;
+mod config;
+mod launch;
+mod notes;
+mod oauth;
+mod out;
+
+use std::path::Path;
+
+use anyhow::{Context, Result};
+use clap::{Args, Parser, Subcommand};
+use serde_json::{Value, json};
+
+use crate::api::{Api, encode, query};
+use crate::config::Config;
+use crate::launch::Action;
+use crate::out::{Out, coded};
+
+const VERSION: &str = env!("PM_VERSION");
+
+#[derive(Parser)]
+#[command(name = "pm", version = VERSION, about = "Every client project and task in one place, and a launchpad for the work", arg_required_else_help = true)]
+struct Cli {
+    /// Print one JSON object instead of text.
+    #[arg(long, global = true)]
+    json: bool,
+    #[command(subcommand)]
+    command: Cmd,
+}
+
+// Parsed once per run, so the size of the largest variant does not matter.
+#[allow(clippy::large_enum_variant)]
+#[derive(Subcommand)]
+enum Cmd {
+    /// Sign in to an API: opens your browser (or a code for a terminal with none). The local stack needs no sign-in.
+    Login(LoginArgs),
+    /// Sign out: end this computer's sign-in on the server and forget it here.
+    Logout,
+    /// Send your notes folder to a pm that cannot read it (the cloud one). `pm agent` does this by itself when notes change.
+    PushNotes,
+    /// Change saved settings.
+    Config(ConfigArgs),
+    /// Show the API, the sources that are set up, the agent, and task counts.
+    Status,
+    /// List open tasks (focus and in-progress first).
+    #[command(alias = "tasks")]
+    Ls(ListArgs),
+    /// Show one task with its branch and prompt.
+    Show { id: u64 },
+    /// Print a task as a prompt for an agent.
+    Prompt {
+        id: u64,
+        /// Copy it to the clipboard instead.
+        #[arg(long)]
+        copy: bool,
+    },
+    /// Plan a task for a day (pm keeps it; nothing changes at the source): today, tomorrow, monday, a date, or none.
+    Plan {
+        id: u64,
+        /// today, tomorrow, monday (the next one), +N (days from now), YYYY-MM-DD, or none to clear it.
+        when: String,
+    },
+    /// Open tasks with a day (planned, else due): overdue, today, tomorrow, this week, later.
+    Upcoming,
+    /// What changed at GitHub, ClickUp and Linear since you last looked (then marks it seen, unless --keep).
+    Changes {
+        /// Leave it marked as unseen.
+        #[arg(long)]
+        keep: bool,
+    },
+    /// A client's week as text for an update: done, in progress, coming up.
+    Summary {
+        /// Client slug.
+        client: String,
+        /// How many days back (and ahead) to look.
+        #[arg(long, default_value_t = 7)]
+        days: u32,
+        /// Copy it to the clipboard instead of printing it.
+        #[arg(long)]
+        copy: bool,
+    },
+    /// Start a task: in GitHub, ClickUp or Linear, assign it to you (and move it to a working status).
+    Start { id: u64 },
+    /// Finish a task: close it in GitHub, or move it to its done status in ClickUp or Linear.
+    Done { id: u64 },
+    /// Open a task again: reopen it in GitHub, or move it back to its open status in ClickUp or Linear.
+    Reopen { id: u64 },
+    /// Drop a task: close it as not planned in GitHub, or cancel it in ClickUp or Linear.
+    Drop { id: u64 },
+    /// Star a task so it shows under Focus (--off removes it).
+    Focus {
+        id: u64,
+        #[arg(long)]
+        off: bool,
+    },
+    /// Start work on a task on this Mac (a T3 thread by default).
+    Launch(LaunchArgs),
+    /// Open a project's repository in the editor.
+    Open { project: String },
+    /// Biz (optional): list its clients, bring them in, or tie pm clients to them. Connect it with `pm connect biz`.
+    Biz {
+        #[command(subcommand)]
+        command: Option<BizSub>,
+    },
+    /// Plan a day or a week from your calendars and tasks: a proposal, then lock it in to put it on your calendar.
+    Agenda(AgendaArgs),
+    /// Your Google calendars: which to plan around and which to ignore (connect an account with `pm connect google`).
+    Calendars {
+        #[command(subcommand)]
+        command: Option<CalendarsSub>,
+    },
+    /// Show or change how planning works: your working hours, breaks, block lengths, AI.
+    Planning(PlanningArgs),
+    /// Find tasks, projects, clients and notes files by name.
+    Search {
+        #[arg(required = true, num_args = 1..)]
+        text: Vec<String>,
+    },
+    /// Open a project's or client's GitHub repository, ClickUp or Linear places, or notes: `pm go site clickup`.
+    Go {
+        /// Project id, slug or client/slug, or @client for a client's places.
+        project: String,
+        /// github, clickup, linear or notes. Without one, every link is listed.
+        kind: Option<String>,
+    },
+    /// Open a project's or client's notes (a document in the notes app, a folder in Finder), or list them. A project
+    /// without notes of its own uses its client's. Notes are for reading: pm makes no tasks from them.
+    Notes {
+        /// Project id, slug or client/slug, or @client for a client.
+        #[arg(required_unless_present = "unlinked", conflicts_with = "unlinked")]
+        project: Option<String>,
+        /// List the notes files instead of opening them.
+        #[arg(long)]
+        list: bool,
+        /// List the documents and folders in the notes folder that no client has yet.
+        #[arg(long)]
+        unlinked: bool,
+    },
+    /// Show or change settings shared with the web app.
+    Settings {
+        /// The app notes files open in: obsidian, zed, vscode or cursor.
+        #[arg(long)]
+        notes_app: Option<String>,
+        /// Where ClickUp links open in the web app: app (the ClickUp desktop app) or web (the browser).
+        #[arg(long, value_parser = ["app", "web"])]
+        clickup_links: Option<String>,
+        /// Where Linear links open in the web app: app (the Linear desktop app) or web (the browser).
+        #[arg(long, value_parser = ["app", "web"])]
+        linear_links: Option<String>,
+        /// Which Biz to connect to: live or local. Switching disconnects your Biz account and unties its clients.
+        #[arg(long, value_parser = ["live", "local"])]
+        biz_environment: Option<String>,
+        /// Go ahead with a switch that disconnects your Biz account.
+        #[arg(long, requires = "biz_environment")]
+        yes: bool,
+    },
+    /// Open a project's Rex session.
+    Rex { project: String },
+    /// List clients.
+    Clients,
+    /// Add or change a client.
+    Client(ClientCmd),
+    /// List projects.
+    Projects {
+        #[arg(long)]
+        client: Option<String>,
+        /// active (default), paused, done or all.
+        #[arg(long)]
+        status: Option<String>,
+    },
+    /// Show, add or change a project.
+    Project(ProjectCmd),
+    /// Refresh GitHub, ClickUp and Linear tasks and link new notes folders to clients, or just one (markdown, github, clickup, linear).
+    Sync { source: Option<String> },
+    /// List connected GitHub, ClickUp and Linear accounts.
+    Accounts,
+    /// Connect a GitHub, ClickUp or Linear account: opens the sign-in page in your browser.
+    Connect {
+        /// github, clickup, linear, google or biz.
+        provider: String,
+        /// Print the sign-in link and exit instead of waiting for you to finish.
+        #[arg(long)]
+        no_wait: bool,
+    },
+    /// GitHub repositories your accounts can see, to attach to a project (`pm project edit <p> --github <name>`).
+    Repos {
+        /// Only those whose name contains this.
+        query: Option<String>,
+        /// Ask GitHub again instead of using the last five minutes' answer.
+        #[arg(long)]
+        refresh: bool,
+    },
+    /// Linear teams and projects your accounts can see, to follow (`pm project edit <p> --add-linear team:ENG`).
+    Linear {
+        /// Only those whose name or place contains this.
+        query: Option<String>,
+        /// Ask Linear again instead of using the last five minutes' answer.
+        #[arg(long)]
+        refresh: bool,
+    },
+    /// ClickUp spaces, folders and lists your accounts can see, to follow (`pm project edit <p> --add-clickup space:<id>`).
+    Lists {
+        /// Only those whose name or place contains this.
+        query: Option<String>,
+        /// Ask ClickUp again instead of using the last five minutes' answer.
+        #[arg(long)]
+        refresh: bool,
+    },
+    /// Disconnect an account (by the id `pm accounts` shows).
+    Disconnect { id: u64 },
+    /// Run launches queued from the web app on this Mac.
+    Agent(AgentArgs),
+}
+
+#[derive(Args)]
+struct LoginArgs {
+    /// The API, such as https://api.pm.example.com or http://localhost:9101 for the local stack.
+    #[arg(long)]
+    url: Option<String>,
+    /// Sign in with a code you enter on any device, for a terminal that cannot open a browser (chosen for you over SSH).
+    #[arg(long, conflicts_with_all = ["password", "token"])]
+    device: bool,
+    /// Sign in with your email and password (PM_EMAIL and PM_PASSWORD work too), keeping an API key instead of a browser sign-in.
+    #[arg(long, conflicts_with = "token")]
+    password: bool,
+    /// With --password: your email.
+    #[arg(long)]
+    email: Option<String>,
+    /// With --password: a two-factor code.
+    #[arg(long)]
+    otp: Option<String>,
+    /// An API key or token to save as it is (a personal key from Account settings, or API_ACCESS_TOKEN for the local stack).
+    #[arg(long)]
+    token: Option<String>,
+}
+
+#[derive(Args)]
+struct ConfigArgs {
+    /// The editor command for `pm open` and editor launches, such as zed or "code -n".
+    #[arg(long)]
+    editor: Option<String>,
+    /// Your notes folder on this Mac, which `pm agent` sends to a pm that cannot read it (the cloud one). "" forgets it.
+    #[arg(long)]
+    notes: Option<String>,
+}
+
+#[derive(Args)]
+struct ListArgs {
+    #[arg(long)]
+    client: Option<String>,
+    #[arg(long)]
+    project: Option<String>,
+    /// markdown, github, clickup or linear.
+    #[arg(long)]
+    source: Option<String>,
+    /// open (default), active, done or all.
+    #[arg(long)]
+    state: Option<String>,
+    /// Only starred tasks.
+    #[arg(long)]
+    focus: bool,
+    /// Search titles.
+    #[arg(long, short)]
+    q: Option<String>,
+    #[arg(long, default_value_t = 200)]
+    limit: u32,
+}
+
+#[derive(Args)]
+struct LaunchArgs {
+    id: u64,
+    /// Start a T3 thread in a new worktree (the default).
+    #[arg(long, group = "action")]
+    t3: bool,
+    /// Open a tab in the project's Rex session.
+    #[arg(long, group = "action")]
+    rex: bool,
+    /// Open the repository in the editor.
+    #[arg(long, group = "action")]
+    editor: bool,
+    /// Copy the task as a prompt.
+    #[arg(long, group = "action")]
+    copy: bool,
+    /// With a T3 thread: start a new one even if one for this task is still open (normally pm switches to that one).
+    #[arg(long, conflicts_with_all = ["rex", "editor", "copy"])]
+    new: bool,
+    /// The T3 provider instance for this thread (use with --model); the project's choice otherwise.
+    #[arg(long, requires = "model", conflicts_with_all = ["rex", "editor", "copy"])]
+    provider: Option<String>,
+    /// The model for this thread (use with --provider).
+    #[arg(long, requires = "provider", conflicts_with_all = ["rex", "editor", "copy"])]
+    model: Option<String>,
+}
+
+#[derive(Args)]
+struct AgendaArgs {
+    /// day (default) or week.
+    #[arg(default_value = "day", value_parser = ["day", "week"])]
+    kind: String,
+    /// The day (YYYY-MM-DD), or any day of the week; today if left out.
+    date: Option<String>,
+    /// Plan by project (events read "Client - project") or by task; your planning setting if left out.
+    #[arg(long, value_parser = ["project", "task"])]
+    by: Option<String>,
+    /// Ask for this change (to a plan made now, or with --id to an existing one), in your own words.
+    #[arg(long, short = 'i')]
+    instruction: Option<String>,
+    /// Use the plan with this id instead of making a new one (to lock, unlock, show or change it).
+    #[arg(long)]
+    id: Option<u64>,
+    /// Make the rule-based plan without asking AI.
+    #[arg(long = "no-ai", alias = "no-claude")]
+    no_claude: bool,
+    /// With --id: ignore the calendar events whose title contains this, so their time is free (then `--rerun` to plan again). Repeat for more.
+    #[arg(long, requires = "id")]
+    ignore: Vec<String>,
+    /// With --id: count events you ignored again (a title, or "all").
+    #[arg(long, requires = "id")]
+    unignore: Vec<String>,
+    /// With --id: plan again from scratch with the same request and settings, counting ignored events as free.
+    #[arg(long, requires = "id", conflicts_with_all = ["lock", "unlock", "discard"])]
+    rerun: bool,
+    /// Put the plan on your calendar after showing it.
+    #[arg(long)]
+    lock: bool,
+    /// Take a locked plan off your calendar.
+    #[arg(long, conflicts_with = "lock")]
+    unlock: bool,
+    /// Remove the plan (and its calendar events).
+    #[arg(long, conflicts_with_all = ["lock", "unlock"])]
+    discard: bool,
+    /// Show the newest plan for the day or week instead of making one.
+    #[arg(long)]
+    show: bool,
+}
+
+#[derive(Subcommand)]
+enum CalendarsSub {
+    /// Read each Google account's calendar list again.
+    Sync,
+    /// Plan around these calendars (ids as `pm calendars` shows them).
+    Use {
+        #[arg(required = true)]
+        ids: Vec<u64>,
+    },
+    /// Never read these calendars when planning.
+    Ignore {
+        #[arg(required = true)]
+        ids: Vec<u64>,
+    },
+    /// Add planned events to this existing calendar (its id), or with no id to each account's main calendar. pm never makes a calendar.
+    Target { id: Option<u64> },
+}
+
+#[derive(Args, Default)]
+struct PlanningArgs {
+    /// The working day starts at this time, such as 08:30.
+    #[arg(long)]
+    work_start: Option<String>,
+    /// The working day ends at this time, such as 16:30.
+    #[arg(long)]
+    work_end: Option<String>,
+    /// Working days, 0 (Sunday) to 6 (Saturday), such as 1,2,3,4,5.
+    #[arg(long)]
+    workdays: Option<String>,
+    /// A fixed break in every working day: "Lunch 12:00-12:30". Repeat for more; "none" clears them.
+    #[arg(long = "break")]
+    breaks: Vec<String>,
+    /// Minutes of room kept around meetings and between blocks.
+    #[arg(long)]
+    buffer: Option<u32>,
+    /// Minutes a task is given when nothing says how long it takes.
+    #[arg(long)]
+    default_minutes: Option<u32>,
+    #[arg(long)]
+    min_block: Option<u32>,
+    #[arg(long)]
+    max_block: Option<u32>,
+    /// The most task minutes to plan in one day.
+    #[arg(long)]
+    max_day: Option<u32>,
+    /// What a plan is made of by default: project (events read "Client - project") or task.
+    #[arg(long, value_parser = ["project", "task"])]
+    by: Option<String>,
+    /// Let AI propose plans (needs pm agent): on or off.
+    #[arg(long = "ai", alias = "claude", value_name = "on|off", value_parser = ["on", "off"])]
+    claude: Option<String>,
+    /// Your own preferences, given to the AI with every request ("" clears them).
+    #[arg(long)]
+    preferences: Option<String>,
+    /// The time zone to plan in (default: your Mac's, as pm runs it).
+    #[arg(long)]
+    timezone: Option<String>,
+    /// The address of pm's web app, which project events link back to ("" uses the address you lock from).
+    #[arg(long)]
+    app_url: Option<String>,
+}
+
+#[derive(Subcommand)]
+enum BizSub {
+    /// Create a pm client for each Biz client that has none, or tie the pm client of the same name.
+    Import {
+        /// Only these Biz client ids.
+        ids: Vec<String>,
+    },
+    /// Tie a pm client to a Biz client (by the id `pm biz` shows).
+    Link { biz_id: String, client: String },
+    /// Untie a pm client from its Biz client.
+    Unlink { client: String },
+}
+
+#[derive(Args)]
+struct ClientCmd {
+    #[command(subcommand)]
+    command: ClientSub,
+}
+
+#[derive(Subcommand)]
+enum ClientSub {
+    /// Add a client.
+    Add {
+        name: String,
+        #[arg(long)]
+        color: Option<String>,
+        /// Its notes document or folder, relative to the notes folder.
+        #[arg(long, alias = "folder")]
+        notes: Option<String>,
+        /// Have agents open a pull request when they finish (`--auto-pr true`); off unless set.
+        #[arg(long)]
+        auto_pr: Option<bool>,
+    },
+    /// Change a client.
+    Edit {
+        client: String,
+        #[arg(long)]
+        name: Option<String>,
+        #[arg(long)]
+        color: Option<String>,
+        /// Its notes document or folder, relative to the notes folder ("" to clear).
+        #[arg(long, alias = "folder")]
+        notes: Option<String>,
+        /// Choose its notes document in a Finder dialog.
+        #[arg(long, conflicts_with_all = ["notes", "choose_notes_folder"])]
+        choose_notes: bool,
+        /// Choose its notes folder in a Finder dialog.
+        #[arg(long, conflicts_with = "notes")]
+        choose_notes_folder: bool,
+        /// Standing instructions for agents working for this client, added to every prompt ("" clears them).
+        #[arg(long)]
+        instructions: Option<String>,
+        /// Have agents open a pull request when they finish: true or false. Projects follow this unless they set their own.
+        #[arg(long)]
+        auto_pr: Option<bool>,
+        /// `--archive true` hides it everywhere; `--archive false` shows it again.
+        #[arg(long)]
+        archive: Option<bool>,
+    },
+}
+
+#[derive(Args)]
+struct ProjectCmd {
+    #[command(subcommand)]
+    command: ProjectSub,
+}
+
+#[derive(Args, Default)]
+struct ProjectFields {
+    /// The repository folder on this Mac.
+    #[arg(long)]
+    repo: Option<String>,
+    /// GitHub repository, owner/name or URL ("" to remove).
+    #[arg(long)]
+    github: Option<String>,
+    /// A ClickUp list, folder or space to follow: its URL, a list id, or space:<id> / folder:<id>. Repeat for more.
+    /// Replaces the project's set; --clickup "" clears it.
+    #[arg(long)]
+    clickup: Vec<String>,
+    /// The GitHub account (id or login) that reads the repository ("" for any connected account).
+    #[arg(long)]
+    github_account: Option<String>,
+    /// The ClickUp account (id or login) that reads the list ("" for any connected account).
+    #[arg(long)]
+    clickup_account: Option<String>,
+    /// A Linear team or project to follow: a team key (ENG), team:<key>, project:<id>, or a Linear URL. Repeat for
+    /// more. Replaces the project's set; --linear "" clears it.
+    #[arg(long)]
+    linear: Vec<String>,
+    /// The Linear account (id or login) that reads the teams and projects ("" for any connected account).
+    #[arg(long)]
+    linear_account: Option<String>,
+    /// Standing instructions for agents working on this project, added to every prompt ("" clears them).
+    #[arg(long)]
+    instructions: Option<String>,
+    /// The T3 provider instance for this project's threads (use with --agent-model), such as claudeAgent.
+    #[arg(long)]
+    agent_provider: Option<String>,
+    /// The model for this project's threads (use with --agent-provider).
+    #[arg(long)]
+    agent_model: Option<String>,
+    /// Open a pull request when an agent finishes: on, off, or client (follow the client's setting, the default).
+    #[arg(long, value_parser = ["on", "off", "client"])]
+    auto_pr: Option<String>,
+    /// Which GitHub, ClickUp and Linear issues to pull: mine (assigned to the connected account, the default) or all.
+    #[arg(long, value_parser = ["mine", "all"])]
+    assigned: Option<String>,
+    /// Branch new worktrees start from (defaults to origin's default branch).
+    #[arg(long)]
+    base: Option<String>,
+    /// Notes document or folder, relative to the notes folder ("" to use the client's).
+    #[arg(long)]
+    notes: Option<String>,
+    #[arg(long)]
+    description: Option<String>,
+}
+
+#[derive(Subcommand)]
+enum ProjectSub {
+    /// Show a project and its open tasks.
+    Show { project: String },
+    /// Add a project to a client.
+    Add {
+        client: String,
+        name: String,
+        #[command(flatten)]
+        fields: ProjectFields,
+    },
+    /// Remove a project from pm (its notes file stays).
+    Rm { project: String },
+    /// Change a project.
+    Edit {
+        project: String,
+        #[arg(long)]
+        name: Option<String>,
+        /// active, paused or done.
+        #[arg(long)]
+        status: Option<String>,
+        /// Also follow this ClickUp list, folder or space (repeatable).
+        #[arg(long, conflicts_with = "clickup")]
+        add_clickup: Vec<String>,
+        /// Stop following the ClickUp list, folder or space with this id (repeatable).
+        #[arg(long, conflicts_with = "clickup")]
+        remove_clickup: Vec<String>,
+        /// Also follow this Linear team or project (repeatable).
+        #[arg(long, conflicts_with = "linear")]
+        add_linear: Vec<String>,
+        /// Stop following the Linear team (by key) or project (by id) (repeatable).
+        #[arg(long, conflicts_with = "linear")]
+        remove_linear: Vec<String>,
+        /// Choose the repository folder in a Finder dialog.
+        #[arg(long, conflicts_with = "repo")]
+        choose_repo: bool,
+        /// Choose the notes document in a Finder dialog (it has to be inside the notes folder).
+        #[arg(long, conflicts_with = "notes")]
+        choose_notes: bool,
+        /// Choose the notes folder in a Finder dialog.
+        #[arg(long, conflicts_with_all = ["notes", "choose_notes"])]
+        choose_notes_folder: bool,
+        #[command(flatten)]
+        fields: ProjectFields,
+    },
+}
+
+#[derive(Args)]
+struct AgentArgs {
+    #[command(subcommand)]
+    command: Option<AgentSub>,
+    /// Claim and run at most one launch, then exit.
+    #[arg(long)]
+    once: bool,
+}
+
+#[derive(Subcommand)]
+enum AgentSub {
+    /// Keep the agent running in the background with launchd.
+    Install,
+    /// Stop and remove the background agent.
+    Uninstall,
+}
+
+fn main() {
+    let json_requested = std::env::args().any(|argument| argument == "--json");
+    let cli = match Cli::try_parse() {
+        Ok(cli) => cli,
+        Err(error) if json_requested && error.use_stderr() => {
+            println!("{}", out::usage_failure(&error.to_string()));
+            std::process::exit(2);
+        }
+        Err(error) => error.exit(),
+    };
+    let out = Out { json: cli.json };
+    if let Err(error) = run(cli.command, &out) {
+        if out.json {
+            println!("{}", out::failure(&error));
+        } else {
+            eprintln!("pm: {error:#}");
+        }
+        std::process::exit(1);
+    }
+}
+
+fn run(command: Cmd, out: &Out) -> Result<()> {
+    let mut config = config::load()?;
+    match command {
+        Cmd::Login(args) => return login(config, args, out),
+        Cmd::Logout => return logout(config, out),
+        Cmd::Config(args) => {
+            if let Some(editor) = args.editor {
+                config.editor = Some(editor).filter(|editor| !editor.trim().is_empty());
+            }
+            if let Some(notes) = args.notes {
+                config.notes = Some(notes.trim().to_string()).filter(|notes| !notes.is_empty());
+                if let Some(folder) = config.notes.as_deref().filter(|folder| !Path::new(folder).is_dir()) {
+                    out.say(format!("Note: {folder} is not a folder (saved anyway)"));
+                }
+            }
+            let path = config::save(&config)?;
+            out.done(format!("Saved {}", path.display()), json!({ "editor": config.editor, "notes": config.notes }));
+            return Ok(());
+        }
+        Cmd::Agent(AgentArgs { command: Some(AgentSub::Install), .. }) => return agent::install(out),
+        Cmd::Agent(AgentArgs { command: Some(AgentSub::Uninstall), .. }) => return agent::uninstall(out),
+        _ => {}
+    }
+    let api = Api::for_config(&config);
+    let editor = config.editor();
+    match command {
+        Cmd::Login(_) | Cmd::Logout | Cmd::Config(_) => unreachable!(),
+        Cmd::PushNotes => notes_push(&config, &api, out),
+        Cmd::Status => status(&api, out),
+        Cmd::Ls(args) => {
+            let path = format!("/tasks{}", query(&[
+                ("client", args.client), ("project", args.project), ("source", args.source), ("state", args.state),
+                ("focus", args.focus.then(|| "true".into())), ("q", args.q), ("limit", Some(args.limit.to_string())),
+            ]));
+            let tasks = api.get(&path)?;
+            let list = tasks.as_array().cloned().unwrap_or_default();
+            let text = if list.is_empty() { "No tasks.".to_string() } else { nested_lines(&list).join("\n") };
+            out.done(text, json!({ "tasks": tasks }));
+            Ok(())
+        }
+        Cmd::Show { id } => {
+            let task = api.get(&format!("/tasks/{id}"))?;
+            out.done(task_details(&task), json!({ "task": task }));
+            Ok(())
+        }
+        Cmd::Prompt { id, copy } => {
+            let task = api.get(&format!("/tasks/{id}"))?;
+            if copy {
+                let outcome = launch::run(Action::Copy, None, Some(&task), None, &launch::Extras::default())?;
+                out.done(outcome.message, json!({ "branch": task["branch"], "prompt": task["prompt"] }));
+            } else {
+                out.done(str_of(&task, "prompt"), json!({ "branch": task["branch"], "prompt": task["prompt"] }));
+            }
+            Ok(())
+        }
+        Cmd::Plan { id, when } => {
+            let day = plan_day(&when, &today())?;
+            let task = api.patch(&format!("/tasks/{id}"), &json!({ "planned_for": day }))?;
+            out.done(match &day { Some(day) => format!("Planned for {day}: {}", task_line(&task)), None => format!("Cleared the plan: {}", task_line(&task)) }, json!({ "task": task }));
+            Ok(())
+        }
+        Cmd::Upcoming => {
+            let tasks = api.get("/tasks?scheduled=true&limit=500")?;
+            let list = tasks.as_array().cloned().unwrap_or_default();
+            let text = if list.is_empty() { "Nothing is scheduled. Plan a task with `pm plan <id> today`.".to_string() } else { upcoming_text(&list, &today()) };
+            out.done(text, json!({ "tasks": tasks }));
+            Ok(())
+        }
+        Cmd::Changes { keep } => {
+            let changes = api.get("/changes?limit=100")?;
+            let lines: Vec<String> = changes["events"].as_array().cloned().unwrap_or_default().iter().map(|event| format!(
+                "{} {:<14} {}  ({}{})", if event["unseen"].as_bool() == Some(true) { "*" } else { " " }, change_verb(str_of(event, "kind")), str_of(event, "title"),
+                str_of(event, "source"), Some(str_of(event, "client_name")).filter(|name| !name.is_empty()).map(|name| format!(", {name}")).unwrap_or_default())).collect();
+            let text = if lines.is_empty() { "Nothing has changed yet.".to_string() } else { format!("{}\n(* = new since you last looked)", lines.join("\n")) };
+            if !keep && num(&changes, "unseen") > 0 {
+                api.post("/changes/seen", &json!({}))?;
+            }
+            out.done(text, json!({ "changes": changes }));
+            Ok(())
+        }
+        Cmd::Summary { client, days, copy } => {
+            let summary = api.get(&format!("/clients/{}/summary?days={days}", encode(&client)))?;
+            let markdown = str_of(&summary, "markdown").to_string();
+            if copy {
+                launch::copy_text(&markdown)?;
+                out.done("Copied the summary.", json!({ "summary": summary }));
+            } else {
+                out.done(markdown.trim_end(), json!({ "summary": summary }));
+            }
+            Ok(())
+        }
+        Cmd::Start { id } => set_status(&api, id, "in_progress", out),
+        Cmd::Done { id } => set_status(&api, id, "done", out),
+        Cmd::Reopen { id } => set_status(&api, id, "open", out),
+        Cmd::Drop { id } => set_status(&api, id, "dropped", out),
+        Cmd::Focus { id, off } => {
+            let task = api.patch(&format!("/tasks/{id}"), &json!({ "focus": !off }))?;
+            out.done(format!("{} {}", if off { "Unstarred" } else { "Starred" }, str_of(&task, "title")), json!({ "task": task }));
+            Ok(())
+        }
+        Cmd::Launch(args) => {
+            let action = if args.rex { Action::Rex } else if args.editor { Action::Editor } else if args.copy { Action::Copy } else { Action::T3 };
+            let task = api.get(&format!("/tasks/{}", args.id))?;
+            let project = match task.get("project_id").and_then(Value::as_i64) {
+                Some(id) => Some(api.get(&format!("/projects/{id}"))?),
+                None => None,
+            };
+            let extras = launch::Extras { new_thread: args.new, prompt: None, provider: args.provider, model: args.model };
+            let outcome = launch::run(action, project.as_ref(), Some(&task), editor.as_deref(), &extras)?;
+            out.done(&outcome.message, json!({ "message": outcome.message, "url": outcome.url }));
+            Ok(())
+        }
+        Cmd::Open { project } => launch_project(&api, &project, Action::Editor, editor.as_deref(), out),
+        Cmd::Biz { command } => {
+            match command {
+                None => {
+                    let found = api.get("/biz/clients")?;
+                    if found["connected"].as_bool() != Some(true) {
+                        return Err(coded("invalid_input", "Biz is not connected. Run `pm connect biz` (Biz has to be running)"));
+                    }
+                    let lines: Vec<String> = found["clients"].as_array().cloned().unwrap_or_default().iter().map(|client| {
+                        let tie = match (client["client"]["slug"].as_str(), client["suggested"]["slug"].as_str()) {
+                            (Some(slug), _) => format!("-> {slug}"),
+                            (None, Some(slug)) => format!("(same name as {slug}; `pm biz import` ties them)"),
+                            _ => "(not in pm; `pm biz import` creates it)".to_string(),
+                        };
+                        format!("{:>5}  {:<32} {tie}", str_of(client, "id"), str_of(client, "name"))
+                    }).collect();
+                    out.done(if lines.is_empty() { "Biz has no clients.".to_string() } else { lines.join("\n") }, json!({ "biz": found }));
+                }
+                Some(BizSub::Import { ids }) => {
+                    let result = api.post("/biz/import", &if ids.is_empty() { json!({}) } else { json!({ "ids": ids }) })?;
+                    let names = |key: &str| result[key].as_array().cloned().unwrap_or_default().iter().map(|client| str_of(client, "name").to_string()).collect::<Vec<_>>().join(", ");
+                    out.done(format!("Created: {}\nTied to existing clients: {}", Some(names("created")).filter(|text| !text.is_empty()).unwrap_or_else(|| "none".into()),
+                        Some(names("linked")).filter(|text| !text.is_empty()).unwrap_or_else(|| "none".into())), json!({ "result": result }));
+                }
+                Some(BizSub::Link { biz_id, client }) => {
+                    let saved = api.patch(&format!("/clients/{}", encode(&client)), &json!({ "biz_client_id": biz_id }))?;
+                    out.done(format!("Tied {} to Biz client {biz_id}", str_of(&saved, "name")), json!({ "client": saved }));
+                }
+                Some(BizSub::Unlink { client }) => {
+                    let saved = api.patch(&format!("/clients/{}", encode(&client)), &json!({ "biz_client_id": "" }))?;
+                    out.done(format!("Untied {} from Biz", str_of(&saved, "name")), json!({ "client": saved }));
+                }
+            }
+            Ok(())
+        }
+        Cmd::Agenda(args) => agenda(&api, args, out),
+        Cmd::Calendars { command } => {
+            match command {
+                Some(CalendarsSub::Sync) => {
+                    let result = api.post("/calendars/sync", &json!({}))?;
+                    out.done(format!("{} calendars{}", result["calendars"].as_array().map_or(0, Vec::len),
+                        result["problems"].as_array().filter(|list| !list.is_empty()).map(|list| format!("\n{}", list.iter().filter_map(Value::as_str).collect::<Vec<_>>().join("\n"))).unwrap_or_default()), json!({ "result": result }));
+                }
+                Some(CalendarsSub::Target { id }) => {
+                    let found = api.get("/calendars")?;
+                    let chosen = match id {
+                        Some(id) => Some(found["calendars"].as_array().cloned().unwrap_or_default().into_iter().find(|calendar| num(calendar, "id") == id as i64)
+                            .ok_or_else(|| coded("not_found", format!("no calendar {id}; `pm calendars` lists them")))?),
+                        None => None,
+                    };
+                    let target = chosen.as_ref().map(|calendar| json!({ "account_id": calendar["account_id"], "calendar_id": calendar["google_id"] }));
+                    api.patch("/planning/settings", &json!({ "target_calendar": target }))?;
+                    out.done(match &chosen { Some(calendar) => format!("Planned events will be added to {}", str_of(calendar, "name")), None => "Planned events will go on each account's main calendar".to_string() }, json!({ "target": target }));
+                }
+                Some(sub @ (CalendarsSub::Use { .. } | CalendarsSub::Ignore { .. })) => {
+                    let (ids, used) = match sub { CalendarsSub::Use { ids } => (ids, true), CalendarsSub::Ignore { ids } => (ids, false), _ => unreachable!() };
+                    let mut calendars = Vec::new();
+                    for id in ids { calendars.push(api.patch(&format!("/calendars/{id}"), &json!({ "include_busy": used }))?); }
+                    let names: Vec<&str> = calendars.iter().map(|calendar| str_of(calendar, "name")).collect();
+                    out.done(format!("{} {}", if used { "Planning around" } else { "Ignoring" }, names.join(", ")), json!({ "calendars": calendars }));
+                }
+                None => {
+                    let found = api.get("/calendars")?;
+                    let lines: Vec<String> = found["calendars"].as_array().cloned().unwrap_or_default().iter().map(|calendar| format!(
+                        "{:>3}  {:<6} {:<32} {}{}", num(calendar, "id"), if calendar["include_busy"].as_bool() == Some(true) { "use" } else { "ignore" },
+                        str_of(calendar, "name"), str_of(calendar, "account_login"), if calendar["is_target"].as_bool() == Some(true) { "  (planned events go here)" } else { "" })).collect();
+                    out.done(if lines.is_empty() { "No calendars. Connect Google with `pm connect google`.".to_string() } else { lines.join("\n") }, json!({ "calendars": found }));
+                }
+            }
+            Ok(())
+        }
+        Cmd::Planning(args) => planning(&api, args, out),
+        Cmd::Search { text } => {
+            let found = api.get(&format!("/search{}", query(&[("q", Some(text.join(" ")))])))?;
+            let mut lines = Vec::new();
+            for task in found["tasks"].as_array().cloned().unwrap_or_default() {
+                lines.push(format!("task     {}", task_line(&task).trim_start()));
+            }
+            for project in found["projects"].as_array().cloned().unwrap_or_default() {
+                lines.push(format!("project  {}", project_line(&project).trim_start()));
+            }
+            for client in found["clients"].as_array().cloned().unwrap_or_default() {
+                lines.push(format!("client   {}  {}", str_of(&client, "slug"), str_of(&client, "name")));
+            }
+            for note in found["notes"].as_array().cloned().unwrap_or_default() {
+                lines.push(format!("note     {}", str_of(&note, "file")));
+            }
+            out.done(if lines.is_empty() { "Nothing found.".to_string() } else { lines.join("\n") }, json!({ "results": found }));
+            Ok(())
+        }
+        Cmd::Go { project, kind } => {
+            let session = api.get("/session")?;
+            let (entities, notes_paths): (Vec<Value>, Vec<String>) = match project.strip_prefix('@') {
+                Some(client) => {
+                    let found = api.get(&format!("/clients/{}", encode(client)))?;
+                    let path = str_of(&found, "notes_folder").to_string();
+                    (found["projects"].as_array().cloned().unwrap_or_default(), vec![path])
+                }
+                None => {
+                    let found = api.get(&format!("/projects/{}", encode(&project)))?;
+                    let notes = api.get(&format!("/projects/{}/notes", encode(&project)))?;
+                    (vec![found], vec![str_of(&notes, "path").to_string()])
+                }
+            };
+            let found = quick_links(&entities, &notes_paths, &session);
+            let wanted: Vec<&(String, String, String)> = found.iter().filter(|(source, _, _)| kind.as_deref().is_none_or(|kind| kind == source)).collect();
+            if wanted.is_empty() {
+                return Err(coded("not_found", format!("no {} links for {project}", kind.as_deref().unwrap_or("quick"))));
+            }
+            if kind.is_none() {
+                let lines: Vec<String> = wanted.iter().map(|(source, label, url)| format!("{source:<8} {label}  {url}")).collect();
+                out.done(lines.join("\n"), json!({ "links": wanted.iter().map(|(source, label, url)| json!({ "source": source, "label": label, "url": url })).collect::<Vec<_>>() }));
+                return Ok(());
+            }
+            for (_, _, url) in &wanted {
+                if !std::process::Command::new("open").arg(url).status().map(|status| status.success()).unwrap_or(false) {
+                    return Err(coded("launch_failed", format!("could not open {url}")));
+                }
+            }
+            out.done(wanted.iter().map(|(_, label, _)| format!("Opened {label}")).collect::<Vec<_>>().join("\n"), json!({ "opened": wanted.iter().map(|(_, _, url)| url).collect::<Vec<_>>() }));
+            Ok(())
+        }
+        Cmd::Notes { project, list, unlinked } => {
+            if unlinked {
+                let found = api.get("/notes/unlinked")?;
+                let lines: Vec<String> = found.as_array().cloned().unwrap_or_default().iter().map(|item| format!(
+                    "{:<40} {:<9} {}", str_of(item, "path"), if str_of(item, "kind") == "dir" { "folder" } else { "document" }, str_of(item, "modified"))).collect();
+                out.done(if lines.is_empty() { "Every note belongs to a client.".into() } else { lines.join("\n") }, json!({ "unlinked": found }));
+                return Ok(());
+            }
+            let session = api.get("/session")?;
+            let root = session["notes_root"].as_str().ok_or_else(|| coded("invalid_input", "no notes folder is set (NOTES_DIR)"))?;
+            let app = session["notes_app"].as_str().unwrap_or("obsidian");
+            let open = |url: &str| -> Result<()> {
+                let opened = std::process::Command::new("open").arg(url).status().map(|status| status.success()).unwrap_or(false);
+                if opened { Ok(()) } else { Err(coded("launch_failed", format!("could not open {url}"))) }
+            };
+            // A project, or "@client".
+            let reference = project.unwrap_or_default();
+            let notes = match reference.strip_prefix('@') {
+                Some(client) => api.get(&format!("/clients/{}/notes", encode(client)))?,
+                None => api.get(&format!("/projects/{}/notes", encode(&reference)))?,
+            };
+            let path = str_of(&notes, "path").to_string();
+            if path.is_empty() {
+                return Err(coded("invalid_input", "no notes document or folder yet. Set one with `pm client edit <client> --choose-notes`"));
+            }
+            let files = notes["files"].as_array().cloned().unwrap_or_default();
+            if list {
+                let lines: Vec<String> = files.iter().map(|file| format!("{:<44} {}  {}", str_of(file, "file"), str_of(file, "modified"), str_of(file, "title"))).collect();
+                out.done(format!("{path}{}\n{}", if notes["fallback"].as_bool() == Some(true) { " (the client's)" } else { "" }, lines.join("\n")), json!({ "notes": notes }));
+                return Ok(());
+            }
+            let full = format!("{}/{}", root.trim_end_matches('/'), path);
+            if str_of(&notes, "kind") == "dir" {
+                open(&full)?;
+                out.done(format!("Opened {path} in Finder"), json!({ "path": full }));
+            } else {
+                let url = notes_url(app, root, &path, None);
+                open(&url)?;
+                out.done(format!("Opened {path} in {app}"), json!({ "url": url, "file": path, "app": app }));
+            }
+            Ok(())
+        }
+        Cmd::Settings { notes_app, clickup_links, linear_links, biz_environment, yes } => {
+            let mut changes = json!({});
+            if let Some(app) = notes_app { changes["notes_app"] = json!(app); }
+            if let Some(links) = clickup_links { changes["clickup_links"] = json!(links); }
+            if let Some(links) = linear_links { changes["linear_links"] = json!(links); }
+            if let Some(environment) = biz_environment {
+                changes["biz_environment"] = json!(environment);
+                changes["force"] = json!(yes);
+            }
+            let settings = if changes.as_object().is_some_and(|map| map.is_empty()) { api.get("/settings")? } else { api.patch("/settings", &changes)? };
+            let choices = settings["notes_apps"].as_array().map(|list| list.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(", ")).unwrap_or_default();
+            out.done(format!(
+                "Notes app      {}  (one of {choices})\nClickUp links  {}  (app or web)\nLinear links   {}  (app or web)\nBiz            {}  (live or local)",
+                str_of(&settings, "notes_app"), str_of(&settings, "clickup_links"), str_of(&settings, "linear_links"), str_of(&settings, "biz_environment"),
+            ), json!({ "settings": settings }));
+            Ok(())
+        }
+        Cmd::Rex { project } => launch_project(&api, &project, Action::Rex, editor.as_deref(), out),
+        Cmd::Clients => {
+            let clients = api.get("/clients")?;
+            let text = clients.as_array().map(|list| list.iter().map(|client| format!(
+                "{:<24} {:>3} projects {:>4} open {:>3} in progress",
+                str_of(client, "slug"), num(client, "project_count"), num(client, "open_count"), num(client, "active_count"),
+            )).collect::<Vec<_>>().join("\n")).filter(|text| !text.is_empty()).unwrap_or_else(|| "No clients.".into());
+            out.done(text, json!({ "clients": clients }));
+            Ok(())
+        }
+        Cmd::Client(ClientCmd { command: ClientSub::Add { name, color, notes, auto_pr } }) => {
+            let client = api.post("/clients", &json!({ "name": name, "color": color, "notes_folder": notes, "auto_pr": auto_pr.unwrap_or(false) }))?;
+            out.done(format!("Added client {} ({})", str_of(&client, "name"), str_of(&client, "slug")), json!({ "client": client }));
+            Ok(())
+        }
+        Cmd::Client(ClientCmd { command: ClientSub::Edit { client, name, color, notes, choose_notes, choose_notes_folder, instructions, auto_pr, archive } }) => {
+            let mut body = json!({});
+            if let Some(name) = name { body["name"] = json!(name); }
+            if let Some(color) = color { body["color"] = json!(color); }
+            if let Some(notes) = notes { body["notes_folder"] = json!(notes); }
+            if choose_notes || choose_notes_folder {
+                let label = str_of(&api.get(&format!("/clients/{}", encode(&client)))?, "name").to_string();
+                body["notes_folder"] = json!(choose_notes_path(&api, if choose_notes { "file" } else { "folder" }, &label)?);
+            }
+            if let Some(archive) = archive { body["archived"] = json!(archive); }
+            if let Some(auto_pr) = auto_pr { body["auto_pr"] = json!(auto_pr); }
+            if let Some(instructions) = instructions { body["instructions"] = json!(instructions); }
+            let client = api.patch(&format!("/clients/{}", encode(&client)), &body)?;
+            out.done(format!("Saved client {} ({})", str_of(&client, "name"), str_of(&client, "slug")), json!({ "client": client }));
+            Ok(())
+        }
+        Cmd::Projects { client, status } => {
+            let projects = api.get(&format!("/projects{}", query(&[("client", client), ("status", status)])))?;
+            let text = projects.as_array().map(|list| list.iter().map(project_line).collect::<Vec<_>>().join("\n"))
+                .filter(|text| !text.is_empty()).unwrap_or_else(|| "No projects.".into());
+            out.done(text, json!({ "projects": projects }));
+            Ok(())
+        }
+        Cmd::Project(ProjectCmd { command }) => project(&api, command, out),
+        Cmd::Sync { source } => {
+            let results = api.post("/sync", &json!({ "source": source }))?;
+            let text = results.as_object().map(|map| map.iter().map(|(name, result)| format!(
+                "{:<9} {} {} tasks{}", name, if result["ok"].as_bool() == Some(true) { "ok  " } else { "FAIL" }, num(result, "count"),
+                result.get("message").and_then(Value::as_str).map(|message| format!(" ({message})")).unwrap_or_default(),
+            )).collect::<Vec<_>>().join("\n")).unwrap_or_default();
+            out.done(text, json!({ "results": results }));
+            Ok(())
+        }
+        Cmd::Agent(args) => agent::run(&api, &config, editor.as_deref(), args.once, out),
+        Cmd::Accounts => {
+            let listing = api.get("/accounts")?;
+            let accounts = listing["accounts"].as_array().cloned().unwrap_or_default();
+            let mut lines: Vec<String> = accounts.iter().map(account_line).collect();
+            for provider in ["github", "clickup", "linear"] {
+                let status = &listing["providers"][provider];
+                if status["oauth"].as_bool() != Some(true) {
+                    lines.push(format!("{provider}: sign-in not set up (set {}_CLIENT_ID and _CLIENT_SECRET; see docs/accounts.md)", provider.to_uppercase()));
+                }
+                if status["environment_token"].as_bool() == Some(true) {
+                    lines.push(format!("{provider}: the environment token is tried after connected accounts"));
+                }
+            }
+            let text = if lines.is_empty() { "No accounts connected. Run `pm connect github`, `pm connect clickup` or `pm connect linear`.".into() } else { lines.join("\n") };
+            out.done(text, json!({ "accounts": listing["accounts"], "providers": listing["providers"] }));
+            Ok(())
+        }
+        Cmd::Connect { provider, no_wait } => connect(&api, &provider, no_wait, out),
+        Cmd::Repos { query, refresh } => {
+            let found = api.get(&format!("/accounts/github/repos{}", api::query(&[("refresh", refresh.then(|| "true".into()))])))?;
+            let repos: Vec<Value> = found["repos"].as_array().cloned().unwrap_or_default().into_iter()
+                .filter(|repo| matches(query.as_deref(), &[str_of(repo, "full_name")])).collect();
+            let mut lines: Vec<String> = repos.iter().map(|repo| format!("{:<45} {}{}", str_of(repo, "full_name"),
+                if repo["private"].as_bool() == Some(true) { "private, " } else { "" }, str_of(repo, "account"))).collect();
+            lines.extend(problems(&found));
+            out.done(if lines.is_empty() { "No repositories found.".into() } else { lines.join("\n") }, json!({ "repos": repos, "problems": found["problems"] }));
+            Ok(())
+        }
+        Cmd::Lists { query, refresh } => list_locations(&api, "clickup", query.as_deref(), refresh, "No ClickUp spaces, folders or lists found.", out),
+        Cmd::Linear { query, refresh } => list_locations(&api, "linear", query.as_deref(), refresh, "No Linear teams or projects found.", out),
+        Cmd::Disconnect { id } => {
+            let accounts = api.get("/accounts")?;
+            let account = accounts["accounts"].as_array().and_then(|list| list.iter().find(|account| num(account, "id") == id as i64).cloned())
+                .ok_or_else(|| coded("not_found", format!("no account {id}. See `pm accounts`")))?;
+            api.delete(&format!("/accounts/{id}"))?;
+            out.done(format!("Disconnected {}", account_line(&account).trim()), json!({ "removed": account }));
+            Ok(())
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum LoginMethod {
+    Browser,
+    Device,
+    Password,
+}
+
+/// How to sign in: a password when asked for (or when a script sets PM_PASSWORD), otherwise the browser, or a code when
+/// there is no browser to open.
+fn choose_login_method(args: &LoginArgs, env: &dyn Fn(&str) -> Option<String>) -> LoginMethod {
+    if args.password || env("PM_PASSWORD").is_some() {
+        LoginMethod::Password
+    } else if args.device || oauth::looks_headless(env) {
+        LoginMethod::Device
+    } else {
+        LoginMethod::Browser
+    }
+}
+
+fn login(mut config: Config, args: LoginArgs, out: &Out) -> Result<()> {
+    let env = |name: &str| std::env::var(name).ok().filter(|value| !value.is_empty());
+    let url = api::normalize_url(&args.url.clone().unwrap_or_else(|| config.url()));
+    // Always say which server this is for, since it may have come from a flag, the environment, or an earlier login.
+    out.say(format!("Signing in to {url}"));
+
+    // A key or token you already have: saved as it is.
+    if let Some(token) = args.token.clone() {
+        let api = Api::new(&url, &token);
+        let session = api.get("/session")?;
+        config.url = Some(url.clone());
+        config.token = Some(token);
+        config.oauth = None;
+        let path = config::save(&config)?;
+        out.done(format!("Signed in to {url}. Saved to {}", path.display()), json!({ "url": url, "session": session }));
+        return Ok(());
+    }
+
+    let label = format!("pm CLI on {}", agent::hostname());
+    let method = choose_login_method(&args, &env);
+    let (token, oauth_login, email) = match method {
+        LoginMethod::Password => {
+            let (key, email) = login_with_password(&url, &args, out, &env, &label)?;
+            (Some(key), None, email)
+        }
+        LoginMethod::Browser | LoginMethod::Device => {
+            let (login, email) = login_with_oauth(&url, method == LoginMethod::Device, out, &env, &label)?;
+            (None, Some(login), email)
+        }
+    };
+    // An earlier browser sign-in is replaced, so end it on the server.
+    if let Some(old) = config.oauth.take() {
+        oauth::revoke(&Config { url: Some(url.clone()), oauth: Some(old), ..Config::default() });
+    }
+    config.url = Some(url.clone());
+    config.token = token;
+    config.oauth = oauth_login;
+    config.email = Some(email.clone());
+    let path = config::save(&config)?;
+    // Prove the saved sign-in works.
+    let session = Api::for_config(&config).get("/session")?;
+    out.done(format!("Signed in as {email}. Saved to {}", path.display()), json!({ "url": url, "email": email, "method": match method { LoginMethod::Browser => "browser", LoginMethod::Device => "device", LoginMethod::Password => "password" }, "session": session }));
+    Ok(())
+}
+
+/// Signs in through the web page, in the browser or with a code. The tokens are short-lived and renew themselves.
+fn login_with_oauth(url: &str, device: bool, out: &Out, env: &dyn Fn(&str) -> Option<String>, label: &str) -> Result<(config::OAuthLogin, String)> {
+    let api = Api::bare(url);
+    let endpoints = oauth::discover(&api)?;
+    let client_id = oauth::register(&api, &endpoints, label)?;
+    let tokens = if device {
+        let start = oauth::device_start(&api, &endpoints, &client_id)?;
+        // These lines are the instructions, so they go to stderr even with --json, which keeps stdout for the result.
+        eprintln!("To sign in, open this page on any device:\n\n  {}\n\nand enter the code:\n\n  {}\n", start.verification_uri, start.user_code);
+        if let Some(complete) = &start.verification_uri_complete {
+            eprintln!("(Or open {complete} directly.) Waiting for you to approve...");
+        }
+        oauth::device_wait(&api, &endpoints, &client_id, &start)?
+    } else {
+        oauth::browser_login(&api, &endpoints, &client_id, env("PM_NO_BROWSER").is_none())?
+    };
+    let email = oauth::email_for(&api, &endpoints, &tokens.access_token).unwrap_or_else(|| "your account".to_string());
+    out.say("Approved.");
+    Ok((oauth::login_from(&endpoints, &client_id, tokens), email))
+}
+
+/// For scripts: trade an email and password for an API key that does not expire (revoke it under Account settings).
+fn login_with_password(url: &str, args: &LoginArgs, out: &Out, env: &dyn Fn(&str) -> Option<String>, label: &str) -> Result<(String, String)> {
+    let email = match args.email.clone().or_else(|| env("PM_EMAIL")) {
+        Some(email) if !email.is_empty() => email,
+        _ if out.json => return Err(coded("invalid_input", "pass --email (or set PM_EMAIL): --json never asks questions")),
+        _ => {
+            eprint!("Email: ");
+            let mut typed = String::new();
+            std::io::stdin().read_line(&mut typed).context("could not read the email")?;
+            typed.trim().to_string()
+        }
+    };
+    let password = match env("PM_PASSWORD") {
+        Some(password) => password,
+        None if out.json => return Err(coded("invalid_input", "set PM_PASSWORD: --json never asks for a password")),
+        None => rpassword::prompt_password("Password: ").context("could not read the password")?,
+    };
+    let api = Api::bare(url);
+    let mut body = json!({ "email": email, "password": password });
+    if let Some(otp) = &args.otp {
+        body["otp_attempt"] = json!(otp);
+    }
+    let (status, response) = api.call("POST", "/auth/login", Some(&body), Some(""))?;
+    if status != 200 {
+        let detail = response.get("error").and_then(Value::as_str).unwrap_or("sign-in failed");
+        return Err(coded("unauthorized", format!("{detail}{}", if args.otp.is_none() { " (add --otp CODE if you use two-factor)" } else { "" })));
+    }
+    let session = response.get("access_token").and_then(Value::as_str).context("the API did not return a session")?.to_string();
+    let key = format!("pmk_{}", oauth::make_verifier());
+    let (status, response) = api.call("POST", "/auth/api-keys", Some(&json!({ "label": label, "key": key })), Some(&session))?;
+    // The session was only needed to make the key.
+    let _ = api.call("POST", "/auth/logout", None, Some(&session));
+    if status != 201 {
+        return Err(anyhow::anyhow!("could not save an API key: {}", response.get("error").and_then(Value::as_str).unwrap_or("HTTP error")));
+    }
+    Ok((key, email))
+}
+
+fn logout(mut config: Config, out: &Out) -> Result<()> {
+    oauth::revoke(&config);
+    let was = config.email.take();
+    config.token = None;
+    config.oauth = None;
+    let path = config::save(&config)?;
+    out.done(format!("Signed out{}. Saved {}", was.map(|email| format!(" {email}")).unwrap_or_default(), path.display()), json!({ "signed_out": true }));
+    Ok(())
+}
+
+fn notes_push(config: &Config, api: &Api, out: &Out) -> Result<()> {
+    let folder = notes::folder(config).ok_or_else(|| coded("invalid_input", "no notes folder: run `pm config --notes <folder>` (or set PM_NOTES_DIR)"))?;
+    if !notes::wanted(api) {
+        return Err(coded("conflict", "this pm reads the notes folder directly, so there is nothing to send"));
+    }
+    let found = notes::collect(&folder);
+    let result = notes::push(api, &folder, &found)?;
+    out.done(
+        format!("Sent {} notes from {} ({} changed, {} removed)", num(&result, "files"), folder.display(), num(&result, "written"), num(&result, "removed")),
+        json!({ "result": result }),
+    );
+    Ok(())
+}
+
+fn status(api: &Api, out: &Out) -> Result<()> {
+    let session = api.get("/session")?;
+    let overview = api.get("/overview")?;
+    let agent = &overview["agent"];
+    let counts = &overview["counts"];
+    let sources = ["markdown", "github", "clickup", "linear"].iter().map(|source| {
+        let run = overview["sync"].as_array().and_then(|runs| runs.iter().find(|run| run["source"] == *source));
+        let set_up = session["sources"][source].as_bool() == Some(true);
+        let state = match run {
+            _ if !set_up => "not set up".to_string(),
+            Some(run) if run["ok"].as_bool() == Some(true) && *source == "markdown" => format!("ok, synced {}", str_of(run, "finished_at")),
+            Some(run) if run["ok"].as_bool() == Some(true) => format!("ok, {} tasks, synced {}", num(run, "item_count"), str_of(run, "finished_at")),
+            Some(run) => format!("problem: {}", str_of(run, "message")),
+            None => "not synced yet".into(),
+        };
+        format!("  {source:<9} {state}")
+    }).collect::<Vec<_>>().join("\n");
+    let text = format!(
+        "API     {}\nNotes   {}\nSources\n{sources}\nAgent   {}\nTasks   {} open, {} in progress, {} focus",
+        api.site(),
+        session["notes_root"].as_str().unwrap_or("not set"),
+        if agent["online"].as_bool() == Some(true) { format!("running on {}", str_of(agent, "host")) } else { "not running (pm agent install)".into() },
+        num(counts, "open"), num(counts, "active"), num(counts, "focus"),
+    );
+    out.done(text, json!({ "url": api.site(), "session": session, "counts": counts, "agent": agent, "sync": overview["sync"] }));
+    Ok(())
+}
+
+/// "   3 github   octo (Octo Cat)"
+fn account_line(account: &Value) -> String {
+    let name = str_of(account, "name");
+    let login = str_of(account, "login");
+    let extra = if name.is_empty() || name == login { String::new() } else { format!(" ({name})") };
+    format!("{:>4} {:<8} {login}{extra}", num(account, "id"), str_of(account, "provider"))
+}
+
+/// Opens the provider's sign-in page; the web app finishes it. Then waits (up to five minutes) for the account to appear.
+fn connect(api: &Api, provider: &str, no_wait: bool, out: &Out) -> Result<()> {
+    if !["github", "clickup", "linear", "google", "biz"].contains(&provider) {
+        return Err(coded("invalid_input", "connect github, clickup, linear, google or biz"));
+    }
+    let ids = |listing: &Value| -> Vec<i64> { listing["accounts"].as_array().map(|list| list.iter().map(|account| num(account, "id")).collect()).unwrap_or_default() };
+    let before = ids(&api.get("/accounts")?);
+    let started = api.post(&format!("/accounts/{provider}/authorize"), &json!({ "return_to": "/accounts" }))?;
+    let url = str_of(&started, "url").to_string();
+    if no_wait {
+        out.done(format!("Open this link to sign in:\n{url}"), json!({ "url": url }));
+        return Ok(());
+    }
+    if std::process::Command::new("open").arg(&url).status().map(|status| !status.success()).unwrap_or(true) {
+        out.say(format!("Open this link to sign in:\n{url}"));
+    } else {
+        out.say("Finish signing in in your browser…");
+    }
+    for _ in 0..150 {
+        std::thread::sleep(std::time::Duration::from_secs(2));
+        let listing = api.get("/accounts")?;
+        let found = listing["accounts"].as_array().and_then(|list| list.iter()
+            .find(|account| str_of(account, "provider") == provider && !before.contains(&num(account, "id"))).cloned());
+        if let Some(account) = found {
+            out.done(format!("Connected {}", account_line(&account).trim()), json!({ "account": account }));
+            return Ok(());
+        }
+    }
+    Err(coded("error", "gave up waiting for the sign-in. Run `pm accounts` to check, or try again"))
+}
+
+fn set_status(api: &Api, id: u64, status: &str, out: &Out) -> Result<()> {
+    let task = api.patch(&format!("/tasks/{id}"), &json!({ "status": status }))?;
+    // GitHub, ClickUp and Linear say what they changed ("Moved ENG-5 to Done").
+    let text = match task.get("message").and_then(Value::as_str) {
+        Some(message) => format!("{}\n{message}", task_line(&task)),
+        None => task_line(&task),
+    };
+    out.done(text, json!({ "task": task }));
+    Ok(())
+}
+
+fn launch_project(api: &Api, reference: &str, action: Action, editor: Option<&str>, out: &Out) -> Result<()> {
+    let project = api.get(&format!("/projects/{}", encode(reference)))?;
+    let outcome = launch::run(action, Some(&project), None, editor, &launch::Extras::default())?;
+    out.done(&outcome.message, json!({ "message": outcome.message }));
+    Ok(())
+}
+
+fn project(api: &Api, command: ProjectSub, out: &Out) -> Result<()> {
+    match command {
+        ProjectSub::Show { project } => {
+            let project = api.get(&format!("/projects/{}", encode(&project)))?;
+            let tasks = project["tasks"].as_array().map(|list| list.iter().map(task_line).collect::<Vec<_>>().join("\n")).unwrap_or_default();
+            let text = format!(
+                "{}\nClient   {}\nStatus   {}\nRepo     {}\nGitHub   {}{}\nClickUp  {}{}\nLinear   {}{}\nPulls    {}\nPRs      {}\nAgent    {}\nNotes    {}\n\n{}",
+                project_line(&project), str_of(&project, "client_name"), str_of(&project, "status"), or_dash(&project, "repo_path"),
+                or_dash(&project, "github_repo"), pinned(&project, "github_account_id"),
+                project["clickup_targets"].as_array().filter(|list| !list.is_empty())
+                    .map(|list| list.iter().map(clickup_label).collect::<Vec<_>>().join(", ")).unwrap_or_else(|| "-".into()),
+                pinned(&project, "clickup_account_id"),
+                project["linear_targets"].as_array().filter(|list| !list.is_empty())
+                    .map(|list| list.iter().map(clickup_label).collect::<Vec<_>>().join(", ")).unwrap_or_else(|| "-".into()),
+                pinned(&project, "linear_account_id"),
+                if project["assigned_only"].as_bool() == Some(false) { "all open issues and tasks" } else { "issues and tasks assigned to me" },
+                pr_setting(&project),
+                agent_setting(&project),
+                or_dash(&project, "notes_file"),
+                if tasks.is_empty() { "No open tasks.".into() } else { tasks },
+            );
+            out.done(text, json!({ "project": project }));
+        }
+        ProjectSub::Add { client, name, fields } => {
+            let mut body = fields_json(&fields);
+            body["client"] = json!(client);
+            body["name"] = json!(name);
+            let project = api.post("/projects", &body)?;
+            out.done(format!("Added {}", project_line(&project)), json!({ "project": project }));
+        }
+        ProjectSub::Rm { project } => {
+            let found = api.get(&format!("/projects/{}", encode(&project)))?;
+            api.delete(&format!("/projects/{}", num(&found, "id")))?;
+            out.done(format!("Removed {}", project_line(&found)), json!({ "removed": found["id"] }));
+        }
+        ProjectSub::Edit { project, name, status, add_clickup, remove_clickup, add_linear, remove_linear, choose_repo, choose_notes, choose_notes_folder, fields } => {
+            let mut body = fields_json(&fields);
+            if choose_repo || choose_notes || choose_notes_folder {
+                let current = api.get(&format!("/projects/{}", encode(&project)))?;
+                let label = str_of(&current, "name").to_string();
+                if choose_repo {
+                    let start = Some(str_of(&current, "repo_path")).filter(|path| !path.is_empty()).unwrap_or("~/sites");
+                    body["repo_path"] = json!(launch::pick("folder", &format!("Choose the repository folder for {label}"), Some(start), &[])?);
+                }
+                if choose_notes || choose_notes_folder {
+                    body["notes_file"] = json!(choose_notes_path(api, if choose_notes { "file" } else { "folder" }, &label)?);
+                }
+            }
+            let editing_clickup = !add_clickup.is_empty() || !remove_clickup.is_empty();
+            let editing_linear = !add_linear.is_empty() || !remove_linear.is_empty();
+            if editing_clickup || editing_linear {
+                let current = api.get(&format!("/projects/{}", encode(&project)))?;
+                if editing_clickup {
+                    body["clickup_targets"] = edit_targets(&current["clickup_targets"], &add_clickup, &remove_clickup)?;
+                }
+                if editing_linear {
+                    body["linear_targets"] = edit_targets(&current["linear_targets"], &add_linear, &remove_linear)?;
+                }
+            }
+            if let Some(name) = name { body["name"] = json!(name); }
+            if let Some(status) = status { body["status"] = json!(status); }
+            if body.as_object().is_some_and(|map| map.is_empty()) {
+                return Err(coded("invalid_input", "nothing to change. Pass --repo, --instructions, --agent-provider, --agent-model, --auto-pr, --choose-repo, --choose-notes, --github, --clickup, --add-clickup, --remove-clickup, --linear, --add-linear, --remove-linear, --assigned, --github-account, --clickup-account, --base, --notes, --name or --status"));
+            }
+            let project = api.patch(&format!("/projects/{}", encode(&project)), &body)?;
+            out.done(format!("Saved {}", project_line(&project)), json!({ "project": project }));
+        }
+    }
+    Ok(())
+}
+
+/// The link that opens a notes file in the chosen app: Obsidian finds the vault holding the path; the editors take
+/// a file URL and jump to the line.
+fn notes_url(app: &str, root: &str, file: &str, line: Option<u64>) -> String {
+    let path = format!("{}/{}", root.trim_end_matches('/'), file);
+    if app == "obsidian" {
+        return format!("obsidian://open?path={}", api::encode(&path));
+    }
+    let escaped = path.split('/').map(api::encode).collect::<Vec<_>>().join("/");
+    format!("{app}://file{escaped}{}", line.map(|line| format!(":{line}")).unwrap_or_default())
+}
+
+/// Whether any of the texts contains the query, ignoring case (no query matches everything).
+fn matches(query: Option<&str>, texts: &[&str]) -> bool {
+    query.is_none_or(|query| texts.iter().any(|text| text.to_lowercase().contains(&query.to_lowercase())))
+}
+
+fn problems(found: &Value) -> Vec<String> {
+    found["problems"].as_array().map(|list| list.iter().filter_map(Value::as_str).map(|problem| format!("(could not read {problem})")).collect()).unwrap_or_default()
+}
+
+/// A Finder dialog for a notes document or folder; returns its path inside the notes folder.
+fn choose_notes_path(api: &Api, kind: &str, who: &str) -> Result<String> {
+    let session = api.get("/session")?;
+    let root = session["notes_root"].as_str().ok_or_else(|| coded("invalid_input", "no notes folder is set (NOTES_DIR)"))?;
+    let extensions: Vec<String> = if kind == "file" { vec!["md".into(), "markdown".into()] } else { Vec::new() };
+    let chosen = launch::pick(kind, &format!("Choose the notes {} for {who}", if kind == "file" { "document" } else { "folder" }), Some(root), &extensions)?;
+    notes_relative(root, &chosen)
+}
+
+/// A chosen file's path inside the notes folder, which is how projects name their notes file.
+fn notes_relative(root: &str, chosen: &str) -> Result<String> {
+    let root = root.trim_end_matches('/');
+    chosen.strip_prefix(&format!("{root}/")).map(String::from)
+        .ok_or_else(|| coded("invalid_input", format!("{chosen} is not inside the notes folder {root}")))
+}
+
+/// "claudeAgent / claude-opus-5-5", with "+ instructions" when the project has standing instructions.
+fn agent_setting(project: &Value) -> String {
+    let model = match (str_of(project, "agent_provider"), str_of(project, "agent_model")) {
+        (provider, model) if !provider.is_empty() && !model.is_empty() => format!("{provider} / {model}"),
+        _ => "T3's default model".to_string(),
+    };
+    if str_of(project, "instructions").is_empty() { model } else { format!("{model}, with standing instructions") }
+}
+
+/// "opened when an agent finishes (client's setting)" and the like.
+fn pr_setting(project: &Value) -> String {
+    let own = project["auto_pr"].as_bool();
+    let on = own.unwrap_or(project["client_auto_pr"].as_bool() == Some(true));
+    format!("{}{}", if on { "opened when an agent finishes" } else { "not opened unless you ask" }, if own.is_none() { " (client's setting)" } else { "" })
+}
+
+fn pinned(project: &Value, field: &str) -> String {
+    match num(project, field) {
+        0 => String::new(),
+        id => format!(" (account #{id})"),
+    }
+}
+
+fn fields_json(fields: &ProjectFields) -> Value {
+    let mut body = json!({});
+    for (name, value) in [
+        ("repo_path", &fields.repo), ("github_repo", &fields.github),
+        ("base_branch", &fields.base), ("notes_file", &fields.notes), ("description", &fields.description),
+        ("instructions", &fields.instructions), ("agent_provider", &fields.agent_provider), ("agent_model", &fields.agent_model),
+        ("github_account", &fields.github_account), ("clickup_account", &fields.clickup_account), ("linear_account", &fields.linear_account),
+    ] {
+        if let Some(value) = value {
+            body[name] = json!(value);
+        }
+    }
+    if let Some(auto_pr) = &fields.auto_pr {
+        body["auto_pr"] = match auto_pr.as_str() { "on" => json!(true), "off" => json!(false), _ => Value::Null };
+    }
+    if let Some(assigned) = &fields.assigned {
+        body["assigned_only"] = json!(assigned == "mine");
+    }
+    if !fields.clickup.is_empty() {
+        body["clickup_targets"] = json!(fields.clickup.iter().filter(|value| !value.trim().is_empty()).collect::<Vec<_>>());
+    }
+    if !fields.linear.is_empty() {
+        body["linear_targets"] = json!(fields.linear.iter().filter(|value| !value.trim().is_empty()).collect::<Vec<_>>());
+    }
+    body
+}
+
+/// A project's ClickUp or Linear targets with some added (as typed; the API checks them) and some removed by id (or
+/// Linear team key, in any case).
+fn edit_targets(current: &Value, add: &[String], remove: &[String]) -> Result<Value> {
+    let mut targets: Vec<Value> = current.as_array().cloned().unwrap_or_default();
+    for id in remove {
+        let id = id.rsplit(':').next().unwrap_or(id).trim();
+        let before = targets.len();
+        targets.retain(|target| !str_of(target, "id").eq_ignore_ascii_case(id));
+        if targets.len() == before {
+            return Err(coded("not_found", format!("the project does not follow {id}")));
+        }
+    }
+    targets.extend(add.iter().map(|value| json!(value)));
+    Ok(Value::Array(targets))
+}
+
+/// (source, label, url) for a project's or client's repository, ClickUp and Linear places and notes, the way the web
+/// app's quick links are: ClickUp and Linear open their apps unless the browser is chosen.
+fn quick_links(entities: &[Value], notes_paths: &[String], session: &Value) -> Vec<(String, String, String)> {
+    let app_scheme = |setting: &str, scheme: &str, url: &str| -> String {
+        let rest = url.trim_start_matches("https://").trim_start_matches("http://");
+        if session[setting].as_str().unwrap_or("app") == "app" { format!("{scheme}://{rest}") } else { url.to_string() }
+    };
+    let mut found: Vec<(String, String, String)> = Vec::new();
+    let mut add = |source: &str, label: String, url: String| {
+        if !url.is_empty() && !found.iter().any(|(_, _, known)| *known == url) {
+            found.push((source.to_string(), label, url));
+        }
+    };
+    for entity in entities {
+        if let Some(repo) = Some(str_of(entity, "github_repo")).filter(|repo| !repo.is_empty()) {
+            add("github", repo.to_string(), format!("https://github.com/{repo}"));
+        }
+        for (source, field, setting, scheme) in [("clickup", "clickup_targets", "clickup_links", "clickup"), ("linear", "linear_targets", "linear_links", "linear")] {
+            for target in entity[field].as_array().cloned().unwrap_or_default() {
+                let url = str_of(&target, "url");
+                if !url.is_empty() {
+                    let name = Some(str_of(&target, "name")).filter(|name| !name.is_empty()).map(String::from).unwrap_or_else(|| format!("{} {}", str_of(&target, "kind"), str_of(&target, "id")));
+                    add(source, name, app_scheme(setting, scheme, url));
+                }
+            }
+        }
+    }
+    let (root, app) = (session["notes_root"].as_str().unwrap_or(""), session["notes_app"].as_str().unwrap_or("obsidian"));
+    for path in notes_paths.iter().filter(|path| !path.is_empty() && !root.is_empty()) {
+        let url = if path.to_lowercase().ends_with(".md") { notes_url(app, root, path, None) } else { format!("{}/{}", root.trim_end_matches('/'), path) };
+        add("notes", path.rsplit('/').next().unwrap_or(path).trim_end_matches(".md").to_string(), url);
+    }
+    found
+}
+
+// ------------------------------------------------------------------------------------------------ planning
+
+/// "09:00" from "2026-12-09T09:00".
+fn clock(local: &str) -> &str {
+    local.get(11..16).unwrap_or(local)
+}
+
+/// A plan as text: its blocks by day with the calendar around them, then what did not fit.
+fn plan_text(plan: &Value) -> String {
+    let mut lines = vec![format!("{} plan {}{}  [{}, {}, by {}]", str_of(plan, "kind"), str_of(plan, "start_date"),
+        if str_of(plan, "kind") == "week" { format!(" to {}", str_of(plan, "end_date")) } else { String::new() }, str_of(plan, "status"), str_of(plan, "source"), str_of(plan, "by"))];
+    if !str_of(plan, "summary").is_empty() {
+        lines.push(str_of(plan, "summary").to_string());
+    }
+    for day in plan["days"].as_array().cloned().unwrap_or_default() {
+        let date = str_of(&day, "day");
+        lines.push(String::new());
+        lines.push(date.to_string());
+        let mut rows: Vec<(String, String)> = Vec::new();
+        for event in day["events"].as_array().cloned().unwrap_or_default().iter().filter(|event| event["busy"].as_bool() == Some(true) || event["ignored"].as_bool() == Some(true)) {
+            rows.push((str_of(event, "start_local").to_string(), format!("  {}-{}  {}  ({})", clock(str_of(event, "start_local")), clock(str_of(event, "end_local")), str_of(event, "title"),
+                if event["ignored"].as_bool() == Some(true) { "calendar, ignored" } else { "calendar" })));
+        }
+        for block in plan["blocks"].as_array().cloned().unwrap_or_default().iter().filter(|block| str_of(block, "start_local").starts_with(date)) {
+            rows.push((str_of(block, "start_local").to_string(), format!("  {}-{}  {}  [{} min] {}{}", clock(str_of(block, "start_local")), clock(str_of(block, "end_local")), str_of(block, "title"), num(block, "minutes"),
+                str_of(block, "reason"), if block["on_calendar"].as_bool() == Some(true) { "  ✓ on your calendar" } else { "" })
+                + &block["tasks"].as_array().filter(|list| !list.is_empty()).map(|list| format!("\n             {}", list.iter().map(|task| str_of(task, "title")).collect::<Vec<_>>().join("; "))).unwrap_or_default()));
+        }
+        rows.sort();
+        lines.extend(rows.into_iter().map(|(_, row)| row));
+    }
+    let deferred = plan["deferred"].as_array().cloned().unwrap_or_default();
+    if !deferred.is_empty() {
+        lines.push(String::new());
+        lines.push("Did not fit".into());
+        lines.extend(deferred.iter().map(|item| format!("  {}  {}", Some(str_of(item, "title")).filter(|title| !title.is_empty()).unwrap_or("a task"), str_of(item, "reason"))));
+    }
+    if !str_of(plan, "note").is_empty() {
+        lines.push(String::new());
+        lines.push(format!("Note: {}", str_of(plan, "note")));
+    }
+    lines.join("\n")
+}
+
+/// Waits (up to two minutes) for the AI to finish a plan that is still being drafted.
+fn wait_for_plan(api: &Api, mut plan: Value, out: &Out) -> Result<Value> {
+    let mut waited = 0;
+    while str_of(&plan, "status") == "drafting" && waited < 120 {
+        if waited == 0 {
+            out.say("AI is planning…");
+        }
+        std::thread::sleep(std::time::Duration::from_secs(2));
+        waited += 2;
+        plan = api.get(&format!("/plans/{}", num(&plan, "id")))?;
+    }
+    Ok(plan)
+}
+
+fn agenda(api: &Api, args: AgendaArgs, out: &Out) -> Result<()> {
+    let date = args.date.clone().unwrap_or_else(today);
+    let mut plan = if let Some(id) = args.id {
+        api.get(&format!("/plans/{id}"))?
+    } else if args.show {
+        let found = api.get(&format!("/plans{}", query(&[("date", Some(date.clone())), ("kind", Some(args.kind.clone()))])))?;
+        let newest = found.as_array().and_then(|list| list.first()).ok_or_else(|| coded("not_found", "no plan for that yet. Make one with `pm agenda`"))?;
+        api.get(&format!("/plans/{}", num(newest, "id")))?
+    } else {
+        let mut body = json!({ "kind": args.kind, "date": date, "claude": !args.no_claude });
+        if let Some(instruction) = &args.instruction {
+            body["instruction"] = json!(instruction);
+        }
+        if let Some(by) = &args.by {
+            body["by"] = json!(by);
+        }
+        api.post("/plans", &body)?
+    };
+    // A change asked for on an existing plan goes to the AI.
+    if let (Some(id), Some(instruction)) = (args.id, &args.instruction) {
+        plan = api.post(&format!("/plans/{id}/revise"), &json!({ "instruction": instruction }))?;
+    }
+    plan = wait_for_plan(api, plan, out)?;
+    let plan_id = num(&plan, "id");
+    if !args.ignore.is_empty() || !args.unignore.is_empty() {
+        let keys = ignored_keys(&plan, &args.ignore, &args.unignore)?;
+        plan = api.put(&format!("/plans/{plan_id}/ignored"), &json!({ "ignored": keys }))?;
+    }
+    if args.rerun {
+        plan = api.post(&format!("/plans/{plan_id}/rerun"), &json!({ "claude": !args.no_claude }))?;
+        plan = wait_for_plan(api, plan, out)?;
+    }
+    if args.discard {
+        api.delete(&format!("/plans/{plan_id}"))?;
+        out.done(format!("Removed plan {plan_id}"), json!({ "removed": plan_id }));
+        return Ok(());
+    }
+    if args.unlock {
+        plan = api.post(&format!("/plans/{plan_id}/unlock"), &json!({}))?;
+    }
+    if args.lock {
+        plan = api.post(&format!("/plans/{plan_id}/lock"), &json!({}))?;
+    }
+    let mut text = plan_text(&plan);
+    if !args.lock && str_of(&plan, "status") != "locked" {
+        text.push_str(&format!("\n\nPlan {plan_id}. Put it on your calendar with `pm agenda --id {plan_id} --lock`, or ask for a change with `-i \"…\"`."));
+    }
+    out.done(text, json!({ "plan": plan }));
+    Ok(())
+}
+
+/// The keys of the events a plan should ignore once `ignore` titles are added and `unignore` ones removed. A word that matches
+/// no event is an error, so a typo does not quietly do nothing.
+fn ignored_keys(plan: &Value, ignore: &[String], unignore: &[String]) -> Result<Vec<String>> {
+    let events: Vec<Value> = plan["days"].as_array().cloned().unwrap_or_default().iter().flat_map(|day| day["events"].as_array().cloned().unwrap_or_default()).collect();
+    let mut keys: Vec<String> = events.iter().filter(|event| event["ignored"].as_bool() == Some(true)).map(|event| str_of(event, "key").to_string()).collect();
+    for (words, add) in [(ignore, true), (unignore, false)] {
+        for word in words {
+            let wanted = word.to_lowercase();
+            let matches: Vec<&Value> = events.iter().filter(|event| (add && event["busy"].as_bool() == Some(true)) || (!add && event["ignored"].as_bool() == Some(true)))
+                .filter(|event| (!add && wanted == "all") || str_of(event, "title").to_lowercase().contains(&wanted)).collect();
+            if matches.is_empty() {
+                return Err(coded("not_found", format!("no calendar event in this plan matches \"{word}\"")));
+            }
+            for event in matches {
+                let key = str_of(event, "key").to_string();
+                if add { if !keys.contains(&key) { keys.push(key); } } else { keys.retain(|item| *item != key); }
+            }
+        }
+    }
+    Ok(keys)
+}
+
+fn planning(api: &Api, args: PlanningArgs, out: &Out) -> Result<()> {
+    let mut changes = json!({});
+    for (name, value) in [("work_start", &args.work_start), ("work_end", &args.work_end), ("preferences", &args.preferences), ("timezone", &args.timezone), ("app_url", &args.app_url)] {
+        if let Some(value) = value {
+            changes[name] = json!(value);
+        }
+    }
+    if let Some(days) = &args.workdays {
+        changes["workdays"] = json!(days.split(',').filter_map(|day| day.trim().parse::<u32>().ok()).collect::<Vec<_>>());
+    }
+    for (name, value) in [("buffer_minutes", args.buffer), ("default_task_minutes", args.default_minutes), ("min_block_minutes", args.min_block), ("max_block_minutes", args.max_block), ("max_focus_minutes", args.max_day)] {
+        if let Some(value) = value {
+            changes[name] = json!(value);
+        }
+    }
+    if let Some(by) = &args.by {
+        changes["plan_by"] = json!(by);
+    }
+    if let Some(state) = &args.claude {
+        changes["use_claude"] = json!(state == "on");
+    }
+    if !args.breaks.is_empty() {
+        changes["breaks"] = json!(parse_breaks(&args.breaks)?);
+    }
+    let settings = if changes.as_object().is_some_and(|map| map.is_empty()) { api.get("/planning/settings")? } else { api.patch("/planning/settings", &changes)? };
+    let days = settings["workdays"].as_array().map(|list| list.iter().filter_map(Value::as_i64).map(|day| ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][day.rem_euclid(7) as usize]).collect::<Vec<_>>().join(" ")).unwrap_or_default();
+    let breaks = settings["breaks"].as_array().filter(|list| !list.is_empty()).map(|list| list.iter().map(|item| format!("{} {}-{}", str_of(item, "label"), str_of(item, "start"), str_of(item, "end"))).collect::<Vec<_>>().join(", ")).unwrap_or_else(|| "none".into());
+    out.done(format!(
+        "Working day    {}-{}  ({days}; {})\nBreaks         {breaks}\nRoom           {} min around meetings and between blocks\nBlocks         {}-{} min; {} min when unknown; at most {} min of tasks a day\nPlans by       {}\nAI             {}\nPreferences    {}",
+        str_of(&settings, "work_start"), str_of(&settings, "work_end"), str_of(&settings, "zone"), num(&settings, "buffer_minutes"), num(&settings, "min_block_minutes"), num(&settings, "max_block_minutes"),
+        num(&settings, "default_task_minutes"), num(&settings, "max_focus_minutes"), str_of(&settings, "plan_by"), if settings["use_claude"].as_bool() == Some(true) { "on" } else { "off" },
+        Some(str_of(&settings, "preferences")).filter(|text| !text.is_empty()).unwrap_or("none")), json!({ "settings": settings }));
+    Ok(())
+}
+
+/// "Lunch 12:00-12:30" -> { label, start, end }; "none" gives no breaks.
+fn parse_breaks(items: &[String]) -> Result<Vec<Value>> {
+    if items.iter().any(|item| item.eq_ignore_ascii_case("none")) {
+        return Ok(Vec::new());
+    }
+    items.iter().map(|item| {
+        let (label, times) = item.rsplit_once(' ').map(|(label, times)| (label.trim(), times)).unwrap_or(("Break", item.as_str()));
+        let (start, end) = times.split_once('-').ok_or_else(|| coded("invalid_input", format!("a break looks like \"Lunch 12:00-12:30\", not \"{item}\"")))?;
+        Ok(json!({ "label": label, "start": start, "end": end }))
+    }).collect()
+}
+
+/// ClickUp spaces, folders and lists, or Linear teams and projects, the accounts can see.
+fn list_locations(api: &Api, provider: &str, query: Option<&str>, refresh: bool, empty: &str, out: &Out) -> Result<()> {
+    let found = api.get(&format!("/accounts/{provider}/locations{}", api::query(&[("refresh", refresh.then(|| "true".into()))])))?;
+    let locations: Vec<Value> = found["locations"].as_array().cloned().unwrap_or_default().into_iter()
+        .filter(|item| matches(query, &[str_of(item, "name"), str_of(item, "path")])).collect();
+    let mut lines: Vec<String> = locations.iter().map(|item| format!("{:<22} {}  ({})",
+        format!("{}:{}", str_of(item, "kind"), str_of(item, "id")), str_of(item, "name"), str_of(item, "path"))).collect();
+    lines.extend(problems(&found));
+    out.done(if lines.is_empty() { empty.to_string() } else { lines.join("\n") }, json!({ "locations": locations, "problems": found["problems"] }));
+    Ok(())
+}
+
+/// "space Client Work (9012)" or "team Engineering (ENG)", or "space 9012" before a sync has fetched its name.
+fn clickup_label(target: &Value) -> String {
+    let (kind, id, name) = (str_of(target, "kind"), str_of(target, "id"), str_of(target, "name"));
+    if name.is_empty() { format!("{kind} {id}") } else { format!("{kind} {name} ({id})") }
+}
+
+fn str_of<'a>(value: &'a Value, field: &str) -> &'a str {
+    value.get(field).and_then(Value::as_str).unwrap_or("")
+}
+
+fn or_dash<'a>(value: &'a Value, field: &str) -> &'a str {
+    Some(str_of(value, field)).filter(|text| !text.is_empty()).unwrap_or("-")
+}
+
+fn num(value: &Value, field: &str) -> i64 {
+    value.get(field).and_then(|number| number.as_i64().or_else(|| number.as_str().and_then(|text| text.parse().ok()))).unwrap_or(0)
+}
+
+/// "  12 [/]* Move DNS  (acme/site, clickup)"
+fn task_line(task: &Value) -> String {
+    let mark = match str_of(task, "state") {
+        "active" => "[/]",
+        "done" => "[x]",
+        _ => "[ ]",
+    };
+    let star = if task["focus"].as_bool() == Some(true) { "*" } else { " " };
+    let place = match (task.get("client_slug").and_then(Value::as_str), task.get("project_slug").and_then(Value::as_str)) {
+        (Some(client), Some(project)) => format!("{client}/{project}"),
+        (Some(client), None) => client.to_string(),
+        _ => String::new(),
+    };
+    let mut dates: String = task_dates(task, &today()).iter().map(|date| format!(", {date}")).collect();
+    // What the agent is doing, and whether a pull request is open.
+    match str_of(task, "thread_status") {
+        "needs_you" => dates.push_str(", AGENT NEEDS YOU"),
+        "working" => dates.push_str(", agent working"),
+        "idle" => dates.push_str(", thread open"),
+        _ => {}
+    }
+    if num(task, "pr_count") > 0 {
+        dates.push_str(", PR open");
+    }
+    if let Some(planned) = Some(str_of(task, "planned_for")).filter(|day| !day.is_empty()) {
+        dates.push_str(&format!(", planned {planned}"));
+    }
+    format!("{:>5} {mark}{star} {}  ({place}, {}{dates})", num(task, "id"), str_of(task, "title"), str_of(task, "source"))
+}
+
+/// Today as YYYY-MM-DD on this Mac.
+fn today() -> String {
+    std::process::Command::new("date").arg("+%F").output().ok()
+        .map(|output| String::from_utf8_lossy(&output.stdout).trim().to_string()).unwrap_or_default()
+}
+
+/// The dates the web app shows: the start date ("starts" ahead, "started" since) or else the created date, and the
+/// due date ("overdue" once past, unless done).
+fn task_dates(task: &Value, today: &str) -> Vec<String> {
+    let day = |field: &str| Some(str_of(task, field)).filter(|value| !value.is_empty()).map(|value| value.chars().take(10).collect::<String>());
+    let mut dates = Vec::new();
+    if let Some(start) = day("start_date") {
+        dates.push(format!("{} {start}", if start.as_str() > today { "starts" } else { "started" }));
+    } else if let Some(created) = day("source_created_at") {
+        dates.push(format!("created {created}"));
+    }
+    if let Some(due) = day("due_date") {
+        let overdue = str_of(task, "state") != "done" && !today.is_empty() && due.as_str() < today;
+        dates.push(format!("{} {due}", if overdue { "OVERDUE" } else { "due" }));
+    }
+    dates
+}
+
+fn project_line(project: &Value) -> String {
+    let counts = if project.get("open_count").is_some() {
+        format!("  {} open, {} in progress", num(project, "open_count"), num(project, "active_count"))
+    } else {
+        String::new()
+    };
+    format!("{:>4} {}/{}  {}{counts}", num(project, "id"), str_of(project, "client_slug"), str_of(project, "slug"), str_of(project, "name"))
+}
+
+/// Task lines with each subtask under its parent when the parent is listed too (`  ↳`); a subtask whose parent isn't
+/// listed says what it's part of.
+fn nested_lines(tasks: &[Value]) -> Vec<String> {
+    let ids: std::collections::HashSet<i64> = tasks.iter().map(|task| num(task, "id")).collect();
+    let parent_of = |task: &Value| Some(num(task, "parent_id")).filter(|id| *id != 0 && ids.contains(id));
+    let mut lines = Vec::new();
+    let mut placed = std::collections::HashSet::new();
+    fn place(task: &Value, depth: usize, tasks: &[Value], parent_of: &dyn Fn(&Value) -> Option<i64>, placed: &mut std::collections::HashSet<i64>, lines: &mut Vec<String>) {
+        if !placed.insert(num(task, "id")) {
+            return;
+        }
+        let line = task_line(task);
+        lines.push(if depth == 0 {
+            match str_of(task, "parent_title") {
+                "" => line,
+                parent => format!("{line}  [part of {parent}]"),
+            }
+        } else {
+            format!("{}↳ {}", "  ".repeat(depth), line.trim_start())
+        });
+        for child in tasks.iter().filter(|child| parent_of(child) == Some(num(task, "id"))) {
+            place(child, depth + 1, tasks, parent_of, placed, lines);
+        }
+    }
+    for task in tasks.iter().filter(|task| parent_of(task).is_none()) {
+        place(task, 0, tasks, &parent_of, &mut placed, &mut lines);
+    }
+    for task in tasks {
+        place(task, 0, tasks, &parent_of, &mut placed, &mut lines);
+    }
+    lines
+}
+
+// ------------------------------------------------------------------------------------------------- days and plans
+
+/// Days since 1970-01-01 for a "YYYY-MM-DD" date (proleptic Gregorian), so days can be added and compared.
+fn day_number(day: &str) -> Option<i64> {
+    let mut parts = day.split('-').map(|part| part.parse::<i64>().ok());
+    let (year, month, date) = (parts.next()??, parts.next()??, parts.next()??);
+    if parts.next().is_some() || !(1..=12).contains(&month) || !(1..=31).contains(&date) {
+        return None;
+    }
+    let year = if month <= 2 { year - 1 } else { year };
+    let era = year.div_euclid(400);
+    let year_of_era = year - era * 400;
+    let day_of_year = (153 * (if month > 2 { month - 3 } else { month + 9 }) + 2) / 5 + date - 1;
+    let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
+    Some(era * 146_097 + day_of_era - 719_468)
+}
+
+fn day_string(number: i64) -> String {
+    let z = number + 719_468;
+    let era = z.div_euclid(146_097);
+    let day_of_era = z - era * 146_097;
+    let year_of_era = (day_of_era - day_of_era / 1_460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
+    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let mp = (5 * day_of_year + 2) / 153;
+    let date = day_of_year - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = year_of_era + era * 400 + i64::from(month <= 2);
+    format!("{year:04}-{month:02}-{date:02}")
+}
+
+/// 0 for Monday … 6 for Sunday.
+fn weekday(number: i64) -> i64 {
+    (number + 3).rem_euclid(7)
+}
+
+/// The day to plan a task for: `None` clears the plan. `today` is "YYYY-MM-DD".
+fn plan_day(when: &str, today: &str) -> Result<Option<String>> {
+    let now = day_number(today).ok_or_else(|| anyhow::anyhow!("could not read today's date"))?;
+    let word = when.trim().to_lowercase();
+    let day = match word.as_str() {
+        "none" | "clear" | "-" => return Ok(None),
+        "today" => now,
+        "tomorrow" => now + 1,
+        "monday" | "next-monday" => now + 7 - weekday(now),
+        _ => match word.strip_prefix('+').and_then(|count| count.parse::<i64>().ok()) {
+            Some(count) => now + count,
+            None => day_number(&word).ok_or_else(|| coded("invalid_input", "plan for today, tomorrow, monday, +N, a date like 2026-12-31, or none"))?,
+        },
+    };
+    Ok(Some(day_string(day)))
+}
+
+/// Scheduled tasks under Overdue, Today, Tomorrow, Later this week, Next week and Later, as the web app groups them.
+fn upcoming_text(tasks: &[Value], today: &str) -> String {
+    let now = day_number(today).unwrap_or(0);
+    let end_of_week = now + 6 - weekday(now);
+    let groups = ["Overdue", "Today", "Tomorrow", "Later this week", "Next week", "Later"];
+    let mut buckets: Vec<Vec<(String, &Value)>> = vec![Vec::new(); groups.len()];
+    for task in tasks {
+        let day = Some(str_of(task, "planned_for")).filter(|day| !day.is_empty()).unwrap_or(str_of(task, "due_date"));
+        let Some(number) = day_number(day.get(..10).unwrap_or(day)) else { continue };
+        let bucket = if number < now { 0 } else if number == now { 1 } else if number == now + 1 { 2 } else if number <= end_of_week { 3 } else if number <= end_of_week + 7 { 4 } else { 5 };
+        buckets[bucket].push((day.get(..10).unwrap_or(day).to_string(), task));
+    }
+    let mut lines = Vec::new();
+    for (name, mut list) in groups.iter().zip(buckets) {
+        if list.is_empty() {
+            continue;
+        }
+        list.sort_by(|left, right| left.0.cmp(&right.0));
+        lines.push((*name).to_string());
+        lines.extend(list.iter().map(|(day, task)| format!("  {day}  {}", task_line(task))));
+    }
+    lines.join("\n")
+}
+
+fn change_verb(kind: &str) -> &str {
+    match kind {
+        "new" => "new",
+        "started" => "started",
+        "finished" => "finished",
+        "reopened" => "reopened",
+        "cleared" => "left your list",
+        other => other,
+    }
+}
+
+fn task_details(task: &Value) -> String {
+    let mut lines = vec![task_line(task)];
+    let parent = str_of(task, "parent_title");
+    if !parent.is_empty() {
+        let id = num(task, "parent_id");
+        lines.push(format!("Part of  {parent}{}", if id != 0 { format!(" (task {id})") } else { String::new() }));
+    }
+    for (label, field) in [("Status", "status"), ("Section", "section"), ("Created", "source_created_at"), ("Start", "start_date"), ("Due", "due_date"), ("URL", "url"), ("File", "file"), ("Branch", "branch"), ("Repo", "project_repo_path")] {
+        let value = str_of(task, field);
+        if !value.is_empty() {
+            lines.push(format!("{label:<8} {value}"));
+        }
+    }
+    let body = str_of(task, "body");
+    if !body.is_empty() {
+        lines.push(String::new());
+        lines.push(body.to_string());
+    }
+    if let Some(pulls) = task["pull_requests"].as_array().filter(|list| !list.is_empty()) {
+        lines.push(String::new());
+        lines.push("Pull requests".into());
+        lines.extend(pulls.iter().map(|pull| format!("  {}  {}", str_of(pull, "external_id"), str_of(pull, "title"))));
+    }
+    if let Some(threads) = task["thread_states"].as_array().filter(|list| !list.is_empty()) {
+        lines.push(String::new());
+        lines.push("T3 threads".into());
+        lines.extend(threads.iter().map(|thread| format!("  {}  {}", str_of(thread, "status"), Some(str_of(thread, "title")).filter(|title| !title.is_empty()).unwrap_or(str_of(thread, "thread_id")))));
+    }
+    if let Some(subtasks) = task["subtasks"].as_array().filter(|list| !list.is_empty()) {
+        lines.push(String::new());
+        lines.push("Subtasks".into());
+        lines.extend(subtasks.iter().map(task_line));
+    }
+    lines.join("\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn quick_links_follow_the_link_settings_and_skip_places_without_an_address() {
+        let project = json!({
+            "github_repo": "acme/site",
+            "clickup_targets": [{ "kind": "space", "id": "9", "name": "Client", "url": "https://app.clickup.com/7/v/o/s/9" }, { "kind": "list", "id": "3" }],
+            "linear_targets": [{ "kind": "team", "id": "ENG", "name": "Engineering", "url": "https://linear.app/acme/team/ENG/active" }]
+        });
+        let session = json!({ "notes_root": "/n", "notes_app": "obsidian", "clickup_links": "app", "linear_links": "web" });
+        let found = quick_links(&[project], &["Acme/Site.md".to_string()], &session);
+        let urls: Vec<&str> = found.iter().map(|(_, _, url)| url.as_str()).collect();
+        assert_eq!(urls, vec!["https://github.com/acme/site", "clickup://app.clickup.com/7/v/o/s/9", "https://linear.app/acme/team/ENG/active", "obsidian://open?path=%2Fn%2FAcme%2FSite.md"]);
+    }
+
+    #[test]
+    fn breaks_are_read_from_words_and_a_plan_is_laid_out_by_day() {
+        assert_eq!(parse_breaks(&["Lunch 12:00-12:30".into(), "Walk the dog 15:00-15:15".into()]).unwrap(), vec![json!({ "label": "Lunch", "start": "12:00", "end": "12:30" }), json!({ "label": "Walk the dog", "start": "15:00", "end": "15:15" })]);
+        assert_eq!(parse_breaks(&["12:00-12:30".into()]).unwrap()[0]["label"], "Break");
+        assert!(parse_breaks(&["Lunch noon".into()]).is_err());
+        assert!(parse_breaks(&["none".into()]).unwrap().is_empty());
+        let plan = json!({
+            "kind": "day", "start_date": "2030-06-12", "end_date": "2030-06-12", "status": "proposed", "source": "claude", "summary": "A light day.", "note": null,
+            "days": [{ "day": "2030-06-12", "events": [{ "title": "Call", "busy": true, "start_local": "2030-06-12T10:00", "end_local": "2030-06-12T11:00" }, { "title": "Birthday", "busy": false, "start_local": "2030-06-12T00:00", "end_local": "2030-06-13T00:00" }] }],
+            "blocks": [{ "title": "Fix it", "minutes": 60, "reason": "overdue", "start_local": "2030-06-12T08:30", "end_local": "2030-06-12T09:30", "on_calendar": true }],
+            "deferred": [{ "title": "Later thing", "reason": "no room" }]
+        });
+        let text = plan_text(&plan);
+        let fix = text.find("08:30-09:30  Fix it").unwrap();
+        let call = text.find("10:00-11:00  Call").unwrap();
+        assert!(fix < call && !text.contains("Birthday"));
+        assert!(text.contains("✓ on your calendar") && text.contains("Later thing  no room") && text.starts_with("day plan 2030-06-12"));
+        assert!(Cli::try_parse_from(["pm", "agenda", "week", "--lock", "--unlock"]).is_err());
+    }
+
+    #[test]
+    fn plans_understand_words_offsets_and_dates() {
+        // 2026-12-09 is a Wednesday.
+        assert_eq!(plan_day("today", "2026-12-09").unwrap().as_deref(), Some("2026-12-09"));
+        assert_eq!(plan_day("Tomorrow", "2026-12-09").unwrap().as_deref(), Some("2026-12-10"));
+        assert_eq!(plan_day("monday", "2026-12-09").unwrap().as_deref(), Some("2026-12-14"));
+        assert_eq!(plan_day("monday", "2026-12-14").unwrap().as_deref(), Some("2026-12-21"));
+        assert_eq!(plan_day("+30", "2026-12-09").unwrap().as_deref(), Some("2027-01-08"));
+        assert_eq!(plan_day("2027-02-28", "2026-12-09").unwrap().as_deref(), Some("2027-02-28"));
+        assert_eq!(plan_day("none", "2026-12-09").unwrap(), None);
+        assert!(plan_day("someday", "2026-12-09").is_err());
+        assert_eq!(day_string(day_number("2028-02-29").unwrap() + 1), "2028-03-01");
+        assert_eq!(weekday(day_number("2026-12-09").unwrap()), 2);
+    }
+
+    #[test]
+    fn upcoming_groups_by_day_with_a_planned_day_winning() {
+        let tasks = vec![
+            json!({ "id": 1, "title": "Late", "state": "open", "due_date": "2026-12-01", "source": "clickup" }),
+            json!({ "id": 2, "title": "Planned over due", "state": "open", "due_date": "2026-12-01", "planned_for": "2026-12-10", "source": "clickup" }),
+            json!({ "id": 3, "title": "Next week", "state": "open", "due_date": "2026-12-15", "source": "clickup" }),
+        ];
+        let text = upcoming_text(&tasks, "2026-12-09");
+        let order: Vec<&str> = text.lines().filter(|line| !line.starts_with(' ')).collect();
+        assert_eq!(order, vec!["Overdue", "Tomorrow", "Next week"]);
+    }
+
+    #[test]
+    fn subtasks_sit_under_their_parent_or_say_what_they_are_part_of() {
+        let tasks = vec![
+            json!({ "id": 2, "title": "Child", "state": "open", "parent_id": 1, "parent_title": "Epic", "source": "linear" }),
+            json!({ "id": 1, "title": "Epic", "state": "open", "source": "linear" }),
+            json!({ "id": 3, "title": "Loose", "state": "open", "parent_id": 9, "parent_title": "Elsewhere", "source": "linear" }),
+        ];
+        let lines = nested_lines(&tasks);
+        assert!(lines[0].contains("Epic") && !lines[0].contains("part of"));
+        assert!(lines[1].starts_with("  ↳ ") && lines[1].contains("Child"));
+        assert!(lines[2].ends_with("[part of Elsewhere]"));
+        assert_eq!(lines.len(), 3);
+    }
+
+    #[test]
+    fn a_task_line_shows_its_state_focus_and_place() {
+        let task = json!({ "id": 12, "state": "active", "focus": true, "title": "Move DNS", "client_slug": "acme", "project_slug": "site", "source": "clickup" });
+        assert_eq!(task_line(&task), "   12 [/]* Move DNS  (acme/site, clickup)");
+        let busy = json!({ "id": 5, "state": "active", "title": "Fix", "source": "linear", "client_slug": "acme", "thread_status": "needs_you", "pr_count": 1, "planned_for": "2026-12-12" });
+        assert_eq!(task_line(&busy), "    5 [/]  Fix  (acme, linear, AGENT NEEDS YOU, PR open, planned 2026-12-12)");
+        let dated = json!({ "state": "open", "start_date": "2026-12-10", "source_created_at": "2026-11-01T12:00:00Z", "due_date": "2026-12-01" });
+        assert_eq!(task_dates(&dated, "2026-12-08"), vec!["starts 2026-12-10", "OVERDUE 2026-12-01"]);
+        let created = json!({ "state": "done", "source_created_at": "2026-11-01T12:00:00Z", "due_date": "2026-12-01" });
+        assert_eq!(task_dates(&created, "2026-12-08"), vec!["created 2026-11-01", "due 2026-12-01"]);
+        let loose = json!({ "id": 3, "state": "open", "title": "Call", "client_slug": "acme", "source": "github" });
+        assert_eq!(task_line(&loose), "    3 [ ]  Call  (acme, github)");
+    }
+
+    #[test]
+    fn launch_takes_one_action_and_project_edits_keep_only_given_fields() {
+        assert!(Cli::try_parse_from(["pm", "launch", "4", "--rex", "--editor"]).is_err());
+        assert!(Cli::try_parse_from(["pm", "launch", "4", "--copy"]).is_ok());
+        let fields = ProjectFields { repo: Some("~/sites/a".into()), github: Some(String::new()), ..ProjectFields::default() };
+        assert_eq!(fields_json(&fields), json!({ "repo_path": "~/sites/a", "github_repo": "" }));
+        let pinned = ProjectFields { clickup_account: Some("rob".into()), ..ProjectFields::default() };
+        assert_eq!(fields_json(&pinned), json!({ "clickup_account": "rob" }));
+        let lists = ProjectFields { clickup: vec!["space:9".into(), "42".into()], ..ProjectFields::default() };
+        assert_eq!(fields_json(&lists), json!({ "clickup_targets": ["space:9", "42"] }));
+        let follow = ProjectFields { auto_pr: Some("client".into()), ..ProjectFields::default() };
+        assert_eq!(fields_json(&follow), json!({ "auto_pr": null }));
+        assert_eq!(pr_setting(&json!({ "auto_pr": null, "client_auto_pr": true })), "opened when an agent finishes (client's setting)");
+        assert_eq!(pr_setting(&json!({ "auto_pr": false, "client_auto_pr": true })), "not opened unless you ask");
+        let everyone = ProjectFields { assigned: Some("all".into()), ..ProjectFields::default() };
+        assert_eq!(fields_json(&everyone), json!({ "assigned_only": false }));
+        assert!(Cli::try_parse_from(["pm", "project", "edit", "x", "--assigned", "some"]).is_err());
+        let cleared = ProjectFields { clickup: vec![String::new()], ..ProjectFields::default() };
+        assert_eq!(fields_json(&cleared), json!({ "clickup_targets": [] }));
+    }
+
+    #[test]
+    fn a_chosen_notes_file_must_be_inside_the_notes_folder() {
+        assert_eq!(notes_relative("/Users/me/notes/clients/", "/Users/me/notes/clients/acme/site.md").unwrap(), "acme/site.md");
+        assert!(notes_relative("/Users/me/notes/clients", "/Users/me/Desktop/site.md").is_err());
+        assert_eq!(notes_url("obsidian", "/Users/me/notes/", "acme/site plan.md", Some(4)), "obsidian://open?path=%2FUsers%2Fme%2Fnotes%2Facme%2Fsite%20plan.md");
+        assert_eq!(notes_url("zed", "/Users/me/notes", "acme/site plan.md", Some(4)), "zed://file/Users/me/notes/acme/site%20plan.md:4");
+        assert!(Cli::try_parse_from(["pm", "notes"]).is_err());
+        // Notes make no tasks, so there is no notes task to open and no `pm add`.
+        assert!(Cli::try_parse_from(["pm", "notes", "--task", "3"]).is_err());
+        assert!(Cli::try_parse_from(["pm", "add", "site", "Move DNS"]).is_err());
+        assert!(Cli::try_parse_from(["pm", "notes", "--unlinked"]).is_ok());
+        assert!(matches(Some("SITE"), &["acme/site"]) && matches(None, &["x"]) && !matches(Some("blog"), &["acme/site", "Acme › Clients"]));
+        assert!(Cli::try_parse_from(["pm", "project", "edit", "x", "--choose-repo", "--repo", "/a"]).is_err());
+    }
+
+    #[test]
+    fn ignoring_events_by_title() {
+        let plan = json!({ "days": [{ "events": [
+            { "key": "a@1", "title": "Standup", "busy": true, "ignored": false },
+            { "key": "b@2", "title": "Dentist", "busy": true, "ignored": false },
+            { "key": "c@3", "title": "Old call", "busy": false, "ignored": true }] }] });
+        assert_eq!(ignored_keys(&plan, &["stand".into()], &[]).unwrap(), vec!["c@3", "a@1"]);
+        assert_eq!(ignored_keys(&plan, &[], &["all".into()]).unwrap(), Vec::<String>::new());
+        assert!(ignored_keys(&plan, &["nothing like it".into()], &[]).is_err());
+        assert!(ignored_keys(&plan, &[], &["dentist".into()]).is_err());
+    }
+
+    #[test]
+    fn clickup_targets_can_be_added_and_removed_by_id() {
+        let current = json!([{ "kind": "space", "id": "9", "name": "Client" }, { "kind": "list", "id": "42" }]);
+        let edited = edit_targets(&current, &["folder:7".into()], &["space:9".into()]).unwrap();
+        assert_eq!(edited, json!([{ "kind": "list", "id": "42" }, "folder:7"]));
+        assert!(edit_targets(&current, &[], &["5".into()]).is_err());
+        assert_eq!(clickup_label(&current[0]), "space Client (9)");
+        assert_eq!(clickup_label(&current[1]), "list 42");
+        assert!(Cli::try_parse_from(["pm", "project", "edit", "x", "--clickup", "1", "--add-clickup", "2"]).is_err());
+        let linear = json!([{ "kind": "team", "id": "ENG", "name": "Engineering" }]);
+        assert_eq!(edit_targets(&linear, &["project:abc".into()], &["team:eng".into()]).unwrap(), json!(["project:abc"]));
+        let teams = ProjectFields { linear: vec!["ENG".into()], linear_account: Some("rob".into()), ..ProjectFields::default() };
+        assert_eq!(fields_json(&teams), json!({ "linear_account": "rob", "linear_targets": ["ENG"] }));
+        assert_eq!(account_line(&json!({ "id": 3, "provider": "github", "login": "octo", "name": "Octo Cat" })), "   3 github   octo (Octo Cat)");
+        assert_eq!(num(&json!({ "n": "7" }), "n"), 7);
+    }
+}

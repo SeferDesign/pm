@@ -1,0 +1,138 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+concurrency:
+  group: deploy-pm-prod
+  cancel-in-progress: false
+
+jobs:
+  # The same lint (with the CDK type-check) and tests that run on pull requests, including the MySQL store tests.
+  # A push to the default branch skips it: master only takes pull requests whose `check` passed on a branch that was up
+  # to date with it (see the master ruleset), so the commit being deployed is exactly what that run tested. A manual run
+  # on any other branch has no such guarantee, so it still verifies first.
+  verify:
+    if: github.ref_name != github.event.repository.default_branch
+    uses: ./.github/workflows/ci.yml
+
+  # Runs beside verify instead of after it.
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      # Only the lockfiles are read, so nothing is installed.
+      - uses: ./.github/actions/setup
+        with:
+          root: 'false'
+
+      # Fails on known high or critical vulnerabilities in what ships to production.
+      - name: Audit dependencies
+        run: |
+          npm audit --omit=dev --audit-level=high
+          npm audit --omit=dev --audit-level=high --prefix cdk
+
+  deploy:
+    needs: [verify, audit]
+    # verify is skipped on the default branch, which would skip this job too; only a failure should stop it.
+    if: ${{ !cancelled() && !failure() }}
+    # Native arm64 so the t4g images build without QEMU emulation.
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 45
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      release: ${{ steps.version.outputs.release }}
+    steps:
+      - uses: actions/checkout@v7
+
+      # Only the CDK app runs here; the images are built from the Dockerfile.
+      - uses: ./.github/actions/setup
+        with:
+          root: 'false'
+          cdk: 'true'
+
+      # A deploy from the default branch is a release: YYYY.MM.NNN, where NNN counts this month's releases. The runs
+      # of this workflow queue one at a time, so the number cannot be handed out twice. Anything else (a manual run on
+      # a branch) is deployed as dev-<commit> and is not tagged.
+      - id: version
+        run: |
+          if [[ "$GITHUB_REF_NAME" == "${{ github.event.repository.default_branch }}" ]]; then
+            version="$(node scripts/next-version.mjs)"
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          else
+            version="dev-${GITHUB_SHA::7}"
+            echo "release=false" >> "$GITHUB_OUTPUT"
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Deploying $version" >> "$GITHUB_STEP_SUMMARY"
+
+      # default-load keeps CDK's plain `docker build` + `docker push` flow working with the container builder.
+      - uses: docker/setup-buildx-action@v4
+        id: buildx
+        with:
+          driver-opts: default-load=true
+
+      # Exposes the cache service credentials BuildKit needs for `type=gha` layer caching (see cdk/lib/pm-stack.ts).
+      - uses: crazy-max/ghaction-github-runtime@v4
+
+      # Persists the Dockerfile's RUN --mount=type=cache dirs (npm, Next.js), which the layer cache does not cover.
+      - uses: actions/cache@v6
+        with:
+          path: buildkit-mounts
+          key: buildkit-mounts-${{ hashFiles('Dockerfile', 'package-lock.json') }}-${{ github.sha }}
+          restore-keys: |
+            buildkit-mounts-${{ hashFiles('Dockerfile', 'package-lock.json') }}-
+            buildkit-mounts-
+
+      - uses: reproducible-containers/buildkit-cache-dance@v3
+        with:
+          builder: ${{ steps.buildx.outputs.name }}
+          dockerfile: Dockerfile
+          cache-dir: buildkit-mounts
+
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: arn:aws:iam::${{ vars.AWS_ACCOUNT_ID }}:role/pm-prod-github-deploy
+          aws-region: us-east-1
+
+      # APP_VERSION reaches the image build through the CDK app (see cdk/lib/pm-stack.ts and the Dockerfile).
+      - name: Deploy
+        run: npm --prefix cdk run deploy
+        env:
+          APP_VERSION: ${{ steps.version.outputs.version }}
+          # Where and for whom this deploys: repository variables (Settings > Secrets and variables > Actions > Variables).
+          APP_DOMAIN_NAME: ${{ vars.APP_DOMAIN_NAME }}
+          API_DOMAIN_NAME: ${{ vars.API_DOMAIN_NAME }}
+          HOSTED_ZONE_ID: ${{ vars.HOSTED_ZONE_ID }}
+          HOSTED_ZONE_NAME: ${{ vars.HOSTED_ZONE_NAME }}
+          ACME_EMAIL: ${{ vars.ACME_EMAIL }}
+          ALERT_EMAIL: ${{ vars.ALERT_EMAIL }}
+          INSTANCE_TYPE: ${{ vars.INSTANCE_TYPE }}
+
+  # Tags the commit that was just deployed and publishes the release with generated notes. It runs only after the
+  # deploy succeeded, so every tag is a version that really went out.
+  release:
+    needs: deploy
+    # A skipped job skips everything after it unless the condition says otherwise, and verify is skipped on the default
+    # branch (as deploy notes), so each job after deploy checks for cancellation and failure itself.
+    if: ${{ !cancelled() && !failure() && needs.deploy.outputs.release == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.deploy.outputs.version }}
+        run: |
+          gh release create "$VERSION" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$VERSION" --generate-notes
+          echo "Released $VERSION" >> "$GITHUB_STEP_SUMMARY"

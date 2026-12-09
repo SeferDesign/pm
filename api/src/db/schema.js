@@ -1,0 +1,389 @@
+import { getPool } from './pool.js';
+
+// Numbered migrations, applied in order and recorded in schema_migrations. Never edit one that has shipped; add another.
+export const migrations = [
+  [1, `CREATE TABLE IF NOT EXISTS clients (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    slug VARCHAR(120) NOT NULL,
+    name VARCHAR(255) NOT NULL,
+    color VARCHAR(16) NULL,
+    notes_folder VARCHAR(255) NULL,
+    archived BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE INDEX clients_slug_unique (slug)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`],
+  [2, `CREATE TABLE IF NOT EXISTS projects (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    client_id BIGINT UNSIGNED NOT NULL,
+    slug VARCHAR(120) NOT NULL,
+    name VARCHAR(255) NOT NULL,
+    status VARCHAR(16) NOT NULL DEFAULT 'active',
+    description TEXT NULL,
+    repo_path VARCHAR(1024) NULL,
+    base_branch VARCHAR(255) NULL,
+    github_repo VARCHAR(255) NULL,
+    clickup_list_id VARCHAR(64) NULL,
+    notes_file VARCHAR(512) NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    CONSTRAINT projects_client_fk FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE CASCADE,
+    UNIQUE INDEX projects_client_slug_unique (client_id, slug),
+    INDEX projects_status_idx (status)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`],
+  [3, `CREATE TABLE IF NOT EXISTS tasks (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    client_id BIGINT UNSIGNED NOT NULL,
+    project_id BIGINT UNSIGNED NULL,
+    source VARCHAR(16) NOT NULL,
+    scope VARCHAR(255) NOT NULL,
+    kind VARCHAR(16) NOT NULL DEFAULT 'task',
+    external_id VARCHAR(512) NOT NULL,
+    external_key CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    title VARCHAR(1024) NOT NULL,
+    body MEDIUMTEXT NULL,
+    status VARCHAR(64) NOT NULL DEFAULT 'open',
+    state VARCHAR(16) NOT NULL DEFAULT 'open',
+    url VARCHAR(1024) NULL,
+    file VARCHAR(512) NULL,
+    line INT NULL,
+    section VARCHAR(255) NULL,
+    labels JSON NULL,
+    assignees JSON NULL,
+    priority VARCHAR(32) NULL,
+    due_date DATE NULL,
+    source_updated_at DATETIME NULL,
+    focus BOOLEAN NOT NULL DEFAULT FALSE,
+    seen_at DATETIME NOT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    CONSTRAINT tasks_client_fk FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE CASCADE,
+    CONSTRAINT tasks_project_fk FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE SET NULL,
+    UNIQUE INDEX tasks_external_key_unique (external_key),
+    INDEX tasks_scope_seen_idx (scope, seen_at),
+    INDEX tasks_state_idx (state, client_id, project_id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`],
+  [4, `CREATE TABLE IF NOT EXISTS launches (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    task_id BIGINT UNSIGNED NULL,
+    project_id BIGINT UNSIGNED NULL,
+    action VARCHAR(16) NOT NULL,
+    title VARCHAR(1024) NOT NULL DEFAULT '',
+    status VARCHAR(16) NOT NULL DEFAULT 'queued',
+    message TEXT NULL,
+    result_url VARCHAR(1024) NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    claimed_at DATETIME NULL,
+    finished_at DATETIME NULL,
+    CONSTRAINT launches_task_fk FOREIGN KEY (task_id) REFERENCES tasks(id) ON DELETE SET NULL,
+    CONSTRAINT launches_project_fk FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE SET NULL,
+    INDEX launches_status_idx (status, id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`],
+  [5, `CREATE TABLE IF NOT EXISTS sync_runs (
+    source VARCHAR(16) NOT NULL PRIMARY KEY,
+    started_at DATETIME NULL,
+    finished_at DATETIME NULL,
+    ok BOOLEAN NOT NULL DEFAULT FALSE,
+    item_count INT NOT NULL DEFAULT 0,
+    message TEXT NULL
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`],
+  [6, `CREATE TABLE IF NOT EXISTS settings (
+    name VARCHAR(64) NOT NULL PRIMARY KEY,
+    value TEXT NULL
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`],
+  [7, `CREATE TABLE IF NOT EXISTS accounts (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    provider VARCHAR(16) NOT NULL,
+    external_id VARCHAR(64) NOT NULL,
+    login VARCHAR(255) NOT NULL,
+    name VARCHAR(255) NULL,
+    avatar_url VARCHAR(1024) NULL,
+    scopes VARCHAR(255) NULL,
+    token_encrypted TEXT NOT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE INDEX accounts_provider_external_unique (provider, external_id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`],
+  [8, `ALTER TABLE projects
+    ADD COLUMN github_account_id BIGINT UNSIGNED NULL AFTER github_repo,
+    ADD COLUMN clickup_account_id BIGINT UNSIGNED NULL AFTER clickup_list_id,
+    ADD CONSTRAINT projects_github_account_fk FOREIGN KEY (github_account_id) REFERENCES accounts(id) ON DELETE SET NULL,
+    ADD CONSTRAINT projects_clickup_account_fk FOREIGN KEY (clickup_account_id) REFERENCES accounts(id) ON DELETE SET NULL`],
+  // A project follows any number of ClickUp lists, folders and spaces: [{ kind, id, name }].
+  [9, 'ALTER TABLE projects ADD COLUMN clickup_targets JSON NULL AFTER clickup_list_id'],
+  [10, `UPDATE projects SET clickup_targets = JSON_ARRAY(JSON_OBJECT('kind', 'list', 'id', clickup_list_id))
+    WHERE clickup_list_id IS NOT NULL AND clickup_list_id <> ''`],
+  [11, 'ALTER TABLE projects DROP COLUMN clickup_list_id'],
+  // Pull only what is assigned to the account reading the project (the default), or everything open.
+  [12, 'ALTER TABLE projects ADD COLUMN assigned_only BOOLEAN NOT NULL DEFAULT TRUE AFTER clickup_account_id'],
+  // A launch's settings: for a "pick" (a Finder dialog on the Mac), which kind of item and where to start.
+  [13, 'ALTER TABLE launches ADD COLUMN options JSON NULL AFTER title'],
+  // When a task was created at its source, and when work on it starts (ClickUp's start date, or 🛫 in notes).
+  [14, `ALTER TABLE tasks
+    ADD COLUMN start_date DATE NULL AFTER due_date,
+    ADD COLUMN source_created_at DATETIME NULL AFTER start_date`],
+  // Linear: access tokens last a day and are renewed with a refresh token, so accounts keep both and the expiry.
+  [15, `ALTER TABLE accounts
+    ADD COLUMN refresh_token_encrypted TEXT NULL AFTER token_encrypted,
+    ADD COLUMN token_expires_at DATETIME NULL AFTER refresh_token_encrypted`],
+  // A project follows any number of Linear teams and projects: [{ kind, id, name }], read with an optional pinned account.
+  [16, `ALTER TABLE projects
+    ADD COLUMN linear_targets JSON NULL AFTER clickup_account_id,
+    ADD COLUMN linear_account_id BIGINT UNSIGNED NULL AFTER linear_targets,
+    ADD CONSTRAINT projects_linear_account_fk FOREIGN KEY (linear_account_id) REFERENCES accounts(id) ON DELETE SET NULL`],
+  // Subtasks: the parent's id at the source, its title (in case pm doesn't have the parent, say when it isn't assigned to
+  // you), and parent_key, which matches the parent row's external_key so a join finds it whichever syncs first.
+  [17, `ALTER TABLE tasks
+    ADD COLUMN parent_external_id VARCHAR(255) NULL AFTER external_key,
+    ADD COLUMN parent_title VARCHAR(1024) NULL AFTER parent_external_id,
+    ADD COLUMN parent_key CHAR(64) NULL AFTER parent_title,
+    ADD INDEX tasks_parent_key_idx (parent_key)`],
+  // Whether an agent should push and open a pull request when it finishes: off unless a client turns it on, and a
+  // project can follow its client (NULL) or say yes or no itself.
+  [18, 'ALTER TABLE clients ADD COLUMN auto_pr BOOLEAN NOT NULL DEFAULT FALSE AFTER notes_folder'],
+  [19, 'ALTER TABLE projects ADD COLUMN auto_pr BOOLEAN NULL AFTER base_branch'],
+  // Planning and history: a day pm keeps for a task (planned_for), when it finished, and whether it left your list at
+  // its source (vanished: closed, or no longer assigned to you); closes_key ties a pull request to the task it names.
+  [20, `ALTER TABLE tasks
+    ADD COLUMN planned_for DATE NULL AFTER due_date,
+    ADD COLUMN completed_at DATETIME NULL AFTER source_created_at,
+    ADD COLUMN vanished BOOLEAN NOT NULL DEFAULT FALSE AFTER completed_at,
+    ADD COLUMN closes_key CHAR(64) NULL AFTER parent_key,
+    ADD INDEX tasks_closes_key_idx (closes_key),
+    ADD INDEX tasks_planned_for_idx (planned_for)`],
+  // What changed at the sources between syncs (the "since you last looked" feed).
+  [21, `CREATE TABLE IF NOT EXISTS task_events (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    task_id BIGINT UNSIGNED NULL,
+    client_id BIGINT UNSIGNED NULL,
+    project_id BIGINT UNSIGNED NULL,
+    source VARCHAR(16) NOT NULL,
+    kind VARCHAR(16) NOT NULL,
+    title VARCHAR(1024) NOT NULL,
+    detail VARCHAR(255) NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX task_events_created_idx (created_at),
+    CONSTRAINT task_events_task_fk FOREIGN KEY (task_id) REFERENCES tasks(id) ON DELETE SET NULL
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`],
+  // The T3 threads started for a task, as `pm agent` last saw them.
+  [22, `CREATE TABLE IF NOT EXISTS task_threads (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    task_id BIGINT UNSIGNED NOT NULL,
+    thread_id VARCHAR(64) NOT NULL,
+    link VARCHAR(1024) NOT NULL,
+    title VARCHAR(1024) NULL,
+    status VARCHAR(16) NOT NULL DEFAULT 'idle',
+    pending_requests INT NOT NULL DEFAULT 0,
+    pr_url VARCHAR(1024) NULL,
+    pr_state VARCHAR(16) NULL,
+    checked_at DATETIME NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE INDEX task_threads_unique (task_id, thread_id),
+    CONSTRAINT task_threads_task_fk FOREIGN KEY (task_id) REFERENCES tasks(id) ON DELETE CASCADE
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`],
+  // Standing instructions that go into every agent prompt (a client's, then a project's), and the model a project's
+  // threads use (T3 wants a provider instance id and a model slug together).
+  [23, 'ALTER TABLE clients ADD COLUMN instructions TEXT NULL AFTER notes_folder'],
+  [24, `ALTER TABLE projects
+    ADD COLUMN instructions TEXT NULL AFTER base_branch,
+    ADD COLUMN agent_provider VARCHAR(64) NULL AFTER instructions,
+    ADD COLUMN agent_model VARCHAR(128) NULL AFTER agent_provider`],
+  // A pm client tied to a client in Biz (the sibling app for time and invoices).
+  [25, 'ALTER TABLE clients ADD COLUMN biz_client_id VARCHAR(32) NULL AFTER notes_folder, ADD UNIQUE INDEX clients_biz_unique (biz_client_id)'],
+  // The OAuth client an account's tokens were issued to (Biz: pm registers once per address it is used from).
+  [26, 'ALTER TABLE accounts ADD COLUMN oauth_client_id VARCHAR(64) NULL AFTER scopes'],
+  // Planning. How long a task takes: your own estimate, else the one its source gives (ClickUp's time estimate).
+  [27, 'ALTER TABLE tasks ADD COLUMN estimate_minutes INT NULL AFTER priority, ADD COLUMN source_estimate_minutes INT NULL AFTER estimate_minutes'],
+  // The calendars of each connected Google account, and whether each counts as busy time.
+  [28, `CREATE TABLE IF NOT EXISTS calendars (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    account_id BIGINT UNSIGNED NOT NULL,
+    google_id VARCHAR(255) NOT NULL,
+    name VARCHAR(255) NOT NULL,
+    color VARCHAR(16) NULL,
+    access_role VARCHAR(16) NOT NULL DEFAULT 'reader',
+    is_primary BOOLEAN NOT NULL DEFAULT FALSE,
+    include_busy BOOLEAN NOT NULL DEFAULT TRUE,
+    synced_at DATETIME NULL,
+    UNIQUE INDEX calendars_unique (account_id, google_id),
+    CONSTRAINT calendars_account_fk FOREIGN KEY (account_id) REFERENCES accounts(id) ON DELETE CASCADE
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`],
+  // A proposed or locked agenda for a day or a week: its blocks (task, start, end, why, and the calendar event once
+  // locked), what did not fit, and the request sent to Claude.
+  [29, `CREATE TABLE IF NOT EXISTS plans (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    kind VARCHAR(8) NOT NULL,
+    start_date DATE NOT NULL,
+    end_date DATE NOT NULL,
+    status VARCHAR(12) NOT NULL DEFAULT 'proposed',
+    source VARCHAR(8) NOT NULL DEFAULT 'rules',
+    summary TEXT NULL,
+    note VARCHAR(500) NULL,
+    instruction TEXT NULL,
+    blocks JSON NULL,
+    deferred JSON NULL,
+    request JSON NULL,
+    revision INT NOT NULL DEFAULT 1,
+    locked_at DATETIME NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    INDEX plans_dates_idx (start_date, kind)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`],
+  // Whether a plan is made of projects ("Client - project" blocks) or of single tasks. Plans made before this were tasks.
+  [30, "ALTER TABLE plans ADD COLUMN plan_by VARCHAR(8) NOT NULL DEFAULT 'task' AFTER kind"],
+  // Calendar events you told a plan to ignore (their keys), so their time counts as free when it is made.
+  [31, "ALTER TABLE plans ADD COLUMN ignored_events JSON NULL AFTER deferred"],
+  // ---- Accounts: who can sign in, and every way a person or an app proves it (same shapes as biz). ----
+  [32, `CREATE TABLE IF NOT EXISTS users (
+    id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    email VARCHAR(255) NOT NULL DEFAULT '',
+    encrypted_password VARCHAR(255) NOT NULL DEFAULT '',
+    first_name VARCHAR(255) NOT NULL DEFAULT '',
+    last_name VARCHAR(255) NOT NULL DEFAULT '',
+    reset_password_token VARCHAR(255),
+    reset_password_sent_at DATETIME,
+    sign_in_count INT NOT NULL DEFAULT 0,
+    current_sign_in_at DATETIME,
+    last_sign_in_at DATETIME,
+    current_sign_in_ip VARCHAR(255),
+    last_sign_in_ip VARCHAR(255),
+    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    encrypted_otp_secret VARCHAR(255),
+    encrypted_otp_secret_iv VARCHAR(255),
+    encrypted_otp_secret_salt VARCHAR(255),
+    consumed_timestep INT,
+    otp_required_for_login BOOLEAN,
+    UNIQUE INDEX users_email_unique (email),
+    UNIQUE INDEX users_reset_password_token_unique (reset_password_token)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`],
+  [33, `CREATE TABLE IF NOT EXISTS user_sessions (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL,
+    token_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    user_agent VARCHAR(512) NOT NULL DEFAULT '',
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    last_used_at DATETIME NULL,
+    expires_at DATETIME NOT NULL,
+    revoked_at DATETIME NULL,
+    CONSTRAINT user_sessions_user_fk FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    UNIQUE INDEX user_sessions_token_hash_unique (token_hash),
+    INDEX user_sessions_user_active_idx (user_id, revoked_at, expires_at)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`],
+  // Personal API keys. `scope` is `read` (GET only) or `read write`.
+  [34, `CREATE TABLE IF NOT EXISTS api_keys (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL,
+    label VARCHAR(255) NOT NULL,
+    key_value VARCHAR(255) NOT NULL,
+    scope VARCHAR(255) NOT NULL DEFAULT 'read write',
+    last_used_at DATETIME NULL,
+    created_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    CONSTRAINT api_keys_user_fk FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    UNIQUE INDEX api_keys_key_value_unique (key_value),
+    INDEX api_keys_user_idx (user_id, id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`],
+  [35, `CREATE TABLE IF NOT EXISTS passkeys (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL,
+    credential_id TEXT NOT NULL,
+    credential_id_hash BINARY(32) NOT NULL,
+    public_key BLOB NOT NULL,
+    counter BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    transports JSON NULL,
+    name VARCHAR(255) NOT NULL DEFAULT 'Passkey',
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT passkeys_user_fk FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    UNIQUE INDEX passkeys_credential_hash_unique (credential_id_hash),
+    INDEX passkeys_user_idx (user_id, id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`],
+  [36, `CREATE TABLE IF NOT EXISTS webauthn_challenges (
+    challenge_id CHAR(43) NOT NULL PRIMARY KEY,
+    challenge VARCHAR(255) NOT NULL,
+    purpose VARCHAR(32) NOT NULL,
+    user_id INT NULL,
+    expires_at DATETIME NOT NULL,
+    INDEX webauthn_challenge_expiry_idx (expires_at)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`],
+  // OAuth for pm's own apps (the `pm` command and the Mac app). Clients register themselves (public clients, PKCE only); a
+  // grant is one user's approval of one client with a set of scopes; tokens are stored only as SHA-256 digests.
+  [37, `CREATE TABLE IF NOT EXISTS oauth_clients (
+    client_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL PRIMARY KEY,
+    client_name VARCHAR(255) NOT NULL,
+    redirect_uris JSON NOT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`],
+  [38, `CREATE TABLE IF NOT EXISTS oauth_grants (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL,
+    client_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    scope VARCHAR(255) NOT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    last_used_at DATETIME NULL,
+    revoked_at DATETIME NULL,
+    CONSTRAINT oauth_grants_user_fk FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    CONSTRAINT oauth_grants_client_fk FOREIGN KEY (client_id) REFERENCES oauth_clients(client_id) ON DELETE CASCADE,
+    INDEX oauth_grants_user_idx (user_id, revoked_at)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`],
+  [39, `CREATE TABLE IF NOT EXISTS oauth_authorization_codes (
+    code_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL PRIMARY KEY,
+    client_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    user_id INT NOT NULL,
+    redirect_uri VARCHAR(2048) NOT NULL,
+    code_challenge VARCHAR(128) NOT NULL,
+    scope VARCHAR(255) NOT NULL,
+    resource VARCHAR(2048) NULL,
+    expires_at DATETIME NOT NULL,
+    CONSTRAINT oauth_codes_user_fk FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    CONSTRAINT oauth_codes_client_fk FOREIGN KEY (client_id) REFERENCES oauth_clients(client_id) ON DELETE CASCADE
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`],
+  [40, `CREATE TABLE IF NOT EXISTS oauth_tokens (
+    token_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL PRIMARY KEY,
+    grant_id BIGINT UNSIGNED NOT NULL,
+    kind VARCHAR(8) NOT NULL,
+    expires_at DATETIME NOT NULL,
+    used_at DATETIME NULL,
+    CONSTRAINT oauth_tokens_grant_fk FOREIGN KEY (grant_id) REFERENCES oauth_grants(id) ON DELETE CASCADE,
+    INDEX oauth_tokens_grant_idx (grant_id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`],
+  // Device authorization (RFC 8628): a program with no browser starts a request, you approve it on another device by typing
+  // a short code, and the program collects its tokens by polling.
+  [41, `CREATE TABLE IF NOT EXISTS oauth_device_codes (
+    device_code_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL PRIMARY KEY,
+    user_code CHAR(9) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    client_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    scope VARCHAR(255) NOT NULL,
+    status VARCHAR(8) NOT NULL DEFAULT 'pending',
+    user_id INT NULL,
+    granted_scope VARCHAR(255) NULL,
+    expires_at DATETIME NOT NULL,
+    last_polled_at DATETIME NULL,
+    CONSTRAINT oauth_device_client_fk FOREIGN KEY (client_id) REFERENCES oauth_clients(client_id) ON DELETE CASCADE,
+    CONSTRAINT oauth_device_user_fk FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    UNIQUE INDEX oauth_device_user_code_unique (user_code)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`]
+];
+
+// A lock keeps two starting API containers (a blue/green rollout) from running the same migration at once.
+export async function initializeSchema(pool = getPool()) {
+  const connection = await pool.getConnection();
+  try {
+    const [[lock]] = await connection.query("SELECT GET_LOCK('pm_schema_migrations', 120) AS locked");
+    if (Number(lock.locked) !== 1) throw new Error('Could not take the schema migration lock');
+    await connection.query(`CREATE TABLE IF NOT EXISTS schema_migrations (
+      version INT NOT NULL PRIMARY KEY,
+      applied_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+    ) ENGINE=InnoDB`);
+    const [rows] = await connection.query('SELECT version FROM schema_migrations');
+    const applied = new Set(rows.map((row) => Number(row.version)));
+    for (const [version, statement] of migrations) {
+      if (applied.has(version)) continue;
+      await connection.query(statement);
+      await connection.query('INSERT INTO schema_migrations (version) VALUES (?)', [version]);
+    }
+    await connection.query("SELECT RELEASE_LOCK('pm_schema_migrations')");
+  } finally {
+    connection.release();
+  }
+}

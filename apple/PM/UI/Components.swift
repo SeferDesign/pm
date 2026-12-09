@@ -1,0 +1,305 @@
+import SwiftUI
+
+/// Linear's status icons: an open circle, a half-filled one for in progress, a check for done, a cross for dropped.
+struct StatusIcon: View {
+    var state: String
+    var size: CGFloat = 14
+
+    var body: some View {
+        ZStack {
+            switch state {
+            case "active":
+                Circle().strokeBorder(Theme.inProgress, lineWidth: 1.5)
+                Circle().trim(from: 0, to: 0.5).rotation(.degrees(90)).fill(Theme.inProgress).padding(3)
+            case "done":
+                Circle().fill(Theme.done)
+                Image(systemName: "checkmark").font(.system(size: size * 0.5, weight: .bold)).foregroundStyle(.white)
+            case "dropped":
+                Circle().strokeBorder(Theme.tertiary, lineWidth: 1.5)
+                Image(systemName: "xmark").font(.system(size: size * 0.45, weight: .bold)).foregroundStyle(Theme.tertiary)
+            default:
+                Circle().strokeBorder(Theme.secondary, style: StrokeStyle(lineWidth: 1.5, dash: [2.2, 1.8]))
+            }
+        }
+        .frame(width: size, height: size)
+        .accessibilityLabel(Self.name(state))
+    }
+
+    static func name(_ state: String) -> String {
+        switch state {
+        case "active": "In progress"
+        case "done": "Done"
+        case "dropped": "Dropped"
+        default: "Open"
+        }
+    }
+}
+
+/// Priority as Linear draws it: three bars, filled up to the level; urgent is an orange square.
+struct PriorityIcon: View {
+    var priority: String?
+
+    var level: Int {
+        switch priority?.lowercased() {
+        case "urgent": 4
+        case "high": 3
+        case "medium", "normal": 2
+        case "low": 1
+        default: 0
+        }
+    }
+
+    var body: some View {
+        if level == 4 {
+            Image(systemName: "exclamationmark.square.fill").font(.system(size: 12)).foregroundStyle(Theme.danger).accessibilityLabel("Urgent")
+        } else if level > 0 {
+            HStack(alignment: .bottom, spacing: 1.5) {
+                ForEach(1...3, id: \.self) { bar in
+                    RoundedRectangle(cornerRadius: 0.5)
+                        .fill(bar <= level ? Theme.secondary : Theme.tertiary.opacity(0.5))
+                        .frame(width: 2.5, height: 3 + CGFloat(bar) * 2.5)
+                }
+            }
+            .frame(width: 12, height: 12)
+            .accessibilityLabel("\(priority ?? "") priority")
+        }
+    }
+}
+
+/// A small label with a dot or icon, like Linear's property chips.
+struct Chip: View {
+    var text: String
+    var systemImage: String?
+    var color: Color?
+    var tint: Color = Theme.secondary
+
+    init(_ text: String, systemImage: String? = nil, color: Color? = nil, tint: Color = Theme.secondary) {
+        self.text = text
+        self.systemImage = systemImage
+        self.color = color
+        self.tint = tint
+    }
+
+    var body: some View {
+        HStack(spacing: 4) {
+            if let color { Circle().fill(color).frame(width: 7, height: 7) }
+            if let systemImage { Image(systemName: systemImage).font(.system(size: 10)) }
+            Text(text).lineLimit(1)
+        }
+        .font(Theme.small)
+        .foregroundStyle(tint)
+        .padding(.horizontal, 6)
+        .padding(.vertical, 2)
+        .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Theme.divider, lineWidth: 1))
+    }
+}
+
+extension PMTask {
+    var clientColorValue: Color { Color(hex: clientColor) ?? Theme.tertiary }
+
+    var sourceIcon: String {
+        switch source {
+        case "github": "arrow.triangle.branch"
+        case "clickup": "checkmark.circle"
+        case "linear": "square.stack.3d.up"
+        default: "doc.text"
+        }
+    }
+
+    var sourceName: String {
+        switch source {
+        case "github": "GitHub"
+        case "clickup": "ClickUp"
+        case "linear": "Linear"
+        default: source.capitalized
+        }
+    }
+
+    /// "Overdue", "Today", "Dec 12": the due date as a chip says it.
+    var dueText: String? {
+        guard let dueDate, !isDone else { return nil }
+        return dueDate < Day.today() ? "Overdue · \(Day.short(dueDate))" : Day.relative(dueDate)
+    }
+    var isOverdue: Bool { !isDone && (dueDate ?? "9999") < Day.today() }
+}
+
+/// One task as a line: status, title, then where it is from and when it is due. Used in every list.
+struct TaskRow: View {
+    @Environment(AppSession.self) private var session
+    var task: PMTask
+    var showProject = true
+    var isSelected = false
+    @State private var hovering = false
+
+    var body: some View {
+        HStack(spacing: 10) {
+            ZStack { PriorityIcon(priority: task.priority) }.frame(width: 14, height: 14)
+            Image(systemName: task.sourceIcon).font(.system(size: 10)).foregroundStyle(Theme.tertiary).frame(width: 12).help(task.sourceName)
+            StatusIcon(state: task.state)
+            Text(task.title).font(Theme.body).foregroundStyle(task.isDone ? Theme.secondary : Theme.primary).strikethrough(task.isDone).lineLimit(1)
+            Spacer(minLength: 8)
+            if task.focus { Image(systemName: "star.fill").font(.system(size: 10)).foregroundStyle(Theme.inProgress).accessibilityLabel("Focus") }
+            if let plan = task.plannedFor, !task.isDone { Chip(Day.relative(plan), systemImage: "calendar") }
+            if let due = task.dueText { Chip(due, systemImage: "flag", tint: task.isOverdue ? Theme.danger : Theme.secondary) }
+            if showProject, let project = task.projectName ?? task.clientName {
+                Chip(project, color: task.clientColorValue)
+            }
+        }
+        .padding(.horizontal, 14)
+        .frame(height: 38)
+        .background(isSelected ? Theme.selected : hovering ? Theme.hover : .clear)
+        .contentShape(Rectangle())
+        .onHover { hovering = $0 }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// A group header in a list: "In progress  4", with a hairline under it.
+struct GroupHeader: View {
+    var title: String
+    var count: Int?
+    var tint: Color = Theme.secondary
+    var systemImage: String?
+
+    var body: some View {
+        HStack(spacing: 8) {
+            if let systemImage { Image(systemName: systemImage).font(.system(size: 11)).foregroundStyle(tint) }
+            Text(title).font(Theme.heading).foregroundStyle(tint == Theme.secondary ? Theme.primary : tint)
+            if let count { Text("\(count)").font(Theme.small).foregroundStyle(Theme.secondary) }
+            Spacer()
+        }
+        .padding(.horizontal, 14)
+        .frame(height: 34)
+        .background(Theme.raised)
+    }
+}
+
+/// The page title row.
+struct PageTitle<Actions: View>: View {
+    var title: String
+    var subtitle: String?
+    @ViewBuilder var actions: Actions
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(Theme.title).foregroundStyle(Theme.primary)
+                if let subtitle { Text(subtitle).font(Theme.small).foregroundStyle(Theme.secondary) }
+            }
+            Spacer()
+            actions
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 18)
+        .padding(.bottom, 12)
+    }
+}
+
+extension PageTitle where Actions == EmptyView {
+    init(_ title: String, subtitle: String? = nil) {
+        self.init(title: title, subtitle: subtitle) { EmptyView() }
+    }
+}
+
+/// A button with Linear's quiet look: grey text and a hairline, accent when it is the main action.
+struct QuietButtonStyle: ButtonStyle {
+    var prominent = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(Theme.small.weight(.medium))
+            .foregroundStyle(prominent ? Color.white : Theme.primary)
+            .padding(.horizontal, 10)
+            .frame(height: 26)
+            .background(prominent ? Theme.accent : Theme.hover.opacity(configuration.isPressed ? 2 : 1), in: RoundedRectangle(cornerRadius: 6))
+            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(prominent ? .clear : Theme.divider, lineWidth: 1))
+            .opacity(configuration.isPressed ? 0.85 : 1)
+    }
+}
+
+extension ButtonStyle where Self == QuietButtonStyle {
+    static var quiet: QuietButtonStyle { QuietButtonStyle() }
+    static var prominent: QuietButtonStyle { QuietButtonStyle(prominent: true) }
+}
+
+struct EmptyNote: View {
+    var text: String
+    var body: some View {
+        Text(text).font(Theme.body).foregroundStyle(Theme.secondary).padding(20).frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// A screen's loading, error and loaded states.
+struct Loaded<Value: Sendable, Content: View>: View {
+    @Environment(AppSession.self) private var session
+    var load: @Sendable (AppSession) async throws -> Value
+    @ViewBuilder var content: (Value, @escaping () async -> Void) -> Content
+    @State private var value: Value?
+    @State private var failure: String?
+
+    var body: some View {
+        Group {
+            if let value {
+                content(value, reload)
+            } else if let failure {
+                VStack(alignment: .leading, spacing: 8) {
+                    Label("Could not load this page", systemImage: "exclamationmark.triangle").font(Theme.heading).foregroundStyle(Theme.danger)
+                    Text(failure).font(Theme.body).foregroundStyle(Theme.secondary)
+                    Button("Try again") { Task { await reload() } }.buttonStyle(.quiet)
+                }
+                .padding(20)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                ProgressView().controlSize(.small).frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+        }
+        .task(id: session.revision) { await reload() }
+    }
+
+    private func reload() async {
+        do {
+            value = try await load(session)
+            failure = nil
+        } catch is CancellationError {
+        } catch {
+            if value == nil { failure = error.localizedDescription }
+        }
+    }
+}
+
+/// Wraps its children onto new lines, left to right (chips, tags).
+struct FlowLayout: Layout {
+    var spacing: CGFloat = 6
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        arrange(proposal.width ?? .infinity, subviews).size
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let result = arrange(bounds.width, subviews)
+        for (index, origin) in result.origins.enumerated() {
+            subviews[index].place(at: CGPoint(x: bounds.minX + origin.x, y: bounds.minY + origin.y), proposal: .unspecified)
+        }
+    }
+
+    private func arrange(_ width: CGFloat, _ subviews: Subviews) -> (size: CGSize, origins: [CGPoint]) {
+        var origins: [CGPoint] = []
+        var x: CGFloat = 0
+        var y: CGFloat = 0
+        var rowHeight: CGFloat = 0
+        var maxX: CGFloat = 0
+        for subview in subviews {
+            let size = subview.sizeThatFits(.unspecified)
+            if x > 0, x + size.width > width {
+                x = 0
+                y += rowHeight + spacing
+                rowHeight = 0
+            }
+            origins.append(CGPoint(x: x, y: y))
+            x += size.width + spacing
+            rowHeight = max(rowHeight, size.height)
+            maxX = max(maxX, x - spacing)
+        }
+        return (CGSize(width: maxX, height: y + rowHeight), origins)
+    }
+}

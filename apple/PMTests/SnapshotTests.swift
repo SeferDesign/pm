@@ -1,0 +1,66 @@
+import SwiftUI
+import Testing
+@testable import PM
+
+/// Draws a few views to PNG files so the look can be checked without a screen: `TEST_RUNNER_PM_SNAPSHOTS=/some/dir make test`.
+struct SnapshotTests {
+    @MainActor
+    private func render<V: View>(_ view: V, name: String, dark: Bool, size: CGSize) {
+        guard let directory = ProcessInfo.processInfo.environment["PM_SNAPSHOTS"] else { return }
+        let framed = view
+            .frame(width: size.width, height: size.height, alignment: .topLeading)
+            .background(Theme.canvas)
+            .environment(\.colorScheme, dark ? .dark : .light)
+            .environment(Shared.session)
+            .environment(Shared.router)
+        let renderer = ImageRenderer(content: framed)
+        renderer.scale = 2
+        renderer.isOpaque = true
+        guard let image = renderer.nsImage, let tiff = image.tiffRepresentation, let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) else { return }
+        try? png.write(to: URL(fileURLWithPath: directory).appending(path: "\(name)-\(dark ? "dark" : "light").png"))
+    }
+
+    private var tasks: [PMTask] {
+        [
+            PMTask(id: 1, title: "Review the deploy automations before Dana leaves", source: "clickup", state: "active", priority: "high", dueDate: "2026-12-08", focus: true, clientName: "Initech", clientColor: "#30443f", projectName: "Site Redesign"),
+            PMTask(id: 2, title: "Search plugin", source: "linear", state: "active", priority: "urgent", dueDate: "2026-12-10", focus: false, clientName: "Umbrella", clientColor: "#019eff", projectName: "Internal Tools"),
+            PMTask(id: 3, title: "Move DNS to the new registrar", source: "github", state: "open", plannedFor: "2026-12-09", focus: false, clientName: "Globex", clientColor: "#c0392b"),
+            PMTask(id: 4, title: "Fix checkout redirect (#412)", source: "github", state: "open", priority: "medium", focus: false, clientName: "Hooli", clientColor: "#8e44ad", projectName: "Promo Site"),
+            PMTask(id: 5, title: "Write the launch checklist", source: "github", state: "done", focus: false, clientName: "Globex", clientColor: "#c0392b")
+        ]
+    }
+
+    @MainActor @Test func drawsMarkdown() {
+        let source = "## Steps\n\nRedirect fails on **checkout** when the cart has a `coupon`. See [the ticket](https://example.com/412).\n\n- [x] Reproduce\n- [ ] Fix the redirect\n  - check the `Location` header\n1. Ship it\n\n> Not urgent, but customers notice.\n\n```\nwp cache flush\n```\n\n| a | b |\n|---|---|\n| 1 | 2 |"
+        for dark in [true, false] {
+            render(MarkdownView(source: source).padding(16), name: "markdown", dark: dark, size: CGSize(width: 520, height: 420))
+        }
+    }
+
+    @MainActor @Test func drawsTaskLists() {
+        for dark in [true, false] {
+            render(VStack(spacing: 0) {
+                GroupHeader(title: "Focus", count: 1, tint: Theme.inProgress, systemImage: "star.fill")
+                TaskRow(task: tasks[0], isSelected: true)
+                GroupHeader(title: "In progress", count: 1, systemImage: "circle.lefthalf.filled")
+                TaskRow(task: tasks[1])
+                GroupHeader(title: "Open", count: 3, systemImage: "circle.dashed")
+                ForEach(tasks[2...]) { TaskRow(task: $0) }
+            }, name: "tasks", dark: dark, size: CGSize(width: 900, height: 330))
+        }
+    }
+
+    @MainActor @Test func drawsTheDayTimeline() {
+        let events = [PlanEvent(id: "e1", title: "Standup", startLocal: "2026-12-09T09:30", endLocal: "2026-12-09T10:00", busy: true, allDay: false, calendar: "Work", pm: false),
+                      PlanEvent(id: "e2", title: "Client call: Globex", startLocal: "2026-12-09T13:00", endLocal: "2026-12-09T14:00", busy: true, allDay: false, calendar: "Work", pm: false)]
+        let blocks = [PlanBlock(id: "b1", taskId: 1, title: "Review claude automations", startLocal: "2026-12-09T08:30", endLocal: "2026-12-09T09:30", minutes: 60, reason: "overdue", onCalendar: false),
+                      PlanBlock(id: "b2", taskId: 2, title: "Search plugin", startLocal: "2026-12-09T10:10", endLocal: "2026-12-09T11:40", minutes: 90, reason: nil, onCalendar: false),
+                      PlanBlock(id: "b3", taskId: 3, title: "Move DNS", startLocal: "2026-12-09T14:10", endLocal: "2026-12-09T14:55", minutes: 45, reason: nil, onCalendar: true)]
+        for dark in [true, false] {
+            render(VStack(alignment: .leading) {
+                PageTitle(title: "Plan", subtitle: "Wed, Dec 9") { Button("Approve & lock") {}.buttonStyle(.prominent) }
+                DayTimeline(events: events, blocks: blocks, start: "08:30", end: "16:30").padding(20)
+            }, name: "plan", dark: dark, size: CGSize(width: 620, height: 560))
+        }
+    }
+}

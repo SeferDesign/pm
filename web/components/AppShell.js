@@ -1,0 +1,157 @@
+'use client';
+
+import Link from 'next/link';
+import { usePathname, useRouter } from 'next/navigation';
+import { Bell, CalendarClock, CalendarDays, ChevronsUpDown, FolderKanban, House, KeyRound, ListTodo, LogOut, RefreshCw, UserRound, Users } from 'lucide-react';
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarFooter,
+  SidebarGroup,
+  SidebarGroupContent,
+  SidebarGroupLabel,
+  SidebarHeader,
+  SidebarInset,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarProvider,
+  SidebarRail,
+  SidebarTrigger,
+  useSidebar
+} from './ui/sidebar.js';
+import { notesFileUrl } from '../lib/format.js';
+import { apiFetch } from '../lib/client-api.js';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from './ui/dropdown-menu.js';
+import SearchPalette from './SearchPalette.js';
+import SyncButton from './SyncButton.js';
+
+const workspace = [
+  { href: '/', label: 'In Progress', icon: House, iconColor: 'text-muted-foreground' },
+  { href: '/changes', label: 'Changes', icon: Bell, iconColor: 'text-amber-600 dark:text-amber-400' },
+  { href: '/plan', label: 'Plan', icon: CalendarClock, iconColor: 'text-emerald-600 dark:text-emerald-400' },
+  { href: '/upcoming', label: 'Upcoming', icon: CalendarDays, iconColor: 'text-rose-600 dark:text-rose-400' },
+  { href: '/tasks', label: 'Tasks', icon: ListTodo, iconColor: 'text-blue-600 dark:text-blue-400' },
+  { href: '/projects', label: 'Projects', icon: FolderKanban, iconColor: 'text-violet-600 dark:text-violet-400' },
+  { href: '/clients', label: 'Clients', icon: Users, iconColor: 'text-teal-600 dark:text-teal-400' }
+];
+
+const system = [
+  { href: '/sources', label: 'Sources', icon: RefreshCw, iconColor: 'text-info' },
+  { href: '/accounts', label: 'Accounts', icon: KeyRound, iconColor: 'text-muted-foreground' }
+];
+
+function NavItem({ pathname, item }) {
+  const { setOpenMobile } = useSidebar();
+  const active = item.href === '/' ? pathname === '/' : pathname === item.href || pathname.startsWith(`${item.href}/`);
+  return (
+    <SidebarMenuItem>
+      <SidebarMenuButton asChild isActive={active} tooltip={item.label}>
+        <Link href={item.href} aria-current={active ? 'page' : undefined} onClick={() => setOpenMobile(false)}>
+          <item.icon className={item.iconColor} />
+          <span>{item.label}</span>
+        </Link>
+      </SidebarMenuButton>
+    </SidebarMenuItem>
+  );
+}
+
+function NavGroup({ pathname, label, items }) {
+  return (
+    <SidebarGroup>
+      <SidebarGroupLabel>{label}</SidebarGroupLabel>
+      <SidebarGroupContent>
+        <SidebarMenu>
+          {items.map((item) => <NavItem key={item.href} pathname={pathname} item={item} />)}
+        </SidebarMenu>
+      </SidebarGroupContent>
+    </SidebarGroup>
+  );
+}
+
+function Brand({ brand }) {
+  const { state } = useSidebar();
+  return (
+    <SidebarMenu>
+      <SidebarMenuItem>
+        <SidebarMenuButton asChild size="lg" className="group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-0!">
+          <Link href="/" aria-label="pm" className="flex h-full w-full items-center gap-3 overflow-hidden rounded-md px-2 py-2 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0">
+            <img src="/images/pm.svg" alt="pm" className="size-8 shrink-0 rounded-md dark:invert" />
+            {state !== 'collapsed' && brand.logo ? (
+              <img src={brand.logo} alt={brand.name} className="h-auto w-[130px] max-w-none shrink-0 brightness-0 dark:invert" />
+            ) : null}
+          </Link>
+        </SidebarMenuButton>
+      </SidebarMenuItem>
+    </SidebarMenu>
+  );
+}
+
+// Pages shown without the app around them: signing in, recovering a password, and approving an app.
+const barePaths = ['/login', '/forgot-password', '/reset-password', '/oauth'];
+
+function AccountMenu({ user, version }) {
+  const router = useRouter();
+  async function signOut() {
+    try { await apiFetch('/auth/logout', { method: 'POST' }); } catch { /* the cookie is cleared by the redirect below anyway */ }
+    router.replace('/login');
+    router.refresh();
+  }
+  const name = [user.first_name, user.last_name].filter(Boolean).join(' ') || user.email;
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <SidebarMenuButton size="lg" tooltip={name} className="group-data-[collapsible=icon]:p-0!">
+          <UserRound aria-hidden="true" />
+          <span className="grid min-w-0 flex-1 text-left leading-tight">
+            <span className="truncate text-sm font-medium">{name}</span>
+            {name !== user.email ? <span className="truncate text-xs text-muted-foreground">{user.email}</span> : null}
+          </span>
+          <ChevronsUpDown className="ml-auto size-4" aria-hidden="true" />
+        </SidebarMenuButton>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent side="top" align="start" className="min-w-56">
+        <DropdownMenuItem asChild><Link href="/settings/account"><UserRound aria-hidden="true" /> Account settings</Link></DropdownMenuItem>
+        <DropdownMenuItem onSelect={signOut}><LogOut aria-hidden="true" /> Sign out</DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <div className="px-2 py-1.5 text-xs text-muted-foreground">Version {version}</div>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+export default function AppShell({ children, version, notes, user, brand }) {
+  const pathname = usePathname();
+  if (barePaths.some((path) => pathname === path || pathname.startsWith(`${path}/`)) || !user) return children;
+  return (
+    <SidebarProvider>
+      <Sidebar collapsible="icon">
+        <SidebarHeader>
+          <Brand brand={brand} />
+        </SidebarHeader>
+        <SidebarContent>
+          <nav aria-label="Main navigation">
+            <NavGroup pathname={pathname} label="Workspace" items={workspace} />
+            <NavGroup pathname={pathname} label="System" items={system} />
+          </nav>
+        </SidebarContent>
+        <SidebarFooter>
+          <SidebarMenu>
+            <SidebarMenuItem><AccountMenu user={user} version={version} /></SidebarMenuItem>
+          </SidebarMenu>
+        </SidebarFooter>
+        <SidebarRail />
+      </Sidebar>
+      <SidebarInset>
+        <header className="flex h-16 shrink-0 items-center gap-2 px-4 transition-[height] ease-linear group-has-data-[collapsible=icon]/sidebar-wrapper:h-12">
+          <SidebarTrigger />
+          <div className="ml-auto flex items-center gap-2">
+            <SearchPalette notesUrl={notes ? (file) => notesFileUrl(notes, file) : undefined} />
+            <SyncButton />
+          </div>
+        </header>
+        <div className="flex min-w-0 flex-1 flex-col gap-6 p-4 pt-0 md:p-6 md:pt-0">{children}</div>
+      </SidebarInset>
+    </SidebarProvider>
+  );
+}

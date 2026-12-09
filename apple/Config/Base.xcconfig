@@ -1,0 +1,13 @@
+// Shared build settings. Your Apple Developer Team ID goes in the git-ignored PM/LocalSigning.xcconfig
+// (DEVELOPMENT_TEAM = ABCDE12345), which is picked up below when it exists. Without one the app is signed ad hoc,
+// which is enough to run it on this Mac.
+
+// Bundle identifier of the app; the tests append ".tests".
+APP_BUNDLE_ID = com.seferdesign.pm
+
+// The release this build belongs to, shown in Settings. The install script passes the real one.
+PM_VERSION = dev
+
+DEVELOPMENT_TEAM =
+
+#include? "../PM/LocalSigning.xcconfig"

@@ -1,0 +1,61 @@
+# Authentication
+
+pm has users, like Biz. It is built for one person (whoever `SEED_USER_EMAIL` names), but nothing in it assumes that: sign-in, sessions,
+API keys and app sign-in all belong to a user. The accounts pm reads from GitHub, ClickUp, Linear and Google
+([accounts.md](accounts.md)) are separate: those are services pm connects to, not people who sign in to pm.
+
+## Signing in
+
+The web app requires sign-in with an email and password, a two-factor code if you turned that on, or a passkey. The web
+session is an HttpOnly cookie (`pm_session`) that expires 30 days after sign-in. Each sign-in is a database-backed device
+session; only a SHA-256 digest of its opaque token is stored. Signing out revokes it, and **Account settings** lists and
+ends other sessions. Changing the password ends the other sessions; resetting it ends all of them.
+
+The browser only talks to the web server (`/api/...`), which forwards your session to the API and refuses requests that did
+not come from the same site. The API checks the session on every request.
+
+**Locally** the stack makes the user for you: the one in `SEED_USER_EMAIL` (and `SEED_USER_FIRST_NAME` / `SEED_USER_LAST_NAME`)
+in `.env`, with the password `example123` unless you set `SEED_USER_PASSWORD` (sign in at http://localhost:9102). In **production** there is no default password: make the user once with
+`npm run cloud -- user:create` ([operations.md](operations.md)).
+
+## Passwords
+
+"Forgot your password?" on the sign-in page sends a six-hour, single-use reset link by email (through Amazon SES in
+production, and to Mailpit at http://127.0.0.1:18126 locally). Change it any time under **Account settings → Password**.
+
+## Two-factor authentication and passkeys
+
+**Account settings → Security** sets up an authenticator app (needs `OTP_SECRET_ENCRYPTION_KEY`, which the deploy makes for
+you) and registers passkeys (passkey sign-in works on `localhost` and on https addresses).
+
+## Other ways in
+
+Besides a browser session, the API accepts:
+
+| Credential | Used by | Notes |
+| --- | --- | --- |
+| **OAuth access token** (`pmo_...`) | `pm login`, the Mac app | Browser sign-in (authorization code with PKCE) or a device code for a terminal with no browser. Tokens last an hour and renew themselves; each computer is listed under **Account settings → API keys → Connected apps** where you can disconnect it. |
+| **Personal API key** | scripts, `pm login --password` | Made under **Account settings → API keys**. Read only or read and write. |
+| `API_ACCESS_TOKEN` | the local stack's tooling and tests | One shared secret from `.env` (`local-development-api-token` locally). Production generates its own; nothing needs it there. |
+
+Scopes are `read` (GET requests) and `write` (everything else); a read-only key or approval gets a `403` with
+`"code": "insufficient_scope"` for any change. Keys and OAuth tokens cannot use the account routes under `/v1/auth`, which
+need a browser session.
+
+### Signing in the apps
+
+```bash
+pm login --url https://api.pm.example.com     # opens your browser; --device for a terminal with none
+pm login --password                               # email and password (PM_EMAIL / PM_PASSWORD), keeps an API key
+pm logout
+```
+
+The Mac app signs in from **Settings → Account** (or the sign-in page it shows when the server says you are signed out).
+Both register themselves as clients, you approve them on the web app's consent page, and they hold short-lived tokens in
+`~/.pm/config.json` (readable only by you) or the macOS Keychain.
+
+## Hostnames and CORS
+
+The API is `api.pm.example.com` in production and `http://localhost:9101` locally; the web app is `pm.example.com`
+and `http://localhost:9102`. The API only accepts browser requests from the addresses in `CORS_ALLOWED_ORIGINS`, and
+refuses a cookie-authenticated change that does not come from one of them.

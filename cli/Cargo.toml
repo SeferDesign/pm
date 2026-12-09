@@ -1,0 +1,28 @@
+[package]
+name = "pm-cli"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.89"
+description = "Every client project and task in one place, and a launchpad for the work"
+publish = false
+build = "build.rs"
+
+[[bin]]
+name = "pm"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = "1"
+base64 = "0.23.1"
+clap = { version = "4", features = ["derive"] }
+rpassword = "7"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.11.3"
+uuid = { version = "1", features = ["v4"] }
+# The platform verifier trusts the system certificate store, so the local mkcert certificates work.
+ureq = { version = "3", features = ["platform-verifier", "json"] }
+
+[profile.release]
+lto = "thin"
+strip = true

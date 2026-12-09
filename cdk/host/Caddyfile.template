@@ -1,0 +1,53 @@
+{
+	email __ACME_EMAIL__
+}
+
+__APP_DOMAIN__ {
+	encode zstd gzip
+	reverse_proxy __WEB_UPSTREAM__:3000 {
+		health_uri /healthz
+		health_interval 5s
+		health_timeout 2s
+	}
+}
+
+__API_DOMAIN__ {
+	encode zstd gzip
+	reverse_proxy __API_UPSTREAM__:3000 {
+		health_uri /v1/health
+		health_interval 5s
+		health_timeout 2s
+	}
+}
+
+:8080 {
+	reverse_proxy __API_UPSTREAM__:3000 {
+		health_uri /v1/health
+		health_interval 5s
+		health_timeout 2s
+	}
+}
+
+:8081 {
+	reverse_proxy __WEB_UPSTREAM__:3000 {
+		health_uri /healthz
+		health_interval 5s
+		health_timeout 2s
+	}
+}
+
+:8082 {
+	reverse_proxy __API_PROBE_UPSTREAM__:3000 {
+		health_uri /v1/health
+		health_interval 5s
+		health_timeout 2s
+	}
+}
+
+:8083 {
+	reverse_proxy __WEB_PROBE_UPSTREAM__:3000 {
+		health_uri /healthz
+		health_interval 5s
+		health_timeout 2s
+	}
+}

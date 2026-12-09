@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+
+# Builds the Release macOS app and installs it into /Applications (or DESTINATION_DIR), then opens it unless OPEN=0.
+# Signed with your team if PM/LocalSigning.xcconfig sets DEVELOPMENT_TEAM, else ad hoc, which is enough to run on this Mac.
+
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+APPLE_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+source "$SCRIPT_DIR/version.sh"
+DESTINATION_DIR="${DESTINATION_DIR:-/Applications}"
+
+if ! command -v xcodebuild >/dev/null 2>&1; then
+  echo "xcodebuild is required but not found in PATH." >&2
+  exit 1
+fi
+if [[ ! -d "$DESTINATION_DIR" ]]; then
+  echo "Destination directory does not exist: $DESTINATION_DIR" >&2
+  exit 1
+fi
+
+release_version_settings
+SIGNING=(CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO)
+if grep -qs '^DEVELOPMENT_TEAM *= *[A-Z0-9]' "$APPLE_DIR/PM/LocalSigning.xcconfig"; then
+  SIGNING=(-allowProvisioningUpdates)
+fi
+
+echo "Building PM (Release)"
+xcodebuild \
+  -project "$APPLE_DIR/PM.xcodeproj" \
+  -scheme PM \
+  -configuration Release \
+  -destination 'generic/platform=macOS' \
+  -derivedDataPath "$APPLE_DIR/build/release" \
+  ${SIGNING[@]+"${SIGNING[@]}"} \
+  ${VERSION_SETTINGS[@]+"${VERSION_SETTINGS[@]}"} \
+  build
+
+SOURCE_APP="$APPLE_DIR/build/release/Build/Products/Release/PM.app"
+if [[ ! -d "$SOURCE_APP" ]]; then
+  echo "Could not find the built app at $SOURCE_APP" >&2
+  exit 1
+fi
+
+DEST_APP="$DESTINATION_DIR/PM.app"
+# A running copy keeps the old binary open; quit it first so the new one launches.
+pkill -x PM 2>/dev/null || true
+if [[ -w "$DESTINATION_DIR" ]]; then
+  rm -rf "$DEST_APP"
+  ditto "$SOURCE_APP" "$DEST_APP"
+else
+  sudo rm -rf "$DEST_APP"
+  sudo ditto "$SOURCE_APP" "$DEST_APP"
+fi
+echo "Installed: $DEST_APP"
+
+if [[ "${OPEN:-1}" == "1" ]]; then
+  open "$DEST_APP"
+fi

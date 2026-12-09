@@ -1,0 +1,431 @@
+// Planning, end to end: read the calendars, work out the free time, propose a plan, check it, and on approval write it to
+// the calendar. Everything that talks to Google goes through `deps.google` (the real one in the app, a stand-in in tests).
+import * as realGoogle from '../google.js';
+import { freeSlotsByDay } from './availability.js';
+import { groupByProject, projectLabel, rankCandidates } from './candidates.js';
+import { parsePlanOutput, planningRequest } from './claude.js';
+import { proposeBlocks } from './rules.js';
+import { loadPlanning, planningZone } from './settings.js';
+import { addDays, dayOf, formatLocal, instantAt, mondayOf, weekdayOf } from './time.js';
+import { validateBlocks } from './validate.js';
+
+const MINUTE = 60_000;
+const eventCache = new Map();
+const CACHE_MS = 60_000;
+
+export const clearEventCache = () => eventCache.clear();
+
+const fail = (status, message) => { throw Object.assign(new Error(message), { status }); };
+
+// -------------------------------------------------------------------------------------------------------- calendars
+
+const googleCredentials = (credentials) => credentials.google.filter((credential) => credential.accountId && credential.token);
+
+/** Reads each Google account's calendar list into pm. Calendars it already knows keep their include choice. */
+export async function syncCalendars(deps) {
+  const { store, credentials, fetch } = deps;
+  const google = deps.google || realGoogle;
+  const problems = [];
+  for (const credential of googleCredentials(credentials)) {
+    try {
+      await store.syncCalendars(credential.accountId, await google.listCalendarList(credential.token, { fetch }));
+    } catch (error) {
+      problems.push(`${credential.label}: ${error.message}`);
+    }
+  }
+  for (const credential of credentials.google.filter((item) => item.accountId && !item.token)) problems.push(credential.problem || `${credential.label} needs connecting again`);
+  clearEventCache();
+  return { calendars: await store.listCalendars(), problems };
+}
+
+/** What names an event across calendars (the same invitation on two of them is one), and what a plan remembers when you ignore it. */
+export const eventKey = (event) => `${event.ical_uid}@${event.start}`;
+
+/**
+ * Every event on the calendars counted as busy, between two instants (ms), once each (the same invitation on two of your
+ * calendars is one event). Calendars that fail to load are reported, not fatal.
+ */
+export async function gatherEvents(deps, { from, to }) {
+  const { store, credentials, fetch } = deps;
+  const google = deps.google || realGoogle;
+  const calendars = (await store.listCalendars()).filter((calendar) => calendar.include_busy);
+  const key = `${from}:${to}:${calendars.map((calendar) => `${calendar.id}${calendar.include_busy}`).join(',')}`;
+  const cached = eventCache.get(key);
+  if (cached && cached.expires > Date.now()) return cached.value;
+  const problems = [];
+  const seen = new Map();
+  for (const calendar of calendars) {
+    const credential = googleCredentials(credentials).find((item) => item.accountId === calendar.account_id);
+    if (!credential) {
+      problems.push(`${calendar.account_login || 'A Google account'} is not connected right now, so ${calendar.name} is not counted`);
+      continue;
+    }
+    try {
+      for (const event of await google.listEvents(credential.token, calendar, { from, to, fetch })) {
+        const identity = eventKey(event);
+        if (!seen.has(identity) || (event.busy && !seen.get(identity).busy)) seen.set(identity, { ...event, key: identity, account_id: calendar.account_id });
+      }
+    } catch (error) {
+      problems.push(`${calendar.name}: ${error.message}`);
+    }
+  }
+  const value = { events: [...seen.values()].sort((a, b) => a.start - b.start), problems };
+  eventCache.set(key, { value, expires: Date.now() + CACHE_MS });
+  return value;
+}
+
+// ----------------------------------------------------------------------------------------------------------- context
+
+/** The days a plan covers: just the day, or the working days of its week from today on. */
+export function planDays(kind, date, settings, today) {
+  if (kind === 'day') return [date];
+  const monday = mondayOf(date);
+  return Array.from({ length: 7 }, (_, index) => addDays(monday, index)).filter((day) => day >= today && settings.workdays.includes(weekdayOf(day)));
+}
+
+/** The events, free time and ranked tasks a plan is made from, as of `now` (ms). */
+export async function buildContext(deps, { kind, date, by = null, now = Date.now(), ignored = [] }) {
+  const { store } = deps;
+  const settings = await loadPlanning(store);
+  const zone = planningZone(settings);
+  const today = dayOf(now, zone);
+  const dayList = planDays(kind, date, settings, today);
+  const unit = by || settings.plan_by;
+  if (!dayList.length) return { settings, zone, days: [], candidates: [], problems: [], today, now, by: unit };
+  const from = instantAt(dayList[0], 0, zone).getTime();
+  const to = instantAt(addDays(dayList.at(-1), 1), 0, zone).getTime();
+  const gathered = await gatherEvents(deps, { from, to });
+  const { problems } = gathered;
+  // Events you told this plan to ignore stay on the timeline, but their time is free.
+  const skip = new Set(ignored);
+  const events = gathered.events.map((event) => (skip.has(event.key) ? { ...event, busy: false, ignored: true } : event));
+  const slots = freeSlotsByDay(dayList, settings, events.filter((event) => event.busy), zone, { now });
+  const days = slots.map(({ day, slots: free }) => ({
+    day, slots: free,
+    events: events.filter((event) => event.end > instantAt(day, 0, zone).getTime() && event.start < instantAt(addDays(day, 1), 0, zone).getTime())
+  }));
+  const tasks = await store.listTasks({ state: 'open', limit: 2000 });
+  const ranked = rankCandidates(tasks, { days: dayList, today });
+  const candidates = unit === 'project' ? groupByProject(ranked, { defaultMinutes: settings.default_task_minutes, maxMinutes: settings.max_block_minutes * 2 }) : ranked;
+  return { settings, zone, days, candidates, problems, today, now, by: unit };
+}
+
+// ------------------------------------------------------------------------------------------------------------ plans
+
+/** A task as a plan by `by` sees it: its own title, or "Client - project" with the task listed under it. */
+const unitOf = (task, by) => (by === 'project'
+  ? { title: projectLabel({ client: task.client_name, project: task.project_name }), tasks: [{ id: task.id, title: task.title, url: task.url || null }] }
+  : { title: task.title, tasks: undefined });
+
+const withIds = (blocks) => blocks.map((block, index) => ({ ...block, id: block.id || `b${index + 1}` }));
+
+function summaryOf(blocks, deferred, days) {
+  if (!blocks.length) return days.some((day) => day.slots.length) ? 'Nothing needs planning right now.' : 'There is no free time in this range.';
+  const minutes = Math.round(blocks.reduce((sum, block) => sum + (block.end - block.start), 0) / MINUTE);
+  const hours = `${Math.floor(minutes / 60)}h${minutes % 60 ? ` ${minutes % 60}m` : ''}`;
+  return `${blocks.length} ${blocks.length === 1 ? 'block' : 'blocks'}, ${hours} of work${deferred.length ? `; ${deferred.length} did not fit` : ''}.`;
+}
+
+/**
+ * A new plan for a day or a week. The rule-based plan is made at once, so there is always something to look at; when Claude
+ * is wanted and the agent is running it is asked for a better one, and the plan stays "drafting" until that comes back.
+ */
+export async function createPlan(deps, { kind, date, by = null, instruction = null, claude = true, now = Date.now() }) {
+  const { store } = deps;
+  const context = await buildContext(deps, { kind, date, by, now });
+  if (!context.days.length) fail(409, kind === 'week' ? 'There are no working days left in that week' : 'That is not a day pm can plan');
+  const drafted = await draftPlan(deps, context, { instruction, claude, now });
+  const days = context.days.map((item) => item.day);
+  const plan = await store.createPlan({ kind, plan_by: context.by, start_date: days[0], end_date: days.at(-1), instruction, ...drafted });
+  if (drafted.status === 'drafting') await store.createLaunch({ action: 'plan', title: `Plan ${plan.start_date}`, options: { plan_id: plan.id } });
+  return plan;
+}
+
+/** The rule-based plan for a context, plus the request for Claude's when it is wanted and the agent is running. */
+async function draftPlan(deps, context, { instruction, claude, now }) {
+  const { blocks, deferred } = proposeBlocks({ days: context.days, candidates: context.candidates, settings: context.settings });
+  const ready = withIds(blocks);
+  let note = null;
+  let request = null;
+  let status = 'proposed';
+  if (claude && context.settings.use_claude) {
+    if (await deps.agentOnline()) {
+      request = planningRequest({ days: context.days, candidates: context.candidates, settings: context.settings, zone: context.zone, now, instruction, by: context.by });
+      status = 'drafting';
+    } else {
+      note = 'pm agent is not running on your Mac, so this is the rule-based plan. Start it with `pm agent install` to have AI plan.';
+    }
+  }
+  return { status, source: 'rules', summary: summaryOf(ready, deferred, context.days), note, blocks: ready, deferred, request };
+}
+
+/**
+ * Sets which calendar events this plan ignores (their keys). That frees their time at once, so the plan shows it, but the
+ * blocks stay as they are, except any that now sit on an event you stopped ignoring: those go to "did not fit". To plan the
+ * day again with the changes, use `rerunPlan`. A locked plan has to be unlocked first, since its blocks are on your calendar.
+ */
+export async function ignoreEvents(deps, plan, ignored, { now = Date.now() } = {}) {
+  const { store } = deps;
+  if (plan.status === 'locked') fail(409, 'Unlock the plan first: its blocks are on your calendar');
+  const keys = [...new Set(ignored.map(String))];
+  const context = await buildContext(deps, { kind: plan.kind, date: plan.start_date, by: plan.plan_by, now, ignored: keys });
+  const events = context.days.flatMap((day) => day.events);
+  if (keys.some((key) => !events.some((event) => event.key === key))) fail(400, 'One of those events is not in this plan any more');
+  const busy = events.filter((event) => event.busy && !event.all_day);
+  const kept = [];
+  const deferred = [...plan.deferred];
+  for (const block of plan.blocks.filter((item) => !item.removed)) {
+    const clash = busy.find((event) => block.start < event.end && block.end > event.start);
+    if (clash) deferred.push({ task_id: block.task_id, reason: `it overlaps ${clash.title}, which the planner counts again` });
+    else kept.push(block);
+  }
+  return store.updatePlan(plan.id, { ignored_events: keys, blocks: kept, deferred, summary: summaryOf(kept, deferred, context.days), revision: plan.revision + 1 });
+}
+
+/**
+ * Plans the day or week again from scratch: the same request (your instruction, if you gave one), the same settings, and
+ * the events you ignored counted as free. Claude is asked again when it is on and the agent is running; the rules plan
+ * comes first either way. Blocks you edited by hand are replaced. A locked plan has to be unlocked first.
+ */
+export async function rerunPlan(deps, plan, { claude = true, now = Date.now() } = {}) {
+  const { store } = deps;
+  if (plan.status === 'locked') fail(409, 'Unlock the plan first: its blocks are on your calendar');
+  const context = await buildContext(deps, { kind: plan.kind, date: plan.start_date, by: plan.plan_by, now, ignored: plan.ignored_events });
+  const drafted = await draftPlan(deps, context, { instruction: plan.instruction, claude, now });
+  const updated = await store.updatePlan(plan.id, { ...drafted, revision: plan.revision + 1 });
+  if (drafted.status === 'drafting') await store.createLaunch({ action: 'plan', title: `Re-run plan ${plan.start_date}`, options: { plan_id: plan.id } });
+  return updated;
+}
+
+/** What `pm agent` brings back from Claude. Valid blocks replace the rule-based ones; the rest is dropped with a note. */
+export async function applyProposal(deps, plan, { output, error }) {
+  const { store } = deps;
+  const settled = (changes) => store.updatePlan(plan.id, { status: 'proposed', request: null, ...changes });
+  if (error) return settled({ note: `The AI could not plan this (${String(error).slice(0, 200)}), so this is the rule-based plan.` });
+  const context = await buildContext(deps, { kind: plan.kind, date: plan.start_date, by: plan.plan_by, ignored: plan.ignored_events });
+  const titles = new Map(context.candidates.map((task) => [task.id, task.title]));
+  const parsed = parsePlanOutput(output, { zone: context.zone, titles });
+  if (!parsed.ok) return settled({ note: `The AI's answer could not be read (${parsed.error}), so this is the rule-based plan.` });
+  const { valid, problems } = validateBlocks(parsed.blocks, { slotsByDay: context.days, taskIds: new Set(titles.keys()), minMinutes: 10 });
+  if (!valid.length && context.candidates.length && context.days.some((day) => day.slots.length)) {
+    return settled({ note: 'None of the blocks the AI proposed fit your free time, so this is the rule-based plan.' });
+  }
+  const notes = [...parsed.dropped, ...problems.map((item) => `a block for task ${item.block.task_id} was dropped: ${item.reason}`)];
+  return settled({
+    source: 'claude', blocks: withIds(valid.map((block) => ({ ...block, tasks: context.candidates.find((task) => task.id === block.task_id)?.tasks, id: undefined }))), deferred: parsed.deferred,
+    summary: parsed.summary || summaryOf(valid, parsed.deferred, context.days), note: notes.length ? `The AI's plan was adjusted: ${notes.slice(0, 3).join('; ')}.` : null,
+    revision: plan.revision + 1
+  });
+}
+
+/** Asks Claude to change the plan the way you said. Needs the agent. */
+export async function revisePlan(deps, plan, instruction, { now = Date.now() } = {}) {
+  const { store } = deps;
+  const context = await buildContext(deps, { kind: plan.kind, date: plan.start_date, by: plan.plan_by, now, ignored: plan.ignored_events });
+  if (!context.settings.use_claude) fail(409, 'AI is switched off in the planning settings');
+  if (!(await deps.agentOnline())) fail(409, 'pm agent is not running on your Mac, and the AI runs through it. Start it with `pm agent install`');
+  const request = planningRequest({
+    days: context.days, candidates: context.candidates, settings: context.settings, zone: context.zone, now, instruction, by: context.by,
+    previous: { blocks: plan.blocks.filter((block) => !block.removed) }
+  });
+  const updated = await store.updatePlan(plan.id, { status: 'drafting', request, instruction, note: null });
+  await store.createLaunch({ action: 'plan', title: `Revise plan ${plan.start_date}`, options: { plan_id: plan.id } });
+  return updated;
+}
+
+/**
+ * Saves blocks you edited by hand. They have to be possible (free time, no overlaps); otherwise nothing is saved. Blocks
+ * that were already on the calendar and are now gone are kept, marked removed, until the next lock deletes their events.
+ */
+export async function editBlocks(deps, plan, edited, { now = Date.now() } = {}) {
+  const { store } = deps;
+  const context = await buildContext(deps, { kind: plan.kind, date: plan.start_date, by: plan.plan_by, now, ignored: plan.ignored_events });
+  const known = new Map(plan.blocks.filter((block) => !block.removed).map((block) => [block.id, block]));
+  // What each id stands for: a task, or in a plan by project, a project and its tasks.
+  const tasks = new Map(context.candidates.map((task) => [task.id, { title: task.title, tasks: task.tasks }]));
+  for (const block of known.values()) tasks.set(block.task_id, { title: block.title, tasks: block.tasks });
+  const added = [];
+  for (const item of edited) if (!tasks.has(Number(item.task_id))) added.push(Number(item.task_id));
+  for (const id of added) {
+    const task = await store.getTask(id);
+    if (!task || task.state === 'done') fail(400, `Task ${id} cannot be planned`);
+    tasks.set(id, unitOf(task, plan.plan_by));
+  }
+  const candidate = edited.map((item) => ({
+    id: item.id || null, task_id: Number(item.task_id), title: tasks.get(Number(item.task_id))?.title, tasks: tasks.get(Number(item.task_id))?.tasks, start: Number(item.start), end: Number(item.end),
+    reason: String(item.reason || '').slice(0, 200), event: known.get(item.id)?.event
+  }));
+  const { valid, problems } = validateBlocks(candidate, { slotsByDay: context.days, taskIds: new Set(tasks.keys()), minMinutes: 5 });
+  if (problems.length) fail(400, `Not saved: ${problems.slice(0, 2).map((item) => `${item.block.title || `task ${item.block.task_id}`} ${item.reason}`).join('; ')}`);
+  const blocks = withIds(valid.map((block) => ({ ...block, id: block.id || `n${Math.random().toString(36).slice(2, 7)}` })));
+  const kept = new Set(blocks.map((block) => block.id));
+  const orphans = [...known.values()].filter((block) => block.event && !kept.has(block.id)).map((block) => ({ ...block, removed: true }));
+  const leftover = plan.blocks.filter((block) => block.removed && block.event);
+  return store.updatePlan(plan.id, {
+    blocks: [...blocks, ...orphans, ...leftover.filter((block) => !orphans.some((orphan) => orphan.id === block.id))],
+    status: plan.status === 'locked' ? 'proposed' : plan.status, source: plan.source === 'claude' ? 'claude' : plan.source,
+    summary: summaryOf(blocks, plan.deferred, context.days), revision: plan.revision + 1
+  });
+}
+
+/** Adds one task to a plan, in the first free time it fits (or `minutes` long). */
+export async function addTaskToPlan(deps, plan, taskId, { minutes = null, now = Date.now() } = {}) {
+  const context = await buildContext(deps, { kind: plan.kind, date: plan.start_date, by: plan.plan_by, now, ignored: plan.ignored_events });
+  const task = await deps.store.getTask(taskId);
+  if (!task || task.state === 'done') fail(400, 'That task cannot be planned');
+  const live = plan.blocks.filter((block) => !block.removed);
+  // Free time that the plan's own blocks have not used.
+  const slots = context.days.map((day) => ({
+    day: day.day,
+    slots: day.slots.flatMap((slot) => {
+      const inside = live.filter((block) => block.start < slot.end && block.end > slot.start).sort((a, b) => a.start - b.start);
+      const pieces = [];
+      let cursor = slot.start;
+      for (const block of inside) {
+        if (block.start > cursor) pieces.push({ start: cursor, end: block.start });
+        cursor = Math.max(cursor, block.end + context.settings.buffer_minutes * MINUTE);
+      }
+      if (cursor < slot.end) pieces.push({ start: cursor, end: slot.end });
+      return pieces.filter((piece) => piece.end - piece.start >= context.settings.min_block_minutes * MINUTE);
+    })
+  }));
+  const wanted = minutes || task.estimate_minutes || task.source_estimate_minutes || context.settings.default_task_minutes;
+  const { blocks } = proposeBlocks({
+    days: slots, settings: { ...context.settings, max_focus_minutes: 1440 },
+    candidates: [{ id: task.id, ...unitOf(task, plan.plan_by), estimate: Math.min(wanted, context.settings.max_block_minutes), due: null, planned: null, why: ['added by you'] }]
+  });
+  if (!blocks.length) fail(409, 'There is no free time left for that');
+  return editBlocks(deps, plan, [...live, ...blocks.map((block) => ({ ...block, id: null }))], { now });
+}
+
+// -------------------------------------------------------------------------------------------------------------- lock
+
+/**
+ * The calendar locked plans are written to: the one you chose in the planning settings, else the main calendar of the first
+ * connected account that can write to one. pm never makes a calendar of its own.
+ */
+async function targetCalendar(deps, settings) {
+  const { store, credentials } = deps;
+  const calendars = await store.listCalendars();
+  const tokenFor = (accountId) => googleCredentials(credentials).find((item) => item.accountId === accountId)?.token;
+  const writable = (calendar) => ['owner', 'writer'].includes(calendar.access_role);
+  if (settings.target_calendar) {
+    const chosen = calendars.find((item) => item.account_id === settings.target_calendar.account_id && item.google_id === settings.target_calendar.calendar_id);
+    if (!chosen) fail(409, 'The calendar you chose for planned events is not in your calendar list any more. Pick another in the planning settings');
+    if (!writable(chosen)) fail(409, `You can only read ${chosen.name}, so events cannot be added to it. Pick another in the planning settings`);
+    const token = tokenFor(chosen.account_id);
+    if (!token) fail(409, `${chosen.account_login} is not connected right now`);
+    return { calendar: chosen, token };
+  }
+  if (!googleCredentials(credentials).length) fail(409, 'Connect a Google account under Accounts first');
+  const main = calendars.find((item) => item.is_primary && writable(item) && tokenFor(item.account_id));
+  if (!main) fail(409, 'Choose which calendar to add planned events to in the planning settings');
+  return { calendar: main, token: tokenFor(main.account_id) };
+}
+
+/** Planned by project, an event is only a link to the project in pm: the detail lives there. Otherwise, the task and why. */
+function eventDescription(task, block, listed = [], { link } = {}) {
+  if (link) return link;
+  return [
+    [task?.client_name, task?.project_name].filter(Boolean).join(' · '), block.reason ? `Why now: ${block.reason}` : null,
+    listed.length ? `Tasks:\n${listed.map((item) => `- ${item.title}${item.url ? ` ${item.url}` : ''}`).join('\n')}` : task?.url ? `Task: ${task.url}` : null,
+    'Planned with pm.'
+  ].filter(Boolean).join('\n');
+}
+
+/** Where pm's web app is: the setting, else the address the plan is locked from, else the local stack. */
+export const appBase = (settings, origin) => settings.app_url || (/^https?:\/\/[^\s/]+$/.test(origin || '') ? origin : 'http://localhost:9102');
+
+/** Writes the plan to the calendar: one event per block, updating the ones already there and deleting the ones you removed. */
+export async function lockPlan(deps, plan, { origin } = {}) {
+  const { store, fetch } = deps;
+  const google = deps.google || realGoogle;
+  const settings = await loadPlanning(store);
+  const zone = planningZone(settings);
+  const live = plan.blocks.filter((block) => !block.removed);
+  if (!live.length) fail(409, 'There is nothing in this plan to lock');
+  const { calendar, token } = await targetCalendar(deps, settings);
+  // A newer plan for the same days replaces the older one.
+  for (const other of await store.listPlans({ from: plan.start_date, to: plan.end_date, status: 'locked' })) {
+    if (other.id !== plan.id) await unlockPlan(deps, other, { status: 'discarded' });
+  }
+  const done = [];
+  for (const block of live) {
+    const task = await store.getTask(block.task_id);
+    const body = google.eventBody(block, { plan, timeZone: zone, description: eventDescription(task, block, block.tasks || [], { link: plan.plan_by === 'project' && task?.project_id ? `${appBase(settings, origin)}/projects/${task.project_id}` : null }), prefix: settings.event_prefix });
+    let event = block.event;
+    if (event && event.account_id === calendar.account_id && event.calendar_id === calendar.google_id) {
+      try {
+        await google.patchEvent(token, event.calendar_id, event.id, body, { fetch });
+      } catch (error) {
+        if (![404, 410].includes(error.status)) throw error;
+        event = null; // deleted from the calendar meanwhile: make it again
+      }
+    } else if (event) {
+      await removeBlockEvent(deps, event);
+      event = null;
+    }
+    if (!event) {
+      const created = await google.insertEvent(token, calendar.google_id, body, { fetch });
+      event = { account_id: calendar.account_id, calendar_id: calendar.google_id, id: created.id };
+    }
+    done.push({ ...block, event });
+  }
+  for (const block of plan.blocks.filter((item) => item.removed && item.event)) await removeBlockEvent(deps, block.event);
+  // What was planned is remembered: a day for tasks without one, and how long it took to plan for ones without an estimate.
+  // A block for a project says nothing about how long each of its tasks takes, so those only get the day.
+  const byProject = plan.plan_by === 'project';
+  const byTask = new Map();
+  for (const block of done) {
+    for (const taskId of byProject ? (block.tasks || [{ id: block.task_id }]).map((item) => item.id) : [block.task_id]) byTask.set(taskId, [...(byTask.get(taskId) || []), block]);
+  }
+  for (const [taskId, taskBlocks] of byTask) {
+    const task = await store.getTask(taskId);
+    if (!task) continue;
+    const changes = {};
+    if (!task.planned_for) changes.planned_for = dayOf(Math.min(...taskBlocks.map((block) => block.start)), zone);
+    if (!byProject && !task.estimate_minutes && !task.source_estimate_minutes) changes.estimate_minutes = Math.round(taskBlocks.reduce((sum, block) => sum + (block.end - block.start), 0) / MINUTE);
+    if (Object.keys(changes).length) await store.updateTask(taskId, changes);
+  }
+  clearEventCache();
+  return store.updatePlan(plan.id, { status: 'locked', blocks: done, locked_at: new Date().toISOString().slice(0, 19).replace('T', ' '), request: null });
+}
+
+async function removeBlockEvent(deps, event) {
+  const credential = googleCredentials(deps.credentials).find((item) => item.accountId === event.account_id);
+  if (!credential) return false;
+  await (deps.google || realGoogle).removeEvent(credential.token, event.calendar_id, event.id, { fetch: deps.fetch });
+  return true;
+}
+
+/** Takes the plan's events off the calendar; the plan stays so you can lock it again. */
+export async function unlockPlan(deps, plan, { status = 'proposed' } = {}) {
+  for (const block of plan.blocks) if (block.event) await removeBlockEvent(deps, block.event);
+  clearEventCache();
+  return deps.store.updatePlan(plan.id, { status, blocks: plan.blocks.filter((block) => !block.removed).map(({ event: _event, ...block }) => block), locked_at: null });
+}
+
+// ------------------------------------------------------------------------------------------------------ for the app
+
+const iso = (ms) => new Date(ms).toISOString();
+const when = (ms, zone, name) => ({ [name]: iso(ms), [`${name}_local`]: formatLocal(ms, zone) });
+
+/** A plan as the web app and CLI see it: instants as ISO text, with the day's events and free time beside the blocks. */
+export async function describePlan(deps, plan, { now = Date.now() } = {}) {
+  const context = await buildContext(deps, { kind: plan.kind, date: plan.start_date, by: plan.plan_by, now, ignored: plan.ignored_events });
+  const live = plan.blocks.filter((block) => !block.removed);
+  return {
+    id: plan.id, kind: plan.kind, by: plan.plan_by || 'task', start_date: plan.start_date, end_date: plan.end_date, status: plan.status, source: plan.source, summary: plan.summary,
+    note: plan.note, instruction: plan.instruction, revision: plan.revision, locked_at: plan.locked_at, zone: context.zone,
+    settings: { work_start: context.settings.work_start, work_end: context.settings.work_end },
+    blocks: live.map((block) => ({ id: block.id, task_id: block.task_id, title: block.title, tasks: (block.tasks || []).map(({ id, title }) => ({ id, title })), ...when(block.start, context.zone, 'start'), ...when(block.end, context.zone, 'end'), minutes: Math.round((block.end - block.start) / MINUTE), reason: block.reason, on_calendar: Boolean(block.event) })),
+    deferred: plan.deferred.map((item) => ({ ...item, title: context.candidates.find((task) => task.id === item.task_id)?.title || null })),
+    days: context.days.map((day) => ({
+      day: day.day,
+      events: day.events.map((event) => ({ id: event.id, key: event.key, ignored: Boolean(event.ignored), title: event.title, ...when(event.start, context.zone, 'start'), ...when(event.end, context.zone, 'end'), busy: event.busy, all_day: event.all_day, calendar: event.calendar_name, color: event.color, pm: event.pm })),
+      free: day.slots.map((slot) => ({ ...when(slot.start, context.zone, 'start'), ...when(slot.end, context.zone, 'end') }))
+    })),
+    candidates: context.candidates.map(({ id, title, client, project, why, estimate, due, tasks }) => ({ id, title, client, project, why, estimate, due, tasks: tasks?.map(({ id: taskId, title: taskTitle }) => ({ id: taskId, title: taskTitle })) })),
+    problems: context.problems
+  };
+}

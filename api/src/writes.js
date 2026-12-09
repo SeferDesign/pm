@@ -1,0 +1,106 @@
+// Changing a task at its source, for pm's start / done / reopen / drop. Notes tasks are rewritten in their file
+// elsewhere (sources/markdown.js); this file handles GitHub, ClickUp and Linear. Starting a task also assigns it to the
+// account making the change, so "start" means "I'm on it". Each change uses the account that reads the project, with
+// the same fallback to other accounts as a sync.
+import { clickupAuthorization } from './sources/clickup.js';
+import { linearQuery } from './sources/linear.js';
+import { identify } from './accounts.js';
+
+export const taskStatuses = ['open', 'in_progress', 'done', 'dropped'];
+/** pm's own state for a status, so the row updates straight away; the next sync brings the source's own wording. */
+export const stateForStatus = { open: 'open', in_progress: 'active', done: 'done', dropped: 'done' };
+
+async function send(url, { method = 'GET', headers, body, fetch, what }) {
+  const response = await fetch(url, {
+    method,
+    headers: { ...headers, ...(body && { 'Content-Type': 'application/json' }) },
+    body: body ? JSON.stringify(body) : undefined,
+    signal: AbortSignal.timeout(20_000)
+  });
+  const data = await response.json().catch(() => null);
+  if (!response.ok) throw Object.assign(new Error(`${what}: ${data?.message || data?.err || `HTTP ${response.status}`}`), { status: response.status });
+  return data;
+}
+
+// --------------------------------------------------------------------------------------------------------- GitHub
+
+/** GitHub has no "in progress": starting an issue assigns it to you. Done and drop close it (completed / not planned). */
+async function githubChange(task, status, { token, credential, fetch }) {
+  if (task.kind === 'pr') throw Object.assign(new Error('Merge or close pull requests on GitHub'), { status: 409, final: true });
+  const [repo, number] = String(task.external_id).split('#');
+  const headers = { Accept: 'application/vnd.github+json', Authorization: `Bearer ${token}`, 'User-Agent': 'seferpm', 'X-GitHub-Api-Version': '2022-11-28' };
+  const url = `https://api.github.com/repos/${repo}/issues/${number}`;
+  const what = `GitHub ${task.external_id}`;
+  if (status === 'in_progress') {
+    const { login } = await identify('github', credential, fetch);
+    await send(`${url}/assignees`, { method: 'POST', headers, body: { assignees: [login] }, fetch, what });
+    if (task.state === 'done') await send(url, { method: 'PATCH', headers, body: { state: 'open' }, fetch, what });
+    return { status: 'open', message: `Assigned ${task.external_id} to ${login}` };
+  }
+  const change = {
+    open: { state: 'open' },
+    done: { state: 'closed', state_reason: 'completed' },
+    dropped: { state: 'closed', state_reason: 'not_planned' }
+  }[status];
+  await send(url, { method: 'PATCH', headers, body: change, fetch, what });
+  return { status: change.state, message: `${status === 'open' ? 'Reopened' : 'Closed'} ${task.external_id}` };
+}
+
+// -------------------------------------------------------------------------------------------------------- ClickUp
+
+/** The list's status for a pm status: ClickUp statuses are per list, so the first of the right type, in list order. */
+export function clickupStatusFor(statuses, status) {
+  const ordered = [...statuses].sort((left, right) => Number(left.orderindex) - Number(right.orderindex));
+  const ofType = (type) => ordered.find((item) => item.type === type);
+  const choice = {
+    open: ofType('open'),
+    in_progress: ofType('custom'),
+    done: ofType('done') || ofType('closed'),
+    dropped: ofType('closed') || ofType('done')
+  }[status];
+  return choice?.status || null;
+}
+
+async function clickupChange(task, status, { token, credential, fetch }) {
+  const api = 'https://api.clickup.com/api/v2';
+  const headers = { Authorization: clickupAuthorization(token) };
+  const what = `ClickUp ${task.external_id}`;
+  const current = await send(`${api}/task/${task.external_id}`, { headers, fetch, what });
+  const list = await send(`${api}/list/${current.list.id}`, { headers, fetch, what });
+  const target = clickupStatusFor(list.statuses || [], status);
+  if (!target) throw Object.assign(new Error(`${list.name} has no ${status === 'in_progress' ? 'in-progress' : status} status in ClickUp`), { status: 409, final: true });
+  const body = { status: target };
+  if (status === 'in_progress') body.assignees = { add: [Number((await identify('clickup', credential, fetch)).id)] };
+  await send(`${api}/task/${task.external_id}`, { method: 'PUT', headers, body, fetch, what });
+  return { status: target, message: `Moved ${current.name} to "${target}"${status === 'in_progress' ? ' and assigned it to you' : ''}` };
+}
+
+// --------------------------------------------------------------------------------------------------------- Linear
+
+/** The team's workflow state for a pm status: the first (by position) of the matching type. */
+export function linearStateFor(states, status) {
+  const type = { open: 'unstarted', in_progress: 'started', done: 'completed', dropped: 'canceled' }[status];
+  return [...states].filter((state) => state.type === type).sort((left, right) => left.position - right.position)[0] || null;
+}
+
+async function linearChange(task, status, { token, fetch }) {
+  const what = `Linear ${task.external_id}`;
+  const found = await linearQuery(`query($id: String!) {
+      viewer { id }
+      issue(id: $id) { id team { name states { nodes { id name type position } } } }
+    }`, { id: task.external_id }, { token, fetch, what });
+  if (!found.issue) throw Object.assign(new Error(`${what}: not found`), { status: 404 });
+  const state = linearStateFor(found.issue.team.states.nodes, status);
+  if (!state) throw Object.assign(new Error(`${found.issue.team.name} has no ${status} state in Linear`), { status: 409, final: true });
+  const input = { stateId: state.id, ...(status === 'in_progress' && { assigneeId: found.viewer.id }) };
+  const result = await linearQuery(`mutation($id: String!, $input: IssueUpdateInput!) { issueUpdate(id: $id, input: $input) { success } }`,
+    { id: found.issue.id, input }, { token, fetch, what }).catch((error) => {
+    // Accounts connected before pm could write only granted "read".
+    if (error.status === 403) throw Object.assign(new Error(`${what}: this Linear account only allows reading. Connect it again under Accounts to allow changes`), { status: 403 });
+    throw error;
+  });
+  if (!result.issueUpdate?.success) throw new Error(`${what}: Linear did not accept the change`);
+  return { status: state.name, message: `Moved ${task.external_id} to ${state.name}${status === 'in_progress' ? ' and assigned it to you' : ''}` };
+}
+
+export const writers = { github: githubChange, clickup: clickupChange, linear: linearChange };

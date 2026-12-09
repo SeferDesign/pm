@@ -1,0 +1,335 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import inject from 'light-my-request';
+import { createApp } from '../src/app.js';
+import { encryptToken } from '../src/accounts.js';
+import * as realGoogle from '../src/google.js';
+import { clearEventCache } from '../src/planning/service.js';
+import { instantAt, toMinutes } from '../src/planning/time.js';
+import { MemoryStore } from '../test-support/memory-store.js';
+
+const key = 'test-key';
+const auth = { authorization: 'Bearer t' };
+const tz = 'America/Chicago';
+const DAY = '2030-06-12'; // a Wednesday far enough ahead that "now" never matters
+const at = (time, day = DAY) => instantAt(day, toMinutes(time), tz).getTime();
+const oauth = { github: {}, clickup: {}, linear: {}, google: { clientId: 'g', clientSecret: 's', redirectUri: 'http://localhost:9102/connect/google/callback' }, biz: {}, tokenKey: key, appUrl: 'https://pm.loc:9543' };
+
+/** A Google that remembers what was written to it. */
+function fakeGoogle(events = []) {
+  const written = { created: [], patched: [], removed: [] };
+  const calendars = [
+    { google_id: 'primary-id', name: 'Work', color: '#0b8043', access_role: 'owner', is_primary: true, include_busy: true },
+    { google_id: 'holidays', name: 'Holidays', color: '#aaa', access_role: 'reader', is_primary: false, include_busy: false }
+  ];
+  return {
+    written,
+    google: {
+      ...realGoogle,
+      listCalendarList: async () => calendars,
+      listEvents: async (token, calendar) => events.filter((event) => event.calendar_id === calendar.google_id),
+      insertEvent: async (token, calendarId, body) => { const id = `ev${written.created.length + 1}`; written.created.push({ id, calendarId, body }); return { id }; },
+      patchEvent: async (token, calendarId, id, body) => { written.patched.push({ id, calendarId, body }); return { id }; },
+      removeEvent: async (token, calendarId, id) => { written.removed.push({ id, calendarId }); }
+    }
+  };
+}
+
+async function setup(events = [], { agent = true, by = 'task' } = {}) {
+  clearEventCache();
+  const store = new MemoryStore();
+  const client = await store.createClient({ slug: 'acme', name: 'Acme Co' });
+  await store.createProject({ client_id: client.id, slug: 'site', name: 'Site' });
+  const base = { client_id: client.id, project_id: 1, source: 'linear', scope: 's', seen_at: 'z', status: 'x', kind: 'issue' };
+  await store.upsertTask({ ...base, external_id: 'A-1', title: 'Fix the footer', state: 'active', due_date: '2030-06-11', estimate_minutes: 60 });
+  await store.upsertTask({ ...base, external_id: 'A-2', title: 'Write the launch copy', state: 'open', planned_for: DAY });
+  await store.upsertTask({ ...base, external_id: 'A-3', title: 'Backlog thing', state: 'open' });
+  await store.saveAccount({ provider: 'google', external_id: 'g1', login: 'rob@example.com', token_encrypted: encryptToken('tok', key), refresh_token_encrypted: encryptToken('ref', key), token_expires_at: '2099-01-01 00:00:00' });
+  const { google, written } = fakeGoogle(events);
+  const app = createApp({ store, apiAccessToken: 't', settings: { tokenKey: key }, sync: async () => ({}), oauth, google });
+  if (agent) await inject(app, { method: 'POST', url: '/v1/launches/claim', headers: auth, payload: { host: 'mac' } });
+  const call = async (method, url, payload) => inject(app, { method, url: `/v1${url}`, headers: auth, payload });
+  await call('PATCH', '/planning/settings', { timezone: tz, plan_by: by });
+  await call('POST', '/calendars/sync');
+  return { store, app, call, written };
+}
+
+const meeting = { id: 'e1', ical_uid: 'u1', title: 'Call with Globex', start: at('10:00'), end: at('11:00'), all_day: false, busy: true, calendar_id: 'primary-id', calendar_name: 'Work', color: null, pm: false };
+
+test('calendars are read from every Google account, with sensible defaults for which count as busy', async () => {
+  const { call } = await setup();
+  const listed = (await call('GET', '/calendars')).json();
+  assert.deepEqual(listed.calendars.map((calendar) => [calendar.name, calendar.account_login, calendar.include_busy]), [['Work', 'rob@example.com', true], ['Holidays', 'rob@example.com', false]]);
+  const off = await call('PATCH', '/calendars/1', { include_busy: false });
+  assert.equal(off.json().include_busy, false);
+});
+
+test('planned events go to the calendar you chose, and only a calendar you can write to', async () => {
+  const { call, written, store } = await setup([meeting]);
+  const account = (await store.listCalendars())[0].account_id;
+  const plan = (await call('POST', '/plans', { kind: 'day', date: DAY, claude: false })).json();
+  // Holidays is read only: refused, with nothing written.
+  await call('PATCH', '/planning/settings', { target_calendar: { account_id: account, calendar_id: 'holidays' } });
+  const refused = await call('POST', `/plans/${plan.id}/lock`);
+  assert.equal(refused.statusCode, 409);
+  assert.match(refused.json().error, /only read Holidays/);
+  assert.equal(written.created.length, 0);
+  await call('PATCH', '/planning/settings', { target_calendar: { account_id: account, calendar_id: 'gone' } });
+  assert.match((await call('POST', `/plans/${plan.id}/lock`)).json().error, /not in your calendar list/);
+  await call('PATCH', '/planning/settings', { target_calendar: { account_id: account, calendar_id: 'primary-id' } });
+  assert.equal((await call('POST', `/plans/${plan.id}/lock`)).statusCode, 200);
+  assert.ok(written.created.length > 0 && written.created.every((item) => item.calendarId === 'primary-id'));
+});
+
+test('a calendar you ignore is never read, and one you use again is', async () => {
+  const { call } = await setup([meeting]);
+  const titles = async () => (await call('POST', '/plans', { kind: 'day', date: DAY, claude: false })).json().days[0].events.map((event) => event.title);
+  assert.deepEqual(await titles(), ['Call with Globex']);
+  await call('PATCH', '/calendars/1', { include_busy: false });
+  assert.deepEqual(await titles(), []);
+  await call('PATCH', '/calendars/1', { include_busy: true });
+  assert.deepEqual(await titles(), ['Call with Globex']);
+});
+
+test('ignoring a calendar event frees its time without touching the plan, and a re-run plans again with it', async () => {
+  const { call } = await setup([meeting]);
+  const plan = (await call('POST', '/plans', { kind: 'day', date: DAY, claude: false, instruction: 'Keep the afternoon clear' })).json();
+  const event = plan.days[0].events[0];
+  assert.deepEqual([event.title, event.ignored, typeof event.key], ['Call with Globex', false, 'string']);
+  assert.ok(plan.days[0].free.every((slot) => slot.end_local <= `${DAY}T10:00` || slot.start_local >= `${DAY}T10:00`));
+
+  const freed = await call('PUT', `/plans/${plan.id}/ignored`, { ignored: [event.key] });
+  assert.equal(freed.statusCode, 200, freed.body);
+  const after = freed.json();
+  // The event is still listed, marked, and its hour is free; the blocks are as they were.
+  assert.deepEqual(after.days[0].events.map((item) => [item.title, item.ignored]), [['Call with Globex', true]]);
+  assert.ok(after.days[0].free.some((slot) => slot.start_local <= `${DAY}T10:00` && slot.end_local >= `${DAY}T11:00`));
+  assert.deepEqual(after.blocks.map((block) => block.id), plan.blocks.map((block) => block.id));
+  assert.equal((await call('GET', `/plans/${plan.id}`)).json().days[0].events[0].ignored, true);
+  assert.equal((await call('PUT', `/plans/${plan.id}/ignored`, { ignored: ['nope@1'] })).statusCode, 400);
+
+  // A block moved into the freed hour has to go when the event counts again.
+  const moved = after.blocks.map((block, index) => ({ id: block.id, task_id: block.task_id, start_local: index ? block.start_local : `${DAY}T10:00`, end_local: index ? block.end_local : `${DAY}T10:30`, reason: block.reason }));
+  assert.equal((await call('PATCH', `/plans/${plan.id}`, { blocks: moved })).statusCode, 200);
+  const back = (await call('PUT', `/plans/${plan.id}/ignored`, { ignored: [] })).json();
+  assert.equal(back.days[0].events[0].ignored, false);
+  assert.equal(back.blocks.length, plan.blocks.length - 1);
+  assert.ok(back.deferred.some((item) => /overlaps Call with Globex/.test(item.reason)));
+
+  // Re-run: from scratch, same request, with what is ignored counted as free; hand edits are replaced.
+  await call('PUT', `/plans/${plan.id}/ignored`, { ignored: [event.key] });
+  const rerun = await call('POST', `/plans/${plan.id}/rerun`, { claude: false });
+  assert.equal(rerun.statusCode, 200, rerun.body);
+  assert.equal(rerun.json().instruction, 'Keep the afternoon clear');
+  assert.equal(rerun.json().days[0].events[0].ignored, true);
+  assert.equal(rerun.json().status, 'proposed');
+  assert.ok(rerun.json().revision > back.revision);
+
+  await call('POST', `/plans/${plan.id}/lock`);
+  assert.equal((await call('PUT', `/plans/${plan.id}/ignored`, { ignored: [] })).statusCode, 409);
+  assert.equal((await call('POST', `/plans/${plan.id}/rerun`)).statusCode, 409);
+});
+
+test('a re-run asks Claude again when it is on', async () => {
+  const { call } = await setup([meeting]);
+  const plan = (await call('POST', '/plans', { kind: 'day', date: DAY, claude: false })).json();
+  const again = (await call('POST', `/plans/${plan.id}/rerun`)).json();
+  assert.equal(again.status, 'drafting');
+  assert.equal((await call('POST', `/plans/${plan.id}/rerun`)).statusCode, 409);
+});
+
+test('a day plan puts the pressing work around the meeting, with a reason for each block', async () => {
+  const { call } = await setup([meeting]);
+  const created = await call('POST', '/plans', { kind: 'day', date: DAY, claude: false });
+  assert.equal(created.statusCode, 201);
+  const plan = created.json();
+  assert.deepEqual([plan.status, plan.source, plan.kind], ['proposed', 'rules', 'day']);
+  assert.deepEqual(plan.blocks.map((block) => block.title), ['Fix the footer', 'Write the launch copy']);
+  assert.match(plan.blocks[0].reason, /1 day overdue.*in progress/);
+  // The first block is the overdue one in the first free time; nothing overlaps the 10:00 call or its 10-minute margin.
+  assert.equal(plan.blocks[0].start, new Date(at('08:30')).toISOString());
+  assert.ok(plan.blocks.every((block) => block.end <= new Date(at('09:50')).toISOString() || block.start >= new Date(at('11:10')).toISOString()));
+  assert.deepEqual(plan.days[0].events.map((event) => event.title), ['Call with Globex']);
+  assert.equal(plan.candidates.some((task) => task.title === 'Backlog thing'), false);
+  // Without the agent, asking for Claude says why it did not happen.
+  const noAgent = await setup([meeting], { agent: false });
+  const fallback = (await noAgent.call('POST', '/plans', { kind: 'day', date: DAY })).json();
+  assert.deepEqual([fallback.status, fallback.source], ['proposed', 'rules']);
+  assert.match(fallback.note, /agent is not running/);
+});
+
+test('Claude\'s plan comes back through the agent, is checked against your free time, and replaces the rule-based one', async () => {
+  const { call, store } = await setup([meeting]);
+  const drafting = (await call('POST', '/plans', { kind: 'day', date: DAY })).json();
+  assert.equal(drafting.status, 'drafting');
+  assert.equal(drafting.blocks.length > 0, true); // the rule-based plan is already there to look at
+
+  // The agent claims the job and finds the whole request for Claude in it.
+  const claim = (await call('POST', '/launches/claim', { host: 'mac' })).json();
+  assert.equal(claim.launch.action, 'plan');
+  assert.match(claim.plan.prompt, /Call with Globex/);
+  assert.match(claim.plan.prompt, /- 1 \| Fix the footer/);
+  assert.equal(claim.plan.schema.required.includes('blocks'), true);
+  assert.equal(claim.plan.model, null);
+
+  const answer = {
+    summary: 'Footer first, then copy after the call.',
+    blocks: [
+      { task_id: 1, start: `${DAY}T08:30`, end: `${DAY}T09:30`, reason: 'overdue and already started' },
+      { task_id: 2, start: `${DAY}T10:15`, end: `${DAY}T11:15`, reason: 'you planned it for today' }, // on top of the call: dropped
+      { task_id: 2, start: `${DAY}T13:00`, end: `${DAY}T14:00`, reason: 'planned for today' },
+      { task_id: 77, start: `${DAY}T15:00`, end: `${DAY}T15:30`, reason: 'invented' }
+    ],
+    deferred: []
+  };
+  const done = (await call('POST', `/plans/${drafting.id}/proposal`, { output: answer })).json();
+  assert.deepEqual([done.status, done.source, done.summary], ['proposed', 'claude', 'Footer first, then copy after the call.']);
+  assert.deepEqual(done.blocks.map((block) => [block.title, block.start.slice(11, 16)]), [['Fix the footer', '13:30'], ['Write the launch copy', '18:00']]);
+  assert.match(done.note, /adjusted/);
+  assert.equal(store.plans[0].request, null);
+
+  // A failure from the agent leaves the rule-based plan with an explanation.
+  const second = (await call('POST', '/plans', { kind: 'day', date: DAY })).json();
+  const failed = (await call('POST', `/plans/${second.id}/proposal`, { error: 'not logged in' })).json();
+  assert.deepEqual([failed.status, failed.source], ['proposed', 'rules']);
+  assert.match(failed.note, /not logged in/);
+});
+
+test('editing checks the new blocks against your free time, and a task can be added to the plan', async () => {
+  const { call } = await setup([meeting]);
+  const plan = (await call('POST', '/plans', { kind: 'day', date: DAY, claude: false })).json();
+  const moved = plan.blocks.map((block, index) => (index === 0 ? { ...block, start: new Date(at('13:00')).toISOString(), end: new Date(at('14:00')).toISOString() } : block));
+  const saved = await call('PATCH', `/plans/${plan.id}`, { blocks: moved });
+  assert.equal(saved.statusCode, 200);
+  assert.equal(saved.json().blocks.find((block) => block.title === 'Fix the footer').start, new Date(at('13:00')).toISOString());
+  // On top of the call, or off the end of the day, nothing is saved.
+  const onCall = moved.map((block, index) => (index === 0 ? { ...block, start: new Date(at('10:15')).toISOString(), end: new Date(at('10:45')).toISOString() } : block));
+  const refused = await call('PATCH', `/plans/${plan.id}`, { blocks: onCall });
+  assert.equal(refused.statusCode, 400);
+  assert.match(refused.json().error, /Not saved: Fix the footer it is not inside free time/);
+  assert.equal((await call('GET', `/plans/${plan.id}`)).json().blocks.find((block) => block.title === 'Fix the footer').start, new Date(at('13:00')).toISOString());
+  // Adding the backlog task puts it in free time that is left.
+  const added = await call('POST', `/plans/${plan.id}/tasks`, { task_id: 3, minutes: 30 });
+  assert.equal(added.statusCode, 200);
+  const backlog = added.json().blocks.find((block) => block.title === 'Backlog thing');
+  assert.equal(backlog.minutes, 30);
+  assert.equal(added.json().blocks.length, 3);
+});
+
+test('locking writes one event per block to your main calendar (never a new one); locking again updates them and removes the ones you dropped; unlocking clears them', async () => {
+  const { call, written, store } = await setup([meeting]);
+  const plan = (await call('POST', '/plans', { kind: 'day', date: DAY, claude: false })).json();
+  const locked = await call('POST', `/plans/${plan.id}/lock`);
+  assert.equal(locked.statusCode, 200);
+  assert.equal(locked.json().status, 'locked');
+  // No calendar was chosen, so the main one is used; pm makes no calendar of its own and remembers nothing.
+  assert.deepEqual(written.created.map((item) => [item.calendarId, item.body.summary]), [['primary-id', 'Fix the footer'], ['primary-id', 'Write the launch copy']]);
+  const body = written.created[0].body;
+  assert.deepEqual(body.extendedProperties.private, { pm: '1', pm_plan: String(plan.id), pm_block: plan.blocks[0].id, pm_task: '1' });
+  assert.equal(body.start.timeZone, tz);
+  assert.match(body.description, /Acme Co · Site\nWhy now: 1 day overdue/);
+  assert.equal((await call('GET', '/planning/settings')).json().target_calendar, null);
+  // The tasks remember what was planned: a day, and a length where there was none.
+  const copy = await store.getTask(2);
+  assert.deepEqual([copy.planned_for, copy.estimate_minutes], [DAY, 45]);
+
+  // Drop one block and move the other; lock again.
+  const kept = { ...plan.blocks[0], start: new Date(at('13:00')).toISOString(), end: new Date(at('14:00')).toISOString() };
+  const edited = (await call('PATCH', `/plans/${plan.id}`, { blocks: [kept] })).json();
+  assert.equal(edited.status, 'proposed'); // edited since it was locked
+  await call('POST', `/plans/${plan.id}/lock`);
+  assert.equal(written.patched.length, 1);
+  assert.deepEqual(written.removed.map((item) => item.id), ['ev2']);
+  assert.equal(written.created.length, 2);
+
+  const unlocked = (await call('POST', `/plans/${plan.id}/unlock`)).json();
+  assert.deepEqual([unlocked.status, unlocked.blocks.every((block) => !block.on_calendar)], ['proposed', true]);
+  assert.deepEqual(written.removed.map((item) => item.id), ['ev2', 'ev1']);
+});
+
+test('a new locked plan for the same day replaces the old one, and pm\'s own events never count as busy', async () => {
+  const mine = { id: 'ev9', ical_uid: 'u9', title: 'Fix the footer', start: at('08:30'), end: at('09:30'), all_day: false, busy: false, calendar_id: 'primary-id', pm: true };
+  const { call, written } = await setup([meeting, mine]);
+  const first = (await call('POST', '/plans', { kind: 'day', date: DAY, claude: false })).json();
+  assert.equal(first.blocks[0].start, new Date(at('08:30')).toISOString()); // its own earlier event did not block it
+  await call('POST', `/plans/${first.id}/lock`);
+  const second = (await call('POST', '/plans', { kind: 'day', date: DAY, claude: false })).json();
+  await call('POST', `/plans/${second.id}/lock`);
+  const plans = (await call('GET', `/plans?date=${DAY}`)).json();
+  assert.deepEqual(plans.map((item) => [item.id, item.status]).sort(), [[first.id, 'discarded'], [second.id, 'locked']].sort());
+  assert.equal(written.removed.length, 2); // the first plan's two events came off when the second went on
+});
+
+test('a week plan covers the working days left, and planning needs somewhere to write', async () => {
+  const { call } = await setup([meeting]);
+  const week = (await call('POST', '/plans', { kind: 'week', date: DAY, claude: false })).json();
+  assert.equal(week.kind, 'week');
+  assert.equal(week.start_date >= '2030-06-10', true);
+  assert.deepEqual(week.days.map((day) => day.day).filter((day) => ['2030-06-15', '2030-06-16'].includes(day)), []); // no weekend
+  assert.equal((await call('POST', '/plans', { kind: 'month' })).statusCode, 400);
+  assert.equal((await call('POST', '/plans', { kind: 'day', date: 'soon' })).statusCode, 400);
+  // With no Google account connected there is nowhere to lock to.
+  const lonely = await setup([meeting]);
+  lonely.store.accounts.length = 0;
+  const plan = (await lonely.call('POST', '/plans', { kind: 'day', date: DAY, claude: false })).json();
+  assert.equal((await lonely.call('POST', `/plans/${plan.id}/lock`)).statusCode, 409);
+});
+
+test('hand edits can be sent as the local times the screen shows', async () => {
+  const { call } = await setup([meeting]);
+  const plan = (await call('POST', '/plans', { kind: 'day', date: DAY, claude: false })).json();
+  const edited = plan.blocks.map((block, index) => (index === 0 ? { id: block.id, task_id: block.task_id, start_local: `${DAY}T14:00`, end_local: `${DAY}T14:45`, reason: 'moved' } : { id: block.id, task_id: block.task_id, start_local: block.start_local, end_local: block.end_local }));
+  const saved = await call('PATCH', `/plans/${plan.id}`, { blocks: edited });
+  assert.equal(saved.statusCode, 200);
+  const moved = saved.json().blocks.find((block) => block.task_id === plan.blocks[0].task_id);
+  assert.deepEqual([moved.start_local, moved.end_local, moved.minutes], [`${DAY}T14:00`, `${DAY}T14:45`, 45]);
+  assert.equal(moved.start, new Date(at('14:00')).toISOString());
+});
+
+test('planning is by project unless you say otherwise: blocks are called "Client - project" and carry their tasks to the calendar', async () => {
+  const { call, store, written } = await setup([meeting], { by: 'project' });
+  // A second project, and a task with no project (grouped under its client).
+  const other = await store.createClient({ slug: 'blue', name: 'Globex' });
+  const project = await store.createProject({ client_id: other.id, slug: 'app', name: 'App' });
+  const base = { source: 'linear', scope: 's', seen_at: 'z', status: 'x', kind: 'issue', state: 'open', planned_for: DAY };
+  await store.upsertTask({ ...base, client_id: other.id, project_id: project.id, external_id: 'B-1', title: 'Ship the app' });
+  await store.upsertTask({ ...base, client_id: other.id, project_id: null, external_id: 'B-2', title: 'Invoice them' });
+
+  const plan = (await call('POST', '/plans', { kind: 'day', date: DAY, claude: false })).json();
+  assert.equal(plan.by, 'project');
+  const titles = plan.blocks.map((block) => block.title);
+  assert.ok(titles.includes('Acme Co - Site') && titles.includes('Globex - App') && titles.includes('Globex'), titles.join(', '));
+  const acme = plan.blocks.find((block) => block.title === 'Acme Co - Site');
+  assert.deepEqual(acme.tasks.map((task) => task.title).sort(), ['Fix the footer', 'Write the launch copy']);
+  assert.equal(plan.blocks.some((block) => block.title === 'Fix the footer'), false);
+
+  assert.equal((await call('PATCH', '/planning/settings', { app_url: 'ftp://nope' })).statusCode, 400);
+  await call('PATCH', '/planning/settings', { app_url: 'https://pm.example.ts.net:8443/' });
+  const locked = await call('POST', `/plans/${plan.id}/lock`);
+  assert.equal(locked.statusCode, 200);
+  const event = written.created.find((item) => item.body.summary === 'Acme Co - Site');
+  assert.ok(event, written.created.map((item) => item.body.summary).join(', '));
+  // Planned by project, the description is only a link to the project in pm, not a list of its tasks.
+  assert.equal(event.body.description, 'https://pm.example.ts.net:8443/projects/1');
+  // Every task in a project block now has its day; no estimate is invented for a task from a block of several.
+  assert.equal((await store.getTask(2)).planned_for, DAY);
+  assert.equal((await store.getTask(2)).estimate_minutes ?? null, null);
+
+  // The plan can still be made by task for a single request.
+  const byTask = (await call('POST', '/plans', { kind: 'day', date: DAY, by: 'task', claude: false })).json();
+  assert.equal(byTask.by, 'task');
+  assert.ok(byTask.blocks.some((block) => block.title === 'Fix the footer'));
+  assert.equal((await call('POST', '/plans', { kind: 'day', date: DAY, by: 'nonsense' })).statusCode, 400);
+});
+
+test('claude is asked about projects, and its answer is checked like any other', async () => {
+  const { call } = await setup([meeting], { by: 'project' });
+  const drafting = (await call('POST', '/plans', { kind: 'day', date: DAY })).json();
+  const claim = (await call('POST', '/launches/claim', { host: 'mac' })).json();
+  assert.match(claim.plan.prompt, /## Projects/);
+  assert.match(claim.plan.prompt, /- 1 \| Acme Co - Site \|.*tasks: Fix the footer; Write the launch copy/);
+  assert.match(claim.plan.system, /each line is one client project/);
+  const settled = (await call('POST', `/plans/${drafting.id}/proposal`, { output: { summary: 'ok', deferred: [], blocks: [{ task_id: 1, start: '2030-06-12T11:30', end: '2030-06-12T12:30', reason: 'overdue' }] } })).json();
+  assert.equal(settled.source, 'claude');
+  assert.deepEqual(settled.blocks.map((block) => [block.title, block.tasks.length]), [['Acme Co - Site', 2]]);
+});

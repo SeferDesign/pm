@@ -1,0 +1,6 @@
+build/
+.env
+PM/LocalSigning.xcconfig
+xcuserdata/
+*.xcuserstate
+.DS_Store

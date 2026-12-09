@@ -1,0 +1,26 @@
+{
+  "name": "@seferpm/api",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "test": "node --test",
+    "db:setup": "node src/db/setup.js",
+    "sync": "node src/sync-now.js",
+    "db:seed-user": "node src/db/seed-user.js"
+  },
+  "dependencies": {
+    "@simplewebauthn/server": "^14.1.0",
+    "bcryptjs": "^3.0.3",
+    "express": "5.3.0",
+    "express-rate-limit": "^8.7.5",
+    "helmet": "^8.1.0",
+    "mysql2": "^3.26.1",
+    "nodemailer": "^10.0.12"
+  },
+  "devDependencies": {
+    "light-my-request": "7.0.0"
+  }
+}

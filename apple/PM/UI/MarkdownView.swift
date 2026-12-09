@@ -1,0 +1,153 @@
+import SwiftUI
+
+/// One block of a Markdown text.
+nonisolated enum MarkdownBlock: Equatable, Sendable {
+    case heading(level: Int, text: String)
+    case paragraph(String)
+    case code(String)
+    case quote(String)
+    case item(marker: String, text: String, indent: Int)
+    case table([String])
+    case rule
+}
+
+/// A small Markdown reader for text that comes from other systems (an issue body, a description): headings, paragraphs,
+/// lists and checklists, quotes, fenced code, tables (shown as aligned text) and rules. Inline styling (bold, italic, code,
+/// links) is left to `AttributedString`. HTML is not interpreted.
+nonisolated enum MarkdownParser {
+    static func blocks(_ source: String) -> [MarkdownBlock] {
+        var blocks: [MarkdownBlock] = []
+        var paragraph: [String] = []
+        var quote: [String] = []
+        var table: [String] = []
+        var code: [String]?
+        var fence = ""
+
+        func flush() {
+            if !paragraph.isEmpty { blocks.append(.paragraph(paragraph.joined(separator: " "))); paragraph = [] }
+            if !quote.isEmpty { blocks.append(.quote(quote.joined(separator: "\n"))); quote = [] }
+            if !table.isEmpty { blocks.append(.table(table)); table = [] }
+        }
+
+        for rawLine in source.replacingOccurrences(of: "\r\n", with: "\n").split(separator: "\n", omittingEmptySubsequences: false) {
+            let line = String(rawLine)
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            if var open = code {
+                if trimmed.hasPrefix(fence) { blocks.append(.code(open.joined(separator: "\n"))); code = nil } else { open.append(line); code = open }
+                continue
+            }
+            if trimmed.hasPrefix("```") || trimmed.hasPrefix("~~~") {
+                flush()
+                fence = String(trimmed.prefix(3))
+                code = []
+                continue
+            }
+            if trimmed.isEmpty { flush(); continue }
+            if let level = headingLevel(trimmed) {
+                flush()
+                blocks.append(.heading(level: level, text: String(trimmed.drop(while: { $0 == "#" })).trimmingCharacters(in: .whitespaces)))
+            } else if trimmed.allSatisfy({ "-*_ ".contains($0) }) && trimmed.filter({ $0 != " " }).count >= 3 && Set(trimmed.filter { $0 != " " }).count == 1 {
+                flush()
+                blocks.append(.rule)
+            } else if trimmed.hasPrefix(">") {
+                if !paragraph.isEmpty || !table.isEmpty { flush() }
+                quote.append(String(trimmed.dropFirst()).trimmingCharacters(in: .whitespaces))
+            } else if trimmed.hasPrefix("|") {
+                if !paragraph.isEmpty || !quote.isEmpty { flush() }
+                // The |---|---| line under the header only separates it.
+                if !trimmed.allSatisfy({ "|-: ".contains($0) }) { table.append(trimmed) }
+            } else if let item = listItem(line) {
+                flush()
+                blocks.append(item)
+            } else {
+                if !quote.isEmpty || !table.isEmpty { flush() }
+                paragraph.append(trimmed)
+            }
+        }
+        if let open = code { blocks.append(.code(open.joined(separator: "\n"))) }
+        flush()
+        return blocks
+    }
+
+    private static func headingLevel(_ line: String) -> Int? {
+        let hashes = line.prefix(while: { $0 == "#" }).count
+        guard (1...6).contains(hashes), line.dropFirst(hashes).first == " " else { return nil }
+        return hashes
+    }
+
+    private static func listItem(_ line: String) -> MarkdownBlock? {
+        let indent = line.prefix(while: { $0 == " " || $0 == "\t" }).reduce(0) { $0 + ($1 == "\t" ? 4 : 1) } / 2
+        let body = line.trimmingCharacters(in: .whitespaces)
+        var marker: String?
+        var rest = ""
+        if let first = body.first, "-*+".contains(first), body.dropFirst().first == " " {
+            marker = "•"
+            rest = String(body.dropFirst(2))
+        } else {
+            let digits = body.prefix(while: \.isNumber)
+            if !digits.isEmpty, body.dropFirst(digits.count).hasPrefix(". ") || body.dropFirst(digits.count).hasPrefix(") ") {
+                marker = "\(digits)."
+                rest = String(body.dropFirst(digits.count + 2))
+            }
+        }
+        guard var mark = marker else { return nil }
+        for (box, glyph) in [("[ ] ", "☐"), ("[x] ", "☑"), ("[X] ", "☑")] where rest.hasPrefix(box) {
+            mark = glyph
+            rest = String(rest.dropFirst(box.count))
+        }
+        return .item(marker: mark, text: rest, indent: indent)
+    }
+}
+
+/// Markdown from another system, shown formatted in the app's type.
+struct MarkdownView: View {
+    var source: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ForEach(Array(MarkdownParser.blocks(source).enumerated()), id: \.offset) { _, block in
+                view(for: block)
+            }
+        }
+        .textSelection(.enabled)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder
+    private func view(for block: MarkdownBlock) -> some View {
+        switch block {
+        case .heading(let level, let text):
+            Text(inline(text)).font(level == 1 ? Theme.heading : .system(size: level == 2 ? 14 : 13, weight: .semibold)).padding(.top, 4)
+        case .paragraph(let text):
+            Text(inline(text)).font(Theme.body).foregroundStyle(Theme.primary).fixedSize(horizontal: false, vertical: true)
+        case .item(let marker, let text, let indent):
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(marker).font(Theme.body).foregroundStyle(Theme.secondary).frame(minWidth: 16, alignment: .trailing)
+                Text(inline(text)).font(Theme.body).foregroundStyle(Theme.primary).fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.leading, CGFloat(indent) * 14)
+        case .quote(let text):
+            HStack(spacing: 8) {
+                Rectangle().fill(Theme.divider).frame(width: 2)
+                Text(inline(text)).font(Theme.body).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        case .code(let text):
+            Text(text).font(.system(size: 11, design: .monospaced)).foregroundStyle(Theme.primary)
+                .padding(8).frame(maxWidth: .infinity, alignment: .leading)
+                .background(Theme.raised, in: RoundedRectangle(cornerRadius: 6))
+                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.divider))
+        case .table(let rows):
+            Text(rows.map { $0.split(separator: "|", omittingEmptySubsequences: true).map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: "   ") }.joined(separator: "\n"))
+                .font(.system(size: 11, design: .monospaced)).foregroundStyle(Theme.primary)
+                .padding(8).frame(maxWidth: .infinity, alignment: .leading)
+                .background(Theme.raised, in: RoundedRectangle(cornerRadius: 6))
+        case .rule:
+            Divider().overlay(Theme.divider)
+        }
+    }
+
+    private func inline(_ text: String) -> AttributedString {
+        (try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnly))) ?? AttributedString(text)
+    }
+}

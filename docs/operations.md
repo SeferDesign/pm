@@ -1,0 +1,101 @@
+# Operations (the cloud pm)
+
+pm runs on AWS the same way Biz does: one small EC2 host (Caddy for TLS, blue/green API and web containers, MySQL on its own
+encrypted volume) built by the CDK app in `cdk/`, deployed from GitHub Actions. The app is at `APP_DOMAIN_NAME` (such as `pm.example.com`) and the
+API at `API_DOMAIN_NAME` (`api.pm.example.com`). Release numbers, alarms, backups and restores work as in Biz's
+[operations guide](../../biz/docs/operations.md); what differs is below.
+
+Not set up yet (on purpose): automatic updates for the `pm` command and the Mac app, and signed, notarized Mac builds.
+Install those by hand for now (`npm run cli:install`, `npm run mac:install`).
+
+## First-time setup
+
+These need your AWS and GitHub accounts, so they are yours to do once. Everything else is in the repository.
+
+1. **Repository and settings.** Push `main` to your GitHub repository and turn on branch protection requiring the `check`
+   status of the CI workflow, as for Biz. Nothing about you is in the code, so set it in two places:
+
+   - **`.env`** (used by `npm run cloud`): `APP_DOMAIN_NAME`, `API_DOMAIN_NAME`, `HOSTED_ZONE_NAME`, `HOSTED_ZONE_ID`,
+     `ACME_EMAIL`, optionally `ALERT_EMAIL`, and `GITHUB_REPOSITORY` (`owner/name`). See `.env.sample`.
+   - **GitHub repository variables** (Settings → Secrets and variables → Actions → Variables), for the Deploy and
+     Verify backup workflows: the same names, plus `AWS_ACCOUNT_ID`. They are variables, not secrets: none is sensitive.
+2. **AWS.** pm shares Biz's AWS account and CDK bootstrap, and the existing GitHub OIDC provider. From this folder, with your
+   AWS credentials (`npm run cloud` uses the 1Password AWS plugin the same way Biz does):
+
+   ```bash
+   npm ci --prefix cdk
+   npm run cloud -- diff          # shows what will be created
+   npm run cloud -- deploy        # builds the images, creates the stack, deploys. About 15 minutes the first time.
+   ```
+
+   The stack makes the host, the data volume, the backup bucket, alarms, the SES SMTP user, the DNS records for
+   your two domains (in the same hosted zone as Biz), and the roles GitHub uses
+   (`pm-prod-github-deploy`, `pm-prod-github-backup-verify`).
+3. **Alert email.** AWS sends a confirmation link to `ACME_EMAIL` (or `ALERT_EMAIL`); alarms are not delivered
+   until you click it.
+4. **Make your user:** `npm run cloud -- user:create` (asks for a password).
+5. **Sources.** Each OAuth app needs its callback registered at the provider with the cloud address
+   (`https://pm.example.com/connect/<provider>/callback`), then its id and secret set as secrets:
+
+   ```bash
+   npm run cloud -- secret:set GITHUB_CLIENT_ID      # then GITHUB_CLIENT_SECRET, CLICKUP_CLIENT_ID, ... (see below)
+   npm run cloud -- redeploy
+   ```
+
+   Then **Accounts → Connect** on pm.example.com. Google's callback is `https://pm.example.com/connect/google/callback`
+   (see [planning.md](planning.md)).
+6. **Notes.** The server cannot read your notes folder, so `pm agent` sends it:
+
+   ```bash
+   pm login --url https://api.pm.example.com
+   pm config --notes "<your notes folder>"
+   pm agent install        # then it sends the notes whenever they change; `pm push-notes` sends them now
+   ```
+
+After step 2, every push to `main` that passes CI deploys automatically (`.github/workflows/deploy.yml`) and is released as
+`YYYY.MM.NNN`.
+
+## Secrets
+
+Secrets live in one SecureString parameter, `/pm-prod/secrets`. The host generates what it can the first time
+(`API_ACCESS_TOKEN`, `OTP_SECRET_ENCRYPTION_KEY`, `TOKEN_ENCRYPTION_KEY`, MySQL passwords, the SES SMTP login) and never
+rotates them. You set the rest with `npm run cloud -- secret:set <KEY>` and apply it with `npm run cloud -- redeploy`:
+
+| Key | What |
+| --- | --- |
+| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | The GitHub OAuth app (Accounts page). |
+| `CLICKUP_CLIENT_ID`, `CLICKUP_CLIENT_SECRET` | The ClickUp app. |
+| `LINEAR_CLIENT_ID`, `LINEAR_CLIENT_SECRET` | The Linear OAuth app. |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | The Google Cloud OAuth client (calendar planning). |
+| `GITHUB_TOKEN`, `CLICKUP_API_TOKEN`, `CLICKUP_TEAM_ID`, `LINEAR_API_KEY` | Optional personal tokens, tried after connected accounts. |
+| `SMTP_FROM`, `SYNC_INTERVAL_MINUTES` | Optional: the sender of reset emails (default `noreply@` your hosted zone), and how often sources refresh. |
+| `BIZ_LIVE_WEB_URL`, `BIZ_LIVE_API_URL` | Optional: your Biz, for the Biz account on the Accounts page. |
+| `BRAND_NAME`, `BRAND_LOGO` | Optional: a name and a logo path under `web/public` for the title and sidebar. |
+
+`TOKEN_ENCRYPTION_KEY` encrypts the connected accounts' tokens in the database. Losing it means reconnecting them, so it is
+kept in the same parameter as the other secrets and backed up with the AWS account like them.
+
+## Backups, alarms and the data volume
+
+All as for Biz: a nightly gzipped `mysqldump` to the backup bucket (08:00 UTC, kept 30 days), daily EBS snapshots of the data
+volume (09:30 UTC, kept seven), alarms for the host, the disks, a stale backup and the two health checks, and a weekly
+**Verify backup** workflow that restores the newest dump into a throwaway MySQL and checks that the key tables exist and
+`users` has a row. Commands:
+
+```bash
+npm run cloud -- db:backup            # back up now
+npm run cloud -- db:backups           # list them
+npm run cloud -- db:restore [key]     # replace the database (asks you to type "restore")
+npm run cloud -- logs [api|web|mysql|caddy]
+npm run cloud -- exec api sh
+npm run cloud -- db:tunnel            # forward localhost:13306 to MySQL
+```
+
+The notes `pm agent` sends are kept on the data volume (`/opt/pm/data/notes`), so they are in the snapshots, but they are
+not in the database dumps. They are always one `pm push-notes` away, since your folder is the source.
+
+## Releases
+
+Every deploy of `main` is a release numbered `YYYY.MM.NNN` (`scripts/next-version.mjs`), shown on `GET /v1/health`,
+`GET /healthz` and in the web app's account menu. A manual run of the Deploy workflow from another branch deploys as
+`dev-<commit>` and tags nothing. Unlike Biz there are no prebuilt `pm` or Mac app downloads yet.

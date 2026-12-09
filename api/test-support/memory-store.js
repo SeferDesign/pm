@@ -1,0 +1,310 @@
+// An in-memory stand-in for MySqlStore with just enough behavior for the sync and route tests.
+import { externalKey } from '../src/db/store.js';
+import { createAccountsMemory } from './memory-accounts.js';
+
+export class MemoryStore {
+  constructor() {
+    this.clients = [];
+    this.projects = [];
+    this.tasks = [];
+    this.launches = [];
+    this.accounts = [];
+    this.events = [];
+    this.calendars = [];
+    this.plans = [];
+    this.threads = [];
+    this.clock = () => new Date().toISOString();
+    this.settings = new Map();
+    this.syncRuns = new Map();
+    // Users, sessions, API keys, passkeys and OAuth.
+    Object.assign(this, createAccountsMemory());
+  }
+
+  async getClient(ref) {
+    return this.clients.find((client) => client.id === Number(ref) || client.slug === String(ref)) ?? null;
+  }
+  async clearBizTies() {
+    let count = 0;
+    for (const client of this.clients) if (client.biz_client_id) { client.biz_client_id = null; count += 1; }
+    return count;
+  }
+  async getClientByBizId(bizClientId) {
+    return this.clients.find((client) => client.biz_client_id === String(bizClientId)) ?? null;
+  }
+  async getClientByFolder(folder) {
+    return this.clients.find((client) => client.notes_folder === folder || (!client.notes_folder && client.slug === folder)) ?? null;
+  }
+  async createClient(input) {
+    const client = { id: this.clients.length + 1, color: null, notes_folder: null, archived: false, ...input };
+    this.clients.push(client);
+    return client;
+  }
+  async updateClient(id, input) {
+    Object.assign(await this.getClient(id), input);
+    return this.getClient(id);
+  }
+  async listClients() {
+    return this.clients;
+  }
+
+  async getProject(ref) {
+    const project = this.projects.find((item) => item.id === Number(ref) || item.slug === String(ref));
+    if (!project) return null;
+    const client = await this.getClient(project.client_id);
+    return { ...project, client_slug: client.slug, client_name: client.name };
+  }
+  async findProject(clientId, slug) {
+    return this.projects.find((project) => project.client_id === clientId && project.slug === slug) ?? null;
+  }
+  async createProject(input) {
+    const project = { id: this.projects.length + 1, status: 'active', repo_path: null, github_repo: null, clickup_targets: [], linear_targets: [], assigned_only: true, notes_file: null, ...input };
+    this.projects.push(project);
+    return this.getProject(project.id);
+  }
+  async updateProject(id, input) {
+    Object.assign(this.projects.find((project) => project.id === id), input);
+    return this.getProject(id);
+  }
+  async listProjects({ clientId } = {}) {
+    return this.projects.filter((project) => !clientId || project.client_id === clientId);
+  }
+  async projectsWithRemoteSources() {
+    return this.projects.filter((project) => project.status !== 'done' && (project.github_repo || project.clickup_targets?.length || project.linear_targets?.length));
+  }
+
+  decorate(task) {
+    if (!task) return null;
+    const key = externalKey(task.source, task.external_id);
+    const parent = task.parent_external_id ? this.tasks.find((item) => item.source === task.source && item.external_id === task.parent_external_id) : null;
+    const subtasks = this.tasks.filter((item) => item.source === task.source && item.parent_external_id === task.external_id);
+    const prs = this.tasks.filter((item) => item.closes_key === key && item.state !== 'done');
+    const threads = this.threads.filter((thread) => thread.task_id === task.id && thread.status !== 'settled')
+      .sort((left, right) => ['needs_you', 'working', 'idle'].indexOf(left.status) - ['needs_you', 'working', 'idle'].indexOf(right.status));
+    const project = this.projects.find((item) => item.id === task.project_id);
+    const client = this.clients.find((item) => item.id === task.client_id);
+    return {
+      project_name: project?.name ?? null, client_name: client?.name ?? null, client_slug: client?.slug ?? null,
+      ...task, external_key: key, parent_id: parent?.id ?? null, parent_title: parent?.title ?? task.parent_title ?? null,
+      subtask_count: subtasks.filter((item) => item.state !== 'done').length, pr_count: prs.length, pr_url: prs.at(-1)?.url ?? null,
+      thread_status: threads[0]?.status ?? null, thread_link: threads[0]?.link ?? null,
+      planned_for: task.planned_for ?? null, completed_at: task.completed_at ?? null, vanished: Boolean(task.vanished)
+    };
+  }
+  async listSubtasks(task) {
+    return this.tasks.filter((item) => item.source === task.source && item.parent_external_id === task.external_id).map((item) => this.decorate(item));
+  }
+  event(task, kind, detail = null) {
+    this.events.push({ id: this.events.length + 1, task_id: task.id ?? null, client_id: task.client_id, project_id: task.project_id ?? null, source: task.source, kind, title: task.title, detail, created_at: this.clock() });
+  }
+  async upsertTask(task, { quiet = false } = {}) {
+    const existing = this.tasks.find((item) => item.source === task.source && item.external_id === task.external_id);
+    if (existing) {
+      const was = { state: existing.state, status: existing.status };
+      Object.assign(existing, task, { vanished: false });
+      if (task.state === 'done' && was.state !== 'done') existing.completed_at = this.clock();
+      if (task.state !== 'done' && was.state === 'done') existing.completed_at = null;
+      if (was.state !== task.state || was.status !== task.status) {
+        const kind = was.state === task.state ? 'status' : task.state === 'done' ? 'finished' : task.state === 'active' ? 'started' : 'reopened';
+        this.event(existing, kind, was.state === task.state ? `${was.status} → ${task.status}` : task.status);
+      }
+    } else {
+      const added = { id: this.tasks.length + 1, focus: false, ...task };
+      this.tasks.push(added);
+      if (!quiet) this.event(added, 'new', task.status);
+    }
+  }
+  async scopeSize(scope) {
+    return this.tasks.filter((task) => task.scope === scope).length;
+  }
+  async retireStaleTasks(scope, seenBefore) {
+    let count = 0;
+    for (const task of this.tasks.filter((item) => item.scope === scope && item.seen_at < seenBefore && item.state !== 'done')) {
+      Object.assign(task, { state: 'done', vanished: true, completed_at: this.clock() });
+      this.event(task, 'cleared', 'closed, or no longer yours');
+      count += 1;
+    }
+    return count;
+  }
+  async listEvents({ since } = {}) {
+    return [...this.events].reverse().filter((event) => !since || event.created_at > since);
+  }
+  async countEvents({ since } = {}) {
+    return (await this.listEvents({ since })).length;
+  }
+  async pruneEvents() {
+    return 0;
+  }
+  async deleteStaleTasks(scope, seenBefore) {
+    const before = this.tasks.length;
+    this.tasks = this.tasks.filter((task) => task.scope !== scope || task.seen_at >= seenBefore);
+    return before - this.tasks.length;
+  }
+  async deleteStaleScopes(source, liveScopes) {
+    this.tasks = this.tasks.filter((task) => task.source !== source || liveScopes.includes(task.scope));
+  }
+  async listTasks({ projectId, clientId, state = 'open', scheduled, finishedSince, linkedPullRequests = false, agents = false, q } = {}) {
+    const decorated = this.tasks.map((task) => this.decorate(task));
+    return decorated.filter((task) => (!projectId || task.project_id === projectId) && (!clientId || task.client_id === clientId)
+      && (state === 'all' || (state === 'open' ? task.state !== 'done' : task.state === state))
+      && (!q || [task.title, task.external_id, task.section].some((value) => String(value || '').toLowerCase().includes(String(q).toLowerCase())))
+      && (!agents || ['needs_you', 'working'].includes(task.thread_status))
+      && (!scheduled || (task.state !== 'done' && (task.planned_for || task.due_date)))
+      && (!finishedSince || (task.state === 'done' && task.completed_at && task.completed_at >= finishedSince))
+      && (linkedPullRequests || !(task.kind === 'pr' && task.closes_key && decorated.some((other) => other.external_key === task.closes_key && other.state !== 'done'))));
+  }
+  async getTask(id) {
+    const task = this.tasks.find((item) => item.id === Number(id));
+    if (!task) return null;
+    const client = await this.getClient(task.client_id);
+    const project = task.project_id ? await this.getProject(task.project_id) : null;
+    const openPr = project?.auto_pr ?? client.auto_pr ?? false;
+    return this.decorate({ ...task, client_name: client.name, client_slug: client.slug, project_name: project?.name ?? null, labels: task.labels || [], open_pr: openPr, client_instructions: client.instructions ?? null, project_instructions: project?.instructions ?? null });
+  }
+  async getTaskByExternalId(source, externalId) {
+    const task = this.tasks.find((item) => item.source === source && item.external_id === externalId);
+    return task ? this.getTask(task.id) : null;
+  }
+  async updateTask(id, input) {
+    const task = this.tasks.find((item) => item.id === id);
+    Object.assign(task, input);
+    if (input.state) task.completed_at = input.state === 'done' ? this.clock() : null;
+    return this.getTask(id);
+  }
+  async taskCounts() {
+    return { open: this.tasks.filter((task) => task.state !== 'done').length };
+  }
+
+  async createLaunch({ taskId = null, projectId = null, action, title, options = null }) {
+    const launch = { id: this.launches.length + 1, task_id: taskId, project_id: projectId, action, title, options, status: 'queued' };
+    this.launches.push(launch);
+    return launch;
+  }
+  async getLaunch(id) {
+    return this.launches.find((launch) => launch.id === Number(id)) ?? null;
+  }
+  async linkableTasks() {
+    return this.tasks.filter((task) => task.state !== 'done').map((task) => ({ ...task, external_key: externalKey(task.source, task.external_id), body: task.body ?? null, closes_key: task.closes_key ?? null }));
+  }
+  async setClosesKeys(matches, current) {
+    let changed = 0;
+    for (const [id, key] of matches) {
+      if ((current.get(id) ?? null) === key) continue;
+      this.tasks.find((task) => task.id === id).closes_key = key;
+      changed += 1;
+    }
+    return changed;
+  }
+  async threadsToWatch() {
+    return this.launches.filter((launch) => launch.action === 't3' && launch.status === 'done' && launch.result_url && launch.task_id)
+      .map((launch) => ({ task_id: launch.task_id, link: launch.result_url, thread_id: decodeURIComponent(launch.result_url.split('/').pop()) }));
+  }
+  async saveThreads(reports) {
+    for (const report of reports) {
+      const existing = this.threads.find((thread) => thread.task_id === report.task_id && thread.thread_id === report.thread_id);
+      if (existing) Object.assign(existing, report);
+      else this.threads.push({ id: this.threads.length + 1, ...report });
+    }
+  }
+  async listThreads(taskId) {
+    return this.threads.filter((thread) => thread.task_id === taskId);
+  }
+  async listLinkedPullRequests(task) {
+    const key = externalKey(task.source, task.external_id);
+    return this.tasks.filter((item) => item.closes_key === key && item.state !== 'done').map((item) => this.decorate(item));
+  }
+  async listCalendars() {
+    return this.calendars.map((calendar) => ({ ...calendar, account_login: this.accounts.find((account) => account.id === calendar.account_id)?.login ?? null }));
+  }
+  async syncCalendars(accountId, items) {
+    for (const item of items) {
+      const existing = this.calendars.find((calendar) => calendar.account_id === accountId && calendar.google_id === item.google_id);
+      if (existing) Object.assign(existing, { name: item.name, color: item.color, access_role: item.access_role, is_primary: item.is_primary });
+      else this.calendars.push({ id: this.calendars.length + 1, account_id: accountId, ...item });
+    }
+    this.calendars = this.calendars.filter((calendar) => calendar.account_id !== accountId || items.some((item) => item.google_id === calendar.google_id));
+  }
+  async updateCalendar(id, { include_busy }) {
+    const calendar = this.calendars.find((item) => item.id === Number(id));
+    if (calendar) calendar.include_busy = Boolean(include_busy);
+    return calendar ?? null;
+  }
+  async createPlan(plan) {
+    const created = { id: this.plans.length + 1, plan_by: 'task', status: 'proposed', source: 'rules', summary: null, note: null, instruction: null, blocks: [], deferred: [], ignored_events: [], request: null, revision: 1, locked_at: null, ...plan };
+    this.plans.push(created);
+    return created;
+  }
+  async getPlan(id) {
+    return this.plans.find((plan) => plan.id === Number(id)) ?? null;
+  }
+  async updatePlan(id, changes) {
+    return Object.assign(await this.getPlan(id), changes);
+  }
+  async listPlans({ from, to, kind, status } = {}) {
+    return [...this.plans].reverse().filter((plan) => (!from || plan.end_date >= from) && (!to || plan.start_date <= to) && (!kind || plan.kind === kind) && (!status || plan.status === status));
+  }
+  async deletePlan(id) {
+    const before = this.plans.length;
+    this.plans = this.plans.filter((plan) => plan.id !== Number(id));
+    return this.plans.length < before;
+  }
+  async pruneLaunches() {
+    return 0;
+  }
+  async claimLaunch() {
+    const launch = this.launches.find((item) => item.status === 'queued');
+    if (launch) launch.status = 'running';
+    return launch ?? null;
+  }
+  async launchResults(taskId, action) {
+    return [...new Set(this.launches.filter((launch) => launch.task_id === taskId && launch.action === action && launch.status === 'done' && launch.result_url)
+      .reverse().map((launch) => launch.result_url))];
+  }
+  async finishLaunch(id, { ok, message, url }) {
+    Object.assign(await this.getLaunch(id), { status: ok ? 'done' : 'failed', message, result_url: url ?? null });
+    return this.getLaunch(id);
+  }
+
+  async syncStarted(source) {
+    this.syncRuns.set(source, { source });
+  }
+  async syncFinished(source, result) {
+    this.syncRuns.set(source, { source, ...result });
+  }
+  async listSyncRuns() {
+    return [...this.syncRuns.values()];
+  }
+  async listAccounts({ provider, withTokens = false } = {}) {
+    return this.accounts.filter((account) => !provider || account.provider === provider)
+      .map(({ token_encrypted: token, refresh_token_encrypted: refresh, ...account }) => (withTokens ? { ...account, token_encrypted: token, refresh_token_encrypted: refresh } : account));
+  }
+  async getAccount(id) {
+    return (await this.listAccounts()).find((account) => account.id === Number(id)) ?? null;
+  }
+  async findAccount(provider, ref) {
+    return (await this.listAccounts({ provider })).find((account) => account.id === Number(ref) || account.login === String(ref)) ?? null;
+  }
+  async saveAccount(input) {
+    let account = this.accounts.find((item) => item.provider === input.provider && item.external_id === input.external_id);
+    if (account) Object.assign(account, input);
+    else this.accounts.push(account = { id: this.accounts.length + 1, ...input });
+    return this.getAccount(account.id);
+  }
+  async updateAccountTokens(id, tokens) {
+    Object.assign(this.accounts.find((account) => account.id === Number(id)), tokens);
+  }
+  async deleteAccount(id) {
+    this.accounts = this.accounts.filter((account) => account.id !== Number(id));
+    for (const project of this.projects) {
+      if (project.github_account_id === Number(id)) project.github_account_id = null;
+      if (project.clickup_account_id === Number(id)) project.clickup_account_id = null;
+      if (project.linear_account_id === Number(id)) project.linear_account_id = null;
+    }
+    return true;
+  }
+  async getSetting(name) {
+    return this.settings.get(name) ?? null;
+  }
+  async setSetting(name, value) {
+    this.settings.set(name, value);
+  }
+}

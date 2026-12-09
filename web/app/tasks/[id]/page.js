@@ -1,0 +1,85 @@
+import Link from 'next/link';
+import { getApiData, getLinks } from '../../../lib/api.js';
+import { appLink, emptyValue, formatDate, linkTarget, sourceLabels, sourceUrl, taskDates, timeAgo } from '../../../lib/format.js';
+import CopyButton from '../../../components/CopyButton.js';
+import Markdown from '../../../components/Markdown.js';
+import BrandIcon from '../../../components/BrandIcon.js';
+import Notice from '../../../components/Notice.js';
+import PageHeading from '../../../components/PageHeading.js';
+import TaskLaunchButtons from '../../../components/TaskLaunchButtons.js';
+import TaskList, { TaskRow } from '../../../components/TaskList.js';
+
+export const metadata = { title: 'Task' };
+
+const stateLabels = { open: 'Open', active: 'In progress', done: 'Done' };
+
+export default async function TaskPage({ params }) {
+  const { id } = await params;
+  const [{ data: task, error }, links] = await Promise.all([getApiData(`/tasks/${id}`), getLinks()]);
+  if (error) return <Notice>{error}</Notice>;
+
+  return (
+    <>
+      <PageHeading title={task.title}>
+        <TaskLaunchButtons task={task} />
+      </PageHeading>
+      <ul className="task-list"><TaskRow task={task} links={links} /></ul>
+      <dl className="fact-list">
+        {task.parent_title ? <><dt>Part of</dt><dd>{task.parent_id ? <Link href={`/tasks/${task.parent_id}`} className="hover:underline">{task.parent_title}</Link> : task.parent_title}</dd></> : null}
+        <dt>Client</dt><dd><Link href={`/clients/${task.client_slug}`} className="hover:underline">{task.client_name}</Link></dd>
+        <dt>Project</dt><dd>{task.project_id ? <Link href={`/projects/${task.project_id}`} className="hover:underline">{task.project_name}</Link> : emptyValue}</dd>
+        <dt>State</dt><dd>{stateLabels[task.state] || task.state}{task.status ? ` (${task.status})` : ''}</dd>
+        <dt>Source</dt><dd className="flex items-center gap-1.5"><BrandIcon source={task.source} className="size-3.5" />{task.url ? <a href={sourceUrl(task, links)} {...linkTarget(sourceUrl(task, links))} className="hover:underline">{sourceLabels[task.source]} {task.external_id}</a> : `${sourceLabels[task.source]} ${task.external_id}`}</dd>
+        {task.start_date ? <><dt>Start</dt><dd>{formatDate(task.start_date)}</dd></> : task.source_created_at ? <><dt>Created</dt><dd>{formatDate(task.source_created_at)}</dd></> : null}
+        {task.due_date ? <><dt>Due</dt><dd className={taskDates(task).some((date) => date.kind === 'overdue') ? 'font-medium text-danger' : undefined}>{formatDate(task.due_date)}</dd></> : null}
+        <dt>Updated</dt><dd>{timeAgo(task.source_updated_at || task.updated_at)}</dd>
+        <dt>Branch</dt><dd className="font-mono text-xs">{task.branch}</dd>
+        <dt>Repository</dt><dd className="font-mono text-xs">{task.project_repo_path || 'Not set. Add one on the project to launch work.'}</dd>
+      </dl>
+      {task.body ? (
+        <section className="grid gap-2"><h2 className="text-lg font-semibold">Details</h2><Markdown className="rounded-md border border-border bg-muted/20 p-4">{task.body}</Markdown></section>
+      ) : null}
+      {task.pull_requests?.length ? (
+        <section className="grid gap-2">
+          <h2 className="text-lg font-semibold">Pull requests</h2>
+          <ul className="task-list">
+            {task.pull_requests.map((pull) => (
+              <li key={pull.id} className="task-row">
+                <BrandIcon source="github" className="size-4" />
+                <a href={pull.url} {...linkTarget(pull.url)} className="task-title hover:underline">{pull.title}</a>
+                <div className="task-meta shrink-0 sm:ml-auto"><span>{pull.external_id}</span><span>{pull.status}</span></div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+      {task.thread_states?.length ? (
+        <section className="grid gap-2">
+          <h2 className="text-lg font-semibold">T3 threads</h2>
+          <ul className="task-list">
+            {task.thread_states.map((thread) => (
+              <li key={thread.id} className="task-row">
+                <a href={appLink(thread.link)} className="task-title hover:underline">{thread.title || thread.thread_id}</a>
+                <div className="task-meta shrink-0 sm:ml-auto">
+                  <span>{{ needs_you: 'needs you', working: 'working', idle: 'idle', settled: 'done with' }[thread.status] || thread.status}</span>
+                  {thread.pr_url ? <a href={thread.pr_url} {...linkTarget(thread.pr_url)} className="hover:text-foreground">pull request</a> : null}
+                  <span>checked {timeAgo(thread.checked_at)}</span>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+      {task.subtasks?.length ? (
+        <section className="grid gap-2">
+          <h2 className="text-lg font-semibold">Subtasks</h2>
+          <TaskList tasks={task.subtasks} links={links} showClient={false} showProject={false} />
+        </section>
+      ) : null}
+      <section className="grid gap-2">
+        <div className="section-heading"><h2>Prompt</h2><CopyButton text={task.prompt} label="Copy prompt" /></div>
+        <pre className="prose-pre">{task.prompt}</pre>
+      </section>
+    </>
+  );
+}

@@ -1,0 +1,122 @@
+// What the connected accounts can see, for the project form's pickers: GitHub repositories, and ClickUp spaces, folders
+// and lists. Read live from GitHub and ClickUp and kept for five minutes, since walking a ClickUp workspace takes a
+// few dozen requests.
+import { clickupAuthorization } from './sources/clickup.js';
+import { linearQuery } from './sources/linear.js';
+
+const lifetimeMs = 5 * 60 * 1000;
+const cache = new Map();
+
+async function cached(key, refresh, load) {
+  const hit = cache.get(key);
+  if (!refresh && hit && hit.expires > Date.now()) return hit.value;
+  const value = await load();
+  cache.set(key, { value, expires: Date.now() + lifetimeMs });
+  return value;
+}
+
+async function getJson(url, headers, fetch, what) {
+  const response = await fetch(url, { headers, signal: AbortSignal.timeout(20_000) });
+  const body = await response.json().catch(() => null);
+  if (!response.ok) throw new Error(`${what}: ${body?.message || body?.err || `HTTP ${response.status}`}`);
+  return body;
+}
+
+/** Each credential's items, merged (the first account that sees an item wins), plus a note for each that failed. */
+async function gather(credentials, provider, refresh, load, keyOf) {
+  const items = new Map();
+  const problems = [];
+  for (const credential of credentials) {
+    if (!credential.token) {
+      problems.push(credential.problem);
+      continue;
+    }
+    try {
+      const found = await cached(`${provider}:${credential.accountId ?? credential.label}`, refresh, () => load(credential.token));
+      for (const item of found) {
+        if (!items.has(keyOf(item))) items.set(keyOf(item), { ...item, account_id: credential.accountId, account: credential.label });
+      }
+    } catch (error) {
+      problems.push(`${credential.label}: ${error.message}`);
+    }
+  }
+  return { items: [...items.values()], problems };
+}
+
+export async function listGithubRepos(credentials, { fetch = globalThis.fetch, refresh = false } = {}) {
+  const load = async (token) => {
+    const headers = { Accept: 'application/vnd.github+json', Authorization: `Bearer ${token}`, 'User-Agent': 'seferpm', 'X-GitHub-Api-Version': '2022-11-28' };
+    const repos = [];
+    for (let page = 1; page <= 10; page += 1) {
+      const query = new URLSearchParams({ per_page: '100', page: String(page), sort: 'pushed', affiliation: 'owner,collaborator,organization_member' });
+      const batch = await getJson(`https://api.github.com/user/repos?${query}`, headers, fetch, 'GitHub repositories');
+      repos.push(...batch.filter((repo) => !repo.archived).map((repo) => ({
+        full_name: repo.full_name, description: repo.description || null, private: Boolean(repo.private), pushed_at: repo.pushed_at || null
+      })));
+      if (batch.length < 100) break;
+    }
+    return repos;
+  };
+  const { items, problems } = await gather(credentials, 'github', refresh, load, (repo) => repo.full_name.toLowerCase());
+  items.sort((left, right) => String(right.pushed_at).localeCompare(String(left.pushed_at)));
+  return { repos: items, problems };
+}
+
+export async function listClickupLocations(credentials, { fetch = globalThis.fetch, refresh = false } = {}) {
+  const api = 'https://api.clickup.com/api/v2';
+  const load = async (token) => {
+    const headers = { Authorization: clickupAuthorization(token) };
+    const { teams = [] } = await getJson(`${api}/team`, headers, fetch, 'ClickUp workspaces');
+    const locations = [];
+    for (const team of teams) {
+      const { spaces = [] } = await getJson(`${api}/team/${team.id}/space?archived=false`, headers, fetch, `ClickUp ${team.name}`);
+      const contents = await Promise.all(spaces.map((space) => Promise.all([
+        getJson(`${api}/space/${space.id}/folder?archived=false`, headers, fetch, `ClickUp ${space.name}`),
+        getJson(`${api}/space/${space.id}/list?archived=false`, headers, fetch, `ClickUp ${space.name}`)
+      ])));
+      spaces.forEach((space, index) => {
+        const [{ folders = [] }, { lists = [] }] = contents[index];
+        const spacePath = `${team.name} › ${space.name}`;
+        locations.push({ kind: 'space', id: String(space.id), name: space.name, path: team.name });
+        for (const folder of folders) {
+          locations.push({ kind: 'folder', id: String(folder.id), name: folder.name, path: spacePath });
+          for (const list of folder.lists || []) {
+            if (!list.archived) locations.push({ kind: 'list', id: String(list.id), name: list.name, path: `${spacePath} › ${folder.name}` });
+          }
+        }
+        for (const list of lists) {
+          if (!list.archived) locations.push({ kind: 'list', id: String(list.id), name: list.name, path: spacePath });
+        }
+      });
+    }
+    return locations;
+  };
+  const { items, problems } = await gather(credentials, 'clickup', refresh, load, (location) => `${location.kind}:${location.id}`);
+  return { locations: items, problems };
+}
+
+/** Linear teams and projects (not finished ones) each account's workspace has, for the project form's picker. */
+export async function listLinearLocations(credentials, { fetch = globalThis.fetch, refresh = false } = {}) {
+  const load = async (token) => {
+    const data = await linearQuery(`{
+        viewer { organization { name } }
+        teams(first: 100) { nodes { key name } }
+        projects(first: 100) { nodes { slugId name completedAt canceledAt teams(first: 3) { nodes { key name } } } }
+      }`, {}, { token, fetch, what: 'Linear teams' });
+    const workspace = data.viewer?.organization?.name || 'Linear';
+    return [
+      ...data.teams.nodes.map((team) => ({ kind: 'team', id: team.key, name: team.name, path: `${workspace} › ${team.key}` })),
+      ...data.projects.nodes.filter((project) => !project.completedAt && !project.canceledAt).map((project) => ({
+        kind: 'project', id: project.slugId, name: project.name,
+        path: `${workspace} › ${project.teams.nodes.map((team) => team.name).join(', ') || 'project'}`
+      }))
+    ];
+  };
+  const { items, problems } = await gather(credentials, 'linear', refresh, load, (location) => `${location.kind}:${location.id}`);
+  return { locations: items, problems };
+}
+
+/** Test hook: forget everything cached. */
+export function clearDirectoryCache() {
+  cache.clear();
+}

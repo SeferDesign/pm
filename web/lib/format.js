@@ -1,0 +1,108 @@
+export const emptyValue = '—';
+
+// Where tasks come from, and (with Notes) every source the Sources page shows. Notes make no tasks: they are for reading.
+export const taskSourceLabels = { github: 'GitHub', clickup: 'ClickUp', linear: 'Linear' };
+export const sourceLabels = { markdown: 'Notes', ...taskSourceLabels };
+export const statusLabels = { open: 'Open', in_progress: 'In progress', done: 'Done', dropped: 'Dropped' };
+
+/** "3 minutes ago", "2 days ago": for sync times and activity. */
+export function timeAgo(value, now = Date.now()) {
+  if (!value) return 'never';
+  const seconds = Math.round((now - Date.parse(value)) / 1000);
+  if (!Number.isFinite(seconds)) return 'never';
+  if (seconds < 45) return 'just now';
+  const units = [['year', 31_536_000], ['month', 2_592_000], ['week', 604_800], ['day', 86_400], ['hour', 3_600], ['minute', 60]];
+  const [unit, size] = units.find(([, length]) => seconds >= length) || ['minute', 60];
+  return new Intl.RelativeTimeFormat('en', { numeric: 'auto' }).format(-Math.round(seconds / size), unit);
+}
+
+/** "Dec 8, 2026". A plain day ("2026-12-08") is shown as is; a moment is shown as its day in your timezone. */
+export function formatDate(value) {
+  if (!value) return emptyValue;
+  const text = String(value);
+  const moment = text.length > 10;
+  const date = new Date(moment ? text : `${text}T12:00:00Z`);
+  if (Number.isNaN(date.getTime())) return emptyValue;
+  const timeZone = moment ? process.env.NEXT_PUBLIC_TIMEZONE || undefined : 'UTC';
+  return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone }).format(date);
+}
+
+/** Today as "YYYY-MM-DD" in your timezone. */
+export const today = () => new Date().toLocaleDateString('en-CA', { timeZone: process.env.NEXT_PUBLIC_TIMEZONE || undefined });
+
+/**
+ * A task's dates as shown everywhere: its start date ("Starts" ahead, "Started" since) or else its created date, and
+ * its due date ("Overdue" once past, unless done).
+ */
+export function taskDates(task) {
+  const dates = [];
+  if (task.start_date) dates.push({ kind: 'start', text: `${task.start_date > today() ? 'Starts' : 'Started'} ${formatDate(task.start_date)}` });
+  else if (task.source_created_at) dates.push({ kind: 'created', text: `Created ${formatDate(task.source_created_at)}` });
+  if (task.due_date) {
+    const overdue = task.state !== 'done' && task.due_date < today();
+    dates.push({ kind: overdue ? 'overdue' : 'due', text: `${overdue ? 'Overdue' : 'Due'} ${formatDate(task.due_date)}` });
+  }
+  // The day you planned it for (pm's own); one that has passed without the task being done is flagged.
+  if (task.planned_for) {
+    const missed = task.state !== 'done' && task.planned_for < today();
+    dates.push({ kind: missed ? 'missed' : 'planned', text: `Planned ${formatDate(task.planned_for)}` });
+  }
+  return dates;
+}
+
+export function plural(count, word, many = `${word}s`) {
+  return `${count} ${count === 1 ? word : many}`;
+}
+
+export const notesAppLabels = { obsidian: 'Obsidian', zed: 'Zed', vscode: 'VS Code', cursor: 'Cursor' };
+
+/**
+ * A link that opens a notes file (relative to the notes folder) in the app chosen on the Sources page. Obsidian opens
+ * the vault that holds the file; the editors also jump to the line.
+ */
+export function notesFileUrl(links, file, line) {
+  if (!links?.notesRoot || !file) return null;
+  const path = `${links.notesRoot.replace(/\/+$/, '')}/${file}`;
+  const app = links.notesApp || 'obsidian';
+  if (app === 'obsidian') return `obsidian://open?path=${encodeURIComponent(path)}`;
+  return `${app}://file${encodeURI(path)}${line ? `:${line}` : ''}`;
+}
+
+/**
+ * A task's link at its source. ClickUp and Linear links open in their desktop apps when that is chosen on the Sources
+ * page: each app loads whatever follows its scheme, so clickup://app.clickup.com/t/<id> and
+ * linear://linear.app/<workspace>/issue/<id> are the same pages as their https links.
+ */
+export function sourceUrl(task, links) {
+  if (!task.url) return null;
+  if (task.source === 'clickup' && (links?.clickupLinks || 'app') === 'app') return task.url.replace(/^https?:\/\//, 'clickup://');
+  if (task.source === 'linear' && (links?.linearLinks || 'app') === 'app') return task.url.replace(/^https?:\/\//, 'linear://');
+  return task.url;
+}
+
+/** Links into a desktop app open in place; web links open in a new tab. */
+export const linkTarget = (url) => (/^https?:/.test(url || '') ? { target: '_blank', rel: 'noreferrer' } : {});
+
+// A steady color per client when none is set, so the same client always looks the same.
+const palette = ['#d18b58', '#419f95', '#547fa8', '#c4a044', '#aa76ac', '#479b68', '#c95d61', '#397b7a'];
+export function clientColor(client) {
+  if (client?.color || client?.client_color) return client.color || client.client_color;
+  const key = String(client?.slug || client?.client_slug || '');
+  let hash = 0;
+  for (const character of key) hash = (hash * 31 + character.charCodeAt(0)) >>> 0;
+  return palette[hash % palette.length];
+}
+
+const targetKindLabels = { list: 'List', folder: 'Folder', space: 'Space', team: 'Team', project: 'Project' };
+/** A ClickUp or Linear target: "Space: Client Work", "Team: Engineering" (or "Space 9012" before the first sync has fetched its name). */
+export function targetLabel(target) {
+  if (typeof target === 'string') return target;
+  const kind = targetKindLabels[target.kind] || target.kind;
+  return target.name ? `${kind}: ${target.name}` : `${kind} ${target.id}`;
+}
+
+/** A T3 thread's web link as the t3code:// link that opens it in the T3 Code desktop app; other links unchanged. */
+export function appLink(url) {
+  const match = String(url || '').match(/\/threads\/([^/?#]+)\/([^/?#]+)\/?(?:[?#].*)?$/);
+  return match ? `t3code://threads/${match[1]}/${match[2]}` : url;
+}

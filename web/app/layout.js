@@ -1,0 +1,29 @@
+import { getApiData, getLinks } from '../lib/api.js';
+import AppShell from '../components/AppShell.js';
+import { Toaster } from '../components/ui/sonner.js';
+import './globals.css';
+
+// Whose pm this is: BRAND_NAME and BRAND_LOGO (a path under web/public) in .env. Both are optional.
+const brand = () => ({ name: process.env.BRAND_NAME?.trim() || '', logo: process.env.BRAND_LOGO?.trim() || '' });
+
+export function generateMetadata() {
+  const { name } = brand();
+  const suffix = name ? `pm | ${name}` : 'pm';
+  return {
+    title: { default: suffix, template: `%s | ${suffix}` },
+    description: 'Every client project, issue and task in one place, and a launchpad for the work.',
+    icons: { icon: '/images/favicon.png' }
+  };
+}
+
+export default async function RootLayout({ children }) {
+  const [links, session] = await Promise.all([getLinks(), getApiData('/auth/session')]);
+  return (
+    <html lang="en">
+      <body>
+        <AppShell version={process.env.APP_VERSION || 'dev'} notes={links} user={session.data?.user ?? null} brand={brand()}>{children}</AppShell>
+        <Toaster />
+      </body>
+    </html>
+  );
+}

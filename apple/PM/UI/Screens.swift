@@ -1,0 +1,449 @@
+import SwiftUI
+
+// The pages of the web app, one after the other: In Progress, Tasks, Upcoming, Projects, Clients, Changes, Sources, Accounts.
+
+private func page<Content: View>(_ title: String, subtitle: String? = nil, @ViewBuilder _ content: () -> Content) -> some View {
+    VStack(spacing: 0) {
+        PageTitle(title, subtitle: subtitle)
+        Divider().overlay(Theme.divider)
+        ScrollView { content() }
+    }
+}
+
+// MARK: In Progress
+
+struct InProgressScreen: View {
+    @Environment(AppSession.self) private var session
+    @Environment(AppRouter.self) private var router
+
+    var body: some View {
+        Loaded(load: { session in try await session.get("/overview") as Overview }) { overview, _ in
+            VStack(spacing: 0) {
+                PageTitle(title: "In Progress", subtitle: "Everything you're working on across clients.") {
+                    Button { Task { await session.sync() } } label: { Label("Sync", systemImage: "arrow.triangle.2.circlepath") }.buttonStyle(.quiet)
+                }
+                Divider().overlay(Theme.divider)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 0) {
+                        if !overview.agent.online {
+                            Text("pm agent is not running, so launches will wait. Run `pm agent install` on this Mac.").font(Theme.small).foregroundStyle(Theme.secondary).padding(.horizontal, 20).padding(.top, 12)
+                        }
+                        if let unseen = overview.changes?.unseen, unseen > 0 {
+                            Button { router.show(.changes) } label: { Label("\(unseen) \(unseen == 1 ? "change" : "changes") since you last looked", systemImage: "bell.badge") }
+                                .buttonStyle(.plain).foregroundStyle(Theme.accent).font(Theme.small).padding(.horizontal, 20).padding(.top, 12)
+                        }
+                        TodayPlanCard().padding(.horizontal, 20).padding(.top, 12)
+                        HStack(spacing: 10) {
+                            Stat(label: "Focus", value: overview.counts.focus)
+                            Stat(label: "In progress", value: overview.counts.active)
+                            Stat(label: "Open tasks", value: overview.counts.open)
+                            Stat(label: "Active projects", value: overview.projects.count)
+                        }
+                        .padding(20)
+                        TaskSections(sections: [
+                            TaskSection(title: "Agents", tasks: (overview.agents ?? []).sorted { ($0.threadStatus == "needs_you" ? 0 : 1) < ($1.threadStatus == "needs_you" ? 0 : 1) }, systemImage: "sparkles"),
+                            TaskSection(title: "Focus", tasks: overview.focus, tint: Theme.inProgress, systemImage: "star.fill"),
+                            TaskSection(title: "In progress", tasks: overview.active.filter { !$0.focus }, systemImage: "circle.lefthalf.filled")
+                        ], empty: "Nothing in progress. Star a task to pin it here.")
+                        if !overview.projects.isEmpty {
+                            GroupHeader(title: "Active projects", count: overview.projects.count, systemImage: "square.stack.3d.up")
+                            ForEach(overview.projects) { project in
+                                ProjectRow(project: project).onTapGesture { router.open(.project("\(project.clientSlug ?? "")/\(project.slug)")) }
+                                Divider().overlay(Theme.divider)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private struct Stat: View {
+    var label: String
+    var value: Int
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("\(value)").font(.system(size: 22, weight: .semibold)).monospacedDigit()
+            Text(label).font(Theme.small).foregroundStyle(Theme.secondary)
+        }
+        .padding(.horizontal, 14).padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.raised, in: RoundedRectangle(cornerRadius: 8))
+    }
+}
+
+/// Today's plan, or a nudge to make one.
+struct TodayPlanCard: View {
+    @Environment(AppRouter.self) private var router
+
+    var body: some View {
+        Loaded(load: { session in
+            let today = Day.today()
+            let listing: [PlanListing] = try await session.get("/plans", query: ["date": today, "kind": "day"])
+            guard let newest = listing.filter({ $0.status != "discarded" }).max(by: { $0.id < $1.id }) else { return nil as Plan? }
+            return try await session.get("/plans/\(newest.id)") as Plan
+        }) { plan, _ in
+            Group {
+                if let plan, !plan.isDrafting {
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text(plan.isLocked ? "Today is planned" : "Today's plan is waiting for you").font(Theme.heading)
+                            Text("\(Clock.duration(plan.blocks.reduce(0) { $0 + $1.minutes })) across \(plan.blocks.count) \(plan.blocks.count == 1 ? "block" : "blocks")").font(Theme.small).foregroundStyle(Theme.secondary)
+                            Spacer()
+                            Button(plan.isLocked ? "Open" : "Review and lock") { router.openPlan(kind: "day", date: Day.today()) }.buttonStyle(.quiet)
+                        }
+                        ForEach(plan.blocks.prefix(4)) { block in
+                            Text("\(Clock.label(block.startLocal))  \(block.title)").font(Theme.small).foregroundStyle(Theme.secondary).lineLimit(1)
+                        }
+                    }
+                } else if plan == nil {
+                    HStack {
+                        Text("Plan \(Day.label(Day.today())) from your calendar and tasks.").font(Theme.body)
+                        Spacer()
+                        Button("Plan my day") { router.openPlan(kind: "day", date: Day.today()) }.buttonStyle(.prominent)
+                    }
+                }
+            }
+            .padding(12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.raised, in: RoundedRectangle(cornerRadius: 8))
+        }
+        .frame(minHeight: 0)
+    }
+}
+
+// MARK: Tasks
+
+struct TasksScreen: View {
+    @Environment(AppSession.self) private var session
+    @State private var state = "open"
+    @State private var source = "all"
+    @State private var focusOnly = false
+    @State private var query = ""
+
+    var body: some View {
+        VStack(spacing: 0) {
+            PageTitle(title: "Tasks") {
+                HStack(spacing: 8) {
+                    TextField("Filter", text: $query).textFieldStyle(.roundedBorder).frame(width: 160)
+                    Picker("State", selection: $state) {
+                        Text("Open").tag("open"); Text("In progress").tag("active"); Text("Done").tag("done"); Text("All").tag("all")
+                    }.labelsHidden().frame(width: 110)
+                    Picker("Source", selection: $source) {
+                        Text("Every source").tag("all"); Text("GitHub").tag("github"); Text("ClickUp").tag("clickup"); Text("Linear").tag("linear")
+                    }.labelsHidden().frame(width: 130)
+                    Toggle(isOn: $focusOnly) { Image(systemName: "star") }.toggleStyle(.button).help("Focus tasks only")
+                }
+            }
+            Divider().overlay(Theme.divider)
+            TaskQuery(state: state, source: source, focusOnly: focusOnly, query: query)
+        }
+    }
+}
+
+private struct TaskQuery: View {
+    var state: String
+    var source: String
+    var focusOnly: Bool
+    var query: String
+
+    var body: some View {
+        Loaded(load: { [state, source, focusOnly, query] session in
+            var parameters = ["state": state, "limit": "500"]
+            if source != "all" { parameters["source"] = source }
+            if focusOnly { parameters["focus"] = "true" }
+            if !query.trimmingCharacters(in: .whitespaces).isEmpty { parameters["q"] = query }
+            return try await session.get("/tasks", query: parameters) as [PMTask]
+        }) { tasks, _ in
+            ScrollView {
+                TaskSections(sections: grouped(tasks), empty: "No tasks match.")
+            }
+        }
+        .id("\(state)-\(source)-\(focusOnly)-\(query)")
+    }
+
+    /// By client, the ones with something in progress first.
+    private func grouped(_ tasks: [PMTask]) -> [TaskSection] {
+        Dictionary(grouping: tasks) { $0.clientName ?? "No client" }
+            .map { TaskSection(title: $0.key, tasks: $0.value.sorted { ($0.isActive ? 0 : 1, $0.title) < ($1.isActive ? 0 : 1, $1.title) }) }
+            .sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
+    }
+}
+
+// MARK: Upcoming
+
+struct UpcomingScreen: View {
+    var body: some View {
+        VStack(spacing: 0) {
+            PageTitle("Upcoming", subtitle: "Open tasks with a day: the one you planned them for, or else their due date.")
+            Divider().overlay(Theme.divider)
+            Loaded(load: { session in try await session.get("/tasks", query: ["scheduled": "true", "limit": "500"]) as [PMTask] }) { tasks, _ in
+                ScrollView { TaskSections(sections: Self.buckets(tasks), empty: "Nothing is scheduled. Plan a task from its menu, or give it a due date at its source.") }
+            }
+        }
+    }
+
+    /// Overdue, today, tomorrow, the rest of this week, next week, later (weeks start on Monday).
+    static func buckets(_ tasks: [PMTask], today: String = Day.today()) -> [TaskSection] {
+        let tomorrow = Day.adding(1, to: today)
+        let endOfWeek = Day.adding(6, to: Day.monday(of: today))
+        let endOfNextWeek = Day.adding(7, to: endOfWeek)
+        var lists: [String: [PMTask]] = [:]
+        for task in tasks {
+            guard let day = task.scheduledDay else { continue }
+            let name = day < today ? "Overdue" : day == today ? "Today" : day == tomorrow ? "Tomorrow" : day <= endOfWeek ? "Later this week" : day <= endOfNextWeek ? "Next week" : "Later"
+            lists[name, default: []].append(task)
+        }
+        return ["Overdue", "Today", "Tomorrow", "Later this week", "Next week", "Later"].map { name in
+            TaskSection(title: name, tasks: (lists[name] ?? []).sorted { ($0.scheduledDay ?? "") < ($1.scheduledDay ?? "") }, tint: name == "Overdue" ? Theme.danger : Theme.secondary)
+        }
+    }
+}
+
+// MARK: Projects and clients
+
+struct ProjectRow: View {
+    var project: Project
+    @State private var hovering = false
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Circle().fill(Color(hex: project.clientColor) ?? Theme.tertiary).frame(width: 8, height: 8)
+            Text(project.name).font(Theme.body)
+            if let client = project.clientName { Text(client).font(Theme.small).foregroundStyle(Theme.secondary) }
+            Spacer()
+            if let active = project.activeCount, active > 0 { Chip("\(active) in progress", systemImage: "circle.lefthalf.filled", tint: Theme.inProgress) }
+            Text("\(project.openCount ?? 0) open").font(Theme.small).foregroundStyle(Theme.secondary).monospacedDigit()
+        }
+        .padding(.horizontal, 14).frame(height: 38)
+        .background(hovering ? Theme.hover : .clear)
+        .contentShape(Rectangle())
+        .onHover { hovering = $0 }
+    }
+}
+
+struct ProjectsScreen: View {
+    @Environment(AppRouter.self) private var router
+
+    var body: some View {
+        @Bindable var router = router
+        NavigationStack(path: $router.path) {
+            VStack(spacing: 0) {
+                PageTitle("Projects")
+                Divider().overlay(Theme.divider)
+                Loaded(load: { session in try await session.get("/projects") as [Project] }) { projects, _ in
+                    ScrollView {
+                        LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
+                            ForEach(Dictionary(grouping: projects) { $0.clientName ?? "No client" }.sorted { $0.key.localizedCaseInsensitiveCompare($1.key) == .orderedAscending }, id: \.key) { client, list in
+                                Section {
+                                    ForEach(list) { project in
+                                        NavigationLink(value: AppRouter.Destination.project("\(project.clientSlug ?? "")/\(project.slug)")) { ProjectRow(project: project) }.buttonStyle(.plain)
+                                        Divider().overlay(Theme.divider)
+                                    }
+                                } header: { GroupHeader(title: client, count: list.count) }
+                            }
+                        }
+                    }
+                }
+            }
+            .navigationDestination(for: AppRouter.Destination.self) { destination in
+                if case .project(let ref) = destination { ProjectDetailScreen(ref: ref) }
+            }
+        }
+    }
+}
+
+struct ProjectDetailScreen: View {
+    var ref: String
+
+    var body: some View {
+        Loaded(load: { [ref] session in try await session.get("/projects/\(ref)") as ProjectDetail }) { detail, _ in
+            VStack(spacing: 0) {
+                PageTitle(title: detail.project.name, subtitle: [detail.project.clientName, detail.project.githubRepo, detail.project.repoPath].compactMap { $0 }.joined(separator: " · ")) { EmptyView() }
+                Divider().overlay(Theme.divider)
+                ScrollView {
+                    TaskSections(sections: [
+                        TaskSection(title: "In progress", tasks: detail.tasks.filter(\.isActive), systemImage: "circle.lefthalf.filled"),
+                        TaskSection(title: "Open", tasks: detail.tasks.filter { !$0.isActive && !$0.isDone }, systemImage: "circle.dashed")
+                    ], showProject: false, empty: "No open tasks.")
+                }
+            }
+        }
+    }
+}
+
+struct ClientsScreen: View {
+    @Environment(AppRouter.self) private var router
+
+    var body: some View {
+        @Bindable var router = router
+        NavigationStack(path: $router.path) {
+            VStack(spacing: 0) {
+                PageTitle("Clients")
+                Divider().overlay(Theme.divider)
+                Loaded(load: { session in try await session.get("/clients") as [Client] }) { clients, _ in
+                    ScrollView {
+                        LazyVStack(spacing: 0) {
+                            ForEach(clients) { client in
+                                NavigationLink(value: AppRouter.Destination.client(client.slug)) {
+                                    HStack(spacing: 10) {
+                                        Circle().fill(Color(hex: client.color) ?? Theme.tertiary).frame(width: 8, height: 8)
+                                        Text(client.name).font(Theme.body)
+                                        Spacer()
+                                        Text("\(client.projectCount ?? 0) projects").font(Theme.small).foregroundStyle(Theme.secondary)
+                                        Text("\(client.openCount ?? 0) open").font(Theme.small).foregroundStyle(Theme.secondary).monospacedDigit().frame(width: 60, alignment: .trailing)
+                                    }
+                                    .padding(.horizontal, 14).frame(height: 38).contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                Divider().overlay(Theme.divider)
+                            }
+                        }
+                    }
+                }
+            }
+            .navigationDestination(for: AppRouter.Destination.self) { destination in
+                switch destination {
+                case .client(let slug): ClientDetailScreen(slug: slug)
+                case .project(let ref): ProjectDetailScreen(ref: ref)
+                }
+            }
+        }
+    }
+}
+
+struct ClientDetailScreen: View {
+    @Environment(AppSession.self) private var session
+    var slug: String
+    @State private var summary: String?
+
+    var body: some View {
+        Loaded(load: { [slug] session in try await session.get("/clients/\(slug)") as ClientDetail }) { detail, _ in
+            VStack(spacing: 0) {
+                PageTitle(title: detail.client.name, subtitle: "\(detail.projects.count) projects") {
+                    Button { Task { await copySummary() } } label: { Label("Copy the week's summary", systemImage: "doc.on.clipboard") }.buttonStyle(.quiet)
+                }
+                Divider().overlay(Theme.divider)
+                ScrollView {
+                    VStack(spacing: 0) {
+                        GroupHeader(title: "Projects", count: detail.projects.count, systemImage: "square.stack.3d.up")
+                        ForEach(detail.projects) { project in
+                            NavigationLink(value: AppRouter.Destination.project("\(detail.client.slug)/\(project.slug)")) { ProjectRow(project: project) }.buttonStyle(.plain)
+                            Divider().overlay(Theme.divider)
+                        }
+                        TaskSections(sections: [TaskSection(title: "For the client as a whole", tasks: detail.tasks.filter { !$0.isDone })], showProject: false, empty: "")
+                    }
+                }
+            }
+        }
+    }
+
+    private func copySummary() async {
+        do {
+            let result: ClientSummary = try await session.get("/clients/\(slug)/summary")
+            Pasteboard.copy(result.markdown)
+            session.show(.success, "Copied the week's summary")
+        } catch {
+            session.show(.failure, error.localizedDescription)
+        }
+    }
+}
+
+// MARK: Changes, sources, accounts
+
+struct ChangesScreen: View {
+    @Environment(AppSession.self) private var session
+
+    var body: some View {
+        Loaded(load: { session in try await session.get("/changes") as Changes }) { changes, _ in
+            VStack(spacing: 0) {
+                PageTitle(title: "Changes", subtitle: "What changed at GitHub, ClickUp and Linear since you last looked.") {
+                    Button("Mark all seen") { Task {
+                        let _: APIClient.Empty? = try? await session.client().send("POST", "/changes/seen")
+                        session.didChangeData()
+                        await session.loadOverview()
+                    } }.buttonStyle(.quiet).disabled(changes.unseen == 0)
+                }
+                Divider().overlay(Theme.divider)
+                ScrollView {
+                    if changes.events.isEmpty { EmptyNote(text: "Nothing has changed yet.") }
+                    LazyVStack(spacing: 0) {
+                        ForEach(changes.events) { event in
+                            HStack(spacing: 10) {
+                                Circle().fill(event.unseen == true ? Theme.accent : .clear).frame(width: 6, height: 6)
+                                Text(event.kind.capitalized).font(Theme.small.weight(.medium)).foregroundStyle(Theme.secondary).frame(width: 70, alignment: .leading)
+                                Text(event.title).font(Theme.body).lineLimit(1)
+                                Spacer()
+                                if let project = event.projectName ?? event.clientName { Chip(project) }
+                                Text(event.source.capitalized).font(Theme.small).foregroundStyle(Theme.tertiary)
+                            }
+                            .padding(.horizontal, 14).frame(height: 38)
+                            Divider().overlay(Theme.divider)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+struct SourcesScreen: View {
+    @Environment(AppSession.self) private var session
+
+    var body: some View {
+        Loaded(load: { session in try await session.get("/sync") as [SyncRun] }) { runs, _ in
+            VStack(spacing: 0) {
+                PageTitle(title: "Sources", subtitle: "Where tasks come from, and when they last synced.") {
+                    Button { Task { await session.sync() } } label: { Label("Sync now", systemImage: "arrow.triangle.2.circlepath") }.buttonStyle(.quiet)
+                }
+                Divider().overlay(Theme.divider)
+                ScrollView {
+                    LazyVStack(spacing: 0) {
+                        ForEach(runs) { run in
+                            VStack(alignment: .leading, spacing: 4) {
+                                HStack {
+                                    Image(systemName: run.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill").foregroundStyle(run.ok ? Theme.success : Theme.danger)
+                                    Text(run.source.capitalized).font(Theme.body.weight(.medium))
+                                    Spacer()
+                                    Text("\(run.itemCount ?? 0) items").font(Theme.small).foregroundStyle(Theme.secondary)
+                                }
+                                if let message = run.message, !message.isEmpty {
+                                    Text(message).font(Theme.small).foregroundStyle(run.ok ? Theme.secondary : Theme.danger).textSelection(.enabled)
+                                }
+                            }
+                            .padding(14)
+                            Divider().overlay(Theme.divider)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+struct AccountsScreen: View {
+    var body: some View {
+        Loaded(load: { session in try await session.get("/accounts") as Accounts }) { accounts, _ in
+            VStack(spacing: 0) {
+                PageTitle("Accounts", subtitle: "Connect or disconnect accounts on the web app's Accounts page.")
+                Divider().overlay(Theme.divider)
+                ScrollView {
+                    if accounts.accounts.isEmpty { EmptyNote(text: "No accounts connected.") }
+                    LazyVStack(spacing: 0) {
+                        ForEach(accounts.accounts) { account in
+                            HStack(spacing: 10) {
+                                Chip(account.provider.capitalized)
+                                Text(account.login).font(Theme.body.weight(.medium))
+                                if let name = account.name, name != account.login { Text(name).font(Theme.small).foregroundStyle(Theme.secondary) }
+                                Spacer()
+                            }
+                            .padding(.horizontal, 14).frame(height: 38)
+                            Divider().overlay(Theme.divider)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

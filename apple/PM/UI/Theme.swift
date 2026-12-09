@@ -1,0 +1,46 @@
+import SwiftUI
+
+/// The look: Linear's. A dense, quiet interface, near-black in the dark and warm grey in the light, one indigo accent, hairline
+/// dividers instead of boxes, 13 pt text, and small round status icons.
+enum Theme {
+    static let accent = Color(red: 0.369, green: 0.416, blue: 0.824)
+
+    static let canvas = Color(light: .init(white: 1.0, alpha: 1), dark: .init(srgbRed: 0.090, green: 0.094, blue: 0.106, alpha: 1))
+    static let sidebar = Color(light: .init(srgbRed: 0.957, green: 0.957, blue: 0.965, alpha: 1), dark: .init(srgbRed: 0.063, green: 0.067, blue: 0.075, alpha: 1))
+    static let raised = Color(light: .init(srgbRed: 0.972, green: 0.972, blue: 0.980, alpha: 1), dark: .init(srgbRed: 0.118, green: 0.122, blue: 0.137, alpha: 1))
+    static let hover = Color(light: .init(white: 0, alpha: 0.045), dark: .init(white: 1, alpha: 0.05))
+    static let selected = Color(light: .init(white: 0, alpha: 0.075), dark: .init(white: 1, alpha: 0.09))
+    static let divider = Color(light: .init(white: 0, alpha: 0.08), dark: .init(white: 1, alpha: 0.07))
+    static let primary = Color(light: .init(srgbRed: 0.114, green: 0.122, blue: 0.145, alpha: 1), dark: .init(srgbRed: 0.929, green: 0.933, blue: 0.945, alpha: 1))
+    static let secondary = Color(light: .init(srgbRed: 0.42, green: 0.44, blue: 0.48, alpha: 1), dark: .init(srgbRed: 0.55, green: 0.57, blue: 0.62, alpha: 1))
+    static let tertiary = Color(light: .init(srgbRed: 0.62, green: 0.64, blue: 0.68, alpha: 1), dark: .init(srgbRed: 0.40, green: 0.42, blue: 0.47, alpha: 1))
+
+    static let inProgress = Color(red: 0.949, green: 0.659, blue: 0.133)
+    static let done = Color(red: 0.369, green: 0.416, blue: 0.824)
+    static let danger = Color(red: 0.89, green: 0.33, blue: 0.33)
+    static let success = Color(red: 0.30, green: 0.69, blue: 0.47)
+
+    static let body = Font.system(size: 13)
+    static let small = Font.system(size: 12)
+    static let tiny = Font.system(size: 11)
+    static let title = Font.system(size: 20, weight: .semibold)
+    static let heading = Font.system(size: 13, weight: .medium)
+    static let mono = Font.system(size: 11, design: .monospaced)
+}
+
+extension Color {
+    /// A color that follows the system appearance.
+    init(light: NSColor, dark: NSColor) {
+        self.init(nsColor: NSColor(name: nil) { appearance in
+            appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light
+        })
+    }
+
+    /// "#019eff" (or without the #), as a color; nil if it is not a hex color.
+    init?(hex: String?) {
+        guard var text = hex?.trimmingCharacters(in: .whitespaces), !text.isEmpty else { return nil }
+        if text.hasPrefix("#") { text.removeFirst() }
+        guard text.count == 6, let value = Int(text, radix: 16) else { return nil }
+        self.init(red: Double((value >> 16) & 255) / 255, green: Double((value >> 8) & 255) / 255, blue: Double(value & 255) / 255)
+    }
+}

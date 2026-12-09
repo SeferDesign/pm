@@ -1,0 +1,212 @@
+import Foundation
+
+// What the pm API returns. Every field the screens do not need is left out, and anything that may be missing is optional,
+// so a newer API never breaks an older app. Keys arrive as snake_case and are converted when decoding.
+
+nonisolated struct PMTask: Codable, Hashable, Identifiable, Sendable {
+    let id: Int
+    var title: String
+    var body: String?
+    var source: String
+    var externalId: String?
+    var status: String?
+    var state: String
+    var url: String?
+    var section: String?
+    var priority: String?
+    var estimateMinutes: Int?
+    var dueDate: String?
+    var plannedFor: String?
+    var startDate: String?
+    var focus: Bool
+    var clientId: Int?
+    var clientSlug: String?
+    var clientName: String?
+    var clientColor: String?
+    var projectId: Int?
+    var projectSlug: String?
+    var projectName: String?
+    var projectRepoPath: String?
+    var openPr: Bool?
+    var subtaskCount: Int?
+    var prCount: Int?
+    var prUrl: String?
+    var threadStatus: String?
+    var threadLink: String?
+    var assignees: [String]?
+    var labels: [String]?
+
+    var isDone: Bool { state == "done" || state == "dropped" }
+    var isActive: Bool { state == "active" }
+    /// The day this task is for: the one planned for it, else its due date.
+    var scheduledDay: String? { plannedFor ?? dueDate }
+}
+
+/// One task as the task page shows it: with its prompt, branch and subtasks.
+nonisolated struct TaskDetail: Decodable, Sendable {
+    var task: PMTask
+    var prompt: String?
+    var branch: String?
+    var subtasks: [PMTask]
+
+    private enum Keys: String, CodingKey { case prompt, branch, subtasks }
+
+    init(from decoder: Decoder) throws {
+        task = try PMTask(from: decoder)
+        let container = try decoder.container(keyedBy: Keys.self)
+        prompt = try container.decodeIfPresent(String.self, forKey: .prompt)
+        branch = try container.decodeIfPresent(String.self, forKey: .branch)
+        subtasks = try container.decodeIfPresent([PMTask].self, forKey: .subtasks) ?? []
+    }
+}
+
+nonisolated struct Project: Codable, Hashable, Identifiable, Sendable {
+    let id: Int
+    var slug: String
+    var name: String
+    var status: String?
+    var description: String?
+    var repoPath: String?
+    var clientId: Int?
+    var clientSlug: String?
+    var clientName: String?
+    var clientColor: String?
+    var githubRepo: String?
+    var openCount: Int?
+    var activeCount: Int?
+    var lastActivityAt: String?
+}
+
+nonisolated struct ProjectDetail: Decodable, Sendable {
+    var project: Project
+    var tasks: [PMTask]
+
+    private enum Keys: String, CodingKey { case tasks }
+
+    init(from decoder: Decoder) throws {
+        project = try Project(from: decoder)
+        tasks = try decoder.container(keyedBy: Keys.self).decodeIfPresent([PMTask].self, forKey: .tasks) ?? []
+    }
+}
+
+nonisolated struct Client: Codable, Hashable, Identifiable, Sendable {
+    let id: Int
+    var slug: String
+    var name: String
+    var color: String?
+    var archived: Bool?
+    var projectCount: Int?
+    var openCount: Int?
+    var activeCount: Int?
+}
+
+nonisolated struct ClientDetail: Decodable, Sendable {
+    var client: Client
+    var projects: [Project]
+    var tasks: [PMTask]
+
+    private enum Keys: String, CodingKey { case projects, tasks }
+
+    init(from decoder: Decoder) throws {
+        client = try Client(from: decoder)
+        let container = try decoder.container(keyedBy: Keys.self)
+        projects = try container.decodeIfPresent([Project].self, forKey: .projects) ?? []
+        tasks = try container.decodeIfPresent([PMTask].self, forKey: .tasks) ?? []
+    }
+}
+
+nonisolated struct ClientSummary: Decodable, Sendable {
+    var markdown: String
+}
+
+nonisolated struct AgentStatus: Codable, Hashable, Sendable {
+    var online: Bool
+    var host: String?
+    var seenAt: String?
+}
+
+nonisolated struct SyncRun: Codable, Hashable, Identifiable, Sendable {
+    var source: String
+    var startedAt: String?
+    var finishedAt: String?
+    var ok: Bool
+    var itemCount: Int?
+    var message: String?
+    var id: String { source }
+}
+
+nonisolated struct Counts: Codable, Hashable, Sendable {
+    var open: Int
+    var active: Int
+    var focus: Int
+}
+
+nonisolated struct Overview: Decodable, Sendable {
+    var counts: Counts
+    var projects: [Project]
+    var focus: [PMTask]
+    var active: [PMTask]
+    var agents: [PMTask]?
+    var sync: [SyncRun]
+    var agent: AgentStatus
+    var changes: Unseen?
+
+    nonisolated struct Unseen: Codable, Hashable, Sendable { var unseen: Int }
+}
+
+nonisolated struct ChangeEvent: Codable, Hashable, Identifiable, Sendable {
+    let id: Int
+    var taskId: Int?
+    var source: String
+    var kind: String
+    var title: String
+    var detail: String?
+    var clientName: String?
+    var projectName: String?
+    var createdAt: String
+    var unseen: Bool?
+}
+
+nonisolated struct Changes: Decodable, Sendable {
+    var events: [ChangeEvent]
+    var unseen: Int
+}
+
+nonisolated struct SearchResults: Decodable, Sendable {
+    var tasks: [PMTask]
+    var projects: [Project]
+    var clients: [Client]
+    var notes: [Note]
+
+    nonisolated struct Note: Codable, Hashable, Identifiable, Sendable {
+        var file: String
+        var title: String
+        var id: String { file }
+    }
+
+    static let empty = SearchResults(tasks: [], projects: [], clients: [], notes: [])
+}
+
+nonisolated struct Account: Codable, Hashable, Identifiable, Sendable {
+    let id: Int
+    var provider: String
+    var login: String
+    var name: String?
+    var createdAt: String?
+}
+
+nonisolated struct Accounts: Decodable, Sendable {
+    var accounts: [Account]
+}
+
+nonisolated struct LaunchResult: Decodable, Sendable {
+    nonisolated struct Queued: Decodable, Sendable { let id: Int }
+    var launch: Queued
+    var agent: AgentStatus
+}
+
+nonisolated struct LaunchState: Decodable, Sendable {
+    var status: String
+    var message: String?
+    var resultUrl: String?
+}

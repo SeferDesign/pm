@@ -1,0 +1,236 @@
+//! `pm agent`: the web app runs in Docker and cannot start anything on your Mac, so it queues launches and this loop,
+//! running on the Mac, claims each one, runs it, and reports back. `pm agent install` keeps it running with launchd.
+
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::time::{Duration, Instant};
+
+use anyhow::{Context, Result};
+use serde_json::{Value, json};
+
+use crate::api::Api;
+use crate::config::Config;
+use crate::launch::{self, Action};
+use crate::notes;
+use crate::out::Out;
+
+pub const LABEL: &str = "com.seferdesign.pm-agent";
+
+pub fn hostname() -> String {
+    Command::new("hostname").arg("-s").output().ok()
+        .map(|output| String::from_utf8_lossy(&output.stdout).trim().to_string())
+        .filter(|name| !name.is_empty())
+        .unwrap_or_else(|| "mac".into())
+}
+
+/// Claims and runs at most one launch. Returns whether there was one.
+pub fn step(api: &Api, host: &str, editor: Option<&str>, out: &Out) -> Result<bool> {
+    let claim = api.post("/launches/claim", &json!({ "host": host }))?;
+    let Some(queued) = claim.get("launch").filter(|launch| !launch.is_null()) else { return Ok(false) };
+    let id = queued.get("id").and_then(Value::as_i64).context("the claimed launch has no id")?;
+    let name = queued.get("action").and_then(Value::as_str).unwrap_or("");
+    let title = queued.get("title").and_then(Value::as_str).unwrap_or("");
+    let task = claim.get("task").filter(|task| !task.is_null());
+    let project = claim.get("project").filter(|project| !project.is_null());
+    let result = if name == "pick" {
+        // A Finder dialog for the web app's project form; the chosen path goes back as the result.
+        let options = queued.get("options").cloned().unwrap_or(Value::Null);
+        let extensions: Vec<String> = options["extensions"].as_array()
+            .map(|list| list.iter().filter_map(Value::as_str).map(String::from).collect()).unwrap_or_default();
+        launch::pick(options["kind"].as_str().unwrap_or("folder"), title, options["start"].as_str(), &extensions)
+            .map(|path| launch::Outcome { message: format!("Chose {path}"), url: Some(path) })
+    } else if name == "plan" {
+        // Claude plans the day or week: it is given the facts and answers in a fixed shape, and pm checks the answer.
+        run_plan(api, claim.get("plan"))
+    } else {
+        match Action::parse(name) {
+            Some(action) => launch::run(action, project, task, editor, &launch::Extras::from_options(queued.get("options").unwrap_or(&Value::Null))),
+            None => Err(anyhow::anyhow!("unknown action {name}")),
+        }
+    };
+    let report = match &result {
+        Ok(outcome) => json!({ "ok": true, "message": outcome.message, "url": outcome.url }),
+        Err(error) => json!({ "ok": false, "message": format!("{error:#}") }),
+    };
+    out.say(format!("[{name}] {title}: {}", report["message"].as_str().unwrap_or("")));
+    api.post(&format!("/launches/{id}/finish"), &report)?;
+    Ok(true)
+}
+
+/// Asks Claude for a plan and hands the answer (or why there is none) to the API, which checks it against your calendar.
+fn run_plan(api: &Api, plan: Option<&Value>) -> Result<launch::Outcome> {
+    let plan = plan.context("the plan request was missing")?;
+    let id = plan.get("id").and_then(Value::as_i64).context("the plan has no id")?;
+    match launch::run_claude(plan) {
+        Ok(answer) => {
+            api.post(&format!("/plans/{id}/proposal"), &json!({ "output": answer }))?;
+            Ok(launch::Outcome { message: "AI proposed a plan".into(), url: None })
+        }
+        Err(error) => {
+            // Tell the web app too, so it shows the rule-based plan with the reason instead of waiting.
+            let _ = api.post(&format!("/plans/{id}/proposal"), &json!({ "error": format!("{error:#}") }));
+            Err(error)
+        }
+    }
+}
+
+/// Checks the T3 threads pm started for tasks and reports what it sees (working, waiting for you, a pull request), so
+/// the web app can show it. Quietly does nothing when T3 can't be asked.
+pub fn watch_threads(api: &Api) -> Result<()> {
+    let watch = api.get("/threads/watch")?;
+    let mut reports = Vec::new();
+    for item in watch.as_array().cloned().unwrap_or_default() {
+        let (Some(task), Some(thread), Some(link)) = (item["task_id"].as_i64(), item["thread_id"].as_str(), item["link"].as_str()) else { continue };
+        match launch::thread_snapshot(thread) {
+            launch::Snapshot::Found(shown) => reports.push(launch::thread_report(task, thread, link, &shown)),
+            launch::Snapshot::Missing => reports.push(json!({ "task_id": task, "thread_id": thread, "link": link, "status": "settled" })),
+            launch::Snapshot::Unavailable => {}
+        }
+    }
+    if !reports.is_empty() {
+        api.post("/threads/report", &json!({ "threads": reports }))?;
+    }
+    Ok(())
+}
+
+/// Polls every two seconds, forever (or once with `once`). A dropped connection is retried, not fatal.
+pub fn run(api: &Api, config: &Config, editor: Option<&str>, once: bool, out: &Out) -> Result<()> {
+    let host = hostname();
+    if once {
+        let ran = step(api, &host, editor, out)?;
+        out.done(if ran { "" } else { "Nothing queued." }, json!({ "ran": ran }));
+        return Ok(());
+    }
+    out.say(format!("pm agent on {host}, watching {} for launches. Ctrl-C stops it.", api.site()));
+    let mut last_error = String::new();
+    let mut last_threads = Instant::now() - Duration::from_secs(60);
+    let mut last_notes = Instant::now() - Duration::from_secs(3600);
+    let mut notes_sent = String::new();
+    loop {
+        // A pm that cannot read your notes folder (the cloud one) is sent it whenever it changes.
+        if last_notes.elapsed() >= Duration::from_secs(60) {
+            last_notes = Instant::now();
+            if let Err(error) = send_notes(api, config, &mut notes_sent) {
+                eprintln!("pm agent: could not send the notes: {error:#}");
+            }
+        }
+        if last_threads.elapsed() >= Duration::from_secs(30) {
+            last_threads = Instant::now();
+            if let Err(error) = watch_threads(api) {
+                eprintln!("pm agent: could not check threads: {error:#}");
+            }
+        }
+        match step(api, &host, editor, out) {
+            Ok(true) => continue,
+            Ok(false) => last_error.clear(),
+            Err(error) => {
+                let message = format!("{error:#}");
+                if message != last_error {
+                    eprintln!("pm agent: {message}");
+                    last_error = message;
+                }
+                std::thread::sleep(Duration::from_secs(3));
+            }
+        }
+        std::thread::sleep(Duration::from_secs(2));
+    }
+}
+
+/// Sends the notes folder when the API wants it and something changed since the last time.
+fn send_notes(api: &Api, config: &Config, sent: &mut String) -> Result<()> {
+    let Some(folder) = notes::folder(config) else { return Ok(()) };
+    if !notes::wanted(api) {
+        return Ok(());
+    }
+    let found = notes::collect(&folder);
+    let fingerprint = notes::fingerprint(&found);
+    if &fingerprint == sent {
+        return Ok(());
+    }
+    notes::push(api, &folder, &found)?;
+    *sent = fingerprint;
+    Ok(())
+}
+
+fn escape(text: &str) -> String {
+    text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
+}
+
+/// The launchd job: runs `pm agent` at login and restarts it if it stops, with your current PATH so it finds t3, rex,
+/// git and the editor.
+pub fn plist(program: &Path, path_env: &str, home: &str, log: &Path) -> String {
+    format!(r#"<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>{LABEL}</string>
+  <key>ProgramArguments</key>
+  <array><string>{}</string><string>agent</string></array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key><string>{}</string>
+    <key>HOME</key><string>{}</string>
+  </dict>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>ThrottleInterval</key><integer>10</integer>
+  <key>StandardOutPath</key><string>{}</string>
+  <key>StandardErrorPath</key><string>{}</string>
+</dict>
+</plist>
+"#, escape(&program.to_string_lossy()), escape(path_env), escape(home), escape(&log.to_string_lossy()), escape(&log.to_string_lossy()))
+}
+
+fn plist_path() -> Result<PathBuf> {
+    let home = std::env::var_os("HOME").context("HOME is not set")?;
+    Ok(PathBuf::from(home).join("Library/LaunchAgents").join(format!("{LABEL}.plist")))
+}
+
+fn domain() -> String {
+    let uid = Command::new("id").arg("-u").output().ok().map(|output| String::from_utf8_lossy(&output.stdout).trim().to_string()).unwrap_or_default();
+    format!("gui/{uid}")
+}
+
+pub fn install(out: &Out) -> Result<()> {
+    let program = std::env::current_exe().context("could not find the pm program")?;
+    let home = std::env::var("HOME").context("HOME is not set")?;
+    let log = crate::config::ensure_home()?.join("agent.log");
+    let path = plist_path()?;
+    std::fs::create_dir_all(path.parent().unwrap())?;
+    std::fs::write(&path, plist(&program, &std::env::var("PATH").unwrap_or_default(), &home, &log))?;
+    let domain = domain();
+    Command::new("launchctl").args(["bootout", &format!("{domain}/{LABEL}")]).output().ok();
+    let loaded = Command::new("launchctl").args(["bootstrap", &domain, &path.to_string_lossy()]).output()?;
+    if !loaded.status.success() {
+        anyhow::bail!("launchctl bootstrap failed: {}", String::from_utf8_lossy(&loaded.stderr).trim());
+    }
+    out.done(
+        format!("pm agent now runs in the background and at login.\nLog: {}\nJob: {}", log.display(), path.display()),
+        json!({ "plist": path, "log": log }),
+    );
+    Ok(())
+}
+
+pub fn uninstall(out: &Out) -> Result<()> {
+    let path = plist_path()?;
+    Command::new("launchctl").args(["bootout", &format!("{}/{LABEL}", domain())]).output().ok();
+    if path.exists() {
+        std::fs::remove_file(&path)?;
+    }
+    out.done("pm agent stopped and removed.", json!({ "removed": path }));
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_launchd_job_runs_the_agent_with_this_path() {
+        let text = plist(Path::new("/Users/me/.cargo/bin/pm"), "/opt/homebrew/bin:/usr/bin", "/Users/me", Path::new("/Users/me/.pm/agent.log"));
+        assert!(text.contains("<string>/Users/me/.cargo/bin/pm</string><string>agent</string>"));
+        assert!(text.contains("<key>PATH</key><string>/opt/homebrew/bin:/usr/bin</string>"));
+        assert!(text.contains(LABEL));
+        assert!(plist(Path::new("/a&b"), "", "", Path::new("/l")).contains("/a&amp;b"));
+    }
+}

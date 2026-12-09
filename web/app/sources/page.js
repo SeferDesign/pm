@@ -1,0 +1,69 @@
+import { getApiData } from '../../lib/api.js';
+import { notesAppLabels, sourceLabels, timeAgo } from '../../lib/format.js';
+import BrandIcon from '../../components/BrandIcon.js';
+import Notice from '../../components/Notice.js';
+import SettingSelect from '../../components/SettingSelect.js';
+import PageHeading from '../../components/PageHeading.js';
+import SyncButton from '../../components/SyncButton.js';
+import { Badge } from '../../components/ui/badge.js';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card.js';
+
+export const metadata = { title: 'Sources' };
+
+const setup = {
+  markdown: 'Set NOTES_DIR in .env to the folder that holds one folder per client, then restart. Notes are for reading: pm lists them, links them to clients and projects, and opens them in your notes app. It never makes tasks from them.',
+  github: 'Connect a GitHub account under Accounts (or set GITHUB_TOKEN). Add a repository to a project to follow its issues and pull requests.',
+  clickup: 'Connect a ClickUp account under Accounts (or set CLICKUP_API_TOKEN). Add lists, folders or spaces to a project to follow their tasks.',
+  linear: 'Connect a Linear account under Accounts (or set LINEAR_API_KEY). Add teams or projects to a project to follow their issues.'
+};
+
+export default async function SourcesPage() {
+  const [session, sync, agentStatus] = await Promise.all([getApiData('/session'), getApiData('/sync'), getApiData('/agent')]);
+  if (session.error) return <Notice>{session.error}</Notice>;
+  const runs = Object.fromEntries((sync.data || []).map((run) => [run.source, run]));
+  const agent = agentStatus.data;
+  return (
+    <>
+      <PageHeading title="Sources" description="Where tasks come from (GitHub, ClickUp and Linear), and the notes folder, which pm only reads. pm refreshes them on a timer; sync now to refresh straight away." />
+      <div className="project-grid">
+        {Object.entries(sourceLabels).map(([source, label]) => {
+          const run = runs[source];
+          const configured = session.data.sources[source];
+          return (
+            <Card key={source} className="gap-3 py-4">
+              <CardHeader className="px-4">
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <BrandIcon source={source} className="size-5" />{label}
+                  <Badge variant={!configured ? 'warning' : run && !run.ok ? 'danger' : 'success'}>{!configured ? 'Not set up' : run && !run.ok ? 'Problem' : 'Ready'}</Badge>
+                </CardTitle>
+                <CardDescription>{run ? `Synced ${timeAgo(run.finished_at)}${source === 'markdown' ? '' : `, ${run.item_count ?? 0} tasks`}` : 'Not synced yet'}</CardDescription>
+              </CardHeader>
+              <CardContent className="grid gap-3 px-4 text-sm">
+                {source === 'markdown' && session.data.notes_root ? <p className="font-mono text-xs">{session.data.notes_root}</p> : null}
+                {source === 'markdown' ? (
+                  <SettingSelect name="notes_app" label="Open notes files in" value={session.data.notes_app} options={notesAppLabels} />
+                ) : null}
+                {source === 'clickup' ? (
+                  <SettingSelect name="clickup_links" label="Open ClickUp links in" value={session.data.clickup_links} options={{ app: 'ClickUp app', web: 'Browser' }} />
+                ) : null}
+                {source === 'linear' ? (
+                  <SettingSelect name="linear_links" label="Open Linear links in" value={session.data.linear_links} options={{ app: 'Linear app', web: 'Browser' }} />
+                ) : null}
+                {run?.message ? <p className={run.ok ? 'text-muted-foreground' : 'text-danger'}>{run.message}</p> : null}
+                {!configured ? <p className="text-muted-foreground">{setup[source]}</p> : null}
+                <div><SyncButton source={source} label={`Sync ${label}`} /></div>
+              </CardContent>
+            </Card>
+          );
+        })}
+        <Card className="gap-3 py-4">
+          <CardHeader className="px-4">
+            <CardTitle className="flex items-center gap-2 text-base">pm agent <Badge variant={agent?.online ? 'success' : 'warning'}>{agent?.online ? 'Running' : 'Not running'}</Badge></CardTitle>
+            <CardDescription>{agent?.seen_at ? `Last seen ${timeAgo(agent.seen_at)}${agent.host ? ` on ${agent.host}` : ''}` : 'Never seen'}</CardDescription>
+          </CardHeader>
+          <CardContent className="px-4 text-sm text-muted-foreground">Starts T3 threads, Rex tabs and the editor on your Mac. Install it with <code>pm agent install</code>.</CardContent>
+        </Card>
+      </div>
+    </>
+  );
+}

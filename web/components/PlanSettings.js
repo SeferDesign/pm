@@ -1,0 +1,136 @@
+'use client';
+
+import { useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { toast } from 'sonner';
+import { apiFetch } from '../lib/client-api.js';
+import CalendarPicker from './CalendarPicker.js';
+import { Button } from './ui/button.js';
+import { Input } from './ui/input.js';
+import { Textarea } from './ui/textarea.js';
+
+const weekdayNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+// The API numbers days like JavaScript: 0 is Sunday, 1 is Monday.
+const weekdayNumbers = [1, 2, 3, 4, 5, 6, 0];
+const breakText = (breaks) => breaks.map((item) => `${item.start}-${item.end}`).join(', ');
+
+function parseBreaks(text) {
+  return text.split(',').map((part) => part.trim()).filter(Boolean).map((part) => {
+    const match = part.match(/^(\d{1,2}:\d{2})\s*-\s*(\d{1,2}:\d{2})$/);
+    if (!match) throw new Error(`"${part}" is not a break like 12:00-12:45`);
+    return { start: match[1].padStart(5, '0'), end: match[2].padStart(5, '0') };
+  });
+}
+
+/** Everything about how days are planned. Nothing here is built in: the work day, breaks and block sizes are yours. */
+export default function PlanSettings({ settings, calendars, target }) {
+  const router = useRouter();
+  const [values, setValues] = useState({ ...settings, breaks: breakText(settings.breaks || []), model: settings.claude_model || '', timezone: settings.timezone || '' });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const list = calendars;
+  const set = (field) => (event) => setValues((previous) => ({ ...previous, [field]: event.target.type === 'checkbox' ? event.target.checked : event.target.value }));
+  const number = (field) => (event) => setValues((previous) => ({ ...previous, [field]: event.target.value === '' ? '' : Number(event.target.value) }));
+  const toggleDay = (day) => setValues((previous) => ({ ...previous, workdays: previous.workdays.includes(day) ? previous.workdays.filter((item) => item !== day) : [...previous.workdays, day].sort((a, b) => a - b) }));
+
+  async function submit(event) {
+    event.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      await apiFetch('/planning/settings', {
+        method: 'PATCH',
+        body: {
+          work_start: values.work_start, work_end: values.work_end, workdays: values.workdays, breaks: parseBreaks(values.breaks),
+          buffer_minutes: values.buffer_minutes, default_task_minutes: values.default_task_minutes, min_block_minutes: values.min_block_minutes,
+          max_block_minutes: values.max_block_minutes, max_focus_minutes: values.max_focus_minutes, plan_by: values.plan_by, use_claude: values.use_claude,
+          claude_model: values.model || null, preferences: values.preferences, event_prefix: values.event_prefix, app_url: values.app_url || '', timezone: values.timezone || null
+        }
+      });
+      toast.success('Saved');
+      router.refresh();
+    } catch (failure) {
+      setError(failure.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const field = (label, control, help) => (
+    <label className="form-field">
+      <span className="form-label">{label}</span>
+      {control}
+      {help ? <span className="form-help">{help}</span> : null}
+    </label>
+  );
+
+  return (
+    <form onSubmit={submit} className="grid max-w-3xl gap-8">
+      <section className="form-section">
+        <h2>Your work day</h2>
+        <div className="record-form">
+          {field('Starts', <Input type="time" value={values.work_start} onChange={set('work_start')} required />)}
+          {field('Ends', <Input type="time" value={values.work_end} onChange={set('work_end')} required />)}
+          <div className="form-field form-field-wide">
+            <span className="form-label">Work days</span>
+            <div className="flex flex-wrap gap-3">
+              {weekdayNumbers.map((day, index) => (
+                <label key={day} className="flex items-center gap-1.5 text-sm"><input type="checkbox" checked={values.workdays.includes(day)} onChange={() => toggleDay(day)} /> {weekdayNames[index]}</label>
+              ))}
+            </div>
+          </div>
+          {field('Breaks', <Input value={values.breaks} onChange={set('breaks')} placeholder="12:00-12:45" />, 'Time that is never planned over, as start-end, separated by commas.')}
+          {field('Time zone', <Input value={values.timezone} onChange={set('timezone')} placeholder="America/Chicago" />, 'Blank uses the server’s time zone.')}
+        </div>
+      </section>
+
+      <section className="form-section">
+        <h2>Blocks</h2>
+        <div className="record-form">
+          {field('Plan by', (
+            <select className="form-select" value={values.plan_by || 'project'} onChange={set('plan_by')}>
+              <option value="project">Project: events read “Client - project”</option>
+              <option value="task">Task: one event per task</option>
+            </select>
+          ), 'The default for new plans. You can pick the other when you make a plan.')}
+          {field('Gap between blocks (minutes)', <Input type="number" min={0} max={120} value={values.buffer_minutes} onChange={number('buffer_minutes')} />)}
+          {field('Time for a task without an estimate (minutes)', <Input type="number" min={5} max={480} value={values.default_task_minutes} onChange={number('default_task_minutes')} />)}
+          {field('Shortest block (minutes)', <Input type="number" min={5} max={240} value={values.min_block_minutes} onChange={number('min_block_minutes')} />)}
+          {field('Longest block (minutes)', <Input type="number" min={15} max={480} value={values.max_block_minutes} onChange={number('max_block_minutes')} />)}
+          {field('Most planned in a day (minutes)', <Input type="number" min={30} max={1440} value={values.max_focus_minutes} onChange={number('max_focus_minutes')} />, 'Keeps a day from being packed solid.')}
+          {field('pm address for event links', <Input value={values.app_url || ''} onChange={set('app_url')} placeholder="https://your-mac.tailnet.ts.net:8443" />, 'Planned by project, an event’s description is a link to the project in pm. Blank uses the address you lock the plan from.')}
+          {field('Prefix for events', <Input value={values.event_prefix} onChange={set('event_prefix')} placeholder="pm: " />, 'Added to the title of events pm creates.')}
+        </div>
+      </section>
+
+      <section className="form-section">
+        <h2>AI</h2>
+        <div className="record-form">
+          <label className="form-field form-field-wide flex-row items-center gap-2">
+            <input type="checkbox" checked={values.use_claude} onChange={set('use_claude')} />
+            <span className="form-label">Let AI propose plans</span>
+          </label>
+          <span className="form-help form-field-wide -mt-4">The AI is Claude, run through your Claude subscription with <code>claude -p</code> on your Mac (<code>pm agent</code> must be running). It sees your event titles and times, and the titles and dates of tasks. Off: pm plans with its own rules.</span>
+          {field('Model', <Input value={values.model} onChange={set('model')} placeholder="Default" />, 'A Claude model name or alias such as sonnet or opus. Blank uses the default.')}
+          <label className="form-field form-field-wide">
+            <span className="form-label">Your preferences</span>
+            <Textarea rows={3} value={values.preferences} onChange={set('preferences')} placeholder="Deep work in the morning. Keep Friday afternoon light. Never start before 9 on Mondays." />
+            <span className="form-help">Told to the AI every time it plans.</span>
+          </label>
+        </div>
+      </section>
+
+      <section className="form-section">
+        <h2>Calendars</h2>
+        {list.length ? (
+          <>
+            <CalendarPicker key={list.map((calendar) => calendar.id).join(',')} calendars={list} target={target} />
+          </>
+        ) : <p className="text-sm text-muted-foreground">No calendars yet. Connect a Google account on the Accounts page.</p>}
+      </section>
+
+      {error ? <p className="text-sm text-danger">{error}</p> : null}
+      <div className="form-actions"><Button type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save'}</Button></div>
+    </form>
+  );
+}
