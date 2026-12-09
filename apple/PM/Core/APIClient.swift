@@ -61,10 +61,24 @@ nonisolated struct APIClient: Sendable {
         init(from decoder: Decoder) throws {}
     }
 
+    /// One segment of a path with everything that could be mistaken for structure escaped, so "acme/site" travels as acme%2Fsite.
+    static func segment(_ value: String) -> String {
+        var allowed = CharacterSet.urlPathAllowed
+        allowed.remove(charactersIn: "/")
+        return value.addingPercentEncoding(withAllowedCharacters: allowed) ?? value
+    }
+
+    /// The address of a request. `path` is taken as it is, so escapes already in it (see `segment`) are kept rather than escaped again.
+    static func requestURL(base: URL, path: String, query: [String: String] = [:]) -> URL? {
+        guard var components = URLComponents(url: base, resolvingAgainstBaseURL: false) else { return nil }
+        components.percentEncodedPath = components.percentEncodedPath.trimmingCharacters(in: CharacterSet(charactersIn: "/")).isEmpty
+            ? path : "/" + components.percentEncodedPath.trimmingCharacters(in: CharacterSet(charactersIn: "/")) + (path.hasPrefix("/") ? path : "/" + path)
+        if !query.isEmpty { components.queryItems = query.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) } }
+        return components.url
+    }
+
     private func request<T: Decodable & Sendable>(_ method: String, _ path: String, query: [String: String], body: Data?) async throws -> T {
-        var components = URLComponents(url: baseURL.appending(path: path), resolvingAgainstBaseURL: false)
-        if !query.isEmpty { components?.queryItems = query.sorted { $0.key < $1.key }.map { URLQueryItem(name: $0.key, value: $0.value) } }
-        guard let url = components?.url else { throw APIError.badResponse }
+        guard let url = Self.requestURL(base: baseURL, path: path, query: query) else { throw APIError.badResponse }
         var bearer = try await credentials.bearer()
         var retried = false
         while true {

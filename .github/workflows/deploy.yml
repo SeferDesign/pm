@@ -116,6 +116,7 @@ jobs:
           ACME_EMAIL: ${{ vars.ACME_EMAIL }}
           ALERT_EMAIL: ${{ vars.ALERT_EMAIL }}
           INSTANCE_TYPE: ${{ vars.INSTANCE_TYPE }}
+          OIDC_SUBJECT_PREFIX: ${{ vars.OIDC_SUBJECT_PREFIX }}
 
   # Tags the commit that was just deployed and publishes the release with generated notes. It runs only after the
   # deploy succeeded, so every tag is a version that really went out.

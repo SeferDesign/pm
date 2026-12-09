@@ -40,23 +40,28 @@ enum Theme {
 }
 
 /// A color as plain numbers, so the same palette builds an `NSColor` on the Mac and a `UIColor` on iPhone and iPad.
-struct Tone {
+nonisolated struct Tone: Sendable {
     var red: Double, green: Double, blue: Double, alpha: Double
     init(white: Double, alpha: Double) { (red, green, blue, self.alpha) = (white, white, white, alpha) }
     init(srgbRed: Double, green: Double, blue: Double, alpha: Double) { (red, self.green, self.blue, self.alpha) = (srgbRed, green, blue, alpha) }
 }
 
+// The system resolves a dynamic color on whatever thread is drawing, never on the main actor, so everything it calls is nonisolated.
+#if os(macOS)
+private nonisolated func platformColor(_ tone: Tone) -> NSColor { NSColor(srgbRed: tone.red, green: tone.green, blue: tone.blue, alpha: tone.alpha) }
+#else
+private nonisolated func platformColor(_ tone: Tone) -> UIColor { UIColor(red: tone.red, green: tone.green, blue: tone.blue, alpha: tone.alpha) }
+#endif
+
 extension Color {
     /// A color that follows the system appearance.
     init(light: Tone, dark: Tone) {
         #if os(macOS)
-        func platform(_ tone: Tone) -> NSColor { NSColor(srgbRed: tone.red, green: tone.green, blue: tone.blue, alpha: tone.alpha) }
-        self.init(nsColor: NSColor(name: nil) { appearance in
-            appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? platform(dark) : platform(light)
+        self.init(nsColor: NSColor(name: nil) { @Sendable appearance in
+            appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? platformColor(dark) : platformColor(light)
         })
         #else
-        func platform(_ tone: Tone) -> UIColor { UIColor(red: tone.red, green: tone.green, blue: tone.blue, alpha: tone.alpha) }
-        self.init(uiColor: UIColor { $0.userInterfaceStyle == .dark ? platform(dark) : platform(light) })
+        self.init(uiColor: UIColor { @Sendable traits in traits.userInterfaceStyle == .dark ? platformColor(dark) : platformColor(light) })
         #endif
     }
 

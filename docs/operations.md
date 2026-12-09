@@ -16,9 +16,12 @@ These need your AWS and GitHub accounts, so they are yours to do once. Everythin
    status of the CI workflow, as for Biz. Nothing about you is in the code, so set it in two places:
 
    - **`.env`** (used by `npm run cloud`): `APP_DOMAIN_NAME`, `API_DOMAIN_NAME`, `HOSTED_ZONE_NAME`, `HOSTED_ZONE_ID`,
-     `ACME_EMAIL`, optionally `ALERT_EMAIL`, and `GITHUB_REPOSITORY` (`owner/name`). See `.env.sample`.
+     `ACME_EMAIL`, optionally `ALERT_EMAIL`, and `GITHUB_REPOSITORY` (`owner/name`). See `.env.sample`. A repository made
+     recently signs in to AWS by id rather than by name; if `gh api repos/<owner>/<repo>/actions/oidc/customization/sub` says
+     `"use_immutable_subject": true`, also set `OIDC_SUBJECT_PREFIX` to its `sub_claim_prefix`, or the deploy role refuses the
+     workflow with "Not authorized to perform sts:AssumeRoleWithWebIdentity".
    - **GitHub repository variables** (Settings → Secrets and variables → Actions → Variables), for the Deploy and
-     Verify backup workflows: the same names, plus `AWS_ACCOUNT_ID`. They are variables, not secrets: none is sensitive.
+     Verify backup workflows: the same names (including `OIDC_SUBJECT_PREFIX`, if you set it), plus `AWS_ACCOUNT_ID`. They are variables, not secrets: none is sensitive.
 2. **AWS.** pm shares Biz's AWS account and CDK bootstrap, and the existing GitHub OIDC provider. From this folder, with your
    AWS credentials (`npm run cloud` uses the 1Password AWS plugin the same way Biz does):
 

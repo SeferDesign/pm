@@ -85,6 +85,12 @@ struct ModelTests {
         #expect(detail.task.id == tasks[0].id)
         let project: ProjectDetail = try await client.get("/projects/\(tasks.compactMap(\.projectId).first ?? 1)")
         #expect(!project.project.name.isEmpty)
+        // A project page opens by client and project name, the way the screens ask for it.
+        let listed: [Project] = try await client.get("/projects")
+        if let first = listed.first(where: { $0.clientSlug != nil }) {
+            let byName: ProjectDetail = try await client.get("/projects/\(APIClient.segment("\(first.clientSlug ?? "")/\(first.slug)"))")
+            #expect(byName.project.id == first.id)
+        }
         let listing: [PlanListing] = try await client.get("/plans", query: ["date": Day.today(), "kind": "day"])
         for item in listing { let _: Plan = try await client.get("/plans/\(item.id)") }
         let _: CalendarList = try await client.get("/calendars")
