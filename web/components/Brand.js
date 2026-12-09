@@ -1,10 +1,32 @@
-import Link from 'next/link';
+'use client';
 
-/** pm's mark on the sign-in and consent pages. */
-export default function Brand({ href = '/', classes = '' }) {
+import { createContext, useContext } from 'react';
+import Link from 'next/link';
+import { cn } from '../lib/utils.js';
+
+// Whose pm this is (BRAND_NAME and BRAND_LOGO in .env), given once by the layout so the sidebar and the pages shown
+// without the app around them (sign in, recover a password, approve an app) draw the same mark.
+const BrandContext = createContext({ name: '', logo: '' });
+export const BrandProvider = BrandContext.Provider;
+
+/** The owner's logo with a small pm mark after it. With no logo (or the collapsed sidebar), the mark alone, larger. */
+export function BrandLockup({ brand, size = 'md', showLogo = true }) {
+  const withLogo = showLogo && brand.logo;
+  const large = size === 'lg';
   return (
-    <Link className={`inline-flex items-center gap-2 text-2xl font-semibold tracking-tight ${classes}`} href={href}>
-      <span className="grid size-9 place-items-center rounded-lg bg-foreground text-background">pm</span>
+    <>
+      {withLogo ? <img src={brand.logo} alt={brand.name} className={cn('h-auto max-w-none shrink-0 brightness-0 dark:invert', large ? 'w-[170px]' : 'w-[130px]')} /> : null}
+      <img src="/images/pm.svg" alt="pm" className={cn('shrink-0 dark:invert', withLogo ? (large ? 'size-6 rounded' : 'size-5 rounded-[5px]') : (large ? 'size-11 rounded-md' : 'size-8 rounded-md'))} />
+    </>
+  );
+}
+
+/** The mark on the sign-in, password and consent pages. */
+export default function Brand({ href = '/' }) {
+  const brand = useContext(BrandContext);
+  return (
+    <Link href={href} aria-label={brand.name ? `pm, ${brand.name}` : 'pm'} className="inline-flex items-center gap-2.5">
+      <BrandLockup brand={brand} size="lg" />
     </Link>
   );
 }

@@ -77,7 +77,6 @@ private struct Detail: View {
 private struct Sidebar: View {
     @Environment(AppSession.self) private var session
     @Environment(AppRouter.self) private var router
-    @Environment(\.colorScheme) private var colorScheme
 
     #if !os(macOS)
     @State private var showSettings = false
@@ -86,30 +85,25 @@ private struct Sidebar: View {
     private let workspace: [Route] = [.inProgress, .plan, .upcoming, .tasks, .projects, .clients, .changes]
     private let system: [Route] = [.onboarding, .sources, .accounts]
 
-    /// The black PM square; white in dark mode so it stays visible, as in the web app.
-    @ViewBuilder private var logo: some View {
-        let image = Image("PMLogo").resizable().frame(width: 22, height: 22).clipShape(RoundedRectangle(cornerRadius: 5))
-        if colorScheme == .dark { image.colorInvert() } else { image }
-    }
-
     var body: some View {
         @Bindable var router = router
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 8) {
-                logo
+            #if os(macOS)
+            HStack {
                 Spacer()
-                #if os(macOS)
                 Button { LauncherPanel.shared.toggle() } label: { Image(systemName: "magnifyingglass") }
                     .buttonStyle(.plain).foregroundStyle(Theme.secondary).help("Open the launcher (⌃⌥Space)")
-                #endif
             }
-            .padding(.horizontal, 14).padding(.top, 12).padding(.bottom, 10)
+            .padding(.horizontal, 14).padding(.top, 12).padding(.bottom, 4)
+            #else
+            Spacer().frame(height: 12)
+            #endif
 
             ScrollView {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text("Workspace").font(Theme.tiny.weight(.medium)).foregroundStyle(Theme.tertiary).padding(.horizontal, 14).padding(.vertical, 6)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Workspace").font(Theme.small.weight(.medium)).foregroundStyle(Theme.tertiary).padding(.horizontal, 14).padding(.vertical, 6)
                     ForEach(workspace) { item(for: $0) }
-                    Text("Settings").font(Theme.tiny.weight(.medium)).foregroundStyle(Theme.tertiary).padding(.horizontal, 14).padding(.top, 14).padding(.bottom, 6)
+                    Text("Settings").font(Theme.small.weight(.medium)).foregroundStyle(Theme.tertiary).padding(.horizontal, 14).padding(.top, 14).padding(.bottom, 6)
                     ForEach(system) { item(for: $0) }
                 }
                 .padding(.horizontal, 8)
@@ -140,13 +134,13 @@ private struct Sidebar: View {
 
     private func item(for route: Route) -> some View {
         Button { router.show(route) } label: {
-            HStack(spacing: 9) {
-                Image(systemName: route.systemImage).font(.system(size: 12)).frame(width: 16).foregroundStyle(router.route == route ? Theme.primary : Theme.secondary)
-                Text(route.title).font(Theme.body).foregroundStyle(router.route == route ? Theme.primary : Theme.secondary)
+            HStack(spacing: 10) {
+                Image(systemName: route.systemImage).font(.system(size: 13 * Theme.scale)).frame(width: 20).foregroundStyle(router.route == route ? Theme.primary : Theme.secondary)
+                Text(route.title).font(.system(size: 14 * Theme.scale)).foregroundStyle(router.route == route ? Theme.primary : Theme.secondary)
                 Spacer()
                 if route == .changes, session.unseenChanges > 0 { Text("\(session.unseenChanges)").font(Theme.tiny.weight(.semibold)).foregroundStyle(Theme.accent) }
             }
-            .padding(.horizontal, 8).frame(height: 28)
+            .padding(.horizontal, 10).frame(height: 32)
             .background(router.route == route ? Theme.selected : .clear, in: RoundedRectangle(cornerRadius: 6))
             .contentShape(Rectangle())
         }
