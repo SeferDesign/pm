@@ -89,8 +89,8 @@ export default function PlanSettings({ settings, calendars, target }) {
         <div className="record-form">
           {field('Plan by', (
             <select className="form-select" value={values.plan_by || 'project'} onChange={set('plan_by')}>
-              <option value="project">Project: events read “Client - project”</option>
-              <option value="task">Task: one event per task</option>
+              <option value="project">Project</option>
+              <option value="task">Task</option>
             </select>
           ), 'The default for new plans. You can pick the other when you make a plan.')}
           {field('Gap between blocks (minutes)', <Input type="number" min={0} max={120} value={values.buffer_minutes} onChange={number('buffer_minutes')} />)}
@@ -98,7 +98,7 @@ export default function PlanSettings({ settings, calendars, target }) {
           {field('Shortest block (minutes)', <Input type="number" min={5} max={240} value={values.min_block_minutes} onChange={number('min_block_minutes')} />)}
           {field('Longest block (minutes)', <Input type="number" min={15} max={480} value={values.max_block_minutes} onChange={number('max_block_minutes')} />)}
           {field('Most planned in a day (minutes)', <Input type="number" min={30} max={1440} value={values.max_focus_minutes} onChange={number('max_focus_minutes')} />, 'Keeps a day from being packed solid.')}
-          {field('pm address for event links', <Input value={values.app_url || ''} onChange={set('app_url')} placeholder="https://your-mac.tailnet.ts.net:8443" />, 'Planned by project, an event’s description is a link to the project in pm. Blank uses the address you lock the plan from.')}
+          {field('pm address for event links', <Input value={values.app_url || ''} onChange={set('app_url')} placeholder="https://your-mac.tailnet.ts.net:8443" />, 'Planned by project, an event’s description is a link to the project in pm. Blank uses the address you book the plan from.')}
           {field('Prefix for events', <Input value={values.event_prefix} onChange={set('event_prefix')} placeholder="pm: " />, 'Added to the title of events pm creates.')}
         </div>
       </section>

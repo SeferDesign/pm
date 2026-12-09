@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { CalendarCheck, LoaderCircle, Lock, LockOpen, Plus, Sparkles, Trash2, Undo2, X, RotateCw } from 'lucide-react';
+import { CalendarCheck, LoaderCircle, CalendarPlus, CalendarX, Plus, Sparkles, Trash2, Undo2, X, RotateCw } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { applyEdits, clock12, dayLabel, dayOfLocal, duration } from '../lib/plan.js';
@@ -11,11 +11,11 @@ import { Badge } from './ui/badge.js';
 import { Button } from './ui/button.js';
 import { Input } from './ui/input.js';
 
-const statusText = { drafting: 'AI is working on it', proposed: 'Proposed', locked: 'Locked on your calendar', discarded: 'Discarded' };
+const statusText = { drafting: 'AI is working on it', proposed: 'Proposed', locked: 'Booked on your calendar', discarded: 'Discarded' };
 
 /**
- * One plan: the proposed blocks beside the calendar, editable until it is locked. Edits are kept here (start time and
- * length by block) and saved when you lock, or with "Save changes".
+ * One plan: the proposed blocks beside the calendar, editable until it is booked. Edits are kept here (start time and
+ * length by block) and saved when you book, or with "Save changes".
  */
 export default function PlanView({ initial }) {
   const router = useRouter();
@@ -84,7 +84,7 @@ export default function PlanView({ initial }) {
         {plan.source === 'claude' ? <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Sparkles className="size-3.5" aria-hidden="true" /> Planned by AI</span> : plan.source === 'rules' ? <span className="text-xs text-muted-foreground">Planned by pm&apos;s rules</span> : null}
         <div className="ml-auto flex flex-wrap items-center gap-2">
           {locked ? (
-            <Button variant="outline" size="sm" disabled={busy} onClick={() => run('unlock', () => apiFetch(`/plans/${plan.id}/unlock`, { method: 'POST' }), 'Removed from your calendar')}><LockOpen aria-hidden="true" /> Unlock</Button>
+            <Button variant="outline" size="sm" disabled={busy} onClick={() => run('unlock', () => apiFetch(`/plans/${plan.id}/unlock`, { method: 'POST' }), 'Removed from your calendar')}><CalendarX aria-hidden="true" /> Unbook</Button>
           ) : (
             <>
               {dirty ? <Button variant="ghost" size="sm" disabled={busy} onClick={() => setEdits({})}><Undo2 aria-hidden="true" /> Undo edits</Button> : null}
@@ -95,7 +95,7 @@ export default function PlanView({ initial }) {
                 <RotateCw aria-hidden="true" /> {busy === 'rerun' ? 'Planning…' : 'Re-run'}
               </Button>
               <Button size="sm" disabled={busy || drafting || emptyPlan} onClick={() => run('lock', lock, `Added ${blocks.length} ${blocks.length === 1 ? 'event' : 'events'} to your calendar`)}>
-                <Lock aria-hidden="true" /> {busy === 'lock' ? 'Locking…' : dirty ? 'Save & lock' : 'Approve & lock'}
+                <CalendarPlus aria-hidden="true" /> {busy === 'lock' ? 'Booking…' : dirty ? 'Save & book' : 'Approve & book'}
               </Button>
             </>
           )}

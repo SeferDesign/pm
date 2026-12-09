@@ -162,11 +162,11 @@ async function draftPlan(deps, context, { instruction, claude, now }) {
 /**
  * Sets which calendar events this plan ignores (their keys). That frees their time at once, so the plan shows it, but the
  * blocks stay as they are, except any that now sit on an event you stopped ignoring: those go to "did not fit". To plan the
- * day again with the changes, use `rerunPlan`. A locked plan has to be unlocked first, since its blocks are on your calendar.
+ * day again with the changes, use `rerunPlan`. A booked plan has to be unbooked first, since its blocks are on your calendar.
  */
 export async function ignoreEvents(deps, plan, ignored, { now = Date.now() } = {}) {
   const { store } = deps;
-  if (plan.status === 'locked') fail(409, 'Unlock the plan first: its blocks are on your calendar');
+  if (plan.status === 'locked') fail(409, 'Unbook the plan first: its blocks are on your calendar');
   const keys = [...new Set(ignored.map(String))];
   const context = await buildContext(deps, { kind: plan.kind, date: plan.start_date, by: plan.plan_by, now, ignored: keys });
   const events = context.days.flatMap((day) => day.events);
@@ -185,11 +185,11 @@ export async function ignoreEvents(deps, plan, ignored, { now = Date.now() } = {
 /**
  * Plans the day or week again from scratch: the same request (your instruction, if you gave one), the same settings, and
  * the events you ignored counted as free. Claude is asked again when it is on and the agent is running; the rules plan
- * comes first either way. Blocks you edited by hand are replaced. A locked plan has to be unlocked first.
+ * comes first either way. Blocks you edited by hand are replaced. A booked plan has to be unbooked first.
  */
 export async function rerunPlan(deps, plan, { claude = true, now = Date.now() } = {}) {
   const { store } = deps;
-  if (plan.status === 'locked') fail(409, 'Unlock the plan first: its blocks are on your calendar');
+  if (plan.status === 'locked') fail(409, 'Unbook the plan first: its blocks are on your calendar');
   const context = await buildContext(deps, { kind: plan.kind, date: plan.start_date, by: plan.plan_by, now, ignored: plan.ignored_events });
   const drafted = await draftPlan(deps, context, { instruction: plan.instruction, claude, now });
   const updated = await store.updatePlan(plan.id, { ...drafted, revision: plan.revision + 1 });
@@ -235,7 +235,7 @@ export async function revisePlan(deps, plan, instruction, { now = Date.now() } =
 
 /**
  * Saves blocks you edited by hand. They have to be possible (free time, no overlaps); otherwise nothing is saved. Blocks
- * that were already on the calendar and are now gone are kept, marked removed, until the next lock deletes their events.
+ * that were already on the calendar and are now gone are kept, marked removed, until the next booking deletes their events.
  */
 export async function editBlocks(deps, plan, edited, { now = Date.now() } = {}) {
   const { store } = deps;
@@ -301,7 +301,7 @@ export async function addTaskToPlan(deps, plan, taskId, { minutes = null, now = 
 // -------------------------------------------------------------------------------------------------------------- lock
 
 /**
- * The calendar locked plans are written to: the one you chose in the planning settings, else the main calendar of the first
+ * The calendar booked plans are written to: the one you chose in the planning settings, else the main calendar of the first
  * connected account that can write to one. pm never makes a calendar of its own.
  */
 async function targetCalendar(deps, settings) {
@@ -333,7 +333,7 @@ function eventDescription(task, block, listed = [], { link } = {}) {
   ].filter(Boolean).join('\n');
 }
 
-/** Where pm's web app is: the setting, else the address the plan is locked from, else the local stack. */
+/** Where pm's web app is: the setting, else the address the plan is booked from, else the local stack. */
 export const appBase = (settings, origin) => settings.app_url || (/^https?:\/\/[^\s/]+$/.test(origin || '') ? origin : 'http://localhost:9102');
 
 /** Writes the plan to the calendar: one event per block, updating the ones already there and deleting the ones you removed. */
@@ -343,7 +343,7 @@ export async function lockPlan(deps, plan, { origin } = {}) {
   const settings = await loadPlanning(store);
   const zone = planningZone(settings);
   const live = plan.blocks.filter((block) => !block.removed);
-  if (!live.length) fail(409, 'There is nothing in this plan to lock');
+  if (!live.length) fail(409, 'There is nothing in this plan to book');
   const { calendar, token } = await targetCalendar(deps, settings);
   // A newer plan for the same days replaces the older one.
   for (const other of await store.listPlans({ from: plan.start_date, to: plan.end_date, status: 'locked' })) {
@@ -398,7 +398,7 @@ async function removeBlockEvent(deps, event) {
   return true;
 }
 
-/** Takes the plan's events off the calendar; the plan stays so you can lock it again. */
+/** Takes the plan's events off the calendar; the plan stays so you can book it again. */
 export async function unlockPlan(deps, plan, { status = 'proposed' } = {}) {
   for (const block of plan.blocks) if (block.event) await removeBlockEvent(deps, block.event);
   clearEventCache();

@@ -501,7 +501,7 @@ export class MySqlStore {
 
   /** The newest events first; `since` (an ISO time) keeps only later ones. */
   async listEvents({ since, limit = 200 } = {}) {
-    const rows = await this.query(`SELECT e.*, c.slug AS client_slug, c.name AS client_name, p.name AS project_name
+    const rows = await this.query(`SELECT e.*, c.slug AS client_slug, c.name AS client_name, c.color AS client_color, p.name AS project_name
       FROM task_events e LEFT JOIN clients c ON c.id = e.client_id LEFT JOIN projects p ON p.id = e.project_id
       ${since ? 'WHERE e.created_at > ?' : ''} ORDER BY e.id DESC LIMIT ?`, [...(since ? [sqlTime(new Date(since))] : []), Math.min(Number(limit) || 200, 1000)]);
     return rows.map((row) => ({ ...row, created_at: isoTime(row.created_at) }));

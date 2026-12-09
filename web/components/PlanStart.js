@@ -28,7 +28,7 @@ export default function PlanStart({ kind, date, claudeEnabled, defaultBy = 'proj
 
   return (
     <div className="grid max-w-xl gap-3 rounded-lg border border-border bg-card p-4">
-      <p className="text-sm text-muted-foreground">pm looks at your calendars and your late, in-progress and upcoming tasks, then proposes where each fits. You approve it, or edit first. Nothing reaches your calendar until you lock it.</p>
+      <p className="text-sm text-muted-foreground">pm looks at your calendars and your late, in-progress and upcoming tasks, then proposes where each fits. You approve it, or edit first. Nothing reaches your calendar until you book it.</p>
       <label className="grid gap-1 text-sm">
         <span className="form-label">Anything to keep in mind? <span className="font-normal text-muted-foreground">(optional)</span></span>
         <Input value={instruction} onChange={(event) => setInstruction(event.target.value)} placeholder="Leave Friday afternoon open" />
@@ -36,8 +36,8 @@ export default function PlanStart({ kind, date, claudeEnabled, defaultBy = 'proj
       <label className="grid gap-1 text-sm">
         <span className="form-label">Plan by</span>
         <select className="form-select" value={by} onChange={(event) => setBy(event.target.value)}>
-          <option value="project">Project: events are named “Client - project”</option>
-          <option value="task">Task: one event per task</option>
+          <option value="project">Project</option>
+          <option value="task">Task</option>
         </select>
       </label>
       <div className="flex flex-wrap gap-2">

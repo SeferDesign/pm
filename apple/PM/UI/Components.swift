@@ -67,23 +67,38 @@ struct PriorityIcon: View {
 }
 
 /// A small label with a dot or icon, like Linear's property chips.
+/// A client as a chip: one icon everywhere, tinted with the client's colour.
+struct ClientChip: View {
+    var name: String
+    var color: Color?
+    var body: some View { Chip(name, systemImage: "person.2", iconTint: color) }
+}
+
+/// A project as a chip: one icon everywhere.
+struct ProjectChip: View {
+    var name: String
+    var body: some View { Chip(name, systemImage: "square.stack.3d.up") }
+}
+
 struct Chip: View {
     var text: String
     var systemImage: String?
     var color: Color?
     var tint: Color = Theme.secondary
+    var iconTint: Color?
 
-    init(_ text: String, systemImage: String? = nil, color: Color? = nil, tint: Color = Theme.secondary) {
+    init(_ text: String, systemImage: String? = nil, color: Color? = nil, tint: Color = Theme.secondary, iconTint: Color? = nil) {
         self.text = text
         self.systemImage = systemImage
         self.color = color
         self.tint = tint
+        self.iconTint = iconTint
     }
 
     var body: some View {
         HStack(spacing: 4) {
             if let color { Circle().fill(color).frame(width: 7, height: 7) }
-            if let systemImage { Image(systemName: systemImage).font(.system(size: 10)) }
+            if let systemImage { Image(systemName: systemImage).font(.system(size: 10)).foregroundStyle(iconTint ?? tint) }
             Text(text).lineLimit(1)
         }
         .font(Theme.small)
@@ -127,6 +142,7 @@ extension PMTask {
 struct TaskRow: View {
     @Environment(AppSession.self) private var session
     var task: PMTask
+    var showClient = true
     var showProject = true
     var isSelected = false
     @State private var hovering = false
@@ -150,7 +166,8 @@ struct TaskRow: View {
                 Text(task.title).font(Theme.body).foregroundStyle(task.isDone ? Theme.secondary : Theme.primary).strikethrough(task.isDone)
                     .lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
                 FlowLayout(spacing: 6) {
-                    if showProject, let project = task.projectName ?? task.clientName { Chip(project, color: task.clientColorValue) }
+                    if showClient, let client = task.clientName { ClientChip(name: client, color: task.clientColorValue) }
+                    if showProject, let project = task.projectName { ProjectChip(name: project) }
                     if let plan = task.plannedFor, !task.isDone { Chip(Day.relative(plan), systemImage: "calendar") }
                     if let due = task.dueText { Chip(due, systemImage: "flag", tint: task.isOverdue ? Theme.danger : Theme.secondary) }
                     Image(systemName: task.sourceIcon).font(.system(size: 11)).foregroundStyle(Theme.tertiary)
@@ -174,9 +191,8 @@ struct TaskRow: View {
             if task.focus { Image(systemName: "star.fill").font(.system(size: 10)).foregroundStyle(Theme.inProgress).accessibilityLabel("Focus") }
             if let plan = task.plannedFor, !task.isDone { Chip(Day.relative(plan), systemImage: "calendar") }
             if let due = task.dueText { Chip(due, systemImage: "flag", tint: task.isOverdue ? Theme.danger : Theme.secondary) }
-            if showProject, let project = task.projectName ?? task.clientName {
-                Chip(project, color: task.clientColorValue)
-            }
+            if showClient, let client = task.clientName { ClientChip(name: client, color: task.clientColorValue) }
+            if showProject, let project = task.projectName { ProjectChip(name: project) }
         }
         .padding(.horizontal, 14)
         .frame(height: 38)

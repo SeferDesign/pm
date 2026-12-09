@@ -16,7 +16,7 @@ nonisolated struct PlanPatch: Encodable, Sendable {
 nonisolated struct InstructionBody: Encodable, Sendable { var instruction: String }
 nonisolated struct TaskBody: Encodable, Sendable { var taskId: Int }
 
-/// Your day or week, planned from your calendars and tasks: propose, edit, approve and lock (which creates the calendar events).
+/// Your day or week, planned from your calendars and tasks: propose, edit, approve and book (which creates the calendar events).
 struct PlanScreen: View {
     @Environment(AppSession.self) private var session
     @Environment(AppRouter.self) private var router
@@ -108,12 +108,12 @@ private struct PlanStart: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text("pm looks at your calendars and your late, in-progress and upcoming tasks, then proposes where each fits. You approve it, or edit first. Nothing reaches your calendar until you lock it.")
+            Text("pm looks at your calendars and your late, in-progress and upcoming tasks, then proposes where each fits. You approve it, or edit first. Nothing reaches your calendar until you book it.")
                 .font(Theme.body).foregroundStyle(Theme.secondary)
             TextField("Anything to keep in mind? (optional)", text: $instruction).textFieldStyle(.roundedBorder)
             Picker("Plan by", selection: $by) {
-                Text("Project (\"Client - project\")").tag("project")
-                Text("Task (one event per task)").tag("task")
+                Text("Project").tag("project")
+                Text("Task").tag("task")
             }
             .pickerStyle(.segmented)
             HStack {
@@ -213,12 +213,12 @@ private struct PlanBody: View {
 
     private func header(_ current: [PlanBlock]) -> some View {
         HStack(spacing: 10) {
-            Chip(plan.isDrafting ? "AI is working on it" : plan.isLocked ? "Locked on your calendar" : "Proposed", systemImage: plan.isLocked ? "lock.fill" : plan.isDrafting ? "hourglass" : "doc.text", tint: plan.isLocked ? Theme.success : Theme.secondary)
+            Chip(plan.isDrafting ? "AI is working on it" : plan.isLocked ? "Booked on your calendar" : "Proposed", systemImage: plan.isLocked ? "calendar.badge.checkmark" : plan.isDrafting ? "hourglass" : "doc.text", tint: plan.isLocked ? Theme.success : Theme.secondary)
             if plan.source == "claude" { Label("Planned by AI", systemImage: "sparkles").font(Theme.small).foregroundStyle(Theme.secondary) }
             else if plan.source == "rules" { Text("Planned by pm's rules").font(Theme.small).foregroundStyle(Theme.secondary) }
             Spacer()
             if plan.isLocked {
-                Button("Unlock") { Task { await run("unlock") { try await session.client().send("POST", "/plans/\(plan.id)/unlock") } } }.buttonStyle(.quiet)
+                Button("Unbook") { Task { await run("unlock") { try await session.client().send("POST", "/plans/\(plan.id)/unlock") } } }.buttonStyle(.quiet)
             } else {
                 if dirty {
                     Button("Undo edits") { edits = [:] }.buttonStyle(.quiet)
@@ -227,7 +227,7 @@ private struct PlanBody: View {
                 Button(busy == "rerun" ? "Planning…" : "Re-run") { Task { await rerun() } }.buttonStyle(.quiet)
                     .disabled(plan.isDrafting)
                     .help("Plan again from scratch with the same request and settings, counting the events you ignored as free. Replaces edits made here.")
-                Button(busy == "lock" ? "Locking…" : dirty ? "Save & lock" : "Approve & lock") { Task { await lock(current) } }
+                Button(busy == "lock" ? "Booking…" : dirty ? "Save & book" : "Approve & book") { Task { await lock(current) } }
                     .buttonStyle(.prominent).keyboardShortcut(.return, modifiers: .command)
                     .disabled(plan.isDrafting || current.isEmpty)
             }

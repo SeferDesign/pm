@@ -1,7 +1,7 @@
-import Link from 'next/link';
 import { getApiData } from '../../lib/api.js';
 import { sourceLabels, timeAgo } from '../../lib/format.js';
 import BrandIcon from '../../components/BrandIcon.js';
+import { ClientPill, ProjectPill } from '../../components/EntityPills.js';
 import MarkChangesSeen from '../../components/MarkChangesSeen.js';
 import Notice from '../../components/Notice.js';
 import PageHeading from '../../components/PageHeading.js';
@@ -29,8 +29,8 @@ export default async function ChangesPage() {
                 <span className={`task-title ${event.unseen ? '' : 'font-normal text-muted-foreground'}`}>{event.title}</span>
                 <div className="task-meta">
                   <span>{verbs[event.kind] || event.kind}{event.detail && event.kind !== 'new' ? `: ${event.detail}` : ''}</span>
-                  {event.client_slug ? <Link href={`/clients/${event.client_slug}`} className="hover:text-foreground">{event.client_name}</Link> : null}
-                  {event.project_name ? <span>{event.project_name}</span> : null}
+                  {event.client_slug ? <ClientPill slug={event.client_slug} name={event.client_name} color={event.client_color} /> : null}
+                  {event.project_name ? <ProjectPill id={event.project_id} name={event.project_name} /> : null}
                   <span>{sourceLabels[event.source]}</span>
                 </div>
               </div>

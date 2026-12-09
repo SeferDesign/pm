@@ -108,13 +108,13 @@ Around that:
 ## Planning
 
 **Plan** looks at your Google calendars and your late, in-progress and upcoming tasks and proposes the day's or week's
-agenda. Approve it in one click or edit first; locking creates the calendar events. The AI (Claude) proposes through your
+agenda. Approve it in one click or edit first; booking creates the calendar events. The AI (Claude) proposes through your
 subscription (`claude -p`, run by `pm agent`), with pm's own rules as the backup. Work hours, breaks and block sizes are
 settings. See [docs/planning.md](docs/planning.md) for setup.
 
 ## Mac app
 
-A native app in `apple/` with a Raycast-style launcher (⌃⌥Space: search tasks, plan your day, lock the plan) and the whole
+A native app in `apple/` with a Raycast-style launcher (⌃⌥Space: search tasks, plan your day, book the plan) and the whole
 web app in a Linear-style window. `cd apple && make run`, or `make install-mac`. See [docs/apple.md](docs/apple.md).
 
 ## Launching work
@@ -140,7 +140,7 @@ a project can follow its client or set its own.
 pm ls                      # open tasks, focus and in progress first
 pm launch 12               # start a T3 thread for task 12 (--rex, --editor, --copy)
 pm done 12                 # finish task 12 at its source (GitHub, ClickUp or Linear)
-pm agenda                  # plan today from your calendars and tasks (pm agenda week; --lock)
+pm agenda                  # plan today from your calendars and tasks (pm agenda week; --book)
 pm project edit site --repo ~/sites/acme/site --github acme/site --clickup 901234 --clickup space:9012
 ```
 

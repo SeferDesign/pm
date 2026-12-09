@@ -62,7 +62,7 @@ struct SnapshotTests {
                       PlanBlock(id: "b3", taskId: 3, title: "Move DNS", startLocal: "2026-12-09T14:10", endLocal: "2026-12-09T14:55", minutes: 45, reason: nil, onCalendar: true)]
         for dark in [true, false] {
             render(VStack(alignment: .leading) {
-                PageTitle(title: "Plan", subtitle: "Wed, Dec 9") { Button("Approve & lock") {}.buttonStyle(.prominent) }
+                PageTitle(title: "Plan", subtitle: "Wed, Dec 9") { Button("Approve & book") {}.buttonStyle(.prominent) }
                 DayTimeline(events: events, blocks: blocks, start: "08:30", end: "16:30").padding(20)
             }, name: "plan", dark: dark, size: CGSize(width: 620, height: 560))
         }

@@ -101,7 +101,7 @@ struct TodayPlanCard: View {
                             Text(plan.isLocked ? "Today is planned" : "Today's plan is waiting for you").font(Theme.heading)
                             Text("\(Clock.duration(plan.blocks.reduce(0) { $0 + $1.minutes })) across \(plan.blocks.count) \(plan.blocks.count == 1 ? "block" : "blocks")").font(Theme.small).foregroundStyle(Theme.secondary)
                             Spacer()
-                            Button(plan.isLocked ? "Open" : "Review and lock") { router.openPlan(kind: "day", date: Day.today()) }.buttonStyle(.quiet)
+                            Button(plan.isLocked ? "Open" : "Review and book") { router.openPlan(kind: "day", date: Day.today()) }.buttonStyle(.quiet)
                         }
                         ForEach(plan.blocks.prefix(4)) { block in
                             Text("\(Clock.label(block.startLocal))  \(block.title)").font(Theme.small).foregroundStyle(Theme.secondary).lineLimit(1)
@@ -167,7 +167,7 @@ private struct TaskQuery: View {
             return try await session.get("/tasks", query: parameters) as [PMTask]
         }) { tasks, _ in
             ScrollView {
-                TaskSections(sections: grouped(tasks), empty: "No tasks match.")
+                TaskSections(sections: grouped(tasks), showClient: false, empty: "No tasks match.")
             }
         }
         .id("\(state)-\(source)-\(focusOnly)-\(query)")
@@ -292,7 +292,7 @@ struct ProjectDetailScreen: View {
                     TaskSections(sections: [
                         TaskSection(title: "In progress", tasks: detail.tasks.filter(\.isActive), systemImage: "circle.lefthalf.filled"),
                         TaskSection(title: "Open", tasks: detail.tasks.filter { !$0.isActive && !$0.isDone }, systemImage: "circle.dashed")
-                    ], showProject: false, empty: "No open tasks.")
+                    ], showClient: false, showProject: false, empty: "No open tasks.")
                 }
             }
         }
@@ -384,7 +384,7 @@ struct ClientDetailScreen: View {
                             NavigationLink(value: AppRouter.Destination.project("\(detail.client.slug)/\(project.slug)")) { ProjectRow(project: project) }.buttonStyle(.plain)
                             Divider().overlay(Theme.divider)
                         }
-                        TaskSections(sections: [TaskSection(title: "For the client as a whole", tasks: detail.tasks.filter { !$0.isDone })], showProject: false, empty: "")
+                        TaskSections(sections: [TaskSection(title: "For the client as a whole", tasks: detail.tasks.filter { !$0.isDone })], showClient: false, showProject: false, empty: "")
                     }
                 }
             }
@@ -427,7 +427,8 @@ struct ChangesScreen: View {
                                 Text(event.kind.capitalized).font(Theme.small.weight(.medium)).foregroundStyle(Theme.secondary).frame(width: 70, alignment: .leading)
                                 Text(event.title).font(Theme.body).lineLimit(1)
                                 Spacer()
-                                if let project = event.projectName ?? event.clientName { Chip(project) }
+                                if let client = event.clientName { ClientChip(name: client, color: nil) }
+                                if let project = event.projectName { ProjectChip(name: project) }
                                 Text(event.source.capitalized).font(Theme.small).foregroundStyle(Theme.tertiary)
                             }
                             .padding(.horizontal, 14).frame(height: 38)

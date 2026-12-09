@@ -106,7 +106,7 @@ enum Cmd {
         #[command(subcommand)]
         command: Option<BizSub>,
     },
-    /// Plan a day or a week from your calendars and tasks: a proposal, then lock it in to put it on your calendar.
+    /// Plan a day or a week from your calendars and tasks: a proposal, then book it to put it on your calendar.
     Agenda(AgendaArgs),
     /// Your Google calendars: which to plan around and which to ignore (connect an account with `pm connect google`).
     Calendars {
@@ -309,7 +309,7 @@ struct AgendaArgs {
     /// Ask for this change (to a plan made now, or with --id to an existing one), in your own words.
     #[arg(long, short = 'i')]
     instruction: Option<String>,
-    /// Use the plan with this id instead of making a new one (to lock, unlock, show or change it).
+    /// Use the plan with this id instead of making a new one (to book, unbook, show or change it).
     #[arg(long)]
     id: Option<u64>,
     /// Make the rule-based plan without asking AI.
@@ -322,16 +322,16 @@ struct AgendaArgs {
     #[arg(long, requires = "id")]
     unignore: Vec<String>,
     /// With --id: plan again from scratch with the same request and settings, counting ignored events as free.
-    #[arg(long, requires = "id", conflicts_with_all = ["lock", "unlock", "discard"])]
+    #[arg(long, requires = "id", conflicts_with_all = ["book", "unbook", "discard"])]
     rerun: bool,
     /// Put the plan on your calendar after showing it.
-    #[arg(long)]
-    lock: bool,
-    /// Take a locked plan off your calendar.
-    #[arg(long, conflicts_with = "lock")]
-    unlock: bool,
+    #[arg(long, alias = "lock")]
+    book: bool,
+    /// Take a booked plan off your calendar.
+    #[arg(long, alias = "unlock", conflicts_with = "book")]
+    unbook: bool,
     /// Remove the plan (and its calendar events).
-    #[arg(long, conflicts_with_all = ["lock", "unlock"])]
+    #[arg(long, conflicts_with_all = ["book", "unbook"])]
     discard: bool,
     /// Show the newest plan for the day or week instead of making one.
     #[arg(long)]
@@ -395,7 +395,7 @@ struct PlanningArgs {
     /// The time zone to plan in (default: your Mac's, as pm runs it).
     #[arg(long)]
     timezone: Option<String>,
-    /// The address of pm's web app, which project events link back to ("" uses the address you lock from).
+    /// The address of pm's web app, which project events link back to ("" uses the address you book from).
     #[arg(long)]
     app_url: Option<String>,
 }
@@ -1527,15 +1527,15 @@ fn agenda(api: &Api, args: AgendaArgs, out: &Out) -> Result<()> {
         out.done(format!("Removed plan {plan_id}"), json!({ "removed": plan_id }));
         return Ok(());
     }
-    if args.unlock {
+    if args.unbook {
         plan = api.post(&format!("/plans/{plan_id}/unlock"), &json!({}))?;
     }
-    if args.lock {
+    if args.book {
         plan = api.post(&format!("/plans/{plan_id}/lock"), &json!({}))?;
     }
     let mut text = plan_text(&plan);
-    if !args.lock && str_of(&plan, "status") != "locked" {
-        text.push_str(&format!("\n\nPlan {plan_id}. Put it on your calendar with `pm agenda --id {plan_id} --lock`, or ask for a change with `-i \"…\"`."));
+    if !args.book && str_of(&plan, "status") != "locked" {
+        text.push_str(&format!("\n\nPlan {plan_id}. Put it on your calendar with `pm agenda --id {plan_id} --book`, or ask for a change with `-i \"…\"`."));
     }
     out.done(text, json!({ "plan": plan }));
     Ok(())
@@ -1892,7 +1892,10 @@ mod tests {
         let call = text.find("10:00-11:00  Call").unwrap();
         assert!(fix < call && !text.contains("Birthday"));
         assert!(text.contains("✓ on your calendar") && text.contains("Later thing  no room") && text.starts_with("day plan 2030-06-12"));
-        assert!(Cli::try_parse_from(["pm", "agenda", "week", "--lock", "--unlock"]).is_err());
+        assert!(Cli::try_parse_from(["pm", "agenda", "week", "--book", "--unbook"]).is_err());
+        // The older flag names still work.
+        assert!(Cli::try_parse_from(["pm", "agenda", "week", "--lock"]).is_ok());
+        assert!(Cli::try_parse_from(["pm", "agenda", "--id", "3", "--unlock"]).is_ok());
     }
 
     #[test]
