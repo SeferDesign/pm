@@ -74,7 +74,7 @@ export function mapIssue(issue) {
   };
 }
 
-const issueFields = `id identifier title description url priority priorityLabel dueDate createdAt updatedAt startedAt
+export const issueFields = `id identifier title description url priority priorityLabel dueDate createdAt updatedAt startedAt
   state { name type } labels { nodes { name } } assignee { name displayName } team { key name } project { name }
   parent { identifier title }`;
 

@@ -1,7 +1,7 @@
 import path from 'node:path';
 import express from 'express';
 import helmet from 'helmet';
-import { MySqlStore, launchActions, projectStatuses } from './db/store.js';
+import { MySqlStore, launchActions, projectStatuses, sqlTime } from './db/store.js';
 import { runSync, sourceNames, syncSettings, taskSourceNames } from './sync.js';
 import { markdownFiles, findUnlinked, listNotesFiles, notesKind, slugify } from './sources/markdown.js';
 import { normalizeRepo } from './sources/github.js';
@@ -14,7 +14,8 @@ import { syncCalendars } from './planning/service.js';
 import { completeGoogleSignIn, defaultGoogleRedirect, googleAuthorizeUrl, googleRedirect } from './google.js';
 import { bizAuthorizeUrl, bizEndpoints, bizRedirect, bizEnvironments, completeBizSignIn, createPkce, ensureBizClient, listBizClients } from './biz.js';
 import { stateForStatus, taskStatuses, writers } from './writes.js';
-import { listClickupLocations, listGithubRepos, listLinearLocations } from './directory.js';
+import { createTask, destinationsFor, scopeFor } from './create.js';
+import { listClickupLocations, listGithubRepos, listLinearInitiatives, listLinearLocations } from './directory.js';
 import { replaceNotes } from './notes-ingest.js';
 import { createAuthRouter } from './routing/auth.js';
 import { createAuthenticationMiddleware } from './routing/authentication.js';
@@ -57,10 +58,19 @@ function clientInput(body, { creating }) {
   if (body.notes_folder !== undefined) input.notes_folder = notesPathInput(body.notes_folder);
   if (body.instructions !== undefined) input.instructions = text(body.instructions);
   if (body.archived !== undefined) input.archived = Boolean(body.archived);
+  if (body.linear_initiative !== undefined) input.linear_initiative = initiativeInput(body.linear_initiative);
   if (body.biz_client_id !== undefined) input.biz_client_id = text(String(body.biz_client_id ?? ''));
   if (body.auto_pr !== undefined) input.auto_pr = body.auto_pr === true || body.auto_pr === 'true';
   if (creating && !input.name) fail(400, 'A client needs a name');
   return input;
+}
+
+/** The Linear initiative a client is tied to: { id, name, url } as the picker gives it, or empty to untie. */
+function initiativeInput(value) {
+  if (value === null || value === '') return null;
+  const id = typeof value === 'object' ? text(String(value.id ?? '')) : null;
+  if (!id) fail(400, 'linear_initiative needs an id (pick one from your Linear accounts)');
+  return { id, name: text(value.name) || null, url: text(value.url) || null };
 }
 
 /** A notes document or folder, relative to the notes folder, with no way out of it. */
@@ -369,6 +379,12 @@ export function createApp({
     res.json(await listLinearLocations(credentials.linear, { fetch, refresh: req.query.refresh === 'true' }));
   }));
 
+  // The Linear initiatives a client can be tied to, each with the short ids of its projects (so a project picker can put those first).
+  v1.get('/accounts/linear/initiatives', route(async (req, res) => {
+    const credentials = await credentialsNow();
+    res.json(await listLinearInitiatives(credentials.linear, { fetch, refresh: req.query.refresh === 'true' }));
+  }));
+
   v1.delete('/accounts/:id', route(async (req, res) => {
     const account = (await store.getAccount(req.params.id)) || fail(404, 'Account not found');
     await store.deleteAccount(account.id);
@@ -585,6 +601,34 @@ export function createApp({
     }
     const updated = await store.getTask(task.id);
     res.json(updated ? { ...updated, ...(message && { message }) } : { ...task, deleted: true });
+  }));
+
+  // Where a project's new tasks can go (its repository, ClickUp lists, Linear teams and projects), the first being the default.
+  v1.get('/projects/:ref/destinations', route(async (req, res) => {
+    const project = await findProject(req.params.ref);
+    res.json(await destinationsFor(project, await credentialsNow(), { fetch }));
+  }));
+
+  // Makes a task at its source: { project, title, body?, destination?: { source, kind, id }, assign_to_me? (default true) }.
+  // Without a destination, the project's first is used. The new task is added to pm straight away.
+  v1.post('/tasks', route(async (req, res) => {
+    const body = req.body || {};
+    const title = String(body.title ?? '').trim();
+    if (!title) fail(400, 'A task needs a title');
+    if (title.length > 500) fail(400, 'Keep the title under 500 characters');
+    const project = await findProject(body.project_id ?? body.project ?? fail(400, 'Choose a project'));
+    const credentials = await credentialsNow();
+    const { destinations, problems } = await destinationsFor(project, credentials, { fetch });
+    if (!destinations.length) fail(409, problems[0] || `${project.name} is not connected to GitHub, ClickUp or Linear yet. Connect one in the project's settings`);
+    const wanted = body.destination;
+    const destination = wanted
+      ? destinations.find((item) => item.source === wanted.source && item.kind === wanted.kind && String(item.id) === String(wanted.id)) || fail(400, 'That is not one of this project\'s destinations')
+      : destinations[0];
+    const created = await createTask(project, destination, { title, body: String(body.body ?? '').trim() || null, assignToMe: body.assign_to_me !== false }, credentials, { fetch })
+      .catch((error) => fail([400, 409].includes(error.status) ? error.status : 502, error.message));
+    await store.upsertTask({ ...created, client_id: project.client_id, project_id: project.id, source: destination.source, scope: scopeFor(project, destination.source), seen_at: sqlTime() }, { quiet: true });
+    sync({ sources: [destination.source] }).catch(() => {});
+    res.status(201).json({ ...await store.getTaskByExternalId(destination.source, created.external_id), message: `Created ${created.external_id} in ${destination.label.replace(/^[^·]+· /, '')}` });
   }));
 
   // ------------------------------------------------------------------------------------------------------------- biz

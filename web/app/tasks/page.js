@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { getApiData, getLinks, query } from '../../lib/api.js';
 import { plural, taskSourceLabels } from '../../lib/format.js';
 import Notice from '../../components/Notice.js';
+import NewTaskDialog from '../../components/NewTaskDialog.js';
 import PageHeading from '../../components/PageHeading.js';
 import TaskList from '../../components/TaskList.js';
 import { Button } from '../../components/ui/button.js';
@@ -19,7 +20,9 @@ export default async function TasksPage({ searchParams }) {
 
   return (
     <>
-      <PageHeading title="Tasks" description={`${plural(tasks.data.length, 'task')} from GitHub, ClickUp and Linear.`} />
+      <PageHeading title="Tasks" description={`${plural(tasks.data.length, 'task')} from GitHub, ClickUp and Linear.`}>
+        <NewTaskDialog />
+      </PageHeading>
       <form className="filter-row" action="/tasks">
         <Input name="q" defaultValue={params.q || ''} placeholder="Search…" className="w-56" aria-label="Search" />
         <select name="client" defaultValue={params.client || ''} className="form-select w-44" aria-label="Client">

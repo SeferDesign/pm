@@ -1,0 +1,81 @@
+import { test, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+import inject from 'light-my-request';
+import { createApp } from '../src/app.js';
+import { clearDestinationCache } from '../src/create.js';
+import { MemoryStore } from '../test-support/memory-store.js';
+
+const auth = { authorization: 'Bearer t' };
+const ok = (body, status = 200) => ({ ok: true, status, json: async () => body });
+beforeEach(() => clearDestinationCache());
+
+async function setup(project, settings, answer) {
+  const store = new MemoryStore();
+  const client = await store.createClient({ slug: 'acme', name: 'Acme' });
+  await store.createProject({ client_id: client.id, slug: 'app', name: 'App', ...project });
+  const calls = [];
+  const synced = [];
+  const app = createApp({ store, apiAccessToken: 't', settings, sync: async (options) => { synced.push(options); return {}; }, fetch: async (url, options = {}) => {
+    calls.push({ url, method: options.method || 'GET', body: options.body ? JSON.parse(options.body) : null });
+    return answer(url, options);
+  } });
+  const post = (payload) => inject(app, { method: 'POST', url: '/v1/tasks', headers: auth, payload: { project: 1, ...payload } });
+  return { store, calls, synced, app, post };
+}
+
+test('GitHub: a new issue is assigned to you and added to pm at once', async () => {
+  const { store, calls, synced, post } = await setup({ github_repo: 'acme/app' }, { githubToken: 'gh' }, async (url) => {
+    if (url.endsWith('/user')) return ok({ id: 1, login: 'rob' });
+    return ok({ number: 12, title: 'Fix nav', body: 'Details', state: 'open', html_url: 'https://github.com/acme/app/issues/12', assignees: [{ login: 'rob' }], labels: [] }, 201);
+  });
+  const made = await post({ title: ' Fix nav ', body: 'Details' });
+  assert.equal(made.statusCode, 201);
+  assert.deepEqual(calls.at(-1), { url: 'https://api.github.com/repos/acme/app/issues', method: 'POST', body: { title: 'Fix nav', body: 'Details', assignees: ['rob'] } });
+  assert.deepEqual([made.json().external_id, made.json().title, made.json().project_id, made.json().message], ['acme/app#12', 'Fix nav', 1, 'Created acme/app#12 in acme/app']);
+  assert.equal(store.tasks[0].scope, 'github:acme/app');
+  assert.deepEqual(synced, [{ sources: ['github'] }]);
+  const loose = await post({ title: 'Unassigned', assign_to_me: false });
+  assert.equal(loose.statusCode, 201);
+  assert.equal(calls.at(-1).body.assignees, undefined);
+});
+
+test('ClickUp: a followed space is opened into its lists, and the task goes into the one you pick', async () => {
+  const { calls, app } = await setup({ clickup_targets: [{ kind: 'space', id: '9', name: 'Web' }] }, { clickupToken: 'pk_1' }, async (url, options = {}) => {
+    if (url.endsWith('/user')) return ok({ user: { id: 77, username: 'rob' } });
+    if (url.endsWith('/space/9')) return ok({ name: 'Web' });
+    if (url.includes('/space/9/folder')) return ok({ folders: [{ id: 'f', name: 'Site', lists: [{ id: '101', name: 'Backlog' }] }] });
+    if (url.includes('/space/9/list')) return ok({ lists: [{ id: '102', name: 'Inbox' }] });
+    if (options.method === 'POST') return ok({ id: 'abc', name: 'Copy', status: { status: 'to do', type: 'open' }, url: 'https://app.clickup.com/t/abc', assignees: [{ username: 'rob' }], list: { id: '102' } });
+    return ok({});
+  });
+  const listed = await inject(app, { method: 'GET', url: '/v1/projects/1/destinations', headers: auth });
+  assert.deepEqual(listed.json().destinations.map((item) => [item.id, item.label]), [['101', 'ClickUp · Web › Backlog'], ['102', 'ClickUp · Web › Inbox']]);
+  const made = await inject(app, { method: 'POST', url: '/v1/tasks', headers: auth, payload: { project: 1, title: 'Copy', destination: { source: 'clickup', kind: 'list', id: '102' } } });
+  assert.equal(made.statusCode, 201);
+  assert.deepEqual(calls.at(-1), { url: 'https://api.clickup.com/api/v2/list/102/task', method: 'POST', body: { name: 'Copy', assignees: [77] } });
+  assert.deepEqual([made.json().external_id, made.json().section], ['abc', 'Inbox']);
+  const elsewhere = await inject(app, { method: 'POST', url: '/v1/tasks', headers: auth, payload: { project: 1, title: 'x', destination: { source: 'clickup', kind: 'list', id: '999' } } });
+  assert.equal(elsewhere.statusCode, 400);
+});
+
+test('Linear: a project target makes the issue in that project, assigned to you', async () => {
+  const issue = { id: 'i1', identifier: 'ENG-5', title: 'Search', url: 'https://linear.app/x/issue/ENG-5', state: { name: 'Todo', type: 'unstarted' }, labels: { nodes: [] }, assignee: { name: 'Rob' }, team: { key: 'ENG', name: 'Eng' }, project: { name: 'Site' } };
+  const { calls, post } = await setup({ linear_targets: [{ kind: 'project', id: 'abc123', name: 'Site' }] }, { linearToken: 'lin_api_1' }, async (url, options) => {
+    const { query } = JSON.parse(options.body);
+    if (query.includes('issueCreate')) return ok({ data: { issueCreate: { success: true, issue } } });
+    return ok({ data: { viewer: { id: 'me' }, projects: { nodes: [{ id: 'p1', teams: { nodes: [{ id: 't1' }] } }] } } });
+  });
+  const made = await post({ title: 'Search' });
+  assert.equal(made.statusCode, 201);
+  assert.deepEqual(JSON.parse(calls.at(-1).body ? JSON.stringify(calls.at(-1).body) : '{}').variables.input, { teamId: 't1', title: 'Search', projectId: 'p1', assigneeId: 'me' });
+  assert.deepEqual([made.json().external_id, made.json().message], ['ENG-5', 'Created ENG-5 in Site']);
+});
+
+test('a task needs a title and a project that is connected to a source', async () => {
+  const { post } = await setup({}, {}, async () => ok({}));
+  assert.equal((await post({ title: '  ' })).statusCode, 400);
+  const none = await post({ title: 'Hi' });
+  assert.equal(none.statusCode, 409);
+  assert.match(none.json().error, /not connected to GitHub, ClickUp or Linear/);
+  assert.equal((await post({ project: 99, title: 'Hi' })).statusCode, 404);
+});

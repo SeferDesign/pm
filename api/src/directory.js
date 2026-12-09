@@ -116,6 +116,23 @@ export async function listLinearLocations(credentials, { fetch = globalThis.fetc
   return { locations: items, problems };
 }
 
+/** Linear initiatives (not completed ones first), each with the short ids of its projects. Plans without initiatives answer with a problem. */
+export async function listLinearInitiatives(credentials, { fetch = globalThis.fetch, refresh = false } = {}) {
+  const load = async (token) => {
+    const data = await linearQuery(`{
+        initiatives(first: 50) { nodes { id name url status projects(first: 100) { nodes { slugId } } } }
+      }`, {}, { token, fetch, what: 'Linear initiatives' });
+    return data.initiatives.nodes.map((initiative) => ({
+      id: initiative.id, name: initiative.name, url: initiative.url || null, status: initiative.status || null,
+      project_ids: initiative.projects.nodes.map((project) => project.slugId)
+    }));
+  };
+  const { items, problems } = await gather(credentials, 'linear-initiatives', refresh, load, (initiative) => initiative.id);
+  const finished = (initiative) => Number(initiative.status === 'Completed');
+  items.sort((left, right) => finished(left) - finished(right) || left.name.localeCompare(right.name));
+  return { initiatives: items, problems };
+}
+
 /** Test hook: forget everything cached. */
 export function clearDirectoryCache() {
   cache.clear();

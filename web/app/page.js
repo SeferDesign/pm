@@ -3,6 +3,7 @@ import { getApiData, getLinks } from '../lib/api.js';
 import { plural, sourceLabels, timeAgo, today } from '../lib/format.js';
 import { clock12, dayLabel, duration } from '../lib/plan.js';
 import Notice from '../components/Notice.js';
+import NewTaskDialog from '../components/NewTaskDialog.js';
 import PageHeading from '../components/PageHeading.js';
 import TaskList from '../components/TaskList.js';
 import ProjectCard from '../components/ProjectCard.js';
@@ -29,7 +30,9 @@ export default async function OverviewPage() {
 
   return (
     <>
-      <PageHeading title="In Progress" description={`Everything you're working on across clients. Last synced ${timeAgo(lastSync)}.`} />
+      <PageHeading title="In Progress" description={`Everything you're working on across clients. Last synced ${timeAgo(lastSync)}.`}>
+        <NewTaskDialog />
+      </PageHeading>
       {failing.length ? (
         <Notice title="Some sources did not sync">
           {failing.map((run) => `${sourceLabels[run.source] || run.source}: ${run.message}`).join(' ')} <Link href="/sources" className="underline">See Sources</Link>

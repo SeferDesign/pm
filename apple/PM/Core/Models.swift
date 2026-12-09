@@ -136,6 +136,8 @@ nonisolated struct Client: Codable, Hashable, Identifiable, Sendable {
     var projectCount: Int?
     var openCount: Int?
     var activeCount: Int?
+    /// The Linear initiative it is tied to (set on the web app or with `pm client edit --linear-initiative`).
+    var linearInitiative: SourceTarget?
 }
 
 nonisolated struct ClientDetail: Decodable, Sendable {
@@ -247,4 +249,41 @@ nonisolated struct LaunchState: Decodable, Sendable {
     var status: String
     var message: String?
     var resultUrl: String?
+}
+
+/// Somewhere a project's new tasks can be made: its repository, a ClickUp list, a Linear team or project.
+nonisolated struct TaskDestination: Codable, Hashable, Identifiable, Sendable {
+    var source: String
+    var kind: String
+    var id: String
+    var name: String
+    var label: String
+    var key: String { "\(source):\(kind):\(id)" }
+}
+
+nonisolated struct TaskDestinations: Decodable, Sendable {
+    var destinations: [TaskDestination]
+    var problems: [String]?
+}
+
+/// What POST /tasks takes. Left out, the destination is the project's first.
+nonisolated struct NewTaskBody: Encodable, Sendable {
+    struct Place: Encodable, Sendable { var source: String; var kind: String; var id: String }
+    var project: Int
+    var title: String
+    var body: String?
+    var destination: Place?
+    var assignToMe: Bool
+}
+
+nonisolated struct CreatedTask: Decodable, Sendable {
+    var id: Int
+    var message: String?
+}
+
+extension Project {
+    /// Whether tasks can be made for it: it follows a repository, a ClickUp location or a Linear one.
+    var canCreateTasks: Bool {
+        !(githubRepo ?? "").isEmpty || !(clickupTargets ?? []).isEmpty || !(linearTargets ?? []).isEmpty
+    }
 }

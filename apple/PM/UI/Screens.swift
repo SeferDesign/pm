@@ -15,12 +15,16 @@ private func page<Content: View>(_ title: String, subtitle: String? = nil, @View
 struct InProgressScreen: View {
     @Environment(AppSession.self) private var session
     @Environment(AppRouter.self) private var router
+    @State private var newTask = false
 
     var body: some View {
         Loaded(load: { session in try await session.get("/overview") as Overview }) { overview, _ in
             VStack(spacing: 0) {
                 PageTitle(title: "In Progress", subtitle: "Everything you're working on across clients.") {
-                    Button { Task { await session.sync() } } label: { Label("Sync", systemImage: "arrow.triangle.2.circlepath") }.buttonStyle(.quiet)
+                    HStack(spacing: 8) {
+                        Button { newTask = true } label: { Label("New task", systemImage: "plus") }.buttonStyle(.quiet)
+                        Button { Task { await session.sync() } } label: { Label("Sync", systemImage: "arrow.triangle.2.circlepath") }.buttonStyle(.quiet)
+                    }
                 }
                 Divider().overlay(Theme.divider)
                 ScrollView {
@@ -66,6 +70,7 @@ struct InProgressScreen: View {
                 }
             }
         }
+        .sheet(isPresented: $newTask) { NewTaskView().environment(session) }
     }
 }
 
@@ -131,11 +136,13 @@ struct TasksScreen: View {
     @State private var source = "all"
     @State private var focusOnly = false
     @State private var query = ""
+    @State private var newTask = false
 
     var body: some View {
         VStack(spacing: 0) {
             PageTitle(title: "Tasks") {
                 HStack(spacing: 8) {
+                    Button { newTask = true } label: { Label("New task", systemImage: "plus") }.buttonStyle(.quiet)
                     TextField("Filter", text: $query).textFieldStyle(.roundedBorder).frame(minWidth: 140, maxWidth: 160)
                     Picker("State", selection: $state) {
                         Text("Open").tag("open"); Text("In progress").tag("active"); Text("Done").tag("done"); Text("All").tag("all")
@@ -149,6 +156,7 @@ struct TasksScreen: View {
             Divider().overlay(Theme.divider)
             TaskQuery(state: state, source: source, focusOnly: focusOnly, query: query)
         }
+        .sheet(isPresented: $newTask) { NewTaskView().environment(session) }
     }
 }
 
@@ -276,12 +284,14 @@ struct ProjectDetailScreen: View {
     @Environment(AppRouter.self) private var router
     @State private var editing: Project?
     @State private var deleting: Project?
+    @State private var newTask = false
 
     var body: some View {
         Loaded(load: { [ref] session in try await session.get("/projects/\(APIClient.segment(ref))") as ProjectDetail }) { detail, _ in
             VStack(spacing: 0) {
                 PageTitle(title: detail.project.name, subtitle: [detail.project.clientName, detail.project.githubRepo, detail.project.repoPath].compactMap { $0 }.joined(separator: " · ")) {
                     HStack(spacing: 8) {
+                        Button { newTask = true } label: { Label("New task", systemImage: "plus") }.buttonStyle(.quiet)
                         Button { editing = detail.project } label: { Label("Edit", systemImage: "pencil") }.buttonStyle(.quiet)
                         Button { Task { await session.launch(projectId: detail.project.id, action: "t3") } } label: { Label("Thread", systemImage: "sparkles") }.buttonStyle(.quiet)
                         Button(role: .destructive) { deleting = detail.project } label: { Label("Delete", systemImage: "trash") }.buttonStyle(.quiet)
@@ -296,6 +306,7 @@ struct ProjectDetailScreen: View {
                 }
             }
         }
+        .sheet(isPresented: $newTask) { NewTaskView(clientSlug: ref.split(separator: "/").first.map(String.init), projectId: nil, projectRef: ref).environment(session) }
         .sheet(item: $editing) { project in
             ProjectFormView(editing: project) { saved in
                 // A renamed project has a new address: follow it.
@@ -369,12 +380,16 @@ struct ClientDetailScreen: View {
     @Environment(AppSession.self) private var session
     var slug: String
     @State private var summary: String?
+    @State private var newTask = false
 
     var body: some View {
         Loaded(load: { [slug] session in try await session.get("/clients/\(slug)") as ClientDetail }) { detail, _ in
             VStack(spacing: 0) {
-                PageTitle(title: detail.client.name, subtitle: "\(detail.projects.count) projects") {
-                    Button { Task { await copySummary() } } label: { Label("Copy the week's summary", systemImage: "doc.on.clipboard") }.buttonStyle(.quiet)
+                PageTitle(title: detail.client.name, subtitle: ["\(detail.projects.count) projects", detail.client.linearInitiative?.name.map { "Linear: \($0)" }].compactMap { $0 }.joined(separator: " · ")) {
+                    HStack(spacing: 8) {
+                        Button { newTask = true } label: { Label("New task", systemImage: "plus") }.buttonStyle(.quiet)
+                        Button { Task { await copySummary() } } label: { Label("Copy the week's summary", systemImage: "doc.on.clipboard") }.buttonStyle(.quiet)
+                    }
                 }
                 Divider().overlay(Theme.divider)
                 ScrollView {
@@ -389,6 +404,7 @@ struct ClientDetailScreen: View {
                 }
             }
         }
+        .sheet(isPresented: $newTask) { NewTaskView(clientSlug: slug).environment(session) }
     }
 
     private func copySummary() async {

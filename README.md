@@ -139,6 +139,7 @@ a project can follow its client or set its own.
 ```bash
 pm ls                      # open tasks, focus and in progress first
 pm launch 12               # start a T3 thread for task 12 (--rex, --editor, --copy)
+pm new "Fix nav" -p acme/site # make an issue or task at the project's source, assigned to you
 pm done 12                 # finish task 12 at its source (GitHub, ClickUp or Linear)
 pm agenda                  # plan today from your calendars and tasks (pm agenda week; --book)
 pm project edit site --repo ~/sites/acme/site --github acme/site --clickup 901234 --clickup space:9012

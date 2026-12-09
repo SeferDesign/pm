@@ -5,6 +5,7 @@ import NotesList from '../../../components/NotesList.js';
 import QuickLinks from '../../../components/QuickLinks.js';
 import { quickLinks } from '../../../lib/quicklinks.js';
 import Notice from '../../../components/Notice.js';
+import NewTaskDialog from '../../../components/NewTaskDialog.js';
 import PageHeading from '../../../components/PageHeading.js';
 import ProjectForm from '../../../components/ProjectForm.js';
 import ProjectLaunchButtons from '../../../components/ProjectLaunchButtons.js';
@@ -29,6 +30,7 @@ export default async function ProjectPage({ params, searchParams }) {
           {project.description ? <> · {project.description}</> : null}
         </>
       )}>
+        <NewTaskDialog client={{ slug: project.client_slug }} project={{ id: project.id }} />
         <ProjectLaunchButtons project={project} />
       </PageHeading>
       <QuickLinks items={quickLinks([{ ...project, notes_path: notes.data?.path }], links, { notesUrl: (path) => notesFileUrl(links, path), notesTab: `/projects/${project.id}?tab=notes` })} />
