@@ -109,6 +109,22 @@ struct Chip: View {
     }
 }
 
+/// A source's own logo: GitHub's mark follows the text color, ClickUp's and Linear's keep their brand colors. Falls back to a
+/// plain icon for anything else (notes).
+struct SourceLogo: View {
+    var source: String
+    var size: CGFloat = 14
+
+    var body: some View {
+        switch source {
+        case "github": Image("LogoGitHub").resizable().scaledToFit().frame(width: size, height: size).foregroundStyle(Theme.primary).accessibilityLabel("GitHub")
+        case "clickup": Image("LogoClickUp").resizable().scaledToFit().frame(width: size, height: size).accessibilityLabel("ClickUp")
+        case "linear": Image("LogoLinear").resizable().scaledToFit().frame(width: size, height: size).accessibilityLabel("Linear")
+        default: Image(systemName: "doc.text").font(.system(size: size - 2)).foregroundStyle(Theme.secondary)
+        }
+    }
+}
+
 extension PMTask {
     var clientColorValue: Color { Color(hex: clientColor) ?? Theme.tertiary }
 

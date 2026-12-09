@@ -9,11 +9,15 @@ import { identify, credentialsFor, readWithCredentials } from './accounts.js';
 const lifetimeMs = 5 * 60 * 1000;
 const cache = new Map();
 
+// Where a new task goes when you don't choose: Linear first, then ClickUp, then GitHub. Destinations are listed in this order too.
+const sourceOrder = ['linear', 'clickup', 'github'];
+const byPriority = (left, right) => sourceOrder.indexOf(left.source) - sourceOrder.indexOf(right.source);
+
 const github = (repo) => ({ source: 'github', kind: 'repo', id: repo, name: repo, label: `GitHub · ${repo}` });
 
 /**
  * Where a project's new tasks can go: its GitHub repository, each ClickUp list (a followed folder or space is opened up
- * into its lists), each Linear team and project. Returns { destinations, problems }; a ClickUp location that could not
+ * into its lists), each Linear team and project, with Linear first, then ClickUp, then GitHub (the first is the default). Returns { destinations, problems }; a ClickUp location that could not
  * be read is a problem, not a failure.
  */
 export async function destinationsFor(project, credentials, { fetch = globalThis.fetch } = {}) {
@@ -44,7 +48,7 @@ export async function destinationsFor(project, credentials, { fetch = globalThis
   }
   // The same list can be reached twice (followed itself and inside a followed space).
   const seen = new Set();
-  const unique = destinations.filter((item) => !seen.has(`${item.source}:${item.kind}:${item.id}`) && seen.add(`${item.source}:${item.kind}:${item.id}`));
+  const unique = destinations.filter((item) => !seen.has(`${item.source}:${item.kind}:${item.id}`) && seen.add(`${item.source}:${item.kind}:${item.id}`)).sort(byPriority);
   const value = { destinations: unique, problems };
   if (!problems.length) cache.set(key, { value, expires: Date.now() + lifetimeMs });
   return value;
@@ -64,16 +68,20 @@ async function createGithub(destination, { title, body, assignToMe }, { token, c
   return githubIssue(destination.id, issue);
 }
 
-async function createClickup(destination, { title, body, assignToMe }, { token, credential, fetch }) {
+async function createClickup(destination, { title, body, assignToMe, dueDate }, { token, credential, fetch }) {
   const headers = { Authorization: clickupAuthorization(token) };
   const assignees = assignToMe ? [Number((await identify('clickup', credential, fetch)).id)] : [];
   const task = await send(`https://api.clickup.com/api/v2/list/${destination.id}/task`, {
-    headers, fetch, what: `ClickUp ${destination.name}`, body: { name: title, ...(body && { markdown_description: body }), ...(assignees.length && { assignees }) }
+    headers, fetch, what: `ClickUp ${destination.name}`, body: {
+      name: title, ...(body && { markdown_description: body }), ...(assignees.length && { assignees }),
+      // A day, not a moment: noon in your timezone (TZ), so it reads as the same day there.
+      ...(dueDate && { due_date: new Date(`${dueDate}T12:00:00`).getTime(), due_date_time: false })
+    }
   });
   return clickupTask({ ...task, list: task.list?.name ? task.list : { ...task.list, name: destination.name } });
 }
 
-async function createLinear(destination, { title, body, assignToMe }, { token, fetch }) {
+async function createLinear(destination, { title, body, assignToMe, dueDate }, { token, fetch }) {
   const what = `Linear ${destination.name}`;
   const filter = destination.kind === 'team' ? 'team' : 'project';
   const found = await linearQuery(`query($key: String!) {
@@ -86,7 +94,7 @@ async function createLinear(destination, { title, body, assignToMe }, { token, f
   if (!place) throw Object.assign(new Error(`${what}: not found`), { status: 404 });
   const teamId = filter === 'team' ? place.id : place.teams.nodes[0]?.id;
   if (!teamId) throw Object.assign(new Error(`${what}: this Linear project has no team to make an issue in`), { status: 409 });
-  const input = { teamId, title, ...(body && { description: body }), ...(filter === 'project' && { projectId: place.id }), ...(assignToMe && { assigneeId: found.viewer.id }) };
+  const input = { teamId, title, ...(body && { description: body }), ...(filter === 'project' && { projectId: place.id }), ...(assignToMe && { assigneeId: found.viewer.id }), ...(dueDate && { dueDate }) };
   const result = await linearQuery(`mutation($input: IssueCreateInput!) { issueCreate(input: $input) { success issue { ${issueFields} } } }`, { input }, { token, fetch, what }).catch((error) => {
     // Accounts connected before pm could write only granted "read".
     if (error.status === 403) throw Object.assign(new Error(`${what}: this Linear account only allows reading. Connect it again under Accounts to allow changes`), { status: 403 });
@@ -94,6 +102,14 @@ async function createLinear(destination, { title, body, assignToMe }, { token, f
   });
   if (!result.issueCreate?.success || !result.issueCreate.issue) throw new Error(`${what}: Linear did not make the issue`);
   return linearIssue(result.issueCreate.issue);
+}
+
+/** A due date as a day (2026-12-31), or null; an error message when it is not a real day. */
+export function dueDateInput(value) {
+  if (value === undefined || value === null || value === '') return { day: null };
+  const day = String(value).trim();
+  const real = /^\d{4}-\d{2}-\d{2}$/.test(day) && new Date(`${day}T00:00:00Z`).toISOString().slice(0, 10) === day;
+  return real ? { day } : { error: 'The due date must be a day like 2026-12-31' };
 }
 
 const creators = { github: createGithub, clickup: createClickup, linear: createLinear };

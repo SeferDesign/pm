@@ -76,6 +76,11 @@ struct ModelTests {
         let body = NewTaskBody(project: 3, title: "Fix", body: nil, destination: .init(source: "clickup", kind: "list", id: "102"), assignToMe: true)
         let text = String(decoding: try encoder.encode(body), as: UTF8.self)
         #expect(text.contains("\"assign_to_me\":true") && text.contains("\"project\":3") && !text.contains("\"body\""))
+        let team = TaskDestination(source: "linear", kind: "team", id: "ENG", name: "Eng", label: "Linear · Eng (team)")
+        #expect(team.place == "Eng" && team.kindLabel == "Team" && team.supportsDueDate)
+        #expect(!TaskDestination(source: "github", kind: "repo", id: "acme/a", name: "acme/a", label: "GitHub · acme/a").supportsDueDate)
+        let due = String(decoding: try encoder.encode(NewTaskBody(project: 3, title: "Fix", body: nil, dueDate: "2026-12-31", destination: nil, assignToMe: true)), as: UTF8.self)
+        #expect(due.contains("\"due_date\":\"2026-12-31\""))
         #expect(Project(id: 1, slug: "a", name: "A", githubRepo: "acme/a").canCreateTasks)
         #expect(!Project(id: 2, slug: "b", name: "B").canCreateTasks)
     }

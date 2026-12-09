@@ -1,0 +1,43 @@
+'use client';
+
+import { Check, ChevronDown } from 'lucide-react';
+import { cn } from '../lib/utils.js';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from './ui/dropdown-menu.js';
+
+/** A small filled circle in a client's color, for options that stand for a client. */
+export function ColorDot({ color, className }) {
+  return <span aria-hidden="true" className={cn('inline-block size-2.5 shrink-0 rounded-full', !color && 'bg-muted-foreground/40', className)} style={color ? { backgroundColor: color } : undefined} />;
+}
+
+/**
+ * A select whose options can carry a logo, a color dot or an icon, and a second line. It looks like `.form-select` and
+ * works from the keyboard (arrows, type to jump, Enter, Escape). `options` is [{ value, label, description?, icon?, disabled? }],
+ * where `icon` is any element (BrandIcon, ColorDot, a lucide icon). Use it where a plain <select> would drop that.
+ */
+export default function RichSelect({ value, onValueChange, options, placeholder = 'Choose…', disabled = false, id, 'aria-label': ariaLabel, className }) {
+  const selected = options.find((option) => option.value === value) || null;
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild disabled={disabled}>
+        <button type="button" id={id} aria-label={ariaLabel} aria-haspopup="listbox"
+          className={cn('form-select flex items-center gap-2 text-left disabled:cursor-not-allowed disabled:opacity-50', className)}>
+          {selected?.icon}
+          <span className={cn('min-w-0 flex-1 truncate', !selected && 'text-muted-foreground')}>{selected ? selected.label : placeholder}</span>
+          {selected?.description ? <span className="shrink-0 text-xs text-muted-foreground">{selected.description}</span> : null}
+          <ChevronDown className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-(--radix-dropdown-menu-trigger-width) min-w-56">
+        {options.length === 0 ? <div className="px-2 py-1.5 text-sm text-muted-foreground">Nothing to choose</div> : null}
+        {options.map((option) => (
+          <DropdownMenuItem key={option.value} disabled={option.disabled} onSelect={() => onValueChange(option.value)} role="option" aria-selected={option.value === value}>
+            {option.icon}
+            <span className="min-w-0 flex-1 truncate">{option.label}</span>
+            {option.description ? <span className="shrink-0 text-xs text-muted-foreground">{option.description}</span> : null}
+            <Check className={cn('size-4 shrink-0', option.value === value ? 'opacity-100' : 'opacity-0')} aria-hidden="true" />
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}

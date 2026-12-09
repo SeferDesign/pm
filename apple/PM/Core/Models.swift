@@ -261,6 +261,25 @@ nonisolated struct TaskDestination: Codable, Hashable, Identifiable, Sendable {
     var name: String
     var label: String
     var key: String { "\(source):\(kind):\(id)" }
+    /// "Eng" for "Linear · Eng (team)": the logo already says where.
+    var place: String {
+        var text = label
+        if let dot = text.range(of: " · ") { text = String(text[dot.upperBound...]) }
+        if text.hasSuffix(" (team)") { text.removeLast(7) }
+        return text
+    }
+    /// "Team", "Project", "List" or "Repository".
+    var kindLabel: String {
+        switch kind {
+        case "team": "Team"
+        case "project": "Project"
+        case "list": "List"
+        case "repo": "Repository"
+        default: kind.capitalized
+        }
+    }
+    /// GitHub issues have no due date.
+    var supportsDueDate: Bool { source != "github" }
 }
 
 nonisolated struct TaskDestinations: Decodable, Sendable {
@@ -274,6 +293,7 @@ nonisolated struct NewTaskBody: Encodable, Sendable {
     var project: Int
     var title: String
     var body: String?
+    var dueDate: String?
     var destination: Place?
     var assignToMe: Bool
 }

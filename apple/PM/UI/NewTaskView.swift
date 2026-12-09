@@ -21,6 +21,8 @@ struct NewTaskView: View {
     @State private var title = ""
     @State private var details = ""
     @State private var assignToMe = true
+    @State private var hasDue = false
+    @State private var due = Date()
     @State private var saving = false
     @State private var error: String?
 
@@ -33,6 +35,8 @@ struct NewTaskView: View {
         }.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
     private var options: [Project] { usable.filter { $0.clientSlug == client } }
+    private var chosen: TaskDestination? { destinations?.first { $0.key == destination } }
+    private var dueDateAllowed: Bool { chosen?.supportsDueDate ?? true }
     private var canCreate: Bool { !saving && project != 0 && !title.trimmingCharacters(in: .whitespaces).isEmpty && (destinations == nil || !destination.isEmpty) }
 
     var body: some View {
@@ -49,7 +53,7 @@ struct NewTaskView: View {
             }
             .padding(12)
         }
-        .frame(width: 480, height: 520)
+        .frame(width: 480, height: 560)
         #else
         NavigationStack {
             form
@@ -60,6 +64,14 @@ struct NewTaskView: View {
                 }
         }
         #endif
+    }
+
+    private func destinationRow(_ item: TaskDestination) -> some View {
+        HStack(spacing: 6) {
+            SourceLogo(source: item.source)
+            Text(item.place).lineLimit(1)
+            Text(item.kindLabel).font(Theme.small).foregroundStyle(Theme.secondary)
+        }
     }
 
     private var form: some View {
@@ -75,15 +87,24 @@ struct NewTaskView: View {
                 }
                 .disabled(client.isEmpty)
                 if let destinations, destinations.count > 1 {
-                    Picker("Create in", selection: $destination) { ForEach(destinations) { Text($0.label).tag($0.key) } }
+                    LabeledContent("Create in") {
+                        Menu {
+                            ForEach(destinations) { item in
+                                Button { destination = item.key } label: { Label { Text("\(item.place) · \(item.kindLabel)") } icon: { SourceLogo(source: item.source) } }
+                            }
+                        } label: { if let chosen { destinationRow(chosen) } else { Text("Choose…") } }
+                    }
                 } else if let only = destinations?.first {
-                    LabeledContent("Create in", value: only.label.replacingOccurrences(of: " · ", with: ": "))
+                    LabeledContent("Create in") { destinationRow(only) }
                 }
             }
             Section {
                 TextField("Title", text: $title)
                 TextField("Description (Markdown, optional)", text: $details, axis: .vertical).lineLimit(3...8)
                 Picker("Assign to", selection: $assignToMe) { Text("Me").tag(true); Text("Nobody").tag(false) }
+                Toggle("Due date", isOn: $hasDue).disabled(!dueDateAllowed)
+                if hasDue && dueDateAllowed { DatePicker("Due", selection: $due, displayedComponents: .date) }
+                if !dueDateAllowed { Text("GitHub issues have no due date.").font(Theme.small).foregroundStyle(Theme.secondary) }
             }
             if clients.isEmpty && error == nil && !projects.isEmpty {
                 Section { Text("Connect a project to GitHub, ClickUp or Linear first, and it will be listed here.").font(Theme.small).foregroundStyle(Theme.secondary) }
@@ -134,11 +155,11 @@ struct NewTaskView: View {
         saving = true
         error = nil
         defer { saving = false }
-        let chosen = destinations?.first { $0.key == destination }
         let text = details.trimmingCharacters(in: .whitespacesAndNewlines)
         do {
             let made: CreatedTask = try await session.client().send("POST", "/tasks", body: NewTaskBody(
                 project: project, title: title.trimmingCharacters(in: .whitespaces), body: text.isEmpty ? nil : text,
+                dueDate: hasDue && dueDateAllowed ? Day.string(due) : nil,
                 destination: chosen.map { .init(source: $0.source, kind: $0.kind, id: $0.id) }, assignToMe: assignToMe))
             lastClient = client
             lastProject = project

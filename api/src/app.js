@@ -14,7 +14,7 @@ import { syncCalendars } from './planning/service.js';
 import { completeGoogleSignIn, defaultGoogleRedirect, googleAuthorizeUrl, googleRedirect } from './google.js';
 import { bizAuthorizeUrl, bizEndpoints, bizRedirect, bizEnvironments, completeBizSignIn, createPkce, ensureBizClient, listBizClients } from './biz.js';
 import { stateForStatus, taskStatuses, writers } from './writes.js';
-import { createTask, destinationsFor, scopeFor } from './create.js';
+import { createTask, destinationsFor, dueDateInput, scopeFor } from './create.js';
 import { createInLinear, managements } from './onboarding.js';
 import { listClickupLocations, listClickupWorkspaces, listGithubRepos, listLinearInitiatives, listLinearLocations } from './directory.js';
 import { replaceNotes } from './notes-ingest.js';
@@ -662,13 +662,15 @@ export function createApp({
     res.json(await destinationsFor(project, await credentialsNow(), { fetch }));
   }));
 
-  // Makes a task at its source: { project, title, body?, destination?: { source, kind, id }, assign_to_me? (default true) }.
-  // Without a destination, the project's first is used. The new task is added to pm straight away.
+  // Makes a task at its source: { project, title, body?, due_date?, destination?: { source, kind, id }, assign_to_me? (default true) }.
+  // Without a destination, the project's first is used (Linear, then ClickUp, then GitHub). due_date (YYYY-MM-DD) is for ClickUp and Linear. The new task is added to pm straight away.
   v1.post('/tasks', route(async (req, res) => {
     const body = req.body || {};
     const title = String(body.title ?? '').trim();
     if (!title) fail(400, 'A task needs a title');
     if (title.length > 500) fail(400, 'Keep the title under 500 characters');
+    const due = dueDateInput(body.due_date);
+    if (due.error) fail(400, due.error);
     const project = await findProject(body.project_id ?? body.project ?? fail(400, 'Choose a project'));
     const credentials = await credentialsNow();
     const { destinations, problems } = await destinationsFor(project, credentials, { fetch });
@@ -677,7 +679,8 @@ export function createApp({
     const destination = wanted
       ? destinations.find((item) => item.source === wanted.source && item.kind === wanted.kind && String(item.id) === String(wanted.id)) || fail(400, 'That is not one of this project\'s destinations')
       : destinations[0];
-    const created = await createTask(project, destination, { title, body: String(body.body ?? '').trim() || null, assignToMe: body.assign_to_me !== false }, credentials, { fetch })
+    if (due.day && destination.source === 'github') fail(400, 'GitHub issues have no due date. Leave it empty, or make the task in ClickUp or Linear');
+    const created = await createTask(project, destination, { title, body: String(body.body ?? '').trim() || null, assignToMe: body.assign_to_me !== false, dueDate: due.day }, credentials, { fetch })
       .catch((error) => fail([400, 409].includes(error.status) ? error.status : 502, error.message));
     await store.upsertTask({ ...created, client_id: project.client_id, project_id: project.id, source: destination.source, scope: scopeFor(project, destination.source), seen_at: sqlTime() }, { quiet: true });
     sync({ sources: [destination.source] }).catch(() => {});
