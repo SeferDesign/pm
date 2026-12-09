@@ -45,6 +45,7 @@ struct TaskSection: Identifiable {
 struct TaskSections: View {
     @Environment(AppRouter.self) private var router
     var sections: [TaskSection]
+    var showClient = true
     var showProject = true
     var empty = "Nothing here."
 
@@ -57,7 +58,7 @@ struct TaskSections: View {
                 ForEach(visible) { section in
                     Section {
                         ForEach(section.tasks) { task in
-                            TaskRow(task: task, showProject: showProject, isSelected: router.selectedTaskID == task.id)
+                            TaskRow(task: task, showClient: showClient, showProject: showProject, isSelected: router.selectedTaskID == task.id)
                                 .onTapGesture { router.select(task) }
                                 .contextMenu { TaskMenu(task: task) }
                             Divider().overlay(Theme.divider)
@@ -137,7 +138,7 @@ private struct TaskDetailBody: View {
                     Text("Subtasks").font(Theme.heading)
                     VStack(spacing: 0) {
                         ForEach(detail.subtasks) { subtask in
-                            TaskRow(task: subtask, showProject: false).onTapGesture { router.select(subtask) }
+                            TaskRow(task: subtask, showClient: false, showProject: false).onTapGesture { router.select(subtask) }
                         }
                     }
                     .clipShape(RoundedRectangle(cornerRadius: 6))
@@ -162,7 +163,8 @@ private struct FlowChips: View {
 
     var body: some View {
         FlowLayout {
-            if let name = task.clientName { Chip(task.projectName.map { "\(name) / \($0)" } ?? name, color: task.clientColorValue) }
+            if let name = task.clientName { ClientChip(name: name, color: task.clientColorValue) }
+            if let project = task.projectName { ProjectChip(name: project) }
             if let due = task.dueText { Chip(due, systemImage: "flag", tint: task.isOverdue ? Theme.danger : Theme.secondary) }
             if let plan = task.plannedFor { Chip("Planned \(Day.relative(plan))", systemImage: "calendar") }
             Chip(task.sourceName, systemImage: task.sourceIcon)

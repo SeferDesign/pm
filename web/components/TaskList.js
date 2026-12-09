@@ -6,10 +6,11 @@ import { useRouter } from 'next/navigation';
 import { CalendarPlus, Circle, CircleCheck, CircleDot, Clipboard, Code, MoreHorizontal, Rocket, Star, SquareTerminal } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
-import { appLink, linkTarget, sourceLabels, sourceUrl, clientColor, taskDates, today } from '../lib/format.js';
+import { appLink, linkTarget, sourceLabels, sourceUrl, taskDates, today } from '../lib/format.js';
 import { copyPrompt, launch } from '../lib/launch.js';
 import { addDays, nextMonday } from '../lib/schedule.js';
 import BrandIcon from './BrandIcon.js';
+import { ClientPill, ProjectPill } from './EntityPills.js';
 import LaunchDialog from './LaunchDialog.js';
 import { Badge } from './ui/badge.js';
 import { Button } from './ui/button.js';
@@ -127,12 +128,8 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
             {current.title}
           </Link>
           <div className="task-meta">
-            {showClient ? (
-              <Link href={`/clients/${current.client_slug}`} className="inline-flex items-center gap-1 hover:text-foreground">
-                <span className="client-dot" style={{ backgroundColor: clientColor(current) }} />{current.client_name}
-              </Link>
-            ) : null}
-            {showProject && current.project_id ? <Link href={`/projects/${current.project_id}`} className="hover:text-foreground">{current.project_name}</Link> : null}
+            {showClient && current.client_slug ? <ClientPill slug={current.client_slug} name={current.client_name} task={current} /> : null}
+            {showProject && current.project_id ? <ProjectPill id={current.project_id} name={current.project_name} /> : null}
             <SourceBadge task={current} />
             {!depth && current.parent_title ? (
               current.parent_id

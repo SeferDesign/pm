@@ -87,7 +87,7 @@ private struct CalendarsSection: View {
                         Text("\(calendar.name) (\(calendar.accountLogin ?? ""))").tag("\(calendar.accountId):\(calendar.googleId)")
                     }
                 }
-                Text("Locking a plan puts its events on this existing calendar. pm never creates a calendar of its own.").font(Theme.small).foregroundStyle(Theme.secondary)
+                Text("Booking a plan puts its events on this existing calendar. pm never creates a calendar of its own.").font(Theme.small).foregroundStyle(Theme.secondary)
             }
         }
         .task { await load() }

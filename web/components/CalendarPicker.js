@@ -46,7 +46,7 @@ export default function CalendarPicker({ calendars, target = null }) {
     }
   }
 
-  // Where locked plans are written. Saves as you choose; blank is each connected account's main calendar.
+  // Where booked plans are written. Saves as you choose; blank is each connected account's main calendar.
   async function chooseTarget(value) {
     const before = targetValue;
     setTargetValue(value);
@@ -117,7 +117,7 @@ export default function CalendarPicker({ calendars, target = null }) {
           <option value="">Main calendar (automatic)</option>
           {list.filter((calendar) => ['owner', 'writer'].includes(calendar.access_role)).map((calendar) => <option key={calendar.id} value={`${calendar.account_id}:${calendar.google_id}`}>{calendar.name} ({calendar.account_login})</option>)}
         </select>
-        <span className="text-xs text-muted-foreground">When you lock a plan, its events go on this existing calendar. pm never creates a calendar of its own, and never counts its own events as busy time.</span>
+        <span className="text-xs text-muted-foreground">When you book a plan, its events go on this existing calendar. pm never creates a calendar of its own, and never counts its own events as busy time.</span>
       </label>
     </div>
   );

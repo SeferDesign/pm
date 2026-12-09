@@ -46,7 +46,7 @@ export default async function OverviewPage() {
           <div className="flex items-center gap-2">
             <h2 className="text-sm font-medium">{todaysPlan.status === 'locked' ? 'Today is planned' : 'Today\u2019s plan is waiting for you'}</h2>
             <span className="text-xs text-muted-foreground">{duration(todaysPlan.blocks.reduce((sum, block) => sum + block.minutes, 0))} across {plural(todaysPlan.blocks.length, 'block')}</span>
-            <Link href="/plan" className="ml-auto text-sm underline-offset-4 hover:underline">{todaysPlan.status === 'locked' ? 'Open' : 'Review and lock'}</Link>
+            <Link href="/plan" className="ml-auto text-sm underline-offset-4 hover:underline">{todaysPlan.status === 'locked' ? 'Open' : 'Review and book'}</Link>
           </div>
           <ul className="grid gap-0.5 text-sm text-muted-foreground">
             {todaysPlan.blocks.slice(0, 4).map((block) => <li key={block.id}><span className="tabular-nums">{clock12(block.start_local)}</span> {block.title}</li>)}

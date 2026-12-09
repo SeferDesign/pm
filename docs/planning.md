@@ -1,7 +1,7 @@
 # Planning your day and week
 
 pm looks at your Google calendars and your late, in-progress and upcoming tasks, and proposes an agenda for a day or a
-week. You approve it in one click, or edit it first. **Locking** a plan creates the calendar events; nothing reaches
+week. You approve it in one click, or edit it first. **Booking** a plan creates the calendar events; nothing reaches
 your calendar before that.
 
 Open **Plan** in the web app, or run `pm agenda` (see below).
@@ -20,16 +20,16 @@ Open **Plan** in the web app, or run `pm agenda` (see below).
 4. **The AI's plan** (if enabled) replaces it when ready, usually within a minute. If the AI does not answer in three
    minutes, or answers with something that does not fit your free time, the rule-based plan stays and says why.
 5. **You review.** Move a block (start time), resize it (minutes), remove it, add a task, or tell the AI what to change
-   ("keep the afternoon clear"). Then **Approve & lock**.
+   ("keep the afternoon clear"). Then **Approve & book**.
    **Click a calendar event** to have the planner ignore it (a meeting you will skip, a placeholder). Ignoring only tells
    the planner: the event on your calendar is never changed. Its time becomes free in this plan at once, and it shrinks to
    a faint outline of its hour plus a chip above the day; click the chip to count it again (a block already in that hour
    moves to "did not fit"). Blocks are not re-planned until you press **Re-run**, which plans the day again from scratch
    with the same request (your instruction) and settings, counting everything you ignored as free, and asks the AI again when
-   it is on. Re-run replaces edits you made by hand. This is for this plan only; a locked plan has to be unlocked first.
+   it is on. Re-run replaces edits you made by hand. This is for this plan only; a booked plan has to be unbooked first.
    (To ignore a whole calendar, use Accounts → Google Calendar.)
-6. **Locking** creates one calendar event per block on the existing calendar you chose (Accounts → Google Calendar → "Add planned events to", or Planning settings; by default your main calendar). pm never creates a calendar of its own. Each event is titled after the block: "Client - project" in a plan by project (its
-   description is just a link to that project in pm, so the detail stays in one place), the task's title in a plan by task, with its reason and link. **Unlock** removes them; **Discard** removes the plan and its
+6. **Booking** creates one calendar event per block on the existing calendar you chose (Accounts → Google Calendar → "Add planned events to", or Planning settings; by default your main calendar). pm never creates a calendar of its own. Each event is titled after the block: "Client - project" in a plan by project (its
+   description is just a link to that project in pm, so the detail stays in one place), the task's title in a plan by task, with its reason and link. **Unbook** removes them; **Discard** removes the plan and its
    events. The events pm creates are marked, and never count as busy time in later plans.
 
 Plans are checked on the way in: a block outside your free time, overlapping another, or for an unknown task is dropped,
@@ -62,7 +62,7 @@ Code's non-interactive mode) with the request and takes back structured JSON. Th
 | AI proposes plans / model | on / the default model |
 | Your preferences | blank (told to the AI each time) |
 | Event title prefix | blank |
-| pm address for event links | blank: the address you lock the plan from, else `http://localhost:9102` |
+| pm address for event links | blank: the address you book the plan from, else `http://localhost:9102` |
 | Time zone | the server's |
 | Calendars to use or ignore, and the calendar planned events are added to | all your calendars; events go on the main calendar of your first account |
 
@@ -104,7 +104,7 @@ Google only signs people in through an app registered with it, so create one. Th
 | `pm agenda --show` | Shows the newest plan for the day or week instead of making one. |
 | `pm agenda --by task` | Plans by task instead of by project for this plan (the default is the **Plan by** setting). |
 | `pm agenda -i "keep the afternoon clear"` | Makes a plan with your instruction (with `--id <plan>`, asks the AI to change that plan). |
-| `pm agenda --id <plan> --lock` / `--unlock` / `--discard` | Locks the plan onto your calendar, takes it off, or removes it. `--lock` also works when making a plan. |
+| `pm agenda --id <plan> --book` / `--unbook` / `--discard` | Books the plan onto your calendar, takes it off, or removes it. `--book` also works when making a plan (`--lock` and `--unlock` still work as older names). |
 | `pm calendars` | Your Google calendars: `use` (planned around) or `ignore` (never read), and the calendar planned events are added to. `pm calendars sync` re-reads the list; `pm calendars use <id…>` and `pm calendars ignore <id…>` change it; `pm calendars target <id>` picks the calendar for planned events (no id: the main one). |
 | `pm planning` | Shows the settings; flags such as `--work-start 08:30 --work-end 16:30 --workdays 1,2,3,4,5 --break "Lunch 12:00-12:30" --by project --ai on` change them. |
 

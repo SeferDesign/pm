@@ -23,10 +23,10 @@ export const defaultPlanning = {
   // Your own words, given to Claude with every request ("No meetings on Fridays. Keep mornings for deep work.").
   preferences: '',
   timezone: null,
-  // Where locked plans become events: { account_id, calendar_id }. Empty: the main calendar of the first connected account. pm never makes a calendar of its own.
+  // Where booked plans become events: { account_id, calendar_id }. Empty: the main calendar of the first connected account. pm never makes a calendar of its own.
   target_calendar: null,
   event_prefix: '',
-  // Where pm's web app is reached from your calendar (events link back to it). Empty: the address you lock the plan from.
+  // Where pm's web app is reached from your calendar (events link back to it). Empty: the address you book the plan from.
   app_url: ''
 };
 

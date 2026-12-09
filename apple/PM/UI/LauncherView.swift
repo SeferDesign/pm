@@ -81,7 +81,7 @@ final class LauncherModel {
                               subtitle: "\(Clock.duration(plan.blocks.reduce(0) { $0 + $1.minutes })) across \(plan.blocks.count) \(plan.blocks.count == 1 ? "block" : "blocks")\(plan.isLocked ? ", on your calendar" : "")",
                               systemImage: "calendar.badge.clock", tint: Theme.accent, kind: .command(.reviewDay)))
             if !plan.isLocked && !plan.blocks.isEmpty {
-                list.append(.init(id: "cmd-lock", section: "Agenda", title: "Approve & lock today's plan", subtitle: "Adds the blocks to your calendar", systemImage: "lock", tint: Theme.success, kind: .command(.lockDay)))
+                list.append(.init(id: "cmd-lock", section: "Agenda", title: "Approve & book today's plan", subtitle: "Adds the blocks to your calendar", systemImage: "calendar.badge.plus", tint: Theme.success, kind: .command(.lockDay)))
             }
         }
         if !planned {
@@ -212,7 +212,7 @@ final class LauncherModel {
             MainWindow.show()
         case .lockDay:
             guard let plan = todaysPlan else { return }
-            message = "Locking…"
+            message = "Booking…"
             do {
                 let locked: Plan = try await session.client().send("POST", "/plans/\(plan.id)/lock")
                 session.didChangeData()
@@ -319,7 +319,7 @@ struct LauncherView: View {
     private func hintForReturn(_ item: LauncherItem?) -> String {
         switch item?.kind {
         case .task: "Start a T3 thread"
-        case .command(let command): command == .lockDay ? "Lock" : "Run"
+        case .command(let command): command == .lockDay ? "Book" : "Run"
         case .some: "Open"
         case nil: "Run"
         }

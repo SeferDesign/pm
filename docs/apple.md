@@ -10,7 +10,7 @@ same API as the web app and the `pm` command. On the Mac it has two modes (below
 already listed:
 
 - **Agenda**: *Plan my day* (asks the AI, via the API), *Plan my week*, *Plan tomorrow*; and, once today has a plan, *Review
-  today's plan* and *Approve & lock today's plan* (one step, straight from the launcher). Today's blocks are listed under it. Plans from the launcher use your **Plan by** setting (project by default).
+  today's plan* and *Approve & book today's plan* (one step, straight from the launcher). Today's blocks are listed under it. Plans from the launcher use your **Plan by** setting (project by default).
 - **Needs you** (agent threads waiting on you), **Focus**, **Due or planned** (today and overdue), **In progress**.
 
 Keys: **↩** acts (a task starts a T3 thread, a command runs, a project opens), **⌘↩** opens it in the main window, **⌘P**
@@ -20,7 +20,7 @@ copies a task as a prompt, **↑/↓** move, **esc** closes. pm lives in the men
 open task beside the list). Pages: In Progress (with today's plan), Plan, Upcoming, Tasks (filters and search), Projects,
 Clients (with the week's summary), Changes, Sources (sync now) and Accounts. On a task: start, done, reopen, drop, focus, plan for a day, and
 launch (T3 thread, new thread, Rex, editor, copy prompt). The Plan page does what the web one does: day or week, the calendar
-beside the blocks, pick project or task, move or resize a block, remove or add one, click a calendar event to ignore it, **Re-run** to plan again with that, ask the AI to revise, then **Approve & lock** (⌘↩), or unlock or discard.
+beside the blocks, pick project or task, move or resize a block, remove or add one, click a calendar event to ignore it, **Re-run** to plan again with that, ask the AI to revise, then **Approve & book** (⌘↩), or unbook or discard.
 
 **Projects**: **New project** on the Projects page, and **Edit** and **Delete** on a project's page (on the Mac, iPhone and iPad). The
 form has what the web one has apart from the pinned accounts: client, name, description, status, the folder on your Mac, base
@@ -36,7 +36,7 @@ The same app, in the same Linear look, laid out for touch (the type is a little 
 wrap):
 
 - **iPhone**: a tab bar with **In Progress**, **Plan**, **Tasks**, **Launcher** and **More**. The Launcher tab is the Mac launcher:
-  search tasks and projects, the day's agenda (*Plan my day / week / tomorrow*, review and lock today's plan), what needs you,
+  search tasks and projects, the day's agenda (*Plan my day / week / tomorrow*, review and book today's plan), what needs you,
   focus and due tasks; tap a row to act on it. **More** holds Projects, Upcoming, Clients, Changes, Sources, Accounts and
   **Settings**. A task opens as a sheet, where every action works, including **Start a T3 thread**: it is queued in the cloud and
   `pm agent` on your Mac starts it, so you can start work from your phone.

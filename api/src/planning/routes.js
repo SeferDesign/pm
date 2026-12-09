@@ -1,4 +1,4 @@
-// The planning API: settings, the calendars that count, and plans (propose, edit, ask Claude to change, lock, unlock).
+// The planning API: settings, the calendars that count, and plans (propose, edit, ask Claude to change, book, unbook).
 import { Router } from 'express';
 import { dayOf, isDay, mondayOf, parseLocal } from './time.js';
 import { loadPlanning, planningZone, savePlanning } from './settings.js';
