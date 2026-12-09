@@ -5,19 +5,17 @@ import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { Button } from './ui/button.js';
-import Combobox from './Combobox.js';
 import NotesPathField from './NotesPathField.js';
+import TieField from './TieField.js';
 import { Input } from './ui/input.js';
 import { Textarea } from './ui/textarea.js';
-import { X } from 'lucide-react';
 
 /** Creates a client, or edits one when `client` is given. */
 export default function ClientForm({ client, notesRoot = null, initial = {} }) {
   const router = useRouter();
-  const [values, setValues] = useState({ name: client?.name || initial.name || '', color: client?.color || '', notes_folder: client?.notes_folder || initial.notes_folder || '', linear_initiative: client?.linear_initiative || null, auto_pr: Boolean(client?.auto_pr), instructions: client?.instructions || '', ...(client?.biz_client_id ? { biz_client_id: client.biz_client_id } : {}), archived: Boolean(client?.archived) });
+  const [values, setValues] = useState({ name: client?.name || initial.name || '', color: client?.color || '', notes_folder: client?.notes_folder || initial.notes_folder || '', linear_initiative: client?.linear_initiative || null, clickup_workspace: client?.clickup_workspace || null, auto_pr: Boolean(client?.auto_pr), instructions: client?.instructions || '', ...(client?.biz_client_id ? { biz_client_id: client.biz_client_id } : {}), archived: Boolean(client?.archived) });
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
-  const [initiativeDraft, setInitiativeDraft] = useState('');
   const set = (field) => (event) => setValues((previous) => ({ ...previous, [field]: event.target.type === 'checkbox' ? event.target.checked : event.target.value }));
 
   async function submit(event) {
@@ -54,37 +52,13 @@ export default function ClientForm({ client, notesRoot = null, initial = {} }) {
           notesRoot={notesRoot} who={values.name || 'this client'} placeholder="A document (Globex.md) or a folder" />
         <span className="form-help">Relative to your notes folder. A document or a folder of documents, shown on the client&apos;s Notes tab. pm only reads them; it never makes tasks from them. Projects without notes of their own show this.</span>
       </div>
-      <div className="form-field form-field-wide">
-        <span className="form-label">Linear initiative</span>
-        {values.linear_initiative ? (
-          <p className="flex items-center gap-2 text-sm">
-            <span className="inline-flex items-center gap-1 rounded-md border border-border bg-muted/40 py-0.5 pl-2 pr-1">
-              {values.linear_initiative.name || values.linear_initiative.id}
-              <button type="button" className="rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground" aria-label="Untie the Linear initiative"
-                onClick={() => setValues((previous) => ({ ...previous, linear_initiative: null }))}><X className="size-3.5" aria-hidden="true" /></button>
-            </span>
-          </p>
-        ) : null}
-        <Combobox
-          value={initiativeDraft}
-          onValueChange={setInitiativeDraft}
-          placeholder="Search your Linear initiatives"
-          load={async (refresh) => {
-            const { initiatives, problems } = await apiFetch(`/accounts/linear/initiatives${refresh ? '?refresh=true' : ''}`);
-            return { items: initiatives, problems };
-          }}
-          matches={(item, query) => item.id !== values.linear_initiative?.id && (!query || item.name.toLowerCase().includes(query))}
-          itemKey={(item) => item.id}
-          renderItem={(item) => (
-            <div className="min-w-0">
-              <div className="truncate">{item.name}</div>
-              <div className="truncate text-xs text-muted-foreground">{[item.status, `${item.project_ids.length} ${item.project_ids.length === 1 ? 'project' : 'projects'}`].filter(Boolean).join(' · ')}</div>
-            </div>
-          )}
-          onSelect={(item) => { setValues((previous) => ({ ...previous, linear_initiative: { id: item.id, name: item.name, url: item.url } })); setInitiativeDraft(''); }}
-        />
-        <span className="form-help">Ties this client to a Linear initiative. Its projects are then offered first when you pick Linear projects for one of this client&apos;s projects. pm only reads initiatives.</span>
-      </div>
+      <TieField label="Linear initiative" placeholder="Search your Linear initiatives" endpoint="/accounts/linear/initiatives" listKey="initiatives"
+        value={values.linear_initiative} onChange={(tie) => setValues((previous) => ({ ...previous, linear_initiative: tie }))}
+        describe={(item) => [item.status, `${item.project_ids.length} ${item.project_ids.length === 1 ? 'project' : 'projects'}`].filter(Boolean).join(' · ')}
+        help="Ties this client to a Linear initiative. Its projects are then offered first when you pick Linear projects for one of this client's projects. pm only reads initiatives." />
+      <TieField label="ClickUp workspace" placeholder="Search your ClickUp workspaces" endpoint="/accounts/clickup/workspaces" listKey="workspaces"
+        value={values.clickup_workspace} onChange={(tie) => setValues((previous) => ({ ...previous, clickup_workspace: tie }))}
+        help="Ties this client to a ClickUp workspace. Its spaces, folders and lists are then offered first when you pick ClickUp lists for one of this client's projects." />
       {client?.biz_client_id ? (
         <p className="form-field-wide flex items-center gap-2 text-sm text-muted-foreground">
           Tied to Biz client #{client.biz_client_id}.

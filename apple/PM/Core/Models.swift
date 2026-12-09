@@ -138,6 +138,8 @@ nonisolated struct Client: Codable, Hashable, Identifiable, Sendable {
     var activeCount: Int?
     /// The Linear initiative it is tied to (set on the web app or with `pm client edit --linear-initiative`).
     var linearInitiative: SourceTarget?
+    /// The ClickUp workspace it is tied to.
+    var clickupWorkspace: SourceTarget?
 }
 
 nonisolated struct ClientDetail: Decodable, Sendable {

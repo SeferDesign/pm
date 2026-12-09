@@ -23,7 +23,7 @@ export default async function ClientPage({ params, searchParams }) {
   if (error) return <Notice>{error}</Notice>;
   return (
     <>
-      <PageHeading title={client.name} description={`${plural(client.projects.length, 'project')}${client.linear_initiative ? ` · Linear: ${client.linear_initiative.name || client.linear_initiative.id}` : ''}`}>
+      <PageHeading title={client.name} description={`${plural(client.projects.length, 'project')}${client.linear_initiative ? ` · Linear: ${client.linear_initiative.name || client.linear_initiative.id}` : ''}${client.clickup_workspace ? ` · ClickUp: ${client.clickup_workspace.name || client.clickup_workspace.id}` : ''}`}>
         <NewTaskDialog client={{ slug: client.slug }} />
         <Button asChild size="sm" variant="outline"><Link href={`/projects/new?client=${client.slug}`}><Plus aria-hidden="true" /> Add project</Link></Button>
       </PageHeading>

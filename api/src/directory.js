@@ -77,15 +77,16 @@ export async function listClickupLocations(credentials, { fetch = globalThis.fet
       spaces.forEach((space, index) => {
         const [{ folders = [] }, { lists = [] }] = contents[index];
         const spacePath = `${team.name} › ${space.name}`;
-        locations.push({ kind: 'space', id: String(space.id), name: space.name, path: team.name });
+        const workspace = String(team.id);
+        locations.push({ kind: 'space', id: String(space.id), name: space.name, path: team.name, workspace });
         for (const folder of folders) {
-          locations.push({ kind: 'folder', id: String(folder.id), name: folder.name, path: spacePath });
+          locations.push({ kind: 'folder', id: String(folder.id), name: folder.name, path: spacePath, workspace });
           for (const list of folder.lists || []) {
-            if (!list.archived) locations.push({ kind: 'list', id: String(list.id), name: list.name, path: `${spacePath} › ${folder.name}` });
+            if (!list.archived) locations.push({ kind: 'list', id: String(list.id), name: list.name, path: `${spacePath} › ${folder.name}`, workspace });
           }
         }
         for (const list of lists) {
-          if (!list.archived) locations.push({ kind: 'list', id: String(list.id), name: list.name, path: spacePath });
+          if (!list.archived) locations.push({ kind: 'list', id: String(list.id), name: list.name, path: spacePath, workspace });
         }
       });
     }
@@ -93,6 +94,17 @@ export async function listClickupLocations(credentials, { fetch = globalThis.fet
   };
   const { items, problems } = await gather(credentials, 'clickup', refresh, load, (location) => `${location.kind}:${location.id}`);
   return { locations: items, problems };
+}
+
+/** The ClickUp workspaces each connected account belongs to, for tying a client to one. */
+export async function listClickupWorkspaces(credentials, { fetch = globalThis.fetch, refresh = false } = {}) {
+  const load = async (token) => {
+    const { teams = [] } = await getJson('https://api.clickup.com/api/v2/team', { Authorization: clickupAuthorization(token) }, fetch, 'ClickUp workspaces');
+    return teams.map((team) => ({ id: String(team.id), name: team.name }));
+  };
+  const { items, problems } = await gather(credentials, 'clickup-workspaces', refresh, load, (workspace) => workspace.id);
+  items.sort((left, right) => left.name.localeCompare(right.name));
+  return { workspaces: items, problems };
 }
 
 /** Linear teams and projects (not finished ones) each account's workspace has, for the project form's picker. */

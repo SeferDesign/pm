@@ -484,6 +484,9 @@ enum ClientSub {
         /// Tie it to a Linear initiative (its id, or part of its name); "none" unties it. Its projects are then offered first for this client's projects.
         #[arg(long)]
         linear_initiative: Option<String>,
+        /// Tie it to a ClickUp workspace (its id, or part of its name); "none" unties it. Its lists are then offered first for this client's projects.
+        #[arg(long)]
+        clickup_workspace: Option<String>,
     },
 }
 
@@ -937,7 +940,7 @@ fn run(command: Cmd, out: &Out) -> Result<()> {
             out.done(format!("Added client {} ({})", str_of(&client, "name"), str_of(&client, "slug")), json!({ "client": client }));
             Ok(())
         }
-        Cmd::Client(ClientCmd { command: ClientSub::Edit { client, name, color, notes, choose_notes, choose_notes_folder, instructions, auto_pr, archive, linear_initiative } }) => {
+        Cmd::Client(ClientCmd { command: ClientSub::Edit { client, name, color, notes, choose_notes, choose_notes_folder, instructions, auto_pr, archive, linear_initiative, clickup_workspace } }) => {
             let mut body = json!({});
             if let Some(name) = name { body["name"] = json!(name); }
             if let Some(color) = color { body["color"] = json!(color); }
@@ -949,7 +952,8 @@ fn run(command: Cmd, out: &Out) -> Result<()> {
             if let Some(archive) = archive { body["archived"] = json!(archive); }
             if let Some(auto_pr) = auto_pr { body["auto_pr"] = json!(auto_pr); }
             if let Some(instructions) = instructions { body["instructions"] = json!(instructions); }
-            if let Some(wanted) = linear_initiative { body["linear_initiative"] = pick_initiative(&api, &wanted)?; }
+            if let Some(wanted) = linear_initiative { body["linear_initiative"] = pick_tie(&api, "/accounts/linear/initiatives", "initiatives", "Linear initiative", &wanted)?; }
+            if let Some(wanted) = clickup_workspace { body["clickup_workspace"] = pick_tie(&api, "/accounts/clickup/workspaces", "workspaces", "ClickUp workspace", &wanted)?; }
             let client = api.patch(&format!("/clients/{}", encode(&client)), &body)?;
             out.done(format!("Saved client {} ({})", str_of(&client, "name"), str_of(&client, "slug")), json!({ "client": client }));
             Ok(())
@@ -1234,12 +1238,13 @@ fn connect(api: &Api, provider: &str, no_wait: bool, out: &Out) -> Result<()> {
     Err(coded("error", "gave up waiting for the sign-in. Run `pm accounts` to check, or try again"))
 }
 
-/// The initiative to tie a client to, as the API takes it: matched by id or by part of its name; Null for "none" or "".
-fn pick_initiative(api: &Api, wanted: &str) -> Result<Value> {
+/// What to tie a client to (a Linear initiative, a ClickUp workspace), as the API takes it: matched by id or by part of
+/// its name; Null for "none" or "".
+fn pick_tie(api: &Api, path: &str, key: &str, what: &str, wanted: &str) -> Result<Value> {
     if wanted.is_empty() || wanted.eq_ignore_ascii_case("none") { return Ok(Value::Null); }
-    let found = api.get("/accounts/linear/initiatives")?;
-    let all = found["initiatives"].as_array().cloned().unwrap_or_default();
-    match match_initiative(&all, wanted) {
+    let found = api.get(path)?;
+    let all = found[key].as_array().cloned().unwrap_or_default();
+    match match_tie(&all, what, wanted) {
         Ok(item) => Ok(json!({ "id": item["id"], "name": item["name"], "url": item["url"] })),
         Err(message) => Err(coded("invalid_input", match found["problems"].as_array().and_then(|list| list.first()).and_then(Value::as_str) {
             Some(problem) if all.is_empty() => problem.to_string(),
@@ -1248,15 +1253,15 @@ fn pick_initiative(api: &Api, wanted: &str) -> Result<Value> {
     }
 }
 
-fn match_initiative<'a>(all: &'a [Value], wanted: &str) -> std::result::Result<&'a Value, String> {
+fn match_tie<'a>(all: &'a [Value], what: &str, wanted: &str) -> std::result::Result<&'a Value, String> {
     if let Some(exact) = all.iter().find(|item| str_of(item, "id") == wanted) { return Ok(exact); }
     let lower = wanted.to_lowercase();
     let matches: Vec<&Value> = all.iter().filter(|item| str_of(item, "name").to_lowercase().contains(&lower)).collect();
     let names = |list: &[&Value]| list.iter().map(|item| str_of(item, "name")).collect::<Vec<_>>().join("; ");
     match matches.as_slice() {
         [only] => Ok(only),
-        [] => Err(format!("No Linear initiative matches \"{wanted}\". Yours: {}", names(&all.iter().collect::<Vec<_>>()))),
-        _ => Err(format!("\"{wanted}\" matches more than one initiative: {}", names(&matches))),
+        [] => Err(format!("No {what} matches \"{wanted}\". Yours: {}", names(&all.iter().collect::<Vec<_>>()))),
+        _ => Err(format!("\"{wanted}\" matches more than one {what}: {}", names(&matches))),
     }
 }
 
@@ -2102,12 +2107,12 @@ mod tests {
     }
 
     #[test]
-    fn an_initiative_is_matched_by_id_or_part_of_its_name() {
+    fn a_tie_is_matched_by_id_or_part_of_its_name() {
         let all = vec![json!({ "id": "a1", "name": "Acme 2026" }), json!({ "id": "b2", "name": "Acme Archive" }), json!({ "id": "c3", "name": "Globex" })];
-        assert_eq!(str_of(match_initiative(&all, "c3").unwrap(), "name"), "Globex");
-        assert_eq!(str_of(match_initiative(&all, "glob").unwrap(), "id"), "c3");
-        assert!(match_initiative(&all, "acme").unwrap_err().contains("more than one"));
-        assert!(match_initiative(&all, "umbrella").unwrap_err().contains("Yours: Acme 2026; Acme Archive; Globex"));
+        assert_eq!(str_of(match_tie(&all, "Linear initiative", "c3").unwrap(), "name"), "Globex");
+        assert_eq!(str_of(match_tie(&all, "Linear initiative", "glob").unwrap(), "id"), "c3");
+        assert!(match_tie(&all, "ClickUp workspace", "acme").unwrap_err().contains("more than one ClickUp workspace"));
+        assert!(match_tie(&all, "Linear initiative", "umbrella").unwrap_err().contains("Yours: Acme 2026; Acme Archive; Globex"));
     }
 
     #[test]

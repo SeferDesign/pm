@@ -82,10 +82,14 @@ Linear accounts connected before pm could change issues only allow reading; conn
   `pm project edit <project> --add-linear <team key or project URL>`). Once the client is tied to an initiative, that
   initiative's projects are listed first, marked *In <initiative>*. A project can follow several Linear projects and teams;
   its tasks are read from all of them, and new tasks can be made in any of them.
-- **A pm project to ClickUp**: the same settings follow ClickUp lists, folders and spaces, and a client has no ClickUp
-  counterpart (a workspace is just where the lists live).
+- **A pm client to a ClickUp workspace**: the same on the client's settings (**ClickUp workspace**), or
+  `pm client edit <client> --clickup-workspace "<id or part of the name>"`. A client can be tied to one workspace; the Apple
+  apps show it on the client's page.
+- **A pm project to ClickUp lists**: pick them under *ClickUp lists, folders and spaces* in the project's settings. Once the
+  client is tied to a workspace, that workspace's spaces, folders and lists are listed first, marked *In <workspace>*.
 
-Initiatives are a Linear feature of some plans; with one that has none, the picker says so and nothing else changes.
+Initiatives are a Linear feature of some plans; with one that has none, the picker says so and nothing else changes. Ties are
+only for finding things: they never change anything at Linear or ClickUp.
 
 ## Making tasks
 

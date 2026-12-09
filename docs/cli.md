@@ -57,6 +57,7 @@ A project can be named by id, slug, or `client/slug`.
 | `pm client edit <client> [--name] [--color] [--folder] [--archive true\|false]` | |
 | `pm client edit <client> --choose-notes\|--choose-notes-folder\|--notes <path>` | The client's notes document or folder (also on `pm project edit`; "" gives a project its client's). |
 | `pm client edit <client> --linear-initiative "<id or name>"` | Tie the client to a Linear initiative (`none` unties it). Its projects are then offered first when you pick Linear projects for the client's projects. |
+| `pm client edit <client> --clickup-workspace "<id or name>"` | Tie the client to a ClickUp workspace (`none` unties it). Its spaces, folders and lists are then offered first when you pick ClickUp lists for the client's projects. |
 | `pm client edit <client> --instructions "..."` | Standing instructions for every agent prompt for this client (`pm project edit --instructions` adds the project's). |
 | `pm project edit <project> --agent-provider <instance> --agent-model <slug>` | The model this project's threads use. |
 | `pm client edit <client> --auto-pr true\|false` | Whether agents open a pull request when they finish a task (off unless turned on). Projects follow it unless they set their own. |

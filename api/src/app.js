@@ -15,7 +15,8 @@ import { completeGoogleSignIn, defaultGoogleRedirect, googleAuthorizeUrl, google
 import { bizAuthorizeUrl, bizEndpoints, bizRedirect, bizEnvironments, completeBizSignIn, createPkce, ensureBizClient, listBizClients } from './biz.js';
 import { stateForStatus, taskStatuses, writers } from './writes.js';
 import { createTask, destinationsFor, scopeFor } from './create.js';
-import { listClickupLocations, listGithubRepos, listLinearInitiatives, listLinearLocations } from './directory.js';
+import { createInLinear, managements } from './onboarding.js';
+import { listClickupLocations, listClickupWorkspaces, listGithubRepos, listLinearInitiatives, listLinearLocations } from './directory.js';
 import { replaceNotes } from './notes-ingest.js';
 import { createAuthRouter } from './routing/auth.js';
 import { createAuthenticationMiddleware } from './routing/authentication.js';
@@ -58,18 +59,19 @@ function clientInput(body, { creating }) {
   if (body.notes_folder !== undefined) input.notes_folder = notesPathInput(body.notes_folder);
   if (body.instructions !== undefined) input.instructions = text(body.instructions);
   if (body.archived !== undefined) input.archived = Boolean(body.archived);
-  if (body.linear_initiative !== undefined) input.linear_initiative = initiativeInput(body.linear_initiative);
+  if (body.linear_initiative !== undefined) input.linear_initiative = tieInput(body.linear_initiative, 'linear_initiative');
+  if (body.clickup_workspace !== undefined) input.clickup_workspace = tieInput(body.clickup_workspace, 'clickup_workspace');
   if (body.biz_client_id !== undefined) input.biz_client_id = text(String(body.biz_client_id ?? ''));
   if (body.auto_pr !== undefined) input.auto_pr = body.auto_pr === true || body.auto_pr === 'true';
   if (creating && !input.name) fail(400, 'A client needs a name');
   return input;
 }
 
-/** The Linear initiative a client is tied to: { id, name, url } as the picker gives it, or empty to untie. */
-function initiativeInput(value) {
+/** What a client is tied to at a source (a Linear initiative, a ClickUp workspace): { id, name, url } as the picker gives it, or empty to untie. */
+function tieInput(value, field) {
   if (value === null || value === '') return null;
-  const id = typeof value === 'object' ? text(String(value.id ?? '')) : null;
-  if (!id) fail(400, 'linear_initiative needs an id (pick one from your Linear accounts)');
+  const id = value && typeof value === 'object' ? text(String(value.id ?? '')) : null;
+  if (!id) fail(400, `${field} needs an id (pick one from your connected accounts)`);
   return { id, name: text(value.name) || null, url: text(value.url) || null };
 }
 
@@ -374,6 +376,12 @@ export function createApp({
     res.json(await listClickupLocations(credentials.clickup, { fetch, refresh: req.query.refresh === 'true' }));
   }));
 
+  // The ClickUp workspaces a client can be tied to.
+  v1.get('/accounts/clickup/workspaces', route(async (req, res) => {
+    const credentials = await credentialsNow();
+    res.json(await listClickupWorkspaces(credentials.clickup, { fetch, refresh: req.query.refresh === 'true' }));
+  }));
+
   v1.get('/accounts/linear/locations', route(async (req, res) => {
     const credentials = await credentialsNow();
     res.json(await listLinearLocations(credentials.linear, { fetch, refresh: req.query.refresh === 'true' }));
@@ -452,6 +460,51 @@ export function createApp({
       if (other && other.id !== client.id) fail(409, `That Biz client is already tied to ${other.name}`);
     }
     res.json(await store.updateClient(client.id, input));
+  }));
+
+  // Onboards a client in one go: { name, management: 'internal' | 'external', project_name?, linear_team?, linear_account? }.
+  // Internal work is managed in Linear, so the client's initiative (and the project, in the team linear_team, inside it) is
+  // made there first and the pm client and project are tied to them. External work only makes the pm client and project.
+  v1.post('/onboarding', route(async (req, res) => {
+    const body = req.body || {};
+    const management = managements.includes(body.management) ? body.management : fail(400, `Management must be one of ${managements.join(', ')}`);
+    const clientFields = clientInput({ name: body.name }, { creating: true });
+    const projectName = text(body.project_name);
+    const projectFields = projectName ? projectInput({ name: projectName }, { creating: true }) : null;
+    if (await store.getClient(clientFields.slug)) fail(409, `A client called ${clientFields.slug} already exists`);
+    let linear = null;
+    let account = null;
+    if (management === 'internal') {
+      const teamKey = projectName ? text(body.linear_team) || fail(400, 'Choose the Linear team the project belongs to') : null;
+      const wanted = body.linear_account ?? body.linear_account_id;
+      if (wanted !== undefined && wanted !== null && wanted !== '') account = await store.findAccount('linear', wanted) || fail(400, `No connected Linear account ${wanted}`);
+      const candidates = (await credentialsNow()).linear.filter((credential) => !account || credential.accountId === account.id);
+      if (!candidates.length) fail(409, 'Connect a Linear account under Accounts first: internal work is managed in Linear');
+      linear = await readWithCredentials(candidates, async (token, credential) => ({ ...await createInLinear({ name: clientFields.name, projectName, teamKey }, { token, fetch }), accountId: credential.accountId }),
+        { what: 'Linear' }).catch((error) => fail([400, 409].includes(error.status) ? error.status : 502, error.message));
+    }
+    let client;
+    let project = null;
+    try {
+      client = await store.createClient({ ...clientFields, ...(linear && { linear_initiative: linear.initiative }) });
+      if (projectFields) {
+        project = await store.createProject({
+          ...projectFields, client_id: client.id,
+          ...(linear?.project && { linear_targets: [{ kind: 'project', id: linear.project.slugId, name: linear.project.name, url: linear.project.url }], linear_account_id: linear.accountId })
+        });
+      }
+    } catch (error) {
+      if (!linear) throw error;
+      // The Linear side exists already, so say where, rather than leave it unmentioned.
+      fail(500, `${error.message} (the Linear initiative ${linear.initiative.url || linear.initiative.name} was made; run this again to use it)`);
+    }
+    if (project?.linear_targets?.length) await sync({ sources: ['linear'] }).catch(() => {});
+    const made = (reused, name, kind) => `${reused.includes(kind) ? 'found' : 'made'} ${kind} ${name}`;
+    const parts = linear ? [made(linear.reused, linear.initiative.name, 'initiative'), ...(linear.project ? [made(linear.reused, linear.project.name, 'project')] : [])] : [];
+    res.status(201).json({
+      client, project, linear: linear && { initiative: linear.initiative, project: linear.project, reused: linear.reused },
+      message: `Added ${client.name}${project ? ` with ${project.name}` : ''}${parts.length ? `; at Linear ${parts.join(' and ')}` : ''}`
+    });
   }));
 
   // -------------------------------------------------------------------------------------------------------- projects

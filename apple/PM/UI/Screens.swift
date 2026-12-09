@@ -385,7 +385,7 @@ struct ClientDetailScreen: View {
     var body: some View {
         Loaded(load: { [slug] session in try await session.get("/clients/\(slug)") as ClientDetail }) { detail, _ in
             VStack(spacing: 0) {
-                PageTitle(title: detail.client.name, subtitle: ["\(detail.projects.count) projects", detail.client.linearInitiative?.name.map { "Linear: \($0)" }].compactMap { $0 }.joined(separator: " · ")) {
+                PageTitle(title: detail.client.name, subtitle: ["\(detail.projects.count) projects", detail.client.linearInitiative?.name.map { "Linear: \($0)" }, detail.client.clickupWorkspace?.name.map { "ClickUp: \($0)" }].compactMap { $0 }.joined(separator: " · ")) {
                     HStack(spacing: 8) {
                         Button { newTask = true } label: { Label("New task", systemImage: "plus") }.buttonStyle(.quiet)
                         Button { Task { await copySummary() } } label: { Label("Copy the week's summary", systemImage: "doc.on.clipboard") }.buttonStyle(.quiet)

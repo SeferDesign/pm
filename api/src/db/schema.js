@@ -363,7 +363,8 @@ export const migrations = [
     CONSTRAINT oauth_device_user_fk FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
     UNIQUE INDEX oauth_device_user_code_unique (user_code)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`],
-  [42, 'ALTER TABLE clients ADD COLUMN linear_initiative JSON NULL AFTER biz_client_id']
+  [42, 'ALTER TABLE clients ADD COLUMN linear_initiative JSON NULL AFTER biz_client_id'],
+  [43, 'ALTER TABLE clients ADD COLUMN clickup_workspace JSON NULL AFTER linear_initiative']
 ];
 
 // A lock keeps two starting API containers (a blue/green rollout) from running the same migration at once.

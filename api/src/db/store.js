@@ -7,7 +7,7 @@ import { oauthMethods } from './store/oauth.js';
 
 export const projectStatuses = ['active', 'paused', 'done'];
 export const launchActions = ['t3', 'rex', 'editor'];
-const clientFields = ['slug', 'name', 'color', 'notes_folder', 'biz_client_id', 'linear_initiative', 'instructions', 'auto_pr', 'archived'];
+const clientFields = ['slug', 'name', 'color', 'notes_folder', 'biz_client_id', 'linear_initiative', 'clickup_workspace', 'instructions', 'auto_pr', 'archived'];
 const projectFields = ['client_id', 'slug', 'name', 'status', 'description', 'repo_path', 'base_branch', 'instructions', 'agent_provider', 'agent_model', 'auto_pr', 'github_repo', 'github_account_id', 'clickup_targets', 'clickup_account_id', 'linear_targets', 'linear_account_id', 'assigned_only', 'notes_file'];
 const accountColumns = 'id, provider, external_id, login, name, avatar_url, scopes, token_expires_at, created_at, updated_at';
 
@@ -35,6 +35,7 @@ function presentClient(row) {
     archived: Boolean(row.archived),
     ...('auto_pr' in row && { auto_pr: Boolean(row.auto_pr) }),
     ...('linear_initiative' in row && { linear_initiative: row.linear_initiative ? json(row.linear_initiative) : null }),
+    ...('clickup_workspace' in row && { clickup_workspace: row.clickup_workspace ? json(row.clickup_workspace) : null }),
     ...('clickup_targets' in row && { clickup_targets: json(row.clickup_targets) }),
     ...('linear_targets' in row && { linear_targets: json(row.linear_targets) }),
     ...('assigned_only' in row && { assigned_only: Boolean(row.assigned_only) }),
@@ -92,7 +93,9 @@ export function presentTask(row) {
 
 function clientRow(input) {
   const fields = pick(input, clientFields);
-  if (fields.linear_initiative !== undefined) fields.linear_initiative = fields.linear_initiative ? JSON.stringify(fields.linear_initiative) : null;
+  for (const field of ['linear_initiative', 'clickup_workspace']) {
+    if (fields[field] !== undefined) fields[field] = fields[field] ? JSON.stringify(fields[field]) : null;
+  }
   return fields;
 }
 
