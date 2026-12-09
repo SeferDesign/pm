@@ -18,6 +18,7 @@ struct NewTaskView: View {
     @State private var project = 0
     @State private var destinations: [TaskDestination]?
     @State private var destination = ""
+    @State private var assignees: [String: String] = [:]
     @State private var title = ""
     @State private var details = ""
     @State private var assignToMe = true
@@ -36,6 +37,8 @@ struct NewTaskView: View {
     }
     private var options: [Project] { usable.filter { $0.clientSlug == client } }
     private var chosen: TaskDestination? { destinations?.first { $0.key == destination } }
+    /// "Me (rob)": the account that makes the task at the chosen place.
+    private var meLabel: String { chosen.flatMap { assignees[$0.source] }.map { "Me (\($0))" } ?? "Me" }
     private var dueDateAllowed: Bool { chosen?.supportsDueDate ?? true }
     private var canCreate: Bool { !saving && project != 0 && !title.trimmingCharacters(in: .whitespaces).isEmpty && (destinations == nil || !destination.isEmpty) }
 
@@ -101,7 +104,7 @@ struct NewTaskView: View {
             Section {
                 TextField("Title", text: $title)
                 TextField("Description (Markdown, optional)", text: $details, axis: .vertical).lineLimit(3...8)
-                Picker("Assign to", selection: $assignToMe) { Text("Me").tag(true); Text("Nobody").tag(false) }
+                Picker("Assign to", selection: $assignToMe) { Text(meLabel).tag(true); Text("Nobody").tag(false) }
                 Toggle("Due date", isOn: $hasDue).disabled(!dueDateAllowed)
                 if hasDue && dueDateAllowed { DatePicker("Due", selection: $due, displayedComponents: .date) }
                 if !dueDateAllowed { Text("GitHub issues have no due date.").font(Theme.small).foregroundStyle(Theme.secondary) }
@@ -140,10 +143,12 @@ struct NewTaskView: View {
     private func loadDestinations() async {
         destinations = nil
         destination = ""
+        assignees = [:]
         guard project != 0 else { return }
         do {
             let found: TaskDestinations = try await session.get("/projects/\(project)/destinations")
             destinations = found.destinations
+            assignees = found.assignees ?? [:]
             destination = found.destinations.first?.key ?? ""
             if found.destinations.isEmpty, let problem = found.problems?.first { error = problem }
         } catch {

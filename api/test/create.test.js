@@ -87,7 +87,7 @@ const allTokens = { githubToken: 'gh', clickupToken: 'pk_1', linearToken: 'lin_a
 async function answerEverywhere(url, options = {}) {
   if (url === 'https://api.linear.app/graphql') {
     const { query } = JSON.parse(options.body);
-    return query.includes('issueCreate') ? ok({ data: { issueCreate: { success: true, issue: linearIssue } } }) : ok({ data: { viewer: { id: 'me' }, teams: { nodes: [{ id: 't1' }] } } });
+    return query.includes('issueCreate') ? ok({ data: { issueCreate: { success: true, issue: linearIssue } } }) : ok({ data: { viewer: { id: 'me', displayName: 'rob-linear' }, teams: { nodes: [{ id: 't1' }] } } });
   }
   if (url.endsWith('/user')) return ok({ user: { id: 77, username: 'rob' }, id: 1, login: 'rob' });
   if (url.includes('/list/101/task')) return ok({ id: 'abc', name: 'Copy', status: { status: 'to do', type: 'open' }, url: 'https://app.clickup.com/t/abc', assignees: [], list: { id: '101', name: 'Backlog' } }, 201);
@@ -98,6 +98,7 @@ test('a project that follows several places lists Linear, then ClickUp, then Git
   const { calls, app, post } = await setup(everywhere, allTokens, answerEverywhere);
   const listed = await inject(app, { method: 'GET', url: '/v1/projects/1/destinations', headers: auth });
   assert.deepEqual(listed.json().destinations.map((item) => item.source), ['linear', 'clickup', 'github']);
+  assert.deepEqual(listed.json().assignees, { linear: 'rob-linear', clickup: 'rob', github: 'rob' });
   const made = await post({ title: 'Copy' });
   assert.equal(made.statusCode, 201);
   assert.equal(calls.at(-1).url, 'https://api.linear.app/graphql');

@@ -104,6 +104,23 @@ async function createLinear(destination, { title, body, assignToMe, dueDate }, {
   return linearIssue(result.issueCreate.issue);
 }
 
+/**
+ * Who "assign to me" means for each source the destinations use: the login of the account that would make the task (the
+ * project's pinned account, else the first connected one that has a token). { linear: 'rob', github: 'rob' }; a source whose
+ * account can't be identified is left out.
+ */
+export async function assigneesFor(project, destinations, credentials, { fetch = globalThis.fetch } = {}) {
+  const names = {};
+  for (const source of new Set(destinations.map((item) => item.source))) {
+    const credential = credentialsFor(project, source, credentials).find((item) => item.token);
+    if (!credential) continue;
+    try {
+      names[source] = (await identify(source, credential, fetch)).login || undefined;
+    } catch { /* the name is a nicety; the task is still made with whichever account works */ }
+  }
+  return names;
+}
+
 /** A due date as a day (2026-12-31), or null; an error message when it is not a real day. */
 export function dueDateInput(value) {
   if (value === undefined || value === null || value === '') return { day: null };

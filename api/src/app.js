@@ -14,7 +14,7 @@ import { syncCalendars } from './planning/service.js';
 import { completeGoogleSignIn, defaultGoogleRedirect, googleAuthorizeUrl, googleRedirect } from './google.js';
 import { bizAuthorizeUrl, bizEndpoints, bizRedirect, bizEnvironments, completeBizSignIn, createPkce, ensureBizClient, listBizClients } from './biz.js';
 import { stateForStatus, taskStatuses, writers } from './writes.js';
-import { createTask, destinationsFor, dueDateInput, scopeFor } from './create.js';
+import { assigneesFor, createTask, destinationsFor, dueDateInput, scopeFor } from './create.js';
 import { createInLinear, managements } from './onboarding.js';
 import { listClickupLocations, listClickupWorkspaces, listGithubRepos, listLinearInitiatives, listLinearLocations } from './directory.js';
 import { replaceNotes } from './notes-ingest.js';
@@ -656,10 +656,13 @@ export function createApp({
     res.json(updated ? { ...updated, ...(message && { message }) } : { ...task, deleted: true });
   }));
 
-  // Where a project's new tasks can go (its repository, ClickUp lists, Linear teams and projects), the first being the default.
+  // Where a project's new tasks can go (its repository, ClickUp lists, Linear teams and projects), the first being the default,
+  // and `assignees`: who "me" is at each of those sources (the login of the account that makes the task).
   v1.get('/projects/:ref/destinations', route(async (req, res) => {
     const project = await findProject(req.params.ref);
-    res.json(await destinationsFor(project, await credentialsNow(), { fetch }));
+    const credentials = await credentialsNow();
+    const found = await destinationsFor(project, credentials, { fetch });
+    res.json({ ...found, assignees: await assigneesFor(project, found.destinations, credentials, { fetch }) });
   }));
 
   // Makes a task at its source: { project, title, body?, due_date?, destination?: { source, kind, id }, assign_to_me? (default true) }.

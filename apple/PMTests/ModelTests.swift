@@ -68,9 +68,9 @@ struct ModelTests {
     }
 
     @Test func destinationsDecodeAndANewTaskEncodesSnakeCase() throws {
-        let json = #"{"destinations":[{"source":"clickup","kind":"list","id":"102","name":"Inbox","label":"ClickUp · Web › Inbox"}],"problems":[]}"#
+        let json = #"{"destinations":[{"source":"clickup","kind":"list","id":"102","name":"Inbox","label":"ClickUp · Web › Inbox"}],"problems":[],"assignees":{"clickup":"rob"}}"#
         let found = try decoder.decode(TaskDestinations.self, from: Data(json.utf8))
-        #expect(found.destinations.first?.key == "clickup:list:102")
+        #expect(found.destinations.first?.key == "clickup:list:102" && found.assignees?["clickup"] == "rob")
         let encoder = JSONEncoder()
         encoder.keyEncodingStrategy = .convertToSnakeCase
         let body = NewTaskBody(project: 3, title: "Fix", body: nil, destination: .init(source: "clickup", kind: "list", id: "102"), assignToMe: true)

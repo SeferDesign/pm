@@ -285,6 +285,8 @@ nonisolated struct TaskDestination: Codable, Hashable, Identifiable, Sendable {
 nonisolated struct TaskDestinations: Decodable, Sendable {
     var destinations: [TaskDestination]
     var problems: [String]?
+    /// Who "me" is at each source (github, clickup, linear): the login of the account that makes the task.
+    var assignees: [String: String]?
 }
 
 /// What POST /tasks takes. Left out, the destination is the project's first.

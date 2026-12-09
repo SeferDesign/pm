@@ -36,6 +36,7 @@ export default function NewTaskDialog({ client = null, project = null, size = 's
   const [projectId, setProjectId] = useState('');
   const [destinations, setDestinations] = useState(null);
   const [destination, setDestination] = useState('');
+  const [assignees, setAssignees] = useState({});
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [assignToMe, setAssignToMe] = useState(true);
@@ -66,6 +67,8 @@ export default function NewTaskDialog({ client = null, project = null, size = 's
 
   const clientColor = useMemo(() => Object.fromEntries(clients.map((item) => [item.slug, item.color])), [clients]);
   const chosenDestination = destinations?.find((item) => keyOf(item) === destination) || null;
+  // Who "me" is where the task will be made: the account pm uses there.
+  const meName = chosenDestination ? assignees[chosenDestination.source] : null;
   const dueDateAllowed = destinations === null ? true : supportsDueDate(chosenDestination);
 
   const projectOptions = useMemo(() => projects.filter((item) => item.client_slug === clientSlug && connected(item)), [projects, clientSlug]);
@@ -78,6 +81,7 @@ export default function NewTaskDialog({ client = null, project = null, size = 's
     apiFetch(`/projects/${projectId}/destinations`).then((found) => {
       if (!live) return;
       setDestinations(found.destinations);
+      setAssignees(found.assignees || {});
       setDestination(found.destinations[0] ? keyOf(found.destinations[0]) : '');
       if (found.problems?.length && !found.destinations.length) setProblem(found.problems[0]);
     }).catch((failure) => live && setProblem(failure.message));
@@ -161,7 +165,7 @@ export default function NewTaskDialog({ client = null, project = null, size = 's
               <div className="grid gap-1 text-sm">
                 <span className="form-label">Assign to</span>
                 <RichSelect aria-label="Assign to" value={assignToMe ? 'me' : 'nobody'} onValueChange={(next) => setAssignToMe(next === 'me')}
-                  options={[{ value: 'me', label: 'Me', icon: <UserRound /> }, { value: 'nobody', label: 'Nobody', icon: <UserRoundX /> }]} />
+                  options={[{ value: 'me', label: meName ? `Me (${meName})` : 'Me', icon: <UserRound /> }, { value: 'nobody', label: 'Nobody', icon: <UserRoundX /> }]} />
               </div>
               <label className="grid gap-1 text-sm">
                 <span className="form-label">Due date <span className="font-normal text-muted-foreground">(optional)</span></span>
