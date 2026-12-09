@@ -5,6 +5,12 @@ import { startSyncWorker } from './jobs/sync-worker.js';
 import { getPool } from './db/pool.js';
 import { seedUser } from './db/seed-user.js';
 
+// A failure to start is printed, so it shows in the container log (and CloudWatch) instead of exiting silently.
+process.on('unhandledRejection', (error) => {
+  console.error('pm api failed to start:', error);
+  process.exit(1);
+});
+
 // Applies any pending numbered migrations (see api/src/db/schema.js) before serving requests.
 await initializeSchema();
 // The local stack has someone to sign in as when SEED_USER_EMAIL is set in .env. Production gets its user with

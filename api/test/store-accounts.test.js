@@ -71,3 +71,9 @@ test('the account tables and queries work on MySQL', { skip: !serverUrl && 'TEST
   assert.equal(await store.revokeOAuthGrant(user.id, grantId), true);
   assert.equal(await store.getOAuthAccessToken('a'.repeat(64)), undefined);
 });
+
+test('the database URL can allow public key retrieval, which a fresh MySQL needs on a private network', () => {
+  const allowed = (url) => createPool(url).pool.config.connectionConfig.allowPublicKeyRetrieval;
+  assert.equal(allowed('mysql://u:p@db:3306/pm?allowPublicKeyRetrieval=true'), true);
+  assert.equal(allowed('mysql://u:p@db:3306/pm'), false);
+});

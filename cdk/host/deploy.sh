@@ -112,7 +112,7 @@ jq -r \
 		TRUST_PROXY: "1",
 		WAIT_FOR: "pm-mysql:3306",
 		WAIT_FOR_TIMEOUT: "180",
-		DATABASE_URL: "mysql://pm:\(.MYSQL_PASSWORD | @uri)@pm-mysql:3306/pm_production",
+		DATABASE_URL: "mysql://pm:\(.MYSQL_PASSWORD | @uri)@pm-mysql:3306/pm_production?allowPublicKeyRetrieval=true",
 		API_ACCESS_TOKEN: .API_ACCESS_TOKEN,
 		OTP_SECRET_ENCRYPTION_KEY: .OTP_SECRET_ENCRYPTION_KEY,
 		PUBLIC_APP_URL: $app_url,

@@ -42,7 +42,7 @@ class DeployProviderTest(unittest.TestCase):
 
         self.assertEqual(result['PhysicalResourceId'], 'stable-deploy-resource')
         self.assertEqual(result['Data'], {'CommandId': 'command-123', 'InstanceId': 'i-123'})
-        self.assertEqual(ssm.command['Parameters']['commands'], ['/opt/pm/update.sh'])
+        self.assertEqual(ssm.command['Parameters']['commands'], ['cloud-init status --wait >/dev/null 2>&1 || true', '/opt/pm/update.sh'])
 
     def test_is_complete_waits_until_command_succeeds(self):
         event = {

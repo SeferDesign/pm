@@ -197,7 +197,7 @@ export class PmStack extends Stack {
       '/opt/pm/update.sh',
     );
 
-    const host = new ec2.Instance(this, 'Host', {
+    const host = new ec2.Instance(this, 'PmHost', {
       vpc,
       vpcSubnets: { subnetType: ec2.SubnetType.PUBLIC },
       instanceType,

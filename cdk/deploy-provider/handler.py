@@ -34,7 +34,9 @@ def on_event(event, context):
             DocumentName='AWS-RunShellScript',
             Comment='Deploy pm application containers',
             Parameters={
-                'commands': ['/opt/pm/update.sh'],
+                # On a new host SSM can be reachable before the first-boot script (cloud-init) has written update.sh, so wait
+                # for it; on a running host cloud-init is long done and this returns at once.
+                'commands': ['cloud-init status --wait >/dev/null 2>&1 || true', '/opt/pm/update.sh'],
                 'executionTimeout': ['1800'],
             },
             TimeoutSeconds=1800,

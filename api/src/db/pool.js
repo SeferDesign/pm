@@ -14,6 +14,10 @@ export function createPool(connectionUrl) {
     user: decodeURIComponent(databaseUrl.username),
     password: decodeURIComponent(databaseUrl.password),
     database: decodeURIComponent(databaseUrl.pathname.slice(1)),
+    // A fresh MySQL 8.4 wants the server's RSA key for the first password login and the driver refuses to fetch it over a
+    // connection without TLS. The database is on a private network next to the API, so the deploy allows it with
+    // `?allowPublicKeyRetrieval=true` on DATABASE_URL.
+    allowPublicKeyRetrieval: databaseUrl.searchParams.get('allowPublicKeyRetrieval') === 'true',
     waitForConnections: true,
     connectionLimit: 10,
     dateStrings: true,
