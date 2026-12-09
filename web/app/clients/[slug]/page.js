@@ -8,6 +8,7 @@ import { notesFileUrl, plural } from '../../../lib/format.js';
 import { quickLinks } from '../../../lib/quicklinks.js';
 import SummaryPanel from '../../../components/SummaryPanel.js';
 import Notice from '../../../components/Notice.js';
+import NewTaskDialog from '../../../components/NewTaskDialog.js';
 import PageHeading from '../../../components/PageHeading.js';
 import { Button } from '../../../components/ui/button.js';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../../components/ui/tabs.js';
@@ -22,7 +23,8 @@ export default async function ClientPage({ params, searchParams }) {
   if (error) return <Notice>{error}</Notice>;
   return (
     <>
-      <PageHeading title={client.name} description={plural(client.projects.length, 'project')}>
+      <PageHeading title={client.name} description={`${plural(client.projects.length, 'project')}${client.linear_initiative ? ` · Linear: ${client.linear_initiative.name || client.linear_initiative.id}` : ''}`}>
+        <NewTaskDialog client={{ slug: client.slug }} />
         <Button asChild size="sm" variant="outline"><Link href={`/projects/new?client=${client.slug}`}><Plus aria-hidden="true" /> Add project</Link></Button>
       </PageHeading>
       <QuickLinks items={quickLinks(

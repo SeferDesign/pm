@@ -83,6 +83,8 @@ enum Cmd {
         #[arg(long)]
         copy: bool,
     },
+    /// Make a task at GitHub, ClickUp or Linear, in the project's repository, list or team, assigned to you.
+    New(NewArgs),
     /// Start a task: in GitHub, ClickUp or Linear, assign it to you (and move it to a working status).
     Start { id: u64 },
     /// Finish a task: close it in GitHub, or move it to its done status in ClickUp or Linear.
@@ -338,6 +340,27 @@ struct AgendaArgs {
     show: bool,
 }
 
+#[derive(Args)]
+struct NewArgs {
+    /// The task's title (leave out with --destinations).
+    title: Option<String>,
+    /// The project it belongs to: client/project, or its id. Its repository, list or team decides where the task is made.
+    #[arg(short, long)]
+    project: String,
+    /// A longer description (Markdown).
+    #[arg(short, long)]
+    body: Option<String>,
+    /// Where, when the project follows more than one place: part of the name shown by --destinations ("Backlog").
+    #[arg(long = "in")]
+    destination: Option<String>,
+    /// Leave it unassigned (the default is to assign it to you).
+    #[arg(long)]
+    unassigned: bool,
+    /// List where this project's tasks can be made instead of making one.
+    #[arg(long, conflicts_with_all = ["title", "body", "destination", "unassigned"])]
+    destinations: bool,
+}
+
 #[derive(Subcommand)]
 enum CalendarsSub {
     /// Read each Google account's calendar list again.
@@ -458,6 +481,9 @@ enum ClientSub {
         /// `--archive true` hides it everywhere; `--archive false` shows it again.
         #[arg(long)]
         archive: Option<bool>,
+        /// Tie it to a Linear initiative (its id, or part of its name); "none" unties it. Its projects are then offered first for this client's projects.
+        #[arg(long)]
+        linear_initiative: Option<String>,
     },
 }
 
@@ -693,6 +719,7 @@ fn run(command: Cmd, out: &Out) -> Result<()> {
             }
             Ok(())
         }
+        Cmd::New(args) => new_task(&api, args, out),
         Cmd::Start { id } => set_status(&api, id, "in_progress", out),
         Cmd::Done { id } => set_status(&api, id, "done", out),
         Cmd::Reopen { id } => set_status(&api, id, "open", out),
@@ -910,7 +937,7 @@ fn run(command: Cmd, out: &Out) -> Result<()> {
             out.done(format!("Added client {} ({})", str_of(&client, "name"), str_of(&client, "slug")), json!({ "client": client }));
             Ok(())
         }
-        Cmd::Client(ClientCmd { command: ClientSub::Edit { client, name, color, notes, choose_notes, choose_notes_folder, instructions, auto_pr, archive } }) => {
+        Cmd::Client(ClientCmd { command: ClientSub::Edit { client, name, color, notes, choose_notes, choose_notes_folder, instructions, auto_pr, archive, linear_initiative } }) => {
             let mut body = json!({});
             if let Some(name) = name { body["name"] = json!(name); }
             if let Some(color) = color { body["color"] = json!(color); }
@@ -922,6 +949,7 @@ fn run(command: Cmd, out: &Out) -> Result<()> {
             if let Some(archive) = archive { body["archived"] = json!(archive); }
             if let Some(auto_pr) = auto_pr { body["auto_pr"] = json!(auto_pr); }
             if let Some(instructions) = instructions { body["instructions"] = json!(instructions); }
+            if let Some(wanted) = linear_initiative { body["linear_initiative"] = pick_initiative(&api, &wanted)?; }
             let client = api.patch(&format!("/clients/{}", encode(&client)), &body)?;
             out.done(format!("Saved client {} ({})", str_of(&client, "name"), str_of(&client, "slug")), json!({ "client": client }));
             Ok(())
@@ -1204,6 +1232,66 @@ fn connect(api: &Api, provider: &str, no_wait: bool, out: &Out) -> Result<()> {
         }
     }
     Err(coded("error", "gave up waiting for the sign-in. Run `pm accounts` to check, or try again"))
+}
+
+/// The initiative to tie a client to, as the API takes it: matched by id or by part of its name; Null for "none" or "".
+fn pick_initiative(api: &Api, wanted: &str) -> Result<Value> {
+    if wanted.is_empty() || wanted.eq_ignore_ascii_case("none") { return Ok(Value::Null); }
+    let found = api.get("/accounts/linear/initiatives")?;
+    let all = found["initiatives"].as_array().cloned().unwrap_or_default();
+    match match_initiative(&all, wanted) {
+        Ok(item) => Ok(json!({ "id": item["id"], "name": item["name"], "url": item["url"] })),
+        Err(message) => Err(coded("invalid_input", match found["problems"].as_array().and_then(|list| list.first()).and_then(Value::as_str) {
+            Some(problem) if all.is_empty() => problem.to_string(),
+            _ => message,
+        })),
+    }
+}
+
+fn match_initiative<'a>(all: &'a [Value], wanted: &str) -> std::result::Result<&'a Value, String> {
+    if let Some(exact) = all.iter().find(|item| str_of(item, "id") == wanted) { return Ok(exact); }
+    let lower = wanted.to_lowercase();
+    let matches: Vec<&Value> = all.iter().filter(|item| str_of(item, "name").to_lowercase().contains(&lower)).collect();
+    let names = |list: &[&Value]| list.iter().map(|item| str_of(item, "name")).collect::<Vec<_>>().join("; ");
+    match matches.as_slice() {
+        [only] => Ok(only),
+        [] => Err(format!("No Linear initiative matches \"{wanted}\". Yours: {}", names(&all.iter().collect::<Vec<_>>()))),
+        _ => Err(format!("\"{wanted}\" matches more than one initiative: {}", names(&matches))),
+    }
+}
+
+/// The destination whose label contains `wanted` (case-insensitive); an error naming the choices when none or several do.
+fn pick_destination<'a>(destinations: &'a [Value], wanted: Option<&str>) -> Result<&'a Value> {
+    let Some(wanted) = wanted else { return destinations.first().ok_or_else(|| coded("invalid_input", "This project has nowhere to make tasks")) };
+    let wanted = wanted.to_lowercase();
+    let matches: Vec<&Value> = destinations.iter().filter(|item| str_of(item, "label").to_lowercase().contains(&wanted)).collect();
+    match matches.as_slice() {
+        [only] => Ok(only),
+        [] => Err(coded("invalid_input", format!("No destination matches \"{wanted}\". Run `pm new -p <project> --destinations` to see them"))),
+        _ => Err(coded("invalid_input", format!("\"{wanted}\" matches more than one: {}", matches.iter().map(|item| str_of(item, "label")).collect::<Vec<_>>().join("; ")))),
+    }
+}
+
+fn new_task(api: &Api, args: NewArgs, out: &Out) -> Result<()> {
+    let found = api.get(&format!("/projects/{}/destinations", encode(&args.project)))?;
+    let destinations = found["destinations"].as_array().cloned().unwrap_or_default();
+    if args.destinations {
+        let text = if destinations.is_empty() { "This project is not connected to GitHub, ClickUp or Linear yet.".to_string() } else { destinations.iter().map(|item| str_of(item, "label").to_string()).collect::<Vec<_>>().join("\n") };
+        out.done(text, json!({ "destinations": destinations, "problems": found["problems"] }));
+        return Ok(());
+    }
+    let title = args.title.as_deref().map(str::trim).filter(|title| !title.is_empty()).ok_or_else(|| coded("invalid_input", "Give the task a title: pm new \"Fix the nav\" -p client/project"))?;
+    let mut body = json!({ "project": args.project, "title": title, "assign_to_me": !args.unassigned });
+    if let Some(text) = &args.body { body["body"] = json!(text); }
+    // Only chosen when asked; otherwise the API uses the project's first.
+    if args.destination.is_some() {
+        let chosen = pick_destination(&destinations, args.destination.as_deref())?;
+        body["destination"] = json!({ "source": chosen["source"], "kind": chosen["kind"], "id": chosen["id"] });
+    }
+    let task = api.post("/tasks", &body)?;
+    let message = task.get("message").and_then(Value::as_str).unwrap_or("Created");
+    out.done(format!("{}\n{message}", task_line(&task)), json!({ "task": task }));
+    Ok(())
 }
 
 fn set_status(api: &Api, id: u64, status: &str, out: &Out) -> Result<()> {
@@ -1999,6 +2087,27 @@ mod tests {
         assert_eq!(ignored_keys(&plan, &[], &["all".into()]).unwrap(), Vec::<String>::new());
         assert!(ignored_keys(&plan, &["nothing like it".into()], &[]).is_err());
         assert!(ignored_keys(&plan, &[], &["dentist".into()]).is_err());
+    }
+
+    #[test]
+    fn a_destination_is_picked_by_part_of_its_name() {
+        let list = vec![json!({ "label": "GitHub · acme/site" }), json!({ "label": "ClickUp · Web › Backlog" }), json!({ "label": "ClickUp · Web › Inbox" })];
+        assert_eq!(str_of(pick_destination(&list, None).unwrap(), "label"), "GitHub · acme/site");
+        assert_eq!(str_of(pick_destination(&list, Some("backlog")).unwrap(), "label"), "ClickUp · Web › Backlog");
+        assert!(pick_destination(&list, Some("clickup")).is_err());
+        assert!(pick_destination(&list, Some("linear")).is_err());
+        assert!(Cli::try_parse_from(["pm", "new", "Fix", "-p", "acme/site"]).is_ok());
+        assert!(Cli::try_parse_from(["pm", "new", "-p", "acme/site", "--destinations"]).is_ok());
+        assert!(Cli::try_parse_from(["pm", "new", "Fix", "-p", "acme/site", "--destinations"]).is_err());
+    }
+
+    #[test]
+    fn an_initiative_is_matched_by_id_or_part_of_its_name() {
+        let all = vec![json!({ "id": "a1", "name": "Acme 2026" }), json!({ "id": "b2", "name": "Acme Archive" }), json!({ "id": "c3", "name": "Globex" })];
+        assert_eq!(str_of(match_initiative(&all, "c3").unwrap(), "name"), "Globex");
+        assert_eq!(str_of(match_initiative(&all, "glob").unwrap(), "id"), "c3");
+        assert!(match_initiative(&all, "acme").unwrap_err().contains("more than one"));
+        assert!(match_initiative(&all, "umbrella").unwrap_err().contains("Yours: Acme 2026; Acme Archive; Globex"));
     }
 
     #[test]

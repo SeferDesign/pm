@@ -72,6 +72,38 @@ that reads the project:
 Pull requests are left alone: merge or close them on GitHub. Undo puts the status back but leaves an assignment in place.
 Linear accounts connected before pm could change issues only allow reading; connect them again under Accounts.
 
+## Tying clients and projects to Linear
+
+- **A pm client to a Linear initiative**: on the client's settings (web), pick a **Linear initiative** from what your connected
+  Linear accounts can see, or `pm client edit <client> --linear-initiative "<id or part of the name>"` (`none` unties it).
+  The Mac, iPhone and iPad apps show the tie on the client's page; set it on the web or with the CLI. pm only reads
+  initiatives.
+- **A pm project to Linear projects**: pick them under *Linear teams and projects* in the project's settings (or
+  `pm project edit <project> --add-linear <team key or project URL>`). Once the client is tied to an initiative, that
+  initiative's projects are listed first, marked *In <initiative>*. A project can follow several Linear projects and teams;
+  its tasks are read from all of them, and new tasks can be made in any of them.
+- **A pm project to ClickUp**: the same settings follow ClickUp lists, folders and spaces, and a client has no ClickUp
+  counterpart (a workspace is just where the lists live).
+
+Initiatives are a Linear feature of some plans; with one that has none, the picker says so and nothing else changes.
+
+## Making tasks
+
+**New task** (the web app's Home, Tasks, client and project pages, the same button in the Mac, iPhone and iPad apps, and
+`pm new "<title>" -p <client/project>`) creates an issue or task at the source. Pick a client and a project: from a client
+page the client is chosen for you, from a project page both are, and elsewhere it starts from the last pair you used. Where
+it is made comes from what the project follows:
+
+| | Made in |
+| --- | --- |
+| GitHub | the project's repository, as an issue |
+| ClickUp | one of the project's lists (a followed folder or space is opened up into its lists, and you pick one) |
+| Linear | the project's team, or its Linear project (in the project's first team) |
+
+A project that follows more than one place asks where (`pm new ... --in "Backlog"`; `--destinations` lists them), and the
+first is used when you don't say. It is **assigned to you** unless you choose Nobody (`--unassigned`), and shows up in pm
+at once; the next sync confirms it. Connect a repository, list or team in the project's settings first.
+
 ## Assigned to me, or everything
 
 By default a project pulls only the GitHub issues and pull requests, ClickUp tasks and Linear issues, **assigned to the

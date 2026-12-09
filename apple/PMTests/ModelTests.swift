@@ -67,6 +67,19 @@ struct ModelTests {
         #expect(text.contains("\"task_id\":7"))
     }
 
+    @Test func destinationsDecodeAndANewTaskEncodesSnakeCase() throws {
+        let json = #"{"destinations":[{"source":"clickup","kind":"list","id":"102","name":"Inbox","label":"ClickUp · Web › Inbox"}],"problems":[]}"#
+        let found = try decoder.decode(TaskDestinations.self, from: Data(json.utf8))
+        #expect(found.destinations.first?.key == "clickup:list:102")
+        let encoder = JSONEncoder()
+        encoder.keyEncodingStrategy = .convertToSnakeCase
+        let body = NewTaskBody(project: 3, title: "Fix", body: nil, destination: .init(source: "clickup", kind: "list", id: "102"), assignToMe: true)
+        let text = String(decoding: try encoder.encode(body), as: UTF8.self)
+        #expect(text.contains("\"assign_to_me\":true") && text.contains("\"project\":3") && !text.contains("\"body\""))
+        #expect(Project(id: 1, slug: "a", name: "A", githubRepo: "acme/a").canCreateTasks)
+        #expect(!Project(id: 2, slug: "b", name: "B").canCreateTasks)
+    }
+
     /// Reads the running stack's real answers, so a change to the API shows up here. `PM_LIVE_API=1 make test`.
     @Test func liveAPIDecodes() async throws {
         guard ProcessInfo.processInfo.environment["PM_LIVE_API"] == "1" else { return }
