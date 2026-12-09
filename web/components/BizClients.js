@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Link2, Plus } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
+import RichSelect, { ColorDot } from './RichSelect.js';
 import { Button } from './ui/button.js';
 
 /** The clients in Biz, with what each is tied to in pm; create pm clients from them, or tie ones you already have. */
@@ -57,11 +58,9 @@ export default function BizClients({ biz, unlinked }) {
                     <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => importAll([client.id])}><Plus aria-hidden="true" /> Create client</Button>
                   )}
                   {unlinked.length ? (
-                    <select className="form-select h-8 w-40" aria-label={`Tie ${client.name} to a client`} value=""
-                      onChange={(event) => event.target.value && link(client.id, event.target.value)}>
-                      <option value="">Tie to…</option>
-                      {unlinked.map((own) => <option key={own.id} value={own.slug}>{own.name}</option>)}
-                    </select>
+                    <RichSelect className="h-8 w-44" aria-label={`Tie ${client.name} to a client`} value="" placeholder="Tie to…"
+                      onValueChange={(slug) => slug && link(client.id, slug)}
+                      options={unlinked.map((own) => ({ value: own.slug, label: own.name, icon: <ColorDot color={own.color} /> }))} />
                   ) : null}
                 </>
               )}

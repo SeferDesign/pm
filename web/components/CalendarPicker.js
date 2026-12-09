@@ -2,9 +2,10 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { RefreshCw } from 'lucide-react';
+import { CalendarDays, RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
+import RichSelect, { ColorDot } from './RichSelect.js';
 import { Button } from './ui/button.js';
 
 const readOnly = (calendar) => calendar.access_role === 'reader' || calendar.access_role === 'freeBusyReader';
@@ -111,14 +112,17 @@ export default function CalendarPicker({ calendars, target = null }) {
           </ul>
         </div>
       ))}
-      <label className="grid gap-1 text-sm">
+      <div className="grid gap-1 text-sm">
         <span className="font-medium">Add planned events to</span>
-        <select className="form-select" value={targetValue} onChange={(event) => chooseTarget(event.target.value)}>
-          <option value="">Main calendar (automatic)</option>
-          {list.filter((calendar) => ['owner', 'writer'].includes(calendar.access_role)).map((calendar) => <option key={calendar.id} value={`${calendar.account_id}:${calendar.google_id}`}>{calendar.name} ({calendar.account_login})</option>)}
-        </select>
+        <RichSelect aria-label="Add planned events to" value={targetValue} onValueChange={chooseTarget}
+          options={[
+            { value: '', label: 'Main calendar (automatic)', icon: <CalendarDays /> },
+            ...list.filter((calendar) => ['owner', 'writer'].includes(calendar.access_role)).map((calendar) => ({
+              value: `${calendar.account_id}:${calendar.google_id}`, label: calendar.name, description: calendar.account_login, icon: <ColorDot color={calendar.color} />
+            }))
+          ]} />
         <span className="text-xs text-muted-foreground">When you book a plan, its events go on this existing calendar. pm never creates a calendar of its own, and never counts its own events as busy time.</span>
-      </label>
+      </div>
     </div>
   );
 }

@@ -79,3 +79,53 @@ test('a task needs a title and a project that is connected to a source', async (
   assert.match(none.json().error, /not connected to GitHub, ClickUp or Linear/);
   assert.equal((await post({ project: 99, title: 'Hi' })).statusCode, 404);
 });
+
+const linearIssue = { id: 'i1', identifier: 'ENG-6', title: 'Copy', url: 'https://linear.app/x/issue/ENG-6', state: { name: 'Todo', type: 'unstarted' }, labels: { nodes: [] }, team: { key: 'ENG', name: 'Eng' } };
+const everywhere = { github_repo: 'acme/app', clickup_targets: [{ kind: 'list', id: '101', name: 'Backlog' }], linear_targets: [{ kind: 'team', id: 'ENG', name: 'Eng' }] };
+const allTokens = { githubToken: 'gh', clickupToken: 'pk_1', linearToken: 'lin_api_1' };
+
+async function answerEverywhere(url, options = {}) {
+  if (url === 'https://api.linear.app/graphql') {
+    const { query } = JSON.parse(options.body);
+    return query.includes('issueCreate') ? ok({ data: { issueCreate: { success: true, issue: linearIssue } } }) : ok({ data: { viewer: { id: 'me', displayName: 'rob-linear' }, teams: { nodes: [{ id: 't1' }] } } });
+  }
+  if (url.endsWith('/user')) return ok({ user: { id: 77, username: 'rob' }, id: 1, login: 'rob' });
+  if (url.includes('/list/101/task')) return ok({ id: 'abc', name: 'Copy', status: { status: 'to do', type: 'open' }, url: 'https://app.clickup.com/t/abc', assignees: [], list: { id: '101', name: 'Backlog' } }, 201);
+  return ok({ number: 12, title: 'Copy', state: 'open', html_url: 'https://github.com/acme/app/issues/12', assignees: [], labels: [] }, 201);
+}
+
+test('a project that follows several places lists Linear, then ClickUp, then GitHub, and the first is the default', async () => {
+  const { calls, app, post } = await setup(everywhere, allTokens, answerEverywhere);
+  const listed = await inject(app, { method: 'GET', url: '/v1/projects/1/destinations', headers: auth });
+  assert.deepEqual(listed.json().destinations.map((item) => item.source), ['linear', 'clickup', 'github']);
+  assert.deepEqual(listed.json().assignees, { linear: 'rob-linear', clickup: 'rob', github: 'rob' });
+  const made = await post({ title: 'Copy' });
+  assert.equal(made.statusCode, 201);
+  assert.equal(calls.at(-1).url, 'https://api.linear.app/graphql');
+  assert.equal(made.json().external_id, 'ENG-6');
+});
+
+test('a due date goes to Linear as a day and to ClickUp as noon that day, and GitHub has none', async () => {
+  const { calls, post } = await setup(everywhere, allTokens, answerEverywhere);
+  const linear = await post({ title: 'Copy', due_date: '2026-12-31', destination: { source: 'linear', kind: 'team', id: 'ENG' } });
+  assert.equal(linear.statusCode, 201);
+  assert.equal(JSON.parse(JSON.stringify(calls.at(-1).body)).variables.input.dueDate, '2026-12-31');
+  const clickup = await post({ title: 'Copy', due_date: '2026-12-31', destination: { source: 'clickup', kind: 'list', id: '101' } });
+  assert.equal(clickup.statusCode, 201);
+  const sent = calls.at(-1).body;
+  assert.equal(sent.due_date_time, false);
+  assert.equal(new Date(sent.due_date).toLocaleDateString('en-CA'), '2026-12-31');
+  const before = calls.length;
+  const github = await post({ title: 'Copy', due_date: '2026-12-31', destination: { source: 'github', kind: 'repo', id: 'acme/app' } });
+  assert.equal(github.statusCode, 400);
+  assert.match(github.json().error, /no due date/);
+  assert.equal(calls.length, before);
+});
+
+test('a due date has to be a real day, and none is fine', async () => {
+  const { calls, post } = await setup(everywhere, allTokens, answerEverywhere);
+  for (const due_date of ['31/12/2026', '2026-02-30', 'soon']) assert.equal((await post({ title: 'Copy', due_date })).statusCode, 400);
+  assert.equal(calls.length, 0);
+  assert.equal((await post({ title: 'Copy', due_date: '' })).statusCode, 201);
+  assert.equal(JSON.parse(JSON.stringify(calls.at(-1).body)).variables.input.dueDate, undefined);
+});

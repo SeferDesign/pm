@@ -54,16 +54,17 @@ struct ProjectFormView: View {
         Form {
             Section {
                 if creating {
-                    Picker("Client", selection: $draft.clientId) {
-                        Text("Choose…").tag(Int?.none)
-                        ForEach(clients) { Text($0.name).tag(Int?.some($0.id)) }
+                    LabeledContent("Client") {
+                        RichMenuPicker(selection: $draft.clientId, options: clients.map { .init(Int?.some($0.id), $0.name, mark: .color(Color(hex: $0.color))) })
                     }
                 } else if let client = editing?.clientName {
                     LabeledContent("Client", value: client)
                 }
                 TextField("Name", text: $draft.name)
                 TextField("Description", text: $draft.description, axis: .vertical).lineLimit(1...4)
-                Picker("Status", selection: $draft.status) { ForEach(ProjectDraft.statuses, id: \.self) { Text($0.capitalized).tag($0) } }
+                LabeledContent("Status") {
+                    RichMenuPicker(selection: $draft.status, options: ProjectDraft.statuses.map { .init($0, $0.capitalized, mark: .color($0 == "active" ? Theme.success : $0 == "paused" ? .orange : Theme.tertiary)) })
+                }
             }
             Section {
                 TextField("Folder on your Mac", text: $draft.repoPath).autocorrectionDisabled().textInputAutocapitalizationNever()

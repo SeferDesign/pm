@@ -32,6 +32,10 @@
 ## Descriptions from other systems
 - Show a task's description (the `body` pulled from GitHub, ClickUp, Linear or a notes file) as Markdown: web `components/Markdown.js`, Mac `MarkdownView`. Never render raw HTML from it. The CLI prints the source text, which reads fine in a terminal.
 
+## Dropdowns and colors
+- Don't add a plain `<select>` or `Picker` where the options have something to show: a source (GitHub, ClickUp, Linear logo), a client's color, an account's avatar, an icon. Use `RichSelect` (web, `web/components/RichSelect.js`; `FilterSelect` inside a GET form) and `RichMenuPicker` (Apple, `PM/UI/Components.swift`), with `BrandIcon` / `SourceLogo` for sources. A plain select is fine when there is nothing to add (a number of days).
+- Any color field uses `ColorPicker` (`web/components/ColorPicker.js`): swatches, none, any color and a hex field. Never a bare text box for a color.
+
 ## Installing what you change
 - After changing anything in `cli/` (including what `pm agent` runs), install it yourself: `npm run cli:install`, then `pm agent install` so the background agent runs the new binary. Don't ask me to. Check with `pm --help` or the new command.
 - After changing `api/` or `web/`, run `npm run restart` (the stack serves built code) and check the page or endpoint responds.

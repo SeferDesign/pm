@@ -4,13 +4,13 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
+import RichSelect from './RichSelect.js';
 
 /** One shared setting (`pm settings` changes the same ones), saved as soon as it changes. */
-export default function SettingSelect({ name, label, value, options }) {
+export default function SettingSelect({ name, label, value, options, icons = {} }) {
   const router = useRouter();
   const [current, setCurrent] = useState(value);
-  async function change(event) {
-    const next = event.target.value;
+  async function change(next) {
     setCurrent(next);
     try {
       await apiFetch('/settings', { method: 'PATCH', body: { [name]: next } });
@@ -22,11 +22,10 @@ export default function SettingSelect({ name, label, value, options }) {
     }
   }
   return (
-    <label className="flex flex-wrap items-center gap-2">
+    <div className="flex flex-wrap items-center gap-2">
       <span className="text-muted-foreground">{label}</span>
-      <select className="form-select w-40" value={current} onChange={change}>
-        {Object.entries(options).map(([option, text]) => <option key={option} value={option}>{text}</option>)}
-      </select>
-    </label>
+      <RichSelect className="w-44" aria-label={label} value={current} onValueChange={change}
+        options={Object.entries(options).map(([option, text]) => ({ value: option, label: text, icon: icons[option] }))} />
+    </div>
   );
 }

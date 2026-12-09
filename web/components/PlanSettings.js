@@ -5,6 +5,8 @@ import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import CalendarPicker from './CalendarPicker.js';
+import { FolderKanban, ListTodo } from 'lucide-react';
+import RichSelect from './RichSelect.js';
 import { Button } from './ui/button.js';
 import { Input } from './ui/input.js';
 import { Textarea } from './ui/textarea.js';
@@ -88,10 +90,8 @@ export default function PlanSettings({ settings, calendars, target }) {
         <h2>Blocks</h2>
         <div className="record-form">
           {field('Plan by', (
-            <select className="form-select" value={values.plan_by || 'project'} onChange={set('plan_by')}>
-              <option value="project">Project</option>
-              <option value="task">Task</option>
-            </select>
+            <RichSelect aria-label="Plan by" value={values.plan_by || 'project'} onValueChange={(value) => setValues((previous) => ({ ...previous, plan_by: value }))}
+              options={[{ value: 'project', label: 'Project', icon: <FolderKanban /> }, { value: 'task', label: 'Task', icon: <ListTodo /> }]} />
           ), 'The default for new plans. You can pick the other when you make a plan.')}
           {field('Gap between blocks (minutes)', <Input type="number" min={0} max={120} value={values.buffer_minutes} onChange={number('buffer_minutes')} />)}
           {field('Time for a task without an estimate (minutes)', <Input type="number" min={5} max={480} value={values.default_task_minutes} onChange={number('default_task_minutes')} />)}

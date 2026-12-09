@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { Button } from './ui/button.js';
+import ColorPicker from './ColorPicker.js';
 import NotesPathField from './NotesPathField.js';
 import TieField from './TieField.js';
 import { Input } from './ui/input.js';
@@ -42,10 +43,11 @@ export default function ClientForm({ client, notesRoot = null, initial = {} }) {
         <span className="form-label">Name</span>
         <Input value={values.name} onChange={set('name')} required />
       </label>
-      <label className="form-field">
-        <span className="form-label">Color</span>
-        <Input value={values.color} onChange={set('color')} placeholder="#3a7bd5" />
-      </label>
+      <div className="form-field form-field-wide">
+        <span className="form-label" id="client-color-label">Color</span>
+        <ColorPicker aria-label="Client color" value={values.color} onChange={(color) => setValues((previous) => ({ ...previous, color }))} />
+        <span className="form-help">Marks the client's tasks and projects across pm.</span>
+      </div>
       <div className="form-field form-field-wide">
         <label className="form-label" htmlFor="client-notes">Notes document or folder</label>
         <NotesPathField id="client-notes" value={values.notes_folder} onChange={(path) => setValues((previous) => ({ ...previous, notes_folder: path }))}

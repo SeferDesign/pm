@@ -2,9 +2,12 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Plus } from 'lucide-react';
+import { Plus, UserRound, UserRoundX } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
+import BrandIcon from './BrandIcon.js';
+import RichSelect, { ColorDot } from './RichSelect.js';
+import { destinationKey as keyOf, destinationParts, sourceNames, supportsDueDate } from '../lib/destinations.js';
 import { Button } from './ui/button.js';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog.js';
 import { Input } from './ui/input.js';
@@ -12,7 +15,6 @@ import { Textarea } from './ui/textarea.js';
 
 const remembered = 'pm.newTask';
 const connected = (project) => Boolean(project.github_repo || project.clickup_targets?.length || project.linear_targets?.length);
-const keyOf = (destination) => `${destination.source}:${destination.kind}:${destination.id}`;
 
 function lastChoice() {
   try { return JSON.parse(window.localStorage.getItem(remembered)) || {}; } catch { return {}; }
@@ -34,9 +36,11 @@ export default function NewTaskDialog({ client = null, project = null, size = 's
   const [projectId, setProjectId] = useState('');
   const [destinations, setDestinations] = useState(null);
   const [destination, setDestination] = useState('');
+  const [assignees, setAssignees] = useState({});
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [assignToMe, setAssignToMe] = useState(true);
+  const [dueDate, setDueDate] = useState('');
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState(null);
 
@@ -61,6 +65,12 @@ export default function NewTaskDialog({ client = null, project = null, size = 's
     return () => { live = false; };
   }, [open, fixedClient, fixedProject]);
 
+  const clientColor = useMemo(() => Object.fromEntries(clients.map((item) => [item.slug, item.color])), [clients]);
+  const chosenDestination = destinations?.find((item) => keyOf(item) === destination) || null;
+  // Who "me" is where the task will be made: the account pm uses there.
+  const meName = chosenDestination ? assignees[chosenDestination.source] : null;
+  const dueDateAllowed = destinations === null ? true : supportsDueDate(chosenDestination);
+
   const projectOptions = useMemo(() => projects.filter((item) => item.client_slug === clientSlug && connected(item)), [projects, clientSlug]);
 
   useEffect(() => {
@@ -71,6 +81,7 @@ export default function NewTaskDialog({ client = null, project = null, size = 's
     apiFetch(`/projects/${projectId}/destinations`).then((found) => {
       if (!live) return;
       setDestinations(found.destinations);
+      setAssignees(found.assignees || {});
       setDestination(found.destinations[0] ? keyOf(found.destinations[0]) : '');
       if (found.problems?.length && !found.destinations.length) setProblem(found.problems[0]);
     }).catch((failure) => live && setProblem(failure.message));
@@ -91,6 +102,7 @@ export default function NewTaskDialog({ client = null, project = null, size = 's
     try {
       const made = await apiFetch('/tasks', { method: 'POST', body: {
         project: Number(projectId), title, ...(body.trim() && { body }), assign_to_me: assignToMe,
+        ...(dueDate && supportsDueDate(chosen) && { due_date: dueDate }),
         ...(chosen && { destination: { source: chosen.source, kind: chosen.kind, id: chosen.id } })
       } });
       try { window.localStorage.setItem(remembered, JSON.stringify({ client: clientSlug, project: Number(projectId) })); } catch { /* remembering is a convenience */ }
@@ -98,6 +110,7 @@ export default function NewTaskDialog({ client = null, project = null, size = 's
       setOpen(false);
       setTitle('');
       setBody('');
+      setDueDate('');
       router.refresh();
     } catch (failure) {
       setProblem(failure.message);
@@ -115,29 +128,31 @@ export default function NewTaskDialog({ client = null, project = null, size = 's
           <DialogDescription>Created at GitHub, ClickUp or Linear, wherever the project follows its tasks.</DialogDescription>
           <form className="grid gap-3" onSubmit={create}>
             <div className="grid gap-3 sm:grid-cols-2">
-              <label className="grid gap-1 text-sm">
+              <div className="grid gap-1 text-sm">
                 <span className="form-label">Client</span>
-                <select className="form-select" value={clientSlug} onChange={(event) => chooseClient(event.target.value)} aria-label="Client">
-                  <option value="">Choose a client…</option>
-                  {clients.map((item) => <option key={item.id} value={item.slug}>{item.name}</option>)}
-                </select>
-              </label>
-              <label className="grid gap-1 text-sm">
+                <RichSelect aria-label="Client" value={clientSlug} onValueChange={chooseClient} placeholder="Choose a client…"
+                  options={clients.map((item) => ({ value: item.slug, label: item.name, icon: <ColorDot color={item.color} /> }))} />
+              </div>
+              <div className="grid gap-1 text-sm">
                 <span className="form-label">Project</span>
-                <select className="form-select" value={projectId} onChange={(event) => setProjectId(event.target.value)} disabled={!clientSlug} aria-label="Project">
-                  <option value="">Choose a project…</option>
-                  {projectOptions.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-                </select>
-              </label>
+                <RichSelect aria-label="Project" value={projectId} onValueChange={setProjectId} placeholder="Choose a project…" disabled={!clientSlug}
+                  options={projectOptions.map((item) => ({ value: String(item.id), label: item.name, icon: <ColorDot color={clientColor[clientSlug]} /> }))} />
+              </div>
             </div>
             {destinations && destinations.length > 1 ? (
-              <label className="grid gap-1 text-sm">
+              <div className="grid gap-1 text-sm">
                 <span className="form-label">Create in</span>
-                <select className="form-select" value={destination} onChange={(event) => setDestination(event.target.value)} aria-label="Create in">
-                  {destinations.map((item) => <option key={keyOf(item)} value={keyOf(item)}>{item.label}</option>)}
-                </select>
-              </label>
-            ) : destinations?.length === 1 ? <p className="text-xs text-muted-foreground">Created in {destinations[0].label.replace(' · ', ': ')}</p> : null}
+                <RichSelect aria-label="Create in" value={destination} onValueChange={setDestination}
+                  options={destinations.map((item) => {
+                    const { text, kind } = destinationParts(item);
+                    return { value: keyOf(item), label: text, description: kind, icon: <BrandIcon source={item.source} title={sourceNames[item.source]} /> };
+                  })} />
+              </div>
+            ) : destinations?.length === 1 ? (
+              <p className="flex items-center gap-2 text-xs text-muted-foreground">
+                <BrandIcon source={destinations[0].source} title={sourceNames[destinations[0].source]} className="size-3.5" /> Created in {destinationParts(destinations[0]).text}
+              </p>
+            ) : null}
             <label className="grid gap-1 text-sm">
               <span className="form-label">Title</span>
               <Input value={title} onChange={(event) => setTitle(event.target.value)} autoFocus required maxLength={500} />
@@ -146,13 +161,18 @@ export default function NewTaskDialog({ client = null, project = null, size = 's
               <span className="form-label">Description <span className="font-normal text-muted-foreground">(optional, Markdown)</span></span>
               <Textarea value={body} onChange={(event) => setBody(event.target.value)} rows={6} />
             </label>
-            <label className="grid gap-1 text-sm">
-              <span className="form-label">Assign to</span>
-              <select className="form-select" value={assignToMe ? 'me' : 'nobody'} onChange={(event) => setAssignToMe(event.target.value === 'me')} aria-label="Assign to">
-                <option value="me">Me</option>
-                <option value="nobody">Nobody</option>
-              </select>
-            </label>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid gap-1 text-sm">
+                <span className="form-label">Assign to</span>
+                <RichSelect aria-label="Assign to" value={assignToMe ? 'me' : 'nobody'} onValueChange={(next) => setAssignToMe(next === 'me')}
+                  options={[{ value: 'me', label: meName ? `Me (${meName})` : 'Me', icon: <UserRound /> }, { value: 'nobody', label: 'Nobody', icon: <UserRoundX /> }]} />
+              </div>
+              <label className="grid gap-1 text-sm">
+                <span className="form-label">Due date <span className="font-normal text-muted-foreground">(optional)</span></span>
+                <Input type="date" value={dueDateAllowed ? dueDate : ''} onChange={(event) => setDueDate(event.target.value)} disabled={!dueDateAllowed} aria-label="Due date" />
+                {!dueDateAllowed ? <span className="text-xs text-muted-foreground">GitHub issues have no due date.</span> : null}
+              </label>
+            </div>
             {problem ? <p className="text-sm text-danger" role="alert">{problem}</p> : null}
             {open && clients.length === 0 && !problem ? <p className="text-xs text-muted-foreground">Connect a project to GitHub, ClickUp or Linear first, and it will be listed here.</p> : null}
             <div className="flex justify-end gap-2">

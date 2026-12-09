@@ -1,5 +1,6 @@
 import { getApiData } from '../../lib/api.js';
 import { notesAppLabels, sourceLabels, timeAgo } from '../../lib/format.js';
+import { Globe } from 'lucide-react';
 import BrandIcon from '../../components/BrandIcon.js';
 import Notice from '../../components/Notice.js';
 import SettingSelect from '../../components/SettingSelect.js';
@@ -44,10 +45,10 @@ export default async function SourcesPage() {
                   <SettingSelect name="notes_app" label="Open notes files in" value={session.data.notes_app} options={notesAppLabels} />
                 ) : null}
                 {source === 'clickup' ? (
-                  <SettingSelect name="clickup_links" label="Open ClickUp links in" value={session.data.clickup_links} options={{ app: 'ClickUp app', web: 'Browser' }} />
+                  <SettingSelect name="clickup_links" label="Open ClickUp links in" value={session.data.clickup_links} options={{ app: 'ClickUp app', web: 'Browser' }} icons={{ app: <BrandIcon source="clickup" />, web: <Globe /> }} />
                 ) : null}
                 {source === 'linear' ? (
-                  <SettingSelect name="linear_links" label="Open Linear links in" value={session.data.linear_links} options={{ app: 'Linear app', web: 'Browser' }} />
+                  <SettingSelect name="linear_links" label="Open Linear links in" value={session.data.linear_links} options={{ app: 'Linear app', web: 'Browser' }} icons={{ app: <BrandIcon source="linear" />, web: <Globe /> }} />
                 ) : null}
                 {run?.message ? <p className={run.ok ? 'text-muted-foreground' : 'text-danger'}>{run.message}</p> : null}
                 {!configured ? <p className="text-muted-foreground">{setup[source]}</p> : null}

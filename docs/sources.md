@@ -122,9 +122,13 @@ it is made comes from what the project follows:
 | ClickUp | one of the project's lists (a followed folder or space is opened up into its lists, and you pick one) |
 | Linear | the project's team, or its Linear project (in the project's first team) |
 
-A project that follows more than one place asks where (`pm new ... --in "Backlog"`; `--destinations` lists them), and the
-first is used when you don't say. It is **assigned to you** unless you choose Nobody (`--unassigned`), and shows up in pm
-at once; the next sync confirms it. Connect a repository, list or team in the project's settings first.
+A project that follows more than one place asks where (`pm new ... --in "Backlog"`; `--destinations` lists them). Places
+are listed **Linear first, then ClickUp, then GitHub**, and the first is used when you don't say. The apps show each place
+with its logo. It is **assigned to you** unless you choose Nobody (`--unassigned`); the apps say which account that is at the place you chose ("Me (rob)"), and shows up in pm at once; the next sync
+confirms it. Connect a repository, list or team in the project's settings first.
+
+Pick a **due date** if you want one (`--due 2026-12-31`). Linear and ClickUp take it; GitHub issues have no due date, so the
+field is switched off there and the API refuses one.
 
 ## Assigned to me, or everything
 

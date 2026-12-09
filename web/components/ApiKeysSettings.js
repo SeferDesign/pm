@@ -1,13 +1,14 @@
 'use client';
 
 import { useState } from 'react';
-import { Copy, KeyRound, Save, Trash2 } from 'lucide-react';
+import { Copy, Eye, KeyRound, Pencil, Save, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { browserApiBaseUrl } from '../lib/client-api.js';
 
 const businessTimeZone = process.env.NEXT_PUBLIC_TIMEZONE;
 import { Alert, AlertDescription } from './ui/alert.js';
 import { Badge } from './ui/badge.js';
+import RichSelect from './RichSelect.js';
 import { Button } from './ui/button.js';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card.js';
 import { Input } from './ui/input.js';
@@ -29,19 +30,12 @@ function formatDateTime(value) {
 }
 
 const accessOptions = [
-  { value: 'read write', label: 'Read and write' },
-  { value: 'read', label: 'Read only' }
+  { value: 'read write', label: 'Read and write', icon: <Pencil /> },
+  { value: 'read', label: 'Read only', icon: <Eye /> }
 ];
 
-function AccessSelect({ className = '', ...props }) {
-  return (
-    <select
-      className={`h-10 w-full min-w-0 rounded-md border border-input bg-background px-3 py-2 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-50 ${className}`}
-      {...props}
-    >
-      {accessOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-    </select>
-  );
+function AccessSelect({ value, onChange, className = '', disabled = false, 'aria-label': ariaLabel = 'Access' }) {
+  return <RichSelect className={className} aria-label={ariaLabel} value={value} disabled={disabled} options={accessOptions} onValueChange={(next) => onChange({ target: { value: next } })} />;
 }
 
 function generateApiKeyValue() {
