@@ -36,7 +36,7 @@ struct LogicTests {
         let defaults = UserDefaults(suiteName: UUID().uuidString)!
         let connection = Connection.load(defaults: defaults, home: home)
         #expect(connection.token == "abc")
-        #expect(connection.url == Connection.defaultURL, "the pm.loc address needs a local certificate, so the direct port is used")
+        #expect(connection.url == Connection.defaultServer, "the pm.loc address needs a local certificate, so the default server is used")
         defaults.set("http://x:1", forKey: "apiURL")
         #expect(Connection.load(defaults: defaults, home: home).url == "http://x:1")
     }
@@ -97,5 +97,22 @@ struct LogicTests {
             .table(["| a | b |", "| 1 | 2 |"]),
             .rule
         ])
+    }
+}
+
+@Suite struct RequestURLTests {
+    @Test func aProjectAddressKeepsItsEncodedSlash() throws {
+        let base = try #require(URL(string: "https://api.example.com/v1"))
+        let url = try #require(APIClient.requestURL(base: base, path: "/projects/\(APIClient.segment("acme/site"))"))
+        #expect(url.absoluteString == "https://api.example.com/v1/projects/acme%2Fsite")
+        #expect(APIClient.segment("a b/c?d") == "a%20b%2Fc%3Fd")
+    }
+
+    @Test func ordinaryPathsAndQueriesStillWork() throws {
+        let base = try #require(URL(string: "http://127.0.0.1:9101/v1"))
+        #expect(APIClient.requestURL(base: base, path: "/tasks/7")?.absoluteString == "http://127.0.0.1:9101/v1/tasks/7")
+        let withQuery = try #require(APIClient.requestURL(base: base, path: "/plans", query: ["kind": "day", "date": "2026-12-09"]))
+        #expect(withQuery.absoluteString == "http://127.0.0.1:9101/v1/plans?date=2026-12-09&kind=day")
+        #expect(APIClient.requestURL(base: base, path: "overview")?.absoluteString == "http://127.0.0.1:9101/v1/overview")
     }
 }

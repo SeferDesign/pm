@@ -22,8 +22,13 @@ Clients (with the week's summary), Changes, Sources (sync now) and Accounts. On 
 launch (T3 thread, new thread, Rex, editor, copy prompt). The Plan page does what the web one does: day or week, the calendar
 beside the blocks, pick project or task, move or resize a block, remove or add one, click a calendar event to ignore it, **Re-run** to plan again with that, ask the AI to revise, then **Approve & lock** (⌘↩), or unlock or discard.
 
+**Projects**: **New project** on the Projects page, and **Edit** and **Delete** on a project's page (on the Mac, iPhone and iPad). The
+form has what the web one has apart from the pinned accounts: client, name, description, status, the folder on your Mac, base
+branch, GitHub repository, ClickUp and Linear sources (one per line), only-my-tasks, pull request behaviour, instructions for the AI,
+notes path and T3 provider and model.
+
 Which Google calendars to plan around or ignore, and which existing calendar planned events are added to, are set in the app's Settings (⌘,). Not in the app yet (use the web app or
-`pm`): creating and editing clients and projects, connecting accounts, the other planning settings, source settings, quick links and the notes folder.
+`pm`): creating and editing clients, pinning a project to an account, connecting accounts, the other planning settings, source settings, quick links and the notes folder.
 
 ## iPhone and iPad
 

@@ -31,4 +31,5 @@ new PmStack(app, 'pm-prod', {
   alertEmail: context('alertEmail', 'ALERT_EMAIL'),
   instanceType: context('instanceType', 'INSTANCE_TYPE') ?? 't4g.micro',
   githubRepository: context('githubRepository', 'GITHUB_REPOSITORY'),
+  githubSubjectPrefix: context('githubSubjectPrefix', 'OIDC_SUBJECT_PREFIX'),
 });

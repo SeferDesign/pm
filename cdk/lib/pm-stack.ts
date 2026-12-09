@@ -37,6 +37,12 @@ export interface PmStackProps extends StackProps {
   alertEmail?: string;
   instanceType: string;
   githubRepository?: string;
+  /**
+   * New GitHub repositories put immutable ids in the OIDC subject (`repo:owner@123/name@456`) instead of the names, so a role
+   * that trusts only `repo:owner/name` refuses their workflows. This is the prefix GitHub reports for the repository (Settings
+   * of the repo's Actions OIDC customization, or `gh api repos/<repo>/actions/oidc/customization/sub`); both forms are trusted.
+   */
+  githubSubjectPrefix?: string;
 }
 
 const hostMetricsNamespace = 'Pm/Host';
@@ -430,6 +436,9 @@ export class PmStack extends Stack {
     }
 
     if (props.githubRepository) {
+      const githubSubjects = [`repo:${props.githubRepository}`, ...(props.githubSubjectPrefix ? [props.githubSubjectPrefix] : [])].flatMap(
+        (prefix) => ['main', 'master'].map((branch) => `${prefix}:ref:refs/heads/${branch}`),
+      );
       // An account can have only one GitHub OIDC provider, and the biz stack already made it, so use that one.
       const githubOidc = iam.OpenIdConnectProvider.fromOpenIdConnectProviderArn(
         this,
@@ -441,9 +450,7 @@ export class PmStack extends Stack {
         assumedBy: new iam.WebIdentityPrincipal(githubOidc.openIdConnectProviderArn, {
           StringEquals: {
             'token.actions.githubusercontent.com:aud': 'sts.amazonaws.com',
-            'token.actions.githubusercontent.com:sub': ['main', 'master'].map(
-              (branch) => `repo:${props.githubRepository}:ref:refs/heads/${branch}`,
-            ),
+            'token.actions.githubusercontent.com:sub': githubSubjects,
           },
         }),
       });
@@ -462,9 +469,7 @@ export class PmStack extends Stack {
         assumedBy: new iam.WebIdentityPrincipal(githubOidc.openIdConnectProviderArn, {
           StringEquals: {
             'token.actions.githubusercontent.com:aud': 'sts.amazonaws.com',
-            'token.actions.githubusercontent.com:sub': ['main', 'master'].map(
-              (branch) => `repo:${props.githubRepository}:ref:refs/heads/${branch}`,
-            ),
+            'token.actions.githubusercontent.com:sub': githubSubjects,
           },
         }),
       });

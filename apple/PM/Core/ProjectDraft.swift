@@ -1,0 +1,97 @@
+import Foundation
+
+/// A project as the form edits it: plain text for everything, turned into the API's body when saved. Blank fields are sent as
+/// null, so clearing a field on screen clears it on the server.
+nonisolated struct ProjectDraft: Equatable, Sendable {
+    enum PullRequest: String, CaseIterable, Sendable {
+        case client, yes, no
+
+        var title: String {
+            switch self {
+            case .client: "Follow the client"
+            case .yes: "Open one"
+            case .no: "Don't"
+            }
+        }
+    }
+
+    var clientId: Int?
+    var name = ""
+    var slug = ""
+    var description = ""
+    var status = "active"
+    var repoPath = ""
+    var baseBranch = ""
+    var githubRepo = ""
+    /// One ClickUp list, folder or space per line (ids, `space:123`, or addresses).
+    var clickup = ""
+    /// One Linear team or project per line (`team:ENG`, a team key, `project:<id>`, or addresses).
+    var linear = ""
+    var notesFile = ""
+    var instructions = ""
+    var pullRequest = PullRequest.client
+    var assignedOnly = true
+    var agentProvider = ""
+    var agentModel = ""
+
+    static let statuses = ["active", "paused", "done"]
+
+    init(clientId: Int? = nil) { self.clientId = clientId }
+
+    init(_ project: Project) {
+        clientId = project.clientId
+        name = project.name
+        slug = project.slug
+        description = project.description ?? ""
+        status = project.status ?? "active"
+        repoPath = project.repoPath ?? ""
+        baseBranch = project.baseBranch ?? ""
+        githubRepo = project.githubRepo ?? ""
+        clickup = (project.clickupTargets ?? []).compactMap(\.reference).joined(separator: "\n")
+        linear = (project.linearTargets ?? []).compactMap(\.reference).joined(separator: "\n")
+        notesFile = project.notesFile ?? ""
+        instructions = project.instructions ?? ""
+        pullRequest = project.autoPr == nil ? .client : project.autoPr == true ? .yes : .no
+        assignedOnly = project.assignedOnly ?? true
+        agentProvider = project.agentProvider ?? ""
+        agentModel = project.agentModel ?? ""
+    }
+
+    /// A project needs a name, and a new one needs a client.
+    func isValid(creating: Bool) -> Bool {
+        !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && (!creating || clientId != nil)
+    }
+
+    private func text(_ value: String) -> JSONValue {
+        let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? .null : .string(trimmed)
+    }
+
+    private func lines(_ value: String) -> JSONValue {
+        .array(value.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.map(JSONValue.string))
+    }
+
+    /// The body for POST /projects (`creating`) or PATCH /projects/:ref.
+    func body(creating: Bool) -> [String: JSONValue] {
+        var body: [String: JSONValue] = [
+            "name": .string(name.trimmingCharacters(in: .whitespacesAndNewlines)),
+            // The server makes the slug from the name when it is blank; a project that exists keeps the one it has.
+            "slug": slug.trimmingCharacters(in: .whitespaces).isEmpty ? .null : .string(slug.trimmingCharacters(in: .whitespaces)),
+            "description": text(description),
+            "status": .string(status),
+            "repo_path": text(repoPath),
+            "base_branch": text(baseBranch),
+            "github_repo": text(githubRepo),
+            "clickup_targets": lines(clickup),
+            "linear_targets": lines(linear),
+            "notes_file": text(notesFile),
+            "instructions": text(instructions),
+            "auto_pr": pullRequest == .client ? .null : .bool(pullRequest == .yes),
+            "assigned_only": .bool(assignedOnly),
+            "agent_provider": text(agentProvider),
+            "agent_model": text(agentModel)
+        ]
+        if creating, let clientId { body["client_id"] = .int(clientId) }
+        return body
+    }
+}

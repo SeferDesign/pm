@@ -235,12 +235,15 @@ struct ProjectRow: View {
 
 struct ProjectsScreen: View {
     @Environment(AppRouter.self) private var router
+    @State private var creating = false
 
     var body: some View {
         @Bindable var router = router
         NavigationStack(path: $router.path) {
             VStack(spacing: 0) {
-                PageTitle("Projects")
+                PageTitle(title: "Projects") {
+                    Button { creating = true } label: { Label("New project", systemImage: "plus") }.buttonStyle(.quiet)
+                }
                 Divider().overlay(Theme.divider)
                 Loaded(load: { session in try await session.get("/projects") as [Project] }) { projects, _ in
                     ScrollView {
@@ -261,16 +264,29 @@ struct ProjectsScreen: View {
                 if case .project(let ref) = destination { ProjectDetailScreen(ref: ref) }
             }
         }
+        .sheet(isPresented: $creating) {
+            ProjectFormView { project in router.open(.project("\(project.clientSlug ?? "")/\(project.slug)")) }.environment(Shared.session)
+        }
     }
 }
 
 struct ProjectDetailScreen: View {
     var ref: String
+    @Environment(AppSession.self) private var session
+    @Environment(AppRouter.self) private var router
+    @State private var editing: Project?
+    @State private var deleting: Project?
 
     var body: some View {
-        Loaded(load: { [ref] session in try await session.get("/projects/\(ref)") as ProjectDetail }) { detail, _ in
+        Loaded(load: { [ref] session in try await session.get("/projects/\(APIClient.segment(ref))") as ProjectDetail }) { detail, _ in
             VStack(spacing: 0) {
-                PageTitle(title: detail.project.name, subtitle: [detail.project.clientName, detail.project.githubRepo, detail.project.repoPath].compactMap { $0 }.joined(separator: " · ")) { EmptyView() }
+                PageTitle(title: detail.project.name, subtitle: [detail.project.clientName, detail.project.githubRepo, detail.project.repoPath].compactMap { $0 }.joined(separator: " · ")) {
+                    HStack(spacing: 8) {
+                        Button { editing = detail.project } label: { Label("Edit", systemImage: "pencil") }.buttonStyle(.quiet)
+                        Button { Task { await session.launch(projectId: detail.project.id, action: "t3") } } label: { Label("Thread", systemImage: "sparkles") }.buttonStyle(.quiet)
+                        Button(role: .destructive) { deleting = detail.project } label: { Label("Delete", systemImage: "trash") }.buttonStyle(.quiet)
+                    }
+                }
                 Divider().overlay(Theme.divider)
                 ScrollView {
                     TaskSections(sections: [
@@ -279,6 +295,32 @@ struct ProjectDetailScreen: View {
                     ], showProject: false, empty: "No open tasks.")
                 }
             }
+        }
+        .sheet(item: $editing) { project in
+            ProjectFormView(editing: project) { saved in
+                // A renamed project has a new address: follow it.
+                let address = "\(saved.clientSlug ?? project.clientSlug ?? "")/\(saved.slug)"
+                if address != ref { router.open(.project(address)) }
+            }
+            .environment(session)
+        }
+        .confirmationDialog("Remove \(deleting?.name ?? "this project") from pm?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible) {
+            Button("Remove project", role: .destructive) {
+                if let project = deleting { Task { await remove(project) } }
+            }
+        } message: {
+            Text("Its tasks stop showing here. Nothing changes at GitHub, ClickUp or Linear, and its notes stay where they are.")
+        }
+    }
+
+    private func remove(_ project: Project) async {
+        do {
+            let _: APIClient.Empty = try await session.client().send("DELETE", "/projects/\(project.id)")
+            session.show(.success, "Removed \(project.name)")
+            session.didChangeData()
+            router.path = []
+        } catch {
+            session.show(.failure, error.localizedDescription)
         }
     }
 }

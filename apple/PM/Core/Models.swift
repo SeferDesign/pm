@@ -75,6 +75,44 @@ nonisolated struct Project: Codable, Hashable, Identifiable, Sendable {
     var openCount: Int?
     var activeCount: Int?
     var lastActivityAt: String?
+    // What the edit form changes.
+    var baseBranch: String?
+    var instructions: String?
+    var agentProvider: String?
+    var agentModel: String?
+    /// Open a pull request when the work is done: true, false, or nil to follow the client.
+    var autoPr: Bool?
+    var assignedOnly: Bool?
+    var notesFile: String?
+    var clickupTargets: [SourceTarget]?
+    var linearTargets: [SourceTarget]?
+}
+
+/// A ClickUp list, folder or space, or a Linear team or project, a project reads tasks from.
+nonisolated struct SourceTarget: Codable, Hashable, Sendable {
+    var kind: String?
+    var url: String?
+    var name: String?
+    var id: String?
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: Keys.self)
+        kind = try? container.decodeIfPresent(String.self, forKey: .kind)
+        url = try? container.decodeIfPresent(String.self, forKey: .url)
+        name = try? container.decodeIfPresent(String.self, forKey: .name)
+        // Ids come as text from ClickUp and may come as numbers elsewhere.
+        if let text = try? container.decodeIfPresent(String.self, forKey: .id) { id = text } else if let number = try? container.decodeIfPresent(Int.self, forKey: .id) { id = String(number) }
+    }
+
+    private enum Keys: String, CodingKey { case kind, url, name, id }
+
+    /// The way to say it back to the API: its address when it has one, else `kind:id` (a bare id is a ClickUp list).
+    var reference: String? {
+        if let url, !url.isEmpty { return url }
+        guard let id, !id.isEmpty else { return nil }
+        guard let kind, !kind.isEmpty, kind != "list" else { return id }
+        return "\(kind):\(id)"
+    }
 }
 
 nonisolated struct ProjectDetail: Decodable, Sendable {
