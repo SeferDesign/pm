@@ -18,7 +18,7 @@ copies a task as a prompt, **↑/↓** move, **esc** closes. pm lives in the men
 
 **The app**: everything the web app shows, in a Linear-style layout (sidebar, dense task lines, status and priority icons, the
 open task beside the list). Pages: In Progress (with today's plan), Plan, Upcoming, Tasks (filters and search; **New task** makes an issue or task at GitHub, ClickUp or Linear), Projects,
-Clients (with the week's summary), Changes, Sources (sync now) and Accounts. On a task: start, done, reopen, drop, focus, plan for a day, and
+Clients (with the week's summary), Changes, Sources (sync now), Onboarding (a new client, its Linear initiative and a first project) and Accounts. On a task: start, done, reopen, drop, focus, plan for a day, and
 launch (T3 thread, new thread, Rex, editor, copy prompt). The Plan page does what the web one does: day or week, the calendar
 beside the blocks, pick project or task, move or resize a block, remove or add one, click a calendar event to ignore it, **Re-run** to plan again with that, ask the AI to revise, then **Approve & book** (⌘↩), or unbook or discard.
 

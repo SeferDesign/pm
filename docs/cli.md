@@ -23,6 +23,7 @@ Every command takes `--json` and then prints exactly one object: `{"ok": true, .
 | `pm ls` | Open tasks, in progress and focus first. Filters: `--client`, `--project`, `--source github\|clickup\|linear`, `--state open\|active\|done\|all`, `--focus`, `-q <text>`. |
 | `pm show <id>` | One task with its details, branch and repository. |
 | `pm prompt <id> [--copy]` | The task written as a prompt for an agent. |
+| `pm onboard "<client>" --management internal\|external [-p "<project>"] [--team <key>]` | Onboard a client: add it to pm with an optional first project. Internal work (managed in Linear) also makes the client's Linear initiative, and the project in it in `--team` (needed with `-p` when you have more than one Linear team), and ties the pm client and project to them. External work only adds the pm records. See docs/sources.md. |
 | `pm new "<title>" -p <client/project>` | Make a task at the project's source: a GitHub issue, a ClickUp task or a Linear issue, assigned to you. `-b` adds a description, `--in "Backlog"` picks the place when the project follows several, `--unassigned` leaves it unassigned, and `--destinations` lists the places. See docs/sources.md. |
 | `pm start\|done\|reopen\|drop <id>` | Change a task at its source: in GitHub, ClickUp and Linear, start assigns it to you and moves it to a working status, done closes or completes it, drop cancels it. See docs/sources.md. |
 | `pm focus <id> [--off]` | Star a task. |
@@ -57,6 +58,7 @@ A project can be named by id, slug, or `client/slug`.
 | `pm client edit <client> [--name] [--color] [--folder] [--archive true\|false]` | |
 | `pm client edit <client> --choose-notes\|--choose-notes-folder\|--notes <path>` | The client's notes document or folder (also on `pm project edit`; "" gives a project its client's). |
 | `pm client edit <client> --linear-initiative "<id or name>"` | Tie the client to a Linear initiative (`none` unties it). Its projects are then offered first when you pick Linear projects for the client's projects. |
+| `pm client edit <client> --clickup-workspace "<id or name>"` | Tie the client to a ClickUp workspace (`none` unties it). Its spaces, folders and lists are then offered first when you pick ClickUp lists for the client's projects. |
 | `pm client edit <client> --instructions "..."` | Standing instructions for every agent prompt for this client (`pm project edit --instructions` adds the project's). |
 | `pm project edit <project> --agent-provider <instance> --agent-model <slug>` | The model this project's threads use. |
 | `pm client edit <client> --auto-pr true\|false` | Whether agents open a pull request when they finish a task (off unless turned on). Projects follow it unless they set their own. |

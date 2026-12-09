@@ -29,3 +29,17 @@ test('the initiatives your Linear accounts can see come with their projects, unf
   const found = await inject(app, { method: 'GET', url: '/v1/accounts/linear/initiatives', headers: auth });
   assert.deepEqual(found.json().initiatives.map((item) => [item.name, item.project_ids]), [['Acme 2026', ['p1', 'p2']], ['Old', ['p0']]]);
 });
+
+test('a client can be tied to a ClickUp workspace, and the workspaces come from the connected accounts', async () => {
+  const store = new MemoryStore();
+  await store.createClient({ slug: 'acme', name: 'Acme' });
+  const app = createApp({ store, apiAccessToken: 't', settings: { clickupToken: 'pk_1' }, sync: async () => ({}), fetch: async () => ({
+    ok: true, status: 200, json: async () => ({ teams: [{ id: 9001, name: 'Zed Co' }, { id: 42, name: 'Acme HQ' }] })
+  }) });
+  const found = await inject(app, { method: 'GET', url: '/v1/accounts/clickup/workspaces', headers: auth });
+  assert.deepEqual(found.json().workspaces.map((item) => [item.id, item.name]), [['42', 'Acme HQ'], ['9001', 'Zed Co']]);
+  const patch = (payload) => inject(app, { method: 'PATCH', url: '/v1/clients/acme', headers: auth, payload });
+  assert.deepEqual((await patch({ clickup_workspace: { id: '42', name: 'Acme HQ' } })).json().clickup_workspace, { id: '42', name: 'Acme HQ', url: null });
+  assert.equal((await patch({ clickup_workspace: {} })).statusCode, 400);
+  assert.equal((await patch({ clickup_workspace: '' })).json().clickup_workspace, null);
+});

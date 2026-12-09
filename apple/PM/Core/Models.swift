@@ -138,6 +138,8 @@ nonisolated struct Client: Codable, Hashable, Identifiable, Sendable {
     var activeCount: Int?
     /// The Linear initiative it is tied to (set on the web app or with `pm client edit --linear-initiative`).
     var linearInitiative: SourceTarget?
+    /// The ClickUp workspace it is tied to.
+    var clickupWorkspace: SourceTarget?
 }
 
 nonisolated struct ClientDetail: Decodable, Sendable {
@@ -286,4 +288,42 @@ extension Project {
     var canCreateTasks: Bool {
         !(githubRepo ?? "").isEmpty || !(clickupTargets ?? []).isEmpty || !(linearTargets ?? []).isEmpty
     }
+}
+
+/// A Linear team (or project) one of the connected accounts can see, from GET /accounts/linear/locations.
+nonisolated struct LinearLocation: Decodable, Hashable, Sendable {
+    var kind: String
+    /// The team's key (ENG).
+    var id: String
+    var name: String
+    var accountId: Int?
+    var account: String?
+    /// Unique across accounts: two Linear workspaces can have a team with the same key.
+    var key: String { "\(accountId ?? 0):\(id)" }
+}
+
+nonisolated struct LinearLocations: Decodable, Sendable {
+    var locations: [LinearLocation]
+    var problems: [String]?
+}
+
+/// Which sources have an account (or token) connected, from GET /session.
+nonisolated struct SessionSources: Decodable, Sendable {
+    nonisolated struct Sources: Decodable, Sendable { var linear: Bool }
+    var sources: Sources
+}
+
+/// What POST /onboarding takes: Linear's team and account only for internal work with a project.
+nonisolated struct OnboardingBody: Encodable, Sendable {
+    var name: String
+    var management: String
+    var projectName: String?
+    var linearTeam: String?
+    var linearAccount: Int?
+}
+
+nonisolated struct Onboarded: Decodable, Sendable {
+    var client: Client
+    var project: Project?
+    var message: String?
 }

@@ -22,7 +22,7 @@ const kindLabels = { list: 'List', folder: 'Folder', space: 'Space', team: 'Team
  * The ClickUp lists, folders and spaces, or Linear teams and projects, a project follows: picked from what the connected
  * accounts can see, or typed (the API checks typed ones when the form is saved).
  */
-function TargetsField({ provider, label, placeholder, help, targets, onChange, initiative = null }) {
+function TargetsField({ provider, label, placeholder, help, targets, onChange, tie = null }) {
   const [draft, setDraft] = useState('');
   const add = () => {
     const value = draft.trim();
@@ -59,19 +59,18 @@ function TargetsField({ provider, label, placeholder, help, targets, onChange, i
             placeholder={placeholder}
             load={async (refresh) => {
               const { locations, problems } = await apiFetch(`/accounts/${provider}/locations${refresh ? '?refresh=true' : ''}`);
-              if (!initiative) return { items: locations, problems };
-              // The projects of the client's Linear initiative come first, marked as such.
-              const { initiatives = [] } = await apiFetch('/accounts/linear/initiatives').catch(() => ({}));
-              const inside = new Set(initiatives.find((item) => item.id === initiative.id)?.project_ids || []);
-              const tagged = locations.map((item) => (item.kind === 'project' && inside.has(item.id) ? { ...item, initiative: initiative.name || 'initiative' } : item));
-              return { items: [...tagged.filter((item) => item.initiative), ...tagged.filter((item) => !item.initiative)], problems };
+              if (!tie) return { items: locations, problems };
+              // What the client is tied to comes first, marked as such.
+              const inside = await tie.belongs(locations);
+              const tagged = locations.map((item) => (inside.has(`${item.kind}:${item.id}`) ? { ...item, tied: tie.name } : item));
+              return { items: [...tagged.filter((item) => item.tied), ...tagged.filter((item) => !item.tied)], problems };
             }}
             matches={(item, query) => !followed.has(`${item.kind}:${item.id}`) && (!query || `${item.name} ${item.path}`.toLowerCase().includes(query))}
             itemKey={(item) => `${item.kind}:${item.id}`}
             renderItem={(item) => (
               <div className="min-w-0">
                 <div className="truncate"><span className="text-muted-foreground">{kindLabels[item.kind]}</span> {item.name}</div>
-                <div className="truncate text-xs text-muted-foreground">{item.initiative ? `In ${item.initiative} · ` : ''}{item.path}</div>
+                <div className="truncate text-xs text-muted-foreground">{item.tied ? `In ${item.tied} · ` : ''}{item.path}</div>
               </div>
             )}
             onSelect={choose}
@@ -128,17 +127,29 @@ export default function ProjectForm({ project, clients, defaultClient, accounts 
   const clientAutoPr = project ? Boolean(project.client_auto_pr) : Boolean(clients?.find((client) => client.slug === values.client)?.auto_pr);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
-  // The Linear initiative the chosen client is tied to, if any: from the clients we were given, else asked for.
+  // What the chosen client is tied to (a Linear initiative, a ClickUp workspace): from the clients we were given, else asked for.
   const clientSlug = project?.client_slug || values.client;
-  const [fetchedInitiative, setFetchedInitiative] = useState(null);
+  const [fetchedClient, setFetchedClient] = useState(null);
   const knownClient = clients?.find((client) => client.slug === clientSlug);
   useEffect(() => {
     if (knownClient || !clientSlug) return undefined;
     let live = true;
-    apiFetch(`/clients/${encodeURIComponent(clientSlug)}`).then((found) => live && setFetchedInitiative(found.linear_initiative || null)).catch(() => {});
+    apiFetch(`/clients/${encodeURIComponent(clientSlug)}`).then((found) => live && setFetchedClient(found)).catch(() => {});
     return () => { live = false; };
   }, [knownClient, clientSlug]);
-  const initiative = knownClient ? knownClient.linear_initiative || null : fetchedInitiative;
+  const initiative = (knownClient || fetchedClient)?.linear_initiative || null;
+  const workspace = (knownClient || fetchedClient)?.clickup_workspace || null;
+  const linearTie = initiative && {
+    name: initiative.name || 'initiative',
+    belongs: async () => {
+      const { initiatives = [] } = await apiFetch('/accounts/linear/initiatives').catch(() => ({}));
+      return new Set((initiatives.find((item) => item.id === initiative.id)?.project_ids || []).map((id) => `project:${id}`));
+    }
+  };
+  const clickupTie = workspace && {
+    name: workspace.name || 'workspace',
+    belongs: async (locations) => new Set(locations.filter((item) => item.workspace === workspace.id).map((item) => `${item.kind}:${item.id}`))
+  };
   const set = (field) => (event) => setValues((previous) => ({ ...previous, [field]: event.target.value }));
 
   async function submit(event) {
@@ -266,11 +277,11 @@ export default function ProjectForm({ project, clients, defaultClient, accounts 
         />
       </div>
       <AccountSelect provider="github" label="GitHub" accounts={accounts} value={values.github_account_id} onChange={set('github_account_id')} />
-      <TargetsField provider="clickup" label="ClickUp lists, folders and spaces" placeholder="Search spaces, folders and lists, or paste a ClickUp URL"
-        help="Pick from your connected ClickUp accounts, or paste a URL or id and press Add. A folder or space includes every list in it."
+      <TargetsField key={workspace?.id || 'none'} provider="clickup" tie={clickupTie} label="ClickUp lists, folders and spaces" placeholder="Search spaces, folders and lists, or paste a ClickUp URL"
+        help={`Pick from your connected ClickUp accounts, or paste a URL or id and press Add. A folder or space includes every list in it.${workspace ? ` Places in ${workspace.name || 'the client’s workspace'} are listed first.` : ' Tie the client to a ClickUp workspace (in its settings) to see its places first.'}`}
         targets={values.clickup_targets} onChange={(targets) => setValues((previous) => ({ ...previous, clickup_targets: targets }))} />
       <AccountSelect provider="clickup" label="ClickUp" accounts={accounts} value={values.clickup_account_id} onChange={set('clickup_account_id')} />
-      <TargetsField key={initiative?.id || 'none'} provider="linear" initiative={initiative} label="Linear teams and projects" placeholder="Search teams and projects, or paste a Linear URL"
+      <TargetsField key={initiative?.id || 'none'} provider="linear" tie={linearTie} label="Linear teams and projects" placeholder="Search teams and projects, or paste a Linear URL"
         help={`Pick from your connected Linear accounts, or type a team key (ENG) or paste a team or project URL and press Add.${initiative ? ` Projects in ${initiative.name || 'the client’s initiative'} are listed first.` : ' Tie the client to a Linear initiative (in its settings) to see its projects first.'}`}
         targets={values.linear_targets} onChange={(targets) => setValues((previous) => ({ ...previous, linear_targets: targets }))} />
       <AccountSelect provider="linear" label="Linear" accounts={accounts} value={values.linear_account_id} onChange={set('linear_account_id')} />
