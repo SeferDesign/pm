@@ -35,7 +35,7 @@ export default async function DevicePage({ searchParams }) {
 
   return (
     <main className="flex min-h-svh flex-col items-center justify-center gap-6 p-4">
-      <Brand classes="inline-flex w-[190px] items-center justify-center [&_img]:h-auto [&_img]:w-full" />
+      <Brand />
       {!userCode && <CodeForm />}
       {userCode && result.error && (
         <>

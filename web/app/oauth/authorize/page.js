@@ -25,7 +25,7 @@ export default async function AuthorizePage({ searchParams }) {
 
   return (
     <main className="flex min-h-svh flex-col items-center justify-center gap-6 p-4">
-      <Brand classes="inline-flex w-[190px] items-center justify-center [&_img]:h-auto [&_img]:w-full" />
+      <Brand />
       {result.error ? (
         <Notice className="w-full max-w-[460px]" title="This connection request can't be completed">{result.error}</Notice>
       ) : (

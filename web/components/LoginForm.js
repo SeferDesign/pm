@@ -80,7 +80,7 @@ export default function LoginForm({ returnTo }) {
 
   return (
     <main className="flex min-h-svh flex-col items-center justify-center gap-6 p-4">
-      <Brand classes="inline-flex w-[190px] items-center justify-center [&_img]:h-auto [&_img]:w-full" />
+      <Brand />
       <Card className="w-full max-w-[420px] p-8">
         <form className="login-form" onSubmit={submit}>
           <label className="form-field">
