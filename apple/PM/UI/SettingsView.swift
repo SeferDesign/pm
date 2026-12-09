@@ -81,11 +81,11 @@ private struct CalendarsSection: View {
             }
             if !calendars.isEmpty {
                 Text("On: events on it are kept clear when planning. Off: it is ignored.").font(Theme.small).foregroundStyle(Theme.secondary)
-                Picker("Add planned events to", selection: targetBinding) {
-                    Text("Main calendar (automatic)").tag("")
-                    ForEach(calendars.filter { ["owner", "writer"].contains($0.accessRole ?? "") }) { calendar in
-                        Text("\(calendar.name) (\(calendar.accountLogin ?? ""))").tag("\(calendar.accountId):\(calendar.googleId)")
-                    }
+                LabeledContent("Add planned events to") {
+                    RichMenuPicker(selection: targetBinding, options: [.init("", "Main calendar (automatic)", mark: .symbol("calendar"))]
+                        + calendars.filter { ["owner", "writer"].contains($0.accessRole ?? "") }.map {
+                            .init("\($0.accountId):\($0.googleId)", $0.name, detail: $0.accountLogin, mark: .color(Color(hex: $0.color)))
+                        })
                 }
                 Text("Booking a plan puts its events on this existing calendar. pm never creates a calendar of its own.").font(Theme.small).foregroundStyle(Theme.secondary)
             }

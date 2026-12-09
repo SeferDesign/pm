@@ -144,12 +144,14 @@ struct TasksScreen: View {
                 HStack(spacing: 8) {
                     Button { newTask = true } label: { Label("New task", systemImage: "plus") }.buttonStyle(.quiet)
                     TextField("Filter", text: $query).textFieldStyle(.roundedBorder).frame(minWidth: 140, maxWidth: 160)
-                    Picker("State", selection: $state) {
-                        Text("Open").tag("open"); Text("In progress").tag("active"); Text("Done").tag("done"); Text("All").tag("all")
-                    }.labelsHidden().fixedSize()
-                    Picker("Source", selection: $source) {
-                        Text("Every source").tag("all"); Text("GitHub").tag("github"); Text("ClickUp").tag("clickup"); Text("Linear").tag("linear")
-                    }.labelsHidden().fixedSize()
+                    RichMenuPicker(selection: $state, options: [
+                        .init("open", "Open", mark: .symbol("circle")), .init("active", "In progress", mark: .symbol("circle.lefthalf.filled", Theme.accent)),
+                        .init("done", "Done", mark: .symbol("checkmark.circle.fill", Theme.success)), .init("all", "All", mark: .symbol("square.stack"))
+                    ]).fixedSize()
+                    RichMenuPicker(selection: $source, options: [
+                        .init("all", "Every source", mark: .symbol("square.stack")), .init("github", "GitHub", mark: .source("github")),
+                        .init("clickup", "ClickUp", mark: .source("clickup")), .init("linear", "Linear", mark: .source("linear"))
+                    ]).fixedSize()
                     Toggle(isOn: $focusOnly) { Image(systemName: "star") }.toggleStyle(.button).help("Focus tasks only")
                 }
             }

@@ -3,13 +3,14 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { FolderOpen, Lock, X } from 'lucide-react';
+import { FolderOpen, GitPullRequest, GitPullRequestClosed, Lock, Users, X } from 'lucide-react';
 import { apiFetch } from '../lib/client-api.js';
 import { targetLabel } from '../lib/format.js';
 import { pickPath } from '../lib/pick.js';
 import BrandIcon from './BrandIcon.js';
 import Combobox from './Combobox.js';
 import NotesPathField from './NotesPathField.js';
+import RichSelect, { ColorDot } from './RichSelect.js';
 import { Button } from './ui/button.js';
 import { Input } from './ui/input.js';
 import { Textarea } from './ui/textarea.js';
@@ -88,13 +89,17 @@ function AccountSelect({ provider, label, accounts, value, onChange }) {
   const options = accounts.filter((account) => account.provider === provider);
   if (!options.length) return null;
   return (
-    <label className="form-field">
+    <div className="form-field">
       <span className="form-label">{label} account</span>
-      <select className="form-select" value={value ?? ''} onChange={onChange}>
-        <option value="">Any connected account</option>
-        {options.map((account) => <option key={account.id} value={account.id}>{account.login}{account.name && account.name !== account.login ? ` (${account.name})` : ''}</option>)}
-      </select>
-    </label>
+      <RichSelect aria-label={`${label} account`} value={String(value ?? '')} onValueChange={onChange}
+        options={[
+          { value: '', label: 'Any connected account', icon: <BrandIcon source={provider} /> },
+          ...options.map((account) => ({
+            value: String(account.id), label: account.login, description: account.name && account.name !== account.login ? account.name : undefined,
+            icon: account.avatar_url ? <img src={account.avatar_url} alt="" className="size-4 shrink-0 rounded-full" /> : <BrandIcon source={provider} />
+          }))
+        ]} />
+    </div>
   );
 }
 
@@ -151,9 +156,11 @@ export default function ProjectForm({ project, clients, defaultClient, accounts 
     belongs: async (locations) => new Set(locations.filter((item) => item.workspace === workspace.id).map((item) => `${item.kind}:${item.id}`))
   };
   const set = (field) => (event) => setValues((previous) => ({ ...previous, [field]: event.target.value }));
+  const pick = (field) => (value) => setValues((previous) => ({ ...previous, [field]: value }));
 
   async function submit(event) {
     event.preventDefault();
+    if (!project && !values.client) { setError('Choose a client'); return; }
     setBusy(true);
     setError(null);
     try {
@@ -186,26 +193,25 @@ export default function ProjectForm({ project, clients, defaultClient, accounts 
     <form onSubmit={submit} className="record-form">
       <h3 className="form-section first:mt-0 first:border-0 first:pt-0">Basics</h3>
       {!project ? (
-        <label className="form-field">
+        <div className="form-field">
           <span className="form-label">Client</span>
-          <select className="form-select" value={values.client} onChange={set('client')} required>
-            <option value="">Choose…</option>
-            {clients.map((client) => <option key={client.id} value={client.slug}>{client.name}</option>)}
-          </select>
-        </label>
+          <RichSelect aria-label="Client" value={values.client} onValueChange={pick('client')} placeholder="Choose…"
+            options={clients.map((client) => ({ value: client.slug, label: client.name, icon: <ColorDot color={client.color} /> }))} />
+        </div>
       ) : null}
       <label className="form-field">
         <span className="form-label">Name</span>
         <Input value={values.name} onChange={set('name')} required />
       </label>
-      <label className="form-field">
+      <div className="form-field">
         <span className="form-label">Status</span>
-        <select className="form-select" value={values.status} onChange={set('status')}>
-          <option value="active">Active</option>
-          <option value="paused">Paused</option>
-          <option value="done">Done</option>
-        </select>
-      </label>
+        <RichSelect aria-label="Status" value={values.status} onValueChange={pick('status')}
+          options={[
+            { value: 'active', label: 'Active', icon: <ColorDot color="#22c55e" /> },
+            { value: 'paused', label: 'Paused', icon: <ColorDot color="#f59e0b" /> },
+            { value: 'done', label: 'Done', icon: <ColorDot color="#94a3b8" /> }
+          ]} />
+      </div>
       <label className="form-field form-field-wide">
         <span className="form-label">Description</span>
         <Textarea value={values.description} onChange={set('description')} rows={3} />
@@ -225,14 +231,15 @@ export default function ProjectForm({ project, clients, defaultClient, accounts 
         <Textarea value={values.instructions} onChange={set('instructions')} rows={3} placeholder="Run the tests before finishing. Use pnpm." />
         <span className="form-help">Added to every prompt for this project, after the client&apos;s own instructions.</span>
       </label>
-      <label className="form-field">
+      <div className="form-field">
         <span className="form-label">Pull requests</span>
-        <select className="form-select" value={values.auto_pr} onChange={set('auto_pr')}>
-          <option value="client">Client&apos;s setting ({clientAutoPr ? 'open one' : "don't open"})</option>
-          <option value="true">Open one when an agent finishes</option>
-          <option value="false">Don&apos;t open one unless I ask</option>
-        </select>
-      </label>
+        <RichSelect aria-label="Pull requests" value={values.auto_pr} onValueChange={pick('auto_pr')}
+          options={[
+            { value: 'client', label: `Client's setting (${clientAutoPr ? 'open one' : "don't open"})`, icon: <Users /> },
+            { value: 'true', label: 'Open one when an agent finishes', icon: <GitPullRequest /> },
+            { value: 'false', label: "Don't open one unless I ask", icon: <GitPullRequestClosed /> }
+          ]} />
+      </div>
       <details className="form-field-wide col-span-full rounded-md border border-border px-3 py-2">
         <summary className="cursor-pointer text-sm font-medium">More agent options</summary>
         <div className="mt-3 grid grid-cols-1 gap-6 sm:grid-cols-2">
@@ -276,15 +283,15 @@ export default function ProjectForm({ project, clients, defaultClient, accounts 
           onSelect={(repo) => setValues((previous) => ({ ...previous, github_repo: repo.full_name }))}
         />
       </div>
-      <AccountSelect provider="github" label="GitHub" accounts={accounts} value={values.github_account_id} onChange={set('github_account_id')} />
+      <AccountSelect provider="github" label="GitHub" accounts={accounts} value={values.github_account_id} onChange={pick('github_account_id')} />
       <TargetsField key={workspace?.id || 'none'} provider="clickup" tie={clickupTie} label="ClickUp lists, folders and spaces" placeholder="Search spaces, folders and lists, or paste a ClickUp URL"
         help={`Pick from your connected ClickUp accounts, or paste a URL or id and press Add. A folder or space includes every list in it.${workspace ? ` Places in ${workspace.name || 'the client’s workspace'} are listed first.` : ' Tie the client to a ClickUp workspace (in its settings) to see its places first.'}`}
         targets={values.clickup_targets} onChange={(targets) => setValues((previous) => ({ ...previous, clickup_targets: targets }))} />
-      <AccountSelect provider="clickup" label="ClickUp" accounts={accounts} value={values.clickup_account_id} onChange={set('clickup_account_id')} />
+      <AccountSelect provider="clickup" label="ClickUp" accounts={accounts} value={values.clickup_account_id} onChange={pick('clickup_account_id')} />
       <TargetsField key={initiative?.id || 'none'} provider="linear" tie={linearTie} label="Linear teams and projects" placeholder="Search teams and projects, or paste a Linear URL"
         help={`Pick from your connected Linear accounts, or type a team key (ENG) or paste a team or project URL and press Add.${initiative ? ` Projects in ${initiative.name || 'the client’s initiative'} are listed first.` : ' Tie the client to a Linear initiative (in its settings) to see its projects first.'}`}
         targets={values.linear_targets} onChange={(targets) => setValues((previous) => ({ ...previous, linear_targets: targets }))} />
-      <AccountSelect provider="linear" label="Linear" accounts={accounts} value={values.linear_account_id} onChange={set('linear_account_id')} />
+      <AccountSelect provider="linear" label="Linear" accounts={accounts} value={values.linear_account_id} onChange={pick('linear_account_id')} />
       <fieldset className="form-field form-field-wide">
         <legend className="form-label mb-2">GitHub, ClickUp and Linear issues to pull</legend>
         <label className="flex items-center gap-2 text-sm">

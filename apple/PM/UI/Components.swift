@@ -125,6 +125,67 @@ struct SourceLogo: View {
     }
 }
 
+/// A menu to pick one of several things, where each row can carry a mark (a source's logo, a client's color, an icon) and a
+/// second piece of text, and the closed menu shows the choice's mark in full color. Use it where a plain `Picker` would lose that.
+struct RichMenuPicker<Value: Hashable>: View {
+    enum Mark {
+        case none
+        /// "github", "clickup" or "linear".
+        case source(String)
+        case color(Color?)
+        case symbol(String, Color? = nil)
+    }
+
+    struct Option {
+        var value: Value
+        var title: String
+        var detail: String?
+        var mark: Mark = .none
+
+        init(_ value: Value, _ title: String, detail: String? = nil, mark: Mark = .none) {
+            self.value = value
+            self.title = title
+            self.detail = detail
+            self.mark = mark
+        }
+    }
+
+    @Binding var selection: Value
+    var options: [Option]
+    var placeholder = "Choose…"
+
+    private var chosen: Option? { options.first { $0.value == selection } }
+
+    @ViewBuilder private func markView(_ mark: Mark) -> some View {
+        switch mark {
+        case .none: EmptyView()
+        case .source(let source): SourceLogo(source: source)
+        case .color(let color): Circle().fill(color ?? Theme.tertiary).frame(width: 9, height: 9)
+        case .symbol(let name, let tint): Image(systemName: name).foregroundStyle(tint ?? Theme.secondary)
+        }
+    }
+
+    var body: some View {
+        Menu {
+            ForEach(Array(options.enumerated()), id: \.offset) { _, option in
+                Button { selection = option.value } label: {
+                    Label { Text(option.detail.map { "\(option.title) · \($0)" } ?? option.title) } icon: { markView(option.mark) }
+                }
+            }
+        } label: {
+            HStack(spacing: 6) {
+                if let chosen {
+                    markView(chosen.mark)
+                    Text(chosen.title).lineLimit(1)
+                    if let detail = chosen.detail { Text(detail).font(Theme.small).foregroundStyle(Theme.secondary) }
+                } else {
+                    Text(placeholder).foregroundStyle(Theme.secondary)
+                }
+            }
+        }
+    }
+}
+
 extension PMTask {
     var clientColorValue: Color { Color(hex: clientColor) ?? Theme.tertiary }
 

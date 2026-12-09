@@ -49,11 +49,11 @@ struct OnboardingScreen: View {
                 Section {
                     TextField("First project (optional)", text: $projectName)
                     if needsTeam {
-                        Picker("Linear team", selection: $team) {
-                            Text(teams == nil ? "Loading…" : "Choose…").tag("")
-                            ForEach(teams ?? [], id: \.key) { Text("\($0.name) (\($0.id))" + (accounts > 1 ? " · \($0.account ?? "")" : "")).tag($0.key) }
+                        LabeledContent("Linear team") {
+                            RichMenuPicker(selection: $team, options: (teams ?? []).map { .init($0.key, $0.name, detail: $0.id + (accounts > 1 ? " · \($0.account ?? "")" : ""), mark: .source("linear")) },
+                                           placeholder: teams == nil ? "Loading…" : "Choose…")
+                                .disabled(teams == nil)
                         }
-                        .disabled(teams == nil)
                     }
                 }
                 if management == .internal && !linearConnected {

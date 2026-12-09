@@ -7,6 +7,8 @@ import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { applyEdits, clock12, dayLabel, dayOfLocal, duration } from '../lib/plan.js';
 import DayTimeline from './DayTimeline.js';
+import BrandIcon from './BrandIcon.js';
+import RichSelect, { ColorDot } from './RichSelect.js';
 import { Badge } from './ui/badge.js';
 import { Button } from './ui/button.js';
 import { Input } from './ui/input.js';
@@ -171,10 +173,12 @@ export default function PlanView({ initial }) {
 
           {!locked && plan.candidates.length ? (
             <form className="flex gap-2" onSubmit={(event) => { event.preventDefault(); if (addId) run('add', () => apiFetch(`/plans/${plan.id}/tasks`, { method: 'POST', body: { task_id: Number(addId) } }), 'Added'); setAddId(''); }}>
-              <select className="form-select min-w-0 flex-1" aria-label={plan.by === 'project' ? 'Add a project' : 'Add a task'} value={addId} onChange={(event) => setAddId(event.target.value)}>
-                <option value="">{plan.by === 'project' ? 'Add a project…' : 'Add a task…'}</option>
-                {plan.candidates.filter((task) => !blocks.some((block) => block.task_id === task.id)).map((task) => <option key={task.id} value={task.id}>{task.title}</option>)}
-              </select>
+              <RichSelect className="min-w-0 flex-1" aria-label={plan.by === 'project' ? 'Add a project' : 'Add a task'} value={addId} onValueChange={setAddId}
+                placeholder={plan.by === 'project' ? 'Add a project…' : 'Add a task…'}
+                options={plan.candidates.filter((task) => !blocks.some((block) => block.task_id === task.id)).map((task) => ({
+                  value: String(task.id), label: task.title, description: task.client_name || undefined,
+                  icon: plan.by === 'project' || !task.source ? <ColorDot color={task.client_color} /> : <BrandIcon source={task.source} />
+                }))} />
               <Button type="submit" variant="outline" size="sm" disabled={!addId || busy}><Plus aria-hidden="true" /> Add</Button>
             </form>
           ) : null}

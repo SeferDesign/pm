@@ -28,11 +28,11 @@ struct NewTaskView: View {
     @State private var error: String?
 
     private var usable: [Project] { projects.filter(\.canCreateTasks) }
-    private var clients: [(slug: String, name: String)] {
+    private var clients: [(slug: String, name: String, color: String?)] {
         var seen = Set<String>()
         return usable.compactMap { item in
             guard let slug = item.clientSlug, seen.insert(slug).inserted else { return nil }
-            return (slug, item.clientName ?? slug)
+            return (slug, item.clientName ?? slug, item.clientColor)
         }.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
     }
     private var options: [Project] { usable.filter { $0.clientSlug == client } }
@@ -69,42 +69,30 @@ struct NewTaskView: View {
         #endif
     }
 
-    private func destinationRow(_ item: TaskDestination) -> some View {
-        HStack(spacing: 6) {
-            SourceLogo(source: item.source)
-            Text(item.place).lineLimit(1)
-            Text(item.kindLabel).font(Theme.small).foregroundStyle(Theme.secondary)
-        }
-    }
-
     private var form: some View {
         Form {
             Section {
-                Picker("Client", selection: $client) {
-                    Text("Choose…").tag("")
-                    ForEach(clients, id: \.slug) { Text($0.name).tag($0.slug) }
+                LabeledContent("Client") {
+                    RichMenuPicker(selection: $client, options: clients.map { .init($0.slug, $0.name, mark: .color(Color(hex: $0.color))) })
                 }
-                Picker("Project", selection: $project) {
-                    Text("Choose…").tag(0)
-                    ForEach(options) { Text($0.name).tag($0.id) }
+                LabeledContent("Project") {
+                    RichMenuPicker(selection: $project, options: options.map { .init($0.id, $0.name, mark: .color(Color(hex: $0.clientColor))) })
+                        .disabled(client.isEmpty)
                 }
-                .disabled(client.isEmpty)
                 if let destinations, destinations.count > 1 {
                     LabeledContent("Create in") {
-                        Menu {
-                            ForEach(destinations) { item in
-                                Button { destination = item.key } label: { Label { Text("\(item.place) · \(item.kindLabel)") } icon: { SourceLogo(source: item.source) } }
-                            }
-                        } label: { if let chosen { destinationRow(chosen) } else { Text("Choose…") } }
+                        RichMenuPicker(selection: $destination, options: destinations.map { .init($0.key, $0.place, detail: $0.kindLabel, mark: .source($0.source)) })
                     }
                 } else if let only = destinations?.first {
-                    LabeledContent("Create in") { destinationRow(only) }
+                    LabeledContent("Create in") { RichMenuPicker(selection: $destination, options: [.init(only.key, only.place, detail: only.kindLabel, mark: .source(only.source))]) }
                 }
             }
             Section {
                 TextField("Title", text: $title)
                 TextField("Description (Markdown, optional)", text: $details, axis: .vertical).lineLimit(3...8)
-                Picker("Assign to", selection: $assignToMe) { Text(meLabel).tag(true); Text("Nobody").tag(false) }
+                LabeledContent("Assign to") {
+                    RichMenuPicker(selection: $assignToMe, options: [.init(true, meLabel, mark: .symbol("person.fill")), .init(false, "Nobody", mark: .symbol("person.slash"))])
+                }
                 Toggle("Due date", isOn: $hasDue).disabled(!dueDateAllowed)
                 if hasDue && dueDateAllowed { DatePicker("Due", selection: $due, displayedComponents: .date) }
                 if !dueDateAllowed { Text("GitHub issues have no due date.").font(Theme.small).foregroundStyle(Theme.secondary) }

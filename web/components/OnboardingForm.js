@@ -4,6 +4,8 @@ import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
+import BrandIcon from './BrandIcon.js';
+import RichSelect from './RichSelect.js';
 import { Button } from './ui/button.js';
 import { Input } from './ui/input.js';
 
@@ -91,14 +93,14 @@ export default function OnboardingForm({ linearConnected }) {
         <Input value={values.project_name} onChange={set('project_name')} placeholder="Website redesign" />
       </label>
       {needsTeam ? (
-        <label className="form-field form-field-wide">
+        <div className="form-field form-field-wide">
           <span className="form-label">Linear team</span>
-          <select className="form-select" value={team} onChange={(event) => setTeam(event.target.value)} required disabled={!teams}>
-            <option value="">{teams ? 'Choose…' : 'Loading…'}</option>
-            {(teams || []).map((item) => <option key={teamKey(item)} value={teamKey(item)}>{item.name} ({item.id}){accounts > 1 ? ` · ${item.account}` : ''}</option>)}
-          </select>
+          <RichSelect aria-label="Linear team" value={team} onValueChange={setTeam} disabled={!teams} placeholder={teams ? 'Choose…' : 'Loading…'}
+            options={(teams || []).map((item) => ({
+              value: teamKey(item), label: item.name, description: `${item.id}${accounts > 1 ? ` · ${item.account}` : ''}`, icon: <BrandIcon source="linear" title="Linear" />
+            }))} />
           <span className="form-help">The Linear team the new project belongs to.</span>
-        </label>
+        </div>
       ) : null}
       {error ? <p className="form-error text-sm text-danger">{error}</p> : null}
       <div className="form-actions">
