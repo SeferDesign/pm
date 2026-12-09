@@ -130,8 +130,41 @@ struct TaskRow: View {
     var showProject = true
     var isSelected = false
     @State private var hovering = false
+    #if !os(macOS)
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    #endif
 
     var body: some View {
+        #if !os(macOS)
+        if sizeClass == .compact { phoneBody } else { wideBody }
+        #else
+        wideBody
+        #endif
+    }
+
+    /// On the phone a task is two lines: its title (which may wrap), then what it belongs to and when.
+    private var phoneBody: some View {
+        HStack(alignment: .top, spacing: 10) {
+            StatusIcon(state: task.state).padding(.top, 2)
+            VStack(alignment: .leading, spacing: 5) {
+                Text(task.title).font(Theme.body).foregroundStyle(task.isDone ? Theme.secondary : Theme.primary).strikethrough(task.isDone)
+                    .lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
+                FlowLayout(spacing: 6) {
+                    if showProject, let project = task.projectName ?? task.clientName { Chip(project, color: task.clientColorValue) }
+                    if let plan = task.plannedFor, !task.isDone { Chip(Day.relative(plan), systemImage: "calendar") }
+                    if let due = task.dueText { Chip(due, systemImage: "flag", tint: task.isOverdue ? Theme.danger : Theme.secondary) }
+                    Image(systemName: task.sourceIcon).font(.system(size: 11)).foregroundStyle(Theme.tertiary)
+                }
+            }
+            if task.focus { Image(systemName: "star.fill").font(.system(size: 12)).foregroundStyle(Theme.inProgress).padding(.top, 2).accessibilityLabel("Focus") }
+        }
+        .padding(.horizontal, 14).padding(.vertical, 10)
+        .background(isSelected ? Theme.selected : .clear)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+
+    private var wideBody: some View {
         HStack(spacing: 10) {
             ZStack { PriorityIcon(priority: task.priority) }.frame(width: 14, height: 14)
             Image(systemName: task.sourceIcon).font(.system(size: 10)).foregroundStyle(Theme.tertiary).frame(width: 12).help(task.sourceName)
@@ -180,14 +213,25 @@ struct PageTitle<Actions: View>: View {
     var subtitle: String?
     @ViewBuilder var actions: Actions
 
+    private var heading: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title).font(Theme.title).foregroundStyle(Theme.primary)
+            if let subtitle { Text(subtitle).font(Theme.small).foregroundStyle(Theme.secondary) }
+        }
+    }
+
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 10) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(Theme.title).foregroundStyle(Theme.primary)
-                if let subtitle { Text(subtitle).font(Theme.small).foregroundStyle(Theme.secondary) }
+        // Side by side when they fit; on a narrow screen the actions move under the title and scroll sideways if they still do not.
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                heading
+                Spacer()
+                actions
             }
-            Spacer()
-            actions
+            VStack(alignment: .leading, spacing: 10) {
+                heading
+                ScrollView(.horizontal, showsIndicators: false) { actions }
+            }
         }
         .padding(.horizontal, 20)
         .padding(.top, 18)

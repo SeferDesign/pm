@@ -25,6 +25,7 @@ Commands:
   db:restore [key]     Replace the database with a backup (default: latest)
   user:create [email]  Make the person who signs in (prompts for a password; at least 8 characters)
   secret:set <KEY>     Set an app secret (prompts), then redeploy
+  secret:copy <KEY>... Set secrets from the same names in .env (no prompt), for values you already keep there
 EOF
 }
 
@@ -61,7 +62,7 @@ run_on_host() {
 	local instance_id command_id
 	instance_id="$(output InstanceId)"
 	command_id="$(aws ssm send-command --instance-ids "$instance_id" --document-name AWS-RunShellScript \
-		--comment "pm: $1" --parameters "$(jq -cn --arg command "$1" '{commands: [$command]}')" \
+		--comment "$(printf 'pm: %s' "${2:-$1}" | cut -c1-100)" --parameters "$(jq -cn --arg command "$1" '{commands: [$command]}')" \
 		--query Command.CommandId --output text)"
 	aws ssm wait command-executed --command-id "$command_id" --instance-id "$instance_id" || true
 	aws ssm get-command-invocation --command-id "$command_id" --instance-id "$instance_id" \
@@ -125,12 +126,42 @@ case "$command_name" in
 	user:create)
 		email="${1:-${SEED_USER_EMAIL:-}}"
 		[[ -n "$email" ]] || read -rp "Email: " email
+		[[ "$email" =~ ^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+$ ]] || { printf 'That does not look like an email address.\n' >&2; exit 2; }
 		read -rsp "Password for ${email} (8+ characters): " password
 		printf '\n'
 		[[ ${#password} -ge 8 ]] || { printf 'The password needs at least 8 characters.\n' >&2; exit 2; }
-		# The password goes over SSM as a base64 argument and into the container's environment, never into a file.
-		encoded="$(printf '%s' "$password" | base64 | tr -d '\n')"
-		run_on_host "docker exec -e NODE_ENV=production -e SEED_USER_EMAIL='${email}' -e SEED_USER_PASSWORD=\"\$(echo ${encoded} | base64 -d)\" \$(jq -r .api /opt/pm/deploy-state.json) node api/src/db/seed-user.js"
+		# The password must not travel in the command (SSM keeps command text and AWS logs it). It waits for a moment in the
+		# encrypted secrets parameter, which the host reads, and is removed again even if the command fails.
+		parameter_name="$(output SecretsParameterName)"
+		put_secrets() {
+			local file
+			file="$(mktemp)"
+			printf '%s' "$1" >"$file"
+			aws ssm put-parameter --name "$parameter_name" --type SecureString --overwrite --value "file://$file" >/dev/null
+			rm -f "$file"
+		}
+		secrets="$(aws ssm get-parameter --name "$parameter_name" --with-decryption --query Parameter.Value --output text)"
+		clear_password() { put_secrets "$(jq -c 'del(.PENDING_USER_PASSWORD)' <<<"$secrets")"; }
+		trap clear_password EXIT
+		put_secrets "$(jq -c --arg password "$password" '.PENDING_USER_PASSWORD = $password' <<<"$secrets")"
+		unset password
+		run_on_host "set -e; export AWS_DEFAULT_REGION=${AWS_REGION}; pending=\$(aws ssm get-parameter --name ${parameter_name} --with-decryption --query Parameter.Value --output text | jq -r .PENDING_USER_PASSWORD); docker exec -e NODE_ENV=production -e SEED_USER_EMAIL='${email}' -e SEED_USER_PASSWORD=\"\$pending\" \$(jq -r .api /opt/pm/deploy-state.json) node api/src/db/seed-user.js" "make the sign-in user ${email}"
+		;;
+	secret:copy)
+		[[ "$#" -gt 0 ]] || { printf 'Usage: npm run cloud -- secret:copy <KEY> [<KEY>...]\n' >&2; exit 2; }
+		parameter_name="$(output SecretsParameterName)"
+		current="$(aws ssm get-parameter --name "$parameter_name" --with-decryption --query Parameter.Value --output text)"
+		for key in "$@"; do
+			[[ "$key" =~ ^[A-Z][A-Z0-9_]*$ ]] || { printf '%s is not a secret name.\n' "$key" >&2; exit 2; }
+			value="${!key:-}"
+			[[ -n "$value" ]] || { printf '%s is not set in .env, so nothing was changed.\n' "$key" >&2; exit 2; }
+			current="$(jq -c --arg key "$key" --arg value "$value" '.[$key] = $value' <<<"$current")"
+		done
+		value_file="$(mktemp)"
+		trap 'rm -f "$value_file"' EXIT
+		printf '%s' "$current" >"$value_file"
+		aws ssm put-parameter --name "$parameter_name" --type SecureString --overwrite --value "file://$value_file" >/dev/null
+		printf 'Set %s from .env. Run `npm run cloud -- redeploy` to apply.\n' "$*"
 		;;
 	secret:set)
 		key="${1:?Usage: npm run cloud -- secret:set <KEY>}"

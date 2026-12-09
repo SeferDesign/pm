@@ -26,13 +26,25 @@ nonisolated struct Connection: Equatable, Sendable {
         return base.appending(path: "v1")
     }
 
-    static func load(defaults: UserDefaults = .standard, home: URL = FileManager.default.homeDirectoryForCurrentUser) -> Connection {
+    #if os(macOS)
+    static var homeDirectory: URL { FileManager.default.homeDirectoryForCurrentUser }
+    #else
+    static var homeDirectory: URL { FileManager.default.temporaryDirectory }
+    #endif
+
+    /// The server the app offers first. A build can name one (`PM_DEFAULT_SERVER` in a git-ignored xcconfig, so it is never in the
+    /// repository); otherwise it is the local stack, which only a Mac or a simulator can reach.
+    static var defaultServer: String {
+        (Bundle.main.object(forInfoDictionaryKey: "PMDefaultServer") as? String).flatMap { $0.isEmpty ? nil : $0 } ?? defaultURL
+    }
+
+    static func load(defaults: UserDefaults = .standard, home: URL = Connection.homeDirectory) -> Connection {
         let saved = Connection(url: defaults.string(forKey: "apiURL") ?? "", token: defaults.string(forKey: "apiToken") ?? "")
         let file = Self.readCLIConfig(home: home)
         // The CLI's default address (https://api.pm.loc:9543) needs the local certificate; the direct port does not.
         let fileURL = file.url.flatMap { $0.contains("pm.loc") ? nil : $0 }
         var connection = Connection(
-            url: saved.url.isEmpty ? (fileURL ?? defaultURL) : saved.url,
+            url: saved.url.isEmpty ? (fileURL ?? defaultServer) : saved.url,
             token: saved.token.isEmpty ? (file.token ?? defaultToken) : saved.token
         )
         // A saved sign-in only counts for the server it was made on.

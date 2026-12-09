@@ -1,4 +1,9 @@
 import SwiftUI
+#if os(macOS)
+import AppKit
+#else
+import UIKit
+#endif
 
 /// The look: Linear's. A dense, quiet interface, near-black in the dark and warm grey in the light, one indigo accent, hairline
 /// dividers instead of boxes, 13 pt text, and small round status icons.
@@ -20,20 +25,39 @@ enum Theme {
     static let danger = Color(red: 0.89, green: 0.33, blue: 0.33)
     static let success = Color(red: 0.30, green: 0.69, blue: 0.47)
 
-    static let body = Font.system(size: 13)
-    static let small = Font.system(size: 12)
-    static let tiny = Font.system(size: 11)
-    static let title = Font.system(size: 20, weight: .semibold)
-    static let heading = Font.system(size: 13, weight: .medium)
-    static let mono = Font.system(size: 11, design: .monospaced)
+    #if os(macOS)
+    static let scale: CGFloat = 1
+    #else
+    /// iPhone and iPad read from further away and are touched, so the type is a little larger than the Mac's dense 13 pt.
+    static let scale: CGFloat = 1.15
+    #endif
+    static let body = Font.system(size: 13 * scale)
+    static let small = Font.system(size: 12 * scale)
+    static let tiny = Font.system(size: 11 * scale)
+    static let title = Font.system(size: 20 * scale, weight: .semibold)
+    static let heading = Font.system(size: 13 * scale, weight: .medium)
+    static let mono = Font.system(size: 11 * scale, design: .monospaced)
+}
+
+/// A color as plain numbers, so the same palette builds an `NSColor` on the Mac and a `UIColor` on iPhone and iPad.
+struct Tone {
+    var red: Double, green: Double, blue: Double, alpha: Double
+    init(white: Double, alpha: Double) { (red, green, blue, self.alpha) = (white, white, white, alpha) }
+    init(srgbRed: Double, green: Double, blue: Double, alpha: Double) { (red, self.green, self.blue, self.alpha) = (srgbRed, green, blue, alpha) }
 }
 
 extension Color {
     /// A color that follows the system appearance.
-    init(light: NSColor, dark: NSColor) {
+    init(light: Tone, dark: Tone) {
+        #if os(macOS)
+        func platform(_ tone: Tone) -> NSColor { NSColor(srgbRed: tone.red, green: tone.green, blue: tone.blue, alpha: tone.alpha) }
         self.init(nsColor: NSColor(name: nil) { appearance in
-            appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light
+            appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? platform(dark) : platform(light)
         })
+        #else
+        func platform(_ tone: Tone) -> UIColor { UIColor(red: tone.red, green: tone.green, blue: tone.blue, alpha: tone.alpha) }
+        self.init(uiColor: UIColor { $0.userInterfaceStyle == .dark ? platform(dark) : platform(light) })
+        #endif
     }
 
     /// "#019eff" (or without the #), as a color; nil if it is not a hex color.

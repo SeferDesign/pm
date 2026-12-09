@@ -59,7 +59,7 @@ After step 2, every push to `main` that passes CI deploys automatically (`.githu
 
 Secrets live in one SecureString parameter, `/pm-prod/secrets`. The host generates what it can the first time
 (`API_ACCESS_TOKEN`, `OTP_SECRET_ENCRYPTION_KEY`, `TOKEN_ENCRYPTION_KEY`, MySQL passwords, the SES SMTP login) and never
-rotates them. You set the rest with `npm run cloud -- secret:set <KEY>` and apply it with `npm run cloud -- redeploy`:
+rotates them. You set the rest with `npm run cloud -- secret:set <KEY>` (it asks for the value), or `npm run cloud -- secret:copy <KEY>...` to copy values you already keep in `.env`, and apply them with `npm run cloud -- redeploy`:
 
 | Key | What |
 | --- | --- |

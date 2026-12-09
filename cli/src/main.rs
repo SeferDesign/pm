@@ -1043,6 +1043,10 @@ fn login(mut config: Config, args: LoginArgs, out: &Out) -> Result<()> {
     config.oauth = oauth_login;
     config.email = Some(email.clone());
     let path = config::save(&config)?;
+    // The background agent reads the settings once, when it starts.
+    if agent::restart_if_installed() {
+        out.say("Restarted pm agent so it uses this sign-in.");
+    }
     // Prove the saved sign-in works.
     let session = Api::for_config(&config).get("/session")?;
     out.done(format!("Signed in as {email}. Saved to {}", path.display()), json!({ "url": url, "email": email, "method": match method { LoginMethod::Browser => "browser", LoginMethod::Device => "device", LoginMethod::Password => "password" }, "session": session }));
@@ -1114,6 +1118,9 @@ fn logout(mut config: Config, out: &Out) -> Result<()> {
     config.token = None;
     config.oauth = None;
     let path = config::save(&config)?;
+    if agent::restart_if_installed() {
+        out.say("Restarted pm agent so it stops using this sign-in.");
+    }
     out.done(format!("Signed out{}. Saved {}", was.map(|email| format!(" {email}")).unwrap_or_default(), path.display()), json!({ "signed_out": true }));
     Ok(())
 }

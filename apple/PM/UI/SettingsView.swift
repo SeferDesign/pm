@@ -22,16 +22,20 @@ struct SettingsView: View {
                     .font(Theme.small).foregroundStyle(Theme.secondary)
             }
             CalendarsSection()
+            #if os(macOS)
             Section("Launcher") {
                 LabeledContent("Shortcut", value: "⌃⌥Space")
                 Text("Works from any app while pm is running. pm lives in the menu bar when its window is closed.").font(Theme.small).foregroundStyle(Theme.secondary)
             }
+            #endif
             Section("About") {
                 LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "PMVersion") as? String ?? "dev")
             }
         }
         .formStyle(.grouped)
+        #if os(macOS)
         .frame(width: 520, height: 640)
+        #endif
         .onAppear {
             url = session.connection.url
             token = session.connection.token
@@ -169,7 +173,7 @@ private struct AccountSection: View {
         do {
             let web = webAuthenticationSession
             try await session.signIn(server: server.trimmingCharacters(in: .whitespacesAndNewlines)) { url in
-                try await web.authenticate(using: url, callback: .customScheme("pm"), additionalHeaderFields: [:])
+                try await web.authenticate(using: url, callback: .customScheme(AppLink.scheme), additionalHeaderFields: [:])
             }
         } catch let failure as ASWebAuthenticationSessionError where failure.code == .canceledLogin {
             // closed the sheet

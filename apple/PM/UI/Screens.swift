@@ -33,11 +33,21 @@ struct InProgressScreen: View {
                                 .buttonStyle(.plain).foregroundStyle(Theme.accent).font(Theme.small).padding(.horizontal, 20).padding(.top, 12)
                         }
                         TodayPlanCard().padding(.horizontal, 20).padding(.top, 12)
-                        HStack(spacing: 10) {
-                            Stat(label: "Focus", value: overview.counts.focus)
-                            Stat(label: "In progress", value: overview.counts.active)
-                            Stat(label: "Open tasks", value: overview.counts.open)
-                            Stat(label: "Active projects", value: overview.projects.count)
+                        Grid(horizontalSpacing: 10, verticalSpacing: 10) {
+                            GridRow {
+                                Stat(label: "Focus", value: overview.counts.focus)
+                                Stat(label: "In progress", value: overview.counts.active)
+                                #if os(macOS)
+                                Stat(label: "Open tasks", value: overview.counts.open)
+                                Stat(label: "Active projects", value: overview.projects.count)
+                                #endif
+                            }
+                            #if !os(macOS)
+                            GridRow {
+                                Stat(label: "Open tasks", value: overview.counts.open)
+                                Stat(label: "Active projects", value: overview.projects.count)
+                            }
+                            #endif
                         }
                         .padding(20)
                         TaskSections(sections: [
@@ -126,13 +136,13 @@ struct TasksScreen: View {
         VStack(spacing: 0) {
             PageTitle(title: "Tasks") {
                 HStack(spacing: 8) {
-                    TextField("Filter", text: $query).textFieldStyle(.roundedBorder).frame(width: 160)
+                    TextField("Filter", text: $query).textFieldStyle(.roundedBorder).frame(minWidth: 140, maxWidth: 160)
                     Picker("State", selection: $state) {
                         Text("Open").tag("open"); Text("In progress").tag("active"); Text("Done").tag("done"); Text("All").tag("all")
-                    }.labelsHidden().frame(width: 110)
+                    }.labelsHidden().fixedSize()
                     Picker("Source", selection: $source) {
                         Text("Every source").tag("all"); Text("GitHub").tag("github"); Text("ClickUp").tag("clickup"); Text("Linear").tag("linear")
-                    }.labelsHidden().frame(width: 130)
+                    }.labelsHidden().fixedSize()
                     Toggle(isOn: $focusOnly) { Image(systemName: "star") }.toggleStyle(.button).help("Focus tasks only")
                 }
             }
@@ -210,13 +220,13 @@ struct ProjectRow: View {
     var body: some View {
         HStack(spacing: 10) {
             Circle().fill(Color(hex: project.clientColor) ?? Theme.tertiary).frame(width: 8, height: 8)
-            Text(project.name).font(Theme.body)
-            if let client = project.clientName { Text(client).font(Theme.small).foregroundStyle(Theme.secondary) }
-            Spacer()
-            if let active = project.activeCount, active > 0 { Chip("\(active) in progress", systemImage: "circle.lefthalf.filled", tint: Theme.inProgress) }
+            Text(project.name).font(Theme.body).lineLimit(2)
+            if let client = project.clientName { Text(client).font(Theme.small).foregroundStyle(Theme.secondary).lineLimit(1) }
+            Spacer(minLength: 4)
+            if let active = project.activeCount, active > 0 { Chip(Theme.scale > 1 ? "\(active)" : "\(active) in progress", systemImage: "circle.lefthalf.filled", tint: Theme.inProgress) }
             Text("\(project.openCount ?? 0) open").font(Theme.small).foregroundStyle(Theme.secondary).monospacedDigit()
         }
-        .padding(.horizontal, 14).frame(height: 38)
+        .padding(.horizontal, 14).frame(minHeight: 38).padding(.vertical, Theme.scale > 1 ? 6 : 0)
         .background(hovering ? Theme.hover : .clear)
         .contentShape(Rectangle())
         .onHover { hovering = $0 }

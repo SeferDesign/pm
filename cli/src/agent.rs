@@ -200,7 +200,15 @@ pub fn install(out: &Out) -> Result<()> {
     std::fs::write(&path, plist(&program, &std::env::var("PATH").unwrap_or_default(), &home, &log))?;
     let domain = domain();
     Command::new("launchctl").args(["bootout", &format!("{domain}/{LABEL}")]).output().ok();
-    let loaded = Command::new("launchctl").args(["bootstrap", &domain, &path.to_string_lossy()]).output()?;
+    // launchd unloads the old job in the background, and loading the new one straight away can fail with an I/O error.
+    let mut loaded = Command::new("launchctl").args(["bootstrap", &domain, &path.to_string_lossy()]).output()?;
+    for _ in 0..8 {
+        if loaded.status.success() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(750));
+        loaded = Command::new("launchctl").args(["bootstrap", &domain, &path.to_string_lossy()]).output()?;
+    }
     if !loaded.status.success() {
         anyhow::bail!("launchctl bootstrap failed: {}", String::from_utf8_lossy(&loaded.stderr).trim());
     }
@@ -209,6 +217,16 @@ pub fn install(out: &Out) -> Result<()> {
         json!({ "plist": path, "log": log }),
     );
     Ok(())
+}
+
+/// Restarts the background agent, if it is installed, so it reads the saved settings again (it keeps the ones it started with).
+/// Returns whether there was one to restart.
+pub fn restart_if_installed() -> bool {
+    let Ok(path) = plist_path() else { return false };
+    if !path.exists() {
+        return false;
+    }
+    Command::new("launchctl").args(["kickstart", "-k", &format!("{}/{LABEL}", domain())]).output().map(|done| done.status.success()).unwrap_or(false)
 }
 
 pub fn uninstall(out: &Out) -> Result<()> {

@@ -90,7 +90,9 @@ final class LauncherModel {
         list.append(.init(id: "cmd-plan-week", section: "Agenda", title: "Plan my week", subtitle: "Monday to Friday, around your meetings", systemImage: "calendar", kind: .command(.planWeek)))
         list.append(.init(id: "cmd-plan-tomorrow", section: "Agenda", title: "Plan tomorrow", subtitle: nil, systemImage: "sunrise", kind: .command(.planTomorrow)))
         list.append(.init(id: "cmd-sync", section: "Commands", title: "Sync all sources", subtitle: nil, systemImage: "arrow.triangle.2.circlepath", kind: .command(.sync)))
+        #if os(macOS)
         list.append(.init(id: "cmd-open", section: "Commands", title: "Open pm", subtitle: "The full app", systemImage: "macwindow", kind: .command(.openApp)))
+        #endif
         return list
     }
 
@@ -268,6 +270,7 @@ struct LauncherView: View {
                 .onChange(of: model.selection) { _, id in if let id { proxy.scrollTo(id) } }
             }
 
+            #if os(macOS)
             Divider().overlay(Theme.divider)
             HStack(spacing: 14) {
                 if let message = model.message {
@@ -281,12 +284,24 @@ struct LauncherView: View {
                 Hint(keys: "esc", text: "Close")
             }
             .padding(.horizontal, 16).frame(height: 34)
+            #else
+            if let message = model.message {
+                Divider().overlay(Theme.divider)
+                Text(message).font(Theme.small).foregroundStyle(Theme.secondary).padding(.horizontal, 16).frame(height: 34)
+            }
+            #endif
         }
+        #if os(macOS)
         .frame(width: 680, height: 460)
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
         .background(Theme.canvas.opacity(0.82), in: RoundedRectangle(cornerRadius: 14))
         .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.divider))
+        #else
+        .background(Theme.canvas)
+        #endif
+        #if os(macOS)
         .onAppear { focused = true }
+        #endif
         .onKeyPress(.downArrow) { model.move(1); return .handled }
         .onKeyPress(.upArrow) { model.move(-1); return .handled }
         .onKeyPress(.escape) { close(); return .handled }
@@ -325,12 +340,20 @@ private struct LauncherRow: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Image(systemName: item.systemImage).font(.system(size: 13)).foregroundStyle(item.tint).frame(width: 20)
+            Image(systemName: item.systemImage).font(.system(size: 13 * Theme.scale)).foregroundStyle(item.tint).frame(width: 22)
+            #if os(macOS)
             Text(item.title).font(Theme.body).foregroundStyle(Theme.primary).lineLimit(1)
             if let subtitle = item.subtitle, !subtitle.isEmpty { Text(subtitle).font(Theme.small).foregroundStyle(Theme.secondary).lineLimit(1) }
+            #else
+            // A phone has no room for both on one line: the title, then what it is.
+            VStack(alignment: .leading, spacing: 1) {
+                Text(item.title).font(Theme.body).foregroundStyle(Theme.primary).lineLimit(1)
+                if let subtitle = item.subtitle, !subtitle.isEmpty { Text(subtitle).font(Theme.small).foregroundStyle(Theme.secondary).lineLimit(1) }
+            }
+            #endif
             Spacer()
         }
-        .padding(.horizontal, 10).frame(height: 34)
+        .padding(.horizontal, 10).frame(minHeight: Theme.scale > 1 ? 46 : 34)
         .background(selected ? Theme.selected : .clear, in: RoundedRectangle(cornerRadius: 7))
         .padding(.horizontal, 6)
         .contentShape(Rectangle())

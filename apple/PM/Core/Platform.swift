@@ -1,0 +1,39 @@
+import Foundation
+#if os(macOS)
+import AppKit
+#else
+import UIKit
+#endif
+
+/// The few things that differ between the Mac and an iPhone or iPad.
+nonisolated enum Platform {
+    /// How this device describes itself to the server, so Connected apps on the web can tell them apart.
+    @MainActor
+    static var deviceName: String {
+        #if os(macOS)
+        Host.current().localizedName ?? "this Mac"
+        #else
+        UIDevice.current.name
+        #endif
+    }
+}
+
+nonisolated enum Pasteboard {
+    @MainActor
+    static func copy(_ text: String) {
+        #if os(macOS)
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+        #else
+        UIPasteboard.general.string = text
+        #endif
+    }
+}
+
+#if !os(macOS)
+/// The Mac brings its main window forward from the launcher; on iPhone and iPad the app is the one window.
+@MainActor
+enum MainWindow {
+    static func show() {}
+}
+#endif
