@@ -85,6 +85,8 @@ enum Cmd {
     },
     /// Make a task at GitHub, ClickUp or Linear, in the project's repository, list or team, assigned to you.
     New(NewArgs),
+    /// Onboard a client: make it in pm with an optional first project, and when the work is managed in Linear (internal), its initiative and project there too.
+    Onboard(OnboardArgs),
     /// Start a task: in GitHub, ClickUp or Linear, assign it to you (and move it to a working status).
     Start { id: u64 },
     /// Finish a task: close it in GitHub, or move it to its done status in ClickUp or Linear.
@@ -359,6 +361,21 @@ struct NewArgs {
     /// List where this project's tasks can be made instead of making one.
     #[arg(long, conflicts_with_all = ["title", "body", "destination", "unassigned"])]
     destinations: bool,
+}
+
+#[derive(Args)]
+struct OnboardArgs {
+    /// The client's name. Internal work also makes a Linear initiative with it.
+    name: String,
+    /// internal: managed in Linear, which gets the initiative (and project). external: only added to pm.
+    #[arg(long, value_parser = ["internal", "external"])]
+    management: String,
+    /// A first project, by name. Internal work also makes it in Linear, inside the initiative.
+    #[arg(short, long)]
+    project: Option<String>,
+    /// The Linear team the project belongs to: its key or part of its name (needed with --project when you have more than one team).
+    #[arg(long)]
+    team: Option<String>,
 }
 
 #[derive(Subcommand)]
@@ -723,6 +740,7 @@ fn run(command: Cmd, out: &Out) -> Result<()> {
             Ok(())
         }
         Cmd::New(args) => new_task(&api, args, out),
+        Cmd::Onboard(args) => onboard(&api, args, out),
         Cmd::Start { id } => set_status(&api, id, "in_progress", out),
         Cmd::Done { id } => set_status(&api, id, "done", out),
         Cmd::Reopen { id } => set_status(&api, id, "open", out),
@@ -1296,6 +1314,45 @@ fn new_task(api: &Api, args: NewArgs, out: &Out) -> Result<()> {
     let task = api.post("/tasks", &body)?;
     let message = task.get("message").and_then(Value::as_str).unwrap_or("Created");
     out.done(format!("{}\n{message}", task_line(&task)), json!({ "task": task }));
+    Ok(())
+}
+
+/// The Linear team to make the project in: the one named by `wanted` (its key, or part of its name), or the only one there is.
+fn pick_team(api: &Api, wanted: Option<&str>) -> Result<Value> {
+    let found = api.get("/accounts/linear/locations")?;
+    let teams: Vec<Value> = found["locations"].as_array().cloned().unwrap_or_default().into_iter().filter(|item| str_of(item, "kind") == "team").collect();
+    let names = |list: &[&Value]| list.iter().map(|item| format!("{} ({})", str_of(item, "name"), str_of(item, "id"))).collect::<Vec<_>>().join("; ");
+    let all: Vec<&Value> = teams.iter().collect();
+    let pick = |list: Vec<&Value>, message: String| match list.as_slice() { [only] => Ok((*only).clone()), _ => Err(coded("invalid_input", message)) };
+    match wanted {
+        None if teams.is_empty() => Err(coded("invalid_input", found["problems"].as_array().and_then(|list| list.first()).and_then(Value::as_str).unwrap_or("No Linear teams found. Connect a Linear account with `pm connect linear`").to_string())),
+        None => pick(all.clone(), format!("Which Linear team? Pass --team: {}", names(&all))),
+        Some(wanted) => {
+            let lower = wanted.to_lowercase();
+            if let Some(exact) = teams.iter().find(|item| str_of(item, "id").to_lowercase() == lower) { return Ok(exact.clone()); }
+            let matching: Vec<&Value> = teams.iter().filter(|item| str_of(item, "name").to_lowercase().contains(&lower)).collect();
+            let message = if matching.is_empty() { format!("No Linear team matches \"{wanted}\". Yours: {}", names(&all)) } else { format!("\"{wanted}\" matches more than one Linear team: {}", names(&matching)) };
+            pick(matching, message)
+        }
+    }
+}
+
+fn onboard(api: &Api, args: OnboardArgs, out: &Out) -> Result<()> {
+    let mut body = json!({ "name": args.name, "management": args.management });
+    if let Some(project) = args.project.as_deref().map(str::trim).filter(|project| !project.is_empty()) {
+        body["project_name"] = json!(project);
+        if args.management == "internal" {
+            let team = pick_team(api, args.team.as_deref())?;
+            body["linear_team"] = team["id"].clone();
+            if !team["account_id"].is_null() { body["linear_account"] = team["account_id"].clone(); }
+        }
+    }
+    let made = api.post("/onboarding", &body)?;
+    let mut lines = vec![str_of(&made, "message").to_string()];
+    for (label, value) in [("Linear initiative", &made["linear"]["initiative"]), ("Linear project", &made["linear"]["project"])] {
+        if !value.is_null() { lines.push(format!("{label:<18} {}", str_of(value, "url"))); }
+    }
+    out.done(lines.join("\n"), made);
     Ok(())
 }
 

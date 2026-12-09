@@ -80,6 +80,20 @@ struct ModelTests {
         #expect(!Project(id: 2, slug: "b", name: "B").canCreateTasks)
     }
 
+    @Test func onboardingDecodesTeamsAndEncodesSnakeCase() throws {
+        let json = #"{"locations":[{"kind":"team","id":"WEB","name":"Web","account_id":4,"account":"rob"},{"kind":"project","id":"abc123","name":"Site","account_id":null,"account":"rob"}],"problems":[]}"#
+        let found = try decoder.decode(LinearLocations.self, from: Data(json.utf8))
+        #expect(found.locations.first?.key == "4:WEB")
+        #expect(found.locations.filter { $0.kind == "team" }.count == 1)
+        let encoder = JSONEncoder()
+        encoder.keyEncodingStrategy = .convertToSnakeCase
+        let body = OnboardingBody(name: "Acme", management: "internal", projectName: "Website", linearTeam: "WEB", linearAccount: 4)
+        let text = String(decoding: try encoder.encode(body), as: UTF8.self)
+        #expect(text.contains("\"project_name\":\"Website\"") && text.contains("\"linear_team\":\"WEB\"") && text.contains("\"linear_account\":4"))
+        let made = try decoder.decode(Onboarded.self, from: Data(#"{"client":{"id":1,"slug":"acme","name":"Acme"},"project":null,"linear":null,"message":"Added Acme"}"#.utf8))
+        #expect(made.client.slug == "acme" && made.project == nil && made.message == "Added Acme")
+    }
+
     /// Reads the running stack's real answers, so a change to the API shows up here. `PM_LIVE_API=1 make test`.
     @Test func liveAPIDecodes() async throws {
         guard ProcessInfo.processInfo.environment["PM_LIVE_API"] == "1" else { return }

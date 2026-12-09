@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { Bell, CalendarClock, CalendarDays, ChevronsUpDown, FolderKanban, House, KeyRound, ListTodo, LogOut, Rocket, RefreshCw, UserRound, Users } from 'lucide-react';
+import { Bell, CalendarClock, CalendarDays, ChevronsUpDown, FolderKanban, House, KeyRound, ListTodo, LogOut, RefreshCw, Rocket, UserRound, Users } from 'lucide-react';
 import {
   Sidebar,
   SidebarContent,

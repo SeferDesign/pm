@@ -23,6 +23,7 @@ Every command takes `--json` and then prints exactly one object: `{"ok": true, .
 | `pm ls` | Open tasks, in progress and focus first. Filters: `--client`, `--project`, `--source github\|clickup\|linear`, `--state open\|active\|done\|all`, `--focus`, `-q <text>`. |
 | `pm show <id>` | One task with its details, branch and repository. |
 | `pm prompt <id> [--copy]` | The task written as a prompt for an agent. |
+| `pm onboard "<client>" --management internal\|external [-p "<project>"] [--team <key>]` | Onboard a client: add it to pm with an optional first project. Internal work (managed in Linear) also makes the client's Linear initiative, and the project in it in `--team` (needed with `-p` when you have more than one Linear team), and ties the pm client and project to them. External work only adds the pm records. See docs/sources.md. |
 | `pm new "<title>" -p <client/project>` | Make a task at the project's source: a GitHub issue, a ClickUp task or a Linear issue, assigned to you. `-b` adds a description, `--in "Backlog"` picks the place when the project follows several, `--unassigned` leaves it unassigned, and `--destinations` lists the places. See docs/sources.md. |
 | `pm start\|done\|reopen\|drop <id>` | Change a task at its source: in GitHub, ClickUp and Linear, start assigns it to you and moves it to a working status, done closes or completes it, drop cancels it. See docs/sources.md. |
 | `pm focus <id> [--off]` | Star a task. |

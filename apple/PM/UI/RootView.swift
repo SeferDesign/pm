@@ -65,6 +65,7 @@ private struct Detail: View {
             case .projects: ProjectsScreen()
             case .clients: ClientsScreen()
             case .changes: ChangesScreen()
+            case .onboarding: OnboardingScreen()
             case .sources: SourcesScreen()
             case .accounts: AccountsScreen()
             }
@@ -83,7 +84,7 @@ private struct Sidebar: View {
     #endif
 
     private let workspace: [Route] = [.inProgress, .plan, .upcoming, .tasks, .projects, .clients, .changes]
-    private let system: [Route] = [.sources, .accounts]
+    private let system: [Route] = [.onboarding, .sources, .accounts]
 
     /// The black PM square; white in dark mode so it stays visible, as in the web app.
     @ViewBuilder private var logo: some View {

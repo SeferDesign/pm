@@ -89,7 +89,25 @@ Linear accounts connected before pm could change issues only allow reading; conn
   client is tied to a workspace, that workspace's spaces, folders and lists are listed first, marked *In <workspace>*.
 
 Initiatives are a Linear feature of some plans; with one that has none, the picker says so and nothing else changes. Ties are
-only for finding things: they never change anything at Linear or ClickUp.
+only for finding things: they never change anything at Linear or ClickUp. The one place pm makes things at Linear is
+[onboarding a client](#onboarding-a-client).
+
+## Onboarding a client
+
+**Onboarding** (the web app's sidebar, the same page in the Mac, iPhone and iPad apps, and
+`pm onboard "<client>" --management internal|external [-p "<project>"] [--team ENG]`) sets up a new client in one step. You give
+the client's name, say whether the work is managed **internally** or **externally**, and can name a first project.
+
+| | Linear | pm |
+| --- | --- | --- |
+| Internal (managed in Linear) | an initiative with the client's name, and, if you named a project, a Linear project of that name in the team you pick, added to the initiative | the client, tied to the initiative, and the project, following the Linear project |
+| External | nothing | the client and the project, with nothing connected: add a repository or lists in the project's settings |
+
+Linear is done first, and the team is checked before anything is made, so a wrong team or an account that can only read
+Linear stops the whole thing before the client exists. An unfinished initiative that already has the client's name (and a
+project of that name in it) is used rather than made again, so running onboarding again after a failure picks up where it
+stopped. The team is only asked for when there is a project; with a single Linear team it is chosen for you. Linear accounts
+connected before pm could make changes need connecting again under Accounts.
 
 ## Making tasks
 

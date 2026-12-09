@@ -13,7 +13,7 @@ struct PhoneRoot: View {
 
     enum PhoneTab: Hashable { case home, plan, tasks, more, search }
 
-    private static let moreRoutes: [Route] = [.projects, .upcoming, .clients, .changes, .sources, .accounts]
+    private static let moreRoutes: [Route] = [.projects, .upcoming, .clients, .changes, .onboarding, .sources, .accounts]
 
     var body: some View {
         TabView(selection: $tab) {
@@ -111,6 +111,7 @@ struct PhoneRoot: View {
         case .upcoming: UpcomingScreen()
         case .clients: ClientsScreen()
         case .changes: ChangesScreen()
+        case .onboarding: OnboardingScreen()
         case .sources: SourcesScreen()
         case .accounts: AccountsScreen()
         default: EmptyView()
