@@ -40,6 +40,17 @@ Notes-file links (on projects and `pm notes`) open in the app chosen on the **So
 `pm settings --notes-app`: Obsidian (the default), Zed, VS Code or Cursor. For Obsidian the notes folder has to be inside
 an Obsidian vault; Obsidian opens the vault that holds the file.
 
+## Recurring tasks
+
+A task a source repeats on a schedule says so: **Recurring** beside it in the web and Mac/iPhone apps, `recurring` in `pm ls`, and
+the template's name on the task page. Apart from that it is an ordinary task. pm only reads them; it never makes one recurring.
+
+| Source | What pm can read |
+| --- | --- |
+| Linear | An issue made by a recurring issue template (`recurringIssueTemplate`), and the template's name. |
+| ClickUp | Nothing: the public API does not say whether a task repeats, so a recurring ClickUp task looks like any other. |
+| GitHub | Issues have no recurrence. |
+
 ## Subtasks
 
 Every source's subtasks are linked to their parent: ClickUp subtasks, Linear sub-issues and GitHub sub-issues (found

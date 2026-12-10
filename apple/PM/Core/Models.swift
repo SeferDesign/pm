@@ -29,6 +29,8 @@ nonisolated struct PMTask: Codable, Hashable, Identifiable, Sendable {
     var projectRepoPath: String?
     var openPr: Bool?
     var subtaskCount: Int?
+    var recurring: Bool?
+    var recurringLabel: String?
     var prCount: Int?
     var prUrl: String?
     var threadStatus: String?

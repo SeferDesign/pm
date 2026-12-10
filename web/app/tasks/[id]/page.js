@@ -25,6 +25,7 @@ export default async function TaskPage({ params }) {
       </PageHeading>
       <ul className="task-list"><TaskRow task={task} links={links} /></ul>
       <dl className="fact-list">
+        {task.recurring ? <><dt>Repeats</dt><dd>{task.recurring_label || 'On a schedule'}</dd></> : null}
         {task.parent_title ? <><dt>Part of</dt><dd>{task.parent_id ? <Link href={`/tasks/${task.parent_id}`} className="hover:underline">{task.parent_title}</Link> : task.parent_title}</dd></> : null}
         <dt>Client</dt><dd><Link href={`/clients/${task.client_slug}`} className="hover:underline">{task.client_name}</Link></dd>
         <dt>Project</dt><dd>{task.project_id ? <Link href={`/projects/${task.project_id}`} className="hover:underline">{task.project_name}</Link> : emptyValue}</dd>

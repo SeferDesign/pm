@@ -364,7 +364,9 @@ export const migrations = [
     UNIQUE INDEX oauth_device_user_code_unique (user_code)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`],
   [42, 'ALTER TABLE clients ADD COLUMN linear_initiative JSON NULL AFTER biz_client_id'],
-  [43, 'ALTER TABLE clients ADD COLUMN clickup_workspace JSON NULL AFTER linear_initiative']
+  [43, 'ALTER TABLE clients ADD COLUMN clickup_workspace JSON NULL AFTER linear_initiative'],
+  // A task a source repeats on a schedule (a Linear issue made by a recurring template), and the template's name.
+  [44, 'ALTER TABLE tasks ADD COLUMN recurring BOOLEAN NOT NULL DEFAULT FALSE AFTER parent_key, ADD COLUMN recurring_label VARCHAR(255) NULL AFTER recurring']
 ];
 
 // A lock keeps two starting API containers (a blue/green rollout) from running the same migration at once.

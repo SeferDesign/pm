@@ -59,3 +59,10 @@ test('a task carries its parent and subtasks, and the prompt lists the subtasks'
   assert.deepEqual([child.parent_id, child.parent_title], [2, 'Epic']);
   assert.match(child.prompt, /Part of: Epic \(ENG-1\)/);
 });
+
+test('Linear: an issue made by a recurring template is marked recurring, with the template name', () => {
+  const made = mapIssue({ identifier: 'ENG-3', title: 'Monthly report', state: { type: 'unstarted' }, recurringIssueTemplate: { name: 'Monthly report' } });
+  assert.deepEqual([made.recurring, made.recurring_label], [true, 'Monthly report']);
+  const plain = mapIssue({ identifier: 'ENG-4', title: 'One-off', state: { type: 'unstarted' }, recurringIssueTemplate: null });
+  assert.deepEqual([plain.recurring, plain.recurring_label], [false, null]);
+});

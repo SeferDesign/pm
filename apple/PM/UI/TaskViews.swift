@@ -193,6 +193,7 @@ private struct FlowChips: View {
             if let due = task.dueText { Chip(due, systemImage: "flag", tint: task.isOverdue ? Theme.danger : Theme.secondary) }
             if let plan = task.plannedFor { Chip("Planned \(Day.relative(plan))", systemImage: "calendar") }
             Chip(task.sourceName, systemImage: task.sourceIcon)
+            if task.recurring == true { Chip("Recurring", systemImage: "repeat") }
             if let minutes = task.estimateMinutes { Chip(Clock.duration(minutes), systemImage: "clock") }
         }
     }

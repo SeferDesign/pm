@@ -1842,6 +1842,9 @@ fn task_line(task: &Value) -> String {
         "idle" => dates.push_str(", thread open"),
         _ => {}
     }
+    if task["recurring"].as_bool() == Some(true) {
+        dates.push_str(", recurring");
+    }
     if num(task, "pr_count") > 0 {
         dates.push_str(", PR open");
     }

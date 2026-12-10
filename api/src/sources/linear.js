@@ -70,13 +70,16 @@ export function mapIssue(issue) {
     source_updated_at: issue.updatedAt || null,
     section: issue.project?.name || issue.team?.name || null,
     parent_external_id: issue.parent?.identifier || null,
-    parent_title: issue.parent?.title || null
+    parent_title: issue.parent?.title || null,
+    // Made by a recurring template: Linear opens the next one when this one is done or due.
+    recurring: Boolean(issue.recurringIssueTemplate),
+    recurring_label: issue.recurringIssueTemplate?.name || null
   };
 }
 
 export const issueFields = `id identifier title description url priority priorityLabel dueDate createdAt updatedAt startedAt
   state { name type } labels { nodes { name } } assignee { name displayName } team { key name } project { name }
-  parent { identifier title }`;
+  parent { identifier title } recurringIssueTemplate { name }`;
 
 /** A filter for the open issues of these teams and projects, optionally only those assigned to one user. */
 export function issueFilter(targets, { assignee = null } = {}) {
