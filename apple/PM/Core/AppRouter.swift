@@ -96,6 +96,9 @@ final class AppRouter {
     var showNewTask = false
     /// What the New task sheet starts its description with (text shared to pm); empty for a plain New task.
     var newTaskText = ""
+    /// The client and project (as client/project) the New task sheet starts on, when it is asked for from a client's or a project's page.
+    var newTaskClient: String?
+    var newTaskProjectRef: String?
 
     struct PlanRequest: Equatable {
         var kind: String
@@ -118,11 +121,13 @@ final class AppRouter {
     }
 
     /// Opens the New task form: a window of its own on the Mac, a sheet on iPhone and iPad. `text` starts the description.
-    func startNewTask(text: String = "") {
+    func startNewTask(text: String = "", clientSlug: String? = nil, projectRef: String? = nil) {
         #if os(macOS)
         NewTaskPanel.shared.show(details: text)
         #else
         newTaskText = text
+        newTaskClient = clientSlug
+        newTaskProjectRef = projectRef
         showNewTask = true
         #endif
     }

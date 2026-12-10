@@ -4,11 +4,12 @@ extension View {
     /// New task as a toolbar item: iOS 26 draws it as a round glass button at the top trailing corner, floating over the page, the
     /// same on the iPhone, the iPad and the Duo. Attach it inside the `NavigationStack` (or split view) the page sits in. The Mac
     /// has its own New task button and shortcut, so there it does nothing.
-    @ViewBuilder func newTaskToolbar() -> some View {
+    /// From a client's or a project's page, `clientSlug` and `projectRef` (client/project) are what the form starts on.
+    @ViewBuilder func newTaskToolbar(clientSlug: String? = nil, projectRef: String? = nil) -> some View {
         #if os(macOS)
         self
         #else
-        modifier(NewTaskToolbar())
+        modifier(NewTaskToolbar(clientSlug: clientSlug, projectRef: projectRef))
         #endif
     }
 }
@@ -44,12 +45,14 @@ private struct SyncToolbar: ViewModifier {
 
 private struct NewTaskToolbar: ViewModifier {
     @Environment(AppRouter.self) private var router
+    var clientSlug: String?
+    var projectRef: String?
 
     func body(content: Content) -> some View {
         content
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button { router.startNewTask() } label: { Lucide("plus-bold", size: 18) }
+                    Button { router.startNewTask(clientSlug: clientSlug, projectRef: projectRef) } label: { Lucide("plus-bold", size: 18) }
                         .accessibilityLabel("New task")
                 }
             }

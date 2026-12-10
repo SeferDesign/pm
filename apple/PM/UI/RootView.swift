@@ -24,7 +24,9 @@ struct RootView: View {
         }
         .onOpenURL { router.handle($0) }
         #if !os(macOS)
-        .sheet(isPresented: $router.showNewTask, onDismiss: { router.newTaskText = "" }) { NewTaskView(prefill: router.newTaskText).environment(session) }
+        .sheet(isPresented: $router.showNewTask, onDismiss: { router.newTaskText = ""; router.newTaskClient = nil; router.newTaskProjectRef = nil }) {
+            NewTaskView(clientSlug: router.newTaskClient, projectId: nil, projectRef: router.newTaskProjectRef, prefill: router.newTaskText).environment(session)
+        }
         #endif
     }
 

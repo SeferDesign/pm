@@ -338,7 +338,9 @@ struct ProjectDetailScreen: View {
             VStack(spacing: 0) {
                 PageTitle(title: detail.project.name, subtitle: [detail.project.clientName, (detail.project.githubRepos ?? []).isEmpty ? detail.project.githubRepo : (detail.project.githubRepos ?? []).joined(separator: ", "), (detail.project.repos ?? []).isEmpty ? detail.project.repoPath : (detail.project.repos ?? []).joined(separator: ", ")].compactMap { $0 }.joined(separator: " · ")) {
                     HStack(spacing: 8) {
+                        #if os(macOS)
                         Button { newTask = true } label: { Label("New task", icon: "plus") }.buttonStyle(.quiet)
+                        #endif
                         Button { editing = detail.project } label: { Label("Edit", icon: "pencil") }.buttonStyle(.quiet)
                         Button(role: .destructive) { deleting = detail.project } label: { Label("Delete", icon: "trash-2") }.buttonStyle(.quiet)
                     }
@@ -355,6 +357,7 @@ struct ProjectDetailScreen: View {
                 }
             }
         }
+        .newTaskToolbar(clientSlug: ref.split(separator: "/").first.map(String.init), projectRef: ref)
         .sheet(isPresented: $newTask) { NewTaskView(clientSlug: ref.split(separator: "/").first.map(String.init), projectId: nil, projectRef: ref).environment(session) }
         .sheet(item: $editing) { project in
             ProjectFormView(editing: project) { saved in
@@ -440,7 +443,9 @@ struct ClientDetailScreen: View {
             VStack(spacing: 0) {
                 PageTitle(title: detail.client.name, subtitle: ["\(detail.projects.count) projects", detail.client.linearInitiative?.name.map { "Linear: \($0)" }, detail.client.clickupWorkspace?.name.map { "ClickUp: \($0)" }].compactMap { $0 }.joined(separator: " · ")) {
                     HStack(spacing: 8) {
+                        #if os(macOS)
                         Button { newTask = true } label: { Label("New task", icon: "plus") }.buttonStyle(.quiet)
+                        #endif
                         Button { editing = detail.client } label: { Label("Edit", icon: "pencil") }.buttonStyle(.quiet)
                         Button { Task { await copySummary() } } label: { Label("Copy the week's summary", icon: "clipboard") }.buttonStyle(.quiet)
                     }
@@ -459,6 +464,7 @@ struct ClientDetailScreen: View {
                 }
             }
         }
+        .newTaskToolbar(clientSlug: slug)
         .sheet(isPresented: $newTask) { NewTaskView(clientSlug: slug).environment(session) }
         .sheet(item: $editing) { client in ClientFormView(client: client).environment(session) }
     }
