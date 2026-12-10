@@ -13,10 +13,10 @@ struct StatusIcon: View {
                 Circle().trim(from: 0, to: 0.5).rotation(.degrees(90)).fill(Theme.inProgress).padding(3)
             case "done":
                 Circle().fill(Theme.done)
-                Image(systemName: "checkmark").font(.system(size: size * 0.5, weight: .bold)).foregroundStyle(.white)
+                Lucide("check", size: size * 0.5).foregroundStyle(.white)
             case "dropped":
                 Circle().strokeBorder(Theme.tertiary, lineWidth: 1.5)
-                Image(systemName: "xmark").font(.system(size: size * 0.45, weight: .bold)).foregroundStyle(Theme.tertiary)
+                Lucide("x", size: size * 0.45).foregroundStyle(Theme.tertiary)
             default:
                 Circle().strokeBorder(Theme.secondary, style: StrokeStyle(lineWidth: 1.5, dash: [2.2, 1.8]))
             }
@@ -51,7 +51,7 @@ struct PriorityIcon: View {
 
     var body: some View {
         if level == 4 {
-            Image(systemName: "exclamationmark.square.fill").font(.system(size: 12)).foregroundStyle(Theme.danger).accessibilityLabel("Urgent")
+            Lucide("circle-alert", size: 12).foregroundStyle(Theme.danger).accessibilityLabel("Urgent")
         } else if level > 0 {
             HStack(alignment: .bottom, spacing: 1.5) {
                 ForEach(1...3, id: \.self) { bar in
@@ -71,25 +71,25 @@ struct PriorityIcon: View {
 struct ClientChip: View {
     var name: String
     var color: Color?
-    var body: some View { Chip(name, systemImage: "person.2", iconTint: color) }
+    var body: some View { Chip(name, icon: "users", iconTint: color) }
 }
 
 /// A project as a chip: one icon everywhere.
 struct ProjectChip: View {
     var name: String
-    var body: some View { Chip(name, systemImage: "square.stack.3d.up") }
+    var body: some View { Chip(name, icon: "folder-kanban") }
 }
 
 struct Chip: View {
     var text: String
-    var systemImage: String?
+    var icon: String?
     var color: Color?
     var tint: Color = Theme.secondary
     var iconTint: Color?
 
-    init(_ text: String, systemImage: String? = nil, color: Color? = nil, tint: Color = Theme.secondary, iconTint: Color? = nil) {
+    init(_ text: String, icon: String? = nil, color: Color? = nil, tint: Color = Theme.secondary, iconTint: Color? = nil) {
         self.text = text
-        self.systemImage = systemImage
+        self.icon = icon
         self.color = color
         self.tint = tint
         self.iconTint = iconTint
@@ -98,7 +98,7 @@ struct Chip: View {
     var body: some View {
         HStack(spacing: 4) {
             if let color { Circle().fill(color).frame(width: 7, height: 7) }
-            if let systemImage { Image(systemName: systemImage).font(.system(size: 10)).foregroundStyle(iconTint ?? tint) }
+            if let icon { Lucide(icon, size: 11).foregroundStyle(iconTint ?? tint) }
             Text(text).lineLimit(1)
         }
         .font(Theme.small)
@@ -121,7 +121,7 @@ struct SourceLogo: View {
         case "clickup": Image("LogoClickUp").resizable().scaledToFit().frame(width: size, height: size).accessibilityLabel("ClickUp")
         case "linear": Image("LogoLinear").resizable().scaledToFit().frame(width: size, height: size).accessibilityLabel("Linear")
         case "jira": Image("LogoJira").resizable().scaledToFit().frame(width: size, height: size).accessibilityLabel("Jira")
-        default: Image(systemName: "doc.text").font(.system(size: size - 2)).foregroundStyle(Theme.secondary)
+        default: Lucide("file-text", size: size - 2).foregroundStyle(Theme.secondary)
         }
     }
 }
@@ -162,7 +162,7 @@ struct RichMenuPicker<Value: Hashable>: View {
         case .none: EmptyView()
         case .source(let source): SourceLogo(source: source)
         case .color(let color): Circle().fill(color ?? Theme.tertiary).frame(width: 9, height: 9)
-        case .symbol(let name, let tint): Image(systemName: name).foregroundStyle(tint ?? Theme.secondary)
+        case .symbol(let name, let tint): Lucide(name, size: 14).foregroundStyle(tint ?? Theme.secondary)
         }
     }
 
@@ -192,11 +192,11 @@ extension PMTask {
 
     var sourceIcon: String {
         switch source {
-        case "github": "arrow.triangle.branch"
-        case "clickup": "checkmark.circle"
-        case "linear": "square.stack.3d.up"
-        case "jira": "rectangle.stack"
-        default: "doc.text"
+        case "github": "git-branch"
+        case "clickup": "circle-check"
+        case "linear": "layers"
+        case "jira": "square-kanban"
+        default: "file-text"
         }
     }
 
@@ -248,13 +248,13 @@ struct TaskRow: View {
                 FlowLayout(spacing: 6) {
                     if showClient, let client = task.clientName { ClientChip(name: client, color: task.clientColorValue) }
                     if showProject, let project = task.projectName { ProjectChip(name: project) }
-                    if let plan = task.plannedFor, !task.isDone { Chip(Day.relative(plan), systemImage: "calendar") }
-                    if let due = task.dueText { Chip(due, systemImage: "flag", tint: task.isOverdue ? Theme.danger : Theme.secondary) }
-                    ForEach(task.prStatus?.problemTexts ?? [], id: \.self) { Chip($0, systemImage: "exclamationmark.triangle", tint: Theme.danger) }
-                    Image(systemName: task.sourceIcon).font(.system(size: 11)).foregroundStyle(Theme.tertiary)
+                    if let plan = task.plannedFor, !task.isDone { Chip(Day.relative(plan), icon: "calendar") }
+                    if let due = task.dueText { Chip(due, icon: "flag", tint: task.isOverdue ? Theme.danger : Theme.secondary) }
+                    ForEach(task.prStatus?.problemTexts ?? [], id: \.self) { Chip($0, icon: "triangle-alert", tint: Theme.danger) }
+                    Lucide(task.sourceIcon, size: 12).foregroundStyle(Theme.tertiary)
                 }
             }
-            if task.focus { Image(systemName: "star.fill").font(.system(size: 12)).foregroundStyle(Theme.inProgress).padding(.top, 2).accessibilityLabel("Focus") }
+            if task.focus { Lucide("star-filled", size: 12).foregroundStyle(Theme.inProgress).padding(.top, 2).accessibilityLabel("Focus") }
         }
         .padding(.horizontal, 14).padding(.vertical, 10)
         .background(isSelected ? Theme.selected : .clear)
@@ -265,14 +265,14 @@ struct TaskRow: View {
     private var wideBody: some View {
         HStack(spacing: 10) {
             ZStack { PriorityIcon(priority: task.priority) }.frame(width: 14, height: 14)
-            Image(systemName: task.sourceIcon).font(.system(size: 10)).foregroundStyle(Theme.tertiary).frame(width: 12).help(task.sourceName)
+            Lucide(task.sourceIcon, size: 11).foregroundStyle(Theme.tertiary).frame(width: 12).help(task.sourceName)
             StatusIcon(state: task.state)
             Text(task.title).font(Theme.body).foregroundStyle(task.isDone ? Theme.secondary : Theme.primary).strikethrough(task.isDone).lineLimit(1)
             Spacer(minLength: 8)
-            if task.focus { Image(systemName: "star.fill").font(.system(size: 10)).foregroundStyle(Theme.inProgress).accessibilityLabel("Focus") }
-            if let plan = task.plannedFor, !task.isDone { Chip(Day.relative(plan), systemImage: "calendar") }
-            if let due = task.dueText { Chip(due, systemImage: "flag", tint: task.isOverdue ? Theme.danger : Theme.secondary) }
-            if let problem = task.prStatus?.problemTexts.first { Chip(problem, systemImage: "exclamationmark.triangle", tint: Theme.danger) }
+            if task.focus { Lucide("star-filled", size: 10).foregroundStyle(Theme.inProgress).accessibilityLabel("Focus") }
+            if let plan = task.plannedFor, !task.isDone { Chip(Day.relative(plan), icon: "calendar") }
+            if let due = task.dueText { Chip(due, icon: "flag", tint: task.isOverdue ? Theme.danger : Theme.secondary) }
+            if let problem = task.prStatus?.problemTexts.first { Chip(problem, icon: "triangle-alert", tint: Theme.danger) }
             if showClient, let client = task.clientName { ClientChip(name: client, color: task.clientColorValue) }
             if showProject, let project = task.projectName { ProjectChip(name: project) }
         }
@@ -290,11 +290,11 @@ struct GroupHeader: View {
     var title: String
     var count: Int?
     var tint: Color = Theme.secondary
-    var systemImage: String?
+    var icon: String?
 
     var body: some View {
         HStack(spacing: 8) {
-            if let systemImage { Image(systemName: systemImage).font(.system(size: 11)).foregroundStyle(tint) }
+            if let icon { Lucide(icon, size: 12).foregroundStyle(tint) }
             Text(title).font(Theme.heading).foregroundStyle(tint == Theme.secondary ? Theme.primary : tint)
             if let count { Text("\(count)").font(Theme.small).foregroundStyle(Theme.secondary) }
             Spacer()
@@ -385,7 +385,7 @@ struct Loaded<Value: Sendable, Content: View>: View {
                 content(value, reload)
             } else if let failure {
                 VStack(alignment: .leading, spacing: 8) {
-                    Label("Could not load this page", systemImage: "exclamationmark.triangle").font(Theme.heading).foregroundStyle(Theme.danger)
+                    Label("Could not load this page", icon: "triangle-alert").font(Theme.heading).foregroundStyle(Theme.danger)
                     Text(failure).font(Theme.body).foregroundStyle(Theme.secondary)
                     Button("Try again") { Task { await reload() } }.buttonStyle(.quiet)
                 }

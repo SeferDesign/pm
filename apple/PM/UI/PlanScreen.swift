@@ -37,9 +37,9 @@ struct PlanScreen: View {
                         Text("Week").tag("week")
                     }
                     .pickerStyle(.segmented).labelsHidden().frame(width: 120)
-                    Button { date = Day.adding(kind == "week" ? -7 : -1, to: date) } label: { Image(systemName: "chevron.left") }.buttonStyle(.quiet)
+                    Button { date = Day.adding(kind == "week" ? -7 : -1, to: date) } label: { Lucide("chevron-left") }.buttonStyle(.quiet)
                     Button("Today") { date = Day.today() }.buttonStyle(.quiet)
-                    Button { date = Day.adding(kind == "week" ? 7 : 1, to: date) } label: { Image(systemName: "chevron.right") }.buttonStyle(.quiet)
+                    Button { date = Day.adding(kind == "week" ? 7 : 1, to: date) } label: { Lucide("chevron-right") }.buttonStyle(.quiet)
                 }
             }
             Divider().overlay(Theme.divider)
@@ -117,7 +117,7 @@ private struct PlanStart: View {
             }
             .pickerStyle(.segmented)
             HStack {
-                Button { Task { await make(claude: true) } } label: { Label(busy == "claude" ? "Planning…" : "Plan my \(kind) with AI", systemImage: "sparkles") }.buttonStyle(.prominent)
+                Button { Task { await make(claude: true) } } label: { Label(busy == "claude" ? "Planning…" : "Plan my \(kind) with AI", icon: "sparkles") }.buttonStyle(.prominent)
                 Button(busy == "rules" ? "Planning…" : "Plan without AI") { Task { await make(claude: false) } }.buttonStyle(.quiet)
             }
             .disabled(busy != nil)
@@ -241,8 +241,8 @@ private struct PlanBody: View {
 
     private func header(_ current: [PlanBlock]) -> some View {
         let status = HStack(spacing: 10) {
-            Chip(plan.isDrafting ? "AI is planning" : plan.isLocked ? "Booked" : "Proposed", systemImage: plan.isLocked ? "calendar.badge.checkmark" : plan.isDrafting ? "hourglass" : "doc.text", tint: plan.isLocked ? Theme.success : Theme.secondary)
-            if plan.source == "claude" { Label("By AI", systemImage: "sparkles").font(Theme.small).foregroundStyle(Theme.secondary) }
+            Chip(plan.isDrafting ? "AI is planning" : plan.isLocked ? "Booked" : "Proposed", icon: plan.isLocked ? "calendar-check" : plan.isDrafting ? "hourglass" : "file-text", tint: plan.isLocked ? Theme.success : Theme.secondary)
+            if plan.source == "claude" { Label("By AI", icon: "sparkles").font(Theme.small).foregroundStyle(Theme.secondary) }
             else if plan.source == "rules" { Text("By rules").font(Theme.small).foregroundStyle(Theme.secondary) }
         }
         return Group {
@@ -347,7 +347,7 @@ private struct PlanBody: View {
                 HStack {
                     TextField("Ask AI to change it: keep the afternoon clear", text: $instruction).textFieldStyle(.roundedBorder)
                         .onSubmit { Task { await revise() } }
-                    Button { Task { await revise() } } label: { Label(busy == "revise" ? "Asking…" : "Revise", systemImage: "sparkles") }
+                    Button { Task { await revise() } } label: { Label(busy == "revise" ? "Asking…" : "Revise", icon: "sparkles") }
                         .buttonStyle(.quiet).disabled(instruction.trimmingCharacters(in: .whitespaces).isEmpty || busy != nil || plan.isDrafting)
                 }.padding(.top, 4)
             }
@@ -460,7 +460,7 @@ private struct BlockRow: View {
                 }
                 Spacer()
                 if !locked {
-                    Button { edit { $0.removed = true } } label: { Image(systemName: "xmark").frame(width: 28, height: 28).contentShape(Rectangle()) }.buttonStyle(.plain).foregroundStyle(Theme.secondary).help("Remove from the plan")
+                    Button { edit { $0.removed = true } } label: { Lucide("x").frame(width: 28, height: 28).contentShape(Rectangle()) }.buttonStyle(.plain).foregroundStyle(Theme.secondary).help("Remove from the plan")
                 }
             }
             HStack(spacing: 8) {

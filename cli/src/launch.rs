@@ -321,7 +321,7 @@ fn start_t3(repo: Option<&Path>, all: &[PathBuf], choices: &[String], project: O
     if let Some(open) = open {
         // A prompt of its own (a follow-up on the pull request) cannot be sent into a thread that is already running, so it is copied.
         let copied = extras.prompt.is_some() && copy_to_clipboard(prompt).is_ok();
-        let shown = t3_app_link(&open.link).map(|app_link| run_command("open", &[&app_link], None, None).map(|ran| ran.ok).unwrap_or(false)).unwrap_or(false);
+        let shown = show_in_t3(Some(&open.link));
         return Ok(Outcome { message: reused_thread_message(&open, shown, extras.prompt.is_some(), copied), url: Some(open.link) });
     }
     let Some(repo) = repo else { bail!(choose_repo_error(choices)) };
@@ -346,13 +346,9 @@ fn start_t3(repo: Option<&Path>, all: &[PathBuf], choices: &[String], project: O
         bail!(coded("launch_failed", format!("t3 thread start failed: {}", first_line(&ran.stderr).unwrap_or(first_line(&ran.stdout).unwrap_or("no output")))));
     }
     let id = thread_id(&ran.stdout);
-    // Switch the T3 Code app to the new thread: its web link, rewritten as a t3code:// link, opens the thread in the
-    // desktop app and brings it to the front.
+    // Switch the T3 Code app to the new thread, and bring it to the front.
     let link = thread_link(&ran.stdout).or_else(|| id.as_deref().and_then(|id| find_thread_link(&t3, repo, id)));
-    let shown = match link.as_deref().and_then(t3_app_link) {
-        Some(app_link) => run_command("open", &[&app_link], None, None).map(|ran| ran.ok).unwrap_or(false),
-        None => false,
-    };
+    let shown = show_in_t3(link.as_deref());
     Ok(Outcome {
         message: format!(
             "Started a T3 thread on {branch} from {base}{}{}",
@@ -361,6 +357,19 @@ fn start_t3(repo: Option<&Path>, all: &[PathBuf], choices: &[String], project: O
         ),
         url: link,
     })
+}
+
+/// T3 Code's desktop app, by bundle id (the same for its beta build).
+const T3_APP_ID: &str = "com.t3tools.t3code";
+
+/// Shows T3 Code in front of everything else, on the thread when there is a link to it. The thread's web link, rewritten as a
+/// t3code:// link, opens it in the desktop app (starting the app if it is not running); then the app itself is asked to come
+/// forward, because a link handed over from a background process (`pm agent`) can leave the window behind the others.
+/// Reports whether the app was opened.
+pub fn show_in_t3(link: Option<&str>) -> bool {
+    let thread = link.and_then(t3_app_link).map(|app_link| run_command("open", &[&app_link], None, None).map(|ran| ran.ok).unwrap_or(false)).unwrap_or(false);
+    let app = run_command("open", &["-b", T3_APP_ID], None, None).map(|ran| ran.ok).unwrap_or(false);
+    thread || app
 }
 
 /// What a launch says when it switched to a thread already working on the task. With a prompt of its own, it says the prompt was

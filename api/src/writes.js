@@ -49,14 +49,18 @@ async function githubChange(task, status, { token, credential, fetch }) {
 
 // -------------------------------------------------------------------------------------------------------- ClickUp
 
-/** The list's status for a pm status: ClickUp statuses are per list, so the first of the right type, in list order. */
+/**
+ * The list's status for a pm status: ClickUp statuses are per list, so the first of the right type, in list order.
+ * Done goes to the list's closed status (ClickUp's main one), and only to a done-type status like "Done" when the list
+ * has no closed status.
+ */
 export function clickupStatusFor(statuses, status) {
   const ordered = [...statuses].sort((left, right) => Number(left.orderindex) - Number(right.orderindex));
   const ofType = (type) => ordered.find((item) => item.type === type);
   const choice = {
     open: ofType('open'),
     in_progress: ofType('custom'),
-    done: ofType('done') || ofType('closed'),
+    done: ofType('closed') || ofType('done'),
     dropped: ofType('closed') || ofType('done')
   }[status];
   return choice?.status || null;
@@ -134,3 +138,36 @@ async function jiraChange(task, status, { token, credential, fetch }) {
 }
 
 export const writers = { github: githubChange, clickup: clickupChange, linear: linearChange, jira: jiraChange };
+
+// ------------------------------------------------------------------------------------------------------- Due dates
+
+/** ClickUp: a day, not a moment: noon in your timezone (TZ), so it reads as the same day there. `null` clears it. */
+async function clickupDue(task, day, { token, fetch }) {
+  const what = `ClickUp ${task.external_id}`;
+  const body = day ? { due_date: new Date(`${day}T12:00:00`).getTime(), due_date_time: false } : { due_date: null };
+  await send(`https://api.clickup.com/api/v2/task/${task.external_id}`, { method: 'PUT', headers: { Authorization: clickupAuthorization(token) }, body, fetch, what });
+}
+
+async function linearDue(task, day, { token, fetch }) {
+  const what = `Linear ${task.external_id}`;
+  const found = await linearQuery('query($id: String!) { issue(id: $id) { id } }', { id: task.external_id }, { token, fetch, what });
+  if (!found.issue) throw Object.assign(new Error(`${what}: not found`), { status: 404 });
+  const result = await linearQuery('mutation($id: String!, $input: IssueUpdateInput!) { issueUpdate(id: $id, input: $input) { success } }',
+    { id: found.issue.id, input: { dueDate: day } }, { token, fetch, what }).catch((error) => {
+    // Accounts connected before pm could write only granted "read".
+    if (error.status === 403) throw Object.assign(new Error(`${what}: this Linear account only allows reading. Connect it again under Accounts to allow changes`), { status: 403 });
+    throw error;
+  });
+  if (!result.issueUpdate?.success) throw new Error(`${what}: Linear did not accept the change`);
+}
+
+async function jiraDue(task, day, { token, fetch }) {
+  const what = `Jira ${task.external_id}`;
+  await jiraRequest(token, `/issue/${encodeURIComponent(task.external_id)}`, { method: 'PUT', body: { fields: { duedate: day } }, fetch, what });
+}
+
+/**
+ * Change a task's due date at its source: a day (2026-12-31), or null to clear it. GitHub issues have none of their own
+ * (a milestone's date is the milestone's), so only these three can be changed.
+ */
+export const dueWriters = { clickup: clickupDue, linear: linearDue, jira: jiraDue };

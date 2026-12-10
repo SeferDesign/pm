@@ -127,11 +127,12 @@ export const tools = [
   // ---- Write ----
   {
     name: 'update_task', access: 'write', annotations: external, title: 'Change a task',
-    description: 'Star a task, plan it for a day, or change its status. A status change is made at the task\'s source with the account that reads its project: in_progress also assigns it to the person, done closes or completes it, dropped closes it as not planned, open reopens it. Pull requests cannot be changed this way.',
+    description: 'Star a task, plan it for a day, change its due date, or change its status. A due date or status change is made at the task\'s source with the account that reads its project: in_progress also assigns it to the person, done closes or completes it, dropped closes it as not planned, open reopens it. A due date can be set on ClickUp, Linear and Jira tasks (GitHub issues have none). Pull requests cannot be changed this way.',
     input: {
       id: id('task'),
       focus: z.boolean().optional().describe('Star or unstar the task'),
       planned_for: day('The day to plan the task for').nullable().optional().describe('A day to plan the task for (YYYY-MM-DD), or null to clear it'),
+      due_date: day('The due date').nullable().optional().describe('Change the due date at its source (ClickUp, Linear or Jira) to a day (YYYY-MM-DD), or null to remove it'),
       status: z.enum(['open', 'in_progress', 'done', 'dropped']).optional().describe('Change it at its source (GitHub, ClickUp, Linear or Jira)')
     },
     request: ({ id: taskId, ...body }) => ({ method: 'PATCH', path: `/tasks/${taskId}`, body })

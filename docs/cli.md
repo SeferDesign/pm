@@ -36,7 +36,7 @@ Every command takes `--json` and then prints exactly one object: `{"ok": true, .
 | Command | |
 | --- | --- |
 | `pm pr <id> [--rerun]` | A task's pull request, read live: its checks (each failing one named), review, open comments and what was asked for. `--rerun` asks GitHub to run the failed checks again. |
-| `pm launch <id>` | Start an agent in the project's app, else the one set with `pm settings --agent-app` (T3 Code by default). In T3 Code it switches to the task's thread if one is still open (not settled or archived); every app otherwise starts in a new worktree. |
+| `pm launch <id>` | Start an agent in the project's app, else the one set with `pm settings --agent-app` (T3 Code by default). In T3 Code it switches to the task's thread if one is still open (not settled or archived), and T3 Code opens on the thread and comes to the front; every app otherwise starts in a new worktree. |
 | `pm launch <id> --app t3\|claude\|codex` | Start in this app for this one launch (`--t3` is the same as `--app t3`). Claude Code and Codex run in a tab of the project's Rex session, in a worktree under `~/.pm/worktrees/`. |
 | `pm launch <id> --new` | With T3 Code: start a new thread even if one is open. |
 | `pm launch <id> --rex` | A tab for the task in the project's Rex session. |
@@ -91,6 +91,7 @@ A project can be named by id, slug, or `client/slug`.
 | Command | |
 | --- | --- |
 | `pm plan <id> today\|tomorrow\|monday\|+N\|<date>\|none` | Plan a task for a day (pm's own; nothing changes at the source). |
+| `pm due <id> today\|tomorrow\|monday\|+N\|<date>\|none` | Change a task's due date at its source (ClickUp, Linear or Jira; GitHub issues have none), or remove it with `none`. |
 | `pm today` | What needs working on now: open tasks that are overdue or planned or due today or tomorrow (the Today page). |
 | `pm upcoming` | Open tasks with a day (planned, else due), grouped: overdue, today, tomorrow, this week, next week, later. |
 | `pm changes [--keep]` | What changed at GitHub, ClickUp, Linear and Jira since you last looked, then marks it seen. |

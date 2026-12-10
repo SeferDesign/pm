@@ -66,6 +66,12 @@ enum Cmd {
         /// today, tomorrow, monday (the next one), +N (days from now), YYYY-MM-DD, or none to clear it.
         when: String,
     },
+    /// Change a task's due date at its source (ClickUp, Linear or Jira; GitHub issues have none): today, tomorrow, monday, a date, or none.
+    Due {
+        id: u64,
+        /// today, tomorrow, monday (the next one), +N (days from now), YYYY-MM-DD, or none to remove the due date.
+        when: String,
+    },
     /// What needs working on now: open tasks that are overdue or planned or due today or tomorrow.
     Today,
     /// Open tasks with a day (planned, else due): overdue, today, tomorrow, this week, later.
@@ -923,6 +929,13 @@ fn run(command: Cmd, out: &Out) -> Result<()> {
             let day = plan_day(&when, &today())?;
             let task = api.patch(&format!("/tasks/{id}"), &json!({ "planned_for": day }))?;
             out.done(match &day { Some(day) => format!("Planned for {day}: {}", task_line(&task)), None => format!("Cleared the plan: {}", task_line(&task)) }, json!({ "task": task }));
+            Ok(())
+        }
+        Cmd::Due { id, when } => {
+            let day = plan_day(&when, &today())?;
+            let task = api.patch(&format!("/tasks/{id}"), &json!({ "due_date": day }))?;
+            let message = task.get("message").and_then(Value::as_str).unwrap_or("Changed the due date");
+            out.done(format!("{message}: {}", task_line(&task)), json!({ "task": task }));
             Ok(())
         }
         Cmd::Today => {
@@ -2601,7 +2614,7 @@ fn weekday(number: i64) -> i64 {
     (number + 3).rem_euclid(7)
 }
 
-/// The day to plan a task for: `None` clears the plan. `today` is "YYYY-MM-DD".
+/// The day to plan a task for, or to make it due: `None` clears it. `today` is "YYYY-MM-DD".
 fn plan_day(when: &str, today: &str) -> Result<Option<String>> {
     let now = day_number(today).ok_or_else(|| anyhow::anyhow!("could not read today's date"))?;
     let word = when.trim().to_lowercase();
@@ -2612,7 +2625,7 @@ fn plan_day(when: &str, today: &str) -> Result<Option<String>> {
         "monday" | "next-monday" => now + 7 - weekday(now),
         _ => match word.strip_prefix('+').and_then(|count| count.parse::<i64>().ok()) {
             Some(count) => now + count,
-            None => day_number(&word).ok_or_else(|| coded("invalid_input", "plan for today, tomorrow, monday, +N, a date like 2026-12-31, or none"))?,
+            None => day_number(&word).ok_or_else(|| coded("invalid_input", "use today, tomorrow, monday, +N, a date like 2026-12-31, or none"))?,
         },
     };
     Ok(Some(day_string(day)))

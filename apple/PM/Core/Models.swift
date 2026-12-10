@@ -45,6 +45,8 @@ nonisolated struct PMTask: Codable, Hashable, Identifiable, Sendable {
     var isActive: Bool { state == "active" }
     /// The day this task is for: the one planned for it, else its due date.
     var scheduledDay: String? { plannedFor ?? dueDate }
+    /// pm can change the due date at its source for ClickUp, Linear and Jira; GitHub issues have none of their own.
+    var canChangeDueDate: Bool { ["clickup", "linear", "jira"].contains(source) }
 }
 
 /// Where a task's pull request stands (the task is one, or has one open): its checks, its review, whether it merges, and open threads.

@@ -3,10 +3,10 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { CalendarPlus, Circle, CircleCheck, CircleDot, Clipboard, Code, MoreHorizontal, Repeat, Rocket, Star, SquareTerminal } from 'lucide-react';
+import { CalendarClock, CalendarPlus, Circle, CircleCheck, CircleDot, Clipboard, Code, MoreHorizontal, Repeat, Rocket, Star, SquareTerminal } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
-import { appLink, linkTarget, sourceLabels, sourceUrl, taskDates, today } from '../lib/format.js';
+import { appLink, canChangeDueDate, linkTarget, sourceLabels, sourceUrl, taskDates, today } from '../lib/format.js';
 import { copyPrompt, launch } from '../lib/launch.js';
 import { addDays, nextMonday } from '../lib/schedule.js';
 import PullRequestStanding from './PullRequestStanding.js';
@@ -96,6 +96,32 @@ export function PlanMenu({ task, onPlan }) {
   );
 }
 
+/** Change a task's due date at its source (ClickUp, Linear or Jira), or clear it. */
+export function DueMenu({ task, onChange }) {
+  const now = today();
+  const options = [['Today', now], ['Tomorrow', addDays(now, 1)], ['Next Monday', nextMonday(now)], ['In a week', addDays(now, 7)]];
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button type="button" variant="ghost" size="icon" className="size-8" aria-label="Change the due date" title={task.due_date ? `Due ${task.due_date}` : 'Set a due date'}>
+          <CalendarClock className={task.due_date ? 'text-info' : 'text-muted-foreground'} aria-hidden="true" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        {options.map(([label, day]) => <DropdownMenuItem key={label} onSelect={() => onChange(day)}>{label}</DropdownMenuItem>)}
+        <DropdownMenuItem onSelect={(event) => { event.preventDefault(); }} className="p-0">
+          <label className="flex w-full cursor-pointer items-center gap-2 px-2 py-1.5 text-sm">
+            Pick a day
+            <input type="date" className="ml-auto rounded border border-input bg-transparent px-1 text-xs" defaultValue={task.due_date || ''} aria-label="Due date"
+              onChange={(event) => event.target.value && onChange(event.target.value)} />
+          </label>
+        </DropdownMenuItem>
+        {task.due_date ? <><DropdownMenuSeparator /><DropdownMenuItem onSelect={() => onChange(null)}>Remove the due date</DropdownMenuItem></> : null}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
 /** `depth` indents a subtask under its parent; a subtask shown on its own says what it is part of instead. */
 export function TaskRow({ task, links, showClient = true, showProject = true, depth = 0 }) {
   const router = useRouter();
@@ -155,6 +181,7 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
           <Star className={current.focus ? 'fill-amber-400 text-amber-500' : 'text-muted-foreground'} aria-hidden="true" />
         </Button>
         <PlanMenu task={current} onPlan={(day) => change({ planned_for: day })} />
+        {canChangeDueDate(current) ? <DueMenu task={current} onChange={(day) => change({ due_date: day })} /> : null}
         <Button type="button" variant="outline" size="sm" disabled={!canLaunch} onClick={() => launch({ taskId: current.id, repos, hasThread })}
           title={canLaunch ? 'Start an agent for this task in a new worktree, or open the one already working on it' : 'Set the project\'s repository folder to launch work'}>
           <Rocket aria-hidden="true" /> Start Agent

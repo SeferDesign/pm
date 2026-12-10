@@ -17,7 +17,7 @@ struct RepoChoiceView: View {
                 ForEach(choice.repos, id: \.self) { repo in
                     Button { session.answerRepoChoice(repo) } label: {
                         HStack(spacing: 10) {
-                            Image(systemName: "folder").foregroundStyle(Theme.secondary)
+                            Lucide("folder").foregroundStyle(Theme.secondary)
                             VStack(alignment: .leading, spacing: 1) {
                                 Text(name(repo)).font(Theme.body)
                                 Text(repo).font(Theme.small).foregroundStyle(Theme.secondary).lineLimit(1).truncationMode(.head)

@@ -17,11 +17,11 @@ struct PhoneRoot: View {
 
     var body: some View {
         TabView(selection: $tab) {
-            Tab("Today", systemImage: Route.today.systemImage, value: PhoneTab.home) { TodayScreen().background(Theme.canvas) }
-            Tab("Plan", systemImage: Route.plan.systemImage, value: PhoneTab.plan) { PlanScreen().background(Theme.canvas) }
-            Tab("Tasks", systemImage: Route.tasks.systemImage, value: PhoneTab.tasks) { TasksScreen().background(Theme.canvas) }
-            Tab("More", systemImage: "ellipsis", value: PhoneTab.more) { more }
-            Tab("Launcher", systemImage: "magnifyingglass", value: PhoneTab.search, role: .search) {
+            Tab("Today", image: Route.today.imageName, value: PhoneTab.home) { TodayScreen().background(Theme.canvas) }
+            Tab("Plan", image: Route.plan.imageName, value: PhoneTab.plan) { PlanScreen().background(Theme.canvas) }
+            Tab("Tasks", image: Route.tasks.imageName, value: PhoneTab.tasks) { TasksScreen().background(Theme.canvas) }
+            Tab("More", image: Lucide.asset("ellipsis"), value: PhoneTab.more) { more }
+            Tab("Launcher", image: Lucide.asset("search"), value: PhoneTab.search, role: .search) {
                 LauncherView(model: launcher, close: { tab = .home })
                     .task { launcher.reset(); await launcher.refresh() }
             }
@@ -29,6 +29,7 @@ struct PhoneRoot: View {
         .tint(Theme.accent)
         .overlay(alignment: .bottom) { BannerView().padding(.bottom, 64) }
         .repoChooser()
+        .dueDateChooser()
         .sheet(isPresented: Binding(get: { router.selectedTaskID != nil }, set: { if !$0 { router.selectedTaskID = nil } })) {
             if let id = router.selectedTaskID {
                 NavigationStack {
@@ -59,7 +60,7 @@ struct PhoneRoot: View {
         if let route = moreRoute {
             VStack(spacing: 0) {
                 HStack {
-                    Button { moreRoute = nil; router.show(.today) } label: { Label("More", systemImage: "chevron.left") }.buttonStyle(.plain).foregroundStyle(Theme.accent)
+                    Button { moreRoute = nil; router.show(.today) } label: { Label("More", icon: "chevron-left") }.buttonStyle(.plain).foregroundStyle(Theme.accent)
                     Spacer()
                 }
                 .font(Theme.body).padding(.horizontal, 16).padding(.vertical, 10)
@@ -73,9 +74,9 @@ struct PhoneRoot: View {
                 ScrollView {
                     VStack(spacing: 0) {
                         ForEach(Self.moreRoutes) { route in
-                            row(route.title, route.systemImage, badge: route == .changes ? session.unseenChanges : 0) { moreRoute = route; router.show(route) }
+                            row(route.title, route.icon, badge: route == .changes ? session.unseenChanges : 0) { moreRoute = route; router.show(route) }
                         }
-                        row("Settings", "gearshape", badge: 0) { showSettings = true }
+                        row("Settings", "settings", badge: 0) { showSettings = true }
                         HStack(spacing: 6) {
                             Circle().fill(session.overviewError != nil ? Theme.danger : session.agentOnline ? Theme.success : Theme.inProgress).frame(width: 7, height: 7)
                             Text(session.overviewError != nil ? "API not reachable" : session.agentOnline ? "pm agent online" : "pm agent offline").font(Theme.small).foregroundStyle(Theme.secondary)
@@ -93,11 +94,11 @@ struct PhoneRoot: View {
         VStack(spacing: 0) {
             Button(action: action) {
                 HStack(spacing: 12) {
-                    Image(systemName: image).font(.system(size: 15)).foregroundStyle(Theme.secondary).frame(width: 22)
+                    Lucide(image, size: 16).foregroundStyle(Theme.secondary).frame(width: 22)
                     Text(title).font(.system(size: 16)).foregroundStyle(Theme.primary)
                     Spacer()
                     if badge > 0 { Text("\(badge)").font(Theme.small.weight(.semibold)).foregroundStyle(Theme.accent) }
-                    Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).foregroundStyle(Theme.tertiary)
+                    Lucide("chevron-right", size: 12).foregroundStyle(Theme.tertiary)
                 }
                 .padding(.horizontal, 16).frame(height: 48).contentShape(Rectangle())
             }

@@ -74,7 +74,7 @@ struct ModelTests {
     @Test func aJiraTaskAndAccountDecode() throws {
         let task = try decoder.decode(PMTask.self, from: Data(#"{"id":5,"title":"Fix login","source":"jira","state":"active","focus":false,"external_id":"WEB-12"}"#.utf8))
         #expect(task.sourceName == "Jira")
-        #expect(task.sourceIcon == "rectangle.stack")
+        #expect(task.sourceIcon == "square-kanban")
         let accounts = try decoder.decode(Accounts.self, from: Data(#"{"accounts":[{"id":3,"provider":"jira","login":"rob@example.com","name":"acme.atlassian.net"}]}"#.utf8))
         #expect(accounts.accounts[0].provider == "jira")
     }
@@ -107,6 +107,8 @@ struct ModelTests {
         #expect(task.scheduledDay == "2026-12-09")
         #expect(task.plannedFor == nil)
         #expect(task.projectRepos == ["/tmp/x", "/tmp/y"])
+        #expect(task.canChangeDueDate)
+        #expect(!(try decoder.decode(PMTask.self, from: Data(##"{"id":8,"title":"Bug","source":"github","state":"open","focus":false}"##.utf8))).canChangeDueDate)
     }
 
     @Test func taskDetailReadsTheTaskAndItsExtras() throws {

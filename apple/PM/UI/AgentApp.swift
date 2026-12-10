@@ -3,9 +3,9 @@ import SwiftUI
 /// The apps an agent can start in, as the API lists them (`agent_apps`). T3 Code is the default, and the only one pm follows afterwards.
 enum AgentApp {
     static let all: [(id: String, name: String, symbol: String)] = [
-        ("t3", "T3 Code", "bubble.left.and.bubble.right"),
+        ("t3", "T3 Code", "bot"),
         ("claude", "Claude Code", "sparkles"),
-        ("codex", "Codex", "terminal")
+        ("codex", "Codex", "square-terminal")
     ]
 
     static func name(_ id: String) -> String { all.first { $0.id == id }?.name ?? id }

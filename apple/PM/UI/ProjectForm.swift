@@ -89,7 +89,7 @@ struct ProjectFormView: View {
                 Picker("Open a pull request when done", selection: $draft.pullRequest) { ForEach(ProjectDraft.PullRequest.allCases, id: \.self) { Text($0.title).tag($0) } }
                 TextField("Instructions for the AI", text: $draft.instructions, axis: .vertical).lineLimit(2...8)
                 TextField("Notes document or folder", text: $draft.notesFile).autocorrectionDisabled().textInputAutocapitalizationNever()
-                LabeledContent("Agent app") { RichMenuPicker(selection: $draft.agentApp, options: AgentApp.options(first: .init("", "Default (chosen in Settings)", mark: .symbol("person")))) }
+                LabeledContent("Agent app") { RichMenuPicker(selection: $draft.agentApp, options: AgentApp.options(first: .init("", "Default (chosen in Settings)", mark: .symbol("user-round")))) }
                 TextField("T3 Code provider", text: $draft.agentProvider).autocorrectionDisabled().textInputAutocapitalizationNever()
                 TextField("T3 Code model", text: $draft.agentModel).autocorrectionDisabled().textInputAutocapitalizationNever()
             } header: { Text("Work") } footer: {

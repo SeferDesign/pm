@@ -125,7 +125,7 @@ struct NewTaskView: View {
             }
             Section {
                 LabeledContent("Assign to") {
-                    RichMenuPicker(selection: $assignToMe, options: [.init(true, meLabel, mark: .symbol("person.fill")), .init(false, "Nobody", mark: .symbol("person.slash"))])
+                    RichMenuPicker(selection: $assignToMe, options: [.init(true, meLabel, mark: .symbol("user-round")), .init(false, "Nobody", mark: .symbol("user-round-x"))])
                 }
                 Toggle("Due date", isOn: $hasDue).disabled(!dueDateAllowed)
                 if hasDue && dueDateAllowed { DatePicker("Due", selection: $due, displayedComponents: .date) }

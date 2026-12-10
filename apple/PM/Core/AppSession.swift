@@ -81,6 +81,8 @@ final class AppSession {
     var banner: Banner?
     /// A launch waiting to be told which of a project's folders to use; the app shows the question.
     var repoChoice: RepoChoice?
+    /// A task whose due date is being picked; the app shows the day chooser.
+    var dueDateTask: PMTask?
     /// A sync is running, so the sidebar shows it in progress and a second one is not started.
     private(set) var isSyncing = false
 
@@ -173,13 +175,14 @@ final class AppSession {
 
     // MARK: Changing tasks
 
-    /// `status` changes a task at its source (start, done, reopen, drop). `focus` and `plannedFor` are pm's own.
+    /// `status` and `dueDate` (a day, or `.some(nil)` to remove it) change a task at its source. `focus` and `plannedFor` are pm's own.
     @discardableResult
-    func update(_ task: PMTask, status: String? = nil, focus: Bool? = nil, plannedFor: String?? = nil) async -> PMTask? {
+    func update(_ task: PMTask, status: String? = nil, focus: Bool? = nil, plannedFor: String?? = nil, dueDate: String?? = nil) async -> PMTask? {
         var body: [String: JSONValue] = [:]
         if let status { body["status"] = .string(status) }
         if let focus { body["focus"] = .bool(focus) }
         if let plannedFor { body["planned_for"] = plannedFor.map(JSONValue.string) ?? .null }
+        if let dueDate { body["due_date"] = dueDate.map(JSONValue.string) ?? .null }
         do {
             let updated: PMTask = try await client().send("PATCH", "/tasks/\(task.id)", body: body)
             didChangeData()

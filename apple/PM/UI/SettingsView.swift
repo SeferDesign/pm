@@ -23,6 +23,7 @@ struct SettingsView: View {
             }
             AgentAppSection()
             CalendarsSection()
+            if Platform.hasTaskPane { TaskOpeningSection() }
             #if os(macOS)
             Section("Keyboard shortcuts") {
                 ForEach(ShortcutAction.allCases) { action in
@@ -59,6 +60,22 @@ struct SettingsView: View {
             status = "Connected"
         } catch {
             status = error.localizedDescription
+        }
+    }
+}
+
+/// Whether a task opens in a pane beside the list or as a page of its own.
+private struct TaskOpeningSection: View {
+    @Environment(AppRouter.self) private var router
+
+    var body: some View {
+        @Bindable var router = router
+        Section("Tasks") {
+            LabeledContent("Open a task") {
+                RichMenuPicker(selection: $router.taskOpening, options: AppRouter.TaskOpening.allCases.map { .init($0, $0.title, mark: .symbol($0.icon)) })
+            }
+            Text("In a sidebar: the task opens beside the list, which stays where it is. As a page: it fills the window, with Back (or Esc) to return to the list.")
+                .font(Theme.small).foregroundStyle(Theme.secondary)
         }
     }
 }
