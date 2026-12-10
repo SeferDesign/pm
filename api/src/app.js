@@ -99,14 +99,30 @@ function targetsInput(value, normalize, label, expected) {
   return targets;
 }
 
+/** A list of folders: trimmed, without blanks or repeats. */
+function reposInput(values) {
+  if (!Array.isArray(values)) fail(400, 'repos must be a list of folders');
+  const repos = [];
+  for (const value of values) {
+    const path = text(value);
+    if (path && !repos.includes(path)) repos.push(path);
+  }
+  if (repos.length > 20) fail(400, 'A project can have at most 20 folders');
+  return repos;
+}
+
 function projectInput(body, { creating }) {
   const input = {};
   if (body.name !== undefined) input.name = text(body.name) || fail(400, 'A project needs a name');
   if (body.slug !== undefined || creating) input.slug = slugify(body.slug || body.name) || fail(400, 'A project needs a name');
   if (body.status !== undefined) input.status = projectStatuses.includes(body.status) ? body.status : fail(400, `Status must be one of ${projectStatuses.join(', ')}`);
-  for (const field of ['description', 'repo_path', 'base_branch', 'instructions', 'agent_provider', 'agent_model']) {
+  for (const field of ['description', 'base_branch', 'instructions', 'agent_provider', 'agent_model']) {
     if (body[field] !== undefined) input[field] = text(body[field]);
   }
+  // The project's folders on the Mac. `repos` replaces the whole list; `repo_path` (one folder, or "" for none) is the
+  // short way to set a project that has just one.
+  if (body.repos !== undefined) input.repos = reposInput(body.repos);
+  else if (body.repo_path !== undefined) input.repos = reposInput(text(body.repo_path) ? [body.repo_path] : []);
   if (body.notes_file !== undefined) input.notes_file = notesPathInput(body.notes_file);
   // Open a pull request when the work is done: true, false, or null / "client" to follow the client (the default).
   if (body.auto_pr !== undefined) {
@@ -1152,7 +1168,14 @@ export function createApp({
     const task = body.task_id ? await findTask(body.task_id) : null;
     const project = task?.project_id ? await findProject(task.project_id) : body.project_id ? await findProject(body.project_id) : null;
     if (!task && !project) fail(400, 'A launch needs a task or a project');
-    if (!project?.repo_path) fail(409, `Set a repository folder on ${project ? project.name : 'the task\'s project'} first`);
+    const repos = project?.repos || [];
+    if (!repos.length) fail(409, `Set a repository folder on ${project ? project.name : 'the task\'s project'} first`);
+    // With several folders a launch has to say which one (`repo`), except for a T3 thread that only switches to one still
+    // open for the task, which pm finds in any of them.
+    const repo = text(body.repo);
+    if (repo && !repos.includes(repo)) fail(400, `${repo} is not one of ${project.name}'s folders`);
+    const reopens = body.action === 't3' && !body.new_thread && body.followup === undefined && task && (await store.launchResults(task.id, 't3')).length > 0;
+    if (repos.length > 1 && !repo && !reopens) fail(409, `${project.name} has ${repos.length} folders: choose which one (repo)`);
     // `new_thread`: start a fresh T3 thread even if one for this task is still open. `prompt`: the prompt as edited before
     // launching, instead of the task's own. `provider` and `model` override the project's choice for this thread.
     // `followup` (fix_ci or address_review) sends the agent back to the task's pull request: the prompt is made here, from what
@@ -1165,9 +1188,9 @@ export function createApp({
     const options = body.action === 't3'
       ? Object.fromEntries(Object.entries({
         new_thread: body.new_thread ? true : undefined, prompt: followupPrompt || text(body.prompt)?.slice(0, 60_000),
-        provider: text(body.provider), model: text(body.model), followup: followupPrompt ? body.followup : undefined
+        provider: text(body.provider), model: text(body.model), followup: followupPrompt ? body.followup : undefined, repo
       }).filter(([, value]) => value !== undefined && value !== null))
-      : null;
+      : repo ? { repo } : null;
     const launch = await store.createLaunch({ taskId: task?.id, projectId: project.id, action: body.action, title: task?.title || project.name, options });
     res.status(201).json({ launch, agent: await agentStatus() });
   }));

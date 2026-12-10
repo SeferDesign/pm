@@ -113,7 +113,12 @@ enum Cmd {
         rerun: bool,
     },
     /// Open a project's repository in the editor.
-    Open { project: String },
+    Open {
+        project: String,
+        /// Which folder, for a project with more than one (its name or path).
+        #[arg(long)]
+        repo: Option<String>,
+    },
     /// Biz (optional): list its clients, bring them in, or tie pm clients to them. Connect it with `pm connect biz`.
     Biz {
         #[command(subcommand)]
@@ -177,7 +182,12 @@ enum Cmd {
         yes: bool,
     },
     /// Open a project's Rex session.
-    Rex { project: String },
+    Rex {
+        project: String,
+        /// Which folder, for a project with more than one (its name or path).
+        #[arg(long)]
+        repo: Option<String>,
+    },
     /// Notes written in pm (web, Mac, iPhone and iPad), kept in step with `~/.pm/notes/` by `pm agent`.
     Note(NoteCmd),
     /// List clients.
@@ -347,6 +357,9 @@ struct LaunchArgs {
     /// Send an agent back to the task's pull request to answer its review comments.
     #[arg(long, conflicts_with_all = ["rex", "editor", "copy", "new", "fix_ci"])]
     address_review: bool,
+    /// Which of the project's folders, when it has more than one (its name or path). Not needed to switch to a thread that is already open.
+    #[arg(long, conflicts_with = "copy")]
+    repo: Option<String>,
     /// The T3 provider instance for this thread (use with --model); the project's choice otherwise.
     #[arg(long, requires = "model", conflicts_with_all = ["rex", "editor", "copy"])]
     provider: Option<String>,
@@ -677,9 +690,10 @@ struct ProjectCmd {
 
 #[derive(Args, Default)]
 struct ProjectFields {
-    /// The repository folder on this Mac.
+    /// A repository folder on this Mac. Repeat for a project with more than one folder. Replaces the project's folders;
+    /// --repo "" clears them.
     #[arg(long)]
-    repo: Option<String>,
+    repo: Vec<String>,
     /// GitHub repository, owner/name or URL ("" to remove).
     #[arg(long)]
     github: Option<String>,
@@ -771,7 +785,13 @@ enum ProjectSub {
         /// Stop following the Jira project with this key (repeatable).
         #[arg(long, conflicts_with = "jira")]
         remove_jira: Vec<String>,
-        /// Choose the repository folder in a Finder dialog.
+        /// Also use this folder (repeatable).
+        #[arg(long, conflicts_with = "repo")]
+        add_repo: Vec<String>,
+        /// Stop using this folder, given by its path or its name (repeatable).
+        #[arg(long, conflicts_with = "repo")]
+        remove_repo: Vec<String>,
+        /// Choose a repository folder in a Finder dialog and add it to the project's folders (--repo replaces them).
         #[arg(long, conflicts_with = "repo")]
         choose_repo: bool,
         /// Choose the notes document in a Finder dialog (it has to be inside the notes folder).
@@ -938,13 +958,13 @@ fn run(command: Cmd, out: &Out) -> Result<()> {
                 Some(kind) => Some(str_of(&api.get(&format!("/tasks/{}/pull-request/prompt?kind={kind}", args.id))?, "prompt").to_string()),
                 None => None,
             };
-            let extras = launch::Extras { new_thread: args.new, prompt, provider: args.provider, model: args.model };
+            let extras = launch::Extras { new_thread: args.new, prompt, provider: args.provider, model: args.model, repo: args.repo };
             let outcome = launch::run(action, project.as_ref(), Some(&task), editor.as_deref(), &extras)?;
             out.done(&outcome.message, json!({ "message": outcome.message, "url": outcome.url }));
             Ok(())
         }
         Cmd::Pr { id, rerun } => pull_request(&api, id, rerun, out),
-        Cmd::Open { project } => launch_project(&api, &project, Action::Editor, editor.as_deref(), out),
+        Cmd::Open { project, repo } => launch_project(&api, &project, Action::Editor, repo, editor.as_deref(), out),
         Cmd::Biz { command } => {
             match command {
                 None => {
@@ -1126,7 +1146,7 @@ fn run(command: Cmd, out: &Out) -> Result<()> {
             ), json!({ "settings": settings }));
             Ok(())
         }
-        Cmd::Rex { project } => launch_project(&api, &project, Action::Rex, editor.as_deref(), out),
+        Cmd::Rex { project, repo } => launch_project(&api, &project, Action::Rex, repo, editor.as_deref(), out),
         Cmd::Clients => {
             let clients = api.get("/clients")?;
             let text = clients.as_array().map(|list| list.iter().map(|client| format!(
@@ -1841,9 +1861,9 @@ fn set_status(api: &Api, id: u64, status: &str, out: &Out) -> Result<()> {
     Ok(())
 }
 
-fn launch_project(api: &Api, reference: &str, action: Action, editor: Option<&str>, out: &Out) -> Result<()> {
+fn launch_project(api: &Api, reference: &str, action: Action, repo: Option<String>, editor: Option<&str>, out: &Out) -> Result<()> {
     let project = api.get(&format!("/projects/{}", encode(reference)))?;
-    let outcome = launch::run(action, Some(&project), None, editor, &launch::Extras::default())?;
+    let outcome = launch::run(action, Some(&project), None, editor, &launch::Extras { repo, ..launch::Extras::default() })?;
     out.done(&outcome.message, json!({ "message": outcome.message }));
     Ok(())
 }
@@ -1855,7 +1875,7 @@ fn project(api: &Api, command: ProjectSub, out: &Out) -> Result<()> {
             let tasks = project["tasks"].as_array().map(|list| list.iter().map(task_line).collect::<Vec<_>>().join("\n")).unwrap_or_default();
             let text = format!(
                 "{}\nClient   {}\nStatus   {}\nRepo     {}\nGitHub   {}{}\nClickUp  {}{}\nLinear   {}{}\nJira     {}{}\nPulls    {}\nPRs      {}\nAgent    {}\nNotes    {}\n\n{}",
-                project_line(&project), str_of(&project, "client_name"), str_of(&project, "status"), or_dash(&project, "repo_path"),
+                project_line(&project), str_of(&project, "client_name"), str_of(&project, "status"), repos_text(&project),
                 or_dash(&project, "github_repo"), pinned(&project, "github_account_id"),
                 project["clickup_targets"].as_array().filter(|list| !list.is_empty())
                     .map(|list| list.iter().map(clickup_label).collect::<Vec<_>>().join(", ")).unwrap_or_else(|| "-".into()),
@@ -1886,14 +1906,23 @@ fn project(api: &Api, command: ProjectSub, out: &Out) -> Result<()> {
             api.delete(&format!("/projects/{}", num(&found, "id")))?;
             out.done(format!("Removed {}", project_line(&found)), json!({ "removed": found["id"] }));
         }
-        ProjectSub::Edit { project, name, status, add_clickup, remove_clickup, add_linear, remove_linear, add_jira, remove_jira, choose_repo, choose_notes, choose_notes_folder, fields } => {
+        ProjectSub::Edit { project, name, status, add_clickup, remove_clickup, add_linear, remove_linear, add_jira, remove_jira, add_repo, remove_repo, choose_repo, choose_notes, choose_notes_folder, fields } => {
             let mut body = fields_json(&fields);
-            if choose_repo || choose_notes || choose_notes_folder {
+            if choose_repo || !add_repo.is_empty() || !remove_repo.is_empty() || choose_notes || choose_notes_folder {
                 let current = api.get(&format!("/projects/{}", encode(&project)))?;
                 let label = str_of(&current, "name").to_string();
-                if choose_repo {
-                    let start = Some(str_of(&current, "repo_path")).filter(|path| !path.is_empty()).unwrap_or("~/sites");
-                    body["repo_path"] = json!(launch::pick("folder", &format!("Choose the repository folder for {label}"), Some(start), &[])?);
+                if choose_repo || !add_repo.is_empty() || !remove_repo.is_empty() {
+                    let mut repos = launch::repo_choices(Some(&current), None);
+                    for asked in &remove_repo {
+                        let found = launch::match_repo(&repos, asked)?;
+                        repos.retain(|repo| *repo != found);
+                    }
+                    repos.extend(add_repo.iter().cloned());
+                    if choose_repo {
+                        let start = repos.last().map(String::as_str).unwrap_or("~/sites");
+                        repos.push(launch::pick("folder", &format!("Choose a repository folder for {label}"), Some(start), &[])?);
+                    }
+                    body["repos"] = json!(repos);
                 }
                 if choose_notes || choose_notes_folder {
                     body["notes_file"] = json!(choose_notes_path(api, if choose_notes { "file" } else { "folder" }, &label)?);
@@ -1917,7 +1946,7 @@ fn project(api: &Api, command: ProjectSub, out: &Out) -> Result<()> {
             if let Some(name) = name { body["name"] = json!(name); }
             if let Some(status) = status { body["status"] = json!(status); }
             if body.as_object().is_some_and(|map| map.is_empty()) {
-                return Err(coded("invalid_input", "nothing to change. Pass --repo, --instructions, --agent-provider, --agent-model, --auto-pr, --choose-repo, --choose-notes, --github, --clickup, --add-clickup, --remove-clickup, --linear, --add-linear, --remove-linear, --jira, --add-jira, --remove-jira, --assigned, --github-account, --clickup-account, --linear-account, --jira-account, --base, --notes, --name or --status"));
+                return Err(coded("invalid_input", "nothing to change. Pass --repo, --add-repo, --remove-repo, --instructions, --agent-provider, --agent-model, --auto-pr, --choose-repo, --choose-notes, --github, --clickup, --add-clickup, --remove-clickup, --linear, --add-linear, --remove-linear, --jira, --add-jira, --remove-jira, --assigned, --github-account, --clickup-account, --linear-account, --jira-account, --base, --notes, --name or --status"));
             }
             let project = api.patch(&format!("/projects/{}", encode(&project)), &body)?;
             out.done(format!("Saved {}", project_line(&project)), json!({ "project": project }));
@@ -1972,6 +2001,12 @@ fn agent_setting(project: &Value) -> String {
 }
 
 /// "opened when an agent finishes (client's setting)" and the like.
+/// A project's folders on the Mac, comma separated, or a dash.
+fn repos_text(project: &Value) -> String {
+    let repos = launch::repo_choices(Some(project), None);
+    if repos.is_empty() { "-".into() } else { repos.join(", ") }
+}
+
 fn pr_setting(project: &Value) -> String {
     let own = project["auto_pr"].as_bool();
     let on = own.unwrap_or(project["client_auto_pr"].as_bool() == Some(true));
@@ -1988,7 +2023,7 @@ fn pinned(project: &Value, field: &str) -> String {
 fn fields_json(fields: &ProjectFields) -> Value {
     let mut body = json!({});
     for (name, value) in [
-        ("repo_path", &fields.repo), ("github_repo", &fields.github),
+        ("github_repo", &fields.github),
         ("base_branch", &fields.base), ("notes_file", &fields.notes), ("description", &fields.description),
         ("instructions", &fields.instructions), ("agent_provider", &fields.agent_provider), ("agent_model", &fields.agent_model),
         ("github_account", &fields.github_account), ("clickup_account", &fields.clickup_account), ("linear_account", &fields.linear_account), ("jira_account", &fields.jira_account),
@@ -2002,6 +2037,9 @@ fn fields_json(fields: &ProjectFields) -> Value {
     }
     if let Some(assigned) = &fields.assigned {
         body["assigned_only"] = json!(assigned == "mine");
+    }
+    if !fields.repo.is_empty() {
+        body["repos"] = json!(fields.repo.iter().filter(|value| !value.trim().is_empty()).collect::<Vec<_>>());
     }
     if !fields.clickup.is_empty() {
         body["clickup_targets"] = json!(fields.clickup.iter().filter(|value| !value.trim().is_empty()).collect::<Vec<_>>());
@@ -2560,11 +2598,15 @@ fn task_details(task: &Value) -> String {
         let id = num(task, "parent_id");
         lines.push(format!("Part of  {parent}{}", if id != 0 { format!(" (task {id})") } else { String::new() }));
     }
-    for (label, field) in [("Status", "status"), ("Section", "section"), ("Created", "source_created_at"), ("Start", "start_date"), ("Due", "due_date"), ("URL", "url"), ("File", "file"), ("Branch", "branch"), ("Repo", "project_repo_path")] {
+    for (label, field) in [("Status", "status"), ("Section", "section"), ("Created", "source_created_at"), ("Start", "start_date"), ("Due", "due_date"), ("URL", "url"), ("File", "file"), ("Branch", "branch")] {
         let value = str_of(task, field);
         if !value.is_empty() {
             lines.push(format!("{label:<8} {value}"));
         }
+    }
+    let repos = launch::repo_choices(None, Some(task));
+    if !repos.is_empty() {
+        lines.push(format!("{:<8} {}", if repos.len() > 1 { "Repos" } else { "Repo" }, repos.join(", ")));
     }
     let body = str_of(task, "body");
     if !body.is_empty() {
@@ -2709,8 +2751,9 @@ mod tests {
     fn launch_takes_one_action_and_project_edits_keep_only_given_fields() {
         assert!(Cli::try_parse_from(["pm", "launch", "4", "--rex", "--editor"]).is_err());
         assert!(Cli::try_parse_from(["pm", "launch", "4", "--copy"]).is_ok());
-        let fields = ProjectFields { repo: Some("~/sites/a".into()), github: Some(String::new()), ..ProjectFields::default() };
-        assert_eq!(fields_json(&fields), json!({ "repo_path": "~/sites/a", "github_repo": "" }));
+        let fields = ProjectFields { repo: vec!["~/sites/a".into(), "~/sites/b".into()], github: Some(String::new()), ..ProjectFields::default() };
+        assert_eq!(fields_json(&fields), json!({ "repos": ["~/sites/a", "~/sites/b"], "github_repo": "" }));
+        assert_eq!(fields_json(&ProjectFields { repo: vec![String::new()], ..ProjectFields::default() }), json!({ "repos": [] }));
         let pinned = ProjectFields { clickup_account: Some("rob".into()), ..ProjectFields::default() };
         assert_eq!(fields_json(&pinned), json!({ "clickup_account": "rob" }));
         let lists = ProjectFields { clickup: vec!["space:9".into(), "42".into()], ..ProjectFields::default() };

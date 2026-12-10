@@ -82,7 +82,7 @@ test('standing instructions go into the prompt, and a launch can carry an edited
   const { createApp } = await import('../src/app.js');
   const store = new MemoryStore();
   const client = await store.createClient({ slug: 'acme', name: 'Acme', instructions: 'Use pnpm.' });
-  await store.createProject({ client_id: client.id, slug: 'app', name: 'App', repo_path: '/Users/me/app', instructions: 'Run the tests first.', agent_provider: 'claudeAgent', agent_model: 'claude-opus-5-5' });
+  await store.createProject({ client_id: client.id, slug: 'app', name: 'App', repos: ['/Users/me/app'], instructions: 'Run the tests first.', agent_provider: 'claudeAgent', agent_model: 'claude-opus-5-5' });
   await store.upsertTask({ client_id: client.id, project_id: 1, source: 'linear', scope: 's', seen_at: 'z', state: 'open', status: 'x', external_id: 'ENG-1', title: 'Fix', kind: 'issue' });
   const app = createApp({ store, apiAccessToken: 't', settings: {} });
   const auth = { authorization: 'Bearer t' };

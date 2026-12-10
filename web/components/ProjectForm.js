@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { FolderOpen, GitPullRequest, GitPullRequestClosed, Lock, Users, X } from 'lucide-react';
+import { FolderOpen, GitPullRequest, GitPullRequestClosed, Lock, Plus, Users, X } from 'lucide-react';
 import { apiFetch } from '../lib/client-api.js';
 import { targetLabel } from '../lib/format.js';
 import { pickPath } from '../lib/pick.js';
@@ -15,7 +15,7 @@ import { Button } from './ui/button.js';
 import { Input } from './ui/input.js';
 import { Textarea } from './ui/textarea.js';
 
-const fields = ['name', 'status', 'description', 'repo_path', 'base_branch', 'instructions', 'agent_provider', 'agent_model', 'auto_pr', 'github_repo', 'github_account_id', 'clickup_targets', 'clickup_account_id', 'linear_targets', 'linear_account_id', 'jira_targets', 'jira_account_id', 'assigned_only', 'notes_file'];
+const fields = ['name', 'status', 'description', 'repos', 'base_branch', 'instructions', 'agent_provider', 'agent_model', 'auto_pr', 'github_repo', 'github_account_id', 'clickup_targets', 'clickup_account_id', 'linear_targets', 'linear_account_id', 'jira_targets', 'jira_account_id', 'assigned_only', 'notes_file'];
 
 const kindLabels = { list: 'List', folder: 'Folder', space: 'Space', team: 'Team', project: 'Project' };
 
@@ -116,6 +116,33 @@ function PathField({ id, value, onChange, placeholder, onChoose, chooseLabel = '
   );
 }
 
+/** The folders on the Mac a project's agents work in: one is the usual case, and a project that combines repos has several. */
+function ReposField({ repos, onChange, projectName }) {
+  const rows = repos.length ? repos : [''];
+  const change = (index, path) => onChange(rows.map((row, position) => (position === index ? path : row)));
+  return (
+    <div className="form-field form-field-wide">
+      <span className="form-label">Repository folders</span>
+      {rows.map((path, index) => (
+        <div key={index} className="flex items-start gap-2">
+          <div className="min-w-0 flex-1">
+            <PathField id={`project-repo-path-${index}`} value={path} onChange={(event) => change(index, event.target.value)} placeholder="/Users/you/sites/client/app"
+              onChoose={async () => {
+                const chosen = await pickPath({ kind: 'folder', prompt: `Choose a repository folder for ${projectName || 'this project'}`, start: path || rows.findLast((row) => row) || '~/sites' });
+                if (chosen) change(index, chosen);
+              }} />
+          </div>
+          {rows.length > 1 ? (
+            <Button type="button" variant="ghost" size="icon" aria-label={`Remove folder ${index + 1}`} onClick={() => onChange(rows.filter((_, position) => position !== index))}><X aria-hidden="true" /></Button>
+          ) : null}
+        </div>
+      ))}
+      <div><Button type="button" variant="outline" size="sm" disabled={!rows.at(-1)?.trim()} onClick={() => onChange([...rows, ''])}><Plus aria-hidden="true" /> Add another folder</Button></div>
+      <span className="form-help">The folders on your Mac. Needed to start T3 threads, Rex tabs and the editor. With more than one, starting work asks which folder; the first is listed first.</span>
+    </div>
+  );
+}
+
 /** Creates a project (starting with `initial`'s values, if any), or edits one when `project` is given. */
 export default function ProjectForm({ project, clients, defaultClient, accounts = [], notesRoot = null, initial = null }) {
   const router = useRouter();
@@ -123,6 +150,7 @@ export default function ProjectForm({ project, clients, defaultClient, accounts 
     client: project?.client_id ? String(project.client_id) : defaultClient || '',
     status: 'active',
     ...Object.fromEntries(fields.map((field) => [field, project?.[field] ?? (field === 'status' ? 'active' : '')])),
+    repos: project?.repos || [],
     clickup_targets: project?.clickup_targets || [],
     linear_targets: project?.linear_targets || [],
     jira_targets: project?.jira_targets || [],
@@ -220,15 +248,7 @@ export default function ProjectForm({ project, clients, defaultClient, accounts 
         <Textarea value={values.description} onChange={set('description')} rows={3} />
       </label>
       <h3 className="form-section">Code and agents</h3>
-      <div className="form-field form-field-wide">
-        <label className="form-label" htmlFor="project-repo-path">Repository folder</label>
-        <PathField id="project-repo-path" value={values.repo_path} onChange={set('repo_path')} placeholder="/Users/you/sites/client/app"
-          onChoose={async () => {
-            const path = await pickPath({ kind: 'folder', prompt: `Choose the repository folder for ${values.name || 'this project'}`, start: values.repo_path || '~/sites' });
-            if (path) setValues((previous) => ({ ...previous, repo_path: path }));
-          }} />
-        <span className="form-help">The folder on your Mac. Needed to start T3 threads, Rex tabs and the editor.</span>
-      </div>
+      <ReposField repos={values.repos} projectName={values.name} onChange={(repos) => setValues((previous) => ({ ...previous, repos }))} />
       <label className="form-field form-field-wide">
         <span className="form-label">Standing instructions for agents</span>
         <Textarea value={values.instructions} onChange={set('instructions')} rows={3} placeholder="Run the tests before finishing. Use pnpm." />

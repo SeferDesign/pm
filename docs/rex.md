@@ -6,6 +6,7 @@
 - Each project gets one Rex session, labelled with the project's slug, started in the repository folder.
 - **Open in Rex** on a task adds a tab to that session, named for the task's branch, in the repository folder.
 - **Rex** on a project (or `pm rex <project>`) opens the session, creating it if needed.
+- A project with several repository folders asks which one to use (`pm rex <project> --repo <name or path>`); the session is still one per project, and its tab starts in the chosen folder.
 
 pm then brings Rex to the front and switches it to the session, at the new tab (or the session's first window when it
 was just created), through the Rex app's `session.select` action. If the Rex app can't be reached, the launch still

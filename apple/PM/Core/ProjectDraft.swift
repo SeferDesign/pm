@@ -20,7 +20,8 @@ nonisolated struct ProjectDraft: Equatable, Sendable {
     var slug = ""
     var description = ""
     var status = "active"
-    var repoPath = ""
+    /// One folder on the Mac per line.
+    var repos = ""
     var baseBranch = ""
     var githubRepo = ""
     /// One ClickUp list, folder or space per line (ids, `space:123`, or addresses).
@@ -48,7 +49,7 @@ nonisolated struct ProjectDraft: Equatable, Sendable {
         slug = project.slug
         description = project.description ?? ""
         status = project.status ?? "active"
-        repoPath = project.repoPath ?? ""
+        repos = (project.repos ?? project.repoPath.map { [$0] } ?? []).joined(separator: "\n")
         baseBranch = project.baseBranch ?? ""
         githubRepo = project.githubRepo ?? ""
         clickup = (project.clickupTargets ?? []).compactMap(\.reference).joined(separator: "\n")
@@ -92,7 +93,7 @@ nonisolated struct ProjectDraft: Equatable, Sendable {
             "slug": slug.trimmingCharacters(in: .whitespaces).isEmpty ? .null : .string(slug.trimmingCharacters(in: .whitespaces)),
             "description": text(description),
             "status": .string(status),
-            "repo_path": text(repoPath),
+            "repos": lines(repos),
             "base_branch": text(baseBranch),
             "github_repo": text(githubRepo),
             "clickup_targets": lines(clickup),

@@ -43,7 +43,7 @@ export default async function ProjectPage({ params, searchParams }) {
           <TabsTrigger value="settings">Settings</TabsTrigger>
         </TabsList>
         <TabsContent value="tasks" className="grid gap-3 pt-2">
-          {!project.repo_path ? (
+          {!project.repos?.length ? (
             <p className="text-sm text-muted-foreground">
               Agents can&apos;t start from here yet. <Link href={`/projects/${project.id}?tab=settings`} className="underline-offset-4 hover:underline">Choose the repository folder in Settings.</Link>
             </p>

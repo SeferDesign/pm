@@ -43,6 +43,7 @@ struct RootView: View {
         }
         .background(Theme.canvas)
         .overlay(alignment: .bottom) { BannerView().padding(.bottom, 14) }
+        .repoChooser()
     }
 }
 

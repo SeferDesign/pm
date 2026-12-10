@@ -7,6 +7,23 @@ import { appLink } from './format.js';
 export const launchLabels = { t3: 'T3 thread', rex: 'Rex tab', editor: 'editor' };
 
 
+// The dialog that asks which folder to use is mounted once, in the layout (RepoChooser); this is how launches reach it.
+let askRepo = null;
+export function registerRepoChooser(ask) {
+  askRepo = ask;
+  return () => { if (askRepo === ask) askRepo = null; };
+}
+
+/** A folder's name (its last part), for lists. */
+export const repoName = (path) => String(path).replace(/\/+$/, '').split('/').pop() || path;
+
+/** Asks which of a project's folders to work in. Null if there is only one, or if you cancel (`chosen` says which). */
+export async function chooseRepo(repos, action) {
+  if (!repos || repos.length < 2) return { chosen: true, repo: undefined };
+  const repo = askRepo ? await askRepo({ repos, action }) : null;
+  return { chosen: Boolean(repo), repo: repo || undefined };
+}
+
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
@@ -15,12 +32,19 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
  */
 /**
  * For T3, pm switches to a thread still open for the task unless `newThread` asks for a fresh one. `prompt` (edited
- * first), `provider` and `model` apply to this thread only.
+ * first), `provider` and `model` apply to this thread only. A project with several folders asks which to use (`repos`), unless
+ * `repo` was already chosen, or this only switches to a thread that is open (`hasThread`: found in whichever folder it is).
  */
-export async function launch({ taskId, projectId, action, newThread = false, prompt, provider, model, followup }) {
+export async function launch({ taskId, projectId, action, newThread = false, prompt, provider, model, followup, repos, repo: chosenRepo, hasThread = false }) {
+  let repo = chosenRepo;
+  if (!repo && !(action === 't3' && !newThread && !followup && hasThread)) {
+    const asked = await chooseRepo(repos, action);
+    if (!asked.chosen) return;
+    repo = asked.repo;
+  }
   const id = toast.loading(action === 't3' && !newThread ? 'Opening a T3 thread…' : `Starting ${launchLabels[action]}…`);
   try {
-    const { launch: queued, agent } = await apiFetch('/launches', { method: 'POST', body: { task_id: taskId, project_id: projectId, action, new_thread: newThread, prompt, provider, model, followup } });
+    const { launch: queued, agent } = await apiFetch('/launches', { method: 'POST', body: { task_id: taskId, project_id: projectId, action, new_thread: newThread, prompt, provider, model, followup, repo } });
     if (!agent.online) {
       toast.warning('Queued, but pm agent is not running', {
         id,

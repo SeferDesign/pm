@@ -68,11 +68,11 @@ struct ProjectFormView: View {
                 }
             }
             Section {
-                TextField("Folder on your Mac", text: $draft.repoPath).autocorrectionDisabled().textInputAutocapitalizationNever()
+                TextField("Folders on your Mac", text: $draft.repos, axis: .vertical).lineLimit(1...6).autocorrectionDisabled().textInputAutocapitalizationNever()
                 TextField("Base branch", text: $draft.baseBranch).autocorrectionDisabled().textInputAutocapitalizationNever()
                 TextField("GitHub repository", text: $draft.githubRepo).autocorrectionDisabled().textInputAutocapitalizationNever()
             } header: { Text("Code") } footer: {
-                Text("The folder is where `pm agent` starts threads and opens the editor, so it is a path on the Mac the agent runs on, like /Users/you/clients/site. The repository looks like owner/name.")
+                Text("One folder per line. They are where `pm agent` starts threads and opens the editor, so each is a path on the Mac the agent runs on, like /Users/you/clients/site. With more than one, starting work asks which. The repository looks like owner/name.")
             }
             Section {
                 TextField("ClickUp lists, folders or spaces", text: $draft.clickup, axis: .vertical).lineLimit(2...6)

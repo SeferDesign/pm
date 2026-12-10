@@ -51,7 +51,7 @@ export const tools = [
   },
   {
     name: 'get_project', access: 'read', annotations: read, title: 'Get a project',
-    description: 'One project: its client, repository folder, what it follows at GitHub, ClickUp, Linear and Jira, and its standing instructions.',
+    description: 'One project: its client, repository folders (`repos`), what it follows at GitHub, ClickUp, Linear and Jira, and its standing instructions.',
     input: { project: ref('project') },
     request: ({ project }) => ({ path: `/projects/${encodeURIComponent(project)}` })
   },
@@ -147,9 +147,9 @@ export const tools = [
   },
   {
     name: 'start_task_thread', access: 'write', annotations: external, title: 'Start an agent on a task',
-    description: 'Queue a T3 thread on the person\'s Mac for a task, in a fresh worktree, with the task as the prompt (or switch to the thread already open for it). Needs the project\'s repository folder and `pm agent` running on the Mac. With followup, send the agent back to the task\'s pull request instead: fix_ci to fix failing checks, address_review to answer the review.',
-    input: { id: id('task'), followup: z.enum(['fix_ci', 'address_review']).optional(), new_thread: z.boolean().optional().describe('Start a fresh thread even if one is open') },
-    request: ({ id: taskId, followup, new_thread: newThread }) => ({ method: 'POST', path: '/launches', body: { action: 't3', task_id: taskId, followup, new_thread: newThread } })
+    description: 'Queue a T3 thread on the person\'s Mac for a task, in a fresh worktree, with the task as the prompt (or switch to the thread already open for it). Needs the project\'s repository folder and `pm agent` running on the Mac. A project can have several folders (see get_project); then say which to use with repo, except when switching to a thread that is already open. With followup, send the agent back to the task\'s pull request instead: fix_ci to fix failing checks, address_review to answer the review.',
+    input: { id: id('task'), followup: z.enum(['fix_ci', 'address_review']).optional(), new_thread: z.boolean().optional().describe('Start a fresh thread even if one is open'), repo: z.string().optional().describe('Which of the project\'s folders to start in, exactly as get_project lists it') },
+    request: ({ id: taskId, followup, new_thread: newThread, repo }) => ({ method: 'POST', path: '/launches', body: { action: 't3', task_id: taskId, followup, new_thread: newThread, repo } })
   },
   {
     name: 'rerun_pull_request_checks', access: 'write', annotations: external, title: 'Re-run failed checks',

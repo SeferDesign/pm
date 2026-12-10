@@ -99,13 +99,14 @@ struct ModelTests {
     }
 
     @Test func taskDecodesWithMissingFields() throws {
-        let json = ##"{"id":7,"title":"Fix the thing","source":"clickup","state":"active","focus":true,"client_name":"Globex","client_color":"#019eff","due_date":"2026-12-09","project_repo_path":"/tmp/x"}"##
+        let json = ##"{"id":7,"title":"Fix the thing","source":"clickup","state":"active","focus":true,"client_name":"Globex","client_color":"#019eff","due_date":"2026-12-09","project_repo_path":"/tmp/x","project_repos":["/tmp/x","/tmp/y"]}"##
         let task = try decoder.decode(PMTask.self, from: Data(json.utf8))
         #expect(task.id == 7)
         #expect(task.isActive)
         #expect(task.clientName == "Globex")
         #expect(task.scheduledDay == "2026-12-09")
         #expect(task.plannedFor == nil)
+        #expect(task.projectRepos == ["/tmp/x", "/tmp/y"])
     }
 
     @Test func taskDetailReadsTheTaskAndItsExtras() throws {

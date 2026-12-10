@@ -1,6 +1,7 @@
 import { getApiData, getLinks, requestLocale } from '../lib/api.js';
 import { LocaleProvider } from '../components/LocaleProvider.js';
 import AppShell from '../components/AppShell.js';
+import RepoChooser from '../components/RepoChooser.js';
 import { Toaster } from '../components/ui/sonner.js';
 import './globals.css';
 
@@ -26,6 +27,7 @@ export default async function RootLayout({ children }) {
           <AppShell version={process.env.APP_VERSION || 'dev'} notes={links} user={session.data?.user ?? null} brand={brand()}>{children}</AppShell>
         </LocaleProvider>
         <Toaster />
+        <RepoChooser />
       </body>
     </html>
   );

@@ -13,7 +13,7 @@ import { Textarea } from './ui/textarea.js';
  * Start a T3 thread with the prompt edited first: the task as a prompt (with the client's and project's standing
  * instructions), ready to change, and optionally another model for this one thread.
  */
-export default function LaunchDialog({ taskId, open, onOpenChange }) {
+export default function LaunchDialog({ taskId, repos, hasThread, open, onOpenChange }) {
   const [task, setTask] = useState(null);
   const [prompt, setPrompt] = useState('');
   const [provider, setProvider] = useState('');
@@ -30,7 +30,7 @@ export default function LaunchDialog({ taskId, open, onOpenChange }) {
 
   function start() {
     onOpenChange(false);
-    launch({ taskId, action: 't3', newThread, prompt: prompt !== task?.prompt ? prompt : undefined, provider: provider.trim() || undefined, model: model.trim() || undefined });
+    launch({ taskId, action: 't3', newThread, repos, hasThread, prompt: prompt !== task?.prompt ? prompt : undefined, provider: provider.trim() || undefined, model: model.trim() || undefined });
   }
 
   return (

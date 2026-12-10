@@ -8,7 +8,7 @@ import { oauthMethods } from './store/oauth.js';
 export const projectStatuses = ['active', 'paused', 'done'];
 export const launchActions = ['t3', 'rex', 'editor'];
 const clientFields = ['slug', 'name', 'color', 'notes_folder', 'biz_client_id', 'linear_initiative', 'clickup_workspace', 'instructions', 'auto_pr', 'archived'];
-const projectFields = ['client_id', 'slug', 'name', 'status', 'description', 'repo_path', 'base_branch', 'instructions', 'agent_provider', 'agent_model', 'auto_pr', 'github_repo', 'github_account_id', 'clickup_targets', 'clickup_account_id', 'linear_targets', 'linear_account_id', 'jira_targets', 'jira_account_id', 'assigned_only', 'notes_file'];
+const projectFields = ['client_id', 'slug', 'name', 'status', 'description', 'repos', 'base_branch', 'instructions', 'agent_provider', 'agent_model', 'auto_pr', 'github_repo', 'github_account_id', 'clickup_targets', 'clickup_account_id', 'linear_targets', 'linear_account_id', 'jira_targets', 'jira_account_id', 'assigned_only', 'notes_file'];
 const accountColumns = 'id, provider, external_id, login, name, avatar_url, scopes, token_expires_at, created_at, updated_at';
 
 /** MySQL's UTC "YYYY-MM-DD HH:MM:SS" for a Date. */
@@ -48,10 +48,14 @@ function presentClient(row) {
   };
 }
 
+/** A project's folders on the Mac: `repos`, and `repo_path` (the first) for anything that wants just one. */
+const reposOf = (value) => (value ? json(value) : []);
+
 function presentProject(row) {
   if (!row) return null;
   return {
     ...row,
+    ...('repos' in row && { repos: reposOf(row.repos), repo_path: reposOf(row.repos)[0] ?? null }),
     ...('clickup_targets' in row && { clickup_targets: json(row.clickup_targets) }),
     ...('linear_targets' in row && { linear_targets: json(row.linear_targets) }),
     ...('jira_targets' in row && { jira_targets: json(row.jira_targets) }),
@@ -77,6 +81,7 @@ export function presentTask(row) {
   if (!row) return null;
   return {
     ...row,
+    ...('project_repos' in row && { project_repos: reposOf(row.project_repos), project_repo_path: reposOf(row.project_repos)[0] ?? null }),
     focus: Boolean(row.focus),
     open_pr: Boolean(row.open_pr),
     parent_id: row.parent_id ?? null,
@@ -127,7 +132,7 @@ function clientRow(input) {
 
 function projectRow(input) {
   const fields = pick(input, projectFields);
-  for (const field of ['clickup_targets', 'linear_targets', 'jira_targets']) {
+  for (const field of ['repos', 'clickup_targets', 'linear_targets', 'jira_targets']) {
     if (fields[field] !== undefined) fields[field] = fields[field]?.length ? JSON.stringify(fields[field]) : null;
   }
   return fields;
@@ -164,7 +169,7 @@ function pick(input, fields) {
 
 // With the parent task (when pm has it) and how many of the task's own subtasks are still open.
 const taskSelect = `SELECT t.*, c.slug AS client_slug, c.name AS client_name, c.color AS client_color,
-  p.slug AS project_slug, p.name AS project_name, p.repo_path AS project_repo_path,
+  p.slug AS project_slug, p.name AS project_name, p.repos AS project_repos,
   COALESCE(p.auto_pr, c.auto_pr, FALSE) AS open_pr, c.instructions AS client_instructions, p.instructions AS project_instructions,
   pt.id AS parent_id, COALESCE(pt.title, t.parent_title) AS parent_name,
   (SELECT COUNT(*) FROM tasks ch WHERE ch.parent_key = t.external_key AND ch.state <> 'done') AS subtask_count,

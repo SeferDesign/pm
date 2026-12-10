@@ -27,6 +27,8 @@ nonisolated struct PMTask: Codable, Hashable, Identifiable, Sendable {
     var projectSlug: String?
     var projectName: String?
     var projectRepoPath: String?
+    /// Every folder the task's project has on the Mac (`projectRepoPath` is the first); more than one asks which to use.
+    var projectRepos: [String]?
     var openPr: Bool?
     var subtaskCount: Int?
     var recurring: Bool?
@@ -110,6 +112,8 @@ nonisolated struct Project: Codable, Hashable, Identifiable, Sendable {
     var status: String?
     var description: String?
     var repoPath: String?
+    /// The project's folders on the Mac, the first being `repoPath`.
+    var repos: [String]?
     var clientId: Int?
     var clientSlug: String?
     var clientName: String?

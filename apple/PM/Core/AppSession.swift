@@ -28,6 +28,8 @@ nonisolated struct LaunchBody: Encodable, Sendable {
     var newThread: Bool
     /// `fix_ci` or `address_review`: send the agent back to the task's pull request (the server writes the prompt).
     var followup: String?
+    /// Which of the project's folders, when it has more than one.
+    var repo: String?
 }
 
 nonisolated struct RerunResult: Decodable, Sendable {
@@ -45,6 +47,15 @@ struct Banner: Identifiable, Equatable {
     let id = UUID()
     var kind: Kind
     var text: String
+}
+
+/// A launch asking which of a project's folders to start in.
+struct RepoChoice: Identifiable {
+    let id = UUID()
+    var repos: [String]
+    /// "T3 thread", "Rex tab" or "editor".
+    var action: String
+    var answer: CheckedContinuation<String?, Never>
 }
 
 /// The app's one shared state: the connection, the API client, what the sidebar and menu bar show, and the writes every screen
@@ -68,6 +79,8 @@ final class AppSession {
     /// Who is signed in, when the server said.
     private(set) var email: String? = UserDefaults.standard.string(forKey: "signedInEmail")
     var banner: Banner?
+    /// A launch waiting to be told which of a project's folders to use; the app shows the question.
+    var repoChoice: RepoChoice?
     /// A sync is running, so the sidebar shows it in progress and a second one is not started.
     private(set) var isSyncing = false
 
@@ -182,11 +195,20 @@ final class AppSession {
     static let launchNames = ["t3": "T3 thread", "rex": "Rex tab", "editor": "editor"]
 
     /// Queues a launch for `pm agent` on this Mac and follows it for a while, so the banner says whether it worked.
-    func launch(task: PMTask? = nil, projectId: Int? = nil, action: String = "t3", newThread: Bool = false, followup: String? = nil) async {
+    /// A project with several folders asks which to use (`projectRepos` for a project launch; a task brings its own), except to
+    /// switch to a T3 thread that is already open, which pm finds in whichever folder it is.
+    func launch(task: PMTask? = nil, projectId: Int? = nil, projectRepos: [String]? = nil, action: String = "t3", newThread: Bool = false, followup: String? = nil) async {
         let name = Self.launchNames[action] ?? action
+        var repo: String?
+        let repos = projectRepos ?? task?.projectRepos ?? []
+        let reopens = action == "t3" && !newThread && followup == nil && task?.threadStatus != nil
+        if repos.count > 1 && !reopens {
+            guard let chosen = await chooseRepo(repos, action: name) else { return }
+            repo = chosen
+        }
         show(.info, "Starting \(name)…")
         do {
-            let body = LaunchBody(taskId: task?.id, projectId: projectId ?? task?.projectId, action: action, newThread: newThread, followup: followup)
+            let body = LaunchBody(taskId: task?.id, projectId: projectId ?? task?.projectId, action: action, newThread: newThread, followup: followup, repo: repo)
             let queued: LaunchResult = try await client().send("POST", "/launches", body: body)
             guard queued.agent.online else {
                 show(.failure, "Queued, but pm agent is not running. Run `pm agent install` on this Mac.")
@@ -205,6 +227,22 @@ final class AppSession {
         } catch {
             show(.failure, error.localizedDescription)
         }
+    }
+
+    /// Waits for the answer to "which folder?"; nil if it was dismissed.
+    func chooseRepo(_ repos: [String], action: String) async -> String? {
+        // A second question replaces the first, which is answered as dismissed.
+        answerRepoChoice(nil)
+        return await withCheckedContinuation { continuation in
+            repoChoice = RepoChoice(repos: repos, action: action, answer: continuation)
+        }
+    }
+
+    /// The answer to the question in `repoChoice`.
+    func answerRepoChoice(_ repo: String?) {
+        guard let choice = repoChoice else { return }
+        repoChoice = nil
+        choice.answer.resume(returning: repo)
     }
 
     /// Asks GitHub to run the task's pull request's failed checks again.

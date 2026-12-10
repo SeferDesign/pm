@@ -101,7 +101,9 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
   const router = useRouter();
   const [current, setCurrent] = useState(task);
   const [editing, setEditing] = useState(false);
-  const canLaunch = Boolean(current.project_repo_path);
+  const canLaunch = Boolean(current.project_repos?.length);
+  const repos = current.project_repos;
+  const hasThread = Boolean(current.thread_status);
 
   async function change(body, { undoable = true } = {}) {
     const before = { open: 'open', active: 'in_progress', done: 'done' }[current.state];
@@ -153,7 +155,7 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
           <Star className={current.focus ? 'fill-amber-400 text-amber-500' : 'text-muted-foreground'} aria-hidden="true" />
         </Button>
         <PlanMenu task={current} onPlan={(day) => change({ planned_for: day })} />
-        <Button type="button" variant="outline" size="sm" disabled={!canLaunch} onClick={() => launch({ taskId: current.id, action: 't3' })}
+        <Button type="button" variant="outline" size="sm" disabled={!canLaunch} onClick={() => launch({ taskId: current.id, action: 't3', repos, hasThread })}
           title={canLaunch ? 'Open the T3 thread for this task, or start one in a new worktree' : 'Set the project\'s repository folder to launch work'}>
           <Rocket aria-hidden="true" /> Start
         </Button>
@@ -162,11 +164,11 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
             <Button type="button" variant="ghost" size="icon" className="size-8" aria-label="More actions"><MoreHorizontal aria-hidden="true" /></Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            <DropdownMenuItem disabled={!canLaunch} onSelect={() => launch({ taskId: current.id, action: 't3' })}><Rocket /> Open or start a T3 thread</DropdownMenuItem>
-            <DropdownMenuItem disabled={!canLaunch} onSelect={() => launch({ taskId: current.id, action: 't3', newThread: true })}><Rocket /> Start a new T3 thread</DropdownMenuItem>
+            <DropdownMenuItem disabled={!canLaunch} onSelect={() => launch({ taskId: current.id, action: 't3', repos, hasThread })}><Rocket /> Open or start a T3 thread</DropdownMenuItem>
+            <DropdownMenuItem disabled={!canLaunch} onSelect={() => launch({ taskId: current.id, action: 't3', newThread: true, repos })}><Rocket /> Start a new T3 thread</DropdownMenuItem>
             <DropdownMenuItem disabled={!canLaunch} onSelect={() => setEditing(true)}><Rocket /> Edit the prompt, then start…</DropdownMenuItem>
-            <DropdownMenuItem disabled={!canLaunch} onSelect={() => launch({ taskId: current.id, action: 'rex' })}><SquareTerminal /> Open in Rex</DropdownMenuItem>
-            <DropdownMenuItem disabled={!canLaunch} onSelect={() => launch({ taskId: current.id, action: 'editor' })}><Code /> Open repository in editor</DropdownMenuItem>
+            <DropdownMenuItem disabled={!canLaunch} onSelect={() => launch({ taskId: current.id, action: 'rex', repos })}><SquareTerminal /> Open in Rex</DropdownMenuItem>
+            <DropdownMenuItem disabled={!canLaunch} onSelect={() => launch({ taskId: current.id, action: 'editor', repos })}><Code /> Open repository in editor</DropdownMenuItem>
             <DropdownMenuItem onSelect={() => copyPrompt(current.id)}><Clipboard /> Copy as prompt</DropdownMenuItem>
             <DropdownMenuSeparator />
             {current.url ? <DropdownMenuItem asChild><a href={sourceUrl(current, links)} {...linkTarget(sourceUrl(current, links))}><BrandIcon source={current.source} /> Open in {sourceLabels[current.source]}</a></DropdownMenuItem> : null}
