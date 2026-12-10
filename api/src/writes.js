@@ -5,6 +5,7 @@
 import { clickupAuthorization } from './sources/clickup.js';
 import { linearQuery } from './sources/linear.js';
 import { identify } from './accounts.js';
+import { jiraRequest } from './sources/jira.js';
 
 export const taskStatuses = ['open', 'in_progress', 'done', 'dropped'];
 /** pm's own state for a status, so the row updates straight away; the next sync brings the source's own wording. */
@@ -103,4 +104,33 @@ async function linearChange(task, status, { token, fetch }) {
   return { status: state.name, message: `Moved ${task.external_id} to ${state.name}${status === 'in_progress' ? ' and assigned it to you' : ''}` };
 }
 
-export const writers = { github: githubChange, clickup: clickupChange, linear: linearChange };
+// ---------------------------------------------------------------------------------------------------------- Jira
+
+/**
+ * The transition that takes an issue to a pm status: Jira workflows are per project, so it goes by the status category of
+ * where each transition leads (new, in progress, done), the first of the right kind. Dropping prefers a transition that is
+ * named like a rejection ("Won't do", "Cancelled").
+ */
+export function jiraTransitionFor(transitions, status) {
+  const category = { open: 'new', in_progress: 'indeterminate', done: 'done', dropped: 'done' }[status];
+  const matching = transitions.filter((item) => item.to?.statusCategory?.key === category);
+  if (status === 'dropped') return matching.find((item) => /won'?t|cancel|reject|declin|invalid|duplicate/i.test(item.to?.name || item.name)) || matching[0] || null;
+  if (status === 'done') return matching.find((item) => !/won'?t|cancel|reject|declin|invalid|duplicate/i.test(item.to?.name || item.name)) || matching[0] || null;
+  return matching[0] || null;
+}
+
+async function jiraChange(task, status, { token, credential, fetch }) {
+  const what = `Jira ${task.external_id}`;
+  const path = `/issue/${encodeURIComponent(task.external_id)}`;
+  const { transitions = [] } = await jiraRequest(token, `${path}/transitions`, { fetch, what });
+  const transition = jiraTransitionFor(transitions, status);
+  if (!transition) throw Object.assign(new Error(`${what} cannot move to ${status === 'in_progress' ? 'in progress' : status} from where it is in its Jira workflow`), { status: 409, final: true });
+  await jiraRequest(token, `${path}/transitions`, { method: 'POST', body: { transition: { id: transition.id } }, fetch, what });
+  if (status === 'in_progress') {
+    const user = await identify('jira', credential, fetch);
+    await jiraRequest(token, `${path}/assignee`, { method: 'PUT', body: { accountId: user.id }, fetch, what });
+  }
+  return { status: transition.to?.name || transition.name, message: `Moved ${task.external_id} to ${transition.to?.name || transition.name}${status === 'in_progress' ? ' and assigned it to you' : ''}` };
+}
+
+export const writers = { github: githubChange, clickup: clickupChange, linear: linearChange, jira: jiraChange };

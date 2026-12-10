@@ -1,6 +1,6 @@
 # Sources
 
-pm reads tasks from three sources (GitHub, ClickUp and Linear) and keeps a copy in its database. Your notes are not a task
+pm reads tasks from four sources (GitHub, ClickUp, Linear and Jira) and keeps a copy in its database. Your notes are not a task
 source: they are linked to clients and projects so you can see and open them from pm.
 
 Tasks stay current two ways. **Live updates (webhooks)** are the main one: a source tells pm when something changes and pm reads
@@ -102,7 +102,7 @@ dates are read as days in your timezone (`TZ` in build.env).
 
 ## Changing tasks
 
-Start, done, reopen and drop work for GitHub, ClickUp and Linear: the status circle on a task in the web app (start → done → open,
+Start, done, reopen and drop work for GitHub, ClickUp, Linear and Jira: the status circle on a task in the web app (start → done → open,
 with Undo on the message that follows), or `pm start|done|reopen|drop <id>`. pm makes the change with the account
 that reads the project:
 
@@ -111,6 +111,7 @@ that reads the project:
 | GitHub issue | assigned to you (GitHub has no in-progress state) | closed as completed | reopened | closed as not planned |
 | ClickUp | the list's first working status, assigned to you | the list's done status (or closed) | the list's open status | the closed status |
 | Linear | the team's first started state, assigned to you | the first completed state | the first unstarted state | the first canceled state |
+| Jira | the workflow transition to an in-progress status, assigned to you | the transition to a done status | the transition to a to-do status | a done transition named like "Won't do" or "Cancelled", else the done one |
 
 Pull requests are left alone: merge or close them on GitHub. Undo puts the status back but leaves an assignment in place.
 Linear accounts connected before pm could change issues only allow reading; connect them again under Accounts.
@@ -212,6 +213,27 @@ team) as its section. Issues in a started state count as in progress; "Started" 
 since Linear issues have no planned start date. Branches are named after the identifier (`eng-123-fix-login`) and the
 prompt asks for `ENG-123` in commits and pull requests, so Linear's GitHub integration links the work. Links to Linear issues open in the Linear desktop app (`linear://linear.app/<workspace>/issue/<id>`), or in the browser
 if you choose that on the Sources page or with `pm settings --linear-links web`. Which account reads them: see [accounts.md](accounts.md).
+
+## Jira
+
+A project follows any number of Jira **projects** (by key). Add them in the project's settings (the picker lists what your
+connected Jira accounts can see), by key (`WEB`) or a link to the project or one of its issues, or with
+`pm project edit <project> --jira WEB`.
+
+pm reads the open issues (anything whose status category is not Done) of all of them, with the Jira project as the section.
+A status in the "In Progress" category counts as in progress, a status in "To Do" as open. The issue's original time estimate is
+used as its estimate for planning, an issue's parent (a subtask's parent, or an issue's epic) is its parent in pm, and descriptions
+are shown as Markdown. Branches are named after the key (`web-12-fix-login`) and the prompt asks for `WEB-12` in commits and pull requests, so
+Jira's GitHub integration links the work, and a pull request that names the key is tied to the issue.
+
+Jira connects with a **site, an email and an API token** (Accounts → Jira, or `pm connect jira`), not a sign-in page: make the
+token at id.atlassian.com → Security → API tokens. Jira Cloud is supported; pm reads and moves issues with the token and never
+makes them. Changing an issue's status follows the project's own workflow: pm picks the transition that leads to the right status
+category, and says when the issue's workflow has no such step from where it is. **Making tasks** (New task, `pm new`, onboarding)
+does not cover Jira yet.
+
+Webhooks are optional here too: Jira's admin WebHooks (Settings → System → WebHooks, with a secret) make Jira refresh within seconds.
+Which account reads a project: see [accounts.md](accounts.md).
 
 ## Pull requests
 

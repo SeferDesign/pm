@@ -20,14 +20,14 @@ Every command takes `--json` and then prints exactly one object: `{"ok": true, .
 
 | Command | |
 | --- | --- |
-| `pm ls` | Open tasks, in progress and focus first. Filters: `--client`, `--project`, `--source github\|clickup\|linear`, `--state open\|active\|done\|all`, `--focus`, `-q <text>`. |
+| `pm ls` | Open tasks, in progress and focus first. Filters: `--client`, `--project`, `--source github\|clickup\|linear\|jira`, `--state open\|active\|done\|all`, `--focus`, `-q <text>`. |
 | `pm show <id>` | One task with its details, branch and repository. |
 | `pm prompt <id> [--copy]` | The task written as a prompt for an agent. |
 | `pm onboard "<client>" --management internal\|external [-p "<project>"] [--team <key>]` | Onboard a client: add it to pm with an optional first project. Internal work (managed in Linear) also makes the client's Linear initiative, and the project in it in `--team` (needed with `-p` when you have more than one Linear team), and ties the pm client and project to them. External work only adds the pm records. See docs/sources.md. |
-| `pm new "<title>" -p <client/project>` | Make a task at the project's source: a GitHub issue, a ClickUp task or a Linear issue, assigned to you. `-b` adds a description, `--due 2026-12-31` sets a due date (ClickUp and Linear), `--in "Backlog"` picks the place when the project follows several (Linear first, then ClickUp, then GitHub, when you don't say), `--unassigned` leaves it unassigned, and `--destinations` lists the places. See docs/sources.md. |
-| `pm start\|done\|reopen\|drop <id>` | Change a task at its source: in GitHub, ClickUp and Linear, start assigns it to you and moves it to a working status, done closes or completes it, drop cancels it. See docs/sources.md. |
+| `pm new "<title>" -p <client/project>` | Make a task at the project's source: a GitHub issue, a ClickUp task or a Linear issue, assigned to you (pm cannot make Jira issues). `-b` adds a description, `--due 2026-12-31` sets a due date (ClickUp and Linear), `--in "Backlog"` picks the place when the project follows several (Linear first, then ClickUp, then GitHub, when you don't say), `--unassigned` leaves it unassigned, and `--destinations` lists the places. See docs/sources.md. |
+| `pm start\|done\|reopen\|drop <id>` | Change a task at its source: in GitHub, ClickUp, Linear and Jira, start assigns it to you and moves it to a working status, done closes or completes it, drop cancels it. See docs/sources.md. |
 | `pm focus <id> [--off]` | Star a task. |
-| `pm webhooks [source] [--new-secret] [--secret <secret>] [--create]` | Live updates: where each source sends webhooks and whether it is working. `--new-secret` makes a signing secret (shown once), `--secret` sets the one Linear gives you, `--create` (ClickUp) makes ClickUp's webhooks. See [sources.md](sources.md#live-updates-webhooks). |
+| `pm webhooks [source] [--new-secret] [--secret <secret>] [--create]` | Live updates: where each source sends webhooks and whether it is working. `--new-secret` makes a signing secret (shown once), `--secret` sets the one Linear gives you (or the one you gave Jira's webhook), `--create` (ClickUp) makes ClickUp's webhooks. See [sources.md](sources.md#live-updates-webhooks). |
 | `pm sync [source]` | Refresh every source, or one (`markdown` links notes folders to clients and makes no tasks). |
 | `pm status` | API, notes folder, sources, agent and counts. |
 
@@ -71,9 +71,11 @@ A project can be named by id, slug, or `client/slug`.
 | `pm project edit <project> --assigned mine\|all` | Pull only the GitHub issues and ClickUp tasks assigned to the account reading the project (`mine`, the default for every project), or all open ones. Also on `pm project add`. |
 | `pm project edit <project> --choose-repo --choose-notes` | Choose the repository folder or the notes file in a Finder dialog. |
 | `pm repos [text] [--refresh]` | GitHub repositories your accounts can see (to use with `--github`). |
+| `pm jira [text] [--refresh]` | Jira projects your accounts can see, as `project:<key>` (to use with `--add-jira`). |
 | `pm linear [text] [--refresh]` | Linear teams and projects your accounts can see, as `team:<key>` / `project:<id>` (to use with `--add-linear`). |
 | `pm lists [text] [--refresh]` | ClickUp spaces, folders and lists your accounts can see, as `space:<id>` etc. (to use with `--add-clickup`). |
 | `pm project edit <project> --linear <team\|url>... --linear-account <id\|login>` | Linear teams and projects to follow (replaces the set), and the account that reads them. `--add-linear` / `--remove-linear` add or drop one. |
+| `pm project edit <project> --jira <key\|url>... --jira-account <id\|email>` | Jira projects to follow (replaces the set; keys such as `WEB`, or a link to the project or one of its issues), and the account that reads them. `--add-jira` / `--remove-jira` add or drop one. |
 | `pm project edit <project> --add-clickup <url\|id> --remove-clickup <id>` | Add or drop one list, folder or space, keeping the rest. Both repeat. |
 | `pm project rm <project>` | Removes it from pm; the notes file stays. |
 
@@ -83,7 +85,7 @@ A project can be named by id, slug, or `client/slug`.
 | --- | --- |
 | `pm plan <id> today\|tomorrow\|monday\|+N\|<date>\|none` | Plan a task for a day (pm's own; nothing changes at the source). |
 | `pm upcoming` | Open tasks with a day (planned, else due), grouped: overdue, today, tomorrow, this week, next week, later. |
-| `pm changes [--keep]` | What changed at GitHub, ClickUp and Linear since you last looked, then marks it seen. |
+| `pm changes [--keep]` | What changed at GitHub, ClickUp, Linear and Jira since you last looked, then marks it seen. |
 | `pm summary <client> [--days N] [--copy]` | The client's week as an update: done, in progress, coming up. |
 | `pm agenda [day\|week] [date]` | Plan a day or week from your calendars and tasks (the AI proposes, the rules back it up). `--by project\|task`, `--show`, `-i "<change>"`, `--id <plan> --book\|--unbook\|--discard`, `--id <plan> --ignore "<event title>"` (or `--unignore`) to free a calendar event's time for this plan, and `--id <plan> --rerun` to plan again from scratch with the same request and settings, `--no-ai`, `--book`. See [planning](planning.md). |
 | `pm calendars` | Your Google calendars and which are used or ignored for planning; `pm calendars sync`, `pm calendars use <id…>`, `pm calendars ignore <id…>`, `pm calendars target [id]` (the existing calendar planned events are added to). |
@@ -94,7 +96,7 @@ A project can be named by id, slug, or `client/slug`.
 | Command | |
 | --- | --- |
 | `pm search <text>` | Tasks, projects, clients and notes files by name. |
-| `pm go <project\|@client> [github\|clickup\|linear\|notes]` | Open a project's (or client's) repository, ClickUp or Linear places, or notes; with no kind, list the links. |
+| `pm go <project\|@client> [github\|clickup\|linear\|jira\|notes]` | Open a project's (or client's) repository, ClickUp, Linear or Jira places, or notes; with no kind, list the links. |
 | `pm notes <project\|@client> [--list]` | Open its notes (a document in the notes app, a folder in Finder), or list the files. A project without notes uses its client's. |
 | `pm notes --unlinked` | Notes in the notes folder that no client has yet. |
 | `pm biz` | Biz's clients (connect it with `pm connect biz`); `pm biz import [ids]`, `pm biz link <id> <client>`, `pm biz unlink <client>`. |
@@ -103,8 +105,9 @@ A project can be named by id, slug, or `client/slug`.
 
 | Command | |
 | --- | --- |
-| `pm accounts` | Connected accounts (GitHub, ClickUp, Linear, Google, Biz), with their ids. |
+| `pm accounts` | Connected accounts (GitHub, ClickUp, Linear, Jira, Google, Biz), with their ids. |
 | `pm connect github\|clickup\|linear\|google` | Opens the sign-in page in your browser and waits until the account shows up. `--no-wait` just prints the link. |
+| `pm connect jira --site <acme> --email <you> [--token <API token>]` | Jira has no sign-in page: connect a site with your Atlassian email and an API token (made at id.atlassian.com/manage-profile/security/api-tokens). pm checks them with Jira and keeps the token encrypted. Leave `--token` out to be asked for it. |
 | `pm disconnect <id>` | Forget an account. Projects pinned to it go back to any connected account. |
 
 ## The agent

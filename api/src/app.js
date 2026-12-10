@@ -7,6 +7,7 @@ import { markdownFiles, findUnlinked, listNotesFiles, notesKind, slugify } from 
 import { normalizeRepo } from './sources/github.js';
 import { normalizeClickupTarget } from './sources/clickup.js';
 import { normalizeLinearTarget } from './sources/linear.js';
+import { jiraCredential, jiraRequest, normalizeJiraTarget, normalizeSite } from './sources/jira.js';
 import { promptFor } from './launch.js';
 import { clientSummary } from './summary.js';
 import { planningRoutes } from './planning/routes.js';
@@ -16,7 +17,7 @@ import { bizAuthorizeUrl, bizEndpoints, bizRedirect, bizEnvironments, completeBi
 import { stateForStatus, taskStatuses, writers } from './writes.js';
 import { assigneesFor, createTask, destinationsFor, dueDateInput, scopeFor } from './create.js';
 import { createInLinear, managements } from './onboarding.js';
-import { listClickupLocations, listClickupWorkspaces, listGithubRepos, listLinearInitiatives, listLinearLocations } from './directory.js';
+import { listClickupLocations, listClickupWorkspaces, listGithubRepos, listJiraLocations, listLinearInitiatives, listLinearLocations } from './directory.js';
 import { replaceNotes } from './notes-ingest.js';
 import { createWebhooks, webhookSources } from './webhooks.js';
 import { createAuthRouter } from './routing/auth.js';
@@ -24,7 +25,7 @@ import { createAuthenticationMiddleware } from './routing/authentication.js';
 import { createOAuthRouters, oauthPublicCors, scopeAllowsMethod } from './routing/oauth/routes.js';
 import { createOriginProtection, createRateLimiters } from './routing/security.js';
 import { appVersion } from './version.js';
-import { authorizeUrl, completeSignIn, createState, credentialsFor, encryptToken, loadCredentials, oauthReady, oauthSettings, providerLabels, providers, readState, readWithCredentials, redirectUri } from './accounts.js';
+import { authorizeUrl, completeSignIn, createState, credentialsFor, encryptToken, loadCredentials, oauthReady, oauthSettings, providerLabels, providers, readState, readWithCredentials, redirectUri, tokenProviders } from './accounts.js';
 
 // Apps that can open a notes file from a link. Obsidian finds the vault that holds the file on its own.
 export const notesApps = ['obsidian', 'zed', 'vscode', 'cursor'];
@@ -116,6 +117,8 @@ function projectInput(body, { creating }) {
   // projects ("team:ENG", a team key, "project:<id>", or URLs).
   if (body.clickup_targets !== undefined) input.clickup_targets = targetsInput(body.clickup_targets, normalizeClickupTarget, 'ClickUp', 'a list, folder or space id or URL');
   if (body.linear_targets !== undefined) input.linear_targets = targetsInput(body.linear_targets, normalizeLinearTarget, 'Linear', 'a team key, team or project URL, or project:<id>');
+  // Jira projects, by key ("WEB") or a link to the project or one of its issues.
+  if (body.jira_targets !== undefined) input.jira_targets = targetsInput(body.jira_targets, normalizeJiraTarget, 'Jira', 'a project key such as WEB, or a link to the project or one of its issues');
   if (creating && !input.name) fail(400, 'A project needs a name');
   return input;
 }
@@ -265,7 +268,8 @@ export function createApp({
         markdown: Boolean(settings.notesRoot),
         github: Boolean(settings.githubToken) || connected('github'),
         clickup: Boolean(settings.clickupToken) || connected('clickup'),
-        linear: Boolean(settings.linearToken) || connected('linear')
+        linear: Boolean(settings.linearToken) || connected('linear'),
+        jira: connected('jira')
       } });
   }));
 
@@ -317,7 +321,7 @@ export function createApp({
   // -------------------------------------------------------------------------------------------------------- accounts
 
   const findProvider = (name) => (providers.includes(name) ? name : fail(404, `Accounts are for ${providers.join(', ')}`));
-  const environmentTokens = { github: settings.githubToken, clickup: settings.clickupToken, linear: settings.linearToken, google: null, biz: null };
+  const environmentTokens = { github: settings.githubToken, clickup: settings.clickupToken, linear: settings.linearToken, jira: null, google: null, biz: null };
   // Which Biz (live or local) is a setting you can change, so the addresses are read when they are needed.
   const useBiz = async () => {
     const chosen = await store.getSetting('biz_environment');
@@ -331,6 +335,8 @@ export function createApp({
     const status = (provider) => ({
       ...(provider === 'biz' && { environment: oauth.biz.environment, environments: oauth.biz.environment === 'custom' ? ['custom'] : Object.keys(bizEnvironments()), web_url: oauth.biz.webUrl }),
       oauth: oauthReady(oauth, provider),
+      // Jira connects with a site, an email and an API token pasted in, not a sign-in page.
+      ...(tokenProviders.includes(provider) && { token_connect: true }),
       redirect_uri: provider === 'google' ? (oauth.google?.redirectUri || defaultGoogleRedirect) : redirectUri(oauth, provider),
       environment_token: Boolean(environmentTokens[provider])
     });
@@ -340,6 +346,7 @@ export function createApp({
   // Starts a sign-in: returns the provider's page to send the browser to.
   v1.post('/accounts/:provider/authorize', route(async (req, res) => {
     const provider = findProvider(req.params.provider);
+    if (tokenProviders.includes(provider)) fail(400, `${providerLabels[provider]} connects with an API token: send site, email and token to /accounts/${provider}/token`);
     if (provider === 'biz') await useBiz();
     if (!oauthReady(oauth, provider)) {
       const prefix = provider.toUpperCase();
@@ -365,8 +372,26 @@ export function createApp({
   }));
 
   // Finishes a sign-in with the code the provider sent back to the web app.
+  // Jira: connects a site with an email and an API token (made at id.atlassian.com/manage-profile/security/api-tokens).
+  v1.post('/accounts/jira/token', route(async (req, res) => {
+    if (!oauth.tokenKey) fail(409, 'Set TOKEN_ENCRYPTION_KEY first: account tokens are kept encrypted');
+    const site = normalizeSite(req.body?.site) || fail(400, 'Say which Jira site, such as acme.atlassian.net');
+    const email = text(req.body?.email) || fail(400, 'Jira needs the email address of the account');
+    const apiToken = text(req.body?.token) || fail(400, 'Jira needs an API token');
+    const credential = jiraCredential({ site, email, token: apiToken });
+    const me = await jiraRequest(credential, '/myself', { fetch, what: `Jira ${site}` })
+      .catch((error) => fail([401, 403].includes(error.status) ? 400 : 502, [401, 403].includes(error.status) ? `Jira did not accept that email and API token for ${site}` : error.message));
+    const saved = await store.saveAccount({
+      provider: 'jira', external_id: String(me.accountId), login: email, name: site, avatar_url: me.avatarUrls?.['48x48'] || null, scopes: null,
+      token_encrypted: encryptToken(credential, oauth.tokenKey), refresh_token_encrypted: null, token_expires_at: null
+    });
+    sync({ sources: ['jira'] }).catch(() => {});
+    res.status(201).json({ account: saved });
+  }));
+
   v1.post('/accounts/:provider/callback', route(async (req, res) => {
     const provider = findProvider(req.params.provider);
+    if (tokenProviders.includes(provider)) fail(400, `${providerLabels[provider]} has no sign-in page: connect it with an API token`);
     if (provider === 'biz') await useBiz();
     if (!oauthReady(oauth, provider)) fail(409, `${providerLabels[provider]} sign-in is not set up`);
     let returnTo;
@@ -414,6 +439,12 @@ export function createApp({
   v1.get('/accounts/linear/locations', route(async (req, res) => {
     const credentials = await credentialsNow();
     res.json(await listLinearLocations(credentials.linear, { fetch, refresh: req.query.refresh === 'true' }));
+  }));
+
+  // The Jira projects the connected accounts can see.
+  v1.get('/accounts/jira/locations', route(async (req, res) => {
+    const credentials = await credentialsNow();
+    res.json(await listJiraLocations(credentials.jira, { fetch, refresh: req.query.refresh === 'true' }));
   }));
 
   // The Linear initiatives a client can be tied to, each with the short ids of its projects (so a project picker can put those first).
@@ -549,7 +580,7 @@ export function createApp({
     const input = { ...projectInput(body, { creating: true }), ...await accountInput(body) };
     if (await store.findProject(client.id, input.slug)) fail(409, `${client.name} already has a project called ${input.slug}`);
     const project = await store.createProject({ ...input, client_id: client.id });
-    if (project.github_repo || project.clickup_targets?.length || project.linear_targets?.length) await sync({ sources: ['github', 'clickup', 'linear'] }).catch(() => {});
+    if (project.github_repo || project.clickup_targets?.length || project.linear_targets?.length || project.jira_targets?.length) await sync({ sources: ['github', 'clickup', 'linear', 'jira'] }).catch(() => {});
     res.status(201).json(project);
   }));
 
@@ -564,8 +595,8 @@ export function createApp({
     const input = { ...projectInput(req.body || {}, { creating: false }), ...await accountInput(req.body || {}) };
     if (input.slug && input.slug !== project.slug && await store.findProject(project.client_id, input.slug)) fail(409, `That client already has a project called ${input.slug}`);
     const updated = await store.updateProject(project.id, input);
-    const remoteFields = ['github_repo', 'clickup_targets', 'linear_targets', 'github_account_id', 'clickup_account_id', 'linear_account_id', 'assigned_only'];
-    if (remoteFields.some((field) => input[field] !== undefined)) await sync({ sources: ['github', 'clickup', 'linear'] }).catch(() => {});
+    const remoteFields = ['github_repo', 'clickup_targets', 'linear_targets', 'jira_targets', 'github_account_id', 'clickup_account_id', 'linear_account_id', 'jira_account_id', 'assigned_only'];
+    if (remoteFields.some((field) => input[field] !== undefined)) await sync({ sources: ['github', 'clickup', 'linear', 'jira'] }).catch(() => {});
     res.json(updated);
   }));
 
@@ -706,7 +737,7 @@ export function createApp({
     const project = await findProject(body.project_id ?? body.project ?? fail(400, 'Choose a project'));
     const credentials = await credentialsNow();
     const { destinations, problems } = await destinationsFor(project, credentials, { fetch });
-    if (!destinations.length) fail(409, problems[0] || `${project.name} is not connected to GitHub, ClickUp or Linear yet. Connect one in the project's settings`);
+    if (!destinations.length) fail(409, problems[0] || `${project.name} is not connected to GitHub, ClickUp or Linear yet. Connect one in the project's settings${project.jira_targets?.length ? ' (pm reads Jira issues but cannot make them)' : ''}`);
     const wanted = body.destination;
     const destination = wanted
       ? destinations.find((item) => item.source === wanted.source && item.kind === wanted.kind && String(item.id) === String(wanted.id)) || fail(400, 'That is not one of this project\'s destinations')

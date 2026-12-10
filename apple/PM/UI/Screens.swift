@@ -150,7 +150,8 @@ struct TasksScreen: View {
                     ]).fixedSize()
                     RichMenuPicker(selection: $source, options: [
                         .init("all", "Every source", mark: .symbol("square.stack")), .init("github", "GitHub", mark: .source("github")),
-                        .init("clickup", "ClickUp", mark: .source("clickup")), .init("linear", "Linear", mark: .source("linear"))
+                        .init("clickup", "ClickUp", mark: .source("clickup")), .init("linear", "Linear", mark: .source("linear")),
+                        .init("jira", "Jira", mark: .source("jira"))
                     ]).fixedSize()
                     Toggle(isOn: $focusOnly) { Image(systemName: "star") }.toggleStyle(.button).help("Focus tasks only")
                 }
@@ -322,7 +323,7 @@ struct ProjectDetailScreen: View {
                 if let project = deleting { Task { await remove(project) } }
             }
         } message: {
-            Text("Its tasks stop showing here. Nothing changes at GitHub, ClickUp or Linear, and its notes stay where they are.")
+            Text("Its tasks stop showing here. Nothing changes at GitHub, ClickUp, Linear or Jira, and its notes stay where they are.")
         }
     }
 
@@ -428,7 +429,7 @@ struct ChangesScreen: View {
     var body: some View {
         Loaded(load: { session in try await session.get("/changes") as Changes }) { changes, _ in
             VStack(spacing: 0) {
-                PageTitle(title: "Changes", subtitle: "What changed at GitHub, ClickUp and Linear since you last looked.") {
+                PageTitle(title: "Changes", subtitle: "What changed at GitHub, ClickUp, Linear and Jira since you last looked.") {
                     Button("Mark all seen") { Task {
                         let _: APIClient.Empty? = try? await session.client().send("POST", "/changes/seen")
                         session.didChangeData()
@@ -510,7 +511,7 @@ struct AccountsScreen: View {
     var body: some View {
         Loaded(load: { session in try await session.get("/accounts") as Accounts }) { accounts, _ in
             VStack(spacing: 0) {
-                PageTitle("Accounts", subtitle: "Connect or disconnect accounts on the web app's Accounts page.")
+                PageTitle("Accounts", subtitle: "Connect or disconnect accounts on the web app's Accounts page. Jira connects there with a site, an email and an API token.")
                 Divider().overlay(Theme.divider)
                 ScrollView {
                     if accounts.accounts.isEmpty { EmptyNote(text: "No accounts connected.") }

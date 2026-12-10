@@ -381,7 +381,12 @@ export const migrations = [
     attempted_at DATETIME NULL,
     last_ok_at DATETIME NULL,
     INDEX sync_scopes_source_idx (source)
-  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`]
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`],
+  // Jira: a project follows Jira projects by key ([{ kind: 'project', id: 'WEB', name }]), read with an optional pinned account.
+  [47, `ALTER TABLE projects
+    ADD COLUMN jira_targets JSON NULL AFTER linear_account_id,
+    ADD COLUMN jira_account_id BIGINT UNSIGNED NULL AFTER jira_targets,
+    ADD CONSTRAINT projects_jira_account_fk FOREIGN KEY (jira_account_id) REFERENCES accounts(id) ON DELETE SET NULL`]
 ];
 
 // A lock keeps two starting API containers (a blue/green rollout) from running the same migration at once.

@@ -67,7 +67,7 @@ enum Cmd {
     },
     /// Open tasks with a day (planned, else due): overdue, today, tomorrow, this week, later.
     Upcoming,
-    /// What changed at GitHub, ClickUp and Linear since you last looked (then marks it seen, unless --keep).
+    /// What changed at GitHub, ClickUp, Linear and Jira since you last looked (then marks it seen, unless --keep).
     Changes {
         /// Leave it marked as unseen.
         #[arg(long)]
@@ -84,17 +84,17 @@ enum Cmd {
         #[arg(long)]
         copy: bool,
     },
-    /// Make a task at GitHub, ClickUp or Linear, in the project's repository, list or team, assigned to you.
+    /// Make a task at GitHub, ClickUp or Linear, in the project's repository, list or team, assigned to you (not Jira: pm cannot make Jira issues).
     New(NewArgs),
     /// Onboard a client: make it in pm with an optional first project, and when the work is managed in Linear (internal), its initiative and project there too.
     Onboard(OnboardArgs),
-    /// Start a task: in GitHub, ClickUp or Linear, assign it to you (and move it to a working status).
+    /// Start a task: in GitHub, ClickUp, Linear or Jira, assign it to you (and move it to a working status).
     Start { id: u64 },
-    /// Finish a task: close it in GitHub, or move it to its done status in ClickUp or Linear.
+    /// Finish a task: close it in GitHub, or move it to its done status in ClickUp, Linear or Jira.
     Done { id: u64 },
-    /// Open a task again: reopen it in GitHub, or move it back to its open status in ClickUp or Linear.
+    /// Open a task again: reopen it in GitHub, or move it back to its open status in ClickUp, Linear or Jira.
     Reopen { id: u64 },
-    /// Drop a task: close it as not planned in GitHub, or cancel it in ClickUp or Linear.
+    /// Drop a task: close it as not planned in GitHub, or cancel it in ClickUp, Linear or Jira.
     Drop { id: u64 },
     /// Star a task so it shows under Focus (--off removes it).
     Focus {
@@ -125,11 +125,11 @@ enum Cmd {
         #[arg(required = true, num_args = 1..)]
         text: Vec<String>,
     },
-    /// Open a project's or client's GitHub repository, ClickUp or Linear places, or notes: `pm go site clickup`.
+    /// Open a project's or client's GitHub repository, ClickUp, Linear or Jira places, or notes: `pm go site clickup`.
     Go {
         /// Project id, slug or client/slug, or @client for a client's places.
         project: String,
-        /// github, clickup, linear or notes. Without one, every link is listed.
+        /// github, clickup, linear, jira or notes. Without one, every link is listed.
         kind: Option<String>,
     },
     /// Open a project's or client's notes (a document in the notes app, a folder in Finder), or list them. A project
@@ -179,32 +179,42 @@ enum Cmd {
     },
     /// Show, add or change a project.
     Project(ProjectCmd),
-    /// Refresh GitHub, ClickUp and Linear tasks and link new notes folders to clients, or just one (markdown, github, clickup, linear).
+    /// Refresh GitHub, ClickUp, Linear and Jira tasks and link new notes folders to clients, or just one (markdown, github, clickup, linear, jira).
     Sync { source: Option<String> },
-    /// Live updates: where GitHub, ClickUp and Linear send webhooks and whether each is working. `pm webhooks github --new-secret`
+    /// Live updates: where GitHub, ClickUp, Linear and Jira send webhooks and whether each is working. `pm webhooks github --new-secret`
     /// makes a signing secret (shown once); `--secret` sets the one Linear gives you; `pm webhooks clickup --create` makes ClickUp's.
     Webhooks {
-        /// github, clickup or linear; without one, all are listed.
+        /// github, clickup, linear or jira; without one, all are listed.
         source: Option<String>,
         /// Make a new signing secret and show it.
         #[arg(long)]
         new_secret: bool,
-        /// Use this signing secret (the one Linear shows when you make its webhook).
+        /// Use this signing secret (the one Linear shows when you make its webhook, or the one you gave Jira's).
         #[arg(long)]
         secret: Option<String>,
         /// For clickup: make a webhook in each workspace your connected accounts can see.
         #[arg(long)]
         create: bool,
     },
-    /// List connected GitHub, ClickUp and Linear accounts.
+    /// List connected GitHub, ClickUp, Linear and Jira accounts.
     Accounts,
-    /// Connect a GitHub, ClickUp or Linear account: opens the sign-in page in your browser.
+    /// Connect a GitHub, ClickUp or Linear account: opens the sign-in page in your browser. Jira has no sign-in page:
+    /// `pm connect jira --site acme --email you@example.com --token <API token>`.
     Connect {
-        /// github, clickup, linear, google or biz.
+        /// github, clickup, linear, jira, google or biz.
         provider: String,
         /// Print the sign-in link and exit instead of waiting for you to finish.
         #[arg(long)]
         no_wait: bool,
+        /// Jira: the site, such as acme or acme.atlassian.net.
+        #[arg(long)]
+        site: Option<String>,
+        /// Jira: the email address of the Atlassian account.
+        #[arg(long)]
+        email: Option<String>,
+        /// Jira: an API token (id.atlassian.com/manage-profile/security/api-tokens). Asked for when left out.
+        #[arg(long)]
+        token: Option<String>,
     },
     /// GitHub repositories your accounts can see, to attach to a project (`pm project edit <p> --github <name>`).
     Repos {
@@ -219,6 +229,14 @@ enum Cmd {
         /// Only those whose name or place contains this.
         query: Option<String>,
         /// Ask Linear again instead of using the last five minutes' answer.
+        #[arg(long)]
+        refresh: bool,
+    },
+    /// Jira projects your accounts can see, to follow (`pm project edit <p> --add-jira WEB`).
+    Jira {
+        /// Only those whose name or place contains this.
+        query: Option<String>,
+        /// Ask Jira again instead of using the last five minutes' answer.
         #[arg(long)]
         refresh: bool,
     },
@@ -274,7 +292,7 @@ struct ListArgs {
     client: Option<String>,
     #[arg(long)]
     project: Option<String>,
-    /// markdown, github, clickup or linear.
+    /// markdown, github, clickup, linear or jira.
     #[arg(long)]
     source: Option<String>,
     /// open (default), active, done or all.
@@ -569,6 +587,13 @@ struct ProjectFields {
     /// The Linear account (id or login) that reads the teams and projects ("" for any connected account).
     #[arg(long)]
     linear_account: Option<String>,
+    /// A Jira project to follow: its key (WEB), project:<key>, or a link to the project or one of its issues. Repeat for
+    /// more. Replaces the project's set; --jira "" clears it.
+    #[arg(long)]
+    jira: Vec<String>,
+    /// The Jira account (id or email) that reads the projects ("" for any connected account).
+    #[arg(long)]
+    jira_account: Option<String>,
     /// Standing instructions for agents working on this project, added to every prompt ("" clears them).
     #[arg(long)]
     instructions: Option<String>,
@@ -581,7 +606,7 @@ struct ProjectFields {
     /// Open a pull request when an agent finishes: on, off, or client (follow the client's setting, the default).
     #[arg(long, value_parser = ["on", "off", "client"])]
     auto_pr: Option<String>,
-    /// Which GitHub, ClickUp and Linear issues to pull: mine (assigned to the connected account, the default) or all.
+    /// Which GitHub, ClickUp, Linear and Jira issues to pull: mine (assigned to the connected account, the default) or all.
     #[arg(long, value_parser = ["mine", "all"])]
     assigned: Option<String>,
     /// Branch new worktrees start from (defaults to origin's default branch).
@@ -627,6 +652,12 @@ enum ProjectSub {
         /// Stop following the Linear team (by key) or project (by id) (repeatable).
         #[arg(long, conflicts_with = "linear")]
         remove_linear: Vec<String>,
+        /// Also follow this Jira project (repeatable).
+        #[arg(long, conflicts_with = "jira")]
+        add_jira: Vec<String>,
+        /// Stop following the Jira project with this key (repeatable).
+        #[arg(long, conflicts_with = "jira")]
+        remove_jira: Vec<String>,
         /// Choose the repository folder in a Finder dialog.
         #[arg(long, conflicts_with = "repo")]
         choose_repo: bool,
@@ -1030,20 +1061,24 @@ fn run(command: Cmd, out: &Out) -> Result<()> {
             let listing = api.get("/accounts")?;
             let accounts = listing["accounts"].as_array().cloned().unwrap_or_default();
             let mut lines: Vec<String> = accounts.iter().map(account_line).collect();
-            for provider in ["github", "clickup", "linear"] {
+            for provider in ["github", "clickup", "linear", "jira"] {
                 let status = &listing["providers"][provider];
-                if status["oauth"].as_bool() != Some(true) {
+                if status["token_connect"].as_bool() == Some(true) {
+                    if status["oauth"].as_bool() != Some(true) {
+                        lines.push(format!("{provider}: TOKEN_ENCRYPTION_KEY is not set, so accounts cannot be kept (see docs/accounts.md)"));
+                    }
+                } else if status["oauth"].as_bool() != Some(true) {
                     lines.push(format!("{provider}: sign-in not set up (set {}_CLIENT_ID and _CLIENT_SECRET; see docs/accounts.md)", provider.to_uppercase()));
                 }
                 if status["environment_token"].as_bool() == Some(true) {
                     lines.push(format!("{provider}: the environment token is tried after connected accounts"));
                 }
             }
-            let text = if lines.is_empty() { "No accounts connected. Run `pm connect github`, `pm connect clickup` or `pm connect linear`.".into() } else { lines.join("\n") };
+            let text = if lines.is_empty() { "No accounts connected. Run `pm connect github`, `pm connect clickup`, `pm connect linear` or `pm connect jira`.".into() } else { lines.join("\n") };
             out.done(text, json!({ "accounts": listing["accounts"], "providers": listing["providers"] }));
             Ok(())
         }
-        Cmd::Connect { provider, no_wait } => connect(&api, &provider, no_wait, out),
+        Cmd::Connect { provider, no_wait, site, email, token } => connect(&api, &provider, no_wait, JiraLogin { site, email, token }, out),
         Cmd::Repos { query, refresh } => {
             let found = api.get(&format!("/accounts/github/repos{}", api::query(&[("refresh", refresh.then(|| "true".into()))])))?;
             let repos: Vec<Value> = found["repos"].as_array().cloned().unwrap_or_default().into_iter()
@@ -1055,6 +1090,7 @@ fn run(command: Cmd, out: &Out) -> Result<()> {
             Ok(())
         }
         Cmd::Lists { query, refresh } => list_locations(&api, "clickup", query.as_deref(), refresh, "No ClickUp spaces, folders or lists found.", out),
+        Cmd::Jira { query, refresh } => list_locations(&api, "jira", query.as_deref(), refresh, "No Jira projects found.", out),
         Cmd::Linear { query, refresh } => list_locations(&api, "linear", query.as_deref(), refresh, "No Linear teams or projects found.", out),
         Cmd::Disconnect { id } => {
             let accounts = api.get("/accounts")?;
@@ -1233,11 +1269,11 @@ fn webhook_state(hook: &Value) -> String {
 }
 
 fn webhooks(api: &Api, source: Option<&str>, new_secret: bool, secret: Option<String>, create: bool, out: &Out) -> Result<()> {
-    if let Some(source) = source.filter(|source| !["github", "clickup", "linear"].contains(source)) {
-        return Err(coded("invalid_input", format!("{source} is not github, clickup or linear")));
+    if let Some(source) = source.filter(|source| !["github", "clickup", "linear", "jira"].contains(source)) {
+        return Err(coded("invalid_input", format!("{source} is not github, clickup, linear or jira")));
     }
     if (new_secret || secret.is_some() || create) && source.is_none() {
-        return Err(coded("invalid_input", "say which source: github, clickup or linear"));
+        return Err(coded("invalid_input", "say which source: github, clickup, linear or jira"));
     }
     if create && source != Some("clickup") {
         return Err(coded("invalid_input", "--create is for clickup: it has no screen for webhooks, so pm makes them"));
@@ -1268,7 +1304,7 @@ fn status(api: &Api, out: &Out) -> Result<()> {
     let hooks = api.get("/webhooks").map(|listing| listing["webhooks"].as_array().cloned().unwrap_or_default()).unwrap_or_default();
     let agent = &overview["agent"];
     let counts = &overview["counts"];
-    let sources = ["markdown", "github", "clickup", "linear"].iter().map(|source| {
+    let sources = ["markdown", "github", "clickup", "linear", "jira"].iter().map(|source| {
         let run = overview["sync"].as_array().and_then(|runs| runs.iter().find(|run| run["source"] == *source));
         let set_up = session["sources"][source].as_bool() == Some(true);
         let state = match run {
@@ -1314,9 +1350,29 @@ fn account_line(account: &Value) -> String {
 }
 
 /// Opens the provider's sign-in page; the web app finishes it. Then waits (up to five minutes) for the account to appear.
-fn connect(api: &Api, provider: &str, no_wait: bool, out: &Out) -> Result<()> {
-    if !["github", "clickup", "linear", "google", "biz"].contains(&provider) {
-        return Err(coded("invalid_input", "connect github, clickup, linear, google or biz"));
+/// What Jira needs to connect: it has no sign-in page, so a site, an email and an API token are given instead.
+struct JiraLogin {
+    site: Option<String>,
+    email: Option<String>,
+    token: Option<String>,
+}
+
+fn connect(api: &Api, provider: &str, no_wait: bool, jira: JiraLogin, out: &Out) -> Result<()> {
+    if !["github", "clickup", "linear", "jira", "google", "biz"].contains(&provider) {
+        return Err(coded("invalid_input", "connect github, clickup, linear, jira, google or biz"));
+    }
+    if provider == "jira" {
+        let site = jira.site.filter(|site| !site.trim().is_empty()).ok_or_else(|| coded("invalid_input", "Jira needs --site, such as acme or acme.atlassian.net"))?;
+        let email = jira.email.filter(|email| !email.trim().is_empty()).ok_or_else(|| coded("invalid_input", "Jira needs --email, the address of your Atlassian account"))?;
+        let token = match jira.token.filter(|token| !token.trim().is_empty()) {
+            Some(token) => token,
+            None => rpassword::prompt_password("Jira API token: ").context("could not read the API token (pass --token)")?,
+        };
+        let made = api.post("/accounts/jira/token", &json!({ "site": site, "email": email, "token": token }))?;
+        out.done(format!("Connected {}", account_line(&made["account"]).trim()), json!({ "account": made["account"] }));
+        return Ok(());
+    } else if jira.site.is_some() || jira.email.is_some() || jira.token.is_some() {
+        return Err(coded("invalid_input", "--site, --email and --token are for `pm connect jira`"));
     }
     let ids = |listing: &Value| -> Vec<i64> { listing["accounts"].as_array().map(|list| list.iter().map(|account| num(account, "id")).collect()).unwrap_or_default() };
     let before = ids(&api.get("/accounts")?);
@@ -1387,7 +1443,7 @@ fn new_task(api: &Api, args: NewArgs, out: &Out) -> Result<()> {
     let found = api.get(&format!("/projects/{}/destinations", encode(&args.project)))?;
     let destinations = found["destinations"].as_array().cloned().unwrap_or_default();
     if args.destinations {
-        let text = if destinations.is_empty() { "This project is not connected to GitHub, ClickUp or Linear yet.".to_string() } else { destinations.iter().map(|item| str_of(item, "label").to_string()).collect::<Vec<_>>().join("\n") };
+        let text = if destinations.is_empty() { "This project has nowhere to make tasks yet: connect it to GitHub, ClickUp or Linear. (pm reads and changes Jira issues but cannot make them.)".to_string() } else { destinations.iter().map(|item| str_of(item, "label").to_string()).collect::<Vec<_>>().join("\n") };
         out.done(text, json!({ "destinations": destinations, "problems": found["problems"] }));
         return Ok(());
     }
@@ -1469,7 +1525,7 @@ fn project(api: &Api, command: ProjectSub, out: &Out) -> Result<()> {
             let project = api.get(&format!("/projects/{}", encode(&project)))?;
             let tasks = project["tasks"].as_array().map(|list| list.iter().map(task_line).collect::<Vec<_>>().join("\n")).unwrap_or_default();
             let text = format!(
-                "{}\nClient   {}\nStatus   {}\nRepo     {}\nGitHub   {}{}\nClickUp  {}{}\nLinear   {}{}\nPulls    {}\nPRs      {}\nAgent    {}\nNotes    {}\n\n{}",
+                "{}\nClient   {}\nStatus   {}\nRepo     {}\nGitHub   {}{}\nClickUp  {}{}\nLinear   {}{}\nJira     {}{}\nPulls    {}\nPRs      {}\nAgent    {}\nNotes    {}\n\n{}",
                 project_line(&project), str_of(&project, "client_name"), str_of(&project, "status"), or_dash(&project, "repo_path"),
                 or_dash(&project, "github_repo"), pinned(&project, "github_account_id"),
                 project["clickup_targets"].as_array().filter(|list| !list.is_empty())
@@ -1478,6 +1534,9 @@ fn project(api: &Api, command: ProjectSub, out: &Out) -> Result<()> {
                 project["linear_targets"].as_array().filter(|list| !list.is_empty())
                     .map(|list| list.iter().map(clickup_label).collect::<Vec<_>>().join(", ")).unwrap_or_else(|| "-".into()),
                 pinned(&project, "linear_account_id"),
+                project["jira_targets"].as_array().filter(|list| !list.is_empty())
+                    .map(|list| list.iter().map(clickup_label).collect::<Vec<_>>().join(", ")).unwrap_or_else(|| "-".into()),
+                pinned(&project, "jira_account_id"),
                 if project["assigned_only"].as_bool() == Some(false) { "all open issues and tasks" } else { "issues and tasks assigned to me" },
                 pr_setting(&project),
                 agent_setting(&project),
@@ -1498,7 +1557,7 @@ fn project(api: &Api, command: ProjectSub, out: &Out) -> Result<()> {
             api.delete(&format!("/projects/{}", num(&found, "id")))?;
             out.done(format!("Removed {}", project_line(&found)), json!({ "removed": found["id"] }));
         }
-        ProjectSub::Edit { project, name, status, add_clickup, remove_clickup, add_linear, remove_linear, choose_repo, choose_notes, choose_notes_folder, fields } => {
+        ProjectSub::Edit { project, name, status, add_clickup, remove_clickup, add_linear, remove_linear, add_jira, remove_jira, choose_repo, choose_notes, choose_notes_folder, fields } => {
             let mut body = fields_json(&fields);
             if choose_repo || choose_notes || choose_notes_folder {
                 let current = api.get(&format!("/projects/{}", encode(&project)))?;
@@ -1513,7 +1572,8 @@ fn project(api: &Api, command: ProjectSub, out: &Out) -> Result<()> {
             }
             let editing_clickup = !add_clickup.is_empty() || !remove_clickup.is_empty();
             let editing_linear = !add_linear.is_empty() || !remove_linear.is_empty();
-            if editing_clickup || editing_linear {
+            let editing_jira = !add_jira.is_empty() || !remove_jira.is_empty();
+            if editing_clickup || editing_linear || editing_jira {
                 let current = api.get(&format!("/projects/{}", encode(&project)))?;
                 if editing_clickup {
                     body["clickup_targets"] = edit_targets(&current["clickup_targets"], &add_clickup, &remove_clickup)?;
@@ -1521,11 +1581,14 @@ fn project(api: &Api, command: ProjectSub, out: &Out) -> Result<()> {
                 if editing_linear {
                     body["linear_targets"] = edit_targets(&current["linear_targets"], &add_linear, &remove_linear)?;
                 }
+                if editing_jira {
+                    body["jira_targets"] = edit_targets(&current["jira_targets"], &add_jira, &remove_jira)?;
+                }
             }
             if let Some(name) = name { body["name"] = json!(name); }
             if let Some(status) = status { body["status"] = json!(status); }
             if body.as_object().is_some_and(|map| map.is_empty()) {
-                return Err(coded("invalid_input", "nothing to change. Pass --repo, --instructions, --agent-provider, --agent-model, --auto-pr, --choose-repo, --choose-notes, --github, --clickup, --add-clickup, --remove-clickup, --linear, --add-linear, --remove-linear, --assigned, --github-account, --clickup-account, --base, --notes, --name or --status"));
+                return Err(coded("invalid_input", "nothing to change. Pass --repo, --instructions, --agent-provider, --agent-model, --auto-pr, --choose-repo, --choose-notes, --github, --clickup, --add-clickup, --remove-clickup, --linear, --add-linear, --remove-linear, --jira, --add-jira, --remove-jira, --assigned, --github-account, --clickup-account, --linear-account, --jira-account, --base, --notes, --name or --status"));
             }
             let project = api.patch(&format!("/projects/{}", encode(&project)), &body)?;
             out.done(format!("Saved {}", project_line(&project)), json!({ "project": project }));
@@ -1599,7 +1662,7 @@ fn fields_json(fields: &ProjectFields) -> Value {
         ("repo_path", &fields.repo), ("github_repo", &fields.github),
         ("base_branch", &fields.base), ("notes_file", &fields.notes), ("description", &fields.description),
         ("instructions", &fields.instructions), ("agent_provider", &fields.agent_provider), ("agent_model", &fields.agent_model),
-        ("github_account", &fields.github_account), ("clickup_account", &fields.clickup_account), ("linear_account", &fields.linear_account),
+        ("github_account", &fields.github_account), ("clickup_account", &fields.clickup_account), ("linear_account", &fields.linear_account), ("jira_account", &fields.jira_account),
     ] {
         if let Some(value) = value {
             body[name] = json!(value);
@@ -1617,10 +1680,13 @@ fn fields_json(fields: &ProjectFields) -> Value {
     if !fields.linear.is_empty() {
         body["linear_targets"] = json!(fields.linear.iter().filter(|value| !value.trim().is_empty()).collect::<Vec<_>>());
     }
+    if !fields.jira.is_empty() {
+        body["jira_targets"] = json!(fields.jira.iter().filter(|value| !value.trim().is_empty()).collect::<Vec<_>>());
+    }
     body
 }
 
-/// A project's ClickUp or Linear targets with some added (as typed; the API checks them) and some removed by id (or
+/// A project's ClickUp, Linear or Jira targets with some added (as typed; the API checks them) and some removed by id (or
 /// Linear team key, in any case).
 fn edit_targets(current: &Value, add: &[String], remove: &[String]) -> Result<Value> {
     let mut targets: Vec<Value> = current.as_array().cloned().unwrap_or_default();
@@ -1636,7 +1702,7 @@ fn edit_targets(current: &Value, add: &[String], remove: &[String]) -> Result<Va
     Ok(Value::Array(targets))
 }
 
-/// (source, label, url) for a project's or client's repository, ClickUp and Linear places and notes, the way the web
+/// (source, label, url) for a project's or client's repository, ClickUp, Linear and Jira places and notes, the way the web
 /// app's quick links are: ClickUp and Linear open their apps unless the browser is chosen.
 fn quick_links(entities: &[Value], notes_paths: &[String], session: &Value) -> Vec<(String, String, String)> {
     let app_scheme = |setting: &str, scheme: &str, url: &str| -> String {
@@ -1661,6 +1727,13 @@ fn quick_links(entities: &[Value], notes_paths: &[String], session: &Value) -> V
                     add(source, name, app_scheme(setting, scheme, url));
                 }
             }
+        }
+    }
+    for entity in entities {
+        // Jira has no desktop-app link: its projects open in the browser.
+        for target in entity["jira_targets"].as_array().cloned().unwrap_or_default() {
+            let name = Some(str_of(&target, "name")).filter(|name| !name.is_empty()).map(String::from).unwrap_or_else(|| format!("project {}", str_of(&target, "id")));
+            add("jira", name, str_of(&target, "url").to_string());
         }
     }
     let (root, app) = (session["notes_root"].as_str().unwrap_or(""), session["notes_app"].as_str().unwrap_or("obsidian"));
@@ -1863,7 +1936,7 @@ fn parse_breaks(items: &[String]) -> Result<Vec<Value>> {
     }).collect()
 }
 
-/// ClickUp spaces, folders and lists, or Linear teams and projects, the accounts can see.
+/// ClickUp spaces, folders and lists, Linear teams and projects, or Jira projects, the accounts can see.
 fn list_locations(api: &Api, provider: &str, query: Option<&str>, refresh: bool, empty: &str, out: &Out) -> Result<()> {
     let found = api.get(&format!("/accounts/{provider}/locations{}", api::query(&[("refresh", refresh.then(|| "true".into()))])))?;
     let locations: Vec<Value> = found["locations"].as_array().cloned().unwrap_or_default().into_iter()
@@ -2267,6 +2340,28 @@ mod tests {
         assert!(Cli::try_parse_from(["pm", "new", "Fix", "-p", "acme/site"]).is_ok());
         assert!(Cli::try_parse_from(["pm", "new", "-p", "acme/site", "--destinations"]).is_ok());
         assert!(Cli::try_parse_from(["pm", "new", "Fix", "-p", "acme/site", "--destinations"]).is_err());
+    }
+
+    #[test]
+    fn jira_connects_with_a_token_and_projects_follow_jira_keys() {
+        assert!(Cli::try_parse_from(["pm", "connect", "jira", "--site", "acme", "--email", "a@b.c", "--token", "x"]).is_ok());
+        assert!(Cli::try_parse_from(["pm", "project", "edit", "site", "--jira", "WEB", "--jira", "API", "--jira-account", "a@b.c"]).is_ok());
+        assert!(Cli::try_parse_from(["pm", "project", "edit", "site", "--add-jira", "WEB", "--remove-jira", "API"]).is_ok());
+        assert!(Cli::try_parse_from(["pm", "project", "edit", "site", "--jira", "WEB", "--add-jira", "API"]).is_err());
+        assert!(Cli::try_parse_from(["pm", "jira", "web", "--refresh"]).is_ok());
+        let fields = ProjectFields { jira: vec!["WEB".into(), " ".into()], jira_account: Some("a@b.c".into()), ..ProjectFields::default() };
+        assert_eq!(fields_json(&fields), json!({ "jira_account": "a@b.c", "jira_targets": ["WEB"] }));
+        let jira = json!([{ "kind": "project", "id": "WEB", "name": "Website" }]);
+        assert_eq!(edit_targets(&jira, &["API".into()], &["project:web".into()]).unwrap(), json!(["API"]));
+        // Jira needs a site and an email before anything is sent; other providers refuse its flags.
+        let api = Api::bare("http://127.0.0.1:1");
+        let out = Out { json: true };
+        let missing = |login: JiraLogin| connect(&api, "jira", true, login, &out).unwrap_err().to_string();
+        assert!(missing(JiraLogin { site: None, email: Some("a@b.c".into()), token: Some("x".into()) }).contains("--site"));
+        assert!(missing(JiraLogin { site: Some("acme".into()), email: None, token: Some("x".into()) }).contains("--email"));
+        assert!(connect(&api, "github", true, JiraLogin { site: Some("acme".into()), email: None, token: None }, &out).unwrap_err().to_string().contains("pm connect jira"));
+        let shown = quick_links(&[json!({ "jira_targets": [{ "kind": "project", "id": "WEB", "name": "Website", "url": "https://acme.atlassian.net/browse/WEB" }] })], &[], &json!({}));
+        assert_eq!(shown, vec![("jira".to_string(), "Website".to_string(), "https://acme.atlassian.net/browse/WEB".to_string())]);
     }
 
     #[test]

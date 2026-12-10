@@ -27,6 +27,8 @@ nonisolated struct ProjectDraft: Equatable, Sendable {
     var clickup = ""
     /// One Linear team or project per line (`team:ENG`, a team key, `project:<id>`, or addresses).
     var linear = ""
+    /// One Jira project per line (`WEB`, `project:WEB`, or a link to the project or one of its issues).
+    var jira = ""
     var notesFile = ""
     var instructions = ""
     var pullRequest = PullRequest.client
@@ -49,6 +51,7 @@ nonisolated struct ProjectDraft: Equatable, Sendable {
         githubRepo = project.githubRepo ?? ""
         clickup = (project.clickupTargets ?? []).compactMap(\.reference).joined(separator: "\n")
         linear = (project.linearTargets ?? []).compactMap(\.reference).joined(separator: "\n")
+        jira = (project.jiraTargets ?? []).compactMap(\.jiraReference).joined(separator: "\n")
         notesFile = project.notesFile ?? ""
         instructions = project.instructions ?? ""
         pullRequest = project.autoPr == nil ? .client : project.autoPr == true ? .yes : .no
@@ -84,6 +87,7 @@ nonisolated struct ProjectDraft: Equatable, Sendable {
             "github_repo": text(githubRepo),
             "clickup_targets": lines(clickup),
             "linear_targets": lines(linear),
+            "jira_targets": lines(jira),
             "notes_file": text(notesFile),
             "instructions": text(instructions),
             "auto_pr": pullRequest == .client ? .null : .bool(pullRequest == .yes),

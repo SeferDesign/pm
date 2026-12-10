@@ -16,6 +16,8 @@ export function branchFor(task) {
   if (task.source === 'clickup') return `CU-${task.external_id}_${branchSlug(task.title)}`;
   // Linear's GitHub integration links any branch or pull request that mentions the issue's identifier (ENG-123).
   if (task.source === 'linear') return `${String(task.external_id).toLowerCase()}-${branchSlug(task.title).toLowerCase()}`;
+  // Jira's GitHub integration links a branch that mentions the issue key (WEB-12) the same way.
+  if (task.source === 'jira') return `${String(task.external_id).toLowerCase()}-${branchSlug(task.title).toLowerCase()}`;
   if (task.source === 'github') {
     const number = String(task.external_id).split('#').pop();
     return `${number}-${branchSlug(task.title).toLowerCase()}`;
@@ -26,12 +28,12 @@ export function branchFor(task) {
 /** How a commit or pull request should mention the task, if the source has a convention for it. */
 function reference(task) {
   if (task.source === 'clickup') return `CU-${task.external_id}`;
-  if (task.source === 'linear') return task.external_id;
+  if (task.source === 'linear' || task.source === 'jira') return task.external_id;
   if (task.source === 'github' && task.kind === 'issue') return `#${String(task.external_id).split('#').pop()}`;
   return null;
 }
 
-const sourceNames = { github: 'GitHub', clickup: 'ClickUp', linear: 'Linear' };
+const sourceNames = { github: 'GitHub', clickup: 'ClickUp', linear: 'Linear', jira: 'Jira' };
 
 export function taskMarkdown(task) {
   const lines = [`# ${task.title}`, ''];

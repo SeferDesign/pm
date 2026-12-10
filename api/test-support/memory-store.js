@@ -69,7 +69,7 @@ export class MemoryStore {
     return this.projects.filter((project) => !clientId || project.client_id === clientId);
   }
   async projectsWithRemoteSources() {
-    return this.projects.filter((project) => project.status !== 'done' && (project.github_repo || project.clickup_targets?.length || project.linear_targets?.length));
+    return this.projects.filter((project) => project.status !== 'done' && (project.github_repo || project.clickup_targets?.length || project.linear_targets?.length || project.jira_targets?.length));
   }
 
   decorate(task) {

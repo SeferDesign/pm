@@ -78,7 +78,7 @@ export default async function OverviewPage() {
       </section>
 
       <section className="grid gap-3">
-        <div className="section-heading"><h2>In progress</h2><span className="section-note">Open pull requests, and ClickUp and Linear tasks in a working status.</span></div>
+        <div className="section-heading"><h2>In progress</h2><span className="section-note">Open pull requests, and ClickUp, Linear and Jira tasks in a working status.</span></div>
         <TaskList tasks={active.filter((task) => !task.focus)} links={links} empty="Nothing in progress." />
       </section>
 

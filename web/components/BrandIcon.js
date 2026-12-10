@@ -2,7 +2,7 @@ import { BriefcaseBusiness, CalendarDays, FileText } from 'lucide-react';
 import { cn } from '../lib/utils.js';
 
 // Brand marks from Simple Icons (simple-icons.org, CC0). GitHub's logo guidelines allow only black or white, so its mark
-// follows the text color; ClickUp's and Linear's use their brand colors.
+// follows the text color; ClickUp's, Linear's and Jira's use their brand colors.
 const brands = {
   github: {
     title: 'GitHub',
@@ -13,6 +13,11 @@ const brands = {
     title: 'ClickUp',
     color: '#7B68EE',
     path: 'M2 18.439l3.69-2.828c1.961 2.56 4.044 3.739 6.363 3.739 2.307 0 4.33-1.166 6.203-3.704L22 18.405C19.298 22.065 15.941 24 12.053 24 8.178 24 4.788 22.078 2 18.439zM12.04 6.15l-6.568 5.66-3.036-3.52L12.055 0l9.543 8.296-3.05 3.509z'
+  },
+  jira: {
+    title: 'Jira',
+    color: '#0052CC',
+    path: 'M11.571 11.513H0a5.218 5.218 0 0 0 5.232 5.215h2.13v2.057A5.215 5.215 0 0 0 12.575 24V12.518a1.005 1.005 0 0 0-1.005-1.005zm5.723-5.756H5.736a5.215 5.215 0 0 0 5.215 5.214h2.129v2.058a5.218 5.218 0 0 0 5.215 5.214V6.758a1.001 1.001 0 0 0-1.001-1.001zM23.013 0H11.455a5.215 5.215 0 0 0 5.215 5.215h2.129v2.057A5.215 5.215 0 0 0 24 12.483V1.005A1.001 1.001 0 0 0 23.013 0Z'
   },
   linear: {
     title: 'Linear',

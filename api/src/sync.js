@@ -5,14 +5,15 @@ import { clientFolders, findUnlinked, notesKind, slugify, titleize } from './sou
 import { fetchRepoIssues } from './sources/github.js';
 import { fetchTargetTasks } from './sources/clickup.js';
 import { fetchLinearIssues } from './sources/linear.js';
+import { fetchJiraIssues } from './sources/jira.js';
 import { sqlTime } from './db/store.js';
 import { linkPullRequests } from './links.js';
 import { watchRateLimits } from './sync-health.js';
 import { credentialsFor, identify, loadCredentials, readWithCredentials } from './accounts.js';
 
 // What `pm sync` can refresh. The notes only link clients to their folders; tasks come from the other three.
-export const sourceNames = ['markdown', 'github', 'clickup', 'linear'];
-export const taskSourceNames = ['github', 'clickup', 'linear'];
+export const sourceNames = ['markdown', 'github', 'clickup', 'linear', 'jira'];
+export const taskSourceNames = ['github', 'clickup', 'linear', 'jira'];
 
 export function syncSettings(env = process.env) {
   return {
@@ -139,7 +140,7 @@ async function runSyncNow(store, { sources = sourceNames, projectIds = null, set
   const rates = new Map();
   const fetch = watchRateLimits(baseFetch, rates);
   const remote = (sources.some((source) => source !== 'markdown') ? await store.projectsWithRemoteSources() : []).filter((project) => !partial || projectIds.includes(project.id));
-  const credentials = remote.length ? await loadCredentials(store, settings, { fetch }) : { github: [], clickup: [], linear: [] };
+  const credentials = remote.length ? await loadCredentials(store, settings, { fetch }) : { github: [], clickup: [], linear: [], jira: [] };
   const jobs = {
     markdown: () => syncMarkdown(store, { notesRoot: settings.notesRoot }),
     github: () => syncRemote(store, 'github', {
@@ -162,6 +163,19 @@ async function runSyncNow(store, { sources = sourceNames, projectIds = null, set
           }), { what: `ClickUp for ${project.name}` });
         if (targets.some((target, index) => target.name !== project.clickup_targets[index]?.name || target.url !== project.clickup_targets[index]?.url)) {
           await store.updateProject(project.id, { clickup_targets: targets });
+        }
+        return tasks;
+      },
+      now, partial
+    }),
+    jira: () => syncRemote(store, 'jira', {
+      projects: remote.filter((project) => project.jira_targets?.length),
+      scopeOf: (project) => `jira:project:${project.id}`,
+      read: async (project) => {
+        const { targets, tasks } = await readWithCredentials(credentialsFor(project, 'jira', credentials),
+          (token) => fetchJiraIssues(project.jira_targets, { token, fetch, assignedToMe: project.assigned_only }), { what: `Jira for ${project.name}` });
+        if (targets.some((target, index) => target.name !== project.jira_targets[index]?.name || target.url !== project.jira_targets[index]?.url)) {
+          await store.updateProject(project.id, { jira_targets: targets });
         }
         return tasks;
       },

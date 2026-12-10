@@ -15,7 +15,7 @@ import { Button } from './ui/button.js';
 import { Input } from './ui/input.js';
 import { Textarea } from './ui/textarea.js';
 
-const fields = ['name', 'status', 'description', 'repo_path', 'base_branch', 'instructions', 'agent_provider', 'agent_model', 'auto_pr', 'github_repo', 'github_account_id', 'clickup_targets', 'clickup_account_id', 'linear_targets', 'linear_account_id', 'assigned_only', 'notes_file'];
+const fields = ['name', 'status', 'description', 'repo_path', 'base_branch', 'instructions', 'agent_provider', 'agent_model', 'auto_pr', 'github_repo', 'github_account_id', 'clickup_targets', 'clickup_account_id', 'linear_targets', 'linear_account_id', 'jira_targets', 'jira_account_id', 'assigned_only', 'notes_file'];
 
 const kindLabels = { list: 'List', folder: 'Folder', space: 'Space', team: 'Team', project: 'Project' };
 
@@ -125,6 +125,7 @@ export default function ProjectForm({ project, clients, defaultClient, accounts 
     ...Object.fromEntries(fields.map((field) => [field, project?.[field] ?? (field === 'status' ? 'active' : '')])),
     clickup_targets: project?.clickup_targets || [],
     linear_targets: project?.linear_targets || [],
+    jira_targets: project?.jira_targets || [],
     auto_pr: project?.auto_pr === true ? 'true' : project?.auto_pr === false ? 'false' : 'client',
     assigned_only: project?.assigned_only ?? true
   }));
@@ -292,8 +293,12 @@ export default function ProjectForm({ project, clients, defaultClient, accounts 
         help={`Pick from your connected Linear accounts, or type a team key (ENG) or paste a team or project URL and press Add.${initiative ? ` Projects in ${initiative.name || 'the client’s initiative'} are listed first.` : ' Tie the client to a Linear initiative (in its settings) to see its projects first.'}`}
         targets={values.linear_targets} onChange={(targets) => setValues((previous) => ({ ...previous, linear_targets: targets }))} />
       <AccountSelect provider="linear" label="Linear" accounts={accounts} value={values.linear_account_id} onChange={pick('linear_account_id')} />
+      <TargetsField provider="jira" label="Jira projects" placeholder="Search Jira projects, or type a key (WEB) or paste a link"
+        help="Pick from your connected Jira accounts, or type a project key or paste a link to the project or one of its issues and press Add."
+        targets={values.jira_targets} onChange={(targets) => setValues((previous) => ({ ...previous, jira_targets: targets }))} />
+      <AccountSelect provider="jira" label="Jira" accounts={accounts} value={values.jira_account_id} onChange={pick('jira_account_id')} />
       <fieldset className="form-field form-field-wide">
-        <legend className="form-label mb-2">GitHub, ClickUp and Linear issues to pull</legend>
+        <legend className="form-label mb-2">GitHub, ClickUp, Linear and Jira issues to pull</legend>
         <label className="flex items-center gap-2 text-sm">
           <input type="radio" name="assigned_only" checked={values.assigned_only} onChange={() => setValues((previous) => ({ ...previous, assigned_only: true }))} />
           Only those assigned to me (the connected account reading the project)

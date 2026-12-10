@@ -28,7 +28,7 @@ export function matchPullRequests(tasks) {
   for (const task of open.filter((item) => item.kind !== 'pr')) {
     const scope = `${task.client_id}:`;
     if (task.source === 'clickup') clickup.set(scope + String(task.external_id).toLowerCase(), task);
-    else if (task.source === 'linear') linear.set(scope + String(task.external_id).toUpperCase(), task);
+    else if (task.source === 'linear' || task.source === 'jira') linear.set(scope + String(task.external_id).toUpperCase(), task);
     else if (task.source === 'github') issues.set(scope + task.external_id, task);
   }
   const matches = new Map();

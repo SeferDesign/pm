@@ -37,6 +37,7 @@ export function quickLinks(entities, links, { notesUrl, notesTab, prefix = false
       const href = appAware('linear', target.url, links);
       add({ source: 'linear', label: label(targetName(target)), href, external: !href?.startsWith('linear://') });
     }
+    for (const target of entity.jira_targets || []) add({ source: 'jira', label: label(targetName(target)), href: target.url, external: true });
     const notes = entity.notes_path;
     if (notes) {
       const isDocument = /\.md$/i.test(notes);

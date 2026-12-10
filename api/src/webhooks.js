@@ -1,4 +1,4 @@
-// Live updates. GitHub, Linear and ClickUp tell pm when something changes (a webhook), and pm then reads just that source's
+// Live updates. GitHub, Linear, ClickUp and Jira tell pm when something changes (a webhook), and pm then reads just that source's
 // projects again, a few seconds later. This is the primary way tasks stay current; the timed sync is the backup for sources
 // that cannot send webhooks (or whose webhook broke), and runs less often once one is working.
 //
@@ -9,7 +9,7 @@ import { decryptToken, encryptToken } from './accounts.js';
 import { listClickupWorkspaces } from './directory.js';
 import { clickupAuthorization } from './sources/clickup.js';
 
-export const webhookSources = ['github', 'clickup', 'linear'];
+export const webhookSources = ['github', 'clickup', 'linear', 'jira'];
 // A source that sent a webhook within this long counts as live: its timed sync backs off to the fallback interval.
 export const liveWindowMs = 7 * 24 * 3_600_000;
 const maxSecrets = 20;
@@ -42,6 +42,8 @@ export function verifySignature(source, { raw, headers, body }, secrets) {
     return secrets.some((secret) => sameHex(headers['linear-signature'], hex(secret, raw)));
   }
   if (source === 'clickup') return secrets.some((secret) => sameHex(headers['x-signature'], hex(secret, raw)));
+  // Jira's admin webhooks sign with the secret you give them, as "sha256=<hex>" in X-Hub-Signature.
+  if (source === 'jira') return secrets.some((secret) => sameHex(String(headers['x-hub-signature'] || '').replace(/^sha256=/, ''), hex(secret, raw)));
   return false;
 }
 
@@ -62,6 +64,7 @@ export function affectedProjects(source, { headers, body }, projects) {
   }
   if (source === 'linear') return ['Issue', 'IssueLabel', 'Comment', 'Project'].includes(body?.type) ? { projectIds: null } : null;
   if (source === 'clickup') return /^task/.test(String(body?.event || '')) ? { projectIds: null } : null;
+  if (source === 'jira') return /^(jira:issue_|comment_|issue_)/.test(String(body?.webhookEvent || '')) ? { projectIds: null } : null;
   return null;
 }
 

@@ -1,7 +1,7 @@
 export const emptyValue = '—';
 
 // Where tasks come from, and (with Notes) every source the Sources page shows. Notes make no tasks: they are for reading.
-export const taskSourceLabels = { github: 'GitHub', clickup: 'ClickUp', linear: 'Linear' };
+export const taskSourceLabels = { github: 'GitHub', clickup: 'ClickUp', linear: 'Linear', jira: 'Jira' };
 export const sourceLabels = { markdown: 'Notes', ...taskSourceLabels };
 export const statusLabels = { open: 'Open', in_progress: 'In progress', done: 'Done', dropped: 'Dropped' };
 

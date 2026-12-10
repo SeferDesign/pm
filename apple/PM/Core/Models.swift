@@ -88,9 +88,11 @@ nonisolated struct Project: Codable, Hashable, Identifiable, Sendable {
     var notesFile: String?
     var clickupTargets: [SourceTarget]?
     var linearTargets: [SourceTarget]?
+    /// Jira projects it follows, `[{kind: "project", id: "WEB"}]`.
+    var jiraTargets: [SourceTarget]?
 }
 
-/// A ClickUp list, folder or space, or a Linear team or project, a project reads tasks from.
+/// A ClickUp list, folder or space, a Linear team or project, or a Jira project, a project reads tasks from.
 nonisolated struct SourceTarget: Codable, Hashable, Sendable {
     var kind: String?
     var url: String?
@@ -114,6 +116,13 @@ nonisolated struct SourceTarget: Codable, Hashable, Sendable {
         guard let id, !id.isEmpty else { return nil }
         guard let kind, !kind.isEmpty, kind != "list" else { return id }
         return "\(kind):\(id)"
+    }
+
+    /// A Jira project as the API reads it back: `project:WEB`. Its address is a link to the project, which the API takes only
+    /// from an issue, so the key is what goes back.
+    var jiraReference: String? {
+        guard let id, !id.isEmpty else { return nil }
+        return "project:\(id)"
     }
 }
 

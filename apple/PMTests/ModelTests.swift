@@ -17,6 +17,14 @@ struct ModelTests {
         #expect(hooks.webhooks[0].stateText == "live, 1 event so far")
     }
 
+    @Test func aJiraTaskAndAccountDecode() throws {
+        let task = try decoder.decode(PMTask.self, from: Data(#"{"id":5,"title":"Fix login","source":"jira","state":"active","focus":false,"external_id":"WEB-12"}"#.utf8))
+        #expect(task.sourceName == "Jira")
+        #expect(task.sourceIcon == "rectangle.stack")
+        let accounts = try decoder.decode(Accounts.self, from: Data(#"{"accounts":[{"id":3,"provider":"jira","login":"rob@example.com","name":"acme.atlassian.net"}]}"#.utf8))
+        #expect(accounts.accounts[0].provider == "jira")
+    }
+
     @Test func taskDecodesWithMissingFields() throws {
         let json = ##"{"id":7,"title":"Fix the thing","source":"clickup","state":"active","focus":true,"client_name":"Globex","client_color":"#019eff","due_date":"2026-12-09","project_repo_path":"/tmp/x"}"##
         let task = try decoder.decode(PMTask.self, from: Data(json.utf8))

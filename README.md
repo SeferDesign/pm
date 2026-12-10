@@ -1,13 +1,14 @@
 # pm
 
-An internal hub for client work. It pulls every in-progress project and task into one place, from four sources:
+An internal hub for client work. It pulls every in-progress project and task into one place, from five sources:
 
 - **Notes**: markdown files: a document or folder per client (and optionally per project), such as an Obsidian vault. pm links them to clients and projects and opens them; it never makes tasks from them.
 - **GitHub**: open issues and pull requests of the repositories you attach to projects.
 - **ClickUp**: open tasks of the lists, folders and spaces you attach to projects.
 - **Linear**: open issues of the teams and projects you attach to projects.
+- **Jira**: open issues of the Jira projects you attach to projects.
 
-Connect as many GitHub, ClickUp and Linear accounts as you work in (the **Accounts** page, or `pm connect github`). Each project
+Connect as many GitHub, ClickUp, Linear and Jira accounts as you work in (the **Accounts** page, or `pm connect github`). Each project
 reads with the account you pin it to, or with whichever connected account can see it. See [docs/accounts.md](docs/accounts.md).
 
 From any task you can start the work: a **T3 thread** in a fresh worktree, a tab in the project's **Rex** session, the

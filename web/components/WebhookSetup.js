@@ -15,6 +15,7 @@ import { Input } from './ui/input.js';
 const steps = {
   github: 'On the repository (or its organisation): Settings → Webhooks → Add webhook. Paste the URL as the Payload URL, set the content type to application/json, paste the secret, and choose "Let me select individual events": Issues, Pull requests, Pull request reviews, Issue comments, Check runs and Statuses.',
   linear: 'In Linear: Settings → API → Webhooks → New webhook. Paste the URL and tick Issues (and Comments). Linear then shows a signing secret: paste it below, so pm can check what Linear sends.',
+  jira: 'In Jira: Settings → System → WebHooks → Create a WebHook (a Jira admin). Paste the URL, paste the secret, and tick the Issue events (created, updated, deleted) and Comments.',
   clickup: 'ClickUp has no screen for webhooks. Create them here: pm adds one to each workspace your connected ClickUp accounts can see, and keeps the secrets ClickUp returns.'
 };
 

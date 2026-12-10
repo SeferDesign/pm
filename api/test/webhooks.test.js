@@ -69,7 +69,7 @@ test('Linear and ClickUp webhooks are checked with their own headers, and Linear
 test('the webhook list says where to send them and which sources are live; secrets are never listed', async () => {
   const { app, secretFor, post } = await setup();
   const before = (await inject(app, { url: '/v1/webhooks', headers: auth })).json();
-  assert.deepEqual(before.webhooks.map((item) => [item.source, item.secret_set, item.live]), [['github', false, false], ['clickup', false, false], ['linear', false, false]]);
+  assert.deepEqual(before.webhooks.map((item) => [item.source, item.secret_set, item.live]), [['github', false, false], ['clickup', false, false], ['linear', false, false], ['jira', false, false]]);
   assert.equal(before.webhooks[0].url, 'https://api.example.com/v1/webhooks/github');
   const secret = await secretFor('github');
   const body = JSON.stringify({ repository: { full_name: 'acme/site' } });
@@ -89,6 +89,6 @@ test('the timed sync backs off for a source that is live, and still covers the r
   await wait(3300);
   stop();
   // The first tick refreshes everything; the later ones skip GitHub, which is live.
-  assert.deepEqual(runs[0], ['markdown', 'github', 'clickup', 'linear']);
+  assert.deepEqual(runs[0], ['markdown', 'github', 'clickup', 'linear', 'jira']);
   assert.ok(runs.length > 1 && runs.slice(1).every((sources) => !sources.includes('github') && sources.includes('linear')));
 });
