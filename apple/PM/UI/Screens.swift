@@ -271,10 +271,11 @@ struct ProjectsScreen: View {
                     }
                 }
             }
+            .taskPane()
             .navigationDestination(for: AppRouter.Destination.self) { destination in
                 switch destination {
-                case .project(let ref): ProjectDetailScreen(ref: ref)
-                case .client(let slug): ClientDetailScreen(slug: slug)
+                case .project(let ref): ProjectDetailScreen(ref: ref).taskPane()
+                case .client(let slug): ClientDetailScreen(slug: slug).taskPane()
                 case .note(let id): NoteEditorScreen(id: id)
                 }
             }
@@ -376,10 +377,11 @@ struct ClientsScreen: View {
                     }
                 }
             }
+            .taskPane()
             .navigationDestination(for: AppRouter.Destination.self) { destination in
                 switch destination {
-                case .client(let slug): ClientDetailScreen(slug: slug)
-                case .project(let ref): ProjectDetailScreen(ref: ref)
+                case .client(let slug): ClientDetailScreen(slug: slug).taskPane()
+                case .project(let ref): ProjectDetailScreen(ref: ref).taskPane()
                 case .note(let id): NoteEditorScreen(id: id)
                 }
             }
