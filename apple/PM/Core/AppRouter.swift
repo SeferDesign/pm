@@ -63,6 +63,8 @@ final class AppRouter {
     var selectedTaskID: Int?
     /// A plan to show when the Plan page opens (from the launcher).
     var planRequest: PlanRequest?
+    /// The New task form, asked for from the launcher on iPhone and iPad (the Mac opens its own window).
+    var showNewTask = false
 
     struct PlanRequest: Equatable {
         var kind: String

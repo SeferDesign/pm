@@ -1,0 +1,42 @@
+#if os(macOS)
+import AppKit
+import SwiftUI
+
+/// The New task form in a window of its own that floats above other apps: opened by its global shortcut (or from the launcher) so a
+/// task can be made without switching to pm. It starts empty each time, on the last client and project you used.
+final class NewTaskPanel: NSPanel {
+    static let shared = NewTaskPanel()
+
+    private init() {
+        super.init(contentRect: NSRect(x: 0, y: 0, width: 480, height: 560),
+                   styleMask: [.titled, .closable, .nonactivatingPanel, .utilityWindow],
+                   backing: .buffered, defer: true)
+        title = "New task"
+        isFloatingPanel = true
+        level = .floating
+        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        hidesOnDeactivate = false
+        isReleasedWhenClosed = false
+    }
+
+    override var canBecomeKey: Bool { true }
+
+    override func cancelOperation(_ sender: Any?) { close() }
+
+    func toggle() {
+        isVisible ? close() : show()
+    }
+
+    func show() {
+        // A fresh form each time, not what was left in it.
+        contentView = NSHostingView(rootView: NewTaskView(onClose: { [weak self] in self?.close() })
+            .environment(Shared.session).environment(Shared.router))
+        setContentSize(NSSize(width: 480, height: 560))
+        let screen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
+        if let frame = screen?.visibleFrame {
+            setFrameOrigin(NSPoint(x: frame.midX - self.frame.width / 2, y: frame.maxY - frame.height * 0.12 - self.frame.height))
+        }
+        makeKeyAndOrderFront(nil)
+    }
+}
+#endif

@@ -2,8 +2,10 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { FileText, FolderKanban, ListTodo, Search, Users } from 'lucide-react';
+import { ArrowRight, FileText, FolderKanban, ListTodo, Plus, Search, Users } from 'lucide-react';
 import { apiFetch } from '../lib/client-api.js';
+import { paletteCommands } from '../lib/palette-commands.js';
+import NewTaskDialog from './NewTaskDialog.js';
 import { Button } from './ui/button.js';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog.js';
 import { Input } from './ui/input.js';
@@ -14,6 +16,7 @@ export default function SearchPalette({ notesUrl }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [results, setResults] = useState(null);
+  const [newTask, setNewTask] = useState(false);
 
   useEffect(() => {
     const onKey = (event) => {
@@ -33,15 +36,22 @@ export default function SearchPalette({ notesUrl }) {
     return () => { live = false; clearTimeout(timer); };
   }, [query]);
 
-  const groups = results && query.trim().length >= 2 ? [
+  const commands = paletteCommands(query);
+  const found = results && query.trim().length >= 2 ? [
     ['Tasks', ListTodo, results.tasks.map((task) => ({ key: `t${task.id}`, label: task.title, hint: [task.client_name, task.project_name].filter(Boolean).join(' · '), href: `/tasks/${task.id}` }))],
     ['Projects', FolderKanban, results.projects.map((project) => ({ key: `p${project.id}`, label: project.name, hint: project.client_name, href: `/projects/${project.id}` }))],
     ['Clients', Users, results.clients.map((client) => ({ key: `c${client.id}`, label: client.name, hint: '', href: `/clients/${client.slug}` }))],
     ['Notes', FileText, results.notes.map((note) => ({ key: `n${note.file}`, label: note.title, hint: note.file, href: notesUrl?.(note.file), external: true }))]
-  ].filter(([, , items]) => items.length) : [];
+  ] : [];
+  const groups = [['Create', Plus, commands.Create], ['Go to', ArrowRight, commands['Go to']], ...found].filter(([, , items]) => items.length);
   const first = groups[0]?.[2][0];
 
   function go(item) {
+    if (item?.action === 'new-task') {
+      setOpen(false);
+      setNewTask(true);
+      return;
+    }
     if (!item?.href) return;
     setOpen(false);
     if (item.external) window.location.assign(item.href);
@@ -76,6 +86,7 @@ export default function SearchPalette({ notesUrl }) {
           </div>
         </DialogContent>
       </Dialog>
+      <NewTaskDialog open={newTask} onOpenChange={setNewTask} />
     </>
   );
 }

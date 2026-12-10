@@ -23,6 +23,9 @@ struct RootView: View {
             }
         }
         .onOpenURL { router.handle($0) }
+        #if !os(macOS)
+        .sheet(isPresented: $router.showNewTask) { NewTaskView().environment(session) }
+        #endif
     }
 
     /// The Mac and the iPad have room for a sidebar, a page and an open task side by side; the iPhone gets tabs.
@@ -127,7 +130,7 @@ private struct Sidebar: View {
             HStack {
                 Spacer()
                 Button { LauncherPanel.shared.toggle() } label: { Image(systemName: "magnifyingglass") }
-                    .buttonStyle(.plain).foregroundStyle(Theme.secondary).help("Open the launcher (⌃⌥Space)")
+                    .buttonStyle(.plain).foregroundStyle(Theme.secondary).help("Open the launcher (\(ShortcutSettings.shared.shortcut(.launcher)?.display ?? "no shortcut"))")
             }
             .padding(.horizontal, 14).padding(.top, 12).padding(.bottom, 4)
             #else
