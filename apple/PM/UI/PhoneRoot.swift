@@ -17,10 +17,10 @@ struct PhoneRoot: View {
 
     var body: some View {
         TabView(selection: $tab) {
-            Tab("Today", image: Route.today.imageName, value: PhoneTab.home) { TodayScreen().background(Theme.canvas) }
-            Tab("Plan", image: Route.plan.imageName, value: PhoneTab.plan) { PlanScreen().background(Theme.canvas) }
-            Tab("Tasks", image: Route.tasks.imageName, value: PhoneTab.tasks) { TasksScreen().background(Theme.canvas) }
-            Tab("More", image: Lucide.asset("ellipsis"), value: PhoneTab.more) { more }
+            tabItem("Today", Route.today.icon, .home) { TodayScreen().background(Theme.canvas) }
+            tabItem("Plan", Route.plan.icon, .plan) { PlanScreen().background(Theme.canvas) }
+            tabItem("Tasks", Route.tasks.icon, .tasks) { TasksScreen().background(Theme.canvas) }
+            tabItem("More", "ellipsis", .more) { more }
             Tab("Launcher", image: Lucide.asset("search"), value: PhoneTab.search, role: .search) {
                 LauncherView(model: launcher, close: { tab = .home })
                     .task { launcher.reset(); await launcher.refresh() }
@@ -28,6 +28,11 @@ struct PhoneRoot: View {
         }
         .tint(Theme.accent)
         .overlay(alignment: .bottom) { BannerView().padding(.bottom, 64) }
+        // New task sits apart from the tabs, as a second glass control beside the tab bar. A sixth tab would make iOS fold the
+        // extras into its own More tab.
+        .overlay(alignment: .bottomTrailing) {
+            if tab != .search { NewTaskFloatingButton(bottomInset: 68) }
+        }
         .repoChooser()
         .dueDateChooser()
         .sheet(isPresented: Binding(get: { router.selectedTaskID != nil }, set: { if !$0 { router.selectedTaskID = nil } })) {
@@ -52,6 +57,12 @@ struct PhoneRoot: View {
         .onChange(of: router.route) { _, route in follow(route) }
         .onChange(of: tab) { _, tab in report(tab) }
         .onAppear { follow(router.route) }
+    }
+
+    private func tabItem<Content: View>(_ title: String, _ icon: String, _ value: PhoneTab, @ViewBuilder content: () -> Content) -> some TabContent<PhoneTab> {
+        Tab(value: value) { content() } label: {
+            Label { Text(title) } icon: { Image(uiImage: Lucide.tabImage(icon)) }
+        }
     }
 
     // MARK: More
@@ -144,6 +155,22 @@ struct PhoneRoot: View {
         case .more: break
         case .search: break
         }
+    }
+}
+
+/// The round glass + that opens New task, on the iPhone (above the tab bar) and the iPad (above the page's corner).
+struct NewTaskFloatingButton: View {
+    @Environment(AppRouter.self) private var router
+    var bottomInset: CGFloat
+
+    var body: some View {
+        Button { router.startNewTask() } label: {
+            Lucide("plus", size: 24).foregroundStyle(Theme.accent).frame(width: 56, height: 56)
+        }
+        .buttonStyle(.plain)
+        .glassEffect(.regular.interactive(), in: .circle)
+        .accessibilityLabel("New task")
+        .padding(.trailing, 16).padding(.bottom, bottomInset)
     }
 }
 #endif
