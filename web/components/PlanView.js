@@ -5,7 +5,8 @@ import { useRouter } from 'next/navigation';
 import { LoaderCircle, CalendarPlus, CalendarX, Plus, Sparkles, Trash2, Undo2, X, RotateCw } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
-import { applyEdits, clock12, dayLabel, dayOfLocal, duration } from '../lib/plan.js';
+import { useClock } from './LocaleProvider.js';
+import { applyEdits, dayLabel, dayOfLocal, duration } from '../lib/plan.js';
 import DayTimeline from './DayTimeline.js';
 import PlanRules from './PlanRules.js';
 import BrandIcon from './BrandIcon.js';
@@ -21,6 +22,7 @@ const statusText = { drafting: 'AI is planning', proposed: 'Proposed', locked: '
  * length by block) and saved when you book, or with "Save changes".
  */
 export default function PlanView({ initial }) {
+  const clock12 = useClock();
   const router = useRouter();
   const [plan, setPlan] = useState(initial);
   const [edits, setEdits] = useState({});

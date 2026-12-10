@@ -92,12 +92,16 @@ nonisolated enum Clock {
         return String(format: "%02d:%02d", clamped / 60, clamped % 60)
     }
 
-    /// "9:30 AM" from "09:30" or "2026-12-09T09:30".
-    static func label(_ text: String) -> String {
+    /// A time of day the way this Mac or iPhone writes it: "9:30 AM", "9:30 am" or "09:30", from "09:30" or "2026-12-09T09:30".
+    /// A whole hour drops its minutes on a clock with am and pm ("9 AM").
+    static func label(_ text: String, locale: Locale = .autoupdatingCurrent) -> String {
         let total = minutes(text)
-        let hours = total / 60
-        let minute = total % 60
-        return "\((hours + 11) % 12 + 1)\(minute == 0 ? "" : ":" + String(format: "%02d", minute)) \(hours < 12 ? "AM" : "PM")"
+        let twelveHour = DateFormatter.dateFormat(fromTemplate: "j", options: 0, locale: locale)?.contains("a") ?? false
+        let formatter = DateFormatter()
+        formatter.locale = locale
+        formatter.timeZone = TimeZone(identifier: "UTC")
+        formatter.setLocalizedDateFormatFromTemplate(twelveHour && total % 60 == 0 ? "j" : "jmm")
+        return formatter.string(from: Date(timeIntervalSince1970: TimeInterval(total * 60))).replacingOccurrences(of: "\u{202F}", with: " ").replacingOccurrences(of: "\u{00A0}", with: " ")
     }
 
     static func day(_ local: String) -> String { String(local.prefix(10)) }

@@ -11,24 +11,28 @@ import { Button } from './ui/button.js';
 import { Input } from './ui/input.js';
 import { Textarea } from './ui/textarea.js';
 import PlanRules from './PlanRules.js';
+import { useLocale } from './LocaleProvider.js';
+import { clock, parseClock } from '../lib/plan.js';
 
 const weekdayNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 // The API numbers days like JavaScript: 0 is Sunday, 1 is Monday.
 const weekdayNumbers = [1, 2, 3, 4, 5, 6, 0];
-const breakText = (breaks) => breaks.map((item) => `${item.start}-${item.end}`).join(', ');
+const breakText = (breaks, locale) => breaks.map((item) => `${clock(item.start, locale)}-${clock(item.end, locale)}`).join(', ');
 
+/** "12pm-12:45pm" (or 12:00-12:45) for each break; the API reads either way of writing a time. */
 function parseBreaks(text) {
   return text.split(',').map((part) => part.trim()).filter(Boolean).map((part) => {
-    const match = part.match(/^(\d{1,2}:\d{2})\s*-\s*(\d{1,2}:\d{2})$/);
-    if (!match) throw new Error(`"${part}" is not a break like 12:00-12:45`);
-    return { start: match[1].padStart(5, '0'), end: match[2].padStart(5, '0') };
+    const start = parseClock(part.split(/\s*[-–]\s*/)[0] || '');
+    const end = parseClock(part.split(/\s*[-–]\s*/)[1] || '');
+    if (!start || !end) throw new Error(`"${part}" is not a break like 12pm-12:45pm`);
+    return { start, end };
   });
 }
 
-/** Everything about how days are planned. Nothing here is built in: the work day, breaks and block sizes are yours. */
 export default function PlanSettings({ settings, calendars, target }) {
   const router = useRouter();
-  const [values, setValues] = useState({ ...settings, breaks: breakText(settings.breaks || []), model: settings.claude_model || '', timezone: settings.timezone || '' });
+  const locale = useLocale();
+  const [values, setValues] = useState({ ...settings, breaks: breakText(settings.breaks || [], locale), model: settings.claude_model || '', timezone: settings.timezone || '' });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const list = calendars;
@@ -84,7 +88,7 @@ export default function PlanSettings({ settings, calendars, target }) {
               ))}
             </div>
           </div>
-          {field('Breaks', <Input value={values.breaks} onChange={set('breaks')} placeholder="12:00-12:45" />, 'Time that is never planned over, as start-end, separated by commas.')}
+          {field('Breaks', <Input value={values.breaks} onChange={set('breaks')} placeholder="12pm-12:45pm" />, 'Time that is never planned over, as start-end, separated by commas.')}
           {field('Lunch (minutes)', <Input type="number" min={0} max={180} value={values.lunch_minutes} onChange={number('lunch_minutes')} />, 'Kept clear when nothing on your calendar says "lunch" in the window below. 0 turns it off.')}
           {field('Lunch window', (
             <div className="flex items-center gap-2">

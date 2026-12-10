@@ -1,4 +1,5 @@
-import { getApiData, getLinks } from '../lib/api.js';
+import { getApiData, getLinks, requestLocale } from '../lib/api.js';
+import { LocaleProvider } from '../components/LocaleProvider.js';
 import AppShell from '../components/AppShell.js';
 import { Toaster } from '../components/ui/sonner.js';
 import './globals.css';
@@ -17,11 +18,13 @@ export function generateMetadata() {
 }
 
 export default async function RootLayout({ children }) {
-  const [links, session] = await Promise.all([getLinks(), getApiData('/auth/session')]);
+  const [links, session, locale] = await Promise.all([getLinks(), getApiData('/auth/session'), requestLocale()]);
   return (
     <html lang="en">
       <body>
-        <AppShell version={process.env.APP_VERSION || 'dev'} notes={links} user={session.data?.user ?? null} brand={brand()}>{children}</AppShell>
+        <LocaleProvider locale={locale}>
+          <AppShell version={process.env.APP_VERSION || 'dev'} notes={links} user={session.data?.user ?? null} brand={brand()}>{children}</AppShell>
+        </LocaleProvider>
         <Toaster />
       </body>
     </html>

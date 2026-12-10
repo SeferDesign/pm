@@ -20,7 +20,7 @@ test('times in a zone: working hours are the same local time all year', () => {
 test('settings start at 8:30 to 4:30 and every part can be changed, with sensible limits', () => {
   assert.deepEqual([defaultPlanning.work_start, defaultPlanning.work_end], ['08:30', '16:30']);
   const changed = normalizePlanning({ work_start: '9:00', work_end: '17:30', workdays: [1, 2, 3, 4], breaks: [{ label: 'Lunch', start: '12:00', end: '12:45' }], buffer_minutes: 5 });
-  assert.deepEqual([changed.work_start, changed.work_end, changed.workdays, changed.breaks[0].label, changed.buffer_minutes], ['9:00', '17:30', [1, 2, 3, 4], 'Lunch', 5]);
+  assert.deepEqual([changed.work_start, changed.work_end, changed.workdays, changed.breaks[0].label, changed.buffer_minutes], ['09:00', '17:30', [1, 2, 3, 4], 'Lunch', 5]);
   for (const bad of [{ work_start: '25:00' }, { work_end: '08:00' }, { workdays: [] }, { breaks: [{ start: '13:00', end: '12:00' }] }, { buffer_minutes: -1 }, { min_block_minutes: 200, max_block_minutes: 100 }, { timezone: 'Mars/Base' }]) {
     assert.throws(() => normalizePlanning(bad), (error) => error.status === 400, JSON.stringify(bad));
   }
@@ -74,4 +74,17 @@ test('a day with no lunch keeps 30 minutes clear in the middle of 10 to 2, where
     assert.throws(() => normalizePlanning(bad), (error) => error.status === 400, JSON.stringify(bad));
   }
   assert.deepEqual(['Lunch with Sam', 'team LUNCH', 'Brunch'].map(isLunch), [true, true, false]);
+});
+
+test('times are read however they are written, and stored as HH:MM', async () => {
+  const { canonicalTime, clockLabel, localeOf } = await import('../src/planning/time.js');
+  assert.deepEqual(['8:50pm', '8:50 PM', '20:50', '8pm', '12am', '12:15 pm'].map(canonicalTime), ['20:50', '20:50', '20:50', '20:00', '00:00', '12:15']);
+  assert.deepEqual(['8', '25:00', '13pm', 'noon', ''].map(canonicalTime), [null, null, null, null, null]);
+  const settings = normalizePlanning({ work_start: '8:30am', work_end: '4:30pm', breaks: [{ label: 'Lunch', start: '12pm', end: '12:45pm' }], lunch_start: '10am', lunch_end: '2pm' });
+  assert.deepEqual([settings.work_start, settings.work_end, settings.breaks[0].start, settings.breaks[0].end, settings.lunch_start, settings.lunch_end], ['08:30', '16:30', '12:00', '12:45', '10:00', '14:00']);
+  assert.equal(clockLabel('20:50', 'en-US'), '8:50 PM');
+  assert.equal(clockLabel('09:00', 'en-US'), '9 AM');
+  assert.equal(clockLabel('20:50', 'en-GB'), '20:50');
+  assert.equal(localeOf('en-AU,en;q=0.9'), 'en-AU');
+  assert.equal(localeOf(undefined), 'en-US');
 });

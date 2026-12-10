@@ -424,7 +424,7 @@ export async function describePlan(deps, plan, { now = Date.now() } = {}) {
     id: plan.id, kind: plan.kind, by: plan.plan_by || 'task', start_date: plan.start_date, end_date: plan.end_date, status: plan.status, source: plan.source, summary: plan.summary,
     note: plan.note, instruction: plan.instruction, revision: plan.revision, locked_at: plan.locked_at, zone: context.zone,
     settings: { work_start: context.settings.work_start, work_end: context.settings.work_end },
-    rules: describeRules(context.settings),
+    rules: describeRules(context.settings, deps.locale),
     blocks: live.map((block) => ({ id: block.id, task_id: block.task_id, title: block.title, tasks: (block.tasks || []).map(({ id, title }) => ({ id, title })), ...when(block.start, context.zone, 'start'), ...when(block.end, context.zone, 'end'), minutes: Math.round((block.end - block.start) / MINUTE), reason: block.reason, on_calendar: Boolean(block.event) })),
     deferred: plan.deferred.map((item) => ({ ...item, title: context.candidates.find((task) => task.id === item.task_id)?.title || null })),
     days: context.days.map((day) => ({

@@ -17,8 +17,9 @@ struct LogicTests {
     @Test func clock() {
         #expect(Clock.minutes("2026-12-09T09:30") == 570)
         #expect(Clock.text(570) == "09:30")
-        #expect(Clock.label("2026-12-09T13:00") == "1 PM")
-        #expect(Clock.label("00:15") == "12:15 AM")
+        #expect(Clock.label("2026-12-09T13:00", locale: Locale(identifier: "en_US")) == "1 PM")
+        #expect(Clock.label("2026-12-09T20:50", locale: Locale(identifier: "en_GB")) == "20:50")
+        #expect(Clock.label("00:15", locale: Locale(identifier: "en_US")) == "12:15 AM")
         #expect(Clock.duration(90) == "1h 30m")
         #expect(Clock.duration(45) == "45m")
     }

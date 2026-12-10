@@ -1,6 +1,6 @@
 // How planning behaves, kept as one setting you can change on the Plan settings page. Nothing here is fixed in code:
 // the 8:30 to 4:30 day is only the starting value.
-import { toMinutes } from './time.js';
+import { canonicalTime, toMinutes } from './time.js';
 
 export const defaultPlanning = {
   work_start: '08:30',
@@ -43,19 +43,23 @@ export function normalizePlanning(input = {}, { strict = true } = {}) {
   const settings = { ...merged };
   const start = toMinutes(merged.work_start);
   const end = toMinutes(merged.work_end);
-  if (start === null || end === null) fail('Work hours need to be times like 08:30');
+  if (start === null || end === null) fail('Work hours need to be times like 8:30am');
   if (end <= start) fail('The working day has to end after it starts');
+  settings.work_start = canonicalTime(merged.work_start);
+  settings.work_end = canonicalTime(merged.work_end);
   settings.workdays = [...new Set((Array.isArray(merged.workdays) ? merged.workdays : []).map(Number))].filter((day) => Number.isInteger(day) && day >= 0 && day <= 6).sort();
   if (strict && !settings.workdays.length) fail('Pick at least one working day');
   settings.breaks = (Array.isArray(merged.breaks) ? merged.breaks : []).map((item) => {
     const from = toMinutes(item?.start);
     const to = toMinutes(item?.end);
-    if (from === null || to === null || to <= from) fail('Each break needs a start and a later end, like 12:00 to 12:30');
-    return { label: String(item.label || 'Break').slice(0, 40), start: item.start, end: item.end };
+    if (from === null || to === null || to <= from) fail('Each break needs a start and a later end, like 12pm to 12:30pm');
+    return { label: String(item.label || 'Break').slice(0, 40), start: canonicalTime(item.start), end: canonicalTime(item.end) };
   });
   const lunchFrom = toMinutes(merged.lunch_start);
   const lunchTo = toMinutes(merged.lunch_end);
-  if (lunchFrom === null || lunchTo === null) fail('The lunch window needs times like 10:00');
+  if (lunchFrom === null || lunchTo === null) fail('The lunch window needs times like 10am');
+  settings.lunch_start = canonicalTime(merged.lunch_start);
+  settings.lunch_end = canonicalTime(merged.lunch_end);
   const lunchMinutes = Number(merged.lunch_minutes);
   if (!Number.isFinite(lunchMinutes) || lunchMinutes < 0 || lunchMinutes > 180) fail('lunch minutes has to be between 0 and 180 (0 turns it off)');
   settings.lunch_minutes = Math.round(lunchMinutes);

@@ -6,11 +6,42 @@ export const minutesOfLocal = (local) => Number(local.slice(11, 13)) * 60 + Numb
 export const dayOfLocal = (local) => local.slice(0, 10);
 export const toClock = (minutes) => `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
 
-/** "9:30 AM" from "09:30" or "2026-12-09T09:30". */
-export function clock12(text) {
+const clockFormats = new Map();
+/**
+ * A time of day the way the reader's locale writes it, from "09:30" or "2026-12-09T09:30": "9:30 AM" (en-US), "9:30 am" (en-AU),
+ * "09:30" (en-GB). A whole hour drops its minutes where the clock has am and pm ("9 AM"). `locale` is the person's (see
+ * `useClock`); without one, the runtime's own.
+ */
+export function clock(text, locale) {
   const time = text.length > 5 ? text.slice(11, 16) : text;
   const [hours, minutes] = time.split(':').map(Number);
-  return `${((hours + 11) % 12) + 1}${minutes ? `:${String(minutes).padStart(2, '0')}` : ''} ${hours < 12 ? 'AM' : 'PM'}`;
+  const key = locale || '';
+  if (!clockFormats.has(key)) {
+    const options = { timeZone: 'UTC', hour: 'numeric' };
+    clockFormats.set(key, { full: new Intl.DateTimeFormat(locale, { ...options, minute: '2-digit' }), hours: new Intl.DateTimeFormat(locale, options) });
+  }
+  const { full, hours: hoursOnly } = clockFormats.get(key);
+  const date = new Date(Date.UTC(2000, 0, 1, hours, minutes));
+  return (full.resolvedOptions().hour12 && !minutes ? hoursOnly : full).format(date).replace(/[\u202f\u00a0]/g, ' ');
+}
+
+/** What a person types for a time ("8:50pm", "8:50 PM", "20:50", "8pm") as "HH:MM"; null if it is not one. */
+export function parseClock(text) {
+  const match = /^(\d{1,2})(?::([0-5]\d))?\s*([ap])\.?m?\.?$|^(\d{1,2}):([0-5]\d)$/i.exec(String(text).trim());
+  if (!match) return null;
+  let hours;
+  let minutes;
+  if (match[4] !== undefined) {
+    hours = Number(match[4]);
+    minutes = Number(match[5]);
+    if (hours > 23) return null;
+  } else {
+    hours = Number(match[1]);
+    minutes = Number(match[2] || 0);
+    if (hours < 1 || hours > 12) return null;
+    hours = (hours % 12) + (match[3].toLowerCase() === 'p' ? 12 : 0);
+  }
+  return `${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}`;
 }
 
 const weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];

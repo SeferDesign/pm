@@ -1,10 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { applyEdits, clock12, dayLabel, duration, following, layoutLanes, minutesOfLocal, previous, toClock } from '../lib/plan.js';
+import { applyEdits, clock, parseClock, dayLabel, duration, following, layoutLanes, minutesOfLocal, previous, toClock } from '../lib/plan.js';
 import { mondayOf } from '../lib/schedule.js';
 
 test('times and days read the way a person says them', () => {
-  assert.deepEqual([clock12('09:30'), clock12('2026-12-09T13:00'), clock12('00:15'), clock12('12:00')], ['9:30 AM', '1 PM', '12:15 AM', '12 PM']);
+  assert.deepEqual([clock('09:30', 'en-US'), clock('2026-12-09T13:00', 'en-US'), clock('00:15', 'en-US'), clock('12:00', 'en-US')], ['9:30 AM', '1 PM', '12:15 AM', '12 PM']);
+  assert.equal(clock('20:50', 'en-GB'), '20:50');
+  assert.deepEqual(['8:50pm', '8:50 PM', '20:50', '8pm', '12am', '25:00', 'noon'].map(parseClock), ['20:50', '20:50', '20:50', '20:00', '00:00', null, null]);
   assert.equal(dayLabel('2026-12-09'), 'Wed, Dec 9');
   assert.deepEqual([duration(45), duration(60), duration(90), duration(125)], ['45m', '1h', '1h 30m', '2h 5m']);
   assert.deepEqual([minutesOfLocal('2026-12-09T09:30'), toClock(570)], [570, '09:30']);

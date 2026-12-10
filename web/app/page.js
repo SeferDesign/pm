@@ -1,7 +1,7 @@
 import Link from 'next/link';
-import { getApiData, getLinks } from '../lib/api.js';
+import { getApiData, getLinks, requestLocale } from '../lib/api.js';
 import { plural, sourceLabels, timeAgo, today } from '../lib/format.js';
-import { clock12, dayLabel, duration } from '../lib/plan.js';
+import { clock, dayLabel, duration } from '../lib/plan.js';
 import Notice from '../components/Notice.js';
 import NewTaskDialog from '../components/NewTaskDialog.js';
 import PageHeading from '../components/PageHeading.js';
@@ -20,7 +20,7 @@ function Stat({ label, value, href }) {
 }
 
 export default async function OverviewPage() {
-  const [{ data, error }, links, todaysPlans] = await Promise.all([getApiData('/overview'), getLinks(), getApiData(`/plans?date=${today()}&kind=day`)]);
+  const [{ data, error }, links, todaysPlans, locale] = await Promise.all([getApiData('/overview'), getLinks(), getApiData(`/plans?date=${today()}&kind=day`), requestLocale()]);
   if (error) return <Notice>{error}</Notice>;
   const planned = todaysPlans.data?.filter((plan) => plan.status !== 'discarded').sort((a, b) => b.id - a.id)[0];
   const todaysPlan = planned ? (await getApiData(`/plans/${planned.id}`)).data : null;
@@ -52,7 +52,7 @@ export default async function OverviewPage() {
             <Link href="/plan" className="ml-auto text-sm underline-offset-4 hover:underline">{todaysPlan.status === 'locked' ? 'Open' : 'Review and book'}</Link>
           </div>
           <ul className="grid gap-0.5 text-sm text-muted-foreground">
-            {todaysPlan.blocks.slice(0, 4).map((block) => <li key={block.id}><span className="tabular-nums">{clock12(block.start_local)}</span> {block.title}</li>)}
+            {todaysPlan.blocks.slice(0, 4).map((block) => <li key={block.id}><span className="tabular-nums">{clock(block.start_local, locale)}</span> {block.title}</li>)}
           </ul>
         </section>
       ) : !planned ? (

@@ -107,12 +107,14 @@ impl Api {
         let url = format!("{}/v1{path}", self.base);
         let auth = format!("Bearer {}", token.map_or_else(|| self.bearer(), |token| Ok(token.to_string()))?);
         let body = body.cloned().unwrap_or(Value::Null);
+        // pm's server words times the way the terminal's language does ("8:50 pm" or "20:50").
+        let language = crate::clock::accept_language().unwrap_or_else(|| "en-US".into());
         let sent = match method {
-            "GET" => self.agent.get(&url).header("Authorization", &auth).call(),
-            "DELETE" => self.agent.delete(&url).header("Authorization", &auth).call(),
-            "PATCH" => self.agent.patch(&url).header("Authorization", &auth).send_json(&body),
-            "PUT" => self.agent.put(&url).header("Authorization", &auth).send_json(&body),
-            _ => self.agent.post(&url).header("Authorization", &auth).send_json(&body),
+            "GET" => self.agent.get(&url).header("Authorization", &auth).header("Accept-Language", &language).call(),
+            "DELETE" => self.agent.delete(&url).header("Authorization", &auth).header("Accept-Language", &language).call(),
+            "PATCH" => self.agent.patch(&url).header("Authorization", &auth).header("Accept-Language", &language).send_json(&body),
+            "PUT" => self.agent.put(&url).header("Authorization", &auth).header("Accept-Language", &language).send_json(&body),
+            _ => self.agent.post(&url).header("Authorization", &auth).header("Accept-Language", &language).send_json(&body),
         };
         self.finish(sent)
     }

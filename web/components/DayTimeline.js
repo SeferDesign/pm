@@ -1,4 +1,7 @@
-import { clock12, layoutLanes, minutesOfLocal, toClock } from '../lib/plan.js';
+'use client';
+
+import { layoutLanes, minutesOfLocal, toClock } from '../lib/plan.js';
+import { useClock } from './LocaleProvider.js';
 import { cn } from '../lib/utils.js';
 
 const PIXELS_PER_HOUR = 56;
@@ -14,6 +17,7 @@ const MIN_HEIGHT = 20;
  * `lunch` is the stretch kept clear for lunch when the day has none of its own.
  */
 export default function DayTimeline({ events, blocks, start, end, lunch = null, compact = false, onEvent = null }) {
+  const clock12 = useClock();
   const from = Math.max(Math.floor((Number(start.slice(0, 2)) * 60 + Number(start.slice(3, 5)) - 30) / 60) * 60, 0);
   const to = Math.min(Math.ceil((Number(end.slice(0, 2)) * 60 + Number(end.slice(3, 5)) + 30) / 60) * 60, 24 * 60);
   const top = (minutes) => ((Math.min(Math.max(minutes, from), to) - from) / 60) * PIXELS_PER_HOUR;

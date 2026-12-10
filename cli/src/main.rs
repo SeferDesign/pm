@@ -3,6 +3,7 @@
 
 mod agent;
 mod api;
+mod clock;
 mod config;
 mod launch;
 mod notes;
@@ -401,22 +402,22 @@ enum CalendarsSub {
 
 #[derive(Args, Default)]
 struct PlanningArgs {
-    /// The working day starts at this time, such as 08:30.
+    /// The working day starts at this time, such as 8:30am.
     #[arg(long)]
     work_start: Option<String>,
-    /// The working day ends at this time, such as 16:30.
+    /// The working day ends at this time, such as 4:30pm.
     #[arg(long)]
     work_end: Option<String>,
     /// Working days, 0 (Sunday) to 6 (Saturday), such as 1,2,3,4,5.
     #[arg(long)]
     workdays: Option<String>,
-    /// A fixed break in every working day: "Lunch 12:00-12:30". Repeat for more; "none" clears them.
+    /// A fixed break in every working day: "Lunch 12pm-12:30pm". Repeat for more; "none" clears them.
     #[arg(long = "break")]
     breaks: Vec<String>,
     /// Minutes kept clear for lunch when no event with "lunch" in its name falls in the lunch window (0 turns it off).
     #[arg(long)]
     lunch: Option<u32>,
-    /// The lunch window, such as 10:00-14:00.
+    /// The lunch window, such as 10am-2pm.
     #[arg(long)]
     lunch_window: Option<String>,
     /// Minutes of room kept around meetings and between blocks.
@@ -1594,9 +1595,9 @@ fn quick_links(entities: &[Value], notes_paths: &[String], session: &Value) -> V
 
 // ------------------------------------------------------------------------------------------------ planning
 
-/// "09:00" from "2026-12-09T09:00".
-fn clock(local: &str) -> &str {
-    local.get(11..16).unwrap_or(local)
+/// "9 AM" or "09:00" from "2026-12-09T09:00", the way the terminal's language writes a time.
+fn clock(local: &str) -> String {
+    clock::label(local)
 }
 
 /// A plan as text: its blocks by day with the calendar around them, then what did not fit.
@@ -1749,7 +1750,7 @@ fn planning(api: &Api, args: PlanningArgs, out: &Out) -> Result<()> {
         changes["lunch_minutes"] = json!(minutes);
     }
     if let Some(window) = &args.lunch_window {
-        let (start, end) = window.split_once('-').ok_or_else(|| coded("invalid_input", format!("a lunch window looks like 10:00-14:00, not \"{window}\"")))?;
+        let (start, end) = window.split_once('-').ok_or_else(|| coded("invalid_input", format!("a lunch window looks like 10am-2pm, not \"{window}\"")))?;
         changes["lunch_start"] = json!(start.trim());
         changes["lunch_end"] = json!(end.trim());
     }
@@ -1761,12 +1762,12 @@ fn planning(api: &Api, args: PlanningArgs, out: &Out) -> Result<()> {
     }
     let settings = if changes.as_object().is_some_and(|map| map.is_empty()) { api.get("/planning/settings")? } else { api.patch("/planning/settings", &changes)? };
     let days = settings["workdays"].as_array().map(|list| list.iter().filter_map(Value::as_i64).map(|day| ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][day.rem_euclid(7) as usize]).collect::<Vec<_>>().join(" ")).unwrap_or_default();
-    let breaks = settings["breaks"].as_array().filter(|list| !list.is_empty()).map(|list| list.iter().map(|item| format!("{} {}-{}", str_of(item, "label"), str_of(item, "start"), str_of(item, "end"))).collect::<Vec<_>>().join(", ")).unwrap_or_else(|| "none".into());
-    let lunch = if num(&settings, "lunch_minutes") > 0 { format!("{} min kept clear between {} and {} when no event says lunch", num(&settings, "lunch_minutes"), str_of(&settings, "lunch_start"), str_of(&settings, "lunch_end")) } else { "none kept clear".to_string() };
+    let breaks = settings["breaks"].as_array().filter(|list| !list.is_empty()).map(|list| list.iter().map(|item| format!("{} {}-{}", str_of(item, "label"), clock(str_of(item, "start")), clock(str_of(item, "end")))).collect::<Vec<_>>().join(", ")).unwrap_or_else(|| "none".into());
+    let lunch = if num(&settings, "lunch_minutes") > 0 { format!("{} min kept clear between {} and {} when no event says lunch", num(&settings, "lunch_minutes"), clock(str_of(&settings, "lunch_start")), clock(str_of(&settings, "lunch_end"))) } else { "none kept clear".to_string() };
     let rules: Vec<String> = settings["rules"].as_array().cloned().unwrap_or_default().iter().map(|rule| format!("  - {}", str_of(rule, "text"))).collect();
     out.done(format!(
         "Working day    {}-{}  ({days}; {})\nBreaks         {breaks}\nLunch          {lunch}\nRoom           {} min around meetings and between blocks\nBlocks         {}-{} min; {} min when unknown; at most {} min of tasks a day\nPlans by       {}\nAI             {}\nPreferences    {}\n\nRules in use\n{}",
-        str_of(&settings, "work_start"), str_of(&settings, "work_end"), str_of(&settings, "zone"), num(&settings, "buffer_minutes"), num(&settings, "min_block_minutes"), num(&settings, "max_block_minutes"),
+        clock(str_of(&settings, "work_start")), clock(str_of(&settings, "work_end")), str_of(&settings, "zone"), num(&settings, "buffer_minutes"), num(&settings, "min_block_minutes"), num(&settings, "max_block_minutes"),
         num(&settings, "default_task_minutes"), num(&settings, "max_focus_minutes"), str_of(&settings, "plan_by"), if settings["use_claude"].as_bool() == Some(true) { "on" } else { "off" },
         Some(str_of(&settings, "preferences")).filter(|text| !text.is_empty()).unwrap_or("none"), rules.join("\n")), json!({ "settings": settings }));
     Ok(())
@@ -1779,7 +1780,7 @@ fn parse_breaks(items: &[String]) -> Result<Vec<Value>> {
     }
     items.iter().map(|item| {
         let (label, times) = item.rsplit_once(' ').map(|(label, times)| (label.trim(), times)).unwrap_or(("Break", item.as_str()));
-        let (start, end) = times.split_once('-').ok_or_else(|| coded("invalid_input", format!("a break looks like \"Lunch 12:00-12:30\", not \"{item}\"")))?;
+        let (start, end) = times.split_once('-').ok_or_else(|| coded("invalid_input", format!("a break looks like \"Lunch 12pm-12:30pm\", not \"{item}\"")))?;
         Ok(json!({ "label": label, "start": start, "end": end }))
     }).collect()
 }
@@ -2062,8 +2063,8 @@ mod tests {
             "deferred": [{ "title": "Later thing", "reason": "no room" }]
         });
         let text = plan_text(&plan);
-        let fix = text.find("08:30-09:30  Fix it").unwrap();
-        let call = text.find("10:00-11:00  Call").unwrap();
+        let fix = text.find(&format!("{}-{}  Fix it", clock("08:30"), clock("09:30"))).unwrap();
+        let call = text.find(&format!("{}-{}  Call", clock("10:00"), clock("11:00"))).unwrap();
         assert!(fix < call && !text.contains("Birthday"));
         assert!(text.contains("✓ on your calendar") && text.contains("Later thing  no room") && text.starts_with("day plan 2030-06-12"));
         assert!(Cli::try_parse_from(["pm", "agenda", "week", "--book", "--unbook"]).is_err());

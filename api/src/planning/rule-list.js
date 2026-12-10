@@ -1,5 +1,7 @@
 // The rules a plan follows, in plain words, worked out from the planning settings so the list is always the one in force.
 // Shown on the plan, in the planning settings, in `pm planning` and in the Apple app.
+import { clockLabel } from './time.js';
+
 const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 /** "Mon to Fri", "Mon, Wed and Fri". */
@@ -11,17 +13,18 @@ function dayList(days) {
 }
 
 /** [{ id, text }]: one line per rule, for the settings given. */
-export function describeRules(settings) {
+export function describeRules(settings, locale = 'en-US') {
+  const at = (time) => clockLabel(time, locale);
   const rules = [
-    { id: 'hours', text: `Work is planned on ${dayList(settings.workdays)}, from ${settings.work_start} to ${settings.work_end}.` }
+    { id: 'hours', text: `Work is planned on ${dayList(settings.workdays)}, from ${at(settings.work_start)} to ${at(settings.work_end)}.` }
   ];
-  if (settings.breaks.length) rules.push({ id: 'breaks', text: `Never planned over: ${settings.breaks.map((item) => `${item.label} ${item.start}-${item.end}`).join(', ')}.` });
+  if (settings.breaks.length) rules.push({ id: 'breaks', text: `Never planned over: ${settings.breaks.map((item) => `${item.label} ${at(item.start)} to ${at(item.end)}`).join(', ')}.` });
   rules.push({ id: 'meetings', text: `A calendar event blocks its time, with ${settings.buffer_minutes} minutes of room around it and between blocks. Calendars you set to ignore are never read.` });
   rules.push({ id: 'free', text: 'An event marked Free does not block time: it still shows on the calendar, but work can be booked over it. Declined events, all-day notes (holidays, birthdays) and events pm created do not block either; out-of-office days do.' });
   rules.push({
     id: 'lunch',
     text: settings.lunch_minutes > 0
-      ? `If no event with "lunch" in its name falls between ${settings.lunch_start} and ${settings.lunch_end}, ${settings.lunch_minutes} minutes are kept clear for lunch, as near the middle of that time as your calendar allows.`
+      ? `If no event with "lunch" in its name falls between ${at(settings.lunch_start)} and ${at(settings.lunch_end)}, ${settings.lunch_minutes} minutes are kept clear for lunch, as near the middle of that time as your calendar allows.`
       : 'No time is kept clear for lunch.'
   });
   rules.push({ id: 'blocks', text: `Blocks are ${settings.min_block_minutes} to ${settings.max_block_minutes} minutes; longer work is split. A task with no estimate gets ${settings.default_task_minutes} minutes. At most ${settings.max_focus_minutes} minutes of tasks go in a day.` });

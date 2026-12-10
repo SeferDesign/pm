@@ -45,13 +45,61 @@ export function instantAt(day, minutes, timeZone) {
   return new Date(result);
 }
 
-/** "08:30" -> 510. Null for anything that is not a time. */
+/**
+ * A time of day as minutes since midnight, in any way a person writes it: "08:30", "20:50", "8:50pm", "8:50 PM", "8pm".
+ * Null for anything that is not a time. (Stored times are always "HH:MM"; this is what lets every client take the other forms.)
+ */
 export function toMinutes(text) {
-  const match = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(String(text ?? '').trim());
-  return match ? Number(match[1]) * 60 + Number(match[2]) : null;
+  const match = /^(\d{1,2})(?::([0-5]\d))?\s*([ap])\.?m?\.?$|^(\d{1,2}):([0-5]\d)$/i.exec(String(text ?? '').trim());
+  if (!match) return null;
+  if (match[4] !== undefined) return Number(match[4]) <= 23 ? Number(match[4]) * 60 + Number(match[5]) : null;
+  const hours = Number(match[1]);
+  if (hours < 1 || hours > 12) return null;
+  return ((hours % 12) + (match[3].toLowerCase() === 'p' ? 12 : 0)) * 60 + Number(match[2] || 0);
 }
 
 export const fromMinutes = (minutes) => `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+
+/** A time of day as the stored "HH:MM", whatever way it was written; null if it is not a time. */
+export function canonicalTime(text) {
+  const minutes = toMinutes(text);
+  return minutes === null ? null : fromMinutes(minutes);
+}
+
+/** The language a request asks for ("en-AU"), from its Accept-Language header; "en-US" when there is none that works. */
+export function localeOf(header) {
+  for (const part of String(header || '').split(',')) {
+    const tag = part.split(';')[0].trim();
+    if (!tag || tag === '*') continue;
+    try {
+      return Intl.getCanonicalLocales(tag)[0];
+    } catch {
+      // try the next one
+    }
+  }
+  return 'en-US';
+}
+
+const clockFormats = new Map();
+/**
+ * A time of day the way the locale writes it: "8:50 PM" for en-US, "8:50 pm" for en-AU, "20:50" for en-GB. A whole hour drops
+ * its minutes where the clock has am and pm ("9 AM"). `value` is minutes since midnight or any text `toMinutes` reads.
+ */
+export function clockLabel(value, locale = 'en-US') {
+  const minutes = typeof value === 'number' ? value : toMinutes(value);
+  if (minutes === null) return String(value);
+  const key = locale;
+  if (!clockFormats.has(key)) {
+    const options = { timeZone: 'UTC', hour: 'numeric' };
+    clockFormats.set(key, {
+      full: new Intl.DateTimeFormat(locale, { ...options, minute: '2-digit' }),
+      hours: new Intl.DateTimeFormat(locale, options)
+    });
+  }
+  const { full, hours } = clockFormats.get(key);
+  const date = new Date(Date.UTC(2000, 0, 1, 0, minutes));
+  return (full.resolvedOptions().hour12 && minutes % 60 === 0 ? hours : full).format(date).replace(/[\u202f\u00a0]/g, ' ');
+}
 
 export function addDays(day, count) {
   const date = new Date(`${day}T12:00:00Z`);

@@ -12,7 +12,7 @@ Open **Plan** in the web app, or run `pm agenda` (see below).
    Declined, cancelled and "free" (transparent) events and all-day events don't block time; out-of-office does. Events
    marked **Free** still show on the day as a dashed outline over the plan, and work can be booked over them.
    What is left of your work day, minus breaks, lunch and a buffer around meetings, is the free time.
-   **Lunch:** if no event with "lunch" in its name (marked Free or not) falls between 10:00 and 14:00, 30 minutes are kept
+   **Lunch:** if no event with "lunch" in its name (marked Free or not) falls between 10am and 2pm, 30 minutes are kept
    clear for it, as near the middle of that window as the calendar allows, and drawn on the day as "Lunch". A day that has
    a lunch event, or a break named lunch, keeps nothing extra clear; if meetings leave no 30 minutes in the window,
    nothing can be kept.
@@ -60,16 +60,23 @@ Code's non-interactive mode) with the request and takes back structured JSON. Th
   preferences. Nothing else leaves the machine, and nothing goes to the AI when "Let AI propose plans" is off.
 - If the agent is not running, you still get the rule-based plan right away.
 
+## Times
+
+Times are shown the way you write them: "8:50 PM" or "8:50 pm" on a 12-hour clock, "20:50" on a 24-hour one. The web app uses your
+browser's language, the Mac and iPhone apps the language and clock set in System Settings, and the `pm` command the language of
+your terminal (`LC_ALL`, `LC_TIME` or `LANG`; set `PM_CLOCK=12` or `PM_CLOCK=24` to choose). Anywhere you type a time (settings,
+`--work-start`, `--break`) you can use either way: `8:50pm`, `8:50 PM` and `20:50` are the same time, and pm stores `20:50`.
+
 ## Settings
 
 **Plan → Planning settings** (or `pm planning`). None of it is built in:
 
 | Setting | Default |
 | --- | --- |
-| Work day | 08:30 to 16:30 |
+| Work day | 8:30am to 4:30pm |
 | Work days | Monday to Friday |
-| Breaks | none (for example `12:00-12:45`) |
-| Lunch | 30 minutes kept clear when no event says lunch, in a window of 10:00 to 14:00 (0 turns it off) |
+| Breaks | none (for example `12pm-12:45pm`) |
+| Lunch | 30 minutes kept clear when no event says lunch, in a window of 10am to 2pm (0 turns it off) |
 | Plan by | project ("Client - project" events); or task. Pick the other when you make a plan, or change the default here (`pm planning --by task`) |
 | Gap between blocks and around meetings | 10 minutes |
 | A task with no estimate | 45 minutes |
@@ -122,7 +129,7 @@ Google only signs people in through an app registered with it, so create one. Th
 | `pm agenda -i "keep the afternoon clear"` | Makes a plan with your instruction (with `--id <plan>`, asks the AI to change that plan). |
 | `pm agenda --id <plan> --book` / `--unbook` / `--discard` | Books the plan onto your calendar, takes it off, or removes it. `--book` also works when making a plan (`--lock` and `--unlock` still work as older names). |
 | `pm calendars` | Your Google calendars: `use` (planned around) or `ignore` (never read), and the calendar planned events are added to. `pm calendars sync` re-reads the list; `pm calendars use <id…>` and `pm calendars ignore <id…>` change it; `pm calendars target <id>` picks the calendar for planned events (no id: the main one). |
-| `pm planning` | Shows the settings; flags such as `--work-start 08:30 --work-end 16:30 --workdays 1,2,3,4,5 --break "Lunch 12:00-12:30" --by project --ai on` change them. |
+| `pm planning` | Shows the settings; flags such as `--work-start 8:30am --work-end 4:30pm --workdays 1,2,3,4,5 --break "Lunch 12pm-12:30pm" --by project --ai on` change them. |
 
 Every command takes `--json`.
 
