@@ -20,11 +20,15 @@ struct TodayScreen: View {
     var body: some View {
         VStack(spacing: 0) {
             PageTitle(title: "Today", subtitle: "What needs your attention now: overdue tasks and the ones planned for or due today and tomorrow.") {
+                // On the iPhone and iPad, New task and Sync are toolbar items.
+                #if os(macOS)
                 HStack(spacing: 8) {
                     Button { newTask = true } label: { Label("New task", icon: "plus") }.buttonStyle(.quiet)
                     Button { Task { await session.sync() } } label: { Label("Sync", icon: "refresh-cw") }.buttonStyle(.quiet)
                 }
+                #endif
             }
+            .syncToolbar()
             Divider().overlay(Theme.divider)
             Loaded(load: { session in try await session.get("/tasks", query: ["scheduled": "true", "limit": "500"]) as [PMTask] }) { tasks, _ in
                 ScrollView { TaskSections(sections: Self.sections(tasks), empty: "Nothing is overdue, or planned or due today or tomorrow. See Upcoming for what is further out.") }
@@ -50,11 +54,14 @@ struct InProgressScreen: View {
         Loaded(load: { session in try await session.get("/overview") as Overview }) { overview, _ in
             VStack(spacing: 0) {
                 PageTitle(title: "In Progress", subtitle: "Everything you're working on across clients.") {
+                    #if os(macOS)
                     HStack(spacing: 8) {
                         Button { newTask = true } label: { Label("New task", icon: "plus") }.buttonStyle(.quiet)
                         Button { Task { await session.sync() } } label: { Label("Sync", icon: "refresh-cw") }.buttonStyle(.quiet)
                     }
+                    #endif
                 }
+                .syncToolbar()
                 Divider().overlay(Theme.divider)
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
@@ -171,7 +178,9 @@ struct TasksScreen: View {
         VStack(spacing: 0) {
             PageTitle(title: "Tasks") {
                 HStack(spacing: 8) {
+                    #if os(macOS)
                     Button { newTask = true } label: { Label("New task", icon: "plus") }.buttonStyle(.quiet)
+                    #endif
                     TextField("Filter", text: $query).textFieldStyle(.roundedBorder).frame(minWidth: 140, maxWidth: 160)
                     RichMenuPicker(selection: $state, options: [
                         .init("open", "Open", mark: .symbol("circle")), .init("active", "In progress", mark: .symbol("circle-dot", Theme.accent)),
