@@ -32,10 +32,25 @@ export function threadIdOf(link) {
 
 export const externalKey = (source, externalId) => createHash('sha256').update(`${source}:${externalId}`).digest('hex');
 
+/**
+ * The color a client shows: its own when one was picked, else the color of the Linear initiative it is tied to (kept in
+ * the tie, and re-read on every sync). `color` is what to draw; `own_color` is the override (what an edit form shows),
+ * and `linear_color` is what Linear says.
+ */
+export function clientColors(row) {
+  const tie = row.linear_initiative ? json(row.linear_initiative) : null;
+  const own = row.color || null;
+  const linear = tie?.color || null;
+  return { color: own ?? linear, own_color: own, linear_color: linear };
+}
+/** The same choice in SQL, for the `client_color` that tasks, projects and events carry. */
+const clientColorSql = (alias) => `COALESCE(${alias}.color, NULLIF(JSON_UNQUOTE(JSON_EXTRACT(${alias}.linear_initiative, '$.color')), 'null'))`;
+
 function presentClient(row) {
   if (!row) return null;
   return {
     ...row,
+    ...('linear_initiative' in row && clientColors(row)),
     archived: Boolean(row.archived),
     ...('auto_pr' in row && { auto_pr: Boolean(row.auto_pr) }),
     ...('linear_initiative' in row && { linear_initiative: row.linear_initiative ? json(row.linear_initiative) : null }),
@@ -173,7 +188,7 @@ function pick(input, fields) {
 }
 
 // With the parent task (when pm has it) and how many of the task's own subtasks are still open.
-const taskSelect = `SELECT t.*, c.slug AS client_slug, c.name AS client_name, c.color AS client_color,
+const taskSelect = `SELECT t.*, c.slug AS client_slug, c.name AS client_name, ${clientColorSql('c')} AS client_color,
   p.slug AS project_slug, p.name AS project_name, p.repos AS project_repos,
   COALESCE(p.auto_pr, c.auto_pr, FALSE) AS open_pr, c.instructions AS client_instructions, p.instructions AS project_instructions,
   pt.id AS parent_id, COALESCE(pt.title, t.parent_title) AS parent_name,
@@ -260,7 +275,7 @@ export class MySqlStore {
     const values = [];
     if (clientId) { where.push('p.client_id = ?'); values.push(clientId); }
     if (status && status !== 'all') { where.push('p.status = ?'); values.push(status); }
-    const rows = await this.query(`SELECT p.*, c.auto_pr AS client_auto_pr, c.notes_folder AS client_notes_folder, c.slug AS client_slug, c.name AS client_name, c.color AS client_color,
+    const rows = await this.query(`SELECT p.*, c.auto_pr AS client_auto_pr, c.notes_folder AS client_notes_folder, c.slug AS client_slug, c.name AS client_name, ${clientColorSql('c')} AS client_color,
         ${countColumns},
         MAX(COALESCE(t.source_updated_at, t.updated_at)) AS last_activity_at
       FROM projects p JOIN clients c ON c.id = p.client_id LEFT JOIN tasks t ON t.project_id = p.id
@@ -565,7 +580,7 @@ export class MySqlStore {
 
   /** The newest events first; `since` (an ISO time) keeps only later ones. */
   async listEvents({ since, limit = 200 } = {}) {
-    const rows = await this.query(`SELECT e.*, c.slug AS client_slug, c.name AS client_name, c.color AS client_color, p.name AS project_name
+    const rows = await this.query(`SELECT e.*, c.slug AS client_slug, c.name AS client_name, ${clientColorSql('c')} AS client_color, p.name AS project_name
       FROM task_events e LEFT JOIN clients c ON c.id = e.client_id LEFT JOIN projects p ON p.id = e.project_id
       ${since ? 'WHERE e.created_at > ?' : ''} ORDER BY e.id DESC LIMIT ?`, [...(since ? [sqlTime(new Date(since))] : []), Math.min(Number(limit) || 200, 1000)]);
     return rows.map((row) => ({ ...row, created_at: isoTime(row.created_at) }));

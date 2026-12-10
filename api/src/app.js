@@ -6,7 +6,7 @@ import { runSync, sourceNames, syncSettings, taskSourceNames } from './sync.js';
 import { markdownFiles, findUnlinked, listNotesFiles, notesKind, slugify } from './sources/markdown.js';
 import { normalizeRepo } from './sources/github.js';
 import { normalizeClickupTarget } from './sources/clickup.js';
-import { normalizeLinearTarget } from './sources/linear.js';
+import { linearColor, normalizeLinearTarget } from './sources/linear.js';
 import { jiraCredential, jiraRequest, normalizeJiraTarget, normalizeSite } from './sources/jira.js';
 import { promptFor } from './launch.js';
 import { clientSummary } from './summary.js';
@@ -73,12 +73,13 @@ function clientInput(body, { creating }) {
   return input;
 }
 
-/** What a client is tied to at a source (a Linear initiative, a ClickUp workspace): { id, name, url } as the picker gives it, or empty to untie. */
+/** What a client is tied to at a source (a Linear initiative, a ClickUp workspace): { id, name, url } as the picker gives it (a Linear initiative also its color), or empty to untie. */
 function tieInput(value, field) {
   if (value === null || value === '') return null;
   const id = value && typeof value === 'object' ? text(String(value.id ?? '')) : null;
   if (!id) fail(400, `${field} needs an id (pick one from your connected accounts)`);
-  return { id, name: text(value.name) || null, url: text(value.url) || null };
+  const color = field === 'linear_initiative' ? linearColor(value.color) : null;
+  return { id, name: text(value.name) || null, url: text(value.url) || null, ...(color && { color }) };
 }
 
 /** A notes document or folder, relative to the notes folder, with no way out of it. */
@@ -533,7 +534,7 @@ export function createApp({
       return { ...project, pm_projects: followedBy.map(mention), via_team: viaTeam.map(mention), suggested_client: clientMention(suggested) };
     });
     const initiatives = foundInitiatives.initiatives.map((initiative) => ({
-      id: initiative.id, name: initiative.name, url: initiative.url, status: initiative.status, project_count: initiative.project_ids.length,
+      id: initiative.id, name: initiative.name, url: initiative.url, status: initiative.status, color: initiative.color, project_count: initiative.project_ids.length,
       account_id: initiative.account_id, account: initiative.account, client: clientMention(tiedClients.get(initiative.id))
     }));
     res.json({ connected: true, projects, initiatives, problems: [...found.problems, ...foundInitiatives.problems] });
@@ -582,8 +583,18 @@ export function createApp({
 
   v1.get('/clients', route(async (req, res) => res.json(await store.listClients({ includeArchived: req.query.archived === 'true' }))));
 
+  /** A Linear initiative picked without its color (the CLI, the Mac and iPhone apps) gets Linear's, so the client can follow it. Best effort. */
+  async function withInitiativeColor(input) {
+    const tie = input.linear_initiative;
+    if (!tie || tie.color) return input;
+    const credentials = await credentialsNow().catch(() => null);
+    const { initiatives } = credentials?.linear.length ? await listLinearInitiatives(credentials.linear, { fetch }).catch(() => ({ initiatives: [] })) : { initiatives: [] };
+    const color = initiatives.find((initiative) => initiative.id === tie.id)?.color;
+    return color ? { ...input, linear_initiative: { ...tie, color } } : input;
+  }
+
   v1.post('/clients', route(async (req, res) => {
-    const input = clientInput(req.body || {}, { creating: true });
+    const input = await withInitiativeColor(clientInput(req.body || {}, { creating: true }));
     if (await store.getClient(input.slug)) fail(409, `A client called ${input.slug} already exists`);
     res.status(201).json(await store.createClient(input));
   }));
@@ -599,7 +610,7 @@ export function createApp({
 
   v1.patch('/clients/:ref', route(async (req, res) => {
     const client = await findClient(req.params.ref);
-    const input = clientInput(req.body || {}, { creating: false });
+    const input = await withInitiativeColor(clientInput(req.body || {}, { creating: false }));
     if (input.slug && input.slug !== client.slug && await store.getClient(input.slug)) fail(409, `A client called ${input.slug} already exists`);
     if (input.biz_client_id) {
       const other = await store.getClientByBizId(input.biz_client_id);

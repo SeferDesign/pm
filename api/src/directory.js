@@ -2,7 +2,7 @@
 // and lists. Read live from GitHub and ClickUp and kept for five minutes, since walking a ClickUp workspace takes a
 // few dozen requests.
 import { clickupAuthorization } from './sources/clickup.js';
-import { linearQuery } from './sources/linear.js';
+import { linearColor, linearQuery } from './sources/linear.js';
 import { jiraRequest, parseJiraToken } from './sources/jira.js';
 
 const lifetimeMs = 5 * 60 * 1000;
@@ -146,14 +146,14 @@ export async function listLinearLocations(credentials, { fetch = globalThis.fetc
   return { locations: items, problems };
 }
 
-/** Linear initiatives (not completed ones first), each with the short ids of its projects. Plans without initiatives answer with a problem. */
+/** Linear initiatives (not completed ones first), each with its Linear color and the short ids of its projects. Plans without initiatives answer with a problem. */
 export async function listLinearInitiatives(credentials, { fetch = globalThis.fetch, refresh = false } = {}) {
   const load = async (token) => {
     const data = await linearQuery(`{
-        initiatives(first: 50) { nodes { id name url status projects(first: 100) { nodes { slugId } } } }
+        initiatives(first: 50) { nodes { id name url status color projects(first: 100) { nodes { slugId } } } }
       }`, {}, { token, fetch, what: 'Linear initiatives' });
     return data.initiatives.nodes.map((initiative) => ({
-      id: initiative.id, name: initiative.name, url: initiative.url || null, status: initiative.status || null,
+      id: initiative.id, name: initiative.name, url: initiative.url || null, status: initiative.status || null, color: linearColor(initiative.color),
       project_ids: initiative.projects.nodes.map((project) => project.slugId)
     }));
   };

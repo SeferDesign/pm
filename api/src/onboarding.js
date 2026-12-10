@@ -1,10 +1,10 @@
 // Onboarding a client: when the work is managed in Linear ("internal"), make the client's initiative there, and a
 // project in it when one is asked for. The pm client and project are made by the route, tied to what this returns.
-import { linearQuery } from './sources/linear.js';
+import { linearColor, linearQuery } from './sources/linear.js';
 
 export const managements = ['internal', 'external'];
 
-const initiativeFields = 'id name url status';
+const initiativeFields = 'id name url status color';
 const projectFields = 'id slugId name url';
 
 // Accounts connected before pm could write only granted "read".
@@ -57,5 +57,5 @@ export async function createInLinear({ name, projectName = null, teamKey = null 
       if (!added.initiativeToProjectCreate?.success) throw new Error(`${what}: made the project ${project.url} but Linear would not add it to the initiative ${initiative.url}`);
     }
   }
-  return { initiative: { id: initiative.id, name: initiative.name, url: initiative.url || null }, project, reused };
+  return { initiative: { id: initiative.id, name: initiative.name, url: initiative.url || null, ...(linearColor(initiative.color) && { color: linearColor(initiative.color) }) }, project, reused };
 }

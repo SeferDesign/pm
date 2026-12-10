@@ -14,9 +14,10 @@ import { Textarea } from './ui/textarea.js';
 /** Creates a client, or edits one when `client` is given. */
 export default function ClientForm({ client, notesRoot = null, initial = {} }) {
   const router = useRouter();
-  const [values, setValues] = useState({ name: client?.name || initial.name || '', color: client?.color || '', notes_folder: client?.notes_folder || initial.notes_folder || '', linear_initiative: client?.linear_initiative || initial.linear_initiative || null, clickup_workspace: client?.clickup_workspace || null, auto_pr: Boolean(client?.auto_pr), instructions: client?.instructions || '', ...(client?.biz_client_id ? { biz_client_id: client.biz_client_id } : {}), archived: Boolean(client?.archived) });
+  const [values, setValues] = useState({ name: client?.name || initial.name || '', color: client?.own_color || '', notes_folder: client?.notes_folder || initial.notes_folder || '', linear_initiative: client?.linear_initiative || initial.linear_initiative || null, clickup_workspace: client?.clickup_workspace || null, auto_pr: Boolean(client?.auto_pr), instructions: client?.instructions || '', ...(client?.biz_client_id ? { biz_client_id: client.biz_client_id } : {}), archived: Boolean(client?.archived) });
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
+  const linearColor = values.linear_initiative?.color || null;
   const set = (field) => (event) => setValues((previous) => ({ ...previous, [field]: event.target.type === 'checkbox' ? event.target.checked : event.target.value }));
 
   async function submit(event) {
@@ -45,8 +46,11 @@ export default function ClientForm({ client, notesRoot = null, initial = {} }) {
       </label>
       <div className="form-field form-field-wide">
         <span className="form-label" id="client-color-label">Color</span>
-        <ColorPicker aria-label="Client color" value={values.color} onChange={(color) => setValues((previous) => ({ ...previous, color }))} />
-        <span className="form-help">Marks the client's tasks and projects across pm.</span>
+        <ColorPicker aria-label="Client color" value={values.color} fallback={linearColor} onChange={(color) => setValues((previous) => ({ ...previous, color }))} />
+        <span className="form-help">
+          Marks the client&apos;s tasks and projects across pm.
+          {linearColor ? ` ${values.color ? "Yours, instead of the color of its Linear initiative. Choose No color to follow Linear again." : "No color: it follows the color of its Linear initiative. Pick one to use your own."}` : ''}
+        </span>
       </div>
       <div className="form-field form-field-wide">
         <label className="form-label" htmlFor="client-notes">Notes document or folder</label>

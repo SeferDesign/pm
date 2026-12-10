@@ -179,6 +179,10 @@ Linear accounts connected before pm could change issues only allow reading; conn
   Linear accounts can see, or `pm client edit <client> --linear-initiative "<id or part of the name>"` (`none` unties it).
   The Mac, iPhone and iPad apps show the tie on the client's page; set it on the web or with the CLI. pm only reads
   initiatives.
+- **Its color**: a client tied to an initiative shows that initiative's Linear color, everywhere a client's color is used (the
+  web, CLI, Mac, iPhone and iPad), until you pick a color of your own on the client's settings (or `pm client edit <client>
+  --color "#3a7bd5"`). Choosing *No color* (or `--color ""`) goes back to following Linear. The color is re-read from Linear on
+  every sync, so a change there shows up. pm shows the color only, not the initiative's icon.
 - **A pm project to Linear projects**: pick them under *Linear teams and projects* in the project's settings (or
   `pm project edit <project> --add-linear <team key or project URL>`). Once the client is tied to an initiative, that
   initiative's projects are listed first, marked *In <initiative>*. A project can follow several Linear projects and teams;

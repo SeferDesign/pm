@@ -7,6 +7,9 @@ export const linearAuthorization = (token) => (String(token).startsWith('lin_api
 
 export const linearKinds = ['team', 'project'];
 
+/** A color Linear gave ("#bec2c8") as lowercase "#rrggbb", or null when there is none (or it is not one). */
+export const linearColor = (value) => (/^#[0-9a-f]{6}$/i.test(String(value ?? '')) ? String(value).toLowerCase() : null);
+
 /**
  * A team or project to follow: "team:ENG", "project:<slug id>", a bare team key ("ENG"), or a Linear URL
  * (".../team/ENG/...", ".../project/website-redesign-8f3a2b1c4d5e/..."). Teams are known by key, projects by the
