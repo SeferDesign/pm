@@ -23,6 +23,7 @@ FROM node-base AS deps
 COPY package.json package-lock.json ./
 COPY api/package.json ./api/package.json
 COPY web/package.json ./web/package.json
+COPY mcp/package.json ./mcp/package.json
 RUN --mount=type=cache,target=/root/.npm \
 	npm ci --include=dev --no-audit --no-fund
 
@@ -35,6 +36,7 @@ ENV NODE_ENV=development
 COPY --from=deps /app/node_modules ./node_modules
 COPY package.json package-lock.json ./
 COPY api ./api
+COPY mcp ./mcp
 EXPOSE 3000
 ENTRYPOINT ["/usr/local/bin/pm-entrypoint.sh"]
 CMD ["node", "--watch", "api/src/server.js"]
@@ -43,9 +45,11 @@ FROM node-base AS api-production
 COPY package.json package-lock.json ./
 COPY api/package.json ./api/package.json
 COPY web/package.json ./web/package.json
+COPY mcp/package.json ./mcp/package.json
 RUN --mount=type=cache,target=/root/.npm \
-	npm ci --omit=dev --workspace @seferpm/api --include-workspace-root --no-audit --no-fund
+	npm ci --omit=dev --workspace @seferpm/api --workspace @seferpm/mcp --include-workspace-root --no-audit --no-fund
 COPY api ./api
+COPY mcp ./mcp
 ARG APP_VERSION=dev
 ENV APP_VERSION=${APP_VERSION}
 USER node
@@ -81,6 +85,7 @@ ENV NEXT_TELEMETRY_DISABLED=1
 COPY package.json package-lock.json ./
 COPY api/package.json ./api/package.json
 COPY web/package.json ./web/package.json
+COPY mcp/package.json ./mcp/package.json
 RUN --mount=type=cache,target=/root/.npm \
 	npm ci --omit=dev --workspace @seferpm/web --include-workspace-root --no-audit --no-fund
 COPY web ./web

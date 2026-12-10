@@ -5,7 +5,8 @@
   "type": "module",
   "workspaces": [
     "api",
-    "web"
+    "web",
+    "mcp"
   ],
   "scripts": {
     "start": "bash ./scripts/local.sh start",
@@ -27,7 +28,8 @@
     "cli:install": "cargo install --path cli --locked --force",
     "test:workspaces": "npm test --workspaces --if-present",
     "test:scripts": "node --test \"scripts/*.test.mjs\"",
-    "test:cdk": "python3 -m unittest discover -s cdk/test"
+    "test:cdk": "python3 -m unittest discover -s cdk/test",
+    "mcp": "npm --workspace @seferpm/mcp start"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",

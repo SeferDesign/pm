@@ -1,0 +1,204 @@
+// The curated tools: one per thing a person actually asks for, each with typed inputs, a description written for a model, and
+// annotations that tell the client whether it only reads or changes things. They are thin wrappers over the REST API, which
+// stays the source of truth: it validates the values and enforces the token's scopes.
+//
+// `access` is the scope a tool needs: 'read' tools only make GET requests; 'write' tools change data (or start work on the
+// person's Mac, or their calendar). A connection whose token has no write scope is not even shown the write tools.
+import { z } from 'zod';
+
+const id = (what) => z.number().int().positive().describe(`The ${what} id`);
+const day = (what) => z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD').describe(`${what}, as YYYY-MM-DD`);
+const ref = (what) => z.string().min(1).describe(`The ${what}'s slug or id (as listed by the list tools)`);
+
+const read = { readOnlyHint: true, openWorldHint: false };
+const additive = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false };
+const edit = { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false };
+// Changes something outside pm: a task at its source (GitHub, ClickUp, Linear or Jira), a calendar, a check run, a thread on the
+// person's Mac.
+const external = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true };
+
+export const tools = [
+  // ---- Read ----
+  {
+    name: 'get_overview', access: 'read', annotations: read, title: 'Overview',
+    description: 'The whole picture at once: how many tasks are open, in progress and starred, the active projects, the starred tasks, what is in progress, which agent threads are working or waiting for the person, how each source last synced, and how many changes are unseen. A good first call.',
+    input: {},
+    request: () => ({ path: '/overview' })
+  },
+  {
+    name: 'list_clients', access: 'read', annotations: read, title: 'List clients',
+    description: 'List clients (the people or companies the work is for) with their project and open task counts.',
+    input: { archived: z.boolean().optional().describe('Include archived clients') },
+    request: (args) => ({ path: '/clients', query: args })
+  },
+  {
+    name: 'get_client', access: 'read', annotations: read, title: 'Get a client',
+    description: 'One client with its projects, notes folder, standing instructions and the Linear initiative or ClickUp workspace it is tied to.',
+    input: { client: ref('client') },
+    request: ({ client }) => ({ path: `/clients/${encodeURIComponent(client)}` })
+  },
+  {
+    name: 'get_client_summary', access: 'read', annotations: read, title: 'Summarize a client\'s week',
+    description: 'What was finished, what is in progress and what is coming up for one client, as text ready to send as an update.',
+    input: { client: ref('client'), days: z.number().int().min(1).max(90).default(7).describe('How many days back (and ahead) to look') },
+    request: ({ client, days }) => ({ path: `/clients/${encodeURIComponent(client)}/summary`, query: { days } })
+  },
+  {
+    name: 'list_projects', access: 'read', annotations: read, title: 'List projects',
+    description: 'List projects with their client, status, repository and open task counts. Defaults to active ones.',
+    input: { status: z.enum(['active', 'paused', 'done', 'all']).default('active') },
+    request: (args) => ({ path: '/projects', query: args })
+  },
+  {
+    name: 'get_project', access: 'read', annotations: read, title: 'Get a project',
+    description: 'One project: its client, repository folder, what it follows at GitHub, ClickUp, Linear and Jira, and its standing instructions.',
+    input: { project: ref('project') },
+    request: ({ project }) => ({ path: `/projects/${encodeURIComponent(project)}` })
+  },
+  {
+    name: 'list_tasks', access: 'read', annotations: read, title: 'List tasks',
+    description: 'List tasks from every source (GitHub, ClickUp, Linear, Jira), most important first. Each has its title, state (open, active or done), source, client, project, due and planned days, estimate, whether it is starred, and its pull request standing if it has one. Filter by client, project, source, state, starred, planned or due (scheduled), or text.',
+    input: {
+      client: ref('client').optional(), project: ref('project').optional(),
+      source: z.enum(['github', 'clickup', 'linear', 'jira']).optional(),
+      state: z.enum(['open', 'active', 'done', 'all']).default('open'),
+      focus: z.boolean().optional().describe('Only starred tasks'),
+      scheduled: z.boolean().optional().describe('Only tasks planned for a day or with a due date'),
+      q: z.string().optional().describe('Words in the title, id or section'),
+      limit: z.number().int().min(1).max(500).default(50)
+    },
+    request: (args) => ({ path: '/tasks', query: args })
+  },
+  {
+    name: 'get_task', access: 'read', annotations: read, title: 'Get a task',
+    description: 'One task with everything pm knows: description, subtasks, linked pull requests and their standing, T3 threads, the prompt an agent would be given and the branch it would work on.',
+    input: { id: id('task') },
+    request: ({ id: taskId }) => ({ path: `/tasks/${taskId}` })
+  },
+  {
+    name: 'search', access: 'read', annotations: read, title: 'Search',
+    description: 'Search tasks, projects, clients and notes files by words.',
+    input: { q: z.string().min(2).describe('What to look for (at least 2 characters)') },
+    request: (args) => ({ path: '/search', query: args })
+  },
+  {
+    name: 'list_changes', access: 'read', annotations: read, title: 'What changed',
+    description: 'What changed at the sources between syncs: new tasks, started, finished, reopened, and tasks that left the list. Newest first.',
+    input: { limit: z.number().int().min(1).max(200).default(50) },
+    request: (args) => ({ path: '/changes', query: args })
+  },
+  {
+    name: 'get_pull_request', access: 'read', annotations: read, title: 'Where a task\'s pull request stands',
+    description: 'Read live from GitHub: for a task that is a pull request, or has an open one, its branch, each check and whether it passes, the review threads still open (file, line, who, what they said) and any changes requested.',
+    input: { id: id('task') },
+    request: ({ id: taskId }) => ({ path: `/tasks/${taskId}/pull-request` })
+  },
+  {
+    name: 'get_pull_request_followup_prompt', access: 'read', annotations: read, title: 'Prompt for fixing a pull request',
+    description: 'The prompt that would send an agent back to the task\'s pull request: fix_ci names each failing check, address_review lists every open review comment. It tells the agent to push to the pull request\'s own branch.',
+    input: { id: id('task'), kind: z.enum(['fix_ci', 'address_review']) },
+    request: ({ id: taskId, kind }) => ({ path: `/tasks/${taskId}/pull-request/prompt`, query: { kind } })
+  },
+  {
+    name: 'get_sync_status', access: 'read', annotations: read, title: 'Sync health',
+    description: 'How each source last synced: whether it worked, when it last did, the projects that failed with their error, and the API allowance left.',
+    input: {},
+    request: () => ({ path: '/sync' })
+  },
+  {
+    name: 'list_plans', access: 'read', annotations: read, title: 'List plans',
+    description: 'The day or week plans made for a day: status (proposed or locked onto the calendar), who made it and how many blocks. Use get_plan for the blocks.',
+    input: { date: day('The day').optional(), kind: z.enum(['day', 'week']).optional() },
+    request: (args) => ({ path: '/plans', query: args })
+  },
+  {
+    name: 'get_plan', access: 'read', annotations: read, title: 'Get a plan',
+    description: 'One plan in full: each block with its start and end (local times), the task or project and why, what did not fit, the calendar around it, and the rules it followed.',
+    input: { id: id('plan') },
+    request: ({ id: planId }) => ({ path: `/plans/${planId}` })
+  },
+
+  // ---- Write ----
+  {
+    name: 'update_task', access: 'write', annotations: external, title: 'Change a task',
+    description: 'Star a task, plan it for a day, or change its status. A status change is made at the task\'s source with the account that reads its project: in_progress also assigns it to the person, done closes or completes it, dropped closes it as not planned, open reopens it. Pull requests cannot be changed this way.',
+    input: {
+      id: id('task'),
+      focus: z.boolean().optional().describe('Star or unstar the task'),
+      planned_for: day('The day to plan the task for').nullable().optional().describe('A day to plan the task for (YYYY-MM-DD), or null to clear it'),
+      status: z.enum(['open', 'in_progress', 'done', 'dropped']).optional().describe('Change it at its source (GitHub, ClickUp, Linear or Jira)')
+    },
+    request: ({ id: taskId, ...body }) => ({ method: 'PATCH', path: `/tasks/${taskId}`, body })
+  },
+  {
+    name: 'create_task', access: 'write', annotations: external, title: 'Create a task',
+    description: 'Make an issue or task at the project\'s source (Linear first, then ClickUp, then GitHub; pm cannot make Jira issues), assigned to the person unless assign_to_me is false. It appears in pm straight away. GitHub issues have no due date.',
+    input: {
+      project: ref('project'), title: z.string().min(1).max(500), body: z.string().optional().describe('The description, as Markdown'),
+      due_date: day('The due date').optional(), assign_to_me: z.boolean().default(true)
+    },
+    request: ({ assign_to_me: assignToMe, ...body }) => ({ method: 'POST', path: '/tasks', body: { ...body, assign_to_me: assignToMe } })
+  },
+  {
+    name: 'start_task_thread', access: 'write', annotations: external, title: 'Start an agent on a task',
+    description: 'Queue a T3 thread on the person\'s Mac for a task, in a fresh worktree, with the task as the prompt (or switch to the thread already open for it). Needs the project\'s repository folder and `pm agent` running on the Mac. With followup, send the agent back to the task\'s pull request instead: fix_ci to fix failing checks, address_review to answer the review.',
+    input: { id: id('task'), followup: z.enum(['fix_ci', 'address_review']).optional(), new_thread: z.boolean().optional().describe('Start a fresh thread even if one is open') },
+    request: ({ id: taskId, followup, new_thread: newThread }) => ({ method: 'POST', path: '/launches', body: { action: 't3', task_id: taskId, followup, new_thread: newThread } })
+  },
+  {
+    name: 'rerun_pull_request_checks', access: 'write', annotations: external, title: 'Re-run failed checks',
+    description: 'Ask GitHub to run the failed checks of the task\'s pull request again. Does nothing if none is failing.',
+    input: { id: id('task') },
+    request: ({ id: taskId }) => ({ method: 'POST', path: `/tasks/${taskId}/pull-request/rerun`, body: {} })
+  },
+  {
+    name: 'sync', access: 'write', annotations: additive, title: 'Sync now',
+    description: 'Read the sources again now (all, or one) instead of waiting for the timer or a webhook.',
+    input: { source: z.enum(['markdown', 'github', 'clickup', 'linear', 'jira']).optional() },
+    request: ({ source }) => ({ method: 'POST', path: '/sync', body: source ? { source } : {} })
+  },
+  {
+    name: 'create_plan', access: 'write', annotations: additive, title: 'Plan a day or week',
+    description: 'Propose a plan from the person\'s calendars and tasks (the AI proposes inside pm\'s rules, which are the person\'s settings). It is only a proposal: nothing reaches the calendar until lock_plan. The plan may still be drafting; read it again with get_plan.',
+    input: { kind: z.enum(['day', 'week']), date: day('The day (a week starts on its Monday)').optional(), by: z.enum(['project', 'task']).optional(), instruction: z.string().max(2000).optional().describe('What to do differently, in words') },
+    request: (body) => ({ method: 'POST', path: '/plans', body })
+  },
+  {
+    name: 'revise_plan', access: 'write', annotations: additive, title: 'Ask for changes to a plan',
+    description: 'Tell the AI what to change in a proposed plan ("keep the afternoon clear"). Not for a plan already on the calendar.',
+    input: { id: id('plan'), instruction: z.string().min(1).max(2000) },
+    request: ({ id: planId, instruction }) => ({ method: 'POST', path: `/plans/${planId}/revise`, body: { instruction } })
+  },
+  {
+    name: 'lock_plan', access: 'write', annotations: external, title: 'Book a plan on the calendar',
+    description: 'Create one calendar event per block on the person\'s Google calendar. Other people on those calendars may see them, so only do this when the person has approved the plan.',
+    input: { id: id('plan') },
+    request: ({ id: planId }) => ({ method: 'POST', path: `/plans/${planId}/lock`, body: {} })
+  },
+  {
+    name: 'unlock_plan', access: 'write', annotations: external, title: 'Take a plan off the calendar',
+    description: 'Remove the calendar events a booked plan made. The plan stays, to book again.',
+    input: { id: id('plan') },
+    request: ({ id: planId }) => ({ method: 'POST', path: `/plans/${planId}/unlock`, body: {} })
+  },
+  {
+    name: 'mark_changes_seen', access: 'write', annotations: edit, title: 'Mark changes as seen',
+    description: 'Mark everything in the changes list as seen.',
+    input: {},
+    request: () => ({ method: 'POST', path: '/changes/seen', body: {} })
+  }
+];
+
+/** The tools a connection with these scopes may use. `scopes` undefined means unknown (the stdio server), so all of them. */
+export function toolsFor(scopes) {
+  const canWrite = !scopes || scopes.includes('write');
+  return tools.filter((tool) => tool.access === 'read' || canWrite);
+}
+
+/** What a tool call returns: the API's JSON as text, or the API's error message with the status, flagged as an error. */
+export function formatResult(result) {
+  if (result.ok) return { content: [{ type: 'text', text: typeof result.data === 'string' ? result.data : JSON.stringify(result.data) }] };
+  const message = typeof result.data === 'object' && result.data?.error ? result.data.error : JSON.stringify(result.data);
+  const hint = result.data?.code === 'insufficient_scope' ? ' This connection can only read. Disconnect it and reconnect with write access to make changes.' : '';
+  return { isError: true, content: [{ type: 'text', text: `pm API error (HTTP ${result.status}): ${message}.${hint}` }] };
+}

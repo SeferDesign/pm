@@ -65,18 +65,16 @@ async function requestJson(path, options) {
   return body;
 }
 
-const mcpUrl = `${browserApiBaseUrl}/mcp`;
-
-async function copyMcpUrl() {
+async function copyMcpUrl(url) {
   try {
-    await navigator.clipboard.writeText(mcpUrl);
+    await navigator.clipboard.writeText(url);
     toast.success('MCP URL copied to clipboard.');
   } catch {
     toast.error('Could not copy the MCP URL.');
   }
 }
 
-export default function ApiKeysSettings({ initialKeys, initialGrants }) {
+export default function ApiKeysSettings({ initialKeys, initialGrants, mcpUrl = null }) {
   const [keys, setKeys] = useState(Array.isArray(initialKeys) ? initialKeys : []);
   const [grants, setGrants] = useState(Array.isArray(initialGrants) ? initialGrants : []);
   const [newLabel, setNewLabel] = useState('');
@@ -218,13 +216,15 @@ export default function ApiKeysSettings({ initialKeys, initialGrants }) {
       <Card>
         <CardHeader>
           <CardTitle>MCP server</CardTitle>
-          <CardDescription>Add this URL to an MCP client. Clients that support OAuth, such as claude.ai, sign you in and ask what they may do. Others can send an API key as a bearer token.</CardDescription>
+          <CardDescription>Add this URL to an MCP client so an AI can read your tasks and plans, and change them when you allow it. Clients that support OAuth, such as claude.ai, sign you in and ask what they may do. Others can send an API key as a bearer token.</CardDescription>
         </CardHeader>
         <CardContent>
-          <div className="flex flex-wrap gap-2">
-            <Input className="min-w-0 flex-1 font-mono" readOnly value={mcpUrl} aria-label="MCP server URL" onFocus={(event) => event.target.select()} />
-            <Button variant="outline" type="button" onClick={copyMcpUrl}><Copy className="size-4" aria-hidden="true" />Copy</Button>
-          </div>
+          {mcpUrl ? (
+            <div className="flex flex-wrap gap-2">
+              <Input className="min-w-0 flex-1 font-mono" readOnly value={mcpUrl} aria-label="MCP server URL" onFocus={(event) => event.target.select()} />
+              <Button variant="outline" type="button" onClick={() => copyMcpUrl(mcpUrl)}><Copy className="size-4" aria-hidden="true" />Copy</Button>
+            </div>
+          ) : <p className="text-sm text-muted-foreground">Set PUBLIC_API_URL (the API&apos;s public address) to show the address to add.</p>}
         </CardContent>
       </Card>
 

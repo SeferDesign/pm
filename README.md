@@ -169,5 +169,6 @@ npm run lint
 - [docs/planning.md](docs/planning.md): planning a day or week from your calendars and tasks, with AI, and the Google setup.
 - [docs/authentication.md](docs/authentication.md): users, sign-in, sessions, API keys, and how the `pm` command and Mac app sign in.
 - [docs/operations.md](docs/operations.md): the cloud pm on AWS: first-time setup, secrets, backups, releases.
+- [docs/mcp-server.md](docs/mcp-server.md): pm as an MCP server, so an AI can read and change your work.
 - [docs/rex.md](docs/rex.md): how pm uses Rex.
 - [docs/apple.md](docs/apple.md): the Mac app, its launcher, and how to build it.

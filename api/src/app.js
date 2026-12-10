@@ -25,6 +25,7 @@ import { createAuthRouter } from './routing/auth.js';
 import { createAuthenticationMiddleware } from './routing/authentication.js';
 import { createOAuthRouters, oauthPublicCors, scopeAllowsMethod } from './routing/oauth/routes.js';
 import { createOriginProtection, createRateLimiters } from './routing/security.js';
+import { createMcpHttpHandler } from '@seferpm/mcp/src/http.js';
 import { appVersion } from './version.js';
 import { authorizeUrl, completeSignIn, createState, credentialsFor, encryptToken, loadCredentials, oauthReady, oauthSettings, providerLabels, providers, readState, readWithCredentials, redirectUri, tokenProviders } from './accounts.js';
 
@@ -136,6 +137,8 @@ export function createApp({
   buildEnv = process.env.BUILD_ENV,
   rateLimits = {},
   webhookDebounceMs = 2000,
+  // Where the MCP endpoint makes its API calls: this same server, with the caller's own credential.
+  mcpApiUrl = `http://127.0.0.1:${process.env.PORT || 3000}/v1`,
   settings = syncSettings(),
   sync = (options) => runSync(store, { settings, ...options }),
   oauth = oauthSettings(),
@@ -205,15 +208,21 @@ export function createApp({
   });
   app.use('/v1', limiters.api, (req, res, next) => {
     if (!req.authenticationRequired || req.path === '/health') return next();
-    // API keys and OAuth tokens are limited to their scopes: `read` covers GET, `write` everything else.
-    if (req.authScopes && !scopeAllowsMethod(req.authScopes, req.method)) {
+    // API keys and OAuth tokens are limited to their scopes: `read` covers GET, `write` everything else. The MCP endpoint itself
+    // only relays JSON-RPC over POST; the API calls it makes with the same credential are checked against the scopes in turn.
+    const relaysToApi = req.path === '/mcp' || req.path.startsWith('/mcp/');
+    if (req.authScopes && !relaysToApi && !scopeAllowsMethod(req.authScopes, req.method)) {
       res.set('WWW-Authenticate', 'Bearer error="insufficient_scope", scope="write"');
       return res.status(403).json({ error: 'This credential only has read access', code: 'insufficient_scope' });
     }
     if (req.authSource) return next();
-    res.set('WWW-Authenticate', 'Bearer');
+    // An MCP client without a token is told where to find how to sign in (RFC 9728).
+    const resourceMetadata = relaysToApi ? appOAuth.resourceMetadataUrl(req) : undefined;
+    res.set('WWW-Authenticate', resourceMetadata ? `Bearer resource_metadata="${resourceMetadata}"` : 'Bearer');
     return res.status(401).json({ error: 'Unauthorized' });
   });
+  // Remote MCP endpoint (stateless Streamable HTTP): reuses the authentication and rate limiting above.
+  app.use('/v1/mcp', createMcpHttpHandler({ apiUrl: mcpApiUrl, resourceMetadataUrl: appOAuth.resourceMetadataUrl, scopesOf: (req) => req.authScopes }));
   app.use('/v1/oauth', appOAuth.protocol);
   app.use('/v1/auth/oauth', appOAuth.account);
   app.use('/v1/auth', createAuthRouter(store, { otpSecretEncryptionKey, sessionCookieDomain, sendResetEmail, publicAppUrl, webAuthn }));
@@ -261,7 +270,7 @@ export function createApp({
     // Where the notes live on your Mac, for links that open a file: the folder mounted into the local stack, else the one
     // `pm agent` last pushed from.
     const notesHost = process.env.NOTES_DIR_HOST || (settings.notesFromAgent ? await store.getSetting('notes_root_host') : null) || (settings.notesFromAgent ? null : settings.notesRoot);
-    res.json({ ok: true, notes_root: settings.notesRoot ? notesHost : null, notes_from_agent: Boolean(settings.notesFromAgent),
+    res.json({ ok: true, mcp_url: publicApiUrl ? `${publicApiUrl.replace(/\/+$/, '')}/v1/mcp` : null, notes_root: settings.notesRoot ? notesHost : null, notes_from_agent: Boolean(settings.notesFromAgent),
       notes_app: (await store.getSetting('notes_app')) || defaultNotesApp,
       clickup_links: (await store.getSetting('clickup_links')) || defaultClickupLinks,
       linear_links: (await store.getSetting('linear_links')) || defaultLinearLinks,

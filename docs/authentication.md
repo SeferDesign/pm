@@ -42,6 +42,8 @@ Scopes are `read` (GET requests) and `write` (everything else); a read-only key 
 `"code": "insufficient_scope"` for any change. Keys and OAuth tokens cannot use the account routes under `/v1/auth`, which
 need a browser session.
 
+Remote MCP clients (claude.ai connectors and others) sign in the same way, and can be limited to `read` or `read` plus `write`: see [mcp-server.md](mcp-server.md).
+
 ### Signing in the apps
 
 ```bash
