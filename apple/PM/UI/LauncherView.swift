@@ -10,14 +10,17 @@ struct LauncherItem: Identifiable, Hashable {
         case planBlock(PlanBlock)
     }
 
-    enum Command: String, Hashable {
-        case planDay, planWeek, reviewDay, lockDay, planTomorrow, sync, openApp
+    enum Command: Hashable {
+        case newTask, planDay, planWeek, reviewDay, lockDay, planTomorrow, sync, openApp
+        case goTo(Route)
     }
 
     var id: String
     var section: String
     var title: String
     var subtitle: String?
+    /// Shown at the right of the line, dimmed: a shortcut.
+    var trailing: String?
     var systemImage: String
     var tint: Color = Theme.secondary
     var kind: Kind
@@ -76,6 +79,7 @@ final class LauncherModel {
     private var commands: [LauncherItem] {
         let planned = todaysPlan.map { !$0.isDrafting } ?? false
         var list: [LauncherItem] = []
+        list.append(.init(id: "cmd-new-task", section: "Create", title: "New task", subtitle: "At GitHub, ClickUp or Linear", trailing: newTaskShortcut, systemImage: "plus.circle", tint: Theme.accent, kind: .command(.newTask)))
         if let plan = todaysPlan, !plan.isDrafting {
             list.append(.init(id: "cmd-review", section: "Agenda", title: plan.isLocked ? "Open today's plan" : "Review today's plan",
                               subtitle: "\(Clock.duration(plan.blocks.reduce(0) { $0 + $1.minutes })) across \(plan.blocks.count) \(plan.blocks.count == 1 ? "block" : "blocks")\(plan.isLocked ? ", on your calendar" : "")",
@@ -94,6 +98,22 @@ final class LauncherModel {
         list.append(.init(id: "cmd-open", section: "Commands", title: "Open pm", subtitle: "The full app", systemImage: "macwindow", kind: .command(.openApp)))
         #endif
         return list
+    }
+
+    /// The pages of the app, for typing a name and going there. Not listed until you type.
+    private var pages: [LauncherItem] {
+        Route.allCases.map { route in
+            LauncherItem(id: "page-\(route.rawValue)", section: "Go to", title: route.title, subtitle: "Open the page", systemImage: route.systemImage, kind: .command(.goTo(route)))
+        }
+    }
+
+    /// What opens the New task form from any app (Mac only).
+    private var newTaskShortcut: String? {
+        #if os(macOS)
+        ShortcutSettings.shared.shortcut(.newTask)?.display
+        #else
+        nil
+        #endif
     }
 
     private func taskItem(_ task: PMTask, section: String) -> LauncherItem {
@@ -121,7 +141,7 @@ final class LauncherModel {
             list += unique(overview?.active ?? []).prefix(8).map { taskItem($0, section: "In progress") }
             return list
         }
-        var list = commands.filter { ($0.title + " " + ($0.subtitle ?? "")).lowercased().contains(text) }
+        var list = (commands + pages).filter { ($0.title + " " + ($0.subtitle ?? "")).lowercased().contains(text) }
         list += results.tasks.map { taskItem($0, section: "Tasks") }
         list += results.projects.map { LauncherItem(id: "project-\($0.id)", section: "Projects", title: $0.name, subtitle: $0.clientName, systemImage: "square.stack.3d.up", kind: .project($0)) }
         list += results.clients.map { LauncherItem(id: "client-\($0.id)", section: "Clients", title: $0.name, subtitle: nil, systemImage: "person.2", kind: .client($0)) }
@@ -176,6 +196,8 @@ final class LauncherModel {
         case .client(let client): router.open(.client(client.slug))
         case .command(let command):
             switch command {
+            case .newTask: close(); presentNewTask(); return
+            case .goTo(let route): router.show(route)
             case .planWeek: router.openPlan(kind: "week", date: Day.today())
             case .planTomorrow: router.openPlan(kind: "day", date: Day.adding(1, to: Day.today()))
             default: router.openPlan(kind: "day", date: Day.today())
@@ -191,10 +213,26 @@ final class LauncherModel {
         close()
     }
 
+    /// The Mac opens the form in a window of its own; on iPhone and iPad it is a sheet over the app.
+    private func presentNewTask() {
+        #if os(macOS)
+        NewTaskPanel.shared.show()
+        #else
+        Shared.router.showNewTask = true
+        #endif
+    }
+
     private func runCommand(_ command: LauncherItem.Command, close: () -> Void) async {
         let session = Shared.session
         let router = Shared.router
         switch command {
+        case .newTask:
+            close()
+            presentNewTask()
+        case .goTo(let route):
+            router.show(route)
+            close()
+            MainWindow.show()
         case .planDay, .planTomorrow, .planWeek:
             let kind = command == .planWeek ? "week" : "day"
             let date = command == .planTomorrow ? Day.adding(1, to: Day.today()) : Day.today()
@@ -321,7 +359,10 @@ struct LauncherView: View {
     private func hintForReturn(_ item: LauncherItem?) -> String {
         switch item?.kind {
         case .task: "Start a T3 thread"
-        case .command(let command): command == .lockDay ? "Book" : "Run"
+        case .command(.lockDay): "Book"
+        case .command(.newTask): "Create"
+        case .command(.goTo): "Open"
+        case .command: "Run"
         case .some: "Open"
         case nil: "Run"
         }
@@ -336,7 +377,7 @@ struct LauncherView: View {
     }
 }
 
-private struct LauncherRow: View {
+struct LauncherRow: View {
     var item: LauncherItem
     var selected: Bool
 
@@ -346,14 +387,16 @@ private struct LauncherRow: View {
             #if os(macOS)
             Text(item.title).font(Theme.body).foregroundStyle(Theme.primary).lineLimit(1)
             if let subtitle = item.subtitle, !subtitle.isEmpty { Text(subtitle).font(Theme.small).foregroundStyle(Theme.secondary).lineLimit(1) }
+            Spacer()
+            if let trailing = item.trailing { Text(trailing).font(Theme.small).foregroundStyle(Theme.tertiary) }
             #else
             // A phone has no room for both on one line: the title, then what it is.
             VStack(alignment: .leading, spacing: 1) {
                 Text(item.title).font(Theme.body).foregroundStyle(Theme.primary).lineLimit(1)
                 if let subtitle = item.subtitle, !subtitle.isEmpty { Text(subtitle).font(Theme.small).foregroundStyle(Theme.secondary).lineLimit(1) }
             }
-            #endif
             Spacer()
+            #endif
         }
         .padding(.horizontal, 10).frame(minHeight: Theme.scale > 1 ? 46 : 34)
         .background(selected ? Theme.selected : .clear, in: RoundedRectangle(cornerRadius: 7))

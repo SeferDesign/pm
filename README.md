@@ -107,7 +107,7 @@ Around that:
   task shows its pull request. Edit a prompt before starting (and give a client or project standing instructions and a
   model).
 - Every project and client page has quick links to its repository, ClickUp and Linear places and notes; ⌘K searches
-  everything; Biz (optional) can bring its clients in.
+  everything and offers *New task* and the pages; Biz (optional) can bring its clients in.
 
 ## Planning
 
@@ -118,7 +118,7 @@ settings. See [docs/planning.md](docs/planning.md) for setup.
 
 ## Mac app
 
-A native app in `apple/` with a Raycast-style launcher (⌃⌥Space: search tasks, plan your day, book the plan) and the whole
+A native app in `apple/` with a Raycast-style launcher (⌃⌥Space, or your own shortcut: search tasks, make a new task (⌃⌥N), plan your day, book the plan) and the whole
 web app in a Linear-style window. `cd apple && make run`, or `make install-mac`. See [docs/apple.md](docs/apple.md).
 
 ## Launching work

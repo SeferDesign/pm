@@ -54,6 +54,52 @@ struct SnapshotTests {
         }
     }
 
+    /// The launcher's lines, drawn without its scroll view and text field (which a snapshot cannot draw).
+    @MainActor @Test func drawsTheLauncher() {
+        for dark in [true, false] {
+            for query in ["", "task"] {
+                let model = LauncherModel()
+                model.query = query
+                var sections: [(title: String, items: [LauncherItem])] = []
+                for item in model.items {
+                    if let index = sections.firstIndex(where: { $0.title == item.section }) { sections[index].items.append(item) } else { sections.append((item.section, [item])) }
+                }
+                let list = VStack(alignment: .leading, spacing: 0) {
+                    HStack(spacing: 10) {
+                        Image(systemName: "magnifyingglass").foregroundStyle(Theme.secondary)
+                        Text(query.isEmpty ? "Search tasks and projects, or plan your day" : query).font(.system(size: 17)).foregroundStyle(query.isEmpty ? Theme.tertiary : Theme.primary)
+                        Spacer()
+                    }
+                    .padding(.horizontal, 16).frame(height: 54)
+                    Divider().overlay(Theme.divider)
+                    ForEach(sections, id: \.title) { section in
+                        Text(section.title).font(Theme.tiny.weight(.medium)).foregroundStyle(Theme.tertiary).padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 4)
+                        ForEach(section.items) { LauncherRow(item: $0, selected: $0.id == model.items.first?.id) }
+                    }
+                }
+                #if os(macOS)
+                render(list, name: "launcher\(query.isEmpty ? "" : "-typed")", dark: dark, size: CGSize(width: 680, height: 380))
+                #else
+                render(list, name: "launcher-phone\(query.isEmpty ? "" : "-typed")", dark: dark, size: CGSize(width: 390, height: 420))
+                #endif
+            }
+        }
+    }
+
+    #if os(macOS)
+    @MainActor @Test func drawsTheShortcutSettings() {
+        for dark in [true, false] {
+            render(VStack(alignment: .leading, spacing: 14) {
+                Text("Keyboard shortcuts").font(Theme.small.weight(.medium)).foregroundStyle(Theme.tertiary)
+                ForEach(ShortcutAction.allCases) { action in
+                    HStack(alignment: .top) { Text(action.title).font(Theme.body); Spacer(); ShortcutRecorder(action: action) }
+                }
+                Text("They work from any app while pm is running. Click a shortcut, then press the keys you want (hold Control, Option or Command).").font(Theme.small).foregroundStyle(Theme.secondary)
+            }.padding(20), name: "shortcut-settings", dark: dark, size: CGSize(width: 520, height: 200))
+        }
+    }
+    #endif
+
     @MainActor @Test func drawsNotesSyncStatus() throws {
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase

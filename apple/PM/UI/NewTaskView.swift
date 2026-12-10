@@ -10,6 +10,8 @@ struct NewTaskView: View {
     var projectId: Int?
     /// A project page knows its project by address (client/project), not id.
     var projectRef: String?
+    /// Set when the form is not a sheet (the Mac's floating window): what closes it.
+    var onClose: (() -> Void)?
 
     @AppStorage("newTask.client") private var lastClient = ""
     @AppStorage("newTask.project") private var lastProject = 0
@@ -26,6 +28,7 @@ struct NewTaskView: View {
     @State private var due = Date()
     @State private var saving = false
     @State private var error: String?
+    @FocusState private var titleFocused: Bool
 
     private var usable: [Project] { projects.filter(\.canCreateTasks) }
     private var clients: [(slug: String, name: String, color: String?)] {
@@ -50,7 +53,7 @@ struct NewTaskView: View {
             HStack {
                 if let error { Text(error).font(Theme.small).foregroundStyle(Theme.danger).lineLimit(2) }
                 Spacer()
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.quiet)
+                Button("Cancel") { close() }.keyboardShortcut(.cancelAction).buttonStyle(.quiet)
                 Button(saving ? "Creating…" : "Create task") { Task { await create() } }
                     .keyboardShortcut(.defaultAction).buttonStyle(.prominent).disabled(!canCreate)
             }
@@ -62,7 +65,7 @@ struct NewTaskView: View {
             form
                 .navigationTitle("New task").navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { close() } }
                     ToolbarItem(placement: .confirmationAction) { Button(saving ? "Creating…" : "Create") { Task { await create() } }.disabled(!canCreate) }
                 }
         }
@@ -88,7 +91,7 @@ struct NewTaskView: View {
                 }
             }
             Section {
-                TextField("Title", text: $title)
+                TextField("Title", text: $title).focused($titleFocused)
                 TextField("Description (Markdown, optional)", text: $details, axis: .vertical).lineLimit(3...8)
                 LabeledContent("Assign to") {
                     RichMenuPicker(selection: $assignToMe, options: [.init(true, meLabel, mark: .symbol("person.fill")), .init(false, "Nobody", mark: .symbol("person.slash"))])
@@ -106,10 +109,17 @@ struct NewTaskView: View {
         }
         .formStyle(.grouped)
         .task { await load() }
+        #if os(macOS)
+        .onAppear { titleFocused = true }
+        #endif
         .onChange(of: client) {
             if !options.contains(where: { $0.id == project }) { project = options.count == 1 ? options[0].id : 0 }
         }
         .task(id: project) { await loadDestinations() }
+    }
+
+    private func close() {
+        if let onClose { onClose() } else { dismiss() }
     }
 
     private func load() async {
@@ -158,7 +168,7 @@ struct NewTaskView: View {
             lastProject = project
             session.didChangeData()
             session.show(.success, made.message ?? "Task created")
-            dismiss()
+            close()
         } catch {
             self.error = error.localizedDescription
         }

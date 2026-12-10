@@ -4,10 +4,13 @@ import SwiftUI
 struct PMApp: App {
     @State private var session = Shared.session
     @State private var router = Shared.router
+    #if os(macOS)
+    @State private var shortcuts = ShortcutSettings.shared
+    #endif
 
     #if os(macOS)
     init() {
-        HotKey.registerLauncher()
+        ShortcutSettings.shared.registerAll()
     }
 
     var body: some Scene {
@@ -23,7 +26,8 @@ struct PMApp: App {
         .windowToolbarStyle(.unified(showsTitle: false))
         .commands {
             CommandGroup(after: .newItem) {
-                Button("Open Launcher") { LauncherPanel.shared.toggle() }.keyboardShortcut(.space, modifiers: [.control, .option])
+                menuButton("Open Launcher", .launcher) { LauncherPanel.shared.toggle() }
+                menuButton("New Task…", .newTask) { NewTaskPanel.shared.show() }
             }
             CommandMenu("Go") {
                 ForEach(Array(Route.allCases.prefix(8).enumerated()), id: \.element) { index, route in
@@ -34,6 +38,7 @@ struct PMApp: App {
 
         MenuBarExtra("pm", systemImage: "checklist") {
             Button("Open Launcher") { LauncherPanel.shared.toggle() }
+            Button("New Task…") { NewTaskPanel.shared.show() }
             Button("Open pm") { MainWindow.show() }
             Divider()
             Button("Plan my day") { router.openPlan(kind: "day", date: Day.today()); MainWindow.show() }
@@ -46,6 +51,25 @@ struct PMApp: App {
         Settings {
             SettingsView().environment(session)
         }
+    }
+
+    /// A menu item that shows the shortcut you chose (the global shortcut itself is `HotKey`'s).
+    @ViewBuilder private func menuButton(_ title: String, _ action: ShortcutAction, run: @escaping () -> Void) -> some View {
+        let shortcut = shortcuts.shortcut(action)
+        if let shortcut, let key = shortcut.menuKey {
+            Button(title, action: run).keyboardShortcut(KeyEquivalent(key), modifiers: Self.eventModifiers(shortcut))
+        } else {
+            Button(title, action: run)
+        }
+    }
+
+    private static func eventModifiers(_ shortcut: KeyShortcut) -> EventModifiers {
+        var modifiers: EventModifiers = []
+        if shortcut.modifiers.contains(.control) { modifiers.insert(.control) }
+        if shortcut.modifiers.contains(.option) { modifiers.insert(.option) }
+        if shortcut.modifiers.contains(.shift) { modifiers.insert(.shift) }
+        if shortcut.modifiers.contains(.command) { modifiers.insert(.command) }
+        return modifiers
     }
     #else
     var body: some Scene {

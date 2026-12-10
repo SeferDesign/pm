@@ -1,22 +1,116 @@
 #if os(macOS)
 import AppKit
 import Carbon.HIToolbox
+import Observation
 
-/// A global shortcut (works while another app is in front) that opens the launcher: Control-Option-Space.
-final class HotKey {
-    nonisolated(unsafe) private static var reference: EventHotKeyRef?
+/// What a global shortcut does.
+enum ShortcutAction: String, CaseIterable, Identifiable {
+    case launcher, newTask
+
+    var id: String { rawValue }
+    var title: String { self == .launcher ? "Open the launcher" : "New task" }
+    var defaultShortcut: KeyShortcut { self == .launcher ? .launcher : .newTask }
+    fileprivate var hotKeyID: UInt32 { self == .launcher ? 1 : 2 }
+}
+
+/// The two global shortcuts (they work while another app is in front) and the choices behind them: the launcher opens with
+/// Control-Option-Space and a new task with Control-Option-N unless you change them in Settings. A shortcut can also be turned off.
+@MainActor
+@Observable
+final class ShortcutSettings {
+    static let shared = ShortcutSettings()
+
+    /// A shortcut that is turned off is simply missing.
+    private(set) var shortcuts: [ShortcutAction: KeyShortcut] = [:]
+    private let defaults = UserDefaults.standard
+
+    private init() {
+        for action in ShortcutAction.allCases { shortcuts[action] = stored(action) }
+    }
+
+    func shortcut(_ action: ShortcutAction) -> KeyShortcut? { shortcuts[action] }
+
+    /// Changes (or, with nil, turns off) a shortcut. Returns what went wrong, or nil when it took effect.
+    @discardableResult
+    func set(_ shortcut: KeyShortcut?, for action: ShortcutAction) -> String? {
+        if let shortcut {
+            guard shortcut.isUsable else { return "Hold Control, Option or Command with the key." }
+            if let other = ShortcutAction.allCases.first(where: { $0 != action && self.shortcut($0) == shortcut }) {
+                return "\(shortcut.display) already opens “\(other.title.lowercased())”."
+            }
+        }
+        let before = self.shortcut(action)
+        shortcuts[action] = shortcut
+        guard HotKey.register(shortcut, for: action) else {
+            shortcuts[action] = before
+            HotKey.register(before, for: action)
+            return "\(shortcut?.display ?? "That shortcut") is already used by the system or another app."
+        }
+        defaults.set(shortcut.flatMap { try? JSONEncoder().encode($0) } ?? Data(), forKey: key(action))
+        return nil
+    }
+
+    func reset(_ action: ShortcutAction) -> String? { set(action.defaultShortcut, for: action) }
+
+    /// Registers what is stored. A saved shortcut the system now refuses falls back to the default rather than leaving you without.
+    func registerAll() {
+        for action in ShortcutAction.allCases where !HotKey.register(shortcut(action), for: action) {
+            if shortcut(action) != action.defaultShortcut { _ = set(action.defaultShortcut, for: action) }
+        }
+    }
+
+    /// While a shortcut is being recorded the current ones must not fire.
+    func suspend() { for action in ShortcutAction.allCases { HotKey.register(nil, for: action) } }
+    func resume() { registerAll() }
+
+    private func key(_ action: ShortcutAction) -> String { "shortcut.\(action.rawValue)" }
+
+    /// Nothing stored: the default. Stored but empty: turned off.
+    private func stored(_ action: ShortcutAction) -> KeyShortcut? {
+        guard let data = defaults.data(forKey: key(action)) else { return action.defaultShortcut }
+        return try? JSONDecoder().decode(KeyShortcut.self, from: data)
+    }
+}
+
+enum HotKey {
+    nonisolated(unsafe) private static var references: [ShortcutAction: EventHotKeyRef] = [:]
     nonisolated(unsafe) private static var handler: EventHandlerRef?
 
-    @MainActor
-    static func registerLauncher() {
-        guard reference == nil else { return }
+    /// Listens for the shortcut (or, with nil, stops listening). False when the system refuses it.
+    @discardableResult
+    static func register(_ shortcut: KeyShortcut?, for action: ShortcutAction) -> Bool {
+        installHandler()
+        if let reference = references.removeValue(forKey: action) { UnregisterEventHotKey(reference) }
+        guard let shortcut else { return true }
+        var modifiers = 0
+        if shortcut.modifiers.contains(.control) { modifiers |= controlKey }
+        if shortcut.modifiers.contains(.option) { modifiers |= optionKey }
+        if shortcut.modifiers.contains(.shift) { modifiers |= shiftKey }
+        if shortcut.modifiers.contains(.command) { modifiers |= cmdKey }
+        var reference: EventHotKeyRef?
+        let identifier = EventHotKeyID(signature: OSType(0x706D4C4B), id: action.hotKeyID) // "pmLK"
+        let status = RegisterEventHotKey(UInt32(shortcut.keyCode), UInt32(modifiers), identifier, GetApplicationEventTarget(), 0, &reference)
+        guard status == noErr, let reference else { return false }
+        references[action] = reference
+        return true
+    }
+
+    private static func installHandler() {
+        guard handler == nil else { return }
         var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
-        InstallEventHandler(GetApplicationEventTarget(), { _, _, _ in
-            DispatchQueue.main.async { LauncherPanel.shared.toggle() }
+        InstallEventHandler(GetApplicationEventTarget(), { _, event, _ in
+            var identifier = EventHotKeyID()
+            GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID), nil, MemoryLayout<EventHotKeyID>.size, nil, &identifier)
+            let id = identifier.id
+            DispatchQueue.main.async {
+                switch ShortcutAction.allCases.first(where: { $0.hotKeyID == id }) {
+                case .launcher: LauncherPanel.shared.toggle()
+                case .newTask: NewTaskPanel.shared.toggle()
+                case nil: break
+                }
+            }
             return noErr
         }, 1, &spec, nil, &handler)
-        let identifier = EventHotKeyID(signature: OSType(0x706D4C4B), id: 1) // "pmLK"
-        RegisterEventHotKey(UInt32(kVK_Space), UInt32(controlKey | optionKey), identifier, GetApplicationEventTarget(), 0, &reference)
     }
 }
 #endif

@@ -25,11 +25,15 @@ function lastChoice() {
  * those are chosen for you (the project's, if you are on one); elsewhere it starts from the last pair you used. It is
  * assigned to you unless you say otherwise, and goes to the project's first destination unless you pick another.
  */
-export default function NewTaskDialog({ client = null, project = null, size = 'sm', variant = 'outline', label = 'New task' }) {
+export default function NewTaskDialog({ client = null, project = null, size = 'sm', variant = 'outline', label = 'New task', open: controlledOpen, onOpenChange }) {
   const router = useRouter();
   const fixedClient = client?.slug || null;
   const fixedProject = project?.id ?? null;
-  const [open, setOpen] = useState(false);
+  // Opened from its own button, or by a parent that passes `open` (the search palette's New task line), without a button.
+  const controlled = controlledOpen !== undefined;
+  const [ownOpen, setOwnOpen] = useState(false);
+  const open = controlled ? controlledOpen : ownOpen;
+  const setOpen = controlled ? onOpenChange : setOwnOpen;
   const [clients, setClients] = useState([]);
   const [projects, setProjects] = useState([]);
   const [clientSlug, setClientSlug] = useState('');
@@ -121,7 +125,7 @@ export default function NewTaskDialog({ client = null, project = null, size = 's
 
   return (
     <>
-      <Button type="button" variant={variant} size={size} onClick={() => setOpen(true)}><Plus aria-hidden="true" /> {label}</Button>
+      {controlled ? null : <Button type="button" variant={variant} size={size} onClick={() => setOpen(true)}><Plus aria-hidden="true" /> {label}</Button>}
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>
           <DialogTitle>New task</DialogTitle>

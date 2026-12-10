@@ -23,9 +23,11 @@ struct SettingsView: View {
             }
             CalendarsSection()
             #if os(macOS)
-            Section("Launcher") {
-                LabeledContent("Shortcut", value: "⌃⌥Space")
-                Text("Works from any app while pm is running. pm lives in the menu bar when its window is closed.").font(Theme.small).foregroundStyle(Theme.secondary)
+            Section("Keyboard shortcuts") {
+                ForEach(ShortcutAction.allCases) { action in
+                    LabeledContent(action.title) { ShortcutRecorder(action: action) }
+                }
+                Text("They work from any app while pm is running. pm lives in the menu bar when its window is closed. Click a shortcut, then press the keys you want (hold Control, Option or Command).").font(Theme.small).foregroundStyle(Theme.secondary)
             }
             #endif
             Section("About") {
