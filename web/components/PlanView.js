@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { applyEdits, clock12, dayLabel, dayOfLocal, duration } from '../lib/plan.js';
 import DayTimeline from './DayTimeline.js';
+import PlanRules from './PlanRules.js';
 import BrandIcon from './BrandIcon.js';
 import RichSelect, { ColorDot } from './RichSelect.js';
 import { Badge } from './ui/badge.js';
@@ -120,6 +121,8 @@ export default function PlanView({ initial }) {
       {!locked ? <p className="text-sm text-muted-foreground">{ignoredCount ? `Ignoring ${ignoredCount} ${ignoredCount === 1 ? 'event' : 'events'}. Re-run to use the free time. Your calendar is unchanged.` : 'Tap a meeting to ignore it, then Re-run. Your calendar is unchanged.'}</p> : null}
       {emptyPlan ? <p className="text-sm text-muted-foreground">Nothing fits. Add a task, or free up time and re-run.</p> : null}
 
+      <PlanRules rules={plan.rules} />
+
       <div className={plan.kind === 'week' ? 'grid gap-6' : 'grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]'}>
         <div className={plan.kind === 'week' ? 'grid gap-3 md:grid-cols-3 xl:grid-cols-5' : 'grid gap-3'}>
         {planDays.map((day) => {
@@ -139,7 +142,7 @@ export default function PlanView({ initial }) {
                   ))}
                 </div>
               ) : null}
-              <DayTimeline events={day.events} blocks={dayBlocks} start={plan.settings.work_start} end={plan.settings.work_end} compact={plan.kind === 'week'} onEvent={locked || drafting ? null : toggleEvent} />
+              <DayTimeline events={day.events} blocks={dayBlocks} lunch={day.lunch} start={plan.settings.work_start} end={plan.settings.work_end} compact={plan.kind === 'week'} onEvent={locked || drafting ? null : toggleEvent} />
             </section>
           );
         })}

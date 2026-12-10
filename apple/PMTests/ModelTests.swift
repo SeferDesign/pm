@@ -47,13 +47,18 @@ struct ModelTests {
          "revision":1,"settings":{"work_start":"08:30","work_end":"16:30"},
          "blocks":[{"id":"b1","task_id":7,"title":"Fix","start_local":"2026-12-09T09:00","end_local":"2026-12-09T09:45","minutes":45,"reason":"overdue","on_calendar":false}],
          "deferred":[{"task_id":9,"title":"Later","reason":"no free time"}],
-         "days":[{"day":"2026-12-09","events":[{"id":"e1","title":"Standup","start_local":"2026-12-09T10:00","end_local":"2026-12-09T10:15","busy":true,"all_day":false,"calendar":"Work"}]}],
+         "days":[{"day":"2026-12-09","events":[{"id":"e1","title":"Standup","start_local":"2026-12-09T10:00","end_local":"2026-12-09T10:15","busy":true,"all_day":false,"calendar":"Work"},{"id":"e2","title":"Focus","start_local":"2026-12-09T08:30","end_local":"2026-12-09T10:00","busy":false,"free":true,"all_day":false}],
+                   "lunch":{"start_local":"2026-12-09T12:00","end_local":"2026-12-09T12:30"}}],
+         "rules":[{"id":"lunch","text":"30 minutes are kept clear for lunch."}],
          "candidates":[{"id":7,"title":"Fix","client":"Globex","project":null,"why":["overdue"],"estimate":45,"due":"2026-12-08"}],
          "problems":[]}
         """#
         let plan = try decoder.decode(Plan.self, from: Data(json.utf8))
         #expect(plan.blocks.first?.startLocal == "2026-12-09T09:00")
         #expect(plan.days.first?.events.first?.title == "Standup")
+        #expect(plan.days.first?.events.last?.free == true)
+        #expect(plan.days.first?.lunch?.startLocal == "2026-12-09T12:00")
+        #expect(plan.rules?.first?.text == "30 minutes are kept clear for lunch.")
         #expect(!plan.isLocked)
         #expect(plan.deferred.first?.taskId == 9)
     }
