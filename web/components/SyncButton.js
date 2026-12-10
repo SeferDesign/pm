@@ -7,8 +7,9 @@ import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { sourceLabels } from '../lib/format.js';
 import { Button } from './ui/button.js';
+import { SidebarMenuButton } from './ui/sidebar.js';
 
-/** Refreshes every source (or one), then reloads the page's data. */
+/** Refreshes every source (or one), then reloads the page's data. `sidebar` renders it as a sidebar menu item. */
 export default function SyncButton({ source, label = 'Sync', variant = 'outline' }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
@@ -30,6 +31,15 @@ export default function SyncButton({ source, label = 'Sync', variant = 'outline'
     } finally {
       setBusy(false);
     }
+  }
+
+  if (variant === 'sidebar') {
+    return (
+      <SidebarMenuButton type="button" tooltip={busy ? 'Syncing…' : 'Sync all sources'} onClick={sync} disabled={busy} aria-busy={busy}>
+        <RefreshCw className={busy ? 'animate-spin text-info' : undefined} aria-hidden="true" />
+        <span>{busy ? 'Syncing…' : label}</span>
+      </SidebarMenuButton>
+    );
   }
 
   return (

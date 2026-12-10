@@ -109,6 +109,24 @@ private struct Sidebar: View {
                 .padding(.horizontal, 8)
             }
 
+            Button { Task { await session.sync() } } label: {
+                HStack(spacing: 10) {
+                    Group {
+                        if session.isSyncing { ProgressView().controlSize(.small).scaleEffect(0.7) } else { Image(systemName: "arrow.triangle.2.circlepath").font(.system(size: 13 * Theme.scale)) }
+                    }
+                    .frame(width: 20)
+                    Text(session.isSyncing ? "Syncing…" : "Sync").font(.system(size: 14 * Theme.scale))
+                    Spacer()
+                }
+                .foregroundStyle(session.isSyncing ? Theme.primary : Theme.secondary)
+                .padding(.horizontal, 10).frame(height: 32)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).disabled(session.isSyncing)
+            .padding(.horizontal, 8)
+            .help("Refresh every source now")
+            .accessibilityLabel(session.isSyncing ? "Syncing" : "Sync all sources")
+
             HStack(spacing: 6) {
                 Circle().fill(session.overviewError != nil ? Theme.danger : session.agentOnline ? Theme.success : Theme.inProgress).frame(width: 7, height: 7)
                 Text(session.overviewError != nil ? "API not reachable" : session.agentOnline ? "pm agent online" : "pm agent offline").font(Theme.tiny).foregroundStyle(Theme.secondary)

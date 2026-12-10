@@ -57,6 +57,8 @@ final class AppSession {
     /// Who is signed in, when the server said.
     private(set) var email: String? = UserDefaults.standard.string(forKey: "signedInEmail")
     var banner: Banner?
+    /// A sync is running, so the sidebar shows it in progress and a second one is not started.
+    private(set) var isSyncing = false
 
     init(connection: Connection = .load()) {
         self.connection = connection
@@ -206,6 +208,9 @@ final class AppSession {
     }
 
     func sync() async {
+        guard !isSyncing else { return }
+        isSyncing = true
+        defer { isSyncing = false }
         show(.info, "Syncing…")
         do {
             let _: APIClient.Empty = try await client().send("POST", "/sync")
