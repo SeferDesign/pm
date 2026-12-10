@@ -42,7 +42,7 @@ run failed:
 
 ## Notes (markdown)
 
-The notes folder (`NOTES_DIR`) holds your notes. **pm only reads them** (apart from its own `pm notes` folder, below): it lists the files, shows them on a client's or
+The notes folder (`NOTES_DIR`) holds your notes. **pm only reads them**: it lists the files, shows them on a client's or
 project's **Notes** tab, finds them in ⌘K search and opens them in your notes app. It never turns a note into a task, never
 reads checkboxes, and never writes to a file. (Earlier versions did; the tasks they made are cleared on the next sync.
 Notes in your folder are untouched.)
@@ -79,11 +79,12 @@ Mac, iPhone and iPad, and `pm note` in the terminal. They are Markdown. The web 
 styling, plus a Preview) and the Apple apps use a native text view with the same light styling and `MarkdownView` for the
 preview; neither rewrites text you did not touch, so a note edited in Obsidian comes back exactly as it went.
 
-pm keeps these notes in its database, and `pm agent` keeps them in step, both ways, with `<notes folder>/pm notes/` on your Mac
-(every 15 seconds; `pm note sync` does it now):
+pm keeps these notes in its database, and `pm agent` keeps them in step, both ways, with `~/.pm/notes/` on your Mac
+(every 15 seconds; `pm note sync` does it now). It is separate from your notes folder, so it works without one; point
+Obsidian or any editor at it if you like.
 
 ```
-pm notes/
+~/.pm/notes/
   Acme Co/Site rebuild/Kickoff call.md   on Acme Co's "Site rebuild" project
   Acme Co/Ideas.md                       on the client Acme Co
   Scratch.md                             on nothing in particular
@@ -98,9 +99,8 @@ pm notes/
   Renaming a file is a delete and a new note.
 - Two editors on the same note (two windows, the web and the Mac app) never overwrite each other: a save from an older
   copy is refused, and the editor asks whether to keep yours or use the other.
-- If the `pm notes` folder disappears (a drive not mounted, iCloud not synced yet), the agent syncs nothing rather than
-  deleting your notes in pm.
-- The read-only notes code skips the folder: it never becomes a client, and the notes-folder push leaves it out.
+- If `~/.pm/notes` disappears after a sync, the agent syncs nothing rather than deleting your notes in pm. Delete
+  `~/.pm/pm-notes-sync.json` too to start afresh (pm's copy comes back down).
 - What the agent last agreed with pm is kept in `~/.pm/pm-notes-sync.json`.
 
 ### Tasks from a note

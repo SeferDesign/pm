@@ -147,7 +147,7 @@ export default function NoteEditor({ note: initial }) {
         </div>
       ) : null}
       <p className="text-xs text-muted-foreground">
-        Kept in <span className="font-mono">pm notes/{note.path}</span> in your notes folder by pm agent.
+        Kept in <span className="font-mono">~/.pm/notes/{note.path}</span> on your Mac by pm agent.
       </p>
 
       <NoteTasksDialog note={note} selection={asking} onClose={() => setAsking(null)} />

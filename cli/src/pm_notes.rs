@@ -1,4 +1,4 @@
-//! Notes written in pm, kept in step with `<notes folder>/pm notes/` on this Mac, both ways. `pm agent` runs a sync every
+//! Notes written in pm, kept in step with `~/.pm/notes/` on this Mac, both ways. `pm agent` runs a sync every
 //! little while; `pm note sync` runs one now.
 //!
 //! pm keeps the notes; each has a path in that folder and a version that goes up with every save. This side remembers, per
@@ -23,8 +23,10 @@ use sha2::{Digest, Sha256};
 use crate::api::Api;
 use crate::out::code_of;
 
-/// The folder inside the notes folder (the API's `pmNotesFolder`).
-pub const FOLDER: &str = "pm notes";
+/// Where the notes are kept on this Mac: `~/.pm/notes` (under PM_HOME when that is set).
+pub fn folder() -> Result<PathBuf> {
+    Ok(crate::config::home()?.join("notes"))
+}
 const MAX_FILE_BYTES: u64 = 1024 * 1024;
 
 pub fn hash(content: &str) -> String {
@@ -140,7 +142,7 @@ fn write_file(root: &Path, relative: &str, content: &str) -> Result<()> {
 fn remove_file(root: &Path, relative: &str) {
     let full = root.join(relative);
     let _ = fs::remove_file(&full);
-    // Folders that are empty now, up to (not including) the pm notes folder.
+    // Folders that are empty now, up to (not including) the notes folder itself.
     let mut parent = full.parent().map(Path::to_path_buf);
     while let Some(directory) = parent {
         if directory == root || fs::remove_dir(&directory).is_err() {
@@ -162,7 +164,7 @@ pub fn conflict_path(relative: &str, day: &str, taken: &BTreeSet<String>) -> Str
     candidate
 }
 
-/// One sync of `root` (the pm notes folder) with pm. `day` names conflict copies.
+/// One sync of `root` (`~/.pm/notes`) with pm. `day` names conflict copies.
 pub fn sync(remote: &dyn Remote, root: &Path, state: &mut State, day: &str) -> Result<Report> {
     let mut report = Report::default();
     let remote_notes: BTreeMap<String, RemoteNote> = remote.list()?.into_iter().map(|note| (note.path.clone(), note)).collect();
@@ -295,9 +297,10 @@ fn state_path() -> Result<PathBuf> {
     Ok(crate::config::home()?.join("pm-notes-sync.json"))
 }
 
-/// Syncs `<notes folder>/pm notes/` with the pm `api` talks to, keeping what it agreed on in ~/.pm.
-pub fn sync_folder(api: &Api, notes_folder: &Path, day: &str) -> Result<Report> {
-    let root = notes_folder.join(FOLDER);
+/// Syncs `~/.pm/notes/` with the pm `api` talks to, keeping what it agreed on in `~/.pm/pm-notes-sync.json`.
+pub fn sync_folder(api: &Api, day: &str) -> Result<Report> {
+    crate::config::ensure_home()?;
+    let root = folder()?;
     let file = state_path()?;
     let mut state: State = fs::read_to_string(&file).ok().and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default();
     let (site, folder) = (api.site().to_string(), root.to_string_lossy().to_string());

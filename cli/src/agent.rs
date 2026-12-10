@@ -125,23 +125,21 @@ pub fn run(api: &Api, config: &Config, editor: Option<&str>, once: bool, out: &O
     let mut last_own_notes = Instant::now() - Duration::from_secs(3600);
     let mut own_notes_error = String::new();
     loop {
-        // Notes written in pm and `<notes folder>/pm notes/` are kept in step, both ways.
+        // Notes written in pm and `~/.pm/notes/` are kept in step, both ways.
         if last_own_notes.elapsed() >= Duration::from_secs(15) {
             last_own_notes = Instant::now();
-            if let Some(folder) = notes::folder(config) {
-                match pm_notes::sync_folder(api, &folder, &notes::today()) {
-                    Ok(report) => {
-                        own_notes_error.clear();
-                        if report.changed() {
-                            out.say(report.summary());
-                        }
+            match pm_notes::sync_folder(api, &notes::today()) {
+                Ok(report) => {
+                    own_notes_error.clear();
+                    if report.changed() {
+                        out.say(report.summary());
                     }
-                    Err(error) => {
-                        let message = format!("{error:#}");
-                        if message != own_notes_error {
-                            eprintln!("pm agent: could not sync pm notes: {message}");
-                            own_notes_error = message;
-                        }
+                }
+                Err(error) => {
+                    let message = format!("{error:#}");
+                    if message != own_notes_error {
+                        eprintln!("pm agent: could not sync pm notes: {message}");
+                        own_notes_error = message;
                     }
                 }
             }

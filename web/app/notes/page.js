@@ -11,7 +11,7 @@ export default async function NotesPage() {
   if (error) return <Notice>{error}</Notice>;
   return (
     <>
-      <PageHeading title="Notes" description="Notes you write in pm, in Markdown. pm agent keeps each one as a file in the “pm notes” folder of your notes folder, and brings back what you change there.">
+      <PageHeading title="Notes" description="Notes you write in pm, in Markdown. pm agent keeps each one as a file in ~/.pm/notes on your Mac, and brings back what you change there.">
         <NewNoteButton />
       </PageHeading>
       <PmNotesList notes={data} empty="No notes yet. Start one here, or on a client's or project's Notes tab." />

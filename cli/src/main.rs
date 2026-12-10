@@ -173,7 +173,7 @@ enum Cmd {
     },
     /// Open a project's Rex session.
     Rex { project: String },
-    /// Notes written in pm (web, Mac, iPhone and iPad), kept in step with `<notes folder>/pm notes/` by `pm agent`.
+    /// Notes written in pm (web, Mac, iPhone and iPad), kept in step with `~/.pm/notes/` by `pm agent`.
     Note(NoteCmd),
     /// List clients.
     Clients,
@@ -550,7 +550,7 @@ enum NoteSub {
     Show { id: i64 },
     /// Delete a note (here and, at the next sync, its file).
     Rm { id: i64 },
-    /// Sync `<notes folder>/pm notes/` with pm now. `pm agent` does it by itself every little while.
+    /// Sync `~/.pm/notes/` with pm now. `pm agent` does it by itself every little while.
     Sync,
     /// Ask AI to turn part of a note into tasks (needs `pm agent`). Prints them; `--create` makes them.
     Tasks {
@@ -1089,7 +1089,7 @@ fn run(command: Cmd, out: &Out) -> Result<()> {
             out.done(text, json!({ "clients": clients }));
             Ok(())
         }
-        Cmd::Note(NoteCmd { command }) => note_command(command, &config, &api, out),
+        Cmd::Note(NoteCmd { command }) => note_command(command, &api, out),
         Cmd::Client(ClientCmd { command: ClientSub::Add { name, color, notes, auto_pr } }) => {
             let client = api.post("/clients", &json!({ "name": name, "color": color, "notes_folder": notes, "auto_pr": auto_pr.unwrap_or(false) }))?;
             out.done(format!("Added client {} ({})", str_of(&client, "name"), str_of(&client, "slug")), json!({ "client": client }));
@@ -1335,7 +1335,7 @@ fn note_lines(content: &str, range: &str) -> Result<String> {
     Ok(picked.join("\n"))
 }
 
-fn note_command(command: NoteSub, config: &Config, api: &Api, out: &Out) -> Result<()> {
+fn note_command(command: NoteSub, api: &Api, out: &Out) -> Result<()> {
     match command {
         NoteSub::Ls { project, client } => {
             let path = format!("/notes/pm{}", api::query(&[("project", project.map(|reference| project_id(api, &reference)).transpose()?.map(|id| id.to_string())), ("client", client)]));
@@ -1363,9 +1363,8 @@ fn note_command(command: NoteSub, config: &Config, api: &Api, out: &Out) -> Resu
             Ok(())
         }
         NoteSub::Sync => {
-            let folder = notes::folder(config).ok_or_else(|| coded("invalid_input", "no notes folder: run `pm config --notes <folder>` (or set PM_NOTES_DIR)"))?;
-            let report = pm_notes::sync_folder(api, &folder, &notes::today())?;
-            out.done(report.summary(), json!({ "sent": report.sent, "received": report.received, "deleted_here": report.deleted_here, "deleted_there": report.deleted_there, "conflicts": report.conflicts }));
+            let report = pm_notes::sync_folder(api, &notes::today())?;
+            out.done(format!("{} ({})", report.summary(), pm_notes::folder()?.display()), json!({ "folder": pm_notes::folder()?, "sent": report.sent, "received": report.received, "deleted_here": report.deleted_here, "deleted_there": report.deleted_there, "conflicts": report.conflicts }));
             Ok(())
         }
         NoteSub::Tasks { id, text, lines, create, project } => {

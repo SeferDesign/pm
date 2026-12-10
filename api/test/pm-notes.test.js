@@ -1,13 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs/promises';
-import os from 'node:os';
-import path from 'node:path';
 import inject from 'light-my-request';
 import { createApp } from '../src/app.js';
-import { cleanNotePath } from '../src/notes-ingest.js';
 import { cleanPmNotePath, freePath, newNotePath, noteTasksRequest, placeNote, readNoteTasks } from '../src/pm-notes.js';
-import { clientFolders, findUnlinked, markdownFiles } from '../src/sources/markdown.js';
 import { MemoryStore } from '../test-support/memory-store.js';
 
 const auth = { authorization: 'Bearer t' };
@@ -95,17 +90,4 @@ test('the AI request names the note and passage, and its answer is cleaned up', 
   assert.equal(request.prompt, 'Note: Ideas\n\nPassage:\n"""\nFix the footer\n"""');
   assert.deepEqual(readNoteTasks({ tasks: [{ title: 'a\n b' }, { body: 'x' }] }), [{ title: 'a b', body: '' }]);
   assert.deepEqual(readNoteTasks(null), []);
-});
-
-test('the read-only notes code and the folder push leave the pm notes folder alone', async () => {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'pm-notes-'));
-  await fs.mkdir(path.join(root, 'pm notes/Acme'), { recursive: true });
-  await fs.mkdir(path.join(root, 'Acme'));
-  await fs.writeFile(path.join(root, 'pm notes/Acme/x.md'), '# x');
-  await fs.writeFile(path.join(root, 'Acme/y.md'), '# y');
-  assert.deepEqual(await markdownFiles(root, root), ['Acme/y.md']);
-  assert.deepEqual(await clientFolders(root), ['Acme']);
-  assert.deepEqual((await findUnlinked(root, new Set())).map((item) => item.path), ['Acme']);
-  assert.equal(cleanNotePath('pm notes/Acme/x.md'), null);
-  await fs.rm(root, { recursive: true });
 });

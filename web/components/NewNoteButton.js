@@ -34,7 +34,7 @@ export default function NewNoteButton({ client = null, project = null, size = 's
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>
           <DialogTitle>New note</DialogTitle>
-          <DialogDescription>Written in Markdown. pm agent keeps it in the &ldquo;pm notes&rdquo; folder of your notes folder too.</DialogDescription>
+          <DialogDescription>Written in Markdown. pm agent keeps a copy in ~/.pm/notes on your Mac too.</DialogDescription>
           <form className="grid gap-3" onSubmit={create}>
             <label className="grid gap-1 text-sm">
               <span className="form-label">Title</span>

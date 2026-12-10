@@ -3,7 +3,6 @@
 // the whole folder: files that are no longer in it are removed.
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { pmNotesFolder } from './sources/markdown.js';
 
 export const limits = { files: 5000, fileBytes: 2 * 1024 * 1024, totalBytes: 24 * 1024 * 1024 };
 
@@ -13,8 +12,6 @@ export function cleanNotePath(value) {
   const parts = value.replace(/\\/g, '/').split('/');
   if (parts.some((part) => !part || part === '.' || part === '..' || part.startsWith('.'))) return null;
   if (parts.slice(0, -1).some((part) => part.toLowerCase() === 'archive')) return null;
-  // pm's own notes reach it through /notes/pm, not the folder push.
-  if (parts.length > 1 && parts[0].toLowerCase() === pmNotesFolder) return null;
   if (!parts.at(-1).toLowerCase().endsWith('.md')) return null;
   return parts.join('/');
 }

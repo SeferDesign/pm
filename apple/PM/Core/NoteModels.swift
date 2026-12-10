@@ -1,6 +1,6 @@
 import Foundation
 
-/// A note written in pm (GET /notes/pm). `pm agent` keeps it in step with `<notes folder>/pm notes/` on the Mac. Lists leave
+/// A note written in pm (GET /notes/pm). `pm agent` keeps it in step with `~/.pm/notes/` on the Mac. Lists leave
 /// out `content`; GET /notes/pm/:id has it. Every save names the `version` it started from.
 nonisolated struct PMNote: Decodable, Hashable, Identifiable, Sendable {
     nonisolated struct Owner: Decodable, Hashable, Sendable {

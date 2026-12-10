@@ -391,7 +391,7 @@ export const migrations = [
   // merges cleanly, how many review threads are open, and its branch.
   [48, `ALTER TABLE tasks ADD COLUMN pr_checks VARCHAR(16) NULL, ADD COLUMN pr_review VARCHAR(24) NULL, ADD COLUMN pr_mergeable VARCHAR(16) NULL,
     ADD COLUMN pr_threads INT NULL, ADD COLUMN pr_head_ref VARCHAR(255) NULL`],
-  // Notes written in pm, kept in step with `<notes folder>/pm notes/` by `pm agent`. A deleted note stays as a tombstone so
+  // Notes written in pm, kept in step with `~/.pm/notes/` on your Mac by `pm agent`. A deleted note stays as a tombstone so
   // the agent knows to remove the file too; `version` goes up with every save.
   [49, `CREATE TABLE IF NOT EXISTS pm_notes (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,

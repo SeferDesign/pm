@@ -676,7 +676,7 @@ export function createApp({
 
   // --------------------------------------------------------------------------------------------------------- pm notes
   //
-  // Notes written in pm (pm-notes.js). `pm agent` mirrors them into `<notes folder>/pm notes/` on your Mac and sends back
+  // Notes written in pm (pm-notes.js). `pm agent` mirrors them into `~/.pm/notes/` on your Mac and sends back
   // what you change there. Saves carry the version they started from; an older one is refused with the current note.
 
   const noteContext = async () => ({ clients: await store.listClients({ includeArchived: true }), projects: await store.listProjects({ status: 'all' }) });
@@ -712,7 +712,7 @@ export function createApp({
     const content = body.content === undefined ? null : noteContent(body.content);
     let notePath;
     if (body.path !== undefined) {
-      notePath = cleanPmNotePath(body.path) || fail(400, 'A note path is a .md file inside the pm notes folder');
+      notePath = cleanPmNotePath(body.path) || fail(400, 'A note path is a relative .md file');
     } else {
       const project = body.project ? await findProject(body.project) : null;
       const client = project ? await findClient(project.client_id) : body.client ? await findClient(body.client) : null;
@@ -730,7 +730,7 @@ export function createApp({
     const current = await findNote(req.params.id);
     const changes = {};
     if (body.content !== undefined) Object.assign(changes, { content: noteContent(body.content), hash: contentHash(body.content) });
-    if (body.path !== undefined) changes.path = cleanPmNotePath(body.path) || fail(400, 'A note path is a .md file inside the pm notes folder');
+    if (body.path !== undefined) changes.path = cleanPmNotePath(body.path) || fail(400, 'A note path is a relative .md file');
     if (!Object.keys(changes).length) return res.json(presentNote(current, await noteContext()));
     const base = body.base_version ?? null;
     const saved = await store.updatePmNote(current.id, changes, base).catch((error) => (error.code === 'ER_DUP_ENTRY' ? fail(409, 'Another note already has that name') : Promise.reject(error)));

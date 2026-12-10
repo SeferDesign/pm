@@ -105,7 +105,7 @@ A project can be named by id, slug, or `client/slug`.
 | `pm note ls [--project <p> \| --client <c>]` | Notes written in pm, newest first. |
 | `pm note new <title> [--project <p> \| --client <c>] [--content <markdown>]` | Start a note, in its client's and project's folder. |
 | `pm note show <id>`, `pm note rm <id>` | Print a note's Markdown; delete it (its file goes at the next sync). |
-| `pm note sync` | Sync `<notes folder>/pm notes/` with pm now, both ways. `pm agent` does it every 15 seconds. |
+| `pm note sync` | Sync `~/.pm/notes/` with pm now, both ways. `pm agent` does it every 15 seconds. |
 | `pm note tasks <id> --lines 12-20 \| --text "…" [--create [--project <p>]]` | Ask AI (through `pm agent`) to turn part of a note into tasks; `--create` makes them. |
 | `pm biz` | Biz's clients (connect it with `pm connect biz`); `pm biz import [ids]`, `pm biz link <id> <client>`, `pm biz unlink <client>`. |
 

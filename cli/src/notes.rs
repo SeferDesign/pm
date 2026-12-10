@@ -48,9 +48,7 @@ fn walk(directory: &Path, root: &Path, notes: &mut Vec<Note>) {
         let path = entry.path();
         let Ok(metadata) = fs::metadata(&path) else { continue };
         if metadata.is_dir() {
-            // pm's own notes travel by themselves (pm_notes.rs), not with the folder.
-            let own = directory == root && name.eq_ignore_ascii_case(crate::pm_notes::FOLDER);
-            if !name.eq_ignore_ascii_case("archive") && !own {
+            if !name.eq_ignore_ascii_case("archive") {
                 walk(&path, root, notes);
             }
         } else if metadata.is_file() && name.to_lowercase().ends_with(".md") && metadata.len() <= MAX_FILE_BYTES {
@@ -130,8 +128,6 @@ mod tests {
         fs::write(root.join(".obsidian/x.md"), "hidden").unwrap();
         fs::write(root.join("Acme/image.png"), "png").unwrap();
         fs::write(root.join("Blue.md"), "# Blue").unwrap();
-        fs::create_dir_all(root.join("pm notes")).unwrap();
-        fs::write(root.join("pm notes/Mine.md"), "# Mine").unwrap();
         let notes = collect(&root);
         assert_eq!(notes.iter().map(|note| note.path.as_str()).collect::<Vec<_>>(), ["Acme/index.md", "Blue.md"]);
         let before = fingerprint(&notes);

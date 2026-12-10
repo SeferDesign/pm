@@ -33,7 +33,7 @@ client's or project's page lists its own, each with **New note**. A note opens a
 it changed somewhere else in the meantime (the web app, or its file on your Mac) you're asked to **Use theirs** or **Keep mine**.
 Highlight text and choose **Make tasks with AI** (the toolbar button, or the text's context menu): `pm agent` asks the AI, and
 you review what it suggests (untick, edit, choose the project) before the tasks are made at GitHub, ClickUp or Linear. See
-[Notes written in pm](sources.md) for how they sync with the `pm notes` folder.
+[Notes written in pm](sources.md) for how they sync with `~/.pm/notes` on your Mac.
 
 Which Google calendars to plan around or ignore, and which existing calendar planned events are added to, are set in the app's Settings (⌘,). Not in the app yet (use the web app or
 `pm`): creating and editing clients, pinning a project to an account, connecting accounts, the other planning settings, source settings, quick links and the notes folder.

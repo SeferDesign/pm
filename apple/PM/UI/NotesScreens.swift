@@ -1,7 +1,7 @@
 import SwiftUI
 
 // Notes written in pm: the Notes page, the notes on a client's or project's page, the editor (Markdown source with a
-// preview), and turning highlighted text into tasks with AI. `pm agent` keeps them in step with `<notes folder>/pm notes/`.
+// preview), and turning highlighted text into tasks with AI. `pm agent` keeps them in step with `~/.pm/notes/`.
 
 // MARK: List
 
@@ -39,14 +39,14 @@ struct NotesScreen: View {
         @Bindable var router = router
         NavigationStack(path: $router.path) {
             VStack(spacing: 0) {
-                PageTitle(title: "Notes", subtitle: "Kept in step with the pm notes folder on your Mac by pm agent.") {
+                PageTitle(title: "Notes", subtitle: "Kept in step with ~/.pm/notes on your Mac by pm agent.") {
                     Button { creating = true } label: { Label("New note", systemImage: "plus") }.buttonStyle(.quiet)
                 }
                 Divider().overlay(Theme.divider)
                 Loaded(load: { session in try await session.get("/notes/pm") as [PMNote] }) { notes, _ in
                     ScrollView {
                         LazyVStack(spacing: 0) {
-                            if notes.isEmpty { EmptyNote(text: "No notes yet. Make one here, or add a markdown file to the pm notes folder on your Mac.") }
+                            if notes.isEmpty { EmptyNote(text: "No notes yet. Make one here, or add a markdown file to ~/.pm/notes on your Mac.") }
                             ForEach(notes) { note in
                                 NavigationLink(value: AppRouter.Destination.note(note.id)) { NoteRow(note: note) }.buttonStyle(.plain)
                                 Divider().overlay(Theme.divider)
@@ -257,7 +257,7 @@ struct NoteEditorScreen: View {
         .confirmationDialog("Delete \(note?.title ?? "this note")?", isPresented: $deleting, titleVisibility: .visible) {
             Button("Delete note", role: .destructive) { Task { await remove() } }
         } message: {
-            Text("pm agent removes its file from the pm notes folder on your Mac too.")
+            Text("pm agent removes its file from ~/.pm/notes on your Mac too.")
         }
     }
 

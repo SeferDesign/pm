@@ -1,17 +1,15 @@
 // Notes you write in pm (web, Mac, iPhone and iPad). pm keeps them in its database and `pm agent` keeps a folder on your Mac
-// in step with them, both ways: `<notes folder>/pm notes/`. A note's path in that folder is its identity:
+// in step with them, both ways: `~/.pm/notes/`. A note's path in that folder is its identity:
 //
-//   pm notes/Acme Co/Site rebuild/Kickoff.md   a note on Acme Co's "Site rebuild" project
-//   pm notes/Acme Co/Ideas.md                  a note on the client Acme Co
-//   pm notes/Scratch.md                        a note on nothing in particular
+//   ~/.pm/notes/Acme Co/Site rebuild/Kickoff.md   a note on Acme Co's "Site rebuild" project
+//   ~/.pm/notes/Acme Co/Ideas.md                  a note on the client Acme Co
+//   ~/.pm/notes/Scratch.md                        a note on nothing in particular
 //
 // The first folder is matched to a client and the second to one of its projects (by name or slug), so a note made in
 // Obsidian lands on the right page too. Each save bumps a note's version; a save that names an older version is refused
 // (409), which is how two editors (or the agent and you) never overwrite each other's changes unseen.
 import { createHash } from 'node:crypto';
 import { noteTitle, slugify } from './sources/markdown.js';
-
-export { pmNotesFolder } from './sources/markdown.js';
 
 export const noteLimits = { bytes: 1024 * 1024, path: 400 };
 
