@@ -17,6 +17,11 @@ export async function apiFetch(path, { method = 'GET', body } = {}) {
   if (response.status === 401 && typeof window !== 'undefined' && !window.location.pathname.startsWith('/login')) {
     window.location.assign(`/login?next=${encodeURIComponent(`${window.location.pathname}${window.location.search}`)}`);
   }
-  if (!response.ok) throw new Error(data?.error || `Request failed (${response.status})`);
+  if (!response.ok) {
+    // The status and the whole answer go along, for callers that act on them (a note that changed elsewhere comes back with a 409).
+    const error = new Error(data?.error || `Request failed (${response.status})`);
+    Object.assign(error, { status: response.status, data });
+    throw error;
+  }
   return data;
 }

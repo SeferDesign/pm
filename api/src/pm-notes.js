@@ -1,0 +1,151 @@
+// Notes: a kind of thing pm keeps, like tasks. A note is tied to a client, a project, a task, or nothing (standalone); a
+// task's note is also its project's and client's, so it shows on all three. pm's database holds the notes, so they can be
+// written anywhere (web, Mac, iPhone, iPad, `pm note`) without the Mac on. `pm agent` keeps a copy as files in
+// `~/.pm/notes/` and brings back what you change there. The files follow the ties:
+//
+//   Acme Co/Site rebuild/SDC-19 Kickoff.md   a note on task SDC-19 of Acme Co's "Site rebuild" project
+//   Acme Co/Site rebuild/Kickoff.md          a note on the project
+//   Acme Co/Ideas.md                         a note on the client
+//   Scratch.md                               a standalone note
+//
+// Retying a note moves its file. A file made on the Mac is tied by its folders (client, then project, by name or slug).
+// Each save bumps a note's version; a save that names an older version is refused (409), so two editors (or the agent
+// and you) never overwrite each other's changes unseen.
+import { createHash } from 'node:crypto';
+import { noteTitle, slugify } from './sources/markdown.js';
+
+export const noteLimits = { bytes: 1024 * 1024, path: 400 };
+
+export const contentHash = (content) => createHash('sha256').update(String(content)).digest('hex');
+
+/** A note path: relative, markdown, no hidden or `..` parts. Null when it isn't one. */
+export function cleanPmNotePath(value) {
+  if (typeof value !== 'string') return null;
+  const parts = value.trim().replace(/\\/g, '/').split('/').map((part) => part.trim());
+  if (!parts.length || parts.some((part) => !part || part === '.' || part === '..' || part.startsWith('.') || /[\0:*?"<>|]/.test(part))) return null;
+  if (!parts.at(-1).toLowerCase().endsWith('.md') || parts.at(-1).length <= 3) return null;
+  const clean = parts.join('/');
+  return clean.length > noteLimits.path ? null : clean;
+}
+
+/** A name that is safe as one part of a path (a title, a client's name). */
+export function fileSafe(name) {
+  return String(name || '').replace(/[/\\\0:*?"<>|#]+/g, '-').replace(/^[.\s]+|\s+$/g, '').replace(/\s+/g, ' ').slice(0, 80);
+}
+
+/** A task's short name for a file: SDC-19, site-12 (GitHub's repo#12), a ClickUp id. */
+export function taskKey(task) {
+  return fileSafe(String(task?.external_id || '').split('/').pop()) || (task?.id ? `task-${task.id}` : '');
+}
+
+/** The folders a note's ties put it in: client, then project. */
+export function folderFor({ client = null, project = null } = {}) {
+  return [client && fileSafe(client.name), client && project && fileSafe(project.name)].filter(Boolean);
+}
+
+/** The file name for a note: its title, with its task's key in front for a task's note. */
+export function fileNameFor(title, task = null) {
+  const name = fileSafe(title) || 'Untitled';
+  const key = task ? taskKey(task) : '';
+  return `${key && !name.startsWith(key) ? `${key} ${name}` : name}.md`;
+}
+
+/** Where a note goes, from its ties and file name. */
+export function pathFor(ties, fileName) {
+  return [...folderFor(ties), fileName].join('/');
+}
+
+/** `Name.md`, else `Name 2.md`, `Name 3.md`… whichever is not taken. */
+export function freePath(wanted, taken) {
+  if (!taken.has(wanted.toLowerCase())) return wanted;
+  const stem = wanted.replace(/\.md$/i, '');
+  for (let index = 2; ; index += 1) {
+    const candidate = `${stem} ${index}.md`;
+    if (!taken.has(candidate.toLowerCase())) return candidate;
+  }
+}
+
+const matches = (folder, item) => slugify(folder) === item.slug || slugify(folder) === slugify(item.name);
+
+/** The client and project a file's folders name, if any (for a file made on the Mac). */
+export function placeNote(notePath, clients, projects) {
+  const folders = notePath.split('/').slice(0, -1);
+  const client = folders[0] ? clients.find((item) => matches(folders[0], item)) || null : null;
+  const project = client && folders[1] ? projects.find((item) => item.client_id === client.id && matches(folders[1], item)) || null : null;
+  return { client, project };
+}
+
+/** A note as the API shows it, with its ties. `content` only when asked for (lists leave it out). */
+export function presentNote(note, { clients = [], projects = [], tasks = [], content = true } = {}) {
+  const client = note.client_id ? clients.find((item) => item.id === Number(note.client_id)) : null;
+  const project = note.project_id ? projects.find((item) => item.id === Number(note.project_id)) : null;
+  const task = note.task_id ? tasks.find((item) => item.id === Number(note.task_id)) : null;
+  return {
+    id: note.id,
+    path: note.path,
+    title: noteTitle(note.content || '', note.path),
+    ...(content && { content: note.content }),
+    hash: note.hash || contentHash(note.content || ''),
+    version: note.version,
+    deleted: Boolean(note.deleted),
+    tie: task ? 'task' : project ? 'project' : client ? 'client' : 'none',
+    client: client ? { id: client.id, slug: client.slug, name: client.name, color: client.color ?? null } : null,
+    project: project ? { id: project.id, name: project.name } : null,
+    task: task ? { id: task.id, title: task.title, external_id: task.external_id, source: task.source } : null,
+    created_at: note.created_at,
+    updated_at: note.updated_at
+  };
+}
+
+// ------------------------------------------------------------------------------------------------- tasks from a note
+
+export const noteTasksSchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['tasks'],
+  properties: {
+    tasks: {
+      type: 'array',
+      maxItems: 20,
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['title'],
+        properties: {
+          title: { type: 'string', description: 'A short, imperative task title, under 120 characters.' },
+          body: { type: 'string', description: 'Markdown: the detail from the note the task needs. Empty when the title says it all.' }
+        }
+      }
+    }
+  }
+};
+
+const noteTasksSystem = `You turn a passage from someone's working notes into tasks for their task tracker.
+Make one task per distinct piece of work the passage asks for, in the order it mentions them; one is fine when there is one.
+Titles are short and imperative ("Send the revised quote to Dana"). A body holds only detail from the passage that the
+task needs (names, links, numbers, acceptance points), as Markdown; leave it empty otherwise, and never restate the
+note's title, project or client in it (the task already lives there). Never invent work the
+passage does not ask for, and never add dates or people it does not name. When the passage asks for nothing, return no tasks.`;
+
+/** The request the agent hands to AI: the passage, with the note's title and project for context. */
+export function noteTasksRequest({ selection, note, project = null, model = null }) {
+  const lines = [
+    `Note: ${note.title}`,
+    project ? `Project: ${project.name}${project.client_name ? ` (client ${project.client_name})` : ''}` : null,
+    '',
+    'Passage:',
+    '"""',
+    selection,
+    '"""'
+  ].filter((line) => line !== null);
+  return { system: noteTasksSystem, prompt: lines.join('\n'), schema: noteTasksSchema, model };
+}
+
+/** The tasks in an AI answer, cleaned up: titles trimmed and capped, empty ones dropped. */
+export function readNoteTasks(output) {
+  const list = Array.isArray(output?.tasks) ? output.tasks : [];
+  return list.map((item) => ({
+    title: String(item?.title ?? '').replace(/\s+/g, ' ').trim().slice(0, 500),
+    body: String(item?.body ?? '').trim()
+  })).filter((item) => item.title).slice(0, 20);
+}

@@ -2,7 +2,9 @@ import Link from 'next/link';
 import { Plus } from 'lucide-react';
 import { getApiData, getLinks } from '../../../lib/api.js';
 import ClientForm from '../../../components/ClientForm.js';
+import NewNoteButton from '../../../components/NewNoteButton.js';
 import NotesList from '../../../components/NotesList.js';
+import { NotesSection } from '../../../components/PmNotesList.js';
 import QuickLinks from '../../../components/QuickLinks.js';
 import { notesFileUrl, plural } from '../../../lib/format.js';
 import { quickLinks } from '../../../lib/quicklinks.js';
@@ -19,7 +21,7 @@ export const metadata = { title: 'Client' };
 export default async function ClientPage({ params, searchParams }) {
   const { slug } = await params;
   const { tab = 'work' } = await searchParams;
-  const [{ data: client, error }, links, notes] = await Promise.all([getApiData(`/clients/${encodeURIComponent(slug)}`), getLinks(), getApiData(`/clients/${encodeURIComponent(slug)}/notes`)]);
+  const [{ data: client, error }, links, notes, pmNotes] = await Promise.all([getApiData(`/clients/${encodeURIComponent(slug)}`), getLinks(), getApiData(`/clients/${encodeURIComponent(slug)}/notes`), getApiData(`/notes/pm?client=${encodeURIComponent(slug)}`)]);
   if (error) return <Notice>{error}</Notice>;
   return (
     <>
@@ -45,7 +47,10 @@ export default async function ClientPage({ params, searchParams }) {
           </section>
         </TabsContent>
         <TabsContent value="summary" className="pt-2"><SummaryPanel client={client.slug} /></TabsContent>
-        <TabsContent value="notes" className="pt-2"><NotesList notes={notes.data || { path: null, files: [] }} links={links} who={client.name} /></TabsContent>
+        <TabsContent value="notes" className="grid gap-6 pt-2">
+          <NotesSection title="Written in pm" empty="No notes on this client yet." notes={pmNotes.data || []} new={<NewNoteButton client={client.slug} />} />
+          <NotesList notes={notes.data || { path: null, files: [] }} links={links} who={client.name} />
+        </TabsContent>
         <TabsContent value="settings" className="pt-2"><ClientForm client={client} notesRoot={links.notesRoot} /></TabsContent>
       </Tabs>
     </>

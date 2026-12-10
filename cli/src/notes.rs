@@ -82,6 +82,12 @@ pub fn wanted(api: &Api) -> bool {
     api.get("/session").map(|session| session["notes_from_agent"].as_bool() == Some(true)).unwrap_or(false)
 }
 
+/// Today's date in UTC, "2026-12-09" (names conflict copies of notes).
+pub fn today() -> String {
+    let now = std::time::SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |time| time.as_secs());
+    chrono_free_iso(now)[..10].to_string()
+}
+
 /// "2026-01-02T03:04:05Z" from seconds since 1970, without a date library.
 fn chrono_free_iso(seconds: u64) -> String {
     let days = (seconds / 86_400) as i64;
