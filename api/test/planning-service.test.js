@@ -329,7 +329,56 @@ test('claude is asked about projects, and its answer is checked like any other',
   assert.match(claim.plan.prompt, /## Projects/);
   assert.match(claim.plan.prompt, /- 1 \| Acme Co - Site \|.*tasks: Fix the footer; Write the launch copy/);
   assert.match(claim.plan.system, /each line is one client project/);
-  const settled = (await call('POST', `/plans/${drafting.id}/proposal`, { output: { summary: 'ok', deferred: [], blocks: [{ task_id: 1, start: '2030-06-12T11:30', end: '2030-06-12T12:30', reason: 'overdue' }] } })).json();
+  const settled = (await call('POST', `/plans/${drafting.id}/proposal`, { output: { summary: 'ok', deferred: [], blocks: [{ task_id: 1, start: '2030-06-12T11:15', end: '2030-06-12T11:55', reason: 'overdue' }] } })).json();
   assert.equal(settled.source, 'claude');
   assert.deepEqual(settled.blocks.map((block) => [block.title, block.tasks.length]), [['Acme Co - Site', 2]]);
+});
+
+test('events marked free show on the plan but are not booked time, so work can go over them', async () => {
+  const freeEvent = { ...meeting, id: 'e2', ical_uid: 'u2', title: 'Focus time', start: at('08:30'), end: at('10:30'), busy: false, free: true };
+  const { call } = await setup([freeEvent]);
+  const plan = (await call('POST', '/plans', { kind: 'day', date: DAY, claude: false })).json();
+  assert.deepEqual(plan.days[0].events.map((event) => [event.title, event.busy, event.free]), [['Focus time', false, true]]);
+  // The first free slot starts when the day does, straight through the free event.
+  assert.equal(plan.days[0].free[0].start_local, `${DAY}T08:30`);
+  assert.ok(plan.blocks.some((block) => block.start_local < `${DAY}T10:30`), 'work is planned over the free event');
+  // The AI is told it may book over it.
+  await call('POST', '/launches/claim', { host: 'mac' });
+  const asked = (await call('POST', '/plans', { kind: 'day', date: DAY })).json();
+  assert.equal(asked.status, 'drafting');
+  const claim = (await call('POST', '/launches/claim', { host: 'mac' })).json();
+  assert.match(claim.plan.prompt, /work may be booked over these\):\n- 08:30-10:30 Focus time/);
+});
+
+test('lunch: 30 minutes are kept clear at noon unless an event named lunch is already there', async () => {
+  const bare = await setup();
+  const plan = (await bare.call('POST', '/plans', { kind: 'day', date: DAY, claude: false })).json();
+  assert.deepEqual([plan.days[0].lunch.start_local, plan.days[0].lunch.end_local], [`${DAY}T12:00`, `${DAY}T12:30`]);
+  assert.ok(plan.days[0].free.every((slot) => slot.end_local <= `${DAY}T12:00` || slot.start_local >= `${DAY}T12:30`));
+  assert.ok(plan.blocks.every((block) => block.end_local <= `${DAY}T12:00` || block.start_local >= `${DAY}T12:30`));
+  assert.match(plan.rules.find((rule) => rule.id === 'lunch').text, /"lunch" in its name falls between 10:00 and 14:00, 30 minutes/);
+
+  // Lunch on the calendar (even marked free) means the day keeps nothing extra clear.
+  const lunchEvent = { ...meeting, id: 'e3', ical_uid: 'u3', title: 'Lunch with Sam', start: at('13:00'), end: at('14:00'), busy: false, free: true };
+  const withLunch = await setup([lunchEvent]);
+  assert.equal((await withLunch.call('POST', '/plans', { kind: 'day', date: DAY, claude: false })).json().days[0].lunch, null);
+  // One outside 10 to 2 does not count.
+  const late = await setup([{ ...lunchEvent, start: at('14:30'), end: at('15:00') }]);
+  assert.ok((await late.call('POST', '/plans', { kind: 'day', date: DAY, claude: false })).json().days[0].lunch);
+
+  // It can be turned off.
+  await bare.call('PATCH', '/planning/settings', { lunch_minutes: 0 });
+  const off = (await bare.call('POST', '/plans', { kind: 'day', date: DAY, claude: false })).json();
+  assert.equal(off.days[0].lunch, null);
+  assert.match(off.rules.find((rule) => rule.id === 'lunch').text, /No time is kept clear for lunch/);
+});
+
+test('the rules in force are listed with the settings and with each plan', async () => {
+  const { call } = await setup();
+  const settings = (await call('GET', '/planning/settings')).json();
+  assert.deepEqual(settings.rules.map((rule) => rule.id), ['hours', 'meetings', 'free', 'lunch', 'blocks', 'rank', 'due', 'plan_by', 'valid', 'ai', 'booking']);
+  assert.match(settings.rules[0].text, /Mon to Fri, from 08:30 to 16:30/);
+  const changed = (await call('PATCH', '/planning/settings', { breaks: [{ label: 'School run', start: '15:00', end: '15:30' }], buffer_minutes: 5 })).json();
+  assert.match(changed.rules.find((rule) => rule.id === 'breaks').text, /School run 15:00-15:30/);
+  assert.match(changed.rules.find((rule) => rule.id === 'meetings').text, /5 minutes of room/);
 });

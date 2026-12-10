@@ -17,10 +17,10 @@ Keys: **↩** acts (a task starts a T3 thread, a command runs, a project opens),
 copies a task as a prompt, **↑/↓** move, **esc** closes. pm lives in the menu bar when its window is closed, so the shortcut keeps working.
 
 **The app**: everything the web app shows, in a Linear-style layout (sidebar, dense task lines, status and priority icons, the
-open task beside the list). Pages: In Progress (with today's plan), Plan, Upcoming, Tasks (filters and search; **New task** makes an issue or task at GitHub, ClickUp or Linear), Projects,
+open task beside the list; close it with the **Close** button at the top of the pane, or Esc). Pages: In Progress (with today's plan), Plan, Upcoming, Tasks (filters and search; **New task** makes an issue or task at GitHub, ClickUp or Linear), Projects,
 Clients (with the week's summary), Changes, Sources (sync now; the sidebar's Sync button shows a sync running), Onboarding (a new client, its Linear initiative and a first project) and Accounts. On a task: start, done, reopen, drop, focus, plan for a day, and
 launch (T3 thread, new thread, Rex, editor, copy prompt). The Plan page does what the web one does: day or week, the calendar
-beside the blocks, pick project or task, move or resize a block, remove or add one, click a calendar event to ignore it, **Re-run** to plan again with that, ask the AI to revise, then **Approve & book** (⌘↩), or unbook or discard.
+beside the blocks, pick project or task, move or resize a block, remove or add one, click a calendar event to ignore it, **Re-run** to plan again with that, ask the AI to revise, then **Approve & book** (⌘↩), or unbook or discard. Events marked Free are drawn as dashed outlines over the plan (work can go over them), the time kept clear for lunch is shown the same way, and **Rules this plan follows** lists every rule in force.
 
 **Projects**: **New project** on the Projects page, and **Edit** and **Delete** on a project's page (on the Mac, iPhone and iPad). The
 form has what the web one has apart from the pinned accounts: client, name, description, status, the folder on your Mac, base

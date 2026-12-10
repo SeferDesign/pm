@@ -1,12 +1,13 @@
 // Planning, end to end: read the calendars, work out the free time, propose a plan, check it, and on approval write it to
 // the calendar. Everything that talks to Google goes through `deps.google` (the real one in the app, a stand-in in tests).
 import * as realGoogle from '../google.js';
-import { freeSlotsByDay } from './availability.js';
+import { freeSlotsByDay, isLunch } from './availability.js';
 import { groupByProject, projectLabel, rankCandidates } from './candidates.js';
 import { parsePlanOutput, planningRequest } from './claude.js';
 import { proposeBlocks } from './rules.js';
 import { loadPlanning, planningZone } from './settings.js';
-import { addDays, dayOf, formatLocal, instantAt, mondayOf, weekdayOf } from './time.js';
+import { describeRules } from './rule-list.js';
+import { addDays, dayOf, formatLocal, instantAt, mondayOf, toMinutes, weekdayOf } from './time.js';
 import { validateBlocks } from './validate.js';
 
 const MINUTE = 60_000;
@@ -99,11 +100,16 @@ export async function buildContext(deps, { kind, date, by = null, now = Date.now
   // Events you told this plan to ignore stay on the timeline, but their time is free.
   const skip = new Set(ignored);
   const events = gathered.events.map((event) => (skip.has(event.key) ? { ...event, busy: false, ignored: true } : event));
-  const slots = freeSlotsByDay(dayList, settings, events.filter((event) => event.busy), zone, { now });
-  const days = slots.map(({ day, slots: free }) => ({
-    day, slots: free,
-    events: events.filter((event) => event.end > instantAt(day, 0, zone).getTime() && event.start < instantAt(addDays(day, 1), 0, zone).getTime())
-  }));
+  const eventsOn = (day) => events.filter((event) => event.end > instantAt(day, 0, zone).getTime() && event.start < instantAt(addDays(day, 1), 0, zone).getTime());
+  // A day with lunch of its own (an event, free or busy, named "lunch" in the lunch window, or a break named so) keeps none clear.
+  const hasLunch = (day) => {
+    const from = instantAt(day, toMinutes(settings.lunch_start), zone).getTime();
+    const to = instantAt(day, toMinutes(settings.lunch_end), zone).getTime();
+    return settings.breaks.some((item) => isLunch(item.label) && toMinutes(item.start) < toMinutes(settings.lunch_end) && toMinutes(item.end) > toMinutes(settings.lunch_start))
+      || eventsOn(day).some((event) => !event.pm && !event.ignored && !event.declined && !event.all_day && isLunch(event.title) && event.start < to && event.end > from);
+  };
+  const slots = freeSlotsByDay(dayList, settings, events.filter((event) => event.busy), zone, { now, hasLunch });
+  const days = slots.map(({ day, slots: free, lunch }) => ({ day, slots: free, lunch, events: eventsOn(day) }));
   const tasks = await store.listTasks({ state: 'open', limit: 2000 });
   const ranked = rankCandidates(tasks, { days: dayList, today });
   const candidates = unit === 'project' ? groupByProject(ranked, { defaultMinutes: settings.default_task_minutes, maxMinutes: settings.max_block_minutes * 2 }) : ranked;
@@ -418,11 +424,13 @@ export async function describePlan(deps, plan, { now = Date.now() } = {}) {
     id: plan.id, kind: plan.kind, by: plan.plan_by || 'task', start_date: plan.start_date, end_date: plan.end_date, status: plan.status, source: plan.source, summary: plan.summary,
     note: plan.note, instruction: plan.instruction, revision: plan.revision, locked_at: plan.locked_at, zone: context.zone,
     settings: { work_start: context.settings.work_start, work_end: context.settings.work_end },
+    rules: describeRules(context.settings),
     blocks: live.map((block) => ({ id: block.id, task_id: block.task_id, title: block.title, tasks: (block.tasks || []).map(({ id, title }) => ({ id, title })), ...when(block.start, context.zone, 'start'), ...when(block.end, context.zone, 'end'), minutes: Math.round((block.end - block.start) / MINUTE), reason: block.reason, on_calendar: Boolean(block.event) })),
     deferred: plan.deferred.map((item) => ({ ...item, title: context.candidates.find((task) => task.id === item.task_id)?.title || null })),
     days: context.days.map((day) => ({
       day: day.day,
-      events: day.events.map((event) => ({ id: event.id, key: event.key, ignored: Boolean(event.ignored), title: event.title, ...when(event.start, context.zone, 'start'), ...when(event.end, context.zone, 'end'), busy: event.busy, all_day: event.all_day, calendar: event.calendar_name, color: event.color, pm: event.pm })),
+      events: day.events.map((event) => ({ id: event.id, key: event.key, ignored: Boolean(event.ignored), title: event.title, ...when(event.start, context.zone, 'start'), ...when(event.end, context.zone, 'end'), busy: event.busy, free: Boolean(event.free), all_day: event.all_day, calendar: event.calendar_name, color: event.color, pm: event.pm })),
+      lunch: day.lunch ? { ...when(day.lunch.start, context.zone, 'start'), ...when(day.lunch.end, context.zone, 'end') } : null,
       free: day.slots.map((slot) => ({ ...when(slot.start, context.zone, 'start'), ...when(slot.end, context.zone, 'end') }))
     })),
     candidates: context.candidates.map(({ id, title, client, project, why, estimate, due, tasks }) => ({ id, title, client, project, why, estimate, due, tasks: tasks?.map(({ id: taskId, title: taskTitle }) => ({ id: taskId, title: taskTitle })) })),

@@ -29,6 +29,8 @@ nonisolated struct PlanEvent: Codable, Hashable, Identifiable, Sendable {
     var key: String?
     var ignored: Bool?
     var busy: Bool
+    /// Marked "Free" on the calendar: shown, but not booked time, so work can go over it.
+    var free: Bool? = nil
     var allDay: Bool
     var calendar: String?
     var pm: Bool?
@@ -39,9 +41,23 @@ nonisolated struct IgnoredBody: Encodable, Sendable {
     var ignored: [String]
 }
 
+/// A stretch of one day, as local text.
+nonisolated struct PlanSpan: Codable, Hashable, Sendable {
+    var startLocal: String
+    var endLocal: String
+}
+
+/// One of the rules a plan follows, in words.
+nonisolated struct PlanRule: Codable, Hashable, Identifiable, Sendable {
+    var id: String
+    var text: String
+}
+
 nonisolated struct PlanDay: Codable, Hashable, Identifiable, Sendable {
     var day: String
     var events: [PlanEvent]
+    /// Time kept clear for lunch, when nothing on the calendar says lunch.
+    var lunch: PlanSpan? = nil
     var id: String { day }
 }
 
@@ -80,6 +96,7 @@ nonisolated struct Plan: Codable, Hashable, Identifiable, Sendable {
     var note: String?
     var revision: Int?
     var settings: PlanSettingsHours
+    var rules: [PlanRule]? = nil
     var blocks: [PlanBlock]
     var deferred: [Deferred]
     var days: [PlanDay]

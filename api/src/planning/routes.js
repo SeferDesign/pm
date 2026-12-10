@@ -1,6 +1,7 @@
 // The planning API: settings, the calendars that count, and plans (propose, edit, ask Claude to change, book, unbook).
 import { Router } from 'express';
 import { dayOf, isDay, mondayOf, parseLocal } from './time.js';
+import { describeRules } from './rule-list.js';
 import { loadPlanning, planningZone, savePlanning } from './settings.js';
 import { addTaskToPlan, applyProposal, createPlan, describePlan, editBlocks, ignoreEvents, rerunPlan, lockPlan, revisePlan, syncCalendars, unlockPlan, clearEventCache } from './service.js';
 
@@ -23,13 +24,13 @@ export function planningRoutes({ store, credentialsNow, fetch, google, agentStat
 
   router.get('/planning/settings', async (req, res) => {
     const settings = await loadPlanning(store);
-    res.json({ ...settings, zone: planningZone(settings) });
+    res.json({ ...settings, zone: planningZone(settings), rules: describeRules(settings) });
   });
 
   router.patch('/planning/settings', async (req, res) => {
     const settings = await savePlanning(store, req.body || {});
     clearEventCache();
-    res.json({ ...settings, zone: planningZone(settings) });
+    res.json({ ...settings, zone: planningZone(settings), rules: describeRules(settings) });
   });
 
   router.get('/calendars', async (req, res) => {

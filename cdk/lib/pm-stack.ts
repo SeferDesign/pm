@@ -102,6 +102,36 @@ export class PmStack extends Stack {
       });
     const apiImage = image('api-production');
     const webImage = image('web-production');
+    // Every deploy pushes new images to the bootstrap repository and CDK never removes old ones, so cap it. The repository
+    // is shared by every stack in the account and region (Biz too), so the policy keeps a generous number of the newest
+    // images: an image a stack still runs but has not rebuilt for a while must survive, and CDK re-pushes a missing one on
+    // the next deploy anyway. Deleting the stack leaves the policy in place, since the repository is not ours to reset.
+    const assetsRepository = apiImage.repository;
+    new cr.AwsCustomResource(this, 'AssetsRepositoryLifecycle', {
+      onUpdate: {
+        service: 'ECR',
+        action: 'putLifecyclePolicy',
+        parameters: {
+          repositoryName: assetsRepository.repositoryName,
+          lifecyclePolicyText: JSON.stringify({
+            rules: [
+              {
+                rulePriority: 1,
+                description: 'Keep the newest 60 images',
+                selection: { tagStatus: 'any', countType: 'imageCountMoreThan', countNumber: 60 },
+                action: { type: 'expire' },
+              },
+            ],
+          }),
+        },
+        physicalResourceId: cr.PhysicalResourceId.of(`${assetsRepository.repositoryName}-lifecycle`),
+      },
+      policy: cr.AwsCustomResourcePolicy.fromStatements([
+        new iam.PolicyStatement({ actions: ['ecr:PutLifecyclePolicy'], resources: [assetsRepository.repositoryArn] }),
+      ]),
+      installLatestAwsSdk: false,
+    });
+
     const hostBundle = new s3Assets.Asset(this, 'HostBundle', { path: path.join(__dirname, '..', 'host') });
 
     const logGroup = new logs.LogGroup(this, 'Logs', {

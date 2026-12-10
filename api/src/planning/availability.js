@@ -29,13 +29,35 @@ function subtract(from, to, busy) {
   return gaps;
 }
 
+/** Whether an event is lunch: "lunch" anywhere in its name. */
+export const isLunch = (title) => /lunch/i.test(String(title || ''));
+
 /**
- * The free slots of one day, as { start, end } in ms. `busy` are calendar events ({ start, end } in ms): each is
- * widened by the buffer so work does not run right up to a meeting. Today starts at the next quarter hour after `now`.
- * Slots shorter than the shortest worthwhile block are dropped.
+ * Where lunch goes when the day has none: `want` ms inside [from, to) (the lunch window), in the gap of `gaps` that
+ * keeps it closest to the middle of the window. Null when no gap in the window is long enough.
  */
-export function freeSlots(day, settings, busy, timeZone, { now = null } = {}) {
-  if (!settings.workdays.includes(weekdayOf(day))) return [];
+function placeLunch(gaps, from, to, want) {
+  const ideal = (from + to) / 2;
+  let best = null;
+  for (const gap of gaps) {
+    const a = Math.max(gap.start, from);
+    const b = Math.min(gap.end, to);
+    if (b - a < want) continue;
+    const start = Math.min(Math.max(ideal, a), b - want);
+    const distance = Math.abs(start - ideal);
+    if (!best || distance < best.distance) best = { start, end: start + want, distance };
+  }
+  return best && { start: best.start, end: best.end };
+}
+
+/**
+ * One day's time: { slots, lunch }. `slots` are the free slots, as { start, end } in ms. `busy` are calendar events
+ * ({ start, end } in ms): each is widened by the buffer so work does not run right up to a meeting. Today starts at the
+ * next quarter hour after `now`. Slots shorter than the shortest worthwhile block are dropped. When the day has no lunch
+ * (`hasLunch` false) and lunch is on, `lunch` is the stretch kept clear for it and is not part of the slots.
+ */
+export function dayTime(day, settings, busy, timeZone, { now = null, hasLunch = false } = {}) {
+  if (!settings.workdays.includes(weekdayOf(day))) return { slots: [], lunch: null };
   const open = instantAt(day, toMinutes(settings.work_start), timeZone).getTime();
   const close = instantAt(day, toMinutes(settings.work_end), timeZone).getTime();
   const bufferMs = settings.buffer_minutes * 60_000;
@@ -45,16 +67,27 @@ export function freeSlots(day, settings, busy, timeZone, { now = null } = {}) {
   ];
   let from = open;
   if (now !== null && now > open) from = Math.ceil(now / QUARTER) * QUARTER;
-  return subtract(from, close, blocked).filter((slot) => slot.end - slot.start >= settings.min_block_minutes * 60_000);
+  let lunch = null;
+  if (settings.lunch_minutes > 0 && !hasLunch) {
+    lunch = placeLunch(subtract(from, close, blocked), instantAt(day, toMinutes(settings.lunch_start), timeZone).getTime(), instantAt(day, toMinutes(settings.lunch_end), timeZone).getTime(), settings.lunch_minutes * 60_000);
+    if (lunch) blocked.push(lunch);
+  }
+  return { slots: subtract(from, close, blocked).filter((slot) => slot.end - slot.start >= settings.min_block_minutes * 60_000), lunch };
 }
 
-/** Slots for each day of a range: [{ day, slots }]. */
-export function freeSlotsByDay(days, settings, busy, timeZone, options) {
+/** The free slots of one day (see `dayTime`). */
+export const freeSlots = (day, settings, busy, timeZone, options) => dayTime(day, settings, busy, timeZone, options).slots;
+
+/**
+ * The time of each day of a range: [{ day, slots, lunch }]. `options.hasLunch(day)` says whether a day already has a
+ * lunch event of its own.
+ */
+export function freeSlotsByDay(days, settings, busy, timeZone, { hasLunch = () => false, ...options } = {}) {
   return days.map((day) => {
     const dayStart = instantAt(day, 0, timeZone).getTime();
     const dayEnd = instantAt(addDays(day, 1), 0, timeZone).getTime();
     const todays = busy.filter((item) => item.end > dayStart && item.start < dayEnd);
-    return { day, slots: freeSlots(day, settings, todays, timeZone, options) };
+    return { day, ...dayTime(day, settings, todays, timeZone, { ...options, hasLunch: hasLunch(day) }) };
   });
 }
 

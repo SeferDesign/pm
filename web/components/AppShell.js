@@ -23,6 +23,7 @@ import {
 import { notesFileUrl } from '../lib/format.js';
 import { apiFetch } from '../lib/client-api.js';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from './ui/dropdown-menu.js';
+import { BrandLockup, BrandProvider } from './Brand.js';
 import SearchPalette from './SearchPalette.js';
 import SyncButton from './SyncButton.js';
 
@@ -70,17 +71,14 @@ function NavGroup({ pathname, label, items }) {
   );
 }
 
-function Brand({ brand }) {
+function SidebarBrand({ brand }) {
   const { state } = useSidebar();
   return (
     <SidebarMenu>
       <SidebarMenuItem>
         <SidebarMenuButton asChild size="lg" className="group-data-[collapsible=icon]:size-8! group-data-[collapsible=icon]:p-0!">
-          <Link href="/" aria-label="pm" className="flex h-full w-full items-center gap-3 overflow-hidden rounded-md px-2 py-2 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0">
-            <img src="/images/pm.svg" alt="pm" className="size-8 shrink-0 rounded-md dark:invert" />
-            {state !== 'collapsed' && brand.logo ? (
-              <img src={brand.logo} alt={brand.name} className="h-auto w-[130px] max-w-none shrink-0 brightness-0 dark:invert" />
-            ) : null}
+          <Link href="/" aria-label={brand.name ? `pm, ${brand.name}` : 'pm'} className="flex h-full min-h-12 w-full items-center gap-2.5 overflow-hidden rounded-md px-2 py-2 group-data-[collapsible=icon]:min-h-0 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0">
+            <BrandLockup brand={brand} showLogo={state !== 'collapsed'} />
           </Link>
         </SidebarMenuButton>
       </SidebarMenuItem>
@@ -123,12 +121,13 @@ function AccountMenu({ user, version }) {
 
 export default function AppShell({ children, version, notes, user, brand }) {
   const pathname = usePathname();
-  if (barePaths.some((path) => pathname === path || pathname.startsWith(`${path}/`)) || !user) return children;
+  if (barePaths.some((path) => pathname === path || pathname.startsWith(`${path}/`)) || !user) return <BrandProvider value={brand}>{children}</BrandProvider>;
   return (
+    <BrandProvider value={brand}>
     <SidebarProvider>
       <Sidebar collapsible="icon">
         <SidebarHeader>
-          <Brand brand={brand} />
+          <SidebarBrand brand={brand} />
         </SidebarHeader>
         <SidebarContent>
           <nav aria-label="Main navigation">
@@ -154,5 +153,6 @@ export default function AppShell({ children, version, notes, user, brand }) {
         <div className="flex min-w-0 flex-1 flex-col gap-6 p-4 pt-0 md:p-6 md:pt-0">{children}</div>
       </SidebarInset>
     </SidebarProvider>
+    </BrandProvider>
   );
 }
