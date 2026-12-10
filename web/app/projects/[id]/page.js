@@ -1,7 +1,9 @@
 import Link from 'next/link';
 import { getApiData, getLinks } from '../../../lib/api.js';
 import { notesFileUrl } from '../../../lib/format.js';
+import NewNoteButton from '../../../components/NewNoteButton.js';
 import NotesList from '../../../components/NotesList.js';
+import { NotesSection } from '../../../components/PmNotesList.js';
 import QuickLinks from '../../../components/QuickLinks.js';
 import { quickLinks } from '../../../lib/quicklinks.js';
 import Notice from '../../../components/Notice.js';
@@ -17,7 +19,7 @@ export const metadata = { title: 'Project' };
 export default async function ProjectPage({ params, searchParams }) {
   const { id } = await params;
   const { state = 'open', tab = 'tasks' } = await searchParams;
-  const [{ data: project, error }, links, accountData, notes] = await Promise.all([getApiData(`/projects/${id}?state=${state}`), getLinks(), getApiData('/accounts'), getApiData(`/projects/${id}/notes`)]);
+  const [{ data: project, error }, links, accountData, notes, pmNotes] = await Promise.all([getApiData(`/projects/${id}?state=${state}`), getLinks(), getApiData('/accounts'), getApiData(`/projects/${id}/notes`), getApiData(`/notes/pm?project=${id}`)]);
   if (error) return <Notice>{error}</Notice>;
   const accounts = accountData.data?.accounts || [];
 
@@ -53,7 +55,8 @@ export default async function ProjectPage({ params, searchParams }) {
           </nav>
           <TaskList tasks={project.tasks} links={links} showClient={false} showProject={false} empty="No tasks." />
         </TabsContent>
-        <TabsContent value="notes" className="pt-2">
+        <TabsContent value="notes" className="grid gap-6 pt-2">
+          <NotesSection notes={pmNotes.data || []} new={<NewNoteButton project={project.id} />} />
           <NotesList notes={notes.data || { path: null, files: [] }} links={links} who={project.name} />
         </TabsContent>
         <TabsContent value="settings" className="pt-2">

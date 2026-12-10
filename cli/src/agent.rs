@@ -12,6 +12,7 @@ use crate::api::Api;
 use crate::config::Config;
 use crate::launch::{self, Action};
 use crate::notes;
+use crate::pm_notes;
 use crate::out::Out;
 
 pub const LABEL: &str = "com.seferdesign.pm-agent";
@@ -39,6 +40,21 @@ pub fn step(api: &Api, host: &str, editor: Option<&str>, out: &Out) -> Result<bo
             .map(|list| list.iter().filter_map(Value::as_str).map(String::from).collect()).unwrap_or_default();
         launch::pick(options["kind"].as_str().unwrap_or("folder"), title, options["start"].as_str(), &extensions)
             .map(|path| launch::Outcome { message: format!("Chose {path}"), url: Some(path) })
+    } else if name == "ai" {
+        // A question for AI (tasks from a note): the answer goes back with the finish, for the page waiting on it.
+        let request = claim.get("ai").filter(|request| !request.is_null()).context("the AI request was missing")?;
+        match launch::run_claude(request) {
+            Ok(answer) => {
+                let count = answer["tasks"].as_array().map_or(0, Vec::len);
+                api.post(&format!("/launches/{id}/finish"), &json!({ "ok": true, "message": format!("AI proposed {count} task{}", if count == 1 { "" } else { "s" }), "output": answer }))?;
+                out.say(format!("[ai] {title}: {count} proposed"));
+            }
+            Err(error) => {
+                api.post(&format!("/launches/{id}/finish"), &json!({ "ok": false, "message": format!("{error:#}") }))?;
+                out.say(format!("[ai] {title}: {error:#}"));
+            }
+        }
+        return Ok(true);
     } else if name == "plan" {
         // Claude plans the day or week: it is given the facts and answers in a fixed shape, and pm checks the answer.
         run_plan(api, claim.get("plan"))
@@ -106,7 +122,30 @@ pub fn run(api: &Api, config: &Config, editor: Option<&str>, once: bool, out: &O
     let mut last_threads = Instant::now() - Duration::from_secs(60);
     let mut last_notes = Instant::now() - Duration::from_secs(3600);
     let mut notes_sent = String::new();
+    let mut last_own_notes = Instant::now() - Duration::from_secs(3600);
+    let mut own_notes_error = String::new();
     loop {
+        // Notes written in pm and `<notes folder>/pm notes/` are kept in step, both ways.
+        if last_own_notes.elapsed() >= Duration::from_secs(15) {
+            last_own_notes = Instant::now();
+            if let Some(folder) = notes::folder(config) {
+                match pm_notes::sync_folder(api, &folder, &notes::today()) {
+                    Ok(report) => {
+                        own_notes_error.clear();
+                        if report.changed() {
+                            out.say(report.summary());
+                        }
+                    }
+                    Err(error) => {
+                        let message = format!("{error:#}");
+                        if message != own_notes_error {
+                            eprintln!("pm agent: could not sync pm notes: {message}");
+                            own_notes_error = message;
+                        }
+                    }
+                }
+            }
+        }
         // A pm that cannot read your notes folder (the cloud one) is sent it whenever it changes.
         if last_notes.elapsed() >= Duration::from_secs(60) {
             last_notes = Instant::now();

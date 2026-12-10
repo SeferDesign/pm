@@ -8,6 +8,10 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 
+/** The folder of notes written in pm (pm-notes.js). They are pm's own, so the read-only notes code leaves it alone. */
+export const pmNotesFolder = 'pm notes';
+const isPmNotes = (name) => name.toLowerCase() === pmNotesFolder;
+
 const frontMatterPattern = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?/;
 const headingPattern = /^#{1,6}\s+(.+?)\s*#*\s*$/m;
 
@@ -46,6 +50,7 @@ export async function markdownFiles(directory, root) {
     const full = path.join(directory, entry.name);
     if (entry.isDirectory()) {
       if (entry.name.toLowerCase() === 'archive') continue;
+      if (isPmNotes(entry.name) && path.resolve(directory) === path.resolve(root)) continue;
       files.push(...await markdownFiles(full, root));
     } else if (entry.isFile() && entry.name.toLowerCase().endsWith('.md')) {
       files.push(path.relative(root, full));
@@ -58,7 +63,7 @@ export async function markdownFiles(directory, root) {
 export async function clientFolders(root) {
   const entries = await fs.readdir(root, { withFileTypes: true });
   return entries
-    .filter((entry) => entry.isDirectory() && !entry.name.startsWith('.') && !entry.name.startsWith('_') && entry.name.toLowerCase() !== 'archive')
+    .filter((entry) => entry.isDirectory() && !entry.name.startsWith('.') && !entry.name.startsWith('_') && entry.name.toLowerCase() !== 'archive' && !isPmNotes(entry.name))
     .map((entry) => entry.name);
 }
 
@@ -111,7 +116,7 @@ export async function findUnlinked(root, claimed) {
   const found = [];
   for (const entry of entries) {
     const name = entry.name;
-    if (name.startsWith('.') || name.startsWith('_') || name.toLowerCase() === 'archive') continue;
+    if (name.startsWith('.') || name.startsWith('_') || name.toLowerCase() === 'archive' || isPmNotes(name)) continue;
     const isDoc = entry.isFile() && name.toLowerCase().endsWith('.md');
     if (!isDoc && !entry.isDirectory()) continue;
     if (claimed.has(name)) continue;

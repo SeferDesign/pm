@@ -7,6 +7,7 @@ mod clock;
 mod config;
 mod launch;
 mod notes;
+mod pm_notes;
 mod oauth;
 mod out;
 
@@ -172,6 +173,8 @@ enum Cmd {
     },
     /// Open a project's Rex session.
     Rex { project: String },
+    /// Notes written in pm (web, Mac, iPhone and iPad), kept in step with `<notes folder>/pm notes/` by `pm agent`.
+    Note(NoteCmd),
     /// List clients.
     Clients,
     /// Add or change a client.
@@ -513,6 +516,57 @@ enum BizSub {
     Link { biz_id: String, client: String },
     /// Untie a pm client from its Biz client.
     Unlink { client: String },
+}
+
+#[derive(Args)]
+struct NoteCmd {
+    #[command(subcommand)]
+    command: NoteSub,
+}
+
+#[derive(Subcommand)]
+enum NoteSub {
+    /// List notes, newest first.
+    Ls {
+        /// Only this project's (id, slug or client/slug).
+        #[arg(long)]
+        project: Option<String>,
+        /// Only this client's.
+        #[arg(long, conflicts_with = "project")]
+        client: Option<String>,
+    },
+    /// Start a note. It goes in the client's and project's folder, named from its title.
+    New {
+        title: String,
+        #[arg(long)]
+        project: Option<String>,
+        #[arg(long, conflicts_with = "project")]
+        client: Option<String>,
+        /// Its text (Markdown). Without it the note starts with its title as a heading.
+        #[arg(long)]
+        content: Option<String>,
+    },
+    /// Print a note's Markdown.
+    Show { id: i64 },
+    /// Delete a note (here and, at the next sync, its file).
+    Rm { id: i64 },
+    /// Sync `<notes folder>/pm notes/` with pm now. `pm agent` does it by itself every little while.
+    Sync,
+    /// Ask AI to turn part of a note into tasks (needs `pm agent`). Prints them; `--create` makes them.
+    Tasks {
+        id: i64,
+        /// The passage, as text.
+        #[arg(long, conflicts_with = "lines")]
+        text: Option<String>,
+        /// The passage, as a range of the note's lines: 12-20 (or 12 for one line).
+        #[arg(long)]
+        lines: Option<String>,
+        /// Create the proposed tasks, in the note's project (or --project) at its first destination.
+        #[arg(long)]
+        create: bool,
+        #[arg(long, requires = "create")]
+        project: Option<String>,
+    },
 }
 
 #[derive(Args)]
@@ -1035,6 +1089,7 @@ fn run(command: Cmd, out: &Out) -> Result<()> {
             out.done(text, json!({ "clients": clients }));
             Ok(())
         }
+        Cmd::Note(NoteCmd { command }) => note_command(command, &config, &api, out),
         Cmd::Client(ClientCmd { command: ClientSub::Add { name, color, notes, auto_pr } }) => {
             let client = api.post("/clients", &json!({ "name": name, "color": color, "notes_folder": notes, "auto_pr": auto_pr.unwrap_or(false) }))?;
             out.done(format!("Added client {} ({})", str_of(&client, "name"), str_of(&client, "slug")), json!({ "client": client }));
@@ -1261,6 +1316,112 @@ fn logout(mut config: Config, out: &Out) -> Result<()> {
     }
     out.done(format!("Signed out{}. Saved {}", was.map(|email| format!(" {email}")).unwrap_or_default(), path.display()), json!({ "signed_out": true }));
     Ok(())
+}
+
+/// The lines `from-to` (1-based, inclusive) of a text, or one line `n`.
+fn note_lines(content: &str, range: &str) -> Result<String> {
+    let bad = || coded("invalid_input", format!("--lines takes a line or a range like 12-20, not {range}"));
+    let (from, to) = match range.split_once('-') {
+        Some((from, to)) => (from.trim().parse::<usize>().map_err(|_| bad())?, to.trim().parse::<usize>().map_err(|_| bad())?),
+        None => { let line = range.trim().parse::<usize>().map_err(|_| bad())?; (line, line) }
+    };
+    if from == 0 || to < from {
+        return Err(bad());
+    }
+    let picked: Vec<&str> = content.lines().skip(from - 1).take(to - from + 1).collect();
+    if picked.is_empty() {
+        return Err(coded("invalid_input", format!("the note has no line {from}")));
+    }
+    Ok(picked.join("\n"))
+}
+
+fn note_command(command: NoteSub, config: &Config, api: &Api, out: &Out) -> Result<()> {
+    match command {
+        NoteSub::Ls { project, client } => {
+            let path = format!("/notes/pm{}", api::query(&[("project", project.map(|reference| project_id(api, &reference)).transpose()?.map(|id| id.to_string())), ("client", client)]));
+            let notes = api.get(&path)?;
+            let lines: Vec<String> = notes.as_array().cloned().unwrap_or_default().iter().map(|note| format!(
+                "{:>5}  {:<40} {:<24} {}", num(note, "id"), str_of(note, "title"), clock::ago(str_of(note, "updated_at")), str_of(note, "path"))).collect();
+            out.done(if lines.is_empty() { "No notes yet. Start one with `pm note new <title>`.".into() } else { lines.join("\n") }, json!({ "notes": notes }));
+            Ok(())
+        }
+        NoteSub::New { title, project, client, content } => {
+            let project = project.map(|reference| project_id(api, &reference)).transpose()?;
+            let note = api.post("/notes/pm", &json!({ "title": title, "project": project, "client": client, "content": content }))?;
+            out.done(format!("Started note {} ({})", num(&note, "id"), str_of(&note, "path")), json!({ "note": note }));
+            Ok(())
+        }
+        NoteSub::Show { id } => {
+            let note = api.get(&format!("/notes/pm/{id}"))?;
+            out.done(str_of(&note, "content"), json!({ "note": note }));
+            Ok(())
+        }
+        NoteSub::Rm { id } => {
+            let note = api.get(&format!("/notes/pm/{id}"))?;
+            api.delete(&format!("/notes/pm/{id}"))?;
+            out.done(format!("Deleted {}", str_of(&note, "path")), json!({ "deleted": id }));
+            Ok(())
+        }
+        NoteSub::Sync => {
+            let folder = notes::folder(config).ok_or_else(|| coded("invalid_input", "no notes folder: run `pm config --notes <folder>` (or set PM_NOTES_DIR)"))?;
+            let report = pm_notes::sync_folder(api, &folder, &notes::today())?;
+            out.done(report.summary(), json!({ "sent": report.sent, "received": report.received, "deleted_here": report.deleted_here, "deleted_there": report.deleted_there, "conflicts": report.conflicts }));
+            Ok(())
+        }
+        NoteSub::Tasks { id, text, lines, create, project } => {
+            let note = api.get(&format!("/notes/pm/{id}"))?;
+            let selection = match (text, lines) {
+                (Some(text), _) => text,
+                (None, Some(range)) => note_lines(str_of(&note, "content"), &range)?,
+                (None, None) => return Err(coded("invalid_input", "say which part of the note: --text \"…\" or --lines 12-20")),
+            };
+            let asked = api.post(&format!("/notes/pm/{id}/tasks"), &json!({ "selection": selection }))?;
+            let launch = num(&asked, "id");
+            out.say("Asking AI (through pm agent)…");
+            let started = std::time::Instant::now();
+            let answer = loop {
+                let answer = api.get(&format!("/notes/pm/suggestions/{launch}"))?;
+                match str_of(&answer, "status") {
+                    "done" => break answer,
+                    "failed" | "expired" => return Err(anyhow::anyhow!("{}", str_of(&answer, "message"))),
+                    _ if started.elapsed() > std::time::Duration::from_secs(300) => return Err(anyhow::anyhow!("AI did not answer within five minutes")),
+                    _ => std::thread::sleep(std::time::Duration::from_secs(2)),
+                }
+            };
+            let tasks = answer["tasks"].as_array().cloned().unwrap_or_default();
+            if tasks.is_empty() {
+                out.done("AI found no tasks in that passage.", json!({ "tasks": tasks }));
+                return Ok(());
+            }
+            if !create {
+                let list: Vec<String> = tasks.iter().enumerate().map(|(index, task)| {
+                    let body = str_of(task, "body");
+                    format!("{}. {}{}", index + 1, str_of(task, "title"), if body.is_empty() { String::new() } else { format!("\n   {}", body.replace('\n', "\n   ")) })
+                }).collect();
+                out.done(format!("{}\n\nAdd --create to make them.", list.join("\n")), json!({ "tasks": tasks }));
+                return Ok(());
+            }
+            let target = match project {
+                Some(reference) => project_id(api, &reference)?,
+                None => answer["project"]["id"].as_i64().or_else(|| note["project"]["id"].as_i64())
+                    .ok_or_else(|| coded("invalid_input", "the note is not in a project's folder: say which with --project"))?,
+            };
+            let mut made = Vec::new();
+            for task in &tasks {
+                let created = api.post("/tasks", &json!({ "project": target, "title": str_of(task, "title"), "body": str_of(task, "body") }))?;
+                out.say(str_of(&created, "message"));
+                made.push(created);
+            }
+            out.done(format!("Created {} task{}", made.len(), if made.len() == 1 { "" } else { "s" }), json!({ "created": made }));
+            Ok(())
+        }
+    }
+}
+
+/// A project's id from its id, slug or client/slug.
+fn project_id(api: &Api, reference: &str) -> Result<i64> {
+    let project = api.get(&format!("/projects/{}", encode(reference)))?;
+    project["id"].as_i64().ok_or_else(|| coded("not_found", format!("no project {reference}")))
 }
 
 fn notes_push(config: &Config, api: &Api, out: &Out) -> Result<()> {

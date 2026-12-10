@@ -27,6 +27,14 @@ form has what the web one has apart from the pinned accounts: client, name, desc
 branch, GitHub repository, ClickUp, Linear and Jira sources (one per line; Jira by project key, such as `WEB`), only-my-tasks, pull request behaviour, instructions for the AI,
 notes path and T3 provider and model.
 
+**Notes**: the **Notes** page (in the sidebar; under **More** on iPhone) lists the notes you write in pm, newest first, and a
+client's or project's page lists its own, each with **New note**. A note opens as its Markdown source, lightly highlighted
+(headings, emphasis, code, links, list markers), with an **Edit / Preview** switch; it saves a second after you stop typing. If
+it changed somewhere else in the meantime (the web app, or its file on your Mac) you're asked to **Use theirs** or **Keep mine**.
+Highlight text and choose **Make tasks with AI** (the toolbar button, or the text's context menu): `pm agent` asks the AI, and
+you review what it suggests (untick, edit, choose the project) before the tasks are made at GitHub, ClickUp or Linear. See
+[Notes written in pm](sources.md) for how they sync with the `pm notes` folder.
+
 Which Google calendars to plan around or ignore, and which existing calendar planned events are added to, are set in the app's Settings (⌘,). Not in the app yet (use the web app or
 `pm`): creating and editing clients, pinning a project to an account, connecting accounts, the other planning settings, source settings, quick links and the notes folder.
 
@@ -37,7 +45,7 @@ wrap):
 
 - **iPhone**: a tab bar with **In Progress**, **Plan**, **Tasks**, **Launcher** and **More**. The Launcher tab is the Mac launcher:
   search tasks and projects, the day's agenda (*Plan my day / week / tomorrow*, review and book today's plan), what needs you,
-  focus and due tasks; tap a row to act on it. **More** holds Projects, Upcoming, Clients, Changes, Sources, Accounts and
+  focus and due tasks; tap a row to act on it. **More** holds Notes, Projects, Upcoming, Clients, Changes, Sources, Accounts and
   **Settings**. A task opens as a sheet, where every action works, including **Start a T3 thread**: it is queued in the cloud and
   `pm agent` on your Mac starts it, so you can start work from your phone.
 - **iPad**: the Mac's sidebar, page and open-task panel side by side, with Settings behind the gear in the sidebar.

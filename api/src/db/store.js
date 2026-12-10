@@ -147,9 +147,14 @@ function presentAccount(row) {
   return { ...row, token_expires_at: isoTime(row.token_expires_at), created_at: isoTime(row.created_at), updated_at: isoTime(row.updated_at) };
 }
 
+function presentPmNote(row) {
+  if (!row) return null;
+  return { ...row, id: Number(row.id), version: Number(row.version), deleted: Boolean(row.deleted), created_at: isoTime(row.created_at), updated_at: isoTime(row.updated_at) };
+}
+
 function presentLaunch(row) {
   if (!row) return null;
-  return { ...row, options: row.options ? json(row.options) : null, created_at: isoTime(row.created_at), claimed_at: isoTime(row.claimed_at), finished_at: isoTime(row.finished_at) };
+  return { ...row, options: row.options ? json(row.options) : null, output: row.output ? json(row.output) : null, created_at: isoTime(row.created_at), claimed_at: isoTime(row.claimed_at), finished_at: isoTime(row.finished_at) };
 }
 
 function pick(input, fields) {
@@ -643,10 +648,63 @@ export class MySqlStore {
     return [...new Set(rows.map((row) => row.result_url))];
   }
 
-  async finishLaunch(id, { ok, message, url }) {
-    await this.pool.query("UPDATE launches SET status = ?, message = ?, result_url = ?, finished_at = UTC_TIMESTAMP() WHERE id = ? AND status IN ('running', 'queued')",
-      [ok ? 'done' : 'failed', message ? String(message).slice(0, 4000) : null, url || null, id]);
+  async finishLaunch(id, { ok, message, url, output = null }) {
+    await this.pool.query("UPDATE launches SET status = ?, message = ?, result_url = ?, output = ?, finished_at = UTC_TIMESTAMP() WHERE id = ? AND status IN ('running', 'queued')",
+      [ok ? 'done' : 'failed', message ? String(message).slice(0, 4000) : null, url || null, output == null ? null : JSON.stringify(output), id]);
     return this.getLaunch(id);
+  }
+
+  // -------------------------------------------------------------------------------------------------------- pm notes
+
+  async listPmNotes({ includeDeleted = false } = {}) {
+    const rows = await this.query(`SELECT * FROM pm_notes ${includeDeleted ? '' : 'WHERE deleted = FALSE'} ORDER BY updated_at DESC, id DESC`);
+    return rows.map(presentPmNote);
+  }
+
+  async getPmNote(id) {
+    const [row] = await this.query('SELECT * FROM pm_notes WHERE id = ?', [Number(id) || 0]);
+    return presentPmNote(row);
+  }
+
+  async getPmNoteByPath(notePath) {
+    const [row] = await this.query('SELECT * FROM pm_notes WHERE path = ?', [notePath]);
+    return presentPmNote(row);
+  }
+
+  /** A new note, or a deleted one at the same path brought back with this content. Null when a live note has the path. */
+  async createPmNote({ path: notePath, content, hash }) {
+    const existing = await this.getPmNoteByPath(notePath);
+    if (existing && !existing.deleted) return null;
+    if (existing) {
+      const [result] = await this.pool.query(`UPDATE pm_notes SET content = ?, hash = ?, deleted = FALSE, version = version + 1, updated_at = UTC_TIMESTAMP()
+        WHERE id = ? AND deleted = TRUE`, [content, hash, existing.id]);
+      return result.affectedRows ? this.getPmNote(existing.id) : null;
+    }
+    try {
+      const [result] = await this.pool.query('INSERT INTO pm_notes (path, content, hash, created_at, updated_at) VALUES (?, ?, ?, UTC_TIMESTAMP(), UTC_TIMESTAMP())',
+        [notePath, content, hash]);
+      return this.getPmNote(result.insertId);
+    } catch (error) {
+      if (error.code === 'ER_DUP_ENTRY') return null;
+      throw error;
+    }
+  }
+
+  /** Saves a note when it is still at `baseVersion` (or always, without one). Null when it moved on or is gone. */
+  async updatePmNote(id, { path: notePath, content, hash }, baseVersion = null) {
+    const sets = ['version = version + 1', 'updated_at = UTC_TIMESTAMP()'];
+    const values = [];
+    if (notePath !== undefined) { sets.push('path = ?'); values.push(notePath); }
+    if (content !== undefined) { sets.push('content = ?', 'hash = ?'); values.push(content, hash); }
+    const [result] = await this.pool.query(`UPDATE pm_notes SET ${sets.join(', ')} WHERE id = ? AND deleted = FALSE${baseVersion == null ? '' : ' AND version = ?'}`,
+      [...values, Number(id) || 0, ...(baseVersion == null ? [] : [Number(baseVersion)])]);
+    return result.affectedRows ? this.getPmNote(id) : null;
+  }
+
+  async deletePmNote(id, baseVersion = null) {
+    const [result] = await this.pool.query(`UPDATE pm_notes SET deleted = TRUE, version = version + 1, updated_at = UTC_TIMESTAMP()
+      WHERE id = ? AND deleted = FALSE${baseVersion == null ? '' : ' AND version = ?'}`, [Number(id) || 0, ...(baseVersion == null ? [] : [Number(baseVersion)])]);
+    return result.affectedRows > 0;
   }
 
   // ---------------------------------------------------------------------------------------------- sync and settings

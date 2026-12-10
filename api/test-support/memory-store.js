@@ -260,9 +260,45 @@ export class MemoryStore {
     return [...new Set(this.launches.filter((launch) => launch.task_id === taskId && launch.action === action && launch.status === 'done' && launch.result_url)
       .reverse().map((launch) => launch.result_url))];
   }
-  async finishLaunch(id, { ok, message, url }) {
-    Object.assign(await this.getLaunch(id), { status: ok ? 'done' : 'failed', message, result_url: url ?? null });
+  async finishLaunch(id, { ok, message, url, output = null }) {
+    Object.assign(await this.getLaunch(id), { status: ok ? 'done' : 'failed', message, result_url: url ?? null, output });
     return this.getLaunch(id);
+  }
+
+  async listPmNotes({ includeDeleted = false } = {}) {
+    this.pmNotes ||= [];
+    return this.pmNotes.filter((note) => includeDeleted || !note.deleted).map((note) => ({ ...note }))
+      .sort((left, right) => right.updated_at.localeCompare(left.updated_at) || right.id - left.id);
+  }
+  async getPmNote(id) {
+    const note = (this.pmNotes || []).find((item) => item.id === Number(id));
+    return note ? { ...note } : null;
+  }
+  async getPmNoteByPath(notePath) {
+    const note = (this.pmNotes || []).find((item) => item.path === notePath);
+    return note ? { ...note } : null;
+  }
+  async createPmNote({ path: notePath, content, hash }) {
+    this.pmNotes ||= [];
+    const existing = this.pmNotes.find((item) => item.path === notePath);
+    if (existing && !existing.deleted) return null;
+    if (existing) Object.assign(existing, { content, hash, deleted: false, version: existing.version + 1, updated_at: this.clock() });
+    else this.pmNotes.push({ id: this.pmNotes.length + 1, path: notePath, content, hash, version: 1, deleted: false, created_at: this.clock(), updated_at: this.clock() });
+    return this.getPmNoteByPath(notePath);
+  }
+  async updatePmNote(id, { path: notePath, content, hash }, baseVersion = null) {
+    const note = (this.pmNotes || []).find((item) => item.id === Number(id) && !item.deleted);
+    if (!note || (baseVersion != null && note.version !== Number(baseVersion))) return null;
+    if (notePath !== undefined) note.path = notePath;
+    if (content !== undefined) Object.assign(note, { content, hash });
+    Object.assign(note, { version: note.version + 1, updated_at: this.clock() });
+    return this.getPmNote(id);
+  }
+  async deletePmNote(id, baseVersion = null) {
+    const note = (this.pmNotes || []).find((item) => item.id === Number(id) && !item.deleted);
+    if (!note || (baseVersion != null && note.version !== Number(baseVersion))) return false;
+    Object.assign(note, { deleted: true, version: note.version + 1, updated_at: this.clock() });
+    return true;
   }
 
   async syncStarted(source) {
