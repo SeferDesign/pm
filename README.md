@@ -118,7 +118,7 @@ settings. See [docs/planning.md](docs/planning.md) for setup.
 
 ## Mac app
 
-A native app in `apple/` with a Raycast-style launcher (⌃⌥Space, or your own shortcut: search tasks, make a new task (⌃⌥N), plan your day, book the plan) and the whole
+A native app in `apple/` with a Raycast-style launcher (⌃⌥Space, or your own shortcut: search tasks, make a new task (⌃⌥N, with any selected text as its description; on iPhone, from the share sheet), plan your day, book the plan) and the whole
 web app in a Linear-style window. `cd apple && make run`, or `make install-mac`. See [docs/apple.md](docs/apple.md).
 
 ## Launching work

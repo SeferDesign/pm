@@ -65,6 +65,8 @@ final class AppRouter {
     var planRequest: PlanRequest?
     /// The New task form, asked for from the launcher on iPhone and iPad (the Mac opens its own window).
     var showNewTask = false
+    /// What the New task sheet starts its description with (text shared to pm); empty for a plain New task.
+    var newTaskText = ""
 
     struct PlanRequest: Equatable {
         var kind: String
@@ -86,14 +88,28 @@ final class AppRouter {
         path = [destination]
     }
 
+    /// Opens the New task form: a window of its own on the Mac, a sheet on iPhone and iPad. `text` starts the description.
+    func startNewTask(text: String = "") {
+        #if os(macOS)
+        NewTaskPanel.shared.show(details: text)
+        #else
+        newTaskText = text
+        showNewTask = true
+        #endif
+    }
+
     func openPlan(kind: String, date: String) {
         planRequest = PlanRequest(kind: kind, date: date)
         route = .plan
     }
 
-    /// seferpm://tasks, seferpm://plan/week, seferpm://task/12, seferpm://project/acme/site, seferpm://client/acme, seferpm://note/4.
+    /// seferpm://new-task?text=… (the Share extension's), seferpm://tasks, seferpm://plan/week, seferpm://task/12, seferpm://project/acme/site, seferpm://client/acme, seferpm://note/4.
     func handle(_ url: URL) {
         guard url.scheme == AppLink.scheme else { return }
+        if let text = NewTaskLink.text(in: url) {
+            startNewTask(text: text)
+            return
+        }
         let parts = ([url.host()].compactMap { $0 } + url.pathComponents.filter { $0 != "/" })
         switch (parts.first, parts.dropFirst().first) {
         case ("task", let id?): selectedTaskID = Int(id)

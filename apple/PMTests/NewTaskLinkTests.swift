@@ -1,0 +1,43 @@
+import Foundation
+import Testing
+@testable import PM
+
+struct NewTaskLinkTests {
+    @Test func textSurvivesTheLink() throws {
+        let text = "Fix “login” & signup: a=b, 100% + more #1\nSecond line — émoji 🎉\n\nhttps://example.com/a?b=c&d=e"
+        let url = try #require(NewTaskLink.url(text: text))
+        #expect(url.scheme == "seferpm")
+        #expect(NewTaskLink.isNewTask(url))
+        #expect(NewTaskLink.text(in: url) == text)
+    }
+
+    @Test func surroundingBlankSpaceIsDropped() throws {
+        let url = try #require(NewTaskLink.url(text: "\n  hello  \n"))
+        #expect(NewTaskLink.text(in: url) == "hello")
+    }
+
+    @Test func nothingToShareMakesNoLink() {
+        #expect(NewTaskLink.url(text: "") == nil)
+        #expect(NewTaskLink.url(text: " \n\t ") == nil)
+    }
+
+    @Test func aLongShareIsCut() throws {
+        let url = try #require(NewTaskLink.url(text: String(repeating: "a", count: NewTaskLink.maxLength + 500)))
+        #expect(NewTaskLink.text(in: url)?.count == NewTaskLink.maxLength)
+    }
+
+    @Test func onlyNewTaskLinksAreRead() throws {
+        #expect(NewTaskLink.text(in: try #require(URL(string: "seferpm://new-task"))) == "")
+        #expect(NewTaskLink.text(in: try #require(URL(string: "seferpm://tasks"))) == nil)
+        #expect(NewTaskLink.text(in: try #require(URL(string: "https://example.com/new-task?text=x"))) == nil)
+    }
+
+    @Test @MainActor func theRouterOpensTheFormWithTheText() throws {
+        #if !os(macOS)
+        let router = AppRouter()
+        router.handle(try #require(NewTaskLink.url(text: "Look into this")))
+        #expect(router.showNewTask)
+        #expect(router.newTaskText == "Look into this")
+        #endif
+    }
+}

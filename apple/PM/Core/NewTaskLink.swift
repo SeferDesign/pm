@@ -1,0 +1,37 @@
+import Foundation
+
+/// The link that opens the New task form with text already in its description: `seferpm://new-task?text=…`. The iPhone and iPad
+/// Share extension builds it (it cannot reach the account, so it hands the text to the app), and the app reads it back.
+/// This file is compiled into both.
+nonisolated enum NewTaskLink {
+    static let host = "new-task"
+    /// A longer share is cut here, so the link stays one the system will open.
+    static let maxLength = 20_000
+
+    /// A link carrying `text`, or nil when there is nothing to carry.
+    static func url(text: String) -> URL? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        var components = URLComponents()
+        components.scheme = "seferpm"
+        components.host = host
+        components.percentEncodedQuery = "text=" + (String(trimmed.prefix(maxLength)).addingPercentEncoding(withAllowedCharacters: .unreservedCharacters) ?? "")
+        return components.url
+    }
+
+    static func isNewTask(_ url: URL) -> Bool {
+        url.scheme == "seferpm" && url.host() == host
+    }
+
+    /// The text a New task link carries (empty for a bare `seferpm://new-task`), or nil for any other link.
+    static func text(in url: URL) -> String? {
+        guard isNewTask(url) else { return nil }
+        let value = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "text" }?.value
+        return value ?? ""
+    }
+}
+
+private extension CharacterSet {
+    /// Letters, digits and - . _ ~ : everything else is escaped, so & = + # and newlines in the text survive the trip.
+    nonisolated static let unreservedCharacters = CharacterSet(charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~")
+}

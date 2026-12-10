@@ -215,11 +215,7 @@ final class LauncherModel {
 
     /// The Mac opens the form in a window of its own; on iPhone and iPad it is a sheet over the app.
     private func presentNewTask() {
-        #if os(macOS)
-        NewTaskPanel.shared.show()
-        #else
-        Shared.router.showNewTask = true
-        #endif
+        Shared.router.startNewTask()
     }
 
     private func runCommand(_ command: LauncherItem.Command, close: () -> Void) async {

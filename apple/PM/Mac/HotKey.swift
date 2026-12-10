@@ -105,7 +105,7 @@ enum HotKey {
             DispatchQueue.main.async {
                 switch ShortcutAction.allCases.first(where: { $0.hotKeyID == id }) {
                 case .launcher: LauncherPanel.shared.toggle()
-                case .newTask: NewTaskPanel.shared.toggle()
+                case .newTask: NewTaskPanel.shared.summon()
                 case nil: break
                 }
             }

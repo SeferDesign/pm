@@ -10,6 +10,8 @@ struct NewTaskView: View {
     var projectId: Int?
     /// A project page knows its project by address (client/project), not id.
     var projectRef: String?
+    /// Text to start the description with: what was selected or shared into pm.
+    var prefill = ""
     /// Set when the form is not a sheet (the Mac's floating window): what closes it.
     var onClose: (() -> Void)?
 
@@ -137,7 +139,10 @@ struct NewTaskView: View {
             #endif
         }
         .formStyle(.grouped)
-        .task { await load() }
+        .task {
+            if details.isEmpty { details = prefill }
+            await load()
+        }
         #if os(macOS)
         .onAppear { titleFocused = true }
         #endif
