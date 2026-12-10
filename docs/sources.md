@@ -166,7 +166,7 @@ that reads the project:
 | | Start | Done | Reopen | Drop |
 | --- | --- | --- | --- | --- |
 | GitHub issue | assigned to you (GitHub has no in-progress state) | closed as completed | reopened | closed as not planned |
-| ClickUp | the list's first working status, assigned to you | the list's done status (or closed) | the list's open status | the closed status |
+| ClickUp | the list's first working status, assigned to you | the list's closed status (or, if it has none, its done status) | the list's open status | the closed status |
 | Linear | the team's first started state, assigned to you | the first completed state | the first unstarted state | the first canceled state |
 | Jira | the workflow transition to an in-progress status, assigned to you | the transition to a done status | the transition to a to-do status | a done transition named like "Won't do" or "Cancelled", else the done one |
 

@@ -29,7 +29,9 @@ test('the right status is picked from a ClickUp list or a Linear team', () => {
     { status: 'complete', type: 'closed', orderindex: 4 }, { status: 'to do', type: 'open', orderindex: 0 },
     { status: 'review', type: 'custom', orderindex: 2 }, { status: 'in progress', type: 'custom', orderindex: 1 }, { status: 'shipped', type: 'done', orderindex: 3 }
   ];
-  assert.deepEqual(['open', 'in_progress', 'done', 'dropped'].map((status) => clickupStatusFor(statuses, status)), ['to do', 'in progress', 'shipped', 'complete']);
+  assert.deepEqual(['open', 'in_progress', 'done', 'dropped'].map((status) => clickupStatusFor(statuses, status)), ['to do', 'in progress', 'complete', 'complete']);
+  // With no closed status, done falls back to the done-type one.
+  assert.equal(clickupStatusFor(statuses.filter((item) => item.type !== 'closed'), 'done'), 'shipped');
   assert.equal(clickupStatusFor([{ status: 'open', type: 'open' }], 'in_progress'), null);
   const states = [{ id: 'b', type: 'started', position: 2 }, { id: 'a', type: 'started', position: 1 }, { id: 'c', type: 'completed', position: 3 }];
   assert.equal(linearStateFor(states, 'in_progress').id, 'a');

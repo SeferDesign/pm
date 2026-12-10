@@ -49,14 +49,18 @@ async function githubChange(task, status, { token, credential, fetch }) {
 
 // -------------------------------------------------------------------------------------------------------- ClickUp
 
-/** The list's status for a pm status: ClickUp statuses are per list, so the first of the right type, in list order. */
+/**
+ * The list's status for a pm status: ClickUp statuses are per list, so the first of the right type, in list order.
+ * Done goes to the list's closed status (ClickUp's main one), and only to a done-type status like "Done" when the list
+ * has no closed status.
+ */
 export function clickupStatusFor(statuses, status) {
   const ordered = [...statuses].sort((left, right) => Number(left.orderindex) - Number(right.orderindex));
   const ofType = (type) => ordered.find((item) => item.type === type);
   const choice = {
     open: ofType('open'),
     in_progress: ofType('custom'),
-    done: ofType('done') || ofType('closed'),
+    done: ofType('closed') || ofType('done'),
     dropped: ofType('closed') || ofType('done')
   }[status];
   return choice?.status || null;
