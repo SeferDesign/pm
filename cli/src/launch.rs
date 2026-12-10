@@ -1,4 +1,5 @@
-//! Starting work on this Mac: a T3 thread in a new worktree, a Rex tab, the editor, or the prompt on the clipboard.
+//! Starting work on this Mac: an agent (a T3 thread, or Claude Code or Codex in a Rex tab) in a new worktree, a Rex tab, the
+//! editor, or the prompt on the clipboard.
 //! `pm launch` runs these directly; `pm agent` runs them for launches queued from the web app.
 
 use std::io::Write;
@@ -15,6 +16,8 @@ pub const REX_APP_PATH: &str = "/Applications/Rex.app/Contents/Helpers/Rex Serve
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Action {
     T3,
+    Claude,
+    Codex,
     Rex,
     Editor,
     Copy,
@@ -24,12 +27,47 @@ impl Action {
     pub fn parse(name: &str) -> Option<Self> {
         match name {
             "t3" => Some(Self::T3),
+            "claude" => Some(Self::Claude),
+            "codex" => Some(Self::Codex),
             "rex" => Some(Self::Rex),
             "editor" => Some(Self::Editor),
             "copy" => Some(Self::Copy),
             _ => None,
         }
     }
+}
+
+/// The apps an agent can start in, as the API lists them.
+pub const AGENT_APPS: [&str; 3] = ["t3", "claude", "codex"];
+
+impl Action {
+    /// The command for an agent that runs in a terminal (the app's name), if this is one.
+    fn terminal_command(self) -> Option<&'static str> {
+        match self {
+            Self::Claude => Some("claude"),
+            Self::Codex => Some("codex"),
+            _ => None,
+        }
+    }
+
+    /// The app's name for people: "Claude Code", "Codex", "T3 Code".
+    pub fn app_name(self) -> &'static str {
+        match self {
+            Self::T3 => "T3 Code",
+            Self::Claude => "Claude Code",
+            Self::Codex => "Codex",
+            Self::Rex => "Rex",
+            Self::Editor => "the editor",
+            Self::Copy => "the clipboard",
+        }
+    }
+}
+
+/// The app an agent starts in: the one asked for, else the project's, else the one chosen in Settings, else T3.
+pub fn agent_app(asked: Option<&str>, project: Option<&Value>, setting: Option<&str>) -> Action {
+    [asked, project.and_then(|project| text(project, "agent_app")), setting].into_iter().flatten()
+        .find(|name| AGENT_APPS.contains(name)).and_then(Action::parse)
+        .unwrap_or(Action::T3)
 }
 
 /// What a launch did, for people and for the Launches page.
@@ -104,6 +142,7 @@ pub fn run(action: Action, project: Option<&Value>, task: Option<&Value>, editor
     let repo = folder(&asked)?;
     match action {
         Action::Rex => open_rex(&repo, project, task),
+        Action::Claude | Action::Codex => start_terminal_agent(action, &repo, project, task.ok_or_else(|| coded("invalid_input", format!("{} needs a task", action.app_name())))?, extras),
         Action::Editor => open_editor(&repo, editor),
         Action::T3 | Action::Copy => unreachable!(),
     }
@@ -496,6 +535,11 @@ pub fn rex_session(listing: &str, label: &str) -> Option<String> {
 
 /// Opens the project's Rex session (one per project, labelled with its slug), with a tab for the task if there is one.
 fn open_rex(repo: &Path, project: Option<&Value>, task: Option<&Value>) -> Result<Outcome> {
+    open_rex_tab(repo, repo, project, task, None)
+}
+
+/// `open_rex`, where the task's tab starts in `tab_dir` (a worktree) and may run `command` (an agent) instead of a shell.
+fn open_rex_tab(repo: &Path, tab_dir: &Path, project: Option<&Value>, task: Option<&Value>, command: Option<&[&str]>) -> Result<Outcome> {
     let rex = rex_binary()?;
     let label = project.and_then(|project| text(project, "slug")).or_else(|| task.and_then(|task| text(task, "project_slug")))
         .map(String::from)
@@ -522,7 +566,14 @@ fn open_rex(repo: &Path, project: Option<&Value>, task: Option<&Value>) -> Resul
     let mut message = format!("{} the Rex session {label}", if created { "Created" } else { "Opened" });
     if let Some(task) = task {
         let window = text(task, "branch").or_else(|| text(task, "title")).unwrap_or("task");
-        let made = run_command(&rex, &["window", "new", window, "-s", &session, "-c", &repo_text, "--json"], None, None)?;
+        let tab_text = tab_dir.to_string_lossy();
+        let mut args = vec!["window", "new", window, "-s", &session, "-c", &tab_text, "--json"];
+        if let Some(command) = command {
+            // The agent runs through the login shell with its startup files (so `claude` or `codex` is on PATH), and the tab stays when it exits.
+            args.extend(["--keep-open", "--interactive", "--"]);
+            args.extend(command);
+        }
+        let made = run_command(&rex, &args, None, None)?;
         if !made.ok {
             bail!(coded("launch_failed", format!("rex window new failed: {}", made.stderr.trim())));
         }
@@ -535,6 +586,74 @@ fn open_rex(repo: &Path, project: Option<&Value>, task: Option<&Value>) -> Resul
         message = format!("{message}; pick it in Rex's sidebar (pm could not switch the Rex app to it)");
     }
     Ok(Outcome { message, url: None })
+}
+
+/// The branch's name as one folder name.
+fn folder_name(branch: &str) -> String {
+    branch.chars().map(|letter| if letter.is_ascii_alphanumeric() || matches!(letter, '-' | '_' | '.') { letter } else { '-' }).collect()
+}
+
+/// Where Claude Code and Codex get a worktree of their own for a task: `~/.pm/worktrees/<repo>/<branch>`.
+pub fn worktree_path(repo: &Path, branch: &str) -> PathBuf {
+    let home = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default();
+    home.join(".pm").join("worktrees").join(folder_name(&repo.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_else(|| "repo".into()))).join(folder_name(branch))
+}
+
+/// A worktree on `branch` (new, from `base`), reusing the folder when an earlier launch already made it. Returns whether it was new.
+fn ensure_worktree(repo: &Path, path: &Path, branch: &str, base: &str) -> Result<bool> {
+    if path.join(".git").exists() {
+        return Ok(false);
+    }
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).with_context(|| format!("could not make {}", parent.display()))?;
+    }
+    // Fresh from the remote, when there is one (a repository without one still works from its own branches).
+    if base.starts_with("origin/") {
+        run_command("git", &["fetch", "origin", "--quiet"], Some(repo), None).ok();
+    }
+    let target = path.to_string_lossy();
+    let made = run_command("git", &["worktree", "add", "-b", branch, &target, base], Some(repo), None)?;
+    if made.ok {
+        return Ok(true);
+    }
+    // The branch exists already (an earlier attempt, or the pull request's): work on it as it is.
+    if made.stderr.contains("already exists") || made.stderr.contains("already used by worktree") {
+        let reused = run_command("git", &["worktree", "add", &target, branch], Some(repo), None)?;
+        if reused.ok {
+            return Ok(true);
+        }
+        bail!(coded("launch_failed", format!("git worktree add failed: {}", first_line(&reused.stderr).unwrap_or("no output"))));
+    }
+    bail!(coded("launch_failed", format!("git worktree add failed: {}", first_line(&made.stderr).unwrap_or("no output"))))
+}
+
+/// Claude Code or Codex: the task's prompt in a new worktree, run in a tab of the project's Rex session.
+fn start_terminal_agent(action: Action, repo: &Path, project: Option<&Value>, task: &Value, extras: &Extras) -> Result<Outcome> {
+    let command = action.terminal_command().context("not an agent that runs in a terminal")?;
+    which(command).ok_or_else(|| coded("launch_failed", format!("the {command} command is not on PATH, so pm cannot start {}. Install it, or choose another app in Settings", action.app_name())))?;
+    let prompt = extras.prompt.as_deref().or_else(|| text(task, "prompt")).context("the task has no prompt")?;
+    let branch = text(task, "branch").context("the task has no branch")?;
+    let base = base_branch(repo, project.and_then(|project| text(project, "base_branch")));
+    let path = worktree_path(repo, branch);
+    let created = ensure_worktree(repo, &path, branch, &base)?;
+    // The prompt goes in a file so a long one never has to fit on a command line, and is read back when the agent starts.
+    let prompts = path.parent().map(|dir| dir.join(".prompts")).context("no folder for the prompt")?;
+    std::fs::create_dir_all(&prompts)?;
+    let file = prompts.join(format!("{}.md", folder_name(branch)));
+    std::fs::write(&file, prompt).with_context(|| format!("could not write {}", file.display()))?;
+    let script = format!("exec {command} \"$(cat \"$1\")\"");
+    let file_text = file.to_string_lossy();
+    let outcome = open_rex_tab(repo, &path, project, Some(task), Some(&["sh", "-c", &script, "sh", &file_text]))?;
+    Ok(Outcome {
+        message: format!(
+            "Started {} on {branch} {} ({}): {}",
+            action.app_name(),
+            if created { format!("from {base}") } else { "in its existing worktree".into() },
+            path.display(),
+            outcome.message
+        ),
+        url: None,
+    })
 }
 
 /// The window id in `rex window new --json` output.
@@ -772,6 +891,44 @@ mod tests {
         let no_task = run(Action::T3, Some(&json!({ "repo_path": here.to_string_lossy() })), None, None, &Extras::default()).unwrap_err();
         assert!(no_task.to_string().contains("needs a task"));
         assert_eq!(Action::parse("rex"), Some(Action::Rex));
+        assert_eq!(Action::parse("claude"), Some(Action::Claude));
+        assert_eq!(Action::parse("codex"), Some(Action::Codex));
+    }
+
+    #[test]
+    fn an_agent_starts_in_the_asked_app_then_the_projects_then_the_settings() {
+        let project = json!({ "agent_app": "codex" });
+        assert_eq!(agent_app(None, None, None), Action::T3);
+        assert_eq!(agent_app(None, Some(&project), Some("claude")), Action::Codex);
+        assert_eq!(agent_app(Some("claude"), Some(&project), None), Action::Claude);
+        assert_eq!(agent_app(None, Some(&json!({ "agent_app": "" })), Some("claude")), Action::Claude);
+        // Only agent apps count: a setting of rex or editor is ignored.
+        assert_eq!(agent_app(Some("rex"), None, Some("editor")), Action::T3);
+        assert_eq!(Action::Claude.app_name(), "Claude Code");
+    }
+
+    #[test]
+    fn a_worktree_for_a_branch_lives_under_pm() {
+        let path = worktree_path(Path::new("/Users/me/sites/web"), "41/start thread");
+        assert!(path.ends_with(".pm/worktrees/web/41-start-thread"), "{}", path.display());
+        assert_eq!(Action::Claude.terminal_command(), Some("claude"));
+        assert_eq!(Action::T3.terminal_command(), None);
+    }
+
+    #[test]
+    fn a_terminal_agent_starts_in_a_new_worktree_of_the_repository() {
+        let root = std::env::temp_dir().join(format!("pm-worktree-test-{}", std::process::id()));
+        let repo = root.join("repo");
+        std::fs::create_dir_all(&repo).unwrap();
+        let git = |args: &[&str]| assert!(run_command("git", args, Some(&repo), None).unwrap().ok, "git {args:?}");
+        git(&["init", "-q", "-b", "main"]);
+        git(&["-c", "user.email=a@example.com", "-c", "user.name=A", "commit", "-q", "--allow-empty", "-m", "start"]);
+        let path = root.join("trees").join("sdc-1");
+        assert!(ensure_worktree(&repo, &path, "sdc-1", "main").unwrap());
+        assert!(path.join(".git").exists());
+        // Asked again, the folder is reused.
+        assert!(!ensure_worktree(&repo, &path, "sdc-1", "main").unwrap());
+        std::fs::remove_dir_all(&root).ok();
     }
 
     #[test]

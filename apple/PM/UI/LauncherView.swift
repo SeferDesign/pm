@@ -354,7 +354,7 @@ struct LauncherView: View {
 
     private func hintForReturn(_ item: LauncherItem?) -> String {
         switch item?.kind {
-        case .task: "Start a T3 thread"
+        case .task: "Start Agent"
         case .command(.lockDay): "Book"
         case .command(.newTask): "Create"
         case .command(.goTo): "Open"

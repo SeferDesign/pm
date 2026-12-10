@@ -104,6 +104,31 @@ test('launches are queued for the agent, claimed once, and finished', async () =
   assert.equal((await inject(app, { method: 'POST', url: '/v1/launches', headers: auth, payload: { task_id: 1, action: 'nope' } })).statusCode, 400);
 });
 
+test('an agent starts in the project\'s app, else the account\'s, else T3', async () => {
+  const { app, store } = await setup();
+  await store.updateProject(1, { repos: ['/Users/me/sites/acme'] });
+  const start = async (payload = {}) => {
+    const queued = await inject(app, { method: 'POST', url: '/v1/launches', headers: auth, payload: { task_id: 1, action: 'agent', ...payload } });
+    return [queued.statusCode, queued.json().launch?.action];
+  };
+  assert.deepEqual(await start(), [201, 't3']);
+  assert.equal((await inject(app, { url: '/v1/tasks/1', headers: auth })).json().agent_app, 't3');
+  assert.equal((await inject(app, { method: 'PATCH', url: '/v1/settings', headers: auth, payload: { agent_app: 'claude' } })).json().agent_app, 'claude');
+  assert.deepEqual(await start(), [201, 'claude']);
+  assert.equal((await inject(app, { method: 'PATCH', url: '/v1/projects/1', headers: auth, payload: { agent_app: 'codex' } })).json().agent_app, 'codex');
+  assert.deepEqual(await start(), [201, 'codex']);
+  assert.equal((await inject(app, { url: '/v1/tasks/1', headers: auth })).json().agent_app, 'codex');
+  assert.deepEqual(await start({ app: 't3' }), [201, 't3']);
+  // An empty project choice follows the account's again.
+  assert.equal((await inject(app, { method: 'PATCH', url: '/v1/projects/1', headers: auth, payload: { agent_app: '' } })).json().agent_app, null);
+  assert.deepEqual(await start(), [201, 'claude']);
+  assert.equal((await start({ app: 'vim' }))[0], 400);
+  assert.equal((await inject(app, { method: 'PATCH', url: '/v1/projects/1', headers: auth, payload: { agent_app: 'vim' } })).statusCode, 400);
+  assert.equal((await inject(app, { method: 'PATCH', url: '/v1/settings', headers: auth, payload: { agent_app: 'vim' } })).statusCode, 400);
+  // A follow-up on a pull request works in any app.
+  assert.notEqual((await start({ followup: 'nope' }))[0], 201);
+});
+
 test('a project with several folders needs a launch to choose one', async () => {
   const { app } = await setup();
   const set = await inject(app, { method: 'PATCH', url: '/v1/projects/1', headers: auth, payload: { repos: ['/Users/me/sites/web', ' /Users/me/sites/api ', '/Users/me/sites/web', ''] } });
@@ -137,7 +162,7 @@ test('the app that opens notes files is a shared setting, Obsidian unless change
   const { app } = await setup();
   assert.equal((await inject(app, { url: '/v1/session', headers: auth })).json().notes_app, 'obsidian');
   const changed = await inject(app, { method: 'PATCH', url: '/v1/settings', headers: auth, payload: { notes_app: 'zed' } });
-  assert.deepEqual(changed.json(), { notes_app: 'zed', notes_apps: ['obsidian', 'zed', 'vscode', 'cursor'], clickup_links: 'app', clickup_link_targets: ['app', 'web'], linear_links: 'app', biz_environment: 'live', biz_environments: ['live', 'local'] });
+  assert.deepEqual(changed.json(), { notes_app: 'zed', notes_apps: ['obsidian', 'zed', 'vscode', 'cursor'], agent_app: 't3', agent_apps: ['t3', 'claude', 'codex'], clickup_links: 'app', clickup_link_targets: ['app', 'web'], linear_links: 'app', biz_environment: 'live', biz_environments: ['live', 'local'] });
   assert.equal((await inject(app, { method: 'PATCH', url: '/v1/settings', headers: auth, payload: { linear_links: 'web' } })).json().linear_links, 'web');
   assert.equal((await inject(app, { method: 'PATCH', url: '/v1/settings', headers: auth, payload: { clickup_links: 'web' } })).json().clickup_links, 'web');
   assert.equal((await inject(app, { url: '/v1/session', headers: auth })).json().clickup_links, 'web');

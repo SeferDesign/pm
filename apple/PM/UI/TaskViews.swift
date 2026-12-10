@@ -21,8 +21,8 @@ struct TaskMenu: View {
             if task.plannedFor != nil { Button("Clear") { Task { await session.update(task, plannedFor: .some(nil)) } } }
         }
         Divider()
-        Button("Start a T3 thread") { Task { await session.launch(task: task) } }
-        Button("Start a new T3 thread") { Task { await session.launch(task: task, newThread: true) } }
+        Button("Start Agent") { Task { await session.launch(task: task) } }
+        Button("Start a new agent") { Task { await session.launch(task: task, newThread: true) } }
         Button("Open in Rex") { Task { await session.launch(task: task, action: "rex") } }
         Button("Open in editor") { Task { await session.launch(task: task, action: "editor") } }
         Button("Copy as prompt") { Task { await session.copyPrompt(task) } }
@@ -170,10 +170,10 @@ private struct TaskDetailBody: View {
                     .menuStyle(.button).buttonStyle(.quiet).fixedSize()
                 }
 
-                Button { Task { await session.launch(task: task) } } label: { Label("Start a T3 thread", systemImage: "sparkles") }
+                Button { Task { await session.launch(task: task) } } label: { Label("Start Agent", systemImage: "sparkles") }
                     .buttonStyle(.prominent)
                     .disabled(task.projectRepoPath == nil)
-                    .help(task.projectRepoPath == nil ? "Set a repository folder on the project first (on the web: project settings)." : "Opens or starts a T3 thread for this task")
+                    .help(task.projectRepoPath == nil ? "Set a repository folder on the project first (on the web: project settings)." : "Starts an agent for this task in the app chosen in Settings or for the project, or opens the T3 Code thread already working on it")
 
                 if let pr = task.prStatus {
                     Divider().overlay(Theme.divider)

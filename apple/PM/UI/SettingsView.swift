@@ -21,6 +21,7 @@ struct SettingsView: View {
                 Text("The address of pm's API: http://127.0.0.1:9101 for the local stack, or the web app's address (with /api) from another device. The token is API_ACCESS_TOKEN from .env; the local stack's development token is the default.")
                     .font(Theme.small).foregroundStyle(Theme.secondary)
             }
+            AgentAppSection()
             CalendarsSection()
             #if os(macOS)
             Section("Keyboard shortcuts") {

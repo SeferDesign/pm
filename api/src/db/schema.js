@@ -420,7 +420,9 @@ export const migrations = [
   // A project can follow several GitHub repositories (a project that combines repos); the first is its default.
   [54, 'ALTER TABLE projects ADD COLUMN github_repos JSON NULL AFTER github_account_id'],
   [55, `UPDATE projects SET github_repos = JSON_ARRAY(github_repo) WHERE github_repo IS NOT NULL AND github_repo <> ''`],
-  [56, 'ALTER TABLE projects DROP COLUMN github_repo']
+  [56, 'ALTER TABLE projects DROP COLUMN github_repo'],
+  // The app a project's agents start in (T3, Claude Code or Codex); empty follows the account's choice in Settings.
+  [57, 'ALTER TABLE projects ADD COLUMN agent_app VARCHAR(16) NULL AFTER agent_model']
 ];
 
 // A lock keeps two starting API containers (a blue/green rollout) from running the same migration at once.

@@ -47,7 +47,7 @@ function StateButton({ task, onChange }) {
 const threadBadges = {
   needs_you: { variant: 'warning', text: 'Agent needs you' },
   working: { variant: 'info', text: 'Agent working' },
-  idle: { variant: 'outline', text: 'Thread open' }
+  idle: { variant: 'outline', text: 'Agent open' }
 };
 
 /** What the agent is doing on a task, and its pull request: both link to where you would go next. */
@@ -56,7 +56,7 @@ function Progress({ task }) {
   return (
     <>
       {badge ? (
-        <a href={task.thread_link ? appLink(task.thread_link) : undefined} title="Open the T3 thread">
+        <a href={task.thread_link ? appLink(task.thread_link) : undefined} title="Open the agent in T3 Code">
           <Badge variant={badge.variant} className="px-1.5 py-0 text-[11px]">{badge.text}</Badge>
         </a>
       ) : null}
@@ -155,17 +155,17 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
           <Star className={current.focus ? 'fill-amber-400 text-amber-500' : 'text-muted-foreground'} aria-hidden="true" />
         </Button>
         <PlanMenu task={current} onPlan={(day) => change({ planned_for: day })} />
-        <Button type="button" variant="outline" size="sm" disabled={!canLaunch} onClick={() => launch({ taskId: current.id, action: 't3', repos, hasThread })}
-          title={canLaunch ? 'Open the T3 thread for this task, or start one in a new worktree' : 'Set the project\'s repository folder to launch work'}>
-          <Rocket aria-hidden="true" /> Start
+        <Button type="button" variant="outline" size="sm" disabled={!canLaunch} onClick={() => launch({ taskId: current.id, repos, hasThread })}
+          title={canLaunch ? 'Start an agent for this task in a new worktree, or open the one already working on it' : 'Set the project\'s repository folder to launch work'}>
+          <Rocket aria-hidden="true" /> Start Agent
         </Button>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button type="button" variant="ghost" size="icon" className="size-8" aria-label="More actions"><MoreHorizontal aria-hidden="true" /></Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            <DropdownMenuItem disabled={!canLaunch} onSelect={() => launch({ taskId: current.id, action: 't3', repos, hasThread })}><Rocket /> Open or start a T3 thread</DropdownMenuItem>
-            <DropdownMenuItem disabled={!canLaunch} onSelect={() => launch({ taskId: current.id, action: 't3', newThread: true, repos })}><Rocket /> Start a new T3 thread</DropdownMenuItem>
+            <DropdownMenuItem disabled={!canLaunch} onSelect={() => launch({ taskId: current.id, repos, hasThread })}><Rocket /> Open or start an agent</DropdownMenuItem>
+            <DropdownMenuItem disabled={!canLaunch} onSelect={() => launch({ taskId: current.id, newThread: true, repos })}><Rocket /> Start a new agent</DropdownMenuItem>
             <DropdownMenuItem disabled={!canLaunch} onSelect={() => setEditing(true)}><Rocket /> Edit the prompt, then start…</DropdownMenuItem>
             <DropdownMenuItem disabled={!canLaunch} onSelect={() => launch({ taskId: current.id, action: 'rex', repos })}><SquareTerminal /> Open in Rex</DropdownMenuItem>
             <DropdownMenuItem disabled={!canLaunch} onSelect={() => launch({ taskId: current.id, action: 'editor', repos })}><Code /> Open repository in editor</DropdownMenuItem>

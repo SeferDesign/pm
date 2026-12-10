@@ -330,7 +330,6 @@ struct ProjectDetailScreen: View {
                     HStack(spacing: 8) {
                         Button { newTask = true } label: { Label("New task", systemImage: "plus") }.buttonStyle(.quiet)
                         Button { editing = detail.project } label: { Label("Edit", systemImage: "pencil") }.buttonStyle(.quiet)
-                        Button { Task { await session.launch(projectId: detail.project.id, projectRepos: detail.project.repos, action: "t3") } } label: { Label("Thread", systemImage: "sparkles") }.buttonStyle(.quiet)
                         Button(role: .destructive) { deleting = detail.project } label: { Label("Delete", systemImage: "trash") }.buttonStyle(.quiet)
                     }
                 }

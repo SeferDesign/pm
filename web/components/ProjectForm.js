@@ -7,6 +7,7 @@ import { FolderOpen, GitPullRequest, GitPullRequestClosed, Lock, Plus, Users, X 
 import { apiFetch } from '../lib/client-api.js';
 import { targetLabel } from '../lib/format.js';
 import { pickPath } from '../lib/pick.js';
+import { agentAppOptions } from './agentApps.js';
 import BrandIcon from './BrandIcon.js';
 import Combobox from './Combobox.js';
 import NotesPathField from './NotesPathField.js';
@@ -15,7 +16,7 @@ import { Button } from './ui/button.js';
 import { Input } from './ui/input.js';
 import { Textarea } from './ui/textarea.js';
 
-const fields = ['name', 'status', 'description', 'repos', 'base_branch', 'instructions', 'agent_provider', 'agent_model', 'auto_pr', 'github_repos', 'github_account_id', 'clickup_targets', 'clickup_account_id', 'linear_targets', 'linear_account_id', 'jira_targets', 'jira_account_id', 'assigned_only', 'notes_file'];
+const fields = ['name', 'status', 'description', 'repos', 'base_branch', 'instructions', 'agent_provider', 'agent_model', 'agent_app', 'auto_pr', 'github_repos', 'github_account_id', 'clickup_targets', 'clickup_account_id', 'linear_targets', 'linear_account_id', 'jira_targets', 'jira_account_id', 'assigned_only', 'notes_file'];
 
 const kindLabels = { list: 'List', folder: 'Folder', space: 'Space', team: 'Team', project: 'Project' };
 
@@ -194,7 +195,7 @@ function ReposField({ repos, onChange, projectName }) {
         </div>
       ))}
       <div><Button type="button" variant="outline" size="sm" disabled={!rows.at(-1)?.trim()} onClick={() => onChange([...rows, ''])}><Plus aria-hidden="true" /> Add another folder</Button></div>
-      <span className="form-help">The folders on your Mac. Needed to start T3 threads, Rex tabs and the editor. With more than one, starting work asks which folder; the first is listed first.</span>
+      <span className="form-help">The folders on your Mac. Needed to start agents, Rex tabs and the editor. With more than one, starting work asks which folder; the first is listed first.</span>
     </div>
   );
 }
@@ -323,6 +324,12 @@ export default function ProjectForm({ project, clients, defaultClient, accounts 
       <details className="form-field-wide col-span-full rounded-md border border-border px-3 py-2">
         <summary className="cursor-pointer text-sm font-medium">More agent options</summary>
         <div className="mt-3 grid grid-cols-1 gap-6 sm:grid-cols-2">
+          <div className="form-field">
+            <span className="form-label">Agent app</span>
+            <RichSelect aria-label="Agent app" value={values.agent_app} onValueChange={pick('agent_app')}
+              options={agentAppOptions({ value: '', label: 'Default (chosen in Settings)', icon: <Users /> })} />
+            <span className="form-help">Where Start Agent runs for this project. Claude Code and Codex start in a Rex tab.</span>
+          </div>
           <label className="form-field">
             <span className="form-label">Base branch</span>
             <Input value={values.base_branch} onChange={set('base_branch')} placeholder="origin's default" />
@@ -334,7 +341,7 @@ export default function ProjectForm({ project, clients, defaultClient, accounts 
         <label className="form-field">
           <span className="form-label">Agent model</span>
           <Input value={values.agent_model} onChange={set('agent_model')} placeholder="claude-opus-5-5" />
-          <span className="form-help">T3 needs both: the provider instance id (see `t3 thread start --help`) and a model slug.</span>
+          <span className="form-help">For T3 Code, which needs both: the provider instance id (see `t3 thread start --help`) and a model slug.</span>
         </label>
         </div>
       </details>

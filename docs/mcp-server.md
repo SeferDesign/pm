@@ -37,7 +37,7 @@ client can let the read tools run without asking and ask before the others.
 | --- | --- |
 | Change a task | `update_task` (star it, plan it for a day, or start, finish, reopen or drop it at its source) |
 | Make a task | `create_task` (at Linear, ClickUp or GitHub; pm cannot make Jira issues) |
-| Put an agent on it | `start_task_thread` (a T3 thread on your Mac, or with `followup` back onto the task's pull request to fix CI or answer its review) |
+| Put an agent on it | `start_task_thread` (an agent on your Mac, in the app you chose: T3 Code, Claude Code or Codex, or with `followup` back onto the task's pull request to fix CI or answer its review) |
 | Pull requests | `rerun_pull_request_checks` |
 | Sources | `sync` |
 | Plan your time | `create_plan`, `revise_plan`, `lock_plan` (books events on your calendar), `unlock_plan` |

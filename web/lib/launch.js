@@ -4,7 +4,7 @@ import { toast } from 'sonner';
 import { apiFetch } from './client-api.js';
 import { appLink } from './format.js';
 
-export const launchLabels = { t3: 'T3 thread', rex: 'Rex tab', editor: 'editor' };
+export const launchLabels = { agent: 'an agent', rex: 'Rex tab', editor: 'editor' };
 
 
 // The dialog that asks which folder to use is mounted once, in the layout (RepoChooser); this is how launches reach it.
@@ -26,25 +26,40 @@ export async function chooseRepo(repos, action) {
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/** Queues the launch. One that was sent without a folder because a thread might be open is asked again with one when it was not. */
+async function queue(body, repos) {
+  try {
+    return await apiFetch('/launches', { method: 'POST', body });
+  } catch (error) {
+    if (error.status !== 409 || !repos?.length || !/choose which one/.test(error.message)) throw error;
+    const asked = await chooseRepo(repos, body.action);
+    if (!asked.chosen) throw new Error('No folder chosen');
+    return apiFetch('/launches', { method: 'POST', body: { ...body, repo: asked.repo } });
+  }
+}
+
 /**
  * Queues a launch for `pm agent` on the Mac and follows it for a while, so the toast says whether it worked.
  * The API runs in Docker and cannot start apps on the Mac itself.
  */
 /**
- * For T3, pm switches to a thread still open for the task unless `newThread` asks for a fresh one. `prompt` (edited
- * first), `provider` and `model` apply to this thread only. A project with several folders asks which to use (`repos`), unless
- * `repo` was already chosen, or this only switches to a thread that is open (`hasThread`: found in whichever folder it is).
+ * `action: 'agent'` starts an agent in `app`, else the project's app, else the one chosen in Settings (T3, Claude Code or
+ * Codex). For T3, pm switches to a thread still open for the task unless `newThread` asks for a fresh one. `prompt` (edited
+ * first), `provider` and `model` apply to this agent only (T3 uses them). A project with several folders asks which to use
+ * (`repos`), unless `repo` was already chosen, or this may only switch to a thread that is open (`hasThread`: found in whichever
+ * folder it is; if the app turns out not to be T3, the answer is to choose a folder, and this asks then).
  */
-export async function launch({ taskId, projectId, action, newThread = false, prompt, provider, model, followup, repos, repo: chosenRepo, hasThread = false }) {
+export async function launch({ taskId, projectId, action = 'agent', app, newThread = false, prompt, provider, model, followup, repos, repo: chosenRepo, hasThread = false }) {
   let repo = chosenRepo;
-  if (!repo && !(action === 't3' && !newThread && !followup && hasThread)) {
+  const reopens = action === 'agent' && !newThread && !followup && hasThread;
+  if (!repo && !reopens) {
     const asked = await chooseRepo(repos, action);
     if (!asked.chosen) return;
     repo = asked.repo;
   }
-  const id = toast.loading(action === 't3' && !newThread ? 'Opening a T3 thread…' : `Starting ${launchLabels[action]}…`);
+  const id = toast.loading(reopens ? 'Opening an agent…' : `Starting ${launchLabels[action]}…`);
   try {
-    const { launch: queued, agent } = await apiFetch('/launches', { method: 'POST', body: { task_id: taskId, project_id: projectId, action, new_thread: newThread, prompt, provider, model, followup, repo } });
+    const { launch: queued, agent } = await queue({ task_id: taskId, project_id: projectId, action, app, new_thread: newThread, prompt, provider, model, followup, repo }, reopens && !repo ? repos : null);
     if (!agent.online) {
       toast.warning('Queued, but pm agent is not running', {
         id,

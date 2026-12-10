@@ -12,7 +12,7 @@ struct RepoChoiceView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Which folder?").font(Theme.heading)
-            Text("This project has more than one. Choose which to use for the \(choice.action).").font(Theme.small).foregroundStyle(Theme.secondary)
+            Text("This project has more than one. Choose which one to work in.").font(Theme.small).foregroundStyle(Theme.secondary)
             VStack(spacing: 0) {
                 ForEach(choice.repos, id: \.self) { repo in
                     Button { session.answerRepoChoice(repo) } label: {
