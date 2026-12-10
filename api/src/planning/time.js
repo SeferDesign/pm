@@ -86,7 +86,7 @@ export function localeOf(header) {
  */
 export function localizeTimes(text, locale = 'en-US') {
   if (typeof text !== 'string' || !text) return text;
-  return text.replace(/(?<![\d:.T-])([01]?\d|2[0-3]):([0-5]\d)(?![\d:])/g, (match, hours, minutes) => clockLabel(Number(hours) * 60 + Number(minutes), locale));
+  return text.replace(/(?<![\d:.T-])([01]?\d|2[0-3]):([0-5]\d)(?![\d:])(?!\s?[ap]\.?m\b)/gi, (match, hours, minutes) => clockLabel(Number(hours) * 60 + Number(minutes), locale));
 }
 
 const clockFormats = new Map();

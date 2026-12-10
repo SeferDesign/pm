@@ -25,6 +25,15 @@ export function clock(text, locale) {
   return (full.resolvedOptions().hour12 && !minutes ? hoursOnly : full).format(date).replace(/[\u202f\u00a0]/g, ' ');
 }
 
+/**
+ * Times of day inside a sentence the server (or the AI) wrote, such as "it's already 21:47", in the reader's own format. Times already
+ * written with am or pm, dates, and times with seconds are left alone.
+ */
+export function localizeTimes(text, locale) {
+  if (typeof text !== 'string' || !text) return text;
+  return text.replace(/(?<![\d:.T-])([01]?\d|2[0-3]):([0-5]\d)(?![\d:])(?!\s?[ap]\.?m\b)/gi, (match, hours, minutes) => clock(`${hours.padStart(2, '0')}:${minutes}`, locale));
+}
+
 /** What a person types for a time ("8:50pm", "8:50 PM", "20:50", "8pm") as "HH:MM"; null if it is not one. */
 export function parseClock(text) {
   const match = /^(\d{1,2})(?::([0-5]\d))?\s*([ap])\.?m?\.?$|^(\d{1,2}):([0-5]\d)$/i.exec(String(text).trim());

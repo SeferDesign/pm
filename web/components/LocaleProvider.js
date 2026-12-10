@@ -1,7 +1,7 @@
 'use client';
 
 import { createContext, useCallback, useContext } from 'react';
-import { clock } from '../lib/plan.js';
+import { clock, localizeTimes } from '../lib/plan.js';
 
 const LocaleContext = createContext(undefined);
 
@@ -16,4 +16,10 @@ export const useLocale = () => useContext(LocaleContext);
 export function useClock() {
   const locale = useLocale();
   return useCallback((text) => clock(text, locale), [locale]);
+}
+
+/** `localizeTimes(text)` in the reader's own format: for sentences that mention a time ("it's already 21:47"). */
+export function useLocalized() {
+  const locale = useLocale();
+  return useCallback((text) => localizeTimes(text, locale), [locale]);
 }

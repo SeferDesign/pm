@@ -67,6 +67,75 @@ pub fn label_in(text: &str, style: Style) -> String {
     if minutes == 0 { format!("{hour} {marker}") } else { format!("{hour}:{minutes:02} {marker}") }
 }
 
+/// Times of day inside a sentence the server (or the AI) wrote, such as "it's already 21:47", in the reader's own format. Times
+/// already written with am or pm, dates and times with seconds are left alone.
+pub fn localize(text: &str) -> String {
+    localize_in(text, style())
+}
+
+pub fn localize_in(text: &str, style: Style) -> String {
+    let chars: Vec<char> = text.chars().collect();
+    let mut out = String::with_capacity(text.len());
+    let mut i = 0;
+    while i < chars.len() {
+        let digit = |index: usize| chars.get(index).is_some_and(char::is_ascii_digit);
+        let before_ok = i == 0 || !(chars[i - 1].is_ascii_digit() || matches!(chars[i - 1], ':' | '.' | 'T' | '-'));
+        if before_ok && digit(i) {
+            let hour_len = if digit(i + 1) { 2 } else { 1 };
+            let colon = i + hour_len;
+            if chars.get(colon) == Some(&':') && digit(colon + 1) && digit(colon + 2) && !digit(colon + 3) && chars.get(colon + 3) != Some(&':') {
+                let hours: u32 = chars[i..colon].iter().collect::<String>().parse().unwrap_or(99);
+                let minutes: u32 = chars[colon + 1..colon + 3].iter().collect::<String>().parse().unwrap_or(99);
+                let mut rest = colon + 3;
+                if chars.get(rest) == Some(&' ') {
+                    rest += 1;
+                }
+                let marker = chars.get(rest).is_some_and(|c| matches!(c.to_ascii_lowercase(), 'a' | 'p'))
+                    && (chars.get(rest + 1).is_some_and(|c| c.eq_ignore_ascii_case(&'m')) || (chars.get(rest + 1) == Some(&'.') && chars.get(rest + 2).is_some_and(|c| c.eq_ignore_ascii_case(&'m'))));
+                if hours < 24 && minutes < 60 && !marker {
+                    out.push_str(&label_in(&format!("{hours:02}:{minutes:02}"), style));
+                    i = colon + 3;
+                    continue;
+                }
+            }
+        }
+        out.push(chars[i]);
+        i += 1;
+    }
+    out
+}
+
+/// Seconds since 1970 of an ISO time such as "2026-12-10T03:50:41.000Z" (read as UTC), or None.
+pub fn epoch_of(iso: &str) -> Option<i64> {
+    let number = |range: std::ops::Range<usize>| iso.get(range)?.parse::<i64>().ok();
+    let (year, month, day) = (number(0..4)?, number(5..7)?, number(8..10)?);
+    let (hour, minute, second) = (number(11..13).unwrap_or(0), number(14..16).unwrap_or(0), number(17..19).unwrap_or(0));
+    // Days from the civil calendar (Howard Hinnant's algorithm).
+    let year = if month <= 2 { year - 1 } else { year };
+    let era = year.div_euclid(400);
+    let year_of_era = year - era * 400;
+    let day_of_year = (153 * (if month > 2 { month - 3 } else { month + 9 }) + 2) / 5 + day - 1;
+    let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
+    Some((era * 146_097 + day_of_era - 719_468) * 86_400 + hour * 3_600 + minute * 60 + second)
+}
+
+/// "3 minutes ago" for an ISO time, which needs no time zone, so it reads the same wherever you are.
+pub fn ago(iso: &str) -> String {
+    let Some(then) = epoch_of(iso) else { return iso.to_string() };
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(then);
+    ago_between(then, now)
+}
+
+pub fn ago_between(then: i64, now: i64) -> String {
+    let seconds = now - then;
+    if seconds < 45 {
+        return "just now".into();
+    }
+    let (count, unit) = [(31_536_000, "year"), (2_592_000, "month"), (604_800, "week"), (86_400, "day"), (3_600, "hour"), (60, "minute")]
+        .into_iter().find(|(length, _)| seconds >= *length).map(|(length, unit)| ((seconds + length / 2) / length, unit)).unwrap_or((1, "minute"));
+    format!("{count} {unit}{} ago", if count == 1 { "" } else { "s" })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -83,5 +152,23 @@ mod tests {
         assert_eq!(style_for(None, "en_GB"), Style::Hours24);
         assert_eq!(style_for(None, "en_US"), Style::Upper12);
         assert_eq!(style_for(Some("24"), "en_US"), Style::Hours24);
+    }
+
+    #[test]
+    fn times_in_sentences_follow_the_clock_once_and_dates_are_left_alone() {
+        assert_eq!(localize_in("It's already 21:47, free until 23:00.", Style::Upper12), "It's already 9:47 PM, free until 11 PM.");
+        assert_eq!(localize_in("It's already 9:47 PM, free until 11 pm.", Style::Upper12), "It's already 9:47 PM, free until 11 pm.");
+        assert_eq!(localize_in("Free 8:30 to 16:30", Style::Hours24), "Free 08:30 to 16:30");
+        assert_eq!(localize_in("Planned 2026-12-09T09:30, 10:15:30, ratio 3:1", Style::Upper12), "Planned 2026-12-09T09:30, 10:15:30, ratio 3:1");
+    }
+
+    #[test]
+    fn a_timestamp_becomes_how_long_ago_it_was() {
+        assert_eq!(epoch_of("1970-01-02T00:00:00Z"), Some(86_400));
+        assert_eq!(epoch_of("2026-12-10T03:50:41.000Z"), Some(1_796_874_641));
+        assert_eq!(ago_between(1_000, 1_030), "just now");
+        assert_eq!(ago_between(0, 180), "3 minutes ago");
+        assert_eq!(ago_between(0, 3_600 * 49), "2 days ago");
+        assert_eq!(ago_between(0, 90), "2 minutes ago");
     }
 }

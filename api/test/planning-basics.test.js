@@ -94,5 +94,6 @@ test('times the AI wrote into a sentence are shown in the reader\'s own format, 
   assert.equal(localizeTimes("It's already 21:47, so only 1 hour 13 minutes are left before 23:00.", 'en-US'), "It's already 9:47 PM, so only 1 hour 13 minutes are left before 11 PM.");
   assert.equal(localizeTimes('Free from 08:30 to 12:00', 'en-GB'), 'Free from 8:30 to 12:00');
   assert.equal(localizeTimes('Planned for 2026-12-09T09:30 and 10:15:30, ratio 3:1', 'en-US'), 'Planned for 2026-12-09T09:30 and 10:15:30, ratio 3:1');
+  assert.equal(localizeTimes("It's already 9:47 PM, then 11 PM", 'en-US'), "It's already 9:47 PM, then 11 PM");
   assert.equal(localizeTimes(null), null);
 });

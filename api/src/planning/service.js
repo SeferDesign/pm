@@ -330,10 +330,10 @@ async function targetCalendar(deps, settings) {
 }
 
 /** Planned by project, an event is only a link to the project in pm: the detail lives there. Otherwise, the task and why. */
-function eventDescription(task, block, listed = [], { link } = {}) {
+function eventDescription(task, block, listed = [], { link, locale } = {}) {
   if (link) return link;
   return [
-    [task?.client_name, task?.project_name].filter(Boolean).join(' · '), block.reason ? `Why now: ${block.reason}` : null,
+    [task?.client_name, task?.project_name].filter(Boolean).join(' · '), block.reason ? `Why now: ${localizeTimes(block.reason, locale)}` : null,
     listed.length ? `Tasks:\n${listed.map((item) => `- ${item.title}${item.url ? ` ${item.url}` : ''}`).join('\n')}` : task?.url ? `Task: ${task.url}` : null,
     'Planned with pm.'
   ].filter(Boolean).join('\n');
@@ -358,7 +358,7 @@ export async function lockPlan(deps, plan, { origin } = {}) {
   const done = [];
   for (const block of live) {
     const task = await store.getTask(block.task_id);
-    const body = google.eventBody(block, { plan, timeZone: zone, description: eventDescription(task, block, block.tasks || [], { link: plan.plan_by === 'project' && task?.project_id ? `${appBase(settings, origin)}/projects/${task.project_id}` : null }), prefix: settings.event_prefix });
+    const body = google.eventBody(block, { plan, timeZone: zone, description: eventDescription(task, block, block.tasks || [], { link: plan.plan_by === 'project' && task?.project_id ? `${appBase(settings, origin)}/projects/${task.project_id}` : null, locale: deps.locale }), prefix: settings.event_prefix });
     let event = block.event;
     if (event && event.account_id === calendar.account_id && event.calendar_id === calendar.google_id) {
       try {

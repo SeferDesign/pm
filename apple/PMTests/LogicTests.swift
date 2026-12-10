@@ -20,6 +20,9 @@ struct LogicTests {
         #expect(Clock.label("2026-12-09T13:00", locale: Locale(identifier: "en_US")) == "1 PM")
         #expect(Clock.label("2026-12-09T20:50", locale: Locale(identifier: "en_GB")) == "20:50")
         #expect(Clock.label("00:15", locale: Locale(identifier: "en_US")) == "12:15 AM")
+        #expect(Clock.localize("It's already 21:47, free until 23:00.", locale: Locale(identifier: "en_US")) == "It's already 9:47 PM, free until 11 PM.")
+        #expect(Clock.localize("It's already 9:47 PM.", locale: Locale(identifier: "en_US")) == "It's already 9:47 PM.")
+        #expect(Clock.localize("Planned 2026-12-09T09:30, ratio 3:1", locale: Locale(identifier: "en_US")) == "Planned 2026-12-09T09:30, ratio 3:1")
         #expect(Clock.duration(90) == "1h 30m")
         #expect(Clock.duration(45) == "45m")
     }

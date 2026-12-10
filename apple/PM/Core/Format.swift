@@ -104,6 +104,22 @@ nonisolated enum Clock {
         return formatter.string(from: Date(timeIntervalSince1970: TimeInterval(total * 60))).replacingOccurrences(of: "\u{202F}", with: " ").replacingOccurrences(of: "\u{00A0}", with: " ")
     }
 
+    private static let sentenceTime = try? NSRegularExpression(pattern: #"(?<![\d:.T-])([01]?\d|2[0-3]):([0-5]\d)(?![\d:])(?!\s?[apAP]\.?[mM]\b)"#)
+
+    /// Times of day inside a sentence the server (or the AI) wrote, such as "it's already 21:47", in this Mac's or iPhone's own format.
+    /// Times already written with am or pm, dates, and times with seconds are left alone.
+    static func localize(_ text: String, locale: Locale = .autoupdatingCurrent) -> String {
+        guard let sentenceTime else { return text }
+        var result = text
+        let whole = NSRange(text.startIndex..., in: text)
+        for match in sentenceTime.matches(in: text, range: whole).reversed() {
+            guard let range = Range(match.range, in: result), let hours = Range(match.range(at: 1), in: text), let minutes = Range(match.range(at: 2), in: text) else { continue }
+            let clock = "\(String(format: "%02d", Int(text[hours]) ?? 0)):\(text[minutes])"
+            result.replaceSubrange(range, with: label(clock, locale: locale))
+        }
+        return result
+    }
+
     static func day(_ local: String) -> String { String(local.prefix(10)) }
 
     /// "45m", "1h", "1h 30m".

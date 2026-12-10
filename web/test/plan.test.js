@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { applyEdits, clock, parseClock, dayLabel, duration, following, layoutLanes, minutesOfLocal, previous, toClock } from '../lib/plan.js';
+import { applyEdits, clock, localizeTimes, parseClock, dayLabel, duration, following, layoutLanes, minutesOfLocal, previous, toClock } from '../lib/plan.js';
 import { mondayOf } from '../lib/schedule.js';
 
 test('times and days read the way a person says them', () => {
@@ -33,4 +33,11 @@ test('items that overlap sit side by side, and the rest keep the full width', ()
   assert.deepEqual(lane([{ top: 0, bottom: 40 }, { top: 10, bottom: 100 }, { top: 50, bottom: 80 }, { top: 200, bottom: 230 }]), ['0/2', '1/2', '0/2', '0/1']);
   // Input order does not matter, and the answer follows the input.
   assert.deepEqual(lane([{ top: 30, bottom: 90 }, { top: 0, bottom: 60 }]), ['1/2', '0/2']);
+});
+
+test('times inside a sentence are shown in the reader\'s format, once, and dates are left alone', () => {
+  assert.equal(localizeTimes("It's already 21:47, free until 23:00.", 'en-US'), "It's already 9:47 PM, free until 11 PM.");
+  assert.equal(localizeTimes("It's already 9:47 PM, free until 11 PM.", 'en-US'), "It's already 9:47 PM, free until 11 PM.");
+  assert.equal(localizeTimes('Free 08:30 to 16:30', 'en-GB'), 'Free 8:30 to 16:30');
+  assert.equal(localizeTimes('Planned 2026-12-09T09:30, ratio 3:1', 'en-US'), 'Planned 2026-12-09T09:30, ratio 3:1');
 });

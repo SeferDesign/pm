@@ -1280,7 +1280,7 @@ fn notes_push(config: &Config, api: &Api, out: &Out) -> Result<()> {
 /// One line for a source's webhook: live, waiting for its first event, or not set up.
 fn webhook_state(hook: &Value) -> String {
     if hook["live"].as_bool() == Some(true) {
-        format!("live, last event {} ({} so far)", str_of(hook, "seen_at"), num(hook, "count"))
+        format!("live, last event {} ({} so far)", clock::ago(str_of(hook, "seen_at")), num(hook, "count"))
     } else if hook["secret_set"].as_bool() == Some(true) {
         "set up, waiting for the first event".into()
     } else {
@@ -1329,8 +1329,8 @@ fn status(api: &Api, out: &Out) -> Result<()> {
         let set_up = session["sources"][source].as_bool() == Some(true);
         let state = match run {
             _ if !set_up => "not set up".to_string(),
-            Some(run) if run["ok"].as_bool() == Some(true) && *source == "markdown" => format!("ok, synced {}", str_of(run, "finished_at")),
-            Some(run) if run["ok"].as_bool() == Some(true) => format!("ok, {} tasks, synced {}", num(run, "item_count"), str_of(run, "finished_at")),
+            Some(run) if run["ok"].as_bool() == Some(true) && *source == "markdown" => format!("ok, synced {}", clock::ago(str_of(run, "finished_at"))),
+            Some(run) if run["ok"].as_bool() == Some(true) => format!("ok, {} tasks, synced {}", num(run, "item_count"), clock::ago(str_of(run, "finished_at"))),
             Some(run) => format!("problem: {}", str_of(run, "message")),
             None => "not synced yet".into(),
         };
@@ -1338,7 +1338,7 @@ fn status(api: &Api, out: &Out) -> Result<()> {
         if let Some(run) = run {
             for problem in run["problems"].as_array().cloned().unwrap_or_default() {
                 lines.push(format!("            - {}: {}{}", Some(str_of(&problem, "name")).filter(|name| !name.is_empty()).unwrap_or(str_of(&problem, "scope")), str_of(&problem, "message"),
-                    Some(str_of(&problem, "last_ok_at")).filter(|when| !when.is_empty()).map(|when| format!(" (last worked {when})")).unwrap_or_default()));
+                    Some(str_of(&problem, "last_ok_at")).filter(|when| !when.is_empty()).map(|when| format!(" (last worked {})", clock::ago(&when))).unwrap_or_default()));
             }
             if let Some(hook) = hooks.iter().find(|hook| str_of(hook, "source") == *source) {
                 lines.push(format!("            live updates: {}", webhook_state(hook)));
@@ -1776,7 +1776,7 @@ fn plan_text(plan: &Value) -> String {
     let mut lines = vec![format!("{} plan {}{}  [{}, {}, by {}]", str_of(plan, "kind"), str_of(plan, "start_date"),
         if str_of(plan, "kind") == "week" { format!(" to {}", str_of(plan, "end_date")) } else { String::new() }, str_of(plan, "status"), str_of(plan, "source"), str_of(plan, "by"))];
     if !str_of(plan, "summary").is_empty() {
-        lines.push(str_of(plan, "summary").to_string());
+        lines.push(clock::localize(str_of(plan, "summary")));
     }
     for day in plan["days"].as_array().cloned().unwrap_or_default() {
         let date = str_of(&day, "day");
@@ -1793,7 +1793,7 @@ fn plan_text(plan: &Value) -> String {
         }
         for block in plan["blocks"].as_array().cloned().unwrap_or_default().iter().filter(|block| str_of(block, "start_local").starts_with(date)) {
             rows.push((str_of(block, "start_local").to_string(), format!("  {}-{}  {}  [{} min] {}{}", clock(str_of(block, "start_local")), clock(str_of(block, "end_local")), str_of(block, "title"), num(block, "minutes"),
-                str_of(block, "reason"), if block["on_calendar"].as_bool() == Some(true) { "  ✓ on your calendar" } else { "" })
+                clock::localize(str_of(block, "reason")), if block["on_calendar"].as_bool() == Some(true) { "  ✓ on your calendar" } else { "" })
                 + &block["tasks"].as_array().filter(|list| !list.is_empty()).map(|list| format!("\n             {}", list.iter().map(|task| str_of(task, "title")).collect::<Vec<_>>().join("; "))).unwrap_or_default()));
         }
         rows.sort();
@@ -1803,11 +1803,11 @@ fn plan_text(plan: &Value) -> String {
     if !deferred.is_empty() {
         lines.push(String::new());
         lines.push("Did not fit".into());
-        lines.extend(deferred.iter().map(|item| format!("  {}  {}", Some(str_of(item, "title")).filter(|title| !title.is_empty()).unwrap_or("a task"), str_of(item, "reason"))));
+        lines.extend(deferred.iter().map(|item| format!("  {}  {}", Some(str_of(item, "title")).filter(|title| !title.is_empty()).unwrap_or("a task"), clock::localize(str_of(item, "reason")))));
     }
     if !str_of(plan, "note").is_empty() {
         lines.push(String::new());
-        lines.push(format!("Note: {}", str_of(plan, "note")));
+        lines.push(format!("Note: {}", clock::localize(str_of(plan, "note"))));
     }
     lines.join("\n")
 }
@@ -1935,7 +1935,7 @@ fn planning(api: &Api, args: PlanningArgs, out: &Out) -> Result<()> {
     let days = settings["workdays"].as_array().map(|list| list.iter().filter_map(Value::as_i64).map(|day| ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][day.rem_euclid(7) as usize]).collect::<Vec<_>>().join(" ")).unwrap_or_default();
     let breaks = settings["breaks"].as_array().filter(|list| !list.is_empty()).map(|list| list.iter().map(|item| format!("{} {}-{}", str_of(item, "label"), clock(str_of(item, "start")), clock(str_of(item, "end")))).collect::<Vec<_>>().join(", ")).unwrap_or_else(|| "none".into());
     let lunch = if num(&settings, "lunch_minutes") > 0 { format!("{} min kept clear between {} and {} when no event says lunch", num(&settings, "lunch_minutes"), clock(str_of(&settings, "lunch_start")), clock(str_of(&settings, "lunch_end"))) } else { "none kept clear".to_string() };
-    let rules: Vec<String> = settings["rules"].as_array().cloned().unwrap_or_default().iter().map(|rule| format!("  - {}", str_of(rule, "text"))).collect();
+    let rules: Vec<String> = settings["rules"].as_array().cloned().unwrap_or_default().iter().map(|rule| format!("  - {}", clock::localize(str_of(rule, "text")))).collect();
     out.done(format!(
         "Working day    {}-{}  ({days}; {})\nBreaks         {breaks}\nLunch          {lunch}\nRoom           {} min around meetings and between blocks\nBlocks         {}-{} min; {} min when unknown ({}-{} to fit a gap); at most {} min of tasks a day\nPlans by       {}\nAI             {}\nPreferences    {}\n\nRules in use\n{}",
         clock(str_of(&settings, "work_start")), clock(str_of(&settings, "work_end")), str_of(&settings, "zone"), num(&settings, "buffer_minutes"), num(&settings, "min_block_minutes"), num(&settings, "max_block_minutes"),

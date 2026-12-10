@@ -146,3 +146,7 @@ Every command takes `--json`.
 - *There is a gap I did not ask for around noon*: that is lunch. Add an event with "lunch" in its name, or set Lunch to 0 in
   Planning settings.
 - *Times look an hour off*: set the time zone in Planning settings.
+
+Anything that says a time uses the same format: the timeline, the rules, the plan's summary and notes and each block's reason (the AI
+writes "21:47"; every client shows it as "9:47 PM" or however you write it, even against an older server), the "Why now" text in the
+calendar events pm books (in the language of the request that books the plan), and `pm` and the apps' sync times (`pm status` says "synced 3 minutes ago").
