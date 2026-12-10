@@ -40,7 +40,7 @@ export default function TieField({ label, placeholder, help, endpoint, listKey, 
             {describe ? <div className="truncate text-xs text-muted-foreground">{describe(item)}</div> : null}
           </div>
         )}
-        onSelect={(item) => { onChange({ id: item.id, name: item.name, url: item.url ?? null }); setDraft(''); }}
+        onSelect={(item) => { onChange({ id: item.id, name: item.name, url: item.url ?? null, ...(item.color && { color: item.color }) }); setDraft(''); }}
       />
       <span className="form-help">{help}</span>
     </div>

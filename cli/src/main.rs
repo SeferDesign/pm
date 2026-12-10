@@ -661,6 +661,7 @@ enum ClientSub {
         client: String,
         #[arg(long)]
         name: Option<String>,
+        /// A "#rrggbb" color of your own. A client tied to a Linear initiative follows its color until you set one; "" goes back to following it.
         #[arg(long)]
         color: Option<String>,
         /// Its notes document or folder, relative to the notes folder ("" to clear).

@@ -8,9 +8,9 @@ import { Input } from './ui/input.js';
 
 /**
  * Picks a color: a row of swatches, "none", any color from the system picker, or a hex code typed or pasted. `value` is
- * "#rrggbb" or "" for none; `onChange` gets the same.
+ * "#rrggbb" or "" for none; `onChange` gets the same. `fallback` is the color "none" falls back to (shown in the preview).
  */
-export default function ColorPicker({ value, onChange, id, 'aria-label': ariaLabel = 'Color' }) {
+export default function ColorPicker({ value, onChange, id, fallback = null, 'aria-label': ariaLabel = 'Color' }) {
   const current = normalizeHex(value);
   const [draft, setDraft] = useState(value || '');
   useEffect(() => setDraft(value || ''), [value]);
@@ -44,7 +44,7 @@ export default function ColorPicker({ value, onChange, id, 'aria-label': ariaLab
         </label>
       </div>
       <div className="flex items-center gap-2">
-        <span aria-hidden="true" className="size-6 shrink-0 rounded-md border border-border" style={current ? { backgroundColor: current } : undefined} />
+        <span aria-hidden="true" className="size-6 shrink-0 rounded-md border border-border" style={current || fallback ? { backgroundColor: current || fallback } : undefined} />
         <Input id={id} value={draft} onChange={(event) => type(event.target.value)} placeholder="#3a7bd5" spellCheck={false} aria-invalid={Boolean(draft.trim()) && !current}
           className="h-8 w-32 font-mono text-xs" />
         {draft.trim() && !current ? <span className="text-xs text-danger">Use a hex color like #3a7bd5</span> : null}

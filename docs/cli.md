@@ -59,7 +59,7 @@ A project can be named by id, slug, or `client/slug`.
 | --- | --- |
 | `pm clients` | Clients with project and task counts. |
 | `pm client add <name> [--color #hex] [--folder <notes folder>]` | |
-| `pm client edit <client> [--name] [--color] [--folder] [--archive true\|false]` | |
+| `pm client edit <client> [--name] [--color] [--folder] [--archive true\|false]` | A client tied to a Linear initiative follows that initiative's color until you set `--color`; `--color ""` goes back to Linear's |
 | `pm client edit <client> --choose-notes\|--choose-notes-folder\|--notes <path>` | The client's notes document or folder (also on `pm project edit`; "" gives a project its client's). |
 | `pm client edit <client> --linear-initiative "<id or name>"` | Tie the client to a Linear initiative (`none` unties it). Its projects are then offered first when you pick Linear projects for the client's projects. |
 | `pm client edit <client> --clickup-workspace "<id or name>"` | Tie the client to a ClickUp workspace (`none` unties it). Its spaces, folders and lists are then offered first when you pick ClickUp lists for the client's projects. |

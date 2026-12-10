@@ -5,6 +5,7 @@ import { clientFolders, findUnlinked, notesKind, slugify, titleize } from './sou
 import { fetchRepoIssues } from './sources/github.js';
 import { fetchTargetTasks } from './sources/clickup.js';
 import { fetchLinearIssues } from './sources/linear.js';
+import { listLinearInitiatives } from './directory.js';
 import { fetchJiraIssues } from './sources/jira.js';
 import { sqlTime } from './db/store.js';
 import { linkPullRequests } from './links.js';
@@ -121,6 +122,25 @@ async function syncRemote(store, source, { projects, read, scopeOf, now, partial
   return { count, message: `${liveScopes.length} ${liveScopes.length === 1 ? 'project' : 'projects'}` };
 }
 
+/**
+ * Re-reads the Linear color of each initiative a client is tied to, so a change made in Linear shows up in pm. Only the color
+ * in the tie changes; a color picked in pm (the client's own) is left alone and still wins.
+ */
+export async function refreshInitiativeColors(store, linearCredentials, { fetch }) {
+  const tied = (await store.listClients({ includeArchived: true })).filter((client) => client.linear_initiative?.id);
+  if (!tied.length || !linearCredentials.length) return 0;
+  const { initiatives } = await listLinearInitiatives(linearCredentials, { fetch, refresh: true });
+  let changed = 0;
+  for (const client of tied) {
+    const found = initiatives.find((initiative) => initiative.id === client.linear_initiative.id);
+    if (!found || (found.color ?? null) === (client.linear_initiative.color ?? null)) continue;
+    const { color: _old, ...tie } = client.linear_initiative;
+    await store.updateClient(client.id, { linear_initiative: { ...tie, ...(found.color && { color: found.color }) } });
+    changed += 1;
+  }
+  return changed;
+}
+
 let running = null;
 
 /** Refreshes the named sources (all by default). Concurrent calls share one run. */
@@ -182,19 +202,28 @@ async function runSyncNow(store, { sources = sourceNames, projectIds = null, set
       },
       now, partial
     }),
-    linear: () => syncRemote(store, 'linear', {
-      projects: remote.filter((project) => project.linear_targets?.length),
-      scopeOf: (project) => `linear:project:${project.id}`,
-      read: async (project) => {
-        const { targets, tasks } = await readWithCredentials(credentialsFor(project, 'linear', credentials),
-          (token) => fetchLinearIssues(project.linear_targets, { token, fetch, assignedToMe: project.assigned_only }), { what: `Linear for ${project.name}` });
-        if (targets.some((target, index) => target.name !== project.linear_targets[index]?.name || target.url !== project.linear_targets[index]?.url)) {
-          await store.updateProject(project.id, { linear_targets: targets });
-        }
-        return tasks;
-      },
-      now, partial
-    })
+    linear: async () => {
+      // Best effort: a client's color follows its initiative's, but a failure to read it never fails the sync.
+      if (!partial) {
+        try {
+          const linear = remote.length ? credentials.linear : (await loadCredentials(store, settings, { fetch })).linear;
+          await refreshInitiativeColors(store, linear, { fetch });
+        } catch { /* the colors stay as they were */ }
+      }
+      return syncRemote(store, 'linear', {
+        projects: remote.filter((project) => project.linear_targets?.length),
+        scopeOf: (project) => `linear:project:${project.id}`,
+        read: async (project) => {
+          const { targets, tasks } = await readWithCredentials(credentialsFor(project, 'linear', credentials),
+            (token) => fetchLinearIssues(project.linear_targets, { token, fetch, assignedToMe: project.assigned_only }), { what: `Linear for ${project.name}` });
+          if (targets.some((target, index) => target.name !== project.linear_targets[index]?.name || target.url !== project.linear_targets[index]?.url)) {
+            await store.updateProject(project.id, { linear_targets: targets });
+          }
+          return tasks;
+        },
+        now, partial
+      });
+    }
   };
   for (const source of sources) {
     if (!jobs[source]) continue;
