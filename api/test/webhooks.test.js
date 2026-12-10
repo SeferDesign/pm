@@ -51,14 +51,19 @@ test('a GitHub webhook signed with the secret refreshes just that repository, an
 });
 
 test('Linear and ClickUp webhooks are checked with their own headers, and Linear replays are refused', async () => {
-  const { refreshed, secretFor, post } = await setup();
+  const { app, refreshed, secretFor, post } = await setup();
   const linearSecret = await secretFor('linear', 'secret-from-linear');
   const fresh = JSON.stringify({ type: 'Issue', action: 'update', webhookTimestamp: Date.now(), data: {} });
   assert.equal((await post('linear', fresh, { 'linear-signature': sign(linearSecret, fresh) })).statusCode, 202);
   const old = JSON.stringify({ type: 'Issue', webhookTimestamp: Date.now() - 3_600_000 });
   assert.equal((await post('linear', old, { 'linear-signature': sign(linearSecret, old) })).statusCode, 401);
 
-  const clickupSecret = await secretFor('clickup');
+  // pm cannot choose Linear's or ClickUp's secret, so asking it to make one is refused (and keeps the secret that is there).
+  assert.equal((await inject(app, { method: 'POST', url: '/v1/webhooks/linear/secret', headers: auth, payload: {} })).statusCode, 400);
+  assert.equal((await inject(app, { method: 'POST', url: '/v1/webhooks/clickup/secret', headers: auth, payload: {} })).statusCode, 400);
+  assert.equal((await post('linear', fresh, { 'linear-signature': sign(linearSecret, fresh) })).statusCode, 202);
+
+  const clickupSecret = await secretFor('clickup', 'secret-from-clickup');
   const task = JSON.stringify({ event: 'taskUpdated', task_id: 'abc' });
   assert.equal((await post('clickup', task, { 'x-signature': sign(clickupSecret, task) })).statusCode, 202);
   assert.equal((await post('clickup', task, { 'x-signature': sign(linearSecret, task) })).statusCode, 401);
@@ -91,4 +96,44 @@ test('the timed sync backs off for a source that is live, and still covers the r
   // The first tick refreshes everything; the later ones skip GitHub, which is live.
   assert.deepEqual(runs[0], ['markdown', 'github', 'clickup', 'linear', 'jira']);
   assert.ok(runs.length > 1 && runs.slice(1).every((sources) => !sources.includes('github') && sources.includes('linear')));
+});
+
+test('pm makes the Linear webhook with a secret it chooses, once, and says when Linear refuses', async () => {
+  const calls = [];
+  let existing = [];
+  let refuse = false;
+  const fetch = async (_url, init) => {
+    const { query, variables } = JSON.parse(init.body);
+    calls.push({ query, variables });
+    const reply = (data, errors) => ({ ok: true, status: 200, json: async () => ({ data, errors }) });
+    if (query.includes('organization')) return reply({ organization: { id: 'org1', name: 'Acme' } });
+    if (query.includes('webhooks(')) return reply({ webhooks: { nodes: existing } });
+    if (refuse) return reply(null, [{ message: 'Forbidden', extensions: { code: 'FORBIDDEN' } }]);
+    existing = [{ id: 'w1', url: variables.input.url, secret: variables.input.secret, enabled: true }];
+    return reply({ webhookCreate: { success: true } });
+  };
+  const store = new MemoryStore();
+  const app = createApp({ store, apiAccessToken: token, settings: { tokenKey: key, linearToken: 'lin_api_test' }, sync: async () => ({}), fetch, webhookDebounceMs: 10, publicApiUrl: 'https://api.example.com' });
+  const create = async () => (await inject(app, { method: 'POST', url: '/v1/webhooks/linear/create', headers: auth, payload: {} })).json();
+
+  const first = await create();
+  assert.deepEqual([first.made, first.problems], [['Acme'], []]);
+  const input = calls.find((call) => call.variables?.input).variables.input;
+  assert.equal(input.url, 'https://api.example.com/v1/webhooks/linear');
+  assert.equal(input.allPublicTeams, true);
+  // What Linear then sends is believed, because it is signed with the secret pm gave.
+  const body = JSON.stringify({ type: 'Issue', webhookTimestamp: Date.now() });
+  assert.equal((await inject(app, { method: 'POST', url: '/v1/webhooks/linear', headers: { 'content-type': 'application/json', 'linear-signature': sign(input.secret, body) }, payload: body })).statusCode, 202);
+
+  // Pressing it again finds the webhook that is there and makes no second one.
+  const second = await create();
+  assert.deepEqual(second.made, ['Acme (already there)']);
+  assert.equal(calls.filter((call) => call.variables?.input).length, 1);
+
+  // A connection that is not allowed to make webhooks gets a plain explanation, not a stack trace.
+  existing = [];
+  refuse = true;
+  const refused = await create();
+  assert.deepEqual(refused.made, []);
+  assert.match(refused.problems[0], /workspace admins/);
 });

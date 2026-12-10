@@ -11,7 +11,7 @@ import { Badge } from './ui/badge.js';
 import { Button } from './ui/button.js';
 import { Input } from './ui/input.js';
 
-const steps = Object.fromEntries(Object.entries(webhookHelp).map(([source, help]) => [source, help.steps.slice(1).join(' ')]));
+const steps = Object.fromEntries(Object.entries(webhookHelp).map(([source, help]) => [source, help.steps.slice(source === 'linear' ? 2 : 1).join(' ')]));
 
 /**
  * Live updates for one source: whether its webhook is working, and how to set it up. Tasks refresh when the source says
@@ -37,8 +37,8 @@ export default function WebhookSetup({ source, label, info, intervalMinutes, fal
   }
 
   const makeSecret = (secret) => run(async () => setShown(await apiFetch(`/webhooks/${source}/secret`, { method: 'POST', body: secret ? { secret } : {} })), () => setPasted(''));
-  const createClickup = () => run(async () => {
-    const result = await apiFetch('/webhooks/clickup/create', { method: 'POST', body: {} });
+  const createAtSource = () => run(async () => {
+    const result = await apiFetch(`/webhooks/${source}/create`, { method: 'POST', body: {} });
     setShown({ url: info.url, made: result.made, problems: result.problems });
   });
 
@@ -54,13 +54,14 @@ export default function WebhookSetup({ source, label, info, intervalMinutes, fal
           : `Without a webhook, ${label} is read every ${intervalMinutes} minutes. A webhook makes changes show up within seconds. It is optional: the timed sync keeps working either way.`}
       </p>
       <div className="flex flex-wrap items-center gap-2">
-        {source === 'clickup'
-          ? <Button type="button" variant="outline" size="sm" disabled={busy} onClick={createClickup}>Create in ClickUp</Button>
+        {source === 'clickup' || source === 'linear'
+          ? <Button type="button" variant="outline" size="sm" disabled={busy} onClick={createAtSource}>Create in {label}</Button>
           : <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => makeSecret()}>{info.secret_set ? 'New secret' : `Set up live updates`}</Button>}
       </div>
+
       {shown ? (
         <div className="grid gap-2 rounded-md border bg-muted/40 p-3">
-          <p>{steps[source]}</p>
+          {shown.made ? null : <p>{steps[source]}</p>}
           {shown.made ? <p>{shown.made.length ? `Created for: ${shown.made.join(', ')}.` : 'Nothing was created.'}{shown.problems?.length ? ` Could not: ${shown.problems.join('; ')}.` : ''}</p> : null}
           <div className="flex flex-wrap items-center gap-2"><code className="break-all text-xs">{shown.url}</code><CopyButton text={shown.url} label="Copy URL" /></div>
           {shown.secret ? <div className="flex flex-wrap items-center gap-2"><code className="break-all text-xs">{shown.secret}</code><CopyButton text={shown.secret} label="Copy secret" /></div> : null}
@@ -68,9 +69,15 @@ export default function WebhookSetup({ source, label, info, intervalMinutes, fal
         </div>
       ) : null}
       {source === 'linear' ? (
+        <div className="flex flex-wrap items-center gap-2"><span className="text-muted-foreground">Webhook URL</span><code className="break-all text-xs">{info.url}</code><CopyButton text={info.url} label="Copy URL" /></div>
+      ) : null}
+      {source === 'linear' ? (
+        <p className="text-xs text-muted-foreground">Or add the webhook in Linear yourself, then paste the signing secret Linear shows:</p>
+      ) : null}
+      {source === 'linear' ? (
         <form className="flex flex-wrap items-center gap-2" onSubmit={(event) => { event.preventDefault(); if (pasted.trim()) makeSecret(pasted.trim()); }}>
           <Input className="max-w-xs" type="password" autoComplete="off" placeholder="Signing secret from Linear" value={pasted} onChange={(event) => setPasted(event.target.value)} aria-label="Signing secret from Linear" />
-          <Button type="submit" variant="outline" size="sm" disabled={busy || !pasted.trim()}>Use this secret</Button>
+          <Button type="submit" variant="outline" size="sm" disabled={busy || !pasted.trim()}>{info.secret_set ? 'Replace secret' : 'Save secret'}</Button>
         </form>
       ) : null}
       {!shown && !info.secret_set ? <p className="text-xs text-muted-foreground">{steps[source]}</p> : null}

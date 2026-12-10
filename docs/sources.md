@@ -12,14 +12,14 @@ case an event was missed. You can also sync any time: **Sync** at the bottom of 
 
 Webhooks are optional: if you cannot set one up (no admin rights on a repository or workspace), the timed sync is enough.
 
-The **Sources** page has a **How to set up live updates** section with these steps for each source (and warns when pm is at an address the sources cannot reach, such as the local stack). Set one up on the **Sources** page (**Set up live updates**) or with `pm webhooks <source> --new-secret`. pm shows the URL to send
+The **Sources** page has a **How to set up live updates** section with these steps for each source (and warns when pm is at an address the sources cannot reach, such as the local stack). Set one up on the **Sources** page (**Set up live updates**) or with `pm webhooks <source> --new-secret` (GitHub and Jira; for Linear and ClickUp use **Create in Linear** / **Create in ClickUp**, see below). pm shows the URL to send
 webhooks to (your API address plus `/v1/webhooks/<source>`, so the cloud pm needs to be reachable from the internet; the local
-stack is not) and a signing secret, once. pm believes a webhook only when it is signed with that secret.
+stack is not) and a signing secret, once (for ClickUp and Linear, the secret pm keeps when it makes the webhook for you). pm believes a webhook only when it is signed with that secret.
 
 | Source | Where | What to choose |
 | --- | --- | --- |
 | GitHub | The repository (or organisation): Settings → Webhooks → Add webhook | Payload URL as shown, content type `application/json`, pm's secret, and the events Issues, Pull requests, Pull request reviews, Issue comments, Check runs and Statuses. One webhook per repository, or one for the organisation. |
-| Linear | Settings → API → Webhooks → New webhook (a workspace admin) | The URL as shown, and Issues and Comments. Linear then shows its own signing secret: give it to pm (the box on the Sources page, or `pm webhooks linear --secret <secret>`). |
+| Linear | Settings → API → Webhooks → New webhook (a workspace admin) | **Create in Linear** (or `pm webhooks linear --create`): pm adds the webhook through Linear's API, for every public team (Issues, Comments, Projects), with a secret it chooses, and finds it again rather than making a second. Linear only lets workspace admins do this; if it refuses, add the webhook yourself with the URL as shown and Issues and Comments, then give pm the signing secret Linear shows (the box on the Sources page, or `pm webhooks linear --secret <secret>`). |
 | ClickUp | None: ClickUp has no screen for webhooks | **Create in ClickUp** (or `pm webhooks clickup --create`): pm makes one in each workspace your connected accounts can see, and keeps the secrets ClickUp returns. |
 
 A webhook never carries a task into pm by itself: it says that something changed, and pm reads the source again (only the

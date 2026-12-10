@@ -254,6 +254,11 @@ export function createApp({
     res.json(await webhooks.createClickupWebhooks({ credentials: await credentialsNow(), endpoint: webhooks.urlFor('clickup', requestOrigin(req)) }));
   }));
 
+  // Linear lets a workspace admin make its webhook through the API, with the secret pm chooses.
+  v1.post('/webhooks/linear/create', route(async (req, res) => {
+    res.json(await webhooks.createLinearWebhooks({ credentials: await credentialsNow(), endpoint: webhooks.urlFor('linear', requestOrigin(req)) }));
+  }));
+
   const findClient = async (ref) => (await store.getClient(ref)) || fail(404, 'Client not found');
   const findProject = async (ref) => (await store.getProject(ref)) || fail(404, 'Project not found');
   const findTask = async (id) => (await store.getTask(id)) || fail(404, 'Task not found');

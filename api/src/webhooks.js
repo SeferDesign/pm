@@ -8,6 +8,7 @@ import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import { decryptToken, encryptToken } from './accounts.js';
 import { listClickupWorkspaces } from './directory.js';
 import { clickupAuthorization } from './sources/clickup.js';
+import { linearQuery } from './sources/linear.js';
 
 export const webhookSources = ['github', 'clickup', 'linear', 'jira'];
 // A source that sent a webhook within this long counts as live: its timed sync backs off to the fallback interval.
@@ -91,8 +92,14 @@ export function createWebhooks({ store, settings = {}, sync, fetch = globalThis.
     await store.setSetting(`webhook_secrets_${source}`, encryptToken(JSON.stringify(secrets.slice(-maxSecrets)), settings.tokenKey));
   }
 
-  /** Makes a signing secret for a source (or keeps the one given, for a source that makes its own, like Linear) and returns it once. */
+  /**
+   * Makes a signing secret for a source and returns it once, or keeps the one given. Linear makes its own secret (it shows it after
+   * the webhook is saved) and ClickUp returns one when pm makes the webhook, so pm cannot choose theirs: only the given one is kept.
+   * (When pm makes Linear's webhook through its API, it chooses the secret there: see createLinearWebhooks.)
+   */
   async function setSecret(source, secret = null) {
+    if (!secret && source === 'linear') throw Object.assign(new Error('Linear makes its own signing secret when you add the webhook by hand: give pm the one it shows, or use "Create in Linear"'), { status: 400 });
+    if (!secret && source === 'clickup') throw Object.assign(new Error('ClickUp makes its own signing secret: use "Create in ClickUp", which keeps the one ClickUp returns'), { status: 400 });
     const chosen = secret ? String(secret).trim() : randomBytes(24).toString('base64url');
     if (chosen.length < 8) throw Object.assign(new Error('A signing secret needs at least 8 characters'), { status: 400 });
     await saveSecrets(source, [chosen]);
@@ -172,5 +179,43 @@ export function createWebhooks({ store, settings = {}, sync, fetch = globalThis.
     return { made, problems };
   }
 
-  return { receive, status, setSecret, createClickupWebhooks, urlFor, secretsOf };
+  /**
+   * Linear lets a workspace admin make a webhook through its API, and takes the signing secret pm chooses. One is made in each
+   * workspace the connected accounts reach, for every public team; one that already sends here is kept (and its secret read back),
+   * so pressing it twice makes no second webhook. Returns what was made, and what could not be.
+   */
+  async function createLinearWebhooks({ credentials, endpoint }) {
+    const made = [];
+    const problems = [];
+    const secrets = [];
+    const seen = new Set();
+    for (const credential of credentials.linear.filter((item) => item.token)) {
+      const name = credential.label || 'Linear';
+      try {
+        const { organization } = await linearQuery('query { organization { id name } }', {}, { token: credential.token, fetch });
+        if (seen.has(organization.id)) continue;
+        seen.add(organization.id);
+        const { webhooks } = await linearQuery('query { webhooks(first: 100) { nodes { id url secret enabled } } }', {}, { token: credential.token, fetch });
+        const existing = webhooks.nodes.find((hook) => hook.url === endpoint && hook.secret);
+        if (existing) {
+          secrets.push(existing.secret);
+          made.push(`${organization.name} (already there)`);
+          continue;
+        }
+        const secret = randomBytes(24).toString('base64url');
+        await linearQuery(`mutation($input: WebhookCreateInput!) { webhookCreate(input: $input) { success } }`, {
+          input: { url: endpoint, label: 'pm', allPublicTeams: true, resourceTypes: ['Issue', 'IssueLabel', 'Comment', 'Project'], secret }
+        }, { token: credential.token, fetch });
+        secrets.push(secret);
+        made.push(organization.name);
+      } catch (error) {
+        const forbidden = error.status === 401 || error.status === 403 || /admin|permission|scope|forbidden/i.test(error.message);
+        problems.push(`${name}: ${forbidden ? 'Linear only lets workspace admins add webhooks through its API, and this connection is not allowed to. Add it in Linear by hand, then give pm the secret it shows' : error.message}`);
+      }
+    }
+    if (secrets.length) await saveSecrets('linear', [...new Set([...(await secretsOf('linear')), ...secrets])]);
+    return { made, problems };
+  }
+
+  return { receive, status, setSecret, createClickupWebhooks, createLinearWebhooks, urlFor, secretsOf };
 }
