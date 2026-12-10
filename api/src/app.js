@@ -130,8 +130,16 @@ function projectInput(body, { creating }) {
   }
   // On (the default): only GitHub, ClickUp and Linear issues assigned to the account that reads the project.
   if (body.assigned_only !== undefined) input.assigned_only = body.assigned_only === true || body.assigned_only === 'true';
-  if (body.github_repo !== undefined) {
-    input.github_repo = text(body.github_repo) ? normalizeRepo(body.github_repo) || fail(400, 'GitHub repository must look like owner/name') : null;
+  // GitHub repositories: `github_repos` replaces the whole list; `github_repo` (one, or "" for none) is the short way.
+  if (body.github_repos !== undefined || body.github_repo !== undefined) {
+    const given = body.github_repos !== undefined ? body.github_repos : text(body.github_repo) ? [body.github_repo] : [];
+    if (!Array.isArray(given)) fail(400, 'github_repos must be a list of owner/name');
+    input.github_repos = [];
+    for (const value of given.filter((item) => text(item))) {
+      const repo = normalizeRepo(value) || fail(400, 'GitHub repository must look like owner/name');
+      if (!input.github_repos.some((known) => known.toLowerCase() === repo.toLowerCase())) input.github_repos.push(repo);
+    }
+    if (input.github_repos.length > 20) fail(400, 'A project can follow at most 20 GitHub repositories');
   }
   // Each replaces the whole set. ClickUp: lists, folders and spaces (ids, "space:123", or URLs). Linear: teams and
   // projects ("team:ENG", a team key, "project:<id>", or URLs).
@@ -646,7 +654,7 @@ export function createApp({
     const input = { ...projectInput(body, { creating: true }), ...await accountInput(body) };
     if (await store.findProject(client.id, input.slug)) fail(409, `${client.name} already has a project called ${input.slug}`);
     const project = await store.createProject({ ...input, client_id: client.id });
-    if (project.github_repo || project.clickup_targets?.length || project.linear_targets?.length || project.jira_targets?.length) await sync({ sources: ['github', 'clickup', 'linear', 'jira'] }).catch(() => {});
+    if (project.github_repos?.length || project.clickup_targets?.length || project.linear_targets?.length || project.jira_targets?.length) await sync({ sources: ['github', 'clickup', 'linear', 'jira'] }).catch(() => {});
     res.status(201).json(project);
   }));
 
@@ -661,7 +669,7 @@ export function createApp({
     const input = { ...projectInput(req.body || {}, { creating: false }), ...await accountInput(req.body || {}) };
     if (input.slug && input.slug !== project.slug && await store.findProject(project.client_id, input.slug)) fail(409, `That client already has a project called ${input.slug}`);
     const updated = await store.updateProject(project.id, input);
-    const remoteFields = ['github_repo', 'clickup_targets', 'linear_targets', 'jira_targets', 'github_account_id', 'clickup_account_id', 'linear_account_id', 'jira_account_id', 'assigned_only'];
+    const remoteFields = ['github_repos', 'clickup_targets', 'linear_targets', 'jira_targets', 'github_account_id', 'clickup_account_id', 'linear_account_id', 'jira_account_id', 'assigned_only'];
     if (remoteFields.some((field) => input[field] !== undefined)) await sync({ sources: ['github', 'clickup', 'linear', 'jira'] }).catch(() => {});
     res.json(updated);
   }));
@@ -1031,7 +1039,7 @@ export function createApp({
     if (due.day && destination.source === 'github') fail(400, 'GitHub issues have no due date. Leave it empty, or make the task in ClickUp or Linear');
     const created = await createTask(project, destination, { title, body: String(body.body ?? '').trim() || null, assignToMe: body.assign_to_me !== false, dueDate: due.day }, credentials, { fetch })
       .catch((error) => fail([400, 409].includes(error.status) ? error.status : 502, error.message));
-    await store.upsertTask({ ...created, client_id: project.client_id, project_id: project.id, source: destination.source, scope: scopeFor(project, destination.source), seen_at: sqlTime() }, { quiet: true });
+    await store.upsertTask({ ...created, client_id: project.client_id, project_id: project.id, source: destination.source, scope: scopeFor(project, destination), seen_at: sqlTime() }, { quiet: true });
     sync({ sources: [destination.source] }).catch(() => {});
     res.status(201).json({ ...await store.getTaskByExternalId(destination.source, created.external_id), message: `Created ${created.external_id} in ${destination.label.replace(/^[^·]+· /, '')}` });
   }));

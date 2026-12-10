@@ -6,8 +6,8 @@ import { MemoryStore } from '../test-support/memory-store.js';
 test('a failing repository keeps its tasks and is reported, while the others refresh', async () => {
   const store = new MemoryStore();
   const client = await store.createClient({ slug: 'acme', name: 'Acme' });
-  await store.createProject({ client_id: client.id, slug: 'app', name: 'App', github_repo: 'acme/app', assigned_only: false });
-  await store.createProject({ client_id: client.id, slug: 'web', name: 'Web', github_repo: 'acme/web', clickup_targets: [{ kind: 'list', id: '55' }], assigned_only: false });
+  await store.createProject({ client_id: client.id, slug: 'app', name: 'App', github_repos: ['acme/app'], assigned_only: false });
+  await store.createProject({ client_id: client.id, slug: 'web', name: 'Web', github_repos: ['acme/web'], clickup_targets: [{ kind: 'list', id: '55' }], assigned_only: false });
   let broken = false;
   const fetch = async (url) => {
     if (url.endsWith('/list/55')) return { ok: true, json: async () => ({ id: '55', name: 'Website' }) };
@@ -32,7 +32,7 @@ test('a failing repository keeps its tasks and is reported, while the others ref
   assert.equal(store.tasks.filter((task) => task.source === 'github').length, 2);
 
   // Detaching a repository removes its tasks on the next sync.
-  await store.updateProject(1, { github_repo: null });
+  await store.updateProject(1, { github_repos: [] });
   broken = false;
   await runSync(store, { sources: ['github'], settings, fetch, now: new Date('2026-12-08T10:10:00Z') });
   assert.deepEqual(store.tasks.filter((task) => task.source === 'github').map((task) => task.scope), ['github:acme/web']);
@@ -46,7 +46,7 @@ test('a source without its settings fails on its own', async () => {
 test('by default a project pulls only what is assigned to the account reading it; it can pull everything', async () => {
   const store = new MemoryStore();
   const client = await store.createClient({ slug: 'acme', name: 'Acme' });
-  await store.createProject({ client_id: client.id, slug: 'web', name: 'Web', github_repo: 'acme/web', clickup_targets: [{ kind: 'list', id: '55' }] });
+  await store.createProject({ client_id: client.id, slug: 'web', name: 'Web', github_repos: ['acme/web'], clickup_targets: [{ kind: 'list', id: '55' }] });
   const urls = [];
   const fetch = async (url) => {
     urls.push(url);
@@ -67,4 +67,18 @@ test('by default a project pulls only what is assigned to the account reading it
   await runSync(store, { sources: ['github', 'clickup'], settings: { githubToken: 'gh', clickupToken: 'pk_1' }, fetch });
   assert.ok(!urls.some((url) => url.includes('assignee')));
   assert.ok(!urls.some((url) => url.endsWith('/user')));
+});
+
+test('a project with several GitHub repositories reads each, and dropping one removes only its tasks', async () => {
+  const store = new MemoryStore();
+  const client = await store.createClient({ slug: 'acme', name: 'Acme' });
+  await store.createProject({ client_id: client.id, slug: 'combo', name: 'Combo', github_repos: ['acme/web', 'acme/api'], assigned_only: false });
+  const fetch = async (url) => ({ ok: true, json: async () => [{ number: 1, title: `${url.includes('acme/web') ? 'web' : 'api'} issue`, state: 'open' }] });
+  const settings = { githubToken: 'gh' };
+  const first = await runSync(store, { sources: ['github'], settings, fetch, now: new Date('2026-12-08T10:00:00Z') });
+  assert.equal(first.github.count, 2);
+  assert.deepEqual(store.tasks.map((task) => [task.project_id, task.scope, task.external_id]).sort(), [[1, 'github:acme/api', 'acme/api#1'], [1, 'github:acme/web', 'acme/web#1']]);
+  await store.updateProject(1, { github_repos: ['acme/api'] });
+  await runSync(store, { sources: ['github'], settings, fetch, now: new Date('2026-12-08T10:10:00Z') });
+  assert.deepEqual(store.tasks.map((task) => task.scope), ['github:acme/api']);
 });

@@ -90,8 +90,8 @@ test('projects use their pinned account, or whichever connected account can read
   const client = await store.createClient({ slug: 'acme', name: 'Acme' });
   await store.saveAccount({ provider: 'github', external_id: '1', login: 'work', token_encrypted: encryptToken('tok-work', key) });
   await store.saveAccount({ provider: 'github', external_id: '2', login: 'personal', token_encrypted: encryptToken('tok-personal', key) });
-  await store.createProject({ client_id: client.id, slug: 'a', name: 'A', github_repo: 'acme/a' });
-  await store.createProject({ client_id: client.id, slug: 'b', name: 'B', github_repo: 'mine/b', github_account_id: 1, assigned_only: false });
+  await store.createProject({ client_id: client.id, slug: 'a', name: 'A', github_repos: ['acme/a'] });
+  await store.createProject({ client_id: client.id, slug: 'b', name: 'B', github_repos: ['mine/b'], github_account_id: 1, assigned_only: false });
   const used = [];
   const fetch = async (url, { headers }) => {
     used.push([url.split('/repos/')[1].split('/issues')[0], headers.Authorization, new URL(url).searchParams.get('assignee')]);

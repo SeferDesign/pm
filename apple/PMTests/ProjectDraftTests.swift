@@ -24,7 +24,7 @@ struct ProjectDraftTests {
         var draft = ProjectDraft(clientId: 7)
         draft.name = " Site Redesign "
         draft.repos = "/Users/me/site\n  /Users/me/api \n\n"
-        draft.githubRepo = "acme/site"
+        draft.githubRepos = "acme/site\n acme/api "
         draft.clickup = "901\n  space:123 \n\nhttps://app.clickup.com/1/v/li/2\n"
         draft.linear = "team:ENG"
         draft.jira = "WEB\n project:API \n"
@@ -33,6 +33,7 @@ struct ProjectDraftTests {
         let body = try json(draft.body(creating: true))
         #expect(body["name"] as? String == "Site Redesign")
         #expect(body["client_id"] as? Int == 7)
+        #expect(body["github_repos"] as? [String] == ["acme/site", "acme/api"])
         #expect(body["repos"] as? [String] == ["/Users/me/site", "/Users/me/api"])
         #expect(body["clickup_targets"] as? [String] == ["901", "space:123", "https://app.clickup.com/1/v/li/2"])
         #expect(body["linear_targets"] as? [String] == ["team:ENG"])
@@ -57,7 +58,7 @@ struct ProjectDraftTests {
     @Test func aProjectFromTheServerBecomesADraftAndBack() throws {
         let data = Data(##"""
         {"id":1,"slug":"meal-plans","name":"Meal Plans","status":"paused","description":"d","repo_path":"/p","repos":["/p","/q"],"client_id":4,"client_slug":"acme","client_name":"Acme",
-         "github_repo":"acme/site","base_branch":"develop","instructions":"Be careful","agent_provider":"claudeAgent","agent_model":"m","auto_pr":null,"assigned_only":false,
+         "github_repo":"acme/site","github_repos":["acme/site","acme/api"],"base_branch":"develop","instructions":"Be careful","agent_provider":"claudeAgent","agent_model":"m","auto_pr":null,"assigned_only":false,
          "notes_file":"Acme/site.md",
          "clickup_targets":[{"id":"9014","kind":"space","url":"https://app.clickup.com/1/v/o/s/9014","name":"Space"},{"id":"77","kind":"list","name":"Backlog"},{"id":"88","kind":"folder"}],
          "linear_targets":[{"id":"ENG","kind":"team","name":"Eng"},{"id":42,"kind":"project"}],
@@ -70,6 +71,7 @@ struct ProjectDraftTests {
         #expect(draft.clientId == 4)
         #expect(draft.status == "paused")
         #expect(draft.repos == "/p\n/q")
+        #expect(draft.githubRepos == "acme/site\nacme/api")
         #expect(draft.pullRequest == .client)
         #expect(!draft.assignedOnly)
         // A target with an address is sent back as that address; a list is its bare id; anything else is kind:id.

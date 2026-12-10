@@ -119,6 +119,8 @@ nonisolated struct Project: Codable, Hashable, Identifiable, Sendable {
     var clientName: String?
     var clientColor: String?
     var githubRepo: String?
+    /// Every GitHub repository the project follows (`githubRepo` is the first).
+    var githubRepos: [String]?
     var openCount: Int?
     var activeCount: Int?
     var lastActivityAt: String?
@@ -404,7 +406,7 @@ nonisolated struct CreatedTask: Decodable, Sendable {
 extension Project {
     /// Whether tasks can be made for it: it follows a repository, a ClickUp location or a Linear one.
     var canCreateTasks: Bool {
-        !(githubRepo ?? "").isEmpty || !(clickupTargets ?? []).isEmpty || !(linearTargets ?? []).isEmpty
+        !(githubRepo ?? "").isEmpty || !(githubRepos ?? []).isEmpty || !(clickupTargets ?? []).isEmpty || !(linearTargets ?? []).isEmpty
     }
 }
 

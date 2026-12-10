@@ -15,7 +15,7 @@ import { Button } from './ui/button.js';
 import { Input } from './ui/input.js';
 import { Textarea } from './ui/textarea.js';
 
-const fields = ['name', 'status', 'description', 'repos', 'base_branch', 'instructions', 'agent_provider', 'agent_model', 'auto_pr', 'github_repo', 'github_account_id', 'clickup_targets', 'clickup_account_id', 'linear_targets', 'linear_account_id', 'jira_targets', 'jira_account_id', 'assigned_only', 'notes_file'];
+const fields = ['name', 'status', 'description', 'repos', 'base_branch', 'instructions', 'agent_provider', 'agent_model', 'auto_pr', 'github_repos', 'github_account_id', 'clickup_targets', 'clickup_account_id', 'linear_targets', 'linear_account_id', 'jira_targets', 'jira_account_id', 'assigned_only', 'notes_file'];
 
 const kindLabels = { list: 'List', folder: 'Folder', space: 'Space', team: 'Team', project: 'Project' };
 
@@ -80,6 +80,62 @@ function TargetsField({ provider, label, placeholder, help, targets, onChange, t
         <Button type="button" variant="outline" onClick={add} disabled={!draft.trim()}>Add</Button>
       </div>
       <span className="form-help">{help}</span>
+    </div>
+  );
+}
+
+/** The GitHub repositories a project follows: picked from what the connected accounts can see, or typed as owner/name. */
+function GithubReposField({ repos, onChange }) {
+  const [draft, setDraft] = useState('');
+  const has = (name) => repos.some((repo) => repo.toLowerCase() === name.toLowerCase());
+  const add = (name) => {
+    const value = name.trim();
+    if (value && !has(value)) onChange([...repos, value]);
+    setDraft('');
+  };
+  return (
+    <div className="form-field form-field-wide">
+      <label className="form-label" htmlFor="project-github-repo">GitHub repositories</label>
+      {repos.length ? (
+        <ul className="flex flex-wrap gap-2">
+          {repos.map((repo, index) => (
+            <li key={repo} className="inline-flex items-center gap-1 rounded-md border border-border bg-muted/40 py-0.5 pl-2 pr-1 text-sm">
+              <BrandIcon source="github" className="size-3.5" />{repo}
+              <button type="button" className="rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground" aria-label={`Remove ${repo}`}
+                onClick={() => onChange(repos.filter((_, position) => position !== index))}>
+                <X className="size-3.5" aria-hidden="true" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      <div className="flex gap-2">
+        <div className="min-w-0 flex-1">
+          <Combobox
+            id="project-github-repo"
+            value={draft}
+            onValueChange={setDraft}
+            placeholder="Search your repositories, or owner/name"
+            load={async (refresh) => {
+              const { repos: found, problems } = await apiFetch(`/accounts/github/repos${refresh ? '?refresh=true' : ''}`);
+              return { items: found, problems };
+            }}
+            matches={(repo, query) => !has(repo.full_name) && (!query || repo.full_name.toLowerCase().includes(query))}
+            itemKey={(repo) => repo.full_name}
+            renderItem={(repo) => (
+              <div className="flex min-w-0 items-center gap-2">
+                <BrandIcon source="github" className="size-3.5" />
+                <span className="truncate">{repo.full_name}</span>
+                {repo.private ? <Lock className="size-3 shrink-0 text-muted-foreground" aria-label="Private" /> : null}
+                <span className="ml-auto shrink-0 text-xs text-muted-foreground">{repo.account}</span>
+              </div>
+            )}
+            onSelect={(repo) => add(repo.full_name)}
+          />
+        </div>
+        <Button type="button" variant="outline" onClick={() => add(draft)} disabled={!draft.trim()}>Add</Button>
+      </div>
+      <span className="form-help">Pick one, or type owner/name and press Add. A project that combines several repositories follows the issues and pull requests of each.</span>
     </div>
   );
 }
@@ -151,6 +207,7 @@ export default function ProjectForm({ project, clients, defaultClient, accounts 
     status: 'active',
     ...Object.fromEntries(fields.map((field) => [field, project?.[field] ?? (field === 'status' ? 'active' : '')])),
     repos: project?.repos || [],
+    github_repos: project?.github_repos || [],
     clickup_targets: project?.clickup_targets || [],
     linear_targets: project?.linear_targets || [],
     jira_targets: project?.jira_targets || [],
@@ -282,30 +339,7 @@ export default function ProjectForm({ project, clients, defaultClient, accounts 
         </div>
       </details>
       <h3 className="form-section">Where its tasks come from</h3>
-      <div className="form-field">
-        <label className="form-label" htmlFor="project-github-repo">GitHub repository</label>
-        <Combobox
-          id="project-github-repo"
-          value={values.github_repo}
-          onValueChange={(text) => setValues((previous) => ({ ...previous, github_repo: text }))}
-          placeholder="Search your repositories, or owner/name"
-          load={async (refresh) => {
-            const { repos, problems } = await apiFetch(`/accounts/github/repos${refresh ? '?refresh=true' : ''}`);
-            return { items: repos, problems };
-          }}
-          matches={(repo, query) => !query || repo.full_name.toLowerCase().includes(query)}
-          itemKey={(repo) => repo.full_name}
-          renderItem={(repo) => (
-            <div className="flex min-w-0 items-center gap-2">
-              <BrandIcon source="github" className="size-3.5" />
-              <span className="truncate">{repo.full_name}</span>
-              {repo.private ? <Lock className="size-3 shrink-0 text-muted-foreground" aria-label="Private" /> : null}
-              <span className="ml-auto shrink-0 text-xs text-muted-foreground">{repo.account}</span>
-            </div>
-          )}
-          onSelect={(repo) => setValues((previous) => ({ ...previous, github_repo: repo.full_name }))}
-        />
-      </div>
+      <GithubReposField repos={values.github_repos} onChange={(repos) => setValues((previous) => ({ ...previous, github_repos: repos }))} />
       <AccountSelect provider="github" label="GitHub" accounts={accounts} value={values.github_account_id} onChange={pick('github_account_id')} />
       <TargetsField key={`clickup-${workspace?.id || 'none'}`} provider="clickup" tie={clickupTie} label="ClickUp lists, folders and spaces" placeholder="Search spaces, folders and lists, or paste a ClickUp URL"
         help={`Pick from your connected ClickUp accounts, or paste a URL or id and press Add. A folder or space includes every list in it.${workspace ? ` Places in ${workspace.name || 'the client’s workspace'} are listed first.` : ' Tie the client to a ClickUp workspace (in its settings) to see its places first.'}`}

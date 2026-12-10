@@ -297,7 +297,7 @@ struct ProjectDetailScreen: View {
     var body: some View {
         Loaded(load: { [ref] session in try await session.get("/projects/\(APIClient.segment(ref))") as ProjectDetail }) { detail, _ in
             VStack(spacing: 0) {
-                PageTitle(title: detail.project.name, subtitle: [detail.project.clientName, detail.project.githubRepo, (detail.project.repos ?? []).isEmpty ? detail.project.repoPath : (detail.project.repos ?? []).joined(separator: ", ")].compactMap { $0 }.joined(separator: " · ")) {
+                PageTitle(title: detail.project.name, subtitle: [detail.project.clientName, (detail.project.githubRepos ?? []).isEmpty ? detail.project.githubRepo : (detail.project.githubRepos ?? []).joined(separator: ", "), (detail.project.repos ?? []).isEmpty ? detail.project.repoPath : (detail.project.repos ?? []).joined(separator: ", ")].compactMap { $0 }.joined(separator: " · ")) {
                     HStack(spacing: 8) {
                         Button { newTask = true } label: { Label("New task", systemImage: "plus") }.buttonStyle(.quiet)
                         Button { editing = detail.project } label: { Label("Edit", systemImage: "pencil") }.buttonStyle(.quiet)

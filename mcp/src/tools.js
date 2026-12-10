@@ -51,7 +51,7 @@ export const tools = [
   },
   {
     name: 'get_project', access: 'read', annotations: read, title: 'Get a project',
-    description: 'One project: its client, repository folders (`repos`), what it follows at GitHub, ClickUp, Linear and Jira, and its standing instructions.',
+    description: 'One project: its client, repository folders (`repos`), what it follows at GitHub (`github_repos`), ClickUp, Linear and Jira, and its standing instructions.',
     input: { project: ref('project') },
     request: ({ project }) => ({ path: `/projects/${encodeURIComponent(project)}` })
   },

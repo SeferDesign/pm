@@ -15,8 +15,8 @@ const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 async function setup() {
   const store = new MemoryStore();
   const client = await store.createClient({ slug: 'acme', name: 'Acme' });
-  const site = await store.createProject({ client_id: client.id, slug: 'site', name: 'Site', github_repo: 'Acme/Site' });
-  await store.createProject({ client_id: client.id, slug: 'other', name: 'Other', github_repo: 'acme/other' });
+  const site = await store.createProject({ client_id: client.id, slug: 'site', name: 'Site', github_repos: ['Acme/Site'] });
+  await store.createProject({ client_id: client.id, slug: 'other', name: 'Other', github_repos: ['acme/other'] });
   const refreshed = [];
   const app = createApp({ store, apiAccessToken: token, settings: { tokenKey: key }, sync: async (options) => { refreshed.push(options); return {}; }, webhookDebounceMs: 10, publicApiUrl: 'https://api.example.com' });
   const secretFor = async (source, secret) => (await inject(app, { method: 'POST', url: `/v1/webhooks/${source}/secret`, headers: auth, payload: secret ? { secret } : {} })).json().secret;

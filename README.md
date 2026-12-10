@@ -91,7 +91,7 @@ on another Mac needs that key (`TOKEN_ENCRYPTION_KEY` in `.env`) or the accounts
 
 - A **client** is a folder in the notes folder. Folders are picked up on their own; you can also add a client first.
 - A **project** belongs to a client. Add the GitHub
-  repository, ClickUp lists, folders or spaces, and the **repository folders** on your Mac (needed for launching; one is usual, and a project that combines several repos can have more) in the project's settings,
+  repositories (one is usual; a project that combines repos can follow several), ClickUp lists, folders or spaces, and the **repository folders** on your Mac (needed for launching; one is usual, and a project that combines several repos can have more) in the project's settings,
   or with `pm project edit`. In the web app, the GitHub and ClickUp fields search what your connected accounts can see,
   and **Choose…** next to a repository folder and the notes file opens a Finder dialog on your Mac (through `pm agent`,
   since browsers never hand a page a file's full path).

@@ -14,7 +14,7 @@ export function appAware(source, url, links) {
 const targetName = (target) => target.name || `${target.kind} ${target.id}`;
 
 /**
- * Quick links for one project (or, with several, a client's projects): `entities` are projects with `github_repo`,
+ * Quick links for one project (or, with several, a client's projects): `entities` are projects with `github_repos`,
  * `clickup_targets`, `linear_targets` and the notes path they use. `notesUrl(path)` gives a notes document's link in the
  * notes app, and `notesTab` is where a notes folder is shown instead.
  */
@@ -28,7 +28,7 @@ export function quickLinks(entities, links, { notesUrl, notesTab, prefix = false
   };
   for (const entity of entities) {
     const label = (text) => (prefix && entity.name ? `${entity.name}: ${text}` : text);
-    if (entity.github_repo) add({ source: 'github', label: label(entity.github_repo), href: `https://github.com/${entity.github_repo}`, external: true });
+    for (const repo of entity.github_repos || (entity.github_repo ? [entity.github_repo] : [])) add({ source: 'github', label: label(repo), href: `https://github.com/${repo}`, external: true });
     for (const target of entity.clickup_targets || []) {
       const href = appAware('clickup', target.url, links);
       add({ source: 'clickup', label: label(targetName(target)), href, external: !href?.startsWith('clickup://') });

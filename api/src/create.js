@@ -21,12 +21,12 @@ const github = (repo) => ({ source: 'github', kind: 'repo', id: repo, name: repo
  * be read is a problem, not a failure.
  */
 export async function destinationsFor(project, credentials, { fetch = globalThis.fetch } = {}) {
-  const key = `${project.id}:${project.github_repo}:${JSON.stringify(project.clickup_targets)}:${JSON.stringify(project.linear_targets)}`;
+  const key = `${project.id}:${JSON.stringify(project.github_repos)}:${JSON.stringify(project.clickup_targets)}:${JSON.stringify(project.linear_targets)}`;
   const hit = cache.get(key);
   if (hit && hit.expires > Date.now()) return hit.value;
   const destinations = [];
   const problems = [];
-  if (project.github_repo) destinations.push(github(project.github_repo));
+  for (const repo of project.github_repos || []) destinations.push(github(repo));
   for (const target of project.clickup_targets || []) {
     if (target.kind === 'list') {
       destinations.push({ source: 'clickup', kind: 'list', id: String(target.id), name: target.name || String(target.id), label: `ClickUp · ${target.name || target.id}` });
@@ -131,8 +131,8 @@ export function dueDateInput(value) {
 
 const creators = { github: createGithub, clickup: createClickup, linear: createLinear };
 
-/** The scope a sync files this project's tasks of that source under, so a new task is not retired as stale. */
-export const scopeFor = (project, source) => (source === 'github' ? `github:${project.github_repo}` : `${source}:project:${project.id}`);
+/** The scope a sync files a task made in this destination under (a GitHub repository, or a project's list for the others), so it is not retired as stale. */
+export const scopeFor = (project, destination) => (destination.source === 'github' ? `github:${destination.id}` : `${destination.source}:project:${project.id}`);
 
 /** Makes the task at its source with the first account that can, and returns it as pm stores tasks. */
 export async function createTask(project, destination, input, credentials, { fetch = globalThis.fetch } = {}) {

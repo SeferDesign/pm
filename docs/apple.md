@@ -24,7 +24,7 @@ beside the blocks, pick project or task, move or resize a block, remove or add o
 
 **Projects**: **New project** on the Projects page, and **Edit** and **Delete** on a project's page (on the Mac, iPhone and iPad). The
 form has what the web one has apart from the pinned accounts: client, name, description, status, the folders on your Mac (one per line), base
-branch, GitHub repository, ClickUp, Linear and Jira sources (one per line; Jira by project key, such as `WEB`), only-my-tasks, pull request behaviour, instructions for the AI,
+branch, GitHub repositories (one per line), ClickUp, Linear and Jira sources (one per line; Jira by project key, such as `WEB`), only-my-tasks, pull request behaviour, instructions for the AI,
 notes path and T3 provider and model.
 
 **Notes**: the **Notes** page (in the sidebar; under **More** on iPhone) lists the notes you write in pm, newest first, and a

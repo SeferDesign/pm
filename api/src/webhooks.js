@@ -70,7 +70,7 @@ export function affectedProjects(source, { headers, body }, projects) {
     const event = headers['x-github-event'];
     if (!githubEvents.has(event)) return null;
     const repo = String(body?.repository?.full_name || '').toLowerCase();
-    const found = projects.filter((project) => project.github_repo && project.github_repo.toLowerCase() === repo).map((project) => project.id);
+    const found = projects.filter((project) => project.github_repos?.some((known) => known.toLowerCase() === repo)).map((project) => project.id);
     return found.length ? { projectIds: found } : null;
   }
   if (source === 'linear') return ['Issue', 'IssueLabel', 'Comment', 'Project'].includes(body?.type) ? { projectIds: null } : null;

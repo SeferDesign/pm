@@ -8,7 +8,7 @@ import { oauthMethods } from './store/oauth.js';
 export const projectStatuses = ['active', 'paused', 'done'];
 export const launchActions = ['t3', 'rex', 'editor'];
 const clientFields = ['slug', 'name', 'color', 'notes_folder', 'biz_client_id', 'linear_initiative', 'clickup_workspace', 'instructions', 'auto_pr', 'archived'];
-const projectFields = ['client_id', 'slug', 'name', 'status', 'description', 'repos', 'base_branch', 'instructions', 'agent_provider', 'agent_model', 'auto_pr', 'github_repo', 'github_account_id', 'clickup_targets', 'clickup_account_id', 'linear_targets', 'linear_account_id', 'jira_targets', 'jira_account_id', 'assigned_only', 'notes_file'];
+const projectFields = ['client_id', 'slug', 'name', 'status', 'description', 'repos', 'base_branch', 'instructions', 'agent_provider', 'agent_model', 'auto_pr', 'github_repos', 'github_account_id', 'clickup_targets', 'clickup_account_id', 'linear_targets', 'linear_account_id', 'jira_targets', 'jira_account_id', 'assigned_only', 'notes_file'];
 const accountColumns = 'id, provider, external_id, login, name, avatar_url, scopes, token_expires_at, created_at, updated_at';
 
 /** MySQL's UTC "YYYY-MM-DD HH:MM:SS" for a Date. */
@@ -56,6 +56,7 @@ function presentProject(row) {
   return {
     ...row,
     ...('repos' in row && { repos: reposOf(row.repos), repo_path: reposOf(row.repos)[0] ?? null }),
+    ...('github_repos' in row && { github_repos: reposOf(row.github_repos), github_repo: reposOf(row.github_repos)[0] ?? null }),
     ...('clickup_targets' in row && { clickup_targets: json(row.clickup_targets) }),
     ...('linear_targets' in row && { linear_targets: json(row.linear_targets) }),
     ...('jira_targets' in row && { jira_targets: json(row.jira_targets) }),
@@ -132,7 +133,7 @@ function clientRow(input) {
 
 function projectRow(input) {
   const fields = pick(input, projectFields);
-  for (const field of ['repos', 'clickup_targets', 'linear_targets', 'jira_targets']) {
+  for (const field of ['repos', 'github_repos', 'clickup_targets', 'linear_targets', 'jira_targets']) {
     if (fields[field] !== undefined) fields[field] = fields[field]?.length ? JSON.stringify(fields[field]) : null;
   }
   return fields;
@@ -308,7 +309,7 @@ export class MySqlStore {
   /** Projects with a GitHub repository, ClickUp lists or Linear teams to read. */
   async projectsWithRemoteSources() {
     return (await this.query(`SELECT p.* FROM projects p JOIN clients c ON c.id = p.client_id
-      WHERE c.archived = FALSE AND p.status <> 'done' AND (p.github_repo IS NOT NULL OR JSON_LENGTH(p.clickup_targets) > 0 OR JSON_LENGTH(p.linear_targets) > 0 OR JSON_LENGTH(p.jira_targets) > 0)`)).map(presentProject);
+      WHERE c.archived = FALSE AND p.status <> 'done' AND (JSON_LENGTH(p.github_repos) > 0 OR JSON_LENGTH(p.clickup_targets) > 0 OR JSON_LENGTH(p.linear_targets) > 0 OR JSON_LENGTH(p.jira_targets) > 0)`)).map(presentProject);
   }
 
   // --------------------------------------------------------------------------------------------------------- tasks

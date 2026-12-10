@@ -694,9 +694,10 @@ struct ProjectFields {
     /// --repo "" clears them.
     #[arg(long)]
     repo: Vec<String>,
-    /// GitHub repository, owner/name or URL ("" to remove).
+    /// A GitHub repository, owner/name or URL. Repeat for a project with more than one. Replaces the project's repositories;
+    /// --github "" clears them.
     #[arg(long)]
-    github: Option<String>,
+    github: Vec<String>,
     /// A ClickUp list, folder or space to follow: its URL, a list id, or space:<id> / folder:<id>. Repeat for more.
     /// Replaces the project's set; --clickup "" clears it.
     #[arg(long)]
@@ -785,6 +786,12 @@ enum ProjectSub {
         /// Stop following the Jira project with this key (repeatable).
         #[arg(long, conflicts_with = "jira")]
         remove_jira: Vec<String>,
+        /// Also follow this GitHub repository (repeatable).
+        #[arg(long, conflicts_with = "github")]
+        add_github: Vec<String>,
+        /// Stop following this GitHub repository, as owner/name (repeatable).
+        #[arg(long, conflicts_with = "github")]
+        remove_github: Vec<String>,
         /// Also use this folder (repeatable).
         #[arg(long, conflicts_with = "repo")]
         add_repo: Vec<String>,
@@ -1876,7 +1883,7 @@ fn project(api: &Api, command: ProjectSub, out: &Out) -> Result<()> {
             let text = format!(
                 "{}\nClient   {}\nStatus   {}\nRepo     {}\nGitHub   {}{}\nClickUp  {}{}\nLinear   {}{}\nJira     {}{}\nPulls    {}\nPRs      {}\nAgent    {}\nNotes    {}\n\n{}",
                 project_line(&project), str_of(&project, "client_name"), str_of(&project, "status"), repos_text(&project),
-                or_dash(&project, "github_repo"), pinned(&project, "github_account_id"),
+                { let repos = github_repos_of(&project); if repos.is_empty() { "-".to_string() } else { repos.join(", ") } }, pinned(&project, "github_account_id"),
                 project["clickup_targets"].as_array().filter(|list| !list.is_empty())
                     .map(|list| list.iter().map(clickup_label).collect::<Vec<_>>().join(", ")).unwrap_or_else(|| "-".into()),
                 pinned(&project, "clickup_account_id"),
@@ -1906,7 +1913,7 @@ fn project(api: &Api, command: ProjectSub, out: &Out) -> Result<()> {
             api.delete(&format!("/projects/{}", num(&found, "id")))?;
             out.done(format!("Removed {}", project_line(&found)), json!({ "removed": found["id"] }));
         }
-        ProjectSub::Edit { project, name, status, add_clickup, remove_clickup, add_linear, remove_linear, add_jira, remove_jira, add_repo, remove_repo, choose_repo, choose_notes, choose_notes_folder, fields } => {
+        ProjectSub::Edit { project, name, status, add_clickup, remove_clickup, add_linear, remove_linear, add_jira, remove_jira, add_github, remove_github, add_repo, remove_repo, choose_repo, choose_notes, choose_notes_folder, fields } => {
             let mut body = fields_json(&fields);
             if choose_repo || !add_repo.is_empty() || !remove_repo.is_empty() || choose_notes || choose_notes_folder {
                 let current = api.get(&format!("/projects/{}", encode(&project)))?;
@@ -1928,6 +1935,19 @@ fn project(api: &Api, command: ProjectSub, out: &Out) -> Result<()> {
                     body["notes_file"] = json!(choose_notes_path(api, if choose_notes { "file" } else { "folder" }, &label)?);
                 }
             }
+            if !add_github.is_empty() || !remove_github.is_empty() {
+                let current = api.get(&format!("/projects/{}", encode(&project)))?;
+                let mut repos = github_repos_of(&current);
+                for asked in &remove_github {
+                    let before = repos.len();
+                    repos.retain(|repo| !repo.eq_ignore_ascii_case(asked.trim()));
+                    if repos.len() == before {
+                        return Err(coded("not_found", format!("the project does not follow {asked}")));
+                    }
+                }
+                repos.extend(add_github.iter().cloned());
+                body["github_repos"] = json!(repos);
+            }
             let editing_clickup = !add_clickup.is_empty() || !remove_clickup.is_empty();
             let editing_linear = !add_linear.is_empty() || !remove_linear.is_empty();
             let editing_jira = !add_jira.is_empty() || !remove_jira.is_empty();
@@ -1946,7 +1966,7 @@ fn project(api: &Api, command: ProjectSub, out: &Out) -> Result<()> {
             if let Some(name) = name { body["name"] = json!(name); }
             if let Some(status) = status { body["status"] = json!(status); }
             if body.as_object().is_some_and(|map| map.is_empty()) {
-                return Err(coded("invalid_input", "nothing to change. Pass --repo, --add-repo, --remove-repo, --instructions, --agent-provider, --agent-model, --auto-pr, --choose-repo, --choose-notes, --github, --clickup, --add-clickup, --remove-clickup, --linear, --add-linear, --remove-linear, --jira, --add-jira, --remove-jira, --assigned, --github-account, --clickup-account, --linear-account, --jira-account, --base, --notes, --name or --status"));
+                return Err(coded("invalid_input", "nothing to change. Pass --repo, --add-repo, --github, --add-github, --remove-github, --remove-repo, --instructions, --agent-provider, --agent-model, --auto-pr, --choose-repo, --choose-notes, --github, --clickup, --add-clickup, --remove-clickup, --linear, --add-linear, --remove-linear, --jira, --add-jira, --remove-jira, --assigned, --github-account, --clickup-account, --linear-account, --jira-account, --base, --notes, --name or --status"));
             }
             let project = api.patch(&format!("/projects/{}", encode(&project)), &body)?;
             out.done(format!("Saved {}", project_line(&project)), json!({ "project": project }));
@@ -2001,6 +2021,12 @@ fn agent_setting(project: &Value) -> String {
 }
 
 /// "opened when an agent finishes (client's setting)" and the like.
+/// The GitHub repositories a project follows: `github_repos`, or the one `github_repo` of an older server.
+fn github_repos_of(project: &Value) -> Vec<String> {
+    let many: Vec<String> = project["github_repos"].as_array().map(|list| list.iter().filter_map(Value::as_str).map(String::from).collect()).unwrap_or_default();
+    if many.is_empty() && !str_of(project, "github_repo").is_empty() { vec![str_of(project, "github_repo").to_string()] } else { many }
+}
+
 /// A project's folders on the Mac, comma separated, or a dash.
 fn repos_text(project: &Value) -> String {
     let repos = launch::repo_choices(Some(project), None);
@@ -2023,7 +2049,6 @@ fn pinned(project: &Value, field: &str) -> String {
 fn fields_json(fields: &ProjectFields) -> Value {
     let mut body = json!({});
     for (name, value) in [
-        ("github_repo", &fields.github),
         ("base_branch", &fields.base), ("notes_file", &fields.notes), ("description", &fields.description),
         ("instructions", &fields.instructions), ("agent_provider", &fields.agent_provider), ("agent_model", &fields.agent_model),
         ("github_account", &fields.github_account), ("clickup_account", &fields.clickup_account), ("linear_account", &fields.linear_account), ("jira_account", &fields.jira_account),
@@ -2037,6 +2062,9 @@ fn fields_json(fields: &ProjectFields) -> Value {
     }
     if let Some(assigned) = &fields.assigned {
         body["assigned_only"] = json!(assigned == "mine");
+    }
+    if !fields.github.is_empty() {
+        body["github_repos"] = json!(fields.github.iter().filter(|value| !value.trim().is_empty()).collect::<Vec<_>>());
     }
     if !fields.repo.is_empty() {
         body["repos"] = json!(fields.repo.iter().filter(|value| !value.trim().is_empty()).collect::<Vec<_>>());
@@ -2083,8 +2111,8 @@ fn quick_links(entities: &[Value], notes_paths: &[String], session: &Value) -> V
         }
     };
     for entity in entities {
-        if let Some(repo) = Some(str_of(entity, "github_repo")).filter(|repo| !repo.is_empty()) {
-            add("github", repo.to_string(), format!("https://github.com/{repo}"));
+        for repo in github_repos_of(entity) {
+            add("github", repo.clone(), format!("https://github.com/{repo}"));
         }
         for (source, field, setting, scheme) in [("clickup", "clickup_targets", "clickup_links", "clickup"), ("linear", "linear_targets", "linear_links", "linear")] {
             for target in entity[field].as_array().cloned().unwrap_or_default() {
@@ -2659,14 +2687,14 @@ mod tests {
     #[test]
     fn quick_links_follow_the_link_settings_and_skip_places_without_an_address() {
         let project = json!({
-            "github_repo": "acme/site",
+            "github_repos": ["acme/site", "acme/api"],
             "clickup_targets": [{ "kind": "space", "id": "9", "name": "Client", "url": "https://app.clickup.com/7/v/o/s/9" }, { "kind": "list", "id": "3" }],
             "linear_targets": [{ "kind": "team", "id": "ENG", "name": "Engineering", "url": "https://linear.app/acme/team/ENG/active" }]
         });
         let session = json!({ "notes_root": "/n", "notes_app": "obsidian", "clickup_links": "app", "linear_links": "web" });
         let found = quick_links(&[project], &["Acme/Site.md".to_string()], &session);
         let urls: Vec<&str> = found.iter().map(|(_, _, url)| url.as_str()).collect();
-        assert_eq!(urls, vec!["https://github.com/acme/site", "clickup://app.clickup.com/7/v/o/s/9", "https://linear.app/acme/team/ENG/active", "obsidian://open?path=%2Fn%2FAcme%2FSite.md"]);
+        assert_eq!(urls, vec!["https://github.com/acme/site", "https://github.com/acme/api", "clickup://app.clickup.com/7/v/o/s/9", "https://linear.app/acme/team/ENG/active", "obsidian://open?path=%2Fn%2FAcme%2FSite.md"]);
     }
 
     #[test]
@@ -2751,8 +2779,9 @@ mod tests {
     fn launch_takes_one_action_and_project_edits_keep_only_given_fields() {
         assert!(Cli::try_parse_from(["pm", "launch", "4", "--rex", "--editor"]).is_err());
         assert!(Cli::try_parse_from(["pm", "launch", "4", "--copy"]).is_ok());
-        let fields = ProjectFields { repo: vec!["~/sites/a".into(), "~/sites/b".into()], github: Some(String::new()), ..ProjectFields::default() };
-        assert_eq!(fields_json(&fields), json!({ "repos": ["~/sites/a", "~/sites/b"], "github_repo": "" }));
+        let fields = ProjectFields { repo: vec!["~/sites/a".into(), "~/sites/b".into()], github: vec!["acme/a".into(), "acme/b".into()], ..ProjectFields::default() };
+        assert_eq!(fields_json(&fields), json!({ "repos": ["~/sites/a", "~/sites/b"], "github_repos": ["acme/a", "acme/b"] }));
+        assert_eq!(github_repos_of(&json!({ "github_repo": "acme/old" })), ["acme/old"]);
         assert_eq!(fields_json(&ProjectFields { repo: vec![String::new()], ..ProjectFields::default() }), json!({ "repos": [] }));
         let pinned = ProjectFields { clickup_account: Some("rob".into()), ..ProjectFields::default() };
         assert_eq!(fields_json(&pinned), json!({ "clickup_account": "rob" }));

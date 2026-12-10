@@ -23,7 +23,8 @@ nonisolated struct ProjectDraft: Equatable, Sendable {
     /// One folder on the Mac per line.
     var repos = ""
     var baseBranch = ""
-    var githubRepo = ""
+    /// One GitHub repository (owner/name) per line.
+    var githubRepos = ""
     /// One ClickUp list, folder or space per line (ids, `space:123`, or addresses).
     var clickup = ""
     /// One Linear team or project per line (`team:ENG`, a team key, `project:<id>`, or addresses).
@@ -51,7 +52,7 @@ nonisolated struct ProjectDraft: Equatable, Sendable {
         status = project.status ?? "active"
         repos = (project.repos ?? project.repoPath.map { [$0] } ?? []).joined(separator: "\n")
         baseBranch = project.baseBranch ?? ""
-        githubRepo = project.githubRepo ?? ""
+        githubRepos = (project.githubRepos ?? project.githubRepo.map { [$0] } ?? []).joined(separator: "\n")
         clickup = (project.clickupTargets ?? []).compactMap(\.reference).joined(separator: "\n")
         linear = (project.linearTargets ?? []).compactMap(\.reference).joined(separator: "\n")
         jira = (project.jiraTargets ?? []).compactMap(\.jiraReference).joined(separator: "\n")
@@ -95,7 +96,7 @@ nonisolated struct ProjectDraft: Equatable, Sendable {
             "status": .string(status),
             "repos": lines(repos),
             "base_branch": text(baseBranch),
-            "github_repo": text(githubRepo),
+            "github_repos": lines(githubRepos),
             "clickup_targets": lines(clickup),
             "linear_targets": lines(linear),
             "jira_targets": lines(jira),
