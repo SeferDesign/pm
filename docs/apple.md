@@ -104,6 +104,12 @@ renews them, and shows up under **Account settings → API keys → Connected ap
 out, the window shows a sign-in page. A Mac build with no team signature (`make run`, `make test`, an ad hoc install) keeps
 the sign-in in UserDefaults instead, because the Keychain would ask for your login password after every rebuild. Launches and plans that use AI still need `pm agent` running on the Mac.
 
+## Links out to Linear and ClickUp
+
+A task's **Open in Linear** / **Open in ClickUp** menu item opens the Linear or ClickUp app when it is installed (the Mac or iOS app answers
+to `linear://` and `clickup://`, which load the same page as the https link) and the browser when it isn't. The app does not read the web
+app's "Open … links in" setting, so a Browser choice there only applies to the web app and `pm`.
+
 ## Links into the app
 
 `seferpm://tasks`, `seferpm://plan`, `seferpm://plan/week`, `seferpm://task/12`, `seferpm://project/<client>/<project>`, `seferpm://client/<client>`, and the

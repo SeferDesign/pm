@@ -32,7 +32,7 @@ struct TaskMenu: View {
         }
         if let url = task.url.flatMap(URL.init(string:)) {
             Divider()
-            Link("Open in \(task.sourceName)", destination: url)
+            Link("Open in \(task.sourceName)", destination: SourceLinks.destination(for: url, source: task.source))
         }
     }
 }
