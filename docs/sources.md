@@ -177,6 +177,15 @@ Linear accounts connected before pm could change issues only allow reading; conn
 - **A pm project to ClickUp lists**: pick them under *ClickUp lists, folders and spaces* in the project's settings. Once the
   client is tied to a workspace, that workspace's spaces, folders and lists are listed first, marked *In <workspace>*.
 
+- **Seeing what is tied**: the **Linear** page (sidebar, on the web, Mac, iPhone and iPad) lists every project and initiative your
+  connected Linear accounts can see, finished ones too. A project says which pm projects follow it (or, when none do, which
+  read it through its team); an initiative says which pm client it is tied to. *Not in pm yet* shows only the ones that are not.
+  A Linear project that nothing follows has **Create project**, which opens the new-project form already following it (named like
+  it, read by the account that sees it, and in the client its initiative is tied to when there is one); an initiative that no
+  client is tied to has **Create client**, which makes a client tied to it. `pm linear-ties` prints the same list, and
+  `pm linear-ties project <id or name> [--client <client>]` and `pm linear-ties client <id or name>` make them. The list is kept
+  for five minutes; **Refresh** asks Linear again.
+
 Initiatives are a Linear feature of some plans; with one that has none, the picker says so and nothing else changes. Ties are
 only for finding things: they never change anything at Linear or ClickUp. The one place pm makes things at Linear is
 [onboarding a client](#onboarding-a-client).

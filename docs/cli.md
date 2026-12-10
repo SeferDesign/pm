@@ -108,6 +108,7 @@ A project can be named by id, slug, or `client/slug`.
 | `pm note show <id>`, `pm note rm <id>` | Print a note's Markdown; delete it (its file goes at the next sync). |
 | `pm note sync` | Sync `~/.pm/notes/` with pm now, both ways. `pm agent` does it every 15 seconds. |
 | `pm note tasks <id> --lines 12-20 \| --text "…" [--create [--project <p>]]` | Ask AI (through `pm agent`) to turn part of a note into tasks; `--create` makes them. |
+| `pm linear-ties` | Every Linear project and initiative your accounts can see, and the pm projects and clients tied to them. `pm linear-ties project <id or name> [--client <client>] [--name <name>]` makes a pm project that follows a Linear project (in the client its initiative is tied to, unless you say); `pm linear-ties client <id or name> [--name <name>]` makes a client tied to an initiative. See docs/sources.md. |
 | `pm biz` | Biz's clients (connect it with `pm connect biz`); `pm biz import [ids]`, `pm biz link <id> <client>`, `pm biz unlink <client>`. |
 
 ## Accounts

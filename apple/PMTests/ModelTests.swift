@@ -168,6 +168,33 @@ struct ModelTests {
         #expect(made.client.slug == "acme" && made.project == nil && made.message == "Added Acme")
     }
 
+    @Test func theLinearOverviewDecodesWhatPmFollowsAndWhatItDoesNot() throws {
+        let json = #"""
+        {"connected":true,"problems":[],
+         "projects":[
+          {"id":"u1","slug_id":"aaa111","name":"Website","url":"https://linear.app/x/project/website-aaa111","status":"In Progress","status_type":"started","account_id":4,"account":"rob","workspace":"Sefer",
+           "teams":[{"key":"WEB","name":"Web"}],"initiatives":[{"id":"i1","name":"Acme 2026"}],
+           "pm_projects":[{"id":9,"slug":"site","name":"Site","status":"active","client_slug":"acme","client_name":"Acme"}],"via_team":[],"suggested_client":null},
+          {"id":"u2","slug_id":"bbb222","name":"Mobile","url":null,"status":"Completed","status_type":"completed","account_id":null,"account":null,
+           "teams":[],"initiatives":[],"pm_projects":[],"via_team":[{"id":10,"slug":"web-team","name":"Web team","client_slug":"acme","client_name":"Acme"}],
+           "suggested_client":{"id":3,"slug":"acme","name":"Acme","color":null}}],
+         "initiatives":[{"id":"i1","name":"Acme 2026","url":"u","status":"Active","project_count":2,"account_id":4,"account":"rob","client":{"id":3,"slug":"acme","name":"Acme","color":"#019eff"}},
+                        {"id":"i2","name":"Globex","url":null,"status":"Planned","project_count":0,"account_id":null,"account":null,"client":null}]}
+        """#
+        let found = try decoder.decode(LinearOverview.self, from: Data(json.utf8))
+        #expect(found.connected)
+        let (website, mobile) = (found.projects[0], found.projects[1])
+        #expect(website.pmProjects.map(\.ref) == ["acme/site"] && !website.finished)
+        #expect(mobile.pmProjects.isEmpty && mobile.finished && mobile.viaTeam.map(\.name) == ["Web team"])
+        #expect(mobile.suggestedClient?.id == 3)
+        #expect(found.initiatives.map { $0.client?.slug } == ["acme", nil])
+        let encoder = JSONEncoder()
+        encoder.keyEncodingStrategy = .convertToSnakeCase
+        let body = LinearClientBody(name: "Globex", linearInitiative: .init(id: "i2", name: "Globex", url: nil))
+        let text = String(decoding: try encoder.encode(body), as: UTF8.self)
+        #expect(text.contains("\"linear_initiative\":{") && text.contains("\"id\":\"i2\""))
+    }
+
     /// Reads the running stack's real answers, so a change to the API shows up here. `PM_LIVE_API=1 make test`.
     @Test func liveAPIDecodes() async throws {
         guard ProcessInfo.processInfo.environment["PM_LIVE_API"] == "1" else { return }
