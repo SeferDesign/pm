@@ -56,7 +56,8 @@ These need your AWS and GitHub accounts, so they are yours to do once. Everythin
    ```
 
 After step 2, every push to `main` that passes CI deploys automatically (`.github/workflows/deploy.yml`) and is released as
-`YYYY.MM.NNN`.
+`YYYY.MM.NNN`. A push that changes only the Apple app (`apple/`) skips the deploy and the release, since the images never
+contain it; run the workflow by hand if you want one anyway.
 
 ## Secrets
 
