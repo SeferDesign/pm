@@ -68,6 +68,7 @@ private struct Detail: View {
         case .plan: PlanScreen()
         case .upcoming: UpcomingScreen()
         case .tasks: TasksScreen()
+        case .notes: NotesScreen()
         case .changes: ChangesScreen()
         case .onboarding: OnboardingScreen()
         case .sources: SourcesScreen()
@@ -115,7 +116,7 @@ private struct Sidebar: View {
     @State private var showSettings = false
     #endif
 
-    private let workspace: [Route] = [.inProgress, .plan, .upcoming, .tasks, .projects, .clients, .changes]
+    private let workspace: [Route] = [.inProgress, .plan, .upcoming, .tasks, .notes, .projects, .clients, .changes]
     private let system: [Route] = [.onboarding, .sources, .linear, .accounts]
 
     var body: some View {

@@ -13,7 +13,7 @@ struct PhoneRoot: View {
 
     enum PhoneTab: Hashable { case home, plan, tasks, more, search }
 
-    private static let moreRoutes: [Route] = [.projects, .upcoming, .clients, .changes, .onboarding, .sources, .linear, .accounts]
+    private static let moreRoutes: [Route] = [.notes, .projects, .upcoming, .clients, .changes, .onboarding, .sources, .linear, .accounts]
 
     var body: some View {
         TabView(selection: $tab) {
@@ -107,6 +107,7 @@ struct PhoneRoot: View {
 
     @ViewBuilder private func screen(_ route: Route) -> some View {
         switch route {
+        case .notes: NotesScreen()
         case .projects: ProjectsScreen()
         case .upcoming: UpcomingScreen()
         case .clients: ClientsScreen()

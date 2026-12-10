@@ -273,7 +273,11 @@ struct ProjectsScreen: View {
             }
             .taskPane()
             .navigationDestination(for: AppRouter.Destination.self) { destination in
-                if case .project(let ref) = destination { ProjectDetailScreen(ref: ref).taskPane() }
+                switch destination {
+                case .project(let ref): ProjectDetailScreen(ref: ref).taskPane()
+                case .client(let slug): ClientDetailScreen(slug: slug).taskPane()
+                case .note(let id): NoteEditorScreen(id: id)
+                }
             }
         }
         .sheet(isPresented: $creating) {
@@ -303,10 +307,13 @@ struct ProjectDetailScreen: View {
                 }
                 Divider().overlay(Theme.divider)
                 ScrollView {
-                    TaskSections(sections: [
-                        TaskSection(title: "In progress", tasks: detail.tasks.filter(\.isActive), systemImage: "circle.lefthalf.filled"),
-                        TaskSection(title: "Open", tasks: detail.tasks.filter { !$0.isActive && !$0.isDone }, systemImage: "circle.dashed")
-                    ], showClient: false, showProject: false, empty: "No open tasks.")
+                    VStack(spacing: 0) {
+                        TaskSections(sections: [
+                            TaskSection(title: "In progress", tasks: detail.tasks.filter(\.isActive), systemImage: "circle.lefthalf.filled"),
+                            TaskSection(title: "Open", tasks: detail.tasks.filter { !$0.isActive && !$0.isDone }, systemImage: "circle.dashed")
+                        ], showClient: false, showProject: false, empty: "No open tasks.")
+                        NotesSection(projectId: detail.project.id)
+                    }
                 }
             }
         }
@@ -375,6 +382,7 @@ struct ClientsScreen: View {
                 switch destination {
                 case .client(let slug): ClientDetailScreen(slug: slug).taskPane()
                 case .project(let ref): ProjectDetailScreen(ref: ref).taskPane()
+                case .note(let id): NoteEditorScreen(id: id)
                 }
             }
         }
@@ -405,6 +413,7 @@ struct ClientDetailScreen: View {
                             Divider().overlay(Theme.divider)
                         }
                         TaskSections(sections: [TaskSection(title: "For the client as a whole", tasks: detail.tasks.filter { !$0.isDone })], showClient: false, showProject: false, empty: "")
+                        NotesSection(clientSlug: detail.client.slug)
                     }
                 }
             }

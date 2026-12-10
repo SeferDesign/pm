@@ -7,7 +7,7 @@ nonisolated enum AppLink {
 }
 
 enum Route: String, CaseIterable, Hashable, Identifiable {
-    case inProgress, plan, upcoming, tasks, projects, clients, changes, onboarding, sources, linear, accounts
+    case inProgress, plan, upcoming, tasks, notes, projects, clients, changes, onboarding, sources, linear, accounts
 
     var id: String { rawValue }
 
@@ -17,6 +17,7 @@ enum Route: String, CaseIterable, Hashable, Identifiable {
         case .plan: "Plan"
         case .upcoming: "Upcoming"
         case .tasks: "Tasks"
+        case .notes: "Notes"
         case .projects: "Projects"
         case .clients: "Clients"
         case .changes: "Changes"
@@ -33,6 +34,7 @@ enum Route: String, CaseIterable, Hashable, Identifiable {
         case .plan: "calendar.badge.clock"
         case .upcoming: "calendar"
         case .tasks: "checklist"
+        case .notes: "doc.text"
         case .projects: "square.stack.3d.up"
         case .clients: "person.2"
         case .changes: "bell"
@@ -50,6 +52,8 @@ final class AppRouter {
     enum Destination: Hashable {
         case project(String)
         case client(String)
+        /// A note written in pm, by id.
+        case note(Int)
     }
 
     var route: Route = .inProgress {
@@ -75,6 +79,7 @@ final class AppRouter {
         switch destination {
         case .project: route = .projects
         case .client: route = .clients
+        case .note: route = .notes
         }
         path = [destination]
     }
@@ -84,7 +89,7 @@ final class AppRouter {
         route = .plan
     }
 
-    /// seferpm://tasks, seferpm://plan/week, seferpm://task/12, seferpm://project/acme/site, seferpm://client/acme.
+    /// seferpm://tasks, seferpm://plan/week, seferpm://task/12, seferpm://project/acme/site, seferpm://client/acme, seferpm://note/4.
     func handle(_ url: URL) {
         guard url.scheme == AppLink.scheme else { return }
         let parts = ([url.host()].compactMap { $0 } + url.pathComponents.filter { $0 != "/" })
@@ -93,6 +98,7 @@ final class AppRouter {
         case ("plan", let kind?): openPlan(kind: kind == "week" ? "week" : "day", date: Day.today())
         case ("project", _?): open(.project(parts.dropFirst().joined(separator: "/")))
         case ("client", let slug?): open(.client(slug))
+        case ("note", let id?): if let id = Int(id) { open(.note(id)) }
         case (let name?, _): if let route = Route.allCases.first(where: { $0.rawValue.lowercased() == name.lowercased() || $0.title.lowercased() == name.lowercased() }) { show(route) }
         default: break
         }

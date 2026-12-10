@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { Bell, CalendarClock, CalendarDays, ChevronsUpDown, FolderKanban, House, KeyRound, ListTodo, LogOut, RefreshCw, Rocket, UserRound, Users } from 'lucide-react';
+import { Bell, CalendarClock, CalendarDays, ChevronsUpDown, FolderKanban, House, KeyRound, ListTodo, LogOut, NotebookPen, RefreshCw, Rocket, UserRound, Users } from 'lucide-react';
 import {
   Sidebar,
   SidebarContent,
@@ -35,7 +35,8 @@ const workspace = [
   { href: '/upcoming', label: 'Upcoming', icon: CalendarDays, iconColor: 'text-rose-600 dark:text-rose-400' },
   { href: '/tasks', label: 'Tasks', icon: ListTodo, iconColor: 'text-blue-600 dark:text-blue-400' },
   { href: '/projects', label: 'Projects', icon: FolderKanban, iconColor: 'text-violet-600 dark:text-violet-400' },
-  { href: '/clients', label: 'Clients', icon: Users, iconColor: 'text-teal-600 dark:text-teal-400' }
+  { href: '/clients', label: 'Clients', icon: Users, iconColor: 'text-teal-600 dark:text-teal-400' },
+  { href: '/notes', label: 'Notes', icon: NotebookPen, iconColor: 'text-yellow-600 dark:text-yellow-400' }
 ];
 
 const system = [

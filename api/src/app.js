@@ -19,6 +19,8 @@ import { assigneesFor, createTask, destinationsFor, dueDateInput, scopeFor } fro
 import { createInLinear, managements } from './onboarding.js';
 import { listClickupLocations, listClickupWorkspaces, listGithubRepos, listJiraLocations, listLinearInitiatives, listLinearLocations, listLinearProjects } from './directory.js';
 import { replaceNotes } from './notes-ingest.js';
+import { cleanPmNotePath, contentHash, fileNameFor, freePath, noteLimits, noteTasksRequest, pathFor, placeNote, presentNote, readNoteTasks, taskKey } from './pm-notes.js';
+import { loadPlanning } from './planning/settings.js';
 import { followUpPrompt, followUps, pullRequestDetails, rerunFailedChecks } from './pulls.js';
 import { createWebhooks, webhookSources } from './webhooks.js';
 import { createAuthRouter } from './routing/auth.js';
@@ -703,6 +705,145 @@ export function createApp({
     return res.json(await findUnlinked(settings.notesRoot, claimed));
   }));
 
+  // --------------------------------------------------------------------------------------------------------- pm notes
+  //
+  // Notes written in pm (pm-notes.js). `pm agent` mirrors them into `~/.pm/notes/` on your Mac and sends back
+  // what you change there. Saves carry the version they started from; an older one is refused with the current note.
+
+  const noteContext = async (notes = []) => {
+    const taskIds = [...new Set(notes.map((note) => note.task_id).filter(Boolean))];
+    return {
+      clients: await store.listClients({ includeArchived: true }),
+      projects: await store.listProjects({ status: 'all' }),
+      tasks: (await Promise.all(taskIds.map((id) => store.getTask(id)))).filter(Boolean)
+    };
+  };
+  const showNote = async (note, options = {}) => presentNote(note, { ...await noteContext([note]), ...options });
+  const findNote = async (id) => {
+    const note = await store.getPmNote(id);
+    return note && !note.deleted ? note : fail(404, 'Note not found');
+  };
+  const noteContent = (value) => {
+    if (typeof value !== 'string') fail(400, 'A note\'s content has to be text');
+    if (Buffer.byteLength(value) > noteLimits.bytes) fail(413, 'Keep a note under 1 MB');
+    return value;
+  };
+  const conflict = async (note) => {
+    const error = new HttpError(409, 'This note changed somewhere else since you opened it');
+    error.note = note && !note.deleted ? await showNote(note) : null;
+    throw error;
+  };
+  const hasTie = (body) => ['task', 'project', 'client'].some((key) => body[key] !== undefined);
+  // What a note is tied to, from `task`, `project` or `client` (the most specific one given). A task brings its project and
+  // client, a project its client. None of them (or all null) is a standalone note.
+  const tiesFrom = async (body) => {
+    if (body.task) {
+      const task = await findTask(body.task);
+      return { task, project: task.project_id ? await store.getProject(task.project_id) : null, client: await store.getClient(task.client_id) };
+    }
+    if (body.project) {
+      const project = await findProject(body.project);
+      return { task: null, project, client: await store.getClient(project.client_id) };
+    }
+    if (body.client) return { task: null, project: null, client: await findClient(body.client) };
+    return { task: null, project: null, client: null };
+  };
+  const tieColumns = ({ client, project, task }) => ({ client_id: client?.id ?? null, project_id: project?.id ?? null, task_id: task?.id ?? null });
+  const takenPaths = async (except = null) => new Set((await store.listPmNotes({ includeDeleted: false })).filter((note) => note.id !== except).map((note) => note.path.toLowerCase()));
+
+  v1.get('/notes/pm', route(async (req, res) => {
+    const client = req.query.client ? await findClient(req.query.client) : null;
+    const project = req.query.project ? await findProject(req.query.project) : null;
+    const task = req.query.task ? await findTask(req.query.task) : null;
+    const notes = await store.listPmNotes({ includeDeleted: req.query.deleted === 'true', clientId: client?.id, projectId: project?.id, taskId: task?.id });
+    const context = await noteContext(notes);
+    res.json(notes.map((note) => presentNote(note, { ...context, content: req.query.content === 'true' })));
+  }));
+
+  v1.get('/notes/pm/:id', route(async (req, res) => res.json(await showNote(await findNote(req.params.id)))));
+
+  // A new note tied to `task`, `project`, `client` or nothing, filed in its ties' folders and named from its title. With
+  // `path` (a file you made on the Mac, sent by the agent) it goes there, tied by its folders unless ties are given.
+  v1.post('/notes/pm', route(async (req, res) => {
+    const body = req.body || {};
+    const content = body.content === undefined ? null : noteContent(body.content);
+    let notePath;
+    let ties;
+    if (body.path !== undefined) {
+      notePath = cleanPmNotePath(body.path) || fail(400, 'A note path is a relative .md file');
+      if (hasTie(body)) ties = await tiesFrom(body);
+      else {
+        const context = await noteContext();
+        ties = { task: null, ...placeNote(notePath, context.clients, context.projects) };
+      }
+    } else {
+      ties = await tiesFrom(body);
+      notePath = freePath(pathFor(ties, fileNameFor(text(body.title) || 'Untitled', ties.task)), await takenPaths());
+    }
+    const initial = content ?? `# ${text(body.title) || 'Untitled'}\n\n`;
+    const note = await store.createPmNote({ path: notePath, content: initial, hash: contentHash(initial), ...tieColumns(ties) });
+    if (!note) await conflict(await store.getPmNoteByPath(notePath));
+    res.status(201).json(await showNote(note));
+  }));
+
+  // Saves the text and/or reties the note (`task`, `project` or `client`; all null for standalone), which moves its file.
+  v1.put('/notes/pm/:id', route(async (req, res) => {
+    const body = req.body || {};
+    const current = await findNote(req.params.id);
+    const changes = {};
+    if (body.content !== undefined) Object.assign(changes, { content: noteContent(body.content), hash: contentHash(body.content) });
+    if (body.path !== undefined) changes.path = cleanPmNotePath(body.path) || fail(400, 'A note path is a relative .md file');
+    if (hasTie(body)) {
+      const ties = await tiesFrom(body);
+      Object.assign(changes, tieColumns(ties));
+      if (body.path === undefined) {
+        // Same file name, in the new ties' folders; a task's key in front of it follows the task.
+        const oldTask = current.task_id ? await store.getTask(current.task_id) : null;
+        let stem = current.path.split('/').pop().replace(/\.md$/i, '');
+        const oldKey = oldTask ? taskKey(oldTask) : '';
+        if (oldKey && stem.startsWith(`${oldKey} `)) stem = stem.slice(oldKey.length + 1);
+        const wanted = pathFor(ties, fileNameFor(stem, ties.task));
+        changes.path = wanted.toLowerCase() === current.path.toLowerCase() ? current.path : freePath(wanted, await takenPaths(current.id));
+      }
+    }
+    if (!Object.keys(changes).length) return res.json(await showNote(current));
+    const saved = await store.updatePmNote(current.id, changes, body.base_version ?? null)
+      .catch((error) => (error.code === 'ER_DUP_ENTRY' ? fail(409, 'Another note already has that name') : Promise.reject(error)));
+    if (!saved) await conflict(await store.getPmNote(current.id));
+    res.json(await showNote(saved));
+  }));
+
+  v1.delete('/notes/pm/:id', route(async (req, res) => {
+    const current = await findNote(req.params.id);
+    if (!await store.deletePmNote(current.id, req.query.base_version ?? null)) await conflict(await store.getPmNote(current.id));
+    res.status(204).end();
+  }));
+
+  // Highlighted text → tasks: AI (run by `pm agent`, like plans) proposes them; you review them and create the ones you
+  // want with POST /tasks. The answer is read with GET /notes/pm/suggestions/:launch.
+  v1.post('/notes/pm/:id/tasks', route(async (req, res) => {
+    const note = await showNote(await findNote(req.params.id));
+    const selection = String(req.body?.selection ?? '').trim() || fail(400, 'Highlight the text to turn into tasks first');
+    if (selection.length > 20000) fail(400, 'Highlight less text: up to 20,000 characters');
+    if (!(await agentStatus()).online) fail(409, 'AI runs through pm agent on your Mac, and it is not running. Start it with `pm agent install`');
+    const project = note.project ? await store.getProject(note.project.id) : null;
+    const planning = await loadPlanning(store).catch(() => ({}));
+    const request = noteTasksRequest({ selection, note, project, model: planning.claude_model || null });
+    const launch = await store.createLaunch({ projectId: project?.id ?? null, action: 'ai', title: `Tasks from ${note.title}`, options: { purpose: 'note-tasks', note_id: note.id, request } });
+    res.status(202).json({ id: launch.id, status: launch.status });
+  }));
+
+  v1.get('/notes/pm/suggestions/:launch', route(async (req, res) => {
+    const launch = await store.getLaunch(req.params.launch);
+    if (!launch || launch.action !== 'ai' || launch.options?.purpose !== 'note-tasks') fail(404, 'Suggestion not found');
+    const project = launch.project_id ? await store.getProject(launch.project_id) : null;
+    res.json({
+      id: launch.id, status: launch.status, note_id: launch.options.note_id, project: project ? { id: project.id, name: project.name, client_slug: project.client_slug } : null,
+      tasks: launch.status === 'done' ? readNoteTasks(launch.output) : [],
+      message: launch.status === 'failed' ? launch.message : launch.status === 'expired' ? 'pm agent did not pick this up. Is it running?' : null
+    });
+  }));
+
   // ----------------------------------------------------------------------------------------------------------- tasks
 
   v1.get('/tasks', route(async (req, res) => {
@@ -1024,12 +1165,15 @@ export function createApp({
     const project = launch.project_id ? await store.getProject(launch.project_id) : null;
     // A planning job carries the request for Claude (the facts, the rules, the answer's shape).
     const plan = launch.action === 'plan' ? await store.getPlan(launch.options?.plan_id) : null;
-    return res.json({ launch, task: task && await taskForLaunch(task), project, ...(plan?.request && { plan: { id: plan.id, ...plan.request } }) });
+    // A question for AI (tasks from a note) carries its request; the answer comes back with the finish.
+    const ai = launch.action === 'ai' ? launch.options?.request ?? null : null;
+    return res.json({ launch, task: task && await taskForLaunch(task), project, ...(plan?.request && { plan: { id: plan.id, ...plan.request } }), ...(ai && { ai }) });
   }));
 
   v1.post('/launches/:id/finish', route(async (req, res) => {
     const launch = (await store.getLaunch(req.params.id)) || fail(404, 'Launch not found');
-    res.json(await store.finishLaunch(launch.id, { ok: Boolean(req.body?.ok), message: req.body?.message, url: req.body?.url }));
+    const output = req.body?.output !== undefined && launch.action === 'ai' ? req.body.output : null;
+    res.json(await store.finishLaunch(launch.id, { ok: Boolean(req.body?.ok), message: req.body?.message, url: req.body?.url, output }));
   }));
 
   app.use((req, res) => res.status(404).json({ error: 'Route not found', path: req.path }));
@@ -1038,7 +1182,7 @@ export function createApp({
   app.use((error, req, res, next) => {
     if (error.type === 'entity.too.large') return res.status(413).json({ error: 'Request body is too large' });
     if (error.type === 'entity.parse.failed') return res.status(400).json({ error: 'Invalid JSON body' });
-    if (error instanceof HttpError || error.status) return res.status(error.status).json({ error: error.message });
+    if (error instanceof HttpError || error.status) return res.status(error.status).json({ error: error.message, ...(error.note !== undefined && { note: error.note }) });
     console.error(error);
     return res.status(500).json({ error: 'Something went wrong' });
   });

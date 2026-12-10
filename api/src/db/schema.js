@@ -390,7 +390,29 @@ export const migrations = [
   // A pull request's standing, read at each sync and by webhooks: checks (passing, failing, pending), the review decision, whether it
   // merges cleanly, how many review threads are open, and its branch.
   [48, `ALTER TABLE tasks ADD COLUMN pr_checks VARCHAR(16) NULL, ADD COLUMN pr_review VARCHAR(24) NULL, ADD COLUMN pr_mergeable VARCHAR(16) NULL,
-    ADD COLUMN pr_threads INT NULL, ADD COLUMN pr_head_ref VARCHAR(255) NULL`]
+    ADD COLUMN pr_threads INT NULL, ADD COLUMN pr_head_ref VARCHAR(255) NULL`],
+  // Notes (pm-notes.js), tied to a client, a project, a task or nothing; a task's note carries its project and client too.
+  // `pm agent` keeps a copy in `~/.pm/notes/` at `path`. A deleted note stays as a tombstone so the agent knows to remove the
+  // file too; `version` goes up with every save.
+  [49, `CREATE TABLE IF NOT EXISTS pm_notes (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    client_id BIGINT UNSIGNED NULL,
+    project_id BIGINT UNSIGNED NULL,
+    task_id BIGINT UNSIGNED NULL,
+    path VARCHAR(400) NOT NULL,
+    content MEDIUMTEXT NOT NULL,
+    hash CHAR(64) CHARACTER SET ascii NOT NULL,
+    version INT UNSIGNED NOT NULL DEFAULT 1,
+    deleted BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT pm_notes_client_fk FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE SET NULL,
+    CONSTRAINT pm_notes_project_fk FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE SET NULL,
+    CONSTRAINT pm_notes_task_fk FOREIGN KEY (task_id) REFERENCES tasks(id) ON DELETE SET NULL,
+    UNIQUE INDEX pm_notes_path_unique (path)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`],
+  // What AI answered for a launch that asks it something (tasks from a note), for the page that is waiting on it.
+  [50, 'ALTER TABLE launches ADD COLUMN output JSON NULL AFTER result_url']
 ];
 
 // A lock keeps two starting API containers (a blue/green rollout) from running the same migration at once.

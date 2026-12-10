@@ -262,9 +262,50 @@ export class MemoryStore {
     return [...new Set(this.launches.filter((launch) => launch.task_id === taskId && launch.action === action && launch.status === 'done' && launch.result_url)
       .reverse().map((launch) => launch.result_url))];
   }
-  async finishLaunch(id, { ok, message, url }) {
-    Object.assign(await this.getLaunch(id), { status: ok ? 'done' : 'failed', message, result_url: url ?? null });
+  async finishLaunch(id, { ok, message, url, output = null }) {
+    Object.assign(await this.getLaunch(id), { status: ok ? 'done' : 'failed', message, result_url: url ?? null, output });
     return this.getLaunch(id);
+  }
+
+  async listPmNotes({ includeDeleted = false, clientId, projectId, taskId } = {}) {
+    this.pmNotes ||= [];
+    const wanted = (value, against) => value === undefined || value === null || against === Number(value);
+    return this.pmNotes.filter((note) => (includeDeleted || !note.deleted) && wanted(clientId, note.client_id) && wanted(projectId, note.project_id) && wanted(taskId, note.task_id))
+      .map((note) => ({ ...note }))
+      .sort((left, right) => right.updated_at.localeCompare(left.updated_at) || right.id - left.id);
+  }
+  async getPmNote(id) {
+    const note = (this.pmNotes || []).find((item) => item.id === Number(id));
+    return note ? { ...note } : null;
+  }
+  async getPmNoteByPath(notePath) {
+    const note = (this.pmNotes || []).find((item) => item.path === notePath);
+    return note ? { ...note } : null;
+  }
+  async createPmNote({ path: notePath, content, hash, client_id = null, project_id = null, task_id = null }) {
+    this.pmNotes ||= [];
+    const existing = this.pmNotes.find((item) => item.path === notePath);
+    if (existing && !existing.deleted) return null;
+    const ties = { client_id, project_id, task_id };
+    if (existing) Object.assign(existing, { content, hash, ...ties, deleted: false, version: existing.version + 1, updated_at: this.clock() });
+    else this.pmNotes.push({ id: this.pmNotes.length + 1, path: notePath, content, hash, ...ties, version: 1, deleted: false, created_at: this.clock(), updated_at: this.clock() });
+    return this.getPmNoteByPath(notePath);
+  }
+  async updatePmNote(id, { path: notePath, content, hash, client_id, project_id, task_id }, baseVersion = null) {
+    const note = (this.pmNotes || []).find((item) => item.id === Number(id) && !item.deleted);
+    if (!note || (baseVersion != null && note.version !== Number(baseVersion))) return null;
+    if (notePath !== undefined && this.pmNotes.some((item) => item !== note && item.path === notePath)) throw Object.assign(new Error('duplicate'), { code: 'ER_DUP_ENTRY' });
+    if (notePath !== undefined) note.path = notePath;
+    for (const [column, value] of Object.entries({ client_id, project_id, task_id })) if (value !== undefined) note[column] = value;
+    if (content !== undefined) Object.assign(note, { content, hash });
+    Object.assign(note, { version: note.version + 1, updated_at: this.clock() });
+    return this.getPmNote(id);
+  }
+  async deletePmNote(id, baseVersion = null) {
+    const note = (this.pmNotes || []).find((item) => item.id === Number(id) && !item.deleted);
+    if (!note || (baseVersion != null && note.version !== Number(baseVersion))) return false;
+    Object.assign(note, { deleted: true, version: note.version + 1, updated_at: this.clock() });
+    return true;
   }
 
   async syncStarted(source) {
