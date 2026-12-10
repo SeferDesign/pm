@@ -29,23 +29,26 @@ enum Route: String, CaseIterable, Hashable, Identifiable {
         }
     }
 
-    var systemImage: String {
+    var icon: String {
         switch self {
-        case .today: "sun.max"
-        case .inProgress: "circle.lefthalf.filled"
-        case .plan: "calendar.badge.clock"
-        case .upcoming: "calendar"
-        case .tasks: "checklist"
-        case .notes: "doc.text"
-        case .projects: "square.stack.3d.up"
-        case .clients: "person.2"
+        case .today: "calendar-check"
+        case .inProgress: "house"
+        case .plan: "calendar-clock"
+        case .upcoming: "calendar-days"
+        case .tasks: "list-todo"
+        case .notes: "notebook-pen"
+        case .projects: "folder-kanban"
+        case .clients: "users"
         case .changes: "bell"
-        case .onboarding: "person.badge.plus"
-        case .sources: "arrow.triangle.2.circlepath"
-        case .linear: "link"
-        case .accounts: "key"
+        case .onboarding: "rocket"
+        case .sources: "refresh-cw"
+        case .linear: "link-2"
+        case .accounts: "key-round"
         }
     }
+
+    /// The icon's name in the asset catalog, for the places that take an image name (the iPhone's tabs).
+    var imageName: String { Lucide.asset(icon) }
 }
 
 /// Where the main window is, and which task is open beside the list. The launcher and `seferpm://` links set it too.
@@ -58,8 +61,32 @@ final class AppRouter {
         case note(Int)
     }
 
+    /// Where an open task shows: in a pane beside the page, or as a page of its own (a Settings choice on the Mac and iPad).
+    enum TaskOpening: String, CaseIterable, Identifiable {
+        case sidebar, page
+
+        var id: String { rawValue }
+        var title: String { self == .sidebar ? "In a sidebar" : "As a page" }
+        var icon: String { self == .sidebar ? "panel-right" : "file-text" }
+
+        static let defaultsKey = "taskOpening"
+        static var stored: TaskOpening { UserDefaults.standard.string(forKey: defaultsKey).flatMap(TaskOpening.init) ?? .sidebar }
+    }
+
+    var taskOpening = TaskOpening.stored {
+        didSet {
+            UserDefaults.standard.set(taskOpening.rawValue, forKey: TaskOpening.defaultsKey)
+            if taskOpening == .page, oldValue != .page { selectedTaskID = nil }
+        }
+    }
+
     var route: Route = .today {
-        didSet { if route != oldValue { path = [] } }
+        didSet {
+            guard route != oldValue else { return }
+            path = []
+            // A task page belongs to the page it was opened from; a task in the sidebar stays open as you move around.
+            if taskOpening == .page { selectedTaskID = nil }
+        }
     }
     var path: [Destination] = []
     var selectedTaskID: Int?

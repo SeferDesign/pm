@@ -10,6 +10,9 @@ Guide for the Apple app in this folder. See [docs/apple.md](../docs/apple.md) fo
 - Nothing about the owner goes in the project: the team id and the default server live in the git-ignored `PM/LocalSigning.xcconfig`.
 - The look is Linear's: dense, quiet, hairline dividers, one accent. Use `Theme`, `Components` and the existing row, chip and
   header views rather than new styling.
+- Icons are Lucide's, as on the web: `Lucide("name")` or `Label("Title", icon: "name")` (`PM/UI/Icon.swift`), never an SF Symbol. A new
+  icon goes in the list in `scripts/lucide.py`, which you run from `apple/` to rebuild the asset catalog.
+- A color field uses `ColorField` (swatches, none, any color, a hex field), never a bare text box.
 - Models and `APIClient` are `nonisolated`; UI is main-actor by default. Models decode snake_case, leave out fields the app does not
   use, and make anything that might be absent optional.
 - New Swift files in `PM/` and `PMTests/` are picked up automatically (synchronised folders); do not edit `project.pbxproj` for them.

@@ -60,7 +60,7 @@ struct TaskSection: Identifiable {
     var title: String
     var tasks: [PMTask]
     var tint: Color = Theme.secondary
-    var systemImage: String?
+    var icon: String?
     var id: String { title }
 }
 
@@ -86,7 +86,7 @@ struct TaskSections: View {
                             Divider().overlay(Theme.divider)
                         }
                     } header: {
-                        GroupHeader(title: section.title, count: section.tasks.count, tint: section.tint, systemImage: section.systemImage)
+                        GroupHeader(title: section.title, count: section.tasks.count, tint: section.tint, icon: section.icon)
                     }
                 }
             }
@@ -94,7 +94,7 @@ struct TaskSections: View {
     }
 }
 
-/// One task, opened beside the list: its details, what to do with it, and the prompt an agent would get.
+/// One task, opened beside the list or as a page of its own: its details, what to do with it, and the prompt an agent would get.
 struct TaskDetailView: View {
     @Environment(AppSession.self) private var session
     @Environment(AppRouter.self) private var router
@@ -106,12 +106,13 @@ struct TaskDetailView: View {
     #else
     private var beside: Bool { true }
     #endif
+    private var asPage: Bool { beside && router.taskOpening == .page }
 
     var body: some View {
         VStack(spacing: 0) {
             if beside { closeBar }
             Loaded(load: { [id] session in try await session.get("/tasks/\(id)") as TaskDetail }) { detail, _ in
-                TaskDetailBody(detail: detail)
+                TaskDetailBody(detail: detail, asPage: asPage)
             }
             .id(id)
         }
@@ -121,17 +122,25 @@ struct TaskDetailView: View {
 }
 
 extension TaskDetailView {
-    /// A close button at the top of the pane, where it can be found; Escape does the same.
+    /// A close button at the top of the pane (a Back button on a page), where it can be found; Escape does the same.
     private var closeBar: some View {
         HStack {
-            Text("Task").font(Theme.small.weight(.medium)).foregroundStyle(Theme.secondary)
-            Spacer()
-            Button { router.selectedTaskID = nil } label: {
-                Label("Close", systemImage: "xmark").labelStyle(.titleAndIcon)
+            if asPage {
+                Button { router.selectedTaskID = nil } label: { Label("Back", icon: "chevron-left").labelStyle(.titleAndIcon) }
+                    .buttonStyle(.quiet)
+                    .keyboardShortcut(.cancelAction)
+                    .help("Back to the list (Esc)")
+                Spacer()
+            } else {
+                Text("Task").font(Theme.small.weight(.medium)).foregroundStyle(Theme.secondary)
+                Spacer()
+                Button { router.selectedTaskID = nil } label: {
+                    Label("Close", icon: "x").labelStyle(.titleAndIcon)
+                }
+                .buttonStyle(.quiet)
+                .keyboardShortcut(.cancelAction)
+                .help("Close the task (Esc)")
             }
-            .buttonStyle(.quiet)
-            .keyboardShortcut(.cancelAction)
-            .help("Close the task (Esc)")
         }
         .padding(.horizontal, 14).padding(.vertical, 8)
         .overlay(alignment: .bottom) { Divider().overlay(Theme.divider) }
@@ -142,6 +151,8 @@ private struct TaskDetailBody: View {
     @Environment(AppSession.self) private var session
     @Environment(AppRouter.self) private var router
     var detail: TaskDetail
+    /// On a page of its own the text stays a readable width, centered.
+    var asPage = false
     private var task: PMTask { detail.task }
 
     var body: some View {
@@ -163,14 +174,14 @@ private struct TaskDetailBody: View {
                         if !task.isActive { Button("Start") { Task { await session.update(task, status: "in_progress") } }.buttonStyle(.quiet) }
                         Button("Done") { Task { await session.update(task, status: "done") } }.buttonStyle(.quiet)
                     }
-                    Button { Task { await session.update(task, focus: !task.focus) } } label: { Label(task.focus ? "Focused" : "Focus", systemImage: task.focus ? "star.fill" : "star") }.buttonStyle(.quiet)
+                    Button { Task { await session.update(task, focus: !task.focus) } } label: { Label(task.focus ? "Focused" : "Focus", icon: task.focus ? "star-filled" : "star") }.buttonStyle(.quiet)
                     Menu {
                         TaskMenu(task: task)
-                    } label: { Label("More", systemImage: "ellipsis") }
+                    } label: { Label("More", icon: "ellipsis") }
                     .menuStyle(.button).buttonStyle(.quiet).fixedSize()
                 }
 
-                Button { Task { await session.launch(task: task) } } label: { Label("Start a T3 thread", systemImage: "sparkles") }
+                Button { Task { await session.launch(task: task) } } label: { Label("Start a T3 thread", icon: "sparkles") }
                     .buttonStyle(.prominent)
                     .disabled(task.projectRepoPath == nil)
                     .help(task.projectRepoPath == nil ? "Set a repository folder on the project first (on the web: project settings)." : "Opens or starts a T3 thread for this task")
@@ -182,7 +193,7 @@ private struct TaskDetailBody: View {
                         Button("Re-run failed checks") { Task { await session.rerunChecks(task) } }.buttonStyle(.quiet).disabled(!pr.checksFailing)
                         Menu {
                             PullRequestMenuItems(task: task, status: pr)
-                        } label: { Label("Follow up", systemImage: "arrow.uturn.forward") }
+                        } label: { Label("Follow up", icon: "redo-2") }
                         .menuStyle(.button).buttonStyle(.quiet).fixedSize()
                     }
                     if let branch = pr.headRef { Text(branch).font(Theme.mono).foregroundStyle(Theme.secondary).textSelection(.enabled) }
@@ -217,7 +228,8 @@ private struct TaskDetailBody: View {
                 }
             }
             .padding(18)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: asPage ? 760 : .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity)
         }
     }
 }
@@ -230,16 +242,16 @@ private struct FlowChips: View {
         FlowLayout {
             if let name = task.clientName { ClientChip(name: name, color: task.clientColorValue) }
             if let project = task.projectName { ProjectChip(name: project) }
-            if let due = task.dueText { Chip(due, systemImage: "flag", tint: task.isOverdue ? Theme.danger : Theme.secondary) }
-            if let plan = task.plannedFor { Chip("Planned \(Day.relative(plan))", systemImage: "calendar") }
-            Chip(task.sourceName, systemImage: task.sourceIcon)
-            if task.recurring == true { Chip("Recurring", systemImage: "repeat") }
-            if let minutes = task.estimateMinutes { Chip(Clock.duration(minutes), systemImage: "clock") }
+            if let due = task.dueText { Chip(due, icon: "flag", tint: task.isOverdue ? Theme.danger : Theme.secondary) }
+            if let plan = task.plannedFor { Chip("Planned \(Day.relative(plan))", icon: "calendar") }
+            Chip(task.sourceName, icon: task.sourceIcon)
+            if task.recurring == true { Chip("Recurring", icon: "repeat") }
+            if let minutes = task.estimateMinutes { Chip(Clock.duration(minutes), icon: "clock") }
             if let pr = task.prStatus {
-                if let text = pr.checksText { Chip(text, systemImage: pr.checksFailing ? "xmark.circle" : pr.checks == "passing" ? "checkmark.circle" : "circle.dotted", tint: pr.checksFailing ? Theme.danger : pr.checks == "passing" ? Theme.success : Theme.secondary) }
-                if let text = pr.reviewText { Chip(text, systemImage: pr.changesRequested ? "exclamationmark.bubble" : pr.review == "approved" ? "checkmark.seal" : "eye", tint: pr.changesRequested ? Theme.danger : pr.review == "approved" ? Theme.success : Theme.secondary) }
-                if let text = pr.threadsText { Chip(text, systemImage: "text.bubble", tint: Theme.danger) }
-                if let text = pr.conflictText { Chip(text, systemImage: "arrow.triangle.merge", tint: Theme.danger) }
+                if let text = pr.checksText { Chip(text, icon: pr.checksFailing ? "circle-x" : pr.checks == "passing" ? "circle-check" : "circle-dashed", tint: pr.checksFailing ? Theme.danger : pr.checks == "passing" ? Theme.success : Theme.secondary) }
+                if let text = pr.reviewText { Chip(text, icon: pr.changesRequested ? "message-square-warning" : pr.review == "approved" ? "badge-check" : "eye", tint: pr.changesRequested ? Theme.danger : pr.review == "approved" ? Theme.success : Theme.secondary) }
+                if let text = pr.threadsText { Chip(text, icon: "message-square", tint: Theme.danger) }
+                if let text = pr.conflictText { Chip(text, icon: "git-merge", tint: Theme.danger) }
             }
         }
     }

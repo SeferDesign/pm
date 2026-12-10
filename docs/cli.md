@@ -36,7 +36,7 @@ Every command takes `--json` and then prints exactly one object: `{"ok": true, .
 | Command | |
 | --- | --- |
 | `pm pr <id> [--rerun]` | A task's pull request, read live: its checks (each failing one named), review, open comments and what was asked for. `--rerun` asks GitHub to run the failed checks again. |
-| `pm launch <id>` | Switch T3 to the task's thread if one is still open (not settled or archived), else start one in a new worktree. |
+| `pm launch <id>` | Switch T3 to the task's thread if one is still open (not settled or archived), else start one in a new worktree. Either way the T3 Code app opens on the thread and comes to the front. |
 | `pm launch <id> --new` | Start a new T3 thread even if one is open. |
 | `pm launch <id> --rex` | A tab for the task in the project's Rex session. |
 | `pm launch <id> --editor` | The repository in the editor. |

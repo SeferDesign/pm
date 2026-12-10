@@ -36,7 +36,7 @@ struct PMApp: App {
             }
         }
 
-        MenuBarExtra("pm", systemImage: "checklist") {
+        MenuBarExtra("pm", image: Lucide.asset("list-todo")) {
             Button("Open Launcher") { LauncherPanel.shared.toggle() }
             Button("New Task…") { NewTaskPanel.shared.show() }
             Button("Open pm") { MainWindow.show() }
@@ -49,7 +49,7 @@ struct PMApp: App {
         }
 
         Settings {
-            SettingsView().environment(session)
+            SettingsView().environment(session).environment(router)
         }
     }
 

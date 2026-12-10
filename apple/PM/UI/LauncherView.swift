@@ -21,7 +21,7 @@ struct LauncherItem: Identifiable, Hashable {
     var subtitle: String?
     /// Shown at the right of the line, dimmed: a shortcut.
     var trailing: String?
-    var systemImage: String
+    var icon: String
     var tint: Color = Theme.secondary
     var kind: Kind
 }
@@ -79,23 +79,23 @@ final class LauncherModel {
     private var commands: [LauncherItem] {
         let planned = todaysPlan.map { !$0.isDrafting } ?? false
         var list: [LauncherItem] = []
-        list.append(.init(id: "cmd-new-task", section: "Create", title: "New task", subtitle: "At GitHub, ClickUp or Linear", trailing: newTaskShortcut, systemImage: "plus.circle", tint: Theme.accent, kind: .command(.newTask)))
+        list.append(.init(id: "cmd-new-task", section: "Create", title: "New task", subtitle: "At GitHub, ClickUp or Linear", trailing: newTaskShortcut, icon: "circle-plus", tint: Theme.accent, kind: .command(.newTask)))
         if let plan = todaysPlan, !plan.isDrafting {
             list.append(.init(id: "cmd-review", section: "Agenda", title: plan.isLocked ? "Open today's plan" : "Review today's plan",
                               subtitle: "\(Clock.duration(plan.blocks.reduce(0) { $0 + $1.minutes })) across \(plan.blocks.count) \(plan.blocks.count == 1 ? "block" : "blocks")\(plan.isLocked ? ", on your calendar" : "")",
-                              systemImage: "calendar.badge.clock", tint: Theme.accent, kind: .command(.reviewDay)))
+                              icon: "calendar-clock", tint: Theme.accent, kind: .command(.reviewDay)))
             if !plan.isLocked && !plan.blocks.isEmpty {
-                list.append(.init(id: "cmd-lock", section: "Agenda", title: "Approve & book today's plan", subtitle: "Adds the blocks to your calendar", systemImage: "calendar.badge.plus", tint: Theme.success, kind: .command(.lockDay)))
+                list.append(.init(id: "cmd-lock", section: "Agenda", title: "Approve & book today's plan", subtitle: "Adds the blocks to your calendar", icon: "calendar-plus", tint: Theme.success, kind: .command(.lockDay)))
             }
         }
         if !planned {
-            list.append(.init(id: "cmd-plan-day", section: "Agenda", title: todaysPlan?.isDrafting == true ? "AI is planning today…" : "Plan my day", subtitle: "From your calendars and tasks, with AI", systemImage: "sparkles", tint: Theme.accent, kind: .command(.planDay)))
+            list.append(.init(id: "cmd-plan-day", section: "Agenda", title: todaysPlan?.isDrafting == true ? "AI is planning today…" : "Plan my day", subtitle: "From your calendars and tasks, with AI", icon: "sparkles", tint: Theme.accent, kind: .command(.planDay)))
         }
-        list.append(.init(id: "cmd-plan-week", section: "Agenda", title: "Plan my week", subtitle: "Monday to Friday, around your meetings", systemImage: "calendar", kind: .command(.planWeek)))
-        list.append(.init(id: "cmd-plan-tomorrow", section: "Agenda", title: "Plan tomorrow", subtitle: nil, systemImage: "sunrise", kind: .command(.planTomorrow)))
-        list.append(.init(id: "cmd-sync", section: "Commands", title: "Sync all sources", subtitle: nil, systemImage: "arrow.triangle.2.circlepath", kind: .command(.sync)))
+        list.append(.init(id: "cmd-plan-week", section: "Agenda", title: "Plan my week", subtitle: "Monday to Friday, around your meetings", icon: "calendar", kind: .command(.planWeek)))
+        list.append(.init(id: "cmd-plan-tomorrow", section: "Agenda", title: "Plan tomorrow", subtitle: nil, icon: "sunrise", kind: .command(.planTomorrow)))
+        list.append(.init(id: "cmd-sync", section: "Commands", title: "Sync all sources", subtitle: nil, icon: "refresh-cw", kind: .command(.sync)))
         #if os(macOS)
-        list.append(.init(id: "cmd-open", section: "Commands", title: "Open pm", subtitle: "The full app", systemImage: "macwindow", kind: .command(.openApp)))
+        list.append(.init(id: "cmd-open", section: "Commands", title: "Open pm", subtitle: "The full app", icon: "app-window", kind: .command(.openApp)))
         #endif
         return list
     }
@@ -103,7 +103,7 @@ final class LauncherModel {
     /// The pages of the app, for typing a name and going there. Not listed until you type.
     private var pages: [LauncherItem] {
         Route.allCases.map { route in
-            LauncherItem(id: "page-\(route.rawValue)", section: "Go to", title: route.title, subtitle: "Open the page", systemImage: route.systemImage, kind: .command(.goTo(route)))
+            LauncherItem(id: "page-\(route.rawValue)", section: "Go to", title: route.title, subtitle: "Open the page", icon: route.icon, kind: .command(.goTo(route)))
         }
     }
 
@@ -119,7 +119,7 @@ final class LauncherModel {
     private func taskItem(_ task: PMTask, section: String) -> LauncherItem {
         LauncherItem(id: "task-\(section)-\(task.id)", section: section, title: task.title,
                      subtitle: [task.clientName, task.projectName, task.dueText].compactMap { $0 }.joined(separator: " · "),
-                     systemImage: task.isActive ? "circle.lefthalf.filled" : "circle.dashed", tint: task.isActive ? Theme.inProgress : task.isOverdue ? Theme.danger : Theme.secondary, kind: .task(task))
+                     icon: task.isActive ? "circle-dot" : "circle-dashed", tint: task.isActive ? Theme.inProgress : task.isOverdue ? Theme.danger : Theme.secondary, kind: .task(task))
     }
 
     var items: [LauncherItem] {
@@ -129,7 +129,7 @@ final class LauncherModel {
             if let plan = todaysPlan, !plan.isDrafting {
                 list += plan.blocks.prefix(5).map { block in
                     LauncherItem(id: "block-\(block.id)", section: "Today's plan", title: block.title, subtitle: "\(Clock.label(block.startLocal))–\(Clock.label(block.endLocal))",
-                                 systemImage: block.onCalendar ? "calendar.badge.checkmark" : "clock", kind: .planBlock(block))
+                                 icon: block.onCalendar ? "calendar-check" : "clock", kind: .planBlock(block))
                 }
             }
             var seen = Set<Int>()
@@ -143,8 +143,8 @@ final class LauncherModel {
         }
         var list = (commands + pages).filter { ($0.title + " " + ($0.subtitle ?? "")).lowercased().contains(text) }
         list += results.tasks.map { taskItem($0, section: "Tasks") }
-        list += results.projects.map { LauncherItem(id: "project-\($0.id)", section: "Projects", title: $0.name, subtitle: $0.clientName, systemImage: "square.stack.3d.up", kind: .project($0)) }
-        list += results.clients.map { LauncherItem(id: "client-\($0.id)", section: "Clients", title: $0.name, subtitle: nil, systemImage: "person.2", kind: .client($0)) }
+        list += results.projects.map { LauncherItem(id: "project-\($0.id)", section: "Projects", title: $0.name, subtitle: $0.clientName, icon: "folder-kanban", kind: .project($0)) }
+        list += results.clients.map { LauncherItem(id: "client-\($0.id)", section: "Clients", title: $0.name, subtitle: nil, icon: "users", kind: .client($0)) }
         return list
     }
 
@@ -190,7 +190,7 @@ final class LauncherModel {
     func open(_ item: LauncherItem, close: () -> Void) {
         let router = Shared.router
         switch item.kind {
-        case .task(let task): router.select(task); router.show(.tasks)
+        case .task(let task): router.show(.tasks); router.select(task)
         case .planBlock(let block): if let id = block.taskId { router.selectedTaskID = id }
         case .project(let project): router.open(.project("\(project.clientSlug ?? "")/\(project.slug)"))
         case .client(let client): router.open(.client(client.slug))
@@ -278,7 +278,7 @@ struct LauncherView: View {
         let items = model.items
         VStack(spacing: 0) {
             HStack(spacing: 10) {
-                Image(systemName: "magnifyingglass").foregroundStyle(Theme.secondary)
+                Lucide("search").foregroundStyle(Theme.secondary)
                 TextField("Search tasks and projects, or plan your day", text: $model.query)
                     .textFieldStyle(.plain).font(.system(size: 17)).focused($focused)
                     .onSubmit { if let item = model.selected { Task { await model.run(item, close: close) } } }
@@ -379,7 +379,7 @@ struct LauncherRow: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Image(systemName: item.systemImage).font(.system(size: 13 * Theme.scale)).foregroundStyle(item.tint).frame(width: 22)
+            Lucide(item.icon, size: 14 * Theme.scale).foregroundStyle(item.tint).frame(width: 22)
             #if os(macOS)
             Text(item.title).font(Theme.body).foregroundStyle(Theme.primary).lineLimit(1)
             if let subtitle = item.subtitle, !subtitle.isEmpty { Text(subtitle).font(Theme.small).foregroundStyle(Theme.secondary).lineLimit(1) }

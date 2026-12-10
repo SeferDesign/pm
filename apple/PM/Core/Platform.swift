@@ -18,6 +18,18 @@ nonisolated enum Platform {
     }
 }
 
+extension Platform {
+    /// Whether the app has room for a task beside the list: the Mac and the iPad, not the iPhone (where a task is a sheet).
+    @MainActor
+    static var hasTaskPane: Bool {
+        #if os(macOS)
+        true
+        #else
+        UIDevice.current.userInterfaceIdiom != .phone
+        #endif
+    }
+}
+
 nonisolated enum Pasteboard {
     @MainActor
     static func copy(_ text: String) {

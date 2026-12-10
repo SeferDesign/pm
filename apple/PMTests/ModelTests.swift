@@ -74,7 +74,7 @@ struct ModelTests {
     @Test func aJiraTaskAndAccountDecode() throws {
         let task = try decoder.decode(PMTask.self, from: Data(#"{"id":5,"title":"Fix login","source":"jira","state":"active","focus":false,"external_id":"WEB-12"}"#.utf8))
         #expect(task.sourceName == "Jira")
-        #expect(task.sourceIcon == "rectangle.stack")
+        #expect(task.sourceIcon == "square-kanban")
         let accounts = try decoder.decode(Accounts.self, from: Data(#"{"accounts":[{"id":3,"provider":"jira","login":"rob@example.com","name":"acme.atlassian.net"}]}"#.utf8))
         #expect(accounts.accounts[0].provider == "jira")
     }
