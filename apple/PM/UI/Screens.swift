@@ -1,12 +1,41 @@
 import SwiftUI
 
-// The pages of the web app, one after the other: In Progress, Tasks, Upcoming, Projects, Clients, Changes, Sources, Accounts.
+// The pages of the web app, one after the other: Today, In Progress, Tasks, Upcoming, Projects, Clients, Changes, Sources, Accounts.
 
 private func page<Content: View>(_ title: String, subtitle: String? = nil, @ViewBuilder _ content: () -> Content) -> some View {
     VStack(spacing: 0) {
         PageTitle(title, subtitle: subtitle)
         Divider().overlay(Theme.divider)
         ScrollView { content() }
+    }
+}
+
+// MARK: Today
+
+/// What needs working on now: overdue, planned or due today, and tomorrow.
+struct TodayScreen: View {
+    @Environment(AppSession.self) private var session
+    @State private var newTask = false
+
+    var body: some View {
+        VStack(spacing: 0) {
+            PageTitle(title: "Today", subtitle: "What needs your attention now: overdue tasks and the ones planned for or due today and tomorrow.") {
+                HStack(spacing: 8) {
+                    Button { newTask = true } label: { Label("New task", systemImage: "plus") }.buttonStyle(.quiet)
+                    Button { Task { await session.sync() } } label: { Label("Sync", systemImage: "arrow.triangle.2.circlepath") }.buttonStyle(.quiet)
+                }
+            }
+            Divider().overlay(Theme.divider)
+            Loaded(load: { session in try await session.get("/tasks", query: ["scheduled": "true", "limit": "500"]) as [PMTask] }) { tasks, _ in
+                ScrollView { TaskSections(sections: Self.sections(tasks), empty: "Nothing is overdue, or planned or due today or tomorrow. See Upcoming for what is further out.") }
+            }
+        }
+        .sheet(isPresented: $newTask) { NewTaskView().environment(session) }
+    }
+
+    /// The Overdue, Today and Tomorrow sections of the upcoming buckets.
+    static func sections(_ tasks: [PMTask], today: String = Day.today()) -> [TaskSection] {
+        UpcomingScreen.buckets(tasks, today: today).filter { ["Overdue", "Today", "Tomorrow"].contains($0.title) }
     }
 }
 

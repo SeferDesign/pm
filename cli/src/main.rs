@@ -66,6 +66,8 @@ enum Cmd {
         /// today, tomorrow, monday (the next one), +N (days from now), YYYY-MM-DD, or none to clear it.
         when: String,
     },
+    /// What needs working on now: open tasks that are overdue or planned or due today or tomorrow.
+    Today,
     /// Open tasks with a day (planned, else due): overdue, today, tomorrow, this week, later.
     Upcoming,
     /// What changed at GitHub, ClickUp, Linear and Jira since you last looked (then marks it seen, unless --keep).
@@ -909,6 +911,13 @@ fn run(command: Cmd, out: &Out) -> Result<()> {
             let day = plan_day(&when, &today())?;
             let task = api.patch(&format!("/tasks/{id}"), &json!({ "planned_for": day }))?;
             out.done(match &day { Some(day) => format!("Planned for {day}: {}", task_line(&task)), None => format!("Cleared the plan: {}", task_line(&task)) }, json!({ "task": task }));
+            Ok(())
+        }
+        Cmd::Today => {
+            let tasks = api.get("/tasks?scheduled=true&limit=500")?;
+            let list: Vec<Value> = tasks.as_array().cloned().unwrap_or_default().into_iter().filter(|task| is_due_soon(task, &today())).collect();
+            let text = if list.is_empty() { "Nothing is overdue, or planned or due today or tomorrow. `pm upcoming` shows what is further out.".to_string() } else { upcoming_text(&list, &today()) };
+            out.done(text, json!({ "tasks": list }));
             Ok(())
         }
         Cmd::Upcoming => {
@@ -2584,6 +2593,15 @@ fn plan_day(when: &str, today: &str) -> Result<Option<String>> {
     Ok(Some(day_string(day)))
 }
 
+/// A task whose day (planned, else due) is tomorrow or earlier: what `pm today` lists.
+fn is_due_soon(task: &Value, today: &str) -> bool {
+    let day = Some(str_of(task, "planned_for")).filter(|day| !day.is_empty()).unwrap_or(str_of(task, "due_date"));
+    match (day_number(day.get(..10).unwrap_or(day)), day_number(today)) {
+        (Some(number), Some(now)) => number <= now + 1,
+        _ => false,
+    }
+}
+
 /// Scheduled tasks under Overdue, Today, Tomorrow, Later this week, Next week and Later, as the web app groups them.
 fn upcoming_text(tasks: &[Value], today: &str) -> String {
     let now = day_number(today).unwrap_or(0);
@@ -2745,6 +2763,20 @@ mod tests {
         let text = upcoming_text(&tasks, "2026-12-09");
         let order: Vec<&str> = text.lines().filter(|line| !line.starts_with(' ')).collect();
         assert_eq!(order, vec!["Overdue", "Tomorrow", "Next week"]);
+    }
+
+    #[test]
+    fn today_keeps_only_what_is_overdue_or_due_by_tomorrow() {
+        let tasks = vec![
+            json!({ "id": 1, "state": "open", "due_date": "2026-12-01" }),
+            json!({ "id": 2, "state": "open", "due_date": "2026-12-10T00:00:00Z" }),
+            json!({ "id": 3, "state": "open", "due_date": "2026-12-11" }),
+            json!({ "id": 4, "state": "open", "due_date": "2026-12-12" }),
+            json!({ "id": 5, "state": "open", "due_date": "2026-12-01", "planned_for": "2026-12-20" }),
+            json!({ "id": 6, "state": "open" }),
+        ];
+        let ids: Vec<u64> = tasks.iter().filter(|task| is_due_soon(task, "2026-12-10")).map(|task| num(task, "id") as u64).collect();
+        assert_eq!(ids, vec![1, 2, 3]);
     }
 
     #[test]

@@ -101,7 +101,7 @@ See [docs/sources.md](docs/sources.md) for how notes link to clients and how eac
 
 Around that:
 
-- **Upcoming**, **Changes** and a client's **Summary** answer "what is going on now and next": plan a task for a day, see
+- **Today** is the page you land on: only what is overdue or planned or due today and tomorrow. **Upcoming**, **Changes** and a client's **Summary** answer "what is going on now and next": plan a task for a day, see
   what changed at the sources since you looked, and copy a client's week as an update.
 - The **Agents** section of the dashboard shows the T3 threads pm started that are working or waiting for you, and a
   task shows its pull request. Edit a prompt before starting (and give a client or project standing instructions and a

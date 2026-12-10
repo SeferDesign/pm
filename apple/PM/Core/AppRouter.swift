@@ -7,12 +7,13 @@ nonisolated enum AppLink {
 }
 
 enum Route: String, CaseIterable, Hashable, Identifiable {
-    case inProgress, plan, upcoming, tasks, notes, projects, clients, changes, onboarding, sources, linear, accounts
+    case today, inProgress, plan, upcoming, tasks, notes, projects, clients, changes, onboarding, sources, linear, accounts
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
+        case .today: "Today"
         case .inProgress: "In Progress"
         case .plan: "Plan"
         case .upcoming: "Upcoming"
@@ -30,6 +31,7 @@ enum Route: String, CaseIterable, Hashable, Identifiable {
 
     var systemImage: String {
         switch self {
+        case .today: "sun.max"
         case .inProgress: "circle.lefthalf.filled"
         case .plan: "calendar.badge.clock"
         case .upcoming: "calendar"
@@ -56,7 +58,7 @@ final class AppRouter {
         case note(Int)
     }
 
-    var route: Route = .inProgress {
+    var route: Route = .today {
         didSet { if route != oldValue { path = [] } }
     }
     var path: [Destination] = []
