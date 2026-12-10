@@ -11,7 +11,7 @@ import { destinationKey as keyOf, destinationParts, sourceNames, supportsDueDate
 import { Button } from './ui/button.js';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog.js';
 import { Input } from './ui/input.js';
-import { Textarea } from './ui/textarea.js';
+import MarkdownField from './MarkdownField.js';
 
 const remembered = 'pm.newTask';
 const connected = (project) => Boolean(project.github_repo || project.clickup_targets?.length || project.linear_targets?.length);
@@ -43,6 +43,8 @@ export default function NewTaskDialog({ client = null, project = null, size = 's
   const [assignees, setAssignees] = useState({});
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
+  // The editor keeps its own text; a new key empties it after a task is made.
+  const [bodyKey, setBodyKey] = useState(0);
   const [assignToMe, setAssignToMe] = useState(true);
   const [dueDate, setDueDate] = useState('');
   const [busy, setBusy] = useState(false);
@@ -114,6 +116,7 @@ export default function NewTaskDialog({ client = null, project = null, size = 's
       setOpen(false);
       setTitle('');
       setBody('');
+      setBodyKey((key) => key + 1);
       setDueDate('');
       router.refresh();
     } catch (failure) {
@@ -127,7 +130,7 @@ export default function NewTaskDialog({ client = null, project = null, size = 's
     <>
       {controlled ? null : <Button type="button" variant={variant} size={size} onClick={() => setOpen(true)}><Plus aria-hidden="true" /> {label}</Button>}
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent>
+        <DialogContent className="max-w-4xl">
           <DialogTitle>New task</DialogTitle>
           <DialogDescription>Created at GitHub, ClickUp or Linear, wherever the project follows its tasks.</DialogDescription>
           <form className="grid gap-3" onSubmit={create}>
@@ -161,10 +164,10 @@ export default function NewTaskDialog({ client = null, project = null, size = 's
               <span className="form-label">Title</span>
               <Input value={title} onChange={(event) => setTitle(event.target.value)} autoFocus required maxLength={500} />
             </label>
-            <label className="grid gap-1 text-sm">
+            <div className="grid gap-1 text-sm">
               <span className="form-label">Description <span className="font-normal text-muted-foreground">(optional, Markdown)</span></span>
-              <Textarea value={body} onChange={(event) => setBody(event.target.value)} rows={6} />
-            </label>
+              <MarkdownField key={bodyKey} value={body} onChange={setBody} ariaLabel="Description" placeholder="What needs doing, and why? Markdown works." />
+            </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="grid gap-1 text-sm">
                 <span className="form-label">Assign to</span>

@@ -23,6 +23,8 @@ struct NewTaskView: View {
     @State private var assignees: [String: String] = [:]
     @State private var title = ""
     @State private var details = ""
+    @State private var detailsSelection = ""
+    @State private var previewDetails = false
     @State private var assignToMe = true
     @State private var hasDue = false
     @State private var due = Date()
@@ -59,7 +61,7 @@ struct NewTaskView: View {
             }
             .padding(12)
         }
-        .frame(width: 480, height: 560)
+        .frame(width: 640, height: 700)
         #else
         NavigationStack {
             form
@@ -92,7 +94,34 @@ struct NewTaskView: View {
             }
             Section {
                 TextField("Title", text: $title).focused($titleFocused)
-                TextField("Description (Markdown, optional)", text: $details, axis: .vertical).lineLimit(3...8)
+            }
+            Section {
+                Group {
+                    if previewDetails {
+                        ScrollView {
+                            if details.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                                Text("Nothing written yet.").font(Theme.small).foregroundStyle(Theme.secondary).frame(maxWidth: .infinity, alignment: .leading)
+                            } else {
+                                MarkdownView(source: details)
+                            }
+                        }
+                    } else {
+                        MarkdownTextEditor(text: $details, selection: $detailsSelection, selectionAction: nil)
+                    }
+                }
+                .frame(minHeight: 200)
+            } header: {
+                HStack {
+                    Text("Description (Markdown, optional)")
+                    Spacer()
+                    Picker("Mode", selection: $previewDetails) {
+                        Text("Write").tag(false)
+                        Text("Preview").tag(true)
+                    }
+                    .pickerStyle(.segmented).labelsHidden().fixedSize()
+                }
+            }
+            Section {
                 LabeledContent("Assign to") {
                     RichMenuPicker(selection: $assignToMe, options: [.init(true, meLabel, mark: .symbol("person.fill")), .init(false, "Nobody", mark: .symbol("person.slash"))])
                 }

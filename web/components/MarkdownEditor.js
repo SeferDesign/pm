@@ -38,9 +38,10 @@ const theme = EditorView.theme({
 
 /**
  * A Markdown editor (CodeMirror 6). `onChange(text)` on every edit; `onSelection(text)` with the highlighted text ('' for
- * none). The initial `value` is read once; give the component a new `key` to load other text.
+ * none). The initial `value` is read once; give the component a new `key` to load other text. `minHeight` (a CSS length)
+ * keeps a short text from collapsing the box, and the whole box takes the click.
  */
-export default function MarkdownEditor({ value, onChange, onSelection, placeholder = 'Write in Markdown…', className = '', ariaLabel = 'Note' }) {
+export default function MarkdownEditor({ value, onChange, onSelection, placeholder = 'Write in Markdown…', className = '', ariaLabel = 'Note', minHeight = null }) {
   const host = useRef(null);
   const handlers = useRef({ onChange, onSelection });
   handlers.current = { onChange, onSelection };
@@ -57,6 +58,7 @@ export default function MarkdownEditor({ value, onChange, onSelection, placehold
           EditorView.lineWrapping,
           placeholderText(placeholder),
           theme,
+          ...(minHeight ? [EditorView.theme({ '.cm-content': { minHeight } })] : []),
           EditorView.contentAttributes.of({ 'aria-label': ariaLabel, spellcheck: 'true', autocorrect: 'on', autocapitalize: 'sentences' }),
           EditorView.updateListener.of((update) => {
             if (update.docChanged) handlers.current.onChange?.(update.state.doc.toString());
