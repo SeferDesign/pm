@@ -152,6 +152,11 @@ Every task shows its **start date** if it has one ("Starts" or "Started"), other
 (and a milestone's due date); ClickUp gives all three. ClickUp's start and due
 dates are read as days in your timezone (`TZ` in build.env).
 
+**Change a due date** from a task's row (the calendar clock button: today, tomorrow, next Monday, in a week, any day, or
+remove it), in the Mac and iPhone apps, or with `pm due <id> today|tomorrow|monday|+N|<date>|none`. It is changed at the
+source, with the account that reads the project, so it works for ClickUp, Linear and Jira tasks. GitHub issues have no due
+date of their own (a milestone has one: change it at GitHub), and notes tasks have none.
+
 ## Changing tasks
 
 Start, done, reopen and drop work for GitHub, ClickUp, Linear and Jira: the status circle on a task in the web app (start → done → open,

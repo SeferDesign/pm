@@ -2,6 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import inject from 'light-my-request';
 import { createApp } from '../src/app.js';
+import { encryptToken } from '../src/accounts.js';
+import { jiraCredential } from '../src/sources/jira.js';
 import { clickupStatusFor, linearStateFor } from '../src/writes.js';
 import { MemoryStore } from '../test-support/memory-store.js';
 
@@ -87,4 +89,47 @@ test('Linear: done moves the issue to the team\'s completed state; a read-only a
   const refused = await patch(server, 'open');
   assert.equal(refused.statusCode, 502);
   assert.match(refused.json().error, /only allows reading\. Connect it again under Accounts/);
+});
+
+const patchDue = (app, due_date) => inject(app, { method: 'PATCH', url: '/v1/tasks/1', headers: auth, payload: { due_date } });
+
+test('due date: ClickUp is set to noon of the day, and cleared with null', async () => {
+  const { store, calls, app } = await setup('clickup', { external_id: 'abc', title: 'Copy', due_date: '2026-12-01' }, { clickupToken: 'pk_1' });
+  const server = app(async () => ok({}));
+  const set = await patchDue(server, '2026-12-24');
+  assert.equal(set.statusCode, 200);
+  assert.deepEqual([set.json().due_date, set.json().message], ['2026-12-24', 'Due abc on 2026-12-24']);
+  assert.deepEqual(calls.at(-1), { url: 'https://api.clickup.com/api/v2/task/abc', method: 'PUT', body: { due_date: new Date('2026-12-24T12:00:00').getTime(), due_date_time: false } });
+  const cleared = await patchDue(server, null);
+  assert.deepEqual(calls.at(-1).body, { due_date: null });
+  assert.equal(cleared.json().due_date, null);
+  assert.equal(store.tasks[0].due_date, null);
+});
+
+test('due date: Linear updates the issue\'s dueDate; Jira updates duedate', async () => {
+  const linear = await setup('linear', { external_id: 'ENG-5', title: 'Fix' }, { linearToken: 'lin_api_1' });
+  const lserver = linear.app(async (url, options) => ok({ data: JSON.parse(options.body).query.startsWith('mutation') ? { issueUpdate: { success: true } } : { issue: { id: 'uuid-5' } } }));
+  const set = await patchDue(lserver, '2026-12-24');
+  assert.equal(set.json().due_date, '2026-12-24');
+  assert.deepEqual(linear.calls.at(-1).body.variables, { id: 'uuid-5', input: { dueDate: '2026-12-24' } });
+  await patchDue(lserver, null);
+  assert.deepEqual(linear.calls.at(-1).body.variables.input, { dueDate: null });
+
+  const jira = await setup('jira', { external_id: 'APP-9', title: 'Ship' }, { tokenKey: 'test-key' });
+  await jira.store.saveAccount({ provider: 'jira', external_id: 'abc', login: 'a@example.com', token_encrypted: encryptToken(jiraCredential({ site: 'acme.atlassian.net', email: 'a@example.com', token: 't' }), 'test-key') });
+  const jserver = jira.app(async () => ok({}));
+  const done = await patchDue(jserver, '2026-12-24');
+  assert.equal(done.statusCode, 200);
+  assert.deepEqual(jira.calls.at(-1), { url: 'https://acme.atlassian.net/rest/api/3/issue/APP-9', method: 'PUT', body: { fields: { duedate: '2026-12-24' } } });
+});
+
+test('due date: a bad day is refused, and GitHub issues and pull requests have none to change', async () => {
+  const { calls, app } = await setup('github', { external_id: 'acme/app#7', kind: 'issue', title: 'Bug' }, { githubToken: 'gh' });
+  const server = app(async () => ok({}));
+  const bad = await patchDue(server, 'tomorrow');
+  assert.deepEqual([bad.statusCode, bad.json().error], [400, 'The due date must be a day like 2026-12-31']);
+  const github = await patchDue(server, '2026-12-24');
+  assert.equal(github.statusCode, 409);
+  assert.match(github.json().error, /GitHub issues have no due date/);
+  assert.equal(calls.length, 0);
 });

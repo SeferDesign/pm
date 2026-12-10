@@ -14,7 +14,7 @@ import { planningRoutes } from './planning/routes.js';
 import { syncCalendars } from './planning/service.js';
 import { completeGoogleSignIn, defaultGoogleRedirect, googleAuthorizeUrl, googleRedirect } from './google.js';
 import { bizAuthorizeUrl, bizEndpoints, bizRedirect, bizEnvironments, completeBizSignIn, createPkce, ensureBizClient, listBizClients } from './biz.js';
-import { stateForStatus, taskStatuses, writers } from './writes.js';
+import { dueWriters, stateForStatus, taskStatuses, writers } from './writes.js';
 import { assigneesFor, createTask, destinationsFor, dueDateInput, scopeFor } from './create.js';
 import { createInLinear, managements } from './onboarding.js';
 import { listClickupLocations, listClickupWorkspaces, listGithubRepos, listJiraLocations, listLinearInitiatives, listLinearLocations, listLinearProjects } from './directory.js';
@@ -937,7 +937,7 @@ export function createApp({
     res.json({ ...await taskForLaunch(task), pull_requests: await store.listLinkedPullRequests(task), thread_states: await store.listThreads(task.id) });
   }));
 
-  // `focus` and `planned_for` work for every task. `status` (open, in_progress, done, dropped) changes it at its source.
+  // `focus` and `planned_for` work for every task. `status` (open, in_progress, done, dropped) and `due_date` change it at its source.
   // The pull request a task is about: the task itself when it is one, else the open pull request that names it.
   async function pullRequestOf(task) {
     const pull = task.kind === 'pr' ? task : (await store.listLinkedPullRequests(task))[0];
@@ -991,19 +991,35 @@ export function createApp({
       if (body.planned_for !== null && !/^\d{4}-\d{2}-\d{2}$/.test(body.planned_for)) fail(400, 'planned_for must be a day like 2026-12-31, or null to clear it');
       await store.updateTask(task.id, { planned_for: body.planned_for });
     }
-    let message = null;
-    if (body.status !== undefined) {
-      if (!taskStatuses.includes(body.status)) fail(400, `status must be one of ${taskStatuses.join(', ')}`);
-      // GitHub, ClickUp and Linear: changed at the source with the account that reads the project.
-      const write = writers[task.source] || fail(409, `pm can't change ${task.source} tasks`);
+    // Changed at the source with the account that reads the task's project (falling back to the others, as a sync does).
+    const atSource = async (write) => {
       const project = task.project_id ? await store.getProject(task.project_id) : null;
       const credentials = await credentialsNow();
       const candidates = project ? credentialsFor(project, task.source, credentials) : credentials[task.source];
-      const result = await readWithCredentials(candidates, (token, credential) => write(task, body.status, { token, credential, fetch }),
+      return readWithCredentials(candidates, (token, credential) => write(token, credential),
         { what: `${providerLabels[task.source]} ${task.external_id}` })
         .catch((error) => fail(error.status === 409 ? 409 : 502, error.message));
+    };
+    let message = null;
+    if (body.status !== undefined) {
+      if (!taskStatuses.includes(body.status)) fail(400, `status must be one of ${taskStatuses.join(', ')}`);
+      // GitHub, ClickUp, Linear and Jira: changed at the source.
+      const write = writers[task.source] || fail(409, `pm can't change ${task.source} tasks`);
+      const result = await atSource((token, credential) => write(task, body.status, { token, credential, fetch }));
       await store.updateTask(task.id, { status: String(result.status).slice(0, 64), state: stateForStatus[body.status] });
       message = result.message;
+      sync({ sources: [task.source] }).catch(() => {});
+    }
+    // The due date (YYYY-MM-DD, or null to clear it) is the source's, so it is changed there: ClickUp, Linear and Jira.
+    if (body.due_date !== undefined) {
+      const due = dueDateInput(body.due_date);
+      if (due.error) fail(400, due.error);
+      if (task.source === 'github') fail(409, 'GitHub issues have no due date of their own (a milestone has one). Set it on the milestone at GitHub');
+      const write = dueWriters[task.source] || fail(409, `pm can't change the due date of ${task.source} tasks`);
+      if (task.kind === 'pr') fail(409, 'Pull requests have no due date');
+      await atSource((token, credential) => write(task, due.day, { token, credential, fetch }));
+      await store.updateTask(task.id, { due_date: due.day });
+      message = due.day ? `Due ${task.external_id} on ${due.day}` : `Cleared the due date of ${task.external_id}`;
       sync({ sources: [task.source] }).catch(() => {});
     }
     const updated = await store.getTask(task.id);

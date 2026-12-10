@@ -134,3 +134,36 @@ async function jiraChange(task, status, { token, credential, fetch }) {
 }
 
 export const writers = { github: githubChange, clickup: clickupChange, linear: linearChange, jira: jiraChange };
+
+// ------------------------------------------------------------------------------------------------------- Due dates
+
+/** ClickUp: a day, not a moment: noon in your timezone (TZ), so it reads as the same day there. `null` clears it. */
+async function clickupDue(task, day, { token, fetch }) {
+  const what = `ClickUp ${task.external_id}`;
+  const body = day ? { due_date: new Date(`${day}T12:00:00`).getTime(), due_date_time: false } : { due_date: null };
+  await send(`https://api.clickup.com/api/v2/task/${task.external_id}`, { method: 'PUT', headers: { Authorization: clickupAuthorization(token) }, body, fetch, what });
+}
+
+async function linearDue(task, day, { token, fetch }) {
+  const what = `Linear ${task.external_id}`;
+  const found = await linearQuery('query($id: String!) { issue(id: $id) { id } }', { id: task.external_id }, { token, fetch, what });
+  if (!found.issue) throw Object.assign(new Error(`${what}: not found`), { status: 404 });
+  const result = await linearQuery('mutation($id: String!, $input: IssueUpdateInput!) { issueUpdate(id: $id, input: $input) { success } }',
+    { id: found.issue.id, input: { dueDate: day } }, { token, fetch, what }).catch((error) => {
+    // Accounts connected before pm could write only granted "read".
+    if (error.status === 403) throw Object.assign(new Error(`${what}: this Linear account only allows reading. Connect it again under Accounts to allow changes`), { status: 403 });
+    throw error;
+  });
+  if (!result.issueUpdate?.success) throw new Error(`${what}: Linear did not accept the change`);
+}
+
+async function jiraDue(task, day, { token, fetch }) {
+  const what = `Jira ${task.external_id}`;
+  await jiraRequest(token, `/issue/${encodeURIComponent(task.external_id)}`, { method: 'PUT', body: { fields: { duedate: day } }, fetch, what });
+}
+
+/**
+ * Change a task's due date at its source: a day (2026-12-31), or null to clear it. GitHub issues have none of their own
+ * (a milestone's date is the milestone's), so only these three can be changed.
+ */
+export const dueWriters = { clickup: clickupDue, linear: linearDue, jira: jiraDue };

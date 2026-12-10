@@ -20,6 +20,16 @@ struct TaskMenu: View {
             Button("Next Monday") { Task { await session.update(task, plannedFor: .some(Day.adding(7, to: Day.monday(of: Day.today())))) } }
             if task.plannedFor != nil { Button("Clear") { Task { await session.update(task, plannedFor: .some(nil)) } } }
         }
+        if task.canChangeDueDate {
+            Menu("Due date") {
+                Button("Today") { Task { await session.update(task, dueDate: .some(Day.today())) } }
+                Button("Tomorrow") { Task { await session.update(task, dueDate: .some(Day.adding(1, to: Day.today()))) } }
+                Button("Next Monday") { Task { await session.update(task, dueDate: .some(Day.adding(7, to: Day.monday(of: Day.today())))) } }
+                Button("In a week") { Task { await session.update(task, dueDate: .some(Day.adding(7, to: Day.today()))) } }
+                Button("Pick a day…") { session.dueDateTask = task }
+                if task.dueDate != nil { Button("Remove the due date") { Task { await session.update(task, dueDate: .some(nil)) } } }
+            }
+        }
         Divider()
         Button("Start a T3 thread") { Task { await session.launch(task: task) } }
         Button("Start a new T3 thread") { Task { await session.launch(task: task, newThread: true) } }
