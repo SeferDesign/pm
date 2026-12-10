@@ -116,8 +116,8 @@ function PathField({ id, value, onChange, placeholder, onChoose, chooseLabel = '
   );
 }
 
-/** Creates a project, or edits one when `project` is given. */
-export default function ProjectForm({ project, clients, defaultClient, accounts = [], notesRoot = null }) {
+/** Creates a project (starting with `initial`'s values, if any), or edits one when `project` is given. */
+export default function ProjectForm({ project, clients, defaultClient, accounts = [], notesRoot = null, initial = null }) {
   const router = useRouter();
   const [values, setValues] = useState(() => ({
     client: project?.client_id ? String(project.client_id) : defaultClient || '',
@@ -127,7 +127,9 @@ export default function ProjectForm({ project, clients, defaultClient, accounts 
     linear_targets: project?.linear_targets || [],
     jira_targets: project?.jira_targets || [],
     auto_pr: project?.auto_pr === true ? 'true' : project?.auto_pr === false ? 'false' : 'client',
-    assigned_only: project?.assigned_only ?? true
+    assigned_only: project?.assigned_only ?? true,
+    // A new project can start with values (the Linear project it follows, from the Linear page).
+    ...(!project && initial)
   }));
   // What "the client's setting" means right now, for the Pull requests choice.
   const clientAutoPr = project ? Boolean(project.client_auto_pr) : Boolean(clients?.find((client) => client.slug === values.client)?.auto_pr);
@@ -285,11 +287,11 @@ export default function ProjectForm({ project, clients, defaultClient, accounts 
         />
       </div>
       <AccountSelect provider="github" label="GitHub" accounts={accounts} value={values.github_account_id} onChange={pick('github_account_id')} />
-      <TargetsField key={workspace?.id || 'none'} provider="clickup" tie={clickupTie} label="ClickUp lists, folders and spaces" placeholder="Search spaces, folders and lists, or paste a ClickUp URL"
+      <TargetsField key={`clickup-${workspace?.id || 'none'}`} provider="clickup" tie={clickupTie} label="ClickUp lists, folders and spaces" placeholder="Search spaces, folders and lists, or paste a ClickUp URL"
         help={`Pick from your connected ClickUp accounts, or paste a URL or id and press Add. A folder or space includes every list in it.${workspace ? ` Places in ${workspace.name || 'the client’s workspace'} are listed first.` : ' Tie the client to a ClickUp workspace (in its settings) to see its places first.'}`}
         targets={values.clickup_targets} onChange={(targets) => setValues((previous) => ({ ...previous, clickup_targets: targets }))} />
       <AccountSelect provider="clickup" label="ClickUp" accounts={accounts} value={values.clickup_account_id} onChange={pick('clickup_account_id')} />
-      <TargetsField key={initiative?.id || 'none'} provider="linear" tie={linearTie} label="Linear teams and projects" placeholder="Search teams and projects, or paste a Linear URL"
+      <TargetsField key={`linear-${initiative?.id || 'none'}`} provider="linear" tie={linearTie} label="Linear teams and projects" placeholder="Search teams and projects, or paste a Linear URL"
         help={`Pick from your connected Linear accounts, or type a team key (ENG) or paste a team or project URL and press Add.${initiative ? ` Projects in ${initiative.name || 'the client’s initiative'} are listed first.` : ' Tie the client to a Linear initiative (in its settings) to see its projects first.'}`}
         targets={values.linear_targets} onChange={(targets) => setValues((previous) => ({ ...previous, linear_targets: targets }))} />
       <AccountSelect provider="linear" label="Linear" accounts={accounts} value={values.linear_account_id} onChange={pick('linear_account_id')} />

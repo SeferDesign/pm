@@ -163,6 +163,40 @@ export async function listLinearInitiatives(credentials, { fetch = globalThis.fe
   return { initiatives: items, problems };
 }
 
+/**
+ * Every Linear project each account's workspace has, finished ones too, with the teams it belongs to and the initiatives
+ * it is in. For the screen that shows which Linear projects pm follows.
+ */
+export async function listLinearProjects(credentials, { fetch = globalThis.fetch, refresh = false } = {}) {
+  const load = async (token) => {
+    const found = [];
+    let workspace = 'Linear';
+    for (let after = null, page = 0; page < 10; page += 1) {
+      const data = await linearQuery(`query($after: String) {
+          viewer { organization { name } }
+          projects(first: 100, after: $after) {
+            pageInfo { hasNextPage endCursor }
+            nodes { id slugId name url status { name type } teams(first: 10) { nodes { key name } } initiatives(first: 10) { nodes { id name } } }
+          }
+        }`, { after }, { token, fetch, what: 'Linear projects' });
+      workspace = data.viewer?.organization?.name || workspace;
+      found.push(...data.projects.nodes);
+      if (!data.projects.pageInfo?.hasNextPage) break;
+      after = data.projects.pageInfo.endCursor;
+    }
+    return found.map((project) => ({
+      id: project.id, slug_id: project.slugId, name: project.name, url: project.url || null,
+      status: project.status?.name || null, status_type: project.status?.type || null, workspace,
+      teams: project.teams.nodes.map((team) => ({ key: team.key, name: team.name })),
+      initiatives: (project.initiatives?.nodes || []).map((initiative) => ({ id: initiative.id, name: initiative.name }))
+    }));
+  };
+  const { items, problems } = await gather(credentials, 'linear-projects', refresh, load, (project) => project.slug_id);
+  const finished = (project) => Number(['completed', 'canceled'].includes(project.status_type));
+  items.sort((left, right) => finished(left) - finished(right) || left.name.localeCompare(right.name));
+  return { projects: items, problems };
+}
+
 /** Test hook: forget everything cached. */
 export function clearDirectoryCache() {
   cache.clear();

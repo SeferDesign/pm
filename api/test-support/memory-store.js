@@ -66,7 +66,9 @@ export class MemoryStore {
     return this.getProject(id);
   }
   async listProjects({ clientId } = {}) {
-    return this.projects.filter((project) => !clientId || project.client_id === clientId);
+    const clients = new Map(this.clients.map((client) => [client.id, client]));
+    return this.projects.filter((project) => !clientId || project.client_id === clientId)
+      .map((project) => ({ ...project, client_slug: clients.get(project.client_id)?.slug ?? null, client_name: clients.get(project.client_id)?.name ?? null }));
   }
   async projectsWithRemoteSources() {
     return this.projects.filter((project) => project.status !== 'done' && (project.github_repo || project.clickup_targets?.length || project.linear_targets?.length || project.jira_targets?.length));

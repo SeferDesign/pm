@@ -102,6 +102,7 @@ A project can be named by id, slug, or `client/slug`.
 | `pm go <project\|@client> [github\|clickup\|linear\|jira\|notes]` | Open a project's (or client's) repository, ClickUp, Linear or Jira places, or notes; with no kind, list the links. |
 | `pm notes <project\|@client> [--list]` | Open its notes (a document in the notes app, a folder in Finder), or list the files. A project without notes uses its client's. |
 | `pm notes --unlinked` | Notes in the notes folder that no client has yet. |
+| `pm linear-ties` | Every Linear project and initiative your accounts can see, and the pm projects and clients tied to them. `pm linear-ties project <id or name> [--client <client>] [--name <name>]` makes a pm project that follows a Linear project (in the client its initiative is tied to, unless you say); `pm linear-ties client <id or name> [--name <name>]` makes a client tied to an initiative. See docs/sources.md. |
 | `pm biz` | Biz's clients (connect it with `pm connect biz`); `pm biz import [ids]`, `pm biz link <id> <client>`, `pm biz unlink <client>`. |
 
 ## Accounts

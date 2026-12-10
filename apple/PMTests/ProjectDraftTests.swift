@@ -79,4 +79,22 @@ struct ProjectDraftTests {
         #expect(try json(draft.body(creating: false))["jira_targets"] as? [String] == ["project:WEB"])
         #expect(try json(draft.body(creating: false))["slug"] as? String == "meal-plans")
     }
+
+    @Test func aProjectMadeFromALinearProjectFollowsItInTheClientOfItsInitiative() throws {
+        let project = LinearProject(id: "u1", slugId: "aaa111", name: "Website", url: nil, status: nil, statusType: nil, accountId: 4, account: "rob",
+                                    teams: [], initiatives: [], pmProjects: [], viaTeam: [], suggestedClient: LinearClientRef(id: 3, slug: "acme", name: "Acme", color: nil))
+        let draft = ProjectDraft(following: project)
+        #expect(draft.isValid(creating: true))
+        let body = try json(draft.body(creating: true))
+        #expect(body["name"] as? String == "Website")
+        #expect(body["client_id"] as? Int == 3)
+        #expect(body["linear_targets"] as? [String] == ["project:aaa111"])
+        #expect(body["linear_account"] as? Int == 4)
+        // Editing a project leaves the account it already has alone.
+        #expect(try json(draft.body(creating: false))["linear_account"] == nil)
+        // No suggested client: the form asks for one.
+        var unsure = project
+        unsure.suggestedClient = nil
+        #expect(!ProjectDraft(following: unsure).isValid(creating: true))
+    }
 }
