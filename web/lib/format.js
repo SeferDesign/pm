@@ -47,6 +47,9 @@ export const today = () => new Date().toLocaleDateString('en-CA', { timeZone: pr
  * A task's dates as shown everywhere: its start date ("Starts" ahead, "Started" since) or else its created date, and
  * its due date ("Overdue" once past, unless done).
  */
+/** Whether pm can change the task's due date at its source: ClickUp, Linear and Jira tasks (GitHub issues have none of their own). */
+export const canChangeDueDate = (task) => ['clickup', 'linear', 'jira'].includes(task.source) && task.kind !== 'pr';
+
 export function taskDates(task) {
   const dates = [];
   if (task.start_date) dates.push({ kind: 'start', text: `${task.start_date > today() ? 'Starts' : 'Started'} ${formatDate(task.start_date)}` });

@@ -152,6 +152,11 @@ Every task shows its **start date** if it has one ("Starts" or "Started"), other
 (and a milestone's due date); ClickUp gives all three. ClickUp's start and due
 dates are read as days in your timezone (`TZ` in build.env).
 
+**Change a due date** from a task's row (the calendar clock button: today, tomorrow, next Monday, in a week, any day, or
+remove it), in the Mac and iPhone apps, or with `pm due <id> today|tomorrow|monday|+N|<date>|none`. It is changed at the
+source, with the account that reads the project, so it works for ClickUp, Linear and Jira tasks. GitHub issues have no due
+date of their own (a milestone has one: change it at GitHub), and notes tasks have none.
+
 ## Changing tasks
 
 Start, done, reopen and drop work for GitHub, ClickUp, Linear and Jira: the status circle on a task in the web app (start → done → open,
@@ -161,7 +166,7 @@ that reads the project:
 | | Start | Done | Reopen | Drop |
 | --- | --- | --- | --- | --- |
 | GitHub issue | assigned to you (GitHub has no in-progress state) | closed as completed | reopened | closed as not planned |
-| ClickUp | the list's first working status, assigned to you | the list's done status (or closed) | the list's open status | the closed status |
+| ClickUp | the list's first working status, assigned to you | the list's closed status (or, if it has none, its done status) | the list's open status | the closed status |
 | Linear | the team's first started state, assigned to you | the first completed state | the first unstarted state | the first canceled state |
 | Jira | the workflow transition to an in-progress status, assigned to you | the transition to a done status | the transition to a to-do status | a done transition named like "Won't do" or "Cancelled", else the done one |
 
