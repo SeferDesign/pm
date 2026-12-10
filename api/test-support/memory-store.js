@@ -274,6 +274,9 @@ export class MemoryStore {
       .map((note) => ({ ...note }))
       .sort((left, right) => right.updated_at.localeCompare(left.updated_at) || right.id - left.id);
   }
+  async pmNoteVersions() {
+    return (this.pmNotes || []).filter((note) => !note.deleted).map(({ id, version, path }) => ({ id, version, path }));
+  }
   async getPmNote(id) {
     const note = (this.pmNotes || []).find((item) => item.id === Number(id));
     return note ? { ...note } : null;

@@ -10,6 +10,7 @@ import Markdown from './Markdown.js';
 import MarkdownEditor from './MarkdownEditor.js';
 import NoteTasksDialog from './NoteTasksDialog.js';
 import NoteTiePicker, { tieBody } from './NoteTiePicker.js';
+import { NoteSyncBadge } from './NoteSyncBadge.js';
 import { Button } from './ui/button.js';
 
 const saveDelay = 800;
@@ -69,6 +70,18 @@ export default function NoteEditor({ note: initial }) {
     clearTimeout(timer.current);
     timer.current = setTimeout(save, saveDelay);
   }
+
+  // A saved version reaches the file on your Mac at pm agent's next sync (every 15 seconds): watch for it.
+  useEffect(() => {
+    if (note.mac_sync !== 'waiting') return undefined;
+    const timer = setInterval(async () => {
+      try {
+        const fresh = await apiFetch(`/notes/pm/${initial.id}`);
+        setNote((current) => ({ ...current, mac_sync: fresh.mac_sync }));
+      } catch { /* try again next time */ }
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [note.mac_sync, initial.id]);
 
   // Unsaved text: save it when you leave the tab, and warn when you close it before that is done.
   useEffect(() => {
@@ -151,7 +164,8 @@ export default function NoteEditor({ note: initial }) {
           title={selection.trim() ? 'Ask AI to turn the highlighted text into tasks' : 'Highlight some text first'}>
           <Sparkles aria-hidden="true" /> Make tasks
         </Button>
-        <span className={cn('ml-auto text-xs', status === 'failed' || status === 'conflict' ? 'text-danger' : 'text-muted-foreground')} aria-live="polite">{statusText}</span>
+        <span className="ml-auto"><NoteSyncBadge note={note} /></span>
+        <span className={cn('text-xs', status === 'failed' || status === 'conflict' ? 'text-danger' : 'text-muted-foreground')} aria-live="polite">{statusText}</span>
         <Button type="button" size="sm" variant="ghost" onClick={remove} aria-label="Delete note"><Trash2 aria-hidden="true" /></Button>
       </div>
 
@@ -159,6 +173,12 @@ export default function NoteEditor({ note: initial }) {
         <span className="form-label">Tied to</span>
         <NoteTiePicker note={note} onChange={retie} disabled={status === 'conflict'} />
       </div>
+
+      {note.conflict_copy ? (
+        <div className="rounded-lg border border-warning bg-warning-soft px-4 py-3 text-sm" role="note">
+          <strong>This is a conflict copy.</strong> This note changed on your Mac and in pm at the same time, so pm kept its version and your Mac&apos;s text is here, as its own note. Move what you want into the original, then delete this one.
+        </div>
+      ) : null}
 
       {theirs ? (
         <div className="grid gap-2 rounded-lg border border-warning bg-warning-soft px-4 py-3 text-sm" role="alert">

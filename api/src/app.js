@@ -19,7 +19,7 @@ import { assigneesFor, createTask, destinationsFor, dueDateInput, scopeFor } fro
 import { createInLinear, managements } from './onboarding.js';
 import { listClickupLocations, listClickupWorkspaces, listGithubRepos, listJiraLocations, listLinearInitiatives, listLinearLocations, listLinearProjects } from './directory.js';
 import { replaceNotes } from './notes-ingest.js';
-import { cleanPmNotePath, contentHash, fileNameFor, freePath, noteLimits, noteTasksRequest, pathFor, placeNote, presentNote, readNoteTasks, taskKey } from './pm-notes.js';
+import { cleanPmNotePath, contentHash, fileNameFor, freePath, isConflictCopy, macSync, noteLimits, noteTasksRequest, pathFor, placeNote, presentNote, readNoteTasks, readSyncReport, taskKey } from './pm-notes.js';
 import { loadPlanning } from './planning/settings.js';
 import { followUpPrompt, followUps, pullRequestDetails, rerunFailedChecks } from './pulls.js';
 import { createWebhooks, webhookSources } from './webhooks.js';
@@ -710,9 +710,14 @@ export function createApp({
   // Notes written in pm (pm-notes.js). `pm agent` mirrors them into `~/.pm/notes/` on your Mac and sends back
   // what you change there. Saves carry the version they started from; an older one is refused with the current note.
 
+  // What `pm agent` last said about syncing `~/.pm/notes/`: when, how it went, and which version of each note the files have.
+  const readNotesSync = async () => {
+    try { return JSON.parse(await store.getSetting('notes_sync') || 'null'); } catch { return null; }
+  };
   const noteContext = async (notes = []) => {
     const taskIds = [...new Set(notes.map((note) => note.task_id).filter(Boolean))];
     return {
+      synced: (await readNotesSync())?.synced ?? null,
       clients: await store.listClients({ includeArchived: true }),
       projects: await store.listProjects({ status: 'all' }),
       tasks: (await Promise.all(taskIds.map((id) => store.getTask(id)))).filter(Boolean)
@@ -750,6 +755,38 @@ export function createApp({
   };
   const tieColumns = ({ client, project, task }) => ({ client_id: client?.id ?? null, project_id: project?.id ?? null, task_id: task?.id ?? null });
   const takenPaths = async (except = null) => new Set((await store.listPmNotes({ includeDeleted: false })).filter((note) => note.id !== except).map((note) => note.path.toLowerCase()));
+
+  // The Mac copy of the notes. GET: the agent, the last sync, how many notes are waiting for the next one and how many are
+  // conflict copies. POST: asks the agent to sync now (poll GET /launches/:id for the result). POST /report: the agent's
+  // word on a sync it just did.
+  v1.get('/notes/sync', route(async (req, res) => {
+    const report = await readNotesSync();
+    const notes = await store.pmNoteVersions();
+    res.json({
+      agent: await agentStatus(),
+      last: report && { at: report.at, host: report.host, ok: report.ok, error: report.error, summary: report.summary, sent: report.sent, received: report.received, conflicts: report.conflicts },
+      notes: notes.length,
+      waiting: report?.synced ? notes.filter((note) => macSync(note, report.synced) === 'waiting').length : null,
+      conflict_copies: notes.filter((note) => isConflictCopy(note.path)).length
+    });
+  }));
+
+  v1.post('/notes/sync', route(async (req, res) => {
+    if (!(await agentStatus()).online) fail(409, 'The notes sync runs through pm agent on your Mac, and it is not running. Start it with `pm agent install`');
+    const launch = await store.createLaunch({ action: 'notes-sync', title: 'Sync notes' });
+    res.status(202).json({ id: launch.id, status: launch.status });
+  }));
+
+  v1.post('/notes/sync/report', route(async (req, res) => {
+    const report = readSyncReport(req.body);
+    // A failed sync keeps what the last good one said about each file.
+    if (!report.synced) report.synced = (await readNotesSync())?.synced ?? null;
+    let value = JSON.stringify(report);
+    // The setting is a TEXT column: past its limit, keep the status but not the per-note versions.
+    if (value.length > 60_000) value = JSON.stringify({ ...report, synced: null });
+    await store.setSetting('notes_sync', value);
+    res.json({ ok: true });
+  }));
 
   v1.get('/notes/pm', route(async (req, res) => {
     const client = req.query.client ? await findClient(req.query.client) : null;

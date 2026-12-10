@@ -29,6 +29,22 @@ nonisolated struct PMNote: Decodable, Hashable, Identifiable, Sendable {
     var project: Owner?
     var task: TaskRef?
     var updatedAt: String?
+    /// Whether the file in `~/.pm/notes` on the Mac has this version: "synced" or "waiting" (nil: no pm agent has reported).
+    var macSync: String?
+    /// A copy `pm agent` kept when the note changed on both the Mac and in pm: "Name (conflict 2026-12-09).md".
+    var conflictCopy: Bool?
+
+    /// What to show about the note's sync with the Mac copy, if anything is known.
+    var syncMark: NoteSyncMark? {
+        if conflictCopy == true {
+            return NoteSyncMark(tone: .warn, text: "Conflict copy", detail: "Your Mac and pm both changed this note. pm kept its version and put yours here. Merge what you need into the original, then delete this one.")
+        }
+        switch macSync {
+        case "waiting": return NoteSyncMark(tone: .warn, text: "Waiting for Mac", detail: "This version is not in ~/.pm/notes on your Mac yet: pm agent syncs every 15 seconds.")
+        case "synced": return NoteSyncMark(tone: .ok, text: "On your Mac", detail: "The file in ~/.pm/notes on your Mac has this version.")
+        default: return nil
+        }
+    }
 
     /// What the note is tied to, in a word or two: "SDC-19 Kickoff", "Site rebuild", "Acme Co", "Standalone".
     var tieText: String {
@@ -49,6 +65,48 @@ nonisolated struct PMNote: Decodable, Hashable, Identifiable, Sendable {
     var editedText: String? {
         guard let updatedAt, let date = NoteTime.parse(updatedAt) else { return nil }
         return "edited \(NoteTime.relative.localizedString(for: date, relativeTo: .now))"
+    }
+}
+
+nonisolated enum NoteSyncTone: Sendable { case ok, warn, bad, idle }
+
+/// A note's own sync mark ("Waiting for Mac").
+nonisolated struct NoteSyncMark: Hashable, Sendable {
+    var tone: NoteSyncTone
+    var text: String
+    var detail: String
+}
+
+/// GET /notes/sync: pm agent's word on keeping `~/.pm/notes` on the Mac in step with the notes in pm.
+nonisolated struct NotesSyncStatus: Decodable, Sendable {
+    nonisolated struct Last: Decodable, Hashable, Sendable {
+        var at: String?
+        var host: String?
+        var ok: Bool
+        var error: String?
+        var summary: String?
+        var sent: Int?
+        var received: Int?
+        var conflicts: [String]?
+    }
+
+    var agent: AgentStatus
+    var last: Last?
+    var notes: Int
+    /// Notes whose file on the Mac is behind; nil when no agent has reported.
+    var waiting: Int?
+    var conflictCopies: Int
+
+    /// One line on how it is going, and whether that is good news.
+    func line(now: Date = .now) -> (tone: NoteSyncTone, text: String) {
+        let ago = last?.at.flatMap(NoteTime.parse).map { NoteTime.relative.localizedString(for: $0, relativeTo: now) } ?? "a while ago"
+        guard agent.online else {
+            return last == nil ? (.idle, "pm agent isn't running on your Mac, so the notes are not kept there.") : (.warn, "pm agent isn't running on your Mac. Last synced \(ago).")
+        }
+        guard let last else { return (.idle, "pm agent is running and has not synced the notes yet.") }
+        if !last.ok { return (.bad, "The last sync failed \(ago): \(last.error ?? "unknown error")") }
+        if let waiting, waiting > 0 { return (.warn, "\(waiting) \(waiting == 1 ? "note is" : "notes are") waiting for your Mac. Last synced \(ago).") }
+        return (.ok, "In step with your Mac, \(ago).")
     }
 }
 
@@ -106,6 +164,11 @@ nonisolated struct NoteSaveBody: Encodable, Sendable {
 
 nonisolated struct NoteSelectionBody: Encodable, Sendable {
     var selection: String
+}
+
+/// What POST /notes/sync queued for pm agent; GET /launches/:id says how it went.
+nonisolated struct QueuedNotesSync: Decodable, Sendable {
+    var id: Int
 }
 
 /// The AI question POST /notes/pm/:id/tasks queued for pm agent.

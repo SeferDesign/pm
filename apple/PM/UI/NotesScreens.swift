@@ -25,6 +25,8 @@ struct NoteRow: View {
                     }
                     if showOwner, let client = note.client { ClientChip(name: client.name, color: Color(hex: client.color)) }
                     if showOwner, let project = note.project { ProjectChip(name: project.name) }
+                    // In a list the ones in step are the norm, so only the exceptions are marked.
+                    if let mark = note.syncMark, mark.tone != .ok { NoteSyncChip(mark: mark) }
                     if let edited = note.editedText { Text(edited).font(Theme.small).foregroundStyle(Theme.secondary) }
                 }
             }
@@ -34,6 +36,120 @@ struct NoteRow: View {
         .background(hovering ? Theme.hover : .clear)
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
+    }
+}
+
+// MARK: Sync with the Mac
+
+extension NoteSyncTone {
+    var color: Color {
+        switch self {
+        case .ok: Theme.success
+        case .warn: Theme.inProgress
+        case .bad: Theme.danger
+        case .idle: Theme.tertiary
+        }
+    }
+}
+
+/// "Waiting for Mac", "On your Mac" or "Conflict copy".
+struct NoteSyncChip: View {
+    var mark: NoteSyncMark
+
+    private var symbol: String {
+        switch mark.text {
+        case "Conflict copy": "exclamationmark.triangle"
+        case "Waiting for Mac": "arrow.triangle.2.circlepath"
+        default: "checkmark.circle"
+        }
+    }
+
+    var body: some View {
+        Chip(mark.text, systemImage: symbol, tint: mark.tone.color).help(mark.detail).accessibilityHint(mark.detail)
+    }
+}
+
+/// One status line, as a bar: how the notes are doing with the copy on your Mac (`~/.pm/notes`), and **Sync now**.
+struct NotesSyncLine: View {
+    var status: NotesSyncStatus
+    var syncing = false
+    var syncNow: () -> Void
+
+    var body: some View {
+        let line = status.line()
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Circle().fill(line.tone.color).frame(width: 7, height: 7)
+                Text(line.text).font(Theme.small).foregroundStyle(Theme.primary).fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 8)
+                Button(action: syncNow) {
+                    Label(syncing ? "Syncing…" : "Sync now", systemImage: "arrow.triangle.2.circlepath").fixedSize()
+                }
+                .buttonStyle(.quiet)
+                .disabled(syncing || !status.agent.online)
+                .help(status.agent.online ? "Ask pm agent to sync the notes now" : "pm agent is not running on your Mac")
+            }
+            if status.conflictCopies > 0 {
+                Label("\(status.conflictCopies) conflict \(status.conflictCopies == 1 ? "copy" : "copies") to merge: pm kept its version and your Mac's beside it.", systemImage: "exclamationmark.triangle")
+                    .font(Theme.small).foregroundStyle(Theme.inProgress)
+            }
+        }
+        .padding(.horizontal, 20).padding(.vertical, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Theme.raised)
+        .overlay(alignment: .bottom) { Divider().overlay(Theme.divider) }
+    }
+}
+
+/// The Notes page's sync bar: keeps itself fresh (the agent syncs every 15 seconds) and asks the agent to sync straight away
+/// and says what came of it.
+struct NotesSyncBar: View {
+    @Environment(AppSession.self) private var session
+    @State private var status: NotesSyncStatus?
+    @State private var syncing = false
+
+    var body: some View {
+        Group {
+            if let status { NotesSyncLine(status: status, syncing: syncing) { Task { await syncNow() } } }
+        }
+        .task(id: session.revision) {
+            while !Task.isCancelled {
+                await refresh()
+                try? await Task.sleep(for: .seconds(10))
+            }
+        }
+    }
+
+    private func refresh() async {
+        // A server older than this has no sync status: the bar just isn't shown.
+        if let fresh = try? await session.get("/notes/sync") as NotesSyncStatus { status = fresh }
+    }
+
+    private func syncNow() async {
+        syncing = true
+        defer { syncing = false }
+        do {
+            let queued: QueuedNotesSync = try await session.client().send("POST", "/notes/sync")
+            for _ in 0..<30 {
+                try await Task.sleep(for: .seconds(1))
+                let state: LaunchState = try await session.get("/launches/\(queued.id)")
+                switch state.status {
+                case "done":
+                    session.show(.success, state.message ?? "Notes are in step.")
+                case "failed", "expired":
+                    session.show(.failure, state.message ?? "pm agent did not pick the sync up. Is it running?")
+                default:
+                    continue
+                }
+                await refresh()
+                session.didChangeData()
+                return
+            }
+            session.show(.failure, "The sync is still waiting for pm agent.")
+        } catch is CancellationError {
+        } catch {
+            session.show(.failure, error.localizedDescription)
+        }
     }
 }
 
@@ -50,7 +166,8 @@ struct NotesScreen: View {
                     Button { creating = true } label: { Label("New note", systemImage: "plus") }.buttonStyle(.quiet)
                 }
                 Divider().overlay(Theme.divider)
-                Loaded(load: { session in try await session.get("/notes/pm") as [PMNote] }) { notes, _ in
+                NotesSyncBar()
+                Loaded(load: { session in try await session.get("/notes/pm") as [PMNote] }) { notes, reload in
                     ScrollView {
                         LazyVStack(spacing: 0) {
                             if notes.isEmpty { EmptyNote(text: "No notes yet. Make one here, or add a markdown file to ~/.pm/notes on your Mac.") }
@@ -60,6 +177,7 @@ struct NotesScreen: View {
                             }
                         }
                     }
+                    .refreshable { await reload() }
                 }
             }
             .navigationDestination(for: AppRouter.Destination.self) { destination in
@@ -253,7 +371,11 @@ struct NoteEditorScreen: View {
         switch state {
         case .saving: return "Saving…"
         case .failed(let message): return "Not saved: \(message)"
-        case .saved: return text == savedText ? "Saved" : "Editing…"
+        case .saved:
+            guard text == savedText else { return "Editing…" }
+            // Saved to pm, and whether the file on the Mac has it yet.
+            guard let mark = note?.syncMark, note?.conflictCopy != true else { return "Saved" }
+            return "Saved · \(mark.text)"
         }
     }
 
@@ -273,6 +395,13 @@ struct NoteEditorScreen: View {
         }
         .background(Theme.canvas)
         .task { await load() }
+        // A saved version reaches the file on the Mac at pm agent's next sync (every 15 seconds): watch for it.
+        .task(id: note?.macSync) {
+            while note?.macSync == "waiting", !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(5))
+                if let fresh = try? await session.get("/notes/pm/\(id)") as PMNote { note?.macSync = fresh.macSync }
+            }
+        }
         // Saves a second after the last change.
         .task(id: text) {
             guard note != nil, text != savedText, theirs == nil else { return }
@@ -312,6 +441,7 @@ struct NoteEditorScreen: View {
                 }
             }
             tieBar(note)
+            if note.conflictCopy == true { conflictCopyBar }
             if let theirs { conflictBar(theirs) }
             if let aiError {
                 HStack(spacing: 8) {
@@ -389,6 +519,15 @@ struct NoteEditorScreen: View {
         } catch {
             session.show(.failure, error.localizedDescription)
         }
+    }
+
+    /// This note is the copy pm agent kept when the Mac's file and pm's note both changed.
+    private var conflictCopyBar: some View {
+        Label("This is a conflict copy. This note changed on your Mac and in pm at the same time, so pm kept its version and your Mac's text is here, as its own note. Move what you want into the original, then delete this one.", systemImage: "exclamationmark.triangle.fill")
+            .font(Theme.small).foregroundStyle(Theme.primary)
+            .padding(.horizontal, 20).padding(.vertical, 10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.raised)
     }
 
     private func conflictBar(_ theirs: PMNote) -> some View {

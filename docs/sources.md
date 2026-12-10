@@ -101,8 +101,15 @@ seconds; `pm note sync` does it now). Your notes folder is separate and untouche
   and the second to one of its projects (by name or slug); at the top it is standalone. Renaming or moving a file on the
   Mac is a delete and a new note.
 - Change a note on either side and the change reaches the other. If it changed on **both** sides since the last sync, pm's
-  version keeps the name and yours is kept beside it as `Name (conflict YYYY-MM-DD).md`; nothing is lost.
+  version keeps the name and yours is kept beside it as `Name (conflict YYYY-MM-DD).md`; nothing is lost. The copy is marked
+  **Conflict copy** in the web app, the Mac, iPhone and iPad apps and `pm note status`, until you merge what you need into the
+  original and delete it.
 - Delete a note on one side and it goes on the other, unless it was changed there meanwhile, in which case it comes back.
+- **Sync status.** After each sync `pm agent` tells pm how it went and which version of each note the files have, so the apps
+  can show it: the Notes page says whether the Mac copy is in step, how many notes are waiting for it, whether the last sync
+  failed, or that the agent isn't running; each note is marked *Waiting for Mac* until its file has caught up. **Sync now** (web
+  app, Mac, iPhone and iPad) queues a sync for the agent, which does it within seconds; `pm note sync` does it from a terminal and
+  `pm note status` prints the status.
 - Two editors on the same note (two windows, the web and the Mac app) never overwrite each other: a save from an older
   copy is refused, and the editor asks whether to keep yours or use the other.
 - If `~/.pm/notes` disappears after a sync, the agent syncs nothing rather than deleting your notes in pm. Delete

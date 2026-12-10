@@ -75,8 +75,42 @@ export function placeNote(notePath, clients, projects) {
   return { client, project };
 }
 
+/** "Name (conflict 2026-12-09).md": what the agent keeps beside pm's version when a note changed on both sides. */
+export const isConflictCopy = (notePath) => /\(conflict \d{4}-\d{2}-\d{2}( \d+)?\)\.md$/i.test(String(notePath || ''));
+
+/**
+ * Whether the file on your Mac has this version of a note: 'synced', or 'waiting' for the next sync. `synced` is what
+ * the agent last reported ({ noteId: version }); null when no agent has reported, so nothing is known.
+ */
+export function macSync(note, synced) {
+  if (!synced || note.deleted) return null;
+  return synced[note.id] === note.version ? 'synced' : 'waiting';
+}
+
+/** What the agent reports after a sync, cleaned up for storing: counts, a short summary, the error, and the map of versions. */
+export function readSyncReport(body, now = new Date()) {
+  const count = (value) => Math.max(0, Math.trunc(Number(value)) || 0);
+  const synced = {};
+  for (const [id, version] of Object.entries(body?.synced && typeof body.synced === 'object' ? body.synced : {})) {
+    if (Number.isInteger(Number(id)) && Number.isInteger(Number(version))) synced[Number(id)] = Number(version);
+  }
+  const ok = body?.ok !== false;
+  return {
+    at: now.toISOString(),
+    host: typeof body?.host === 'string' ? body.host.slice(0, 255) : null,
+    ok,
+    error: ok ? null : String(body?.error || 'The sync failed').slice(0, 1000),
+    summary: typeof body?.summary === 'string' ? body.summary.slice(0, 1000) : null,
+    sent: count(body?.sent),
+    received: count(body?.received),
+    conflicts: (Array.isArray(body?.conflicts) ? body.conflicts : []).map(String).slice(0, 20),
+    // A failed sync says nothing new about what is on the Mac.
+    ...(ok && { synced })
+  };
+}
+
 /** A note as the API shows it, with its ties. `content` only when asked for (lists leave it out). */
-export function presentNote(note, { clients = [], projects = [], tasks = [], content = true } = {}) {
+export function presentNote(note, { clients = [], projects = [], tasks = [], content = true, synced = null } = {}) {
   const client = note.client_id ? clients.find((item) => item.id === Number(note.client_id)) : null;
   const project = note.project_id ? projects.find((item) => item.id === Number(note.project_id)) : null;
   const task = note.task_id ? tasks.find((item) => item.id === Number(note.task_id)) : null;
@@ -88,6 +122,8 @@ export function presentNote(note, { clients = [], projects = [], tasks = [], con
     hash: note.hash || contentHash(note.content || ''),
     version: note.version,
     deleted: Boolean(note.deleted),
+    mac_sync: macSync(note, synced),
+    conflict_copy: isConflictCopy(note.path),
     tie: task ? 'task' : project ? 'project' : client ? 'client' : 'none',
     client: client ? { id: client.id, slug: client.slug, name: client.name, color: client.color ?? null } : null,
     project: project ? { id: project.id, name: project.name } : null,
