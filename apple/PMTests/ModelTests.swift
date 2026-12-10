@@ -23,6 +23,31 @@ struct ModelTests {
         #expect(body.contains("\"base_version\":2"))
     }
 
+    @Test func syncStatusSaysWhetherTheMacCopyIsInStepWaitingFailingOrNotKept() throws {
+        let now = NoteTime.parse("2026-12-09T12:00:00Z")!
+        func status(_ json: String) throws -> NotesSyncStatus { try decoder.decode(NotesSyncStatus.self, from: Data(json.utf8)) }
+        let last = #"{"at":"2026-12-09T11:50:00Z","ok":true,"summary":"Notes are in step.","conflicts":[]}"#
+        #expect(try status(#"{"agent":{"online":false},"last":null,"notes":2,"waiting":null,"conflict_copies":0}"#).line(now: now).tone == .idle)
+        #expect(try status(#"{"agent":{"online":false},"last":\#(last),"notes":2,"waiting":0,"conflict_copies":0}"#).line(now: now).tone == .warn)
+        #expect(try status(#"{"agent":{"online":true},"last":null,"notes":2,"waiting":null,"conflict_copies":0}"#).line(now: now).tone == .idle)
+        let failed = try status(#"{"agent":{"online":true},"last":{"at":"2026-12-09T11:50:00Z","ok":false,"error":"the folder is missing"},"notes":2,"waiting":1,"conflict_copies":0}"#).line(now: now)
+        #expect(failed.tone == .bad)
+        #expect(failed.text.hasSuffix("the folder is missing"))
+        let waiting = try status(#"{"agent":{"online":true},"last":\#(last),"notes":2,"waiting":2,"conflict_copies":1}"#)
+        #expect(waiting.line(now: now).tone == .warn)
+        #expect(waiting.line(now: now).text.hasPrefix("2 notes are waiting"))
+        #expect(waiting.conflictCopies == 1)
+        #expect(try status(#"{"agent":{"online":true},"last":\#(last),"notes":2,"waiting":0,"conflict_copies":0}"#).line(now: now).tone == .ok)
+    }
+
+    @Test func aNotesSyncMarkIsAConflictCopyWaitingOnTheMacOrNothing() throws {
+        func note(_ extra: String) throws -> PMNote { try decoder.decode(PMNote.self, from: Data(#"{"id":1,"path":"A.md","title":"A","version":1\#(extra)}"#.utf8)) }
+        #expect(try note("").syncMark == nil)
+        #expect(try note(#","mac_sync":"waiting""#).syncMark?.text == "Waiting for Mac")
+        #expect(try note(#","mac_sync":"synced""#).syncMark?.tone == .ok)
+        #expect(try note(#","mac_sync":"synced","conflict_copy":true"#).syncMark?.text == "Conflict copy")
+    }
+
     @Test func noteTiesDecodeAndRetieSendsNulls() throws {
         let note = try decoder.decode(PMNote.self, from: Data(##"{"id":5,"path":"Acme Co/Site/SDC-19 Plan.md","title":"Plan","version":1,"tie":"task","client":{"id":1,"slug":"acme-co","name":"Acme Co","color":null},"project":{"id":7,"name":"Site"},"task":{"id":3,"title":"Notes","external_id":"SDC-19","source":"linear"}}"##.utf8))
         #expect(note.tieValue == "t:3")

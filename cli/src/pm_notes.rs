@@ -15,6 +15,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
@@ -328,8 +330,39 @@ fn state_path() -> Result<PathBuf> {
     Ok(crate::config::home()?.join("pm-notes-sync.json"))
 }
 
-/// Syncs `~/.pm/notes/` with the pm `api` talks to, keeping what it agreed on in `~/.pm/pm-notes-sync.json`.
-pub fn sync_folder(api: &Api, day: &str) -> Result<Report> {
+/// What was last told to pm, and when, so an unchanged "all in step" is not repeated every 15 seconds.
+static LAST_TOLD: Mutex<Option<(String, Instant)>> = Mutex::new(None);
+
+/// What pm is told after a sync, so the Mac, iPhone and iPad apps and the web app can show it: how it went, and which version
+/// of each note the files here have (a note that is behind it is "waiting" for the next sync).
+fn told_payload(result: &Result<Report>, state: &State) -> Value {
+    match result {
+        Ok(report) => json!({
+            "ok": true, "host": crate::agent::hostname(), "summary": report.summary(), "sent": report.sent, "received": report.received,
+            "conflicts": report.conflicts,
+            "synced": state.files.values().map(|file| (file.id.to_string(), file.version)).collect::<BTreeMap<_, _>>(),
+        }),
+        Err(error) => json!({ "ok": false, "host": crate::agent::hostname(), "error": format!("{error:#}") }),
+    }
+}
+
+/// Best effort: a pm that is down, or older than this, just doesn't hear about it. `force` tells it even when nothing changed.
+fn tell_pm(api: &Api, result: &Result<Report>, state: &State, force: bool) {
+    let payload = told_payload(result, state);
+    let text = payload.to_string();
+    let mut last = LAST_TOLD.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let fresh = last.as_ref().is_some_and(|(told, at)| *told == text && at.elapsed() < Duration::from_secs(60));
+    if fresh && !force {
+        return;
+    }
+    if api.post("/notes/sync/report", &payload).is_ok() {
+        *last = Some((text, Instant::now()));
+    }
+}
+
+/// Syncs `~/.pm/notes/` with the pm `api` talks to, keeping what it agreed on in `~/.pm/pm-notes-sync.json`, and tells pm how it
+/// went (`force`: even if that is what it was last told).
+pub fn sync_folder(api: &Api, day: &str, force: bool) -> Result<Report> {
     crate::config::ensure_home()?;
     let root = folder()?;
     let file = state_path()?;
@@ -342,6 +375,7 @@ pub fn sync_folder(api: &Api, day: &str) -> Result<Report> {
     // Whatever was agreed before an error is kept, so the next sync doesn't redo it.
     crate::config::ensure_home()?;
     fs::write(&file, serde_json::to_string_pretty(&state)?).with_context(|| format!("could not save {}", file.display()))?;
+    tell_pm(api, &result, &state, force);
     result
 }
 
@@ -516,5 +550,18 @@ mod tests {
         let taken: BTreeSet<String> = ["a/plan (conflict d).md".to_string()].into();
         assert_eq!(conflict_path("a/Plan.md", "d", &BTreeSet::new()), "a/Plan (conflict d).md");
         assert_eq!(conflict_path("a/Plan.md", "d", &taken), "a/Plan (conflict d 2).md");
+    }
+
+    #[test]
+    fn pm_is_told_which_version_of_each_note_the_files_have() {
+        let mut state = State::default();
+        state.files.insert("Acme/A.md".into(), Synced { id: 3, version: 5, hash: "x".into() });
+        let told = told_payload(&Ok(Report { sent: 1, conflicts: vec!["A (conflict 2026-12-09).md".into()], ..Report::default() }), &state);
+        assert_eq!((told["ok"].as_bool(), told["synced"]["3"].as_i64(), told["sent"].as_i64()), (Some(true), Some(5), Some(1)));
+        assert_eq!(told["conflicts"][0], "A (conflict 2026-12-09).md");
+        // A failed sync says what went wrong and nothing about the files.
+        let failed = told_payload(&Err(anyhow::anyhow!("the folder is missing")), &state);
+        assert_eq!((failed["ok"].as_bool(), failed["error"].as_str()), (Some(false), Some("the folder is missing")));
+        assert!(failed.get("synced").is_none());
     }
 }

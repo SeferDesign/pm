@@ -596,6 +596,8 @@ enum NoteSub {
     },
     /// Sync `~/.pm/notes/` with pm now. `pm agent` does it by itself every little while.
     Sync,
+    /// How the last sync of `~/.pm/notes/` went, how many notes are waiting for the next one, and the conflict copies.
+    Status,
     /// Ask AI to turn part of a note into tasks (needs `pm agent`). Prints them; `--create` makes them.
     Tasks {
         id: i64,
@@ -1415,8 +1417,27 @@ fn note_command(command: NoteSub, api: &Api, out: &Out) -> Result<()> {
             Ok(())
         }
         NoteSub::Sync => {
-            let report = pm_notes::sync_folder(api, &notes::today())?;
+            let report = pm_notes::sync_folder(api, &notes::today(), true)?;
             out.done(format!("{} ({})", report.summary(), pm_notes::folder()?.display()), json!({ "folder": pm_notes::folder()?, "sent": report.sent, "received": report.received, "deleted_here": report.deleted_here, "deleted_there": report.deleted_there, "moved": report.moved, "conflicts": report.conflicts }));
+            Ok(())
+        }
+        NoteSub::Status => {
+            let state = api.get("/notes/sync")?;
+            let last = &state["last"];
+            let when = if last.is_null() { "never reported (is pm agent running?)".to_string() } else if last["ok"].as_bool() == Some(true) {
+                format!("{}, {}", clock::ago(str_of(last, "at")), str_of(last, "summary").trim_end_matches('.').to_lowercase())
+            } else {
+                format!("failed {}: {}", clock::ago(str_of(last, "at")), str_of(last, "error"))
+            };
+            let waiting = state["waiting"].as_i64().map_or("unknown".to_string(), |count| count.to_string());
+            let copies = state["conflict_copies"].as_i64().unwrap_or(0);
+            let text = format!(
+                "Agent      {}\nLast sync  {when}\nWaiting    {waiting} of {} notes\nConflicts  {}",
+                if state["agent"]["online"].as_bool() == Some(true) { format!("running on {}", str_of(&state["agent"], "host")) } else { "not running (pm agent install)".into() },
+                num(&state, "notes"),
+                if copies == 0 { "none".to_string() } else { format!("{copies} conflict cop{} to merge and delete (named \"… (conflict date).md\")", if copies == 1 { "y" } else { "ies" }) },
+            );
+            out.done(text, json!({ "sync": state }));
             Ok(())
         }
         NoteSub::Tasks { id, text, lines, create, project } => {

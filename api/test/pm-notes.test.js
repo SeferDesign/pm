@@ -117,3 +117,40 @@ test('the AI request names the note and passage, and its answer is cleaned up', 
   assert.deepEqual(readNoteTasks({ tasks: [{ title: 'a\n b' }, { body: 'x' }] }), [{ title: 'a b', body: '' }]);
   assert.deepEqual(readNoteTasks(null), []);
 });
+
+test('the agent\'s sync report shows which notes the Mac copy is behind on, and a sync can be asked for', async () => {
+  const { store, project, call } = await setup();
+  const one = (await call('POST', '/v1/notes/pm', { title: 'One', project: project.id })).json();
+  const two = (await call('POST', '/v1/notes/pm', { title: 'Two', project: project.id })).json();
+  // Nothing reported yet: nothing is known about the Mac copy.
+  assert.equal(one.mac_sync, null);
+  assert.deepEqual([(await call('GET', '/v1/notes/sync')).json().last, (await call('GET', '/v1/notes/sync')).json().waiting], [null, null]);
+
+  assert.equal((await call('POST', '/v1/notes/sync/report', { ok: true, host: 'mac', summary: 'Notes: 2 written here.', received: 2, synced: { [one.id]: one.version, [two.id]: two.version } })).statusCode, 200);
+  let listed = (await call('GET', '/v1/notes/pm')).json();
+  assert.deepEqual(listed.map((note) => note.mac_sync), ['synced', 'synced']);
+  let status = (await call('GET', '/v1/notes/sync')).json();
+  assert.deepEqual([status.last.ok, status.last.received, status.waiting, status.notes, status.conflict_copies], [true, 2, 0, 2, 0]);
+
+  // Edited in an app: the file is behind until the agent's next sync. A failed sync changes nothing about that.
+  await call('PUT', `/v1/notes/pm/${one.id}`, { content: '# One\n\nmore', base_version: one.version });
+  listed = (await call('GET', '/v1/notes/pm')).json();
+  assert.deepEqual(listed.map((note) => [note.title, note.mac_sync]), [['One', 'waiting'], ['Two', 'synced']]);
+  await call('POST', '/v1/notes/sync/report', { ok: false, error: 'the folder is missing' });
+  status = (await call('GET', '/v1/notes/sync')).json();
+  assert.deepEqual([status.last.ok, status.last.error, status.waiting], [false, 'the folder is missing', 1]);
+  assert.equal((await call('GET', `/v1/notes/pm/${two.id}`)).json().mac_sync, 'synced');
+
+  // Conflict copies are named by the agent and are marked.
+  const copy = (await call('POST', '/v1/notes/pm', { path: 'Acme Co/Site rebuild/One (conflict 2026-12-09).md', content: 'mine' })).json();
+  assert.equal(copy.conflict_copy, true);
+  assert.equal(one.conflict_copy, false);
+  assert.equal((await call('GET', '/v1/notes/sync')).json().conflict_copies, 1);
+
+  // "Sync now" is queued for the agent, and refused when no agent is running.
+  assert.equal((await call('POST', '/v1/notes/sync')).statusCode, 409);
+  await store.setSetting('agent_seen_at', new Date().toISOString());
+  const queued = await call('POST', '/v1/notes/sync');
+  assert.equal(queued.statusCode, 202);
+  assert.equal((await store.getLaunch(queued.json().id)).action, 'notes-sync');
+});

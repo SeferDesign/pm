@@ -37,6 +37,14 @@ Highlight text and choose **Make tasks with AI** (the toolbar button, or the tex
 you review what it suggests (untick, edit, choose the project) before the tasks are made at GitHub, ClickUp or Linear. See
 [Notes written in pm](sources.md) for how they sync with `~/.pm/notes` on your Mac.
 
+**Sync status**: the Notes page has a bar under its title saying how the copy on your Mac is doing: in step, *N notes waiting for
+your Mac*, *the last sync failed* (with why), or *pm agent isn't running*. **Sync now** asks `pm agent` to sync straight away
+and shows what came of it (pull down on the list to reload it). A note that is behind its file on the Mac is marked **Waiting
+for Mac** in the list; an open note says *Saved · Waiting for Mac* and then *Saved · On your Mac*. A note the agent kept when it
+changed on both sides is marked **Conflict copy**, with a note on what to do about it. Saving to pm itself is shown as before
+(*Saving…*, *Saved*, *Not saved: …*). The iPhone and iPad have no folder of their own: their notes live in pm and reach the Mac
+through the agent.
+
 Which Google calendars to plan around or ignore, and which existing calendar planned events are added to, are set in the app's Settings (⌘,). Not in the app yet (use the web app or
 `pm`): creating and editing clients, pinning a project to an account, connecting accounts, the other planning settings, source settings, quick links and the notes folder.
 

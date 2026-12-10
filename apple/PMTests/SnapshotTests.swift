@@ -54,6 +54,33 @@ struct SnapshotTests {
         }
     }
 
+    @MainActor @Test func drawsNotesSyncStatus() throws {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        func status(_ json: String) throws -> NotesSyncStatus { try decoder.decode(NotesSyncStatus.self, from: Data(json.utf8)) }
+        func note(_ json: String) throws -> PMNote { try decoder.decode(PMNote.self, from: Data(json.utf8)) }
+        let at = ISO8601DateFormatter().string(from: Date().addingTimeInterval(-120))
+        let states = [
+            try status(#"{"agent":{"online":true},"last":{"at":"\#(at)","ok":true},"notes":4,"waiting":0,"conflict_copies":0}"#),
+            try status(#"{"agent":{"online":true},"last":{"at":"\#(at)","ok":true},"notes":4,"waiting":2,"conflict_copies":1}"#),
+            try status(#"{"agent":{"online":true},"last":{"at":"\#(at)","ok":false,"error":"~/.pm/notes is missing, so nothing was synced"},"notes":4,"waiting":2,"conflict_copies":0}"#),
+            try status(#"{"agent":{"online":false},"last":{"at":"\#(at)","ok":true},"notes":4,"waiting":0,"conflict_copies":0}"#)
+        ]
+        let notes = [
+            try note(##"{"id":1,"path":"Acme Co/Site/Kickoff.md","title":"Kickoff","version":3,"updated_at":"\##(at)","mac_sync":"waiting","client":{"id":1,"slug":"acme-co","name":"Acme Co","color":"#ff0000"},"project":{"id":7,"name":"Site"}}"##),
+            try note(##"{"id":2,"path":"Acme Co/Site/Kickoff (conflict 2026-12-09).md","title":"Kickoff (conflict 2026-12-09)","version":1,"updated_at":"\##(at)","mac_sync":"synced","conflict_copy":true,"client":{"id":1,"slug":"acme-co","name":"Acme Co","color":"#ff0000"},"project":{"id":7,"name":"Site"}}"##),
+            try note(#"{"id":3,"path":"Scratch.md","title":"Scratch","version":2,"updated_at":"\#(at)","mac_sync":"synced"}"#)
+        ]
+        let page = VStack(spacing: 0) {
+            ForEach(Array(states.enumerated()), id: \.offset) { _, state in NotesSyncLine(status: state, syncNow: {}) }
+            ForEach(notes) { NoteRow(note: $0); Divider().overlay(Theme.divider) }
+        }
+        for dark in [true, false] {
+            render(page, name: "notes-sync", dark: dark, size: CGSize(width: 900, height: 330))
+            render(page, name: "notes-sync-phone", dark: dark, size: CGSize(width: 390, height: 520))
+        }
+    }
+
     @MainActor @Test func drawsTheDayTimeline() {
         let events = [PlanEvent(id: "e1", title: "Standup", startLocal: "2026-12-09T09:30", endLocal: "2026-12-09T10:00", busy: true, allDay: false, calendar: "Work", pm: false),
                       PlanEvent(id: "e2", title: "Client call: Globex", startLocal: "2026-12-09T13:00", endLocal: "2026-12-09T14:00", busy: true, allDay: false, calendar: "Work", pm: false)]

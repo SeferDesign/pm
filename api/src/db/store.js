@@ -668,6 +668,11 @@ export class MySqlStore {
     return rows.map(presentPmNote);
   }
 
+  /** Every live note's id, version and path, without its text: enough to tell which ones a Mac copy is behind on. */
+  async pmNoteVersions() {
+    return (await this.query('SELECT id, version, path FROM pm_notes WHERE deleted = FALSE')).map((row) => ({ id: Number(row.id), version: Number(row.version), path: row.path }));
+  }
+
   async getPmNote(id) {
     const [row] = await this.query('SELECT * FROM pm_notes WHERE id = ?', [Number(id) || 0]);
     return presentPmNote(row);
