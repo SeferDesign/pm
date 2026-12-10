@@ -125,8 +125,10 @@ export function normalizeEvent(event, calendar) {
   const priv = event.extendedProperties?.private || {};
   const mine = priv.pm === '1';
   const busy = !mine && !declined && event.transparency !== 'transparent' && (!allDay || event.eventType === 'outOfOffice');
+  // Marked "Free": it stays on the plan's calendar but is not booked time, so work can go over it.
+  const free = !mine && !declined && event.transparency === 'transparent';
   return {
-    id: event.id, ical_uid: event.iCalUID || event.id, title: event.summary || '(no title)', start, end, all_day: allDay, busy,
+    id: event.id, ical_uid: event.iCalUID || event.id, title: event.summary || '(no title)', start, end, all_day: allDay, busy, free,
     calendar_id: calendar.google_id, calendar_name: calendar.name, color: calendar.color || null, pm: mine, pm_plan: priv.pm_plan ? Number(priv.pm_plan) : null, pm_block: priv.pm_block || null,
     declined, location: event.location || null
   };

@@ -9,8 +9,13 @@ Open **Plan** in the web app, or run `pm agenda` (see below).
 ## How a plan is made
 
 1. **Free time.** Every calendar you use (Accounts → Google Calendar → Calendars to plan around, or Planning settings) is read for the days in question.
-   Declined, cancelled and "free" (transparent) events and all-day events don't block time; out-of-office does. What is
-   left of your work day, minus breaks and a buffer around meetings, is the free time.
+   Declined, cancelled and "free" (transparent) events and all-day events don't block time; out-of-office does. Events
+   marked **Free** still show on the day as a dashed outline over the plan, and work can be booked over them.
+   What is left of your work day, minus breaks, lunch and a buffer around meetings, is the free time.
+   **Lunch:** if no event with "lunch" in its name (marked Free or not) falls between 10:00 and 14:00, 30 minutes are kept
+   clear for it, as near the middle of that window as the calendar allows, and drawn on the day as "Lunch". A day that has
+   a lunch event, or a break named lunch, keeps nothing extra clear; if meetings leave no 30 minutes in the window,
+   nothing can be kept.
 2. **Candidates.** Open tasks are ranked: overdue and missed plans first, then tasks planned or due in the range, tasks
    in progress, focus tasks, and a bonus for priority. Done tasks and pull requests are left out. What is planned
    depends on **Plan by** (below): by **project** (the default) the tasks of one project become a single item, named
@@ -38,6 +43,13 @@ Meetings and blocks that overlap in time are drawn side by side. On a phone ever
 Plans are checked on the way in: a block outside your free time, overlapping another, or for an unknown task is dropped,
 whether it came from the AI or from an edit.
 
+## The rules in force
+
+The rules a plan follows are listed in the app, worked out from your settings so the list is always the one in use:
+**Rules this plan follows** on the Plan page, at the top of Planning settings, in the Mac and iPhone Plan page, and under
+`pm planning` (and as `rules` in the JSON of a plan or of the settings). They cover work days and hours, breaks, meetings and
+buffers, free events, lunch, block sizes, how tasks are ranked, due dates, how a plan is checked, the AI and booking.
+
 ## The AI, and your subscription
 
 The AI is Claude, and it plans through **your Claude subscription**, with no API key: `pm agent` on your Mac runs `claude -p` (Claude
@@ -57,6 +69,7 @@ Code's non-interactive mode) with the request and takes back structured JSON. Th
 | Work day | 08:30 to 16:30 |
 | Work days | Monday to Friday |
 | Breaks | none (for example `12:00-12:45`) |
+| Lunch | 30 minutes kept clear when no event says lunch, in a window of 10:00 to 14:00 (0 turns it off) |
 | Plan by | project ("Client - project" events); or task. Pick the other when you make a plan, or change the default here (`pm planning --by task`) |
 | Gap between blocks and around meetings | 10 minutes |
 | A task with no estimate | 45 minutes |
@@ -119,5 +132,7 @@ Every command takes `--json`.
   again from Accounts.
 - *The AI never answers*: check `pm status` shows the agent online, and run `claude -p "hi"` in a terminal.
 - *A meeting is missing from the free time*: its calendar is set to Ignore (Accounts → Google Calendar), or the event is marked
-  free, declined or all-day.
+  free (it still shows as a dashed outline), declined or all-day.
+- *There is a gap I did not ask for around noon*: that is lunch. Add an event with "lunch" in its name, or set Lunch to 0 in
+  Planning settings.
 - *Times look an hour off*: set the time zone in Planning settings.

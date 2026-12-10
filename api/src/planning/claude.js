@@ -40,6 +40,7 @@ each working day, and the tasks worth doing. Propose an agenda that a busy perso
 
 Rules:
 - Put work only inside the free slots listed, never on a meeting or outside working hours, and never two blocks at the same time.
+- Events marked free are not meetings: work may go over them, and the free slots already include their time. Lunch, when listed, is kept clear: it is not in the free slots, so do not plan over it.
 - Use only the task ids listed. Do not invent tasks. Times are local, like 2026-12-09T09:00, in the time zone given.
 - Overdue and in-progress work comes first; respect a planned day and a due day. Never schedule a task after its due day unless it is already late.
 - Give each task a realistic length. When a task has no estimate, estimate it yourself from its title. Split a long task over several blocks rather than one long one, and keep blocks between the minimum and maximum lengths.
@@ -71,6 +72,9 @@ export function planningRequest({ days, candidates, settings, zone, now, instruc
     lines.push('Calendar:');
     const busy = item.events.filter((event) => event.busy);
     lines.push(...(busy.length ? busy.map((event) => `- ${fmt(event.start, zone).slice(11)}-${fmt(event.end, zone).slice(11)} ${event.title}${event.calendar_name ? ` [${event.calendar_name}]` : ''}`) : ['- (nothing)']));
+    const free = item.events.filter((event) => event.free && !event.ignored && !event.all_day);
+    if (free.length) lines.push('Marked free on the calendar (work may be booked over these):', ...free.map((event) => `- ${fmt(event.start, zone).slice(11)}-${fmt(event.end, zone).slice(11)} ${event.title}`));
+    if (item.lunch) lines.push(`Kept clear for lunch: ${fmt(item.lunch.start, zone).slice(11)}-${fmt(item.lunch.end, zone).slice(11)}`);
     lines.push('Free slots you may use:');
     lines.push(...(item.slots.length ? item.slots.map((slot) => `- ${fmt(slot.start, zone)} to ${fmt(slot.end, zone).slice(11)}`) : ['- (none)']));
     lines.push('');

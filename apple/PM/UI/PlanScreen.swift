@@ -194,6 +194,24 @@ private struct PlanBody: View {
                 Text(ignoredCount > 0 ? "Ignoring \(ignoredCount) \(ignoredCount == 1 ? "event" : "events"). Re-run to use the free time. Your calendar is unchanged." : "Tap a meeting to ignore it, then Re-run. Your calendar is unchanged.")
                     .font(Theme.small).foregroundStyle(Theme.secondary)
             }
+            if let rules = plan.rules, !rules.isEmpty {
+                DisclosureGroup {
+                    VStack(alignment: .leading, spacing: 6) {
+                        ForEach(rules) { rule in
+                            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                                Text("•")
+                                Text(rule.text).fixedSize(horizontal: false, vertical: true)
+                            }
+                            .font(Theme.small).foregroundStyle(Theme.secondary)
+                        }
+                        Text("Change them in Planning settings on the web, or with `pm planning`.").font(Theme.tiny).foregroundStyle(Theme.tertiary)
+                    }
+                    .padding(.top, 6)
+                } label: {
+                    Text("Rules this plan follows (\(rules.count))").font(Theme.small.weight(.medium))
+                }
+                .padding(10).background(Theme.raised, in: RoundedRectangle(cornerRadius: 6))
+            }
             if plan.isDrafting { Text("A quick plan is shown while AI works. It needs `pm agent` running.").font(Theme.small).foregroundStyle(Theme.secondary) }
             if current.isEmpty && !plan.isDrafting { Text("Nothing fits. Add a task, or free up time and re-run.").font(Theme.body).foregroundStyle(Theme.secondary) }
 
@@ -294,7 +312,7 @@ private struct PlanBody: View {
                     }
                 }
             }
-            DayTimeline(events: day.events, blocks: dayBlocks, start: plan.settings.workStart, end: plan.settings.workEnd, compact: plan.kind == "week" && !phone, onEvent: plan.isLocked || plan.isDrafting || busy != nil ? nil : { event in Task { await toggle(event) } })
+            DayTimeline(events: day.events, blocks: dayBlocks, start: plan.settings.workStart, end: plan.settings.workEnd, lunch: day.lunch, compact: plan.kind == "week" && !phone, onEvent: plan.isLocked || plan.isDrafting || busy != nil ? nil : { event in Task { await toggle(event) } })
         }
         .padding(phone ? 10 : 12)
         .background(Theme.raised, in: RoundedRectangle(cornerRadius: 8))
@@ -475,12 +493,15 @@ private struct BlockRow: View {
 }
 
 /// One day laid out by the clock: calendar events in grey, planned work in colour; anything that overlaps sits side by side.
+/// Events marked Free are a dashed outline over the plan: they are not booked time, so work goes over them.
 /// An hour of padding on each side of the work day. `compact` drops the hour labels, for a narrow column beside others.
 struct DayTimeline: View {
     var events: [PlanEvent]
     var blocks: [PlanBlock]
     var start: String
     var end: String
+    /// Time kept clear for lunch, drawn like a free event.
+    var lunch: PlanSpan? = nil
     var compact = false
     /// Tapping an event ignores it (or counts it again). Nil: events are only shown.
     var onEvent: ((PlanEvent) -> Void)?
@@ -502,6 +523,14 @@ struct DayTimeline: View {
             return (y(a), max(y(b) - y(a), minHeight), b > from && a < to)
         }
         let ignored = events.filter { $0.ignored == true && !$0.allDay && span($0.startLocal, $0.endLocal).visible }
+        var freeSpans: [(id: String, label: String, top: CGFloat, height: CGFloat)] = events.filter { $0.free == true && $0.ignored != true && !$0.allDay && span($0.startLocal, $0.endLocal).visible }.map { event in
+            let place = span(event.startLocal, event.endLocal)
+            return ("f\(event.id)", "\(event.title) · Free", place.top, place.height)
+        }
+        if let lunch, span(lunch.startLocal, lunch.endLocal).visible {
+            let place = span(lunch.startLocal, lunch.endLocal)
+            freeSpans.append(("lunch", "Lunch", place.top, place.height))
+        }
         let items: [(item: Item, id: String, top: CGFloat, height: CGFloat)] =
             events.filter { $0.busy && $0.ignored != true && !$0.allDay && span($0.startLocal, $0.endLocal).visible }.map { event in
                 let place = span(event.startLocal, event.endLocal)
@@ -540,6 +569,15 @@ struct DayTimeline: View {
                     }
                     .frame(width: max(laneWidth - 2, 0), height: entry.height, alignment: .topLeading)
                     .offset(x: labelWidth + laneWidth * CGFloat(lane.lane), y: entry.top)
+                }
+                // Not booked time: an outline over the plan, so it shows even where work is booked over it.
+                ForEach(freeSpans, id: \.id) { entry in
+                    Text(entry.label).font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.secondary).lineLimit(max(Int((entry.height - 4) / 15), 1))
+                        .padding(.horizontal, 6).padding(.vertical, 2)
+                        .frame(width: width, height: entry.height, alignment: .topTrailing)
+                        .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Theme.secondary.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [3, 2])))
+                        .offset(x: labelWidth, y: entry.top)
+                        .allowsHitTesting(false)
                 }
             }
         }

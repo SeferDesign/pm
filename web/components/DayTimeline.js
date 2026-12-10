@@ -10,8 +10,10 @@ const MIN_HEIGHT = 20;
  * outside it. With `onEvent`, events are buttons: clicking one makes the planner ignore it (the calendar itself is never
  * touched). An ignored event is reduced to a faint outline of its time, since it takes no room in the plan. `compact` is for
  * a narrow column beside others (a week on a wide screen): the hour labels go, and come back when the column is full width.
+ * Events marked Free are drawn as a dashed outline over the plan: they are not booked time, so work goes over them.
+ * `lunch` is the stretch kept clear for lunch when the day has none of its own.
  */
-export default function DayTimeline({ events, blocks, start, end, compact = false, onEvent = null }) {
+export default function DayTimeline({ events, blocks, start, end, lunch = null, compact = false, onEvent = null }) {
   const from = Math.max(Math.floor((Number(start.slice(0, 2)) * 60 + Number(start.slice(3, 5)) - 30) / 60) * 60, 0);
   const to = Math.min(Math.ceil((Number(end.slice(0, 2)) * 60 + Number(end.slice(3, 5)) + 30) / 60) * 60, 24 * 60);
   const top = (minutes) => ((Math.min(Math.max(minutes, from), to) - from) / 60) * PIXELS_PER_HOUR;
@@ -24,6 +26,10 @@ export default function DayTimeline({ events, blocks, start, end, compact = fals
   for (let minutes = from; minutes <= to; minutes += 60) hours.push(minutes);
 
   const ignored = events.filter((event) => event.ignored && !event.all_day).map((event) => ({ event, ...place(event) })).filter((item) => item.visible);
+  const free = [
+    ...events.filter((event) => event.free && !event.ignored && !event.all_day).map((event) => ({ key: `f${event.id}`, label: event.title, hint: 'marked free on your calendar, so work can be booked over it', start: event.start_local, end: event.end_local, ...place(event) })),
+    ...(lunch ? [{ key: 'lunch', label: 'Lunch', hint: 'kept clear because nothing on your calendar says lunch', start: lunch.start_local, end: lunch.end_local, ...place(lunch) }] : [])
+  ].filter((item) => item.visible);
   const items = [
     ...events.filter((event) => event.busy && !event.ignored && !event.all_day).map((event) => ({ kind: 'event', key: `e${event.id}`, event, ...place(event) })),
     ...blocks.map((block) => ({ kind: 'block', key: `b${block.id}`, block, ...place(block) }))
@@ -69,6 +75,13 @@ export default function DayTimeline({ events, blocks, start, end, compact = fals
             </div>
           );
         })}
+        {free.map((item) => (
+          // Not booked time: an outline over the plan, so it shows even where work is booked over it, and never pushes a block aside.
+          <div key={item.key} className="pointer-events-none absolute inset-x-0 overflow-hidden rounded-sm border border-dashed border-muted-foreground/50 px-1.5 py-0.5 text-right text-xs leading-tight text-muted-foreground"
+            style={{ top: item.top, height: item.height }} title={`${item.label} (${clock12(item.start)}–${clock12(item.end)}): ${item.hint}`}>
+            <span className="font-medium">{item.label}</span>{item.key === 'lunch' ? null : <span> · Free</span>}
+          </div>
+        ))}
       </div>
     </div>
   );

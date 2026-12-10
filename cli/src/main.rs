@@ -413,6 +413,12 @@ struct PlanningArgs {
     /// A fixed break in every working day: "Lunch 12:00-12:30". Repeat for more; "none" clears them.
     #[arg(long = "break")]
     breaks: Vec<String>,
+    /// Minutes kept clear for lunch when no event with "lunch" in its name falls in the lunch window (0 turns it off).
+    #[arg(long)]
+    lunch: Option<u32>,
+    /// The lunch window, such as 10:00-14:00.
+    #[arg(long)]
+    lunch_window: Option<String>,
     /// Minutes of room kept around meetings and between blocks.
     #[arg(long)]
     buffer: Option<u32>,
@@ -1605,9 +1611,13 @@ fn plan_text(plan: &Value) -> String {
         lines.push(String::new());
         lines.push(date.to_string());
         let mut rows: Vec<(String, String)> = Vec::new();
-        for event in day["events"].as_array().cloned().unwrap_or_default().iter().filter(|event| event["busy"].as_bool() == Some(true) || event["ignored"].as_bool() == Some(true)) {
+        // Events marked free are listed too: they are not booked time, so work can go over them.
+        for event in day["events"].as_array().cloned().unwrap_or_default().iter().filter(|event| (event["busy"].as_bool() == Some(true) || event["ignored"].as_bool() == Some(true) || event["free"].as_bool() == Some(true)) && event["all_day"].as_bool() != Some(true)) {
             rows.push((str_of(event, "start_local").to_string(), format!("  {}-{}  {}  ({})", clock(str_of(event, "start_local")), clock(str_of(event, "end_local")), str_of(event, "title"),
-                if event["ignored"].as_bool() == Some(true) { "calendar, ignored" } else { "calendar" })));
+                if event["ignored"].as_bool() == Some(true) { "calendar, ignored" } else if event["free"].as_bool() == Some(true) { "calendar, free: work can go over it" } else { "calendar" })));
+        }
+        if day["lunch"].is_object() {
+            rows.push((str_of(&day["lunch"], "start_local").to_string(), format!("  {}-{}  Lunch  (kept clear: nothing on your calendar says lunch)", clock(str_of(&day["lunch"], "start_local")), clock(str_of(&day["lunch"], "end_local")))));
         }
         for block in plan["blocks"].as_array().cloned().unwrap_or_default().iter().filter(|block| str_of(block, "start_local").starts_with(date)) {
             rows.push((str_of(block, "start_local").to_string(), format!("  {}-{}  {}  [{} min] {}{}", clock(str_of(block, "start_local")), clock(str_of(block, "end_local")), str_of(block, "title"), num(block, "minutes"),
@@ -1735,6 +1745,14 @@ fn planning(api: &Api, args: PlanningArgs, out: &Out) -> Result<()> {
     if let Some(by) = &args.by {
         changes["plan_by"] = json!(by);
     }
+    if let Some(minutes) = args.lunch {
+        changes["lunch_minutes"] = json!(minutes);
+    }
+    if let Some(window) = &args.lunch_window {
+        let (start, end) = window.split_once('-').ok_or_else(|| coded("invalid_input", format!("a lunch window looks like 10:00-14:00, not \"{window}\"")))?;
+        changes["lunch_start"] = json!(start.trim());
+        changes["lunch_end"] = json!(end.trim());
+    }
     if let Some(state) = &args.claude {
         changes["use_claude"] = json!(state == "on");
     }
@@ -1744,11 +1762,13 @@ fn planning(api: &Api, args: PlanningArgs, out: &Out) -> Result<()> {
     let settings = if changes.as_object().is_some_and(|map| map.is_empty()) { api.get("/planning/settings")? } else { api.patch("/planning/settings", &changes)? };
     let days = settings["workdays"].as_array().map(|list| list.iter().filter_map(Value::as_i64).map(|day| ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][day.rem_euclid(7) as usize]).collect::<Vec<_>>().join(" ")).unwrap_or_default();
     let breaks = settings["breaks"].as_array().filter(|list| !list.is_empty()).map(|list| list.iter().map(|item| format!("{} {}-{}", str_of(item, "label"), str_of(item, "start"), str_of(item, "end"))).collect::<Vec<_>>().join(", ")).unwrap_or_else(|| "none".into());
+    let lunch = if num(&settings, "lunch_minutes") > 0 { format!("{} min kept clear between {} and {} when no event says lunch", num(&settings, "lunch_minutes"), str_of(&settings, "lunch_start"), str_of(&settings, "lunch_end")) } else { "none kept clear".to_string() };
+    let rules: Vec<String> = settings["rules"].as_array().cloned().unwrap_or_default().iter().map(|rule| format!("  - {}", str_of(rule, "text"))).collect();
     out.done(format!(
-        "Working day    {}-{}  ({days}; {})\nBreaks         {breaks}\nRoom           {} min around meetings and between blocks\nBlocks         {}-{} min; {} min when unknown; at most {} min of tasks a day\nPlans by       {}\nAI             {}\nPreferences    {}",
+        "Working day    {}-{}  ({days}; {})\nBreaks         {breaks}\nLunch          {lunch}\nRoom           {} min around meetings and between blocks\nBlocks         {}-{} min; {} min when unknown; at most {} min of tasks a day\nPlans by       {}\nAI             {}\nPreferences    {}\n\nRules in use\n{}",
         str_of(&settings, "work_start"), str_of(&settings, "work_end"), str_of(&settings, "zone"), num(&settings, "buffer_minutes"), num(&settings, "min_block_minutes"), num(&settings, "max_block_minutes"),
         num(&settings, "default_task_minutes"), num(&settings, "max_focus_minutes"), str_of(&settings, "plan_by"), if settings["use_claude"].as_bool() == Some(true) { "on" } else { "off" },
-        Some(str_of(&settings, "preferences")).filter(|text| !text.is_empty()).unwrap_or("none")), json!({ "settings": settings }));
+        Some(str_of(&settings, "preferences")).filter(|text| !text.is_empty()).unwrap_or("none"), rules.join("\n")), json!({ "settings": settings }));
     Ok(())
 }
 

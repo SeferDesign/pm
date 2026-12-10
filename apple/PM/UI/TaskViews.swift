@@ -77,17 +77,42 @@ struct TaskDetailView: View {
     @Environment(AppSession.self) private var session
     @Environment(AppRouter.self) private var router
     var id: Int
+    #if !os(macOS)
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    /// The iPhone shows a task in a sheet that has its own Done button; the iPad and the Mac show it beside the page.
+    private var beside: Bool { sizeClass == .regular }
+    #else
+    private var beside: Bool { true }
+    #endif
 
     var body: some View {
-        Loaded(load: { [id] session in try await session.get("/tasks/\(id)") as TaskDetail }) { detail, _ in
-            TaskDetailBody(detail: detail)
+        VStack(spacing: 0) {
+            if beside { closeBar }
+            Loaded(load: { [id] session in try await session.get("/tasks/\(id)") as TaskDetail }) { detail, _ in
+                TaskDetailBody(detail: detail)
+            }
+            .id(id)
         }
-        .id(id)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Theme.canvas)
-        .toolbar {
-            ToolbarItem { Button { router.selectedTaskID = nil } label: { Image(systemName: "xmark") }.help("Close") }
+    }
+}
+
+extension TaskDetailView {
+    /// A close button at the top of the pane, where it can be found; Escape does the same.
+    private var closeBar: some View {
+        HStack {
+            Text("Task").font(Theme.small.weight(.medium)).foregroundStyle(Theme.secondary)
+            Spacer()
+            Button { router.selectedTaskID = nil } label: {
+                Label("Close", systemImage: "xmark").labelStyle(.titleAndIcon)
+            }
+            .buttonStyle(.quiet)
+            .keyboardShortcut(.cancelAction)
+            .help("Close the task (Esc)")
         }
+        .padding(.horizontal, 14).padding(.vertical, 8)
+        .overlay(alignment: .bottom) { Divider().overlay(Theme.divider) }
     }
 }
 

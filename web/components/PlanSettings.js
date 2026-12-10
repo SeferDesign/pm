@@ -10,6 +10,7 @@ import RichSelect from './RichSelect.js';
 import { Button } from './ui/button.js';
 import { Input } from './ui/input.js';
 import { Textarea } from './ui/textarea.js';
+import PlanRules from './PlanRules.js';
 
 const weekdayNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 // The API numbers days like JavaScript: 0 is Sunday, 1 is Monday.
@@ -44,6 +45,7 @@ export default function PlanSettings({ settings, calendars, target }) {
         method: 'PATCH',
         body: {
           work_start: values.work_start, work_end: values.work_end, workdays: values.workdays, breaks: parseBreaks(values.breaks),
+          lunch_minutes: values.lunch_minutes, lunch_start: values.lunch_start, lunch_end: values.lunch_end,
           buffer_minutes: values.buffer_minutes, default_task_minutes: values.default_task_minutes, min_block_minutes: values.min_block_minutes,
           max_block_minutes: values.max_block_minutes, max_focus_minutes: values.max_focus_minutes, plan_by: values.plan_by, use_claude: values.use_claude,
           claude_model: values.model || null, preferences: values.preferences, event_prefix: values.event_prefix, app_url: values.app_url || '', timezone: values.timezone || null
@@ -68,6 +70,7 @@ export default function PlanSettings({ settings, calendars, target }) {
 
   return (
     <form onSubmit={submit} className="grid max-w-3xl gap-8">
+      <PlanRules rules={settings.rules} settingsLink={false} defaultOpen />
       <section className="form-section">
         <h2>Your work day</h2>
         <div className="record-form">
@@ -82,6 +85,14 @@ export default function PlanSettings({ settings, calendars, target }) {
             </div>
           </div>
           {field('Breaks', <Input value={values.breaks} onChange={set('breaks')} placeholder="12:00-12:45" />, 'Time that is never planned over, as start-end, separated by commas.')}
+          {field('Lunch (minutes)', <Input type="number" min={0} max={180} value={values.lunch_minutes} onChange={number('lunch_minutes')} />, 'Kept clear when nothing on your calendar says "lunch" in the window below. 0 turns it off.')}
+          {field('Lunch window', (
+            <div className="flex items-center gap-2">
+              <Input type="time" aria-label="Lunch window starts" value={values.lunch_start} onChange={set('lunch_start')} required />
+              <span className="text-sm text-muted-foreground">to</span>
+              <Input type="time" aria-label="Lunch window ends" value={values.lunch_end} onChange={set('lunch_end')} required />
+            </div>
+          ))}
           {field('Time zone', <Input value={values.timezone} onChange={set('timezone')} placeholder="America/Chicago" />, 'Blank uses the server’s time zone.')}
         </div>
       </section>

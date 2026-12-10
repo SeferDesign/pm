@@ -8,6 +8,11 @@ export const defaultPlanning = {
   workdays: [1, 2, 3, 4, 5],
   // Fixed gaps in every working day: [{ label, start: '12:00', end: '12:30' }]. None until you add some.
   breaks: [],
+  // Lunch: when no event with "lunch" in its name falls between lunch_start and lunch_end, this many minutes are kept
+  // clear in that window (0 turns it off).
+  lunch_minutes: 30,
+  lunch_start: '10:00',
+  lunch_end: '14:00',
   // Room kept around meetings and between blocks.
   buffer_minutes: 10,
   // What a task is given when nothing says how long it takes, the shortest block worth making, and the longest one.
@@ -48,6 +53,13 @@ export function normalizePlanning(input = {}, { strict = true } = {}) {
     if (from === null || to === null || to <= from) fail('Each break needs a start and a later end, like 12:00 to 12:30');
     return { label: String(item.label || 'Break').slice(0, 40), start: item.start, end: item.end };
   });
+  const lunchFrom = toMinutes(merged.lunch_start);
+  const lunchTo = toMinutes(merged.lunch_end);
+  if (lunchFrom === null || lunchTo === null) fail('The lunch window needs times like 10:00');
+  const lunchMinutes = Number(merged.lunch_minutes);
+  if (!Number.isFinite(lunchMinutes) || lunchMinutes < 0 || lunchMinutes > 180) fail('lunch minutes has to be between 0 and 180 (0 turns it off)');
+  settings.lunch_minutes = Math.round(lunchMinutes);
+  if (settings.lunch_minutes && lunchTo - lunchFrom < settings.lunch_minutes) fail('The lunch window has to be at least as long as lunch');
   for (const [name, min, max] of [['buffer_minutes', 0, 120], ['default_task_minutes', 5, 480], ['min_block_minutes', 5, 240], ['max_block_minutes', 15, 480], ['max_focus_minutes', 30, 1440]]) {
     const value = Number(merged[name]);
     if (!Number.isFinite(value) || value < min || value > max) fail(`${name.replace(/_/g, ' ')} has to be between ${min} and ${max}`);
