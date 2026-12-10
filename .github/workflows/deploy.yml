@@ -3,6 +3,11 @@ name: Deploy
 on:
   push:
     branches: [main, master]
+    # A push that changes only the Apple app (apple/) has nothing for the cloud: the images never contain it (see
+    # .dockerignore), so there is no deploy and no release. Any other file in the push deploys as usual, and a manual
+    # run (workflow_dispatch) always deploys.
+    paths-ignore:
+      - 'apple/**'
   workflow_dispatch:
 
 permissions:
