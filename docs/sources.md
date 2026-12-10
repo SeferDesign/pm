@@ -12,7 +12,7 @@ case an event was missed. You can also sync any time: **Sync** at the bottom of 
 
 Webhooks are optional: if you cannot set one up (no admin rights on a repository or workspace), the timed sync is enough.
 
-Set one up on the **Sources** page (**Set up live updates**) or with `pm webhooks <source> --new-secret`. pm shows the URL to send
+The **Sources** page has a **How to set up live updates** section with these steps for each source (and warns when pm is at an address the sources cannot reach, such as the local stack). Set one up on the **Sources** page (**Set up live updates**) or with `pm webhooks <source> --new-secret`. pm shows the URL to send
 webhooks to (your API address plus `/v1/webhooks/<source>`, so the cloud pm needs to be reachable from the internet; the local
 stack is not) and a signing secret, once. pm believes a webhook only when it is signed with that secret.
 

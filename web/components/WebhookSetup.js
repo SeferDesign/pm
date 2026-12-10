@@ -5,19 +5,13 @@ import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { timeAgo } from '../lib/format.js';
+import { webhookHelp } from '../lib/webhooks.js';
 import CopyButton from './CopyButton.js';
 import { Badge } from './ui/badge.js';
 import { Button } from './ui/button.js';
 import { Input } from './ui/input.js';
 
-// What to do at each source. GitHub takes the secret pm makes; Linear makes its own and shows it once, so it is pasted into pm;
-// ClickUp has no screen for webhooks, so pm makes them through its API.
-const steps = {
-  github: 'On the repository (or its organisation): Settings → Webhooks → Add webhook. Paste the URL as the Payload URL, set the content type to application/json, paste the secret, and choose "Let me select individual events": Issues, Pull requests, Pull request reviews, Issue comments, Check runs and Statuses.',
-  linear: 'In Linear: Settings → API → Webhooks → New webhook. Paste the URL and tick Issues (and Comments). Linear then shows a signing secret: paste it below, so pm can check what Linear sends.',
-  jira: 'In Jira: Settings → System → WebHooks → Create a WebHook (a Jira admin). Paste the URL, paste the secret, and tick the Issue events (created, updated, deleted) and Comments.',
-  clickup: 'ClickUp has no screen for webhooks. Create them here: pm adds one to each workspace your connected ClickUp accounts can see, and keeps the secrets ClickUp returns.'
-};
+const steps = Object.fromEntries(Object.entries(webhookHelp).map(([source, help]) => [source, help.steps.slice(1).join(' ')]));
 
 /**
  * Live updates for one source: whether its webhook is working, and how to set it up. Tasks refresh when the source says

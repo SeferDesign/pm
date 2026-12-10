@@ -6,6 +6,7 @@ import Notice from '../../components/Notice.js';
 import SettingSelect from '../../components/SettingSelect.js';
 import PageHeading from '../../components/PageHeading.js';
 import SyncButton from '../../components/SyncButton.js';
+import WebhookHelp from '../../components/WebhookHelp.js';
 import WebhookSetup from '../../components/WebhookSetup.js';
 import { Badge } from '../../components/ui/badge.js';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card.js';
@@ -71,6 +72,9 @@ export default async function SourcesPage() {
             </Card>
           );
         })}
+        {webhookData.data?.webhooks?.length ? (
+          <WebhookHelp url={webhookData.data.webhooks[0].url} intervalMinutes={webhookData.data.interval_minutes} fallbackMinutes={webhookData.data.fallback_minutes} />
+        ) : null}
         <Card className="gap-3 py-4">
           <CardHeader className="px-4">
             <CardTitle className="flex items-center gap-2 text-base">pm agent <Badge variant={agent?.online ? 'success' : 'warning'}>{agent?.online ? 'Running' : 'Not running'}</Badge></CardTitle>
