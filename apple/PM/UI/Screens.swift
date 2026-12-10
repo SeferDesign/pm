@@ -21,8 +21,8 @@ struct TodayScreen: View {
         VStack(spacing: 0) {
             PageTitle(title: "Today", subtitle: "What needs your attention now: overdue tasks and the ones planned for or due today and tomorrow.") {
                 HStack(spacing: 8) {
-                    Button { newTask = true } label: { Label("New task", systemImage: "plus") }.buttonStyle(.quiet)
-                    Button { Task { await session.sync() } } label: { Label("Sync", systemImage: "arrow.triangle.2.circlepath") }.buttonStyle(.quiet)
+                    Button { newTask = true } label: { Label("New task", icon: "plus") }.buttonStyle(.quiet)
+                    Button { Task { await session.sync() } } label: { Label("Sync", icon: "refresh-cw") }.buttonStyle(.quiet)
                 }
             }
             Divider().overlay(Theme.divider)
@@ -51,8 +51,8 @@ struct InProgressScreen: View {
             VStack(spacing: 0) {
                 PageTitle(title: "In Progress", subtitle: "Everything you're working on across clients.") {
                     HStack(spacing: 8) {
-                        Button { newTask = true } label: { Label("New task", systemImage: "plus") }.buttonStyle(.quiet)
-                        Button { Task { await session.sync() } } label: { Label("Sync", systemImage: "arrow.triangle.2.circlepath") }.buttonStyle(.quiet)
+                        Button { newTask = true } label: { Label("New task", icon: "plus") }.buttonStyle(.quiet)
+                        Button { Task { await session.sync() } } label: { Label("Sync", icon: "refresh-cw") }.buttonStyle(.quiet)
                     }
                 }
                 Divider().overlay(Theme.divider)
@@ -62,7 +62,7 @@ struct InProgressScreen: View {
                             Text("pm agent is not running, so launches will wait. Run `pm agent install` on this Mac.").font(Theme.small).foregroundStyle(Theme.secondary).padding(.horizontal, 20).padding(.top, 12)
                         }
                         if let unseen = overview.changes?.unseen, unseen > 0 {
-                            Button { router.show(.changes) } label: { Label("\(unseen) \(unseen == 1 ? "change" : "changes") since you last looked", systemImage: "bell.badge") }
+                            Button { router.show(.changes) } label: { Label("\(unseen) \(unseen == 1 ? "change" : "changes") since you last looked", icon: "bell") }
                                 .buttonStyle(.plain).foregroundStyle(Theme.accent).font(Theme.small).padding(.horizontal, 20).padding(.top, 12)
                         }
                         TodayPlanCard().padding(.horizontal, 20).padding(.top, 12)
@@ -84,12 +84,12 @@ struct InProgressScreen: View {
                         }
                         .padding(20)
                         TaskSections(sections: [
-                            TaskSection(title: "Agents", tasks: (overview.agents ?? []).sorted { ($0.threadStatus == "needs_you" ? 0 : 1) < ($1.threadStatus == "needs_you" ? 0 : 1) }, systemImage: "sparkles"),
-                            TaskSection(title: "Focus", tasks: overview.focus, tint: Theme.inProgress, systemImage: "star.fill"),
-                            TaskSection(title: "In progress", tasks: overview.active.filter { !$0.focus }, systemImage: "circle.lefthalf.filled")
+                            TaskSection(title: "Agents", tasks: (overview.agents ?? []).sorted { ($0.threadStatus == "needs_you" ? 0 : 1) < ($1.threadStatus == "needs_you" ? 0 : 1) }, icon: "sparkles"),
+                            TaskSection(title: "Focus", tasks: overview.focus, tint: Theme.inProgress, icon: "star-filled"),
+                            TaskSection(title: "In progress", tasks: overview.active.filter { !$0.focus }, icon: "circle-dot")
                         ], empty: "Nothing in progress. Star a task to pin it here.")
                         if !overview.projects.isEmpty {
-                            GroupHeader(title: "Active projects", count: overview.projects.count, systemImage: "square.stack.3d.up")
+                            GroupHeader(title: "Active projects", count: overview.projects.count, icon: "folder-kanban")
                             ForEach(overview.projects) { project in
                                 ProjectRow(project: project).onTapGesture { router.open(.project("\(project.clientSlug ?? "")/\(project.slug)")) }
                                 Divider().overlay(Theme.divider)
@@ -171,18 +171,18 @@ struct TasksScreen: View {
         VStack(spacing: 0) {
             PageTitle(title: "Tasks") {
                 HStack(spacing: 8) {
-                    Button { newTask = true } label: { Label("New task", systemImage: "plus") }.buttonStyle(.quiet)
+                    Button { newTask = true } label: { Label("New task", icon: "plus") }.buttonStyle(.quiet)
                     TextField("Filter", text: $query).textFieldStyle(.roundedBorder).frame(minWidth: 140, maxWidth: 160)
                     RichMenuPicker(selection: $state, options: [
-                        .init("open", "Open", mark: .symbol("circle")), .init("active", "In progress", mark: .symbol("circle.lefthalf.filled", Theme.accent)),
-                        .init("done", "Done", mark: .symbol("checkmark.circle.fill", Theme.success)), .init("all", "All", mark: .symbol("square.stack"))
+                        .init("open", "Open", mark: .symbol("circle")), .init("active", "In progress", mark: .symbol("circle-dot", Theme.accent)),
+                        .init("done", "Done", mark: .symbol("circle-check", Theme.success)), .init("all", "All", mark: .symbol("layers"))
                     ]).fixedSize()
                     RichMenuPicker(selection: $source, options: [
-                        .init("all", "Every source", mark: .symbol("square.stack")), .init("github", "GitHub", mark: .source("github")),
+                        .init("all", "Every source", mark: .symbol("layers")), .init("github", "GitHub", mark: .source("github")),
                         .init("clickup", "ClickUp", mark: .source("clickup")), .init("linear", "Linear", mark: .source("linear")),
                         .init("jira", "Jira", mark: .source("jira"))
                     ]).fixedSize()
-                    Toggle(isOn: $focusOnly) { Image(systemName: "star") }.toggleStyle(.button).help("Focus tasks only")
+                    Toggle(isOn: $focusOnly) { Lucide("star") }.toggleStyle(.button).help("Focus tasks only")
                 }
             }
             Divider().overlay(Theme.divider)
@@ -263,7 +263,7 @@ struct ProjectRow: View {
             Text(project.name).font(Theme.body).lineLimit(2)
             if let client = project.clientName { Text(client).font(Theme.small).foregroundStyle(Theme.secondary).lineLimit(1) }
             Spacer(minLength: 4)
-            if let active = project.activeCount, active > 0 { Chip(Theme.scale > 1 ? "\(active)" : "\(active) in progress", systemImage: "circle.lefthalf.filled", tint: Theme.inProgress) }
+            if let active = project.activeCount, active > 0 { Chip(Theme.scale > 1 ? "\(active)" : "\(active) in progress", icon: "circle-dot", tint: Theme.inProgress) }
             Text("\(project.openCount ?? 0) open").font(Theme.small).foregroundStyle(Theme.secondary).monospacedDigit()
         }
         .padding(.horizontal, 14).frame(minHeight: 38).padding(.vertical, Theme.scale > 1 ? 6 : 0)
@@ -282,7 +282,7 @@ struct ProjectsScreen: View {
         NavigationStack(path: $router.path) {
             VStack(spacing: 0) {
                 PageTitle(title: "Projects") {
-                    Button { creating = true } label: { Label("New project", systemImage: "plus") }.buttonStyle(.quiet)
+                    Button { creating = true } label: { Label("New project", icon: "plus") }.buttonStyle(.quiet)
                 }
                 Divider().overlay(Theme.divider)
                 Loaded(load: { session in try await session.get("/projects") as [Project] }) { projects, _ in
@@ -328,18 +328,18 @@ struct ProjectDetailScreen: View {
             VStack(spacing: 0) {
                 PageTitle(title: detail.project.name, subtitle: [detail.project.clientName, (detail.project.githubRepos ?? []).isEmpty ? detail.project.githubRepo : (detail.project.githubRepos ?? []).joined(separator: ", "), (detail.project.repos ?? []).isEmpty ? detail.project.repoPath : (detail.project.repos ?? []).joined(separator: ", ")].compactMap { $0 }.joined(separator: " · ")) {
                     HStack(spacing: 8) {
-                        Button { newTask = true } label: { Label("New task", systemImage: "plus") }.buttonStyle(.quiet)
-                        Button { editing = detail.project } label: { Label("Edit", systemImage: "pencil") }.buttonStyle(.quiet)
-                        Button { Task { await session.launch(projectId: detail.project.id, projectRepos: detail.project.repos, action: "t3") } } label: { Label("Thread", systemImage: "sparkles") }.buttonStyle(.quiet)
-                        Button(role: .destructive) { deleting = detail.project } label: { Label("Delete", systemImage: "trash") }.buttonStyle(.quiet)
+                        Button { newTask = true } label: { Label("New task", icon: "plus") }.buttonStyle(.quiet)
+                        Button { editing = detail.project } label: { Label("Edit", icon: "pencil") }.buttonStyle(.quiet)
+                        Button { Task { await session.launch(projectId: detail.project.id, projectRepos: detail.project.repos, action: "t3") } } label: { Label("Thread", icon: "sparkles") }.buttonStyle(.quiet)
+                        Button(role: .destructive) { deleting = detail.project } label: { Label("Delete", icon: "trash-2") }.buttonStyle(.quiet)
                     }
                 }
                 Divider().overlay(Theme.divider)
                 ScrollView {
                     VStack(spacing: 0) {
                         TaskSections(sections: [
-                            TaskSection(title: "In progress", tasks: detail.tasks.filter(\.isActive), systemImage: "circle.lefthalf.filled"),
-                            TaskSection(title: "Open", tasks: detail.tasks.filter { !$0.isActive && !$0.isDone }, systemImage: "circle.dashed")
+                            TaskSection(title: "In progress", tasks: detail.tasks.filter(\.isActive), icon: "circle-dot"),
+                            TaskSection(title: "Open", tasks: detail.tasks.filter { !$0.isActive && !$0.isDone }, icon: "circle-dashed")
                         ], showClient: false, showProject: false, empty: "No open tasks.")
                         NotesSection(projectId: detail.project.id)
                     }
@@ -423,20 +423,22 @@ struct ClientDetailScreen: View {
     var slug: String
     @State private var summary: String?
     @State private var newTask = false
+    @State private var editing: Client?
 
     var body: some View {
         Loaded(load: { [slug] session in try await session.get("/clients/\(slug)") as ClientDetail }) { detail, _ in
             VStack(spacing: 0) {
                 PageTitle(title: detail.client.name, subtitle: ["\(detail.projects.count) projects", detail.client.linearInitiative?.name.map { "Linear: \($0)" }, detail.client.clickupWorkspace?.name.map { "ClickUp: \($0)" }].compactMap { $0 }.joined(separator: " · ")) {
                     HStack(spacing: 8) {
-                        Button { newTask = true } label: { Label("New task", systemImage: "plus") }.buttonStyle(.quiet)
-                        Button { Task { await copySummary() } } label: { Label("Copy the week's summary", systemImage: "doc.on.clipboard") }.buttonStyle(.quiet)
+                        Button { newTask = true } label: { Label("New task", icon: "plus") }.buttonStyle(.quiet)
+                        Button { editing = detail.client } label: { Label("Edit", icon: "pencil") }.buttonStyle(.quiet)
+                        Button { Task { await copySummary() } } label: { Label("Copy the week's summary", icon: "clipboard") }.buttonStyle(.quiet)
                     }
                 }
                 Divider().overlay(Theme.divider)
                 ScrollView {
                     VStack(spacing: 0) {
-                        GroupHeader(title: "Projects", count: detail.projects.count, systemImage: "square.stack.3d.up")
+                        GroupHeader(title: "Projects", count: detail.projects.count, icon: "folder-kanban")
                         ForEach(detail.projects) { project in
                             NavigationLink(value: AppRouter.Destination.project("\(detail.client.slug)/\(project.slug)")) { ProjectRow(project: project) }.buttonStyle(.plain)
                             Divider().overlay(Theme.divider)
@@ -448,6 +450,7 @@ struct ClientDetailScreen: View {
             }
         }
         .sheet(isPresented: $newTask) { NewTaskView(clientSlug: slug).environment(session) }
+        .sheet(item: $editing) { client in ClientFormView(client: client).environment(session) }
     }
 
     private func copySummary() async {
@@ -510,7 +513,7 @@ struct SourcesScreen: View {
             let runs = data.runs
             VStack(spacing: 0) {
                 PageTitle(title: "Sources", subtitle: "Where tasks come from, and when they last synced.") {
-                    Button { Task { await session.sync() } } label: { Label("Sync now", systemImage: "arrow.triangle.2.circlepath") }.buttonStyle(.quiet)
+                    Button { Task { await session.sync() } } label: { Label("Sync now", icon: "refresh-cw") }.buttonStyle(.quiet)
                 }
                 Divider().overlay(Theme.divider)
                 ScrollView {
@@ -518,7 +521,7 @@ struct SourcesScreen: View {
                         ForEach(runs) { run in
                             VStack(alignment: .leading, spacing: 4) {
                                 HStack {
-                                    Image(systemName: run.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill").foregroundStyle(run.ok ? Theme.success : Theme.danger)
+                                    Lucide(run.ok ? "circle-check" : "triangle-alert").foregroundStyle(run.ok ? Theme.success : Theme.danger)
                                     Text(run.source.capitalized).font(Theme.body.weight(.medium))
                                     Spacer()
                                     Text("\(run.itemCount ?? 0) items").font(Theme.small).foregroundStyle(Theme.secondary)

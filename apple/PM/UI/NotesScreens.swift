@@ -13,7 +13,7 @@ struct NoteRow: View {
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
-            Image(systemName: "doc.text").font(.system(size: 12)).foregroundStyle(Theme.secondary)
+            Lucide("file-text", size: 12).foregroundStyle(Theme.secondary)
             VStack(alignment: .leading, spacing: 4) {
                 Text(note.title).font(Theme.body).foregroundStyle(Theme.primary).lineLimit(2)
                 FlowLayout(spacing: 6) {
@@ -58,14 +58,14 @@ struct NoteSyncChip: View {
 
     private var symbol: String {
         switch mark.text {
-        case "Conflict copy": "exclamationmark.triangle"
-        case "Waiting for Mac": "arrow.triangle.2.circlepath"
-        default: "checkmark.circle"
+        case "Conflict copy": "triangle-alert"
+        case "Waiting for Mac": "refresh-cw"
+        default: "circle-check"
         }
     }
 
     var body: some View {
-        Chip(mark.text, systemImage: symbol, tint: mark.tone.color).help(mark.detail).accessibilityHint(mark.detail)
+        Chip(mark.text, icon: symbol, tint: mark.tone.color).help(mark.detail).accessibilityHint(mark.detail)
     }
 }
 
@@ -83,14 +83,14 @@ struct NotesSyncLine: View {
                 Text(line.text).font(Theme.small).foregroundStyle(Theme.primary).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 8)
                 Button(action: syncNow) {
-                    Label(syncing ? "Syncing…" : "Sync now", systemImage: "arrow.triangle.2.circlepath").fixedSize()
+                    Label(syncing ? "Syncing…" : "Sync now", icon: "refresh-cw").fixedSize()
                 }
                 .buttonStyle(.quiet)
                 .disabled(syncing || !status.agent.online)
                 .help(status.agent.online ? "Ask pm agent to sync the notes now" : "pm agent is not running on your Mac")
             }
             if status.conflictCopies > 0 {
-                Label("\(status.conflictCopies) conflict \(status.conflictCopies == 1 ? "copy" : "copies") to merge: pm kept its version and your Mac's beside it.", systemImage: "exclamationmark.triangle")
+                Label("\(status.conflictCopies) conflict \(status.conflictCopies == 1 ? "copy" : "copies") to merge: pm kept its version and your Mac's beside it.", icon: "triangle-alert")
                     .font(Theme.small).foregroundStyle(Theme.inProgress)
             }
         }
@@ -163,7 +163,7 @@ struct NotesScreen: View {
         NavigationStack(path: $router.path) {
             VStack(spacing: 0) {
                 PageTitle(title: "Notes", subtitle: "Kept in step with ~/.pm/notes on your Mac by pm agent.") {
-                    Button { creating = true } label: { Label("New note", systemImage: "plus") }.buttonStyle(.quiet)
+                    Button { creating = true } label: { Label("New note", icon: "plus") }.buttonStyle(.quiet)
                 }
                 Divider().overlay(Theme.divider)
                 NotesSyncBar()
@@ -222,8 +222,8 @@ struct NotesSection: View {
         }) { notes, _ in
             VStack(spacing: 0) {
                 ZStack(alignment: .trailing) {
-                    GroupHeader(title: "Notes", count: notes.count, systemImage: "doc.text")
-                    Button { creating = true } label: { Label("New note", systemImage: "plus") }.buttonStyle(.quiet).padding(.trailing, 10)
+                    GroupHeader(title: "Notes", count: notes.count, icon: "file-text")
+                    Button { creating = true } label: { Label("New note", icon: "plus") }.buttonStyle(.quiet).padding(.trailing, 10)
                 }
                 ForEach(notes) { note in
                     if taskId != nil {
@@ -261,7 +261,7 @@ struct NewNoteView: View {
     private var fixed: Bool { projectId != nil || clientSlug != nil || taskId != nil }
     /// "" (no client), "c:acme" (a client) or "p:12" (a project).
     private var places: [RichMenuPicker<String>.Option] {
-        var options: [RichMenuPicker<String>.Option] = [.init("", "No client", mark: .symbol("tray"))]
+        var options: [RichMenuPicker<String>.Option] = [.init("", "No client", mark: .symbol("inbox"))]
         var seen = Set<String>()
         for project in projects.sorted(by: { ($0.clientName ?? "", $0.name) < ($1.clientName ?? "", $1.name) }) {
             if let slug = project.clientSlug, seen.insert(slug).inserted {
@@ -385,7 +385,7 @@ struct NoteEditorScreen: View {
                 editor(note)
             } else if let loadError {
                 VStack(alignment: .leading, spacing: 8) {
-                    Label("Could not open this note", systemImage: "exclamationmark.triangle").font(Theme.heading).foregroundStyle(Theme.danger)
+                    Label("Could not open this note", icon: "triangle-alert").font(Theme.heading).foregroundStyle(Theme.danger)
                     Text(loadError).font(Theme.body).foregroundStyle(Theme.secondary)
                 }
                 .padding(20).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -432,12 +432,12 @@ struct NoteEditorScreen: View {
                     }
                     .pickerStyle(.segmented).labelsHidden().fixedSize()
                     Button { Task { await askAI() } } label: {
-                        if asking { Label("Asking AI…", systemImage: "hourglass") } else { Label("Make tasks with AI", systemImage: "sparkles") }
+                        if asking { Label("Asking AI…", icon: "hourglass") } else { Label("Make tasks with AI", icon: "sparkles") }
                     }
                     .buttonStyle(.quiet)
                     .disabled(asking || preview || selection.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     .help("Highlight text in the note, then ask AI to turn it into tasks")
-                    Button(role: .destructive) { deleting = true } label: { Label("Delete", systemImage: "trash") }.buttonStyle(.quiet)
+                    Button(role: .destructive) { deleting = true } label: { Label("Delete", icon: "trash-2") }.buttonStyle(.quiet)
                 }
             }
             tieBar(note)
@@ -445,10 +445,10 @@ struct NoteEditorScreen: View {
             if let theirs { conflictBar(theirs) }
             if let aiError {
                 HStack(spacing: 8) {
-                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.danger)
+                    Lucide("triangle-alert").foregroundStyle(Theme.danger)
                     Text(aiError).font(Theme.small).foregroundStyle(Theme.primary)
                     Spacer()
-                    Button { self.aiError = nil } label: { Image(systemName: "xmark") }.buttonStyle(.plain).foregroundStyle(Theme.secondary).accessibilityLabel("Dismiss")
+                    Button { self.aiError = nil } label: { Lucide("x") }.buttonStyle(.plain).foregroundStyle(Theme.secondary).accessibilityLabel("Dismiss")
                 }
                 .padding(.horizontal, 20).padding(.vertical, 8).background(Theme.raised)
             }
@@ -472,7 +472,7 @@ struct NoteEditorScreen: View {
     /// "Standalone", each client, each project, and the note's task when it has one (a note is tied to another task from
     /// that task's page).
     private func tieOptions(_ note: PMNote) -> [RichMenuPicker<String>.Option] {
-        var options: [RichMenuPicker<String>.Option] = [.init("none", "Standalone", mark: .symbol("tray"))]
+        var options: [RichMenuPicker<String>.Option] = [.init("none", "Standalone", mark: .symbol("inbox"))]
         if let task = note.task {
             options.append(.init("t:\(task.id)", [task.externalId, task.title].compactMap { $0 }.joined(separator: " "), detail: "task", mark: .source(task.source ?? "")))
         }
@@ -523,7 +523,7 @@ struct NoteEditorScreen: View {
 
     /// This note is the copy pm agent kept when the Mac's file and pm's note both changed.
     private var conflictCopyBar: some View {
-        Label("This is a conflict copy. This note changed on your Mac and in pm at the same time, so pm kept its version and your Mac's text is here, as its own note. Move what you want into the original, then delete this one.", systemImage: "exclamationmark.triangle.fill")
+        Label("This is a conflict copy. This note changed on your Mac and in pm at the same time, so pm kept its version and your Mac's text is here, as its own note. Move what you want into the original, then delete this one.", icon: "triangle-alert")
             .font(Theme.small).foregroundStyle(Theme.primary)
             .padding(.horizontal, 20).padding(.vertical, 10)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -532,7 +532,7 @@ struct NoteEditorScreen: View {
 
     private func conflictBar(_ theirs: PMNote) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Label("This note changed somewhere else since you opened it.", systemImage: "exclamationmark.triangle.fill")
+            Label("This note changed somewhere else since you opened it.", icon: "triangle-alert")
                 .font(Theme.small.weight(.medium)).foregroundStyle(Theme.danger)
             HStack(spacing: 8) {
                 Button("Use theirs") { adopt(theirs) }.buttonStyle(.quiet)

@@ -34,6 +34,28 @@ struct SnapshotTests {
         ]
     }
 
+    private struct ColorFieldDemo: View {
+        @State var hex: String
+        var body: some View { ColorField(hex: $hex) }
+    }
+
+    @MainActor @Test func drawsTheColorFieldAndTheLucideIcons() {
+        let names = ["calendar-check", "house", "bell", "calendar-clock", "calendar-days", "list-todo", "folder-kanban", "users", "notebook-pen", "refresh-cw", "link-2", "rocket", "key-round",
+                     "star-filled", "star", "flag", "circle-dot", "circle-dashed", "circle-check", "circle-x", "triangle-alert", "sparkles", "plus", "pencil", "trash-2", "search", "settings", "x", "check", "chevron-right"]
+        for dark in [true, false] {
+            render(VStack(alignment: .leading, spacing: 18) {
+                ColorFieldDemo(hex: "#3b82f6")
+                ColorFieldDemo(hex: "")
+                FlowLayout(spacing: 14) { ForEach(names, id: \.self) { Lucide($0, size: 18).foregroundStyle(Theme.primary) } }
+                HStack(spacing: 12) {
+                    Label("New task", icon: "plus").foregroundStyle(Theme.primary)
+                    Chip("Dec 12", icon: "flag", tint: Theme.danger)
+                    Chip("GitHub", icon: "git-branch")
+                }
+            }.padding(20), name: "color-field-icons", dark: dark, size: CGSize(width: 480, height: 330))
+        }
+    }
+
     @MainActor @Test func drawsMarkdown() {
         let source = "## Steps\n\nRedirect fails on **checkout** when the cart has a `coupon`. See [the ticket](https://example.com/412).\n\n- [x] Reproduce\n- [ ] Fix the redirect\n  - check the `Location` header\n1. Ship it\n\n> Not urgent, but customers notice.\n\n```\nwp cache flush\n```\n\n| a | b |\n|---|---|\n| 1 | 2 |"
         for dark in [true, false] {
@@ -44,11 +66,11 @@ struct SnapshotTests {
     @MainActor @Test func drawsTaskLists() {
         for dark in [true, false] {
             render(VStack(spacing: 0) {
-                GroupHeader(title: "Focus", count: 1, tint: Theme.inProgress, systemImage: "star.fill")
+                GroupHeader(title: "Focus", count: 1, tint: Theme.inProgress, icon: "star-filled")
                 TaskRow(task: tasks[0], isSelected: true)
-                GroupHeader(title: "In progress", count: 1, systemImage: "circle.lefthalf.filled")
+                GroupHeader(title: "In progress", count: 1, icon: "circle-dot")
                 TaskRow(task: tasks[1])
-                GroupHeader(title: "Open", count: 3, systemImage: "circle.dashed")
+                GroupHeader(title: "Open", count: 3, icon: "circle-dashed")
                 ForEach(tasks[2...]) { TaskRow(task: $0) }
             }, name: "tasks", dark: dark, size: CGSize(width: 900, height: 330))
         }
@@ -66,7 +88,7 @@ struct SnapshotTests {
                 }
                 let list = VStack(alignment: .leading, spacing: 0) {
                     HStack(spacing: 10) {
-                        Image(systemName: "magnifyingglass").foregroundStyle(Theme.secondary)
+                        Lucide("search").foregroundStyle(Theme.secondary)
                         Text(query.isEmpty ? "Search tasks and projects, or plan your day" : query).font(.system(size: 17)).foregroundStyle(query.isEmpty ? Theme.tertiary : Theme.primary)
                         Spacer()
                     }

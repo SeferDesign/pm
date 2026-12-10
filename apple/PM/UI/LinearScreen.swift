@@ -15,7 +15,7 @@ struct LinearScreen: View {
         Loaded(load: { session in try await session.get("/linear/overview") as LinearOverview }) { overview, reload in
             VStack(spacing: 0) {
                 PageTitle(title: "Linear", subtitle: "What your Linear accounts have, and whether pm follows it. Creating a project or client starts it tied to the Linear one.") {
-                    Button { Task { await refresh(reload) } } label: { Label("Refresh", systemImage: "arrow.clockwise") }.buttonStyle(.quiet)
+                    Button { Task { await refresh(reload) } } label: { Label("Refresh", icon: "rotate-cw") }.buttonStyle(.quiet)
                 }
                 Divider().overlay(Theme.divider)
                 if overview.connected {
@@ -86,12 +86,12 @@ struct LinearScreen: View {
                 if !project.viaTeam.isEmpty {
                     Text("Read through its team by " + project.viaTeam.map(\.name).joined(separator: ", ")).font(Theme.small).foregroundStyle(Theme.secondary)
                 }
-                Button { creating = project } label: { Label("Create project", systemImage: "plus") }.buttonStyle(.quiet)
+                Button { creating = project } label: { Label("Create project", icon: "plus") }.buttonStyle(.quiet)
             } else {
                 ForEach(project.pmProjects) { own in
                     Button { router.open(.project(own.ref)) } label: {
                         HStack(spacing: 6) {
-                            Image(systemName: "link").font(.system(size: 11)).foregroundStyle(Theme.success)
+                            Lucide("link-2", size: 11).foregroundStyle(Theme.success)
                             Text(own.name).font(Theme.body)
                             if let client = own.clientName { Text(client).font(Theme.small).foregroundStyle(Theme.secondary) }
                         }
@@ -117,14 +117,14 @@ struct LinearScreen: View {
             if let client = initiative.client {
                 Button { router.open(.client(client.slug)) } label: {
                     HStack(spacing: 6) {
-                        Image(systemName: "link").font(.system(size: 11)).foregroundStyle(Theme.success)
+                        Lucide("link-2", size: 11).foregroundStyle(Theme.success)
                         Circle().fill(Color(hex: client.color) ?? Theme.tertiary).frame(width: 7, height: 7)
                         Text(client.name).font(Theme.body)
                     }
                 }
                 .buttonStyle(.plain)
             } else {
-                Button { Task { await createClient(initiative) } } label: { Label(busy ? "Creating…" : "Create client", systemImage: "plus") }
+                Button { Task { await createClient(initiative) } } label: { Label(busy ? "Creating…" : "Create client", icon: "plus") }
                     .buttonStyle(.quiet).disabled(busy)
             }
         }

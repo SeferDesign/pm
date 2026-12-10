@@ -65,6 +65,8 @@ private struct Detail: View {
             }
         }
         .background(Theme.canvas)
+        // As a page, the task covers the screen it was opened from, which stays as it was underneath for Back.
+        .overlay { if router.taskOpening == .page, let id = router.selectedTaskID { TaskDetailView(id: id) } }
     }
 
     @ViewBuilder private var page: some View {
@@ -86,7 +88,8 @@ private struct Detail: View {
 }
 
 /// The selected task, opened beside the page. Attach it inside a `NavigationStack` (to the root page and to each pushed page), not
-/// around it: from a pushed page an outer inspector does not open. On the iPhone a task is a sheet instead, so this does nothing there.
+/// around it: from a pushed page an outer inspector does not open. On the iPhone a task is a sheet instead, so this does nothing there,
+/// and when tasks open as pages (Settings) the window shows the task over the page instead.
 private struct TaskPane: ViewModifier {
     @Environment(AppRouter.self) private var router
     #if !os(macOS)
@@ -95,9 +98,9 @@ private struct TaskPane: ViewModifier {
 
     func body(content: Content) -> some View {
         #if !os(macOS)
-        if sizeClass == .compact { content } else { pane(content) }
+        if sizeClass == .compact || router.taskOpening == .page { content } else { pane(content) }
         #else
-        pane(content)
+        if router.taskOpening == .page { content } else { pane(content) }
         #endif
     }
 
@@ -131,7 +134,7 @@ private struct Sidebar: View {
             #if os(macOS)
             HStack {
                 Spacer()
-                Button { LauncherPanel.shared.toggle() } label: { Image(systemName: "magnifyingglass") }
+                Button { LauncherPanel.shared.toggle() } label: { Lucide("search") }
                     .buttonStyle(.plain).foregroundStyle(Theme.secondary).help("Open the launcher (\(ShortcutSettings.shared.shortcut(.launcher)?.display ?? "no shortcut"))")
             }
             .padding(.horizontal, 14).padding(.top, 12).padding(.bottom, 4)
@@ -152,7 +155,7 @@ private struct Sidebar: View {
             Button { Task { await session.sync() } } label: {
                 HStack(spacing: 10) {
                     Group {
-                        if session.isSyncing { ProgressView().controlSize(.small).scaleEffect(0.7) } else { Image(systemName: "arrow.triangle.2.circlepath").font(.system(size: 13 * Theme.scale)) }
+                        if session.isSyncing { ProgressView().controlSize(.small).scaleEffect(0.7) } else { Lucide("refresh-cw", size: 13 * Theme.scale) }
                     }
                     .frame(width: 20)
                     Text(session.isSyncing ? "Syncing…" : "Sync").font(.system(size: 14 * Theme.scale))
@@ -172,7 +175,7 @@ private struct Sidebar: View {
                 Text(session.overviewError != nil ? "API not reachable" : session.agentOnline ? "pm agent online" : "pm agent offline").font(Theme.tiny).foregroundStyle(Theme.secondary)
                 Spacer()
                 #if !os(macOS)
-                Button { showSettings = true } label: { Image(systemName: "gearshape") }.buttonStyle(.plain).foregroundStyle(Theme.secondary).accessibilityLabel("Settings")
+                Button { showSettings = true } label: { Lucide("settings") }.buttonStyle(.plain).foregroundStyle(Theme.secondary).accessibilityLabel("Settings")
                 #endif
             }
             .padding(.horizontal, 14).padding(.vertical, 10)
@@ -193,7 +196,7 @@ private struct Sidebar: View {
     private func item(for route: Route) -> some View {
         Button { router.show(route) } label: {
             HStack(spacing: 10) {
-                Image(systemName: route.systemImage).font(.system(size: 13 * Theme.scale)).frame(width: 20).foregroundStyle(router.route == route ? Theme.primary : Theme.secondary)
+                Lucide(route.icon, size: 14 * Theme.scale).frame(width: 20).foregroundStyle(router.route == route ? Theme.primary : Theme.secondary)
                 Text(route.title).font(.system(size: 14 * Theme.scale)).foregroundStyle(router.route == route ? Theme.primary : Theme.secondary)
                 Spacer()
                 if route == .changes, session.unseenChanges > 0 { Text("\(session.unseenChanges)").font(Theme.tiny.weight(.semibold)).foregroundStyle(Theme.accent) }
@@ -212,7 +215,7 @@ struct BannerView: View {
     var body: some View {
         if let banner = session.banner {
             HStack(spacing: 8) {
-                Image(systemName: banner.kind == .failure ? "exclamationmark.triangle.fill" : banner.kind == .success ? "checkmark.circle.fill" : "hourglass")
+                Lucide(banner.kind == .failure ? "triangle-alert" : banner.kind == .success ? "circle-check" : "hourglass")
                     .foregroundStyle(banner.kind == .failure ? Theme.danger : banner.kind == .success ? Theme.success : Theme.secondary)
                 Text(banner.text).font(Theme.body).lineLimit(3)
             }
