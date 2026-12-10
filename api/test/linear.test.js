@@ -103,7 +103,7 @@ test('connecting Linear stores the refresh token, and an expiring token is renew
   const app = createApp({ store, apiAccessToken: 't', settings: { tokenKey: key }, sync: async () => ({}), oauth, fetch });
   const started = (await inject(app, { method: 'POST', url: '/v1/accounts/linear/authorize', headers: auth })).json();
   const url = new URL(started.url);
-  assert.deepEqual([url.origin + url.pathname, url.searchParams.get('scope'), url.searchParams.get('response_type')], ['https://linear.app/oauth/authorize', 'read,write', 'code']);
+  assert.deepEqual([url.origin + url.pathname, url.searchParams.get('scope'), url.searchParams.get('response_type')], ['https://linear.app/oauth/authorize', 'read,write,admin', 'code']);
   const done = await inject(app, { method: 'POST', url: '/v1/accounts/linear/callback', headers: auth, payload: { code: 'c1', state: url.searchParams.get('state') } });
   assert.equal(done.statusCode, 201);
   assert.deepEqual([done.json().account.login, done.json().account.name], ['rob', 'Acme']);

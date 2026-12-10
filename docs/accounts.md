@@ -33,7 +33,8 @@ callbacks go to the web app, which hands the code to the API.
      `pm.loc:9543`). On sign-in you choose which workspaces the account shares with pm.
 3. **Linear**: Linear → Settings → API → OAuth applications → New.
    - Callback URL: `https://pm.loc:9543/connect/linear/callback`. pm asks for `read` and `write` (to start, finish and
-     assign issues). Linear shows its consent
+     assign issues) and `admin`, which Linear requires to make the live-updates webhook through its API (it only applies
+     to a workspace admin; see [sources.md](sources.md#live-updates-webhooks)). Linear shows its consent
      screen every time, so you can see which workspace you're connecting; connect each workspace you work in.
 4. Put the values in `.env`:
 

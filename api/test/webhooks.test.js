@@ -135,5 +135,35 @@ test('pm makes the Linear webhook with a secret it chooses, once, and says when 
   refuse = true;
   const refused = await create();
   assert.deepEqual(refused.made, []);
-  assert.match(refused.problems[0], /workspace admins/);
+  assert.match(refused.problems[0], /workspace admins.*Forbidden/);
+});
+
+test('connecting Linear makes its webhook straight away when pm has a public address, and not on a local one', async () => {
+  const created = [];
+  const fetch = async (url, init) => {
+    const reply = (data) => ({ ok: true, status: 200, json: async () => data });
+    if (url === 'https://api.linear.app/oauth/token') return reply({ access_token: 'access', refresh_token: 'refresh', expires_in: 86399 });
+    const { query, variables } = JSON.parse(init.body);
+    if (query.includes('viewer')) return reply({ data: { viewer: { id: 'user-1', name: 'Rob', displayName: 'rob', organization: { name: 'Acme' } } } });
+    if (query.includes('organization')) return reply({ data: { organization: { id: 'org1', name: 'Acme' } } });
+    if (query.includes('webhooks(')) return reply({ data: { webhooks: { nodes: [] } } });
+    created.push(variables.input);
+    return reply({ data: { webhookCreate: { success: true } } });
+  };
+  const connect = async (publicApiUrl) => {
+    const oauth = { github: {}, clickup: {}, linear: { clientId: 'id', clientSecret: 'secret' }, appUrl: 'https://pm.example.com', tokenKey: key };
+    const store = new MemoryStore();
+    const app = createApp({ store, apiAccessToken: token, settings: { tokenKey: key }, sync: async () => ({}), oauth, fetch, publicApiUrl });
+    const started = (await inject(app, { method: 'POST', url: '/v1/accounts/linear/authorize', headers: auth })).json();
+    const state = new URL(started.url).searchParams.get('state');
+    assert.equal((await inject(app, { method: 'POST', url: '/v1/accounts/linear/callback', headers: auth, payload: { code: 'c', state } })).statusCode, 201);
+    await wait(50);
+    return store;
+  };
+  await connect('https://localhost:9543');
+  assert.equal(created.length, 0);
+  const store = await connect('https://api.example.com');
+  assert.equal(created.length, 1);
+  assert.equal(created[0].url, 'https://api.example.com/v1/webhooks/linear');
+  assert.ok(await store.getSetting('webhook_secrets_linear'));
 });

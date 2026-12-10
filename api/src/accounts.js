@@ -95,8 +95,9 @@ export function authorizeUrl(provider, oauth, state) {
   }
   if (provider === 'linear') {
     // `prompt=consent` shows Linear's screen every time, where you can see (and switch) which workspace you're granting.
-    // `read,write`: pm reads issues, and moves them (start, done) and assigns them when you start one.
-    const query = new URLSearchParams({ client_id: oauth.linear.clientId, redirect_uri: redirect, response_type: 'code', scope: 'read,write', state, prompt: 'consent' });
+    // `read,write`: pm reads issues, and moves them (start, done) and assigns them when you start one. `admin` is what Linear
+    // requires to make a webhook through its API (live updates); it only takes effect for a workspace admin.
+    const query = new URLSearchParams({ client_id: oauth.linear.clientId, redirect_uri: redirect, response_type: 'code', scope: 'read,write,admin', state, prompt: 'consent' });
     return `https://linear.app/oauth/authorize?${query}`;
   }
   const query = new URLSearchParams({ client_id: oauth.clickup.clientId, redirect_uri: redirect, state });
@@ -158,7 +159,7 @@ export async function completeSignIn(provider, code, oauth, { fetch = globalThis
     return {
       ...granted,
       // One account per person per workspace: the same person in two workspaces is two Linear users.
-      account: { provider, external_id: viewer.id, login: viewer.displayName || viewer.name, name: viewer.organization?.name || viewer.name, avatar_url: viewer.avatarUrl || null, scopes: granted.scope || 'read,write' }
+      account: { provider, external_id: viewer.id, login: viewer.displayName || viewer.name, name: viewer.organization?.name || viewer.name, avatar_url: viewer.avatarUrl || null, scopes: granted.scope || 'read,write,admin' }
     };
   }
   const token = await readJson(await fetch('https://api.clickup.com/api/v2/oauth/token', {

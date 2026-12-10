@@ -431,6 +431,8 @@ export function createApp({
     });
     if (provider === 'google') await syncCalendars({ store, credentials: await credentialsNow(), fetch }).catch(() => {});
     else if (provider !== 'biz') sync({ sources: [provider] }).catch(() => {});
+    // A newly connected Linear workspace gets its live-updates webhook straight away (when this pm is reachable from the internet).
+    if (provider === 'linear') webhooks.autoCreateLinear({ loadCredentials: credentialsNow }).catch(() => {});
     res.status(201).json({ account: saved, return_to: returnTo });
   }));
 

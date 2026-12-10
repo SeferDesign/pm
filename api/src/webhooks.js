@@ -15,6 +15,16 @@ export const webhookSources = ['github', 'clickup', 'linear', 'jira'];
 export const liveWindowMs = 7 * 24 * 3_600_000;
 const maxSecrets = 20;
 
+/** Whether an address is one the sources can reach from the internet: https, and not localhost or a private network. */
+export function isPublicUrl(url) {
+  try {
+    const { protocol, hostname } = new URL(url);
+    return protocol === 'https:' && !(hostname === 'localhost' || hostname.endsWith('.loc') || hostname.endsWith('.local') || /^(127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(hostname) || hostname === '[::1]');
+  } catch {
+    return false;
+  }
+}
+
 /** Whether a source has sent a webhook lately, so its timed sync can back off. */
 export async function isLive(store, source, now = Date.now()) {
   const seenAt = await store.getSetting(`webhook_seen_at_${source}`);
@@ -210,12 +220,23 @@ export function createWebhooks({ store, settings = {}, sync, fetch = globalThis.
         made.push(organization.name);
       } catch (error) {
         const forbidden = error.status === 401 || error.status === 403 || /admin|permission|scope|forbidden/i.test(error.message);
-        problems.push(`${name}: ${forbidden ? 'Linear only lets workspace admins add webhooks through its API, and this connection is not allowed to. Add it in Linear by hand, then give pm the secret it shows' : error.message}`);
+        problems.push(`${name}: ${forbidden ? `Linear only lets workspace admins add webhooks through its API, and this connection is not allowed to (${String(error.message).replace(/^Linear:\s*/, '')}). Reconnect Linear under Accounts, which now asks for admin access, or add it in Linear by hand and give pm the secret it shows` : error.message}`);
       }
     }
     if (secrets.length) await saveSecrets('linear', [...new Set([...(await secretsOf('linear')), ...secrets])]);
     return { made, problems };
   }
 
-  return { receive, status, setSecret, createClickupWebhooks, createLinearWebhooks, urlFor, secretsOf };
+  /**
+   * Right after a Linear account is connected, makes the webhook without being asked, when this pm has a public address and no
+   * Linear webhook yet. Best effort: if it fails, the Sources page still has the button.
+   */
+  async function autoCreateLinear({ loadCredentials }) {
+    const endpoint = urlFor('linear', null);
+    if (!publicApiUrl || !isPublicUrl(endpoint) || !settings.tokenKey) return null;
+    if ((await secretsOf('linear')).length) return null;
+    return createLinearWebhooks({ credentials: await loadCredentials(), endpoint });
+  }
+
+  return { receive, status, setSecret, createClickupWebhooks, createLinearWebhooks, autoCreateLinear, urlFor, secretsOf };
 }

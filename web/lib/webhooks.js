@@ -17,8 +17,8 @@ export const webhookHelp = {
     who: 'A Linear workspace admin.',
     steps: [
       'Press "Create in Linear" on the Linear card (or run `pm webhooks linear --create`).',
-      'pm adds a webhook to each workspace your connected accounts reach, for every public team (Issues, Comments and Projects), with a signing secret it chooses. Nothing else to do.',
-      'If Linear refuses (only a workspace admin can add one through its API), add it by hand: copy the URL from the card, then in Linear go to Settings → API → Webhooks → New webhook, paste it, tick Issues and Comments and save.',
+      'pm adds a webhook to each workspace your connected accounts reach, for every public team (Issues, Comments and Projects), with a signing secret it chooses. Nothing else to do. It also does this by itself when you connect a Linear account (the sign-in asks for admin access for it); an account connected earlier needs reconnecting under Accounts.',
+      'If Linear refuses (only a workspace admin can add one through its API), reconnect the account or add it by hand: copy the URL from the card, then in Linear go to Settings → API → Webhooks → New webhook, paste it, tick Issues and Comments and save.',
       'Linear then shows a signing secret: paste it into the "Signing secret from Linear" box on the Linear card and press "Save secret".'
     ],
     note: 'Pressing the button again makes no second webhook: pm finds the one that is there.'
