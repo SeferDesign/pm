@@ -181,6 +181,21 @@ enum Cmd {
     Project(ProjectCmd),
     /// Refresh GitHub, ClickUp and Linear tasks and link new notes folders to clients, or just one (markdown, github, clickup, linear).
     Sync { source: Option<String> },
+    /// Live updates: where GitHub, ClickUp and Linear send webhooks and whether each is working. `pm webhooks github --new-secret`
+    /// makes a signing secret (shown once); `--secret` sets the one Linear gives you; `pm webhooks clickup --create` makes ClickUp's.
+    Webhooks {
+        /// github, clickup or linear; without one, all are listed.
+        source: Option<String>,
+        /// Make a new signing secret and show it.
+        #[arg(long)]
+        new_secret: bool,
+        /// Use this signing secret (the one Linear shows when you make its webhook).
+        #[arg(long)]
+        secret: Option<String>,
+        /// For clickup: make a webhook in each workspace your connected accounts can see.
+        #[arg(long)]
+        create: bool,
+    },
     /// List connected GitHub, ClickUp and Linear accounts.
     Accounts,
     /// Connect a GitHub, ClickUp or Linear account: opens the sign-in page in your browser.
@@ -1010,6 +1025,7 @@ fn run(command: Cmd, out: &Out) -> Result<()> {
             Ok(())
         }
         Cmd::Agent(args) => agent::run(&api, &config, editor.as_deref(), args.once, out),
+        Cmd::Webhooks { source, new_secret, secret, create } => webhooks(&api, source.as_deref(), new_secret, secret, create, out),
         Cmd::Accounts => {
             let listing = api.get("/accounts")?;
             let accounts = listing["accounts"].as_array().cloned().unwrap_or_default();
@@ -1205,9 +1221,51 @@ fn notes_push(config: &Config, api: &Api, out: &Out) -> Result<()> {
     Ok(())
 }
 
+/// One line for a source's webhook: live, waiting for its first event, or not set up.
+fn webhook_state(hook: &Value) -> String {
+    if hook["live"].as_bool() == Some(true) {
+        format!("live, last event {} ({} so far)", str_of(hook, "seen_at"), num(hook, "count"))
+    } else if hook["secret_set"].as_bool() == Some(true) {
+        "set up, waiting for the first event".into()
+    } else {
+        "not set up (the timed sync is used)".into()
+    }
+}
+
+fn webhooks(api: &Api, source: Option<&str>, new_secret: bool, secret: Option<String>, create: bool, out: &Out) -> Result<()> {
+    if let Some(source) = source.filter(|source| !["github", "clickup", "linear"].contains(source)) {
+        return Err(coded("invalid_input", format!("{source} is not github, clickup or linear")));
+    }
+    if (new_secret || secret.is_some() || create) && source.is_none() {
+        return Err(coded("invalid_input", "say which source: github, clickup or linear"));
+    }
+    if create && source != Some("clickup") {
+        return Err(coded("invalid_input", "--create is for clickup: it has no screen for webhooks, so pm makes them"));
+    }
+    if let (Some(source), true) = (source, new_secret || secret.is_some()) {
+        let made = api.post(&format!("/webhooks/{source}/secret"), &json!({ "secret": secret }))?;
+        let kept = secret.is_some();
+        out.done(format!("Send {source} webhooks to\n  {}\n{}\nAdd it at {source} (see docs/sources.md), with content type application/json.",
+            str_of(&made, "url"), if kept { "The secret you gave is now what pm checks.".to_string() } else { format!("Signing secret (shown once)\n  {}", str_of(&made, "secret")) }), json!({ "webhook": made }));
+        return Ok(());
+    }
+    if create {
+        let made = api.post("/webhooks/clickup/create", &json!({}))?;
+        let list = |key: &str| made[key].as_array().cloned().unwrap_or_default().iter().filter_map(|item| item.as_str().map(String::from)).collect::<Vec<_>>();
+        out.done(format!("Created for: {}\nCould not: {}", if list("made").is_empty() { "nothing".into() } else { list("made").join(", ") }, if list("problems").is_empty() { "nothing".into() } else { list("problems").join("; ") }), json!({ "result": made }));
+        return Ok(());
+    }
+    let listing = api.get("/webhooks")?;
+    let hooks: Vec<Value> = listing["webhooks"].as_array().cloned().unwrap_or_default().into_iter().filter(|hook| source.is_none_or(|source| str_of(hook, "source") == source)).collect();
+    let text = hooks.iter().map(|hook| format!("{:<8} {}\n         {}", str_of(hook, "source"), webhook_state(hook), str_of(hook, "url"))).collect::<Vec<_>>().join("\n");
+    out.done(format!("{text}\n\nWithout a webhook, a source is read every {} minutes; with one working, every {}.", num(&listing, "interval_minutes"), num(&listing, "fallback_minutes")), json!({ "webhooks": hooks }));
+    Ok(())
+}
+
 fn status(api: &Api, out: &Out) -> Result<()> {
     let session = api.get("/session")?;
     let overview = api.get("/overview")?;
+    let hooks = api.get("/webhooks").map(|listing| listing["webhooks"].as_array().cloned().unwrap_or_default()).unwrap_or_default();
     let agent = &overview["agent"];
     let counts = &overview["counts"];
     let sources = ["markdown", "github", "clickup", "linear"].iter().map(|source| {
@@ -1225,6 +1283,9 @@ fn status(api: &Api, out: &Out) -> Result<()> {
             for problem in run["problems"].as_array().cloned().unwrap_or_default() {
                 lines.push(format!("            - {}: {}{}", Some(str_of(&problem, "name")).filter(|name| !name.is_empty()).unwrap_or(str_of(&problem, "scope")), str_of(&problem, "message"),
                     Some(str_of(&problem, "last_ok_at")).filter(|when| !when.is_empty()).map(|when| format!(" (last worked {when})")).unwrap_or_default()));
+            }
+            if let Some(hook) = hooks.iter().find(|hook| str_of(hook, "source") == *source) {
+                lines.push(format!("            live updates: {}", webhook_state(hook)));
             }
             if run["rate_remaining"].is_number() {
                 let low = num(run, "rate_remaining") < 50;

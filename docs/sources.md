@@ -1,8 +1,30 @@
 # Sources
 
 pm reads tasks from three sources (GitHub, ClickUp and Linear) and keeps a copy in its database. Your notes are not a task
-source: they are linked to clients and projects so you can see and open them from pm. Everything refreshes every
-`SYNC_INTERVAL_MINUTES` (default 10), on **Sync** at the bottom of the sidebar in the web and Mac apps (it spins and says "Syncing…" while it runs), or with `pm sync [markdown|github|clickup|linear]`.
+source: they are linked to clients and projects so you can see and open them from pm.
+
+Tasks stay current two ways. **Live updates (webhooks)** are the main one: a source tells pm when something changes and pm reads
+just that source again, within seconds. The **timed sync** is the backup: every `SYNC_INTERVAL_MINUTES` (default 10) it reads every
+source that is not sending webhooks, and a source that sent one in the last week only every `SYNC_FALLBACK_MINUTES` (default 60), in
+case an event was missed. You can also sync any time: **Sync** at the bottom of the sidebar in the web and Mac apps (it spins and says "Syncing…" while it runs), or `pm sync [markdown|github|clickup|linear]`.
+
+## Live updates (webhooks)
+
+Webhooks are optional: if you cannot set one up (no admin rights on a repository or workspace), the timed sync is enough.
+
+Set one up on the **Sources** page (**Set up live updates**) or with `pm webhooks <source> --new-secret`. pm shows the URL to send
+webhooks to (your API address plus `/v1/webhooks/<source>`, so the cloud pm needs to be reachable from the internet; the local
+stack is not) and a signing secret, once. pm believes a webhook only when it is signed with that secret.
+
+| Source | Where | What to choose |
+| --- | --- | --- |
+| GitHub | The repository (or organisation): Settings → Webhooks → Add webhook | Payload URL as shown, content type `application/json`, pm's secret, and the events Issues, Pull requests, Pull request reviews, Issue comments, Check runs and Statuses. One webhook per repository, or one for the organisation. |
+| Linear | Settings → API → Webhooks → New webhook (a workspace admin) | The URL as shown, and Issues and Comments. Linear then shows its own signing secret: give it to pm (the box on the Sources page, or `pm webhooks linear --secret <secret>`). |
+| ClickUp | None: ClickUp has no screen for webhooks | **Create in ClickUp** (or `pm webhooks clickup --create`): pm makes one in each workspace your connected accounts can see, and keeps the secrets ClickUp returns. |
+
+A webhook never carries a task into pm by itself: it says that something changed, and pm reads the source again (only the
+repository it names, for GitHub; every project of the source for Linear and ClickUp). Events about other things are
+acknowledged and ignored. `pm webhooks` and the Sources page say whether each is live and when it last fired; `pm status` shows the same.
 
 A source that fails keeps its previous tasks and shows the problem on the **Sources** page; the others still refresh.
 Tasks that leave a GitHub, ClickUp or Linear list (closed, or no longer assigned to you) are kept as done for 30 days,

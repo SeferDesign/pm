@@ -197,6 +197,28 @@ nonisolated struct SyncRun: Codable, Hashable, Identifiable, Sendable {
     }
 }
 
+/// Where a source sends webhooks, and whether one is working (the web app's Sources page sets them up).
+nonisolated struct Webhook: Codable, Hashable, Sendable {
+    var source: String
+    var secretSet: Bool
+    var live: Bool
+    var seenAt: String?
+    var count: Int?
+
+    var stateText: String {
+        live ? "live, \(count ?? 0) \((count ?? 0) == 1 ? "event" : "events") so far" : secretSet ? "set up, waiting for the first event" : "not set up"
+    }
+}
+
+nonisolated struct WebhookList: Codable, Hashable, Sendable {
+    var webhooks: [Webhook]
+}
+
+nonisolated struct SourcesData: Sendable {
+    var runs: [SyncRun]
+    var webhooks: [Webhook]
+}
+
 nonisolated struct Counts: Codable, Hashable, Sendable {
     var open: Int
     var active: Int

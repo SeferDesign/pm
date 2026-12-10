@@ -27,6 +27,7 @@ Every command takes `--json` and then prints exactly one object: `{"ok": true, .
 | `pm new "<title>" -p <client/project>` | Make a task at the project's source: a GitHub issue, a ClickUp task or a Linear issue, assigned to you. `-b` adds a description, `--due 2026-12-31` sets a due date (ClickUp and Linear), `--in "Backlog"` picks the place when the project follows several (Linear first, then ClickUp, then GitHub, when you don't say), `--unassigned` leaves it unassigned, and `--destinations` lists the places. See docs/sources.md. |
 | `pm start\|done\|reopen\|drop <id>` | Change a task at its source: in GitHub, ClickUp and Linear, start assigns it to you and moves it to a working status, done closes or completes it, drop cancels it. See docs/sources.md. |
 | `pm focus <id> [--off]` | Star a task. |
+| `pm webhooks [source] [--new-secret] [--secret <secret>] [--create]` | Live updates: where each source sends webhooks and whether it is working. `--new-secret` makes a signing secret (shown once), `--secret` sets the one Linear gives you, `--create` (ClickUp) makes ClickUp's webhooks. See [sources.md](sources.md#live-updates-webhooks). |
 | `pm sync [source]` | Refresh every source, or one (`markdown` links notes folders to clients and makes no tasks). |
 | `pm status` | API, notes folder, sources, agent and counts. |
 

@@ -18,6 +18,7 @@ import { assigneesFor, createTask, destinationsFor, dueDateInput, scopeFor } fro
 import { createInLinear, managements } from './onboarding.js';
 import { listClickupLocations, listClickupWorkspaces, listGithubRepos, listLinearInitiatives, listLinearLocations } from './directory.js';
 import { replaceNotes } from './notes-ingest.js';
+import { createWebhooks, webhookSources } from './webhooks.js';
 import { createAuthRouter } from './routing/auth.js';
 import { createAuthenticationMiddleware } from './routing/authentication.js';
 import { createOAuthRouters, oauthPublicCors, scopeAllowsMethod } from './routing/oauth/routes.js';
@@ -130,6 +131,7 @@ export function createApp({
   publicApiUrl = process.env.PUBLIC_API_URL,
   buildEnv = process.env.BUILD_ENV,
   rateLimits = {},
+  webhookDebounceMs = 2000,
   settings = syncSettings(),
   sync = (options) => runSync(store, { settings, ...options }),
   oauth = oauthSettings(),
@@ -147,7 +149,8 @@ export function createApp({
     return next();
   });
   // The notes snapshot the Mac agent sends can be large; everything else is small.
-  const smallJson = express.json({ limit: '1mb' });
+  // A webhook is signed over its exact bytes, so the raw body is kept for those.
+  const smallJson = express.json({ limit: '1mb', verify: (req, _res, buf) => { if (req.path.startsWith('/v1/webhooks/')) req.rawBody = buf; } });
   const notesJson = express.json({ limit: '25mb' });
   app.use((req, res, next) => (req.path === '/v1/notes/snapshot' ? notesJson : smallJson)(req, res, next));
 
@@ -186,7 +189,9 @@ export function createApp({
   const publicPosts = new Set([
     '/auth/login', '/auth/password-reset', '/auth/password-reset/confirm',
     '/auth/passkeys/authentication/options', '/auth/passkeys/authentication/verify',
-    '/oauth/register', '/oauth/token', '/oauth/revoke', '/oauth/device_authorization'
+    '/oauth/register', '/oauth/token', '/oauth/revoke', '/oauth/device_authorization',
+    // Webhooks from the sources, believed only when signed with a secret pm knows (see webhooks.js).
+    ...webhookSources.map((source) => `/webhooks/${source}`)
   ]);
   app.use('/v1', (req, res, next) => {
     if (req.method === 'POST' && publicPosts.has(req.path)) return next();
@@ -211,6 +216,30 @@ export function createApp({
 
   const v1 = express.Router();
   app.use('/v1', v1);
+
+  const webhooks = createWebhooks({ store, settings, sync: (options) => sync(options), fetch, publicApiUrl, debounceMs: webhookDebounceMs });
+  const requestOrigin = (req) => `${req.protocol}://${req.get('host')}`;
+
+  v1.post('/webhooks/:source', route(async (req, res) => {
+    const { status, body } = await webhooks.receive(req.params.source, { raw: req.rawBody, headers: req.headers, body: req.body });
+    res.status(status).json(body);
+  }));
+
+  // Where each source sends webhooks, whether a secret is set, and when one last came.
+  v1.get('/webhooks', route(async (req, res) => res.json({ webhooks: await webhooks.status({ origin: requestOrigin(req) }),
+    interval_minutes: Number(process.env.SYNC_INTERVAL_MINUTES ?? 10), fallback_minutes: Number(process.env.SYNC_FALLBACK_MINUTES ?? 60) })));
+
+  // Makes (or, with `secret`, sets) the signing secret for a source and shows it once.
+  v1.post('/webhooks/:source/secret', route(async (req, res) => {
+    if (!webhookSources.includes(req.params.source)) fail(404, 'Unknown source');
+    const secret = await webhooks.setSecret(req.params.source, text(req.body?.secret));
+    res.json({ source: req.params.source, secret, url: webhooks.urlFor(req.params.source, requestOrigin(req)) });
+  }));
+
+  // ClickUp can only be given a webhook through its API: make one for each workspace the connected accounts can see.
+  v1.post('/webhooks/clickup/create', route(async (req, res) => {
+    res.json(await webhooks.createClickupWebhooks({ credentials: await credentialsNow(), endpoint: webhooks.urlFor('clickup', requestOrigin(req)) }));
+  }));
 
   const findClient = async (ref) => (await store.getClient(ref)) || fail(404, 'Client not found');
   const findProject = async (ref) => (await store.getProject(ref)) || fail(404, 'Project not found');

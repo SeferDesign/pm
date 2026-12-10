@@ -6,6 +6,7 @@ import Notice from '../../components/Notice.js';
 import SettingSelect from '../../components/SettingSelect.js';
 import PageHeading from '../../components/PageHeading.js';
 import SyncButton from '../../components/SyncButton.js';
+import WebhookSetup from '../../components/WebhookSetup.js';
 import { Badge } from '../../components/ui/badge.js';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card.js';
 
@@ -19,13 +20,14 @@ const setup = {
 };
 
 export default async function SourcesPage() {
-  const [session, sync, agentStatus] = await Promise.all([getApiData('/session'), getApiData('/sync'), getApiData('/agent')]);
+  const [session, sync, agentStatus, webhookData] = await Promise.all([getApiData('/session'), getApiData('/sync'), getApiData('/agent'), getApiData('/webhooks')]);
   if (session.error) return <Notice>{session.error}</Notice>;
   const runs = Object.fromEntries((sync.data || []).map((run) => [run.source, run]));
   const agent = agentStatus.data;
+  const hooks = Object.fromEntries((webhookData.data?.webhooks || []).map((hook) => [hook.source, hook]));
   return (
     <>
-      <PageHeading title="Sources" description="Where tasks come from (GitHub, ClickUp and Linear), and the notes folder, which pm only reads. pm refreshes them on a timer; sync now to refresh straight away." />
+      <PageHeading title="Sources" description="Where tasks come from (GitHub, ClickUp and Linear), and the notes folder, which pm only reads. Sources tell pm when something changes (live updates) and pm also refreshes them on a timer; sync now to refresh straight away." />
       <div className="project-grid">
         {Object.entries(sourceLabels).map(([source, label]) => {
           const run = runs[source];
@@ -62,6 +64,7 @@ export default async function SourcesPage() {
                 ) : run?.message ? <p className={run.ok ? 'text-muted-foreground' : 'text-danger'}>{run.message}</p> : null}
                 {rateLimitText(run) ? <p className={rateLimitLow(run) ? 'text-warning' : 'text-muted-foreground'}>{rateLimitLow(run) ? 'Nearly out of API allowance: ' : 'API allowance: '}{rateLimitText(run)}</p> : null}
                 {!configured ? <p className="text-muted-foreground">{setup[source]}</p> : null}
+                {hooks[source] ? <WebhookSetup source={source} label={label} info={hooks[source]} intervalMinutes={webhookData.data.interval_minutes} fallbackMinutes={webhookData.data.fallback_minutes} /> : null}
                 <div><SyncButton source={source} label={`Sync ${label}`} /></div>
               </CardContent>
             </Card>

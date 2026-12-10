@@ -80,6 +80,7 @@ services:
       BIZ_INTERNAL_URL: ${BIZ_INTERNAL_URL:-}
       TOKEN_ENCRYPTION_KEY: ${TOKEN_ENCRYPTION_KEY:-}
       SYNC_INTERVAL_MINUTES: ${SYNC_INTERVAL_MINUTES:-10}
+      SYNC_FALLBACK_MINUTES: ${SYNC_FALLBACK_MINUTES:-60}
       # Where the web app is reached from (sign-in links, passkeys, the pm command's browser sign-in): the direct port works
       # without the TLS proxy. Both addresses are allowed to call the API.
       PUBLIC_APP_URL: http://localhost:9102

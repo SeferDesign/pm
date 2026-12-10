@@ -463,7 +463,10 @@ struct SourcesScreen: View {
     @Environment(AppSession.self) private var session
 
     var body: some View {
-        Loaded(load: { session in try await session.get("/sync") as [SyncRun] }) { runs, _ in
+        Loaded(load: { session in
+            SourcesData(runs: try await session.get("/sync") as [SyncRun], webhooks: (try? await session.get("/webhooks") as WebhookList)?.webhooks ?? [])
+        }) { data, _ in
+            let runs = data.runs
             VStack(spacing: 0) {
                 PageTitle(title: "Sources", subtitle: "Where tasks come from, and when they last synced.") {
                     Button { Task { await session.sync() } } label: { Label("Sync now", systemImage: "arrow.triangle.2.circlepath") }.buttonStyle(.quiet)
@@ -485,6 +488,9 @@ struct SourcesScreen: View {
                                     }
                                 } else if let message = run.message, !message.isEmpty {
                                     Text(message).font(Theme.small).foregroundStyle(run.ok ? Theme.secondary : Theme.danger).textSelection(.enabled)
+                                }
+                                if let hook = data.webhooks.first(where: { $0.source == run.source }) {
+                                    Text("Live updates: \(hook.stateText)").font(Theme.small).foregroundStyle(hook.live ? Theme.success : Theme.secondary)
                                 }
                                 if let allowance = run.allowanceText {
                                     Text("API allowance: \(allowance)").font(Theme.small).foregroundStyle(Theme.secondary)
