@@ -270,8 +270,15 @@ export class MemoryStore {
   async syncFinished(source, result) {
     this.syncRuns.set(source, { source, ...result });
   }
+  async syncScopeResult(scope, result) {
+    this.syncScopes ||= new Map();
+    this.syncScopes.set(scope, { scope, ...result });
+  }
+  async pruneSyncScopes(source, liveScopes) {
+    for (const [scope, item] of this.syncScopes || []) if (item.source === source && !liveScopes.includes(scope)) this.syncScopes.delete(scope);
+  }
   async listSyncRuns() {
-    return [...this.syncRuns.values()];
+    return [...this.syncRuns.values()].map((run) => ({ ...run, problems: [...(this.syncScopes?.values() || [])].filter((item) => item.source === run.source && !item.ok) }));
   }
   async listAccounts({ provider, withTokens = false } = {}) {
     return this.accounts.filter((account) => !provider || account.provider === provider)

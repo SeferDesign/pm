@@ -176,7 +176,25 @@ nonisolated struct SyncRun: Codable, Hashable, Identifiable, Sendable {
     var ok: Bool
     var itemCount: Int?
     var message: String?
+    var lastOkAt: String?
+    var rateRemaining: Int?
+    var rateLimit: Int?
+    var problems: [Problem]?
     var id: String { source }
+
+    /// A project that did not read at its last sync.
+    nonisolated struct Problem: Codable, Hashable, Sendable {
+        var scope: String
+        var name: String?
+        var message: String?
+        var lastOkAt: String?
+    }
+
+    /// "4,812 of 5,000 requests left", when the source reported its allowance.
+    var allowanceText: String? {
+        guard let remaining = rateRemaining else { return nil }
+        return "\(remaining.formatted()) \(rateLimit.map { "of \($0.formatted()) " } ?? "")requests left"
+    }
 }
 
 nonisolated struct Counts: Codable, Hashable, Sendable {

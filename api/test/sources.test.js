@@ -115,3 +115,18 @@ test('ClickUp start and due dates are days in the local timezone; created dates 
   }
   assert.equal(mapIssue('o/r', { number: 1, title: 't', state: 'open', created_at: '2026-10-01T09:00:00Z' }).source_created_at, '2026-10-01T09:00:00Z');
 });
+
+test('sync health: a failing project is named, its last good time kept, and the API allowance noted', async () => {
+  const { watchRateLimits, readRateLimit } = await import('../src/sync-health.js');
+  const seen = new Map();
+  const reply = (headers) => ({ ok: true, headers: new Headers(headers), json: async () => ({}) });
+  const fetch = watchRateLimits(async (url) => (String(url).includes('linear') ? reply({ 'x-ratelimit-requests-remaining': '90', 'x-ratelimit-requests-limit': '1500', 'x-ratelimit-requests-reset': '1900000000000' })
+    : reply({ 'x-ratelimit-remaining': '4000', 'x-ratelimit-limit': '5000', 'x-ratelimit-reset': '1900000000' })), seen);
+  await fetch('https://api.github.com/repos/a/b/issues');
+  await fetch('https://api.github.com/repos/a/c/issues');
+  await fetch('https://api.linear.app/graphql');
+  await fetch('https://example.com/other');
+  assert.deepEqual([seen.get('github').remaining, seen.get('linear').remaining, seen.size], [4000, 90, 2]);
+  assert.equal(readRateLimit('linear', new Headers({ 'x-ratelimit-requests-remaining': '5', 'x-ratelimit-requests-reset': '1900000000000' })).resets_at, new Date(1900000000000).toISOString());
+  assert.equal(readRateLimit('github', new Headers()), null);
+});

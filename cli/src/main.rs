@@ -1220,7 +1220,18 @@ fn status(api: &Api, out: &Out) -> Result<()> {
             Some(run) => format!("problem: {}", str_of(run, "message")),
             None => "not synced yet".into(),
         };
-        format!("  {source:<9} {state}")
+        let mut lines = vec![format!("  {source:<9} {state}")];
+        if let Some(run) = run {
+            for problem in run["problems"].as_array().cloned().unwrap_or_default() {
+                lines.push(format!("            - {}: {}{}", Some(str_of(&problem, "name")).filter(|name| !name.is_empty()).unwrap_or(str_of(&problem, "scope")), str_of(&problem, "message"),
+                    Some(str_of(&problem, "last_ok_at")).filter(|when| !when.is_empty()).map(|when| format!(" (last worked {when})")).unwrap_or_default()));
+            }
+            if run["rate_remaining"].is_number() {
+                let low = num(run, "rate_remaining") < 50;
+                lines.push(format!("            API allowance: {}{} requests left{}", num(run, "rate_remaining"), if run["rate_limit"].is_number() { format!(" of {}", num(run, "rate_limit")) } else { String::new() }, if low { "  (nearly out)" } else { "" }));
+            }
+        }
+        lines.join("\n")
     }).collect::<Vec<_>>().join("\n");
     let text = format!(
         "API     {}\nNotes   {}\nSources\n{sources}\nAgent   {}\nTasks   {} open, {} in progress, {} focus",

@@ -366,7 +366,22 @@ export const migrations = [
   [42, 'ALTER TABLE clients ADD COLUMN linear_initiative JSON NULL AFTER biz_client_id'],
   [43, 'ALTER TABLE clients ADD COLUMN clickup_workspace JSON NULL AFTER linear_initiative'],
   // A task a source repeats on a schedule (a Linear issue made by a recurring template), and the template's name.
-  [44, 'ALTER TABLE tasks ADD COLUMN recurring BOOLEAN NOT NULL DEFAULT FALSE AFTER parent_key, ADD COLUMN recurring_label VARCHAR(255) NULL AFTER recurring']
+  [44, 'ALTER TABLE tasks ADD COLUMN recurring BOOLEAN NOT NULL DEFAULT FALSE AFTER parent_key, ADD COLUMN recurring_label VARCHAR(255) NULL AFTER recurring'],
+  // Sync health: when a source last worked, how much of its API allowance was left, and how each project's read went.
+  [45, `ALTER TABLE sync_runs ADD COLUMN last_ok_at DATETIME NULL, ADD COLUMN rate_remaining INT NULL, ADD COLUMN rate_limit INT NULL,
+    ADD COLUMN rate_resets_at DATETIME NULL`],
+  [46, `CREATE TABLE IF NOT EXISTS sync_scopes (
+    scope VARCHAR(255) NOT NULL PRIMARY KEY,
+    source VARCHAR(16) NOT NULL,
+    project_id BIGINT UNSIGNED NULL,
+    name VARCHAR(255) NULL,
+    ok BOOLEAN NOT NULL DEFAULT TRUE,
+    message TEXT NULL,
+    item_count INT NOT NULL DEFAULT 0,
+    attempted_at DATETIME NULL,
+    last_ok_at DATETIME NULL,
+    INDEX sync_scopes_source_idx (source)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`]
 ];
 
 // A lock keeps two starting API containers (a blue/green rollout) from running the same migration at once.

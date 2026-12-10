@@ -7,6 +7,7 @@ import { fetchTargetTasks } from './sources/clickup.js';
 import { fetchLinearIssues } from './sources/linear.js';
 import { sqlTime } from './db/store.js';
 import { linkPullRequests } from './links.js';
+import { watchRateLimits } from './sync-health.js';
 import { credentialsFor, identify, loadCredentials, readWithCredentials } from './accounts.js';
 
 // What `pm sync` can refresh. The notes only link clients to their folders; tasks come from the other three.
@@ -100,11 +101,14 @@ async function syncRemote(store, source, { projects, read, scopeOf, now }) {
       // What left the list stays as done for a month, so "what did I finish" has an answer.
       await store.retireStaleTasks(scope, seenAt);
       count += tasks.length;
+      await store.syncScopeResult(scope, { source, projectId: project.id, name: project.name, ok: true, count: tasks.length });
     } catch (error) {
-      errors.push(error.message);
+      errors.push(`${project.name}: ${error.message}`);
+      await store.syncScopeResult(scope, { source, projectId: project.id, name: project.name, ok: false, message: error.message }).catch(() => {});
     }
   }
   await store.deleteStaleScopes(source, liveScopes);
+  await store.pruneSyncScopes(source, liveScopes);
   if (errors.length) {
     const error = new Error(errors.join('; '));
     error.count = count;
@@ -122,8 +126,11 @@ export function runSync(store, options = {}) {
   return running;
 }
 
-async function runSyncNow(store, { sources = sourceNames, settings = syncSettings(), fetch = globalThis.fetch, now = new Date() } = {}) {
+async function runSyncNow(store, { sources = sourceNames, settings = syncSettings(), fetch: baseFetch = globalThis.fetch, now = new Date() } = {}) {
   const results = {};
+  // The API allowance each source reports while it is read, noted for the sources page.
+  const rates = new Map();
+  const fetch = watchRateLimits(baseFetch, rates);
   const remote = sources.some((source) => source !== 'markdown') ? await store.projectsWithRemoteSources() : [];
   const credentials = remote.length ? await loadCredentials(store, settings, { fetch }) : { github: [], clickup: [], linear: [] };
   const jobs = {
@@ -172,10 +179,10 @@ async function runSyncNow(store, { sources = sourceNames, settings = syncSetting
     await store.syncStarted(source);
     try {
       const { count, message } = await jobs[source]();
-      await store.syncFinished(source, { ok: true, count, message });
+      await store.syncFinished(source, { ok: true, count, message, rate: rates.get(source) });
       results[source] = { ok: true, count, message };
     } catch (error) {
-      await store.syncFinished(source, { ok: false, count: error.count || 0, message: error.message });
+      await store.syncFinished(source, { ok: false, count: error.count || 0, message: error.message, rate: rates.get(source) });
       results[source] = { ok: false, count: error.count || 0, message: error.message };
     }
   }

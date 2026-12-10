@@ -8,6 +8,16 @@ A source that fails keeps its previous tasks and shows the problem on the **Sour
 Tasks that leave a GitHub, ClickUp or Linear list (closed, or no longer assigned to you) are kept as done for 30 days,
 marked as having left the list, so "what did I finish" has an answer; then they go. Stars (focus) and plans (a day you planned a task for) are pm's own and survive syncs.
 
+## Sync health
+
+The **Sources** page (and `pm status`, and Sources in the Mac and iPhone apps) says how each source is doing, not just whether the last
+run failed:
+
+- **Which project failed.** A source with one broken project (a repository you lost access to, a ClickUp list that moved) names
+  that project and its error, and says when it **last worked**. The other projects still sync.
+- **API allowance.** GitHub, ClickUp and Linear say how many requests you have left and when that resets; pm notes the lowest it
+  saw during the sync and warns when it is nearly out.
+
 ## Notes (markdown)
 
 The notes folder (`NOTES_DIR`) holds your notes. **pm only reads them**: it lists the files, shows them on a client's or

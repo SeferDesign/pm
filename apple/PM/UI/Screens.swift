@@ -479,8 +479,15 @@ struct SourcesScreen: View {
                                     Spacer()
                                     Text("\(run.itemCount ?? 0) items").font(Theme.small).foregroundStyle(Theme.secondary)
                                 }
-                                if let message = run.message, !message.isEmpty {
+                                if let problems = run.problems, !problems.isEmpty {
+                                    ForEach(problems, id: \.scope) { problem in
+                                        Text("\(problem.name ?? problem.scope): \(problem.message ?? "failed")").font(Theme.small).foregroundStyle(Theme.danger).textSelection(.enabled)
+                                    }
+                                } else if let message = run.message, !message.isEmpty {
                                     Text(message).font(Theme.small).foregroundStyle(run.ok ? Theme.secondary : Theme.danger).textSelection(.enabled)
+                                }
+                                if let allowance = run.allowanceText {
+                                    Text("API allowance: \(allowance)").font(Theme.small).foregroundStyle(Theme.secondary)
                                 }
                             }
                             .padding(14)

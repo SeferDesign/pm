@@ -1,5 +1,5 @@
 import { getApiData } from '../../lib/api.js';
-import { notesAppLabels, sourceLabels, timeAgo } from '../../lib/format.js';
+import { notesAppLabels, rateLimitLow, rateLimitText, sourceLabels, timeAgo } from '../../lib/format.js';
 import { Globe } from 'lucide-react';
 import BrandIcon from '../../components/BrandIcon.js';
 import Notice from '../../components/Notice.js';
@@ -37,7 +37,10 @@ export default async function SourcesPage() {
                   <BrandIcon source={source} className="size-5" />{label}
                   <Badge variant={!configured ? 'warning' : run && !run.ok ? 'danger' : 'success'}>{!configured ? 'Not set up' : run && !run.ok ? 'Problem' : 'Ready'}</Badge>
                 </CardTitle>
-                <CardDescription>{run ? `Synced ${timeAgo(run.finished_at)}${source === 'markdown' ? '' : `, ${run.item_count ?? 0} tasks`}` : 'Not synced yet'}</CardDescription>
+                <CardDescription>
+                  {run ? `Synced ${timeAgo(run.finished_at)}${source === 'markdown' ? '' : `, ${run.item_count ?? 0} tasks`}` : 'Not synced yet'}
+                  {run && !run.ok && run.last_ok_at ? `. Last worked ${timeAgo(run.last_ok_at)}` : ''}
+                </CardDescription>
               </CardHeader>
               <CardContent className="grid gap-3 px-4 text-sm">
                 {source === 'markdown' && session.data.notes_root ? <p className="font-mono text-xs">{session.data.notes_root}</p> : null}
@@ -50,7 +53,14 @@ export default async function SourcesPage() {
                 {source === 'linear' ? (
                   <SettingSelect name="linear_links" label="Open Linear links in" value={session.data.linear_links} options={{ app: 'Linear app', web: 'Browser' }} icons={{ app: <BrandIcon source="linear" />, web: <Globe /> }} />
                 ) : null}
-                {run?.message ? <p className={run.ok ? 'text-muted-foreground' : 'text-danger'}>{run.message}</p> : null}
+                {run?.problems?.length ? (
+                  <ul className="grid gap-1 text-danger">
+                    {run.problems.map((problem) => (
+                      <li key={problem.scope}><span className="font-medium">{problem.name || problem.scope}</span>: {problem.message}{problem.last_ok_at ? ` (last worked ${timeAgo(problem.last_ok_at)})` : ''}</li>
+                    ))}
+                  </ul>
+                ) : run?.message ? <p className={run.ok ? 'text-muted-foreground' : 'text-danger'}>{run.message}</p> : null}
+                {rateLimitText(run) ? <p className={rateLimitLow(run) ? 'text-warning' : 'text-muted-foreground'}>{rateLimitLow(run) ? 'Nearly out of API allowance: ' : 'API allowance: '}{rateLimitText(run)}</p> : null}
                 {!configured ? <p className="text-muted-foreground">{setup[source]}</p> : null}
                 <div><SyncButton source={source} label={`Sync ${label}`} /></div>
               </CardContent>

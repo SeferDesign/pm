@@ -105,6 +105,8 @@ test('projects use their pinned account, or whichever connected account can read
   assert.equal(store.tasks.length, 1);
   assert.equal(results.github.ok, false);
   assert.match(results.github.message, /work: GitHub mine\/b: Not Found/);
+  // Only the project that failed is named as a problem.
+  assert.deepEqual((await store.listSyncRuns()).find((run) => run.source === 'github').problems.map((problem) => problem.name), ['B']);
 });
 
 test('a project can be pinned to an account by login, and unpinned', async () => {
