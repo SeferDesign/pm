@@ -47,7 +47,7 @@ Rules:
 - Keep the total task time within the daily limit, leave some slack, and group tasks for the same client when it saves switching.
 - If something cannot fit, list it in "deferred" with a short reason. Never squeeze it in.
 - Follow the person's own preferences and any instruction for this plan exactly, as long as they do not break the rules above.
-- Be brief: the reasons are shown beside each block. Leave times of day out of reasons (each block already shows its time, in the format its reader uses).`;
+- Be brief: the reasons are shown beside each block. Leave times of day out of reasons (each block already shows its time, in the format its reader uses); if you must name a time in the summary, write it like 9:30pm.`;
 
 const projectRules = `
 When the list is of projects: each line is one client project with its open tasks listed after "tasks:". A block is time on

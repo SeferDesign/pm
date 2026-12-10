@@ -80,6 +80,15 @@ export function localeOf(header) {
   return 'en-US';
 }
 
+/**
+ * Times of day written into a sentence ("it's already 21:47", "free until 14:30") in the reader's own format ("9:47 PM"). Text the AI
+ * wrote is read this way, since it follows the 24-hour times it was given. Dates and times with seconds are left alone.
+ */
+export function localizeTimes(text, locale = 'en-US') {
+  if (typeof text !== 'string' || !text) return text;
+  return text.replace(/(?<![\d:.T-])([01]?\d|2[0-3]):([0-5]\d)(?![\d:])/g, (match, hours, minutes) => clockLabel(Number(hours) * 60 + Number(minutes), locale));
+}
+
 const clockFormats = new Map();
 /**
  * A time of day the way the locale writes it: "8:50 PM" for en-US, "8:50 pm" for en-AU, "20:50" for en-GB. A whole hour drops
