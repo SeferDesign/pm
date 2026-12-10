@@ -1,7 +1,7 @@
 import path from 'node:path';
 import express from 'express';
 import helmet from 'helmet';
-import { MySqlStore, launchActions, projectStatuses, sqlTime } from './db/store.js';
+import { MySqlStore, agentApps, defaultAgentApp, launchActions, projectStatuses, sqlTime } from './db/store.js';
 import { runSync, sourceNames, syncSettings, taskSourceNames } from './sync.js';
 import { markdownFiles, findUnlinked, listNotesFiles, notesKind, slugify } from './sources/markdown.js';
 import { normalizeRepo } from './sources/github.js';
@@ -118,6 +118,11 @@ function projectInput(body, { creating }) {
   if (body.status !== undefined) input.status = projectStatuses.includes(body.status) ? body.status : fail(400, `Status must be one of ${projectStatuses.join(', ')}`);
   for (const field of ['description', 'base_branch', 'instructions', 'agent_provider', 'agent_model']) {
     if (body[field] !== undefined) input[field] = text(body[field]);
+  }
+  // The app this project's agents start in; empty follows the account's choice in Settings.
+  if (body.agent_app !== undefined) {
+    input.agent_app = text(body.agent_app);
+    if (input.agent_app && !agentApps.includes(input.agent_app)) fail(400, `agent_app must be one of ${agentApps.join(', ')}, or empty`);
   }
   // The project's folders on the Mac. `repos` replaces the whole list; `repo_path` (one folder, or "" for none) is the
   // short way to set a project that has just one.
@@ -303,6 +308,7 @@ export function createApp({
     const notesHost = process.env.NOTES_DIR_HOST || (settings.notesFromAgent ? await store.getSetting('notes_root_host') : null) || (settings.notesFromAgent ? null : settings.notesRoot);
     res.json({ ok: true, mcp_url: publicApiUrl ? `${publicApiUrl.replace(/\/+$/, '')}/v1/mcp` : null, notes_root: settings.notesRoot ? notesHost : null, notes_from_agent: Boolean(settings.notesFromAgent),
       notes_app: (await store.getSetting('notes_app')) || defaultNotesApp,
+      agent_app: (await store.getSetting('agent_app')) || defaultAgentApp,
       clickup_links: (await store.getSetting('clickup_links')) || defaultClickupLinks,
       linear_links: (await store.getSetting('linear_links')) || defaultLinearLinks,
       sources: {
@@ -319,6 +325,8 @@ export function createApp({
   const readSettings = async () => ({
     notes_app: (await store.getSetting('notes_app')) || defaultNotesApp,
     notes_apps: notesApps,
+    agent_app: (await store.getSetting('agent_app')) || defaultAgentApp,
+    agent_apps: agentApps,
     biz_environment: (await useBiz()).environment,
     biz_environments: oauth.biz.environment === 'custom' ? ['custom'] : Object.keys(bizEnvironments()),
     clickup_links: (await store.getSetting('clickup_links')) || defaultClickupLinks,
@@ -332,6 +340,10 @@ export function createApp({
     if (req.body?.notes_app !== undefined) {
       if (!notesApps.includes(req.body.notes_app)) fail(400, `notes_app must be one of ${notesApps.join(', ')}`);
       await store.setSetting('notes_app', req.body.notes_app);
+    }
+    if (req.body?.agent_app !== undefined) {
+      if (!agentApps.includes(req.body.agent_app)) fail(400, `agent_app must be one of ${agentApps.join(', ')}`);
+      await store.setSetting('agent_app', req.body.agent_app);
     }
     // Which Biz to connect to. Accounts and ties made against the other one mean nothing here, so switching asks first
     // (`force`) and clears them.
@@ -924,11 +936,14 @@ export function createApp({
     }));
   }));
 
-  // With the task's prompt and branch, and the T3 threads pm started for it before (so a launch can reopen one).
-  // Subtasks go in too: the page lists them, and the prompt hands them to the agent as part of the work.
+  // With the task's prompt and branch, and the T3 threads pm started for it before (so a launch can reopen one), and the app
+  // an agent would start in (`agent_app`: the project's choice, else the account's). Subtasks go in too: the page lists them,
+  // and the prompt hands them to the agent as part of the work.
   const taskForLaunch = async (task) => {
     const subtasks = await store.listSubtasks(task);
-    return { ...task, subtasks, ...promptFor({ ...task, subtasks }), threads: await store.launchResults(task.id, 't3') };
+    const project = task.project_id ? await store.getProject(task.project_id) : null;
+    const agentApp = project?.agent_app || (await store.getSetting('agent_app')) || defaultAgentApp;
+    return { ...task, subtasks, ...promptFor({ ...task, subtasks }), threads: await store.launchResults(task.id, 't3'), agent_app: agentApps.includes(agentApp) ? agentApp : defaultAgentApp };
   };
 
   v1.get('/tasks/:id', route(async (req, res) => {
@@ -1163,7 +1178,7 @@ export function createApp({
   // -------------------------------------------------------------------------------------------------------- launches
   //
   // The API runs in Docker, so it cannot start anything on your Mac. A launch is queued here and `pm agent`, running on
-  // the Mac, claims it, starts the T3 thread, Rex tab, or editor, and reports back.
+  // the Mac, claims it, starts the agent (T3, Claude Code or Codex), Rex tab, or editor, and reports back.
 
   // `pm agent` checks on the T3 threads pm started (they live on the Mac) and reports what it sees: which are working,
   // which are waiting for you, which have a pull request.
@@ -1194,28 +1209,36 @@ export function createApp({
     if (!task && !project) fail(400, 'A launch needs a task or a project');
     const repos = project?.repos || [];
     if (!repos.length) fail(409, `Set a repository folder on ${project ? project.name : 'the task\'s project'} first`);
+    // `agent` starts an agent in the app that was asked for (`app`), else the project's, else the account's choice in Settings.
+    let action = body.action;
+    if (action === 'agent') {
+      const app = text(body.app) || project?.agent_app || (await store.getSetting('agent_app')) || defaultAgentApp;
+      if (!agentApps.includes(app)) fail(400, `app must be one of ${agentApps.join(', ')}`);
+      action = app;
+    }
+    const isAgent = agentApps.includes(action);
     // With several folders a launch has to say which one (`repo`), except for a T3 thread that only switches to one still
     // open for the task, which pm finds in any of them.
     const repo = text(body.repo);
     if (repo && !repos.includes(repo)) fail(400, `${repo} is not one of ${project.name}'s folders`);
-    const reopens = body.action === 't3' && !body.new_thread && body.followup === undefined && task && (await store.launchResults(task.id, 't3')).length > 0;
+    const reopens = action === 't3' && !body.new_thread && body.followup === undefined && task && (await store.launchResults(task.id, 't3')).length > 0;
     if (repos.length > 1 && !repo && !reopens) fail(409, `${project.name} has ${repos.length} folders: choose which one (repo)`);
     // `new_thread`: start a fresh T3 thread even if one for this task is still open. `prompt`: the prompt as edited before
-    // launching, instead of the task's own. `provider` and `model` override the project's choice for this thread.
+    // launching, instead of the task's own. `provider` and `model` override the project's choice for this thread (T3 only).
     // `followup` (fix_ci or address_review) sends the agent back to the task's pull request: the prompt is made here, from what
-    // GitHub says is failing or was asked for, and the thread continues the pull request's own branch.
+    // GitHub says is failing or was asked for, and the agent continues the pull request's own branch.
     let followupPrompt;
     if (body.followup !== undefined) {
-      if (body.action !== 't3') fail(400, 'A pull request follow-up starts a T3 thread');
+      if (!isAgent) fail(400, 'A pull request follow-up starts an agent');
       followupPrompt = await followUpFor(task || fail(400, 'A follow-up needs a task'), body.followup);
     }
-    const options = body.action === 't3'
+    const options = isAgent
       ? Object.fromEntries(Object.entries({
         new_thread: body.new_thread ? true : undefined, prompt: followupPrompt || text(body.prompt)?.slice(0, 60_000),
         provider: text(body.provider), model: text(body.model), followup: followupPrompt ? body.followup : undefined, repo
       }).filter(([, value]) => value !== undefined && value !== null))
       : repo ? { repo } : null;
-    const launch = await store.createLaunch({ taskId: task?.id, projectId: project.id, action: body.action, title: task?.title || project.name, options });
+    const launch = await store.createLaunch({ taskId: task?.id, projectId: project.id, action, title: task?.title || project.name, options });
     res.status(201).json({ launch, agent: await agentStatus() });
   }));
 

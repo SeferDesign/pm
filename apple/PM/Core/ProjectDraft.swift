@@ -39,6 +39,8 @@ nonisolated struct ProjectDraft: Equatable, Sendable {
     var assignedOnly = true
     var agentProvider = ""
     var agentModel = ""
+    /// "" follows the choice in Settings.
+    var agentApp = ""
 
     static let statuses = ["active", "paused", "done"]
 
@@ -62,6 +64,7 @@ nonisolated struct ProjectDraft: Equatable, Sendable {
         assignedOnly = project.assignedOnly ?? true
         agentProvider = project.agentProvider ?? ""
         agentModel = project.agentModel ?? ""
+        agentApp = project.agentApp ?? ""
     }
 
     /// A new project that follows a Linear project: named like it, in the client its initiative is tied to, read by the account that sees it.
@@ -105,7 +108,8 @@ nonisolated struct ProjectDraft: Equatable, Sendable {
             "auto_pr": pullRequest == .client ? .null : .bool(pullRequest == .yes),
             "assigned_only": .bool(assignedOnly),
             "agent_provider": text(agentProvider),
-            "agent_model": text(agentModel)
+            "agent_model": text(agentModel),
+            "agent_app": text(agentApp)
         ]
         if creating, let clientId { body["client_id"] = .int(clientId) }
         if creating, let linearAccountId { body["linear_account"] = .int(linearAccountId) }

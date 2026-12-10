@@ -11,7 +11,7 @@ An internal hub for client work. It pulls every in-progress project and task int
 Connect as many GitHub, ClickUp, Linear and Jira accounts as you work in (the **Accounts** page, or `pm connect github`). Each project
 reads with the account you pin it to, or with whichever connected account can see it. See [docs/accounts.md](docs/accounts.md).
 
-From any task you can start the work: a **T3 thread** in a fresh worktree, a tab in the project's **Rex** session, the
+From any task you can start the work: an **agent** (in T3 Code, Claude Code or Codex) in a fresh worktree, a tab in the project's **Rex** session, the
 repository in your **editor**, or the task **copied as a prompt**.
 
 There are three clients, kept in step: the web app, the `pm` command line tool, and the Apple app in `apple/` (Mac, iPhone and iPad).
@@ -39,7 +39,7 @@ Like Biz, the local stack runs in Docker. You need Docker and Homebrew (for `mkc
    npm start
    ```
 
-4. **Install the CLI and the agent** (the agent is what starts T3 threads, Rex tabs and the editor on your Mac):
+4. **Install the CLI and the agent** (the agent is what starts agents, Rex tabs and the editor on your Mac):
 
    ```bash
    npm run cli:install
@@ -129,12 +129,27 @@ after 10 minutes. The CLI's `pm launch` runs directly, with no queue.
 
 | Action | What happens |
 | --- | --- |
-| Start a T3 thread | If a T3 thread for the task is still open (one pm started, or one with the task's title on its branch, and not settled or archived), switches T3 to it. Otherwise `t3 thread start` in a new worktree from origin's default branch (or the project's base branch), on a branch named for the task (`CU-<id>_<Name>` for ClickUp, `<number>-<name>` for GitHub, `pm-<id>-<name>` otherwise), with the task as the prompt. Adds the folder to T3 first if needed, then switches the T3 Code app to the new thread. |
+| Start Agent | In T3 Code (the default; choose another app below): if a T3 thread for the task is still open (one pm started, or one with the task's title on its branch, and not settled or archived), switches T3 to it. Otherwise `t3 thread start` in a new worktree from origin's default branch (or the project's base branch), on a branch named for the task (`CU-<id>_<Name>` for ClickUp, `<number>-<name>` for GitHub, `pm-<id>-<name>` otherwise), with the task as the prompt. Adds the folder to T3 first if needed, then switches the T3 Code app to the new thread. |
 | Open in Rex | Opens the project's Rex session (one per project, named with its slug) with a new tab for the task, and switches the Rex app to that tab. |
 | Open in editor | Opens the repository folder in Zed (or `pm config --editor ...`). |
 | Copy as prompt | Copies the task, written as a prompt, to the clipboard. |
 
-A project with more than one repository folder asks which to use before it starts a T3 thread, a Rex tab or the editor (`pm launch <id> --repo <name or path>`, `pm rex <project> --repo ...`; the web and Apple apps show a list). The one exception is switching to a T3 thread that is already open for the task: pm finds it in any of the folders.
+**Which app an agent starts in.** Start Agent uses the app you chose under **Sources → pm agent → Start agents in** (the Apple apps'
+Settings, or `pm settings --agent-app t3|claude|codex`), and a project can use another one (its settings, or
+`pm project edit <project> --agent-app codex`; `default` follows the setting again). `pm launch <id> --app claude` picks one for a
+single launch.
+
+| App | What starts |
+| --- | --- |
+| T3 Code (default) | The T3 thread described above. pm follows it afterwards: the Agents section shows when it is working or needs you. |
+| Claude Code | A git worktree on the task's branch (from origin's default branch or the project's base branch) under `~/.pm/worktrees/<repository>/<branch>`, then `claude` with the task as its prompt in a new tab of the project's Rex session, started in that worktree. |
+| Codex | The same with `codex`. |
+
+Claude Code and Codex need their command on PATH (run `pm agent install` again after changing PATH), Rex installed, and the task's
+prompt goes through a file (`~/.pm/worktrees/<repository>/.prompts/`). pm does not follow them afterwards, and a model or provider
+(T3 Code's) does not apply to them.
+
+A project with more than one repository folder asks which to use before it starts an agent, a Rex tab or the editor (`pm launch <id> --repo <name or path>`, `pm rex <project> --repo ...`; the web and Apple apps show a list). The one exception is switching to a T3 thread that is already open for the task: pm finds it in any of the folders.
 
 Agents don't push or open pull requests unless asked: the prompt says so. Turn that on for a client (its settings,
 or `pm client edit <client> --auto-pr true`) and its agents push the branch and open a pull request when they finish;
@@ -144,7 +159,7 @@ a project can follow its client or set its own.
 
 ```bash
 pm ls                      # open tasks, focus and in progress first
-pm launch 12               # start a T3 thread for task 12 (--rex, --editor, --copy)
+pm launch 12               # start an agent for task 12 (--app t3|claude|codex, --rex, --editor, --copy)
 pm new "Fix nav" -p acme/site # make an issue or task at the project's source, assigned to you
 pm onboard "Acme" --management internal -p "Website" --team WEB # a client, its Linear initiative and project, and the pm records tied to them
 pm done 12                 # finish task 12 at its source (GitHub, ClickUp or Linear)

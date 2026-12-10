@@ -3,6 +3,7 @@ import { notesAppLabels, rateLimitLow, rateLimitText, sourceLabels, timeAgo } fr
 import { Globe } from 'lucide-react';
 import BrandIcon from '../../components/BrandIcon.js';
 import Notice from '../../components/Notice.js';
+import { agentAppLabels, agentAppOptions } from '../../components/agentApps.js';
 import SettingSelect from '../../components/SettingSelect.js';
 import PageHeading from '../../components/PageHeading.js';
 import SyncButton from '../../components/SyncButton.js';
@@ -80,7 +81,12 @@ export default async function SourcesPage() {
             <CardTitle className="flex items-center gap-2 text-base">pm agent <Badge variant={agent?.online ? 'success' : 'warning'}>{agent?.online ? 'Running' : 'Not running'}</Badge></CardTitle>
             <CardDescription>{agent?.seen_at ? `Last seen ${timeAgo(agent.seen_at)}${agent.host ? ` on ${agent.host}` : ''}` : 'Never seen'}</CardDescription>
           </CardHeader>
-          <CardContent className="px-4 text-sm text-muted-foreground">Starts T3 threads, Rex tabs and the editor on your Mac. Install it with <code>pm agent install</code>.</CardContent>
+          <CardContent className="grid gap-3 px-4 text-sm">
+            <p className="text-muted-foreground">Starts agents (in T3 Code, Claude Code or Codex), Rex tabs and the editor on your Mac. Install it with <code>pm agent install</code>.</p>
+            <SettingSelect name="agent_app" label="Start agents in" value={session.data.agent_app || 't3'} options={agentAppLabels}
+              icons={Object.fromEntries(agentAppOptions().map((option) => [option.value, option.icon]))} />
+            <p className="text-muted-foreground">A project can use another app: change it in the project&apos;s settings. Claude Code and Codex start in a Rex tab, and pm does not follow them afterwards the way it follows T3 Code.</p>
+          </CardContent>
         </Card>
       </div>
     </>

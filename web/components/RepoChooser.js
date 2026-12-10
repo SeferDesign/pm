@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { Folder } from 'lucide-react';
-import { launchLabels, registerRepoChooser, repoName } from '../lib/launch.js';
+import { registerRepoChooser, repoName } from '../lib/launch.js';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog.js';
 
 /**
@@ -28,7 +28,7 @@ export default function RepoChooser() {
     <Dialog open={Boolean(request)} onOpenChange={(open) => { if (!open) close(null); }}>
       <DialogContent className="max-w-md">
         <DialogTitle>Which folder?</DialogTitle>
-        <DialogDescription>This project has more than one. Choose which to use for the {launchLabels[request?.action] || 'work'}.</DialogDescription>
+        <DialogDescription>This project has more than one. Choose which one to work in.</DialogDescription>
         <ul className="grid gap-1">
           {(request?.repos || []).map((repo) => (
             <li key={repo}>

@@ -53,7 +53,7 @@ struct Banner: Identifiable, Equatable {
 struct RepoChoice: Identifiable {
     let id = UUID()
     var repos: [String]
-    /// "T3 thread", "Rex tab" or "editor".
+    /// "an agent", "Rex tab" or "editor".
     var action: String
     var answer: CheckedContinuation<String?, Never>
 }
@@ -195,24 +195,33 @@ final class AppSession {
 
     // MARK: Launching
 
-    static let launchNames = ["t3": "T3 thread", "rex": "Rex tab", "editor": "editor"]
+    static let launchNames = ["agent": "an agent", "rex": "Rex tab", "editor": "editor"]
 
     /// Queues a launch for `pm agent` on this Mac and follows it for a while, so the banner says whether it worked.
     /// A project with several folders asks which to use (`projectRepos` for a project launch; a task brings its own), except to
-    /// switch to a T3 thread that is already open, which pm finds in whichever folder it is.
-    func launch(task: PMTask? = nil, projectId: Int? = nil, projectRepos: [String]? = nil, action: String = "t3", newThread: Bool = false, followup: String? = nil) async {
+    /// switch to a T3 Code thread that is already open, which pm finds in whichever folder it is. The `agent` action starts in the
+    /// project's app, else the one chosen in Settings (T3 Code, Claude Code or Codex).
+    func launch(task: PMTask? = nil, projectId: Int? = nil, projectRepos: [String]? = nil, action: String = "agent", newThread: Bool = false, followup: String? = nil) async {
         let name = Self.launchNames[action] ?? action
         var repo: String?
         let repos = projectRepos ?? task?.projectRepos ?? []
-        let reopens = action == "t3" && !newThread && followup == nil && task?.threadStatus != nil
+        let reopens = action == "agent" && !newThread && followup == nil && task?.threadStatus != nil
         if repos.count > 1 && !reopens {
             guard let chosen = await chooseRepo(repos, action: name) else { return }
             repo = chosen
         }
         show(.info, "Starting \(name)…")
         do {
-            let body = LaunchBody(taskId: task?.id, projectId: projectId ?? task?.projectId, action: action, newThread: newThread, followup: followup, repo: repo)
-            let queued: LaunchResult = try await client().send("POST", "/launches", body: body)
+            var body = LaunchBody(taskId: task?.id, projectId: projectId ?? task?.projectId, action: action, newThread: newThread, followup: followup, repo: repo)
+            let queued: LaunchResult
+            do {
+                queued = try await client().send("POST", "/launches", body: body)
+            } catch {
+                // Sent without a folder because a T3 Code thread might be open; the project's app was another one, so a folder is needed.
+                guard reopens, repos.count > 1, error.localizedDescription.contains("choose which one"), let chosen = await chooseRepo(repos, action: name) else { throw error }
+                body.repo = chosen
+                queued = try await client().send("POST", "/launches", body: body)
+            }
             guard queued.agent.online else {
                 show(.failure, "Queued, but pm agent is not running. Run `pm agent install` on this Mac.")
                 return

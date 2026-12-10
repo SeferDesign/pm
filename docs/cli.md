@@ -36,16 +36,17 @@ Every command takes `--json` and then prints exactly one object: `{"ok": true, .
 | Command | |
 | --- | --- |
 | `pm pr <id> [--rerun]` | A task's pull request, read live: its checks (each failing one named), review, open comments and what was asked for. `--rerun` asks GitHub to run the failed checks again. |
-| `pm launch <id>` | Switch T3 to the task's thread if one is still open (not settled or archived), else start one in a new worktree. Either way the T3 Code app opens on the thread and comes to the front. |
-| `pm launch <id> --new` | Start a new T3 thread even if one is open. |
+| `pm launch <id>` | Start an agent in the project's app, else the one set with `pm settings --agent-app` (T3 Code by default). In T3 Code it switches to the task's thread if one is still open (not settled or archived), and T3 Code opens on the thread and comes to the front; every app otherwise starts in a new worktree. |
+| `pm launch <id> --app t3\|claude\|codex` | Start in this app for this one launch (`--t3` is the same as `--app t3`). Claude Code and Codex run in a tab of the project's Rex session, in a worktree under `~/.pm/worktrees/`. |
+| `pm launch <id> --new` | With T3 Code: start a new thread even if one is open. |
 | `pm launch <id> --rex` | A tab for the task in the project's Rex session. |
 | `pm launch <id> --editor` | The repository in the editor. |
 | `pm launch <id> --copy` | Copy the prompt. |
-| `pm launch <id> --provider <instance> --model <slug>` | Use this model for this thread (T3 wants both); the project's choice otherwise. |
+| `pm launch <id> --provider <instance> --model <slug>` | Use this model for this T3 Code thread (it wants both); the project's choice otherwise. |
 | `pm launch <id> --fix-ci` | Send an agent back to the task's pull request to fix its failing checks. pm writes the prompt from what GitHub says is failing and asks for the pull request's own branch. If T3 already has a thread for the task, it switches to it and copies the prompt to the clipboard to paste. |
 | `pm launch <id> --address-review` | The same, to answer the pull request's open review comments and requested changes. |
 | `pm open <project>` | The project's repository in the editor. |
-| `pm settings [--notes-app obsidian\|zed\|vscode\|cursor] [--clickup-links app\|web] [--linear-links app\|web] [--biz-environment live\|local [--yes]]` | The app notes files open in, and whether the web app's ClickUp and Linear links open their desktop apps or the browser, and which Biz (live or local) pm connects to. Shared with the web app (Sources page). |
+| `pm settings [--notes-app obsidian\|zed\|vscode\|cursor] [--agent-app t3\|claude\|codex] [--clickup-links app\|web] [--linear-links app\|web] [--biz-environment live\|local [--yes]]` | The app notes files open in, the app Start Agent uses, and whether the web app's ClickUp and Linear links open their desktop apps or the browser, and which Biz (live or local) pm connects to. Shared with the web app (Sources page). |
 | `pm rex <project>` | The project's Rex session. |
 | `pm login [--url <url>] [--device\|--password\|--token <key>]`, `pm logout` | Sign in to an API and sign out. See above. |
 | `pm config --editor <command>`, `pm config --notes <folder>` | The editor command (default: zed, else code, else cursor), and your notes folder on this Mac, which `pm agent` sends to a pm that cannot read it (the cloud one). |
@@ -64,7 +65,8 @@ A project can be named by id, slug, or `client/slug`.
 | `pm client edit <client> --linear-initiative "<id or name>"` | Tie the client to a Linear initiative (`none` unties it). Its projects are then offered first when you pick Linear projects for the client's projects. |
 | `pm client edit <client> --clickup-workspace "<id or name>"` | Tie the client to a ClickUp workspace (`none` unties it). Its spaces, folders and lists are then offered first when you pick ClickUp lists for the client's projects. |
 | `pm client edit <client> --instructions "..."` | Standing instructions for every agent prompt for this client (`pm project edit --instructions` adds the project's). |
-| `pm project edit <project> --agent-provider <instance> --agent-model <slug>` | The model this project's threads use. |
+| `pm project edit <project> --agent-provider <instance> --agent-model <slug>` | The model this project's T3 Code threads use. |
+| `pm project edit <project> --agent-app t3\|claude\|codex\|default` | The app this project's agents start in; `default` follows the setting. |
 | `pm client edit <client> --auto-pr true\|false` | Whether agents open a pull request when they finish a task (off unless turned on). Projects follow it unless they set their own. |
 | `pm project edit <project> --auto-pr on\|off\|client` | Override the client's pull request setting for one project, or follow the client again. |
 | `pm projects [--client <slug>] [--status active\|paused\|done\|all]` | |

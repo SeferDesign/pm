@@ -131,6 +131,8 @@ nonisolated struct Project: Codable, Hashable, Identifiable, Sendable {
     var instructions: String?
     var agentProvider: String?
     var agentModel: String?
+    /// The app this project's agents start in ("t3", "claude" or "codex"); nil follows the choice in Settings.
+    var agentApp: String?
     /// Open a pull request when the work is done: true, false, or nil to follow the client.
     var autoPr: Bool?
     var assignedOnly: Bool?

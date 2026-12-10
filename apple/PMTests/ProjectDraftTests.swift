@@ -58,7 +58,7 @@ struct ProjectDraftTests {
     @Test func aProjectFromTheServerBecomesADraftAndBack() throws {
         let data = Data(##"""
         {"id":1,"slug":"meal-plans","name":"Meal Plans","status":"paused","description":"d","repo_path":"/p","repos":["/p","/q"],"client_id":4,"client_slug":"acme","client_name":"Acme",
-         "github_repo":"acme/site","github_repos":["acme/site","acme/api"],"base_branch":"develop","instructions":"Be careful","agent_provider":"claudeAgent","agent_model":"m","auto_pr":null,"assigned_only":false,
+         "github_repo":"acme/site","github_repos":["acme/site","acme/api"],"base_branch":"develop","instructions":"Be careful","agent_provider":"claudeAgent","agent_model":"m","agent_app":"codex","auto_pr":null,"assigned_only":false,
          "notes_file":"Acme/site.md",
          "clickup_targets":[{"id":"9014","kind":"space","url":"https://app.clickup.com/1/v/o/s/9014","name":"Space"},{"id":"77","kind":"list","name":"Backlog"},{"id":"88","kind":"folder"}],
          "linear_targets":[{"id":"ENG","kind":"team","name":"Eng"},{"id":42,"kind":"project"}],
@@ -74,6 +74,12 @@ struct ProjectDraftTests {
         #expect(draft.githubRepos == "acme/site\nacme/api")
         #expect(draft.pullRequest == .client)
         #expect(!draft.assignedOnly)
+        // The app the project's agents start in goes back as it came; empty follows Settings (sent as null).
+        #expect(draft.agentApp == "codex")
+        #expect(try json(draft.body(creating: false))["agent_app"] as? String == "codex")
+        var following = draft
+        following.agentApp = ""
+        #expect(try json(following.body(creating: false))["agent_app"] is NSNull)
         // A target with an address is sent back as that address; a list is its bare id; anything else is kind:id.
         #expect(draft.clickup == "https://app.clickup.com/1/v/o/s/9014\n77\nfolder:88")
         #expect(draft.linear == "team:ENG\nproject:42")

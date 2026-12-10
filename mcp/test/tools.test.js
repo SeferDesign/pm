@@ -67,7 +67,7 @@ test('tools call the API the way a person would: paths, filters and bodies', asy
   assert.deepEqual(requests[2].body, { due_date: '2026-12-24' });
 
   await client.callTool({ name: 'start_task_thread', arguments: { id: 12, followup: 'fix_ci' } });
-  assert.deepEqual([requests[3].method, requests[3].url.pathname, requests[3].body], ['POST', '/v1/launches', { action: 't3', task_id: 12, followup: 'fix_ci' }]);
+  assert.deepEqual([requests[3].method, requests[3].url.pathname, requests[3].body], ['POST', '/v1/launches', { action: 'agent', task_id: 12, followup: 'fix_ci' }]);
 
   await client.callTool({ name: 'get_pull_request_followup_prompt', arguments: { id: 12, kind: 'address_review' } });
   assert.equal(`${requests[4].url.pathname}?${requests[4].url.searchParams}`, '/v1/tasks/12/pull-request/prompt?kind=address_review');

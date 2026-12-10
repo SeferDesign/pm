@@ -320,13 +320,13 @@ When something is wrong the task page offers what to do about it, in the web app
 | Action | Web / Mac / iPhone | `pm` | What happens |
 | --- | --- | --- | --- |
 | Re-run failed checks | **Re-run failed checks** | `pm pr <id> --rerun` | Asks GitHub to run the failed check suites again (with the account that reads the project; it needs write access to the repository). |
-| Fix CI with an agent | **Fix CI with an agent** | `pm launch <id> --fix-ci` | A T3 thread whose prompt names each failing check and its link, and says to check out the pull request's own branch, fix the cause and push to it. |
+| Fix CI with an agent | **Fix CI with an agent** | `pm launch <id> --fix-ci` | An agent (in the app you chose) whose prompt names each failing check and its link, and says to check out the pull request's own branch, fix the cause and push to it. |
 | Address review comments | **Address review comments** | `pm launch <id> --address-review` | The same, with every open review comment (file, line, who, what they said) and any "changes requested" review text. |
 | Copy the prompt | **Copy** beside either | `pm pr <id>` shows it | Copies that prompt to paste into any agent. |
 
 The prompts are made when you press the button, from what GitHub says at that moment. They tell the agent to push to the same
-branch, not to open a new pull request, and not to merge or resolve threads. If a T3 thread for the task is still open, pm switches to
-it and copies the prompt to your clipboard to paste, rather than starting a second thread; **New thread** starts a fresh one.
+branch, not to open a new pull request, and not to merge or resolve threads. If a T3 Code thread for the task is still open, pm switches to
+it and copies the prompt to your clipboard to paste, rather than starting a second one; **New agent** starts a fresh one.
 `pm pr <id>` lists the failing checks and open comments in the terminal.
 
 ## Planning, and what changed

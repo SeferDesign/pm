@@ -15,19 +15,19 @@ already listed. Both shortcuts below can be changed (or turned off) in **Setting
   today's plan* and *Approve & book today's plan* (one step, straight from the launcher). Today's blocks are listed under it. Plans from the launcher use your **Plan by** setting (project by default).
 - **Needs you** (agent threads waiting on you), **Focus**, **Due or planned** (today and overdue), **In progress**.
 
-Keys: **↩** acts (a task starts a T3 thread, a command runs, a project opens), **⌘↩** opens it in the main window, **⌘P**
+Keys: **↩** acts (a task starts an agent, a command runs, a project opens), **⌘↩** opens it in the main window, **⌘P**
 copies a task as a prompt, **↑/↓** move, **esc** closes. Typing a page's name (*Tasks*, *Notes*, *Clients*…) lists it under **Go to**. pm lives in the menu bar when its window is closed, so the shortcut keeps working.
 
 **The app**: everything the web app shows, in a Linear-style layout (sidebar, dense task lines, status and priority icons, the
 open task beside the list; close it with the **Close** button at the top of the pane, or Esc). The icons are Lucide's, the same as the web app's. **Settings → Tasks → Open a task** (Mac and iPad) chooses where a task opens: *In a sidebar* (the default: beside the list, which stays where it is) or *As a page* (it fills the window, with **Back** or Esc to return to the list you came from). Choosing a page in the sidebar closes the open task. Pages: Today (what is overdue or planned or due today and tomorrow; the page the app opens on), In Progress (with today's plan), Plan, Upcoming, Tasks (filters and search, with GitHub, ClickUp, Linear and Jira tasks; **New task** makes an issue or task at GitHub, ClickUp or Linear), Projects,
 Clients (with the week's summary; **Edit** on a client's page changes its name and color, picked from swatches, any color, or a hex code), Changes, Sources (sync now; the sidebar's Sync button shows a sync running), Linear (its projects and initiatives, and which pm projects and clients are tied to them; create a project or client from one), Onboarding (a new client, its Linear initiative and a first project) and Accounts (listed here; connect Jira on the web app with a site, an email and an API token). On a task: start, done, reopen, drop, focus, plan for a day, and
-launch (T3 thread, new thread, Rex, editor, copy prompt; **Due date** changes a ClickUp, Linear or Jira task's due date at its source: today, tomorrow, next Monday, in a week, any day, or remove it; a project with several folders asks which to use first). A task with a pull request shows where it stands (CI, review, open comments, merge conflicts: only the problems on a task line, everything on the task) and offers **Re-run failed checks**, **Fix CI with an agent**, **Address review comments with an agent** and **Copy follow-up prompt**, each enabled only when there is something to do. The Plan page does what the web one does: day or week, the calendar
+launch (start an agent, a new agent, Rex, editor, copy prompt; **Due date** changes a ClickUp, Linear or Jira task's due date at its source: today, tomorrow, next Monday, in a week, any day, or remove it; a project with several folders asks which to use first). A task with a pull request shows where it stands (CI, review, open comments, merge conflicts: only the problems on a task line, everything on the task) and offers **Re-run failed checks**, **Fix CI with an agent**, **Address review comments with an agent** and **Copy follow-up prompt**, each enabled only when there is something to do. The Plan page does what the web one does: day or week, the calendar
 beside the blocks, pick project or task, move or resize a block, remove or add one, click a calendar event to ignore it, **Re-run** to plan again with that, ask the AI to revise, then **Approve & book** (⌘↩), or unbook or discard. Events marked Free are drawn as dashed outlines over the plan (work can go over them), the time kept clear for lunch is shown the same way, and **Rules this plan follows** lists every rule in force.
 
 **Projects**: **New project** on the Projects page, and **Edit** and **Delete** on a project's page (on the Mac, iPhone and iPad). The
 form has what the web one has apart from the pinned accounts: client, name, description, status, the folders on your Mac (one per line), base
 branch, GitHub repositories (one per line), ClickUp, Linear and Jira sources (one per line; Jira by project key, such as `WEB`), only-my-tasks, pull request behaviour, instructions for the AI,
-notes path and T3 provider and model.
+notes path, agent app and T3 Code provider and model; **Settings** also has the app Start Agent uses (T3 Code, Claude Code or Codex).
 
 **Notes**: the **Notes** page (in the sidebar; under **More** on iPhone) lists the notes you write in pm, newest first, and a
 client's, project's or task's page lists its own (a task's notes show on its project and client too), each with **New note**.
@@ -58,7 +58,7 @@ wrap):
 - **iPhone**: a tab bar with **Today**, **Plan**, **Tasks**, **Launcher** and **More**. The Launcher tab is the Mac launcher:
   search tasks and projects, the day's agenda (*Plan my day / week / tomorrow*, review and book today's plan), what needs you,
   focus and due tasks; tap a row to act on it. **More** holds In Progress, Notes, Projects, Upcoming, Clients, Changes, Sources, Accounts and
-  **Settings**. A task opens as a sheet, where every action works, including **Start a T3 thread**: it is queued in the cloud and
+  **Settings**. A task opens as a sheet, where every action works, including **Start Agent**: it is queued in the cloud and
   `pm agent` on your Mac starts it, so you can start work from your phone.
 - **Share sheet**: *PM* appears in the share sheet of any app (Safari, Mail, Notes, Messages…). Sharing text or a page opens pm on the New task form with what you shared (the text, or the page's address) in the description; add a title, pick the project and create it. If it is missing from the row, scroll to **More** and turn it on. It is the `PMShare` extension, which hands the text to the app through a `seferpm://new-task?text=…` link, since an extension has no sign-in of its own.
 - **iPad**: the Mac's sidebar, page and open-task panel side by side, with Settings behind the gear in the sidebar.

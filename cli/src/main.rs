@@ -111,7 +111,7 @@ enum Cmd {
         #[arg(long)]
         off: bool,
     },
-    /// Start work on a task on this Mac (a T3 thread by default).
+    /// Start an agent on a task on this Mac, in the app chosen for the project or in Settings (T3 Code by default).
     Launch(LaunchArgs),
     /// A task's pull request: where its checks and review stand, what is failing or open. `--rerun` runs the failed checks again.
     Pr {
@@ -176,6 +176,9 @@ enum Cmd {
         /// The app notes files open in: obsidian, zed, vscode or cursor.
         #[arg(long)]
         notes_app: Option<String>,
+        /// The app agents start in: t3 (T3 Code), claude (Claude Code) or codex.
+        #[arg(long, value_parser = ["t3", "claude", "codex"])]
+        agent_app: Option<String>,
         /// Where ClickUp links open in the web app: app (the ClickUp desktop app) or web (the browser).
         #[arg(long, value_parser = ["app", "web"])]
         clickup_links: Option<String>,
@@ -344,7 +347,13 @@ struct ListArgs {
 #[derive(Args)]
 struct LaunchArgs {
     id: u64,
-    /// Start a T3 thread in a new worktree (the default).
+    /// Start an agent in a new worktree, in the project's app, else the one chosen in Settings (the default).
+    #[arg(long, group = "action")]
+    agent: bool,
+    /// Start the agent in this app: t3, claude or codex (instead of the project's or Settings').
+    #[arg(long, group = "action", value_parser = ["t3", "claude", "codex"])]
+    app: Option<String>,
+    /// Start a T3 thread: the same as --app t3.
     #[arg(long, group = "action")]
     t3: bool,
     /// Open a tab in the project's Rex session.
@@ -356,7 +365,7 @@ struct LaunchArgs {
     /// Copy the task as a prompt.
     #[arg(long, group = "action")]
     copy: bool,
-    /// With a T3 thread: start a new one even if one for this task is still open (normally pm switches to that one).
+    /// With T3 Code: start a new thread even if one for this task is still open (normally pm switches to that one).
     #[arg(long, conflicts_with_all = ["rex", "editor", "copy"])]
     new: bool,
     /// Send an agent back to the task's pull request to fix its failing checks (the prompt is made from what GitHub says is failing).
@@ -368,10 +377,10 @@ struct LaunchArgs {
     /// Which of the project's folders, when it has more than one (its name or path). Not needed to switch to a thread that is already open.
     #[arg(long, conflicts_with = "copy")]
     repo: Option<String>,
-    /// The T3 provider instance for this thread (use with --model); the project's choice otherwise.
+    /// The T3 Code provider instance for this thread (use with --model); the project's choice otherwise.
     #[arg(long, requires = "model", conflicts_with_all = ["rex", "editor", "copy"])]
     provider: Option<String>,
-    /// The model for this thread (use with --provider).
+    /// The T3 Code model for this thread (use with --provider).
     #[arg(long, requires = "provider", conflicts_with_all = ["rex", "editor", "copy"])]
     model: Option<String>,
 }
@@ -733,7 +742,10 @@ struct ProjectFields {
     /// Standing instructions for agents working on this project, added to every prompt ("" clears them).
     #[arg(long)]
     instructions: Option<String>,
-    /// The T3 provider instance for this project's threads (use with --agent-model), such as claudeAgent.
+    /// The app this project's agents start in: t3, claude or codex ("default" follows the choice in Settings).
+    #[arg(long, value_parser = ["t3", "claude", "codex", "default"])]
+    agent_app: Option<String>,
+    /// The T3 Code provider instance for this project's threads (use with --agent-model), such as claudeAgent.
     #[arg(long)]
     agent_provider: Option<String>,
     /// The model for this project's threads (use with --agent-provider).
@@ -975,11 +987,16 @@ fn run(command: Cmd, out: &Out) -> Result<()> {
             Ok(())
         }
         Cmd::Launch(args) => {
-            let action = if args.rex { Action::Rex } else if args.editor { Action::Editor } else if args.copy { Action::Copy } else { Action::T3 };
             let task = api.get(&format!("/tasks/{}", args.id))?;
             let project = match task.get("project_id").and_then(Value::as_i64) {
                 Some(id) => Some(api.get(&format!("/projects/{id}"))?),
                 None => None,
+            };
+            let action = if args.rex { Action::Rex } else if args.editor { Action::Editor } else if args.copy { Action::Copy } else {
+                // The app asked for, else the project's, else the one chosen in Settings (asked of the API only when it is needed).
+                let asked = args.app.as_deref().or(args.t3.then_some("t3"));
+                let setting = if asked.is_some() || project.as_ref().is_some_and(|project| !str_of(project, "agent_app").is_empty()) { None } else { api.get("/settings").ok().map(|settings| str_of(&settings, "agent_app").to_string()) };
+                launch::agent_app(asked, project.as_ref(), setting.as_deref())
             };
             // A follow-up on the pull request: the server writes the prompt from what GitHub says (a failing check, an open comment).
             let followup = if args.fix_ci { Some("fix_ci") } else if args.address_review { Some("address_review") } else { None };
@@ -1158,9 +1175,10 @@ fn run(command: Cmd, out: &Out) -> Result<()> {
             }
             Ok(())
         }
-        Cmd::Settings { notes_app, clickup_links, linear_links, biz_environment, yes } => {
+        Cmd::Settings { notes_app, agent_app, clickup_links, linear_links, biz_environment, yes } => {
             let mut changes = json!({});
             if let Some(app) = notes_app { changes["notes_app"] = json!(app); }
+            if let Some(app) = agent_app { changes["agent_app"] = json!(app); }
             if let Some(links) = clickup_links { changes["clickup_links"] = json!(links); }
             if let Some(links) = linear_links { changes["linear_links"] = json!(links); }
             if let Some(environment) = biz_environment {
@@ -1170,8 +1188,8 @@ fn run(command: Cmd, out: &Out) -> Result<()> {
             let settings = if changes.as_object().is_some_and(|map| map.is_empty()) { api.get("/settings")? } else { api.patch("/settings", &changes)? };
             let choices = settings["notes_apps"].as_array().map(|list| list.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(", ")).unwrap_or_default();
             out.done(format!(
-                "Notes app      {}  (one of {choices})\nClickUp links  {}  (app or web)\nLinear links   {}  (app or web)\nBiz            {}  (live or local)",
-                str_of(&settings, "notes_app"), str_of(&settings, "clickup_links"), str_of(&settings, "linear_links"), str_of(&settings, "biz_environment"),
+                "Notes app      {}  (one of {choices})\nAgent app      {}  (t3, claude or codex)\nClickUp links  {}  (app or web)\nLinear links   {}  (app or web)\nBiz            {}  (live or local)",
+                str_of(&settings, "notes_app"), Some(str_of(&settings, "agent_app")).filter(|app| !app.is_empty()).unwrap_or("t3"), str_of(&settings, "clickup_links"), str_of(&settings, "linear_links"), str_of(&settings, "biz_environment"),
             ), json!({ "settings": settings }));
             Ok(())
         }
@@ -2035,9 +2053,13 @@ fn notes_relative(root: &str, chosen: &str) -> Result<String> {
 
 /// "claudeAgent / claude-opus-5-5", with "+ instructions" when the project has standing instructions.
 fn agent_setting(project: &Value) -> String {
+    let app = match str_of(project, "agent_app") {
+        "" => "the app chosen in Settings".to_string(),
+        name => launch::agent_app(Some(name), None, None).app_name().to_string(),
+    };
     let model = match (str_of(project, "agent_provider"), str_of(project, "agent_model")) {
-        (provider, model) if !provider.is_empty() && !model.is_empty() => format!("{provider} / {model}"),
-        _ => "T3's default model".to_string(),
+        (provider, model) if !provider.is_empty() && !model.is_empty() => format!("{app}, {provider} / {model}"),
+        _ => app,
     };
     if str_of(project, "instructions").is_empty() { model } else { format!("{model}, with standing instructions") }
 }
@@ -2078,6 +2100,9 @@ fn fields_json(fields: &ProjectFields) -> Value {
         if let Some(value) = value {
             body[name] = json!(value);
         }
+    }
+    if let Some(app) = &fields.agent_app {
+        body["agent_app"] = json!(if app == "default" { "" } else { app.as_str() });
     }
     if let Some(auto_pr) = &fields.auto_pr {
         body["auto_pr"] = match auto_pr.as_str() { "on" => json!(true), "off" => json!(false), _ => Value::Null };
@@ -2401,7 +2426,7 @@ fn task_line(task: &Value) -> String {
     match str_of(task, "thread_status") {
         "needs_you" => dates.push_str(", AGENT NEEDS YOU"),
         "working" => dates.push_str(", agent working"),
-        "idle" => dates.push_str(", thread open"),
+        "idle" => dates.push_str(", agent open"),
         _ => {}
     }
     if task["recurring"].as_bool() == Some(true) {
@@ -2679,7 +2704,7 @@ fn task_details(task: &Value) -> String {
     }
     if let Some(threads) = task["thread_states"].as_array().filter(|list| !list.is_empty()) {
         lines.push(String::new());
-        lines.push("T3 threads".into());
+        lines.push("Agents in T3 Code".into());
         lines.extend(threads.iter().map(|thread| format!("  {}  {}", str_of(thread, "status"), Some(str_of(thread, "title")).filter(|title| !title.is_empty()).unwrap_or(str_of(thread, "thread_id")))));
     }
     if let Some(subtasks) = task["subtasks"].as_array().filter(|list| !list.is_empty()) {
@@ -2832,6 +2857,8 @@ mod tests {
         assert_eq!(fields_json(&pinned), json!({ "clickup_account": "rob" }));
         let lists = ProjectFields { clickup: vec!["space:9".into(), "42".into()], ..ProjectFields::default() };
         assert_eq!(fields_json(&lists), json!({ "clickup_targets": ["space:9", "42"] }));
+        assert_eq!(fields_json(&ProjectFields { agent_app: Some("codex".into()), ..ProjectFields::default() }), json!({ "agent_app": "codex" }));
+        assert_eq!(fields_json(&ProjectFields { agent_app: Some("default".into()), ..ProjectFields::default() }), json!({ "agent_app": "" }));
         let follow = ProjectFields { auto_pr: Some("client".into()), ..ProjectFields::default() };
         assert_eq!(fields_json(&follow), json!({ "auto_pr": null }));
         assert_eq!(pr_setting(&json!({ "auto_pr": null, "client_auto_pr": true })), "opened when an agent finishes (client's setting)");

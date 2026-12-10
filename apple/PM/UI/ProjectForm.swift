@@ -72,7 +72,7 @@ struct ProjectFormView: View {
                 TextField("Base branch", text: $draft.baseBranch).autocorrectionDisabled().textInputAutocapitalizationNever()
                 TextField("GitHub repositories", text: $draft.githubRepos, axis: .vertical).lineLimit(1...6).autocorrectionDisabled().textInputAutocapitalizationNever()
             } header: { Text("Code") } footer: {
-                Text("One folder per line. They are where `pm agent` starts threads and opens the editor, so each is a path on the Mac the agent runs on, like /Users/you/clients/site. With more than one, starting work asks which. GitHub repositories look like owner/name, one per line: the project follows the issues and pull requests of each.")
+                Text("One folder per line. They are where `pm agent` starts agents and opens the editor, so each is a path on the Mac the agent runs on, like /Users/you/clients/site. With more than one, starting work asks which. GitHub repositories look like owner/name, one per line: the project follows the issues and pull requests of each.")
             }
             Section {
                 TextField("ClickUp lists, folders or spaces", text: $draft.clickup, axis: .vertical).lineLimit(2...6)
@@ -89,10 +89,11 @@ struct ProjectFormView: View {
                 Picker("Open a pull request when done", selection: $draft.pullRequest) { ForEach(ProjectDraft.PullRequest.allCases, id: \.self) { Text($0.title).tag($0) } }
                 TextField("Instructions for the AI", text: $draft.instructions, axis: .vertical).lineLimit(2...8)
                 TextField("Notes document or folder", text: $draft.notesFile).autocorrectionDisabled().textInputAutocapitalizationNever()
-                TextField("T3 provider", text: $draft.agentProvider).autocorrectionDisabled().textInputAutocapitalizationNever()
-                TextField("T3 model", text: $draft.agentModel).autocorrectionDisabled().textInputAutocapitalizationNever()
+                LabeledContent("Agent app") { RichMenuPicker(selection: $draft.agentApp, options: AgentApp.options(first: .init("", "Default (chosen in Settings)", mark: .symbol("user-round")))) }
+                TextField("T3 Code provider", text: $draft.agentProvider).autocorrectionDisabled().textInputAutocapitalizationNever()
+                TextField("T3 Code model", text: $draft.agentModel).autocorrectionDisabled().textInputAutocapitalizationNever()
             } header: { Text("Work") } footer: {
-                Text("The notes path is relative to your notes folder. Leave the T3 provider and model blank to use the default.")
+                Text("The notes path is relative to your notes folder. Start Agent runs in the agent app; Claude Code and Codex start in a Rex tab. Leave the T3 Code provider and model blank to use the default.")
             }
             #if !os(macOS)
             if let error { Section { Text(error).font(Theme.small).foregroundStyle(Theme.danger) } }

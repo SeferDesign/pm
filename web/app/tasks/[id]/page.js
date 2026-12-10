@@ -64,7 +64,7 @@ export default async function TaskPage({ params }) {
       ) : null}
       {task.thread_states?.length ? (
         <section className="grid gap-2">
-          <h2 className="text-lg font-semibold">T3 threads</h2>
+          <h2 className="text-lg font-semibold">Agents in T3 Code</h2>
           <ul className="task-list">
             {task.thread_states.map((thread) => (
               <li key={thread.id} className="task-row">

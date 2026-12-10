@@ -12,6 +12,10 @@ pm then brings Rex to the front and switches it to the session, at the new tab (
 was just created), through the Rex app's `session.select` action. If the Rex app can't be reached, the launch still
 succeeds and its message says to pick the session in Rex's sidebar.
 
+Claude Code and Codex agents run in a Rex tab too: pm makes a worktree for the task, then adds a tab to the project's session
+(`rex window new <branch> -s <session> -c <worktree> --keep-open --interactive -- sh -c 'exec claude "$(cat <prompt file>)"'`), so the
+tab stays open when the agent exits.
+
 Commands pm runs: `rex ls --json`, `rex new <slug> -c <repo> --window <slug> --json`,
 `rex window new <branch> -s <session> -c <repo> --json`, `rex client ls --json` (to find the Rex app), and
 `rex -C <app> do session.select session_id=<id> window_id=<id>`.
