@@ -40,7 +40,8 @@ export default async function TaskPage({ params }) {
         {task.due_date ? <><dt>Due</dt><dd className={taskDates(task).some((date) => date.kind === 'overdue') ? 'font-medium text-danger' : undefined}>{formatDate(task.due_date)}</dd></> : null}
         <dt>Updated</dt><dd>{timeAgo(task.source_updated_at || task.updated_at)}</dd>
         <dt>Branch</dt><dd className="font-mono text-xs">{task.branch}</dd>
-        <dt>Repository</dt><dd className="font-mono text-xs">{task.project_repo_path || 'Not set. Add one on the project to launch work.'}</dd>
+        <dt>{task.project_repos?.length > 1 ? 'Repositories' : 'Repository'}</dt>
+        <dd className="font-mono text-xs">{task.project_repos?.length ? task.project_repos.map((repo) => <div key={repo}>{repo}</div>) : 'Not set. Add one on the project to launch work.'}</dd>
       </dl>
       {task.body ? (
         <section className="grid gap-2"><h2 className="text-lg font-semibold">Details</h2><Markdown className="rounded-md border border-border bg-muted/20 p-4">{task.body}</Markdown></section>

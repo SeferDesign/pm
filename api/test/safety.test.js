@@ -41,8 +41,8 @@ test('a refresh of some projects (what a webhook triggers) never removes the tas
   const store = new MemoryStore();
   const client = await store.createClient({ slug: 'acme', name: 'Acme' });
   await store.saveAccount({ provider: 'github', external_id: '1', login: 'rob', token_encrypted: encryptToken('tok', key) });
-  const one = await store.createProject({ client_id: client.id, slug: 'one', name: 'One', github_repo: 'acme/one', assigned_only: false });
-  const two = await store.createProject({ client_id: client.id, slug: 'two', name: 'Two', github_repo: 'acme/two', assigned_only: false });
+  const one = await store.createProject({ client_id: client.id, slug: 'one', name: 'One', github_repos: ['acme/one'], assigned_only: false });
+  const two = await store.createProject({ client_id: client.id, slug: 'two', name: 'Two', github_repos: ['acme/two'], assigned_only: false });
   const issue = (repo, number, title) => ({ number, title, state: 'open', html_url: `https://github.com/${repo}/issues/${number}`, labels: [], assignees: [] });
   let current = { 'acme/one': [issue('acme/one', 1, 'First')], 'acme/two': [issue('acme/two', 2, 'Second')] };
   const fetch = async (url) => {

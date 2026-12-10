@@ -412,7 +412,15 @@ export const migrations = [
     UNIQUE INDEX pm_notes_path_unique (path)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`],
   // What AI answered for a launch that asks it something (tasks from a note), for the page that is waiting on it.
-  [50, 'ALTER TABLE launches ADD COLUMN output JSON NULL AFTER result_url']
+  [50, 'ALTER TABLE launches ADD COLUMN output JSON NULL AFTER result_url'],
+  // A project can have several repository folders on the Mac (a project that combines repos); the first is its default.
+  [51, 'ALTER TABLE projects ADD COLUMN repos JSON NULL AFTER description'],
+  [52, `UPDATE projects SET repos = JSON_ARRAY(repo_path) WHERE repo_path IS NOT NULL AND repo_path <> ''`],
+  [53, 'ALTER TABLE projects DROP COLUMN repo_path'],
+  // A project can follow several GitHub repositories (a project that combines repos); the first is its default.
+  [54, 'ALTER TABLE projects ADD COLUMN github_repos JSON NULL AFTER github_account_id'],
+  [55, `UPDATE projects SET github_repos = JSON_ARRAY(github_repo) WHERE github_repo IS NOT NULL AND github_repo <> ''`],
+  [56, 'ALTER TABLE projects DROP COLUMN github_repo']
 ];
 
 // A lock keeps two starting API containers (a blue/green rollout) from running the same migration at once.

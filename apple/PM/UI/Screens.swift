@@ -297,11 +297,11 @@ struct ProjectDetailScreen: View {
     var body: some View {
         Loaded(load: { [ref] session in try await session.get("/projects/\(APIClient.segment(ref))") as ProjectDetail }) { detail, _ in
             VStack(spacing: 0) {
-                PageTitle(title: detail.project.name, subtitle: [detail.project.clientName, detail.project.githubRepo, detail.project.repoPath].compactMap { $0 }.joined(separator: " · ")) {
+                PageTitle(title: detail.project.name, subtitle: [detail.project.clientName, (detail.project.githubRepos ?? []).isEmpty ? detail.project.githubRepo : (detail.project.githubRepos ?? []).joined(separator: ", "), (detail.project.repos ?? []).isEmpty ? detail.project.repoPath : (detail.project.repos ?? []).joined(separator: ", ")].compactMap { $0 }.joined(separator: " · ")) {
                     HStack(spacing: 8) {
                         Button { newTask = true } label: { Label("New task", systemImage: "plus") }.buttonStyle(.quiet)
                         Button { editing = detail.project } label: { Label("Edit", systemImage: "pencil") }.buttonStyle(.quiet)
-                        Button { Task { await session.launch(projectId: detail.project.id, action: "t3") } } label: { Label("Thread", systemImage: "sparkles") }.buttonStyle(.quiet)
+                        Button { Task { await session.launch(projectId: detail.project.id, projectRepos: detail.project.repos, action: "t3") } } label: { Label("Thread", systemImage: "sparkles") }.buttonStyle(.quiet)
                         Button(role: .destructive) { deleting = detail.project } label: { Label("Delete", systemImage: "trash") }.buttonStyle(.quiet)
                     }
                 }

@@ -79,7 +79,7 @@ test('launches are queued for the agent, claimed once, and finished', async () =
   const { app, store } = await setup();
   const missingRepo = await inject(app, { method: 'POST', url: '/v1/launches', headers: auth, payload: { task_id: 1, action: 't3' } });
   assert.equal(missingRepo.statusCode, 409);
-  await store.updateProject(1, { repo_path: '/Users/me/sites/acme' });
+  await store.updateProject(1, { repos: ['/Users/me/sites/acme'] });
   const queued = await inject(app, { method: 'POST', url: '/v1/launches', headers: auth, payload: { task_id: 1, action: 't3' } });
   assert.equal(queued.statusCode, 201);
   assert.deepEqual([queued.json().launch.status, queued.json().agent.online], ['queued', false]);
@@ -102,6 +102,33 @@ test('launches are queued for the agent, claimed once, and finished', async () =
   assert.equal(agent.online, true);
   assert.equal(agent.host, 'mac');
   assert.equal((await inject(app, { method: 'POST', url: '/v1/launches', headers: auth, payload: { task_id: 1, action: 'nope' } })).statusCode, 400);
+});
+
+test('a project with several folders needs a launch to choose one', async () => {
+  const { app } = await setup();
+  const set = await inject(app, { method: 'PATCH', url: '/v1/projects/1', headers: auth, payload: { repos: ['/Users/me/sites/web', ' /Users/me/sites/api ', '/Users/me/sites/web', ''] } });
+  assert.deepEqual([set.json().repos, set.json().repo_path], [['/Users/me/sites/web', '/Users/me/sites/api'], '/Users/me/sites/web']);
+  assert.deepEqual((await inject(app, { url: '/v1/tasks/1', headers: auth })).json().project_repos, ['/Users/me/sites/web', '/Users/me/sites/api']);
+  const launch = (payload) => inject(app, { method: 'POST', url: '/v1/launches', headers: auth, payload: { task_id: 1, ...payload } });
+  assert.equal((await launch({ action: 't3' })).statusCode, 409);
+  assert.equal((await launch({ action: 'editor' })).statusCode, 409);
+  assert.equal((await launch({ action: 'rex', repo: '/somewhere/else' })).statusCode, 400);
+  const queued = await launch({ action: 'editor', repo: '/Users/me/sites/api' });
+  assert.deepEqual([queued.statusCode, queued.json().launch.options], [201, { repo: '/Users/me/sites/api' }]);
+  const t3 = await launch({ action: 't3', repo: '/Users/me/sites/web', new_thread: true });
+  assert.deepEqual(t3.json().launch.options, { new_thread: true, repo: '/Users/me/sites/web' });
+  // A thread already started for the task is reopened wherever it is, so that needs no folder.
+  const claim = (await inject(app, { method: 'POST', url: '/v1/launches/claim', headers: auth, payload: { host: 'mac' } })).json();
+  await inject(app, { method: 'POST', url: `/v1/launches/${claim.launch.id}/finish`, headers: auth, payload: { ok: true } });
+  const second = (await inject(app, { method: 'POST', url: '/v1/launches/claim', headers: auth, payload: { host: 'mac' } })).json();
+  await inject(app, { method: 'POST', url: `/v1/launches/${second.launch.id}/finish`, headers: auth, payload: { ok: true, url: 'https://app.t3.codes/threads/env/thread-1' } });
+  assert.equal((await launch({ action: 't3' })).statusCode, 201);
+  assert.equal((await launch({ action: 't3', new_thread: true })).statusCode, 409);
+  // The one-folder shorthand still works, and clears the list with "".
+  const single = await inject(app, { method: 'PATCH', url: '/v1/projects/1', headers: auth, payload: { repo_path: '/Users/me/sites/solo' } });
+  assert.deepEqual(single.json().repos, ['/Users/me/sites/solo']);
+  assert.deepEqual((await inject(app, { method: 'PATCH', url: '/v1/projects/1', headers: auth, payload: { repo_path: '' } })).json().repos, []);
+  assert.equal((await inject(app, { method: 'PATCH', url: '/v1/projects/1', headers: auth, payload: { repos: 'nope' } })).statusCode, 400);
 });
 
 test('the app that opens notes files is a shared setting, Obsidian unless changed', async () => {

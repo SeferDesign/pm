@@ -99,14 +99,30 @@ function targetsInput(value, normalize, label, expected) {
   return targets;
 }
 
+/** A list of folders: trimmed, without blanks or repeats. */
+function reposInput(values) {
+  if (!Array.isArray(values)) fail(400, 'repos must be a list of folders');
+  const repos = [];
+  for (const value of values) {
+    const path = text(value);
+    if (path && !repos.includes(path)) repos.push(path);
+  }
+  if (repos.length > 20) fail(400, 'A project can have at most 20 folders');
+  return repos;
+}
+
 function projectInput(body, { creating }) {
   const input = {};
   if (body.name !== undefined) input.name = text(body.name) || fail(400, 'A project needs a name');
   if (body.slug !== undefined || creating) input.slug = slugify(body.slug || body.name) || fail(400, 'A project needs a name');
   if (body.status !== undefined) input.status = projectStatuses.includes(body.status) ? body.status : fail(400, `Status must be one of ${projectStatuses.join(', ')}`);
-  for (const field of ['description', 'repo_path', 'base_branch', 'instructions', 'agent_provider', 'agent_model']) {
+  for (const field of ['description', 'base_branch', 'instructions', 'agent_provider', 'agent_model']) {
     if (body[field] !== undefined) input[field] = text(body[field]);
   }
+  // The project's folders on the Mac. `repos` replaces the whole list; `repo_path` (one folder, or "" for none) is the
+  // short way to set a project that has just one.
+  if (body.repos !== undefined) input.repos = reposInput(body.repos);
+  else if (body.repo_path !== undefined) input.repos = reposInput(text(body.repo_path) ? [body.repo_path] : []);
   if (body.notes_file !== undefined) input.notes_file = notesPathInput(body.notes_file);
   // Open a pull request when the work is done: true, false, or null / "client" to follow the client (the default).
   if (body.auto_pr !== undefined) {
@@ -114,8 +130,16 @@ function projectInput(body, { creating }) {
   }
   // On (the default): only GitHub, ClickUp and Linear issues assigned to the account that reads the project.
   if (body.assigned_only !== undefined) input.assigned_only = body.assigned_only === true || body.assigned_only === 'true';
-  if (body.github_repo !== undefined) {
-    input.github_repo = text(body.github_repo) ? normalizeRepo(body.github_repo) || fail(400, 'GitHub repository must look like owner/name') : null;
+  // GitHub repositories: `github_repos` replaces the whole list; `github_repo` (one, or "" for none) is the short way.
+  if (body.github_repos !== undefined || body.github_repo !== undefined) {
+    const given = body.github_repos !== undefined ? body.github_repos : text(body.github_repo) ? [body.github_repo] : [];
+    if (!Array.isArray(given)) fail(400, 'github_repos must be a list of owner/name');
+    input.github_repos = [];
+    for (const value of given.filter((item) => text(item))) {
+      const repo = normalizeRepo(value) || fail(400, 'GitHub repository must look like owner/name');
+      if (!input.github_repos.some((known) => known.toLowerCase() === repo.toLowerCase())) input.github_repos.push(repo);
+    }
+    if (input.github_repos.length > 20) fail(400, 'A project can follow at most 20 GitHub repositories');
   }
   // Each replaces the whole set. ClickUp: lists, folders and spaces (ids, "space:123", or URLs). Linear: teams and
   // projects ("team:ENG", a team key, "project:<id>", or URLs).
@@ -630,7 +654,7 @@ export function createApp({
     const input = { ...projectInput(body, { creating: true }), ...await accountInput(body) };
     if (await store.findProject(client.id, input.slug)) fail(409, `${client.name} already has a project called ${input.slug}`);
     const project = await store.createProject({ ...input, client_id: client.id });
-    if (project.github_repo || project.clickup_targets?.length || project.linear_targets?.length || project.jira_targets?.length) await sync({ sources: ['github', 'clickup', 'linear', 'jira'] }).catch(() => {});
+    if (project.github_repos?.length || project.clickup_targets?.length || project.linear_targets?.length || project.jira_targets?.length) await sync({ sources: ['github', 'clickup', 'linear', 'jira'] }).catch(() => {});
     res.status(201).json(project);
   }));
 
@@ -645,7 +669,7 @@ export function createApp({
     const input = { ...projectInput(req.body || {}, { creating: false }), ...await accountInput(req.body || {}) };
     if (input.slug && input.slug !== project.slug && await store.findProject(project.client_id, input.slug)) fail(409, `That client already has a project called ${input.slug}`);
     const updated = await store.updateProject(project.id, input);
-    const remoteFields = ['github_repo', 'clickup_targets', 'linear_targets', 'jira_targets', 'github_account_id', 'clickup_account_id', 'linear_account_id', 'jira_account_id', 'assigned_only'];
+    const remoteFields = ['github_repos', 'clickup_targets', 'linear_targets', 'jira_targets', 'github_account_id', 'clickup_account_id', 'linear_account_id', 'jira_account_id', 'assigned_only'];
     if (remoteFields.some((field) => input[field] !== undefined)) await sync({ sources: ['github', 'clickup', 'linear', 'jira'] }).catch(() => {});
     res.json(updated);
   }));
@@ -1015,7 +1039,7 @@ export function createApp({
     if (due.day && destination.source === 'github') fail(400, 'GitHub issues have no due date. Leave it empty, or make the task in ClickUp or Linear');
     const created = await createTask(project, destination, { title, body: String(body.body ?? '').trim() || null, assignToMe: body.assign_to_me !== false, dueDate: due.day }, credentials, { fetch })
       .catch((error) => fail([400, 409].includes(error.status) ? error.status : 502, error.message));
-    await store.upsertTask({ ...created, client_id: project.client_id, project_id: project.id, source: destination.source, scope: scopeFor(project, destination.source), seen_at: sqlTime() }, { quiet: true });
+    await store.upsertTask({ ...created, client_id: project.client_id, project_id: project.id, source: destination.source, scope: scopeFor(project, destination), seen_at: sqlTime() }, { quiet: true });
     sync({ sources: [destination.source] }).catch(() => {});
     res.status(201).json({ ...await store.getTaskByExternalId(destination.source, created.external_id), message: `Created ${created.external_id} in ${destination.label.replace(/^[^·]+· /, '')}` });
   }));
@@ -1152,7 +1176,14 @@ export function createApp({
     const task = body.task_id ? await findTask(body.task_id) : null;
     const project = task?.project_id ? await findProject(task.project_id) : body.project_id ? await findProject(body.project_id) : null;
     if (!task && !project) fail(400, 'A launch needs a task or a project');
-    if (!project?.repo_path) fail(409, `Set a repository folder on ${project ? project.name : 'the task\'s project'} first`);
+    const repos = project?.repos || [];
+    if (!repos.length) fail(409, `Set a repository folder on ${project ? project.name : 'the task\'s project'} first`);
+    // With several folders a launch has to say which one (`repo`), except for a T3 thread that only switches to one still
+    // open for the task, which pm finds in any of them.
+    const repo = text(body.repo);
+    if (repo && !repos.includes(repo)) fail(400, `${repo} is not one of ${project.name}'s folders`);
+    const reopens = body.action === 't3' && !body.new_thread && body.followup === undefined && task && (await store.launchResults(task.id, 't3')).length > 0;
+    if (repos.length > 1 && !repo && !reopens) fail(409, `${project.name} has ${repos.length} folders: choose which one (repo)`);
     // `new_thread`: start a fresh T3 thread even if one for this task is still open. `prompt`: the prompt as edited before
     // launching, instead of the task's own. `provider` and `model` override the project's choice for this thread.
     // `followup` (fix_ci or address_review) sends the agent back to the task's pull request: the prompt is made here, from what
@@ -1165,9 +1196,9 @@ export function createApp({
     const options = body.action === 't3'
       ? Object.fromEntries(Object.entries({
         new_thread: body.new_thread ? true : undefined, prompt: followupPrompt || text(body.prompt)?.slice(0, 60_000),
-        provider: text(body.provider), model: text(body.model), followup: followupPrompt ? body.followup : undefined
+        provider: text(body.provider), model: text(body.model), followup: followupPrompt ? body.followup : undefined, repo
       }).filter(([, value]) => value !== undefined && value !== null))
-      : null;
+      : repo ? { repo } : null;
     const launch = await store.createLaunch({ taskId: task?.id, projectId: project.id, action: body.action, title: task?.title || project.name, options });
     res.status(201).json({ launch, agent: await agentStatus() });
   }));

@@ -91,9 +91,9 @@ on another Mac needs that key (`TOKEN_ENCRYPTION_KEY` in `.env`) or the accounts
 
 - A **client** is a folder in the notes folder. Folders are picked up on their own; you can also add a client first.
 - A **project** belongs to a client. Add the GitHub
-  repository, ClickUp lists, folders or spaces, and the **repository folder** on your Mac (needed for launching) in the project's settings,
+  repositories (one is usual; a project that combines repos can follow several), ClickUp lists, folders or spaces, and the **repository folders** on your Mac (needed for launching; one is usual, and a project that combines several repos can have more) in the project's settings,
   or with `pm project edit`. In the web app, the GitHub and ClickUp fields search what your connected accounts can see,
-  and **Choose…** next to the repository folder and notes file opens a Finder dialog on your Mac (through `pm agent`,
+  and **Choose…** next to a repository folder and the notes file opens a Finder dialog on your Mac (through `pm agent`,
   since browsers never hand a page a file's full path).
 - A **task** is open, in progress, or done. Star tasks to keep them under **Focus** on the In Progress page.
 
@@ -133,6 +133,8 @@ after 10 minutes. The CLI's `pm launch` runs directly, with no queue.
 | Open in Rex | Opens the project's Rex session (one per project, named with its slug) with a new tab for the task, and switches the Rex app to that tab. |
 | Open in editor | Opens the repository folder in Zed (or `pm config --editor ...`). |
 | Copy as prompt | Copies the task, written as a prompt, to the clipboard. |
+
+A project with more than one repository folder asks which to use before it starts a T3 thread, a Rex tab or the editor (`pm launch <id> --repo <name or path>`, `pm rex <project> --repo ...`; the web and Apple apps show a list). The one exception is switching to a T3 thread that is already open for the task: pm finds it in any of the folders.
 
 Agents don't push or open pull requests unless asked: the prompt says so. Turn that on for a client (its settings,
 or `pm client edit <client> --auto-pr true`) and its agents push the branch and open a pull request when they finish;

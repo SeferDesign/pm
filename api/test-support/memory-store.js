@@ -51,13 +51,13 @@ export class MemoryStore {
     const project = this.projects.find((item) => item.id === Number(ref) || item.slug === String(ref));
     if (!project) return null;
     const client = await this.getClient(project.client_id);
-    return { ...project, client_slug: client.slug, client_name: client.name };
+    return { ...project, repo_path: project.repos?.[0] ?? null, github_repo: project.github_repos?.[0] ?? null, client_slug: client.slug, client_name: client.name };
   }
   async findProject(clientId, slug) {
     return this.projects.find((project) => project.client_id === clientId && project.slug === slug) ?? null;
   }
   async createProject(input) {
-    const project = { id: this.projects.length + 1, status: 'active', repo_path: null, github_repo: null, clickup_targets: [], linear_targets: [], assigned_only: true, notes_file: null, ...input };
+    const project = { id: this.projects.length + 1, status: 'active', repos: [], github_repos: [], clickup_targets: [], linear_targets: [], assigned_only: true, notes_file: null, ...input };
     this.projects.push(project);
     return this.getProject(project.id);
   }
@@ -71,7 +71,7 @@ export class MemoryStore {
       .map((project) => ({ ...project, client_slug: clients.get(project.client_id)?.slug ?? null, client_name: clients.get(project.client_id)?.name ?? null }));
   }
   async projectsWithRemoteSources() {
-    return this.projects.filter((project) => project.status !== 'done' && (project.github_repo || project.clickup_targets?.length || project.linear_targets?.length || project.jira_targets?.length));
+    return this.projects.filter((project) => project.status !== 'done' && (project.github_repos?.length || project.clickup_targets?.length || project.linear_targets?.length || project.jira_targets?.length));
   }
 
   decorate(task) {
@@ -86,6 +86,7 @@ export class MemoryStore {
     const client = this.clients.find((item) => item.id === task.client_id);
     return {
       project_name: project?.name ?? null, client_name: client?.name ?? null, client_slug: client?.slug ?? null,
+      project_repos: project?.repos ?? [], project_repo_path: project?.repos?.[0] ?? null,
       ...task, external_key: key, parent_id: parent?.id ?? null, parent_title: parent?.title ?? task.parent_title ?? null,
       subtask_count: subtasks.filter((item) => item.state !== 'done').length, pr_count: prs.length, pr_url: prs.at(-1)?.url ?? null,
       thread_status: threads[0]?.status ?? null, thread_link: threads[0]?.link ?? null,

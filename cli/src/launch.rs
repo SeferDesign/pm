@@ -54,13 +54,15 @@ pub struct Extras {
     /// A provider instance and model for this thread, instead of the project's (T3 needs both together).
     pub provider: Option<String>,
     pub model: Option<String>,
+    /// Which of the project's folders to start in, as listed (or its name), when the project has more than one.
+    pub repo: Option<String>,
 }
 
 impl Extras {
     /// What a queued launch carries in its `options`.
     pub fn from_options(options: &Value) -> Self {
         let field = |name: &str| options.get(name).and_then(Value::as_str).filter(|text| !text.trim().is_empty()).map(String::from);
-        Self { new_thread: options.get("new_thread").and_then(Value::as_bool) == Some(true), prompt: field("prompt"), provider: field("provider"), model: field("model") }
+        Self { new_thread: options.get("new_thread").and_then(Value::as_bool) == Some(true), prompt: field("prompt"), provider: field("provider"), model: field("model"), repo: field("repo") }
     }
 }
 
@@ -77,19 +79,70 @@ pub fn run(action: Action, project: Option<&Value>, task: Option<&Value>, editor
         copy_to_clipboard(prompt)?;
         return Ok(Outcome { message: format!("Copied the prompt for branch {}", text(task, "branch").unwrap_or("?")), url: None });
     }
-    let repo = project.and_then(|project| text(project, "repo_path"))
-        .or_else(|| task.and_then(|task| text(task, "project_repo_path")))
-        .ok_or_else(|| coded("invalid_input", "set the project's repository folder first (`pm project edit <project> --repo <folder>`)"))?;
-    let repo = expand_home(repo);
-    if !repo.is_dir() {
-        bail!(coded("launch_failed", format!("{} is not a folder on this Mac", repo.display())));
+    let choices = repo_choices(project, task);
+    if choices.is_empty() {
+        bail!(coded("invalid_input", "set the project's repository folder first (`pm project edit <project> --repo <folder>`)"));
     }
+    let asked = match extras.repo.as_deref() {
+        Some(asked) => Some(match_repo(&choices, asked)?),
+        None => (choices.len() == 1).then(|| choices[0].clone()),
+    };
+    let folder = |repo: &str| -> Result<PathBuf> {
+        let repo = expand_home(repo);
+        if !repo.is_dir() {
+            bail!(coded("launch_failed", format!("{} is not a folder on this Mac", repo.display())));
+        }
+        Ok(repo)
+    };
+    // A project with several folders needs one chosen, except for a T3 thread that is already open, which is found in any of them.
+    if action == Action::T3 {
+        let repo = asked.as_deref().map(folder).transpose()?;
+        let all: Vec<PathBuf> = choices.iter().map(|choice| expand_home(choice)).filter(|path| path.is_dir()).collect();
+        return start_t3(repo.as_deref(), &all, &choices, project, task.ok_or_else(|| coded("invalid_input", "a T3 thread needs a task"))?, extras);
+    }
+    let Some(asked) = asked else { bail!(choose_repo_error(&choices)) };
+    let repo = folder(&asked)?;
     match action {
-        Action::T3 => start_t3(&repo, project, task.ok_or_else(|| coded("invalid_input", "a T3 thread needs a task"))?, extras),
         Action::Rex => open_rex(&repo, project, task),
         Action::Editor => open_editor(&repo, editor),
-        Action::Copy => unreachable!(),
+        Action::T3 | Action::Copy => unreachable!(),
     }
+}
+
+/// The folders a project can be worked on in: its `repos`, or its one `repo_path` (a task carries them as `project_repos`).
+pub fn repo_choices(project: Option<&Value>, task: Option<&Value>) -> Vec<String> {
+    let list = |value: &Value, many: &str, one: &str| -> Vec<String> {
+        let mut found: Vec<String> = value.get(many).and_then(Value::as_array).map(|list| list.iter().filter_map(Value::as_str).filter(|path| !path.trim().is_empty()).map(String::from).collect()).unwrap_or_default();
+        if found.is_empty() && let Some(path) = text(value, one) {
+            found.push(path.to_string());
+        }
+        found
+    };
+    let own = project.map(|project| list(project, "repos", "repo_path")).unwrap_or_default();
+    if own.is_empty() { task.map(|task| list(task, "project_repos", "project_repo_path")).unwrap_or_default() } else { own }
+}
+
+/// Which folder was meant by `asked`: one as listed, or its name (the last part) when only one folder has it.
+pub fn match_repo(choices: &[String], asked: &str) -> Result<String> {
+    let asked = asked.trim();
+    let name = |path: &str| path.trim_end_matches('/').rsplit('/').next().unwrap_or(path).to_string();
+    if let Some(found) = choices.iter().find(|choice| choice.as_str() == asked || expand_home(choice) == expand_home(asked)) {
+        return Ok(found.clone());
+    }
+    let named: Vec<&String> = choices.iter().filter(|choice| name(choice).eq_ignore_ascii_case(asked)).collect();
+    match named.as_slice() {
+        [only] => Ok((*only).clone()),
+        [] => bail!(coded("invalid_input", format!("{asked} is not one of the project's folders:\n{}", listed(choices)))),
+        _ => bail!(coded("invalid_input", format!("more than one folder is called {asked}, so give its whole path:\n{}", listed(choices)))),
+    }
+}
+
+fn listed(choices: &[String]) -> String {
+    choices.iter().map(|choice| format!("  {choice}")).collect::<Vec<_>>().join("\n")
+}
+
+fn choose_repo_error(choices: &[String]) -> anyhow::Error {
+    coded("invalid_input", format!("the project has {} folders: choose one with --repo <name or path>:\n{}", choices.len(), listed(choices)))
 }
 
 pub fn expand_home(path: &str) -> PathBuf {
@@ -219,16 +272,20 @@ pub fn thread_id(output: &str) -> Option<String> {
         .or_else(|| value.get("thread").and_then(|thread| thread.get("id")).and_then(Value::as_str).map(String::from))
 }
 
-fn start_t3(repo: &Path, project: Option<&Value>, task: &Value, extras: &Extras) -> Result<Outcome> {
+/// `repo` is the folder chosen; without one, `all` (the project's folders) are searched for a thread already open, since
+/// starting a new one needs a choice.
+fn start_t3(repo: Option<&Path>, all: &[PathBuf], choices: &[String], project: Option<&Value>, task: &Value, extras: &Extras) -> Result<Outcome> {
     let t3 = which("t3").ok_or_else(|| coded("launch_failed", "the t3 command is not on PATH. Install T3 Code's CLI"))?;
     let prompt = extras.prompt.as_deref().or_else(|| text(task, "prompt")).context("the task has no prompt")?;
     let branch = text(task, "branch").context("the task has no branch")?;
-    if !extras.new_thread && let Some(open) = find_open_thread(&t3, repo, task) {
+    let open = if extras.new_thread { None } else if let Some(repo) = repo { find_open_thread(&t3, repo, task) } else { all.iter().find_map(|repo| find_open_thread(&t3, repo, task)) };
+    if let Some(open) = open {
         // A prompt of its own (a follow-up on the pull request) cannot be sent into a thread that is already running, so it is copied.
         let copied = extras.prompt.is_some() && copy_to_clipboard(prompt).is_ok();
         let shown = t3_app_link(&open.link).map(|app_link| run_command("open", &[&app_link], None, None).map(|ran| ran.ok).unwrap_or(false)).unwrap_or(false);
         return Ok(Outcome { message: reused_thread_message(&open, shown, extras.prompt.is_some(), copied), url: Some(open.link) });
     }
+    let Some(repo) = repo else { bail!(choose_repo_error(choices)) };
     let base = base_branch(repo, project.and_then(|project| text(project, "base_branch")));
     let title = text(task, "title").unwrap_or(branch);
     let repo_text = repo.to_string_lossy();
@@ -706,11 +763,32 @@ mod tests {
     fn launches_need_a_repository_folder_and_t3_needs_a_task() {
         let error = run(Action::T3, Some(&json!({ "name": "Site" })), None, None, &Extras::default()).unwrap_err();
         assert_eq!(crate::out::code_of(&error), "invalid_input");
-        let missing = run(Action::Editor, Some(&json!({ "repo_path": "/no/such/folder" })), None, None, &Extras::default()).unwrap_err();
+        let missing = run(Action::Editor, Some(&json!({ "repos": ["/no/such/folder"] })), None, None, &Extras::default()).unwrap_err();
         assert!(missing.to_string().contains("is not a folder"));
+        // An older server only sends the one folder.
+        let older = run(Action::Editor, Some(&json!({ "repo_path": "/no/such/folder" })), None, None, &Extras::default()).unwrap_err();
+        assert!(older.to_string().contains("is not a folder"));
         let here = std::env::current_dir().unwrap();
         let no_task = run(Action::T3, Some(&json!({ "repo_path": here.to_string_lossy() })), None, None, &Extras::default()).unwrap_err();
         assert!(no_task.to_string().contains("needs a task"));
         assert_eq!(Action::parse("rex"), Some(Action::Rex));
+    }
+
+    #[test]
+    fn a_project_with_several_folders_needs_one_chosen() {
+        let project = json!({ "repos": ["/Users/me/sites/web", "/Users/me/sites/api"] });
+        let choices = repo_choices(Some(&project), None);
+        assert_eq!(choices, ["/Users/me/sites/web", "/Users/me/sites/api"]);
+        // A task from the API carries its project's folders as project_repos.
+        assert_eq!(repo_choices(None, Some(&json!({ "project_repos": ["/a"] }))), ["/a"]);
+        assert_eq!(match_repo(&choices, "api").unwrap(), "/Users/me/sites/api");
+        assert_eq!(match_repo(&choices, "/Users/me/sites/web").unwrap(), "/Users/me/sites/web");
+        assert!(match_repo(&choices, "docs").unwrap_err().to_string().contains("not one of the project's folders"));
+        assert!(match_repo(&["/a/app".into(), "/b/app".into()], "app").unwrap_err().to_string().contains("whole path"));
+        let error = run(Action::Editor, Some(&project), None, None, &Extras::default()).unwrap_err();
+        assert!(error.to_string().contains("has 2 folders"));
+        let asked = Extras { repo: Some("nope".into()), ..Extras::default() };
+        assert!(run(Action::Rex, Some(&project), None, None, &asked).unwrap_err().to_string().contains("not one of"));
+        assert_eq!(Extras::from_options(&json!({ "repo": "/a" })).repo.as_deref(), Some("/a"));
     }
 }

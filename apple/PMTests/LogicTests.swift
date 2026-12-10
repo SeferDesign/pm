@@ -36,6 +36,19 @@ struct LogicTests {
         #expect(lanes([(30, 90), (0, 60)]) == ["1/2", "0/2"])
     }
 
+    @Test @MainActor func sourceLinksOpenInTheAppWhenItIsInstalled() throws {
+        let linear = try #require(URL(string: "https://linear.app/team/issue/SDC-34/open-links?x=1"))
+        let clickup = try #require(URL(string: "https://app.clickup.com/t/86abc"))
+        let github = try #require(URL(string: "https://github.com/o/r/issues/1"))
+        let everything: @MainActor (String) -> Bool = { _ in true }
+        let nothing: @MainActor (String) -> Bool = { _ in false }
+        #expect(SourceLinks.destination(for: linear, source: "linear", installed: everything).absoluteString == "linear://linear.app/team/issue/SDC-34/open-links?x=1")
+        #expect(SourceLinks.destination(for: clickup, source: "clickup", installed: everything).absoluteString == "clickup://app.clickup.com/t/86abc")
+        #expect(SourceLinks.destination(for: linear, source: "linear", installed: { $0 == "clickup" }) == linear)
+        #expect(SourceLinks.destination(for: linear, source: "linear", installed: nothing) == linear)
+        #expect(SourceLinks.destination(for: github, source: "github", installed: everything) == github)
+    }
+
     @Test func connectionURL() {
         #expect(Connection(url: "http://127.0.0.1:9101/", token: "t").apiURL?.absoluteString == "http://127.0.0.1:9101/v1")
         #expect(Connection(url: "https://pm.example.ts.net/api/v1", token: "t").apiURL?.absoluteString == "https://pm.example.ts.net/api/v1")

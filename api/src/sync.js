@@ -144,7 +144,8 @@ async function runSyncNow(store, { sources = sourceNames, projectIds = null, set
   const jobs = {
     markdown: () => syncMarkdown(store, { notesRoot: settings.notesRoot }),
     github: () => syncRemote(store, 'github', {
-      projects: remote.filter((project) => project.github_repo),
+      // One read per repository, filed under the project (its name says which repository when it has several).
+      projects: remote.flatMap((project) => (project.github_repos || []).map((repo) => ({ ...project, github_repo: repo, name: project.github_repos.length > 1 ? `${project.name} (${repo})` : project.name }))),
       scopeOf: (project) => `github:${project.github_repo}`,
       read: (project) => readWithCredentials(credentialsFor(project, 'github', credentials),
         async (token, credential) => fetchRepoIssues(project.github_repo, {

@@ -25,7 +25,7 @@ export default function ProjectCard({ project, links }) {
         <div className="mb-2"><QuickLinks items={shortcuts} compact /></div>
         {!shortcuts.length ? 'No sources yet' : null}
         {project.last_activity_at ? ` · active ${timeAgo(project.last_activity_at)}` : ''}
-        {!project.repo_path ? ' · no repository folder' : ''}
+        {!project.repos?.length ? ' · no repository folder' : project.repos.length > 1 ? ` · ${project.repos.length} folders` : ''}
       </CardContent>
     </Card>
   );

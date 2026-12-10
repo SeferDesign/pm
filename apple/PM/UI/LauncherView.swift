@@ -146,6 +146,8 @@ final class LauncherModel {
         switch item.kind {
         case .task(let task):
             close()
+            // The question about which folder is asked in the main window.
+            if (task.projectRepos ?? []).count > 1 { MainWindow.show() }
             await session.launch(task: task)
         case .planBlock(let block):
             if let id = block.taskId { router.selectedTaskID = id }

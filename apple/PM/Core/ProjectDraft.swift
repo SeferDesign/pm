@@ -20,9 +20,11 @@ nonisolated struct ProjectDraft: Equatable, Sendable {
     var slug = ""
     var description = ""
     var status = "active"
-    var repoPath = ""
+    /// One folder on the Mac per line.
+    var repos = ""
     var baseBranch = ""
-    var githubRepo = ""
+    /// One GitHub repository (owner/name) per line.
+    var githubRepos = ""
     /// One ClickUp list, folder or space per line (ids, `space:123`, or addresses).
     var clickup = ""
     /// One Linear team or project per line (`team:ENG`, a team key, `project:<id>`, or addresses).
@@ -48,9 +50,9 @@ nonisolated struct ProjectDraft: Equatable, Sendable {
         slug = project.slug
         description = project.description ?? ""
         status = project.status ?? "active"
-        repoPath = project.repoPath ?? ""
+        repos = (project.repos ?? project.repoPath.map { [$0] } ?? []).joined(separator: "\n")
         baseBranch = project.baseBranch ?? ""
-        githubRepo = project.githubRepo ?? ""
+        githubRepos = (project.githubRepos ?? project.githubRepo.map { [$0] } ?? []).joined(separator: "\n")
         clickup = (project.clickupTargets ?? []).compactMap(\.reference).joined(separator: "\n")
         linear = (project.linearTargets ?? []).compactMap(\.reference).joined(separator: "\n")
         jira = (project.jiraTargets ?? []).compactMap(\.jiraReference).joined(separator: "\n")
@@ -92,9 +94,9 @@ nonisolated struct ProjectDraft: Equatable, Sendable {
             "slug": slug.trimmingCharacters(in: .whitespaces).isEmpty ? .null : .string(slug.trimmingCharacters(in: .whitespaces)),
             "description": text(description),
             "status": .string(status),
-            "repo_path": text(repoPath),
+            "repos": lines(repos),
             "base_branch": text(baseBranch),
-            "github_repo": text(githubRepo),
+            "github_repos": lines(githubRepos),
             "clickup_targets": lines(clickup),
             "linear_targets": lines(linear),
             "jira_targets": lines(jira),

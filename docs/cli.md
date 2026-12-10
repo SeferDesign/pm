@@ -69,11 +69,13 @@ A project can be named by id, slug, or `client/slug`.
 | `pm project edit <project> --auto-pr on\|off\|client` | Override the client's pull request setting for one project, or follow the client again. |
 | `pm projects [--client <slug>] [--status active\|paused\|done\|all]` | |
 | `pm project show <project>` | |
-| `pm project add <client> <name> [--repo <folder>] [--github owner/name] [--clickup <url\|id>]... [--github-account <id\|login>] [--clickup-account <id\|login>] [--base <branch>] [--notes <file>]` | `--clickup` takes a list, folder or space (URL, list id, or `space:<id>` / `folder:<id>`) and can repeat. |
+| `pm project add <client> <name> [--repo <folder>]... [--github owner/name]... [--clickup <url\|id>]... [--github-account <id\|login>] [--clickup-account <id\|login>] [--base <branch>] [--notes <file>]` | `--clickup` takes a list, folder or space (URL, list id, or `space:<id>` / `folder:<id>`) and can repeat. |
 | `pm project edit <project> [same options] [--name] [--status]` | `--clickup` replaces the whole set. Pass `""` to clear GitHub or ClickUp, or to unpin an account (any connected account then). |
 | `pm project edit <project> --assigned mine\|all` | Pull only the GitHub issues and ClickUp tasks assigned to the account reading the project (`mine`, the default for every project), or all open ones. Also on `pm project add`. |
-| `pm project edit <project> --choose-repo --choose-notes` | Choose the repository folder or the notes file in a Finder dialog. |
+| `pm project edit <project> --choose-repo --choose-notes` | Choose a repository folder (added to the project's folders) or the notes file in a Finder dialog. |
+| `pm project edit <project> --add-repo <folder> --remove-repo <folder or name>` | A project can have several repository folders on this Mac (a project that combines repos). `--repo` (repeatable) replaces the whole set; `--add-repo` and `--remove-repo` change one, and both repeat. |
 | `pm repos [text] [--refresh]` | GitHub repositories your accounts can see (to use with `--github`). |
+| `pm project edit <project> --add-github owner/name --remove-github owner/name` | A project can follow several GitHub repositories (a project that combines repos), each read for its issues and pull requests. `--github` (repeatable) replaces the whole set; these two change one, and both repeat. |
 | `pm jira [text] [--refresh]` | Jira projects your accounts can see, as `project:<key>` (to use with `--add-jira`). |
 | `pm linear [text] [--refresh]` | Linear teams and projects your accounts can see, as `team:<key>` / `project:<id>` (to use with `--add-linear`). |
 | `pm lists [text] [--refresh]` | ClickUp spaces, folders and lists your accounts can see, as `space:<id>` etc. (to use with `--add-clickup`). |

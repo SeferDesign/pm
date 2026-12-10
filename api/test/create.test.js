@@ -24,7 +24,7 @@ async function setup(project, settings, answer) {
 }
 
 test('GitHub: a new issue is assigned to you and added to pm at once', async () => {
-  const { store, calls, synced, post } = await setup({ github_repo: 'acme/app' }, { githubToken: 'gh' }, async (url) => {
+  const { store, calls, synced, post } = await setup({ github_repos: ['acme/app'] }, { githubToken: 'gh' }, async (url) => {
     if (url.endsWith('/user')) return ok({ id: 1, login: 'rob' });
     return ok({ number: 12, title: 'Fix nav', body: 'Details', state: 'open', html_url: 'https://github.com/acme/app/issues/12', assignees: [{ login: 'rob' }], labels: [] }, 201);
   });
@@ -81,7 +81,7 @@ test('a task needs a title and a project that is connected to a source', async (
 });
 
 const linearIssue = { id: 'i1', identifier: 'ENG-6', title: 'Copy', url: 'https://linear.app/x/issue/ENG-6', state: { name: 'Todo', type: 'unstarted' }, labels: { nodes: [] }, team: { key: 'ENG', name: 'Eng' } };
-const everywhere = { github_repo: 'acme/app', clickup_targets: [{ kind: 'list', id: '101', name: 'Backlog' }], linear_targets: [{ kind: 'team', id: 'ENG', name: 'Eng' }] };
+const everywhere = { github_repos: ['acme/app'], clickup_targets: [{ kind: 'list', id: '101', name: 'Backlog' }], linear_targets: [{ kind: 'team', id: 'ENG', name: 'Eng' }] };
 const allTokens = { githubToken: 'gh', clickupToken: 'pk_1', linearToken: 'lin_api_1' };
 
 async function answerEverywhere(url, options = {}) {

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { appAware, quickLinks } from '../lib/quicklinks.js';
 
 const project = {
-  name: 'Site', github_repo: 'acme/site', notes_path: 'Acme/Site.md',
+  name: 'Site', github_repos: ['acme/site'], notes_path: 'Acme/Site.md',
   clickup_targets: [{ kind: 'space', id: '9', name: 'Client Space', url: 'https://app.clickup.com/777/v/o/s/9' }, { kind: 'list', id: '3' }],
   linear_targets: [{ kind: 'team', id: 'ENG', name: 'Engineering', url: 'https://linear.app/acme/team/ENG/active' }]
 };
@@ -31,7 +31,7 @@ test('a project gets a link for its repository, each place it follows, and its n
 test('a notes folder goes to the notes tab, and a client\'s projects share links without repeats', () => {
   const folder = quickLinks([{ ...project, notes_path: 'Acme' }], {}, { notesUrl, notesTab: '?tab=notes' });
   assert.equal(folder.at(-1).href, '?tab=notes');
-  const other = { ...project, name: 'App', github_repo: 'acme/app', clickup_targets: [project.clickup_targets[0]], linear_targets: [], notes_path: null };
+  const other = { ...project, name: 'App', github_repos: ['acme/app'], clickup_targets: [project.clickup_targets[0]], linear_targets: [], notes_path: null };
   const client = quickLinks([project, other], {}, { notesUrl, prefix: true });
   assert.deepEqual(client.map((item) => item.label), ['Site: acme/site', 'Site: Client Space', 'Site: Engineering', 'Site: Site', 'App: acme/app']);
 });

@@ -19,12 +19,12 @@ copies a task as a prompt, **↑/↓** move, **esc** closes. pm lives in the men
 **The app**: everything the web app shows, in a Linear-style layout (sidebar, dense task lines, status and priority icons, the
 open task beside the list; close it with the **Close** button at the top of the pane, or Esc). Pages: In Progress (with today's plan), Plan, Upcoming, Tasks (filters and search, with GitHub, ClickUp, Linear and Jira tasks; **New task** makes an issue or task at GitHub, ClickUp or Linear), Projects,
 Clients (with the week's summary), Changes, Sources (sync now; the sidebar's Sync button shows a sync running), Linear (its projects and initiatives, and which pm projects and clients are tied to them; create a project or client from one), Onboarding (a new client, its Linear initiative and a first project) and Accounts (listed here; connect Jira on the web app with a site, an email and an API token). On a task: start, done, reopen, drop, focus, plan for a day, and
-launch (T3 thread, new thread, Rex, editor, copy prompt). A task with a pull request shows where it stands (CI, review, open comments, merge conflicts: only the problems on a task line, everything on the task) and offers **Re-run failed checks**, **Fix CI with an agent**, **Address review comments with an agent** and **Copy follow-up prompt**, each enabled only when there is something to do. The Plan page does what the web one does: day or week, the calendar
+launch (T3 thread, new thread, Rex, editor, copy prompt; a project with several folders asks which to use first). A task with a pull request shows where it stands (CI, review, open comments, merge conflicts: only the problems on a task line, everything on the task) and offers **Re-run failed checks**, **Fix CI with an agent**, **Address review comments with an agent** and **Copy follow-up prompt**, each enabled only when there is something to do. The Plan page does what the web one does: day or week, the calendar
 beside the blocks, pick project or task, move or resize a block, remove or add one, click a calendar event to ignore it, **Re-run** to plan again with that, ask the AI to revise, then **Approve & book** (⌘↩), or unbook or discard. Events marked Free are drawn as dashed outlines over the plan (work can go over them), the time kept clear for lunch is shown the same way, and **Rules this plan follows** lists every rule in force.
 
 **Projects**: **New project** on the Projects page, and **Edit** and **Delete** on a project's page (on the Mac, iPhone and iPad). The
-form has what the web one has apart from the pinned accounts: client, name, description, status, the folder on your Mac, base
-branch, GitHub repository, ClickUp, Linear and Jira sources (one per line; Jira by project key, such as `WEB`), only-my-tasks, pull request behaviour, instructions for the AI,
+form has what the web one has apart from the pinned accounts: client, name, description, status, the folders on your Mac (one per line), base
+branch, GitHub repositories (one per line), ClickUp, Linear and Jira sources (one per line; Jira by project key, such as `WEB`), only-my-tasks, pull request behaviour, instructions for the AI,
 notes path and T3 provider and model.
 
 **Notes**: the **Notes** page (in the sidebar; under **More** on iPhone) lists the notes you write in pm, newest first, and a
@@ -103,6 +103,12 @@ sign-in page in a secure sheet (saved passwords, passkeys and two-factor work), 
 renews them, and shows up under **Account settings → API keys → Connected apps** on the web. When a server says you are signed
 out, the window shows a sign-in page. A Mac build with no team signature (`make run`, `make test`, an ad hoc install) keeps
 the sign-in in UserDefaults instead, because the Keychain would ask for your login password after every rebuild. Launches and plans that use AI still need `pm agent` running on the Mac.
+
+## Links out to Linear and ClickUp
+
+A task's **Open in Linear** / **Open in ClickUp** menu item opens the Linear or ClickUp app when it is installed (the Mac or iOS app answers
+to `linear://` and `clickup://`, which load the same page as the https link) and the browser when it isn't. The app does not read the web
+app's "Open … links in" setting, so a Browser choice there only applies to the web app and `pm`.
 
 ## Links into the app
 

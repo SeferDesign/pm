@@ -74,7 +74,7 @@ test('follow-up prompts send the agent to the pull request own branch with the f
 async function setup(fetch) {
   const store = new MemoryStore();
   const client = await store.createClient({ slug: 'acme', name: 'Acme' });
-  const project = await store.createProject({ client_id: client.id, slug: 'site', name: 'Site', github_repo: 'acme/site', repo_path: '/tmp/site' });
+  const project = await store.createProject({ client_id: client.id, slug: 'site', name: 'Site', github_repos: ['acme/site'], repos: ['/tmp/site'] });
   await store.saveAccount({ provider: 'github', external_id: '1', login: 'rob', token_encrypted: encryptToken('tok', key) });
   const base = { client_id: client.id, project_id: project.id, source: 'github', scope: 'github:acme/site', state: 'open', status: 'open', seen_at: 'a' };
   await store.upsertTask({ ...base, external_id: 'acme/site#1', kind: 'issue', title: 'Fix footer' });
