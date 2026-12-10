@@ -2,7 +2,7 @@
 
 pm reads tasks from three sources (GitHub, ClickUp and Linear) and keeps a copy in its database. Your notes are not a task
 source: they are linked to clients and projects so you can see and open them from pm. Everything refreshes every
-`SYNC_INTERVAL_MINUTES` (default 10), on **Sync** in the web app, or with `pm sync [markdown|github|clickup|linear]`.
+`SYNC_INTERVAL_MINUTES` (default 10), on **Sync** at the bottom of the sidebar in the web and Mac apps (it spins and says "Syncing…" while it runs), or with `pm sync [markdown|github|clickup|linear]`.
 
 A source that fails keeps its previous tasks and shows the problem on the **Sources** page; the others still refresh.
 Tasks that leave a GitHub, ClickUp or Linear list (closed, or no longer assigned to you) are kept as done for 30 days,

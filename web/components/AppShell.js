@@ -138,6 +138,7 @@ export default function AppShell({ children, version, notes, user, brand }) {
         </SidebarContent>
         <SidebarFooter>
           <SidebarMenu>
+            <SidebarMenuItem><SyncButton variant="sidebar" /></SidebarMenuItem>
             <SidebarMenuItem><AccountMenu user={user} version={version} /></SidebarMenuItem>
           </SidebarMenu>
         </SidebarFooter>
@@ -148,7 +149,6 @@ export default function AppShell({ children, version, notes, user, brand }) {
           <SidebarTrigger />
           <div className="ml-auto flex items-center gap-2">
             <SearchPalette notesUrl={notes ? (file) => notesFileUrl(notes, file) : undefined} />
-            <SyncButton />
           </div>
         </header>
         <div className="flex min-w-0 flex-1 flex-col gap-6 p-4 pt-0 md:p-6 md:pt-0">{children}</div>
