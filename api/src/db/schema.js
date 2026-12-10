@@ -386,7 +386,11 @@ export const migrations = [
   [47, `ALTER TABLE projects
     ADD COLUMN jira_targets JSON NULL AFTER linear_account_id,
     ADD COLUMN jira_account_id BIGINT UNSIGNED NULL AFTER jira_targets,
-    ADD CONSTRAINT projects_jira_account_fk FOREIGN KEY (jira_account_id) REFERENCES accounts(id) ON DELETE SET NULL`]
+    ADD CONSTRAINT projects_jira_account_fk FOREIGN KEY (jira_account_id) REFERENCES accounts(id) ON DELETE SET NULL`],
+  // A pull request's standing, read at each sync and by webhooks: checks (passing, failing, pending), the review decision, whether it
+  // merges cleanly, how many review threads are open, and its branch.
+  [48, `ALTER TABLE tasks ADD COLUMN pr_checks VARCHAR(16) NULL, ADD COLUMN pr_review VARCHAR(24) NULL, ADD COLUMN pr_mergeable VARCHAR(16) NULL,
+    ADD COLUMN pr_threads INT NULL, ADD COLUMN pr_head_ref VARCHAR(255) NULL`]
 ];
 
 // A lock keeps two starting API containers (a blue/green rollout) from running the same migration at once.

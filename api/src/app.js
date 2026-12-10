@@ -19,6 +19,7 @@ import { assigneesFor, createTask, destinationsFor, dueDateInput, scopeFor } fro
 import { createInLinear, managements } from './onboarding.js';
 import { listClickupLocations, listClickupWorkspaces, listGithubRepos, listJiraLocations, listLinearInitiatives, listLinearLocations } from './directory.js';
 import { replaceNotes } from './notes-ingest.js';
+import { followUpPrompt, followUps, pullRequestDetails, rerunFailedChecks } from './pulls.js';
 import { createWebhooks, webhookSources } from './webhooks.js';
 import { createAuthRouter } from './routing/auth.js';
 import { createAuthenticationMiddleware } from './routing/authentication.js';
@@ -688,6 +689,50 @@ export function createApp({
   }));
 
   // `focus` and `planned_for` work for every task. `status` (open, in_progress, done, dropped) changes it at its source.
+  // The pull request a task is about: the task itself when it is one, else the open pull request that names it.
+  async function pullRequestOf(task) {
+    const pull = task.kind === 'pr' ? task : (await store.listLinkedPullRequests(task))[0];
+    if (!pull) fail(404, 'This task has no open pull request');
+    if (pull.source !== 'github') fail(409, 'Pull requests are a GitHub thing');
+    return pull;
+  }
+
+  /** Reads a pull request live, with the account that reads its project. */
+  async function readPullRequest(pull, use) {
+    const [repo, number] = String(pull.external_id).split('#');
+    const project = pull.project_id ? await store.getProject(pull.project_id) : null;
+    const credentials = await credentialsNow();
+    const candidates = project ? credentialsFor(project, 'github', credentials) : credentials.github;
+    return readWithCredentials(candidates, (token) => use({ repo, number, token }), { what: `GitHub ${pull.external_id}` })
+      .catch((error) => fail(error.status === 404 ? 404 : 502, error.message));
+  }
+
+  // Where a task's pull request stands, live: its checks, the review threads still open, and what was asked for.
+  v1.get('/tasks/:id/pull-request', route(async (req, res) => {
+    const pull = await pullRequestOf(await findTask(req.params.id));
+    res.json(await readPullRequest(pull, ({ repo, number, token }) => pullRequestDetails(repo, number, { token, fetch })));
+  }));
+
+  /** The prompt that sends an agent back to the task's pull request: to fix its checks (fix_ci) or answer its review (address_review). */
+  async function followUpFor(task, kind) {
+    if (!followUps.includes(kind)) fail(400, `kind must be one of ${followUps.join(', ')}`);
+    const pull = await pullRequestOf(task);
+    const details = await readPullRequest(pull, ({ repo, number, token }) => pullRequestDetails(repo, number, { token, fetch }));
+    const ref = task.source === 'github' && task.kind === 'issue' ? `#${String(task.external_id).split('#').pop()}` : task.source === 'linear' || task.source === 'jira' ? task.external_id : null;
+    return followUpPrompt(kind, details, { ref });
+  }
+
+  // The follow-up prompt as text, to copy.
+  v1.get('/tasks/:id/pull-request/prompt', route(async (req, res) => res.json({ kind: req.query.kind, prompt: await followUpFor(await findTask(req.params.id), req.query.kind) })));
+
+  // Runs the pull request's failed checks again.
+  v1.post('/tasks/:id/pull-request/rerun', route(async (req, res) => {
+    const pull = await pullRequestOf(await findTask(req.params.id));
+    const suites = await readPullRequest(pull, async ({ repo, number, token }) => rerunFailedChecks(await pullRequestDetails(repo, number, { token, fetch }), { token, fetch }));
+    if (suites) sync({ sources: ['github'], projectIds: pull.project_id ? [pull.project_id] : null }).catch(() => {});
+    res.json({ rerun: suites, message: suites ? `Asked GitHub to run ${suites === 1 ? 'the failed checks' : `${suites} failed check suites`} again` : 'No check is failing, so nothing was run again' });
+  }));
+
   v1.patch('/tasks/:id', route(async (req, res) => {
     const task = await findTask(req.params.id);
     const body = req.body || {};
@@ -885,10 +930,17 @@ export function createApp({
     if (!project?.repo_path) fail(409, `Set a repository folder on ${project ? project.name : 'the task\'s project'} first`);
     // `new_thread`: start a fresh T3 thread even if one for this task is still open. `prompt`: the prompt as edited before
     // launching, instead of the task's own. `provider` and `model` override the project's choice for this thread.
+    // `followup` (fix_ci or address_review) sends the agent back to the task's pull request: the prompt is made here, from what
+    // GitHub says is failing or was asked for, and the thread continues the pull request's own branch.
+    let followupPrompt;
+    if (body.followup !== undefined) {
+      if (body.action !== 't3') fail(400, 'A pull request follow-up starts a T3 thread');
+      followupPrompt = await followUpFor(task || fail(400, 'A follow-up needs a task'), body.followup);
+    }
     const options = body.action === 't3'
       ? Object.fromEntries(Object.entries({
-        new_thread: body.new_thread ? true : undefined, prompt: text(body.prompt)?.slice(0, 60_000),
-        provider: text(body.provider), model: text(body.model)
+        new_thread: body.new_thread ? true : undefined, prompt: followupPrompt || text(body.prompt)?.slice(0, 60_000),
+        provider: text(body.provider), model: text(body.model), followup: followupPrompt ? body.followup : undefined
       }).filter(([, value]) => value !== undefined && value !== null))
       : null;
     const launch = await store.createLaunch({ taskId: task?.id, projectId: project.id, action: body.action, title: task?.title || project.name, options });

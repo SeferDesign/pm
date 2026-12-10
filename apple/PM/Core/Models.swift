@@ -30,6 +30,7 @@ nonisolated struct PMTask: Codable, Hashable, Identifiable, Sendable {
     var openPr: Bool?
     var subtaskCount: Int?
     var recurring: Bool?
+    var prStatus: PRStatus?
     var recurringLabel: String?
     var prCount: Int?
     var prUrl: String?
@@ -42,6 +43,46 @@ nonisolated struct PMTask: Codable, Hashable, Identifiable, Sendable {
     var isActive: Bool { state == "active" }
     /// The day this task is for: the one planned for it, else its due date.
     var scheduledDay: String? { plannedFor ?? dueDate }
+}
+
+/// Where a task's pull request stands (the task is one, or has one open): its checks, its review, whether it merges, and open threads.
+nonisolated struct PRStatus: Codable, Hashable, Sendable {
+    var checks: String?
+    var review: String?
+    var mergeable: String?
+    var threads: Int?
+    var headRef: String?
+
+    var checksFailing: Bool { checks == "failing" }
+    var changesRequested: Bool { review == "changes_requested" }
+    var hasConflict: Bool { mergeable == "conflicting" }
+    var openThreads: Int { threads ?? 0 }
+    /// Something an agent can be sent back to fix: failing checks, changes requested, or open review comments.
+    var needsReview: Bool { changesRequested || openThreads > 0 }
+
+    var checksText: String? {
+        switch checks {
+        case "failing": "CI failing"
+        case "passing": "CI passing"
+        case "pending": "CI running"
+        default: nil
+        }
+    }
+
+    var reviewText: String? {
+        switch review {
+        case "changes_requested": "Changes requested"
+        case "approved": "Approved"
+        case "review_required": "Review needed"
+        default: nil
+        }
+    }
+
+    var threadsText: String? { openThreads > 0 ? "\(openThreads) open \(openThreads == 1 ? "comment" : "comments")" : nil }
+    var conflictText: String? { hasConflict ? "Merge conflict" : nil }
+
+    /// What is wrong, for a task list row: only failures and asks, never good news.
+    var problemTexts: [String] { [checksFailing ? checksText : nil, changesRequested ? reviewText : nil, conflictText, threadsText].compactMap { $0 } }
 }
 
 /// One task as the task page shows it: with its prompt, branch and subtasks.

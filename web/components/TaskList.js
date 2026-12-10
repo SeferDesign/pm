@@ -9,6 +9,7 @@ import { apiFetch } from '../lib/client-api.js';
 import { appLink, linkTarget, sourceLabels, sourceUrl, taskDates, today } from '../lib/format.js';
 import { copyPrompt, launch } from '../lib/launch.js';
 import { addDays, nextMonday } from '../lib/schedule.js';
+import PullRequestStanding from './PullRequestStanding.js';
 import BrandIcon from './BrandIcon.js';
 import { ClientPill, ProjectPill } from './EntityPills.js';
 import LaunchDialog from './LaunchDialog.js';
@@ -64,6 +65,7 @@ function Progress({ task }) {
           <BrandIcon source="github" className="size-3" />{task.pr_count > 1 ? `${task.pr_count} pull requests` : 'Pull request open'}
         </a>
       ) : null}
+      <PullRequestStanding status={task.pr_status} problemsOnly />
     </>
   );
 }

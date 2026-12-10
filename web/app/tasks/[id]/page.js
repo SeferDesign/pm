@@ -6,6 +6,8 @@ import Markdown from '../../../components/Markdown.js';
 import BrandIcon from '../../../components/BrandIcon.js';
 import Notice from '../../../components/Notice.js';
 import PageHeading from '../../../components/PageHeading.js';
+import PullRequestActions from '../../../components/PullRequestActions.js';
+import PullRequestStanding from '../../../components/PullRequestStanding.js';
 import TaskLaunchButtons from '../../../components/TaskLaunchButtons.js';
 import TaskList, { TaskRow } from '../../../components/TaskList.js';
 
@@ -24,6 +26,7 @@ export default async function TaskPage({ params }) {
         <TaskLaunchButtons task={task} />
       </PageHeading>
       <ul className="task-list"><TaskRow task={task} links={links} /></ul>
+      {task.kind === 'pr' ? <PullRequestActions task={task} /> : null}
       <dl className="fact-list">
         {task.recurring ? <><dt>Repeats</dt><dd>{task.recurring_label || 'On a schedule'}</dd></> : null}
         {task.parent_title ? <><dt>Part of</dt><dd>{task.parent_id ? <Link href={`/tasks/${task.parent_id}`} className="hover:underline">{task.parent_title}</Link> : task.parent_title}</dd></> : null}
@@ -43,12 +46,13 @@ export default async function TaskPage({ params }) {
       {task.pull_requests?.length ? (
         <section className="grid gap-2">
           <h2 className="text-lg font-semibold">Pull requests</h2>
+          <PullRequestActions task={task} />
           <ul className="task-list">
             {task.pull_requests.map((pull) => (
               <li key={pull.id} className="task-row">
                 <BrandIcon source="github" className="size-4" />
                 <a href={pull.url} {...linkTarget(pull.url)} className="task-title hover:underline">{pull.title}</a>
-                <div className="task-meta shrink-0 sm:ml-auto"><span>{pull.external_id}</span><span>{pull.status}</span></div>
+                <div className="task-meta shrink-0 sm:ml-auto"><span>{pull.external_id}</span><span>{pull.status}</span><PullRequestStanding status={pull.pr_status} /></div>
               </li>
             ))}
           </ul>

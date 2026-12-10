@@ -1,5 +1,5 @@
 // An in-memory stand-in for MySqlStore with just enough behavior for the sync and route tests.
-import { externalKey } from '../src/db/store.js';
+import { externalKey, prStatus } from '../src/db/store.js';
 import { createAccountsMemory } from './memory-accounts.js';
 
 export class MemoryStore {
@@ -87,6 +87,7 @@ export class MemoryStore {
       ...task, external_key: key, parent_id: parent?.id ?? null, parent_title: parent?.title ?? task.parent_title ?? null,
       subtask_count: subtasks.filter((item) => item.state !== 'done').length, pr_count: prs.length, pr_url: prs.at(-1)?.url ?? null,
       thread_status: threads[0]?.status ?? null, thread_link: threads[0]?.link ?? null,
+      pr_status: prStatus({ ...task, pr_count: prs.length, lpr_pr_checks: prs.at(-1)?.pr_checks, lpr_pr_review: prs.at(-1)?.pr_review, lpr_pr_mergeable: prs.at(-1)?.pr_mergeable, lpr_pr_threads: prs.at(-1)?.pr_threads, lpr_pr_head_ref: prs.at(-1)?.pr_head_ref }),
       planned_for: task.planned_for ?? null, completed_at: task.completed_at ?? null, vanished: Boolean(task.vanished)
     };
   }

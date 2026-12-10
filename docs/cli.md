@@ -35,12 +35,15 @@ Every command takes `--json` and then prints exactly one object: `{"ok": true, .
 
 | Command | |
 | --- | --- |
+| `pm pr <id> [--rerun]` | A task's pull request, read live: its checks (each failing one named), review, open comments and what was asked for. `--rerun` asks GitHub to run the failed checks again. |
 | `pm launch <id>` | Switch T3 to the task's thread if one is still open (not settled or archived), else start one in a new worktree. |
 | `pm launch <id> --new` | Start a new T3 thread even if one is open. |
 | `pm launch <id> --rex` | A tab for the task in the project's Rex session. |
 | `pm launch <id> --editor` | The repository in the editor. |
 | `pm launch <id> --copy` | Copy the prompt. |
 | `pm launch <id> --provider <instance> --model <slug>` | Use this model for this thread (T3 wants both); the project's choice otherwise. |
+| `pm launch <id> --fix-ci` | Send an agent back to the task's pull request to fix its failing checks. pm writes the prompt from what GitHub says is failing and asks for the pull request's own branch. If T3 already has a thread for the task, it switches to it and copies the prompt to the clipboard to paste. |
+| `pm launch <id> --address-review` | The same, to answer the pull request's open review comments and requested changes. |
 | `pm open <project>` | The project's repository in the editor. |
 | `pm settings [--notes-app obsidian\|zed\|vscode\|cursor] [--clickup-links app\|web] [--linear-links app\|web] [--biz-environment live\|local [--yes]]` | The app notes files open in, and whether the web app's ClickUp and Linear links open their desktop apps or the browser, and which Biz (live or local) pm connects to. Shared with the web app (Sources page). |
 | `pm rex <project>` | The project's Rex session. |

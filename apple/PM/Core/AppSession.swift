@@ -26,6 +26,17 @@ nonisolated struct LaunchBody: Encodable, Sendable {
     var projectId: Int?
     var action: String
     var newThread: Bool
+    /// `fix_ci` or `address_review`: send the agent back to the task's pull request (the server writes the prompt).
+    var followup: String?
+}
+
+nonisolated struct RerunResult: Decodable, Sendable {
+    var rerun: Int
+    var message: String
+}
+
+nonisolated struct FollowUpPrompt: Decodable, Sendable {
+    var prompt: String
 }
 
 /// A short message shown over the window: what a launch or a change did.
@@ -171,11 +182,11 @@ final class AppSession {
     static let launchNames = ["t3": "T3 thread", "rex": "Rex tab", "editor": "editor"]
 
     /// Queues a launch for `pm agent` on this Mac and follows it for a while, so the banner says whether it worked.
-    func launch(task: PMTask? = nil, projectId: Int? = nil, action: String = "t3", newThread: Bool = false) async {
+    func launch(task: PMTask? = nil, projectId: Int? = nil, action: String = "t3", newThread: Bool = false, followup: String? = nil) async {
         let name = Self.launchNames[action] ?? action
         show(.info, "Starting \(name)…")
         do {
-            let body = LaunchBody(taskId: task?.id, projectId: projectId ?? task?.projectId, action: action, newThread: newThread)
+            let body = LaunchBody(taskId: task?.id, projectId: projectId ?? task?.projectId, action: action, newThread: newThread, followup: followup)
             let queued: LaunchResult = try await client().send("POST", "/launches", body: body)
             guard queued.agent.online else {
                 show(.failure, "Queued, but pm agent is not running. Run `pm agent install` on this Mac.")
@@ -191,6 +202,29 @@ final class AppSession {
                 }
             }
             show(.info, "Still waiting for pm agent.")
+        } catch {
+            show(.failure, error.localizedDescription)
+        }
+    }
+
+    /// Asks GitHub to run the task's pull request's failed checks again.
+    func rerunChecks(_ task: PMTask) async {
+        show(.info, "Asking GitHub to re-run the failed checks…")
+        do {
+            let result: RerunResult = try await client().send("POST", "/tasks/\(task.id)/pull-request/rerun")
+            show(.success, result.message)
+            didChangeData()
+        } catch {
+            show(.failure, error.localizedDescription)
+        }
+    }
+
+    /// The prompt that sends an agent back to the task's pull request (`fix_ci` or `address_review`), on the clipboard.
+    func copyFollowUpPrompt(_ task: PMTask, kind: String) async {
+        do {
+            let result: FollowUpPrompt = try await get("/tasks/\(task.id)/pull-request/prompt", query: ["kind": kind])
+            Pasteboard.copy(result.prompt)
+            show(.success, "Copied the follow-up prompt")
         } catch {
             show(.failure, error.localizedDescription)
         }

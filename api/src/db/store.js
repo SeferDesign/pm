@@ -62,6 +62,17 @@ function presentProject(row) {
   };
 }
 
+/**
+ * Where a pull request stands, for a task that is one or has one open: { checks, review, mergeable, threads, head_ref } (each
+ * null when GitHub did not say), or null for a task with no pull request.
+ */
+export function prStatus(row) {
+  const own = row.kind === 'pr';
+  if (!own && !Number(row.pr_count || 0)) return null;
+  const pick = (name) => (own ? row[name] : row[`lpr_${name}`]) ?? null;
+  return { checks: pick('pr_checks'), review: pick('pr_review'), mergeable: pick('pr_mergeable'), threads: pick('pr_threads') === null ? null : Number(pick('pr_threads')), head_ref: pick('pr_head_ref') };
+}
+
 export function presentTask(row) {
   if (!row) return null;
   return {
@@ -72,6 +83,17 @@ export function presentTask(row) {
     parent_title: row.parent_name ?? row.parent_title ?? null,
     parent_name: undefined,
     subtask_count: Number(row.subtask_count || 0),
+    pr_status: prStatus(row),
+    pr_checks: undefined,
+    pr_review: undefined,
+    pr_mergeable: undefined,
+    pr_threads: undefined,
+    pr_head_ref: undefined,
+    lpr_pr_checks: undefined,
+    lpr_pr_review: undefined,
+    lpr_pr_mergeable: undefined,
+    lpr_pr_threads: undefined,
+    lpr_pr_head_ref: undefined,
     recurring: Boolean(row.recurring),
     recurring_label: row.recurring_label ?? null,
     pr_count: Number(row.pr_count || 0),
@@ -142,6 +164,11 @@ const taskSelect = `SELECT t.*, c.slug AS client_slug, c.name AS client_name, c.
   (SELECT COUNT(*) FROM tasks ch WHERE ch.parent_key = t.external_key AND ch.state <> 'done') AS subtask_count,
   (SELECT COUNT(*) FROM tasks pr WHERE pr.closes_key = t.external_key AND pr.state <> 'done') AS pr_count,
   (SELECT pr.url FROM tasks pr WHERE pr.closes_key = t.external_key AND pr.state <> 'done' ORDER BY pr.id DESC LIMIT 1) AS pr_url,
+  (SELECT pr.pr_checks FROM tasks pr WHERE pr.closes_key = t.external_key AND pr.state <> 'done' ORDER BY pr.id DESC LIMIT 1) AS lpr_pr_checks,
+  (SELECT pr.pr_review FROM tasks pr WHERE pr.closes_key = t.external_key AND pr.state <> 'done' ORDER BY pr.id DESC LIMIT 1) AS lpr_pr_review,
+  (SELECT pr.pr_mergeable FROM tasks pr WHERE pr.closes_key = t.external_key AND pr.state <> 'done' ORDER BY pr.id DESC LIMIT 1) AS lpr_pr_mergeable,
+  (SELECT pr.pr_threads FROM tasks pr WHERE pr.closes_key = t.external_key AND pr.state <> 'done' ORDER BY pr.id DESC LIMIT 1) AS lpr_pr_threads,
+  (SELECT pr.pr_head_ref FROM tasks pr WHERE pr.closes_key = t.external_key AND pr.state <> 'done' ORDER BY pr.id DESC LIMIT 1) AS lpr_pr_head_ref,
   (SELECT th.status FROM task_threads th WHERE th.task_id = t.id AND th.status <> 'settled'
     ORDER BY FIELD(th.status, 'needs_you', 'working', 'idle'), th.id DESC LIMIT 1) AS thread_status,
   (SELECT th.link FROM task_threads th WHERE th.task_id = t.id AND th.status <> 'settled'
@@ -343,6 +370,11 @@ export class MySqlStore {
       parent_external_id: task.parent_external_id ?? null,
       parent_title: task.parent_title ? String(task.parent_title).slice(0, 1024) : null,
       parent_key: task.parent_external_id ? externalKey(task.source, task.parent_external_id) : null,
+      pr_checks: task.pr_checks ?? null,
+      pr_review: task.pr_review ?? null,
+      pr_mergeable: task.pr_mergeable ?? null,
+      pr_threads: task.pr_threads ?? null,
+      pr_head_ref: task.pr_head_ref ?? null,
       recurring: task.recurring ? 1 : 0,
       recurring_label: task.recurring_label ? String(task.recurring_label).slice(0, 255) : null,
       due_date: task.due_date ?? null,

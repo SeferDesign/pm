@@ -104,6 +104,13 @@ enum Cmd {
     },
     /// Start work on a task on this Mac (a T3 thread by default).
     Launch(LaunchArgs),
+    /// A task's pull request: where its checks and review stand, what is failing or open. `--rerun` runs the failed checks again.
+    Pr {
+        id: u64,
+        /// Ask GitHub to run the pull request's failed checks again.
+        #[arg(long)]
+        rerun: bool,
+    },
     /// Open a project's repository in the editor.
     Open { project: String },
     /// Biz (optional): list its clients, bring them in, or tie pm clients to them. Connect it with `pm connect biz`.
@@ -326,6 +333,12 @@ struct LaunchArgs {
     /// With a T3 thread: start a new one even if one for this task is still open (normally pm switches to that one).
     #[arg(long, conflicts_with_all = ["rex", "editor", "copy"])]
     new: bool,
+    /// Send an agent back to the task's pull request to fix its failing checks (the prompt is made from what GitHub says is failing).
+    #[arg(long, conflicts_with_all = ["rex", "editor", "copy", "new", "address_review"])]
+    fix_ci: bool,
+    /// Send an agent back to the task's pull request to answer its review comments.
+    #[arg(long, conflicts_with_all = ["rex", "editor", "copy", "new", "fix_ci"])]
+    address_review: bool,
     /// The T3 provider instance for this thread (use with --model); the project's choice otherwise.
     #[arg(long, requires = "model", conflicts_with_all = ["rex", "editor", "copy"])]
     provider: Option<String>,
@@ -819,11 +832,18 @@ fn run(command: Cmd, out: &Out) -> Result<()> {
                 Some(id) => Some(api.get(&format!("/projects/{id}"))?),
                 None => None,
             };
-            let extras = launch::Extras { new_thread: args.new, prompt: None, provider: args.provider, model: args.model };
+            // A follow-up on the pull request: the server writes the prompt from what GitHub says (a failing check, an open comment).
+            let followup = if args.fix_ci { Some("fix_ci") } else if args.address_review { Some("address_review") } else { None };
+            let prompt = match followup {
+                Some(kind) => Some(str_of(&api.get(&format!("/tasks/{}/pull-request/prompt?kind={kind}", args.id))?, "prompt").to_string()),
+                None => None,
+            };
+            let extras = launch::Extras { new_thread: args.new, prompt, provider: args.provider, model: args.model };
             let outcome = launch::run(action, project.as_ref(), Some(&task), editor.as_deref(), &extras)?;
             out.done(&outcome.message, json!({ "message": outcome.message, "url": outcome.url }));
             Ok(())
         }
+        Cmd::Pr { id, rerun } => pull_request(&api, id, rerun, out),
         Cmd::Open { project } => launch_project(&api, &project, Action::Editor, editor.as_deref(), out),
         Cmd::Biz { command } => {
             match command {
@@ -1993,10 +2013,83 @@ fn task_line(task: &Value) -> String {
     if num(task, "pr_count") > 0 {
         dates.push_str(", PR open");
     }
+    dates.push_str(&pr_standing(&task["pr_status"]));
     if let Some(planned) = Some(str_of(task, "planned_for")).filter(|day| !day.is_empty()) {
         dates.push_str(&format!(", planned {planned}"));
     }
     format!("{:>5} {mark}{star} {}  ({place}, {}{dates})", num(task, "id"), str_of(task, "title"), str_of(task, "source"))
+}
+
+/// Where a pull request stands, as the end of a task line (", CI failing, changes requested, 2 open comments, merge conflict").
+/// Only what is known is said; nothing for a task with no pull request.
+fn pr_standing(status: &Value) -> String {
+    let mut parts: Vec<String> = Vec::new();
+    match str_of(status, "checks") {
+        "failing" => parts.push("CI failing".into()),
+        "passing" => parts.push("CI passing".into()),
+        "pending" => parts.push("CI running".into()),
+        _ => {}
+    }
+    match str_of(status, "review") {
+        "changes_requested" => parts.push("changes requested".into()),
+        "approved" => parts.push("approved".into()),
+        "review_required" => parts.push("review needed".into()),
+        _ => {}
+    }
+    match status["threads"].as_i64() {
+        Some(1) => parts.push("1 open comment".into()),
+        Some(count) if count > 1 => parts.push(format!("{count} open comments")),
+        _ => {}
+    }
+    if str_of(status, "mergeable") == "conflicting" {
+        parts.push("merge conflict".into());
+    }
+    parts.iter().map(|part| format!(", {part}")).collect()
+}
+
+/// `pm pr <id>`: a task's pull request, read live, or its failed checks run again.
+fn pull_request(api: &Api, id: u64, rerun: bool, out: &Out) -> Result<()> {
+    if rerun {
+        let result = api.post(&format!("/tasks/{id}/pull-request/rerun"), &json!({}))?;
+        out.done(str_of(&result, "message").to_string(), json!({ "result": result }));
+        return Ok(());
+    }
+    let pull = api.get(&format!("/tasks/{id}/pull-request"))?;
+    out.done(pull_text(&pull), json!({ "pull_request": pull }));
+    Ok(())
+}
+
+/// A pull request's live details as text: the checks (each failing one named), the review, and the open comments.
+fn pull_text(pull: &Value) -> String {
+    let mut lines = vec![format!("{}  #{}", str_of(pull, "title"), num(pull, "number")), str_of(pull, "url").to_string(), format!("Branch   {}", str_of(pull, "head_ref"))];
+    let standing = pr_standing(&json!({ "checks": pull["pr_checks"], "review": pull["pr_review"], "mergeable": pull["pr_mergeable"], "threads": pull["pr_threads"] }));
+    lines.push(format!("Standing {}", if standing.is_empty() { "nothing known yet".to_string() } else { standing.trim_start_matches(", ").to_string() }));
+    let checks = pull["checks"].as_array().cloned().unwrap_or_default();
+    if !checks.is_empty() {
+        lines.push(String::new());
+        lines.push("Checks".into());
+        for check in checks.iter().filter(|check| str_of(check, "state") != "passing") {
+            lines.push(format!("  {}  {}{}", str_of(check, "state"), str_of(check, "name"), Some(str_of(check, "url")).filter(|url| !url.is_empty()).map(|url| format!("  {url}")).unwrap_or_default()));
+        }
+        lines.push(format!("  ({} of {} passing)", checks.iter().filter(|check| str_of(check, "state") == "passing").count(), checks.len()));
+    }
+    let requested = pull["requested_changes"].as_array().cloned().unwrap_or_default();
+    if !requested.is_empty() {
+        lines.push(String::new());
+        lines.push("Changes requested".into());
+        lines.extend(requested.iter().map(|review| format!("  {}: {}", str_of(review, "author"), str_of(review, "body").lines().next().unwrap_or(""))));
+    }
+    let threads = pull["threads"].as_array().cloned().unwrap_or_default();
+    if !threads.is_empty() {
+        lines.push(String::new());
+        lines.push("Open comments".into());
+        for thread in &threads {
+            let place = Some(str_of(thread, "path")).filter(|path| !path.is_empty()).map(|path| match thread["line"].as_i64() { Some(line) => format!("{path}:{line}"), None => path.to_string() }).unwrap_or_else(|| "general".into());
+            let first = thread["comments"].as_array().and_then(|list| list.first()).cloned().unwrap_or(Value::Null);
+            lines.push(format!("  {place}  {}: {}", str_of(&first, "author"), str_of(&first, "body").lines().next().unwrap_or("")));
+        }
+    }
+    lines.join("\n")
 }
 
 /// Today as YYYY-MM-DD on this Mac.
@@ -2316,6 +2409,27 @@ mod tests {
         assert!(Cli::try_parse_from(["pm", "notes", "--unlinked"]).is_ok());
         assert!(matches(Some("SITE"), &["acme/site"]) && matches(None, &["x"]) && !matches(Some("blog"), &["acme/site", "Acme › Clients"]));
         assert!(Cli::try_parse_from(["pm", "project", "edit", "x", "--choose-repo", "--repo", "/a"]).is_err());
+    }
+
+    #[test]
+    fn a_pull_request_standing_is_said_compactly_and_the_follow_up_flags_fit_together() {
+        let line = task_line(&json!({ "id": 3, "title": "Fix", "source": "github", "state": "active", "pr_count": 1,
+            "pr_status": { "checks": "failing", "review": "changes_requested", "mergeable": "conflicting", "threads": 3 } }));
+        assert!(line.contains(", PR open, CI failing, changes requested, 3 open comments, merge conflict"), "{line}");
+        assert_eq!(pr_standing(&json!({ "checks": "passing", "review": "approved", "threads": 0 })), ", CI passing, approved");
+        assert_eq!(pr_standing(&json!({ "threads": 1 })), ", 1 open comment");
+        assert_eq!(pr_standing(&Value::Null), "");
+        let text = pull_text(&json!({ "title": "Fix footer", "number": 9, "url": "https://github.com/a/b/pull/9", "head_ref": "eng-1", "pr_checks": "failing", "pr_threads": 1,
+            "checks": [{ "name": "lint", "state": "passing" }, { "name": "test", "state": "failing", "url": "https://ci/test" }], "review": "changes_requested",
+            "threads": [{ "path": "src/a.js", "line": 12, "comments": [{ "author": "sam", "body": "Breaks on mobile.\nMore" }] }], "requested_changes": [{ "author": "sam", "body": "Add a test." }] }));
+        assert!(text.contains("Standing CI failing, 1 open comment") && text.contains("failing  test  https://ci/test") && !text.contains("lint  ") && text.contains("(1 of 2 passing)"), "{text}");
+        assert!(text.contains("src/a.js:12  sam: Breaks on mobile.") && text.contains("sam: Add a test."), "{text}");
+        assert!(Cli::try_parse_from(["pm", "pr", "4", "--rerun"]).is_ok());
+        assert!(Cli::try_parse_from(["pm", "launch", "4", "--fix-ci"]).is_ok());
+        assert!(Cli::try_parse_from(["pm", "launch", "4", "--address-review", "--model", "m", "--provider", "p"]).is_ok());
+        for bad in [["--fix-ci", "--address-review"], ["--fix-ci", "--rex"], ["--address-review", "--copy"], ["--fix-ci", "--new"]] {
+            assert!(Cli::try_parse_from(["pm", "launch", "4", bad[0], bad[1]]).is_err(), "{bad:?}");
+        }
     }
 
     #[test]

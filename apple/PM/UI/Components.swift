@@ -250,6 +250,7 @@ struct TaskRow: View {
                     if showProject, let project = task.projectName { ProjectChip(name: project) }
                     if let plan = task.plannedFor, !task.isDone { Chip(Day.relative(plan), systemImage: "calendar") }
                     if let due = task.dueText { Chip(due, systemImage: "flag", tint: task.isOverdue ? Theme.danger : Theme.secondary) }
+                    ForEach(task.prStatus?.problemTexts ?? [], id: \.self) { Chip($0, systemImage: "exclamationmark.triangle", tint: Theme.danger) }
                     Image(systemName: task.sourceIcon).font(.system(size: 11)).foregroundStyle(Theme.tertiary)
                 }
             }
@@ -271,6 +272,7 @@ struct TaskRow: View {
             if task.focus { Image(systemName: "star.fill").font(.system(size: 10)).foregroundStyle(Theme.inProgress).accessibilityLabel("Focus") }
             if let plan = task.plannedFor, !task.isDone { Chip(Day.relative(plan), systemImage: "calendar") }
             if let due = task.dueText { Chip(due, systemImage: "flag", tint: task.isOverdue ? Theme.danger : Theme.secondary) }
+            if let problem = task.prStatus?.problemTexts.first { Chip(problem, systemImage: "exclamationmark.triangle", tint: Theme.danger) }
             if showClient, let client = task.clientName { ClientChip(name: client, color: task.clientColorValue) }
             if showProject, let project = task.projectName { ProjectChip(name: project) }
         }
