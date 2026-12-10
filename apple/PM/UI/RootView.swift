@@ -35,17 +35,11 @@ struct RootView: View {
     }
 
     private func window(router: AppRouter) -> some View {
-        @Bindable var router = router
-        return NavigationSplitView {
+        NavigationSplitView {
             Sidebar()
                 .navigationSplitViewColumnWidth(min: 190, ideal: 220, max: 280)
         } detail: {
             Detail()
-                .inspector(isPresented: Binding(get: { router.selectedTaskID != nil }, set: { if !$0 { router.selectedTaskID = nil } })) {
-                    if let id = router.selectedTaskID {
-                        TaskDetailView(id: id).inspectorColumnWidth(min: 320, ideal: 400, max: 560)
-                    }
-                }
         }
         .background(Theme.canvas)
         .overlay(alignment: .bottom) { BannerView().padding(.bottom, 14) }
@@ -58,21 +52,59 @@ private struct Detail: View {
     var body: some View {
         Group {
             switch router.route {
-            case .inProgress: InProgressScreen()
-            case .plan: PlanScreen()
-            case .upcoming: UpcomingScreen()
-            case .tasks: TasksScreen()
+            // These two push pages onto a stack, and a pane attached outside a stack never opens from a pushed page, so they
+            // attach it themselves, inside the stack.
             case .projects: ProjectsScreen()
             case .clients: ClientsScreen()
-            case .changes: ChangesScreen()
-            case .onboarding: OnboardingScreen()
-            case .sources: SourcesScreen()
-            case .linear: LinearScreen()
-            case .accounts: AccountsScreen()
+            default: page.taskPane()
             }
         }
         .background(Theme.canvas)
     }
+
+    @ViewBuilder private var page: some View {
+        switch router.route {
+        case .inProgress: InProgressScreen()
+        case .plan: PlanScreen()
+        case .upcoming: UpcomingScreen()
+        case .tasks: TasksScreen()
+        case .changes: ChangesScreen()
+        case .onboarding: OnboardingScreen()
+        case .sources: SourcesScreen()
+        case .linear: LinearScreen()
+        case .accounts: AccountsScreen()
+        case .projects, .clients: EmptyView()
+        }
+    }
+}
+
+/// The selected task, opened beside the page. Attach it inside a `NavigationStack` (to the root page and to each pushed page), not
+/// around it: from a pushed page an outer inspector does not open. On the iPhone a task is a sheet instead, so this does nothing there.
+private struct TaskPane: ViewModifier {
+    @Environment(AppRouter.self) private var router
+    #if !os(macOS)
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    #endif
+
+    func body(content: Content) -> some View {
+        #if !os(macOS)
+        if sizeClass == .compact { content } else { pane(content) }
+        #else
+        pane(content)
+        #endif
+    }
+
+    private func pane(_ content: Content) -> some View {
+        content.inspector(isPresented: Binding(get: { router.selectedTaskID != nil }, set: { if !$0 { router.selectedTaskID = nil } })) {
+            if let id = router.selectedTaskID {
+                TaskDetailView(id: id).inspectorColumnWidth(min: 320, ideal: 400, max: 560)
+            }
+        }
+    }
+}
+
+extension View {
+    func taskPane() -> some View { modifier(TaskPane()) }
 }
 
 private struct Sidebar: View {

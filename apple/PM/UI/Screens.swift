@@ -271,8 +271,9 @@ struct ProjectsScreen: View {
                     }
                 }
             }
+            .taskPane()
             .navigationDestination(for: AppRouter.Destination.self) { destination in
-                if case .project(let ref) = destination { ProjectDetailScreen(ref: ref) }
+                if case .project(let ref) = destination { ProjectDetailScreen(ref: ref).taskPane() }
             }
         }
         .sheet(isPresented: $creating) {
@@ -369,10 +370,11 @@ struct ClientsScreen: View {
                     }
                 }
             }
+            .taskPane()
             .navigationDestination(for: AppRouter.Destination.self) { destination in
                 switch destination {
-                case .client(let slug): ClientDetailScreen(slug: slug)
-                case .project(let ref): ProjectDetailScreen(ref: ref)
+                case .client(let slug): ClientDetailScreen(slug: slug).taskPane()
+                case .project(let ref): ProjectDetailScreen(ref: ref).taskPane()
                 }
             }
         }
