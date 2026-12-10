@@ -48,7 +48,7 @@ export default async function ClientPage({ params, searchParams }) {
         </TabsContent>
         <TabsContent value="summary" className="pt-2"><SummaryPanel client={client.slug} /></TabsContent>
         <TabsContent value="notes" className="grid gap-6 pt-2">
-          <NotesSection notes={pmNotes.data || []} new={<NewNoteButton client={client.slug} />} />
+          <NotesSection title="Written in pm" empty="No notes on this client yet." notes={pmNotes.data || []} new={<NewNoteButton client={client.slug} />} />
           <NotesList notes={notes.data || { path: null, files: [] }} links={links} who={client.name} />
         </TabsContent>
         <TabsContent value="settings" className="pt-2"><ClientForm client={client} notesRoot={links.notesRoot} /></TabsContent>

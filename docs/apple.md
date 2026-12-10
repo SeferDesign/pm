@@ -28,7 +28,9 @@ branch, GitHub repository, ClickUp, Linear and Jira sources (one per line; Jira 
 notes path and T3 provider and model.
 
 **Notes**: the **Notes** page (in the sidebar; under **More** on iPhone) lists the notes you write in pm, newest first, and a
-client's or project's page lists its own, each with **New note**. A note opens as its Markdown source, lightly highlighted
+client's, project's or task's page lists its own (a task's notes show on its project and client too), each with **New note**.
+A note is tied to a task, a project, a client or nothing; the **Tied to** menu under its title changes that (Standalone, a
+client, or a client's project; a note is tied to a task from that task's page), and its file on your Mac moves to match. A note opens as its Markdown source, lightly highlighted
 (headings, emphasis, code, links, list markers), with an **Edit / Preview** switch; it saves a second after you stop typing. If
 it changed somewhere else in the meantime (the web app, or its file on your Mac) you're asked to **Use theirs** or **Keep mine**.
 Highlight text and choose **Make tasks with AI** (the toolbar button, or the text's context menu): `pm agent` asks the AI, and

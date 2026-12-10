@@ -102,8 +102,9 @@ A project can be named by id, slug, or `client/slug`.
 | `pm go <project\|@client> [github\|clickup\|linear\|jira\|notes]` | Open a project's (or client's) repository, ClickUp, Linear or Jira places, or notes; with no kind, list the links. |
 | `pm notes <project\|@client> [--list]` | Open its notes (a document in the notes app, a folder in Finder), or list the files. A project without notes uses its client's. |
 | `pm notes --unlinked` | Notes in the notes folder that no client has yet. |
-| `pm note ls [--project <p> \| --client <c>]` | Notes written in pm, newest first. |
-| `pm note new <title> [--project <p> \| --client <c>] [--content <markdown>]` | Start a note, in its client's and project's folder. |
+| `pm note ls [--task <id> \| --project <p> \| --client <c>]` | Notes, newest first, with what each is tied to. A project's or client's include its tasks' notes. |
+| `pm note new <title> [--task <id> \| --project <p> \| --client <c>] [--content <markdown>]` | Start a note tied to a task, project or client (or standalone). |
+| `pm note tie <id> --task <id> \| --project <p> \| --client <c> \| --none` | Change what a note is tied to; its file in `~/.pm/notes` moves to match. |
 | `pm note show <id>`, `pm note rm <id>` | Print a note's Markdown; delete it (its file goes at the next sync). |
 | `pm note sync` | Sync `~/.pm/notes/` with pm now, both ways. `pm agent` does it every 15 seconds. |
 | `pm note tasks <id> --lines 12-20 \| --text "…" [--create [--project <p>]]` | Ask AI (through `pm agent`) to turn part of a note into tasks; `--create` makes them. |

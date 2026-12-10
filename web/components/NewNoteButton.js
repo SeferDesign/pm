@@ -9,8 +9,8 @@ import { Button } from './ui/button.js';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog.js';
 import { Input } from './ui/input.js';
 
-/** Starts a note (on a client or project when given) and opens it. */
-export default function NewNoteButton({ client = null, project = null, size = 'sm', variant = 'outline' }) {
+/** Starts a note (tied to the task, project or client given, else standalone) and opens it. */
+export default function NewNoteButton({ client = null, project = null, task = null, size = 'sm', variant = 'outline' }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [title, setTitle] = useState('');
@@ -20,7 +20,7 @@ export default function NewNoteButton({ client = null, project = null, size = 's
     event.preventDefault();
     setBusy(true);
     try {
-      const note = await apiFetch('/notes/pm', { method: 'POST', body: { title: title.trim() || 'Untitled', ...(project ? { project } : client ? { client } : {}) } });
+      const note = await apiFetch('/notes/pm', { method: 'POST', body: { title: title.trim() || 'Untitled', ...(task ? { task } : project ? { project } : client ? { client } : {}) } });
       router.push(`/notes/${note.id}`);
     } catch (failure) {
       toast.error(failure.message);

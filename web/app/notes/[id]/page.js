@@ -17,6 +17,7 @@ export default async function NotePage({ params }) {
           <Link href="/notes" className="hover:underline">Notes</Link>
           {note.client ? <> · <Link href={`/clients/${note.client.slug}?tab=notes`} className="hover:underline">{note.client.name}</Link></> : null}
           {note.project ? <> · <Link href={`/projects/${note.project.id}?tab=notes`} className="hover:underline">{note.project.name}</Link></> : null}
+          {note.task ? <> · <Link href={`/tasks/${note.task.id}`} className="hover:underline">{note.task.external_id}</Link></> : null}
         </>
       )} />
       <NoteEditor note={note} />

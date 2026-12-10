@@ -9,6 +9,7 @@ import { cn } from '../lib/utils.js';
 import Markdown from './Markdown.js';
 import MarkdownEditor from './MarkdownEditor.js';
 import NoteTasksDialog from './NoteTasksDialog.js';
+import NoteTiePicker, { tieBody } from './NoteTiePicker.js';
 import { Button } from './ui/button.js';
 
 const saveDelay = 800;
@@ -96,6 +97,32 @@ export default function NoteEditor({ note: initial }) {
     save();
   }
 
+  // A new tie moves the note's file; the text you have goes with it, so nothing waits on the autosave.
+  async function retie(value) {
+    if (saving.current || conflicted.current) { toast('Wait for the note to save first'); return; }
+    clearTimeout(timer.current);
+    saving.current = true;
+    setStatus('saving');
+    try {
+      const saved = await apiFetch(`/notes/pm/${initial.id}`, { method: 'PUT', body: { ...tieBody(value), content: latest.current, base_version: version.current } });
+      version.current = saved.version;
+      setNote(saved);
+      setStatus('saved');
+      router.refresh();
+    } catch (failure) {
+      if (failure.status === 409 && failure.data?.note) {
+        conflicted.current = true;
+        setTheirs(failure.data.note);
+        setStatus('conflict');
+      } else {
+        setStatus('failed');
+        toast.error(failure.message);
+      }
+    } finally {
+      saving.current = false;
+    }
+  }
+
   async function remove() {
     if (!window.confirm(`Delete “${note.title}”? pm agent deletes its file on your Mac too.`)) return;
     try {
@@ -126,6 +153,11 @@ export default function NoteEditor({ note: initial }) {
         </Button>
         <span className={cn('ml-auto text-xs', status === 'failed' || status === 'conflict' ? 'text-danger' : 'text-muted-foreground')} aria-live="polite">{statusText}</span>
         <Button type="button" size="sm" variant="ghost" onClick={remove} aria-label="Delete note"><Trash2 aria-hidden="true" /></Button>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <span className="form-label">Tied to</span>
+        <NoteTiePicker note={note} onChange={retie} disabled={status === 'conflict'} />
       </div>
 
       {theirs ? (

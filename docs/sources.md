@@ -74,34 +74,39 @@ an Obsidian vault; Obsidian opens the vault that holds the file.
 
 ## Notes written in pm
 
-You can also write notes in pm itself: the **Notes** page, or **New note** on a client's or project's Notes tab, on the web,
-Mac, iPhone and iPad, and `pm note` in the terminal. They are Markdown. The web editor is CodeMirror (the source with light
-styling, plus a Preview) and the Apple apps use a native text view with the same light styling and `MarkdownView` for the
-preview; neither rewrites text you did not touch, so a note edited in Obsidian comes back exactly as it went.
+A **note** is something pm keeps itself, like a task: Markdown, tied to a **client**, a **project**, a **task**, or nothing
+(**standalone**). A task's note is also its project's and its client's, so it shows on all three pages. Write them on the
+**Notes** page, with **New note** on a client's, project's or task's page (web, Mac, iPhone and iPad), or with `pm note`.
+Change what a note is tied to with **Tied to** in the editor (or `pm note tie`); tying one to a task is done from that
+task's page.
 
-pm keeps these notes in its database, and `pm agent` keeps them in step, both ways, with `~/.pm/notes/` on your Mac
-(every 15 seconds; `pm note sync` does it now). It is separate from your notes folder, so it works without one; point
-Obsidian or any editor at it if you like.
+pm's database holds the notes, so you can write them anywhere, the cloud pm included, without your Mac being on. The web
+editor is CodeMirror (the source with light styling, plus a Preview) and the Apple apps use a native text view with the same
+light styling and `MarkdownView` for the preview; neither rewrites text you did not touch.
+
+`pm agent` keeps a copy as files in `~/.pm/notes/` on your Mac and brings back what you change there, both ways (every 15
+seconds; `pm note sync` does it now). Your notes folder is separate and untouched. The files follow the ties:
 
 ```
 ~/.pm/notes/
-  Acme Co/Site rebuild/Kickoff call.md   on Acme Co's "Site rebuild" project
-  Acme Co/Ideas.md                       on the client Acme Co
-  Scratch.md                             on nothing in particular
+  Acme Co/Site rebuild/SDC-19 Kickoff.md   on task SDC-19 of Acme Co's "Site rebuild" project
+  Acme Co/Site rebuild/Kickoff.md          on the project
+  Acme Co/Ideas.md                         on the client
+  Scratch.md                               standalone
 ```
 
-- A note's folders say where it belongs: the first is matched to a client and the second to one of its projects, by name or
-  slug. A new note made in pm goes in its client's and project's folders, named from its title; a file you add in the
-  folder (in Obsidian, say) becomes a note on the next sync.
+- A new note's file is named from its title (with the task's key in front for a task's note). Retying a note in pm moves
+  its file at the next sync, with any edits you made to it meanwhile.
+- A file you make in `~/.pm/notes` becomes a note on the next sync, tied by its folders: the first is matched to a client
+  and the second to one of its projects (by name or slug); at the top it is standalone. Renaming or moving a file on the
+  Mac is a delete and a new note.
 - Change a note on either side and the change reaches the other. If it changed on **both** sides since the last sync, pm's
   version keeps the name and yours is kept beside it as `Name (conflict YYYY-MM-DD).md`; nothing is lost.
 - Delete a note on one side and it goes on the other, unless it was changed there meanwhile, in which case it comes back.
-  Renaming a file is a delete and a new note.
 - Two editors on the same note (two windows, the web and the Mac app) never overwrite each other: a save from an older
   copy is refused, and the editor asks whether to keep yours or use the other.
 - If `~/.pm/notes` disappears after a sync, the agent syncs nothing rather than deleting your notes in pm. Delete
   `~/.pm/pm-notes-sync.json` too to start afresh (pm's copy comes back down).
-- What the agent last agreed with pm is kept in `~/.pm/pm-notes-sync.json`.
 
 ### Tasks from a note
 

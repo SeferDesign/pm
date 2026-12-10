@@ -205,6 +205,11 @@ private struct TaskDetailBody: View {
                     .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.divider))
                 }
 
+                Divider().overlay(Theme.divider)
+                NotesSection(taskId: task.id)
+                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.divider))
+
                 if let branch = detail.branch {
                     Divider().overlay(Theme.divider)
                     Text("Branch").font(Theme.heading)

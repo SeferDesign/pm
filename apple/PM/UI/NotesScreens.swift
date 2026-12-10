@@ -8,6 +8,7 @@ import SwiftUI
 struct NoteRow: View {
     var note: PMNote
     var showOwner = true
+    var showTask = true
     @State private var hovering = false
 
     var body: some View {
@@ -16,6 +17,12 @@ struct NoteRow: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(note.title).font(Theme.body).foregroundStyle(Theme.primary).lineLimit(2)
                 FlowLayout(spacing: 6) {
+                    if showTask, let task = note.task {
+                        HStack(spacing: 4) {
+                            SourceLogo(source: task.source ?? "", size: 11)
+                            Text([task.externalId, task.title].compactMap { $0 }.joined(separator: " ")).font(Theme.small).foregroundStyle(Theme.secondary).lineLimit(1)
+                        }
+                    }
                     if showOwner, let client = note.client { ClientChip(name: client.name, color: Color(hex: client.color)) }
                     if showOwner, let project = note.project { ProjectChip(name: project.name) }
                     if let edited = note.editedText { Text(edited).font(Theme.small).foregroundStyle(Theme.secondary) }
@@ -69,17 +76,31 @@ struct NotesScreen: View {
     }
 }
 
-/// The notes on a client's or project's page, with a button for a new one there.
+/// The notes on a client's, project's or task's page (a task's notes show on its project and client too), with a button
+/// for a new one there.
 struct NotesSection: View {
     var projectId: Int?
     var clientSlug: String?
+    var taskId: Int?
     @Environment(AppSession.self) private var session
     @Environment(AppRouter.self) private var router
     @State private var creating = false
 
+    private var query: [String: String] {
+        if let taskId { return ["task": String(taskId)] }
+        if let projectId { return ["project": String(projectId)] }
+        return ["client": clientSlug ?? ""]
+    }
+
+    /// From a task (shown beside a page, or in a sheet on iPhone) a note opens on the Notes page.
+    private func openFromTask(_ id: Int) {
+        router.selectedTaskID = nil
+        router.open(.note(id))
+    }
+
     var body: some View {
-        Loaded(load: { [projectId, clientSlug] session in
-            try await session.get("/notes/pm", query: projectId.map { ["project": String($0)] } ?? ["client": clientSlug ?? ""]) as [PMNote]
+        Loaded(load: { [query] session in
+            try await session.get("/notes/pm", query: query) as [PMNote]
         }) { notes, _ in
             VStack(spacing: 0) {
                 ZStack(alignment: .trailing) {
@@ -87,13 +108,20 @@ struct NotesSection: View {
                     Button { creating = true } label: { Label("New note", systemImage: "plus") }.buttonStyle(.quiet).padding(.trailing, 10)
                 }
                 ForEach(notes) { note in
-                    NavigationLink(value: AppRouter.Destination.note(note.id)) { NoteRow(note: note, showOwner: projectId == nil && note.project != nil) }.buttonStyle(.plain)
+                    if taskId != nil {
+                        Button { openFromTask(note.id) } label: { NoteRow(note: note, showOwner: false, showTask: false) }.buttonStyle(.plain)
+                    } else {
+                        NavigationLink(value: AppRouter.Destination.note(note.id)) { NoteRow(note: note, showOwner: projectId == nil && note.project != nil) }.buttonStyle(.plain)
+                    }
                     Divider().overlay(Theme.divider)
                 }
             }
         }
         .sheet(isPresented: $creating) {
-            NewNoteView(projectId: projectId, clientSlug: projectId == nil ? clientSlug : nil) { note in router.path.append(.note(note.id)) }.environment(session)
+            NewNoteView(projectId: taskId == nil ? projectId : nil, clientSlug: taskId == nil && projectId == nil ? clientSlug : nil, taskId: taskId) { note in
+                if taskId != nil { openFromTask(note.id) } else { router.path.append(.note(note.id)) }
+            }
+            .environment(session)
         }
     }
 }
@@ -102,6 +130,7 @@ struct NotesSection: View {
 struct NewNoteView: View {
     var projectId: Int?
     var clientSlug: String?
+    var taskId: Int? = nil
     var created: (PMNote) -> Void
     @Environment(AppSession.self) private var session
     @Environment(\.dismiss) private var dismiss
@@ -111,7 +140,7 @@ struct NewNoteView: View {
     @State private var saving = false
     @State private var error: String?
 
-    private var fixed: Bool { projectId != nil || clientSlug != nil }
+    private var fixed: Bool { projectId != nil || clientSlug != nil || taskId != nil }
     /// "" (no client), "c:acme" (a client) or "p:12" (a project).
     private var places: [RichMenuPicker<String>.Option] {
         var options: [RichMenuPicker<String>.Option] = [.init("", "No client", mark: .symbol("tray"))]
@@ -169,7 +198,7 @@ struct NewNoteView: View {
         saving = true
         error = nil
         defer { saving = false }
-        var body = NewNoteBody(title: title.trimmingCharacters(in: .whitespaces), project: projectId, client: clientSlug)
+        var body = NewNoteBody(title: title.trimmingCharacters(in: .whitespaces), task: taskId, project: projectId, client: clientSlug)
         if place.hasPrefix("p:") { body.project = Int(place.dropFirst(2)) }
         if place.hasPrefix("c:") { body.client = String(place.dropFirst(2)) }
         if body.title.isEmpty { body.title = "Untitled" }
@@ -209,6 +238,9 @@ struct NoteEditorScreen: View {
     @State private var asking = false
     @State private var aiError: String?
     @State private var suggestion: SuggestedTasks?
+    @State private var clients: [Client] = []
+    @State private var projects: [Project] = []
+    @State private var retying = false
 
     struct SuggestedTasks: Identifiable {
         let id = UUID()
@@ -279,6 +311,7 @@ struct NoteEditorScreen: View {
                     Button(role: .destructive) { deleting = true } label: { Label("Delete", systemImage: "trash") }.buttonStyle(.quiet)
                 }
             }
+            tieBar(note)
             if let theirs { conflictBar(theirs) }
             if let aiError {
                 HStack(spacing: 8) {
@@ -303,6 +336,58 @@ struct NoteEditorScreen: View {
             } else {
                 MarkdownTextEditor(text: $text, selection: $selection, selectionAction: (title: "Make tasks with AI", run: { Task { await askAI() } }))
             }
+        }
+    }
+
+    /// "Standalone", each client, each project, and the note's task when it has one (a note is tied to another task from
+    /// that task's page).
+    private func tieOptions(_ note: PMNote) -> [RichMenuPicker<String>.Option] {
+        var options: [RichMenuPicker<String>.Option] = [.init("none", "Standalone", mark: .symbol("tray"))]
+        if let task = note.task {
+            options.append(.init("t:\(task.id)", [task.externalId, task.title].compactMap { $0 }.joined(separator: " "), detail: "task", mark: .source(task.source ?? "")))
+        }
+        for client in clients.sorted(by: { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }) {
+            options.append(.init("c:\(client.slug)", client.name, mark: .color(Color(hex: client.color))))
+            for project in projects.filter({ $0.clientSlug == client.slug }).sorted(by: { $0.name < $1.name }) {
+                options.append(.init("p:\(project.id)", "\(client.name) · \(project.name)", mark: .color(Color(hex: client.color))))
+            }
+        }
+        // Keep the current tie listed even when it is archived or not loaded yet.
+        if !options.contains(where: { $0.value == note.tieValue }) { options.append(.init(note.tieValue, note.tieText)) }
+        return options
+    }
+
+    private func tieBar(_ note: PMNote) -> some View {
+        HStack(spacing: 8) {
+            Text("Tied to").font(Theme.small).foregroundStyle(Theme.secondary)
+            RichMenuPicker(selection: Binding(get: { note.tieValue }, set: { value in Task { await retie(value) } }), options: tieOptions(note))
+                .fixedSize()
+                .disabled(retying)
+            if retying { ProgressView().controlSize(.small) }
+            Spacer()
+        }
+        .padding(.horizontal, 20).padding(.vertical, 6)
+        .task {
+            async let loadedClients = try? session.get("/clients") as [Client]
+            async let loadedProjects = try? session.get("/projects") as [Project]
+            clients = await loadedClients ?? []
+            projects = await loadedProjects ?? []
+        }
+    }
+
+    /// Ties the note to something else (its file moves on the Mac at the next sync). Unsaved text is saved first.
+    private func retie(_ value: String) async {
+        guard let note, value != note.tieValue, !retying else { return }
+        retying = true
+        defer { retying = false }
+        if text != savedText { await save() }
+        do {
+            let moved: PMNote = try await session.client().send("PUT", "/notes/pm/\(id)", body: NoteTieBody(value: value))
+            self.note = moved
+            version = moved.version
+            session.didChangeData()
+        } catch {
+            session.show(.failure, error.localizedDescription)
         }
     }
 

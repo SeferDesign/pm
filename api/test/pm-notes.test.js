@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import inject from 'light-my-request';
 import { createApp } from '../src/app.js';
-import { cleanPmNotePath, freePath, newNotePath, noteTasksRequest, placeNote, readNoteTasks } from '../src/pm-notes.js';
+import { cleanPmNotePath, fileNameFor, freePath, noteTasksRequest, pathFor, placeNote, readNoteTasks, taskKey } from '../src/pm-notes.js';
 import { MemoryStore } from '../test-support/memory-store.js';
 
 const auth = { authorization: 'Bearer t' };
@@ -16,11 +16,15 @@ async function setup() {
   return { store, client, project, call };
 }
 
-test('note paths stay inside the folder and new notes are named from their title', () => {
+test('note paths stay inside the folder and follow the note\'s ties', () => {
   assert.equal(cleanPmNotePath('Acme Co/Site rebuild/Kickoff.md'), 'Acme Co/Site rebuild/Kickoff.md');
   for (const bad of ['../x.md', 'a/../b.md', '.hidden/x.md', 'x.txt', '.md', 'a//b.md', 'a/b:c.md', 42, '']) assert.equal(cleanPmNotePath(bad), null, String(bad));
-  assert.equal(newNotePath('Kick/off: notes', { client: { name: 'Acme Co' }, project: { name: 'Site rebuild' } }), 'Acme Co/Site rebuild/Kick-off- notes.md');
-  assert.equal(newNotePath('', {}), 'Untitled.md');
+  const ties = { client: { name: 'Acme Co' }, project: { name: 'Site rebuild' } };
+  assert.equal(pathFor(ties, fileNameFor('Kick/off: notes')), 'Acme Co/Site rebuild/Kick-off- notes.md');
+  assert.equal(pathFor({}, fileNameFor('')), 'Untitled.md');
+  assert.equal(pathFor({ client: { name: 'Acme Co' } }, fileNameFor('Ideas')), 'Acme Co/Ideas.md');
+  assert.equal(fileNameFor('Kickoff', { external_id: 'SDC-19' }), 'SDC-19 Kickoff.md');
+  assert.equal(taskKey({ external_id: 'example/site#12' }), 'site-12');
   assert.equal(freePath('A/Idea.md', new Set(['a/idea.md', 'a/idea 2.md'])), 'A/Idea 3.md');
 });
 
@@ -62,6 +66,28 @@ test('notes are created, listed, saved with their version and deleted as tombsto
   // A file made again at that path (from the Mac) brings the note back.
   const back = await call('POST', '/v1/notes/pm', { path: note.path, content: '# Again' });
   assert.deepEqual([back.statusCode, back.json().id, back.json().version], [201, note.id, 4]);
+});
+
+test('a note is tied to a task, project, client or nothing, and retying moves its file', async () => {
+  const { store, client, project, call } = await setup();
+  await store.upsertTask({ client_id: client.id, project_id: project.id, source: 'linear', external_id: 'SDC-19', title: 'Notes', state: 'open' }, { quiet: true });
+  const made = (await call('POST', '/v1/notes/pm', { title: 'Plan', task: 1 })).json();
+  assert.deepEqual([made.path, made.tie, made.task.external_id, made.project.id, made.client.slug], ['Acme Co/Site rebuild/SDC-19 Plan.md', 'task', 'SDC-19', project.id, 'acme-co']);
+  // A task's note is its project's and client's too.
+  assert.equal((await call('GET', '/v1/notes/pm?task=1')).json().length, 1);
+  assert.equal((await call('GET', `/v1/notes/pm?project=${project.id}`)).json().length, 1);
+  assert.equal((await call('GET', '/v1/notes/pm?client=acme-co')).json().length, 1);
+
+  const toClient = (await call('PUT', `/v1/notes/pm/${made.id}`, { client: 'acme-co' })).json();
+  assert.deepEqual([toClient.path, toClient.tie, toClient.task, toClient.version], ['Acme Co/Plan.md', 'client', null, 2]);
+  const loose = (await call('PUT', `/v1/notes/pm/${made.id}`, { client: null, project: null, task: null })).json();
+  assert.deepEqual([loose.path, loose.tie, loose.client], ['Plan.md', 'none', null]);
+  assert.equal((await call('GET', '/v1/notes/pm?client=acme-co')).json().length, 0);
+
+  // A file made on the Mac is tied by its folders.
+  const fromMac = (await call('POST', '/v1/notes/pm', { path: 'acme co/Site Rebuild/Call.md', content: '# Call' })).json();
+  assert.deepEqual([fromMac.tie, fromMac.project.id], ['project', project.id]);
+  assert.equal((await call('POST', '/v1/notes/pm', { title: 'x', task: 99 })).statusCode, 404);
 });
 
 test('highlighted text becomes a question for AI, answered through pm agent', async () => {

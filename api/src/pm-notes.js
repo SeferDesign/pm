@@ -1,13 +1,16 @@
-// Notes you write in pm (web, Mac, iPhone and iPad). pm keeps them in its database and `pm agent` keeps a folder on your Mac
-// in step with them, both ways: `~/.pm/notes/`. A note's path in that folder is its identity:
+// Notes: a kind of thing pm keeps, like tasks. A note is tied to a client, a project, a task, or nothing (standalone); a
+// task's note is also its project's and client's, so it shows on all three. pm's database holds the notes, so they can be
+// written anywhere (web, Mac, iPhone, iPad, `pm note`) without the Mac on. `pm agent` keeps a copy as files in
+// `~/.pm/notes/` and brings back what you change there. The files follow the ties:
 //
-//   ~/.pm/notes/Acme Co/Site rebuild/Kickoff.md   a note on Acme Co's "Site rebuild" project
-//   ~/.pm/notes/Acme Co/Ideas.md                  a note on the client Acme Co
-//   ~/.pm/notes/Scratch.md                        a note on nothing in particular
+//   Acme Co/Site rebuild/SDC-19 Kickoff.md   a note on task SDC-19 of Acme Co's "Site rebuild" project
+//   Acme Co/Site rebuild/Kickoff.md          a note on the project
+//   Acme Co/Ideas.md                         a note on the client
+//   Scratch.md                               a standalone note
 //
-// The first folder is matched to a client and the second to one of its projects (by name or slug), so a note made in
-// Obsidian lands on the right page too. Each save bumps a note's version; a save that names an older version is refused
-// (409), which is how two editors (or the agent and you) never overwrite each other's changes unseen.
+// Retying a note moves its file. A file made on the Mac is tied by its folders (client, then project, by name or slug).
+// Each save bumps a note's version; a save that names an older version is refused (409), so two editors (or the agent
+// and you) never overwrite each other's changes unseen.
 import { createHash } from 'node:crypto';
 import { noteTitle, slugify } from './sources/markdown.js';
 
@@ -27,13 +30,29 @@ export function cleanPmNotePath(value) {
 
 /** A name that is safe as one part of a path (a title, a client's name). */
 export function fileSafe(name) {
-  return String(name || '').replace(/[/\\\0:*?"<>|]+/g, '-').replace(/^[.\s]+|\s+$/g, '').replace(/\s+/g, ' ').slice(0, 80);
+  return String(name || '').replace(/[/\\\0:*?"<>|#]+/g, '-').replace(/^[.\s]+|\s+$/g, '').replace(/\s+/g, ' ').slice(0, 80);
 }
 
-/** Where a new note goes: under its client's and project's folders, named from its title. */
-export function newNotePath(title, { client = null, project = null } = {}) {
+/** A task's short name for a file: SDC-19, site-12 (GitHub's repo#12), a ClickUp id. */
+export function taskKey(task) {
+  return fileSafe(String(task?.external_id || '').split('/').pop()) || (task?.id ? `task-${task.id}` : '');
+}
+
+/** The folders a note's ties put it in: client, then project. */
+export function folderFor({ client = null, project = null } = {}) {
+  return [client && fileSafe(client.name), client && project && fileSafe(project.name)].filter(Boolean);
+}
+
+/** The file name for a note: its title, with its task's key in front for a task's note. */
+export function fileNameFor(title, task = null) {
   const name = fileSafe(title) || 'Untitled';
-  return [client && fileSafe(client.name), client && project && fileSafe(project.name), `${name}.md`].filter(Boolean).join('/');
+  const key = task ? taskKey(task) : '';
+  return `${key && !name.startsWith(key) ? `${key} ${name}` : name}.md`;
+}
+
+/** Where a note goes, from its ties and file name. */
+export function pathFor(ties, fileName) {
+  return [...folderFor(ties), fileName].join('/');
 }
 
 /** `Name.md`, else `Name 2.md`, `Name 3.md`… whichever is not taken. */
@@ -48,7 +67,7 @@ export function freePath(wanted, taken) {
 
 const matches = (folder, item) => slugify(folder) === item.slug || slugify(folder) === slugify(item.name);
 
-/** The client and project a note's folders name, if any. */
+/** The client and project a file's folders name, if any (for a file made on the Mac). */
 export function placeNote(notePath, clients, projects) {
   const folders = notePath.split('/').slice(0, -1);
   const client = folders[0] ? clients.find((item) => matches(folders[0], item)) || null : null;
@@ -56,9 +75,11 @@ export function placeNote(notePath, clients, projects) {
   return { client, project };
 }
 
-/** A note as the API shows it. `content` only when asked for (lists leave it out). */
-export function presentNote(note, { clients = [], projects = [], content = true } = {}) {
-  const { client, project } = placeNote(note.path, clients, projects);
+/** A note as the API shows it, with its ties. `content` only when asked for (lists leave it out). */
+export function presentNote(note, { clients = [], projects = [], tasks = [], content = true } = {}) {
+  const client = note.client_id ? clients.find((item) => item.id === Number(note.client_id)) : null;
+  const project = note.project_id ? projects.find((item) => item.id === Number(note.project_id)) : null;
+  const task = note.task_id ? tasks.find((item) => item.id === Number(note.task_id)) : null;
   return {
     id: note.id,
     path: note.path,
@@ -67,8 +88,10 @@ export function presentNote(note, { clients = [], projects = [], content = true 
     hash: note.hash || contentHash(note.content || ''),
     version: note.version,
     deleted: Boolean(note.deleted),
+    tie: task ? 'task' : project ? 'project' : client ? 'client' : 'none',
     client: client ? { id: client.id, slug: client.slug, name: client.name, color: client.color ?? null } : null,
     project: project ? { id: project.id, name: project.name } : null,
+    task: task ? { id: task.id, title: task.title, external_id: task.external_id, source: task.source } : null,
     created_at: note.created_at,
     updated_at: note.updated_at
   };

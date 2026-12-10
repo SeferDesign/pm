@@ -23,6 +23,21 @@ struct ModelTests {
         #expect(body.contains("\"base_version\":2"))
     }
 
+    @Test func noteTiesDecodeAndRetieSendsNulls() throws {
+        let note = try decoder.decode(PMNote.self, from: Data(##"{"id":5,"path":"Acme Co/Site/SDC-19 Plan.md","title":"Plan","version":1,"tie":"task","client":{"id":1,"slug":"acme-co","name":"Acme Co","color":null},"project":{"id":7,"name":"Site"},"task":{"id":3,"title":"Notes","external_id":"SDC-19","source":"linear"}}"##.utf8))
+        #expect(note.tieValue == "t:3")
+        #expect(note.tieText == "SDC-19 Notes")
+        let loose = try decoder.decode(PMNote.self, from: Data(#"{"id":6,"path":"Plan.md","title":"Plan","version":1}"#.utf8))
+        #expect(loose.tieValue == "none")
+        #expect(loose.tieText == "Standalone")
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        let untie = String(decoding: try encoder.encode(NoteTieBody(value: "none")), as: UTF8.self)
+        #expect(untie == #"{"client":null,"project":null,"task":null}"#)
+        let toProject = String(decoding: try encoder.encode(NoteTieBody(value: "p:7")), as: UTF8.self)
+        #expect(toProject == #"{"client":null,"project":7,"task":null}"#)
+    }
+
     @Test func syncHealthAndWebhooksDecode() throws {
         let runs = try decoder.decode([SyncRun].self, from: Data(#"[{"source":"github","ok":false,"item_count":3,"rate_remaining":4812,"rate_limit":5000,"problems":[{"scope":"github:acme/x","name":"Site","message":"Not Found"}]}]"#.utf8))
         #expect(runs[0].problems?.first?.name == "Site")

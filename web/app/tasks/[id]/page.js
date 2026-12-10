@@ -1,5 +1,7 @@
 import Link from 'next/link';
 import { getApiData, getLinks } from '../../../lib/api.js';
+import NewNoteButton from '../../../components/NewNoteButton.js';
+import { NotesSection } from '../../../components/PmNotesList.js';
 import { appLink, emptyValue, formatDate, linkTarget, sourceLabels, sourceUrl, taskDates, timeAgo } from '../../../lib/format.js';
 import CopyButton from '../../../components/CopyButton.js';
 import Markdown from '../../../components/Markdown.js';
@@ -17,7 +19,7 @@ const stateLabels = { open: 'Open', active: 'In progress', done: 'Done' };
 
 export default async function TaskPage({ params }) {
   const { id } = await params;
-  const [{ data: task, error }, links] = await Promise.all([getApiData(`/tasks/${id}`), getLinks()]);
+  const [{ data: task, error }, links, notes] = await Promise.all([getApiData(`/tasks/${id}`), getLinks(), getApiData(`/notes/pm?task=${encodeURIComponent(id)}`)]);
   if (error) return <Notice>{error}</Notice>;
 
   return (
@@ -43,6 +45,7 @@ export default async function TaskPage({ params }) {
       {task.body ? (
         <section className="grid gap-2"><h2 className="text-lg font-semibold">Details</h2><Markdown className="rounded-md border border-border bg-muted/20 p-4">{task.body}</Markdown></section>
       ) : null}
+      <NotesSection notes={notes.data || []} new={<NewNoteButton task={task.id} />} empty="No notes on this task yet." />
       {task.pull_requests?.length ? (
         <section className="grid gap-2">
           <h2 className="text-lg font-semibold">Pull requests</h2>

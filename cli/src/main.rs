@@ -528,16 +528,22 @@ struct NoteCmd {
 enum NoteSub {
     /// List notes, newest first.
     Ls {
-        /// Only this project's (id, slug or client/slug).
+        /// Only this project's, its tasks' included (id, slug or client/slug).
         #[arg(long)]
         project: Option<String>,
-        /// Only this client's.
+        /// Only this client's, its projects' and tasks' included.
         #[arg(long, conflicts_with = "project")]
         client: Option<String>,
+        /// Only this task's (its pm id).
+        #[arg(long, conflicts_with_all = ["project", "client"])]
+        task: Option<i64>,
     },
-    /// Start a note. It goes in the client's and project's folder, named from its title.
+    /// Start a note, tied to a task, project, client or nothing. Its file goes in the client's and project's folder.
     New {
         title: String,
+        /// Tie it to this task (its pm id).
+        #[arg(long, conflicts_with_all = ["project", "client"])]
+        task: Option<i64>,
         #[arg(long)]
         project: Option<String>,
         #[arg(long, conflicts_with = "project")]
@@ -550,6 +556,18 @@ enum NoteSub {
     Show { id: i64 },
     /// Delete a note (here and, at the next sync, its file).
     Rm { id: i64 },
+    /// Tie a note to a task, project or client, or to nothing (`--none`). Its file moves to match at the next sync.
+    Tie {
+        id: i64,
+        #[arg(long, conflicts_with_all = ["project", "client", "none"])]
+        task: Option<i64>,
+        #[arg(long, conflicts_with_all = ["client", "none"])]
+        project: Option<String>,
+        #[arg(long, conflicts_with = "none")]
+        client: Option<String>,
+        #[arg(long, required_unless_present_any = ["task", "project", "client"])]
+        none: bool,
+    },
     /// Sync `~/.pm/notes/` with pm now. `pm agent` does it by itself every little while.
     Sync,
     /// Ask AI to turn part of a note into tasks (needs `pm agent`). Prints them; `--create` makes them.
@@ -1337,18 +1355,25 @@ fn note_lines(content: &str, range: &str) -> Result<String> {
 
 fn note_command(command: NoteSub, api: &Api, out: &Out) -> Result<()> {
     match command {
-        NoteSub::Ls { project, client } => {
-            let path = format!("/notes/pm{}", api::query(&[("project", project.map(|reference| project_id(api, &reference)).transpose()?.map(|id| id.to_string())), ("client", client)]));
+        NoteSub::Ls { project, client, task } => {
+            let path = format!("/notes/pm{}", api::query(&[("project", project.map(|reference| project_id(api, &reference)).transpose()?.map(|id| id.to_string())), ("client", client), ("task", task.map(|id| id.to_string()))]));
             let notes = api.get(&path)?;
             let lines: Vec<String> = notes.as_array().cloned().unwrap_or_default().iter().map(|note| format!(
-                "{:>5}  {:<40} {:<24} {}", num(note, "id"), str_of(note, "title"), clock::ago(str_of(note, "updated_at")), str_of(note, "path"))).collect();
+                "{:>5}  {:<40} {:<28} {:<16} {}", num(note, "id"), str_of(note, "title"), note_tie(note), clock::ago(str_of(note, "updated_at")), str_of(note, "path"))).collect();
             out.done(if lines.is_empty() { "No notes yet. Start one with `pm note new <title>`.".into() } else { lines.join("\n") }, json!({ "notes": notes }));
             Ok(())
         }
-        NoteSub::New { title, project, client, content } => {
+        NoteSub::New { title, task, project, client, content } => {
             let project = project.map(|reference| project_id(api, &reference)).transpose()?;
-            let note = api.post("/notes/pm", &json!({ "title": title, "project": project, "client": client, "content": content }))?;
-            out.done(format!("Started note {} ({})", num(&note, "id"), str_of(&note, "path")), json!({ "note": note }));
+            let note = api.post("/notes/pm", &json!({ "title": title, "task": task, "project": project, "client": client, "content": content }))?;
+            out.done(format!("Started note {}, {} ({})", num(&note, "id"), note_tie(&note), str_of(&note, "path")), json!({ "note": note }));
+            Ok(())
+        }
+        NoteSub::Tie { id, task, project, client, none } => {
+            let project = project.map(|reference| project_id(api, &reference)).transpose()?;
+            let body = if none { json!({ "task": null, "project": null, "client": null }) } else { json!({ "task": task, "project": project, "client": client }) };
+            let note = api.put(&format!("/notes/pm/{id}"), &body)?;
+            out.done(format!("Note {} is now {} ({})", num(&note, "id"), note_tie(&note), str_of(&note, "path")), json!({ "note": note }));
             Ok(())
         }
         NoteSub::Show { id } => {
@@ -1364,7 +1389,7 @@ fn note_command(command: NoteSub, api: &Api, out: &Out) -> Result<()> {
         }
         NoteSub::Sync => {
             let report = pm_notes::sync_folder(api, &notes::today())?;
-            out.done(format!("{} ({})", report.summary(), pm_notes::folder()?.display()), json!({ "folder": pm_notes::folder()?, "sent": report.sent, "received": report.received, "deleted_here": report.deleted_here, "deleted_there": report.deleted_there, "conflicts": report.conflicts }));
+            out.done(format!("{} ({})", report.summary(), pm_notes::folder()?.display()), json!({ "folder": pm_notes::folder()?, "sent": report.sent, "received": report.received, "deleted_here": report.deleted_here, "deleted_there": report.deleted_there, "moved": report.moved, "conflicts": report.conflicts }));
             Ok(())
         }
         NoteSub::Tasks { id, text, lines, create, project } => {
@@ -1414,6 +1439,16 @@ fn note_command(command: NoteSub, api: &Api, out: &Out) -> Result<()> {
             out.done(format!("Created {} task{}", made.len(), if made.len() == 1 { "" } else { "s" }), json!({ "created": made }));
             Ok(())
         }
+    }
+}
+
+/// What a note is tied to, in a few words: "task SDC-19", "project Site rebuild", "client Acme Co", "standalone".
+fn note_tie(note: &Value) -> String {
+    match str_of(note, "tie") {
+        "task" => format!("task {}", str_of(&note["task"], "external_id")),
+        "project" => format!("project {}", str_of(&note["project"], "name")),
+        "client" => format!("client {}", str_of(&note["client"], "name")),
+        _ => "standalone".into(),
     }
 }
 

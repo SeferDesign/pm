@@ -56,7 +56,7 @@ export default async function ProjectPage({ params, searchParams }) {
           <TaskList tasks={project.tasks} links={links} showClient={false} showProject={false} empty="No tasks." />
         </TabsContent>
         <TabsContent value="notes" className="grid gap-6 pt-2">
-          <NotesSection notes={pmNotes.data || []} new={<NewNoteButton project={project.id} />} />
+          <NotesSection title="Written in pm" empty="No notes on this project or its tasks yet." notes={pmNotes.data || []} new={<NewNoteButton project={project.id} />} />
           <NotesList notes={notes.data || { path: null, files: [] }} links={links} who={project.name} />
         </TabsContent>
         <TabsContent value="settings" className="pt-2">

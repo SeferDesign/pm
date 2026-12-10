@@ -7,9 +7,10 @@
 //! - changed here only: sent to pm (with the version it started from, so a newer save there is never overwritten);
 //! - changed in pm only: written here;
 //! - changed on both sides: pm's version takes the file and yours is kept beside it as "Name (conflict YYYY-MM-DD).md";
-//! - deleted on one side and untouched on the other: deleted on both. A deleted file you had edited comes back.
+//! - deleted on one side and untouched on the other: deleted on both. A deleted file you had edited comes back;
+//! - moved in pm (retied to another client, project or task): moved here too, edits and all.
 //!
-//! A rename is a delete and a new note.
+//! Renaming or moving a file here is a delete and a new note (tied by its new folders).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -75,12 +76,13 @@ pub struct Report {
     pub received: usize,
     pub deleted_here: usize,
     pub deleted_there: usize,
+    pub moved: usize,
     pub conflicts: Vec<String>,
 }
 
 impl Report {
     pub fn changed(&self) -> bool {
-        self.sent + self.received + self.deleted_here + self.deleted_there + self.conflicts.len() > 0
+        self.sent + self.received + self.deleted_here + self.deleted_there + self.moved + self.conflicts.len() > 0
     }
 
     pub fn summary(&self) -> String {
@@ -88,7 +90,7 @@ impl Report {
             return "Notes are in step.".into();
         }
         let mut parts = Vec::new();
-        for (count, what) in [(self.sent, "sent to pm"), (self.received, "written here"), (self.deleted_there, "deleted in pm"), (self.deleted_here, "deleted here")] {
+        for (count, what) in [(self.sent, "sent to pm"), (self.received, "written here"), (self.deleted_there, "deleted in pm"), (self.deleted_here, "deleted here"), (self.moved, "moved here")] {
             if count > 0 {
                 parts.push(format!("{count} {what}"));
             }
@@ -175,6 +177,7 @@ pub fn sync(remote: &dyn Remote, root: &Path, state: &mut State, day: &str) -> R
         }
         fs::create_dir_all(root).with_context(|| format!("could not create {}", root.display()))?;
     }
+    report.moved = move_files(root, state, &remote_notes);
     let local = local_files(root);
     let mut taken: BTreeSet<String> = local.keys().chain(remote_notes.keys()).map(|path| path.to_lowercase()).collect();
     let paths: BTreeSet<String> = local.keys().chain(remote_notes.keys()).chain(state.files.keys()).cloned().collect();
@@ -190,8 +193,9 @@ pub fn sync(remote: &dyn Remote, root: &Path, state: &mut State, day: &str) -> R
                     state.files.insert(path.clone(), record(note));
                     continue;
                 }
+                // Who changed it is told by content: a move or retie in pm bumps the version but changes nothing here.
                 let changed_here = known.as_ref().is_none_or(|known| known.hash != local_hash);
-                let changed_there = known.as_ref().is_none_or(|known| known.version != note.version);
+                let changed_there = known.as_ref().is_none_or(|known| known.hash != note.hash);
                 // When pm moved on since the list, the update is refused and it is treated as changed on both sides below.
                 if changed_here && !changed_there && let Some(saved) = remote.update(note.id, content, note.version)? {
                     state.files.insert(path.clone(), record(&saved));
@@ -226,7 +230,7 @@ pub fn sync(remote: &dyn Remote, root: &Path, state: &mut State, day: &str) -> R
                 }
             }
             (None, Some(note)) => {
-                if known.as_ref().is_some_and(|known| known.id == note.id && known.version == note.version) {
+                if known.as_ref().is_some_and(|known| known.id == note.id && known.hash == note.hash) {
                     // Deleted here, untouched in pm since.
                     if remote.delete(note.id, note.version)? {
                         state.files.remove(&path);
@@ -246,6 +250,33 @@ pub fn sync(remote: &dyn Remote, root: &Path, state: &mut State, day: &str) -> R
         }
     }
     Ok(report)
+}
+
+/// Notes pm moved since the last sync (a new tie, a new name): their files move too, so they are not taken for a deleted
+/// note and a new one. A file already at the new place is left for the sync to sort out.
+fn move_files(root: &Path, state: &mut State, remote: &BTreeMap<String, RemoteNote>) -> usize {
+    let mut moved = 0;
+    let by_id: BTreeMap<i64, &RemoteNote> = remote.values().filter(|note| !note.deleted).map(|note| (note.id, note)).collect();
+    let moves: Vec<(String, String)> = state.files.iter()
+        .filter_map(|(path, known)| by_id.get(&known.id).filter(|note| &note.path != path).map(|note| (path.clone(), note.path.clone())))
+        .collect();
+    for (from, to) in moves {
+        let (old, new) = (root.join(&from), root.join(&to));
+        if !old.is_file() || new.exists() {
+            continue;
+        }
+        if let Some(parent) = new.parent() {
+            let _ = fs::create_dir_all(parent);
+        }
+        if fs::rename(&old, &new).is_ok() {
+            remove_file(root, &from); // tidies the folders it left empty
+            if let Some(known) = state.files.remove(&from) {
+                state.files.insert(to, known);
+            }
+            moved += 1;
+        }
+    }
+    moved
 }
 
 // ------------------------------------------------------------------------------------------------------------ the API
@@ -442,6 +473,29 @@ mod tests {
         assert_eq!(read(&root, "Plan (conflict 2026-12-09).md").as_deref(), Some("mine"));
         assert_eq!(pm.text("Plan (conflict 2026-12-09).md").as_deref(), Some("mine"));
         assert!(!sync(&pm, &root, &mut state, "2026-12-09").unwrap().changed());
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[test]
+    fn a_note_moved_in_pm_moves_here_with_your_edits() {
+        let root = folder("moved");
+        let pm = Fake::default();
+        let mut state = State::default();
+        let id = pm.put("Acme/Plan.md", "one");
+        sync(&pm, &root, &mut state, "d").unwrap();
+        fs::write(root.join("Acme/Plan.md"), "one, edited here").unwrap();
+        {
+            let mut notes = pm.notes.borrow_mut();
+            let note = &mut notes[id as usize - 1].0;
+            note.path = "Acme/Site/SDC-1 Plan.md".into();
+            note.version += 1;
+        }
+        let report = sync(&pm, &root, &mut state, "d").unwrap();
+        assert_eq!((report.moved, report.sent, report.conflicts.len()), (1, 1, 0));
+        assert_eq!(read(&root, "Acme/Site/SDC-1 Plan.md").as_deref(), Some("one, edited here"));
+        assert!(!root.join("Acme/Plan.md").exists());
+        assert_eq!(pm.text("Acme/Site/SDC-1 Plan.md").as_deref(), Some("one, edited here"));
+        assert!(!sync(&pm, &root, &mut state, "d").unwrap().changed());
         fs::remove_dir_all(&root).unwrap();
     }
 
