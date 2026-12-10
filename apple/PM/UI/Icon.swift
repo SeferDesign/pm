@@ -26,3 +26,17 @@ extension Label where Title == Text, Icon == Lucide {
         self.init { Text(title) } icon: { Lucide(name) }
     }
 }
+
+#if !os(macOS)
+extension Lucide {
+    /// The icon drawn at a tab bar's size. A tab takes its image at the image's own size, and the catalog's icons are 16 pt, which
+    /// leaves the Liquid Glass tab bar's icons small.
+    static func tabImage(_ name: String, size: CGFloat = 25) -> UIImage {
+        let source = UIImage(named: asset(name)) ?? UIImage()
+        let image = UIGraphicsImageRenderer(size: CGSize(width: size, height: size)).image { _ in
+            source.draw(in: CGRect(x: 0, y: 0, width: size, height: size))
+        }
+        return image.withRenderingMode(.alwaysTemplate)
+    }
+}
+#endif
