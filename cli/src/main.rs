@@ -189,7 +189,7 @@ enum Cmd {
     /// Refresh GitHub, ClickUp, Linear and Jira tasks and link new notes folders to clients, or just one (markdown, github, clickup, linear, jira).
     Sync { source: Option<String> },
     /// Live updates: where GitHub, ClickUp, Linear and Jira send webhooks and whether each is working. `pm webhooks github --new-secret`
-    /// makes a signing secret (shown once); `--secret` sets the one Linear gives you; `pm webhooks clickup --create` makes ClickUp's.
+    /// makes a signing secret (shown once); `--secret` sets the one Linear gives you; `--create` makes the webhook at ClickUp or Linear.
     Webhooks {
         /// github, clickup, linear or jira; without one, all are listed.
         source: Option<String>,
@@ -199,7 +199,7 @@ enum Cmd {
         /// Use this signing secret (the one Linear shows when you make its webhook, or the one you gave Jira's).
         #[arg(long)]
         secret: Option<String>,
-        /// For clickup: make a webhook in each workspace your connected accounts can see.
+        /// For clickup or linear: make a webhook in each workspace your connected accounts can see (Linear needs a workspace admin).
         #[arg(long)]
         create: bool,
     },
@@ -1295,8 +1295,11 @@ fn webhooks(api: &Api, source: Option<&str>, new_secret: bool, secret: Option<St
     if (new_secret || secret.is_some() || create) && source.is_none() {
         return Err(coded("invalid_input", "say which source: github, clickup, linear or jira"));
     }
-    if create && source != Some("clickup") {
-        return Err(coded("invalid_input", "--create is for clickup: it has no screen for webhooks, so pm makes them"));
+    if create && !matches!(source, Some("clickup" | "linear")) {
+        return Err(coded("invalid_input", "--create is for clickup and linear, where pm makes the webhook through their API"));
+    }
+    if new_secret && secret.is_none() && matches!(source, Some("linear" | "clickup")) {
+        return Err(coded("invalid_input", if source == Some("linear") { "Linear makes its own signing secret: add the webhook in Linear, then run `pm webhooks linear --secret <secret>` with the one it shows, or let pm make it with `pm webhooks linear --create`" } else { "ClickUp makes its own signing secret: run `pm webhooks clickup --create`" }));
     }
     if let (Some(source), true) = (source, new_secret || secret.is_some()) {
         let made = api.post(&format!("/webhooks/{source}/secret"), &json!({ "secret": secret }))?;
@@ -1306,7 +1309,7 @@ fn webhooks(api: &Api, source: Option<&str>, new_secret: bool, secret: Option<St
         return Ok(());
     }
     if create {
-        let made = api.post("/webhooks/clickup/create", &json!({}))?;
+        let made = api.post(&format!("/webhooks/{}/create", source.unwrap_or("clickup")), &json!({}))?;
         let list = |key: &str| made[key].as_array().cloned().unwrap_or_default().iter().filter_map(|item| item.as_str().map(String::from)).collect::<Vec<_>>();
         out.done(format!("Created for: {}\nCould not: {}", if list("made").is_empty() { "nothing".into() } else { list("made").join(", ") }, if list("problems").is_empty() { "nothing".into() } else { list("problems").join("; ") }), json!({ "result": made }));
         return Ok(());
