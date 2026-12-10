@@ -219,7 +219,8 @@ connected before pm could make changes need connecting again under Accounts.
 **New task** (the web app's Home, Tasks, client and project pages, the same button in the Mac, iPhone and iPad apps, and
 `pm new "<title>" -p <client/project>`) creates an issue or task at the source. Pick a client and a project: from a client
 page the client is chosen for you, from a project page both are, and elsewhere it starts from the last pair you used. Where
-it is made comes from what the project follows:
+it is made comes from what the project follows. The description is written in the same Markdown editor as notes, full
+width, with a Write / Preview switch (`--body` on `pm new`):
 
 | | Made in |
 | --- | --- |
