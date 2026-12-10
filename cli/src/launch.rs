@@ -224,15 +224,10 @@ fn start_t3(repo: &Path, project: Option<&Value>, task: &Value, extras: &Extras)
     let prompt = extras.prompt.as_deref().or_else(|| text(task, "prompt")).context("the task has no prompt")?;
     let branch = text(task, "branch").context("the task has no branch")?;
     if !extras.new_thread && let Some(open) = find_open_thread(&t3, repo, task) {
+        // A prompt of its own (a follow-up on the pull request) cannot be sent into a thread that is already running, so it is copied.
+        let copied = extras.prompt.is_some() && copy_to_clipboard(prompt).is_ok();
         let shown = t3_app_link(&open.link).map(|app_link| run_command("open", &[&app_link], None, None).map(|ran| ran.ok).unwrap_or(false)).unwrap_or(false);
-        return Ok(Outcome {
-            message: format!(
-                "Opened the T3 thread already working on this ({}{}){}",
-                open.title, if open.branch.is_empty() { String::new() } else { format!(", {}", open.branch) },
-                if shown { "" } else { "; open it from T3 Code's sidebar" },
-            ),
-            url: Some(open.link),
-        });
+        return Ok(Outcome { message: reused_thread_message(&open, shown, extras.prompt.is_some(), copied), url: Some(open.link) });
     }
     let base = base_branch(repo, project.and_then(|project| text(project, "base_branch")));
     let title = text(task, "title").unwrap_or(branch);
@@ -270,6 +265,21 @@ fn start_t3(repo: &Path, project: Option<&Value>, task: &Value, extras: &Extras)
         ),
         url: link,
     })
+}
+
+/// What a launch says when it switched to a thread already working on the task. With a prompt of its own, it says the prompt was
+/// copied (or could not be), since the thread cannot be given it.
+pub fn reused_thread_message(open: &OpenThread, shown: bool, had_prompt: bool, copied: bool) -> String {
+    format!(
+        "Opened the T3 thread already working on this ({}{}){}{}",
+        open.title, if open.branch.is_empty() { String::new() } else { format!(", {}", open.branch) },
+        if shown { "" } else { "; open it from T3 Code's sidebar" },
+        match (had_prompt, copied) {
+            (true, true) => ". Prompt copied: paste it into the thread",
+            (true, false) => ". The prompt could not be copied; run `pm launch <id> --fix-ci` (or --address-review) again, or use `pm prompt`",
+            _ => "",
+        },
+    )
 }
 
 pub struct OpenThread {
@@ -653,6 +663,14 @@ mod tests {
         let with_pr = thread_report(1, "t", "https://l", &thread(json!({ "linkedPullRequest": { "url": "https://github.com/a/b/pull/3", "state": "open" } })));
         assert_eq!((with_pr["pr_url"].as_str(), with_pr["pr_state"].as_str(), with_pr["pending_requests"].as_i64()), (Some("https://github.com/a/b/pull/3"), Some("open"), Some(0)));
         assert_eq!(thread_report(1, "t", "https://fallback", &json!({ "thread": {} }))["link"], "https://fallback");
+    }
+
+    #[test]
+    fn a_follow_up_prompt_is_copied_when_its_thread_is_reused() {
+        let open = OpenThread { link: "l".into(), title: "Fix footer".into(), branch: "eng-1".into() };
+        assert_eq!(reused_thread_message(&open, true, false, false), "Opened the T3 thread already working on this (Fix footer, eng-1)");
+        assert_eq!(reused_thread_message(&open, false, true, true), "Opened the T3 thread already working on this (Fix footer, eng-1); open it from T3 Code's sidebar. Prompt copied: paste it into the thread");
+        assert!(reused_thread_message(&open, true, true, false).contains("could not be copied"));
     }
 
     #[test]

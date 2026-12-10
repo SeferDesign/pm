@@ -27,6 +27,7 @@ struct ProjectDraftTests {
         draft.githubRepo = "acme/site"
         draft.clickup = "901\n  space:123 \n\nhttps://app.clickup.com/1/v/li/2\n"
         draft.linear = "team:ENG"
+        draft.jira = "WEB\n project:API \n"
         draft.pullRequest = .yes
         draft.assignedOnly = false
         let body = try json(draft.body(creating: true))
@@ -35,6 +36,7 @@ struct ProjectDraftTests {
         #expect(body["repo_path"] as? String == "/Users/me/site")
         #expect(body["clickup_targets"] as? [String] == ["901", "space:123", "https://app.clickup.com/1/v/li/2"])
         #expect(body["linear_targets"] as? [String] == ["team:ENG"])
+        #expect(body["jira_targets"] as? [String] == ["WEB", "project:API"])
         #expect(body["auto_pr"] as? Bool == true)
         #expect(body["assigned_only"] as? Bool == false)
         // Blank fields are sent as null, so clearing one on screen clears it on the server.
@@ -58,7 +60,8 @@ struct ProjectDraftTests {
          "github_repo":"acme/site","base_branch":"develop","instructions":"Be careful","agent_provider":"claudeAgent","agent_model":"m","auto_pr":null,"assigned_only":false,
          "notes_file":"Acme/site.md",
          "clickup_targets":[{"id":"9014","kind":"space","url":"https://app.clickup.com/1/v/o/s/9014","name":"Space"},{"id":"77","kind":"list","name":"Backlog"},{"id":"88","kind":"folder"}],
-         "linear_targets":[{"id":"ENG","kind":"team","name":"Eng"},{"id":42,"kind":"project"}]}
+         "linear_targets":[{"id":"ENG","kind":"team","name":"Eng"},{"id":42,"kind":"project"}],
+         "jira_targets":[{"id":"WEB","kind":"project","name":"Website","url":"https://acme.atlassian.net/browse/WEB"}]}
         """##.utf8)
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
@@ -71,6 +74,9 @@ struct ProjectDraftTests {
         // A target with an address is sent back as that address; a list is its bare id; anything else is kind:id.
         #expect(draft.clickup == "https://app.clickup.com/1/v/o/s/9014\n77\nfolder:88")
         #expect(draft.linear == "team:ENG\nproject:42")
+        // A Jira project goes back as its key, not its link: the API reads a link only when it is to an issue.
+        #expect(draft.jira == "project:WEB")
+        #expect(try json(draft.body(creating: false))["jira_targets"] as? [String] == ["project:WEB"])
         #expect(try json(draft.body(creating: false))["slug"] as? String == "meal-plans")
     }
 }

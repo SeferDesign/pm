@@ -150,7 +150,8 @@ struct TasksScreen: View {
                     ]).fixedSize()
                     RichMenuPicker(selection: $source, options: [
                         .init("all", "Every source", mark: .symbol("square.stack")), .init("github", "GitHub", mark: .source("github")),
-                        .init("clickup", "ClickUp", mark: .source("clickup")), .init("linear", "Linear", mark: .source("linear"))
+                        .init("clickup", "ClickUp", mark: .source("clickup")), .init("linear", "Linear", mark: .source("linear")),
+                        .init("jira", "Jira", mark: .source("jira"))
                     ]).fixedSize()
                     Toggle(isOn: $focusOnly) { Image(systemName: "star") }.toggleStyle(.button).help("Focus tasks only")
                 }
@@ -322,7 +323,7 @@ struct ProjectDetailScreen: View {
                 if let project = deleting { Task { await remove(project) } }
             }
         } message: {
-            Text("Its tasks stop showing here. Nothing changes at GitHub, ClickUp or Linear, and its notes stay where they are.")
+            Text("Its tasks stop showing here. Nothing changes at GitHub, ClickUp, Linear or Jira, and its notes stay where they are.")
         }
     }
 
@@ -428,7 +429,7 @@ struct ChangesScreen: View {
     var body: some View {
         Loaded(load: { session in try await session.get("/changes") as Changes }) { changes, _ in
             VStack(spacing: 0) {
-                PageTitle(title: "Changes", subtitle: "What changed at GitHub, ClickUp and Linear since you last looked.") {
+                PageTitle(title: "Changes", subtitle: "What changed at GitHub, ClickUp, Linear and Jira since you last looked.") {
                     Button("Mark all seen") { Task {
                         let _: APIClient.Empty? = try? await session.client().send("POST", "/changes/seen")
                         session.didChangeData()
@@ -463,7 +464,10 @@ struct SourcesScreen: View {
     @Environment(AppSession.self) private var session
 
     var body: some View {
-        Loaded(load: { session in try await session.get("/sync") as [SyncRun] }) { runs, _ in
+        Loaded(load: { session in
+            SourcesData(runs: try await session.get("/sync") as [SyncRun], webhooks: (try? await session.get("/webhooks") as WebhookList)?.webhooks ?? [])
+        }) { data, _ in
+            let runs = data.runs
             VStack(spacing: 0) {
                 PageTitle(title: "Sources", subtitle: "Where tasks come from, and when they last synced.") {
                     Button { Task { await session.sync() } } label: { Label("Sync now", systemImage: "arrow.triangle.2.circlepath") }.buttonStyle(.quiet)
@@ -479,8 +483,18 @@ struct SourcesScreen: View {
                                     Spacer()
                                     Text("\(run.itemCount ?? 0) items").font(Theme.small).foregroundStyle(Theme.secondary)
                                 }
-                                if let message = run.message, !message.isEmpty {
+                                if let problems = run.problems, !problems.isEmpty {
+                                    ForEach(problems, id: \.scope) { problem in
+                                        Text("\(problem.name ?? problem.scope): \(problem.message ?? "failed")").font(Theme.small).foregroundStyle(Theme.danger).textSelection(.enabled)
+                                    }
+                                } else if let message = run.message, !message.isEmpty {
                                     Text(message).font(Theme.small).foregroundStyle(run.ok ? Theme.secondary : Theme.danger).textSelection(.enabled)
+                                }
+                                if let hook = data.webhooks.first(where: { $0.source == run.source }) {
+                                    Text("Live updates: \(hook.stateText)").font(Theme.small).foregroundStyle(hook.live ? Theme.success : Theme.secondary)
+                                }
+                                if let allowance = run.allowanceText {
+                                    Text("API allowance: \(allowance)").font(Theme.small).foregroundStyle(Theme.secondary)
                                 }
                             }
                             .padding(14)
@@ -497,7 +511,7 @@ struct AccountsScreen: View {
     var body: some View {
         Loaded(load: { session in try await session.get("/accounts") as Accounts }) { accounts, _ in
             VStack(spacing: 0) {
-                PageTitle("Accounts", subtitle: "Connect or disconnect accounts on the web app's Accounts page.")
+                PageTitle("Accounts", subtitle: "Connect or disconnect accounts on the web app's Accounts page. Jira connects there with a site, an email and an API token.")
                 Divider().overlay(Theme.divider)
                 ScrollView {
                     if accounts.accounts.isEmpty { EmptyNote(text: "No accounts connected.") }

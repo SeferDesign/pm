@@ -1,7 +1,7 @@
 // How a place a new task can go is shown: "Eng" with "Team" beside it, rather than "Linear · Eng (team)". The logo says the source.
 const kinds = { team: 'Team', project: 'Project', list: 'List', repo: 'Repository' };
 
-export const sourceNames = { github: 'GitHub', clickup: 'ClickUp', linear: 'Linear' };
+export const sourceNames = { github: 'GitHub', clickup: 'ClickUp', linear: 'Linear', jira: 'Jira' };
 
 export const destinationKey = (destination) => `${destination.source}:${destination.kind}:${destination.id}`;
 

@@ -11,24 +11,28 @@ import { Button } from './ui/button.js';
 import { Input } from './ui/input.js';
 import { Textarea } from './ui/textarea.js';
 import PlanRules from './PlanRules.js';
+import { useLocale } from './LocaleProvider.js';
+import { clock, parseClock } from '../lib/plan.js';
 
 const weekdayNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 // The API numbers days like JavaScript: 0 is Sunday, 1 is Monday.
 const weekdayNumbers = [1, 2, 3, 4, 5, 6, 0];
-const breakText = (breaks) => breaks.map((item) => `${item.start}-${item.end}`).join(', ');
+const breakText = (breaks, locale) => breaks.map((item) => `${clock(item.start, locale)}-${clock(item.end, locale)}`).join(', ');
 
+/** "12pm-12:45pm" (or 12:00-12:45) for each break; the API reads either way of writing a time. */
 function parseBreaks(text) {
   return text.split(',').map((part) => part.trim()).filter(Boolean).map((part) => {
-    const match = part.match(/^(\d{1,2}:\d{2})\s*-\s*(\d{1,2}:\d{2})$/);
-    if (!match) throw new Error(`"${part}" is not a break like 12:00-12:45`);
-    return { start: match[1].padStart(5, '0'), end: match[2].padStart(5, '0') };
+    const start = parseClock(part.split(/\s*[-–]\s*/)[0] || '');
+    const end = parseClock(part.split(/\s*[-–]\s*/)[1] || '');
+    if (!start || !end) throw new Error(`"${part}" is not a break like 12pm-12:45pm`);
+    return { start, end };
   });
 }
 
-/** Everything about how days are planned. Nothing here is built in: the work day, breaks and block sizes are yours. */
 export default function PlanSettings({ settings, calendars, target }) {
   const router = useRouter();
-  const [values, setValues] = useState({ ...settings, breaks: breakText(settings.breaks || []), model: settings.claude_model || '', timezone: settings.timezone || '' });
+  const locale = useLocale();
+  const [values, setValues] = useState({ ...settings, breaks: breakText(settings.breaks || [], locale), model: settings.claude_model || '', timezone: settings.timezone || '' });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const list = calendars;
@@ -46,7 +50,7 @@ export default function PlanSettings({ settings, calendars, target }) {
         body: {
           work_start: values.work_start, work_end: values.work_end, workdays: values.workdays, breaks: parseBreaks(values.breaks),
           lunch_minutes: values.lunch_minutes, lunch_start: values.lunch_start, lunch_end: values.lunch_end,
-          buffer_minutes: values.buffer_minutes, default_task_minutes: values.default_task_minutes, min_block_minutes: values.min_block_minutes,
+          buffer_minutes: values.buffer_minutes, default_task_minutes: values.default_task_minutes, task_minutes_min: values.task_minutes_min, task_minutes_max: values.task_minutes_max, min_block_minutes: values.min_block_minutes,
           max_block_minutes: values.max_block_minutes, max_focus_minutes: values.max_focus_minutes, plan_by: values.plan_by, use_claude: values.use_claude,
           claude_model: values.model || null, preferences: values.preferences, event_prefix: values.event_prefix, app_url: values.app_url || '', timezone: values.timezone || null
         }
@@ -84,7 +88,7 @@ export default function PlanSettings({ settings, calendars, target }) {
               ))}
             </div>
           </div>
-          {field('Breaks', <Input value={values.breaks} onChange={set('breaks')} placeholder="12:00-12:45" />, 'Time that is never planned over, as start-end, separated by commas.')}
+          {field('Breaks', <Input value={values.breaks} onChange={set('breaks')} placeholder="12pm-12:45pm" />, 'Time that is never planned over, as start-end, separated by commas.')}
           {field('Lunch (minutes)', <Input type="number" min={0} max={180} value={values.lunch_minutes} onChange={number('lunch_minutes')} />, 'Kept clear when nothing on your calendar says "lunch" in the window below. 0 turns it off.')}
           {field('Lunch window', (
             <div className="flex items-center gap-2">
@@ -105,7 +109,9 @@ export default function PlanSettings({ settings, calendars, target }) {
               options={[{ value: 'project', label: 'Project', icon: <FolderKanban /> }, { value: 'task', label: 'Task', icon: <ListTodo /> }]} />
           ), 'The default for new plans. You can pick the other when you make a plan.')}
           {field('Gap between blocks (minutes)', <Input type="number" min={0} max={120} value={values.buffer_minutes} onChange={number('buffer_minutes')} />)}
-          {field('Time for a task without an estimate (minutes)', <Input type="number" min={5} max={480} value={values.default_task_minutes} onChange={number('default_task_minutes')} />)}
+          {field('Time for a task without an estimate (minutes)', <Input type="number" min={5} max={480} value={values.default_task_minutes} onChange={number('default_task_minutes')} />, 'For a task with no estimate and no subtasks. It can stretch or shrink to fit a gap, within the limits below.')}
+          {field('Shortest (minutes)', <Input type="number" min={5} max={480} value={values.task_minutes_min} onChange={number('task_minutes_min')} />)}
+          {field('Longest (minutes)', <Input type="number" min={5} max={480} value={values.task_minutes_max} onChange={number('task_minutes_max')} />)}
           {field('Shortest block (minutes)', <Input type="number" min={5} max={240} value={values.min_block_minutes} onChange={number('min_block_minutes')} />)}
           {field('Longest block (minutes)', <Input type="number" min={15} max={480} value={values.max_block_minutes} onChange={number('max_block_minutes')} />)}
           {field('Most planned in a day (minutes)', <Input type="number" min={30} max={1440} value={values.max_focus_minutes} onChange={number('max_focus_minutes')} />, 'Keeps a day from being packed solid.')}

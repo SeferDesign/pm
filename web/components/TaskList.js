@@ -3,12 +3,13 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { CalendarPlus, Circle, CircleCheck, CircleDot, Clipboard, Code, MoreHorizontal, Rocket, Star, SquareTerminal } from 'lucide-react';
+import { CalendarPlus, Circle, CircleCheck, CircleDot, Clipboard, Code, MoreHorizontal, Repeat, Rocket, Star, SquareTerminal } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { appLink, linkTarget, sourceLabels, sourceUrl, taskDates, today } from '../lib/format.js';
 import { copyPrompt, launch } from '../lib/launch.js';
 import { addDays, nextMonday } from '../lib/schedule.js';
+import PullRequestStanding from './PullRequestStanding.js';
 import BrandIcon from './BrandIcon.js';
 import { ClientPill, ProjectPill } from './EntityPills.js';
 import LaunchDialog from './LaunchDialog.js';
@@ -64,6 +65,7 @@ function Progress({ task }) {
           <BrandIcon source="github" className="size-3" />{task.pr_count > 1 ? `${task.pr_count} pull requests` : 'Pull request open'}
         </a>
       ) : null}
+      <PullRequestStanding status={task.pr_status} problemsOnly />
     </>
   );
 }
@@ -136,6 +138,7 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
                 ? <Link href={`/tasks/${current.parent_id}`} className="hover:text-foreground">Part of {current.parent_title}</Link>
                 : <span>Part of {current.parent_title}</span>
             ) : null}
+            {current.recurring ? <span title={current.recurring_label ? `Repeats: ${current.recurring_label}` : 'Repeats on a schedule'} className="inline-flex items-center gap-1"><Repeat className="size-3" aria-hidden="true" />Recurring</span> : null}
             <Progress task={current} />
             {current.subtask_count ? <span>{current.subtask_count} open {current.subtask_count === 1 ? 'subtask' : 'subtasks'}</span> : null}
             {current.section ? <span>{current.section}</span> : null}

@@ -1,3 +1,5 @@
+import { addPullRequestStatus } from '../pulls.js';
+
 // GitHub: a project's open issues and pull requests, read with a token. Changes (start, done) live in writes.js.
 const repoPattern = /^[\w.-]+\/[\w.-]+$/;
 
@@ -57,6 +59,7 @@ export async function fetchRepoIssues(repo, { token, fetch = globalThis.fetch, m
     if (issues.length < 100) break;
   }
   await addParents(repo, tasks, { token, fetch });
+  await addPullRequestStatus(repo, tasks, { token, fetch });
   return tasks;
 }
 

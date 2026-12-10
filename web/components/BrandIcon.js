@@ -2,7 +2,7 @@ import { BriefcaseBusiness, CalendarDays, FileText } from 'lucide-react';
 import { cn } from '../lib/utils.js';
 
 // Brand marks from Simple Icons (simple-icons.org, CC0). GitHub's logo guidelines allow only black or white, so its mark
-// follows the text color; ClickUp's and Linear's use their brand colors.
+// follows the text color; ClickUp's and Linear's use their brand colors; Jira's is its own tile.
 const brands = {
   github: {
     title: 'GitHub',
@@ -13,6 +13,12 @@ const brands = {
     title: 'ClickUp',
     color: '#7B68EE',
     path: 'M2 18.439l3.69-2.828c1.961 2.56 4.044 3.739 6.363 3.739 2.307 0 4.33-1.166 6.203-3.704L22 18.405C19.298 22.065 15.941 24 12.053 24 8.178 24 4.788 22.078 2 18.439zM12.04 6.15l-6.568 5.66-3.036-3.52L12.055 0l9.543 8.296-3.05 3.509z'
+  },
+  // Jira's own logo is a blue tile with a white mark (the tile is part of the logo), so it is drawn on a 48-unit square.
+  jira: {
+    title: 'Jira',
+    tile: { size: 48, color: '#1868DB', mark: '#fff', shape: 'M0 12C0 5.37258 5.37258 0 12 0H36C42.6274 0 48 5.37258 48 12V36C48 42.6274 42.6274 48 36 48H12C5.37258 48 0 42.6274 0 36V12Z' },
+    path: 'M17.9475 31.0469H15.2429C11.1638 31.0469 8.23755 28.5484 8.23755 24.8899H22.7804C23.5341 24.8899 24.0218 25.4252 24.0218 26.1837V40.8178C20.3861 40.8178 17.9475 37.8731 17.9475 33.7684V31.0469ZM25.1303 23.7745H22.4257C18.3466 23.7745 15.4203 21.3206 15.4203 17.6621H29.9631C30.7168 17.6621 31.2489 18.1528 31.2489 18.9113V33.5454C27.6132 33.5454 25.1303 30.6007 25.1303 26.496V23.7745ZM32.3573 16.5467H29.6527C25.5736 16.5467 22.6473 14.0482 22.6473 10.3896H37.1902C37.9439 10.3896 38.4316 10.925 38.4316 11.6389V26.273C34.7959 26.273 32.3573 23.3283 32.3573 19.2236V16.5467Z'
   },
   linear: {
     title: 'Linear',
@@ -27,6 +33,15 @@ export default function BrandIcon({ source, className, title }) {
   if (source === 'google') return <CalendarDays className={cn('size-4 shrink-0', className)} aria-hidden={title ? undefined : 'true'} aria-label={title} />;
   if (source === 'biz') return <BriefcaseBusiness className={cn('size-4 shrink-0', className)} aria-hidden={title ? undefined : 'true'} aria-label={title} />;
   if (!brand) return <FileText className={cn('size-4 shrink-0', className)} aria-hidden={title ? undefined : 'true'} aria-label={title} />;
+  if (brand.tile) {
+    return (
+      <svg viewBox={`0 0 ${brand.tile.size} ${brand.tile.size}`} className={cn('size-4 shrink-0', className)}
+        role={title ? 'img' : undefined} aria-hidden={title ? undefined : 'true'} aria-label={title}>
+        <path d={brand.tile.shape} fill={brand.tile.color} />
+        <path d={brand.path} fill={brand.tile.mark} />
+      </svg>
+    );
+  }
   return (
     <svg viewBox="0 0 24 24" className={cn('size-4 shrink-0', className)} fill={brand.color || 'currentColor'}
       role={title ? 'img' : undefined} aria-hidden={title ? undefined : 'true'} aria-label={title}>

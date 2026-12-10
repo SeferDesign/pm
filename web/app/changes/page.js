@@ -18,7 +18,7 @@ export default async function ChangesPage() {
   if (error) return <Notice>{error}</Notice>;
   return (
     <>
-      <PageHeading title="Changes" description="What changed at GitHub, ClickUp and Linear between syncs. Tasks that left your list were closed there, or are no longer assigned to you." />
+      <PageHeading title="Changes" description="What changed at GitHub, ClickUp, Linear and Jira between syncs. Tasks that left your list were closed there, or are no longer assigned to you." />
       <MarkChangesSeen unseen={data.unseen} />
       {data.events.length ? (
         <ul className="task-list">

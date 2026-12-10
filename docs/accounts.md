@@ -1,6 +1,6 @@
 # Accounts
 
-pm reads GitHub and ClickUp with accounts you connect through OAuth, as many of each as you like: say a personal and a
+pm reads GitHub, ClickUp and Linear with accounts you connect through OAuth, and Jira with a site, an email and an API token, as many of each as you like: say a personal and a
 client's GitHub account, and two ClickUp workspaces' logins.
 
 ## Which account reads a project
@@ -60,6 +60,14 @@ For the cloud pm, register the same apps again (or add a second callback) with t
 To connect a second account: GitHub shows its account picker, where you can add another account. ClickUp signs in
 whoever is signed in on clickup.com, so sign out there (or use a private window for the web app) before you press
 Connect.
+
+## Jira
+
+Jira has no app to register. Under **Accounts → Jira** (or `pm connect jira --site acme.atlassian.net --email you@example.com`), give the
+site, the email you sign in to Atlassian with and an API token (id.atlassian.com → Security → API tokens → Create API token). pm asks
+Jira who the token belongs to, and keeps the three together, encrypted, like every other token. Use a token from an account that can see
+the projects you want; to read as someone else, connect their token as another account. Pinning a project to an account works as it does
+for the other sources.
 
 ## Biz (optional)
 

@@ -1,0 +1,67 @@
+# MCP server
+
+pm is also an MCP server, so an AI (Claude, Claude Code, Cursor, or any MCP client) can read your clients, projects, tasks and
+plans, and change them when you allow it. It works like Biz's: a curated set of typed tools that are thin wrappers over
+pm's REST API, and nothing else (there is no "call any path" tool). The API stays the source of truth: it checks every value and
+enforces what the credential is allowed to do.
+
+## Connecting
+
+**Remote (the cloud pm, or anything with a public address).** Add `https://<your API address>/v1/mcp` as a remote MCP server (it is also
+shown under **Settings → Account → API keys → MCP server**, with a copy button). Clients that support the MCP sign-in flow (claude.ai
+custom connectors, ChatGPT, MCP Inspector) need no key: they find the sign-in details, register themselves, send you to pm to
+approve, and you choose what they may do. Clients that let you set a header (Claude Code, Cursor, scripts) send an API key as
+`Authorization: Bearer <key>`. Sign-in works exactly as in [authentication.md](authentication.md#signing-in-the-apps); the MCP endpoint is
+just another resource of the same API.
+
+**Local (stdio).** From this repository:
+
+```bash
+PM_API_URL=https://api.pm.loc:9543/v1 PM_API_TOKEN=<an API key> npm run mcp
+```
+
+Set `PM_API_TOKEN` to an API key (Settings → Account → API keys) or an access token. The stdio server cannot tell what the key may
+do, so it lists every tool and the API refuses what the key is not allowed.
+
+## Tools
+
+Each tool has typed inputs, a description written for a model, and annotations saying whether it only reads or changes things, so a
+client can let the read tools run without asking and ask before the others.
+
+**Read** (`GET` only): `get_overview`, `list_clients`, `get_client`, `get_client_summary`, `list_projects`, `get_project`, `list_tasks`,
+`get_task`, `search`, `list_changes`, `get_pull_request`, `get_pull_request_followup_prompt`, `get_sync_status`, `list_plans`, `get_plan`.
+
+**Write** (need the `write` scope):
+
+| To | Tools |
+| --- | --- |
+| Change a task | `update_task` (star it, plan it for a day, or start, finish, reopen or drop it at its source) |
+| Make a task | `create_task` (at Linear, ClickUp or GitHub; pm cannot make Jira issues) |
+| Put an agent on it | `start_task_thread` (a T3 thread on your Mac, or with `followup` back onto the task's pull request to fix CI or answer its review) |
+| Pull requests | `rerun_pull_request_checks` |
+| Sources | `sync` |
+| Plan your time | `create_plan`, `revise_plan`, `lock_plan` (books events on your calendar), `unlock_plan` |
+| Changes | `mark_changes_seen` |
+
+Tools that reach outside pm (a task at its source, GitHub, your calendar, a thread on your Mac) are flagged as open-world, so a
+client asks before running them. `lock_plan` creates events other people on the calendar may see: an AI should only book a plan
+you have approved. `start_task_thread` only works while `pm agent` is running on your Mac.
+
+**Not covered:** there are no delete tools, and nothing for accounts and their tokens, webhook secrets, users, API keys, planning
+settings, onboarding or project and client settings. Those are done in the web app (or the REST API directly). A job that comes up
+often enough gets its own tool in `mcp/src/tools.js`.
+
+## Tools follow the credential's scopes
+
+The remote endpoint knows the scopes of the key or OAuth token in use, so a **read-only** connection is only shown the read tools; one
+with `write` sees everything. If a write is refused, the tool says the connection is read-only and has to be reconnected with write access.
+Untick **Write** on the consent page, or make a **Read only** key, to give an AI a view of your work and no way to change it.
+
+## Notes
+
+- `PUBLIC_API_URL` (the API's public address) and `PUBLIC_APP_URL` (the web app, which hosts the consent page) have to be set for the
+  sign-in discovery documents; without `PUBLIC_APP_URL`, OAuth sign-in is off and keys still work.
+- The endpoint is stateless: each request makes its own server and calls the API on `localhost` with the caller's own credential,
+  so nothing the AI can do is more than that credential can.
+- What an AI reads can include your task descriptions and notes from GitHub, ClickUp, Linear and Jira: treat a read connection as
+  giving that AI that material.

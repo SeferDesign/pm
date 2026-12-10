@@ -3,6 +3,7 @@
 // few dozen requests.
 import { clickupAuthorization } from './sources/clickup.js';
 import { linearQuery } from './sources/linear.js';
+import { jiraRequest, parseJiraToken } from './sources/jira.js';
 
 const lifetimeMs = 5 * 60 * 1000;
 const cache = new Map();
@@ -105,6 +106,23 @@ export async function listClickupWorkspaces(credentials, { fetch = globalThis.fe
   const { items, problems } = await gather(credentials, 'clickup-workspaces', refresh, load, (workspace) => workspace.id);
   items.sort((left, right) => left.name.localeCompare(right.name));
   return { workspaces: items, problems };
+}
+
+/** The Jira projects each connected account can see, for the project form's picker. */
+export async function listJiraLocations(credentials, { fetch = globalThis.fetch, refresh = false } = {}) {
+  const load = async (token) => {
+    const { site } = parseJiraToken(token);
+    const projects = [];
+    for (let startAt = 0; startAt < 1000;) {
+      const page = await jiraRequest(token, `/project/search?maxResults=100&startAt=${startAt}&orderBy=name`, { fetch, what: 'Jira projects' });
+      projects.push(...(page.values || []).map((project) => ({ kind: 'project', id: project.key, name: project.name, path: `${site} › ${project.key}` })));
+      startAt += (page.values || []).length;
+      if (page.isLast || !(page.values || []).length) break;
+    }
+    return projects;
+  };
+  const { items, problems } = await gather(credentials, 'jira', refresh, load, (project) => `${project.path}`);
+  return { locations: items, problems };
 }
 
 /** Linear teams and projects (not finished ones) each account's workspace has, for the project form's picker. */

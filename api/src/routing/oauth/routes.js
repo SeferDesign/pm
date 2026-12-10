@@ -106,7 +106,7 @@ function oauthError(res, status, error, description) {
 export function oauthPublicCors(req, res, next) {
   if (!req.path.startsWith('/.well-known/') && !publicPaths.test(req.path.replace(/^\/v1/, ''))) return next();
   res.set('Access-Control-Allow-Origin', '*');
-  res.set('Access-Control-Allow-Headers', 'Content-Type');
+  res.set('Access-Control-Allow-Headers', 'Content-Type, MCP-Protocol-Version');
   res.set('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   if (req.method === 'OPTIONS') return res.sendStatus(204);
   return next();
@@ -128,6 +128,16 @@ export function createOAuthRouters(store, { publicApiUrl, publicAppUrl } = {}) {
     res.set('Cache-Control', 'public, max-age=300');
     return next();
   });
+  // What an MCP client reads first: the MCP endpoint is a protected resource, and this API is its authorization server.
+  const protectedResource = (req, res) => res.json({
+    resource: `${apiOrigin(req)}/v1/mcp`,
+    resource_name: 'pm',
+    authorization_servers: [apiOrigin(req)],
+    scopes_supported: supportedScopes,
+    bearer_methods_supported: ['header']
+  });
+  discovery.get('/oauth-protected-resource', protectedResource);
+  discovery.get('/oauth-protected-resource/v1/mcp', protectedResource);
   discovery.get('/oauth-authorization-server', (req, res) => res.json({
     issuer: apiOrigin(req),
     authorization_endpoint: `${appUrl}/oauth/authorize`,
@@ -312,7 +322,7 @@ export function createOAuthRouters(store, { publicApiUrl, publicAppUrl } = {}) {
     const requested = parseScopes(params.scope);
     if (!requested) return fail('invalid_scope', `Supported scopes are: ${supportedScopes.join(', ')}.`);
     const origin = apiOrigin(req);
-    if (params.resource !== undefined && ![`${origin}/v1`, origin].includes(String(params.resource).replace(/\/+$/, ''))) {
+    if (params.resource !== undefined && ![`${origin}/v1/mcp`, `${origin}/v1`, origin].includes(String(params.resource).replace(/\/+$/, ''))) {
       return fail('invalid_target', 'The requested resource is not served by this server.');
     }
     // Read is always granted. Without a scope parameter the person chooses, starting from read only.
@@ -419,5 +429,8 @@ export function createOAuthRouters(store, { publicApiUrl, publicAppUrl } = {}) {
     return res.sendStatus(204);
   });
 
-  return { discovery, protocol, account };
+  // Where an MCP client learns how to sign in, sent with every 401 from the MCP endpoint (RFC 9728).
+  const resourceMetadataUrl = (req) => (appUrl ? `${apiOrigin(req)}/.well-known/oauth-protected-resource/v1/mcp` : undefined);
+
+  return { discovery, protocol, account, resourceMetadataUrl };
 }

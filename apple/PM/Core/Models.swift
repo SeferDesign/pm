@@ -29,6 +29,9 @@ nonisolated struct PMTask: Codable, Hashable, Identifiable, Sendable {
     var projectRepoPath: String?
     var openPr: Bool?
     var subtaskCount: Int?
+    var recurring: Bool?
+    var prStatus: PRStatus?
+    var recurringLabel: String?
     var prCount: Int?
     var prUrl: String?
     var threadStatus: String?
@@ -40,6 +43,46 @@ nonisolated struct PMTask: Codable, Hashable, Identifiable, Sendable {
     var isActive: Bool { state == "active" }
     /// The day this task is for: the one planned for it, else its due date.
     var scheduledDay: String? { plannedFor ?? dueDate }
+}
+
+/// Where a task's pull request stands (the task is one, or has one open): its checks, its review, whether it merges, and open threads.
+nonisolated struct PRStatus: Codable, Hashable, Sendable {
+    var checks: String?
+    var review: String?
+    var mergeable: String?
+    var threads: Int?
+    var headRef: String?
+
+    var checksFailing: Bool { checks == "failing" }
+    var changesRequested: Bool { review == "changes_requested" }
+    var hasConflict: Bool { mergeable == "conflicting" }
+    var openThreads: Int { threads ?? 0 }
+    /// Something an agent can be sent back to fix: failing checks, changes requested, or open review comments.
+    var needsReview: Bool { changesRequested || openThreads > 0 }
+
+    var checksText: String? {
+        switch checks {
+        case "failing": "CI failing"
+        case "passing": "CI passing"
+        case "pending": "CI running"
+        default: nil
+        }
+    }
+
+    var reviewText: String? {
+        switch review {
+        case "changes_requested": "Changes requested"
+        case "approved": "Approved"
+        case "review_required": "Review needed"
+        default: nil
+        }
+    }
+
+    var threadsText: String? { openThreads > 0 ? "\(openThreads) open \(openThreads == 1 ? "comment" : "comments")" : nil }
+    var conflictText: String? { hasConflict ? "Merge conflict" : nil }
+
+    /// What is wrong, for a task list row: only failures and asks, never good news.
+    var problemTexts: [String] { [checksFailing ? checksText : nil, changesRequested ? reviewText : nil, conflictText, threadsText].compactMap { $0 } }
 }
 
 /// One task as the task page shows it: with its prompt, branch and subtasks.
@@ -86,9 +129,11 @@ nonisolated struct Project: Codable, Hashable, Identifiable, Sendable {
     var notesFile: String?
     var clickupTargets: [SourceTarget]?
     var linearTargets: [SourceTarget]?
+    /// Jira projects it follows, `[{kind: "project", id: "WEB"}]`.
+    var jiraTargets: [SourceTarget]?
 }
 
-/// A ClickUp list, folder or space, or a Linear team or project, a project reads tasks from.
+/// A ClickUp list, folder or space, a Linear team or project, or a Jira project, a project reads tasks from.
 nonisolated struct SourceTarget: Codable, Hashable, Sendable {
     var kind: String?
     var url: String?
@@ -112,6 +157,13 @@ nonisolated struct SourceTarget: Codable, Hashable, Sendable {
         guard let id, !id.isEmpty else { return nil }
         guard let kind, !kind.isEmpty, kind != "list" else { return id }
         return "\(kind):\(id)"
+    }
+
+    /// A Jira project as the API reads it back: `project:WEB`. Its address is a link to the project, which the API takes only
+    /// from an issue, so the key is what goes back.
+    var jiraReference: String? {
+        guard let id, !id.isEmpty else { return nil }
+        return "project:\(id)"
     }
 }
 
@@ -174,7 +226,47 @@ nonisolated struct SyncRun: Codable, Hashable, Identifiable, Sendable {
     var ok: Bool
     var itemCount: Int?
     var message: String?
+    var lastOkAt: String?
+    var rateRemaining: Int?
+    var rateLimit: Int?
+    var problems: [Problem]?
     var id: String { source }
+
+    /// A project that did not read at its last sync.
+    nonisolated struct Problem: Codable, Hashable, Sendable {
+        var scope: String
+        var name: String?
+        var message: String?
+        var lastOkAt: String?
+    }
+
+    /// "4,812 of 5,000 requests left", when the source reported its allowance.
+    var allowanceText: String? {
+        guard let remaining = rateRemaining else { return nil }
+        return "\(remaining.formatted()) \(rateLimit.map { "of \($0.formatted()) " } ?? "")requests left"
+    }
+}
+
+/// Where a source sends webhooks, and whether one is working (the web app's Sources page sets them up).
+nonisolated struct Webhook: Codable, Hashable, Sendable {
+    var source: String
+    var secretSet: Bool
+    var live: Bool
+    var seenAt: String?
+    var count: Int?
+
+    var stateText: String {
+        live ? "live, \(count ?? 0) \((count ?? 0) == 1 ? "event" : "events") so far" : secretSet ? "set up, waiting for the first event" : "not set up"
+    }
+}
+
+nonisolated struct WebhookList: Codable, Hashable, Sendable {
+    var webhooks: [Webhook]
+}
+
+nonisolated struct SourcesData: Sendable {
+    var runs: [SyncRun]
+    var webhooks: [Webhook]
 }
 
 nonisolated struct Counts: Codable, Hashable, Sendable {

@@ -7,6 +7,7 @@ import { markdownFiles, findUnlinked, listNotesFiles, notesKind, slugify } from 
 import { normalizeRepo } from './sources/github.js';
 import { normalizeClickupTarget } from './sources/clickup.js';
 import { normalizeLinearTarget } from './sources/linear.js';
+import { jiraCredential, jiraRequest, normalizeJiraTarget, normalizeSite } from './sources/jira.js';
 import { promptFor } from './launch.js';
 import { clientSummary } from './summary.js';
 import { planningRoutes } from './planning/routes.js';
@@ -16,14 +17,17 @@ import { bizAuthorizeUrl, bizEndpoints, bizRedirect, bizEnvironments, completeBi
 import { stateForStatus, taskStatuses, writers } from './writes.js';
 import { assigneesFor, createTask, destinationsFor, dueDateInput, scopeFor } from './create.js';
 import { createInLinear, managements } from './onboarding.js';
-import { listClickupLocations, listClickupWorkspaces, listGithubRepos, listLinearInitiatives, listLinearLocations } from './directory.js';
+import { listClickupLocations, listClickupWorkspaces, listGithubRepos, listJiraLocations, listLinearInitiatives, listLinearLocations } from './directory.js';
 import { replaceNotes } from './notes-ingest.js';
+import { followUpPrompt, followUps, pullRequestDetails, rerunFailedChecks } from './pulls.js';
+import { createWebhooks, webhookSources } from './webhooks.js';
 import { createAuthRouter } from './routing/auth.js';
 import { createAuthenticationMiddleware } from './routing/authentication.js';
 import { createOAuthRouters, oauthPublicCors, scopeAllowsMethod } from './routing/oauth/routes.js';
 import { createOriginProtection, createRateLimiters } from './routing/security.js';
+import { createMcpHttpHandler } from '@seferpm/mcp/src/http.js';
 import { appVersion } from './version.js';
-import { authorizeUrl, completeSignIn, createState, credentialsFor, encryptToken, loadCredentials, oauthReady, oauthSettings, providerLabels, providers, readState, readWithCredentials, redirectUri } from './accounts.js';
+import { authorizeUrl, completeSignIn, createState, credentialsFor, encryptToken, loadCredentials, oauthReady, oauthSettings, providerLabels, providers, readState, readWithCredentials, redirectUri, tokenProviders } from './accounts.js';
 
 // Apps that can open a notes file from a link. Obsidian finds the vault that holds the file on its own.
 export const notesApps = ['obsidian', 'zed', 'vscode', 'cursor'];
@@ -115,6 +119,8 @@ function projectInput(body, { creating }) {
   // projects ("team:ENG", a team key, "project:<id>", or URLs).
   if (body.clickup_targets !== undefined) input.clickup_targets = targetsInput(body.clickup_targets, normalizeClickupTarget, 'ClickUp', 'a list, folder or space id or URL');
   if (body.linear_targets !== undefined) input.linear_targets = targetsInput(body.linear_targets, normalizeLinearTarget, 'Linear', 'a team key, team or project URL, or project:<id>');
+  // Jira projects, by key ("WEB") or a link to the project or one of its issues.
+  if (body.jira_targets !== undefined) input.jira_targets = targetsInput(body.jira_targets, normalizeJiraTarget, 'Jira', 'a project key such as WEB, or a link to the project or one of its issues');
   if (creating && !input.name) fail(400, 'A project needs a name');
   return input;
 }
@@ -130,6 +136,9 @@ export function createApp({
   publicApiUrl = process.env.PUBLIC_API_URL,
   buildEnv = process.env.BUILD_ENV,
   rateLimits = {},
+  webhookDebounceMs = 2000,
+  // Where the MCP endpoint makes its API calls: this same server, with the caller's own credential.
+  mcpApiUrl = `http://127.0.0.1:${process.env.PORT || 3000}/v1`,
   settings = syncSettings(),
   sync = (options) => runSync(store, { settings, ...options }),
   oauth = oauthSettings(),
@@ -147,7 +156,8 @@ export function createApp({
     return next();
   });
   // The notes snapshot the Mac agent sends can be large; everything else is small.
-  const smallJson = express.json({ limit: '1mb' });
+  // A webhook is signed over its exact bytes, so the raw body is kept for those.
+  const smallJson = express.json({ limit: '1mb', verify: (req, _res, buf) => { if (req.path.startsWith('/v1/webhooks/')) req.rawBody = buf; } });
   const notesJson = express.json({ limit: '25mb' });
   app.use((req, res, next) => (req.path === '/v1/notes/snapshot' ? notesJson : smallJson)(req, res, next));
 
@@ -186,7 +196,9 @@ export function createApp({
   const publicPosts = new Set([
     '/auth/login', '/auth/password-reset', '/auth/password-reset/confirm',
     '/auth/passkeys/authentication/options', '/auth/passkeys/authentication/verify',
-    '/oauth/register', '/oauth/token', '/oauth/revoke', '/oauth/device_authorization'
+    '/oauth/register', '/oauth/token', '/oauth/revoke', '/oauth/device_authorization',
+    // Webhooks from the sources, believed only when signed with a secret pm knows (see webhooks.js).
+    ...webhookSources.map((source) => `/webhooks/${source}`)
   ]);
   app.use('/v1', (req, res, next) => {
     if (req.method === 'POST' && publicPosts.has(req.path)) return next();
@@ -196,21 +208,51 @@ export function createApp({
   });
   app.use('/v1', limiters.api, (req, res, next) => {
     if (!req.authenticationRequired || req.path === '/health') return next();
-    // API keys and OAuth tokens are limited to their scopes: `read` covers GET, `write` everything else.
-    if (req.authScopes && !scopeAllowsMethod(req.authScopes, req.method)) {
+    // API keys and OAuth tokens are limited to their scopes: `read` covers GET, `write` everything else. The MCP endpoint itself
+    // only relays JSON-RPC over POST; the API calls it makes with the same credential are checked against the scopes in turn.
+    const relaysToApi = req.path === '/mcp' || req.path.startsWith('/mcp/');
+    if (req.authScopes && !relaysToApi && !scopeAllowsMethod(req.authScopes, req.method)) {
       res.set('WWW-Authenticate', 'Bearer error="insufficient_scope", scope="write"');
       return res.status(403).json({ error: 'This credential only has read access', code: 'insufficient_scope' });
     }
     if (req.authSource) return next();
-    res.set('WWW-Authenticate', 'Bearer');
+    // An MCP client without a token is told where to find how to sign in (RFC 9728).
+    const resourceMetadata = relaysToApi ? appOAuth.resourceMetadataUrl(req) : undefined;
+    res.set('WWW-Authenticate', resourceMetadata ? `Bearer resource_metadata="${resourceMetadata}"` : 'Bearer');
     return res.status(401).json({ error: 'Unauthorized' });
   });
+  // Remote MCP endpoint (stateless Streamable HTTP): reuses the authentication and rate limiting above.
+  app.use('/v1/mcp', createMcpHttpHandler({ apiUrl: mcpApiUrl, resourceMetadataUrl: appOAuth.resourceMetadataUrl, scopesOf: (req) => req.authScopes }));
   app.use('/v1/oauth', appOAuth.protocol);
   app.use('/v1/auth/oauth', appOAuth.account);
   app.use('/v1/auth', createAuthRouter(store, { otpSecretEncryptionKey, sessionCookieDomain, sendResetEmail, publicAppUrl, webAuthn }));
 
   const v1 = express.Router();
   app.use('/v1', v1);
+
+  const webhooks = createWebhooks({ store, settings, sync: (options) => sync(options), fetch, publicApiUrl, debounceMs: webhookDebounceMs });
+  const requestOrigin = (req) => `${req.protocol}://${req.get('host')}`;
+
+  v1.post('/webhooks/:source', route(async (req, res) => {
+    const { status, body } = await webhooks.receive(req.params.source, { raw: req.rawBody, headers: req.headers, body: req.body });
+    res.status(status).json(body);
+  }));
+
+  // Where each source sends webhooks, whether a secret is set, and when one last came.
+  v1.get('/webhooks', route(async (req, res) => res.json({ webhooks: await webhooks.status({ origin: requestOrigin(req) }),
+    interval_minutes: Number(process.env.SYNC_INTERVAL_MINUTES ?? 10), fallback_minutes: Number(process.env.SYNC_FALLBACK_MINUTES ?? 60) })));
+
+  // Makes (or, with `secret`, sets) the signing secret for a source and shows it once.
+  v1.post('/webhooks/:source/secret', route(async (req, res) => {
+    if (!webhookSources.includes(req.params.source)) fail(404, 'Unknown source');
+    const secret = await webhooks.setSecret(req.params.source, text(req.body?.secret));
+    res.json({ source: req.params.source, secret, url: webhooks.urlFor(req.params.source, requestOrigin(req)) });
+  }));
+
+  // ClickUp can only be given a webhook through its API: make one for each workspace the connected accounts can see.
+  v1.post('/webhooks/clickup/create', route(async (req, res) => {
+    res.json(await webhooks.createClickupWebhooks({ credentials: await credentialsNow(), endpoint: webhooks.urlFor('clickup', requestOrigin(req)) }));
+  }));
 
   const findClient = async (ref) => (await store.getClient(ref)) || fail(404, 'Client not found');
   const findProject = async (ref) => (await store.getProject(ref)) || fail(404, 'Project not found');
@@ -228,7 +270,7 @@ export function createApp({
     // Where the notes live on your Mac, for links that open a file: the folder mounted into the local stack, else the one
     // `pm agent` last pushed from.
     const notesHost = process.env.NOTES_DIR_HOST || (settings.notesFromAgent ? await store.getSetting('notes_root_host') : null) || (settings.notesFromAgent ? null : settings.notesRoot);
-    res.json({ ok: true, notes_root: settings.notesRoot ? notesHost : null, notes_from_agent: Boolean(settings.notesFromAgent),
+    res.json({ ok: true, mcp_url: publicApiUrl ? `${publicApiUrl.replace(/\/+$/, '')}/v1/mcp` : null, notes_root: settings.notesRoot ? notesHost : null, notes_from_agent: Boolean(settings.notesFromAgent),
       notes_app: (await store.getSetting('notes_app')) || defaultNotesApp,
       clickup_links: (await store.getSetting('clickup_links')) || defaultClickupLinks,
       linear_links: (await store.getSetting('linear_links')) || defaultLinearLinks,
@@ -236,7 +278,8 @@ export function createApp({
         markdown: Boolean(settings.notesRoot),
         github: Boolean(settings.githubToken) || connected('github'),
         clickup: Boolean(settings.clickupToken) || connected('clickup'),
-        linear: Boolean(settings.linearToken) || connected('linear')
+        linear: Boolean(settings.linearToken) || connected('linear'),
+        jira: connected('jira')
       } });
   }));
 
@@ -288,7 +331,7 @@ export function createApp({
   // -------------------------------------------------------------------------------------------------------- accounts
 
   const findProvider = (name) => (providers.includes(name) ? name : fail(404, `Accounts are for ${providers.join(', ')}`));
-  const environmentTokens = { github: settings.githubToken, clickup: settings.clickupToken, linear: settings.linearToken, google: null, biz: null };
+  const environmentTokens = { github: settings.githubToken, clickup: settings.clickupToken, linear: settings.linearToken, jira: null, google: null, biz: null };
   // Which Biz (live or local) is a setting you can change, so the addresses are read when they are needed.
   const useBiz = async () => {
     const chosen = await store.getSetting('biz_environment');
@@ -302,6 +345,8 @@ export function createApp({
     const status = (provider) => ({
       ...(provider === 'biz' && { environment: oauth.biz.environment, environments: oauth.biz.environment === 'custom' ? ['custom'] : Object.keys(bizEnvironments()), web_url: oauth.biz.webUrl }),
       oauth: oauthReady(oauth, provider),
+      // Jira connects with a site, an email and an API token pasted in, not a sign-in page.
+      ...(tokenProviders.includes(provider) && { token_connect: true }),
       redirect_uri: provider === 'google' ? (oauth.google?.redirectUri || defaultGoogleRedirect) : redirectUri(oauth, provider),
       environment_token: Boolean(environmentTokens[provider])
     });
@@ -311,6 +356,7 @@ export function createApp({
   // Starts a sign-in: returns the provider's page to send the browser to.
   v1.post('/accounts/:provider/authorize', route(async (req, res) => {
     const provider = findProvider(req.params.provider);
+    if (tokenProviders.includes(provider)) fail(400, `${providerLabels[provider]} connects with an API token: send site, email and token to /accounts/${provider}/token`);
     if (provider === 'biz') await useBiz();
     if (!oauthReady(oauth, provider)) {
       const prefix = provider.toUpperCase();
@@ -336,8 +382,26 @@ export function createApp({
   }));
 
   // Finishes a sign-in with the code the provider sent back to the web app.
+  // Jira: connects a site with an email and an API token (made at id.atlassian.com/manage-profile/security/api-tokens).
+  v1.post('/accounts/jira/token', route(async (req, res) => {
+    if (!oauth.tokenKey) fail(409, 'Set TOKEN_ENCRYPTION_KEY first: account tokens are kept encrypted');
+    const site = normalizeSite(req.body?.site) || fail(400, 'Say which Jira site, such as acme.atlassian.net');
+    const email = text(req.body?.email) || fail(400, 'Jira needs the email address of the account');
+    const apiToken = text(req.body?.token) || fail(400, 'Jira needs an API token');
+    const credential = jiraCredential({ site, email, token: apiToken });
+    const me = await jiraRequest(credential, '/myself', { fetch, what: `Jira ${site}` })
+      .catch((error) => fail([401, 403].includes(error.status) ? 400 : 502, [401, 403].includes(error.status) ? `Jira did not accept that email and API token for ${site}` : error.message));
+    const saved = await store.saveAccount({
+      provider: 'jira', external_id: String(me.accountId), login: email, name: site, avatar_url: me.avatarUrls?.['48x48'] || null, scopes: null,
+      token_encrypted: encryptToken(credential, oauth.tokenKey), refresh_token_encrypted: null, token_expires_at: null
+    });
+    sync({ sources: ['jira'] }).catch(() => {});
+    res.status(201).json({ account: saved });
+  }));
+
   v1.post('/accounts/:provider/callback', route(async (req, res) => {
     const provider = findProvider(req.params.provider);
+    if (tokenProviders.includes(provider)) fail(400, `${providerLabels[provider]} has no sign-in page: connect it with an API token`);
     if (provider === 'biz') await useBiz();
     if (!oauthReady(oauth, provider)) fail(409, `${providerLabels[provider]} sign-in is not set up`);
     let returnTo;
@@ -385,6 +449,12 @@ export function createApp({
   v1.get('/accounts/linear/locations', route(async (req, res) => {
     const credentials = await credentialsNow();
     res.json(await listLinearLocations(credentials.linear, { fetch, refresh: req.query.refresh === 'true' }));
+  }));
+
+  // The Jira projects the connected accounts can see.
+  v1.get('/accounts/jira/locations', route(async (req, res) => {
+    const credentials = await credentialsNow();
+    res.json(await listJiraLocations(credentials.jira, { fetch, refresh: req.query.refresh === 'true' }));
   }));
 
   // The Linear initiatives a client can be tied to, each with the short ids of its projects (so a project picker can put those first).
@@ -520,7 +590,7 @@ export function createApp({
     const input = { ...projectInput(body, { creating: true }), ...await accountInput(body) };
     if (await store.findProject(client.id, input.slug)) fail(409, `${client.name} already has a project called ${input.slug}`);
     const project = await store.createProject({ ...input, client_id: client.id });
-    if (project.github_repo || project.clickup_targets?.length || project.linear_targets?.length) await sync({ sources: ['github', 'clickup', 'linear'] }).catch(() => {});
+    if (project.github_repo || project.clickup_targets?.length || project.linear_targets?.length || project.jira_targets?.length) await sync({ sources: ['github', 'clickup', 'linear', 'jira'] }).catch(() => {});
     res.status(201).json(project);
   }));
 
@@ -535,8 +605,8 @@ export function createApp({
     const input = { ...projectInput(req.body || {}, { creating: false }), ...await accountInput(req.body || {}) };
     if (input.slug && input.slug !== project.slug && await store.findProject(project.client_id, input.slug)) fail(409, `That client already has a project called ${input.slug}`);
     const updated = await store.updateProject(project.id, input);
-    const remoteFields = ['github_repo', 'clickup_targets', 'linear_targets', 'github_account_id', 'clickup_account_id', 'linear_account_id', 'assigned_only'];
-    if (remoteFields.some((field) => input[field] !== undefined)) await sync({ sources: ['github', 'clickup', 'linear'] }).catch(() => {});
+    const remoteFields = ['github_repo', 'clickup_targets', 'linear_targets', 'jira_targets', 'github_account_id', 'clickup_account_id', 'linear_account_id', 'jira_account_id', 'assigned_only'];
+    if (remoteFields.some((field) => input[field] !== undefined)) await sync({ sources: ['github', 'clickup', 'linear', 'jira'] }).catch(() => {});
     res.json(updated);
   }));
 
@@ -628,6 +698,50 @@ export function createApp({
   }));
 
   // `focus` and `planned_for` work for every task. `status` (open, in_progress, done, dropped) changes it at its source.
+  // The pull request a task is about: the task itself when it is one, else the open pull request that names it.
+  async function pullRequestOf(task) {
+    const pull = task.kind === 'pr' ? task : (await store.listLinkedPullRequests(task))[0];
+    if (!pull) fail(404, 'This task has no open pull request');
+    if (pull.source !== 'github') fail(409, 'Pull requests are a GitHub thing');
+    return pull;
+  }
+
+  /** Reads a pull request live, with the account that reads its project. */
+  async function readPullRequest(pull, use) {
+    const [repo, number] = String(pull.external_id).split('#');
+    const project = pull.project_id ? await store.getProject(pull.project_id) : null;
+    const credentials = await credentialsNow();
+    const candidates = project ? credentialsFor(project, 'github', credentials) : credentials.github;
+    return readWithCredentials(candidates, (token) => use({ repo, number, token }), { what: `GitHub ${pull.external_id}` })
+      .catch((error) => fail(error.status === 404 ? 404 : 502, error.message));
+  }
+
+  // Where a task's pull request stands, live: its checks, the review threads still open, and what was asked for.
+  v1.get('/tasks/:id/pull-request', route(async (req, res) => {
+    const pull = await pullRequestOf(await findTask(req.params.id));
+    res.json(await readPullRequest(pull, ({ repo, number, token }) => pullRequestDetails(repo, number, { token, fetch })));
+  }));
+
+  /** The prompt that sends an agent back to the task's pull request: to fix its checks (fix_ci) or answer its review (address_review). */
+  async function followUpFor(task, kind) {
+    if (!followUps.includes(kind)) fail(400, `kind must be one of ${followUps.join(', ')}`);
+    const pull = await pullRequestOf(task);
+    const details = await readPullRequest(pull, ({ repo, number, token }) => pullRequestDetails(repo, number, { token, fetch }));
+    const ref = task.source === 'github' && task.kind === 'issue' ? `#${String(task.external_id).split('#').pop()}` : task.source === 'linear' || task.source === 'jira' ? task.external_id : null;
+    return followUpPrompt(kind, details, { ref });
+  }
+
+  // The follow-up prompt as text, to copy.
+  v1.get('/tasks/:id/pull-request/prompt', route(async (req, res) => res.json({ kind: req.query.kind, prompt: await followUpFor(await findTask(req.params.id), req.query.kind) })));
+
+  // Runs the pull request's failed checks again.
+  v1.post('/tasks/:id/pull-request/rerun', route(async (req, res) => {
+    const pull = await pullRequestOf(await findTask(req.params.id));
+    const suites = await readPullRequest(pull, async ({ repo, number, token }) => rerunFailedChecks(await pullRequestDetails(repo, number, { token, fetch }), { token, fetch }));
+    if (suites) sync({ sources: ['github'], projectIds: pull.project_id ? [pull.project_id] : null }).catch(() => {});
+    res.json({ rerun: suites, message: suites ? `Asked GitHub to run ${suites === 1 ? 'the failed checks' : `${suites} failed check suites`} again` : 'No check is failing, so nothing was run again' });
+  }));
+
   v1.patch('/tasks/:id', route(async (req, res) => {
     const task = await findTask(req.params.id);
     const body = req.body || {};
@@ -677,7 +791,7 @@ export function createApp({
     const project = await findProject(body.project_id ?? body.project ?? fail(400, 'Choose a project'));
     const credentials = await credentialsNow();
     const { destinations, problems } = await destinationsFor(project, credentials, { fetch });
-    if (!destinations.length) fail(409, problems[0] || `${project.name} is not connected to GitHub, ClickUp or Linear yet. Connect one in the project's settings`);
+    if (!destinations.length) fail(409, problems[0] || `${project.name} is not connected to GitHub, ClickUp or Linear yet. Connect one in the project's settings${project.jira_targets?.length ? ' (pm reads Jira issues but cannot make them)' : ''}`);
     const wanted = body.destination;
     const destination = wanted
       ? destinations.find((item) => item.source === wanted.source && item.kind === wanted.kind && String(item.id) === String(wanted.id)) || fail(400, 'That is not one of this project\'s destinations')
@@ -825,10 +939,17 @@ export function createApp({
     if (!project?.repo_path) fail(409, `Set a repository folder on ${project ? project.name : 'the task\'s project'} first`);
     // `new_thread`: start a fresh T3 thread even if one for this task is still open. `prompt`: the prompt as edited before
     // launching, instead of the task's own. `provider` and `model` override the project's choice for this thread.
+    // `followup` (fix_ci or address_review) sends the agent back to the task's pull request: the prompt is made here, from what
+    // GitHub says is failing or was asked for, and the thread continues the pull request's own branch.
+    let followupPrompt;
+    if (body.followup !== undefined) {
+      if (body.action !== 't3') fail(400, 'A pull request follow-up starts a T3 thread');
+      followupPrompt = await followUpFor(task || fail(400, 'A follow-up needs a task'), body.followup);
+    }
     const options = body.action === 't3'
       ? Object.fromEntries(Object.entries({
-        new_thread: body.new_thread ? true : undefined, prompt: text(body.prompt)?.slice(0, 60_000),
-        provider: text(body.provider), model: text(body.model)
+        new_thread: body.new_thread ? true : undefined, prompt: followupPrompt || text(body.prompt)?.slice(0, 60_000),
+        provider: text(body.provider), model: text(body.model), followup: followupPrompt ? body.followup : undefined
       }).filter(([, value]) => value !== undefined && value !== null))
       : null;
     const launch = await store.createLaunch({ taskId: task?.id, projectId: project.id, action: body.action, title: task?.title || project.name, options });

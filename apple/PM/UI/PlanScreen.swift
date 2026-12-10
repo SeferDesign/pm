@@ -182,11 +182,11 @@ private struct PlanBody: View {
         let current = blocks
         VStack(alignment: .leading, spacing: 14) {
             header(current)
-            if let note = plan.note { Text(note).font(Theme.small).foregroundStyle(Theme.secondary) }
-            if let summary = plan.summary { Text(summary).font(Theme.body) }
+            if let note = plan.note { Text(Clock.localize(note)).font(Theme.small).foregroundStyle(Theme.secondary) }
+            if let summary = plan.summary { Text(Clock.localize(summary)).font(Theme.body) }
             if !plan.problems.isEmpty {
                 VStack(alignment: .leading, spacing: 2) {
-                    ForEach(plan.problems, id: \.self) { Text($0).font(Theme.small).foregroundStyle(Theme.secondary) }
+                    ForEach(plan.problems, id: \.self) { Text(Clock.localize($0)).font(Theme.small).foregroundStyle(Theme.secondary) }
                 }
                 .padding(10).background(Theme.raised, in: RoundedRectangle(cornerRadius: 6))
             }
@@ -200,7 +200,7 @@ private struct PlanBody: View {
                         ForEach(rules) { rule in
                             HStack(alignment: .firstTextBaseline, spacing: 6) {
                                 Text("•")
-                                Text(rule.text).fixedSize(horizontal: false, vertical: true)
+                                Text(Clock.localize(rule.text)).fixedSize(horizontal: false, vertical: true)
                             }
                             .font(Theme.small).foregroundStyle(Theme.secondary)
                         }
@@ -341,7 +341,7 @@ private struct PlanBody: View {
             }
             if !plan.deferred.isEmpty {
                 Text("Did not fit").font(Theme.small.weight(.medium)).foregroundStyle(Theme.secondary).padding(.top, 4)
-                ForEach(plan.deferred, id: \.taskId) { Text("\($0.title ?? "Task \($0.taskId)"): \($0.reason ?? "")").font(Theme.small).foregroundStyle(Theme.secondary) }
+                ForEach(plan.deferred, id: \.taskId) { Text("\($0.title ?? "Task \($0.taskId)"): \(Clock.localize($0.reason ?? ""))").font(Theme.small).foregroundStyle(Theme.secondary) }
             }
             if !plan.isLocked {
                 HStack {
@@ -453,7 +453,7 @@ private struct BlockRow: View {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(block.title).font(Theme.body.weight(.medium)).lineLimit(2)
-                    if let reason = block.reason, !reason.isEmpty { Text(reason).font(Theme.small).foregroundStyle(Theme.secondary) }
+                    if let reason = block.reason, !reason.isEmpty { Text(Clock.localize(reason)).font(Theme.small).foregroundStyle(Theme.secondary) }
                     if let tasks = block.tasks, !tasks.isEmpty {
                         Text(tasks.map(\.title).joined(separator: " · ")).font(Theme.small).foregroundStyle(Theme.secondary).lineLimit(2)
                     }
@@ -608,7 +608,7 @@ struct DayTimeline: View {
         .background(Theme.canvas, in: RoundedRectangle(cornerRadius: 4))
         .background(tint.opacity(0.16), in: RoundedRectangle(cornerRadius: 4))
         .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(tint.opacity(0.5), lineWidth: 1))
-        .help(block.reason.map { "\(block.title): \($0)" } ?? block.title)
+        .help(block.reason.map { "\(block.title): \(Clock.localize($0))" } ?? block.title)
     }
 }
 

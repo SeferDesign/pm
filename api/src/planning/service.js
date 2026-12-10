@@ -7,7 +7,7 @@ import { parsePlanOutput, planningRequest } from './claude.js';
 import { proposeBlocks } from './rules.js';
 import { loadPlanning, planningZone } from './settings.js';
 import { describeRules } from './rule-list.js';
-import { addDays, dayOf, formatLocal, instantAt, mondayOf, toMinutes, weekdayOf } from './time.js';
+import { addDays, dayOf, formatLocal, instantAt, localizeTimes, mondayOf, toMinutes, weekdayOf } from './time.js';
 import { validateBlocks } from './validate.js';
 
 const MINUTE = 60_000;
@@ -330,10 +330,10 @@ async function targetCalendar(deps, settings) {
 }
 
 /** Planned by project, an event is only a link to the project in pm: the detail lives there. Otherwise, the task and why. */
-function eventDescription(task, block, listed = [], { link } = {}) {
+function eventDescription(task, block, listed = [], { link, locale } = {}) {
   if (link) return link;
   return [
-    [task?.client_name, task?.project_name].filter(Boolean).join(' · '), block.reason ? `Why now: ${block.reason}` : null,
+    [task?.client_name, task?.project_name].filter(Boolean).join(' · '), block.reason ? `Why now: ${localizeTimes(block.reason, locale)}` : null,
     listed.length ? `Tasks:\n${listed.map((item) => `- ${item.title}${item.url ? ` ${item.url}` : ''}`).join('\n')}` : task?.url ? `Task: ${task.url}` : null,
     'Planned with pm.'
   ].filter(Boolean).join('\n');
@@ -358,7 +358,7 @@ export async function lockPlan(deps, plan, { origin } = {}) {
   const done = [];
   for (const block of live) {
     const task = await store.getTask(block.task_id);
-    const body = google.eventBody(block, { plan, timeZone: zone, description: eventDescription(task, block, block.tasks || [], { link: plan.plan_by === 'project' && task?.project_id ? `${appBase(settings, origin)}/projects/${task.project_id}` : null }), prefix: settings.event_prefix });
+    const body = google.eventBody(block, { plan, timeZone: zone, description: eventDescription(task, block, block.tasks || [], { link: plan.plan_by === 'project' && task?.project_id ? `${appBase(settings, origin)}/projects/${task.project_id}` : null, locale: deps.locale }), prefix: settings.event_prefix });
     let event = block.event;
     if (event && event.account_id === calendar.account_id && event.calendar_id === calendar.google_id) {
       try {
@@ -421,12 +421,12 @@ export async function describePlan(deps, plan, { now = Date.now() } = {}) {
   const context = await buildContext(deps, { kind: plan.kind, date: plan.start_date, by: plan.plan_by, now, ignored: plan.ignored_events });
   const live = plan.blocks.filter((block) => !block.removed);
   return {
-    id: plan.id, kind: plan.kind, by: plan.plan_by || 'task', start_date: plan.start_date, end_date: plan.end_date, status: plan.status, source: plan.source, summary: plan.summary,
-    note: plan.note, instruction: plan.instruction, revision: plan.revision, locked_at: plan.locked_at, zone: context.zone,
+    id: plan.id, kind: plan.kind, by: plan.plan_by || 'task', start_date: plan.start_date, end_date: plan.end_date, status: plan.status, source: plan.source, summary: localizeTimes(plan.summary, deps.locale),
+    note: localizeTimes(plan.note, deps.locale), instruction: plan.instruction, revision: plan.revision, locked_at: plan.locked_at, zone: context.zone,
     settings: { work_start: context.settings.work_start, work_end: context.settings.work_end },
-    rules: describeRules(context.settings),
-    blocks: live.map((block) => ({ id: block.id, task_id: block.task_id, title: block.title, tasks: (block.tasks || []).map(({ id, title }) => ({ id, title })), ...when(block.start, context.zone, 'start'), ...when(block.end, context.zone, 'end'), minutes: Math.round((block.end - block.start) / MINUTE), reason: block.reason, on_calendar: Boolean(block.event) })),
-    deferred: plan.deferred.map((item) => ({ ...item, title: context.candidates.find((task) => task.id === item.task_id)?.title || null })),
+    rules: describeRules(context.settings, deps.locale),
+    blocks: live.map((block) => ({ id: block.id, task_id: block.task_id, title: block.title, tasks: (block.tasks || []).map(({ id, title }) => ({ id, title })), ...when(block.start, context.zone, 'start'), ...when(block.end, context.zone, 'end'), minutes: Math.round((block.end - block.start) / MINUTE), reason: localizeTimes(block.reason, deps.locale), on_calendar: Boolean(block.event) })),
+    deferred: plan.deferred.map((item) => ({ ...item, reason: localizeTimes(item.reason, deps.locale), title: context.candidates.find((task) => task.id === item.task_id)?.title || null })),
     days: context.days.map((day) => ({
       day: day.day,
       events: day.events.map((event) => ({ id: event.id, key: event.key, ignored: Boolean(event.ignored), title: event.title, ...when(event.start, context.zone, 'start'), ...when(event.end, context.zone, 'end'), busy: event.busy, free: Boolean(event.free), all_day: event.all_day, calendar: event.calendar_name, color: event.color, pm: event.pm })),

@@ -1,4 +1,7 @@
-import { clock12, layoutLanes, minutesOfLocal, toClock } from '../lib/plan.js';
+'use client';
+
+import { layoutLanes, minutesOfLocal, toClock } from '../lib/plan.js';
+import { useClock, useLocalized } from './LocaleProvider.js';
 import { cn } from '../lib/utils.js';
 
 const PIXELS_PER_HOUR = 56;
@@ -14,6 +17,8 @@ const MIN_HEIGHT = 20;
  * `lunch` is the stretch kept clear for lunch when the day has none of its own.
  */
 export default function DayTimeline({ events, blocks, start, end, lunch = null, compact = false, onEvent = null }) {
+  const clock12 = useClock();
+  const said = useLocalized();
   const from = Math.max(Math.floor((Number(start.slice(0, 2)) * 60 + Number(start.slice(3, 5)) - 30) / 60) * 60, 0);
   const to = Math.min(Math.ceil((Number(end.slice(0, 2)) * 60 + Number(end.slice(3, 5)) + 30) / 60) * 60, 24 * 60);
   const top = (minutes) => ((Math.min(Math.max(minutes, from), to) - from) / 60) * PIXELS_PER_HOUR;
@@ -69,7 +74,7 @@ export default function DayTimeline({ events, blocks, start, end, lunch = null, 
           return (
             <div key={item.key} className={cn('absolute overflow-hidden rounded-sm border px-1.5 py-0.5 text-xs leading-tight shadow-xs',
               block.on_calendar ? 'border-success/40 bg-success-soft text-success' : 'border-info/40 bg-info-soft text-info')} style={spot(index, item.top, item.height)}
-            title={`${block.title} (${clock12(block.start_local)}–${clock12(block.end_local)})${block.reason ? `: ${block.reason}` : ''}`}>
+            title={`${block.title} (${clock12(block.start_local)}–${clock12(block.end_local)})${block.reason ? `: ${said(block.reason)}` : ''}`}>
               <span className="font-medium">{block.title}</span>
               {item.height > 36 && lanes[index].lanes === 1 ? <span className={cn('block opacity-80', compact && 'md:hidden')}>{clock12(block.start_local)}–{clock12(block.end_local)}</span> : null}
             </div>

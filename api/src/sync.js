@@ -5,13 +5,15 @@ import { clientFolders, findUnlinked, notesKind, slugify, titleize } from './sou
 import { fetchRepoIssues } from './sources/github.js';
 import { fetchTargetTasks } from './sources/clickup.js';
 import { fetchLinearIssues } from './sources/linear.js';
+import { fetchJiraIssues } from './sources/jira.js';
 import { sqlTime } from './db/store.js';
 import { linkPullRequests } from './links.js';
+import { watchRateLimits } from './sync-health.js';
 import { credentialsFor, identify, loadCredentials, readWithCredentials } from './accounts.js';
 
 // What `pm sync` can refresh. The notes only link clients to their folders; tasks come from the other three.
-export const sourceNames = ['markdown', 'github', 'clickup', 'linear'];
-export const taskSourceNames = ['github', 'clickup', 'linear'];
+export const sourceNames = ['markdown', 'github', 'clickup', 'linear', 'jira'];
+export const taskSourceNames = ['github', 'clickup', 'linear', 'jira'];
 
 export function syncSettings(env = process.env) {
   return {
@@ -81,7 +83,7 @@ export async function syncMarkdown(store, { notesRoot }) {
   return { count: 0, message: `${folders.length} client folders${unlinked ? `, ${unlinked} not linked to a client` : ''}` };
 }
 
-async function syncRemote(store, source, { projects, read, scopeOf, now }) {
+async function syncRemote(store, source, { projects, read, scopeOf, now, partial = false }) {
   const seenAt = sqlTime(now);
   const errors = [];
   const liveScopes = [];
@@ -100,11 +102,17 @@ async function syncRemote(store, source, { projects, read, scopeOf, now }) {
       // What left the list stays as done for a month, so "what did I finish" has an answer.
       await store.retireStaleTasks(scope, seenAt);
       count += tasks.length;
+      await store.syncScopeResult(scope, { source, projectId: project.id, name: project.name, ok: true, count: tasks.length });
     } catch (error) {
-      errors.push(error.message);
+      errors.push(`${project.name}: ${error.message}`);
+      await store.syncScopeResult(scope, { source, projectId: project.id, name: project.name, ok: false, message: error.message }).catch(() => {});
     }
   }
-  await store.deleteStaleScopes(source, liveScopes);
+  // A refresh of some projects (after a webhook) says nothing about the others, so it removes nothing.
+  if (!partial) {
+    await store.deleteStaleScopes(source, liveScopes);
+    await store.pruneSyncScopes(source, liveScopes);
+  }
   if (errors.length) {
     const error = new Error(errors.join('; '));
     error.count = count;
@@ -117,15 +125,22 @@ let running = null;
 
 /** Refreshes the named sources (all by default). Concurrent calls share one run. */
 export function runSync(store, options = {}) {
-  if (running) return running;
-  running = runSyncNow(store, options).finally(() => { running = null; });
-  return running;
+  // A refresh of chosen projects (from a webhook) waits for the run in progress rather than being lost to it.
+  if (running && !options.projectIds) return running;
+  const started = running ? running.catch(() => {}).then(() => runSyncNow(store, options)) : runSyncNow(store, options);
+  const tracked = started.finally(() => { if (running === tracked) running = null; });
+  running = tracked;
+  return tracked;
 }
 
-async function runSyncNow(store, { sources = sourceNames, settings = syncSettings(), fetch = globalThis.fetch, now = new Date() } = {}) {
+async function runSyncNow(store, { sources = sourceNames, projectIds = null, settings = syncSettings(), fetch: baseFetch = globalThis.fetch, now = new Date() } = {}) {
   const results = {};
-  const remote = sources.some((source) => source !== 'markdown') ? await store.projectsWithRemoteSources() : [];
-  const credentials = remote.length ? await loadCredentials(store, settings, { fetch }) : { github: [], clickup: [], linear: [] };
+  const partial = Array.isArray(projectIds);
+  // The API allowance each source reports while it is read, noted for the sources page.
+  const rates = new Map();
+  const fetch = watchRateLimits(baseFetch, rates);
+  const remote = (sources.some((source) => source !== 'markdown') ? await store.projectsWithRemoteSources() : []).filter((project) => !partial || projectIds.includes(project.id));
+  const credentials = remote.length ? await loadCredentials(store, settings, { fetch }) : { github: [], clickup: [], linear: [], jira: [] };
   const jobs = {
     markdown: () => syncMarkdown(store, { notesRoot: settings.notesRoot }),
     github: () => syncRemote(store, 'github', {
@@ -135,7 +150,7 @@ async function runSyncNow(store, { sources = sourceNames, settings = syncSetting
         async (token, credential) => fetchRepoIssues(project.github_repo, {
           token, fetch, assignee: project.assigned_only ? (await identify('github', credential, fetch)).login : null
         }), { what: `GitHub ${project.github_repo}` }),
-      now
+      now, partial
     }),
     clickup: () => syncRemote(store, 'clickup', {
       projects: remote.filter((project) => project.clickup_targets?.length),
@@ -151,7 +166,20 @@ async function runSyncNow(store, { sources = sourceNames, settings = syncSetting
         }
         return tasks;
       },
-      now
+      now, partial
+    }),
+    jira: () => syncRemote(store, 'jira', {
+      projects: remote.filter((project) => project.jira_targets?.length),
+      scopeOf: (project) => `jira:project:${project.id}`,
+      read: async (project) => {
+        const { targets, tasks } = await readWithCredentials(credentialsFor(project, 'jira', credentials),
+          (token) => fetchJiraIssues(project.jira_targets, { token, fetch, assignedToMe: project.assigned_only }), { what: `Jira for ${project.name}` });
+        if (targets.some((target, index) => target.name !== project.jira_targets[index]?.name || target.url !== project.jira_targets[index]?.url)) {
+          await store.updateProject(project.id, { jira_targets: targets });
+        }
+        return tasks;
+      },
+      now, partial
     }),
     linear: () => syncRemote(store, 'linear', {
       projects: remote.filter((project) => project.linear_targets?.length),
@@ -164,18 +192,18 @@ async function runSyncNow(store, { sources = sourceNames, settings = syncSetting
         }
         return tasks;
       },
-      now
+      now, partial
     })
   };
   for (const source of sources) {
     if (!jobs[source]) continue;
-    await store.syncStarted(source);
+    if (!partial) await store.syncStarted(source);
     try {
       const { count, message } = await jobs[source]();
-      await store.syncFinished(source, { ok: true, count, message });
+      if (!partial) await store.syncFinished(source, { ok: true, count, message, rate: rates.get(source) });
       results[source] = { ok: true, count, message };
     } catch (error) {
-      await store.syncFinished(source, { ok: false, count: error.count || 0, message: error.message });
+      if (!partial) await store.syncFinished(source, { ok: false, count: error.count || 0, message: error.message, rate: rates.get(source) });
       results[source] = { ok: false, count: error.count || 0, message: error.message };
     }
   }

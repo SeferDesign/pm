@@ -8,7 +8,7 @@ import { oauthMethods } from './store/oauth.js';
 export const projectStatuses = ['active', 'paused', 'done'];
 export const launchActions = ['t3', 'rex', 'editor'];
 const clientFields = ['slug', 'name', 'color', 'notes_folder', 'biz_client_id', 'linear_initiative', 'clickup_workspace', 'instructions', 'auto_pr', 'archived'];
-const projectFields = ['client_id', 'slug', 'name', 'status', 'description', 'repo_path', 'base_branch', 'instructions', 'agent_provider', 'agent_model', 'auto_pr', 'github_repo', 'github_account_id', 'clickup_targets', 'clickup_account_id', 'linear_targets', 'linear_account_id', 'assigned_only', 'notes_file'];
+const projectFields = ['client_id', 'slug', 'name', 'status', 'description', 'repo_path', 'base_branch', 'instructions', 'agent_provider', 'agent_model', 'auto_pr', 'github_repo', 'github_account_id', 'clickup_targets', 'clickup_account_id', 'linear_targets', 'linear_account_id', 'jira_targets', 'jira_account_id', 'assigned_only', 'notes_file'];
 const accountColumns = 'id, provider, external_id, login, name, avatar_url, scopes, token_expires_at, created_at, updated_at';
 
 /** MySQL's UTC "YYYY-MM-DD HH:MM:SS" for a Date. */
@@ -38,6 +38,7 @@ function presentClient(row) {
     ...('clickup_workspace' in row && { clickup_workspace: row.clickup_workspace ? json(row.clickup_workspace) : null }),
     ...('clickup_targets' in row && { clickup_targets: json(row.clickup_targets) }),
     ...('linear_targets' in row && { linear_targets: json(row.linear_targets) }),
+    ...('jira_targets' in row && { jira_targets: json(row.jira_targets) }),
     ...('assigned_only' in row && { assigned_only: Boolean(row.assigned_only) }),
     ...('auto_pr' in row && { auto_pr: row.auto_pr === null ? null : Boolean(row.auto_pr) }),
     ...('client_auto_pr' in row && { client_auto_pr: Boolean(row.client_auto_pr) }),
@@ -53,11 +54,23 @@ function presentProject(row) {
     ...row,
     ...('clickup_targets' in row && { clickup_targets: json(row.clickup_targets) }),
     ...('linear_targets' in row && { linear_targets: json(row.linear_targets) }),
+    ...('jira_targets' in row && { jira_targets: json(row.jira_targets) }),
     ...('assigned_only' in row && { assigned_only: Boolean(row.assigned_only) }),
     created_at: isoTime(row.created_at),
     updated_at: isoTime(row.updated_at),
     ...(row.open_count !== undefined && { open_count: Number(row.open_count), active_count: Number(row.active_count) })
   };
+}
+
+/**
+ * Where a pull request stands, for a task that is one or has one open: { checks, review, mergeable, threads, head_ref } (each
+ * null when GitHub did not say), or null for a task with no pull request.
+ */
+export function prStatus(row) {
+  const own = row.kind === 'pr';
+  if (!own && !Number(row.pr_count || 0)) return null;
+  const pick = (name) => (own ? row[name] : row[`lpr_${name}`]) ?? null;
+  return { checks: pick('pr_checks'), review: pick('pr_review'), mergeable: pick('pr_mergeable'), threads: pick('pr_threads') === null ? null : Number(pick('pr_threads')), head_ref: pick('pr_head_ref') };
 }
 
 export function presentTask(row) {
@@ -70,6 +83,19 @@ export function presentTask(row) {
     parent_title: row.parent_name ?? row.parent_title ?? null,
     parent_name: undefined,
     subtask_count: Number(row.subtask_count || 0),
+    pr_status: prStatus(row),
+    pr_checks: undefined,
+    pr_review: undefined,
+    pr_mergeable: undefined,
+    pr_threads: undefined,
+    pr_head_ref: undefined,
+    lpr_pr_checks: undefined,
+    lpr_pr_review: undefined,
+    lpr_pr_mergeable: undefined,
+    lpr_pr_threads: undefined,
+    lpr_pr_head_ref: undefined,
+    recurring: Boolean(row.recurring),
+    recurring_label: row.recurring_label ?? null,
     pr_count: Number(row.pr_count || 0),
     pr_url: row.pr_url ?? null,
     thread_status: row.thread_status ?? null,
@@ -101,7 +127,7 @@ function clientRow(input) {
 
 function projectRow(input) {
   const fields = pick(input, projectFields);
-  for (const field of ['clickup_targets', 'linear_targets']) {
+  for (const field of ['clickup_targets', 'linear_targets', 'jira_targets']) {
     if (fields[field] !== undefined) fields[field] = fields[field]?.length ? JSON.stringify(fields[field]) : null;
   }
   return fields;
@@ -138,6 +164,11 @@ const taskSelect = `SELECT t.*, c.slug AS client_slug, c.name AS client_name, c.
   (SELECT COUNT(*) FROM tasks ch WHERE ch.parent_key = t.external_key AND ch.state <> 'done') AS subtask_count,
   (SELECT COUNT(*) FROM tasks pr WHERE pr.closes_key = t.external_key AND pr.state <> 'done') AS pr_count,
   (SELECT pr.url FROM tasks pr WHERE pr.closes_key = t.external_key AND pr.state <> 'done' ORDER BY pr.id DESC LIMIT 1) AS pr_url,
+  (SELECT pr.pr_checks FROM tasks pr WHERE pr.closes_key = t.external_key AND pr.state <> 'done' ORDER BY pr.id DESC LIMIT 1) AS lpr_pr_checks,
+  (SELECT pr.pr_review FROM tasks pr WHERE pr.closes_key = t.external_key AND pr.state <> 'done' ORDER BY pr.id DESC LIMIT 1) AS lpr_pr_review,
+  (SELECT pr.pr_mergeable FROM tasks pr WHERE pr.closes_key = t.external_key AND pr.state <> 'done' ORDER BY pr.id DESC LIMIT 1) AS lpr_pr_mergeable,
+  (SELECT pr.pr_threads FROM tasks pr WHERE pr.closes_key = t.external_key AND pr.state <> 'done' ORDER BY pr.id DESC LIMIT 1) AS lpr_pr_threads,
+  (SELECT pr.pr_head_ref FROM tasks pr WHERE pr.closes_key = t.external_key AND pr.state <> 'done' ORDER BY pr.id DESC LIMIT 1) AS lpr_pr_head_ref,
   (SELECT th.status FROM task_threads th WHERE th.task_id = t.id AND th.status <> 'settled'
     ORDER BY FIELD(th.status, 'needs_you', 'working', 'idle'), th.id DESC LIMIT 1) AS thread_status,
   (SELECT th.link FROM task_threads th WHERE th.task_id = t.id AND th.status <> 'settled'
@@ -266,7 +297,7 @@ export class MySqlStore {
   /** Projects with a GitHub repository, ClickUp lists or Linear teams to read. */
   async projectsWithRemoteSources() {
     return (await this.query(`SELECT p.* FROM projects p JOIN clients c ON c.id = p.client_id
-      WHERE c.archived = FALSE AND p.status <> 'done' AND (p.github_repo IS NOT NULL OR JSON_LENGTH(p.clickup_targets) > 0 OR JSON_LENGTH(p.linear_targets) > 0)`)).map(presentProject);
+      WHERE c.archived = FALSE AND p.status <> 'done' AND (p.github_repo IS NOT NULL OR JSON_LENGTH(p.clickup_targets) > 0 OR JSON_LENGTH(p.linear_targets) > 0 OR JSON_LENGTH(p.jira_targets) > 0)`)).map(presentProject);
   }
 
   // --------------------------------------------------------------------------------------------------------- tasks
@@ -339,6 +370,13 @@ export class MySqlStore {
       parent_external_id: task.parent_external_id ?? null,
       parent_title: task.parent_title ? String(task.parent_title).slice(0, 1024) : null,
       parent_key: task.parent_external_id ? externalKey(task.source, task.parent_external_id) : null,
+      pr_checks: task.pr_checks ?? null,
+      pr_review: task.pr_review ?? null,
+      pr_mergeable: task.pr_mergeable ?? null,
+      pr_threads: task.pr_threads ?? null,
+      pr_head_ref: task.pr_head_ref ?? null,
+      recurring: task.recurring ? 1 : 0,
+      recurring_label: task.recurring_label ? String(task.recurring_label).slice(0, 255) : null,
       due_date: task.due_date ?? null,
       source_estimate_minutes: task.source_estimate_minutes ?? null,
       start_date: task.start_date ?? null,
@@ -618,14 +656,38 @@ export class MySqlStore {
       ON DUPLICATE KEY UPDATE started_at = UTC_TIMESTAMP()`, [source]);
   }
 
-  async syncFinished(source, { ok, count = 0, message = null }) {
-    await this.pool.query('UPDATE sync_runs SET finished_at = UTC_TIMESTAMP(), ok = ?, item_count = ?, message = ? WHERE source = ?',
-      [ok, count, message ? String(message).slice(0, 4000) : null, source]);
+  /** `rate` is the lowest API allowance seen during the run, `{ remaining, limit, resets_at }`, or null when none was seen. */
+  async syncFinished(source, { ok, count = 0, message = null, rate = null }) {
+    await this.pool.query(`UPDATE sync_runs SET finished_at = UTC_TIMESTAMP(), ok = ?, item_count = ?, message = ?,
+      last_ok_at = IF(?, UTC_TIMESTAMP(), last_ok_at),
+      rate_remaining = COALESCE(?, rate_remaining), rate_limit = COALESCE(?, rate_limit), rate_resets_at = COALESCE(?, rate_resets_at)
+      WHERE source = ?`,
+    [ok, count, message ? String(message).slice(0, 4000) : null, ok, rate?.remaining ?? null, rate?.limit ?? null, rate?.resets_at ? sqlTime(new Date(rate.resets_at)) : null, source]);
   }
 
+  /** How one project's read of a source went (its scope), kept so a failing project can be named. */
+  async syncScopeResult(scope, { source, projectId = null, name = null, ok, count = 0, message = null }) {
+    await this.pool.query(`INSERT INTO sync_scopes (scope, source, project_id, name, ok, message, item_count, attempted_at, last_ok_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(), IF(?, UTC_TIMESTAMP(), NULL))
+      ON DUPLICATE KEY UPDATE project_id = VALUES(project_id), name = VALUES(name), ok = VALUES(ok), message = VALUES(message),
+        item_count = VALUES(item_count), attempted_at = UTC_TIMESTAMP(), last_ok_at = IF(?, UTC_TIMESTAMP(), last_ok_at)`,
+    [scope, source, projectId, name, ok, message ? String(message).slice(0, 4000) : null, count, ok, ok]);
+  }
+
+  /** Forgets the projects of a source that are no longer read (removed from it). */
+  async pruneSyncScopes(source, liveScopes) {
+    if (!liveScopes.length) await this.pool.query('DELETE FROM sync_scopes WHERE source = ?', [source]);
+    else await this.pool.query('DELETE FROM sync_scopes WHERE source = ? AND scope NOT IN (?)', [source, liveScopes]);
+  }
+
+  /** Each source's last run, with how much allowance it had left and the projects that did not read. */
   async listSyncRuns() {
-    return (await this.query('SELECT * FROM sync_runs ORDER BY source')).map((row) => ({
-      ...row, ok: Boolean(row.ok), started_at: isoTime(row.started_at), finished_at: isoTime(row.finished_at)
+    const [runs, scopes] = await Promise.all([this.query('SELECT * FROM sync_runs ORDER BY source'), this.query('SELECT * FROM sync_scopes WHERE ok = FALSE ORDER BY source, name')]);
+    return runs.map((row) => ({
+      ...row, ok: Boolean(row.ok), started_at: isoTime(row.started_at), finished_at: isoTime(row.finished_at), last_ok_at: isoTime(row.last_ok_at), rate_resets_at: isoTime(row.rate_resets_at),
+      problems: scopes.filter((scope) => scope.source === row.source).map((scope) => ({
+        scope: scope.scope, project_id: scope.project_id, name: scope.name, message: scope.message, attempted_at: isoTime(scope.attempted_at), last_ok_at: isoTime(scope.last_ok_at)
+      }))
     }));
   }
 

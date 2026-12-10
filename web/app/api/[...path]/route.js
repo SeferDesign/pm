@@ -22,6 +22,7 @@ async function forward(request, context) {
         'X-Forwarded-Proto': protocol,
         ...(origin && { Origin: origin }),
         'User-Agent': request.headers.get('user-agent') || '',
+        ...(request.headers.get('accept-language') && { 'Accept-Language': request.headers.get('accept-language') }),
         ...(hasBody && { 'Content-Type': 'application/json' })
       },
       body: hasBody ? await request.text() : undefined,

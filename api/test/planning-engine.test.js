@@ -91,3 +91,17 @@ test('validation rejects what cannot happen: wrong task, outside free time, over
     'it does not have', 'it is not inside', 'it is not inside', 'it is not one', 'it is shorter than', 'it overlaps another block'
   ].sort());
 });
+
+test('a task with no estimate and no subtasks is 60 minutes, or the whole gap when the gap is 30 to 90', () => {
+  const settings = normalizePlanning({});
+  const at = (hour, minute = 0) => Date.UTC(2030, 5, 12, hour, minute);
+  const run = (slots, candidate) => proposeBlocks({ days: [{ day: '2030-06-12', slots }], candidates: [{ id: 1, title: 'T', why: [], ...candidate }], settings });
+  const minutes = (result) => result.blocks.map((block) => (block.end - block.start) / 60_000);
+  assert.deepEqual(minutes(run([{ start: at(9), end: at(13) }], { estimate: null, flexible: true })), [60]);
+  assert.deepEqual(minutes(run([{ start: at(9), end: at(10, 15) }], { estimate: null, flexible: true })), [75]);
+  assert.deepEqual(minutes(run([{ start: at(9), end: at(9, 40) }], { estimate: null, flexible: true })), [40]);
+  assert.equal(run([{ start: at(9), end: at(9, 20) }], { estimate: null, flexible: true }).deferred.length, 1);
+  // A task with subtasks, or with an estimate, is not stretched.
+  assert.deepEqual(minutes(run([{ start: at(9), end: at(10, 15) }], { estimate: null, flexible: false })), [60]);
+  assert.deepEqual(minutes(run([{ start: at(9), end: at(10, 15) }], { estimate: 45, flexible: false })), [45]);
+});

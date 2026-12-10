@@ -1,6 +1,6 @@
 // How planning behaves, kept as one setting you can change on the Plan settings page. Nothing here is fixed in code:
 // the 8:30 to 4:30 day is only the starting value.
-import { toMinutes } from './time.js';
+import { canonicalTime, toMinutes } from './time.js';
 
 export const defaultPlanning = {
   work_start: '08:30',
@@ -15,8 +15,12 @@ export const defaultPlanning = {
   lunch_end: '14:00',
   // Room kept around meetings and between blocks.
   buffer_minutes: 10,
-  // What a task is given when nothing says how long it takes, the shortest block worth making, and the longest one.
-  default_task_minutes: 45,
+  // What a task with no estimate and no subtasks is given: 60 minutes, stretched to fit a gap as long as 90 or squeezed into
+  // one as short as 30 when that is the time there is. (A task with subtasks takes the 60 as it is.) Then the shortest block
+  // worth making, and the longest one.
+  default_task_minutes: 60,
+  task_minutes_min: 30,
+  task_minutes_max: 90,
   min_block_minutes: 25,
   max_block_minutes: 120,
   // The most task time to put in one day.
@@ -43,28 +47,33 @@ export function normalizePlanning(input = {}, { strict = true } = {}) {
   const settings = { ...merged };
   const start = toMinutes(merged.work_start);
   const end = toMinutes(merged.work_end);
-  if (start === null || end === null) fail('Work hours need to be times like 08:30');
+  if (start === null || end === null) fail('Work hours need to be times like 8:30am');
   if (end <= start) fail('The working day has to end after it starts');
+  settings.work_start = canonicalTime(merged.work_start);
+  settings.work_end = canonicalTime(merged.work_end);
   settings.workdays = [...new Set((Array.isArray(merged.workdays) ? merged.workdays : []).map(Number))].filter((day) => Number.isInteger(day) && day >= 0 && day <= 6).sort();
   if (strict && !settings.workdays.length) fail('Pick at least one working day');
   settings.breaks = (Array.isArray(merged.breaks) ? merged.breaks : []).map((item) => {
     const from = toMinutes(item?.start);
     const to = toMinutes(item?.end);
-    if (from === null || to === null || to <= from) fail('Each break needs a start and a later end, like 12:00 to 12:30');
-    return { label: String(item.label || 'Break').slice(0, 40), start: item.start, end: item.end };
+    if (from === null || to === null || to <= from) fail('Each break needs a start and a later end, like 12pm to 12:30pm');
+    return { label: String(item.label || 'Break').slice(0, 40), start: canonicalTime(item.start), end: canonicalTime(item.end) };
   });
   const lunchFrom = toMinutes(merged.lunch_start);
   const lunchTo = toMinutes(merged.lunch_end);
-  if (lunchFrom === null || lunchTo === null) fail('The lunch window needs times like 10:00');
+  if (lunchFrom === null || lunchTo === null) fail('The lunch window needs times like 10am');
+  settings.lunch_start = canonicalTime(merged.lunch_start);
+  settings.lunch_end = canonicalTime(merged.lunch_end);
   const lunchMinutes = Number(merged.lunch_minutes);
   if (!Number.isFinite(lunchMinutes) || lunchMinutes < 0 || lunchMinutes > 180) fail('lunch minutes has to be between 0 and 180 (0 turns it off)');
   settings.lunch_minutes = Math.round(lunchMinutes);
   if (settings.lunch_minutes && lunchTo - lunchFrom < settings.lunch_minutes) fail('The lunch window has to be at least as long as lunch');
-  for (const [name, min, max] of [['buffer_minutes', 0, 120], ['default_task_minutes', 5, 480], ['min_block_minutes', 5, 240], ['max_block_minutes', 15, 480], ['max_focus_minutes', 30, 1440]]) {
+  for (const [name, min, max] of [['buffer_minutes', 0, 120], ['default_task_minutes', 5, 480], ['task_minutes_min', 5, 480], ['task_minutes_max', 5, 480], ['min_block_minutes', 5, 240], ['max_block_minutes', 15, 480], ['max_focus_minutes', 30, 1440]]) {
     const value = Number(merged[name]);
     if (!Number.isFinite(value) || value < min || value > max) fail(`${name.replace(/_/g, ' ')} has to be between ${min} and ${max}`);
     settings[name] = Math.round(value);
   }
+  if (settings.task_minutes_min > settings.default_task_minutes || settings.default_task_minutes > settings.task_minutes_max) fail('A task without an estimate has to be between its shortest and longest time, and its usual time in between');
   if (settings.min_block_minutes > settings.max_block_minutes) fail('The shortest block cannot be longer than the longest');
   if (!['project', 'task'].includes(merged.plan_by)) fail('plan_by has to be project or task');
   settings.use_claude = Boolean(merged.use_claude);
@@ -90,8 +99,10 @@ export function normalizePlanning(input = {}, { strict = true } = {}) {
 export const planningZone = (settings, env = process.env) => settings.timezone || env.TZ || 'UTC';
 
 export async function loadPlanning(store) {
-  const saved = await store.getSetting('planning');
-  return normalizePlanning(saved ? JSON.parse(saved) : {}, { strict: false });
+  const saved = (await store.getSetting('planning')) ? JSON.parse(await store.getSetting('planning')) : {};
+  // Saved before 30 to 90 minutes existed, with the old 45-minute default untouched: it moves to the new default.
+  if (!('task_minutes_min' in saved) && saved.default_task_minutes === 45) delete saved.default_task_minutes;
+  return normalizePlanning(saved, { strict: false });
 }
 
 export async function savePlanning(store, changes) {

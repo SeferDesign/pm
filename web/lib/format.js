@@ -1,7 +1,7 @@
 export const emptyValue = '—';
 
 // Where tasks come from, and (with Notes) every source the Sources page shows. Notes make no tasks: they are for reading.
-export const taskSourceLabels = { github: 'GitHub', clickup: 'ClickUp', linear: 'Linear' };
+export const taskSourceLabels = { github: 'GitHub', clickup: 'ClickUp', linear: 'Linear', jira: 'Jira' };
 export const sourceLabels = { markdown: 'Notes', ...taskSourceLabels };
 export const statusLabels = { open: 'Open', in_progress: 'In progress', done: 'Done', dropped: 'Dropped' };
 
@@ -15,6 +15,19 @@ export function timeAgo(value, now = Date.now()) {
   const [unit, size] = units.find(([, length]) => seconds >= length) || ['minute', 60];
   return new Intl.RelativeTimeFormat('en', { numeric: 'auto' }).format(-Math.round(seconds / size), unit);
 }
+
+/** "4,812 of 5,000 requests left, resetting in 40 minutes": what a source's API allowance is, or null when none was seen. */
+export function rateLimitText(run, now = Date.now()) {
+  if (run?.rate_remaining === null || run?.rate_remaining === undefined) return null;
+  const left = Number(run.rate_remaining).toLocaleString('en');
+  const of = run.rate_limit ? ` of ${Number(run.rate_limit).toLocaleString('en')}` : '';
+  const seconds = run.rate_resets_at ? Math.round((Date.parse(run.rate_resets_at) - now) / 1000) : null;
+  const reset = seconds !== null && seconds > 0 ? `, resetting in ${seconds >= 3600 ? `${Math.round(seconds / 3600)} h` : `${Math.max(Math.round(seconds / 60), 1)} min`}` : '';
+  return `${left}${of} requests left${reset}`;
+}
+
+/** True when a source is nearly out of API allowance (under a tenth, or under 50 requests). */
+export const rateLimitLow = (run) => run?.rate_remaining !== null && run?.rate_remaining !== undefined && (run.rate_remaining < 50 || (run.rate_limit && run.rate_remaining / run.rate_limit < 0.1));
 
 /** "Dec 8, 2026". A plain day ("2026-12-08") is shown as is; a moment is shown as its day in your timezone. */
 export function formatDate(value) {

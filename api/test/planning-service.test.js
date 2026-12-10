@@ -48,7 +48,7 @@ async function setup(events = [], { agent = true, by = 'task' } = {}) {
   const { google, written } = fakeGoogle(events);
   const app = createApp({ store, apiAccessToken: 't', settings: { tokenKey: key }, sync: async () => ({}), oauth, google });
   if (agent) await inject(app, { method: 'POST', url: '/v1/launches/claim', headers: auth, payload: { host: 'mac' } });
-  const call = async (method, url, payload) => inject(app, { method, url: `/v1${url}`, headers: auth, payload });
+  const call = async (method, url, payload, headers) => inject(app, { method, url: `/v1${url}`, headers: { ...auth, ...headers }, payload });
   await call('PATCH', '/planning/settings', { timezone: tz, plan_by: by });
   await call('POST', '/calendars/sync');
   return { store, app, call, written };
@@ -231,7 +231,7 @@ test('locking writes one event per block to your main calendar (never a new one)
   assert.equal((await call('GET', '/planning/settings')).json().target_calendar, null);
   // The tasks remember what was planned: a day, and a length where there was none.
   const copy = await store.getTask(2);
-  assert.deepEqual([copy.planned_for, copy.estimate_minutes], [DAY, 45]);
+  assert.deepEqual([copy.planned_for, copy.estimate_minutes], [DAY, 50]); // no estimate: it took the 50-minute gap it was planned in
 
   // Drop one block and move the other; lock again.
   const kept = { ...plan.blocks[0], start: new Date(at('13:00')).toISOString(), end: new Date(at('14:00')).toISOString() };
@@ -356,7 +356,7 @@ test('lunch: 30 minutes are kept clear at noon unless an event named lunch is al
   assert.deepEqual([plan.days[0].lunch.start_local, plan.days[0].lunch.end_local], [`${DAY}T12:00`, `${DAY}T12:30`]);
   assert.ok(plan.days[0].free.every((slot) => slot.end_local <= `${DAY}T12:00` || slot.start_local >= `${DAY}T12:30`));
   assert.ok(plan.blocks.every((block) => block.end_local <= `${DAY}T12:00` || block.start_local >= `${DAY}T12:30`));
-  assert.match(plan.rules.find((rule) => rule.id === 'lunch').text, /"lunch" in its name falls between 10:00 and 14:00, 30 minutes/);
+  assert.match(plan.rules.find((rule) => rule.id === 'lunch').text, /"lunch" in its name falls between 10 AM and 2 PM, 30 minutes/);
 
   // Lunch on the calendar (even marked free) means the day keeps nothing extra clear.
   const lunchEvent = { ...meeting, id: 'e3', ical_uid: 'u3', title: 'Lunch with Sam', start: at('13:00'), end: at('14:00'), busy: false, free: true };
@@ -377,8 +377,10 @@ test('the rules in force are listed with the settings and with each plan', async
   const { call } = await setup();
   const settings = (await call('GET', '/planning/settings')).json();
   assert.deepEqual(settings.rules.map((rule) => rule.id), ['hours', 'meetings', 'free', 'lunch', 'blocks', 'rank', 'due', 'plan_by', 'valid', 'ai', 'booking']);
-  assert.match(settings.rules[0].text, /Mon to Fri, from 08:30 to 16:30/);
+  assert.match(settings.rules[0].text, /Mon to Fri, from 8:30 AM to 4:30 PM/);
+  const british = (await call('GET', '/planning/settings', undefined, { 'accept-language': 'en-GB' })).json();
+  assert.match(british.rules[0].text, /from 8:30 to 16:30/);
   const changed = (await call('PATCH', '/planning/settings', { breaks: [{ label: 'School run', start: '15:00', end: '15:30' }], buffer_minutes: 5 })).json();
-  assert.match(changed.rules.find((rule) => rule.id === 'breaks').text, /School run 15:00-15:30/);
+  assert.match(changed.rules.find((rule) => rule.id === 'breaks').text, /School run 3 PM to 3:30 PM/);
   assert.match(changed.rules.find((rule) => rule.id === 'meetings').text, /5 minutes of room/);
 });

@@ -11,7 +11,28 @@ nonisolated enum Keychain {
         [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: account]
     }
 
+    /// A Mac build with no team signature (`make run`, `make test`, an ad hoc install) has a different identity after every rebuild,
+    /// so the Keychain asks for the login password each time it touches an item the signed app made. Those builds keep the sign-in
+    /// in UserDefaults instead (under their own keys, never the installed app's Keychain item). Signed builds and iOS use the Keychain.
+    nonisolated static let usesKeychain: Bool = {
+        #if os(macOS)
+        var code: SecCode?
+        var staticCode: SecStaticCode?
+        var info: CFDictionary?
+        guard SecCodeCopySelf([], &code) == errSecSuccess, let code,
+              SecCodeCopyStaticCode(code, [], &staticCode) == errSecSuccess, let staticCode,
+              SecCodeCopySigningInformation(staticCode, SecCSFlags(rawValue: kSecCSSigningInformation), &info) == errSecSuccess,
+              let info = info as? [String: Any] else { return false }
+        return info[kSecCodeInfoTeamIdentifier as String] != nil
+        #else
+        return true
+        #endif
+    }()
+
+    private static func defaultsKey(_ account: String) -> String { "unsigned-build.\(service).\(account)" }
+
     private static func read(_ account: String) -> Data? {
+        guard usesKeychain else { return UserDefaults.standard.data(forKey: defaultsKey(account)) }
         var request = query(account)
         request[kSecReturnData as String] = true
         request[kSecMatchLimit as String] = kSecMatchLimitOne
@@ -21,6 +42,10 @@ nonisolated enum Keychain {
     }
 
     private static func save(_ data: Data, account: String) -> Bool {
+        guard usesKeychain else {
+            UserDefaults.standard.set(data, forKey: defaultsKey(account))
+            return true
+        }
         delete(account)
         var item = query(account)
         item[kSecValueData as String] = data
@@ -29,6 +54,7 @@ nonisolated enum Keychain {
     }
 
     private static func delete(_ account: String) {
+        guard usesKeychain else { return UserDefaults.standard.removeObject(forKey: defaultsKey(account)) }
         SecItemDelete(query(account) as CFDictionary)
     }
 

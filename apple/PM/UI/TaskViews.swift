@@ -26,9 +26,31 @@ struct TaskMenu: View {
         Button("Open in Rex") { Task { await session.launch(task: task, action: "rex") } }
         Button("Open in editor") { Task { await session.launch(task: task, action: "editor") } }
         Button("Copy as prompt") { Task { await session.copyPrompt(task) } }
+        if let pr = task.prStatus {
+            Divider()
+            PullRequestMenuItems(task: task, status: pr)
+        }
         if let url = task.url.flatMap(URL.init(string:)) {
             Divider()
             Link("Open in \(task.sourceName)", destination: url)
+        }
+    }
+}
+
+/// What to do about a task's pull request: run its failed checks again, send an agent back to fix them or to answer the review,
+/// or copy that prompt. Each is enabled only when there is something to do.
+struct PullRequestMenuItems: View {
+    @Environment(AppSession.self) private var session
+    var task: PMTask
+    var status: PRStatus
+
+    var body: some View {
+        Button("Re-run failed checks") { Task { await session.rerunChecks(task) } }.disabled(!status.checksFailing)
+        Button("Fix CI with an agent") { Task { await session.launch(task: task, followup: "fix_ci") } }.disabled(!status.checksFailing || task.projectRepoPath == nil)
+        Button("Address review comments with an agent") { Task { await session.launch(task: task, followup: "address_review") } }.disabled(!status.needsReview || task.projectRepoPath == nil)
+        Menu("Copy follow-up prompt") {
+            Button("Fix CI") { Task { await session.copyFollowUpPrompt(task, kind: "fix_ci") } }.disabled(!status.checksFailing)
+            Button("Address review") { Task { await session.copyFollowUpPrompt(task, kind: "address_review") } }.disabled(!status.needsReview)
         }
     }
 }
@@ -153,6 +175,19 @@ private struct TaskDetailBody: View {
                     .disabled(task.projectRepoPath == nil)
                     .help(task.projectRepoPath == nil ? "Set a repository folder on the project first (on the web: project settings)." : "Opens or starts a T3 thread for this task")
 
+                if let pr = task.prStatus {
+                    Divider().overlay(Theme.divider)
+                    Text("Pull request").font(Theme.heading)
+                    HStack(spacing: 6) {
+                        Button("Re-run failed checks") { Task { await session.rerunChecks(task) } }.buttonStyle(.quiet).disabled(!pr.checksFailing)
+                        Menu {
+                            PullRequestMenuItems(task: task, status: pr)
+                        } label: { Label("Follow up", systemImage: "arrow.uturn.forward") }
+                        .menuStyle(.button).buttonStyle(.quiet).fixedSize()
+                    }
+                    if let branch = pr.headRef { Text(branch).font(Theme.mono).foregroundStyle(Theme.secondary).textSelection(.enabled) }
+                }
+
                 if let body = task.body, !body.isEmpty {
                     Divider().overlay(Theme.divider)
                     MarkdownView(source: body)
@@ -193,7 +228,14 @@ private struct FlowChips: View {
             if let due = task.dueText { Chip(due, systemImage: "flag", tint: task.isOverdue ? Theme.danger : Theme.secondary) }
             if let plan = task.plannedFor { Chip("Planned \(Day.relative(plan))", systemImage: "calendar") }
             Chip(task.sourceName, systemImage: task.sourceIcon)
+            if task.recurring == true { Chip("Recurring", systemImage: "repeat") }
             if let minutes = task.estimateMinutes { Chip(Clock.duration(minutes), systemImage: "clock") }
+            if let pr = task.prStatus {
+                if let text = pr.checksText { Chip(text, systemImage: pr.checksFailing ? "xmark.circle" : pr.checks == "passing" ? "checkmark.circle" : "circle.dotted", tint: pr.checksFailing ? Theme.danger : pr.checks == "passing" ? Theme.success : Theme.secondary) }
+                if let text = pr.reviewText { Chip(text, systemImage: pr.changesRequested ? "exclamationmark.bubble" : pr.review == "approved" ? "checkmark.seal" : "eye", tint: pr.changesRequested ? Theme.danger : pr.review == "approved" ? Theme.success : Theme.secondary) }
+                if let text = pr.threadsText { Chip(text, systemImage: "text.bubble", tint: Theme.danger) }
+                if let text = pr.conflictText { Chip(text, systemImage: "arrow.triangle.merge", tint: Theme.danger) }
+            }
         }
     }
 }

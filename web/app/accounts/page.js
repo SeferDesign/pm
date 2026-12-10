@@ -1,6 +1,7 @@
 import { getApiData } from '../../lib/api.js';
 import { timeAgo } from '../../lib/format.js';
 import { ConnectButton, DisconnectButton } from '../../components/AccountButtons.js';
+import JiraConnectForm from '../../components/JiraConnectForm.js';
 import BizEnvironment from '../../components/BizEnvironment.js';
 import CalendarPicker from '../../components/CalendarPicker.js';
 import BrandIcon from '../../components/BrandIcon.js';
@@ -15,6 +16,7 @@ const about = {
   github: { label: 'GitHub', reads: 'open issues and pull requests', env: 'GITHUB_TOKEN (or `gh auth token`)', prefix: 'GITHUB' },
   clickup: { label: 'ClickUp', reads: 'open tasks in the lists, folders and spaces you follow', env: 'CLICKUP_API_TOKEN', prefix: 'CLICKUP' },
   linear: { label: 'Linear', reads: 'open issues in the teams and projects you follow', env: 'LINEAR_API_KEY', prefix: 'LINEAR' },
+  jira: { label: 'Jira', reads: 'open issues in the Jira projects you follow', env: null, prefix: 'JIRA' },
   google: { label: 'Google Calendar', reads: 'your calendars, to plan around your meetings', env: null, prefix: 'GOOGLE' },
   biz: { label: 'Biz (optional)', reads: 'your clients, to create pm clients from them or tie yours to them', env: null, prefix: 'BIZ' }
 };
@@ -30,7 +32,7 @@ export default async function AccountsPage({ searchParams }) {
 
   return (
     <>
-      <PageHeading title="Accounts" description="Connect as many GitHub, ClickUp and Linear accounts as you work in. A project reads its repository, lists or teams with the account you pick for it, or with whichever connected account can see it." />
+      <PageHeading title="Accounts" description="Connect as many GitHub, ClickUp, Linear and Jira accounts as you work in. A project reads its repository, lists or teams with the account you pick for it, or with whichever connected account can see it." />
       {signInError ? <Notice title="Sign-in did not finish">{signInError}</Notice> : null}
       {connected ? <p className="text-sm text-success">Connected {about[connectedProvider]?.label} {connectedLogin}. {connectedProvider === 'google' ? 'Choose which of its calendars to plan around below.' : 'Its projects are syncing now.'}</p> : null}
       <div className="grid gap-4 lg:grid-cols-2 2xl:grid-cols-3">
@@ -73,7 +75,9 @@ export default async function AccountsPage({ searchParams }) {
                 {status.environment_token ? (
                   <p className="text-muted-foreground"><Badge variant="outline">Fallback</Badge> {info.env} is set, and is tried after connected accounts.</p>
                 ) : null}
-                {status.oauth ? (
+                {status.token_connect ? (
+                  <JiraConnectForm />
+                ) : status.oauth ? (
                   <div><ConnectButton provider={provider} /></div>
                 ) : (
                   <div className="grid gap-2 text-muted-foreground">

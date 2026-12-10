@@ -9,6 +9,41 @@ struct ModelTests {
         return decoder
     }()
 
+    @Test func syncHealthAndWebhooksDecode() throws {
+        let runs = try decoder.decode([SyncRun].self, from: Data(#"[{"source":"github","ok":false,"item_count":3,"rate_remaining":4812,"rate_limit":5000,"problems":[{"scope":"github:acme/x","name":"Site","message":"Not Found"}]}]"#.utf8))
+        #expect(runs[0].problems?.first?.name == "Site")
+        #expect(runs[0].allowanceText != nil)
+        let hooks = try decoder.decode(WebhookList.self, from: Data(#"{"webhooks":[{"source":"github","secret_set":true,"live":true,"seen_at":"2026-12-09T10:00:00Z","count":1}]}"#.utf8))
+        #expect(hooks.webhooks[0].stateText == "live, 1 event so far")
+    }
+
+    @Test func aJiraTaskAndAccountDecode() throws {
+        let task = try decoder.decode(PMTask.self, from: Data(#"{"id":5,"title":"Fix login","source":"jira","state":"active","focus":false,"external_id":"WEB-12"}"#.utf8))
+        #expect(task.sourceName == "Jira")
+        #expect(task.sourceIcon == "rectangle.stack")
+        let accounts = try decoder.decode(Accounts.self, from: Data(#"{"accounts":[{"id":3,"provider":"jira","login":"rob@example.com","name":"acme.atlassian.net"}]}"#.utf8))
+        #expect(accounts.accounts[0].provider == "jira")
+    }
+
+    @Test func aPullRequestStatusDecodesAndSaysWhatIsWrong() throws {
+        let task = try decoder.decode(PMTask.self, from: Data(#"{"id":1,"title":"Fix footer","source":"github","state":"open","focus":false,"pr_count":1,"pr_status":{"checks":"failing","review":"changes_requested","mergeable":"conflicting","threads":2,"head_ref":"eng-1-fix"}}"#.utf8))
+        let status = try #require(task.prStatus)
+        #expect(status.checksText == "CI failing")
+        #expect(status.reviewText == "Changes requested")
+        #expect(status.threadsText == "2 open comments")
+        #expect(status.conflictText == "Merge conflict")
+        #expect(status.headRef == "eng-1-fix")
+        #expect(status.problemTexts == ["CI failing", "Changes requested", "Merge conflict", "2 open comments"])
+        #expect(status.needsReview)
+        let good = try decoder.decode(PRStatus.self, from: Data(#"{"checks":"passing","review":"approved","mergeable":"mergeable","threads":0}"#.utf8))
+        #expect(good.problemTexts.isEmpty)
+        #expect(!good.needsReview)
+        #expect(good.checksText == "CI passing")
+        #expect(PRStatus(checks: "pending", threads: 1).checksText == "CI running")
+        let none = try decoder.decode(PMTask.self, from: Data(#"{"id":2,"title":"x","source":"github","state":"open","focus":false,"pr_status":null}"#.utf8))
+        #expect(none.prStatus == nil)
+    }
+
     @Test func taskDecodesWithMissingFields() throws {
         let json = ##"{"id":7,"title":"Fix the thing","source":"clickup","state":"active","focus":true,"client_name":"Globex","client_color":"#019eff","due_date":"2026-12-09","project_repo_path":"/tmp/x"}"##
         let task = try decoder.decode(PMTask.self, from: Data(json.utf8))

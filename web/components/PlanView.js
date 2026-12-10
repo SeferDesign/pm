@@ -5,7 +5,8 @@ import { useRouter } from 'next/navigation';
 import { LoaderCircle, CalendarPlus, CalendarX, Plus, Sparkles, Trash2, Undo2, X, RotateCw } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
-import { applyEdits, clock12, dayLabel, dayOfLocal, duration } from '../lib/plan.js';
+import { useClock, useLocalized } from './LocaleProvider.js';
+import { applyEdits, dayLabel, dayOfLocal, duration } from '../lib/plan.js';
 import DayTimeline from './DayTimeline.js';
 import PlanRules from './PlanRules.js';
 import BrandIcon from './BrandIcon.js';
@@ -21,6 +22,8 @@ const statusText = { drafting: 'AI is planning', proposed: 'Proposed', locked: '
  * length by block) and saved when you book, or with "Save changes".
  */
 export default function PlanView({ initial }) {
+  const clock12 = useClock();
+  const said = useLocalized();
   const router = useRouter();
   const [plan, setPlan] = useState(initial);
   const [edits, setEdits] = useState({});
@@ -109,11 +112,11 @@ export default function PlanView({ initial }) {
         </div>
       </div>
 
-      {plan.note ? <p className="text-sm text-muted-foreground">{plan.note}</p> : null}
-      {plan.summary ? <p className="text-sm">{plan.summary}</p> : null}
+      {plan.note ? <p className="text-sm text-muted-foreground">{said(plan.note)}</p> : null}
+      {plan.summary ? <p className="text-sm">{said(plan.summary)}</p> : null}
       {plan.problems?.length ? (
         <ul className="grid gap-1 rounded-md border border-border bg-muted/40 px-3 py-2 text-sm text-muted-foreground">
-          {plan.problems.map((problem) => <li key={problem}>{problem}</li>)}
+          {plan.problems.map((problem) => <li key={problem}>{said(problem)}</li>)}
         </ul>
       ) : null}
 
@@ -154,7 +157,7 @@ export default function PlanView({ initial }) {
               <div className="flex items-start gap-2">
                 <div className="min-w-0 flex-1">
                   <div className="font-medium">{block.title}</div>
-                  {block.reason ? <div className="text-xs text-muted-foreground">{block.reason}</div> : null}
+                  {block.reason ? <div className="text-xs text-muted-foreground">{said(block.reason)}</div> : null}
                   {block.tasks?.length ? <div className="mt-1 text-xs text-muted-foreground">{block.tasks.map((task) => task.title).join(' · ')}</div> : null}
                 </div>
                 {locked ? null : (
@@ -189,7 +192,7 @@ export default function PlanView({ initial }) {
           {plan.deferred.length ? (
             <div className="grid gap-1 text-sm">
               <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Did not fit</div>
-              {plan.deferred.map((item) => <div key={item.task_id} className="text-muted-foreground">{item.title || `Task ${item.task_id}`}: {item.reason}</div>)}
+              {plan.deferred.map((item) => <div key={item.task_id} className="text-muted-foreground">{item.title || `Task ${item.task_id}`}: {said(item.reason)}</div>)}
             </div>
           ) : null}
 

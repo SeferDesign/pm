@@ -364,7 +364,33 @@ export const migrations = [
     UNIQUE INDEX oauth_device_user_code_unique (user_code)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`],
   [42, 'ALTER TABLE clients ADD COLUMN linear_initiative JSON NULL AFTER biz_client_id'],
-  [43, 'ALTER TABLE clients ADD COLUMN clickup_workspace JSON NULL AFTER linear_initiative']
+  [43, 'ALTER TABLE clients ADD COLUMN clickup_workspace JSON NULL AFTER linear_initiative'],
+  // A task a source repeats on a schedule (a Linear issue made by a recurring template), and the template's name.
+  [44, 'ALTER TABLE tasks ADD COLUMN recurring BOOLEAN NOT NULL DEFAULT FALSE AFTER parent_key, ADD COLUMN recurring_label VARCHAR(255) NULL AFTER recurring'],
+  // Sync health: when a source last worked, how much of its API allowance was left, and how each project's read went.
+  [45, `ALTER TABLE sync_runs ADD COLUMN last_ok_at DATETIME NULL, ADD COLUMN rate_remaining INT NULL, ADD COLUMN rate_limit INT NULL,
+    ADD COLUMN rate_resets_at DATETIME NULL`],
+  [46, `CREATE TABLE IF NOT EXISTS sync_scopes (
+    scope VARCHAR(255) NOT NULL PRIMARY KEY,
+    source VARCHAR(16) NOT NULL,
+    project_id BIGINT UNSIGNED NULL,
+    name VARCHAR(255) NULL,
+    ok BOOLEAN NOT NULL DEFAULT TRUE,
+    message TEXT NULL,
+    item_count INT NOT NULL DEFAULT 0,
+    attempted_at DATETIME NULL,
+    last_ok_at DATETIME NULL,
+    INDEX sync_scopes_source_idx (source)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`],
+  // Jira: a project follows Jira projects by key ([{ kind: 'project', id: 'WEB', name }]), read with an optional pinned account.
+  [47, `ALTER TABLE projects
+    ADD COLUMN jira_targets JSON NULL AFTER linear_account_id,
+    ADD COLUMN jira_account_id BIGINT UNSIGNED NULL AFTER jira_targets,
+    ADD CONSTRAINT projects_jira_account_fk FOREIGN KEY (jira_account_id) REFERENCES accounts(id) ON DELETE SET NULL`],
+  // A pull request's standing, read at each sync and by webhooks: checks (passing, failing, pending), the review decision, whether it
+  // merges cleanly, how many review threads are open, and its branch.
+  [48, `ALTER TABLE tasks ADD COLUMN pr_checks VARCHAR(16) NULL, ADD COLUMN pr_review VARCHAR(24) NULL, ADD COLUMN pr_mergeable VARCHAR(16) NULL,
+    ADD COLUMN pr_threads INT NULL, ADD COLUMN pr_head_ref VARCHAR(255) NULL`]
 ];
 
 // A lock keeps two starting API containers (a blue/green rollout) from running the same migration at once.

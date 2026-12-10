@@ -25,7 +25,7 @@ export default async function TasksPage({ searchParams }) {
 
   return (
     <>
-      <PageHeading title="Tasks" description={`${plural(tasks.data.length, 'task')} from GitHub, ClickUp and Linear.`}>
+      <PageHeading title="Tasks" description={`${plural(tasks.data.length, 'task')} from GitHub, ClickUp, Linear and Jira.`}>
         <NewTaskDialog />
       </PageHeading>
       <form className="filter-row" action="/tasks">

@@ -109,7 +109,7 @@ struct Chip: View {
     }
 }
 
-/// A source's own logo: GitHub's mark follows the text color, ClickUp's and Linear's keep their brand colors. Falls back to a
+/// A source's own logo: GitHub's mark follows the text color, ClickUp's, Linear's and Jira's keep their brand colors. Falls back to a
 /// plain icon for anything else (notes).
 struct SourceLogo: View {
     var source: String
@@ -120,6 +120,7 @@ struct SourceLogo: View {
         case "github": Image("LogoGitHub").resizable().scaledToFit().frame(width: size, height: size).foregroundStyle(Theme.primary).accessibilityLabel("GitHub")
         case "clickup": Image("LogoClickUp").resizable().scaledToFit().frame(width: size, height: size).accessibilityLabel("ClickUp")
         case "linear": Image("LogoLinear").resizable().scaledToFit().frame(width: size, height: size).accessibilityLabel("Linear")
+        case "jira": Image("LogoJira").resizable().scaledToFit().frame(width: size, height: size).accessibilityLabel("Jira")
         default: Image(systemName: "doc.text").font(.system(size: size - 2)).foregroundStyle(Theme.secondary)
         }
     }
@@ -130,7 +131,7 @@ struct SourceLogo: View {
 struct RichMenuPicker<Value: Hashable>: View {
     enum Mark {
         case none
-        /// "github", "clickup" or "linear".
+        /// "github", "clickup", "linear" or "jira".
         case source(String)
         case color(Color?)
         case symbol(String, Color? = nil)
@@ -194,6 +195,7 @@ extension PMTask {
         case "github": "arrow.triangle.branch"
         case "clickup": "checkmark.circle"
         case "linear": "square.stack.3d.up"
+        case "jira": "rectangle.stack"
         default: "doc.text"
         }
     }
@@ -203,6 +205,7 @@ extension PMTask {
         case "github": "GitHub"
         case "clickup": "ClickUp"
         case "linear": "Linear"
+        case "jira": "Jira"
         default: source.capitalized
         }
     }
@@ -247,6 +250,7 @@ struct TaskRow: View {
                     if showProject, let project = task.projectName { ProjectChip(name: project) }
                     if let plan = task.plannedFor, !task.isDone { Chip(Day.relative(plan), systemImage: "calendar") }
                     if let due = task.dueText { Chip(due, systemImage: "flag", tint: task.isOverdue ? Theme.danger : Theme.secondary) }
+                    ForEach(task.prStatus?.problemTexts ?? [], id: \.self) { Chip($0, systemImage: "exclamationmark.triangle", tint: Theme.danger) }
                     Image(systemName: task.sourceIcon).font(.system(size: 11)).foregroundStyle(Theme.tertiary)
                 }
             }
@@ -268,6 +272,7 @@ struct TaskRow: View {
             if task.focus { Image(systemName: "star.fill").font(.system(size: 10)).foregroundStyle(Theme.inProgress).accessibilityLabel("Focus") }
             if let plan = task.plannedFor, !task.isDone { Chip(Day.relative(plan), systemImage: "calendar") }
             if let due = task.dueText { Chip(due, systemImage: "flag", tint: task.isOverdue ? Theme.danger : Theme.secondary) }
+            if let problem = task.prStatus?.problemTexts.first { Chip(problem, systemImage: "exclamationmark.triangle", tint: Theme.danger) }
             if showClient, let client = task.clientName { ClientChip(name: client, color: task.clientColorValue) }
             if showProject, let project = task.projectName { ProjectChip(name: project) }
         }

@@ -60,7 +60,9 @@ export function rankCandidates(tasks, { days, today }) {
     found.push({
       id: task.id, title: task.title, client: task.client_name || null, project: task.project_name || null, client_id: task.client_id ?? null, project_id: task.project_id ?? null, state: task.state,
       due, planned, priority: task.priority || null, source: task.source, url: task.url || null,
-      estimate, estimated: estimate === null, score, why
+      estimate, estimated: estimate === null, subtasks: Number(task.subtask_count || 0),
+      // No estimate and no subtasks: its time can stretch or shrink to the gap it is planned in.
+      flexible: estimate === null && !Number(task.subtask_count || 0), score, why
     });
   }
   return found.sort((a, b) => b.score - a.score || String(a.due || '9').localeCompare(String(b.due || '9')) || a.id - b.id).slice(0, 40);
@@ -91,6 +93,7 @@ export function groupByProject(candidates, { defaultMinutes, maxMinutes }) {
       due: earliest(tasks.map((task) => task.due)), planned: earliest(tasks.map((task) => task.planned)), priority: lead.priority,
       source: lead.source, url: null,
       estimate: Math.min(minutes, maxMinutes), estimated: tasks.every((task) => task.estimated),
+      flexible: tasks.length === 1 && tasks[0].flexible,
       score: Math.max(...tasks.map((task) => task.score)) + Math.min((tasks.length - 1) * 2, 10),
       why: [...new Set(tasks.flatMap((task) => task.why))],
       tasks: tasks.slice(0, 8).map((task) => ({ id: task.id, title: task.title, due: task.due, state: task.state, url: task.url }))

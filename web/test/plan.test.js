@@ -1,10 +1,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { applyEdits, clock12, dayLabel, duration, following, layoutLanes, minutesOfLocal, previous, toClock } from '../lib/plan.js';
+import { applyEdits, clock, localizeTimes, parseClock, dayLabel, duration, following, layoutLanes, minutesOfLocal, previous, toClock } from '../lib/plan.js';
 import { mondayOf } from '../lib/schedule.js';
 
 test('times and days read the way a person says them', () => {
-  assert.deepEqual([clock12('09:30'), clock12('2026-12-09T13:00'), clock12('00:15'), clock12('12:00')], ['9:30 AM', '1 PM', '12:15 AM', '12 PM']);
+  assert.deepEqual([clock('09:30', 'en-US'), clock('2026-12-09T13:00', 'en-US'), clock('00:15', 'en-US'), clock('12:00', 'en-US')], ['9:30 AM', '1 PM', '12:15 AM', '12 PM']);
+  assert.equal(clock('20:50', 'en-GB'), '20:50');
+  assert.deepEqual(['8:50pm', '8:50 PM', '20:50', '8pm', '12am', '25:00', 'noon'].map(parseClock), ['20:50', '20:50', '20:50', '20:00', '00:00', null, null]);
   assert.equal(dayLabel('2026-12-09'), 'Wed, Dec 9');
   assert.deepEqual([duration(45), duration(60), duration(90), duration(125)], ['45m', '1h', '1h 30m', '2h 5m']);
   assert.deepEqual([minutesOfLocal('2026-12-09T09:30'), toClock(570)], [570, '09:30']);
@@ -31,4 +33,11 @@ test('items that overlap sit side by side, and the rest keep the full width', ()
   assert.deepEqual(lane([{ top: 0, bottom: 40 }, { top: 10, bottom: 100 }, { top: 50, bottom: 80 }, { top: 200, bottom: 230 }]), ['0/2', '1/2', '0/2', '0/1']);
   // Input order does not matter, and the answer follows the input.
   assert.deepEqual(lane([{ top: 30, bottom: 90 }, { top: 0, bottom: 60 }]), ['1/2', '0/2']);
+});
+
+test('times inside a sentence are shown in the reader\'s format, once, and dates are left alone', () => {
+  assert.equal(localizeTimes("It's already 21:47, free until 23:00.", 'en-US'), "It's already 9:47 PM, free until 11 PM.");
+  assert.equal(localizeTimes("It's already 9:47 PM, free until 11 PM.", 'en-US'), "It's already 9:47 PM, free until 11 PM.");
+  assert.equal(localizeTimes('Free 08:30 to 16:30', 'en-GB'), 'Free 8:30 to 16:30');
+  assert.equal(localizeTimes('Planned 2026-12-09T09:30, ratio 3:1', 'en-US'), 'Planned 2026-12-09T09:30, ratio 3:1');
 });

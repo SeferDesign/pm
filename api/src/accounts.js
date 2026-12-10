@@ -1,4 +1,4 @@
-// Connected GitHub, ClickUp and Linear accounts: the OAuth sign-in, the encrypted tokens, and which token reads which project.
+// Connected GitHub, ClickUp, Linear and Jira accounts: the OAuth sign-in, the encrypted tokens, and which token reads which project.
 //
 // Sign-in runs through the web app. The API builds the provider's authorize URL with a signed `state`, the provider sends
 // the browser back to https://pm.loc:9543/connect/<provider>/callback, and the web server hands the code to the API,
@@ -7,8 +7,10 @@ import { bizSettings, refreshBizToken } from './biz.js';
 import { googleSettings, refreshGoogleToken } from './google.js';
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 
-export const providers = ['github', 'clickup', 'linear', 'google', 'biz'];
-export const providerLabels = { github: 'GitHub', clickup: 'ClickUp', linear: 'Linear', google: 'Google', biz: 'Biz' };
+export const providers = ['github', 'clickup', 'linear', 'jira', 'google', 'biz'];
+export const providerLabels = { github: 'GitHub', clickup: 'ClickUp', linear: 'Linear', jira: 'Jira', google: 'Google', biz: 'Biz' };
+// Jira has no app to register: an account is a site, an email and an API token, pasted in (see sources/jira.js).
+export const tokenProviders = ['jira'];
 // Renew a Linear token this long before it expires, so a sync never starts with one about to lapse.
 const refreshMarginMs = 10 * 60 * 1000;
 const stateLifetimeMs = 15 * 60 * 1000;
@@ -27,7 +29,7 @@ export function oauthSettings(env = process.env) {
 
 export const redirectUri = (oauth, provider) => `${oauth.appUrl}/connect/${provider}/callback`;
 // Biz needs no app registered by hand: pm registers itself with Biz's own OAuth server.
-export const oauthReady = (oauth, provider) => (provider === 'biz'
+export const oauthReady = (oauth, provider) => (tokenProviders.includes(provider) ? Boolean(oauth.tokenKey) : provider === 'biz'
   ? Boolean(oauth.biz?.webUrl && oauth.biz?.apiUrl && oauth.tokenKey)
   : Boolean(oauth[provider]?.clientId && oauth[provider]?.clientSecret && oauth.tokenKey));
 
@@ -185,7 +187,7 @@ export async function completeSignIn(provider, code, oauth, { fetch = globalThis
  * environment token (GITHUB_TOKEN / `gh auth token`, CLICKUP_API_TOKEN) if there is one.
  */
 export async function loadCredentials(store, { tokenKey, githubToken, clickupToken, linearToken: linearKey } = {}, { oauth = oauthSettings(), fetch = globalThis.fetch } = {}) {
-  const credentials = { github: [], clickup: [], linear: [], google: [], biz: [] };
+  const credentials = { github: [], clickup: [], linear: [], jira: [], google: [], biz: [] };
   for (const account of await store.listAccounts({ withTokens: true })) {
     let token = null;
     let problem = null;
@@ -250,6 +252,10 @@ export async function identify(provider, credential, fetch = globalThis.fetch) {
       headers: { Accept: 'application/vnd.github+json', Authorization: `Bearer ${credential.token}`, 'User-Agent': 'seferpm' }, signal
     }), `GitHub ${credential.label}`);
     credential.user = { id: String(user.id), login: user.login };
+  } else if (provider === 'jira') {
+    const { jiraRequest } = await import('./sources/jira.js');
+    const me = await jiraRequest(credential.token, '/myself', { fetch, what: `Jira ${credential.label}` });
+    credential.user = { id: me.accountId, login: me.emailAddress || me.displayName };
   } else if (provider === 'linear') {
     const { data } = await readJson(await fetch('https://api.linear.app/graphql', {
       method: 'POST',

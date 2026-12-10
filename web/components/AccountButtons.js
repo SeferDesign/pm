@@ -8,7 +8,7 @@ import { apiFetch } from '../lib/client-api.js';
 import BrandIcon from './BrandIcon.js';
 import { Button } from './ui/button.js';
 
-const labels = { github: 'GitHub', clickup: 'ClickUp', linear: 'Linear', google: 'Google', biz: 'Biz' };
+const labels = { github: 'GitHub', clickup: 'ClickUp', linear: 'Linear', jira: 'Jira', google: 'Google', biz: 'Biz' };
 
 /** Sends the browser to GitHub or ClickUp to sign in; they send it back to /connect/<provider>/callback. */
 export function ConnectButton({ provider, disabled, returnTo = '/accounts' }) {

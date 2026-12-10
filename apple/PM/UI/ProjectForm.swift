@@ -78,9 +78,11 @@ struct ProjectFormView: View {
                     .autocorrectionDisabled().textInputAutocapitalizationNever()
                 TextField("Linear teams or projects", text: $draft.linear, axis: .vertical).lineLimit(2...6)
                     .autocorrectionDisabled().textInputAutocapitalizationNever()
+                TextField("Jira projects", text: $draft.jira, axis: .vertical).lineLimit(1...6)
+                    .autocorrectionDisabled().textInputAutocapitalizationNever()
                 Toggle("Only tasks assigned to me", isOn: $draft.assignedOnly)
             } header: { Text("Tasks from") } footer: {
-                Text("One per line. ClickUp: a list id, space:123, folder:123, or a link. Linear: team:ENG, a team key, project:<id>, or a link.")
+                Text("One per line. ClickUp: a list id, space:123, folder:123, or a link. Linear: team:ENG, a team key, project:<id>, or a link. Jira: a project key such as WEB, or a link to an issue.")
             }
             Section {
                 Picker("Open a pull request when done", selection: $draft.pullRequest) { ForEach(ProjectDraft.PullRequest.allCases, id: \.self) { Text($0.title).tag($0) } }

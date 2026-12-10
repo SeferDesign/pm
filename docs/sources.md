@@ -1,12 +1,44 @@
 # Sources
 
-pm reads tasks from three sources (GitHub, ClickUp and Linear) and keeps a copy in its database. Your notes are not a task
-source: they are linked to clients and projects so you can see and open them from pm. Everything refreshes every
-`SYNC_INTERVAL_MINUTES` (default 10), on **Sync** at the bottom of the sidebar in the web and Mac apps (it spins and says "Syncing…" while it runs), or with `pm sync [markdown|github|clickup|linear]`.
+pm reads tasks from four sources (GitHub, ClickUp, Linear and Jira) and keeps a copy in its database. Your notes are not a task
+source: they are linked to clients and projects so you can see and open them from pm.
+
+Tasks stay current two ways. **Live updates (webhooks)** are the main one: a source tells pm when something changes and pm reads
+just that source again, within seconds. The **timed sync** is the backup: every `SYNC_INTERVAL_MINUTES` (default 10) it reads every
+source that is not sending webhooks, and a source that sent one in the last week only every `SYNC_FALLBACK_MINUTES` (default 60), in
+case an event was missed. You can also sync any time: **Sync** at the bottom of the sidebar in the web and Mac apps (it spins and says "Syncing…" while it runs), or `pm sync [markdown|github|clickup|linear]`.
+
+## Live updates (webhooks)
+
+Webhooks are optional: if you cannot set one up (no admin rights on a repository or workspace), the timed sync is enough.
+
+The **Sources** page has a **How to set up live updates** section with these steps for each source (and warns when pm is at an address the sources cannot reach, such as the local stack). Set one up on the **Sources** page (**Set up live updates**) or with `pm webhooks <source> --new-secret`. pm shows the URL to send
+webhooks to (your API address plus `/v1/webhooks/<source>`, so the cloud pm needs to be reachable from the internet; the local
+stack is not) and a signing secret, once. pm believes a webhook only when it is signed with that secret.
+
+| Source | Where | What to choose |
+| --- | --- | --- |
+| GitHub | The repository (or organisation): Settings → Webhooks → Add webhook | Payload URL as shown, content type `application/json`, pm's secret, and the events Issues, Pull requests, Pull request reviews, Issue comments, Check runs and Statuses. One webhook per repository, or one for the organisation. |
+| Linear | Settings → API → Webhooks → New webhook (a workspace admin) | The URL as shown, and Issues and Comments. Linear then shows its own signing secret: give it to pm (the box on the Sources page, or `pm webhooks linear --secret <secret>`). |
+| ClickUp | None: ClickUp has no screen for webhooks | **Create in ClickUp** (or `pm webhooks clickup --create`): pm makes one in each workspace your connected accounts can see, and keeps the secrets ClickUp returns. |
+
+A webhook never carries a task into pm by itself: it says that something changed, and pm reads the source again (only the
+repository it names, for GitHub; every project of the source for Linear and ClickUp). Events about other things are
+acknowledged and ignored. `pm webhooks` and the Sources page say whether each is live and when it last fired; `pm status` shows the same.
 
 A source that fails keeps its previous tasks and shows the problem on the **Sources** page; the others still refresh.
 Tasks that leave a GitHub, ClickUp or Linear list (closed, or no longer assigned to you) are kept as done for 30 days,
 marked as having left the list, so "what did I finish" has an answer; then they go. Stars (focus) and plans (a day you planned a task for) are pm's own and survive syncs.
+
+## Sync health
+
+The **Sources** page (and `pm status`, and Sources in the Mac and iPhone apps) says how each source is doing, not just whether the last
+run failed:
+
+- **Which project failed.** A source with one broken project (a repository you lost access to, a ClickUp list that moved) names
+  that project and its error, and says when it **last worked**. The other projects still sync.
+- **API allowance.** GitHub, ClickUp and Linear say how many requests you have left and when that resets; pm notes the lowest it
+  saw during the sync and warns when it is nearly out.
 
 ## Notes (markdown)
 
@@ -40,6 +72,17 @@ Notes-file links (on projects and `pm notes`) open in the app chosen on the **So
 `pm settings --notes-app`: Obsidian (the default), Zed, VS Code or Cursor. For Obsidian the notes folder has to be inside
 an Obsidian vault; Obsidian opens the vault that holds the file.
 
+## Recurring tasks
+
+A task a source repeats on a schedule says so: **Recurring** beside it in the web and Mac/iPhone apps, `recurring` in `pm ls`, and
+the template's name on the task page. Apart from that it is an ordinary task. pm only reads them; it never makes one recurring.
+
+| Source | What pm can read |
+| --- | --- |
+| Linear | An issue made by a recurring issue template (`recurringIssueTemplate`), and the template's name. |
+| ClickUp | Nothing: the public API does not say whether a task repeats, so a recurring ClickUp task looks like any other. |
+| GitHub | Issues have no recurrence. |
+
 ## Subtasks
 
 Every source's subtasks are linked to their parent: ClickUp subtasks, Linear sub-issues and GitHub sub-issues (found
@@ -59,7 +102,7 @@ dates are read as days in your timezone (`TZ` in build.env).
 
 ## Changing tasks
 
-Start, done, reopen and drop work for GitHub, ClickUp and Linear: the status circle on a task in the web app (start → done → open,
+Start, done, reopen and drop work for GitHub, ClickUp, Linear and Jira: the status circle on a task in the web app (start → done → open,
 with Undo on the message that follows), or `pm start|done|reopen|drop <id>`. pm makes the change with the account
 that reads the project:
 
@@ -68,6 +111,7 @@ that reads the project:
 | GitHub issue | assigned to you (GitHub has no in-progress state) | closed as completed | reopened | closed as not planned |
 | ClickUp | the list's first working status, assigned to you | the list's done status (or closed) | the list's open status | the closed status |
 | Linear | the team's first started state, assigned to you | the first completed state | the first unstarted state | the first canceled state |
+| Jira | the workflow transition to an in-progress status, assigned to you | the transition to a done status | the transition to a to-do status | a done transition named like "Won't do" or "Cancelled", else the done one |
 
 Pull requests are left alone: merge or close them on GitHub. Undo puts the status back but leaves an assignment in place.
 Linear accounts connected before pm could change issues only allow reading; connect them again under Accounts.
@@ -170,11 +214,53 @@ since Linear issues have no planned start date. Branches are named after the ide
 prompt asks for `ENG-123` in commits and pull requests, so Linear's GitHub integration links the work. Links to Linear issues open in the Linear desktop app (`linear://linear.app/<workspace>/issue/<id>`), or in the browser
 if you choose that on the Sources page or with `pm settings --linear-links web`. Which account reads them: see [accounts.md](accounts.md).
 
+## Jira
+
+A project follows any number of Jira **projects** (by key). Add them in the project's settings (the picker lists what your
+connected Jira accounts can see), by key (`WEB`) or a link to the project or one of its issues, or with
+`pm project edit <project> --jira WEB`.
+
+pm reads the open issues (anything whose status category is not Done) of all of them, with the Jira project as the section.
+A status in the "In Progress" category counts as in progress, a status in "To Do" as open. The issue's original time estimate is
+used as its estimate for planning, an issue's parent (a subtask's parent, or an issue's epic) is its parent in pm, and descriptions
+are shown as Markdown. Branches are named after the key (`web-12-fix-login`) and the prompt asks for `WEB-12` in commits and pull requests, so
+Jira's GitHub integration links the work, and a pull request that names the key is tied to the issue.
+
+Jira connects with a **site, an email and an API token** (Accounts → Jira, or `pm connect jira`), not a sign-in page: make the
+token at id.atlassian.com → Security → API tokens. Jira Cloud is supported; pm reads and moves issues with the token and never
+makes them. Changing an issue's status follows the project's own workflow: pm picks the transition that leads to the right status
+category, and says when the issue's workflow has no such step from where it is. **Making tasks** (New task, `pm new`, onboarding)
+does not cover Jira yet.
+
+Webhooks are optional here too: Jira's admin WebHooks (Settings → System → WebHooks, with a secret) make Jira refresh within seconds.
+Which account reads a project: see [accounts.md](accounts.md).
+
 ## Pull requests
 
 A pull request that names a task goes with it: its title or description mentions the task's reference (`CU-86bd8kgme`
 for ClickUp, `ENG-123` for Linear, `Fixes #12` for a GitHub issue; pm's prompts ask agents to include it). The task
 then shows "Pull request open" and lists the PR, and the PR is not listed a second time as a task of its own.
+
+### Following a pull request through
+
+pm reads each open GitHub pull request's standing at every sync (and when a webhook says a check finished or a review came in): **checks**
+(passing, failing or running), the **review** decision (approved, changes requested, review needed), whether it **merges cleanly**, and
+how many **review comments are still open**. A task that has a pull request shows it too. Lists show only what needs attention
+(failing checks, changes requested, open comments, a merge conflict); the task page shows all of it.
+
+When something is wrong the task page offers what to do about it, in the web app, the Mac and iPhone apps and `pm`:
+
+| Action | Web / Mac / iPhone | `pm` | What happens |
+| --- | --- | --- | --- |
+| Re-run failed checks | **Re-run failed checks** | `pm pr <id> --rerun` | Asks GitHub to run the failed check suites again (with the account that reads the project; it needs write access to the repository). |
+| Fix CI with an agent | **Fix CI with an agent** | `pm launch <id> --fix-ci` | A T3 thread whose prompt names each failing check and its link, and says to check out the pull request's own branch, fix the cause and push to it. |
+| Address review comments | **Address review comments** | `pm launch <id> --address-review` | The same, with every open review comment (file, line, who, what they said) and any "changes requested" review text. |
+| Copy the prompt | **Copy** beside either | `pm pr <id>` shows it | Copies that prompt to paste into any agent. |
+
+The prompts are made when you press the button, from what GitHub says at that moment. They tell the agent to push to the same
+branch, not to open a new pull request, and not to merge or resolve threads. If a T3 thread for the task is still open, pm switches to
+it and copies the prompt to your clipboard to paste, rather than starting a second thread; **New thread** starts a fresh one.
+`pm pr <id>` lists the failing checks and open comments in the terminal.
 
 ## Planning, and what changed
 
