@@ -31,7 +31,7 @@ struct PhoneRoot: View {
         // New task sits apart from the tabs, as a second glass control beside the tab bar. A sixth tab would make iOS fold the
         // extras into its own More tab.
         .overlay(alignment: .bottomTrailing) {
-            if tab != .search { newTaskButton }
+            if tab != .search { NewTaskFloatingButton(bottomInset: 68) }
         }
         .repoChooser()
         .dueDateChooser()
@@ -63,16 +63,6 @@ struct PhoneRoot: View {
         Tab(value: value) { content() } label: {
             Label { Text(title) } icon: { Image(uiImage: Lucide.tabImage(icon)) }
         }
-    }
-
-    private var newTaskButton: some View {
-        Button { router.startNewTask() } label: {
-            Lucide("plus", size: 24).foregroundStyle(Theme.accent).frame(width: 56, height: 56)
-        }
-        .buttonStyle(.plain)
-        .glassEffect(.regular.interactive(), in: .circle)
-        .accessibilityLabel("New task")
-        .padding(.trailing, 16).padding(.bottom, 68)
     }
 
     // MARK: More
@@ -165,6 +155,22 @@ struct PhoneRoot: View {
         case .more: break
         case .search: break
         }
+    }
+}
+
+/// The round glass + that opens New task, on the iPhone (above the tab bar) and the iPad (above the page's corner).
+struct NewTaskFloatingButton: View {
+    @Environment(AppRouter.self) private var router
+    var bottomInset: CGFloat
+
+    var body: some View {
+        Button { router.startNewTask() } label: {
+            Lucide("plus", size: 24).foregroundStyle(Theme.accent).frame(width: 56, height: 56)
+        }
+        .buttonStyle(.plain)
+        .glassEffect(.regular.interactive(), in: .circle)
+        .accessibilityLabel("New task")
+        .padding(.trailing, 16).padding(.bottom, bottomInset)
     }
 }
 #endif

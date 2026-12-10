@@ -46,6 +46,9 @@ struct RootView: View {
         }
         .background(Theme.canvas)
         .overlay(alignment: .bottom) { BannerView().padding(.bottom, 14) }
+        #if !os(macOS)
+        .overlay(alignment: .bottomTrailing) { NewTaskFloatingButton(bottomInset: 16) }
+        #endif
         .repoChooser()
         .dueDateChooser()
     }
