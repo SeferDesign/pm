@@ -10,6 +10,7 @@ same API as the web app and the `pm` command. On the Mac it has two modes (below
 already listed. Both shortcuts below can be changed (or turned off) in **Settings → Keyboard shortcuts**: click one and press the keys you want (hold Control, Option or Command). A shortcut another app or the system already uses is refused.
 
 - **Create**: *New task* (also **⌃⌥N** from any app, which opens the New task form in a small floating window without bringing pm forward; it starts on the last client and project you used). On iPhone and iPad it opens the form as a sheet.
+  **With text selected** in the app in front, **⌃⌥N** starts the description with it (select a line in an email or a page, press the shortcut, add a title). It reads the selection through Accessibility, so macOS asks once to allow pm under System Settings → Privacy & Security → Accessibility; without that the form just opens empty. For an app that does not hand over its selection, pm presses ⌘C for you and puts your clipboard back.
 - **Agenda**: *Plan my day* (asks the AI, via the API), *Plan my week*, *Plan tomorrow*; and, once today has a plan, *Review
   today's plan* and *Approve & book today's plan* (one step, straight from the launcher). Today's blocks are listed under it. Plans from the launcher use your **Plan by** setting (project by default).
 - **Needs you** (agent threads waiting on you), **Focus**, **Due or planned** (today and overdue), **In progress**.
@@ -59,6 +60,7 @@ wrap):
   focus and due tasks; tap a row to act on it. **More** holds Notes, Projects, Upcoming, Clients, Changes, Sources, Accounts and
   **Settings**. A task opens as a sheet, where every action works, including **Start a T3 thread**: it is queued in the cloud and
   `pm agent` on your Mac starts it, so you can start work from your phone.
+- **Share sheet**: *PM* appears in the share sheet of any app (Safari, Mail, Notes, Messages…). Sharing text or a page opens pm on the New task form with what you shared (the text, or the page's address) in the description; add a title, pick the project and create it. If it is missing from the row, scroll to **More** and turn it on. It is the `PMShare` extension, which hands the text to the app through a `seferpm://new-task?text=…` link, since an extension has no sign-in of its own.
 - **iPad**: the Mac's sidebar, page and open-task panel side by side, with Settings behind the gear in the sidebar.
 - Sign in from the sign-in page it shows when there is no server to reach (an iPhone has no local stack): enter the server
   address, or build with `PM_DEFAULT_SERVER` set (below), and it opens pm's sign-in page in a secure sheet.
@@ -123,7 +125,7 @@ name of any page (`seferpm://upcoming`).
 - `PM/Core`: models (all fields the screens don't need are left out, and the rest optional), `APIClient`, `Connection`,
   `AppSession` (the shared writes: change a task, launch, sync), `AppRouter`, date helpers.
 - `PM/UI`: the pages, `Theme` (colors and type), `Components` (status and priority icons, chips, rows), the launcher view.
-- `PM/Mac`: the launcher panel and the global shortcut (macOS only). `PM/UI/PhoneRoot.swift` is the iPhone's tab layout; `PM/Core/Platform.swift` holds the few differences (pasteboard, device name).
+- `PM/Mac`: the launcher panel, the global shortcuts and the selected-text reader (macOS only). `PMShare/` is the iPhone and iPad share extension; `PM/Core/NewTaskLink.swift` is the link it opens the app with, compiled into both. `PM/UI/PhoneRoot.swift` is the iPhone's tab layout; `PM/Core/Platform.swift` holds the few differences (pasteboard, device name).
 - `PMTests`: Swift Testing. They cover decoding, date logic, the upcoming buckets, the connection, and (with `PM_LIVE_API=1`) the
   running API. `TEST_RUNNER_PM_SNAPSHOTS=/some/dir make test` also draws a few views to PNG files.
 

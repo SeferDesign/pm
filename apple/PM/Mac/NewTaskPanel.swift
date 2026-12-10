@@ -3,7 +3,8 @@ import AppKit
 import SwiftUI
 
 /// The New task form in a window of its own that floats above other apps: opened by its global shortcut (or from the launcher) so a
-/// task can be made without switching to pm. It starts empty each time, on the last client and project you used.
+/// task can be made without switching to pm. It starts empty each time, on the last client and project you used, except that
+/// the shortcut puts the text you had selected in the other app into the description.
 final class NewTaskPanel: NSPanel {
     static let shared = NewTaskPanel()
 
@@ -27,9 +28,23 @@ final class NewTaskPanel: NSPanel {
         isVisible ? close() : show()
     }
 
-    func show() {
+    /// The global shortcut: closes the window if it is open, otherwise opens it with the text selected in the app in front.
+    func summon() {
+        if isVisible { close(); return }
+        guard !reading else { return }
+        reading = true
+        Task {
+            let selected = await SelectedText.read()
+            reading = false
+            show(details: selected ?? "")
+        }
+    }
+
+    private var reading = false
+
+    func show(details: String = "") {
         // A fresh form each time, not what was left in it.
-        contentView = NSHostingView(rootView: NewTaskView(onClose: { [weak self] in self?.close() })
+        contentView = NSHostingView(rootView: NewTaskView(prefill: details, onClose: { [weak self] in self?.close() })
             .environment(Shared.session).environment(Shared.router))
         setContentSize(NSSize(width: 480, height: 560))
         let screen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main

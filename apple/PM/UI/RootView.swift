@@ -24,7 +24,7 @@ struct RootView: View {
         }
         .onOpenURL { router.handle($0) }
         #if !os(macOS)
-        .sheet(isPresented: $router.showNewTask) { NewTaskView().environment(session) }
+        .sheet(isPresented: $router.showNewTask, onDismiss: { router.newTaskText = "" }) { NewTaskView(prefill: router.newTaskText).environment(session) }
         #endif
     }
 
