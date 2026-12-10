@@ -107,6 +107,8 @@ struct ModelTests {
         #expect(task.scheduledDay == "2026-12-09")
         #expect(task.plannedFor == nil)
         #expect(task.projectRepos == ["/tmp/x", "/tmp/y"])
+        #expect(task.canChangeDueDate)
+        #expect(!(try decoder.decode(PMTask.self, from: Data(##"{"id":8,"title":"Bug","source":"github","state":"open","focus":false}"##.utf8))).canChangeDueDate)
     }
 
     @Test func taskDetailReadsTheTaskAndItsExtras() throws {

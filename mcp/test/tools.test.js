@@ -63,15 +63,17 @@ test('tools call the API the way a person would: paths, filters and bodies', asy
 
   await client.callTool({ name: 'update_task', arguments: { id: 12, status: 'done', planned_for: null } });
   assert.deepEqual([requests[1].method, requests[1].url.pathname, requests[1].body], ['PATCH', '/v1/tasks/12', { status: 'done', planned_for: null }]);
+  await client.callTool({ name: 'update_task', arguments: { id: 12, due_date: '2026-12-24' } });
+  assert.deepEqual(requests[2].body, { due_date: '2026-12-24' });
 
   await client.callTool({ name: 'start_task_thread', arguments: { id: 12, followup: 'fix_ci' } });
-  assert.deepEqual([requests[2].method, requests[2].url.pathname, requests[2].body], ['POST', '/v1/launches', { action: 't3', task_id: 12, followup: 'fix_ci' }]);
+  assert.deepEqual([requests[3].method, requests[3].url.pathname, requests[3].body], ['POST', '/v1/launches', { action: 't3', task_id: 12, followup: 'fix_ci' }]);
 
   await client.callTool({ name: 'get_pull_request_followup_prompt', arguments: { id: 12, kind: 'address_review' } });
-  assert.equal(`${requests[3].url.pathname}?${requests[3].url.searchParams}`, '/v1/tasks/12/pull-request/prompt?kind=address_review');
+  assert.equal(`${requests[4].url.pathname}?${requests[4].url.searchParams}`, '/v1/tasks/12/pull-request/prompt?kind=address_review');
 
   await client.callTool({ name: 'get_client', arguments: { client: 'a b/c' } });
-  assert.equal(requests[4].url.pathname, '/v1/clients/a%20b%2Fc');
+  assert.equal(requests[5].url.pathname, '/v1/clients/a%20b%2Fc');
   await close();
 });
 

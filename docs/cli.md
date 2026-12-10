@@ -89,6 +89,7 @@ A project can be named by id, slug, or `client/slug`.
 | Command | |
 | --- | --- |
 | `pm plan <id> today\|tomorrow\|monday\|+N\|<date>\|none` | Plan a task for a day (pm's own; nothing changes at the source). |
+| `pm due <id> today\|tomorrow\|monday\|+N\|<date>\|none` | Change a task's due date at its source (ClickUp, Linear or Jira; GitHub issues have none), or remove it with `none`. |
 | `pm today` | What needs working on now: open tasks that are overdue or planned or due today or tomorrow (the Today page). |
 | `pm upcoming` | Open tasks with a day (planned, else due), grouped: overdue, today, tomorrow, this week, next week, later. |
 | `pm changes [--keep]` | What changed at GitHub, ClickUp, Linear and Jira since you last looked, then marks it seen. |

@@ -585,7 +585,7 @@ export class MySqlStore {
   }
 
   async updateTask(id, input) {
-    const fields = pick(input, ['focus', 'status', 'state', 'planned_for', 'estimate_minutes']);
+    const fields = pick(input, ['focus', 'status', 'state', 'planned_for', 'due_date', 'estimate_minutes']);
     // Finishing a task here counts as finishing it now (the next sync would not know when).
     if (fields.state === 'done') fields.completed_at = sqlTime();
     else if (fields.state) fields.completed_at = null;
