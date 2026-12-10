@@ -301,6 +301,7 @@ struct ProjectsScreen: View {
                 }
             }
             .taskPane()
+            .newTaskToolbar()
             .navigationDestination(for: AppRouter.Destination.self) { destination in
                 switch destination {
                 case .project(let ref): ProjectDetailScreen(ref: ref).taskPane()
@@ -406,6 +407,7 @@ struct ClientsScreen: View {
                 }
             }
             .taskPane()
+            .newTaskToolbar()
             .navigationDestination(for: AppRouter.Destination.self) { destination in
                 switch destination {
                 case .client(let slug): ClientDetailScreen(slug: slug).taskPane()

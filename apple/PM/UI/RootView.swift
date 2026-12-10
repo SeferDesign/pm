@@ -46,9 +46,6 @@ struct RootView: View {
         }
         .background(Theme.canvas)
         .overlay(alignment: .bottom) { BannerView().padding(.bottom, 14) }
-        #if !os(macOS)
-        .overlay(alignment: .bottomTrailing) { NewTaskFloatingButton(bottomInset: 16) }
-        #endif
         .repoChooser()
         .dueDateChooser()
     }
@@ -64,7 +61,9 @@ private struct Detail: View {
             // attach it themselves, inside the stack.
             case .projects: ProjectsScreen()
             case .clients: ClientsScreen()
-            default: page.taskPane()
+            // Notes attach New task inside their own stack too.
+            case .notes: page.taskPane()
+            default: page.taskPane().newTaskToolbar()
             }
         }
         .background(Theme.canvas)
