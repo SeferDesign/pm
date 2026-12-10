@@ -5,7 +5,8 @@ The web app draws its icons with lucide-react; the Apple app draws the same ones
 image set called "lucide-<name>", drawn by `Icon("<name>")` (PM/UI/Icon.swift). To use another icon, add its name to ICONS and run
 `python3 scripts/lucide.py` from apple/. It downloads lucide-static (the same version as web/package.json's lucide-react) with npm.
 
-An entry "star-filled" is the "star" icon filled in, for the places a solid mark is wanted.
+An entry "star-filled" is the "star" icon filled in, for the places a solid mark is wanted. An entry "plus-bold" is the "plus" icon drawn
+with a heavier stroke (Lucide has one weight; its own strokeWidth option is how the web app would do the same).
 """
 import json
 import pathlib
@@ -21,7 +22,7 @@ app-window badge-check bell calendar calendar-check calendar-clock calendar-days
 chevron-right circle circle-alert circle-check circle-dashed circle-dot circle-plus circle-x clipboard clock ellipsis eye flag folder
 folder-kanban git-branch git-merge hourglass house inbox key-round layers link-2 list-todo message-square message-square-warning
 notebook-pen pencil plus redo-2 refresh-cw repeat rocket rotate-cw search settings sparkles square-kanban star star-filled sunrise
-trash-2 triangle-alert user-round user-round-x users x file-text panel-right ban bot square-terminal
+plus-bold trash-2 triangle-alert user-round user-round-x users x file-text panel-right ban bot square-terminal
 """.split()
 
 CATALOG = pathlib.Path(__file__).resolve().parent.parent / "PM" / "Assets.xcassets" / "Lucide"
@@ -34,7 +35,7 @@ def sources() -> pathlib.Path:
     return folder / "package" / "icons"
 
 
-def drawing(svg: str, filled: bool) -> str:
+def drawing(svg: str, filled: bool, bold: bool = False) -> str:
     """The icon as a plain SVG that the asset compiler can draw: black, 16 pt, the colour left to the view that uses it."""
     svg = svg.replace("currentColor", "#000000")
     svg = re.sub(r"<!--.*?-->\s*", "", svg, flags=re.S)
@@ -42,6 +43,8 @@ def drawing(svg: str, filled: bool) -> str:
     svg = re.sub(r'\bheight="24"', 'height="16"', svg, count=1)
     if filled:
         svg = svg.replace('fill="none"', 'fill="#000000"', 1)
+    if bold:
+        svg = svg.replace('stroke-width="2"', 'stroke-width="3"', 1)
     return svg.strip() + "\n"
 
 
@@ -52,13 +55,14 @@ def main() -> int:
     wanted = set()
     for name in ICONS:
         filled = name.endswith("-filled")
-        file = source / f"{name.removesuffix('-filled')}.svg"
+        bold = name.endswith("-bold")
+        file = source / f"{name.removesuffix('-filled').removesuffix('-bold')}.svg"
         if not file.exists():
             print(f"no Lucide icon called {name}", file=sys.stderr)
             return 1
         folder = CATALOG / f"lucide-{name}.imageset"
         folder.mkdir(exist_ok=True)
-        (folder / f"{name}.svg").write_text(drawing(file.read_text(), filled))
+        (folder / f"{name}.svg").write_text(drawing(file.read_text(), filled, bold))
         (folder / "Contents.json").write_text(json.dumps({
             "images": [{"filename": f"{name}.svg", "idiom": "universal"}],
             "info": {"author": "xcode", "version": 1},

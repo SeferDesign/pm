@@ -21,7 +21,7 @@ private struct NewTaskToolbar: ViewModifier {
         content
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button { router.startNewTask() } label: { Lucide("plus", size: 18) }
+                    Button { router.startNewTask() } label: { Lucide("plus-bold", size: 18) }
                         .accessibilityLabel("New task")
                 }
             }
