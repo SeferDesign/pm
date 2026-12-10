@@ -67,6 +67,16 @@ struct LogicTests {
         #expect(Connection.load(defaults: defaults, home: home).url == "http://x:1")
     }
 
+    @Test func todayKeepsOverdueTodayAndTomorrow() {
+        func task(_ id: Int, due: String?, planned: String? = nil) -> PMTask {
+            PMTask(id: id, title: "T\(id)", source: "github", state: "open", dueDate: due, plannedFor: planned, focus: false)
+        }
+        let tasks = [task(1, due: "2026-12-08"), task(2, due: "2026-12-09"), task(3, due: "2026-12-10"), task(4, due: "2026-12-14"), task(5, due: "2026-12-01", planned: "2026-12-30")]
+        let sections = TodayScreen.sections(tasks, today: "2026-12-09")
+        #expect(sections.map(\.title) == ["Overdue", "Today", "Tomorrow"])
+        #expect(sections.flatMap { $0.tasks.map(\.id) } == [1, 2, 3])
+    }
+
     @Test func upcomingBuckets() {
         func task(_ id: Int, due: String?, planned: String? = nil) -> PMTask {
             PMTask(id: id, title: "T\(id)", source: "github", state: "open", dueDate: due, plannedFor: planned, focus: false)

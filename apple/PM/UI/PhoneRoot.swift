@@ -1,7 +1,7 @@
 #if !os(macOS)
 import SwiftUI
 
-/// The iPhone layout: a tab bar for what you open most (In Progress, Plan, Tasks, Projects), a Launcher tab for search and the day's
+/// The iPhone layout: a tab bar for what you open most (Today, Plan, Tasks, Projects), a Launcher tab for search and the day's
 /// agenda, and More for the rest. A task opens as a sheet. The iPad, which has room, uses the Mac's sidebar and inspector instead.
 struct PhoneRoot: View {
     @Environment(AppSession.self) private var session
@@ -13,11 +13,11 @@ struct PhoneRoot: View {
 
     enum PhoneTab: Hashable { case home, plan, tasks, more, search }
 
-    private static let moreRoutes: [Route] = [.notes, .projects, .upcoming, .clients, .changes, .onboarding, .sources, .linear, .accounts]
+    private static let moreRoutes: [Route] = [.inProgress, .notes, .projects, .upcoming, .clients, .changes, .onboarding, .sources, .linear, .accounts]
 
     var body: some View {
         TabView(selection: $tab) {
-            Tab("In Progress", systemImage: Route.inProgress.systemImage, value: PhoneTab.home) { InProgressScreen().background(Theme.canvas) }
+            Tab("Today", systemImage: Route.today.systemImage, value: PhoneTab.home) { TodayScreen().background(Theme.canvas) }
             Tab("Plan", systemImage: Route.plan.systemImage, value: PhoneTab.plan) { PlanScreen().background(Theme.canvas) }
             Tab("Tasks", systemImage: Route.tasks.systemImage, value: PhoneTab.tasks) { TasksScreen().background(Theme.canvas) }
             Tab("More", systemImage: "ellipsis", value: PhoneTab.more) { more }
@@ -59,7 +59,7 @@ struct PhoneRoot: View {
         if let route = moreRoute {
             VStack(spacing: 0) {
                 HStack {
-                    Button { moreRoute = nil; router.show(.inProgress) } label: { Label("More", systemImage: "chevron.left") }.buttonStyle(.plain).foregroundStyle(Theme.accent)
+                    Button { moreRoute = nil; router.show(.today) } label: { Label("More", systemImage: "chevron.left") }.buttonStyle(.plain).foregroundStyle(Theme.accent)
                     Spacer()
                 }
                 .font(Theme.body).padding(.horizontal, 16).padding(.vertical, 10)
@@ -108,6 +108,7 @@ struct PhoneRoot: View {
 
     @ViewBuilder private func screen(_ route: Route) -> some View {
         switch route {
+        case .inProgress: InProgressScreen()
         case .notes: NotesScreen()
         case .projects: ProjectsScreen()
         case .upcoming: UpcomingScreen()
@@ -125,7 +126,7 @@ struct PhoneRoot: View {
 
     private func follow(_ route: Route) {
         switch route {
-        case .inProgress: tab = .home
+        case .today: tab = .home
         case .plan: tab = .plan
         case .tasks: tab = .tasks
         default:
@@ -136,7 +137,7 @@ struct PhoneRoot: View {
 
     private func report(_ tab: PhoneTab) {
         switch tab {
-        case .home: router.show(.inProgress)
+        case .home: router.show(.today)
         case .plan: router.show(.plan)
         case .tasks: router.show(.tasks)
         case .more: break

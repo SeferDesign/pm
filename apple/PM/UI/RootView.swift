@@ -68,6 +68,7 @@ private struct Detail: View {
 
     @ViewBuilder private var page: some View {
         switch router.route {
+        case .today: TodayScreen()
         case .inProgress: InProgressScreen()
         case .plan: PlanScreen()
         case .upcoming: UpcomingScreen()
@@ -120,7 +121,7 @@ private struct Sidebar: View {
     @State private var showSettings = false
     #endif
 
-    private let workspace: [Route] = [.inProgress, .plan, .upcoming, .tasks, .notes, .projects, .clients, .changes]
+    private let workspace: [Route] = [.today, .inProgress, .plan, .upcoming, .tasks, .notes, .projects, .clients, .changes]
     private let system: [Route] = [.onboarding, .sources, .linear, .accounts]
 
     var body: some View {
