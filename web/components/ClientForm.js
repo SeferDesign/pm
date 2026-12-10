@@ -14,7 +14,7 @@ import { Textarea } from './ui/textarea.js';
 /** Creates a client, or edits one when `client` is given. */
 export default function ClientForm({ client, notesRoot = null, initial = {} }) {
   const router = useRouter();
-  const [values, setValues] = useState({ name: client?.name || initial.name || '', color: client?.color || '', notes_folder: client?.notes_folder || initial.notes_folder || '', linear_initiative: client?.linear_initiative || null, clickup_workspace: client?.clickup_workspace || null, auto_pr: Boolean(client?.auto_pr), instructions: client?.instructions || '', ...(client?.biz_client_id ? { biz_client_id: client.biz_client_id } : {}), archived: Boolean(client?.archived) });
+  const [values, setValues] = useState({ name: client?.name || initial.name || '', color: client?.color || '', notes_folder: client?.notes_folder || initial.notes_folder || '', linear_initiative: client?.linear_initiative || initial.linear_initiative || null, clickup_workspace: client?.clickup_workspace || null, auto_pr: Boolean(client?.auto_pr), instructions: client?.instructions || '', ...(client?.biz_client_id ? { biz_client_id: client.biz_client_id } : {}), archived: Boolean(client?.archived) });
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const set = (field) => (event) => setValues((previous) => ({ ...previous, [field]: event.target.type === 'checkbox' ? event.target.checked : event.target.value }));

@@ -26,6 +26,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { BrandLockup, BrandProvider } from './Brand.js';
 import SearchPalette from './SearchPalette.js';
 import SyncButton from './SyncButton.js';
+import BrandIcon from './BrandIcon.js';
 
 const workspace = [
   { href: '/', label: 'In Progress', icon: House, iconColor: 'text-muted-foreground' },
@@ -39,6 +40,7 @@ const workspace = [
 
 const system = [
   { href: '/sources', label: 'Sources', icon: RefreshCw, iconColor: 'text-info' },
+  { href: '/linear', label: 'Linear', icon: BrandIcon, iconProps: { source: 'linear' } },
   { href: '/onboarding', label: 'Onboarding', icon: Rocket, iconColor: 'text-orange-600 dark:text-orange-400' },
   { href: '/accounts', label: 'Accounts', icon: KeyRound, iconColor: 'text-muted-foreground' }
 ];
@@ -50,7 +52,7 @@ function NavItem({ pathname, item }) {
     <SidebarMenuItem>
       <SidebarMenuButton asChild isActive={active} tooltip={item.label}>
         <Link href={item.href} aria-current={active ? 'page' : undefined} onClick={() => setOpenMobile(false)}>
-          <item.icon className={item.iconColor} />
+          <item.icon className={item.iconColor} {...item.iconProps} />
           <span>{item.label}</span>
         </Link>
       </SidebarMenuButton>

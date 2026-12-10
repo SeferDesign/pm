@@ -27,6 +27,8 @@ nonisolated struct ProjectDraft: Equatable, Sendable {
     var clickup = ""
     /// One Linear team or project per line (`team:ENG`, a team key, `project:<id>`, or addresses).
     var linear = ""
+    /// The Linear account that reads them: set for a project made from a Linear project, left alone otherwise (any account).
+    var linearAccountId: Int?
     /// One Jira project per line (`WEB`, `project:WEB`, or a link to the project or one of its issues).
     var jira = ""
     var notesFile = ""
@@ -58,6 +60,14 @@ nonisolated struct ProjectDraft: Equatable, Sendable {
         assignedOnly = project.assignedOnly ?? true
         agentProvider = project.agentProvider ?? ""
         agentModel = project.agentModel ?? ""
+    }
+
+    /// A new project that follows a Linear project: named like it, in the client its initiative is tied to, read by the account that sees it.
+    init(following project: LinearProject) {
+        clientId = project.suggestedClient?.id
+        name = project.name
+        linear = "project:\(project.slugId)"
+        linearAccountId = project.accountId
     }
 
     /// A project needs a name, and a new one needs a client.
@@ -96,6 +106,7 @@ nonisolated struct ProjectDraft: Equatable, Sendable {
             "agent_model": text(agentModel)
         ]
         if creating, let clientId { body["client_id"] = .int(clientId) }
+        if creating, let linearAccountId { body["linear_account"] = .int(linearAccountId) }
         return body
     }
 }

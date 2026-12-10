@@ -13,10 +13,11 @@ struct ProjectFormView: View {
     @State private var saving = false
     @State private var error: String?
 
-    init(editing: Project? = nil, clientId: Int? = nil, onSaved: @escaping (Project) -> Void = { _ in }) {
+    /// `seed` starts a new project with values already filled in (the Linear project it follows).
+    init(editing: Project? = nil, clientId: Int? = nil, seed: ProjectDraft? = nil, onSaved: @escaping (Project) -> Void = { _ in }) {
         self.editing = editing
         self.onSaved = onSaved
-        _draft = State(initialValue: editing.map(ProjectDraft.init) ?? ProjectDraft(clientId: clientId))
+        _draft = State(initialValue: editing.map(ProjectDraft.init) ?? seed ?? ProjectDraft(clientId: clientId))
     }
 
     private var creating: Bool { editing == nil }

@@ -118,6 +118,11 @@ enum Cmd {
         #[command(subcommand)]
         command: Option<BizSub>,
     },
+    /// Linear's projects and initiatives, and which pm projects and clients are tied to them; make a pm project or client from one.
+    LinearTies {
+        #[command(subcommand)]
+        command: Option<LinearSub>,
+    },
     /// Plan a day or a week from your calendars and tasks: a proposal, then book it to put it on your calendar.
     Agenda(AgendaArgs),
     /// Your Google calendars: which to plan around and which to ignore (connect an account with `pm connect google`).
@@ -515,6 +520,27 @@ enum BizSub {
     Unlink { client: String },
 }
 
+#[derive(Subcommand)]
+enum LinearSub {
+    /// Make a pm project that follows a Linear project (its short id, or part of its name).
+    Project {
+        linear_project: String,
+        /// The pm client it is for (defaults to the client tied to the project's initiative).
+        #[arg(long)]
+        client: Option<String>,
+        /// The pm project's name (defaults to the Linear project's).
+        #[arg(long)]
+        name: Option<String>,
+    },
+    /// Make a pm client tied to a Linear initiative (its id, or part of its name).
+    Client {
+        initiative: String,
+        /// The pm client's name (defaults to the initiative's).
+        #[arg(long)]
+        name: Option<String>,
+    },
+}
+
 #[derive(Args)]
 struct ClientCmd {
     #[command(subcommand)]
@@ -879,6 +905,7 @@ fn run(command: Cmd, out: &Out) -> Result<()> {
             }
             Ok(())
         }
+        Cmd::LinearTies { command } => linear_ties(&api, command, out),
         Cmd::Agenda(args) => agenda(&api, args, out),
         Cmd::Calendars { command } => {
             match command {
@@ -1421,6 +1448,69 @@ fn connect(api: &Api, provider: &str, no_wait: bool, jira: JiraLogin, out: &Out)
         }
     }
     Err(coded("error", "gave up waiting for the sign-in. Run `pm accounts` to check, or try again"))
+}
+
+/// `pm linear-ties`: what Linear has and what pm follows of it, and making a pm project or client from a Linear one.
+fn linear_ties(api: &Api, command: Option<LinearSub>, out: &Out) -> Result<()> {
+    let found = api.get("/linear/overview")?;
+    if found["connected"].as_bool() != Some(true) {
+        return Err(coded("invalid_input", "No Linear account is connected. Run `pm connect linear`"));
+    }
+    let projects = found["projects"].as_array().cloned().unwrap_or_default();
+    let initiatives = found["initiatives"].as_array().cloned().unwrap_or_default();
+    match command {
+        None => out.done(linear_ties_text(&found), json!({ "linear": found })),
+        Some(LinearSub::Project { linear_project, client, name }) => {
+            let keyed: Vec<Value> = projects.iter().map(|project| { let mut item = project.clone(); item["id"] = project["slug_id"].clone(); item }).collect();
+            let chosen = match_tie(&keyed, "Linear project", &linear_project).map_err(|message| coded("invalid_input", message))?;
+            if let Some(own) = chosen["pm_projects"].as_array().and_then(|list| list.first()) {
+                return Err(coded("invalid_input", format!("{} is already followed by {}/{}", str_of(chosen, "name"), str_of(own, "client_slug"), str_of(own, "name"))));
+            }
+            let client = client.or_else(|| chosen["suggested_client"]["slug"].as_str().map(str::to_string))
+                .ok_or_else(|| coded("invalid_input", "Say which client it is for: --client <client>"))?;
+            let mut body = json!({ "client": client, "name": name.unwrap_or_else(|| str_of(chosen, "name").to_string()), "linear_targets": [format!("project:{}", str_of(chosen, "slug_id"))] });
+            if !chosen["account_id"].is_null() { body["linear_account"] = chosen["account_id"].clone(); }
+            let project = api.post("/projects", &body)?;
+            out.done(format!("Added {}, following the Linear project {}", project_line(&project), str_of(chosen, "name")), json!({ "project": project }));
+        }
+        Some(LinearSub::Client { initiative, name }) => {
+            let chosen = match_tie(&initiatives, "Linear initiative", &initiative).map_err(|message| coded("invalid_input", message))?;
+            if let Some(slug) = chosen["client"]["slug"].as_str() {
+                return Err(coded("invalid_input", format!("{} is already tied to {slug}", str_of(chosen, "name"))));
+            }
+            let client = api.post("/clients", &json!({
+                "name": name.unwrap_or_else(|| str_of(chosen, "name").to_string()),
+                "linear_initiative": { "id": chosen["id"], "name": chosen["name"], "url": chosen["url"] }
+            }))?;
+            out.done(format!("Added client {} ({}), tied to the Linear initiative {}", str_of(&client, "name"), str_of(&client, "slug"), str_of(chosen, "name")), json!({ "client": client }));
+        }
+    }
+    Ok(())
+}
+
+/// The lines `pm linear-ties` prints: each Linear project and initiative, and what in pm is tied to it.
+fn linear_ties_text(found: &Value) -> String {
+    let list = |value: &Value| value.as_array().cloned().unwrap_or_default();
+    let names = |value: &Value| list(value).iter().map(|item| format!("{}/{}", str_of(item, "client_slug"), str_of(item, "name"))).collect::<Vec<_>>().join(", ");
+    let mut lines = vec!["Projects".to_string()];
+    for project in list(&found["projects"]) {
+        let tie = if !list(&project["pm_projects"]).is_empty() {
+            format!("-> {}", names(&project["pm_projects"]))
+        } else {
+            let through = if list(&project["via_team"]).is_empty() { String::new() } else { format!("; read through its team by {}", names(&project["via_team"])) };
+            format!("not in pm{through}; `pm linear-ties project {}`", str_of(&project, "slug_id"))
+        };
+        lines.push(format!("  {:<30} {:<12} {tie}", str_of(&project, "name"), str_of(&project, "status")));
+    }
+    lines.push("Initiatives".to_string());
+    for initiative in list(&found["initiatives"]) {
+        let tie = match initiative["client"]["slug"].as_str() {
+            Some(slug) => format!("-> {slug}"),
+            None => format!("not in pm; `pm linear-ties client \"{}\"`", str_of(&initiative, "name")),
+        };
+        lines.push(format!("  {:<30} {:<12} {tie}", str_of(&initiative, "name"), str_of(&initiative, "status")));
+    }
+    lines.join("\n")
 }
 
 /// What to tie a client to (a Linear initiative, a ClickUp workspace), as the API takes it: matched by id or by part of
@@ -2286,6 +2376,27 @@ fn task_details(task: &Value) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn linear_ties_say_what_is_tied_and_what_is_not() {
+        let found = json!({
+            "projects": [
+                { "name": "Website", "slug_id": "aaa", "status": "In Progress", "pm_projects": [{ "client_slug": "acme", "name": "Site" }], "via_team": [] },
+                { "name": "Archive", "slug_id": "bbb", "status": "Completed", "pm_projects": [], "via_team": [{ "client_slug": "acme", "name": "Web team" }] },
+                { "name": "Billing", "slug_id": "ccc", "status": "Planned", "pm_projects": [], "via_team": [] }
+            ],
+            "initiatives": [
+                { "name": "Acme 2026", "status": "Active", "client": { "slug": "acme" } },
+                { "name": "Globex", "status": "Planned", "client": null }
+            ]
+        });
+        let text = linear_ties_text(&found);
+        assert!(text.contains("Website") && text.contains("-> acme/Site"));
+        assert!(text.contains("read through its team by acme/Web team; `pm linear-ties project bbb`"));
+        assert!(text.contains("not in pm; `pm linear-ties project ccc`"));
+        assert!(text.contains("-> acme"));
+        assert!(text.contains("not in pm; `pm linear-ties client \"Globex\"`"));
+    }
 
     #[test]
     fn quick_links_follow_the_link_settings_and_skip_places_without_an_address() {

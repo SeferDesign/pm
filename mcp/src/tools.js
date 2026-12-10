@@ -106,6 +106,12 @@ export const tools = [
     request: () => ({ path: '/sync' })
   },
   {
+    name: 'get_linear_ties', access: 'read', annotations: read, title: 'Linear projects and initiatives in pm',
+    description: 'Every project and initiative the connected Linear accounts can see, with the pm projects that follow each Linear project (or read it through its team), the client its initiative is tied to, and the pm client tied to each initiative. Shows what in Linear pm does not follow yet.',
+    input: {},
+    request: () => ({ path: '/linear/overview' })
+  },
+  {
     name: 'list_plans', access: 'read', annotations: read, title: 'List plans',
     description: 'The day or week plans made for a day: status (proposed or locked onto the calendar), who made it and how many blocks. Use get_plan for the blocks.',
     input: { date: day('The day').optional(), kind: z.enum(['day', 'week']).optional() },

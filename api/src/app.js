@@ -17,7 +17,7 @@ import { bizAuthorizeUrl, bizEndpoints, bizRedirect, bizEnvironments, completeBi
 import { stateForStatus, taskStatuses, writers } from './writes.js';
 import { assigneesFor, createTask, destinationsFor, dueDateInput, scopeFor } from './create.js';
 import { createInLinear, managements } from './onboarding.js';
-import { listClickupLocations, listClickupWorkspaces, listGithubRepos, listJiraLocations, listLinearInitiatives, listLinearLocations } from './directory.js';
+import { listClickupLocations, listClickupWorkspaces, listGithubRepos, listJiraLocations, listLinearInitiatives, listLinearLocations, listLinearProjects } from './directory.js';
 import { replaceNotes } from './notes-ingest.js';
 import { followUpPrompt, followUps, pullRequestDetails, rerunFailedChecks } from './pulls.js';
 import { createWebhooks, webhookSources } from './webhooks.js';
@@ -468,6 +468,37 @@ export function createApp({
   v1.get('/accounts/linear/initiatives', route(async (req, res) => {
     const credentials = await credentialsNow();
     res.json(await listLinearInitiatives(credentials.linear, { fetch, refresh: req.query.refresh === 'true' }));
+  }));
+
+  // Which Linear projects and initiatives pm is tied to: every project and initiative the connected Linear accounts can
+  // see, with the pm projects that follow each project (or its team), the pm client tied to each initiative, and, for a
+  // project not followed yet, the client its initiative is tied to (so a new pm project can start with it).
+  v1.get('/linear/overview', route(async (req, res) => {
+    const credentials = await credentialsNow();
+    const refresh = req.query.refresh === 'true';
+    if (!credentials.linear.length) return res.json({ connected: false, projects: [], initiatives: [], problems: [] });
+    const [found, foundInitiatives, ours, clients] = await Promise.all([
+      listLinearProjects(credentials.linear, { fetch, refresh }),
+      listLinearInitiatives(credentials.linear, { fetch, refresh }),
+      store.listProjects({ status: 'all' }),
+      store.listClients({ includeArchived: true })
+    ]);
+    const mention = (project) => ({ id: project.id, slug: project.slug, name: project.name, status: project.status, client_slug: project.client_slug, client_name: project.client_name });
+    const targets = (project, kind) => (project.linear_targets || []).filter((target) => typeof target === 'object' && target.kind === kind);
+    const tiedClients = new Map(clients.filter((client) => client.linear_initiative).map((client) => [client.linear_initiative.id, client]));
+    const clientMention = (client) => (client ? { id: client.id, slug: client.slug, name: client.name, color: client.color ?? null } : null);
+    const projects = found.projects.map((project) => {
+      const followedBy = ours.filter((own) => targets(own, 'project').some((target) => target.id === project.slug_id));
+      const viaTeam = followedBy.length ? [] : ours.filter((own) => (!own.linear_account_id || own.linear_account_id === project.account_id)
+        && targets(own, 'team').some((target) => project.teams.some((team) => team.key === target.id)));
+      const suggested = followedBy.length ? null : project.initiatives.map((initiative) => tiedClients.get(initiative.id)).find(Boolean);
+      return { ...project, pm_projects: followedBy.map(mention), via_team: viaTeam.map(mention), suggested_client: clientMention(suggested) };
+    });
+    const initiatives = foundInitiatives.initiatives.map((initiative) => ({
+      id: initiative.id, name: initiative.name, url: initiative.url, status: initiative.status, project_count: initiative.project_ids.length,
+      account_id: initiative.account_id, account: initiative.account, client: clientMention(tiedClients.get(initiative.id))
+    }));
+    res.json({ connected: true, projects, initiatives, problems: [...found.problems, ...foundInitiatives.problems] });
   }));
 
   v1.delete('/accounts/:id', route(async (req, res) => {

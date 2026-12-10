@@ -67,6 +67,7 @@ private struct Detail: View {
             case .changes: ChangesScreen()
             case .onboarding: OnboardingScreen()
             case .sources: SourcesScreen()
+            case .linear: LinearScreen()
             case .accounts: AccountsScreen()
             }
         }
@@ -83,7 +84,7 @@ private struct Sidebar: View {
     #endif
 
     private let workspace: [Route] = [.inProgress, .plan, .upcoming, .tasks, .projects, .clients, .changes]
-    private let system: [Route] = [.onboarding, .sources, .accounts]
+    private let system: [Route] = [.onboarding, .sources, .linear, .accounts]
 
     var body: some View {
         @Bindable var router = router
