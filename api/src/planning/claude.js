@@ -43,7 +43,7 @@ Rules:
 - Events marked free are not meetings: work may go over them, and the free slots already include their time. Lunch, when listed, is kept clear: it is not in the free slots, so do not plan over it.
 - Use only the task ids listed. Do not invent tasks. Times are local, like 2026-12-09T09:00, in the time zone given.
 - Overdue and in-progress work comes first; respect a planned day and a due day. Never schedule a task after its due day unless it is already late.
-- Give each task a realistic length. When a task has no estimate, estimate it yourself from its title. Split a long task over several blocks rather than one long one, and keep blocks between the minimum and maximum lengths.
+- Give each task a realistic length. A task with no estimate and no subtasks gets the default length given below; make it longer or shorter, within the limits given, only to fit the free time there is, never from its title. Split a long task over several blocks rather than one long one, and keep blocks between the minimum and maximum lengths.
 - Keep the total task time within the daily limit, leave some slack, and group tasks for the same client when it saves switching.
 - If something cannot fit, list it in "deferred" with a short reason. Never squeeze it in.
 - Follow the person's own preferences and any instruction for this plan exactly, as long as they do not break the rules above.
@@ -64,7 +64,7 @@ export function planningRequest({ days, candidates, settings, zone, now, instruc
   const lines = [];
   lines.push(`Now: ${fmt(now, zone)} (${zone}). Planning ${days.length === 1 ? days[0].day : `${days[0].day} to ${days.at(-1).day}`}.`);
   lines.push(`Working hours: ${settings.work_start} to ${settings.work_end}. Keep ${settings.buffer_minutes} minutes around meetings and between blocks.`);
-  lines.push(`Blocks: ${settings.min_block_minutes} to ${settings.max_block_minutes} minutes. Task time per day: at most ${settings.max_focus_minutes} minutes. Default length when unknown: ${settings.default_task_minutes} minutes.`);
+  lines.push(`Blocks: ${settings.min_block_minutes} to ${settings.max_block_minutes} minutes. Task time per day: at most ${settings.max_focus_minutes} minutes. Default length when unknown: ${settings.default_task_minutes} minutes (between ${settings.task_minutes_min} and ${settings.task_minutes_max}).`);
   if (settings.preferences) lines.push(`The person's own preferences: ${settings.preferences}`);
   lines.push('');
   for (const item of days) {

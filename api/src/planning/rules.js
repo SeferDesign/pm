@@ -18,6 +18,9 @@ export function proposeBlocks({ days, candidates, settings }) {
 
   for (const candidate of candidates) {
     let remaining = candidate.estimate ?? settings.default_task_minutes;
+    // A task with no estimate and no subtasks takes the usual time (60 minutes), or the whole gap when the gap is between the
+    // shortest and longest time (30 and 90): it is one block, never split.
+    const flexible = candidate.flexible && candidate.estimate == null;
     // The day it was planned for first, then the rest in order; nothing after its due day unless it is already late.
     const order = [...free].filter((item) => {
       const late = candidate.due && candidate.due < free[0].day;
@@ -26,15 +29,21 @@ export function proposeBlocks({ days, candidates, settings }) {
     const placed = [];
     for (const item of order) {
       while (remaining > 0 && item.used < settings.max_focus_minutes) {
-        const slot = item.slots.find((candidateSlot) => slotMinutes(candidateSlot) >= Math.min(remaining, minBlock));
+        const focusLeft = settings.max_focus_minutes - item.used;
+        const slot = item.slots.find((candidateSlot) => slotMinutes(candidateSlot) >= Math.min(remaining, flexible ? settings.task_minutes_min : minBlock));
         if (!slot) break;
-        const minutes = Math.min(remaining, maxBlock, slotMinutes(slot), settings.max_focus_minutes - item.used);
+        let minutes = Math.min(remaining, maxBlock, slotMinutes(slot), focusLeft);
+        if (flexible) {
+          const room = Math.min(slotMinutes(slot), focusLeft);
+          if (room < settings.task_minutes_min) break;
+          minutes = room <= settings.task_minutes_max ? room : settings.default_task_minutes;
+        }
         if (minutes < Math.min(remaining, 10)) break;
         placed.push({ task_id: candidate.id, title: candidate.title, tasks: candidate.tasks, start: slot.start, end: slot.start + minutes * MINUTE, day: item.day });
         slot.start += minutes * MINUTE + buffer;
         if (slot.end - slot.start < minBlock * MINUTE) item.slots.splice(item.slots.indexOf(slot), 1);
         item.used += minutes;
-        remaining -= minutes;
+        remaining = flexible ? 0 : remaining - minutes;
       }
       if (remaining <= 0) break;
     }

@@ -50,7 +50,7 @@ export default function PlanSettings({ settings, calendars, target }) {
         body: {
           work_start: values.work_start, work_end: values.work_end, workdays: values.workdays, breaks: parseBreaks(values.breaks),
           lunch_minutes: values.lunch_minutes, lunch_start: values.lunch_start, lunch_end: values.lunch_end,
-          buffer_minutes: values.buffer_minutes, default_task_minutes: values.default_task_minutes, min_block_minutes: values.min_block_minutes,
+          buffer_minutes: values.buffer_minutes, default_task_minutes: values.default_task_minutes, task_minutes_min: values.task_minutes_min, task_minutes_max: values.task_minutes_max, min_block_minutes: values.min_block_minutes,
           max_block_minutes: values.max_block_minutes, max_focus_minutes: values.max_focus_minutes, plan_by: values.plan_by, use_claude: values.use_claude,
           claude_model: values.model || null, preferences: values.preferences, event_prefix: values.event_prefix, app_url: values.app_url || '', timezone: values.timezone || null
         }
@@ -109,7 +109,9 @@ export default function PlanSettings({ settings, calendars, target }) {
               options={[{ value: 'project', label: 'Project', icon: <FolderKanban /> }, { value: 'task', label: 'Task', icon: <ListTodo /> }]} />
           ), 'The default for new plans. You can pick the other when you make a plan.')}
           {field('Gap between blocks (minutes)', <Input type="number" min={0} max={120} value={values.buffer_minutes} onChange={number('buffer_minutes')} />)}
-          {field('Time for a task without an estimate (minutes)', <Input type="number" min={5} max={480} value={values.default_task_minutes} onChange={number('default_task_minutes')} />)}
+          {field('Time for a task without an estimate (minutes)', <Input type="number" min={5} max={480} value={values.default_task_minutes} onChange={number('default_task_minutes')} />, 'For a task with no estimate and no subtasks. It can stretch or shrink to fit a gap, within the limits below.')}
+          {field('Shortest (minutes)', <Input type="number" min={5} max={480} value={values.task_minutes_min} onChange={number('task_minutes_min')} />)}
+          {field('Longest (minutes)', <Input type="number" min={5} max={480} value={values.task_minutes_max} onChange={number('task_minutes_max')} />)}
           {field('Shortest block (minutes)', <Input type="number" min={5} max={240} value={values.min_block_minutes} onChange={number('min_block_minutes')} />)}
           {field('Longest block (minutes)', <Input type="number" min={15} max={480} value={values.max_block_minutes} onChange={number('max_block_minutes')} />)}
           {field('Most planned in a day (minutes)', <Input type="number" min={30} max={1440} value={values.max_focus_minutes} onChange={number('max_focus_minutes')} />, 'Keeps a day from being packed solid.')}

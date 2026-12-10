@@ -231,7 +231,7 @@ test('locking writes one event per block to your main calendar (never a new one)
   assert.equal((await call('GET', '/planning/settings')).json().target_calendar, null);
   // The tasks remember what was planned: a day, and a length where there was none.
   const copy = await store.getTask(2);
-  assert.deepEqual([copy.planned_for, copy.estimate_minutes], [DAY, 45]);
+  assert.deepEqual([copy.planned_for, copy.estimate_minutes], [DAY, 50]); // no estimate: it took the 50-minute gap it was planned in
 
   // Drop one block and move the other; lock again.
   const kept = { ...plan.blocks[0], start: new Date(at('13:00')).toISOString(), end: new Date(at('14:00')).toISOString() };

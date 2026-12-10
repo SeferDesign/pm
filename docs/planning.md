@@ -20,6 +20,9 @@ Open **Plan** in the web app, or run `pm agenda` (see below).
    in progress, focus tasks, and a bonus for priority. Done tasks and pull requests are left out. What is planned
    depends on **Plan by** (below): by **project** (the default) the tasks of one project become a single item, named
    "Client - project", and a block is time on that project; by **task**, each task is its own item and block.
+   A task with no estimate and no subtasks is one block of 60 minutes by default. In a gap between 30 and 90 minutes long it takes the whole
+   gap, so short gaps are used and a 90-minute window is not wasted; in a longer gap it takes 60. (The AI is told the same limits.) A task
+   with subtasks keeps the 60 as it is, and a task with an estimate (yours, or ClickUp's time estimate) uses that.
 3. **A rule-based plan** is made at once, so there is always something to review: tasks go into free time in rank
    order, split at your longest block, never past a due date, never beyond the day's cap.
 4. **The AI's plan** (if enabled) replaces it when ready, usually within a minute. If the AI does not answer in three
@@ -79,7 +82,7 @@ your terminal (`LC_ALL`, `LC_TIME` or `LANG`; set `PM_CLOCK=12` or `PM_CLOCK=24`
 | Lunch | 30 minutes kept clear when no event says lunch, in a window of 10am to 2pm (0 turns it off) |
 | Plan by | project ("Client - project" events); or task. Pick the other when you make a plan, or change the default here (`pm planning --by task`) |
 | Gap between blocks and around meetings | 10 minutes |
-| A task with no estimate | 45 minutes |
+| A task with no estimate and no subtasks | 60 minutes, stretched to as much as 90 or squeezed to as little as 30 to fit the gap it goes in |
 | Shortest / longest block | 25 / 120 minutes |
 | Most planned in a day | 360 minutes |
 | AI proposes plans / model | on / the default model |

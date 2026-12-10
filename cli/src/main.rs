@@ -426,6 +426,12 @@ struct PlanningArgs {
     /// Minutes a task is given when nothing says how long it takes.
     #[arg(long)]
     default_minutes: Option<u32>,
+    /// The shortest a task with no estimate and no subtasks is squeezed to, in minutes (30 by default).
+    #[arg(long)]
+    shortest_task: Option<u32>,
+    /// The longest such a task is stretched to, in minutes (90 by default).
+    #[arg(long)]
+    longest_task: Option<u32>,
     #[arg(long)]
     min_block: Option<u32>,
     #[arg(long)]
@@ -1738,7 +1744,7 @@ fn planning(api: &Api, args: PlanningArgs, out: &Out) -> Result<()> {
     if let Some(days) = &args.workdays {
         changes["workdays"] = json!(days.split(',').filter_map(|day| day.trim().parse::<u32>().ok()).collect::<Vec<_>>());
     }
-    for (name, value) in [("buffer_minutes", args.buffer), ("default_task_minutes", args.default_minutes), ("min_block_minutes", args.min_block), ("max_block_minutes", args.max_block), ("max_focus_minutes", args.max_day)] {
+    for (name, value) in [("buffer_minutes", args.buffer), ("default_task_minutes", args.default_minutes), ("task_minutes_min", args.shortest_task), ("task_minutes_max", args.longest_task), ("min_block_minutes", args.min_block), ("max_block_minutes", args.max_block), ("max_focus_minutes", args.max_day)] {
         if let Some(value) = value {
             changes[name] = json!(value);
         }
@@ -1766,9 +1772,9 @@ fn planning(api: &Api, args: PlanningArgs, out: &Out) -> Result<()> {
     let lunch = if num(&settings, "lunch_minutes") > 0 { format!("{} min kept clear between {} and {} when no event says lunch", num(&settings, "lunch_minutes"), clock(str_of(&settings, "lunch_start")), clock(str_of(&settings, "lunch_end"))) } else { "none kept clear".to_string() };
     let rules: Vec<String> = settings["rules"].as_array().cloned().unwrap_or_default().iter().map(|rule| format!("  - {}", str_of(rule, "text"))).collect();
     out.done(format!(
-        "Working day    {}-{}  ({days}; {})\nBreaks         {breaks}\nLunch          {lunch}\nRoom           {} min around meetings and between blocks\nBlocks         {}-{} min; {} min when unknown; at most {} min of tasks a day\nPlans by       {}\nAI             {}\nPreferences    {}\n\nRules in use\n{}",
+        "Working day    {}-{}  ({days}; {})\nBreaks         {breaks}\nLunch          {lunch}\nRoom           {} min around meetings and between blocks\nBlocks         {}-{} min; {} min when unknown ({}-{} to fit a gap); at most {} min of tasks a day\nPlans by       {}\nAI             {}\nPreferences    {}\n\nRules in use\n{}",
         clock(str_of(&settings, "work_start")), clock(str_of(&settings, "work_end")), str_of(&settings, "zone"), num(&settings, "buffer_minutes"), num(&settings, "min_block_minutes"), num(&settings, "max_block_minutes"),
-        num(&settings, "default_task_minutes"), num(&settings, "max_focus_minutes"), str_of(&settings, "plan_by"), if settings["use_claude"].as_bool() == Some(true) { "on" } else { "off" },
+        num(&settings, "default_task_minutes"), num(&settings, "task_minutes_min"), num(&settings, "task_minutes_max"), num(&settings, "max_focus_minutes"), str_of(&settings, "plan_by"), if settings["use_claude"].as_bool() == Some(true) { "on" } else { "off" },
         Some(str_of(&settings, "preferences")).filter(|text| !text.is_empty()).unwrap_or("none"), rules.join("\n")), json!({ "settings": settings }));
     Ok(())
 }
