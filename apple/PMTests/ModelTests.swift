@@ -299,6 +299,20 @@ extension ModelTests {
         #expect(try !decoder.decode(Project.self, from: Data(#"{"id":3,"slug":"a","name":"A"}"#.utf8)).followsLinear)
     }
 
+    @Test func aTaskSaysWhenItLastChangedAndWhenItWasStarted() throws {
+        func task(_ extra: String) throws -> PMTask {
+            try decoder.decode(PMTask.self, from: Data(#"{"id":1,"title":"x","source":"linear","state":"open","focus":false\#(extra)}"#.utf8))
+        }
+        #expect(try task("").historyText == nil)
+        let changed = try task(#","source_updated_at":"2020-01-02T03:04:05.000Z""#)
+        #expect(changed.lastUpdated != nil)
+        #expect(changed.historyText?.hasPrefix("Updated ") == true && changed.historyText?.contains("Started") == false)
+        #expect(try task(#","start_date":"2020-01-02""#).historyText == "Started Jan 2")
+        // A start date still to come is not a start.
+        #expect(try task(#","start_date":"2999-01-02""#).historyText == nil)
+        #expect(try task(#","updated_at":"2020-01-02T03:04:05.000Z","start_date":"2020-01-01""#).historyText?.hasSuffix(" · Started Jan 1") == true)
+    }
+
     @Test func aServerThatIgnoredADescriptionOrAMoveIsNoticed() throws {
         func answer(_ json: String) throws -> PMTask {
             try decoder.decode(PMTask.self, from: Data(("{\"id\":1,\"title\":\"x\",\"source\":\"linear\",\"state\":\"open\",\"focus\":false," + json + "}").utf8))
