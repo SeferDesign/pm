@@ -27,7 +27,7 @@ struct RepoChoiceView: View {
                         .padding(.vertical, 8).padding(.horizontal, 10)
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.hover)
                     if repo != choice.repos.last { Divider().overlay(Theme.divider) }
                 }
             }

@@ -324,7 +324,7 @@ private struct TaskDetailBody: View {
                     HStack(spacing: 6) {
                         Text(branch).font(Theme.mono).foregroundStyle(Theme.secondary).textSelection(.enabled)
                         Button { Pasteboard.copy(branch); session.show(.success, "Copied the branch name") } label: { Lucide("copy") }
-                            .buttonStyle(.plain).foregroundStyle(Theme.secondary)
+                            .buttonStyle(.hover).foregroundStyle(Theme.secondary)
                             .frame(width: 28, height: 28).contentShape(Rectangle())
                             .accessibilityLabel("Copy branch name")
                             .help("Copy the branch name")
@@ -352,7 +352,7 @@ private struct RepoFolders: View {
                         Lucide("folder", size: 12)
                         Text((path as NSString).lastPathComponent).font(Theme.mono).textSelection(.enabled)
                         Button { Pasteboard.copy(path); session.show(.success, "Copied the folder's path") } label: { Lucide("copy", size: 12) }
-                            .buttonStyle(.plain)
+                            .buttonStyle(.hover)
                             .frame(width: 22, height: 22).contentShape(Rectangle())
                             .accessibilityLabel("Copy the path of \((path as NSString).lastPathComponent)")
                             .help("Copy the path: \(path)")
@@ -422,7 +422,7 @@ private struct FlowChips: View {
             if let name = task.clientName {
                 if let slug = task.clientSlug {
                     Button { go(.client(slug)) } label: { ClientChip(name: name, color: task.clientColorValue) }
-                        .buttonStyle(.plain).help("Open \(name)").accessibilityHint("Opens the client")
+                        .buttonStyle(.hover).help("Open \(name)").accessibilityHint("Opens the client")
                 } else {
                     ClientChip(name: name, color: task.clientColorValue)
                 }
@@ -430,7 +430,7 @@ private struct FlowChips: View {
             if let project = task.projectName {
                 if let clientSlug = task.clientSlug, let slug = task.projectSlug {
                     Button { go(.project("\(clientSlug)/\(slug)")) } label: { ProjectChip(name: project) }
-                        .buttonStyle(.plain).help("Open \(project)").accessibilityHint("Opens the project")
+                        .buttonStyle(.hover).help("Open \(project)").accessibilityHint("Opens the project")
                 } else {
                     ProjectChip(name: project)
                 }

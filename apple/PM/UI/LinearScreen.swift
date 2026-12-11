@@ -122,7 +122,7 @@ struct LinearScreen: View {
                         Text(client.name).font(Theme.body)
                     }
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.hover)
             } else {
                 Button { Task { await createClient(initiative) } } label: { Label(busy ? "Creating…" : "Create client", icon: "plus") }
                     .buttonStyle(.quiet).disabled(busy)

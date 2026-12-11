@@ -14,27 +14,16 @@ private func page<Content: View>(_ title: String, subtitle: String? = nil, @View
 
 /// What needs working on now: overdue, planned or due today, and tomorrow.
 struct TodayScreen: View {
-    @Environment(AppSession.self) private var session
-    @State private var newTask = false
 
     var body: some View {
         VStack(spacing: 0) {
-            PageTitle(title: "Today") {
-                // On the iPhone and iPad, New task and Sync are toolbar items.
-                #if os(macOS)
-                HStack(spacing: 8) {
-                    Button { newTask = true } label: { Label("New task", icon: "plus") }.buttonStyle(.quiet)
-                    Button { Task { await session.sync() } } label: { Label("Sync", icon: "refresh-cw") }.buttonStyle(.quiet)
-                }
-                #endif
-            }
-            .syncToolbar()
+            // New task and Sync are toolbar items, not buttons on the page.
+            PageTitle("Today").syncToolbar()
             Divider().overlay(Theme.divider)
             Loaded(load: { session in try await session.get("/tasks", query: ["scheduled": "true", "limit": "500"]) as [PMTask] }) { tasks, _ in
                 ScrollView { TaskSections(sections: Self.sections(tasks), empty: "Nothing is overdue, or planned or due today or tomorrow. See Upcoming for what is further out.") }
             }
         }
-        .sheet(isPresented: $newTask) { NewTaskView().environment(session) }
     }
 
     /// The Overdue, Today and Tomorrow sections of the upcoming buckets.
@@ -48,20 +37,11 @@ struct TodayScreen: View {
 struct InProgressScreen: View {
     @Environment(AppSession.self) private var session
     @Environment(AppRouter.self) private var router
-    @State private var newTask = false
 
     var body: some View {
         Loaded(load: { session in try await session.get("/overview") as Overview }) { overview, _ in
             VStack(spacing: 0) {
-                PageTitle(title: "In Progress") {
-                    #if os(macOS)
-                    HStack(spacing: 8) {
-                        Button { newTask = true } label: { Label("New task", icon: "plus") }.buttonStyle(.quiet)
-                        Button { Task { await session.sync() } } label: { Label("Sync", icon: "refresh-cw") }.buttonStyle(.quiet)
-                    }
-                    #endif
-                }
-                .syncToolbar()
+                PageTitle("In Progress").syncToolbar()
                 Divider().overlay(Theme.divider)
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
@@ -70,7 +50,7 @@ struct InProgressScreen: View {
                         }
                         if let unseen = overview.changes?.unseen, unseen > 0 {
                             Button { router.show(.changes) } label: { Label("\(unseen) \(unseen == 1 ? "change" : "changes") since you last looked", icon: "bell") }
-                                .buttonStyle(.plain).foregroundStyle(Theme.accent).font(Theme.small).padding(.horizontal, 20).padding(.top, 12)
+                                .buttonStyle(.hover).foregroundStyle(Theme.accent).font(Theme.small).padding(.horizontal, 20).padding(.top, 12)
                         }
                         TodayPlanCard().padding(.horizontal, 20).padding(.top, 12)
                         Grid(horizontalSpacing: 10, verticalSpacing: 10) {
@@ -106,7 +86,6 @@ struct InProgressScreen: View {
                 }
             }
         }
-        .sheet(isPresented: $newTask) { NewTaskView().environment(session) }
     }
 }
 
@@ -172,15 +151,11 @@ struct TasksScreen: View {
     @State private var source = "all"
     @State private var focusOnly = false
     @State private var query = ""
-    @State private var newTask = false
 
     var body: some View {
         VStack(spacing: 0) {
             PageTitle(title: "Tasks") {
                 HStack(spacing: 8) {
-                    #if os(macOS)
-                    Button { newTask = true } label: { Label("New task", icon: "plus") }.buttonStyle(.quiet)
-                    #endif
                     TextField("Filter", text: $query).textFieldStyle(.roundedBorder).frame(minWidth: 140, maxWidth: 160)
                     RichMenuPicker(selection: $state, options: [
                         .init("open", "Open", mark: .symbol("circle")), .init("active", "In progress", mark: .symbol("circle-dot", Theme.accent)),
@@ -197,7 +172,6 @@ struct TasksScreen: View {
             Divider().overlay(Theme.divider)
             TaskQuery(state: state, source: source, focusOnly: focusOnly, query: query)
         }
-        .sheet(isPresented: $newTask) { NewTaskView().environment(session) }
     }
 }
 
@@ -326,16 +300,12 @@ struct ProjectDetailScreen: View {
     @Environment(AppRouter.self) private var router
     @State private var editing: Project?
     @State private var deleting: Project?
-    @State private var newTask = false
 
     var body: some View {
         Loaded(load: { [ref] session in try await session.get("/projects/\(APIClient.segment(ref))") as ProjectDetail }) { detail, _ in
             VStack(spacing: 0) {
                 PageTitle(title: detail.project.name, subtitle: [detail.project.clientName, (detail.project.githubRepos ?? []).isEmpty ? detail.project.githubRepo : (detail.project.githubRepos ?? []).joined(separator: ", "), (detail.project.repos ?? []).isEmpty ? detail.project.repoPath : (detail.project.repos ?? []).joined(separator: ", ")].compactMap { $0 }.joined(separator: " · ")) {
                     HStack(spacing: 8) {
-                        #if os(macOS)
-                        Button { newTask = true } label: { Label("New task", icon: "plus") }.buttonStyle(.quiet)
-                        #endif
                         Button { editing = detail.project } label: { Label("Edit", icon: "pencil") }.buttonStyle(.quiet)
                         Button(role: .destructive) { deleting = detail.project } label: { Label("Delete", icon: "trash-2") }.buttonStyle(.quiet)
                     }
@@ -353,7 +323,6 @@ struct ProjectDetailScreen: View {
             }
         }
         .newTaskToolbar()
-        .sheet(isPresented: $newTask) { NewTaskView(clientSlug: ref.split(separator: "/").first.map(String.init), projectId: nil, projectRef: ref).environment(session) }
         .sheet(item: $editing) { project in
             ProjectFormView(editing: project) { saved in
                 // A renamed project has a new address: follow it.
@@ -407,7 +376,7 @@ struct ClientsScreen: View {
                                     }
                                     .padding(.horizontal, 14).frame(height: 38).contentShape(Rectangle())
                                 }
-                                .buttonStyle(.plain)
+                                .buttonStyle(.hover)
                                 Divider().overlay(Theme.divider)
                             }
                         }
@@ -425,7 +394,6 @@ struct ClientDetailScreen: View {
     @Environment(AppSession.self) private var session
     var slug: String
     @State private var summary: String?
-    @State private var newTask = false
     @State private var editing: Client?
 
     var body: some View {
@@ -433,9 +401,6 @@ struct ClientDetailScreen: View {
             VStack(spacing: 0) {
                 PageTitle(title: detail.client.name, subtitle: ["\(detail.projects.count) projects", detail.client.linearInitiative?.name.map { "Linear: \($0)" }, detail.client.clickupWorkspace?.name.map { "ClickUp: \($0)" }].compactMap { $0 }.joined(separator: " · ")) {
                     HStack(spacing: 8) {
-                        #if os(macOS)
-                        Button { newTask = true } label: { Label("New task", icon: "plus") }.buttonStyle(.quiet)
-                        #endif
                         Button { editing = detail.client } label: { Label("Edit", icon: "pencil") }.buttonStyle(.quiet)
                         Button { Task { await copySummary() } } label: { Label("Copy the week's summary", icon: "clipboard") }.buttonStyle(.quiet)
                     }
@@ -455,7 +420,6 @@ struct ClientDetailScreen: View {
             }
         }
         .newTaskToolbar()
-        .sheet(isPresented: $newTask) { NewTaskView(clientSlug: slug).environment(session) }
         .sheet(item: $editing) { client in ClientFormView(client: client).environment(session) }
     }
 

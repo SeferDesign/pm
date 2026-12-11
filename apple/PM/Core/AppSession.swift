@@ -107,6 +107,8 @@ final class AppSession {
     }
 
     var agentOnline: Bool { overview?.agent.online ?? false }
+    /// When the sources were last read: the latest finish among them, as the overview reports it.
+    var lastSynced: Date? { overview?.sync.compactMap { $0.finishedAt.flatMap(ISO8601DateFormatter.moment) }.max() }
     var unseenChanges: Int { overview?.changes?.unseen ?? 0 }
 
     /// Every screen reloads after this.
