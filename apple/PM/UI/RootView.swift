@@ -229,6 +229,8 @@ private struct SidebarSearchField: View {
             .onHover { hovering = $0 }
         }
         .buttonStyle(.plain)
+        // The window does not open with the cursor (or a focus ring) on it.
+        .focusable(false)
         .padding(.horizontal, 12).padding(.top, 12).padding(.bottom, 4)
         .help("Search and open the launcher (\(shortcut ?? "no shortcut"))")
         .accessibilityLabel("Search")

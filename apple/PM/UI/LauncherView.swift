@@ -36,7 +36,12 @@ final class LauncherModel {
     private(set) var todaysPlan: Plan?
     private(set) var dueToday: [PMTask] = []
     private(set) var message: String?
+    /// Counts the times the launcher was brought up, so the view can put the cursor in the field each time.
+    private(set) var focusRequests = 0
     private var searchTask: Task<Void, Never>?
+
+    /// Asks the view to put the cursor in the field; call it once the window is on screen and key.
+    func requestFocus() { focusRequests += 1 }
 
     func reset() {
         query = ""
@@ -338,6 +343,12 @@ struct LauncherView: View {
         #endif
         #if os(macOS)
         .onAppear { focused = true }
+        // The panel is made once and shown again and again, so onAppear is not enough: each showing asks for the field again (and
+        // lets go of it first, as it still counts as focused from the last time).
+        .onChange(of: model.focusRequests) { _, _ in
+            focused = false
+            DispatchQueue.main.async { focused = true }
+        }
         #endif
         .onKeyPress(.downArrow) { model.move(1); return .handled }
         .onKeyPress(.upArrow) { model.move(-1); return .handled }

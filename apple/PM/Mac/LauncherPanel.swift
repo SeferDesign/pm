@@ -45,6 +45,7 @@ final class LauncherPanel: NSPanel {
         }
         model.reset()
         makeKeyAndOrderFront(nil)
+        model.requestFocus()
         Task { await model.refresh() }
     }
 }
