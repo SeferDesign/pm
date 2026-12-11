@@ -331,12 +331,34 @@ private struct DoneBadge: View {
 
 /// The task's properties as chips: client and project, dates, source, assignee.
 private struct FlowChips: View {
+    @Environment(AppRouter.self) private var router
     var task: PMTask
+
+    /// Opens the client's or project's page. Where the task is a sheet (the iPhone, a compact iPad) it is closed first so the page
+    /// shows; a task in the pane beside the page stays open, as it does when you move around.
+    private func go(_ destination: AppRouter.Destination) {
+        if router.compact { router.selectedTaskID = nil }
+        router.open(destination)
+    }
 
     var body: some View {
         FlowLayout {
-            if let name = task.clientName { ClientChip(name: name, color: task.clientColorValue) }
-            if let project = task.projectName { ProjectChip(name: project) }
+            if let name = task.clientName {
+                if let slug = task.clientSlug {
+                    Button { go(.client(slug)) } label: { ClientChip(name: name, color: task.clientColorValue) }
+                        .buttonStyle(.plain).help("Open \(name)").accessibilityHint("Opens the client")
+                } else {
+                    ClientChip(name: name, color: task.clientColorValue)
+                }
+            }
+            if let project = task.projectName {
+                if let clientSlug = task.clientSlug, let slug = task.projectSlug {
+                    Button { go(.project("\(clientSlug)/\(slug)")) } label: { ProjectChip(name: project) }
+                        .buttonStyle(.plain).help("Open \(project)").accessibilityHint("Opens the project")
+                } else {
+                    ProjectChip(name: project)
+                }
+            }
             DueChip(task: task)
             if let plan = task.plannedFor { Chip("Planned \(Day.relative(plan))", icon: "calendar") }
             if task.recurring == true { Chip("Recurring", icon: "repeat") }

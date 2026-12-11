@@ -99,12 +99,14 @@ export default function NoteTasksDialog({ note, selection, onClose }) {
     setPhase('creating');
     setProblem(null);
     let made = 0;
+    let first = null;
     for (const task of kept) {
       try {
-        await apiFetch('/tasks', { method: 'POST', body: {
+        const created = await apiFetch('/tasks', { method: 'POST', body: {
           project: Number(projectId), title: task.title.trim(), ...(task.body?.trim() && { body: task.body }),
           ...(chosen && { destination: { source: chosen.source, kind: chosen.kind, id: chosen.id } })
         } });
+        first ??= created;
         made += 1;
       } catch (failure) {
         setProblem(`Created ${made} of ${kept.length}. “${task.title}”: ${failure.message}`);
@@ -114,7 +116,8 @@ export default function NoteTasksDialog({ note, selection, onClose }) {
         return;
       }
     }
-    toast.success(`Created ${made} task${made === 1 ? '' : 's'}`);
+    // One task made is one click away; several are in the list.
+    toast.success(`Created ${made} task${made === 1 ? '' : 's'}`, { duration: 8000, action: made === 1 && first?.id ? { label: 'Open', onClick: () => router.push(`/tasks/${first.id}`) } : undefined });
     router.refresh();
     onClose();
   }
