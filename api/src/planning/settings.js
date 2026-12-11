@@ -1,5 +1,7 @@
 // How planning behaves, kept as one setting you can change on the Plan settings page. Nothing here is fixed in code:
-// the 8:30 to 4:30 day is only the starting value.
+// the 8:30 to 4:30 day is only the starting value. Every signed-in person has their own copy (work hours, calendars, the AI's
+// instructions and the rest); until they save one they plan with the shared values, which a credential with no person behind
+// it (the development token) reads and writes.
 import { canonicalTime, toMinutes } from './time.js';
 
 export const defaultPlanning = {
@@ -34,6 +36,9 @@ export const defaultPlanning = {
   timezone: null,
   // Where booked plans become events: { account_id, calendar_id }. Empty: the main calendar of the first connected account. pm never makes a calendar of its own.
   target_calendar: null,
+  // Which calendars count as busy time, by pm's calendar id: { "3": false }. A calendar not named here follows the shared
+  // choice on the calendar itself (the one `include_busy` holds), which is on unless it was switched off.
+  calendar_use: {},
   event_prefix: '',
   // Where pm's web app is reached from your calendar (events link back to it). Empty: the address you book the plan from.
   app_url: ''
@@ -91,6 +96,8 @@ export function normalizePlanning(input = {}, { strict = true } = {}) {
     }
   }
   const target = merged.target_calendar;
+  const use = merged.calendar_use && typeof merged.calendar_use === 'object' && !Array.isArray(merged.calendar_use) ? merged.calendar_use : {};
+  settings.calendar_use = Object.fromEntries(Object.entries(use).filter(([id]) => /^\d+$/.test(id)).map(([id, value]) => [id, Boolean(value)]));
   settings.target_calendar = target?.account_id && target?.calendar_id ? { account_id: Number(target.account_id), calendar_id: String(target.calendar_id) } : null;
   return settings;
 }
@@ -98,15 +105,40 @@ export function normalizePlanning(input = {}, { strict = true } = {}) {
 /** The planning time zone: the setting, else TZ, else UTC. */
 export const planningZone = (settings, env = process.env) => settings.timezone || env.TZ || 'UTC';
 
-export async function loadPlanning(store) {
-  const saved = (await store.getSetting('planning')) ? JSON.parse(await store.getSetting('planning')) : {};
+const settingName = (userId) => (userId ? `planning_user_${Number(userId)}` : 'planning');
+
+async function readSaved(store, name) {
+  const text = await store.getSetting(name);
+  try {
+    return text ? JSON.parse(text) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The planning settings for a person (`userId`), or the shared ones: theirs once saved, the shared values until then. */
+export async function loadPlanning(store, userId = null) {
+  const saved = (userId && await readSaved(store, settingName(userId))) || await readSaved(store, 'planning') || {};
   // Saved before 30 to 90 minutes existed, with the old 45-minute default untouched: it moves to the new default.
   if (!('task_minutes_min' in saved) && saved.default_task_minutes === 45) delete saved.default_task_minutes;
   return normalizePlanning(saved, { strict: false });
 }
 
-export async function savePlanning(store, changes) {
-  const merged = normalizePlanning({ ...(await loadPlanning(store)), ...changes });
-  await store.setSetting('planning', JSON.stringify(merged));
-  return merged;
+// Saving reads, changes and writes one setting, and a page can change several calendars at once: one save at a time per setting.
+const saving = new Map();
+
+export function savePlanning(store, userId, changes) {
+  const name = settingName(userId);
+  const run = (saving.get(name) || Promise.resolve()).catch(() => {}).then(async () => {
+    const merged = normalizePlanning({ ...(await loadPlanning(store, userId)), ...changes });
+    await store.setSetting(name, JSON.stringify(merged));
+    return merged;
+  });
+  saving.set(name, run);
+  return run;
+}
+
+/** Every Google calendar, with `include_busy` as this person's settings say (their own choice, else the shared one). */
+export async function calendarsFor(store, settings) {
+  return (await store.listCalendars()).map((calendar) => ({ ...calendar, include_busy: settings.calendar_use[calendar.id] ?? calendar.include_busy }));
 }

@@ -498,8 +498,8 @@ export class MySqlStore {
   // ------------------------------------------------------------------------------------------------------------ plans
 
   async createPlan(plan) {
-    const [result] = await this.pool.query(`INSERT INTO plans (kind, plan_by, start_date, end_date, status, source, summary, note, instruction, blocks, deferred, request)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [plan.kind, plan.plan_by || 'task', plan.start_date, plan.end_date, plan.status || 'proposed', plan.source || 'rules', plan.summary ?? null,
+    const [result] = await this.pool.query(`INSERT INTO plans (user_id, kind, plan_by, start_date, end_date, status, source, summary, note, instruction, blocks, deferred, request)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [plan.user_id ?? null, plan.kind, plan.plan_by || 'task', plan.start_date, plan.end_date, plan.status || 'proposed', plan.source || 'rules', plan.summary ?? null,
       plan.note ?? null, plan.instruction ?? null, JSON.stringify(plan.blocks || []), JSON.stringify(plan.deferred || []), plan.request ? JSON.stringify(plan.request) : null]);
     return this.getPlan(result.insertId);
   }
@@ -517,10 +517,11 @@ export class MySqlStore {
     return this.getPlan(id);
   }
 
-  /** Plans whose dates touch [from, to], newest first; `kind` narrows them. */
-  async listPlans({ from, to, kind, status } = {}) {
+  /** Plans whose dates touch [from, to], newest first; `kind` narrows them. With `userId`, that person's plans and the ones nobody owns. */
+  async listPlans({ from, to, kind, status, userId } = {}) {
     const where = ['1 = 1'];
     const values = [];
+    if (userId) { where.push('(user_id IS NULL OR user_id = ?)'); values.push(userId); }
     if (from) { where.push('end_date >= ?'); values.push(from); }
     if (to) { where.push('start_date <= ?'); values.push(to); }
     if (kind) { where.push('kind = ?'); values.push(kind); }

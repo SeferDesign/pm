@@ -100,8 +100,8 @@ A project can be named by id, slug, or `client/slug`.
 | `pm changes [--keep]` | What changed at GitHub, ClickUp, Linear and Jira since you last looked, then marks it seen. |
 | `pm summary <client> [--days N] [--copy]` | The client's week as an update: done, in progress, coming up. |
 | `pm agenda [day\|week] [date]` | Plan a day or week from your calendars and tasks (the AI proposes, the rules back it up). `--by project\|task`, `--show`, `-i "<change>"`, `--id <plan> --book\|--unbook\|--discard`, `--id <plan> --ignore "<event title>"` (or `--unignore`) to free a calendar event's time for this plan, and `--id <plan> --rerun` to plan again from scratch with the same request and settings, `--no-ai`, `--book`. See [planning](planning.md). |
-| `pm calendars` | Your Google calendars and which are used or ignored for planning; `pm calendars sync`, `pm calendars use <id…>`, `pm calendars ignore <id…>`, `pm calendars target [id]` (the existing calendar planned events are added to). |
-| `pm planning` | Planning settings (times as `8:30am` or `08:30`): `--work-start`, `--work-end`, `--workdays`, `--break`, `--lunch`, `--lunch-window`, `--buffer`, `--default-minutes`, `--shortest-task`, `--longest-task`, `--min-block`, `--max-block`, `--max-day`, `--by project\|task`, `--ai on\|off`, `--preferences`, `--timezone`, `--app-url`. With no flags it also lists the rules in force. |
+| `pm calendars` | Your Google calendars and which are used or ignored for planning (your own choice: nobody else's changes); `pm calendars sync`, `pm calendars use <id…>`, `pm calendars ignore <id…>`, `pm calendars target [id]` (the existing calendar planned events are added to). |
+| `pm planning` | Your planning settings (each person has their own; times as `8:30am` or `08:30`): `--work-start`, `--work-end`, `--workdays`, `--break`, `--lunch`, `--lunch-window`, `--buffer`, `--default-minutes`, `--shortest-task`, `--longest-task`, `--min-block`, `--max-block`, `--max-day`, `--by project\|task`, `--ai on\|off`, `--preferences`, `--timezone`, `--app-url`. With no flags it also lists the rules in force. |
 
 ## Finding things
 

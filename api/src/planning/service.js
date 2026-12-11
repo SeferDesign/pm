@@ -5,7 +5,7 @@ import { freeSlotsByDay, isLunch } from './availability.js';
 import { groupByProject, projectLabel, rankCandidates } from './candidates.js';
 import { parsePlanOutput, planningRequest } from './claude.js';
 import { proposeBlocks } from './rules.js';
-import { loadPlanning, planningZone } from './settings.js';
+import { calendarsFor, loadPlanning, planningZone } from './settings.js';
 import { describeRules } from './rule-list.js';
 import { addDays, dayOf, formatLocal, instantAt, localizeTimes, mondayOf, toMinutes, weekdayOf } from './time.js';
 import { validateBlocks } from './validate.js';
@@ -46,10 +46,11 @@ export const eventKey = (event) => `${event.ical_uid}@${event.start}`;
  * Every event on the calendars counted as busy, between two instants (ms), once each (the same invitation on two of your
  * calendars is one event). Calendars that fail to load are reported, not fatal.
  */
-export async function gatherEvents(deps, { from, to }) {
+export async function gatherEvents(deps, { from, to, settings = null }) {
   const { store, credentials, fetch } = deps;
   const google = deps.google || realGoogle;
-  const calendars = (await store.listCalendars()).filter((calendar) => calendar.include_busy);
+  // The calendars this person counts (their own choice, else the shared one on the calendar).
+  const calendars = (await calendarsFor(store, settings || await loadPlanning(store, deps.userId))).filter((calendar) => calendar.include_busy);
   const key = `${from}:${to}:${calendars.map((calendar) => `${calendar.id}${calendar.include_busy}`).join(',')}`;
   const cached = eventCache.get(key);
   if (cached && cached.expires > Date.now()) return cached.value;
@@ -87,7 +88,7 @@ export function planDays(kind, date, settings, today) {
 /** The events, free time and ranked tasks a plan is made from, as of `now` (ms). */
 export async function buildContext(deps, { kind, date, by = null, now = Date.now(), ignored = [] }) {
   const { store } = deps;
-  const settings = await loadPlanning(store);
+  const settings = await loadPlanning(store, deps.userId);
   const zone = planningZone(settings);
   const today = dayOf(now, zone);
   const dayList = planDays(kind, date, settings, today);
@@ -95,7 +96,7 @@ export async function buildContext(deps, { kind, date, by = null, now = Date.now
   if (!dayList.length) return { settings, zone, days: [], candidates: [], problems: [], today, now, by: unit };
   const from = instantAt(dayList[0], 0, zone).getTime();
   const to = instantAt(addDays(dayList.at(-1), 1), 0, zone).getTime();
-  const gathered = await gatherEvents(deps, { from, to });
+  const gathered = await gatherEvents(deps, { from, to, settings });
   const { problems } = gathered;
   // Events you told this plan to ignore stay on the timeline, but their time is free.
   const skip = new Set(ignored);
@@ -142,7 +143,7 @@ export async function createPlan(deps, { kind, date, by = null, instruction = nu
   if (!context.days.length) fail(409, kind === 'week' ? 'There are no working days left in that week' : 'That is not a day pm can plan');
   const drafted = await draftPlan(deps, context, { instruction, claude, now });
   const days = context.days.map((item) => item.day);
-  const plan = await store.createPlan({ kind, plan_by: context.by, start_date: days[0], end_date: days.at(-1), instruction, ...drafted });
+  const plan = await store.createPlan({ user_id: deps.userId ?? null, kind, plan_by: context.by, start_date: days[0], end_date: days.at(-1), instruction, ...drafted });
   if (drafted.status === 'drafting') await store.createLaunch({ action: 'plan', title: `Plan ${plan.start_date}`, options: { plan_id: plan.id } });
   return plan;
 }
@@ -346,7 +347,7 @@ export const appBase = (settings, origin) => settings.app_url || (/^https?:\/\/[
 export async function lockPlan(deps, plan, { origin } = {}) {
   const { store, fetch } = deps;
   const google = deps.google || realGoogle;
-  const settings = await loadPlanning(store);
+  const settings = await loadPlanning(store, deps.userId);
   const zone = planningZone(settings);
   const live = plan.blocks.filter((block) => !block.removed);
   if (!live.length) fail(409, 'There is nothing in this plan to book');

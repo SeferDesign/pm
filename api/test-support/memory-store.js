@@ -248,8 +248,8 @@ export class MemoryStore {
   async updatePlan(id, changes) {
     return Object.assign(await this.getPlan(id), changes);
   }
-  async listPlans({ from, to, kind, status } = {}) {
-    return [...this.plans].reverse().filter((plan) => (!from || plan.end_date >= from) && (!to || plan.start_date <= to) && (!kind || plan.kind === kind) && (!status || plan.status === status));
+  async listPlans({ from, to, kind, status, userId } = {}) {
+    return [...this.plans].reverse().filter((plan) => (!userId || !plan.user_id || plan.user_id === userId) && (!from || plan.end_date >= from) && (!to || plan.start_date <= to) && (!kind || plan.kind === kind) && (!status || plan.status === status));
   }
   async deletePlan(id) {
     const before = this.plans.length;

@@ -8,7 +8,7 @@ Open **Plan** in the web app, or run `pm agenda` (see below).
 
 ## How a plan is made
 
-1. **Free time.** Every calendar you use (Accounts → Google Calendar → Calendars to plan around, or Planning settings) is read for the days in question.
+1. **Free time.** Every calendar you use (Plan → Planning settings → Calendars, or `pm calendars`) is read for the days in question.
    Declined, cancelled and "free" (transparent) events and all-day events don't block time; out-of-office does. Events
    marked **Free** still show on the day as a dashed outline over the plan, and work can be booked over them.
    What is left of your work day, minus breaks, lunch and a buffer around meetings, is the free time.
@@ -72,7 +72,16 @@ your terminal (`LC_ALL`, `LC_TIME` or `LANG`; set `PM_CLOCK=12` or `PM_CLOCK=24`
 
 ## Settings
 
-**Plan → Planning settings** (or `pm planning`). None of it is built in:
+**Plan → Planning settings** (or `pm planning`). None of it is built in, and **every person who signs in has their own**: work
+hours and days, breaks and lunch, block sizes, plan by, whether the AI plans and which model, your preferences (the instructions
+told to the AI), the time zone, the event prefix, which calendars are used and which one planned events are added to. Changing yours
+changes nobody else's, and a plan is made, shown and booked with the settings of the person it was made for (a plan made before this
+belongs to nobody and is shown with the settings of whoever opens it). Until you save yours you plan with the shared values, which are what
+the settings were before this and what a credential with no person behind it (the development token) reads and writes; once you save, your
+copy is yours and no longer follows them. Which calendars are used is also yours: a calendar you have not chosen about follows the shared
+choice on the calendar itself (on, except for read-only ones such as holidays).
+
+
 
 | Setting | Default |
 | --- | --- |
@@ -90,7 +99,7 @@ your terminal (`LC_ALL`, `LC_TIME` or `LANG`; set `PM_CLOCK=12` or `PM_CLOCK=24`
 | Event title prefix | blank |
 | pm address for event links | blank: the address you book the plan from, else `http://localhost:9102` |
 | Time zone | the server's |
-| Calendars to use or ignore, and the calendar planned events are added to | all your calendars; events go on the main calendar of your first account |
+| Calendars to use or ignore (in Planning settings, not Accounts), and the calendar planned events are added to | all calendars except read-only ones such as holidays; events go on the main calendar of the first account |
 
 ## One-time setup (Google)
 

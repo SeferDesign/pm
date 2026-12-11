@@ -44,6 +44,7 @@ export function createAuthenticationMiddleware(store, apiAccessToken) {
     if (apiKey) {
       req.authSource = 'api_key';
       req.authScopes = apiKey.scope.split(' ');
+      req.authUserId = apiKey.user_id ?? null;
       req.authRateLimitKey = `api_key:${createHash('sha256').update(bearerToken).digest('hex')}`;
       return next();
     }
@@ -53,6 +54,7 @@ export function createAuthenticationMiddleware(store, apiAccessToken) {
         req.authSource = 'oauth';
         req.authScopes = oauthToken.scope.split(' ');
         req.authOAuthUserId = oauthToken.user_id;
+        req.authUserId = oauthToken.user_id;
         req.authRateLimitKey = `oauth:${oauthToken.grant_id}`;
         return next();
       }
@@ -63,6 +65,7 @@ export function createAuthenticationMiddleware(store, apiAccessToken) {
       if (session) {
         req.authUser = { id: session.id, email: session.email, first_name: session.first_name, last_name: session.last_name };
         req.authSessionId = session.session_id;
+        req.authUserId = session.id;
         req.authSource = 'user_session';
       }
     }
