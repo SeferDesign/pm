@@ -135,3 +135,74 @@ test('due date: a bad day is refused, and GitHub issues and pull requests have n
   assert.match(github.json().error, /GitHub issues have no due date/);
   assert.equal(calls.length, 0);
 });
+
+const patchWith = (app, payload) => inject(app, { method: 'PATCH', url: '/v1/tasks/1', headers: auth, payload });
+
+test('description: written to the source as Markdown (GitHub, ClickUp, Linear), cleared with null, and left alone for Jira', async () => {
+  const github = await setup('github', { external_id: 'acme/app#7', kind: 'issue', title: 'Bug', body: 'old' }, { githubToken: 'gh' });
+  const gserver = github.app(async () => ok({}));
+  const written = await patchWith(gserver, { body: '## Steps\n\n- one\r\n- two' });
+  assert.equal(written.statusCode, 200);
+  assert.deepEqual(github.calls.at(-1), { url: 'https://api.github.com/repos/acme/app/issues/7', method: 'PATCH', body: { body: '## Steps\n\n- one\n- two' } });
+  assert.deepEqual([written.json().body, written.json().message], ['## Steps\n\n- one\n- two', 'Changed the description of acme/app#7']);
+  const cleared = await patchWith(gserver, { body: null });
+  assert.deepEqual([github.calls.at(-1).body, cleared.json().body], [{ body: '' }, null]);
+
+  const clickup = await setup('clickup', { external_id: 'abc', title: 'Copy' }, { clickupToken: 'pk_1' });
+  await patchWith(clickup.app(async () => ok({})), { body: 'New **copy**' });
+  assert.deepEqual(clickup.calls.at(-1), { url: 'https://api.clickup.com/api/v2/task/abc', method: 'PUT', body: { markdown_description: 'New **copy**' } });
+
+  const linear = await setup('linear', { external_id: 'ENG-5', title: 'Fix' }, { linearToken: 'lin_api_1' });
+  await patchWith(linear.app(async (url, options) => ok({ data: JSON.parse(options.body).query.startsWith('mutation') ? { issueUpdate: { success: true } } : { issue: { id: 'uuid-5' } } })), { body: 'Do it' });
+  assert.deepEqual(linear.calls.at(-1).body.variables, { id: 'uuid-5', input: { description: 'Do it' } });
+
+  const jira = await setup('jira', { external_id: 'APP-9', title: 'Ship' }, { tokenKey: 'test-key' });
+  const refused = await patchWith(jira.app(async () => ok({})), { body: 'text' });
+  assert.deepEqual([refused.statusCode, jira.calls.length], [409, 0]);
+  assert.match(refused.json().error, /can't change the description of Jira/);
+  const bad = await patchWith(gserver, { body: 5 });
+  assert.equal(bad.statusCode, 400);
+});
+
+/** A second project that follows a Linear project, to move the task into. */
+async function withTarget(task, targets) {
+  const setupResult = await setup('linear', { external_id: 'ENG-5', title: 'Fix', ...task }, { linearToken: 'lin_api_1' });
+  await setupResult.store.createProject({ client_id: 1, slug: 'site', name: 'Site', linear_targets: targets });
+  return setupResult;
+}
+
+test('moving a task: a Linear issue goes into the other project\'s Linear project, and pm files it there', async () => {
+  const { store, calls, app } = await withTarget({}, [{ kind: 'project', id: 'abc123', name: 'Site' }]);
+  const server = app(async (url, options) => {
+    const { query } = JSON.parse(options.body);
+    if (query.startsWith('mutation')) return ok({ data: { issueUpdate: { success: true, issue: { identifier: 'WEB-12', url: 'https://linear.app/x/issue/WEB-12' } } } });
+    return ok({ data: { issue: { id: 'uuid-5', team: { id: 'team-eng' } }, projects: { nodes: [{ id: 'proj-1', teams: { nodes: [{ id: 'team-web' }] } }] } } });
+  });
+  const moved = await patchWith(server, { project: 2 });
+  assert.equal(moved.statusCode, 200);
+  // The project's team is not the issue's team, so the issue changes team too (and so its identifier).
+  assert.deepEqual(calls.at(-1).body.variables, { id: 'uuid-5', input: { projectId: 'proj-1', teamId: 'team-web' } });
+  assert.deepEqual([moved.json().project_name, moved.json().external_id, moved.json().message], ['Site', 'WEB-12', 'Moved WEB-12 to Site']);
+  assert.deepEqual([store.tasks[0].project_id, store.tasks[0].scope, store.tasks[0].url], [2, 'linear:project:2', 'https://linear.app/x/issue/WEB-12']);
+});
+
+test('moving a task: a followed team takes the issue out of its project; same project, other sources and unfollowed projects are refused', async () => {
+  const team = await withTarget({}, [{ kind: 'team', id: 'WEB' }]);
+  const server = team.app(async (url, options) => ok({ data: JSON.parse(options.body).query.startsWith('mutation')
+    ? { issueUpdate: { success: true, issue: { identifier: 'ENG-5' } } }
+    : { issue: { id: 'uuid-5', team: { id: 'team-eng' } }, teams: { nodes: [{ id: 'team-web' }] } } }));
+  assert.equal((await patchWith(server, { project: 'site' })).statusCode, 200);
+  assert.deepEqual(team.calls.at(-1).body.variables.input, { teamId: 'team-web', projectId: null });
+
+  assert.equal((await patchWith(server, { project: 2 })).statusCode, 409);
+  const nowhere = await withTarget({}, []);
+  const unfollowed = await patchWith(nowhere.app(async () => ok({})), { project: 2 });
+  assert.deepEqual([unfollowed.statusCode, nowhere.calls.length], [409, 0]);
+  assert.match(unfollowed.json().error, /does not follow a Linear project or team/);
+
+  const github = await setup('github', { external_id: 'acme/app#7', kind: 'issue', title: 'Bug' }, { githubToken: 'gh' });
+  await github.store.createProject({ client_id: 1, slug: 'site', name: 'Site', linear_targets: [{ kind: 'team', id: 'WEB' }] });
+  const other = await patchWith(github.app(async () => ok({})), { project: 2 });
+  assert.deepEqual([other.statusCode, github.calls.length], [409, 0]);
+  assert.match(other.json().error, /only move Linear tasks/);
+});

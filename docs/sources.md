@@ -155,7 +155,16 @@ dates are read as days in your timezone (`TZ` in build.env).
 **Change a due date** from a task's row (the calendar clock button: today, tomorrow, next Monday, in a week, any day, or
 remove it), in the Mac and iPhone apps, or with `pm due <id> today|tomorrow|monday|+N|<date>|none`. It is changed at the
 source, with the account that reads the project, so it works for ClickUp, Linear and Jira tasks. GitHub issues have no due
-date of their own (a milestone has one: change it at GitHub), and notes tasks have none.
+date of their own (a milestone has one: change it at GitHub), and notes tasks have none. On a task's own page and pane the due
+date is a button with a calendar: click it to change or remove it.
+
+**Edit a description** with **Edit** (the pencil) on a task's own page or pane, or with `pm describe <id>`. It is Markdown, saved
+at the source (GitHub, ClickUp and Linear; Jira keeps descriptions in a format pm cannot write). **Move a task to another
+project** from its **More** menu (Move to another project…), or `pm move <id> <client/project>`. A project is where the source
+puts a task, so for a Linear issue pm moves it in Linear too, into the target project's Linear project (or team: the issue then
+changes team and identifier, ENG-5 becoming WEB-12). The target has to follow a Linear project or team; GitHub, ClickUp and Jira
+tasks stay where they were made. If another pm project follows the whole team the issue was in, the next sync can file it under
+either project: follow a Linear project, not the team, in the projects you move tasks between.
 
 ## Changing tasks
 

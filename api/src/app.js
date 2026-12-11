@@ -14,7 +14,7 @@ import { planningRoutes } from './planning/routes.js';
 import { syncCalendars } from './planning/service.js';
 import { completeGoogleSignIn, defaultGoogleRedirect, googleAuthorizeUrl, googleRedirect } from './google.js';
 import { bizAuthorizeUrl, bizEndpoints, bizRedirect, bizEnvironments, completeBizSignIn, createPkce, ensureBizClient, listBizClients } from './biz.js';
-import { dueWriters, stateForStatus, taskStatuses, writers } from './writes.js';
+import { bodyWriters, dueWriters, linearTargetOf, moveWriters, stateForStatus, taskStatuses, writers } from './writes.js';
 import { assigneesFor, createTask, destinationsFor, dueDateInput, scopeFor } from './create.js';
 import { createInLinear, createProjectInLinear, managements, onboardingKinds } from './onboarding.js';
 import { listClickupLocations, listClickupWorkspaces, listGithubRepos, listJiraLocations, listLinearInitiatives, listLinearLocations, listLinearProjects } from './directory.js';
@@ -1007,7 +1007,8 @@ export function createApp({
     res.json({ ...await taskForLaunch(task), pull_requests: await store.listLinkedPullRequests(task), thread_states: await store.listThreads(task.id) });
   }));
 
-  // `focus` and `planned_for` work for every task. `status` (open, in_progress, done, dropped) and `due_date` change it at its source.
+  // `focus` and `planned_for` work for every task. `status` (open, in_progress, done, dropped), `due_date`, `body` (the description,
+  // as Markdown) and `project` (the project to move it to: Linear only) change it at its source.
   // The pull request a task is about: the task itself when it is one, else the open pull request that names it.
   async function pullRequestOf(task) {
     const pull = task.kind === 'pr' ? task : (await store.listLinkedPullRequests(task))[0];
@@ -1090,6 +1091,30 @@ export function createApp({
       await atSource((token, credential) => write(task, due.day, { token, credential, fetch }));
       await store.updateTask(task.id, { due_date: due.day });
       message = due.day ? `Due ${task.external_id} on ${due.day}` : `Cleared the due date of ${task.external_id}`;
+      sync({ sources: [task.source] }).catch(() => {});
+    }
+    // The description, as Markdown, is the source's too: GitHub, ClickUp and Linear (Jira keeps its own document format).
+    if (body.body !== undefined) {
+      if (body.body !== null && typeof body.body !== 'string') fail(400, 'body must be the description as text, or null to clear it');
+      const text = (body.body ?? '').replace(/\r\n/g, '\n');
+      if (text.length > 100_000) fail(400, 'Keep the description under 100,000 characters');
+      const write = bodyWriters[task.source] || fail(409, `pm can't change the description of ${providerLabels[task.source] || task.source} tasks`);
+      await atSource((token, credential) => write(task, text, { token, credential, fetch }));
+      await store.updateTask(task.id, { body: text.trim() ? text : null });
+      message = `Changed the description of ${task.external_id}`;
+      sync({ sources: [task.source] }).catch(() => {});
+    }
+    // Moving to another project changes where the task is at its source, so the next sync keeps it there (Linear only).
+    const projectRef = body.project_id ?? body.project;
+    if (projectRef !== undefined) {
+      const target = await findProject(projectRef ?? fail(400, 'Choose the project to move the task to'));
+      if (target.id === task.project_id) fail(409, `${task.external_id} is already in ${target.name}`);
+      if (task.kind === 'pr') fail(409, 'Pull requests stay where they are');
+      const move = moveWriters[task.source] || fail(409, `pm can only move Linear tasks to another project. ${providerLabels[task.source] || task.source} tasks stay where they were made`);
+      const place = linearTargetOf(target) || fail(409, `${target.name} does not follow a Linear project or team yet. Connect one in the project's settings`);
+      const result = await atSource((token, credential) => move(task, place, { token, credential, fetch }));
+      await store.moveTask(task.id, { client_id: target.client_id, project_id: target.id, scope: `${task.source}:project:${target.id}`, ...result });
+      message = `Moved ${result.external_id} to ${target.name}`;
       sync({ sources: [task.source] }).catch(() => {});
     }
     const updated = await store.getTask(task.id);

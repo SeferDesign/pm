@@ -254,3 +254,31 @@ struct ModelTests {
         let _: CalendarList = try await client.get("/calendars")
     }
 }
+
+extension ModelTests {
+    @Test func changingATaskSendsOnlyWhatChangesAndNullToClear() throws {
+        let body = AppSession.changeBody(body: .some("## Steps"), project: 4)
+        #expect(Set(body.keys) == ["body", "project"])
+        let json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(AppSession.changeBody(dueDate: .some(nil), body: .some(nil)))) as? [String: Any]
+        #expect(json?["body"] is NSNull)
+        #expect(json?["due_date"] is NSNull)
+        let moved = try JSONSerialization.jsonObject(with: JSONEncoder().encode(body)) as? [String: Any]
+        #expect(moved?["project"] as? Int == 4)
+        #expect(moved?["body"] as? String == "## Steps")
+        #expect(AppSession.changeBody().isEmpty)
+    }
+
+    @Test func aTaskSaysWhetherItsDescriptionCanBeEditedAndItCanBeMoved() throws {
+        func task(_ source: String, _ kind: String) throws -> PMTask {
+            try decoder.decode(PMTask.self, from: Data(#"{"id":1,"title":"x","source":"\#(source)","kind":"\#(kind)","state":"open","focus":false,"message":"Moved ENG-5 to Site"}"#.utf8))
+        }
+        #expect(try task("linear", "issue").canEditBody && task("linear", "issue").canMoveProject)
+        #expect(try task("github", "issue").canEditBody && !task("github", "issue").canMoveProject)
+        #expect(try !task("jira", "issue").canEditBody)
+        #expect(try !task("linear", "pr").canMoveProject)
+        #expect(try task("linear", "issue").message == "Moved ENG-5 to Site")
+        let project = try decoder.decode(Project.self, from: Data(#"{"id":2,"slug":"site","name":"Site","linear_targets":[{"kind":"team","id":"WEB"}]}"#.utf8))
+        #expect(project.followsLinear)
+        #expect(try !decoder.decode(Project.self, from: Data(#"{"id":3,"slug":"a","name":"A"}"#.utf8)).followsLinear)
+    }
+}

@@ -93,6 +93,8 @@ A project can be named by id, slug, or `client/slug`.
 | --- | --- |
 | `pm plan <id> today\|tomorrow\|monday\|+N\|<date>\|none` | Plan a task for a day (pm's own; nothing changes at the source). |
 | `pm due <id> today\|tomorrow\|monday\|+N\|<date>\|none` | Change a task's due date at its source (ClickUp, Linear or Jira; GitHub issues have none), or remove it with `none`. |
+| `pm describe <id> "<text>"\|--file <path>\|--clear` | Change a task's description at its source (GitHub, ClickUp or Linear; Jira keeps its own format), as Markdown. `--file -` reads standard input. |
+| `pm move <id> <client/project>` | Move a Linear task to another project, in Linear too: into the project's Linear project (or team). The project has to follow one; moving to another team renames the issue (ENG-5 becomes WEB-12). GitHub, ClickUp and Jira tasks stay where they were made. |
 | `pm today` | What needs working on now: open tasks that are overdue or planned or due today or tomorrow (the Today page). |
 | `pm upcoming` | Open tasks with a day (planned, else due), grouped: overdue, today, tomorrow, this week, next week, later. |
 | `pm changes [--keep]` | What changed at GitHub, ClickUp, Linear and Jira since you last looked, then marks it seen. |

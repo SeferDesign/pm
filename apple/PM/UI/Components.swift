@@ -371,6 +371,25 @@ extension ButtonStyle where Self == QuietButtonStyle {
     static var prominent: QuietButtonStyle { QuietButtonStyle(prominent: true) }
 }
 
+/// A button tinted with a color (a task's Done button is green), so the main way to finish something stands apart from the quiet ones.
+struct TintedButtonStyle: ButtonStyle {
+    var tint: Color
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(Theme.small.weight(.medium))
+            .foregroundStyle(tint)
+            .padding(.horizontal, 10)
+            .frame(height: 26)
+            .background(tint.opacity(configuration.isPressed ? 0.24 : 0.14), in: RoundedRectangle(cornerRadius: 6))
+            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(tint.opacity(0.45), lineWidth: 1))
+    }
+}
+
+extension ButtonStyle where Self == TintedButtonStyle {
+    static func tinted(_ tint: Color) -> TintedButtonStyle { TintedButtonStyle(tint: tint) }
+}
+
 struct EmptyNote: View {
     var text: String
     var body: some View {

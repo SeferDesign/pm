@@ -4,12 +4,12 @@ import NewNoteButton from '../../../components/NewNoteButton.js';
 import { NotesSection } from '../../../components/PmNotesList.js';
 import { appLink, emptyValue, formatDate, linkTarget, sourceLabels, sourceUrl, taskDates, timeAgo } from '../../../lib/format.js';
 import CopyButton from '../../../components/CopyButton.js';
-import Markdown from '../../../components/Markdown.js';
 import BrandIcon from '../../../components/BrandIcon.js';
 import Notice from '../../../components/Notice.js';
 import PageHeading from '../../../components/PageHeading.js';
 import PullRequestActions from '../../../components/PullRequestActions.js';
 import PullRequestStanding from '../../../components/PullRequestStanding.js';
+import TaskDescription from '../../../components/TaskDescription.js';
 import TaskLaunchButtons from '../../../components/TaskLaunchButtons.js';
 import TaskList, { TaskRow } from '../../../components/TaskList.js';
 
@@ -27,7 +27,7 @@ export default async function TaskPage({ params }) {
       <PageHeading title={task.title}>
         <TaskLaunchButtons task={task} />
       </PageHeading>
-      <ul className="task-list"><TaskRow task={task} links={links} /></ul>
+      <ul className="task-list"><TaskRow key={`${task.id}-${task.updated_at}`} task={task} links={links} detail /></ul>
       {task.kind === 'pr' ? <PullRequestActions task={task} /> : null}
       <dl className="fact-list">
         {task.recurring ? <><dt>Repeats</dt><dd>{task.recurring_label || 'On a schedule'}</dd></> : null}
@@ -43,9 +43,7 @@ export default async function TaskPage({ params }) {
         <dt>{task.project_repos?.length > 1 ? 'Repositories' : 'Repository'}</dt>
         <dd className="font-mono text-xs">{task.project_repos?.length ? task.project_repos.map((repo) => <div key={repo}>{repo}</div>) : 'Not set. Add one on the project to launch work.'}</dd>
       </dl>
-      {task.body ? (
-        <section className="grid gap-2"><h2 className="text-lg font-semibold">Details</h2><Markdown className="rounded-md border border-border bg-muted/20 p-4">{task.body}</Markdown></section>
-      ) : null}
+      <TaskDescription key={`${task.id}-${task.updated_at}`} task={task} />
       <NotesSection notes={notes.data || []} new={<NewNoteButton task={task.id} />} empty="No notes on this task yet." />
       {task.pull_requests?.length ? (
         <section className="grid gap-2">

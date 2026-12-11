@@ -72,6 +72,25 @@ enum Cmd {
         /// today, tomorrow, monday (the next one), +N (days from now), YYYY-MM-DD, or none to remove the due date.
         when: String,
     },
+    /// Change a task's description at its source (GitHub, ClickUp or Linear), as Markdown: from TEXT, from --file (- for stdin), or --clear.
+    Describe {
+        id: u64,
+        /// The new description.
+        #[arg(conflicts_with_all = ["file", "clear"])]
+        text: Option<String>,
+        /// Read the description from a file (- for standard input).
+        #[arg(long, value_name = "PATH", conflicts_with = "clear")]
+        file: Option<String>,
+        /// Remove the description.
+        #[arg(long)]
+        clear: bool,
+    },
+    /// Move a Linear task to another project (client/project, or its id), in Linear too. The project has to follow a Linear project or team.
+    Move {
+        id: u64,
+        /// The project to move it to: client/project, or its id.
+        project: String,
+    },
     /// What needs working on now: open tasks that are overdue or planned or due today or tomorrow.
     Today,
     /// Open tasks with a day (planned, else due): overdue, today, tomorrow, this week, later.
@@ -949,6 +968,25 @@ fn run(command: Cmd, out: &Out) -> Result<()> {
             let day = plan_day(&when, &today())?;
             let task = api.patch(&format!("/tasks/{id}"), &json!({ "due_date": day }))?;
             let message = task.get("message").and_then(Value::as_str).unwrap_or("Changed the due date");
+            out.done(format!("{message}: {}", task_line(&task)), json!({ "task": task }));
+            Ok(())
+        }
+        Cmd::Describe { id, text, file, clear } => {
+            let body = match (text, file, clear) {
+                (_, _, true) => Value::Null,
+                (Some(text), _, _) => json!(text),
+                (None, Some(path), _) => json!(read_description(&path)?),
+                (None, None, false) => return Err(coded("invalid_input", "Give the description: pm describe 12 \"text\", --file PATH, or --clear")),
+            };
+            let task = api.patch(&format!("/tasks/{id}"), &json!({ "body": body }))?;
+            let message = task.get("message").and_then(Value::as_str).unwrap_or("Changed the description");
+            out.done(format!("{message}: {}", task_line(&task)), json!({ "task": task }));
+            Ok(())
+        }
+        Cmd::Move { id, project } => {
+            let project = project_id(&api, &project)?;
+            let task = api.patch(&format!("/tasks/{id}"), &json!({ "project": project }))?;
+            let message = task.get("message").and_then(Value::as_str).unwrap_or("Moved");
             out.done(format!("{message}: {}", task_line(&task)), json!({ "task": task }));
             Ok(())
         }
@@ -1923,6 +1961,17 @@ fn onboard_project(api: &Api, args: OnboardProjectArgs, out: &Out) -> Result<()>
     }
     out.done(lines.join("\n"), made);
     Ok(())
+}
+
+/// A description read from a file, or from standard input for `-`.
+fn read_description(path: &str) -> Result<String> {
+    use std::io::Read;
+    if path == "-" {
+        let mut text = String::new();
+        std::io::stdin().read_to_string(&mut text).context("could not read the description from standard input")?;
+        return Ok(text);
+    }
+    std::fs::read_to_string(path).with_context(|| format!("could not read {path}"))
 }
 
 fn set_status(api: &Api, id: u64, status: &str, out: &Out) -> Result<()> {

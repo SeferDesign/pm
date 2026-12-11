@@ -174,6 +174,11 @@ export class MemoryStore {
     if (input.state) task.completed_at = input.state === 'done' ? this.clock() : null;
     return this.getTask(id);
   }
+  async moveTask(id, { client_id, project_id, scope, external_id = null, url = null }) {
+    const task = this.tasks.find((item) => item.id === id);
+    Object.assign(task, { client_id, project_id, scope, ...(external_id && { external_id }), ...(url && { url }) });
+    return this.getTask(id);
+  }
   async taskCounts() {
     return { open: this.tasks.filter((task) => task.state !== 'done').length };
   }

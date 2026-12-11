@@ -50,6 +50,11 @@ export const today = () => new Date().toLocaleDateString('en-CA', { timeZone: pr
 /** Whether pm can change the task's due date at its source: ClickUp, Linear and Jira tasks (GitHub issues have none of their own). */
 export const canChangeDueDate = (task) => ['clickup', 'linear', 'jira'].includes(task.source) && task.kind !== 'pr';
 
+/** Whether pm can change the task's description at its source: GitHub, ClickUp and Linear (Jira keeps its own document format). */
+export const canEditDescription = (task) => ['github', 'clickup', 'linear'].includes(task.source);
+/** Whether pm can move the task to another project (at its source): Linear issues. */
+export const canMoveProject = (task) => task.source === 'linear' && task.kind !== 'pr';
+
 export function taskDates(task) {
   const dates = [];
   if (task.start_date) dates.push({ kind: 'start', text: `${task.start_date > today() ? 'Starts' : 'Started'} ${formatDate(task.start_date)}` });
