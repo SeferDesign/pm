@@ -2,7 +2,7 @@
   "$schema": "https://t3.codes/schema/t3.json",
   "scripts": [
     {
-      "name": "Install everything",
+      "name": "Install everywhere",
       "command": "make install"
     },
     {
