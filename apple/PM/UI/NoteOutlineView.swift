@@ -18,7 +18,13 @@ struct NoteOutlineView: View {
     @State private var open = false
 
     var body: some View {
-        Group {
+        // The loading `.task` hangs on a view that is always there: SwiftUI never runs modifiers on a `Group` that is empty
+        // (no outline yet), so the list would never load.
+        VStack(spacing: 0) {
+            Color.clear.frame(width: 0, height: 0)
+                .task(id: "\(session.revision)-\(tie)") {
+                    if let fresh = try? await session.get("/notes/pm/\(noteId)/outline") as NoteOutline { outline = fresh }
+                }
             if let outline, let client = outline.client {
                 if compact {
                     VStack(spacing: 0) {
@@ -51,10 +57,6 @@ struct NoteOutlineView: View {
                     .background(Theme.sidebar)
                 }
             }
-        }
-        // Follows the note's tie, and reloads when anything changed (a task made, finished, moved).
-        .task(id: "\(session.revision)-\(tie)") {
-            if let fresh = try? await session.get("/notes/pm/\(noteId)/outline") as NoteOutline { outline = fresh }
         }
     }
 
