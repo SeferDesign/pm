@@ -165,8 +165,8 @@ export default function NewTaskDialog({ client = null, project = null, size = 's
               <Input value={title} onChange={(event) => setTitle(event.target.value)} autoFocus required maxLength={500} />
             </label>
             <div className="grid gap-1 text-sm">
-              <span className="form-label">Description <span className="font-normal text-muted-foreground">(optional, Markdown)</span></span>
-              <MarkdownField key={bodyKey} value={body} onChange={setBody} ariaLabel="Description" placeholder="What needs doing, and why? Markdown works." />
+              <span className="form-label">Description</span>
+              <MarkdownField key={bodyKey} value={body} onChange={setBody} ariaLabel="Description" placeholder="What needs doing, and why?" />
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="grid gap-1 text-sm">

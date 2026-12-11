@@ -14,7 +14,7 @@ export default async function NotesPage() {
   const { data: sync } = await getApiData('/notes/sync');
   return (
     <>
-      <PageHeading title="Notes" description="Notes you write in pm, in Markdown. pm agent keeps each one as a file in ~/.pm/notes on your Mac, and brings back what you change there.">
+      <PageHeading title="Notes" description="Notes you write in pm. pm agent keeps each one as a file in ~/.pm/notes on your Mac, and brings back what you change there.">
         <NewNoteButton />
       </PageHeading>
       {sync ? <NotesSyncStatus initial={sync} /> : null}

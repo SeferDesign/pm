@@ -114,7 +114,7 @@ struct NewTaskView: View {
                 .frame(minHeight: 200)
             } header: {
                 HStack {
-                    Text("Description (Markdown, optional)")
+                    Text("Description")
                     Spacer()
                     Picker("Mode", selection: $previewDetails) {
                         Text("Write").tag(false)

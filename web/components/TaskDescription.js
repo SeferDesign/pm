@@ -72,7 +72,7 @@ export default function TaskDescription({ task }) {
       </div>
       {draft !== null ? (
         <>
-          <MarkdownField value={draft} onChange={setDraft} ariaLabel="Description" placeholder="Describe the task in Markdown…" />
+          <MarkdownField value={draft} onChange={setDraft} ariaLabel="Description" placeholder="Describe the task…" />
           <div className="flex justify-end gap-2">
             <Button type="button" variant="ghost" onClick={() => setDraft(null)} disabled={saving}>Cancel</Button>
             <Button type="button" onClick={() => save(draft)} disabled={saving || draft === body}>{saving ? 'Saving…' : 'Save'}</Button>

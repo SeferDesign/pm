@@ -707,7 +707,7 @@ struct NoteTasksView: View {
                         TextField("Title", text: $draft.title)
                     }
                     if draft.include {
-                        TextField("Description (Markdown, optional)", text: $draft.body, axis: .vertical).lineLimit(2...8)
+                        TextField("Description", text: $draft.body, axis: .vertical).lineLimit(2...8)
                     }
                 }
             }

@@ -399,7 +399,7 @@ private struct TaskDescription: View {
                 } else if task.canEditBody {
                     Button { text = source; selection = ""; editing = true } label: { Label("Edit", icon: "pencil") }
                         .buttonStyle(.quiet)
-                        .help("Edit the description as Markdown")
+                        .help("Edit the description")
                 }
             }
             if editing {
