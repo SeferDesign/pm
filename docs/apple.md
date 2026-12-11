@@ -15,7 +15,7 @@ In the background the app only refreshes the sidebar's counts every minute.
 
 ## Two modes
 
-On the Mac, **Settings** (⌘,) is laid out like System Settings: a sidebar of **General** (open pm at login, show pm in the menu bar), Account (sign-in), Tasks, **Notes** (the notes folder on this Mac, saved to `~/.pm/config.json` as `pm config --notes` does, which `pm agent` picks up within a minute; and the app notes files open in), Planning (calendars), Agents, Keyboard shortcuts, Connection (API address and token) and About. It opens on the topic you were last on. The iPhone and iPad show the same sections (without the Mac-only ones) on one page.
+On the Mac, **Settings** (⌘,) is laid out like System Settings: a sidebar of **General** (open pm at login, show pm in the menu bar), Account (sign-in), Tasks, **Notes** (the notes folder on this Mac, saved to `~/.pm/config.json` as `pm config --notes` does, which `pm agent` picks up within a minute; and the app notes files open in), Planning (calendars), Agents, **Call Transcription** (see below), Keyboard shortcuts, Connection (API address and token) and About. It opens on the topic you were last on. The iPhone and iPad show the same sections (without the Mac-only ones) on one page.
 
 **The launcher** (Raycast-style): press **⌃⌥Space** from any app. Type to search tasks, projects and clients, or use what is
 already listed. The shortcuts below can be changed (or turned off) in **Settings → Keyboard shortcuts** (split into *From any app* and *In pm*; inside pm, **⌘N** is New task, **⌘K** the launcher and **⌘R** Sync, all in the File menu): click one and press the keys you want (hold Control, Option or Command). A shortcut another app or the system already uses is refused.
@@ -64,6 +64,36 @@ through the agent.
 
 Which Google calendars to plan around or ignore, and which existing calendar planned events are added to, are set in the app's Settings (⌘,); like every planning setting they are yours alone (the app is signed in as you). Not in the app yet (use the web app or
 `pm`): creating and editing clients, pinning a project to an account, connecting accounts, the other planning settings, source settings and quick links.
+
+## Call Transcription (Mac)
+
+Record a call in any app (Meet in a browser, Zoom, Teams, Slack huddles, ClickUp), transcribe it on this Mac and label who said what.
+Nothing leaves the Mac. It records system audio (a Core Audio process tap, so no driver) and your microphone to two separate
+16 kHz files, so it works with whatever call app you use. Headphones work best: with speakers the call is also picked up by your mic.
+
+**Settings → Call Transcription** is a numbered checklist. Each step shows *Not installed*, *Installing 42%* (with Cancel), *Installed*,
+*Cancelled* (Resume) or *Failed* (Retry, with the reason):
+
+1. **Audio capture**: allow the microphone and *System audio* (macOS lists it under Privacy & Security → Screen & System Audio
+   Recording). A refused permission shows a button to that page of System Settings. Below them, choose which microphone to record.
+2. **Transcription engine**: [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (open source, Apple silicon), about 31 MB.
+3. **Speech model**: *Fast, English (Parakeet)*, the default (about 660 MB); *Whisper small.en* (about 375 MB, about 4× slower); or
+   *Whisper medium.en* (about 950 MB, slow). With Parakeet an hour's call takes about 5 to 7 minutes in all on an M-series Mac.
+4. **Speaker models**: pyannote segmentation and a CAM++ voice model (about 36 MB) that tell the voices in the call apart.
+5. **Test**: *Record 5 seconds and transcribe* records both sources (pm says a sentence aloud through another process so the call
+   side has speech even with nothing playing; turn that off to test with a real call), shows a level meter for each, then shows
+   what each side said and how many voices it found. The button stays disabled until steps 1–4 are done.
+
+Nothing is bundled with PM.app. Everything is downloaded into `~/Library/Application Support/PM/CallTranscription/` (`bin/` and
+`models/`) from URLs pinned in `PM/Mac/CallTranscription/CTCatalog.swift`. Each file's SHA-256 is checked before it is used, and the
+engine's binaries must have a valid (ad hoc is fine) code signature. pm removes the quarantine flag only from files it downloaded
+and verified. A download resumes where it stopped, and an install interrupted by a quit is cleared on the next launch. **Files**
+shows the space used and *Remove all call transcription files*, which returns every step to *Not installed*. The tools run as
+low-priority subprocesses on at most half the cores (four at most).
+
+Recording a meeting into a note (with *You* and *Speaker 1, 2…* labels), the menu bar Start/Stop, renaming speakers and the
+optional AI summary come next. Mac only: iOS can't record other apps' audio, the web can't install native tools, and the CLI is out
+of scope.
 
 ## iPhone and iPad
 

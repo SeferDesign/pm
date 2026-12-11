@@ -57,7 +57,7 @@ extension EnvironmentValues {
 /// The Mac's Settings window, laid out like System Settings: a sidebar of topics and the chosen topic's options beside it.
 private struct MacSettings: View {
     enum Pane: String, CaseIterable, Identifiable {
-        case general, account, tasks, notes, planning, agents, shortcuts, connection, about
+        case general, account, tasks, notes, planning, agents, callTranscription, shortcuts, connection, about
         var id: String { rawValue }
         var title: String {
             switch self {
@@ -67,6 +67,7 @@ private struct MacSettings: View {
             case .notes: "Notes"
             case .planning: "Planning"
             case .agents: "Agents"
+            case .callTranscription: "Call Transcription"
             case .shortcuts: "Keyboard shortcuts"
             case .connection: "Connection"
             case .about: "About"
@@ -80,6 +81,7 @@ private struct MacSettings: View {
             case .notes: "notebook-pen"
             case .planning: "calendar"
             case .agents: "bot"
+            case .callTranscription: "audio-lines"
             case .shortcuts: "keyboard"
             case .connection: "link-2"
             case .about: "info"
@@ -112,14 +114,15 @@ private struct MacSettings: View {
                 case .notes: NotesSettingsSection()
                 case .planning: CalendarsSection()
                 case .agents: AgentAppSection()
+                case .callTranscription: CallTranscriptionSettings()
                 case .shortcuts: ShortcutsSections()
                 case .connection: ConnectionSection()
                 case .about: AboutSection()
                 }
             }
             .formStyle(.grouped)
-            // A topic with one section does not repeat its title above it; the shortcuts' two sections keep theirs.
-            .environment(\.showsSectionTitles, current == .shortcuts)
+            // A topic with one section does not repeat its title above it; the shortcuts' and Call Transcription's sections keep theirs.
+            .environment(\.showsSectionTitles, current == .shortcuts || current == .callTranscription)
             .navigationTitle(current.title)
         }
         .navigationSplitViewStyle(.balanced)
