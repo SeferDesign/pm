@@ -3,6 +3,7 @@ import express from 'express';
 import helmet from 'helmet';
 import { MySqlStore, agentApps, defaultAgentApp, launchActions, projectStatuses, sqlTime } from './db/store.js';
 import { runSync, sourceNames, syncSettings, taskSourceNames } from './sync.js';
+import { changesData, pulse as sharedPulse } from './pulse.js';
 import { markdownFiles, findUnlinked, listNotesFiles, notesKind, slugify } from './sources/markdown.js';
 import { normalizeRepo } from './sources/github.js';
 import { normalizeClickupTarget } from './sources/clickup.js';
@@ -172,19 +173,32 @@ export function createApp({
   // Where the MCP endpoint makes its API calls: this same server, with the caller's own credential.
   mcpApiUrl = `http://127.0.0.1:${process.env.PORT || 3000}/v1`,
   settings = syncSettings(),
-  sync = (options) => runSync(store, { settings, ...options }),
+  // What tells clients something changed, and whether one is open (see pulse.js); the timed sync shares it.
+  pulse = sharedPulse,
+  sync: runSource = (options) => runSync(store, { settings, ...options }),
   oauth = oauthSettings(),
   fetch = globalThis.fetch,
   google = undefined,
   corsAllowedOrigins = (process.env.CORS_ALLOWED_ORIGINS || '').split(',').map((value) => value.trim()).filter(Boolean),
   trustProxy = process.env.TRUST_PROXY === '1' ? 1 : false
 } = {}) {
+  // A sync that finishes is a change clients should read, whoever started it (a webhook, a button, a write).
+  const sync = async (options) => {
+    try {
+      return await runSource(options);
+    } finally {
+      pulse.synced();
+      pulse.bump();
+    }
+  };
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', trustProxy);
   app.use(helmet({ contentSecurityPolicy: false, crossOriginResourcePolicy: false, strictTransportSecurity: buildEnv === 'prod' }));
   app.use('/v1', (req, res, next) => {
     res.set('Cache-Control', 'no-store');
+    // A write that went through is a change for every client; req.path is relative to this mount.
+    res.on('finish', () => { if (changesData(req.method, req.path, res.statusCode)) pulse.bump(); });
     return next();
   });
   // The notes snapshot the Mac agent sends can be large; everything else is small.
@@ -1251,6 +1265,13 @@ export function createApp({
 
   v1.get('/sync', route(async (req, res) => res.json(await store.listSyncRuns())));
 
+  // What an app polls while it is open: `version` changes whenever something it shows did, so it reads again only then.
+  // `?viewing=1` says it is on screen, which makes the timed sync (and `pm agent`) work faster while someone is looking.
+  v1.get('/pulse', route(async (req, res) => {
+    if (req.query.viewing === '1') pulse.view();
+    res.json({ version: pulse.version(), viewing: pulse.viewing(), synced_at: pulse.syncedAt() });
+  }));
+
   v1.post('/sync', route(async (req, res) => {
     const requested = [req.body?.source, req.query.source].find(Boolean);
     if (requested && !sourceNames.includes(requested)) fail(400, `Source must be one of ${sourceNames.join(', ')}`);
@@ -1363,14 +1384,15 @@ export function createApp({
     await store.setSetting('agent_seen_at', new Date().toISOString());
     if (text(req.body?.host)) await store.setSetting('agent_host', text(req.body.host).slice(0, 255));
     const launch = await store.claimLaunch();
-    if (!launch) return res.json({ launch: null });
+    // `viewing`: an app is open on someone's screen, so the agent keeps the Mac's side (notes, threads) closer in step.
+    if (!launch) return res.json({ launch: null, viewing: pulse.viewing() });
     const task = launch.task_id ? await store.getTask(launch.task_id) : null;
     const project = launch.project_id ? await store.getProject(launch.project_id) : null;
     // A planning job carries the request for Claude (the facts, the rules, the answer's shape).
     const plan = launch.action === 'plan' ? await store.getPlan(launch.options?.plan_id) : null;
     // A question for AI (tasks from a note) carries its request; the answer comes back with the finish.
     const ai = launch.action === 'ai' ? launch.options?.request ?? null : null;
-    return res.json({ launch, task: task && await taskForLaunch(task), project, ...(plan?.request && { plan: { id: plan.id, ...plan.request } }), ...(ai && { ai }) });
+    return res.json({ launch, viewing: pulse.viewing(), task: task && await taskForLaunch(task), project, ...(plan?.request && { plan: { id: plan.id, ...plan.request } }), ...(ai && { ai }) });
   }));
 
   v1.post('/launches/:id/finish', route(async (req, res) => {

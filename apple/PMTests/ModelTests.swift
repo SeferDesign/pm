@@ -23,6 +23,16 @@ struct ModelTests {
         #expect(body.contains("\"base_version\":2"))
     }
 
+    @Test func theAppReadsAgainOnlyWhenThePulseMovesPastTheOneItAlreadyKnows() throws {
+        let pulse = try decoder.decode(Pulse.self, from: Data(#"{"version":"ab12.4","viewing":true,"synced_at":null}"#.utf8))
+        #expect(pulse.version == "ab12.4")
+        // The first look has just read everything, so it is not a change; the same version is not; a later one (or a restart) is.
+        #expect(!Pulse.moved(from: nil, to: pulse.version))
+        #expect(!Pulse.moved(from: "ab12.4", to: pulse.version))
+        #expect(Pulse.moved(from: "ab12.3", to: pulse.version))
+        #expect(Pulse.moved(from: "cd34.0", to: pulse.version))
+    }
+
     @Test func syncStatusSaysWhetherTheMacCopyIsInStepWaitingFailingOrNotKept() throws {
         let now = NoteTime.parse("2026-12-09T12:00:00Z")!
         func status(_ json: String) throws -> NotesSyncStatus { try decoder.decode(NotesSyncStatus.self, from: Data(json.utf8)) }

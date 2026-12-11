@@ -316,6 +316,19 @@ nonisolated struct Counts: Codable, Hashable, Sendable {
     var focus: Int
 }
 
+/// The server's answer to "has anything changed?": `version` is different whenever something an app shows did.
+nonisolated struct Pulse: Decodable, Sendable {
+    var version: String
+    var viewing: Bool?
+    var syncedAt: String?
+
+    /// Whether a new version means the app should read again: not the first one it sees (it has just read everything).
+    static func moved(from known: String?, to version: String) -> Bool {
+        guard let known else { return false }
+        return known != version
+    }
+}
+
 nonisolated struct Overview: Decodable, Sendable {
     var counts: Counts
     var projects: [Project]

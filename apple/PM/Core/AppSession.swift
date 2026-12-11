@@ -77,6 +77,7 @@ final class AppSession {
             guard connection != oldValue else { return }
             connection.save()
             api = APIClient(connection: connection)
+            pulseVersion = nil
             didChangeData()
         }
     }
@@ -97,6 +98,8 @@ final class AppSession {
     private(set) var projects: [Project] = []
     /// A sync is running, so the sidebar shows it in progress and a second one is not started.
     private(set) var isSyncing = false
+    /// The last version the server's pulse gave, to tell when something changed that this app did not do itself.
+    private var pulseVersion: String?
 
     init(connection: Connection = .load()) {
         self.connection = connection
@@ -135,6 +138,30 @@ final class AppSession {
             if case APIError.offline = error, connection.oauth == nil { needsSignIn = true }
             #endif
         }
+    }
+
+    // MARK: Keeping up
+
+    /// How often the open app asks the server whether anything changed (a question that costs the server almost nothing).
+    static let pulseSeconds = 4
+
+    /// While the app is on screen, asks the server every few seconds whether anything changed and reloads every screen when it did,
+    /// so a task changed on the web, by a webhook or by a sync shows up within seconds. Saying it is on screen also makes the server
+    /// refresh the sources more often and `pm agent` work faster. Does nothing while the app is in the background; the first
+    /// check after coming back reads again if anything changed meanwhile.
+    func watchChanges(active: Bool) async {
+        guard active else { return }
+        while !Task.isCancelled {
+            await checkPulse()
+            try? await Task.sleep(for: .seconds(Self.pulseSeconds))
+        }
+    }
+
+    func checkPulse() async {
+        guard !needsSignIn, let pulse: Pulse = try? await get("/pulse", query: ["viewing": "1"]) else { return }
+        let moved = Pulse.moved(from: pulseVersion, to: pulse.version)
+        pulseVersion = pulse.version
+        if moved { didChangeData() }
     }
 
     // MARK: Signing in
