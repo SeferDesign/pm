@@ -211,7 +211,8 @@ private struct TaskDetailBody: View {
 
                 FlowChips(task: task)
 
-                HStack(spacing: 6) {
+                // Wraps onto a second line when the pane is narrow; no button is ever shortened.
+                FlowLayout(spacing: 6) {
                     if task.isDone {
                         DoneBadge(text: task.doneText)
                         if task.kind != "pr" { Button("Reopen") { Task { await session.update(task, status: "open") } }.buttonStyle(.quiet) }
@@ -234,7 +235,7 @@ private struct TaskDetailBody: View {
                 if let pr = task.prStatus {
                     Divider().overlay(Theme.divider)
                     Text("Pull request").font(Theme.heading)
-                    HStack(spacing: 6) {
+                    FlowLayout(spacing: 6) {
                         Button("Re-run failed checks") { Task { await session.rerunChecks(task) } }.buttonStyle(.quiet).disabled(!pr.checksFailing)
                         Menu {
                             PullRequestMenuItems(task: task, status: pr)
@@ -322,6 +323,7 @@ private struct DoneBadge: View {
             .foregroundStyle(Theme.canvas)
             .padding(.horizontal, 10)
             .frame(height: 26)
+            .fixedSize()
             .background(Theme.success, in: RoundedRectangle(cornerRadius: 6))
             .accessibilityElement(children: .combine)
     }

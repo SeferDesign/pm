@@ -41,6 +41,8 @@ private struct SyncToolbar: ViewModifier {
 
     func body(content: Content) -> some View {
         content.toolbar {
+            // Search and sync are two buttons, not one pill: a fixed gap keeps the toolbar from drawing them as a group.
+            ToolbarSpacer(.fixed, placement: .topBarTrailing)
             ToolbarItem(placement: .topBarTrailing) {
                 // The same icon the whole time: it spins while the sync runs, instead of being swapped for a spinner.
                 Button { Task { await session.sync() } } label: { SyncIcon(spinning: session.isSyncing) }

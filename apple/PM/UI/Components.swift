@@ -99,7 +99,8 @@ struct Chip: View {
         HStack(spacing: 4) {
             if let color { Circle().fill(color).frame(width: 7, height: 7) }
             if let icon { Lucide(icon, size: 11).foregroundStyle(iconTint ?? tint) }
-            Text(text).lineLimit(1)
+            // Never cut off: a chip longer than the line wraps its text instead.
+            Text(text).fixedSize(horizontal: false, vertical: true)
         }
         .font(Theme.small)
         .foregroundStyle(tint)
@@ -357,6 +358,7 @@ struct QuietButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(Theme.small.weight(.medium))
+            .lineLimit(1).fixedSize()
             .foregroundStyle(prominent ? Theme.onAccent : Theme.primary)
             .padding(.horizontal, 10)
             .frame(height: 26)
@@ -379,6 +381,7 @@ struct TintedButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(Theme.small.weight(.medium))
+            .lineLimit(1).fixedSize()
             .foregroundStyle(tint)
             .padding(.horizontal, 10)
             .frame(height: 26)
@@ -441,13 +444,16 @@ struct FlowLayout: Layout {
     var spacing: CGFloat = 6
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        arrange(proposal.width ?? .infinity, subviews).size
+        // Takes the whole width it is offered (not just its widest row), so it is placed at the width it was measured at and wraps
+        // into the same rows both times.
+        let size = arrange(proposal.width ?? .infinity, subviews).size
+        return CGSize(width: proposal.width ?? size.width, height: size.height)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         let result = arrange(bounds.width, subviews)
         for (index, origin) in result.origins.enumerated() {
-            subviews[index].place(at: CGPoint(x: bounds.minX + origin.x, y: bounds.minY + origin.y), proposal: .unspecified)
+            subviews[index].place(at: CGPoint(x: bounds.minX + origin.x, y: bounds.minY + origin.y), proposal: ProposedViewSize(width: bounds.width, height: nil))
         }
     }
 
@@ -458,7 +464,8 @@ struct FlowLayout: Layout {
         var rowHeight: CGFloat = 0
         var maxX: CGFloat = 0
         for subview in subviews {
-            let size = subview.sizeThatFits(.unspecified)
+            // Offered at most the line's width: a long one wraps its own text rather than running past the edge.
+            let size = subview.sizeThatFits(ProposedViewSize(width: width.isFinite ? width : nil, height: nil))
             if x > 0, x + size.width > width {
                 x = 0
                 y += rowHeight + spacing
