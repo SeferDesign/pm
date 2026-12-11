@@ -206,10 +206,14 @@ Initiatives are a Linear feature of some plans; with one that has none, the pick
 only for finding things: they never change anything at Linear or ClickUp. The one place pm makes things at Linear is
 [onboarding a client](#onboarding-a-client).
 
-## Onboarding a client
+## Onboarding a client or a project
 
-**Onboarding** (the web app's sidebar, the same page in the Mac, iPhone and iPad apps, and
-`pm onboard "<client>" --management internal|external [-p "<project>"] [--team ENG]`) sets up a new client in one step. You give
+**Onboarding** (the web app's sidebar, the same page in the Mac, iPhone and iPad apps) starts by asking what you are
+onboarding: **a client** or **a project**.
+
+### A client
+
+`pm onboard "<client>" --management internal|external [-p "<project>"] [--team ENG]` sets up a new client in one step. You give
 the client's name, say whether the work is managed **internally** or **externally**, and can name a first project.
 
 | | Linear | pm |
@@ -222,6 +226,15 @@ Linear stops the whole thing before the client exists. An unfinished initiative 
 project of that name in it) is used rather than made again, so running onboarding again after a failure picks up where it
 stopped. The team is only asked for when there is a project; with a single Linear team it is chosen for you. Linear accounts
 connected before pm could make changes need connecting again under Accounts.
+
+### A project
+
+`pm onboard-project <client> "<project>" [--team ENG]` adds a project to a client that is **already a Linear initiative**:
+only clients tied to an initiative are offered (tie one on its page, or onboard it as an internal client). You pick the
+client and give the project's name (and the Linear team, chosen for you when the initiative's Linear account has one). pm
+makes the project in Linear, in that team and inside the client's initiative, then makes a pm project of the same name that
+follows it. A project of that name already in the initiative is followed rather than made again, and a pm project with that
+name under the client stops everything before anything is made at Linear.
 
 ## Making tasks
 

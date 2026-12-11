@@ -192,6 +192,8 @@ struct ModelTests {
         let body = OnboardingBody(name: "Acme", management: "internal", projectName: "Website", linearTeam: "WEB", linearAccount: 4)
         let text = String(decoding: try encoder.encode(body), as: UTF8.self)
         #expect(text.contains("\"project_name\":\"Website\"") && text.contains("\"linear_team\":\"WEB\"") && text.contains("\"linear_account\":4"))
+        let project = String(decoding: try encoder.encode(OnboardingBody(kind: "project", client: "acme", projectName: "Portal", linearTeam: "WEB", linearAccount: 4)), as: UTF8.self)
+        #expect(project.contains("\"kind\":\"project\"") && project.contains("\"client\":\"acme\"") && !project.contains("management"))
         let made = try decoder.decode(Onboarded.self, from: Data(#"{"client":{"id":1,"slug":"acme","name":"Acme"},"project":null,"linear":null,"message":"Added Acme"}"#.utf8))
         #expect(made.client.slug == "acme" && made.project == nil && made.message == "Added Acme")
     }

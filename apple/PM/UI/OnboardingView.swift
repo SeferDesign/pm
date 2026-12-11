@@ -1,9 +1,36 @@
 import SwiftUI
 
-/// Setting up a new client: the same page as the web app's. Name it, say whether the work is managed internally (in Linear) or
-/// externally, and optionally start a first project. Internal makes the client's Linear initiative, and the project in it (in the
-/// team you pick), before pm's own client and project, which are tied to them.
+/// Setting up a new client or project: the same page as the web app's. A client: name it, say whether the work is managed internally
+/// (in Linear) or externally, and optionally start a first project. Internal makes the client's Linear initiative, and the project
+/// in it (in the team you pick), before pm's own client and project, which are tied to them. A project: pick a client that is
+/// already a Linear initiative and name it; it is made in Linear, inside that initiative, and pm's project follows it.
 struct OnboardingScreen: View {
+    private enum Kind: String, CaseIterable, Identifiable {
+        case client, project
+        var id: String { rawValue }
+        var label: String { self == .client ? "A client" : "A project" }
+    }
+
+    @State private var kind = Kind.client
+
+    var body: some View {
+        VStack(spacing: 0) {
+            PageTitle("Onboarding", subtitle: "Set up a new client, or a new project for a client that is already a Linear initiative, in pm and, when you manage the work in Linear, there too.")
+            Divider().overlay(Theme.divider)
+            Picker("Onboard", selection: $kind) { ForEach(Kind.allCases) { Text($0.label).tag($0) } }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+                .padding(.horizontal, 20)
+                .padding(.vertical, 12)
+            switch kind {
+            case .client: ClientOnboarding()
+            case .project: ProjectOnboarding()
+            }
+        }
+    }
+}
+
+private struct ClientOnboarding: View {
     @Environment(AppSession.self) private var session
     @Environment(AppRouter.self) private var router
 
@@ -32,8 +59,6 @@ struct OnboardingScreen: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            PageTitle("Onboarding", subtitle: "Set up a new client, and a first project, in pm and, when you manage the work in Linear, there too.")
-            Divider().overlay(Theme.divider)
             Form {
                 Section {
                     TextField("Client name", text: $name)
@@ -103,6 +128,118 @@ struct OnboardingScreen: View {
             session.show(.success, made.message ?? "Added \(made.client.name)")
             name = ""
             projectName = ""
+            team = ""
+            if let created = made.project { router.open(.project("\(made.client.slug)/\(created.slug)")) } else { router.open(.client(made.client.slug)) }
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+}
+
+/// A project for a client that is already a Linear initiative.
+private struct ProjectOnboarding: View {
+    @Environment(AppSession.self) private var session
+    @Environment(AppRouter.self) private var router
+
+    @State private var clients: [Client]?
+    @State private var initiatives: [LinearInitiativeAccounts.Item]?
+    @State private var linearConnected = true
+    @State private var client = ""
+    @State private var name = ""
+    @State private var teams: [LinearLocation]?
+    @State private var team = ""
+    @State private var saving = false
+    @State private var error: String?
+
+    private var tied: [Client] { (clients ?? []).filter { $0.linearInitiative?.id != nil } }
+    private var chosenClient: Client? { tied.first { $0.slug == client } }
+    /// The project goes in the initiative's own Linear account, so only that account's teams are offered.
+    private var offered: [LinearLocation]? {
+        guard let teams, let initiatives else { return nil }
+        let account = initiatives.first { $0.id == chosenClient?.linearInitiative?.id }?.accountId
+        return teams.filter { account == nil || $0.accountId == account }
+    }
+    private var chosen: LinearLocation? { offered?.first { $0.key == team } }
+    private var accounts: Int { Set((offered ?? []).map { $0.account ?? "" }).count }
+    private var canCreate: Bool {
+        !saving && linearConnected && chosenClient != nil && !name.trimmingCharacters(in: .whitespaces).isEmpty && chosen != nil
+    }
+
+    var body: some View {
+        Form {
+            Section {
+                LabeledContent("Client") {
+                    RichMenuPicker(selection: $client, options: tied.map { .init($0.slug, $0.name, detail: $0.linearInitiative?.name, mark: .color(Color(hex: $0.color))) },
+                                   placeholder: clients == nil ? "Loading…" : "Choose a client…")
+                        .disabled(clients == nil)
+                }
+                TextField("Project name", text: $name)
+                if chosenClient != nil {
+                    LabeledContent("Linear team") {
+                        RichMenuPicker(selection: $team, options: (offered ?? []).map { .init($0.key, $0.name, detail: $0.id + (accounts > 1 ? " · \($0.account ?? "")" : ""), mark: .source("linear")) },
+                                       placeholder: offered == nil ? "Loading…" : "Choose…")
+                            .disabled(offered == nil)
+                    }
+                }
+            } footer: {
+                Text(clients != nil && tied.isEmpty
+                    ? "No client is tied to a Linear initiative yet. Onboard a client managed internally, or tie an existing one to an initiative on its page."
+                    : "Only clients that are a Linear initiative are listed. The project is made in Linear, inside the client's initiative, and pm's project follows it.")
+            }
+            if !linearConnected {
+                Section { Text("No Linear account is connected. Connect one on the web app's Accounts page first.").font(Theme.small).foregroundStyle(Theme.danger) }
+            }
+            Section {
+                if let error { Text(error).font(Theme.small).foregroundStyle(Theme.danger).textSelection(.enabled) }
+                Button(saving ? "Setting up…" : "Onboard project") { Task { await create() } }
+                    .buttonStyle(.prominent).disabled(!canCreate)
+                    .keyboardShortcut(.defaultAction)
+            }
+        }
+        .formStyle(.grouped)
+        .task { await load() }
+        .task(id: client) { await loadTeams() }
+        .onChange(of: offered?.map(\.key)) { _, keys in
+            if let keys, keys.count == 1 { team = keys[0] } else if let keys, !keys.contains(team) { team = "" }
+        }
+    }
+
+    private func load() async {
+        let found: SessionSources? = try? await session.get("/session")
+        linearConnected = found?.sources.linear ?? true
+        clients = ((try? await session.get("/clients")) as [Client]?) ?? []
+    }
+
+    private func loadTeams() async {
+        guard chosenClient != nil, linearConnected else { return }
+        error = nil
+        do {
+            if initiatives == nil {
+                let found: LinearInitiativeAccounts? = try? await session.get("/accounts/linear/initiatives")
+                initiatives = found?.initiatives ?? []
+            }
+            if teams == nil {
+                let found: LinearLocations = try await session.get("/accounts/linear/locations")
+                teams = found.locations.filter { $0.kind == "team" }
+                if teams?.isEmpty == true, let problem = found.problems?.first { error = problem }
+            }
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    private func create() async {
+        guard let chosen, let chosenClient else { return }
+        saving = true
+        error = nil
+        defer { saving = false }
+        do {
+            let made: Onboarded = try await session.client().send("POST", "/onboarding", body: OnboardingBody(
+                kind: "project", client: chosenClient.slug, projectName: name.trimmingCharacters(in: .whitespaces),
+                linearTeam: chosen.id, linearAccount: chosen.accountId))
+            session.didChangeData()
+            session.show(.success, made.message ?? "Added \(name)")
+            name = ""
             team = ""
             if let created = made.project { router.open(.project("\(made.client.slug)/\(created.slug)")) } else { router.open(.client(made.client.slug)) }
         } catch {
