@@ -55,7 +55,7 @@ Which Google calendars to plan around or ignore, and which existing calendar pla
 The same app, in the same Linear look, laid out for touch (the type is a little larger, tasks take two lines, and the controls
 wrap):
 
-- **iPhone**: a tab bar with **Today**, **Plan**, **Tasks**, **Launcher** and **More**, drawn at the tab bar's full icon size. *New task* is a **+** toolbar item at the top trailing corner of every page, and *Sync* a refresh item beside it on Today and In Progress (round Liquid Glass buttons floating over the page, on the iPhone, iPad and iPhone Duo alike); the pages themselves have no New task or Sync buttons there. On a project's or client's page the **+** starts the form on that project or client. The Launcher tab is the Mac launcher:
+- **iPhone**: a tab bar with **Today**, **Plan**, **Tasks**, **Launcher** and **More**, drawn at the tab bar's full icon size. *New task* is a **+** toolbar item at the top trailing corner of every page, and *Sync* a refresh item beside it on Today and In Progress (it spins while the sync runs) (round Liquid Glass buttons floating over the page, on the iPhone, iPad and iPhone Duo alike); the pages themselves have no New task or Sync buttons there. On a project's or client's page the **+** starts the form on that project or client. The Launcher tab is the Mac launcher:
   search tasks and projects, the day's agenda (*Plan my day / week / tomorrow*, review and book today's plan), what needs you,
   focus and due tasks; tap a row to act on it. **More** holds In Progress, Notes, Projects, Upcoming, Clients, Changes, Sources, Accounts and
   **Settings**. A task opens as a sheet, where every action works, including **Start Agent**: it is queued in the cloud and

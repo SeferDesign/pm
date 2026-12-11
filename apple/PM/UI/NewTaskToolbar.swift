@@ -33,12 +33,22 @@ private struct SyncToolbar: ViewModifier {
     func body(content: Content) -> some View {
         content.toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button { Task { await session.sync() } } label: {
-                    if session.isSyncing { ProgressView().controlSize(.small) } else { Lucide("refresh-cw", size: 18) }
-                }
-                .disabled(session.isSyncing)
+                // The same icon the whole time: it spins while the sync runs, instead of being swapped for a spinner.
+                Button { Task { await session.sync() } } label: { SyncIcon(spinning: session.isSyncing) }
+                .allowsHitTesting(!session.isSyncing)
                 .accessibilityLabel("Sync")
             }
+        }
+    }
+}
+
+private struct SyncIcon: View {
+    var spinning: Bool
+
+    var body: some View {
+        TimelineView(.animation(paused: !spinning)) { context in
+            let turn = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1)
+            Lucide("refresh-cw", size: 18).rotationEffect(.degrees(spinning ? turn * 360 : 0))
         }
     }
 }
