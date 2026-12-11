@@ -174,6 +174,8 @@ export function useTaskChange(task) {
     const before = { open: 'open', active: 'in_progress', done: 'done' }[current.state];
     try {
       const updated = await apiFetch(`/tasks/${current.id}`, { method: 'PATCH', body });
+      // A server that does not know a field leaves it alone and answers as if nothing was asked.
+      if (body.project !== undefined && updated.project_id !== Number(body.project)) throw new Error('The server did not move the task. It may be running an older version of pm.');
       if (updated.deleted) toast.info('That task is no longer at its source');
       else setCurrent((previous) => ({ ...previous, ...updated }));
       // A change made in GitHub, ClickUp or Linear says what it did, and can be taken back.

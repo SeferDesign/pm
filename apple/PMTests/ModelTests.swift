@@ -281,4 +281,20 @@ extension ModelTests {
         #expect(project.followsLinear)
         #expect(try !decoder.decode(Project.self, from: Data(#"{"id":3,"slug":"a","name":"A"}"#.utf8)).followsLinear)
     }
+
+    @Test func aServerThatIgnoredADescriptionOrAMoveIsNoticed() throws {
+        func answer(_ json: String) throws -> PMTask {
+            try decoder.decode(PMTask.self, from: Data(("{\"id\":1,\"title\":\"x\",\"source\":\"linear\",\"state\":\"open\",\"focus\":false," + json + "}").utf8))
+        }
+        // It kept what was sent (line feeds, nothing for blank text).
+        #expect(try AppSession.notKept(body: .some("- [x] a\r\n- [ ] b"), project: nil, answer: answer(#""body":"- [x] a\n- [ ] b""#)) == nil)
+        #expect(try AppSession.notKept(body: .some("  "), project: nil, answer: answer(#""body":null"#)) == nil)
+        #expect(try AppSession.notKept(body: .some(nil), project: nil, answer: answer(#""body":null"#)) == nil)
+        // An old server answers with the old text, or the old project.
+        #expect(try AppSession.notKept(body: .some("- [x] a"), project: nil, answer: answer(#""body":"- [ ] a""#)) != nil)
+        #expect(try AppSession.notKept(body: .some("new"), project: nil, answer: answer(#""body":null"#)) != nil)
+        #expect(try AppSession.notKept(body: nil, project: 4, answer: answer(#""project_id":2"#)) != nil)
+        #expect(try AppSession.notKept(body: nil, project: 4, answer: answer(#""project_id":4"#)) == nil)
+        #expect(try AppSession.notKept(body: nil, project: nil, answer: answer("\"body\":\"old\"")) == nil)
+    }
 }

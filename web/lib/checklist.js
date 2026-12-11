@@ -11,3 +11,13 @@ export function toggleCheckbox(source, line) {
   lines[line - 1] = lines[line - 1].replace(task, `$1${found[2] === ' ' ? 'x' : ' '}$3`);
   return lines.join('\n');
 }
+
+/**
+ * Whether the server kept a description as sent. It stores Markdown with line feeds, and nothing at all for blank text. A server
+ * that has not been updated to take a description ignores it and answers with the old one, which this catches.
+ */
+export function descriptionSaved(sent, got) {
+  const clean = (text) => String(text ?? '').replace(/\r\n/g, '\n');
+  const expected = clean(sent).trim() ? clean(sent) : '';
+  return clean(got) === expected;
+}

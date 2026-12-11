@@ -5,11 +5,13 @@ import { useRouter } from 'next/navigation';
 import { Pencil } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
-import { toggleCheckbox } from '../lib/checklist.js';
+import { descriptionSaved, toggleCheckbox } from '../lib/checklist.js';
 import { canEditDescription } from '../lib/format.js';
 import Markdown from './Markdown.js';
 import MarkdownField from './MarkdownField.js';
 import { Button } from './ui/button.js';
+
+const notSaved = 'The server did not keep the change. It may be running an older version of pm.';
 
 /**
  * A task's description: read as Markdown, and written as Markdown after Edit. The change is made at the source (GitHub,
@@ -28,6 +30,7 @@ export default function TaskDescription({ task }) {
     setSaving(true);
     try {
       const updated = await apiFetch(`/tasks/${task.id}`, { method: 'PATCH', body: { body: text } });
+      if (!descriptionSaved(text, updated.body)) throw new Error(notSaved);
       setBody(updated.body || '');
       setDraft(null);
       toast.success(updated.message || 'Saved the description');
@@ -48,6 +51,7 @@ export default function TaskDescription({ task }) {
     setSaving(true);
     try {
       const updated = await apiFetch(`/tasks/${task.id}`, { method: 'PATCH', body: { body: next } });
+      if (!descriptionSaved(next, updated.body)) throw new Error(notSaved);
       setBody(updated.body || '');
       router.refresh();
     } catch (error) {

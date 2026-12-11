@@ -159,7 +159,7 @@ date of their own (a milestone has one: change it at GitHub), and notes tasks ha
 date is a button with a calendar: click it to change or remove it.
 
 **Edit a description** with **Edit** (the pencil) on a task's own page or pane, or with `pm describe <id>`. It is Markdown, saved
-at the source (GitHub, ClickUp and Linear; Jira keeps descriptions in a format pm cannot write). In the rendered description, checkboxes (`- [ ]`) can be ticked: that edits and saves the description, changing only that line. **Move a task to another
+at the source (GitHub, ClickUp and Linear; Jira keeps descriptions in a format pm cannot write). In the rendered description, checkboxes (`- [ ]`) can be ticked: that edits and saves the description, changing only that line. The same goes for the preview of a pm note: ticking a box edits the note, which saves like any other edit. A server that has not been updated to take descriptions ignores the change; the apps notice that and say so instead of ticking the box. **Move a task to another
 project** from its **More** menu (Move to another project…), or `pm move <id> <client/project>`. A project is where the source
 puts a task, so for a Linear issue pm moves it in Linear too, into the target project's Linear project (or team: the issue then
 changes team and identifier, ENG-5 becoming WEB-12). The target has to follow a Linear project or team; GitHub, ClickUp and Jira

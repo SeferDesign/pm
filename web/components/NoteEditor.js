@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Eye, PencilLine, Sparkles, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
+import { toggleCheckbox } from '../lib/checklist.js';
 import { cn } from '../lib/utils.js';
 import Markdown from './Markdown.js';
 import MarkdownEditor from './MarkdownEditor.js';
@@ -69,6 +70,14 @@ export default function NoteEditor({ note: initial }) {
     setStatus('unsaved');
     clearTimeout(timer.current);
     timer.current = setTimeout(save, saveDelay);
+  }
+
+  // Ticking a box in the preview edits the text, which saves like any other edit.
+  function tick(line) {
+    const next = toggleCheckbox(latest.current, line);
+    if (next === latest.current) return;
+    changed(next);
+    setEditorKey((key) => key + 1);
   }
 
   // A saved version reaches the file on your Mac at pm agent's next sync (every 15 seconds): watch for it.
@@ -195,7 +204,7 @@ export default function NoteEditor({ note: initial }) {
       </div>
       {mode === 'preview' ? (
         <div className="rounded-lg border border-border bg-card px-4 py-4 sm:px-6">
-          {text.trim() ? <Markdown>{text}</Markdown> : <p className="text-sm text-muted-foreground">Nothing written yet.</p>}
+          {text.trim() ? <Markdown onToggleCheckbox={tick}>{text}</Markdown> : <p className="text-sm text-muted-foreground">Nothing written yet.</p>}
         </div>
       ) : null}
       <p className="text-xs text-muted-foreground">

@@ -186,6 +186,10 @@ final class AppSession {
         do {
             let updated: PMTask = try await client().send("PATCH", "/tasks/\(task.id)", body: payload)
             didChangeData()
+            if let problem = Self.notKept(body: body, project: project, answer: updated) {
+                show(.failure, problem)
+                return nil
+            }
             // A move or a new description says what it did; the quick changes (done, star, a day) speak for themselves.
             if let message = updated.message, project != nil || body != .none { show(.success, message) }
             return updated
@@ -193,6 +197,19 @@ final class AppSession {
             show(.failure, error.localizedDescription)
             return nil
         }
+    }
+
+    /// What went wrong when the server answered a change without making it: a server that does not know a field leaves it alone
+    /// and answers as if nothing was asked, so a description or a move that did not take is noticed here.
+    nonisolated static func notKept(body: String??, project: Int?, answer: PMTask) -> String? {
+        if let body {
+            let clean = { (text: String?) in (text ?? "").replacingOccurrences(of: "\r\n", with: "\n") }
+            let sent = clean(body)
+            let expected = sent.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "" : sent
+            if clean(answer.body) != expected { return "The server did not keep the description. It may be running an older version of pm." }
+        }
+        if let project, answer.projectId != project { return "The server did not move the task. It may be running an older version of pm." }
+        return nil
     }
 
     /// The JSON a task change sends: only what is being changed, with `.some(nil)` sent as null.

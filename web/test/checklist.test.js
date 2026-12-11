@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { toggleCheckbox } from '../lib/checklist.js';
+import { descriptionSaved, toggleCheckbox } from '../lib/checklist.js';
 
 const text = '# Plan\n\n- [ ] one\n  - [x] nested\n1. [ ] numbered\n* plain item\n\n```\n- [ ] in code\n```\n';
 
@@ -19,4 +19,12 @@ test('a line without a checkbox, or a line that is not there, leaves the text as
 test('Windows line endings and capital X are kept', () => {
   assert.equal(toggleCheckbox('- [X] a\r\n- [ ] b\r\n', 1), '- [ ] a\r\n- [ ] b\r\n');
   assert.equal(toggleCheckbox('- [X] a\r\n- [ ] b\r\n', 2), '- [X] a\r\n- [x] b\r\n');
+});
+
+test('a description is saved when the server answers with what was sent; an old server that ignores it is noticed', () => {
+  assert.ok(descriptionSaved('- [x] a\r\n- [ ] b', '- [x] a\n- [ ] b'));
+  assert.ok(descriptionSaved('   ', null));
+  assert.ok(descriptionSaved(null, null));
+  assert.ok(!descriptionSaved('- [x] a', '- [ ] a'));
+  assert.ok(!descriptionSaved('', 'old text'));
 });
