@@ -194,3 +194,37 @@ nonisolated struct NoteSuggestion: Decodable, Sendable {
 
     var isFinished: Bool { ["done", "failed", "expired"].contains(status) }
 }
+
+/// GET /notes/pm/:id/outline: what sits beside a note. A note with a client shows that client's projects that are not finished,
+/// each with its open tasks (`tasks` are the ones no project has); a note tied to a project shows just that project. A note
+/// with no client has no outline (`client` is nil).
+nonisolated struct NoteOutline: Decodable, Sendable {
+    nonisolated struct OutlineTask: Decodable, Hashable, Identifiable, Sendable {
+        var id: Int
+        var title: String
+        var externalId: String?
+        var source: String?
+        var dueDate: String?
+    }
+
+    nonisolated struct OutlineProject: Decodable, Hashable, Identifiable, Sendable {
+        var id: Int
+        var name: String
+        var status: String?
+        var tasks: [OutlineTask]
+    }
+
+    var client: PMNote.Owner?
+    /// The project the note is limited to, when it is tied to one.
+    var project: PMNote.Owner?
+    var projects: [OutlineProject]
+    var tasks: [OutlineTask]
+}
+
+/// What POST /workflows/meeting takes: a client (slug), optionally one of its projects, and optionally a title and the day (YYYY-MM-DD).
+nonisolated struct NewMeetingBody: Encodable, Sendable {
+    var client: String
+    var project: Int?
+    var title: String?
+    var date: String?
+}

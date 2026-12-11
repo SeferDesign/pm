@@ -133,6 +133,35 @@ export function presentNote(note, { clients = [], projects = [], tasks = [], con
   };
 }
 
+/**
+ * What sits beside a note: its client's projects that are not finished, each with its open tasks (the tasks no project has
+ * go in `tasks`). A note tied to a project (or to a task in one) is limited to that project. A note with no client has none.
+ * `projects` are the client's, `tasks` its open ones.
+ */
+export function noteOutline(note, { client = null, projects = [], tasks = [] } = {}) {
+  if (!client) return { client: null, project: null, projects: [], tasks: [] };
+  const limit = note.project_id ? Number(note.project_id) : null;
+  const shown = (task) => ({ id: task.id, title: task.title, external_id: task.external_id, source: task.source, status: task.status, due_date: task.due_date ?? null, url: task.url ?? null, project_id: task.project_id ?? null });
+  const mine = (project) => tasks.filter((task) => Number(task.project_id) === project.id).map(shown);
+  const chosen = projects.filter((project) => (limit ? project.id === limit : project.status !== 'done'));
+  const limited = limit ? chosen[0] : null;
+  return {
+    client: { id: client.id, slug: client.slug, name: client.name, color: client.color ?? null },
+    project: limited ? { id: limited.id, name: limited.name } : null,
+    projects: chosen.map((project) => ({ id: project.id, name: project.name, status: project.status, tasks: mine(project) })),
+    tasks: limit ? [] : tasks.filter((task) => !task.project_id).map(shown)
+  };
+}
+
+/** The Meeting workflow's note: a title, who it is for, and room for an agenda, the notes and what comes out of it. */
+export function meetingNote({ title = null, date, client, project = null }) {
+  const heading = title || `Meeting ${date}`;
+  return {
+    title: heading,
+    content: `# ${heading}\n\n**Client:** ${client.name}\n${project ? `**Project:** ${project.name}\n` : ''}**Date:** ${date}\n**Attendees:** \n\n## Agenda\n\n- \n\n## Notes\n\n\n\n## Action items\n\n- [ ] \n`
+  };
+}
+
 // ------------------------------------------------------------------------------------------------- tasks from a note
 
 export const noteTasksSchema = {

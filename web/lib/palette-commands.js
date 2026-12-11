@@ -2,7 +2,7 @@
 
 export const pages = [
   ['Today', '/'], ['In Progress', '/in-progress'], ['Changes', '/changes'], ['Plan', '/plan'], ['Upcoming', '/upcoming'], ['Tasks', '/tasks'], ['Projects', '/projects'],
-  ['Clients', '/clients'], ['Notes', '/notes'], ['Sources', '/sources'], ['Linear', '/linear'], ['Onboarding', '/onboarding'], ['Accounts', '/accounts']
+  ['Clients', '/clients'], ['Notes', '/notes'], ['Sources', '/sources'], ['Linear', '/linear'], ['Workflows', '/workflows'], ['Onboarding', '/workflows/onboarding'], ['Meeting', '/workflows/meeting'], ['Accounts', '/accounts']
 ];
 
 /** "New task" is listed as soon as the palette opens; the pages only match what you type. */

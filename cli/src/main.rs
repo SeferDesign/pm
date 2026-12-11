@@ -222,6 +222,8 @@ enum Cmd {
     },
     /// Notes written in pm (web, Mac, iPhone and iPad), kept in step with `~/.pm/notes/` by `pm agent`.
     Note(NoteCmd),
+    /// The Meeting workflow: start a note for a client (and one of its projects) with an agenda, notes and action items to fill in.
+    Meeting(MeetingArgs),
     /// List clients.
     Clients,
     /// Add or change a client.
@@ -612,6 +614,21 @@ struct NoteCmd {
     command: NoteSub,
 }
 
+#[derive(Args)]
+struct MeetingArgs {
+    /// The client (slug or name).
+    client: String,
+    /// One of the client's projects (id, slug or client/slug).
+    #[arg(long)]
+    project: Option<String>,
+    /// The note's title. Default: "Meeting <date>".
+    #[arg(long)]
+    title: Option<String>,
+    /// The day it is for, YYYY-MM-DD. Default: today.
+    #[arg(long)]
+    date: Option<String>,
+}
+
 #[derive(Subcommand)]
 enum NoteSub {
     /// List notes, newest first.
@@ -642,6 +659,8 @@ enum NoteSub {
     },
     /// Print a note's Markdown.
     Show { id: i64 },
+    /// The projects (not finished) and open tasks beside a note: its client's, or just its project's.
+    Outline { id: i64 },
     /// Delete a note (here and, at the next sync, its file).
     Rm { id: i64 },
     /// Tie a note to a task, project or client, or to nothing (`--none`). Its file moves to match at the next sync.
@@ -1267,6 +1286,7 @@ fn run(command: Cmd, out: &Out) -> Result<()> {
             Ok(())
         }
         Cmd::Note(NoteCmd { command }) => note_command(command, &api, out),
+        Cmd::Meeting(args) => meeting(&api, args, out),
         Cmd::Client(ClientCmd { command: ClientSub::Add { name, color, notes, auto_pr } }) => {
             let client = api.post("/clients", &json!({ "name": name, "color": color, "notes_folder": notes, "auto_pr": auto_pr.unwrap_or(false) }))?;
             out.done(format!("Added client {} ({})", str_of(&client, "name"), str_of(&client, "slug")), json!({ "client": client }));
@@ -1540,6 +1560,11 @@ fn note_command(command: NoteSub, api: &Api, out: &Out) -> Result<()> {
             out.done(str_of(&note, "content"), json!({ "note": note }));
             Ok(())
         }
+        NoteSub::Outline { id } => {
+            let outline = api.get(&format!("/notes/pm/{id}/outline"))?;
+            out.done(outline_text(&outline), json!({ "outline": outline }));
+            Ok(())
+        }
         NoteSub::Rm { id } => {
             let note = api.get(&format!("/notes/pm/{id}"))?;
             api.delete(&format!("/notes/pm/{id}"))?;
@@ -1624,6 +1649,35 @@ fn note_command(command: NoteSub, api: &Api, out: &Out) -> Result<()> {
 }
 
 /// What a note is tied to, in a few words: "task SDC-19", "project Site rebuild", "client Acme Co", "standalone".
+/// What sits beside a note, as a tree: its client (or project), the projects and their open tasks.
+fn outline_text(outline: &Value) -> String {
+    if outline["client"].is_null() {
+        return "This note is not tied to a client, so there are no projects or tasks to show.".into();
+    }
+    let task_line = |task: &Value, indent: &str| format!("{indent}{:<12} {}{}", str_of(task, "external_id"), str_of(task, "title"),
+        if str_of(task, "due_date").is_empty() { String::new() } else { format!("  (due {})", str_of(task, "due_date")) });
+    let mut lines = vec![if outline["project"].is_null() { str_of(&outline["client"], "name").to_string() } else { format!("{} · {}", str_of(&outline["client"], "name"), str_of(&outline["project"], "name")) }];
+    for project in outline["projects"].as_array().cloned().unwrap_or_default() {
+        lines.push(format!("  {} ({})", str_of(&project, "name"), str_of(&project, "status")));
+        let tasks = project["tasks"].as_array().cloned().unwrap_or_default();
+        if tasks.is_empty() { lines.push("    No open tasks".into()); }
+        lines.extend(tasks.iter().map(|task| task_line(task, "    ")));
+    }
+    let loose = outline["tasks"].as_array().cloned().unwrap_or_default();
+    if !loose.is_empty() {
+        lines.push("  No project".into());
+        lines.extend(loose.iter().map(|task| task_line(task, "    ")));
+    }
+    lines.join("\n")
+}
+
+fn meeting(api: &Api, args: MeetingArgs, out: &Out) -> Result<()> {
+    let project = args.project.map(|reference| project_id(api, &reference)).transpose()?;
+    let note = api.post("/workflows/meeting", &json!({ "client": args.client, "project": project, "title": args.title, "date": args.date }))?;
+    out.done(format!("Started note {}, {} ({})", num(&note, "id"), note_tie(&note), str_of(&note, "path")), json!({ "note": note }));
+    Ok(())
+}
+
 fn note_tie(note: &Value) -> String {
     match str_of(note, "tie") {
         "task" => format!("task {}", str_of(&note["task"], "external_id")),
@@ -3133,5 +3187,19 @@ mod tests {
         assert_eq!(fields_json(&teams), json!({ "linear_account": "rob", "linear_targets": ["ENG"] }));
         assert_eq!(account_line(&json!({ "id": 3, "provider": "github", "login": "octo", "name": "Octo Cat" })), "   3 github   octo (Octo Cat)");
         assert_eq!(num(&json!({ "n": "7" }), "n"), 7);
+    }
+    #[test]
+    fn a_notes_outline_prints_as_a_tree_and_the_meeting_command_parses() {
+        let outline = json!({
+            "client": { "name": "Acme Co" }, "project": null,
+            "projects": [{ "name": "Site", "status": "active", "tasks": [{ "external_id": "SDC-1", "title": "Hero", "due_date": "2026-12-20" }] }, { "name": "Retainer", "status": "paused", "tasks": [] }],
+            "tasks": [{ "external_id": "SDC-5", "title": "Loose", "due_date": null }]
+        });
+        let text = outline_text(&outline);
+        assert!(text.starts_with("Acme Co\n  Site (active)\n    SDC-1"), "{text}");
+        assert!(text.contains("(due 2026-12-20)") && text.contains("  Retainer (paused)\n    No open tasks") && text.contains("  No project\n    SDC-5"));
+        assert!(outline_text(&json!({ "client": null })).contains("not tied to a client"));
+        assert!(Cli::try_parse_from(["pm", "meeting", "acme", "--project", "site", "--title", "Kickoff", "--date", "2026-12-11"]).is_ok());
+        assert!(Cli::try_parse_from(["pm", "note", "outline", "3"]).is_ok());
     }
 }

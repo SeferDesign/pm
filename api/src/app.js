@@ -20,7 +20,7 @@ import { assigneesFor, createTask, destinationsFor, dueDateInput, scopeFor } fro
 import { createInLinear, createProjectInLinear, managements, onboardingKinds } from './onboarding.js';
 import { listClickupLocations, listClickupWorkspaces, listGithubRepos, listJiraLocations, listLinearInitiatives, listLinearLocations, listLinearProjects } from './directory.js';
 import { replaceNotes } from './notes-ingest.js';
-import { cleanPmNotePath, contentHash, fileNameFor, freePath, isConflictCopy, macSync, noteLimits, noteTasksRequest, pathFor, placeNote, presentNote, readNoteTasks, readSyncReport, taskKey } from './pm-notes.js';
+import { cleanPmNotePath, contentHash, fileNameFor, freePath, isConflictCopy, macSync, meetingNote, noteLimits, noteOutline, noteTasksRequest, pathFor, placeNote, presentNote, readNoteTasks, readSyncReport, taskKey } from './pm-notes.js';
 import { loadPlanning } from './planning/settings.js';
 import { followUpPrompt, followUps, pullRequestDetails, rerunFailedChecks } from './pulls.js';
 import { createWebhooks, webhookSources } from './webhooks.js';
@@ -904,6 +904,16 @@ export function createApp({
 
   v1.get('/notes/pm/:id', route(async (req, res) => res.json(await showNote(await findNote(req.params.id)))));
 
+  // The projects (not finished) and open tasks of the note's client, for the side of the note; only the project's when the note is tied to one.
+  v1.get('/notes/pm/:id/outline', route(async (req, res) => {
+    const note = await findNote(req.params.id);
+    const client = note.client_id ? await store.getClient(note.client_id) : null;
+    if (!client) return res.json(noteOutline(note));
+    const projects = await store.listProjects({ clientId: client.id, status: 'all' });
+    const tasks = await store.listTasks({ clientId: client.id, ...(note.project_id && { projectId: note.project_id }), state: 'open', limit: 2000 });
+    res.json(noteOutline(note, { client, projects, tasks }));
+  }));
+
   // A new note tied to `task`, `project`, `client` or nothing, filed in its ties' folders and named from its title. With
   // `path` (a file you made on the Mac, sent by the agent) it goes there, tied by its folders unless ties are given.
   v1.post('/notes/pm', route(async (req, res) => {
@@ -924,6 +934,24 @@ export function createApp({
     }
     const initial = content ?? `# ${text(body.title) || 'Untitled'}\n\n`;
     const note = await store.createPmNote({ path: notePath, content: initial, hash: contentHash(initial), ...tieColumns(ties) });
+    if (!note) await conflict(await store.getPmNoteByPath(notePath));
+    res.status(201).json(await showNote(note));
+  }));
+
+  // ------------------------------------------------------------------------------------------------------- workflows
+  //
+  // The Meeting workflow: a note for a client (and one of its projects), with an agenda, notes and action items to fill in.
+  // `date` is the day it is for (YYYY-MM-DD, default today), `title` replaces "Meeting <date>".
+  v1.post('/workflows/meeting', route(async (req, res) => {
+    const body = req.body || {};
+    const client = await findClient(body.client ?? fail(400, 'A meeting needs a client'));
+    const project = body.project ? await findProject(body.project) : null;
+    if (project && project.client_id !== client.id) fail(400, `${project.name} is not one of ${client.name}'s projects`);
+    const date = body.date === undefined ? new Date().toISOString().slice(0, 10) : /^\d{4}-\d{2}-\d{2}$/.test(body.date) ? body.date : fail(400, 'date has to be YYYY-MM-DD');
+    const { title, content } = meetingNote({ title: text(body.title), date, client, project });
+    const ties = { task: null, project, client };
+    const notePath = freePath(pathFor(ties, fileNameFor(title)), await takenPaths());
+    const note = await store.createPmNote({ path: notePath, content, hash: contentHash(content), ...tieColumns(ties) });
     if (!note) await conflict(await store.getPmNoteByPath(notePath));
     res.status(201).json(await showNote(note));
   }));

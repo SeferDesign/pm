@@ -43,8 +43,8 @@ struct RootView: View {
             }
         }
         .onChange(of: sizeClass, initial: true) { _, size in router.compact = size == .compact }
-        .sheet(isPresented: $router.showNewTask, onDismiss: { router.newTaskText = ""; router.newTaskClient = nil; router.newTaskProjectRef = nil }) {
-            NewTaskView(clientSlug: router.newTaskClient, projectId: nil, projectRef: router.newTaskProjectRef, prefill: router.newTaskText).environment(session)
+        .sheet(isPresented: $router.showNewTask, onDismiss: { router.newTaskText = ""; router.newTaskClient = nil; router.newTaskProjectRef = nil; router.newTaskProjectId = nil }) {
+            NewTaskView(clientSlug: router.newTaskClient, projectId: router.newTaskProjectId, projectRef: router.newTaskProjectRef, prefill: router.newTaskText).environment(session)
         }
         #endif
     }
@@ -104,6 +104,7 @@ private struct Detail: View {
         case .notes: NotesScreen()
         case .changes: ChangesScreen()
         case .onboarding: OnboardingScreen()
+        case .meeting: MeetingScreen()
         case .sources: SourcesScreen()
         case .linear: LinearScreen()
         case .accounts: AccountsScreen()
@@ -149,7 +150,8 @@ private struct Sidebar: View {
     @Environment(AppRouter.self) private var router
 
     private let workspace: [Route] = [.today, .inProgress, .plan, .upcoming, .tasks, .notes, .projects, .clients, .changes]
-    private let system: [Route] = [.onboarding, .sources, .linear, .accounts]
+    private let workflows: [Route] = [.onboarding, .meeting]
+    private let system: [Route] = [.sources, .linear, .accounts]
 
     var body: some View {
         @Bindable var router = router
@@ -160,6 +162,8 @@ private struct Sidebar: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Workspace").font(Theme.small.weight(.medium)).foregroundStyle(Theme.tertiary).padding(.horizontal, 14).padding(.vertical, 6)
                     ForEach(workspace) { item(for: $0) }
+                    Text("Workflows").font(Theme.small.weight(.medium)).foregroundStyle(Theme.tertiary).padding(.horizontal, 14).padding(.top, 14).padding(.bottom, 6)
+                    ForEach(workflows) { item(for: $0) }
                     Text("Settings").font(Theme.small.weight(.medium)).foregroundStyle(Theme.tertiary).padding(.horizontal, 14).padding(.top, 14).padding(.bottom, 6)
                     ForEach(system) { item(for: $0) }
                 }

@@ -7,7 +7,7 @@ nonisolated enum AppLink {
 }
 
 enum Route: String, CaseIterable, Hashable, Identifiable {
-    case today, inProgress, plan, upcoming, tasks, notes, projects, clients, changes, onboarding, sources, linear, accounts
+    case today, inProgress, plan, upcoming, tasks, notes, projects, clients, changes, onboarding, meeting, sources, linear, accounts
 
     var id: String { rawValue }
 
@@ -23,6 +23,7 @@ enum Route: String, CaseIterable, Hashable, Identifiable {
         case .clients: "Clients"
         case .changes: "Changes"
         case .onboarding: "Onboarding"
+        case .meeting: "Meeting"
         case .sources: "Sources"
         case .linear: "Linear"
         case .accounts: "Accounts"
@@ -41,6 +42,7 @@ enum Route: String, CaseIterable, Hashable, Identifiable {
         case .clients: "users"
         case .changes: "bell"
         case .onboarding: "rocket"
+        case .meeting: "handshake"
         case .sources: "refresh-cw"
         case .linear: "link-2"
         case .accounts: "key-round"
@@ -113,6 +115,8 @@ final class AppRouter {
     /// The client and project (as client/project) the New task sheet starts on, when it is asked for from a client's or a project's page.
     var newTaskClient: String?
     var newTaskProjectRef: String?
+    /// The project by id, when the form is asked for from a note (which knows its project by id, not address).
+    var newTaskProjectId: Int?
 
     struct PlanRequest: Equatable {
         var kind: String
@@ -147,19 +151,22 @@ final class AppRouter {
 
     /// Opens the New task form: a window of its own on the Mac, a sheet on iPhone and iPad. `text` starts the description, and from a
     /// project's or a client's page the form starts on it.
-    func startNewTask(text: String = "") {
+    /// A note's sidebar names its client and project itself (`client`, `projectId`), and the new task is made without leaving the note.
+    func startNewTask(text: String = "", client explicitClient: String? = nil, projectId: Int? = nil) {
         let (client, project): (String?, String?)
         switch (route, path.last) {
+        case _ where explicitClient != nil: (client, project) = (explicitClient, nil)
         case (.projects, .project(let ref)?): (client, project) = (ref.split(separator: "/").first.map(String.init), ref)
         case (.clients, .client(let slug)?): (client, project) = (slug, nil)
         default: (client, project) = (nil, nil)
         }
         #if os(macOS)
-        NewTaskPanel.shared.show(details: text, clientSlug: client, projectRef: project)
+        NewTaskPanel.shared.show(details: text, clientSlug: client, projectId: projectId, projectRef: project)
         #else
         newTaskText = text
         newTaskClient = client
         newTaskProjectRef = project
+        newTaskProjectId = projectId
         showNewTask = true
         #endif
     }

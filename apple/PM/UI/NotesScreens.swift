@@ -457,14 +457,36 @@ struct NoteEditorScreen: View {
                 .padding(.horizontal, 20).padding(.vertical, 8).background(Theme.raised)
             }
             Divider().overlay(Theme.divider)
-            if preview {
-                // A box ticked here edits the text, which saves a second later like any other edit.
-                ScrollView { MarkdownView(source: text, onToggle: { line in text = MarkdownChecklist.toggled(text, line: line) }).padding(20) }
-            } else {
-                MarkdownTextEditor(text: $text, selection: $selection, selectionAction: (title: "Make tasks with AI", run: { Task { await askAI() } }))
+            // A note with a client has its client's (or its project's) open tasks beside it, or folded above it on a narrow screen.
+            if note.client != nil && !sideBySide {
+                NoteOutlineView(noteId: id, tie: note.tieValue, currentTask: note.task?.id, compact: true)
+                Divider().overlay(Theme.divider)
+            }
+            HStack(spacing: 0) {
+                noteBody(note)
+                if note.client != nil && sideBySide {
+                    Divider().overlay(Theme.divider)
+                    NoteOutlineView(noteId: id, tie: note.tieValue, currentTask: note.task?.id).frame(width: 280)
+                }
             }
         }
     }
+
+    @ViewBuilder private func noteBody(_ note: PMNote) -> some View {
+        if preview {
+            // A box ticked here edits the text, which saves a second later like any other edit.
+            ScrollView { MarkdownView(source: text, onToggle: { line in text = MarkdownChecklist.toggled(text, line: line) }).padding(20) }
+        } else {
+            MarkdownTextEditor(text: $text, selection: $selection, selectionAction: (title: "Make tasks with AI", run: { Task { await askAI() } }))
+        }
+    }
+
+    #if os(macOS)
+    private var sideBySide: Bool { true }
+    #else
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    private var sideBySide: Bool { sizeClass == .regular }
+    #endif
 
     /// "Standalone", each client, each project, and the note's task when it has one (a note is tied to another task from
     /// that task's page).
