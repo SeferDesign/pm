@@ -9,8 +9,6 @@ struct PhoneRoot: View {
     @Environment(AppRouter.self) private var router
     @State private var tab: PhoneTab = .home
     @State private var moreRoute: Route?
-    @State private var showSettings = false
-    @State private var launcher = LauncherModel()
 
     /// The tab to go back to when New task, which opens a sheet rather than a page, is tapped.
     @State private var lastTab: PhoneTab = .home
@@ -33,12 +31,6 @@ struct PhoneRoot: View {
         .overlay(alignment: .bottom) { BannerView().padding(.bottom, 64) }
         .repoChooser()
         .dueDateChooser()
-        .sheet(isPresented: Binding(get: { router.showLauncher }, set: { router.showLauncher = $0 })) {
-            LauncherView(model: launcher, close: { router.showLauncher = false })
-                .background(Theme.canvas)
-                .task { launcher.reset(); await launcher.refresh() }
-                .presentationDetents([.large])
-        }
         .sheet(isPresented: Binding(get: { router.selectedTaskID != nil }, set: { if !$0 { router.selectedTaskID = nil } })) {
             if let id = router.selectedTaskID {
                 NavigationStack {
@@ -50,13 +42,6 @@ struct PhoneRoot: View {
                 // The banner lives on the page underneath, which a sheet covers: a change made here says what it did here too.
                 .overlay(alignment: .bottom) { BannerView().padding(.bottom, 14) }
                 .environment(session).environment(router)
-            }
-        }
-        .sheet(isPresented: $showSettings) {
-            NavigationStack {
-                SettingsView().environment(session)
-                    .navigationTitle("Settings").navigationBarTitleDisplayMode(.inline)
-                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showSettings = false } } }
             }
         }
         // A seferpm:// link, or something the launcher did, moves the router; follow it.
@@ -124,7 +109,8 @@ struct PhoneRoot: View {
                     ForEach(Self.moreRoutes) { route in
                         row(route.title, route.icon, badge: route == .changes ? session.unseenChanges : 0) { moreRoute = route; router.show(route) }
                     }
-                    row("Settings", "settings", badge: 0) { showSettings = true }
+                    row("Settings", "settings", badge: 0) { router.showSettings = true }
+                    SyncStatusButton().padding(.horizontal, 10).padding(.top, 8)
                     HStack(spacing: 6) {
                         Circle().fill(session.overviewError != nil ? Theme.danger : session.agentOnline ? Theme.success : Theme.inProgress).frame(width: 7, height: 7)
                         Text(session.overviewError != nil ? "API not reachable" : session.agentOnline ? "pm agent online" : "pm agent offline").font(Theme.small).foregroundStyle(Theme.secondary)

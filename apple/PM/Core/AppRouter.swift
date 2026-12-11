@@ -104,8 +104,10 @@ final class AppRouter {
     var planRequest: PlanRequest?
     /// The New task form, asked for from the launcher on iPhone and iPad (the Mac opens its own window).
     var showNewTask = false
-    /// The Launcher, opened from the search item in the toolbar on iPhone.
+    /// The Launcher, opened from the search item in the toolbar on iPhone and the search field in the iPad's sidebar.
     var showLauncher = false
+    /// Settings as a sheet, from the toolbar (iPad) or the More tab (iPhone); the Mac has a Settings window.
+    var showSettings = false
     /// What the New task sheet starts its description with (text shared to pm); empty for a plain New task.
     var newTaskText = ""
     /// The client and project (as client/project) the New task sheet starts on, when it is asked for from a client's or a project's page.

@@ -7,6 +7,7 @@ struct RootView: View {
     @Environment(\.scenePhase) private var scenePhase
     #if !os(macOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @State private var launcher = LauncherModel()
     #endif
 
     var body: some View {
@@ -27,6 +28,20 @@ struct RootView: View {
         .task(id: scenePhase) { await session.watchChanges(active: scenePhase == .active) }
         .onOpenURL { router.handle($0) }
         #if !os(macOS)
+        .sheet(isPresented: $router.showLauncher) {
+            LauncherView(model: launcher, close: { router.showLauncher = false })
+                .background(Theme.canvas)
+                .task { launcher.reset(); await launcher.refresh() }
+                .presentationDetents([.large])
+                .environment(session).environment(router)
+        }
+        .sheet(isPresented: $router.showSettings) {
+            NavigationStack {
+                SettingsView().environment(session)
+                    .navigationTitle("Settings").navigationBarTitleDisplayMode(.inline)
+                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { router.showSettings = false } } }
+            }
+        }
         .onChange(of: sizeClass, initial: true) { _, size in router.compact = size == .compact }
         .sheet(isPresented: $router.showNewTask, onDismiss: { router.newTaskText = ""; router.newTaskClient = nil; router.newTaskProjectRef = nil }) {
             NewTaskView(clientSlug: router.newTaskClient, projectId: nil, projectRef: router.newTaskProjectRef, prefill: router.newTaskText).environment(session)
@@ -133,43 +148,13 @@ private struct Sidebar: View {
     @Environment(AppSession.self) private var session
     @Environment(AppRouter.self) private var router
 
-    #if os(macOS)
-    @State private var searchHover = false
-    #else
-    @State private var showSettings = false
-    #endif
-
     private let workspace: [Route] = [.today, .inProgress, .plan, .upcoming, .tasks, .notes, .projects, .clients, .changes]
     private let system: [Route] = [.onboarding, .sources, .linear, .accounts]
 
     var body: some View {
         @Bindable var router = router
         VStack(alignment: .leading, spacing: 0) {
-            #if os(macOS)
-            // Looks like a search field; clicking it opens the launcher, which is where search happens.
-            let launcher = ShortcutSettings.shared.shortcut(.launcherInApp)?.display
-            Button { LauncherPanel.shared.toggle() } label: {
-                HStack(spacing: 6) {
-                    Lucide("search", size: 12)
-                    Text("Search").font(Theme.small)
-                    Spacer()
-                    if let launcher { Text(launcher).font(Theme.tiny).foregroundStyle(Theme.tertiary) }
-                }
-                .foregroundStyle(Theme.secondary)
-                .padding(.horizontal, 8).frame(height: 28)
-                .background(Theme.canvas, in: RoundedRectangle(cornerRadius: 6))
-                .overlay(RoundedRectangle(cornerRadius: 6).fill(searchHover ? Theme.hover : .clear))
-                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.divider, lineWidth: 1))
-                .contentShape(Rectangle())
-                .onHover { searchHover = $0 }
-            }
-            .buttonStyle(.plain)
-            .padding(.horizontal, 12).padding(.top, 12).padding(.bottom, 4)
-            .help("Search and open the launcher (\(launcher ?? "no shortcut"))")
-            .accessibilityLabel("Search")
-            #else
-            Spacer().frame(height: 12)
-            #endif
+            SidebarSearchField()
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
@@ -181,69 +166,17 @@ private struct Sidebar: View {
                 .padding(.horizontal, 8)
             }
 
-            #if os(macOS)
-            // Sync is in the window's toolbar; here it is the status of the last one, which a click also starts.
-            Button { Task { await session.sync() } } label: {
-                TimelineView(.everyMinute) { context in
-                    HStack(spacing: 6) {
-                        Group {
-                            if session.isSyncing { ProgressView().controlSize(.mini).scaleEffect(0.8) } else { Lucide("refresh-cw", size: 10) }
-                        }
-                        .frame(width: 7)
-                        Text(session.isSyncing ? "Syncing…" : SyncStatus.text(session.lastSynced, now: context.date)).font(Theme.tiny)
-                        Spacer()
-                    }
-                    .foregroundStyle(Theme.secondary)
-                    .padding(.horizontal, 6).padding(.vertical, 4)
-                    .contentShape(Rectangle())
-                }
-            }
-            .buttonStyle(.hover).disabled(session.isSyncing)
-            .padding(.horizontal, 8)
-            .help("Refresh every source now")
-            .accessibilityLabel(session.isSyncing ? "Syncing" : "\(SyncStatus.text(session.lastSynced)). Sync all sources now")
-            #else
-            Button { Task { await session.sync() } } label: {
-                HStack(spacing: 10) {
-                    Group {
-                        if session.isSyncing { ProgressView().controlSize(.small).scaleEffect(0.7) } else { Lucide("refresh-cw", size: 13 * Theme.scale) }
-                    }
-                    .frame(width: 20)
-                    Text(session.isSyncing ? "Syncing…" : "Sync").font(.system(size: 14 * Theme.scale))
-                    Spacer()
-                }
-                .foregroundStyle(session.isSyncing ? Theme.primary : Theme.secondary)
-                .padding(.horizontal, 10).frame(height: 32)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.hover).disabled(session.isSyncing)
-            .padding(.horizontal, 8)
-            .help("Refresh every source now")
-            .accessibilityLabel(session.isSyncing ? "Syncing" : "Sync all sources")
-
-            #endif
+            SyncStatusButton().padding(.horizontal, 8)
 
             HStack(spacing: 6) {
                 Circle().fill(session.overviewError != nil ? Theme.danger : session.agentOnline ? Theme.success : Theme.inProgress).frame(width: 7, height: 7)
                 Text(session.overviewError != nil ? "API not reachable" : session.agentOnline ? "pm agent online" : "pm agent offline").font(Theme.tiny).foregroundStyle(Theme.secondary)
                 Spacer()
-                #if !os(macOS)
-                Button { showSettings = true } label: { Lucide("settings") }.buttonStyle(.hoverIcon).foregroundStyle(Theme.secondary).accessibilityLabel("Settings")
-                #endif
             }
             .padding(.horizontal, 14).padding(.vertical, 10)
             .help(session.overviewError ?? "")
         }
         .background(Theme.sidebar)
-        #if !os(macOS)
-        .sheet(isPresented: $showSettings) {
-            NavigationStack {
-                SettingsView().environment(session)
-                    .navigationTitle("Settings").navigationBarTitleDisplayMode(.inline)
-                    .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { showSettings = false } } }
-            }
-        }
-        #endif
     }
 
     private func item(for route: Route) -> some View {
@@ -259,6 +192,73 @@ private struct Sidebar: View {
         }
         // Selected is the darker fill; the others light up under the pointer.
         .buttonStyle(SidebarItemStyle(selected: router.route == route))
+    }
+}
+
+/// The sidebar's search field: it looks like one, but a click opens the launcher (a floating window on the Mac, a sheet on the iPad),
+/// which is where search happens.
+private struct SidebarSearchField: View {
+    @Environment(AppRouter.self) private var router
+    @State private var hovering = false
+
+    var body: some View {
+        #if os(macOS)
+        let shortcut = ShortcutSettings.shared.shortcut(.launcherInApp)?.display
+        #else
+        let shortcut: String? = nil
+        #endif
+        Button {
+            #if os(macOS)
+            LauncherPanel.shared.toggle()
+            #else
+            router.showLauncher = true
+            #endif
+        } label: {
+            HStack(spacing: 6) {
+                Lucide("search", size: 12 * Theme.scale)
+                Text("Search").font(Theme.small)
+                Spacer()
+                if let shortcut { Text(shortcut).font(Theme.tiny).foregroundStyle(Theme.tertiary) }
+            }
+            .foregroundStyle(Theme.secondary)
+            .padding(.horizontal, 8).frame(height: 28 * Theme.scale)
+            .background(Theme.canvas, in: RoundedRectangle(cornerRadius: 6))
+            .overlay(RoundedRectangle(cornerRadius: 6).fill(hovering ? Theme.hover : .clear))
+            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.divider, lineWidth: 1))
+            .contentShape(Rectangle())
+            .onHover { hovering = $0 }
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, 12).padding(.top, 12).padding(.bottom, 4)
+        .help("Search and open the launcher (\(shortcut ?? "no shortcut"))")
+        .accessibilityLabel("Search")
+    }
+}
+
+/// "Last synced 5 minutes ago" (or "Syncing…"): the status of the last sync, which a click also starts. The Sync button itself is in
+/// the window's toolbar.
+struct SyncStatusButton: View {
+    @Environment(AppSession.self) private var session
+
+    var body: some View {
+        Button { Task { await session.sync() } } label: {
+            TimelineView(.everyMinute) { context in
+                HStack(spacing: 6) {
+                    Group {
+                        if session.isSyncing { ProgressView().controlSize(.mini).scaleEffect(0.8) } else { Lucide("refresh-cw", size: 10 * Theme.scale) }
+                    }
+                    .frame(width: 7 * Theme.scale)
+                    Text(session.isSyncing ? "Syncing…" : SyncStatus.text(session.lastSynced, now: context.date)).font(Theme.tiny)
+                    Spacer()
+                }
+                .foregroundStyle(Theme.secondary)
+                .padding(.horizontal, 6).padding(.vertical, 4)
+                .contentShape(Rectangle())
+            }
+        }
+        .buttonStyle(.hover).disabled(session.isSyncing)
+        .help("Refresh every source now")
+        .accessibilityLabel(session.isSyncing ? "Syncing" : "\(SyncStatus.text(session.lastSynced)). Sync all sources now")
     }
 }
 
