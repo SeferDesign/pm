@@ -44,9 +44,9 @@ struct SwipeBackPeek: View {
 
     var body: some View {
         RoundedRectangle(cornerRadius: 10, style: .continuous)
-            .fill(armed ? Theme.accent : Theme.raised)
+            .fill(armed ? Theme.primary : Theme.raised)
             .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(armed ? Color.clear : Theme.divider))
-            .overlay(Lucide("chevron-left", size: 18).foregroundStyle(armed ? Theme.onAccent : Theme.primary))
+            .overlay(Lucide("chevron-left", size: 18).foregroundStyle(armed ? Theme.canvas : Theme.primary))
             .frame(width: size, height: size)
             .shadow(color: .black.opacity(0.18), radius: 8, y: 2)
             // Out of sight to begin with, fully in view at progress 1.
