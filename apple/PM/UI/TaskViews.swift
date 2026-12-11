@@ -21,15 +21,9 @@ struct TaskMenu: View {
             if task.plannedFor != nil { Button("Clear") { Task { await session.update(task, plannedFor: .some(nil)) } } }
         }
         if task.canChangeDueDate {
-            Menu("Due date") {
-                Button("Today") { Task { await session.update(task, dueDate: .some(Day.today())) } }
-                Button("Tomorrow") { Task { await session.update(task, dueDate: .some(Day.adding(1, to: Day.today()))) } }
-                Button("Next Monday") { Task { await session.update(task, dueDate: .some(Day.adding(7, to: Day.monday(of: Day.today())))) } }
-                Button("In a week") { Task { await session.update(task, dueDate: .some(Day.adding(7, to: Day.today()))) } }
-                Button("Pick a day…") { session.dueDateTask = task }
-                if task.dueDate != nil { Button("Remove the due date") { Task { await session.update(task, dueDate: .some(nil)) } } }
-            }
+            Menu("Due date") { DueDateMenuItems(task: task) }
         }
+        if task.canMoveProject { MoveToProjectMenu(task: task) }
         Divider()
         Button("Start Agent") { Task { await session.launch(task: task) } }
         Button("Start a new agent") { Task { await session.launch(task: task, newThread: true) } }
@@ -43,6 +37,51 @@ struct TaskMenu: View {
         if let url = task.url.flatMap(URL.init(string:)) {
             Divider()
             Link("Open in \(task.sourceName)", destination: SourceLinks.destination(for: url, source: task.source))
+        }
+    }
+}
+
+/// The due date's choices: a few days, a day to pick, or none. In the More menu and under the due date itself.
+struct DueDateMenuItems: View {
+    @Environment(AppSession.self) private var session
+    var task: PMTask
+
+    var body: some View {
+        Button("Today") { Task { await session.update(task, dueDate: .some(Day.today())) } }
+        Button("Tomorrow") { Task { await session.update(task, dueDate: .some(Day.adding(1, to: Day.today()))) } }
+        Button("Next Monday") { Task { await session.update(task, dueDate: .some(Day.adding(7, to: Day.monday(of: Day.today())))) } }
+        Button("In a week") { Task { await session.update(task, dueDate: .some(Day.adding(7, to: Day.today()))) } }
+        Button("Pick a day…") { session.dueDateTask = task }
+        if task.dueDate != nil { Button("Remove the due date") { Task { await session.update(task, dueDate: .some(nil)) } } }
+    }
+}
+
+/// Moves a Linear task to another project (at Linear, so it stays there): the projects that follow a Linear project or team,
+/// by client.
+struct MoveToProjectMenu: View {
+    @Environment(AppSession.self) private var session
+    var task: PMTask
+
+    private var groups: [(client: String, projects: [Project])] {
+        let others = session.projects.filter { $0.id != task.projectId && $0.followsLinear && ($0.status ?? "active") == "active" }
+        return Dictionary(grouping: others) { $0.clientName ?? "" }
+            .map { (client: $0.key, projects: $0.value.sorted { $0.name < $1.name }) }
+            .sorted { $0.client < $1.client }
+    }
+
+    var body: some View {
+        Menu("Move to project") {
+            if groups.isEmpty {
+                Text("No other project follows Linear")
+            } else {
+                ForEach(groups, id: \.client) { group in
+                    Section(group.client) {
+                        ForEach(group.projects) { project in
+                            Button(project.name) { Task { await session.update(task, project: project.id) } }
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -167,18 +206,19 @@ private struct TaskDetailBody: View {
                 HStack(spacing: 8) {
                     StatusIcon(state: task.state, size: 16)
                     Text(task.status.map { $0.capitalized } ?? StatusIcon.name(task.state)).font(Theme.small).foregroundStyle(Theme.secondary)
-                    if let key = task.externalId { Text(key.count > 12 ? String(key.prefix(10)) + "…" : key).font(Theme.mono).foregroundStyle(Theme.tertiary) }
                 }
                 Text(task.title).font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.primary).textSelection(.enabled)
 
                 FlowChips(task: task)
 
-                HStack(spacing: 6) {
+                // Wraps onto a second line when the pane is narrow; no button is ever shortened.
+                FlowLayout(spacing: 6) {
                     if task.isDone {
-                        Button("Reopen") { Task { await session.update(task, status: "open") } }.buttonStyle(.quiet)
+                        DoneBadge(text: task.doneText)
+                        if task.kind != "pr" { Button("Reopen") { Task { await session.update(task, status: "open") } }.buttonStyle(.quiet) }
                     } else {
                         if !task.isActive { Button("Start") { Task { await session.update(task, status: "in_progress") } }.buttonStyle(.quiet) }
-                        Button("Done") { Task { await session.update(task, status: "done") } }.buttonStyle(.quiet)
+                        Button { Task { await session.update(task, status: "done") } } label: { Label("Mark done", icon: "check") }.buttonStyle(.tinted(Theme.success))
                     }
                     Button { Task { await session.update(task, focus: !task.focus) } } label: { Label(task.focus ? "Focused" : "Focus", icon: task.focus ? "star-filled" : "star") }.buttonStyle(.quiet)
                     Menu {
@@ -195,7 +235,7 @@ private struct TaskDetailBody: View {
                 if let pr = task.prStatus {
                     Divider().overlay(Theme.divider)
                     Text("Pull request").font(Theme.heading)
-                    HStack(spacing: 6) {
+                    FlowLayout(spacing: 6) {
                         Button("Re-run failed checks") { Task { await session.rerunChecks(task) } }.buttonStyle(.quiet).disabled(!pr.checksFailing)
                         Menu {
                             PullRequestMenuItems(task: task, status: pr)
@@ -205,9 +245,9 @@ private struct TaskDetailBody: View {
                     if let branch = pr.headRef { Text(branch).font(Theme.mono).foregroundStyle(Theme.secondary).textSelection(.enabled) }
                 }
 
-                if let body = task.body, !body.isEmpty {
+                if task.canEditBody || !(task.body ?? "").isEmpty {
                     Divider().overlay(Theme.divider)
-                    MarkdownView(source: body)
+                    TaskDescription(task: task)
                 }
 
                 if !detail.subtasks.isEmpty {
@@ -227,16 +267,65 @@ private struct TaskDetailBody: View {
                     .clipShape(RoundedRectangle(cornerRadius: 6))
                     .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.divider))
 
+                Divider().overlay(Theme.divider)
+                SourceLine(task: task)
+
                 if let branch = detail.branch {
-                    Divider().overlay(Theme.divider)
                     Text("Branch").font(Theme.heading)
-                    Text(branch).font(Theme.mono).foregroundStyle(Theme.secondary).textSelection(.enabled)
+                    HStack(spacing: 6) {
+                        Text(branch).font(Theme.mono).foregroundStyle(Theme.secondary).textSelection(.enabled)
+                        Button { Pasteboard.copy(branch); session.show(.success, "Copied the branch name") } label: { Lucide("copy") }
+                            .buttonStyle(.plain).foregroundStyle(Theme.secondary)
+                            .frame(width: 28, height: 28).contentShape(Rectangle())
+                            .accessibilityLabel("Copy branch name")
+                            .help("Copy the branch name")
+                    }
                 }
             }
             .padding(18)
             .frame(maxWidth: asPage ? 760 : .infinity, alignment: .leading)
             .frame(maxWidth: .infinity)
         }
+    }
+}
+
+/// Where the task lives: its source (GitHub, ClickUp, Linear or Jira) and its id there, which opens it.
+private struct SourceLine: View {
+    var task: PMTask
+
+    var body: some View {
+        HStack(spacing: 8) {
+            HStack(spacing: 5) {
+                SourceLogo(source: task.source, size: 13)
+                Text(task.sourceName).font(Theme.small)
+            }
+            .foregroundStyle(Theme.secondary)
+            .padding(.horizontal, 8).frame(height: 24)
+            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.divider))
+            if let key = task.externalId {
+                if let url = task.url.flatMap(URL.init(string:)) {
+                    Link(key, destination: SourceLinks.destination(for: url, source: task.source)).font(Theme.mono)
+                } else {
+                    Text(key).font(Theme.mono).foregroundStyle(Theme.secondary).textSelection(.enabled)
+                }
+            }
+        }
+    }
+}
+
+/// Where a finished task stands, apart from the buttons: a solid green badge, not something to press.
+private struct DoneBadge: View {
+    var text: String
+
+    var body: some View {
+        Label(text, icon: "circle-check")
+            .font(Theme.small.weight(.medium))
+            .foregroundStyle(Theme.canvas)
+            .padding(.horizontal, 10)
+            .frame(height: 26)
+            .fixedSize()
+            .background(Theme.success, in: RoundedRectangle(cornerRadius: 6))
+            .accessibilityElement(children: .combine)
     }
 }
 
@@ -248,9 +337,8 @@ private struct FlowChips: View {
         FlowLayout {
             if let name = task.clientName { ClientChip(name: name, color: task.clientColorValue) }
             if let project = task.projectName { ProjectChip(name: project) }
-            if let due = task.dueText { Chip(due, icon: "flag", tint: task.isOverdue ? Theme.danger : Theme.secondary) }
+            DueChip(task: task)
             if let plan = task.plannedFor { Chip("Planned \(Day.relative(plan))", icon: "calendar") }
-            Chip(task.sourceName, icon: task.sourceIcon)
             if task.recurring == true { Chip("Recurring", icon: "repeat") }
             if let minutes = task.estimateMinutes { Chip(Clock.duration(minutes), icon: "clock") }
             if let pr = task.prStatus {
@@ -259,6 +347,98 @@ private struct FlowChips: View {
                 if let text = pr.threadsText { Chip(text, icon: "message-square", tint: Theme.danger) }
                 if let text = pr.conflictText { Chip(text, icon: "git-merge", tint: Theme.danger) }
             }
+        }
+    }
+}
+
+/// The due date, with a calendar: where the task can change it, a button with the day choices; a task with none yet has a
+/// "Due date" button, so it is set without opening the More menu.
+private struct DueChip: View {
+    var task: PMTask
+
+    var body: some View {
+        if task.canChangeDueDate {
+            Menu {
+                DueDateMenuItems(task: task)
+            } label: {
+                Chip(task.dueText ?? (task.dueDate == nil ? "Due date" : "Due"), icon: "calendar", tint: task.isOverdue ? Theme.danger : Theme.secondary)
+            }
+            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+            .help("Change the due date")
+        } else if let due = task.dueText {
+            Chip(due, icon: "calendar", tint: task.isOverdue ? Theme.danger : Theme.secondary)
+        }
+    }
+}
+
+/// The description as Markdown. Where pm can change it at the source it has an Edit (pencil) button: nothing is editable until it
+/// is pressed, and Save writes the text back.
+private struct TaskDescription: View {
+    @Environment(AppSession.self) private var session
+    var task: PMTask
+    @State private var editing = false
+    @State private var saving = false
+    @State private var text = ""
+    @State private var selection = ""
+    /// The text with a checkbox just ticked, shown at once while it is saved.
+    @State private var ticked: String?
+
+    private var source: String { ticked ?? task.body ?? "" }
+    /// Boxes can be ticked where the description can be changed.
+    private var toggle: ((Int) -> Void)? {
+        guard task.canEditBody else { return nil }
+        return { line in tick(line) }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("Description").font(Theme.heading)
+                Spacer()
+                if editing {
+                    Button("Cancel") { editing = false }.buttonStyle(.quiet).disabled(saving)
+                    Button { save() } label: { Label("Save", icon: "check") }.buttonStyle(.prominent).disabled(saving || text == source)
+                } else if task.canEditBody {
+                    Button { text = source; selection = ""; editing = true } label: { Label("Edit", icon: "pencil") }
+                        .buttonStyle(.quiet)
+                        .help("Edit the description")
+                }
+            }
+            if editing {
+                MarkdownTextEditor(text: $text, selection: $selection)
+                    .frame(minHeight: 200)
+                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.divider))
+            } else if source.isEmpty {
+                Text("No description yet.").font(Theme.small).foregroundStyle(Theme.secondary)
+            } else {
+                MarkdownView(source: source, onToggle: toggle)
+            }
+        }
+        .onChange(of: task.id) { editing = false; ticked = nil }
+        .onChange(of: task.body) { ticked = nil }
+    }
+
+    /// Ticking a box saves the description as if it had been edited by hand.
+    private func tick(_ line: Int) {
+        guard !saving else { return }
+        let next = MarkdownChecklist.toggled(source, line: line)
+        guard next != source else { return }
+        ticked = next
+        saving = true
+        Task {
+            let updated = await session.update(task, body: .some(next))
+            saving = false
+            if updated == nil { ticked = nil }
+        }
+    }
+
+    private func save() {
+        saving = true
+        Task {
+            let updated = await session.update(task, body: .some(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : text))
+            saving = false
+            if updated != nil { editing = false }
         }
     }
 }

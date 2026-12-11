@@ -8,6 +8,8 @@ nonisolated struct PMTask: Codable, Hashable, Identifiable, Sendable {
     var title: String
     var body: String?
     var source: String
+    /// "task", "issue" or "pr".
+    var kind: String?
     var externalId: String?
     var status: String?
     var state: String
@@ -18,6 +20,8 @@ nonisolated struct PMTask: Codable, Hashable, Identifiable, Sendable {
     var dueDate: String?
     var plannedFor: String?
     var startDate: String?
+    /// When it was finished, as a moment (ISO 8601).
+    var completedAt: String?
     var focus: Bool
     var clientId: Int?
     var clientSlug: String?
@@ -40,13 +44,24 @@ nonisolated struct PMTask: Codable, Hashable, Identifiable, Sendable {
     var threadLink: String?
     var assignees: [String]?
     var labels: [String]?
+    /// What a change made at the source said ("Moved ENG-5 to Site"); only on the answer to a change.
+    var message: String?
 
     var isDone: Bool { state == "done" || state == "dropped" }
+    /// "Done · Dec 10": the state, with the day it was finished when pm knows it.
+    var doneText: String {
+        guard let completedAt, let moment = ISO8601DateFormatter.moment(completedAt) else { return "Done" }
+        return "Done · \(Day.short(Day.string(moment)))"
+    }
     var isActive: Bool { state == "active" }
     /// The day this task is for: the one planned for it, else its due date.
     var scheduledDay: String? { plannedFor ?? dueDate }
     /// pm can change the due date at its source for ClickUp, Linear and Jira; GitHub issues have none of their own.
     var canChangeDueDate: Bool { ["clickup", "linear", "jira"].contains(source) }
+    /// pm can change the description at GitHub, ClickUp and Linear (Jira keeps its own document format).
+    var canEditBody: Bool { ["github", "clickup", "linear"].contains(source) }
+    /// pm can move a Linear issue to another project; every other source stays where it was made.
+    var canMoveProject: Bool { source == "linear" && kind != "pr" }
 }
 
 /// Where a task's pull request stands (the task is one, or has one open): its checks, its review, whether it merges, and open threads.
@@ -141,6 +156,9 @@ nonisolated struct Project: Codable, Hashable, Identifiable, Sendable {
     var linearTargets: [SourceTarget]?
     /// Jira projects it follows, `[{kind: "project", id: "WEB"}]`.
     var jiraTargets: [SourceTarget]?
+
+    /// Whether a task can be moved here: the project follows a Linear project or team.
+    var followsLinear: Bool { !(linearTargets ?? []).isEmpty }
 }
 
 /// A ClickUp list, folder or space, a Linear team or project, or a Jira project, a project reads tasks from.

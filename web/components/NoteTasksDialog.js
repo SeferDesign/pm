@@ -142,7 +142,7 @@ export default function NoteTasksDialog({ note, selection, onClose }) {
                   </label>
                   {task.keep ? (
                     <Textarea value={task.body} onChange={(event) => edit(index, { body: event.target.value })} rows={task.body ? 3 : 1}
-                      placeholder="Description (optional, Markdown)" aria-label="Description" className="text-sm" />
+                      placeholder="Description" aria-label="Description" className="text-sm" />
                   ) : null}
                 </li>
               ))}

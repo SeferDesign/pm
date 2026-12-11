@@ -11,7 +11,7 @@ import MarkdownEditor from './MarkdownEditor.js';
  * that looks like the other inputs. `value` is the text, `onChange(text)` on every edit; give it a new `key` to load other
  * text (the editor owns its text between renders).
  */
-export default function MarkdownField({ value, onChange, ariaLabel, placeholder = 'Write in Markdown…', minHeight = '12rem', className = '' }) {
+export default function MarkdownField({ value, onChange, ariaLabel, placeholder = 'Start writing…', minHeight = '12rem', className = '' }) {
   const [mode, setMode] = useState('write');
   return (
     <div className={cn('grid gap-1.5', className)}>

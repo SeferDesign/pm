@@ -41,7 +41,7 @@ const theme = EditorView.theme({
  * none). The initial `value` is read once; give the component a new `key` to load other text. `minHeight` (a CSS length)
  * keeps a short text from collapsing the box, and the whole box takes the click.
  */
-export default function MarkdownEditor({ value, onChange, onSelection, placeholder = 'Write in Markdown…', className = '', ariaLabel = 'Note', minHeight = null }) {
+export default function MarkdownEditor({ value, onChange, onSelection, placeholder = 'Start writing…', className = '', ariaLabel = 'Note', minHeight = null }) {
   const host = useRef(null);
   const handlers = useRef({ onChange, onSelection });
   handlers.current = { onChange, onSelection };

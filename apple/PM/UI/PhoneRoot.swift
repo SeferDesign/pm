@@ -47,6 +47,8 @@ struct PhoneRoot: View {
                         .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { router.selectedTaskID = nil } } }
                         .navigationBarTitleDisplayMode(.inline)
                 }
+                // The banner lives on the page underneath, which a sheet covers: a change made here says what it did here too.
+                .overlay(alignment: .bottom) { BannerView().padding(.bottom, 14) }
                 .environment(session).environment(router)
             }
         }

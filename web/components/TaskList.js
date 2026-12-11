@@ -3,16 +3,17 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { CalendarClock, CalendarPlus, Circle, CircleCheck, CircleDot, Clipboard, Code, MoreHorizontal, Repeat, Rocket, Star, SquareTerminal } from 'lucide-react';
+import { Calendar, CalendarClock, CalendarPlus, Check, Circle, CircleCheck, CircleDot, Clipboard, Code, FolderInput, MoreHorizontal, Repeat, Rocket, RotateCcw, Star, SquareTerminal } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
-import { appLink, canChangeDueDate, linkTarget, sourceLabels, sourceUrl, taskDates, today } from '../lib/format.js';
+import { appLink, canChangeDueDate, canMoveProject, formatDate, linkTarget, sourceLabels, sourceUrl, taskDates, today } from '../lib/format.js';
 import { copyPrompt, launch } from '../lib/launch.js';
 import { addDays, nextMonday } from '../lib/schedule.js';
 import PullRequestStanding from './PullRequestStanding.js';
 import BrandIcon from './BrandIcon.js';
 import { ClientPill, ProjectPill } from './EntityPills.js';
 import LaunchDialog from './LaunchDialog.js';
+import MoveDialog from './MoveDialog.js';
 import { Badge } from './ui/badge.js';
 import { Button } from './ui/button.js';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from './ui/dropdown-menu.js';
@@ -96,16 +97,27 @@ export function PlanMenu({ task, onPlan }) {
   );
 }
 
-/** Change a task's due date at its source (ClickUp, Linear or Jira), or clear it. */
-export function DueMenu({ task, onChange }) {
+/**
+ * Change a task's due date at its source (ClickUp, Linear or Jira), or clear it. `withDate` (a task's own page) shows the day
+ * itself, with a calendar, as the button: the date is what you click to change it.
+ */
+export function DueMenu({ task, onChange, withDate = false }) {
   const now = today();
   const options = [['Today', now], ['Tomorrow', addDays(now, 1)], ['Next Monday', nextMonday(now)], ['In a week', addDays(now, 7)]];
+  const overdue = taskDates(task).some((date) => date.kind === 'overdue');
+  const dated = withDate && task.due_date;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button type="button" variant="ghost" size="icon" className="size-8" aria-label="Change the due date" title={task.due_date ? `Due ${task.due_date}` : 'Set a due date'}>
-          <CalendarClock className={task.due_date ? 'text-info' : 'text-muted-foreground'} aria-hidden="true" />
-        </Button>
+        {dated ? (
+          <Button type="button" variant="ghost" size="sm" aria-label={`Due ${task.due_date}. Change the due date`} title="Change or remove the due date" className={overdue ? 'text-danger hover:text-danger' : undefined}>
+            <Calendar aria-hidden="true" />{formatDate(task.due_date)}
+          </Button>
+        ) : (
+          <Button type="button" variant="ghost" size="icon" className="size-8" aria-label="Change the due date" title={task.due_date ? `Due ${task.due_date}` : 'Set a due date'}>
+            <CalendarClock className={task.due_date ? 'text-info' : 'text-muted-foreground'} aria-hidden="true" />
+          </Button>
+        )}
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         {options.map(([label, day]) => <DropdownMenuItem key={label} onSelect={() => onChange(day)}>{label}</DropdownMenuItem>)}
@@ -122,19 +134,48 @@ export function DueMenu({ task, onChange }) {
   );
 }
 
-/** `depth` indents a subtask under its parent; a subtask shown on its own says what it is part of instead. */
-export function TaskRow({ task, links, showClient = true, showProject = true, depth = 0 }) {
+/** "Dec 10", or "Dec 10, 2025" when it was not this year. */
+function shortDay(value) {
+  const text = formatDate(value);
+  return text.endsWith(`, ${today().slice(0, 4)}`) ? text.slice(0, -6) : text;
+}
+
+/**
+ * The action and the state apart. Not done: an outlined green button that says what it does ("Mark done"), filling in on hover.
+ * Done: a solid green badge that says where things stand ("Done · Dec 10"), not a button, beside a quiet Reopen. Pull requests
+ * are finished at GitHub, so they only show the badge.
+ */
+export function DoneButton({ task, onChange }) {
+  if (task.state !== 'done') {
+    if (task.kind === 'pr') return null;
+    return (
+      <Button type="button" variant="outline" size="sm" onClick={() => onChange({ status: 'done' })} title="Mark this task done"
+        className="border-success/60 text-success hover:bg-success hover:text-background">
+        <Check aria-hidden="true" /> Mark done
+      </Button>
+    );
+  }
+  return (
+    <>
+      <span role="status" className="inline-flex h-8 items-center gap-1.5 rounded-md bg-success px-3 text-sm font-medium text-background">
+        <CircleCheck className="size-4" aria-hidden="true" />Done{task.completed_at ? ` · ${shortDay(task.completed_at)}` : ''}
+      </span>
+      {task.kind === 'pr' ? null : <Button type="button" variant="ghost" size="sm" onClick={() => onChange({ status: 'open' })}><RotateCcw aria-hidden="true" /> Reopen</Button>}
+    </>
+  );
+}
+
+/** A task you can change: what it is now, and `change` to send an edit to the API (and say what it did, with Undo for a status). */
+export function useTaskChange(task) {
   const router = useRouter();
   const [current, setCurrent] = useState(task);
-  const [editing, setEditing] = useState(false);
-  const canLaunch = Boolean(current.project_repos?.length);
-  const repos = current.project_repos;
-  const hasThread = Boolean(current.thread_status);
 
   async function change(body, { undoable = true } = {}) {
     const before = { open: 'open', active: 'in_progress', done: 'done' }[current.state];
     try {
       const updated = await apiFetch(`/tasks/${current.id}`, { method: 'PATCH', body });
+      // A server that does not know a field leaves it alone and answers as if nothing was asked.
+      if (body.project !== undefined && updated.project_id !== Number(body.project)) throw new Error('The server did not move the task. It may be running an older version of pm.');
       if (updated.deleted) toast.info('That task is no longer at its source');
       else setCurrent((previous) => ({ ...previous, ...updated }));
       // A change made in GitHub, ClickUp or Linear says what it did, and can be taken back.
@@ -144,10 +185,24 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
           : undefined);
       }
       router.refresh();
+      return true;
     } catch (error) {
       toast.error('Could not update the task', { description: error.message });
+      return false;
     }
   }
+
+  return { current, change };
+}
+
+/** `depth` indents a subtask under its parent; a subtask shown on its own says what it is part of instead. `detail` is the task's own page: Done and the due date are buttons there. */
+export function TaskRow({ task, links, showClient = true, showProject = true, depth = 0, detail = false }) {
+  const { current, change } = useTaskChange(task);
+  const [editing, setEditing] = useState(false);
+  const [moving, setMoving] = useState(false);
+  const canLaunch = Boolean(current.project_repos?.length);
+  const repos = current.project_repos;
+  const hasThread = Boolean(current.thread_status);
 
   return (
     <li className="task-row" style={depth ? { paddingLeft: `${1 + depth * 1.75}rem` } : undefined}>
@@ -160,7 +215,7 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
           <div className="task-meta">
             {showClient && current.client_slug ? <ClientPill slug={current.client_slug} name={current.client_name} task={current} /> : null}
             {showProject && current.project_id ? <ProjectPill id={current.project_id} name={current.project_name} /> : null}
-            <SourceBadge task={current} />
+            {detail ? null : <SourceBadge task={current} />}
             {!depth && current.parent_title ? (
               current.parent_id
                 ? <Link href={`/tasks/${current.parent_id}`} className="hover:text-foreground">Part of {current.parent_title}</Link>
@@ -175,13 +230,14 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
           </div>
         </div>
       </div>
-      <div className="task-actions">
+      <div className={`task-actions${detail ? ' flex-wrap' : ''}`}>
+        {detail ? <DoneButton task={current} onChange={change} /> : null}
         <Button type="button" variant="ghost" size="icon" className="size-8" onClick={() => change({ focus: !current.focus })}
           aria-label={current.focus ? 'Remove from focus' : 'Add to focus'} title={current.focus ? 'Remove from focus' : 'Add to focus'}>
           <Star className={current.focus ? 'fill-amber-400 text-amber-500' : 'text-muted-foreground'} aria-hidden="true" />
         </Button>
         <PlanMenu task={current} onPlan={(day) => change({ planned_for: day })} />
-        {canChangeDueDate(current) ? <DueMenu task={current} onChange={(day) => change({ due_date: day })} /> : null}
+        {canChangeDueDate(current) ? <DueMenu task={current} withDate={detail} onChange={(day) => change({ due_date: day })} /> : null}
         <Button type="button" variant="outline" size="sm" disabled={!canLaunch} onClick={() => launch({ taskId: current.id, repos, hasThread })}
           title={canLaunch ? 'Start an agent for this task in a new worktree, or open the one already working on it' : 'Set the project\'s repository folder to launch work'}>
           <Rocket aria-hidden="true" /> Start Agent
@@ -197,12 +253,14 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
             <DropdownMenuItem disabled={!canLaunch} onSelect={() => launch({ taskId: current.id, action: 'rex', repos })}><SquareTerminal /> Open in Rex</DropdownMenuItem>
             <DropdownMenuItem disabled={!canLaunch} onSelect={() => launch({ taskId: current.id, action: 'editor', repos })}><Code /> Open repository in editor</DropdownMenuItem>
             <DropdownMenuItem onSelect={() => copyPrompt(current.id)}><Clipboard /> Copy as prompt</DropdownMenuItem>
+            {canMoveProject(current) ? <DropdownMenuItem onSelect={() => setMoving(true)}><FolderInput /> Move to another project…</DropdownMenuItem> : null}
             <DropdownMenuSeparator />
             {current.url ? <DropdownMenuItem asChild><a href={sourceUrl(current, links)} {...linkTarget(sourceUrl(current, links))}><BrandIcon source={current.source} /> Open in {sourceLabels[current.source]}</a></DropdownMenuItem> : null}
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
       <LaunchDialog taskId={current.id} open={editing} onOpenChange={setEditing} />
+      {moving ? <MoveDialog task={current} open={moving} onOpenChange={setMoving} onMove={(project) => change({ project })} /> : null}
     </li>
   );
 }

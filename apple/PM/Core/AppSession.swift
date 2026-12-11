@@ -83,6 +83,8 @@ final class AppSession {
     var repoChoice: RepoChoice?
     /// A task whose due date is being picked; the app shows the day chooser.
     var dueDateTask: PMTask?
+    /// The projects, for the menu that moves a task to another one.
+    private(set) var projects: [Project] = []
     /// A sync is running, so the sidebar shows it in progress and a second one is not started.
     private(set) var isSyncing = false
 
@@ -113,6 +115,7 @@ final class AppSession {
             overview = try await get("/overview")
             overviewError = nil
             needsSignIn = false
+            if let found: [Project] = try? await get("/projects") { projects = found }
         } catch {
             overviewError = error.localizedDescription
             if case APIError.unauthorized = error { needsSignIn = true }
@@ -175,22 +178,50 @@ final class AppSession {
 
     // MARK: Changing tasks
 
-    /// `status` and `dueDate` (a day, or `.some(nil)` to remove it) change a task at its source. `focus` and `plannedFor` are pm's own.
+    /// `status`, `dueDate` (a day, or `.some(nil)` to remove it), `body` (the description as Markdown, or `.some(nil)` to clear it) and
+    /// `project` (an id: moves a Linear task there) change a task at its source. `focus` and `plannedFor` are pm's own.
     @discardableResult
-    func update(_ task: PMTask, status: String? = nil, focus: Bool? = nil, plannedFor: String?? = nil, dueDate: String?? = nil) async -> PMTask? {
-        var body: [String: JSONValue] = [:]
-        if let status { body["status"] = .string(status) }
-        if let focus { body["focus"] = .bool(focus) }
-        if let plannedFor { body["planned_for"] = plannedFor.map(JSONValue.string) ?? .null }
-        if let dueDate { body["due_date"] = dueDate.map(JSONValue.string) ?? .null }
+    func update(_ task: PMTask, status: String? = nil, focus: Bool? = nil, plannedFor: String?? = nil, dueDate: String?? = nil, body: String?? = nil, project: Int? = nil) async -> PMTask? {
+        let payload = Self.changeBody(status: status, focus: focus, plannedFor: plannedFor, dueDate: dueDate, body: body, project: project)
         do {
-            let updated: PMTask = try await client().send("PATCH", "/tasks/\(task.id)", body: body)
+            let updated: PMTask = try await client().send("PATCH", "/tasks/\(task.id)", body: payload)
             didChangeData()
+            if let problem = Self.notKept(body: body, project: project, answer: updated) {
+                show(.failure, problem)
+                return nil
+            }
+            // A move or a new description says what it did; the quick changes (done, star, a day) speak for themselves.
+            if let message = updated.message, project != nil || body != .none { show(.success, message) }
             return updated
         } catch {
             show(.failure, error.localizedDescription)
             return nil
         }
+    }
+
+    /// What went wrong when the server answered a change without making it: a server that does not know a field leaves it alone
+    /// and answers as if nothing was asked, so a description or a move that did not take is noticed here.
+    nonisolated static func notKept(body: String??, project: Int?, answer: PMTask) -> String? {
+        if let body {
+            let clean = { (text: String?) in (text ?? "").replacingOccurrences(of: "\r\n", with: "\n") }
+            let sent = clean(body)
+            let expected = sent.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "" : sent
+            if clean(answer.body) != expected { return "The server did not keep the description. It may be running an older version of pm." }
+        }
+        if let project, answer.projectId != project { return "The server did not move the task. It may be running an older version of pm." }
+        return nil
+    }
+
+    /// The JSON a task change sends: only what is being changed, with `.some(nil)` sent as null.
+    nonisolated static func changeBody(status: String? = nil, focus: Bool? = nil, plannedFor: String?? = nil, dueDate: String?? = nil, body: String?? = nil, project: Int? = nil) -> [String: JSONValue] {
+        var payload: [String: JSONValue] = [:]
+        if let status { payload["status"] = .string(status) }
+        if let focus { payload["focus"] = .bool(focus) }
+        if let plannedFor { payload["planned_for"] = plannedFor.map(JSONValue.string) ?? .null }
+        if let dueDate { payload["due_date"] = dueDate.map(JSONValue.string) ?? .null }
+        if let body { payload["body"] = body.map(JSONValue.string) ?? .null }
+        if let project { payload["project"] = .int(project) }
+        return payload
     }
 
     // MARK: Launching

@@ -41,6 +41,8 @@ private struct SyncToolbar: ViewModifier {
 
     func body(content: Content) -> some View {
         content.toolbar {
+            // Search and sync are two buttons, not one pill: a fixed gap keeps the toolbar from drawing them as a group.
+            ToolbarSpacer(.fixed, placement: .topBarTrailing)
             ToolbarItem(placement: .topBarTrailing) {
                 // The same icon the whole time: it spins while the sync runs, instead of being swapped for a spinner.
                 Button { Task { await session.sync() } } label: { SyncIcon(spinning: session.isSyncing) }
@@ -57,7 +59,7 @@ private struct SyncIcon: View {
     var body: some View {
         TimelineView(.animation(paused: !spinning)) { context in
             let turn = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1)
-            Lucide("refresh-cw", size: 18).rotationEffect(.degrees(spinning ? turn * 360 : 0))
+            Lucide("refresh-cw-medium", size: 20).foregroundStyle(Theme.primary).rotationEffect(.degrees(spinning ? turn * 360 : 0))
         }
     }
 }
@@ -72,7 +74,7 @@ private struct NewTaskToolbar: ViewModifier {
             content
                 .toolbar {
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button { router.startNewTask() } label: { Lucide("plus-bold", size: 18) }
+                        Button { router.startNewTask() } label: { Lucide("plus-bold", size: 20).foregroundStyle(Theme.primary) }
                             .accessibilityLabel("New task")
                     }
                 }
@@ -95,7 +97,7 @@ private struct LauncherToolbar: ViewModifier {
             content
                 .toolbar {
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button { router.showLauncher = true } label: { Lucide("search", size: 18) }
+                        Button { router.showLauncher = true } label: { Lucide("search-medium", size: 20).foregroundStyle(Theme.primary) }
                             .accessibilityLabel("Search")
                     }
                 }

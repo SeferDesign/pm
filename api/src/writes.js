@@ -171,3 +171,82 @@ async function jiraDue(task, day, { token, fetch }) {
  * (a milestone's date is the milestone's), so only these three can be changed.
  */
 export const dueWriters = { clickup: clickupDue, linear: linearDue, jira: jiraDue };
+
+// ------------------------------------------------------------------------------------------------------ Descriptions
+
+async function githubBody(task, text, { token, fetch }) {
+  const [repo, number] = String(task.external_id).split('#');
+  const headers = { Accept: 'application/vnd.github+json', Authorization: `Bearer ${token}`, 'User-Agent': 'seferpm', 'X-GitHub-Api-Version': '2022-11-28' };
+  await send(`https://api.github.com/repos/${repo}/issues/${number}`, { method: 'PATCH', headers, body: { body: text }, fetch, what: `GitHub ${task.external_id}` });
+}
+
+async function clickupBody(task, text, { token, fetch }) {
+  await send(`https://api.clickup.com/api/v2/task/${task.external_id}`, {
+    method: 'PUT', headers: { Authorization: clickupAuthorization(token) }, body: { markdown_description: text }, fetch, what: `ClickUp ${task.external_id}`
+  });
+}
+
+async function linearBody(task, text, { token, fetch }) {
+  const what = `Linear ${task.external_id}`;
+  const found = await linearQuery('query($id: String!) { issue(id: $id) { id } }', { id: task.external_id }, { token, fetch, what });
+  if (!found.issue) throw Object.assign(new Error(`${what}: not found`), { status: 404 });
+  const result = await linearQuery('mutation($id: String!, $input: IssueUpdateInput!) { issueUpdate(id: $id, input: $input) { success } }',
+    { id: found.issue.id, input: { description: text } }, { token, fetch, what }).catch(readOnlyHint(what));
+  if (!result.issueUpdate?.success) throw new Error(`${what}: Linear did not accept the change`);
+}
+
+/** Accounts connected before pm could write only granted "read". */
+function readOnlyHint(what) {
+  return (error) => {
+    if (error.status === 403) throw Object.assign(new Error(`${what}: this Linear account only allows reading. Connect it again under Accounts to allow changes`), { status: 403 });
+    throw error;
+  };
+}
+
+/**
+ * Change a task's description at its source, as Markdown: GitHub, ClickUp and Linear. Jira keeps descriptions in its own
+ * document format, which pm cannot write.
+ */
+export const bodyWriters = { github: githubBody, clickup: clickupBody, linear: linearBody };
+
+// ------------------------------------------------------------------------------------------------------------ Moving
+
+/**
+ * Move a Linear issue to where a pm project follows: into its Linear project (and that project's team, when the issue's own
+ * team is not one of them) or, for a followed team, into the team and out of any project. Returns the issue's identifier
+ * (a move to another team renames it, ENG-5 becoming WEB-12) and url.
+ */
+async function linearMove(task, target, { token, fetch }) {
+  const what = `Linear ${task.external_id}`;
+  const isTeam = target.kind === 'team';
+  const found = await linearQuery(`query($id: String!, $key: String!) {
+      issue(id: $id) { id team { id } }
+      ${isTeam
+    ? 'teams(filter: { key: { eq: $key } }) { nodes { id } }'
+    : 'projects(filter: { slugId: { eq: $key } }) { nodes { id teams { nodes { id } } } }'}
+    }`, { id: task.external_id, key: target.id }, { token, fetch, what });
+  if (!found.issue) throw Object.assign(new Error(`${what}: not found`), { status: 404 });
+  const place = (isTeam ? found.teams : found.projects).nodes[0];
+  if (!place) throw Object.assign(new Error(`${target.name || target.id} was not found in Linear`), { status: 404 });
+  let input;
+  if (isTeam) {
+    input = { teamId: place.id, projectId: null };
+  } else {
+    const teams = place.teams.nodes.map((team) => team.id);
+    if (!teams.length) throw Object.assign(new Error(`${what}: the Linear project ${target.name || target.id} has no team to move an issue into`), { status: 409, final: true });
+    input = { projectId: place.id, ...(!teams.includes(found.issue.team.id) && { teamId: teams[0] }) };
+  }
+  const result = await linearQuery('mutation($id: String!, $input: IssueUpdateInput!) { issueUpdate(id: $id, input: $input) { success issue { identifier url } } }',
+    { id: found.issue.id, input }, { token, fetch, what }).catch(readOnlyHint(what));
+  if (!result.issueUpdate?.success) throw new Error(`${what}: Linear did not accept the change`);
+  return { external_id: result.issueUpdate.issue?.identifier || task.external_id, url: result.issueUpdate.issue?.url || null };
+}
+
+/** Change which project a task is in, at its source. Only Linear for now: GitHub, ClickUp and Jira tasks stay where they were made. */
+export const moveWriters = { linear: linearMove };
+
+/** The Linear place a pm project follows, to move an issue into: its first Linear project, else its first team. */
+export function linearTargetOf(project) {
+  const targets = project.linear_targets || [];
+  return targets.find((target) => target.kind === 'project') || targets.find((target) => target.kind === 'team') || null;
+}

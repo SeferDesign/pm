@@ -13,7 +13,7 @@ struct StatusIcon: View {
                 Circle().trim(from: 0, to: 0.5).rotation(.degrees(90)).fill(Theme.inProgress).padding(3)
             case "done":
                 Circle().fill(Theme.done)
-                Lucide("check", size: size * 0.5).foregroundStyle(.white)
+                Lucide("check", size: size * 0.5).foregroundStyle(Theme.onAccent)
             case "dropped":
                 Circle().strokeBorder(Theme.tertiary, lineWidth: 1.5)
                 Lucide("x", size: size * 0.45).foregroundStyle(Theme.tertiary)
@@ -99,7 +99,8 @@ struct Chip: View {
         HStack(spacing: 4) {
             if let color { Circle().fill(color).frame(width: 7, height: 7) }
             if let icon { Lucide(icon, size: 11).foregroundStyle(iconTint ?? tint) }
-            Text(text).lineLimit(1)
+            // Never cut off: a chip longer than the line wraps its text instead.
+            Text(text).fixedSize(horizontal: false, vertical: true)
         }
         .font(Theme.small)
         .foregroundStyle(tint)
@@ -357,7 +358,8 @@ struct QuietButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(Theme.small.weight(.medium))
-            .foregroundStyle(prominent ? Color.white : Theme.primary)
+            .lineLimit(1).fixedSize()
+            .foregroundStyle(prominent ? Theme.onAccent : Theme.primary)
             .padding(.horizontal, 10)
             .frame(height: 26)
             .background(prominent ? Theme.accent : Theme.hover.opacity(configuration.isPressed ? 2 : 1), in: RoundedRectangle(cornerRadius: 6))
@@ -369,6 +371,27 @@ struct QuietButtonStyle: ButtonStyle {
 extension ButtonStyle where Self == QuietButtonStyle {
     static var quiet: QuietButtonStyle { QuietButtonStyle() }
     static var prominent: QuietButtonStyle { QuietButtonStyle(prominent: true) }
+}
+
+/// An outlined button in a color (a task's "Mark done" is green), so the main way to finish something stands apart from the quiet ones.
+/// It fills in while pressed.
+struct TintedButtonStyle: ButtonStyle {
+    var tint: Color
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(Theme.small.weight(.medium))
+            .lineLimit(1).fixedSize()
+            .foregroundStyle(tint)
+            .padding(.horizontal, 10)
+            .frame(height: 26)
+            .background(tint.opacity(configuration.isPressed ? 0.24 : 0), in: RoundedRectangle(cornerRadius: 6))
+            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(tint.opacity(0.45), lineWidth: 1))
+    }
+}
+
+extension ButtonStyle where Self == TintedButtonStyle {
+    static func tinted(_ tint: Color) -> TintedButtonStyle { TintedButtonStyle(tint: tint) }
 }
 
 struct EmptyNote: View {
@@ -421,13 +444,16 @@ struct FlowLayout: Layout {
     var spacing: CGFloat = 6
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        arrange(proposal.width ?? .infinity, subviews).size
+        // Takes the whole width it is offered (not just its widest row), so it is placed at the width it was measured at and wraps
+        // into the same rows both times.
+        let size = arrange(proposal.width ?? .infinity, subviews).size
+        return CGSize(width: proposal.width ?? size.width, height: size.height)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         let result = arrange(bounds.width, subviews)
         for (index, origin) in result.origins.enumerated() {
-            subviews[index].place(at: CGPoint(x: bounds.minX + origin.x, y: bounds.minY + origin.y), proposal: .unspecified)
+            subviews[index].place(at: CGPoint(x: bounds.minX + origin.x, y: bounds.minY + origin.y), proposal: ProposedViewSize(width: bounds.width, height: nil))
         }
     }
 
@@ -438,7 +464,8 @@ struct FlowLayout: Layout {
         var rowHeight: CGFloat = 0
         var maxX: CGFloat = 0
         for subview in subviews {
-            let size = subview.sizeThatFits(.unspecified)
+            // Offered at most the line's width: a long one wraps its own text rather than running past the edge.
+            let size = subview.sizeThatFits(ProposedViewSize(width: width.isFinite ? width : nil, height: nil))
             if x > 0, x + size.width > width {
                 x = 0
                 y += rowHeight + spacing

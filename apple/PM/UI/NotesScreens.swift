@@ -458,7 +458,8 @@ struct NoteEditorScreen: View {
             }
             Divider().overlay(Theme.divider)
             if preview {
-                ScrollView { MarkdownView(source: text).padding(20) }
+                // A box ticked here edits the text, which saves a second later like any other edit.
+                ScrollView { MarkdownView(source: text, onToggle: { line in text = MarkdownChecklist.toggled(text, line: line) }).padding(20) }
             } else {
                 MarkdownTextEditor(text: $text, selection: $selection, selectionAction: (title: "Make tasks with AI", run: { Task { await askAI() } }))
             }
@@ -706,7 +707,7 @@ struct NoteTasksView: View {
                         TextField("Title", text: $draft.title)
                     }
                     if draft.include {
-                        TextField("Description (Markdown, optional)", text: $draft.body, axis: .vertical).lineLimit(2...8)
+                        TextField("Description", text: $draft.body, axis: .vertical).lineLimit(2...8)
                     }
                 }
             }

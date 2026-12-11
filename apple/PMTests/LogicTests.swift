@@ -94,6 +94,14 @@ struct LogicTests {
     }
 }
 
+@Suite struct CompletedMomentTests {
+    @Test func aMomentIsReadWithOrWithoutFractionalSeconds() {
+        #expect(ISO8601DateFormatter.moment("2026-12-10T03:04:05.000Z") == ISO8601DateFormatter.moment("2026-12-10T03:04:05Z"))
+        #expect(ISO8601DateFormatter.moment("2026-12-10T03:04:05Z") != nil)
+        #expect(ISO8601DateFormatter.moment("soon") == nil)
+    }
+}
+
 @Suite struct MarkdownTests {
     @Test func blocks() {
         let blocks = MarkdownParser.blocks("""
@@ -126,13 +134,27 @@ struct LogicTests {
             .paragraph("Some **bold** text."),
             .item(marker: "•", text: "one", indent: 0),
             .item(marker: "•", text: "nested", indent: 1),
-            .item(marker: "☑", text: "done", indent: 0),
+            .task(checked: true, text: "done", indent: 0, line: 8),
             .item(marker: "1.", text: "first", indent: 0),
             .code("let a = 1\n\nlet b = 2"),
             .quote("quoted"),
             .table(["| a | b |", "| 1 | 2 |"]),
             .rule
         ])
+    }
+
+    @Test func tickingACheckboxFlipsThatLineOnly() {
+        let text = "# Plan\n\n- [ ] one\n  - [x] nested\n1. [ ] numbered\n* plain\n"
+        #expect(MarkdownChecklist.toggled(text, line: 3) == "# Plan\n\n- [x] one\n  - [x] nested\n1. [ ] numbered\n* plain\n")
+        #expect(MarkdownChecklist.toggled(text, line: 4) == "# Plan\n\n- [ ] one\n  - [ ] nested\n1. [ ] numbered\n* plain\n")
+        #expect(MarkdownChecklist.toggled(text, line: 5) == "# Plan\n\n- [ ] one\n  - [x] nested\n1. [x] numbered\n* plain\n")
+        #expect(MarkdownChecklist.toggled(MarkdownChecklist.toggled(text, line: 3), line: 3) == text)
+        for line in [1, 6, 0, 99] { #expect(MarkdownChecklist.toggled(text, line: line) == text) }
+    }
+
+    @Test func aChecklistItemKnowsItsLine() {
+        let blocks = MarkdownParser.blocks("Todo\n\n- [ ] a\n- [X] b")
+        #expect(blocks == [.paragraph("Todo"), .task(checked: false, text: "a", indent: 0, line: 3), .task(checked: true, text: "b", indent: 0, line: 4)])
     }
 }
 

@@ -68,6 +68,7 @@ check:
 	bash -n scripts/install_device.sh
 	bash -n scripts/install_iphone.sh
 	bash -n scripts/load_env.sh
+	bash -n scripts/quiet.sh
 	bash -n scripts/beta.sh
 	bash -n scripts/version.sh
 	bash -n scripts/test_simulator.sh

@@ -4,12 +4,13 @@ import NewNoteButton from '../../../components/NewNoteButton.js';
 import { NotesSection } from '../../../components/PmNotesList.js';
 import { appLink, emptyValue, formatDate, linkTarget, sourceLabels, sourceUrl, taskDates, timeAgo } from '../../../lib/format.js';
 import CopyButton from '../../../components/CopyButton.js';
-import Markdown from '../../../components/Markdown.js';
 import BrandIcon from '../../../components/BrandIcon.js';
+import { Badge } from '../../../components/ui/badge.js';
 import Notice from '../../../components/Notice.js';
 import PageHeading from '../../../components/PageHeading.js';
 import PullRequestActions from '../../../components/PullRequestActions.js';
 import PullRequestStanding from '../../../components/PullRequestStanding.js';
+import TaskDescription from '../../../components/TaskDescription.js';
 import TaskLaunchButtons from '../../../components/TaskLaunchButtons.js';
 import TaskList, { TaskRow } from '../../../components/TaskList.js';
 
@@ -27,7 +28,7 @@ export default async function TaskPage({ params }) {
       <PageHeading title={task.title}>
         <TaskLaunchButtons task={task} />
       </PageHeading>
-      <ul className="task-list"><TaskRow task={task} links={links} /></ul>
+      <ul className="task-list"><TaskRow key={`${task.id}-${task.updated_at}`} task={task} links={links} detail /></ul>
       {task.kind === 'pr' ? <PullRequestActions task={task} /> : null}
       <dl className="fact-list">
         {task.recurring ? <><dt>Repeats</dt><dd>{task.recurring_label || 'On a schedule'}</dd></> : null}
@@ -35,17 +36,22 @@ export default async function TaskPage({ params }) {
         <dt>Client</dt><dd><Link href={`/clients/${task.client_slug}`} className="hover:underline">{task.client_name}</Link></dd>
         <dt>Project</dt><dd>{task.project_id ? <Link href={`/projects/${task.project_id}`} className="hover:underline">{task.project_name}</Link> : emptyValue}</dd>
         <dt>State</dt><dd>{stateLabels[task.state] || task.state}{task.status ? ` (${task.status})` : ''}</dd>
-        <dt>Source</dt><dd className="flex items-center gap-1.5"><BrandIcon source={task.source} className="size-3.5" />{task.url ? <a href={sourceUrl(task, links)} {...linkTarget(sourceUrl(task, links))} className="hover:underline">{sourceLabels[task.source]} {task.external_id}</a> : `${sourceLabels[task.source]} ${task.external_id}`}</dd>
         {task.start_date ? <><dt>Start</dt><dd>{formatDate(task.start_date)}</dd></> : task.source_created_at ? <><dt>Created</dt><dd>{formatDate(task.source_created_at)}</dd></> : null}
         {task.due_date ? <><dt>Due</dt><dd className={taskDates(task).some((date) => date.kind === 'overdue') ? 'font-medium text-danger' : undefined}>{formatDate(task.due_date)}</dd></> : null}
         <dt>Updated</dt><dd>{timeAgo(task.source_updated_at || task.updated_at)}</dd>
-        <dt>Branch</dt><dd className="font-mono text-xs">{task.branch}</dd>
+      </dl>
+      <TaskDescription key={`${task.id}-${task.updated_at}`} task={task} />
+      <dl className="fact-list">
+        <dt>Source</dt>
+        <dd className="flex flex-wrap items-center gap-2">
+          <Badge variant="outline" className="gap-1 px-1.5 py-0 text-[11px] font-normal text-muted-foreground"><BrandIcon source={task.source} className="size-3" />{sourceLabels[task.source] || task.source}{task.kind === 'pr' ? ' pull request' : ''}</Badge>
+          {task.url ? <a href={sourceUrl(task, links)} {...linkTarget(sourceUrl(task, links))} className="hover:underline">{task.external_id}</a> : task.external_id}
+        </dd>
+        <dt>Branch</dt>
+        <dd className="flex items-center gap-1 font-mono text-xs">{task.branch}<CopyButton text={task.branch} label="Copy branch name" iconOnly /></dd>
         <dt>{task.project_repos?.length > 1 ? 'Repositories' : 'Repository'}</dt>
         <dd className="font-mono text-xs">{task.project_repos?.length ? task.project_repos.map((repo) => <div key={repo}>{repo}</div>) : 'Not set. Add one on the project to launch work.'}</dd>
       </dl>
-      {task.body ? (
-        <section className="grid gap-2"><h2 className="text-lg font-semibold">Details</h2><Markdown className="rounded-md border border-border bg-muted/20 p-4">{task.body}</Markdown></section>
-      ) : null}
       <NotesSection notes={notes.data || []} new={<NewNoteButton task={task.id} />} empty="No notes on this task yet." />
       {task.pull_requests?.length ? (
         <section className="grid gap-2">

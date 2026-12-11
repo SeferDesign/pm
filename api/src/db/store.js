@@ -604,11 +604,24 @@ export class MySqlStore {
   }
 
   async updateTask(id, input) {
-    const fields = pick(input, ['focus', 'status', 'state', 'planned_for', 'due_date', 'estimate_minutes']);
+    const fields = pick(input, ['focus', 'status', 'state', 'planned_for', 'due_date', 'estimate_minutes', 'body']);
     // Finishing a task here counts as finishing it now (the next sync would not know when).
     if (fields.state === 'done') fields.completed_at = sqlTime();
     else if (fields.state) fields.completed_at = null;
     if (Object.keys(fields).length) await this.pool.query('UPDATE tasks SET ? WHERE id = ?', [fields, id]);
+    return this.getTask(id);
+  }
+
+  /**
+   * Files a task under another project after it was moved at its source. A move to another Linear team renames the issue, so
+   * its identifier (and with it the key tasks are found by) can change; subtasks and pull requests that name it catch up at the next sync.
+   */
+  async moveTask(id, { client_id, project_id, scope, external_id = null, url = null }) {
+    const [task] = await this.query('SELECT source, external_id FROM tasks WHERE id = ?', [id]);
+    const fields = { client_id, project_id, scope };
+    if (external_id && external_id !== task.external_id) Object.assign(fields, { external_id, external_key: externalKey(task.source, external_id) });
+    if (url) fields.url = url;
+    await this.pool.query('UPDATE tasks SET ? WHERE id = ?', [fields, id]);
     return this.getTask(id);
   }
 
