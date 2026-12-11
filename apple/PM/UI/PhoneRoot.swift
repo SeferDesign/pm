@@ -44,7 +44,7 @@ struct PhoneRoot: View {
                 NavigationStack {
                     TaskDetailView(id: id)
                         .background(Theme.canvas)
-                        .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { router.selectedTaskID = nil } } }
+                        .toolbar { ToolbarItem(placement: .cancellationAction) { Button(role: .close) { router.selectedTaskID = nil } } }
                         .navigationBarTitleDisplayMode(.inline)
                 }
                 // The banner lives on the page underneath, which a sheet covers: a change made here says what it did here too.
