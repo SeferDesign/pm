@@ -133,7 +133,9 @@ private struct Sidebar: View {
     @Environment(AppSession.self) private var session
     @Environment(AppRouter.self) private var router
 
-    #if !os(macOS)
+    #if os(macOS)
+    @State private var searchHover = false
+    #else
     @State private var showSettings = false
     #endif
 
@@ -144,12 +146,27 @@ private struct Sidebar: View {
         @Bindable var router = router
         VStack(alignment: .leading, spacing: 0) {
             #if os(macOS)
-            HStack {
-                Spacer()
-                Button { LauncherPanel.shared.toggle() } label: { Lucide("search") }
-                    .buttonStyle(.hoverIcon).foregroundStyle(Theme.secondary).help("Open the launcher (\(ShortcutSettings.shared.shortcut(.launcherInApp)?.display ?? "no shortcut"))")
+            // Looks like a search field; clicking it opens the launcher, which is where search happens.
+            let launcher = ShortcutSettings.shared.shortcut(.launcherInApp)?.display
+            Button { LauncherPanel.shared.toggle() } label: {
+                HStack(spacing: 6) {
+                    Lucide("search", size: 12)
+                    Text("Search").font(Theme.small)
+                    Spacer()
+                    if let launcher { Text(launcher).font(Theme.tiny).foregroundStyle(Theme.tertiary) }
+                }
+                .foregroundStyle(Theme.secondary)
+                .padding(.horizontal, 8).frame(height: 28)
+                .background(Theme.canvas, in: RoundedRectangle(cornerRadius: 6))
+                .overlay(RoundedRectangle(cornerRadius: 6).fill(searchHover ? Theme.hover : .clear))
+                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.divider, lineWidth: 1))
+                .contentShape(Rectangle())
+                .onHover { searchHover = $0 }
             }
-            .padding(.horizontal, 14).padding(.top, 12).padding(.bottom, 4)
+            .buttonStyle(.plain)
+            .padding(.horizontal, 12).padding(.top, 12).padding(.bottom, 4)
+            .help("Search and open the launcher (\(launcher ?? "no shortcut"))")
+            .accessibilityLabel("Search")
             #else
             Spacer().frame(height: 12)
             #endif
