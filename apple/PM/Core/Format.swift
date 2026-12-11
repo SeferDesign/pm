@@ -183,3 +183,14 @@ nonisolated extension ISO8601DateFormatter {
         return fractional.date(from: text) ?? plain.date(from: text)
     }
 }
+
+nonisolated enum SyncStatus {
+    /// "Last synced 5 minutes ago": the sidebar's status line.
+    static func text(_ date: Date?, now: Date = Date()) -> String {
+        guard let date else { return "Not synced yet" }
+        if now.timeIntervalSince(date) < 60 { return "Last synced just now" }
+        let formatter = RelativeDateTimeFormatter()
+        formatter.unitsStyle = .full
+        return "Last synced \(formatter.localizedString(for: date, relativeTo: now))"
+    }
+}

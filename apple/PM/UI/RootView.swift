@@ -164,6 +164,28 @@ private struct Sidebar: View {
                 .padding(.horizontal, 8)
             }
 
+            #if os(macOS)
+            // Sync is in the window's toolbar; here it is the status of the last one, which a click also starts.
+            Button { Task { await session.sync() } } label: {
+                TimelineView(.everyMinute) { context in
+                    HStack(spacing: 6) {
+                        Group {
+                            if session.isSyncing { ProgressView().controlSize(.mini).scaleEffect(0.8) } else { Lucide("refresh-cw", size: 10) }
+                        }
+                        .frame(width: 7)
+                        Text(session.isSyncing ? "Syncing…" : SyncStatus.text(session.lastSynced, now: context.date)).font(Theme.tiny)
+                        Spacer()
+                    }
+                    .foregroundStyle(Theme.secondary)
+                    .padding(.horizontal, 6).padding(.vertical, 4)
+                    .contentShape(Rectangle())
+                }
+            }
+            .buttonStyle(.hover).disabled(session.isSyncing)
+            .padding(.horizontal, 8)
+            .help("Refresh every source now")
+            .accessibilityLabel(session.isSyncing ? "Syncing" : "\(SyncStatus.text(session.lastSynced)). Sync all sources now")
+            #else
             Button { Task { await session.sync() } } label: {
                 HStack(spacing: 10) {
                     Group {
@@ -181,6 +203,8 @@ private struct Sidebar: View {
             .padding(.horizontal, 8)
             .help("Refresh every source now")
             .accessibilityLabel(session.isSyncing ? "Syncing" : "Sync all sources")
+
+            #endif
 
             HStack(spacing: 6) {
                 Circle().fill(session.overviewError != nil ? Theme.danger : session.agentOnline ? Theme.success : Theme.inProgress).frame(width: 7, height: 7)

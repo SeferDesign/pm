@@ -23,6 +23,13 @@ struct LogicTests {
         #expect(Day.relative("2026-12-20", today: "2026-12-09") == "Dec 20")
     }
 
+    @Test func syncStatusText() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        #expect(SyncStatus.text(nil, now: now) == "Not synced yet")
+        #expect(SyncStatus.text(now.addingTimeInterval(-20), now: now) == "Last synced just now")
+        #expect(SyncStatus.text(now.addingTimeInterval(-300), now: now) == "Last synced 5 minutes ago")
+    }
+
     @Test func clock() {
         #expect(Clock.minutes("2026-12-09T09:30") == 570)
         #expect(Clock.text(570) == "09:30")
