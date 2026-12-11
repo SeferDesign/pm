@@ -7,6 +7,8 @@ nonisolated enum MarkdownBlock: Equatable, Sendable {
     case code(String)
     case quote(String)
     case item(marker: String, text: String, indent: Int)
+    /// A checklist item: `line` is its (1-based) line of the source, so ticking it can change that line.
+    case task(checked: Bool, text: String, indent: Int, line: Int)
     case table([String])
     case rule
 }
@@ -29,7 +31,7 @@ nonisolated enum MarkdownParser {
             if !table.isEmpty { blocks.append(.table(table)); table = [] }
         }
 
-        for rawLine in source.replacingOccurrences(of: "\r\n", with: "\n").split(separator: "\n", omittingEmptySubsequences: false) {
+        for (index, rawLine) in source.replacingOccurrences(of: "\r\n", with: "\n").split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
             let line = String(rawLine)
             let trimmed = line.trimmingCharacters(in: .whitespaces)
             if var open = code {
@@ -56,7 +58,7 @@ nonisolated enum MarkdownParser {
                 if !paragraph.isEmpty || !quote.isEmpty { flush() }
                 // The |---|---| line under the header only separates it.
                 if !trimmed.allSatisfy({ "|-: ".contains($0) }) { table.append(trimmed) }
-            } else if let item = listItem(line) {
+            } else if let item = listItem(line, number: index + 1) {
                 flush()
                 blocks.append(item)
             } else {
@@ -75,7 +77,7 @@ nonisolated enum MarkdownParser {
         return hashes
     }
 
-    private static func listItem(_ line: String) -> MarkdownBlock? {
+    private static func listItem(_ line: String, number: Int) -> MarkdownBlock? {
         let indent = line.prefix(while: { $0 == " " || $0 == "\t" }).reduce(0) { $0 + ($1 == "\t" ? 4 : 1) } / 2
         let body = line.trimmingCharacters(in: .whitespaces)
         var marker: String?
@@ -90,18 +92,32 @@ nonisolated enum MarkdownParser {
                 rest = String(body.dropFirst(digits.count + 2))
             }
         }
-        guard var mark = marker else { return nil }
-        for (box, glyph) in [("[ ] ", "☐"), ("[x] ", "☑"), ("[X] ", "☑")] where rest.hasPrefix(box) {
-            mark = glyph
-            rest = String(rest.dropFirst(box.count))
+        guard let mark = marker else { return nil }
+        for (box, checked) in [("[ ] ", false), ("[x] ", true), ("[X] ", true)] where rest.hasPrefix(box) {
+            return .task(checked: checked, text: String(rest.dropFirst(box.count)), indent: indent, line: number)
         }
         return .item(marker: mark, text: rest, indent: indent)
+    }
+}
+
+/// Ticking a checkbox in a rendered text edits its source: the `[ ]` or `[x]` on that line is flipped and nothing else changes.
+nonisolated enum MarkdownChecklist {
+    /// The source with the checkbox on this (1-based) line flipped; the source itself when that line has none.
+    static func toggled(_ source: String, line: Int) -> String {
+        let item = /^(\s*(?:[-*+]|\d+[.)])\s+\[)([ xX])(\])/
+        var lines = source.split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        guard lines.indices.contains(line - 1), let found = lines[line - 1].firstMatch(of: item) else { return source }
+        let flipped = found.output.2 == " " ? "x" : " "
+        lines[line - 1] = found.output.1 + flipped + found.output.3 + lines[line - 1].dropFirst(found.output.0.count)
+        return lines.joined(separator: "\n")
     }
 }
 
 /// Markdown from another system, shown formatted in the app's type.
 struct MarkdownView: View {
     var source: String
+    /// With this, a checklist item's box can be ticked: it is given the item's line of the source.
+    var onToggle: ((Int) -> Void)?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -124,6 +140,19 @@ struct MarkdownView: View {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(marker).font(Theme.body).foregroundStyle(Theme.secondary).frame(minWidth: 16, alignment: .trailing)
                 Text(inline(text)).font(Theme.body).foregroundStyle(Theme.primary).fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.leading, CGFloat(indent) * 14)
+        case .task(let checked, let text, let indent, let line):
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                let glyph = Text(checked ? "☑" : "☐").font(Theme.body).foregroundStyle(checked ? Theme.success : Theme.secondary)
+                if let onToggle {
+                    Button { onToggle(line) } label: { glyph.frame(minWidth: 16, alignment: .trailing) }
+                        .buttonStyle(.plain)
+                        .help(checked ? "Untick" : "Tick")
+                } else {
+                    glyph.frame(minWidth: 16, alignment: .trailing)
+                }
+                Text(inline(text)).font(Theme.body).foregroundStyle(checked ? Theme.secondary : Theme.primary).fixedSize(horizontal: false, vertical: true)
             }
             .padding(.leading, CGFloat(indent) * 14)
         case .quote(let text):

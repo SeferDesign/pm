@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Pencil } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
+import { toggleCheckbox } from '../lib/checklist.js';
 import { canEditDescription } from '../lib/format.js';
 import Markdown from './Markdown.js';
 import MarkdownField from './MarkdownField.js';
@@ -22,16 +23,36 @@ export default function TaskDescription({ task }) {
   const editable = canEditDescription(task);
   if (!body && !editable) return null;
 
-  async function save() {
+  /** Saves `text` as the description. */
+  async function save(text) {
     setSaving(true);
     try {
-      const updated = await apiFetch(`/tasks/${task.id}`, { method: 'PATCH', body: { body: draft } });
+      const updated = await apiFetch(`/tasks/${task.id}`, { method: 'PATCH', body: { body: text } });
       setBody(updated.body || '');
       setDraft(null);
       toast.success(updated.message || 'Saved the description');
       router.refresh();
     } catch (error) {
       toast.error('Could not save the description', { description: error.message });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  // The box shows ticked at once; if the source refuses, the text goes back to what it was.
+  async function toggle(line) {
+    const before = body;
+    const next = toggleCheckbox(before, line);
+    if (next === before || saving) return;
+    setBody(next);
+    setSaving(true);
+    try {
+      const updated = await apiFetch(`/tasks/${task.id}`, { method: 'PATCH', body: { body: next } });
+      setBody(updated.body || '');
+      router.refresh();
+    } catch (error) {
+      setBody(before);
+      toast.error('Could not change the checkbox', { description: error.message });
     } finally {
       setSaving(false);
     }
@@ -50,11 +71,11 @@ export default function TaskDescription({ task }) {
           <MarkdownField value={draft} onChange={setDraft} ariaLabel="Description" placeholder="Describe the task in Markdown…" />
           <div className="flex justify-end gap-2">
             <Button type="button" variant="ghost" onClick={() => setDraft(null)} disabled={saving}>Cancel</Button>
-            <Button type="button" onClick={save} disabled={saving || draft === body}>{saving ? 'Saving…' : 'Save'}</Button>
+            <Button type="button" onClick={() => save(draft)} disabled={saving || draft === body}>{saving ? 'Saving…' : 'Save'}</Button>
           </div>
         </>
       ) : body ? (
-        <Markdown className="rounded-md border border-border bg-muted/20 p-4">{body}</Markdown>
+        <Markdown className="rounded-md border border-border bg-muted/20 p-4" onToggleCheckbox={editable ? toggle : null}>{body}</Markdown>
       ) : (
         <p className="rounded-md border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">No description yet.</p>
       )}

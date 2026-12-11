@@ -331,8 +331,15 @@ private struct TaskDescription: View {
     @State private var saving = false
     @State private var text = ""
     @State private var selection = ""
+    /// The text with a checkbox just ticked, shown at once while it is saved.
+    @State private var ticked: String?
 
-    private var source: String { task.body ?? "" }
+    private var source: String { ticked ?? task.body ?? "" }
+    /// Boxes can be ticked where the description can be changed.
+    private var toggle: ((Int) -> Void)? {
+        guard task.canEditBody else { return nil }
+        return { line in tick(line) }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -356,10 +363,25 @@ private struct TaskDescription: View {
             } else if source.isEmpty {
                 Text("No description yet.").font(Theme.small).foregroundStyle(Theme.secondary)
             } else {
-                MarkdownView(source: source)
+                MarkdownView(source: source, onToggle: toggle)
             }
         }
-        .onChange(of: task.id) { editing = false }
+        .onChange(of: task.id) { editing = false; ticked = nil }
+        .onChange(of: task.body) { ticked = nil }
+    }
+
+    /// Ticking a box saves the description as if it had been edited by hand.
+    private func tick(_ line: Int) {
+        guard !saving else { return }
+        let next = MarkdownChecklist.toggled(source, line: line)
+        guard next != source else { return }
+        ticked = next
+        saving = true
+        Task {
+            let updated = await session.update(task, body: .some(next))
+            saving = false
+            if updated == nil { ticked = nil }
+        }
     }
 
     private func save() {
