@@ -14,7 +14,7 @@ struct LinearScreen: View {
     var body: some View {
         Loaded(load: { session in try await session.get("/linear/overview") as LinearOverview }) { overview, reload in
             VStack(spacing: 0) {
-                PageTitle(title: "Linear", subtitle: "What your Linear accounts have, and whether pm follows it. Creating a project or client starts it tied to the Linear one.") {
+                PageTitle(title: "Linear") {
                     Button { Task { await refresh(reload) } } label: { Label("Refresh", icon: "rotate-cw") }.buttonStyle(.quiet)
                 }
                 Divider().overlay(Theme.divider)

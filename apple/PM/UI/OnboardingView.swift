@@ -15,7 +15,7 @@ struct OnboardingScreen: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            PageTitle("Onboarding", subtitle: "Set up a new client, or a new project for a client that is already a Linear initiative, in pm and, when you manage the work in Linear, there too.")
+            PageTitle("Onboarding")
             Divider().overlay(Theme.divider)
             Picker("Onboard", selection: $kind) { ForEach(Kind.allCases) { Text($0.label).tag($0) } }
                 .pickerStyle(.segmented)
