@@ -170,7 +170,7 @@ final class LauncherModel {
             if (task.projectRepos ?? []).count > 1 { MainWindow.show() }
             await session.launch(task: task)
         case .planBlock(let block):
-            if let id = block.taskId { router.selectedTaskID = id }
+            if let id = block.taskId { router.openTask(id) }
             close()
             MainWindow.show()
         case .project(let project):
@@ -191,7 +191,7 @@ final class LauncherModel {
         let router = Shared.router
         switch item.kind {
         case .task(let task): router.show(.tasks); router.select(task)
-        case .planBlock(let block): if let id = block.taskId { router.selectedTaskID = id }
+        case .planBlock(let block): if let id = block.taskId { router.openTask(id) }
         case .project(let project): router.open(.project("\(project.clientSlug ?? "")/\(project.slug)"))
         case .client(let client): router.open(.client(client.slug))
         case .command(let command):

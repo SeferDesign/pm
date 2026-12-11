@@ -109,6 +109,8 @@ struct TaskDetailView: View {
     @Environment(AppSession.self) private var session
     @Environment(AppRouter.self) private var router
     var id: Int
+    /// Pushed onto a navigation stack as a page: the stack's own Back button (and Esc) returns, so there is no bar of ours.
+    var pushed = false
     #if !os(macOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
     /// The iPhone shows a task in a sheet that has its own Done button; the iPad and the Mac show it beside the page.
@@ -116,41 +118,35 @@ struct TaskDetailView: View {
     #else
     private var beside: Bool { true }
     #endif
-    private var asPage: Bool { beside && router.taskOpening == .page }
 
     var body: some View {
         VStack(spacing: 0) {
-            if beside { closeBar }
+            if beside && !pushed { closeBar }
             Loaded(load: { [id] session in try await session.get("/tasks/\(id)") as TaskDetail }) { detail, _ in
-                TaskDetailBody(detail: detail, asPage: asPage)
+                TaskDetailBody(detail: detail, asPage: pushed)
             }
             .id(id)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Theme.canvas)
+        #if os(macOS)
+        .onExitCommand { if pushed, !router.path.isEmpty { router.path.removeLast() } }
+        #endif
     }
 }
 
 extension TaskDetailView {
-    /// A close button at the top of the pane (a Back button on a page), where it can be found; Escape does the same.
+    /// A close button at the top of the pane, where it can be found; Escape does the same.
     private var closeBar: some View {
         HStack {
-            if asPage {
-                Button { router.selectedTaskID = nil } label: { Label("Back", icon: "chevron-left").labelStyle(.titleAndIcon) }
-                    .buttonStyle(.quiet)
-                    .keyboardShortcut(.cancelAction)
-                    .help("Back to the list (Esc)")
-                Spacer()
-            } else {
-                Text("Task").font(Theme.small.weight(.medium)).foregroundStyle(Theme.secondary)
-                Spacer()
-                Button { router.selectedTaskID = nil } label: {
-                    Label("Close", icon: "x").labelStyle(.titleAndIcon)
-                }
-                .buttonStyle(.quiet)
-                .keyboardShortcut(.cancelAction)
-                .help("Close the task (Esc)")
+            Text("Task").font(Theme.small.weight(.medium)).foregroundStyle(Theme.secondary)
+            Spacer()
+            Button { router.selectedTaskID = nil } label: {
+                Label("Close", icon: "x").labelStyle(.titleAndIcon)
             }
+            .buttonStyle(.quiet)
+            .keyboardShortcut(.cancelAction)
+            .help("Close the task (Esc)")
         }
         .padding(.horizontal, 14).padding(.vertical, 8)
         .overlay(alignment: .bottom) { Divider().overlay(Theme.divider) }

@@ -156,11 +156,12 @@ struct NotesSyncBar: View {
 /// Every note, newest first.
 struct NotesScreen: View {
     @Environment(AppRouter.self) private var router
+    /// False inside the iPhone's More stack, which pushes the notes itself.
+    var stacked = true
     @State private var creating = false
 
     var body: some View {
-        @Bindable var router = router
-        NavigationStack(path: $router.path) {
+        PageStack(stacked: stacked) {
             VStack(spacing: 0) {
                 PageTitle(title: "Notes", subtitle: "Kept in step with ~/.pm/notes on your Mac by pm agent.") {
                     Button { creating = true } label: { Label("New note", icon: "plus") }.buttonStyle(.quiet)
@@ -182,13 +183,6 @@ struct NotesScreen: View {
             }
             .newTaskToolbar()
             .launcherToolbar()
-            .navigationDestination(for: AppRouter.Destination.self) { destination in
-                switch destination {
-                case .note(let id): NoteEditorScreen(id: id)
-                case .project(let ref): ProjectDetailScreen(ref: ref)
-                case .client(let slug): ClientDetailScreen(slug: slug)
-                }
-            }
         }
         .sheet(isPresented: $creating) {
             NewNoteView(projectId: nil, clientSlug: nil) { note in router.path.append(.note(note.id)) }.environment(Shared.session)

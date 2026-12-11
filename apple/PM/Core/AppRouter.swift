@@ -59,6 +59,10 @@ final class AppRouter {
         case client(String)
         /// A note written in pm, by id.
         case note(Int)
+        /// A task opened as a page, pushed onto the page it was opened from (Settings → Open a task → As a page).
+        case task(Int)
+        /// A page of the iPhone's More tab, pushed so that the stack's own Back button returns to the list.
+        case route(Route)
     }
 
     /// Where an open task shows: in a pane beside the page, or as a page of its own (a Settings choice on the Mac and iPad).
@@ -77,15 +81,21 @@ final class AppRouter {
         didSet {
             UserDefaults.standard.set(taskOpening.rawValue, forKey: TaskOpening.defaultsKey)
             if taskOpening == .page, oldValue != .page { selectedTaskID = nil }
+            if taskOpening != .page { path.removeAll { if case .task = $0 { true } else { false } } }
         }
     }
+
+    /// Whether the window is too narrow for a pane or a page (an iPad in a compact layout shows the iPhone's), so tasks are sheets.
+    var compact = false
+
+    /// Whether a task opens as a page pushed onto the navigation stack, rather than beside the list (or in a sheet on the iPhone).
+    var opensTasksAsPages: Bool { !compact && Platform.hasTaskPane && taskOpening == .page }
 
     var route: Route = .today {
         didSet {
             guard route != oldValue else { return }
+            // A task page belongs to the page it was opened from, so it goes with the path; a task in the sidebar stays open as you move around.
             path = []
-            // A task page belongs to the page it was opened from; a task in the sidebar stays open as you move around.
-            if taskOpening == .page { selectedTaskID = nil }
         }
     }
     var path: [Destination] = []
@@ -107,7 +117,16 @@ final class AppRouter {
         var date: String
     }
 
-    func select(_ task: PMTask) { selectedTaskID = task.id }
+    func select(_ task: PMTask) { openTask(task.id) }
+
+    /// Opens a task where Settings says: pushed as a page (with the standard Back button), or beside the list (a sheet on the iPhone).
+    func openTask(_ id: Int) {
+        if opensTasksAsPages {
+            if path.last != .task(id) { path.append(.task(id)) }
+        } else {
+            selectedTaskID = id
+        }
+    }
 
     func show(_ route: Route) {
         self.route = route
@@ -118,6 +137,8 @@ final class AppRouter {
         case .project: route = .projects
         case .client: route = .clients
         case .note: route = .notes
+        case .task(let id): openTask(id); return
+        case .route(let route): show(route); return
         }
         path = [destination]
     }
@@ -152,7 +173,7 @@ final class AppRouter {
         }
         let parts = ([url.host()].compactMap { $0 } + url.pathComponents.filter { $0 != "/" })
         switch (parts.first, parts.dropFirst().first) {
-        case ("task", let id?): selectedTaskID = Int(id)
+        case ("task", let id?): if let id = Int(id) { openTask(id) }
         case ("plan", let kind?): openPlan(kind: kind == "week" ? "week" : "day", date: Day.today())
         case ("project", _?): open(.project(parts.dropFirst().joined(separator: "/")))
         case ("client", let slug?): open(.client(slug))
