@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { Bell, CalendarCheck, CalendarClock, CalendarDays, ChevronsUpDown, FolderKanban, House, KeyRound, ListTodo, LogOut, NotebookPen, RefreshCw, Rocket, UserRound, Users } from 'lucide-react';
+import { Bell, CalendarCheck, CalendarClock, CalendarDays, ChevronsUpDown, FolderKanban, Handshake, House, KeyRound, ListTodo, LogOut, NotebookPen, RefreshCw, Rocket, UserRound, Users } from 'lucide-react';
 import {
   Sidebar,
   SidebarContent,
@@ -40,10 +40,14 @@ const workspace = [
   { href: '/notes', label: 'Notes', icon: NotebookPen, iconColor: 'text-yellow-600 dark:text-yellow-400' }
 ];
 
+const workflows = [
+  { href: '/workflows/onboarding', label: 'Onboarding', icon: Rocket, iconColor: 'text-orange-600 dark:text-orange-400' },
+  { href: '/workflows/meeting', label: 'Meeting', icon: Handshake, iconColor: 'text-teal-600 dark:text-teal-400' }
+];
+
 const system = [
   { href: '/sources', label: 'Sources', icon: RefreshCw, iconColor: 'text-info' },
   { href: '/linear', label: 'Linear', icon: BrandIcon, iconProps: { source: 'linear' } },
-  { href: '/onboarding', label: 'Onboarding', icon: Rocket, iconColor: 'text-orange-600 dark:text-orange-400' },
   { href: '/accounts', label: 'Accounts', icon: KeyRound, iconColor: 'text-muted-foreground' }
 ];
 
@@ -136,6 +140,7 @@ export default function AppShell({ children, version, notes, user, brand }) {
         <SidebarContent>
           <nav aria-label="Main navigation">
             <NavGroup pathname={pathname} label="Workspace" items={workspace} />
+            <NavGroup pathname={pathname} label="Workflows" items={workflows} />
             <NavGroup pathname={pathname} label="System" items={system} />
           </nav>
         </SidebarContent>

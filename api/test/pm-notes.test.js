@@ -157,3 +157,49 @@ test('the agent\'s sync report shows which notes the Mac copy is behind on, and 
   assert.equal(queued.statusCode, 202);
   assert.equal((await store.getLaunch(queued.json().id)).action, 'notes-sync');
 });
+
+test('a note\'s outline lists its client\'s unfinished projects with their open tasks, or just its own project', async () => {
+  const { store, client, project, call } = await setup();
+  const later = await store.createProject({ client_id: client.id, slug: 'retainer', name: 'Retainer' });
+  const finished = await store.createProject({ client_id: client.id, slug: 'old', name: 'Old', status: 'done' });
+  const task = (extra) => store.upsertTask({ client_id: client.id, source: 'linear', state: 'open', ...extra }, { quiet: true });
+  await task({ project_id: project.id, external_id: 'SDC-1', title: 'One' });
+  await task({ project_id: project.id, external_id: 'SDC-2', title: 'Done already', state: 'done' });
+  await task({ project_id: later.id, external_id: 'SDC-3', title: 'Three' });
+  await task({ project_id: finished.id, external_id: 'SDC-4', title: 'Four' });
+  await task({ project_id: null, external_id: 'SDC-5', title: 'Loose' });
+
+  const standalone = (await call('POST', '/v1/notes/pm', { title: 'Alone' })).json();
+  assert.deepEqual((await call('GET', `/v1/notes/pm/${standalone.id}/outline`)).json(), { client: null, project: null, projects: [], tasks: [] });
+
+  const forClient = (await call('POST', '/v1/notes/pm', { title: 'Call', client: 'acme-co' })).json();
+  const outline = (await call('GET', `/v1/notes/pm/${forClient.id}/outline`)).json();
+  assert.equal(outline.client.slug, 'acme-co');
+  assert.equal(outline.project, null);
+  assert.deepEqual(outline.projects.map((item) => [item.name, item.tasks.map((one) => one.external_id)]), [['Site rebuild', ['SDC-1']], ['Retainer', ['SDC-3']]]);
+  assert.deepEqual(outline.tasks.map((one) => one.external_id), ['SDC-5']);
+  assert.ok(!outline.projects.some((item) => item.id === finished.id));
+
+  const forProject = (await call('POST', '/v1/notes/pm', { title: 'Kickoff', project: project.id })).json();
+  const limited = (await call('GET', `/v1/notes/pm/${forProject.id}/outline`)).json();
+  assert.deepEqual([limited.project.id, limited.projects.map((item) => item.name), limited.tasks], [project.id, ['Site rebuild'], []]);
+  assert.deepEqual(limited.projects[0].tasks.map((one) => one.external_id), ['SDC-1']);
+});
+
+test('the Meeting workflow starts a note for a client, and a project of theirs, to fill in', async () => {
+  const { store, project, call } = await setup();
+  const other = await store.createClient({ slug: 'other', name: 'Other' });
+  const made = await call('POST', '/v1/workflows/meeting', { client: 'acme-co', project: project.id, date: '2026-12-11' });
+  assert.equal(made.statusCode, 201, made.body);
+  const note = made.json();
+  assert.deepEqual([note.title, note.path, note.tie, note.client.slug, note.project.id], ['Meeting 2026-12-11', 'Acme Co/Site rebuild/Meeting 2026-12-11.md', 'project', 'acme-co', project.id]);
+  assert.match(note.content, /\*\*Client:\*\* Acme Co\n\*\*Project:\*\* Site rebuild\n\*\*Date:\*\* 2026-12-11/);
+  assert.match(note.content, /## Action items/);
+  // Another on the same day gets its own file; a client alone, and a title, work too.
+  assert.equal((await call('POST', '/v1/workflows/meeting', { client: 'acme-co', project: project.id, date: '2026-12-11' })).json().path, 'Acme Co/Site rebuild/Meeting 2026-12-11 2.md');
+  const named = (await call('POST', '/v1/workflows/meeting', { client: 'acme-co', title: 'Kickoff call' })).json();
+  assert.deepEqual([named.path, named.tie], ['Acme Co/Kickoff call.md', 'client']);
+  assert.equal((await call('POST', '/v1/workflows/meeting', {})).statusCode, 400);
+  assert.equal((await call('POST', '/v1/workflows/meeting', { client: other.slug, project: project.id })).statusCode, 400);
+  assert.equal((await call('POST', '/v1/workflows/meeting', { client: 'acme-co', date: 'tomorrow' })).statusCode, 400);
+});
