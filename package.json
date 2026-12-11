@@ -25,7 +25,7 @@
     "ios:simulator": "make -C apple install-simulator",
     "ios:install": "make -C apple install-iphone",
     "ios:beta": "make -C apple beta",
-    "cli:install": "cargo install --path cli --locked --force",
+    "cli:install": "cargo install --path cli --locked --force --quiet && echo \"Installed pm: $(command -v pm || echo ~/.cargo/bin/pm)\"",
     "test:workspaces": "npm test --workspaces --if-present",
     "test:scripts": "node --test \"scripts/*.test.mjs\"",
     "test:cdk": "python3 -m unittest discover -s cdk/test",
