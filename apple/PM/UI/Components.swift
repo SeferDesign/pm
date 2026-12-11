@@ -320,15 +320,22 @@ struct PageTitle<Actions: View>: View {
 
     var body: some View {
         // Side by side when they fit; on a narrow screen the actions move under the title and scroll sideways if they still do not.
-        ViewThatFits(in: .horizontal) {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                heading
-                Spacer()
-                actions
-            }
-            VStack(alignment: .leading, spacing: 10) {
-                heading
-                ScrollView(.horizontal, showsIndicators: false) { actions }
+        Group {
+            if Actions.self == EmptyView.self {
+                // No actions (the iPhone and iPad put them in the toolbar): nothing to lay out beside or under the title.
+                HStack { heading; Spacer() }
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: 10) {
+                        heading
+                        Spacer()
+                        actions
+                    }
+                    VStack(alignment: .leading, spacing: 10) {
+                        heading
+                        ScrollView(.horizontal, showsIndicators: false) { actions }
+                    }
+                }
             }
         }
         .padding(.horizontal, 20)

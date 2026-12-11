@@ -20,11 +20,15 @@ struct TodayScreen: View {
     var body: some View {
         VStack(spacing: 0) {
             PageTitle(title: "Today", subtitle: "What needs your attention now: overdue tasks and the ones planned for or due today and tomorrow.") {
+                // On the iPhone and iPad, New task and Sync are toolbar items.
+                #if os(macOS)
                 HStack(spacing: 8) {
                     Button { newTask = true } label: { Label("New task", icon: "plus") }.buttonStyle(.quiet)
                     Button { Task { await session.sync() } } label: { Label("Sync", icon: "refresh-cw") }.buttonStyle(.quiet)
                 }
+                #endif
             }
+            .syncToolbar()
             Divider().overlay(Theme.divider)
             Loaded(load: { session in try await session.get("/tasks", query: ["scheduled": "true", "limit": "500"]) as [PMTask] }) { tasks, _ in
                 ScrollView { TaskSections(sections: Self.sections(tasks), empty: "Nothing is overdue, or planned or due today or tomorrow. See Upcoming for what is further out.") }
@@ -50,11 +54,14 @@ struct InProgressScreen: View {
         Loaded(load: { session in try await session.get("/overview") as Overview }) { overview, _ in
             VStack(spacing: 0) {
                 PageTitle(title: "In Progress", subtitle: "Everything you're working on across clients.") {
+                    #if os(macOS)
                     HStack(spacing: 8) {
                         Button { newTask = true } label: { Label("New task", icon: "plus") }.buttonStyle(.quiet)
                         Button { Task { await session.sync() } } label: { Label("Sync", icon: "refresh-cw") }.buttonStyle(.quiet)
                     }
+                    #endif
                 }
+                .syncToolbar()
                 Divider().overlay(Theme.divider)
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
@@ -171,7 +178,9 @@ struct TasksScreen: View {
         VStack(spacing: 0) {
             PageTitle(title: "Tasks") {
                 HStack(spacing: 8) {
+                    #if os(macOS)
                     Button { newTask = true } label: { Label("New task", icon: "plus") }.buttonStyle(.quiet)
+                    #endif
                     TextField("Filter", text: $query).textFieldStyle(.roundedBorder).frame(minWidth: 140, maxWidth: 160)
                     RichMenuPicker(selection: $state, options: [
                         .init("open", "Open", mark: .symbol("circle")), .init("active", "In progress", mark: .symbol("circle-dot", Theme.accent)),
@@ -301,6 +310,7 @@ struct ProjectsScreen: View {
                 }
             }
             .taskPane()
+            .newTaskToolbar()
             .navigationDestination(for: AppRouter.Destination.self) { destination in
                 switch destination {
                 case .project(let ref): ProjectDetailScreen(ref: ref).taskPane()
@@ -328,7 +338,9 @@ struct ProjectDetailScreen: View {
             VStack(spacing: 0) {
                 PageTitle(title: detail.project.name, subtitle: [detail.project.clientName, (detail.project.githubRepos ?? []).isEmpty ? detail.project.githubRepo : (detail.project.githubRepos ?? []).joined(separator: ", "), (detail.project.repos ?? []).isEmpty ? detail.project.repoPath : (detail.project.repos ?? []).joined(separator: ", ")].compactMap { $0 }.joined(separator: " · ")) {
                     HStack(spacing: 8) {
+                        #if os(macOS)
                         Button { newTask = true } label: { Label("New task", icon: "plus") }.buttonStyle(.quiet)
+                        #endif
                         Button { editing = detail.project } label: { Label("Edit", icon: "pencil") }.buttonStyle(.quiet)
                         Button(role: .destructive) { deleting = detail.project } label: { Label("Delete", icon: "trash-2") }.buttonStyle(.quiet)
                     }
@@ -345,6 +357,7 @@ struct ProjectDetailScreen: View {
                 }
             }
         }
+        .newTaskToolbar(clientSlug: ref.split(separator: "/").first.map(String.init), projectRef: ref)
         .sheet(isPresented: $newTask) { NewTaskView(clientSlug: ref.split(separator: "/").first.map(String.init), projectId: nil, projectRef: ref).environment(session) }
         .sheet(item: $editing) { project in
             ProjectFormView(editing: project) { saved in
@@ -406,6 +419,7 @@ struct ClientsScreen: View {
                 }
             }
             .taskPane()
+            .newTaskToolbar()
             .navigationDestination(for: AppRouter.Destination.self) { destination in
                 switch destination {
                 case .client(let slug): ClientDetailScreen(slug: slug).taskPane()
@@ -429,7 +443,9 @@ struct ClientDetailScreen: View {
             VStack(spacing: 0) {
                 PageTitle(title: detail.client.name, subtitle: ["\(detail.projects.count) projects", detail.client.linearInitiative?.name.map { "Linear: \($0)" }, detail.client.clickupWorkspace?.name.map { "ClickUp: \($0)" }].compactMap { $0 }.joined(separator: " · ")) {
                     HStack(spacing: 8) {
+                        #if os(macOS)
                         Button { newTask = true } label: { Label("New task", icon: "plus") }.buttonStyle(.quiet)
+                        #endif
                         Button { editing = detail.client } label: { Label("Edit", icon: "pencil") }.buttonStyle(.quiet)
                         Button { Task { await copySummary() } } label: { Label("Copy the week's summary", icon: "clipboard") }.buttonStyle(.quiet)
                     }
@@ -448,6 +464,7 @@ struct ClientDetailScreen: View {
                 }
             }
         }
+        .newTaskToolbar(clientSlug: slug)
         .sheet(isPresented: $newTask) { NewTaskView(clientSlug: slug).environment(session) }
         .sheet(item: $editing) { client in ClientFormView(client: client).environment(session) }
     }

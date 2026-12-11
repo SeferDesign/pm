@@ -180,6 +180,7 @@ struct NotesScreen: View {
                     .refreshable { await reload() }
                 }
             }
+            .newTaskToolbar()
             .navigationDestination(for: AppRouter.Destination.self) { destination in
                 switch destination {
                 case .note(let id): NoteEditorScreen(id: id)

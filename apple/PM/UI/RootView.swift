@@ -24,7 +24,9 @@ struct RootView: View {
         }
         .onOpenURL { router.handle($0) }
         #if !os(macOS)
-        .sheet(isPresented: $router.showNewTask, onDismiss: { router.newTaskText = "" }) { NewTaskView(prefill: router.newTaskText).environment(session) }
+        .sheet(isPresented: $router.showNewTask, onDismiss: { router.newTaskText = ""; router.newTaskClient = nil; router.newTaskProjectRef = nil }) {
+            NewTaskView(clientSlug: router.newTaskClient, projectId: nil, projectRef: router.newTaskProjectRef, prefill: router.newTaskText).environment(session)
+        }
         #endif
     }
 
@@ -46,9 +48,6 @@ struct RootView: View {
         }
         .background(Theme.canvas)
         .overlay(alignment: .bottom) { BannerView().padding(.bottom, 14) }
-        #if !os(macOS)
-        .overlay(alignment: .bottomTrailing) { NewTaskFloatingButton(bottomInset: 16) }
-        #endif
         .repoChooser()
         .dueDateChooser()
     }
@@ -64,7 +63,9 @@ private struct Detail: View {
             // attach it themselves, inside the stack.
             case .projects: ProjectsScreen()
             case .clients: ClientsScreen()
-            default: page.taskPane()
+            // Notes attach New task inside their own stack too.
+            case .notes: page.taskPane()
+            default: page.taskPane().newTaskToolbar()
             }
         }
         .background(Theme.canvas)

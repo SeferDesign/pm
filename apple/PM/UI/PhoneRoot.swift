@@ -17,9 +17,9 @@ struct PhoneRoot: View {
 
     var body: some View {
         TabView(selection: $tab) {
-            tabItem("Today", Route.today.icon, .home) { TodayScreen().background(Theme.canvas) }
-            tabItem("Plan", Route.plan.icon, .plan) { PlanScreen().background(Theme.canvas) }
-            tabItem("Tasks", Route.tasks.icon, .tasks) { TasksScreen().background(Theme.canvas) }
+            tabItem("Today", Route.today.icon, .home) { page { TodayScreen() } }
+            tabItem("Plan", Route.plan.icon, .plan) { page { PlanScreen() } }
+            tabItem("Tasks", Route.tasks.icon, .tasks) { page { TasksScreen() } }
             tabItem("More", "ellipsis", .more) { more }
             Tab("Launcher", image: Lucide.asset("search"), value: PhoneTab.search, role: .search) {
                 LauncherView(model: launcher, close: { tab = .home })
@@ -28,11 +28,6 @@ struct PhoneRoot: View {
         }
         .tint(Theme.accent)
         .overlay(alignment: .bottom) { BannerView().padding(.bottom, 64) }
-        // New task sits apart from the tabs, as a second glass control beside the tab bar. A sixth tab would make iOS fold the
-        // extras into its own More tab.
-        .overlay(alignment: .bottomTrailing) {
-            if tab != .search { NewTaskFloatingButton(bottomInset: 68) }
-        }
         .repoChooser()
         .dueDateChooser()
         .sheet(isPresented: Binding(get: { router.selectedTaskID != nil }, set: { if !$0 { router.selectedTaskID = nil } })) {
@@ -65,9 +60,21 @@ struct PhoneRoot: View {
         }
     }
 
+    /// A page in a navigation stack of its own, for the New task toolbar item. The page keeps its own title.
+    private func page<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        NavigationStack { content().background(Theme.canvas).newTaskToolbar() }
+    }
+
     // MARK: More
 
+    /// Projects, Clients and Notes keep a navigation stack of their own (to push a project, client or note), and attach New task inside it.
+    private static let ownStack: Set<Route> = [.projects, .clients, .notes]
+
     @ViewBuilder private var more: some View {
+        if let route = moreRoute, Self.ownStack.contains(route) { moreContent } else { page { moreContent } }
+    }
+
+    @ViewBuilder private var moreContent: some View {
         if let route = moreRoute {
             VStack(spacing: 0) {
                 HStack {
@@ -155,22 +162,6 @@ struct PhoneRoot: View {
         case .more: break
         case .search: break
         }
-    }
-}
-
-/// The round glass + that opens New task, on the iPhone (above the tab bar) and the iPad (above the page's corner).
-struct NewTaskFloatingButton: View {
-    @Environment(AppRouter.self) private var router
-    var bottomInset: CGFloat
-
-    var body: some View {
-        Button { router.startNewTask() } label: {
-            Lucide("plus", size: 24).foregroundStyle(Theme.accent).frame(width: 56, height: 56)
-        }
-        .buttonStyle(.plain)
-        .glassEffect(.regular.interactive(), in: .circle)
-        .accessibilityLabel("New task")
-        .padding(.trailing, 16).padding(.bottom, bottomInset)
     }
 }
 #endif
