@@ -113,6 +113,23 @@ nonisolated enum MarkdownChecklist {
     }
 }
 
+/// A checklist item's box: an outlined square, filled green with a check once ticked.
+private struct ChecklistBox: View {
+    var checked: Bool
+
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 4).strokeBorder(checked ? Theme.success : Theme.secondary, lineWidth: 1.5)
+            if checked {
+                RoundedRectangle(cornerRadius: 4).fill(Theme.success)
+                Lucide("check", size: 11).foregroundStyle(Theme.canvas)
+            }
+        }
+        .frame(width: 18, height: 18)
+        .contentShape(Rectangle())
+    }
+}
+
 /// Markdown from another system, shown formatted in the app's type.
 struct MarkdownView: View {
     var source: String
@@ -122,10 +139,10 @@ struct MarkdownView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             ForEach(Array(MarkdownParser.blocks(source).enumerated()), id: \.offset) { _, block in
-                view(for: block)
+                // Text can be selected, but not around a checkbox: a selectable container takes the tap that would tick it.
+                if case .task = block { view(for: block) } else { view(for: block).textSelection(.enabled) }
             }
         }
-        .textSelection(.enabled)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
@@ -143,16 +160,20 @@ struct MarkdownView: View {
             }
             .padding(.leading, CGFloat(indent) * 14)
         case .task(let checked, let text, let indent, let line):
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                let glyph = Text(checked ? "☑" : "☐").font(Theme.body).foregroundStyle(checked ? Theme.success : Theme.secondary)
+            HStack(alignment: .top, spacing: 6) {
                 if let onToggle {
-                    Button { onToggle(line) } label: { glyph.frame(minWidth: 16, alignment: .trailing) }
+                    Button { onToggle(line) } label: { ChecklistBox(checked: checked).frame(width: 28, height: 22) }
                         .buttonStyle(.plain)
+                        .accessibilityLabel(text)
+                        .accessibilityValue(checked ? "Ticked" : "Not ticked")
+                        .accessibilityAddTraits(.isToggle)
                         .help(checked ? "Untick" : "Tick")
                 } else {
-                    glyph.frame(minWidth: 16, alignment: .trailing)
+                    ChecklistBox(checked: checked).frame(width: 22, height: 22)
                 }
                 Text(inline(text)).font(Theme.body).foregroundStyle(checked ? Theme.secondary : Theme.primary).fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 2)
+                    .textSelection(.enabled)
             }
             .padding(.leading, CGFloat(indent) * 14)
         case .quote(let text):
