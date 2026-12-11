@@ -107,7 +107,7 @@ Around that:
   task shows its pull request. Edit a prompt before starting (and give a client or project standing instructions and a
   model).
 - Every project and client page has quick links to its repository, ClickUp and Linear places and notes; ⌘K searches
-  everything and offers *New task* and the pages; Biz (optional) can bring its clients in.
+  everything (from an index the server keeps in memory and makes again after each sync or change, so it answers as you type) and offers *New task* and the pages; Biz (optional) can bring its clients in.
 
 ## Planning
 

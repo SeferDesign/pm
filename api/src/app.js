@@ -1,9 +1,9 @@
-import path from 'node:path';
 import express from 'express';
 import helmet from 'helmet';
 import { MySqlStore, agentApps, defaultAgentApp, launchActions, projectStatuses, sqlTime } from './db/store.js';
 import { runSync, sourceNames, syncSettings, taskSourceNames } from './sync.js';
-import { changesData, pulse as sharedPulse } from './pulse.js';
+import { changesData, changesSearch, pulse as sharedPulse } from './pulse.js';
+import { createSearchIndex } from './search-index.js';
 import { markdownFiles, findUnlinked, listNotesFiles, notesKind, slugify } from './sources/markdown.js';
 import { normalizeRepo } from './sources/github.js';
 import { normalizeClickupTarget } from './sources/clickup.js';
@@ -198,7 +198,7 @@ export function createApp({
   app.use('/v1', (req, res, next) => {
     res.set('Cache-Control', 'no-store');
     // A write that went through is a change for every client; req.path is relative to this mount.
-    res.on('finish', () => { if (changesData(req.method, req.path, res.statusCode)) pulse.bump(); });
+    res.on('finish', () => { if (changesData(req.method, req.path, res.statusCode)) pulse.bump({ search: changesSearch(req.path) }); });
     return next();
   });
   // The notes snapshot the Mac agent sends can be large; everything else is small.
@@ -1227,22 +1227,14 @@ export function createApp({
   // One box for everything: tasks (title, id, section), projects and clients (name), and notes files (file name; their
   // contents are not read).
 
+  // Searching reads an index kept in memory (search-index.js), made again after a sync or a write, not the database and the
+  // notes folder on every keystroke.
+  const searchIndex = createSearchIndex({ store, pulse, notesRoot: () => settings.notesRoot, listFiles: markdownFiles });
+
   v1.get('/search', route(async (req, res) => {
-    const q = text(req.query.q)?.toLowerCase();
+    const q = text(req.query.q);
     if (!q || q.length < 2) return res.json({ tasks: [], projects: [], clients: [], notes: [] });
-    const has = (...values) => values.some((value) => String(value || '').toLowerCase().includes(q));
-    const [tasks, projects, clients, files] = await Promise.all([
-      store.listTasks({ q, state: 'all', limit: 12 }),
-      store.listProjects({ status: 'all' }),
-      store.listClients(),
-      settings.notesRoot ? markdownFiles(settings.notesRoot, path.resolve(settings.notesRoot)).catch(() => []) : []
-    ]);
-    return res.json({
-      tasks,
-      projects: projects.filter((project) => has(project.name, project.slug, project.client_name)).slice(0, 8),
-      clients: clients.filter((client) => has(client.name, client.slug)).slice(0, 8),
-      notes: files.filter((file) => has(file)).slice(0, 8).map((file) => ({ file, title: path.basename(file, path.extname(file)) }))
-    });
+    return res.json(await searchIndex.search(q));
   }));
 
   // ---------------------------------------------------------------------------------------------------------- changes

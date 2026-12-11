@@ -8,11 +8,14 @@ export const viewingWindowMs = 45_000;
 export function createPulse({ now = () => Date.now() } = {}) {
   const run = randomBytes(4).toString('hex');
   let changes = 0;
+  let searched = 0;
   let viewedAt = 0;
   let syncedAt = null;
   return {
-    /** Something clients show changed (a write, a sync). */
-    bump() { changes += 1; },
+    /** Something clients show changed (a write, a sync). `search: false` says what changed cannot change what search finds. */
+    bump({ search = true } = {}) { changes += 1; if (search) searched += 1; },
+    /** Like version(), but moves only when something search reads may have changed (so the search index is read again). */
+    searchVersion() { return `${run}.${searched}`; },
     /** What clients compare: it differs whenever something changed since they last asked (and after a restart). */
     version() { return `${run}.${changes}`; },
     /** A client is open on screen. */
@@ -33,4 +36,12 @@ const quiet = new Set(['/launches/claim', '/pulse', '/changes/seen']);
 /** Whether a finished request changed something clients show. */
 export function changesData(method, path, statusCode) {
   return method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS' && statusCode < 400 && !quiet.has(path);
+}
+
+// Writes that cannot change what search finds: agent threads, launches, picks, plans and calendars.
+const apart = /^\/(threads|launches|picks|plans|calendars|planning)(\/|$)/;
+
+/** Whether a changing request can change what search finds (tasks, projects, clients, notes, sources). */
+export function changesSearch(path) {
+  return !apart.test(path);
 }
