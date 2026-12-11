@@ -177,6 +177,11 @@ private struct Sidebar: View {
             .help(session.overviewError ?? "")
         }
         .background(Theme.sidebar)
+        #if os(macOS)
+        // The window opens with nothing in the sidebar focused (no ring on Today, Search or Sync): rows are clicked, not tabbed to.
+        .focusable(false)
+        .focusEffectDisabled()
+        #endif
     }
 
     private func item(for route: Route) -> some View {
