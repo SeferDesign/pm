@@ -181,6 +181,7 @@ struct NotesScreen: View {
                 }
             }
             .newTaskToolbar()
+            .launcherToolbar()
             .navigationDestination(for: AppRouter.Destination.self) { destination in
                 switch destination {
                 case .note(let id): NoteEditorScreen(id: id)

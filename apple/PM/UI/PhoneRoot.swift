@@ -1,8 +1,9 @@
 #if !os(macOS)
 import SwiftUI
 
-/// The iPhone layout: a tab bar for what you open most (Today, Plan, Tasks, Projects), a Launcher tab for search and the day's
-/// agenda, and More for the rest. A task opens as a sheet. The iPad, which has room, uses the Mac's sidebar and inspector instead.
+/// The iPhone layout: a tab bar for what you open most (Today, Plan, Tasks) and More for the rest, with New task as a separate round
+/// button after it (a tab that opens a sheet) and the Launcher (search and the day's agenda) behind the search item in each page's
+/// toolbar. A task opens as a sheet. The iPad, which has room, uses the Mac's sidebar and inspector instead.
 struct PhoneRoot: View {
     @Environment(AppSession.self) private var session
     @Environment(AppRouter.self) private var router
@@ -14,7 +15,7 @@ struct PhoneRoot: View {
     /// The tab to go back to when New task, which opens a sheet rather than a page, is tapped.
     @State private var lastTab: PhoneTab = .home
 
-    enum PhoneTab: Hashable { case home, plan, tasks, more, search, newTask }
+    enum PhoneTab: Hashable { case home, plan, tasks, more, newTask }
 
     private static let moreRoutes: [Route] = [.inProgress, .notes, .projects, .upcoming, .clients, .changes, .onboarding, .sources, .linear, .accounts]
 
@@ -24,19 +25,20 @@ struct PhoneRoot: View {
             tabItem("Plan", Route.plan.icon, .plan) { page { PlanScreen() } }
             tabItem("Tasks", Route.tasks.icon, .tasks) { page { TasksScreen() } }
             tabItem("More", "ellipsis", .more) { more }
-            // Only where iOS has room to set it apart (the Duo); see Platform.isDuo.
-            if Platform.isDuo {
-                Tab("New task", image: Lucide.asset("plus-bold"), value: PhoneTab.newTask, role: .prominent) { Color.clear }
-            }
-            Tab("Launcher", image: Lucide.asset("search"), value: PhoneTab.search, role: .search) {
-                LauncherView(model: launcher, close: { tab = .home })
-                    .task { launcher.reset(); await launcher.refresh() }
-            }
+            // A tab with the prominent role is drawn apart from the others, after the tab bar. More than four tabs besides it would
+            // push the tab bar into iOS's own More tab, which is why the Launcher is a toolbar item rather than a tab.
+            Tab("New task", image: Lucide.asset("plus-bold"), value: PhoneTab.newTask, role: .prominent) { Color.clear }
         }
         .tint(Theme.accent)
         .overlay(alignment: .bottom) { BannerView().padding(.bottom, 64) }
         .repoChooser()
         .dueDateChooser()
+        .sheet(isPresented: Binding(get: { router.showLauncher }, set: { router.showLauncher = $0 })) {
+            LauncherView(model: launcher, close: { router.showLauncher = false })
+                .background(Theme.canvas)
+                .task { launcher.reset(); await launcher.refresh() }
+                .presentationDetents([.large])
+        }
         .sheet(isPresented: Binding(get: { router.selectedTaskID != nil }, set: { if !$0 { router.selectedTaskID = nil } })) {
             if let id = router.selectedTaskID {
                 NavigationStack {
@@ -67,14 +69,14 @@ struct PhoneRoot: View {
         }
     }
 
-    /// A page in a navigation stack of its own, for the New task toolbar item. The page keeps its own title.
+    /// A page in a navigation stack of its own, for the Launcher toolbar item. The page keeps its own title.
     private func page<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
-        NavigationStack { content().background(Theme.canvas).newTaskToolbar() }
+        NavigationStack { content().background(Theme.canvas).launcherToolbar() }
     }
 
     // MARK: More
 
-    /// Projects, Clients and Notes keep a navigation stack of their own (to push a project, client or note), and attach New task inside it.
+    /// Projects, Clients and Notes keep a navigation stack of their own (to push a project, client or note), and attach the Launcher item inside it.
     private static let ownStack: Set<Route> = [.projects, .clients, .notes]
 
     @ViewBuilder private var more: some View {
@@ -172,7 +174,7 @@ struct PhoneRoot: View {
         case .home: router.show(.today)
         case .plan: router.show(.plan)
         case .tasks: router.show(.tasks)
-        case .more, .search, .newTask: break
+        case .more, .newTask: break
         }
     }
 }

@@ -311,6 +311,7 @@ struct ProjectsScreen: View {
             }
             .taskPane()
             .newTaskToolbar()
+            .launcherToolbar()
             .navigationDestination(for: AppRouter.Destination.self) { destination in
                 switch destination {
                 case .project(let ref): ProjectDetailScreen(ref: ref).taskPane()
@@ -357,7 +358,7 @@ struct ProjectDetailScreen: View {
                 }
             }
         }
-        .newTaskToolbar(clientSlug: ref.split(separator: "/").first.map(String.init), projectRef: ref)
+        .newTaskToolbar()
         .sheet(isPresented: $newTask) { NewTaskView(clientSlug: ref.split(separator: "/").first.map(String.init), projectId: nil, projectRef: ref).environment(session) }
         .sheet(item: $editing) { project in
             ProjectFormView(editing: project) { saved in
@@ -420,6 +421,7 @@ struct ClientsScreen: View {
             }
             .taskPane()
             .newTaskToolbar()
+            .launcherToolbar()
             .navigationDestination(for: AppRouter.Destination.self) { destination in
                 switch destination {
                 case .client(let slug): ClientDetailScreen(slug: slug).taskPane()
@@ -464,7 +466,7 @@ struct ClientDetailScreen: View {
                 }
             }
         }
-        .newTaskToolbar(clientSlug: slug)
+        .newTaskToolbar()
         .sheet(isPresented: $newTask) { NewTaskView(clientSlug: slug).environment(session) }
         .sheet(item: $editing) { client in ClientFormView(client: client).environment(session) }
     }

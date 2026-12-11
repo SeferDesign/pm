@@ -30,21 +30,6 @@ extension Platform {
     }
 }
 
-extension Platform {
-    /// The iPhone Duo: a phone whose screen is nearly as wide as it is tall (every other iPhone is under 0.5, the Duo is about 0.69).
-    /// iOS lays its tab bar out down the side there, with room for a separate round button after it, which is where New task goes;
-    /// on every other iPhone a sixth tab would push the tab bar into iOS's own More tab, so New task stays a toolbar item.
-    @MainActor
-    static var isDuo: Bool {
-        #if os(macOS)
-        false
-        #else
-        let size = UIScreen.main.bounds.size
-        return UIDevice.current.userInterfaceIdiom == .phone && min(size.width, size.height) / max(size.width, size.height) > 0.6
-        #endif
-    }
-}
-
 nonisolated enum Pasteboard {
     @MainActor
     static func copy(_ text: String) {
