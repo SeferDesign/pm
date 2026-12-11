@@ -66,7 +66,10 @@ final class SwipeBackController {
     static let shared = SwipeBackController()
 
     /// The swipe in progress, for the peek.
-    private(set) var gesture: SwipeBackGesture?
+    var gesture: SwipeBackGesture?
+    /// Where the page is in the window (the split view's detail column), in the peek layer's coordinates.
+    private(set) var pane = CGRect.zero
+    private var layer: NSView?
 
     private var router: AppRouter { Shared.router }
     private var monitor: Any?
@@ -106,7 +109,7 @@ final class SwipeBackController {
             switch current.verdict {
             case .ignored: tracking = nil; return event
             case .undecided: return event
-            case .back: gesture = current; return nil
+            case .back: show(in: event.window); gesture = current; return nil
             }
         }
 
@@ -124,12 +127,65 @@ final class SwipeBackController {
 
 private struct SwipeBack: ViewModifier {
     func body(content: Content) -> some View {
-        let controller = SwipeBackController.shared
-        content
-            .onAppear { controller.start() }
-            .overlay(alignment: .leading) {
-                if let gesture = controller.gesture { SwipeBackPeek(progress: gesture.progress, armed: gesture.commits).padding(.leading, 14) }
+        content.onAppear { SwipeBackController.shared.start() }
+    }
+}
+
+/// A hosting view that lets every click and scroll through to the page below it.
+private final class PassthroughHostingView<Content: View>: NSHostingView<Content> {
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}
+
+extension SwipeBackController {
+    /// Puts the peek in a layer over the whole window. A pushed page is hosted in views of its own that draw over anything a SwiftUI
+    /// overlay on the page behind it adds, so the peek is an AppKit view on top of them all.
+    func show(in window: NSWindow?) {
+        guard let window, let frame = window.contentView?.superview else { return }
+        if layer?.window !== window {
+            layer?.removeFromSuperview()
+            let host = PassthroughHostingView(rootView: SwipeBackPeekLayer(controller: self))
+            host.frame = frame.bounds
+            host.autoresizingMask = [.width, .height]
+            frame.addSubview(host, positioned: .above, relativeTo: nil)
+            layer = host
+        }
+        guard let layer else { return }
+        // The page is the split view's widest column; the sidebar floats over its leading edge, so the page starts where the sidebar ends.
+        if let split = Self.splitView(in: window.contentView), let detail = split.arrangedSubviews.max(by: { $0.frame.width < $1.frame.width }) {
+            var rect = layer.convert(detail.convert(detail.bounds, to: nil), from: nil)
+            let sidebarEnd = split.arrangedSubviews.filter { $0 !== detail }.map { layer.convert($0.convert($0.bounds, to: nil), from: nil).maxX }.max() ?? 0
+            if sidebarEnd > rect.minX { rect = CGRect(x: sidebarEnd, y: rect.minY, width: rect.maxX - sidebarEnd, height: rect.height) }
+            pane = rect.intersection(layer.bounds)
+        } else {
+            pane = layer.bounds
+        }
+    }
+
+    private static func splitView(in view: NSView?) -> NSSplitView? {
+        guard let view else { return nil }
+        if let split = view as? NSSplitView, split.arrangedSubviews.count >= 2 { return split }
+        for subview in view.subviews { if let found = splitView(in: subview) { return found } }
+        return nil
+    }
+}
+
+private struct SwipeBackPeekLayer: View {
+    var controller: SwipeBackController
+
+    var body: some View {
+        let pane = controller.pane
+        ZStack(alignment: .leading) {
+            if let gesture = controller.gesture {
+                SwipeBackPeek(progress: gesture.progress, armed: gesture.commits).padding(.leading, 14).transition(.opacity)
             }
+        }
+        .animation(.easeOut(duration: 0.15), value: controller.gesture != nil)
+        .frame(width: pane.width, height: pane.height, alignment: .leading)
+        .clipped()
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .padding(.leading, pane.minX).padding(.top, pane.minY)
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
     }
 }
 

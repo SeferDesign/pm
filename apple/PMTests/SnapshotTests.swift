@@ -64,6 +64,28 @@ struct SnapshotTests {
             }.padding(.vertical, 16), name: "swipe-back", dark: dark, size: CGSize(width: 330, height: 72))
         }
     }
+    /// The peek layer over a real split view in a real window, the way a swipe puts it there.
+    @MainActor @Test func drawsTheSwipeBackPeekOverASplitView() throws {
+        guard let directory = ProcessInfo.processInfo.environment["PM_SNAPSHOTS"] else { return }
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 700, height: 300), styleMask: [.titled, .resizable], backing: .buffered, defer: false)
+        window.contentView = NSHostingView(rootView: NavigationSplitView {
+            Text("Sidebar").frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.sidebar)
+        } detail: {
+            NavigationStack { Text("A pushed page").frame(maxWidth: .infinity, maxHeight: .infinity).background(Theme.canvas) }
+        })
+        window.layoutIfNeeded()
+        let controller = SwipeBackController()
+        controller.show(in: window)
+        var gesture = SwipeBackGesture()
+        gesture.add(dx: 100, dy: 0)
+        controller.gesture = gesture
+        RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+        let frame = try #require(window.contentView?.superview)
+        let rep = try #require(frame.bitmapImageRepForCachingDisplay(in: frame.bounds))
+        frame.cacheDisplay(in: frame.bounds, to: rep)
+        try #require(rep.representation(using: .png, properties: [:])).write(to: URL(fileURLWithPath: directory).appending(path: "swipe-back-window.png"))
+    }
+
     #endif
 
     @MainActor @Test func drawsMarkdown() {
