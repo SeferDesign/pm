@@ -105,7 +105,7 @@ nonisolated enum DevicePlanner {
             let reason = error.localizedDescription
             if let _: Plan = try? await client.send("POST", "/plans/\(id)/proposal", body: PlanProposal(error: reason)),
                let _: Plan = try? await client.send("POST", "/plans/\(id)/rerun", body: EngineBody()) {
-                session.show(.info, "The model on this device could not plan it (\(reason)), so AI is planning through pm agent.")
+                session.show(.progress, "The model on this device could not plan it (\(reason)), so AI is planning through pm agent.")
             }
         }
         session.didChangeData()

@@ -222,7 +222,7 @@ struct BannerView: View {
         if let banner = session.banner {
             HStack(spacing: 8) {
                 Lucide(banner.kind == .failure ? "triangle-alert" : banner.kind == .success ? "circle-check" : "hourglass")
-                    .foregroundStyle(banner.kind == .failure ? Theme.danger : banner.kind == .success ? Theme.success : Theme.secondary)
+                    .foregroundStyle(banner.kind == .failure ? Theme.danger : banner.kind == .success ? Theme.success : Theme.inProgress)
                 Text(banner.text).font(Theme.body).lineLimit(3)
                 if let action = banner.action {
                     Button(action.label) { session.banner = nil; action.perform() }.buttonStyle(.quiet)

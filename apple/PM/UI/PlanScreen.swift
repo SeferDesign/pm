@@ -372,7 +372,8 @@ private struct PlanBody: View {
         try await session.client().send("PATCH", "/plans/\(plan.id)", body: edit(current))
     }
 
-    private func run(_ name: String, success: String? = nil, keepEdits: Bool = false, _ action: () async throws -> Plan) async {
+    /// `success` is shown when the change is done; `progress` when it only began (the AI is now working on it).
+    private func run(_ name: String, success: String? = nil, progress: String? = nil, keepEdits: Bool = false, _ action: () async throws -> Plan) async {
         busy = name
         defer { busy = nil }
         do {
@@ -380,6 +381,7 @@ private struct PlanBody: View {
             if !keepEdits { edits = [:] }
             onChange(next)
             if let success { session.show(.success, success) }
+            if let progress { session.show(.progress, progress) }
             session.didChangeData()
         } catch {
             session.show(.failure, error.localizedDescription)
@@ -406,7 +408,7 @@ private struct PlanBody: View {
 
     /// Plans again from scratch: the same request and settings, with ignored events counted as free. Replaces edits.
     private func rerun() async {
-        await run("rerun", success: "Planning again") { try await started(session.client().send("POST", "/plans/\(plan.id)/rerun", body: EngineBody(engine: DevicePlanner.engine))) }
+        await run("rerun", progress: "Planning again") { try await started(session.client().send("POST", "/plans/\(plan.id)/rerun", body: EngineBody(engine: DevicePlanner.engine))) }
     }
 
     private func add() async {
@@ -419,7 +421,7 @@ private struct PlanBody: View {
         let text = instruction.trimmingCharacters(in: .whitespaces)
         guard !text.isEmpty else { return }
         instruction = ""
-        await run("revise", success: "Asked AI to revise it") { try await started(session.client().send("POST", "/plans/\(plan.id)/revise", body: InstructionBody(instruction: text, engine: DevicePlanner.engine))) }
+        await run("revise", progress: "Asked AI to revise it") { try await started(session.client().send("POST", "/plans/\(plan.id)/revise", body: InstructionBody(instruction: text, engine: DevicePlanner.engine))) }
     }
 
     /// A plan the API left waiting on this device's AI model is answered by it.

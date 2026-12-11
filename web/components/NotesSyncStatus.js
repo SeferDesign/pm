@@ -6,6 +6,7 @@ import { RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { notesSyncLine } from '../lib/notes-sync.js';
+import { progressToast } from '../lib/progress.js';
 import { cn } from '../lib/utils.js';
 import { Button } from './ui/button.js';
 
@@ -39,7 +40,7 @@ export default function NotesSyncStatus({ initial }) {
         const launch = await apiFetch(`/launches/${id}`);
         if (launch.status === 'done') { toast.success(launch.message || 'Notes are in step.'); break; }
         if (launch.status === 'failed' || launch.status === 'expired') { toast.error('The sync failed', { description: launch.message || 'pm agent did not pick it up. Is it running?' }); break; }
-        if (attempt === 29) toast.warning('The sync is still waiting for pm agent');
+        if (attempt === 29) progressToast('The sync is still waiting for pm agent');
       }
       await refresh();
       router.refresh();

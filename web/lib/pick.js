@@ -2,6 +2,7 @@
 
 import { toast } from 'sonner';
 import { apiFetch } from './client-api.js';
+import { progressToast } from './progress.js';
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -32,7 +33,7 @@ export async function pickPath({ kind, prompt, start, extensions }) {
         return null;
       }
     }
-    toast.info('Still waiting for the Finder dialog', { id });
+    progressToast('Still waiting for the Finder dialog', { id });
   } catch (error) {
     toast.error('The Finder dialog did not work', { id, description: error.message });
   }

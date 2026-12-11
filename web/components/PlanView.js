@@ -10,6 +10,7 @@ import { applyEdits, dayLabel, dayOfLocal, duration } from '../lib/plan.js';
 import DayTimeline from './DayTimeline.js';
 import PlanRules from './PlanRules.js';
 import BrandIcon from './BrandIcon.js';
+import { progressToast } from '../lib/progress.js';
 import RichSelect, { ColorDot } from './RichSelect.js';
 import { Badge } from './ui/badge.js';
 import { Button } from './ui/button.js';
@@ -49,12 +50,12 @@ export default function PlanView({ initial }) {
 
   const edit = (id, change) => setEdits((previous) => ({ ...previous, [id]: { ...previous[id], ...change } }));
 
-  async function run(name, action, done, { keepEdits = false } = {}) {
+  async function run(name, action, done, { keepEdits = false, inProgress = false } = {}) {
     setBusy(name);
     try {
       const next = await action();
       if (next) { setPlan(next); if (!keepEdits) setEdits({}); }
-      if (done) toast.success(done);
+      if (done) (inProgress ? progressToast : toast.success)(done);
       router.refresh();
     } catch (error) {
       toast.error('Could not do that', { description: error.message });
@@ -100,7 +101,7 @@ export default function PlanView({ initial }) {
               {dirty ? <Button variant="outline" size="sm" disabled={busy || drafting} onClick={() => run('save', save, 'Saved')}>Save</Button> : null}
               <Button variant="outline" size="sm" disabled={busy || drafting}
                 title="Plan again from scratch with the same request, counting ignored events as free. Replaces your edits."
-                onClick={() => { if (dirty && !window.confirm('Re-running replaces your edits. Continue?')) return; run('rerun', () => apiFetch(`/plans/${plan.id}/rerun`, { method: 'POST', body: {} }), 'Planning again'); }}>
+                onClick={() => { if (dirty && !window.confirm('Re-running replaces your edits. Continue?')) return; run('rerun', () => apiFetch(`/plans/${plan.id}/rerun`, { method: 'POST', body: {} }), 'Planning again', { inProgress: true }); }}>
                 <RotateCw aria-hidden="true" /> {busy === 'rerun' ? 'Planning…' : 'Re-run'}
               </Button>
             </>
@@ -197,7 +198,7 @@ export default function PlanView({ initial }) {
           ) : null}
 
           {!locked ? (
-            <form className="flex gap-2" onSubmit={(event) => { event.preventDefault(); if (instruction.trim()) run('revise', () => apiFetch(`/plans/${plan.id}/revise`, { method: 'POST', body: { instruction } }), 'Asked AI to revise it').then(() => setInstruction('')); }}>
+            <form className="flex gap-2" onSubmit={(event) => { event.preventDefault(); if (instruction.trim()) run('revise', () => apiFetch(`/plans/${plan.id}/revise`, { method: 'POST', body: { instruction } }), 'Asked AI to revise it', { inProgress: true }).then(() => setInstruction('')); }}>
               <Input id="plan-instruction" className="min-w-0 flex-1" aria-label="Ask AI to change the plan" value={instruction} onChange={(event) => setInstruction(event.target.value)} placeholder="Ask AI to change it: keep the afternoon clear" />
               <Button type="submit" variant="outline" size="sm" disabled={!instruction.trim() || busy || drafting}><Sparkles aria-hidden="true" /> {busy === 'revise' ? 'Asking…' : 'Revise'}</Button>
             </form>
