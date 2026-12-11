@@ -71,6 +71,9 @@ private struct Detail: View {
             }
         }
         .background(Theme.canvas)
+        #if os(macOS)
+        .swipeBack()
+        #endif
     }
 
     @ViewBuilder private var page: some View {

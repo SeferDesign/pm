@@ -56,6 +56,16 @@ struct SnapshotTests {
         }
     }
 
+    #if os(macOS)
+    @MainActor @Test func drawsTheSwipeBackPeek() {
+        for dark in [true, false] {
+            render(HStack(alignment: .top, spacing: 70) {
+                ForEach([(0.3, false), (0.6, false), (1.0, true)], id: \.0) { SwipeBackPeek(progress: $0.0, armed: $0.1).padding(.leading, 14) }
+            }.padding(.vertical, 16), name: "swipe-back", dark: dark, size: CGSize(width: 330, height: 72))
+        }
+    }
+    #endif
+
     @MainActor @Test func drawsMarkdown() {
         let source = "## Steps\n\nRedirect fails on **checkout** when the cart has a `coupon`. See [the ticket](https://example.com/412).\n\n- [x] Reproduce\n- [ ] Fix the redirect\n  - check the `Location` header\n1. Ship it\n\n> Not urgent, but customers notice.\n\n```\nwp cache flush\n```\n\n| a | b |\n|---|---|\n| 1 | 2 |"
         for dark in [true, false] {
