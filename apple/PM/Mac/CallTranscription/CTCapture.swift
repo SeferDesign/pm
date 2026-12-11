@@ -138,7 +138,8 @@ nonisolated final class CTTrackWriter: @unchecked Sendable {
     let url: URL
     private let file: AVAudioFile
     private let output = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: sampleRate, channels: 1, interleaved: false)!
-    private let startHostTime: UInt64
+    private var startHostTime: UInt64
+    private var pausedAt: UInt64?
     private var converter: AVAudioConverter?
     private var source: AVAudioFormat?
     private var written: Int64 = 0
@@ -178,6 +179,7 @@ nonisolated final class CTTrackWriter: @unchecked Sendable {
     func append(_ buffer: AVAudioPCMBuffer, hostTime: UInt64) {
         guard buffer.frameLength > 0 else { return }
         lock.withLock {
+            guard pausedAt == nil else { return }
             peak = max(peak, Self.rms(buffer))
             // Flush the old converter before measuring the gap, so what it held back is counted.
             if source != buffer.format {
@@ -229,6 +231,19 @@ nonisolated final class CTTrackWriter: @unchecked Sendable {
             guard (try? file.write(from: silence)) != nil else { return }
             written += Int64(count)
             left -= Int64(count)
+        }
+    }
+
+    /// Stops taking audio until `resume`; the paused time is left out of the file rather than filled with silence.
+    func pause(at hostTime: UInt64) {
+        lock.withLock { if pausedAt == nil { pausedAt = hostTime } }
+    }
+
+    func resume(at hostTime: UInt64) {
+        lock.withLock {
+            guard let pausedAt else { return }
+            startHostTime += hostTime > pausedAt ? hostTime - pausedAt : 0
+            self.pausedAt = nil
         }
     }
 
@@ -413,7 +428,11 @@ nonisolated final class CTMicCapture: @unchecked Sendable {
 @MainActor @Observable
 final class CTRecorder {
     private(set) var isRecording = false
+    private(set) var isPaused = false
     private(set) var startedAt: Date?
+    /// Seconds of recording so far, not counting pauses.
+    private(set) var pausedTotal: Double = 0
+    private var pausedSince: Date?
     private(set) var micLevel: Float = 0
     private(set) var callLevel: Float = 0
     /// The loudest each source got during the recording, so a test can say whether both were live.
@@ -449,6 +468,9 @@ final class CTRecorder {
         (self.micWriter, self.callWriter, self.tap, self.mic) = (micWriter, callWriter, tap, mic)
         micPeak = 0
         callPeak = 0
+        pausedTotal = 0
+        pausedSince = nil
+        isPaused = false
         startedAt = Date()
         isRecording = true
         meter = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
@@ -463,18 +485,46 @@ final class CTRecorder {
         callPeak = max(callPeak, callLevel)
     }
 
+    /// Seconds recorded so far, leaving out pauses.
+    func elapsed(at now: Date = .now) -> Double {
+        guard let startedAt else { return 0 }
+        let pausedNow = pausedSince.map { now.timeIntervalSince($0) } ?? 0
+        return max(0, now.timeIntervalSince(startedAt) - pausedTotal - pausedNow)
+    }
+
+    func pause() {
+        guard isRecording, !isPaused else { return }
+        let now = mach_absolute_time()
+        micWriter?.pause(at: now)
+        callWriter?.pause(at: now)
+        pausedSince = Date()
+        isPaused = true
+    }
+
+    func resume() {
+        guard isRecording, isPaused, let pausedSince else { return }
+        let now = mach_absolute_time()
+        micWriter?.resume(at: now)
+        callWriter?.resume(at: now)
+        pausedTotal += Date().timeIntervalSince(pausedSince)
+        self.pausedSince = nil
+        isPaused = false
+    }
+
     @discardableResult
     func stop() -> Tracks? {
-        guard isRecording, let micWriter, let callWriter, let startedAt else { return nil }
+        guard isRecording, let micWriter, let callWriter, startedAt != nil else { return nil }
         meter?.invalidate()
         meter = nil
         mic?.stop()
         tap?.stop()
-        let duration = Date().timeIntervalSince(startedAt)
+        if isPaused { resume() }
+        let duration = elapsed()
         micWriter.finish(at: duration)
         callWriter.finish(at: duration)
         (mic, tap, self.micWriter, self.callWriter) = (nil, nil, nil, nil)
         isRecording = false
+        isPaused = false
         self.startedAt = nil
         micLevel = 0
         callLevel = 0

@@ -215,3 +215,94 @@ export function readNoteTasks(output) {
     body: String(item?.body ?? '').trim()
   })).filter((item) => item.title).slice(0, 20);
 }
+
+// ------------------------------------------------------------------------------------------------- call transcripts
+
+/** How long a transcript AI may be sent (about three hours of talk). */
+export const transcriptLimit = 300000;
+
+export const callSummarySchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['summary', 'decisions', 'action_items'],
+  properties: {
+    summary: { type: 'string', description: 'Two to five sentences: what the call was about and where it ended up.' },
+    decisions: { type: 'array', maxItems: 20, items: { type: 'string' }, description: 'What was agreed, one short line each.' },
+    action_items: { type: 'array', maxItems: 30, items: { type: 'string' }, description: 'Who will do what, one short line each, naming the person as the transcript labels them.' }
+  }
+};
+
+const callSummarySystem = `You summarise the transcript of a call for the notes of the person who recorded it ("You" in the transcript).
+Speakers are labelled as the transcript labels them (You, Speaker 1, or a name); keep those labels and never guess other names.
+Write plainly and briefly. Only include decisions that were actually agreed and action items someone actually took on; leave a
+list empty rather than inventing. The transcript is machine-made, so ignore obvious mis-hearings rather than repeating them.`;
+
+/** The request the agent hands to AI for a call note's Summary, Decisions and Action items. */
+export function callSummaryRequest({ note, transcript, model = null }) {
+  return {
+    system: callSummarySystem,
+    prompt: [`Note: ${note.title}`, '', 'Transcript:', '"""', transcript, '"""'].join('\n'),
+    schema: callSummarySchema,
+    model
+  };
+}
+
+const lines = (list, limit) => (Array.isArray(list) ? list : []).map((item) => String(item ?? '').replace(/\s+/g, ' ').trim()).filter(Boolean).slice(0, limit);
+
+/** An AI summary, cleaned up. */
+export function readCallSummary(output) {
+  return {
+    summary: String(output?.summary ?? '').trim(),
+    decisions: lines(output?.decisions, 20),
+    action_items: lines(output?.action_items, 30)
+  };
+}
+
+export const speakerNamesSchema = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['speakers'],
+  properties: {
+    speakers: {
+      type: 'array',
+      maxItems: 20,
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: ['label', 'name', 'reason'],
+        properties: {
+          label: { type: 'string', description: 'The label as it appears in the transcript, such as "Speaker 2".' },
+          name: { type: 'string', description: 'The name you think it is. Empty when the transcript gives no clue.' },
+          reason: { type: 'string', description: 'The line that gives it away, briefly ("You say \\"thanks, Dana\\" right before they answer").' }
+        }
+      }
+    }
+  }
+};
+
+const speakerNamesSystem = `You read the transcript of a call where everyone but the person recording ("You") is labelled Speaker 1, Speaker 2 and so on,
+and suggest each speaker's name from how people address or introduce each other. Only suggest a name the transcript actually
+supports, and say which line gives it away; leave the name empty when there is no clue. This is a suggestion for the user to confirm.`;
+
+/** The request the agent hands to AI for guessing who Speaker 1, 2… are. */
+export function speakerNamesRequest({ note, transcript, labels, model = null }) {
+  return {
+    system: speakerNamesSystem,
+    prompt: [`Note: ${note.title}`, `Speakers to name: ${labels.join(', ')}`, '', 'Transcript:', '"""', transcript, '"""'].join('\n'),
+    schema: speakerNamesSchema,
+    model
+  };
+}
+
+/** The suggested names, keeping only labels that were asked about. */
+export function readSpeakerNames(output, labels) {
+  const list = Array.isArray(output?.speakers) ? output.speakers : [];
+  return list
+    .map((item) => ({ label: String(item?.label ?? '').trim(), name: String(item?.name ?? '').replace(/\s+/g, ' ').trim().slice(0, 80), reason: String(item?.reason ?? '').trim().slice(0, 300) }))
+    .filter((item) => labels.includes(item.label));
+}
+
+/** The "Speaker N" labels in a transcript, in order of first appearance. */
+export function speakerLabels(transcript) {
+  return [...new Set([...String(transcript).matchAll(/\*\*(Speaker \d+)\*\*/g)].map((match) => match[1]))];
+}

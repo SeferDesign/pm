@@ -27,6 +27,13 @@ struct RootView: View {
         // On screen, ask the server often whether anything changed (and coming back to the app asks straight away).
         .task(id: scenePhase) { await session.watchChanges(active: scenePhase == .active) }
         .onOpenURL { router.handle($0) }
+        #if os(macOS)
+        .sheet(item: Binding(get: { CallTranscription.shared.recordRequest }, set: { CallTranscription.shared.recordRequest = $0 })) { request in
+            RecordMeetingView(request: request).environment(session)
+        }
+        // Meetings a quit interrupted carry on transcribing.
+        .task(id: session.needsSignIn) { if !session.needsSignIn { CallTranscription.shared.resumePending() } }
+        #endif
         #if !os(macOS)
         .sheet(isPresented: $router.showLauncher) {
             LauncherView(model: launcher, close: { router.showLauncher = false })
@@ -170,6 +177,9 @@ private struct Sidebar: View {
                 .padding(.horizontal, 8)
             }
 
+            #if os(macOS)
+            CallRecordingPanel()
+            #endif
             SyncStatusButton().padding(.horizontal, 8)
 
             HStack(spacing: 6) {

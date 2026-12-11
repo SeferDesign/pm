@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import inject from 'light-my-request';
 import { createApp } from '../src/app.js';
-import { cleanPmNotePath, fileNameFor, freePath, noteTasksRequest, pathFor, placeNote, readNoteTasks, taskKey } from '../src/pm-notes.js';
+import { callSummaryRequest, cleanPmNotePath, fileNameFor, freePath, noteTasksRequest, pathFor, placeNote, readCallSummary, readNoteTasks, readSpeakerNames, speakerLabels, taskKey } from '../src/pm-notes.js';
 import { MemoryStore } from '../test-support/memory-store.js';
 
 const auth = { authorization: 'Bearer t' };
@@ -112,6 +112,45 @@ test('highlighted text becomes a question for AI, answered through pm agent', as
   await call('POST', `/v1/launches/${claim.launch.id}/finish`, { ok: true, message: 'AI proposed 1 task', output: { tasks: [{ title: ' Send Dana the quote ', body: '' }, { title: '' }] } });
   const answer = (await call('GET', `/v1/notes/pm/suggestions/${asked.json().id}`)).json();
   assert.deepEqual([answer.status, answer.tasks, answer.project.id], ['done', [{ title: 'Send Dana the quote', body: '' }], project.id]);
+});
+
+test('a call transcript gets an AI summary and speaker-name suggestions through pm agent', async () => {
+  const { store, project, call } = await setup();
+  const content = '# Meeting with Example Co\n\n**You** (10:02): Thanks for joining, Dana.\n**Speaker 1** (10:02): Happy to be here.\n**Speaker 2** (10:03): Morning.\n';
+  const note = (await call('POST', '/v1/notes/pm', { title: 'Meeting with Example Co', content, project: project.id })).json();
+  const empty = (await call('POST', '/v1/notes/pm', { title: 'No speakers' })).json();
+  assert.equal((await call('POST', `/v1/notes/pm/${note.id}/call-summary`, {})).statusCode, 409); // no agent
+  await store.setSetting('agent_seen_at', new Date().toISOString());
+
+  const summary = await call('POST', `/v1/notes/pm/${note.id}/call-summary`, {});
+  assert.equal(summary.statusCode, 202, summary.body);
+  let claim = (await call('POST', '/v1/launches/claim', { host: 'mac' })).json();
+  assert.match(claim.ai.prompt, /Transcript:\n"""\n# Meeting with Example Co/);
+  assert.ok(claim.ai.schema.properties.action_items);
+  assert.equal((await call('GET', `/v1/notes/pm/ai/${summary.json().id}`)).json().status, 'running');
+  await call('POST', `/v1/launches/${claim.launch.id}/finish`, { ok: true, message: 'AI answered', output: { summary: ' A kickoff. ', decisions: ['Ship Monday', ''], action_items: ['Dana  sends the quote'] } });
+  const read = (await call('GET', `/v1/notes/pm/ai/${summary.json().id}`)).json();
+  assert.deepEqual([read.status, read.purpose, read.summary], ['done', 'call-summary', { summary: 'A kickoff.', decisions: ['Ship Monday'], action_items: ['Dana sends the quote'] }]);
+
+  const names = await call('POST', `/v1/notes/pm/${note.id}/speaker-names`, {});
+  assert.equal(names.statusCode, 202, names.body);
+  claim = (await call('POST', '/v1/launches/claim', { host: 'mac' })).json();
+  assert.match(claim.ai.prompt, /Speakers to name: Speaker 1, Speaker 2/);
+  await call('POST', `/v1/launches/${claim.launch.id}/finish`, { ok: true, message: 'AI answered', output: { speakers: [{ label: 'Speaker 1', name: 'Dana', reason: 'You thank Dana' }, { label: 'Speaker 9', name: 'X', reason: '' }] } });
+  const named = (await call('GET', `/v1/notes/pm/ai/${names.json().id}`)).json();
+  assert.deepEqual(named.speakers, [{ label: 'Speaker 1', name: 'Dana', reason: 'You thank Dana' }]);
+  assert.equal((await call('POST', `/v1/notes/pm/${empty.id}/speaker-names`, {})).statusCode, 400);
+  // Each route only reads its own answers.
+  const asked = (await call('POST', `/v1/notes/pm/${note.id}/tasks`, { selection: 'x' })).json();
+  assert.equal((await call('GET', `/v1/notes/pm/ai/${asked.id}`)).statusCode, 404);
+  assert.equal((await call('GET', `/v1/notes/pm/suggestions/${names.json().id}`)).statusCode, 404);
+});
+
+test('transcript AI helpers find speakers and clean answers', () => {
+  assert.deepEqual(speakerLabels('**Speaker 2** (1): a\n**You** (2): b\n**Speaker 1** (3): c\n**Speaker 2** (4): d'), ['Speaker 2', 'Speaker 1']);
+  assert.deepEqual(readCallSummary(null), { summary: '', decisions: [], action_items: [] });
+  assert.deepEqual(readSpeakerNames({ speakers: [{ label: 'Speaker 1', name: ' Dana   Lee ' }] }, ['Speaker 1']), [{ label: 'Speaker 1', name: 'Dana Lee', reason: '' }]);
+  assert.match(callSummaryRequest({ note: { title: 'Call' }, transcript: 'hi' }).prompt, /^Note: Call\n\nTranscript:\n"""\nhi\n"""$/);
 });
 
 test('the AI request names the note and passage, and its answer is cleaned up', () => {

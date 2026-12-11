@@ -46,6 +46,18 @@ struct PMApp: App {
             Button("Open pm") { MainWindow.show() }
             Divider()
             Button("Plan my day") { router.openPlan(kind: "day", date: Day.today()); MainWindow.show() }
+            Divider()
+            if CallTranscription.shared.recorder.isRecording {
+                Button(CallTranscription.shared.recorder.isPaused ? "Resume recording" : "Pause recording") {
+                    if CallTranscription.shared.recorder.isPaused { CallTranscription.shared.resumeMeeting() } else { CallTranscription.shared.pauseMeeting() }
+                }
+                Button("Stop recording") { CallTranscription.shared.stopMeeting() }
+            } else {
+                Button("Start recording a meeting…") {
+                    CallTranscription.shared.recordRequest = CTRecordRequest()
+                    MainWindow.show()
+                }
+            }
             Button("Sync") { Task { await session.sync() } }
             Divider()
             SettingsLink { Text("Settings…") }

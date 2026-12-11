@@ -1,0 +1,254 @@
+#if os(macOS)
+import SwiftUI
+
+/// "Record meeting" on the Notes page and on client, project and task pages (prefilled with that page). Disabled, with a pointer
+/// to Settings, until Call Transcription is set up.
+struct RecordMeetingButton: View {
+    var task: Int? = nil
+    var project: Int? = nil
+    var client: String? = nil
+    @State private var model = CallTranscription.shared
+
+    var body: some View {
+        Button {
+            model.recordRequest = CTRecordRequest(task: task, project: project, client: client)
+        } label: {
+            Label(model.recorder.isRecording ? "Recording…" : "Record meeting", icon: "mic")
+        }
+        .buttonStyle(.quiet)
+        .disabled(model.recorder.isRecording)
+        .help(model.isReady ? "Record a call and transcribe it into a note" : "Set up recording in Settings → Call Transcription first")
+    }
+}
+
+/// Before recording: the note's title and place, and the reminder to tell people.
+struct RecordMeetingView: View {
+    var request: CTRecordRequest
+    @Environment(AppSession.self) private var session
+    @Environment(\.dismiss) private var dismiss
+    @State private var model = CallTranscription.shared
+    @State private var title = ""
+    @State private var place = ""
+    @State private var clients: [Client] = []
+    @State private var projects: [Project] = []
+    @State private var error: String?
+
+    private var places: [RichMenuPicker<String>.Option] {
+        var options: [RichMenuPicker<String>.Option] = [.init("", "Standalone", mark: .symbol("inbox"))]
+        for client in clients.sorted(by: { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }) {
+            options.append(.init("c:\(client.slug)", client.name, mark: .color(Color(hex: client.color))))
+            for project in projects.filter({ $0.clientSlug == client.slug }).sorted(by: { $0.name < $1.name }) {
+                options.append(.init("p:\(project.id)", "\(client.name) · \(project.name)", mark: .color(Color(hex: client.color))))
+            }
+        }
+        return options
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Form {
+                if model.isReady {
+                    TextField("Title", text: $title)
+                    if !request.fixed {
+                        LabeledContent("Note for") { RichMenuPicker(selection: $place, options: places) }
+                    }
+                    if model.showsReminder {
+                        Label("Tell everyone on the call that you are recording. Recording laws vary by place, and some need everyone's consent.", icon: "info")
+                            .font(Theme.small).foregroundStyle(Theme.primary)
+                    }
+                    Text("Your mic and the call's audio are recorded and transcribed on this Mac. The note appears when you stop and fills in when transcription finishes\(model.summarize ? ", with an AI summary above it" : "").")
+                        .font(Theme.small).foregroundStyle(Theme.secondary)
+                } else {
+                    Label("Recording needs setting up first: allow the microphone and system audio, and install the engine and models.", icon: "triangle-alert")
+                        .font(Theme.small).foregroundStyle(Theme.primary)
+                    SettingsLink { Text("Open Settings → Call Transcription") }
+                        .simultaneousGesture(TapGesture().onEnded { UserDefaults.standard.set("callTranscription", forKey: "settings.pane"); dismiss() })
+                }
+            }
+            .formStyle(.grouped)
+            Divider().overlay(Theme.divider)
+            HStack {
+                if let error { Text(error).font(Theme.small).foregroundStyle(Theme.danger).lineLimit(2) }
+                Spacer()
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.quiet)
+                Button("Start recording") { start() }.keyboardShortcut(.defaultAction).buttonStyle(.prominent).disabled(!model.canRecord)
+            }
+            .padding(12)
+        }
+        .frame(width: 440)
+        .task { await prefill() }
+    }
+
+    /// "Meeting with Example Co" from the page's client or project.
+    private func prefill() async {
+        title = request.title
+        async let loadedClients = try? session.get("/clients") as [Client]
+        async let loadedProjects = try? session.get("/projects") as [Project]
+        clients = await loadedClients ?? []
+        projects = await loadedProjects ?? []
+        let clientName = request.client.flatMap { slug in clients.first { $0.slug == slug }?.name }
+            ?? request.project.flatMap { id in projects.first { $0.id == id }?.clientName }
+        if let clientName, title == request.title { title = "Meeting with \(clientName)" }
+    }
+
+    private func start() {
+        var chosen = request
+        chosen.title = title
+        if !request.fixed {
+            if place.hasPrefix("p:") { chosen.project = Int(place.dropFirst(2)) }
+            if place.hasPrefix("c:") { chosen.client = String(place.dropFirst(2)) }
+        }
+        do {
+            try model.startMeeting(chosen)
+            dismiss()
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+}
+
+/// At the bottom of the sidebar while a meeting records (a red dot, the time, both levels, Pause and Stop) or is being transcribed.
+struct CallRecordingPanel: View {
+    @State private var model = CallTranscription.shared
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let job = model.current, model.recorder.isRecording {
+                HStack(spacing: 8) {
+                    Circle().fill(model.recorder.isPaused ? Theme.tertiary : Theme.danger).frame(width: 8, height: 8)
+                    TimelineView(.periodic(from: .now, by: 1)) { context in
+                        Text("\(model.recorder.isPaused ? "Paused" : "Recording") · \(CTClock.text(model.recorder.elapsed(at: context.date)))")
+                            .font(Theme.small.weight(.medium)).monospacedDigit()
+                    }
+                    Spacer()
+                }
+                Text(job.title).font(Theme.tiny).foregroundStyle(Theme.secondary).lineLimit(1)
+                Meter(icon: "mic", level: model.recorder.micLevel, help: "Your microphone")
+                Meter(icon: "audio-lines", level: model.recorder.callLevel, help: "The call (system audio)")
+                HStack(spacing: 6) {
+                    Button(model.recorder.isPaused ? "Resume" : "Pause") {
+                        if model.recorder.isPaused { model.resumeMeeting() } else { model.pauseMeeting() }
+                    }
+                    .buttonStyle(.quiet)
+                    Button("Stop") { model.stopMeeting() }.buttonStyle(.prominent)
+                }
+            }
+            ForEach(model.progress.sorted(by: { $0.key < $1.key }), id: \.key) { _, step in
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(step.1).font(Theme.tiny).foregroundStyle(Theme.secondary)
+                    ProgressView(value: step.0).controlSize(.small)
+                }
+            }
+        }
+        .padding(.horizontal, 14).padding(.vertical, model.recorder.isRecording || !model.progress.isEmpty ? 10 : 0)
+        .background(model.recorder.isRecording ? Theme.raised : .clear)
+    }
+
+    private struct Meter: View {
+        var icon: String
+        var level: Float
+        var help: String
+
+        var body: some View {
+            HStack(spacing: 6) {
+                Lucide(icon, size: 12).foregroundStyle(Theme.secondary)
+                GeometryReader { proxy in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Theme.divider)
+                        Capsule().fill(Theme.accent).frame(width: proxy.size.width * CGFloat(min(1, level)))
+                    }
+                }
+                .frame(height: 4)
+                .animation(.linear(duration: 0.1), value: level)
+            }
+            .help(help)
+        }
+    }
+}
+
+nonisolated enum CTClock {
+    /// "4:05", "1:02:09".
+    static func text(_ seconds: Double) -> String {
+        let total = Int(seconds)
+        let (hours, minutes, secs) = (total / 3600, total / 60 % 60, total % 60)
+        return hours > 0 ? String(format: "%d:%02d:%02d", hours, minutes, secs) : String(format: "%d:%02d", minutes, secs)
+    }
+}
+
+/// Lists Speaker 1…N with a few of their lines and a name field each; Rename replaces the label throughout the transcript.
+/// "Suggest names with AI" fills in AI's guesses from how people address each other, for you to check.
+struct RenameSpeakersView: View {
+    var noteID: Int
+    var text: String
+    /// Saves the note first, so AI reads what is on screen.
+    var saveFirst: () async -> Void
+    var rename: (String) -> Void
+    @Environment(AppSession.self) private var session
+    @Environment(\.dismiss) private var dismiss
+    @State private var names: [String: String] = [:]
+    @State private var reasons: [String: String] = [:]
+    @State private var asking = false
+    @State private var error: String?
+
+    private var speakers: [CTTranscript.Named] { CTTranscript.speakers(in: text) }
+    private var unnamed: Bool { speakers.contains { $0.label.hasPrefix("Speaker ") } }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Form {
+                ForEach(speakers, id: \.label) { speaker in
+                    Section(speaker.label) {
+                        TextField("Name", text: Binding(get: { names[speaker.label] ?? "" }, set: { names[speaker.label] = $0 }), prompt: Text(speaker.label))
+                        if let reason = reasons[speaker.label] {
+                            Label("AI's guess: \(reason)", icon: "sparkles").font(Theme.small).foregroundStyle(Theme.secondary)
+                        }
+                        ForEach(speaker.samples, id: \.self) { sample in
+                            Text("\u{201C}\(sample)\u{201D}").font(Theme.small).foregroundStyle(Theme.secondary).lineLimit(3)
+                        }
+                    }
+                }
+            }
+            .formStyle(.grouped)
+            Divider().overlay(Theme.divider)
+            HStack(spacing: 8) {
+                if unnamed {
+                    Button { Task { await suggest() } } label: {
+                        if asking { Label("Asking AI…", icon: "hourglass") } else { Label("Suggest names with AI", icon: "sparkles") }
+                    }
+                    .buttonStyle(.quiet).disabled(asking)
+                    .help("AI guesses from how people address each other. It only suggests: check each name before renaming.")
+                }
+                if let error { Text(error).font(Theme.small).foregroundStyle(Theme.danger).lineLimit(2) }
+                Spacer()
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.quiet)
+                Button("Rename") {
+                    rename(CTTranscript.renaming(text, names))
+                    dismiss()
+                }
+                .keyboardShortcut(.defaultAction).buttonStyle(.prominent)
+                .disabled(names.values.allSatisfy { $0.trimmingCharacters(in: .whitespaces).isEmpty })
+            }
+            .padding(12)
+        }
+        .frame(width: 480, height: 520)
+    }
+
+    private func suggest() async {
+        asking = true
+        error = nil
+        defer { asking = false }
+        await saveFirst()
+        do {
+            let answer = try await CTAI.ask(try session.client(), note: noteID, "speaker-names", minutes: 4)
+            let found = (answer.speakers ?? []).filter { !$0.name.isEmpty }
+            if found.isEmpty { error = "AI found no names in the transcript." }
+            for guess in found where (names[guess.label] ?? "").isEmpty {
+                names[guess.label] = guess.name
+                reasons[guess.label] = guess.reason
+            }
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+}
+#endif

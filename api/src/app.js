@@ -20,7 +20,7 @@ import { assigneesFor, createTask, destinationsFor, dueDateInput, scopeFor } fro
 import { createInLinear, createProjectInLinear, managements, onboardingKinds } from './onboarding.js';
 import { listClickupLocations, listClickupWorkspaces, listGithubRepos, listJiraLocations, listLinearInitiatives, listLinearLocations, listLinearProjects } from './directory.js';
 import { replaceNotes } from './notes-ingest.js';
-import { cleanPmNotePath, contentHash, fileNameFor, freePath, isConflictCopy, macSync, meetingNote, noteLimits, noteOutline, noteTasksRequest, pathFor, placeNote, presentNote, readNoteTasks, readSyncReport, taskKey } from './pm-notes.js';
+import { callSummaryRequest, cleanPmNotePath, contentHash, fileNameFor, freePath, isConflictCopy, macSync, meetingNote, noteLimits, noteOutline, noteTasksRequest, pathFor, placeNote, presentNote, readCallSummary, readNoteTasks, readSpeakerNames, readSyncReport, speakerLabels, speakerNamesRequest, taskKey, transcriptLimit } from './pm-notes.js';
 import { loadPlanning } from './planning/settings.js';
 import { followUpPrompt, followUps, pullRequestDetails, rerunFailedChecks } from './pulls.js';
 import { createWebhooks, webhookSources } from './webhooks.js';
@@ -1012,6 +1012,45 @@ export function createApp({
     res.json({
       id: launch.id, status: launch.status, note_id: launch.options.note_id, project: project ? { id: project.id, name: project.name, client_slug: project.client_slug } : null,
       tasks: launch.status === 'done' ? readNoteTasks(launch.output) : [],
+      message: launch.status === 'failed' ? launch.message : launch.status === 'expired' ? 'pm agent did not pick this up. Is it running?' : null
+    });
+  }));
+
+  // A call transcript (recorded and transcribed by the Mac app) → AI's Summary, Decisions and Action items, or its guess at who
+  // Speaker 1, 2… are. Both run through `pm agent`, like tasks from a note, and are read with GET /notes/pm/ai/:launch.
+  const askAboutTranscript = async (req, purpose, build, title) => {
+    const note = await showNote(await findNote(req.params.id));
+    const transcript = String(note.content ?? '').trim() || fail(400, 'The note is empty');
+    if (transcript.length > transcriptLimit) fail(400, 'The transcript is too long for AI');
+    if (!(await agentStatus()).online) fail(409, 'AI runs through pm agent on your Mac, and it is not running. Start it with `pm agent install`');
+    const planning = await loadPlanning(store, req.authUserId ?? null).catch(() => ({}));
+    const extra = build(note, transcript, planning.claude_model || null);
+    return store.createLaunch({ projectId: note.project?.id ?? null, action: 'ai', title: `${title} ${note.title}`, options: { purpose, note_id: note.id, ...extra } });
+  };
+
+  v1.post('/notes/pm/:id/call-summary', route(async (req, res) => {
+    const launch = await askAboutTranscript(req, 'call-summary', (note, transcript, model) => ({ request: callSummaryRequest({ note, transcript, model }) }), 'Summary of');
+    res.status(202).json({ id: launch.id, status: launch.status });
+  }));
+
+  v1.post('/notes/pm/:id/speaker-names', route(async (req, res) => {
+    const launch = await askAboutTranscript(req, 'speaker-names', (note, transcript, model) => {
+      const labels = speakerLabels(transcript);
+      if (!labels.length) fail(400, 'This note has no Speaker 1, 2… to name');
+      return { labels, request: speakerNamesRequest({ note, transcript, labels, model }) };
+    }, 'Speaker names for');
+    res.status(202).json({ id: launch.id, status: launch.status });
+  }));
+
+  v1.get('/notes/pm/ai/:launch', route(async (req, res) => {
+    const launch = await store.getLaunch(req.params.launch);
+    const purpose = launch?.options?.purpose;
+    if (!launch || launch.action !== 'ai' || !['call-summary', 'speaker-names'].includes(purpose)) fail(404, 'Answer not found');
+    const done = launch.status === 'done';
+    res.json({
+      id: launch.id, status: launch.status, purpose, note_id: launch.options.note_id,
+      summary: done && purpose === 'call-summary' ? readCallSummary(launch.output) : null,
+      speakers: done && purpose === 'speaker-names' ? readSpeakerNames(launch.output, launch.options.labels ?? []) : null,
       message: launch.status === 'failed' ? launch.message : launch.status === 'expired' ? 'pm agent did not pick this up. Is it running?' : null
     });
   }));

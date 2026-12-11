@@ -49,13 +49,14 @@ pub fn step(api: &Api, host: &str, editor: Option<&str>, out: &Out, viewing: &Ce
         launch::pick(options["kind"].as_str().unwrap_or("folder"), title, options["start"].as_str(), &extensions)
             .map(|path| launch::Outcome { message: format!("Chose {path}"), url: Some(path) })
     } else if name == "ai" {
-        // A question for AI (tasks from a note): the answer goes back with the finish, for the page waiting on it.
+        // A question for AI (tasks from a note, a call's summary, who the speakers are): the answer goes back with the finish, for
+        // the page waiting on it.
         let request = claim.get("ai").filter(|request| !request.is_null()).context("the AI request was missing")?;
         match launch::run_claude(request) {
             Ok(answer) => {
-                let count = answer["tasks"].as_array().map_or(0, Vec::len);
-                api.post(&format!("/launches/{id}/finish"), &json!({ "ok": true, "message": format!("AI proposed {count} task{}", if count == 1 { "" } else { "s" }), "output": answer }))?;
-                out.say(format!("[ai] {title}: {count} proposed"));
+                let message = ai_message(&answer);
+                api.post(&format!("/launches/{id}/finish"), &json!({ "ok": true, "message": message, "output": answer }))?;
+                out.say(format!("[ai] {title}: {message}"));
             }
             Err(error) => {
                 api.post(&format!("/launches/{id}/finish"), &json!({ "ok": false, "message": format!("{error:#}") }))?;
@@ -83,6 +84,14 @@ pub fn step(api: &Api, host: &str, editor: Option<&str>, out: &Out, viewing: &Ce
     out.say(format!("[{name}] {title}: {}", report["message"].as_str().unwrap_or("")));
     api.post(&format!("/launches/{id}/finish"), &report)?;
     Ok(true)
+}
+
+/// How an AI answer is reported: the number of tasks for tasks from a note, otherwise just that it answered.
+fn ai_message(answer: &Value) -> String {
+    match answer["tasks"].as_array().map(Vec::len) {
+        Some(count) => format!("AI proposed {count} task{}", if count == 1 { "" } else { "s" }),
+        None => "AI answered".to_string(),
+    }
 }
 
 /// Asks Claude for a plan and hands the answer (or why there is none) to the API, which checks it against your calendar.
@@ -297,6 +306,13 @@ pub fn uninstall(out: &Out) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ai_answers_are_reported_by_what_they_hold() {
+        assert_eq!(ai_message(&json!({ "tasks": [{ "title": "a" }] })), "AI proposed 1 task");
+        assert_eq!(ai_message(&json!({ "tasks": [] })), "AI proposed 0 tasks");
+        assert_eq!(ai_message(&json!({ "summary": "x" })), "AI answered");
+    }
 
     #[test]
     fn the_agent_works_faster_while_an_app_is_open() {

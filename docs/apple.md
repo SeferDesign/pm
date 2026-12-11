@@ -91,9 +91,42 @@ and verified. A download resumes where it stopped, and an install interrupted by
 shows the space used and *Remove all call transcription files*, which returns every step to *Not installed*. The tools run as
 low-priority subprocesses on at most half the cores (four at most).
 
-Recording a meeting into a note (with *You* and *Speaker 1, 2…* labels), the menu bar Start/Stop, renaming speakers and the
-optional AI summary come next. Mac only: iOS can't record other apps' audio, the web can't install native tools, and the CLI is out
-of scope.
+**Recording a meeting.** **Record meeting** is on the Notes page and in the Notes section of a client's, project's or task's page
+(so the note is tied to it), and **Start recording a meeting…** is in the menu bar item, so it is in reach mid-call. It is disabled,
+pointing to Settings, until steps 1–4 are done. The sheet takes a title (*Meeting with Example Co* on a client's page) and, on the Notes
+page, what the note is for. Before your first recording it reminds you to tell everyone on the call (recording laws vary). While it
+records, the bottom of the sidebar shows a red dot, the time, a level meter for your mic and one for the call, **Pause** and **Stop**
+(also in the menu bar item). A paused stretch is left out of the audio, and the times in the transcript allow for it.
+
+When you stop, the note appears straight away (*Processing the recording…*) and the sidebar shows the progress: your side, then the call,
+then telling the speakers apart. The note then fills in:
+
+```markdown
+# Meeting with Example Co, 11 Dec 2026
+
+*Recorded 10:02–10:47 · 3 speakers*
+
+**You** (10:02): Thanks everyone for joining…
+
+**Speaker 1** (10:03): Happy to be here…
+```
+
+Everything from your mic is **You**. The call's voices are **Speaker 1, 2, 3…**, numbered in the order they first speak. A line from
+your mic that just repeats the call at the same moment (the call coming out of speakers) is dropped. Anything you typed in the note
+while it processed is kept. If pm quits partway, it carries on at the next launch from the kept audio. The audio is deleted once the
+note has the transcript, unless **Keep recordings** (Settings → Call Transcription → Recording) is set to 1, 7 or 30 days. If
+transcription fails, the note says why and the audio is kept.
+
+**Rename speakers** on a transcript note lists each speaker with a few of their lines and a name field, and replaces the label
+throughout. **Suggest names with AI** asks the AI connected to pm (through `pm agent`) to guess from how people address each
+other: it fills in its guesses with the line that gave each away, and you check them before renaming. It is only a suggestion.
+
+**Add an AI summary above the transcript** (off by default) asks the same AI for a Summary, Decisions and Action items once the
+transcript is saved, and puts them above a *Transcript* heading. Only the transcript is sent, never the audio. Both AI features use
+`POST /notes/pm/:id/call-summary` and `POST /notes/pm/:id/speaker-names`, read with `GET /notes/pm/ai/:launch`.
+
+Mac only: iOS can't record other apps' audio, the web can't install native tools, and the CLI is out of scope. A transcript is an
+ordinary note, so it syncs to `~/.pm/notes` and shows in the web app and `pm` like any other.
 
 ## iPhone and iPad
 

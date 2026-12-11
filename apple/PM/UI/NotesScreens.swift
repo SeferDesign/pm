@@ -164,7 +164,12 @@ struct NotesScreen: View {
         PageStack(stacked: stacked) {
             VStack(spacing: 0) {
                 PageTitle(title: "Notes") {
-                    Button { creating = true } label: { Label("New note", icon: "plus") }.buttonStyle(.quiet)
+                    HStack(spacing: 8) {
+                        #if os(macOS)
+                        RecordMeetingButton()
+                        #endif
+                        Button { creating = true } label: { Label("New note", icon: "plus") }.buttonStyle(.quiet)
+                    }
                 }
                 Divider().overlay(Theme.divider)
                 NotesSyncBar()
@@ -219,7 +224,13 @@ struct NotesSection: View {
             VStack(spacing: 0) {
                 ZStack(alignment: .trailing) {
                     GroupHeader(title: "Notes", count: notes.count, icon: "file-text")
-                    Button { creating = true } label: { Label("New note", icon: "plus") }.buttonStyle(.quiet).padding(.trailing, 10)
+                    HStack(spacing: 4) {
+                        #if os(macOS)
+                        RecordMeetingButton(task: taskId, project: taskId == nil ? projectId : nil, client: taskId == nil && projectId == nil ? clientSlug : nil)
+                        #endif
+                        Button { creating = true } label: { Label("New note", icon: "plus") }.buttonStyle(.quiet)
+                    }
+                    .padding(.trailing, 10)
                 }
                 ForEach(notes) { note in
                     if taskId != nil {
@@ -355,6 +366,9 @@ struct NoteEditorScreen: View {
     @State private var clients: [Client] = []
     @State private var projects: [Project] = []
     @State private var retying = false
+    #if os(macOS)
+    @State private var renaming = false
+    #endif
 
     struct SuggestedTasks: Identifiable {
         let id = UUID()
@@ -411,6 +425,16 @@ struct NoteEditorScreen: View {
         .sheet(item: $suggestion) { found in
             NoteTasksView(tasks: found.tasks, projectId: found.projectId).environment(session)
         }
+        #if os(macOS)
+        .sheet(isPresented: $renaming) {
+            RenameSpeakersView(noteID: id, text: text, saveFirst: { if text != savedText { await save() } }, rename: { text = $0 }).environment(session)
+        }
+        // A recorded meeting filled this note in: show it, unless you have typed in the meantime.
+        .onChange(of: CallTranscription.shared.updatedNote) { _, updated in
+            guard updated == id, text == savedText, theirs == nil else { return }
+            Task { if let fresh = try? await session.get("/notes/pm/\(id)") as PMNote { adopt(fresh) } }
+        }
+        #endif
         .confirmationDialog("Delete \(note?.title ?? "this note")?", isPresented: $deleting, titleVisibility: .visible) {
             Button("Delete note", role: .destructive) { Task { await remove() } }
         } message: {
@@ -433,6 +457,12 @@ struct NoteEditorScreen: View {
                     .buttonStyle(.quiet)
                     .disabled(asking || preview || (selection.isBlank && text.isBlank))
                     .help("Ask AI to turn the highlighted text into tasks, or the whole note when nothing is highlighted")
+                    #if os(macOS)
+                    if !CTTranscript.speakers(in: text, samples: 0).isEmpty {
+                        Button { renaming = true } label: { Label("Rename speakers", icon: "users") }.buttonStyle(.quiet)
+                            .help("Replace Speaker 1, 2… with names throughout the transcript")
+                    }
+                    #endif
                     Button(role: .destructive) { deleting = true } label: { Label("Delete", icon: "trash-2") }.buttonStyle(.quiet)
                 }
             }

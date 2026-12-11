@@ -25,6 +25,33 @@ final class CallTranscription {
 
     var model: CTSpeechModel { CTCatalog.speechModel(modelID) }
 
+    /// Days to keep a meeting's audio after its note is made (0: delete it straight away).
+    var keepDays: Int {
+        didSet { UserDefaults.standard.set(keepDays, forKey: "callTranscription.keepDays") }
+    }
+    /// Whether a finished transcript gets an AI summary (Summary, Decisions, Action items) above it.
+    var summarize: Bool {
+        didSet { UserDefaults.standard.set(summarize, forKey: "callTranscription.summarize") }
+    }
+    /// Whether the "tell everyone you are recording" reminder shows before every recording, not just the first.
+    var remindEveryTime: Bool {
+        didSet { UserDefaults.standard.set(remindEveryTime, forKey: "callTranscription.remindEveryTime") }
+    }
+    var showsReminder: Bool { remindEveryTime || !UserDefaults.standard.bool(forKey: "callTranscription.reminded") }
+
+    /// The meeting being recorded.
+    var current: CTJob?
+    var pausedAt: Date?
+    /// A Record button was pressed: the main window shows the sheet for it.
+    var recordRequest: CTRecordRequest?
+    /// Meetings being transcribed, by job id: how far along (0…1) and what is happening.
+    var progress: [String: (Double, String)] = [:]
+    /// The last note a meeting filled in, so an open editor can reload it.
+    var updatedNote: Int?
+    var queue: [CTJob] = []
+    var worker: Task<Void, Never>?
+    var resumed = false
+
     enum TestState: Equatable {
         case idle
         case recording(Date)
@@ -46,6 +73,9 @@ final class CallTranscription {
         self.installer = installer
         modelID = UserDefaults.standard.string(forKey: "callTranscription.model") ?? CTCatalog.parakeet.id
         micUID = UserDefaults.standard.string(forKey: "callTranscription.mic") ?? ""
+        keepDays = UserDefaults.standard.integer(forKey: "callTranscription.keepDays")
+        summarize = UserDefaults.standard.bool(forKey: "callTranscription.summarize")
+        remindEveryTime = UserDefaults.standard.bool(forKey: "callTranscription.remindEveryTime")
         refresh()
     }
 
@@ -111,8 +141,12 @@ final class CallTranscription {
         }
     }
 
+    /// Recording can start: everything is installed and nothing is being recorded.
+    var canRecord: Bool { isReady && !recorder.isRecording }
+
     func removeAll() {
         if recorder.isRecording { recorder.stop() }
+        current = nil
         installer.removeAll()
         test = .idle
     }

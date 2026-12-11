@@ -61,6 +61,24 @@ struct CallTranscriptionSettings: View {
             TestRow(model: model, speak: $speak)
         }
 
+        Section("Recording") {
+            LabeledContent("Keep recordings") {
+                Picker("Keep recordings", selection: $model.keepDays) {
+                    Text("Delete when transcribed").tag(0)
+                    Text("For 1 day").tag(1)
+                    Text("For 7 days").tag(7)
+                    Text("For 30 days").tag(30)
+                }
+                .labelsHidden().fixedSize()
+            }
+            Toggle("Add an AI summary above the transcript", isOn: $model.summarize)
+            Text("Summary, Decisions and Action items, written by the AI connected to pm (it runs through pm agent). Only the finished transcript is sent, never the audio.")
+                .font(Theme.small).foregroundStyle(Theme.secondary)
+            Toggle("Remind me to tell people before every recording", isOn: $model.remindEveryTime)
+            Text("The reminder always shows before your first recording. Recording laws vary by place.")
+                .font(Theme.small).foregroundStyle(Theme.secondary)
+        }
+
         Section("Files") {
             LabeledContent("On this Mac") {
                 Text(usage == 0 ? "Nothing installed" : CTFormat.bytes(usage)).foregroundStyle(Theme.secondary)
