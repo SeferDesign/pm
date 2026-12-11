@@ -246,7 +246,7 @@ private struct PlanBody: View {
     private func header(_ current: [PlanBlock]) -> some View {
         let status = HStack(spacing: 10) {
             Chip(plan.isDrafting ? "AI is planning" : plan.isLocked ? "Booked" : "Proposed", icon: plan.isLocked ? "calendar-check" : plan.isDrafting ? "hourglass" : "file-text", tint: plan.isLocked ? Theme.success : Theme.secondary)
-            if plan.source == "claude" || plan.source == "device" { Label(plan.source == "device" ? "By AI on a device" : "By AI", icon: "sparkles").font(Theme.small).foregroundStyle(Theme.secondary) }
+            if plan.source == "claude" || plan.source == "device" { Label(plan.source == "device" ? "By AI (Apple FM)" : "By AI (Claude)", icon: "sparkles").font(Theme.small).foregroundStyle(Theme.secondary) }
             else if plan.source == "rules" { Text("By rules").font(Theme.small).foregroundStyle(Theme.secondary) }
         }
         return Group {

@@ -69,7 +69,7 @@ Code's non-interactive mode) with the request and takes back structured JSON. Th
 In the Mac, iPhone and iPad apps the AI can be the model that comes with Apple Intelligence, running on the device itself, so the
 plan needs neither `pm agent` nor your Claude subscription, and **nothing leaves the device** (the app sends only the answer to pm).
 This is automatic: when you make a plan, re-run it or ask the AI to revise it in an Apple app and the device has the model
-(Apple Intelligence on and ready), the app answers the request itself and the plan says "By AI on a device". Plans made on the
+(Apple Intelligence on and ready), the app answers the request itself and the plan says "By AI (Apple FM)" (a plan from Claude says "By AI (Claude)"; `pm agenda` shows "AI (Apple FM)" or "AI (Claude)"). Plans made on the
 web or with `pm agenda` keep using Claude through `pm agent`; they cannot use the device's model.
 
 - The model is small. pm checks its answer exactly as it checks Claude's, so a block that does not fit your free time is dropped,
