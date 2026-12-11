@@ -6,6 +6,7 @@ struct KeyShortcutTests {
     @Test func defaultsAreShownTheWayMacOSPrintsThem() {
         #expect(KeyShortcut.launcher.display == "⌃⌥Space")
         #expect(KeyShortcut.newTask.display == "⌃⌥N")
+        #expect(KeyShortcut.newTaskInApp.display == "⌘N")
         #expect(KeyShortcut(keyCode: 0, modifiers: [.command, .shift, .control, .option], label: "a").display == "⌃⌥⇧⌘A")
         #expect(KeyShortcut(keyCode: 122, modifiers: [.command], label: "").display == "⌘F1")
     }
@@ -21,6 +22,7 @@ struct KeyShortcutTests {
     @Test func menusShowLettersDigitsAndSpace() {
         #expect(KeyShortcut.launcher.menuKey == " ")
         #expect(KeyShortcut.newTask.menuKey == "n")
+        #expect(KeyShortcut.newTaskInApp.menuKey == "n")
         #expect(KeyShortcut(keyCode: 122, modifiers: [.command], label: "").menuKey == nil)
     }
 

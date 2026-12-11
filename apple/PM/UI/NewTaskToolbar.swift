@@ -3,12 +3,22 @@ import SwiftUI
 extension View {
     /// New task as a toolbar item on the iPad, where the page has no tab bar (a round Liquid Glass button at the top trailing corner,
     /// floating over the page). On the iPhone New task is the separate button after the tab bar instead (PhoneRoot), so this does
-    /// nothing there; the Mac has its own New task button and shortcut. Attach it inside the `NavigationStack` (or split view).
+    /// nothing there. On the Mac it is a button at the trailing end of the window's toolbar, opposite the Back button, so New task is
+    /// always one click away (and ⌘N). Attach it inside the `NavigationStack` (or split view).
     @ViewBuilder func newTaskToolbar() -> some View {
         #if os(macOS)
-        self
+        modifier(MacNewTaskToolbar())
         #else
         modifier(NewTaskToolbar())
+        #endif
+    }
+
+    /// New task in the Mac's toolbar, for the pages pushed onto a stack that have none of their own.
+    @ViewBuilder func macNewTaskToolbar() -> some View {
+        #if os(macOS)
+        modifier(MacNewTaskToolbar())
+        #else
+        self
         #endif
     }
 
@@ -34,6 +44,24 @@ extension View {
         #endif
     }
 }
+
+#if os(macOS)
+private struct MacNewTaskToolbar: ViewModifier {
+    @Environment(AppRouter.self) private var router
+
+    func body(content: Content) -> some View {
+        content.toolbar {
+            // The spacer pushes it to the trailing end, opposite the Back button.
+            ToolbarSpacer(.flexible, placement: .automatic)
+            ToolbarItem(placement: .automatic) {
+                Button { router.startNewTask() } label: { Lucide("plus-bold", size: 16) }
+                    .help("New task (\(ShortcutSettings.shared.shortcut(.newTaskInApp)?.display ?? "no shortcut"))")
+                    .accessibilityLabel("New task")
+            }
+        }
+    }
+}
+#endif
 
 #if !os(macOS)
 private struct SyncToolbar: ViewModifier {

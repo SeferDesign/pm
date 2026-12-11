@@ -270,8 +270,9 @@ struct DestinationView: View {
         switch destination {
         case .project(let ref): ProjectDetailScreen(ref: ref).taskPane()
         case .client(let slug): ClientDetailScreen(slug: slug).taskPane()
-        case .note(let id): NoteEditorScreen(id: id)
-        case .task(let id): TaskDetailView(id: id, pushed: true)
+        // On the Mac New task stays in the toolbar on these too (the iPad and iPhone have their own).
+        case .note(let id): NoteEditorScreen(id: id).macNewTaskToolbar()
+        case .task(let id): TaskDetailView(id: id, pushed: true).macNewTaskToolbar()
         // Only the iPhone's More tab pushes these, and it shows them itself.
         case .route: EmptyView()
         }

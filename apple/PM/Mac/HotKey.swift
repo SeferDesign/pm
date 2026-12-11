@@ -5,16 +5,37 @@ import Observation
 
 /// What a global shortcut does.
 enum ShortcutAction: String, CaseIterable, Identifiable {
-    case launcher, newTask
+    case launcher, newTask, newTaskInApp
 
     var id: String { rawValue }
-    var title: String { self == .launcher ? "Open the launcher" : "New task" }
-    var defaultShortcut: KeyShortcut { self == .launcher ? .launcher : .newTask }
-    fileprivate var hotKeyID: UInt32 { self == .launcher ? 1 : 2 }
+    var title: String {
+        switch self {
+        case .launcher: "Open the launcher"
+        case .newTask: "New task (from any app)"
+        case .newTaskInApp: "New task (in pm)"
+        }
+    }
+    var defaultShortcut: KeyShortcut {
+        switch self {
+        case .launcher: .launcher
+        case .newTask: .newTask
+        case .newTaskInApp: .newTaskInApp
+        }
+    }
+    /// A global shortcut works while another app is in front; the in-app one is the File menu's, and only works while pm is.
+    var isGlobal: Bool { self != .newTaskInApp }
+    fileprivate var hotKeyID: UInt32 {
+        switch self {
+        case .launcher: 1
+        case .newTask: 2
+        case .newTaskInApp: 3
+        }
+    }
 }
 
-/// The two global shortcuts (they work while another app is in front) and the choices behind them: the launcher opens with
-/// Control-Option-Space and a new task with Control-Option-N unless you change them in Settings. A shortcut can also be turned off.
+/// The shortcuts and the choices behind them: the launcher opens with Control-Option-Space and a new task with Control-Option-N from
+/// any app (global), and New task from inside pm is Command-N (a menu shortcut), unless you change them in Settings. A shortcut can
+/// also be turned off.
 @MainActor
 @Observable
 final class ShortcutSettings {
@@ -81,7 +102,8 @@ enum HotKey {
     static func register(_ shortcut: KeyShortcut?, for action: ShortcutAction) -> Bool {
         installHandler()
         if let reference = references.removeValue(forKey: action) { UnregisterEventHotKey(reference) }
-        guard let shortcut else { return true }
+        // The in-app shortcut is the menu's; there is nothing to register with the system.
+        guard action.isGlobal, let shortcut else { return true }
         var modifiers = 0
         if shortcut.modifiers.contains(.control) { modifiers |= controlKey }
         if shortcut.modifiers.contains(.option) { modifiers |= optionKey }
@@ -106,7 +128,7 @@ enum HotKey {
                 switch ShortcutAction.allCases.first(where: { $0.hotKeyID == id }) {
                 case .launcher: LauncherPanel.shared.toggle()
                 case .newTask: NewTaskPanel.shared.summon()
-                case nil: break
+                case .newTaskInApp, nil: break
                 }
             }
             return noErr

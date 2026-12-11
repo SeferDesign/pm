@@ -29,7 +29,7 @@ struct SettingsView: View {
                 ForEach(ShortcutAction.allCases) { action in
                     LabeledContent(action.title) { ShortcutRecorder(action: action) }
                 }
-                Text("They work from any app while pm is running. pm lives in the menu bar when its window is closed. Click a shortcut, then press the keys you want (hold Control, Option or Command).").font(Theme.small).foregroundStyle(Theme.secondary)
+                Text("The launcher and “from any app” shortcuts work from any app while pm is running (pm lives in the menu bar when its window is closed); “in pm” works while pm is in front. Click a shortcut, then press the keys you want (hold Control, Option or Command).").font(Theme.small).foregroundStyle(Theme.secondary)
                 Text("With text selected in another app, the New task shortcut starts the description with it. macOS asks once to let pm use Accessibility for that (System Settings → Privacy & Security → Accessibility); without it the form opens empty.").font(Theme.small).foregroundStyle(Theme.secondary)
             }
             #endif

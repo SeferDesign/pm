@@ -25,9 +25,10 @@ struct PMApp: App {
         .defaultSize(width: 1280, height: 800)
         .windowToolbarStyle(.unified(showsTitle: false))
         .commands {
-            CommandGroup(after: .newItem) {
+            // New task takes File's ⌘N from New Window (the one window is the app; a seferpm:// link goes to it).
+            CommandGroup(replacing: .newItem) {
+                menuButton("New Task…", .newTaskInApp) { Shared.router.startNewTask() }
                 menuButton("Open Launcher", .launcher) { LauncherPanel.shared.toggle() }
-                menuButton("New Task…", .newTask) { NewTaskPanel.shared.show() }
             }
             CommandMenu("Go") {
                 ForEach(Array(Route.allCases.prefix(8).enumerated()), id: \.element) { index, route in
@@ -53,7 +54,7 @@ struct PMApp: App {
         }
     }
 
-    /// A menu item that shows the shortcut you chose (the global shortcut itself is `HotKey`'s).
+    /// A menu item that shows the shortcut you chose (a global shortcut itself is `HotKey`'s).
     @ViewBuilder private func menuButton(_ title: String, _ action: ShortcutAction, run: @escaping () -> Void) -> some View {
         let shortcut = shortcuts.shortcut(action)
         if let shortcut, let key = shortcut.menuKey {
