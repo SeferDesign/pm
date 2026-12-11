@@ -444,7 +444,7 @@ struct NoteEditorScreen: View {
                     Lucide("triangle-alert").foregroundStyle(Theme.danger)
                     Text(aiError).font(Theme.small).foregroundStyle(Theme.primary)
                     Spacer()
-                    Button { self.aiError = nil } label: { Lucide("x") }.buttonStyle(.plain).foregroundStyle(Theme.secondary).accessibilityLabel("Dismiss")
+                    Button { self.aiError = nil } label: { Lucide("x") }.buttonStyle(.hoverIcon).foregroundStyle(Theme.secondary).accessibilityLabel("Dismiss")
                 }
                 .padding(.horizontal, 20).padding(.vertical, 8).background(Theme.raised)
             }

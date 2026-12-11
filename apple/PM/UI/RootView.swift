@@ -147,7 +147,7 @@ private struct Sidebar: View {
             HStack {
                 Spacer()
                 Button { LauncherPanel.shared.toggle() } label: { Lucide("search") }
-                    .buttonStyle(.plain).foregroundStyle(Theme.secondary).help("Open the launcher (\(ShortcutSettings.shared.shortcut(.launcherInApp)?.display ?? "no shortcut"))")
+                    .buttonStyle(.hoverIcon).foregroundStyle(Theme.secondary).help("Open the launcher (\(ShortcutSettings.shared.shortcut(.launcherInApp)?.display ?? "no shortcut"))")
             }
             .padding(.horizontal, 14).padding(.top, 12).padding(.bottom, 4)
             #else
@@ -177,7 +177,7 @@ private struct Sidebar: View {
                 .padding(.horizontal, 10).frame(height: 32)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain).disabled(session.isSyncing)
+            .buttonStyle(.hover).disabled(session.isSyncing)
             .padding(.horizontal, 8)
             .help("Refresh every source now")
             .accessibilityLabel(session.isSyncing ? "Syncing" : "Sync all sources")
@@ -187,7 +187,7 @@ private struct Sidebar: View {
                 Text(session.overviewError != nil ? "API not reachable" : session.agentOnline ? "pm agent online" : "pm agent offline").font(Theme.tiny).foregroundStyle(Theme.secondary)
                 Spacer()
                 #if !os(macOS)
-                Button { showSettings = true } label: { Lucide("settings") }.buttonStyle(.plain).foregroundStyle(Theme.secondary).accessibilityLabel("Settings")
+                Button { showSettings = true } label: { Lucide("settings") }.buttonStyle(.hoverIcon).foregroundStyle(Theme.secondary).accessibilityLabel("Settings")
                 #endif
             }
             .padding(.horizontal, 14).padding(.vertical, 10)
@@ -214,10 +214,31 @@ private struct Sidebar: View {
                 if route == .changes, session.unseenChanges > 0 { Text("\(session.unseenChanges)").font(Theme.tiny.weight(.semibold)).foregroundStyle(Theme.accent) }
             }
             .padding(.horizontal, 10).frame(height: 32)
-            .background(router.route == route ? Theme.selected : .clear, in: RoundedRectangle(cornerRadius: 6))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        // Selected is the darker fill; the others light up under the pointer.
+        .buttonStyle(SidebarItemStyle(selected: router.route == route))
+    }
+}
+
+/// A sidebar row: filled when it is the page open, and lit under the pointer when it is not.
+private struct SidebarItemStyle: ButtonStyle {
+    var selected: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        Lit(configuration: configuration, selected: selected)
+    }
+
+    private struct Lit: View {
+        var configuration: ButtonStyleConfiguration
+        var selected: Bool
+        @State private var hovering = false
+
+        var body: some View {
+            configuration.label
+                .background(selected || configuration.isPressed ? Theme.selected : hovering ? Theme.hover : .clear, in: RoundedRectangle(cornerRadius: 6))
+                .onHover { hovering = $0 }
+        }
     }
 }
 

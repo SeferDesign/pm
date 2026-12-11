@@ -42,9 +42,9 @@ final class NewTaskPanel: NSPanel {
 
     private var reading = false
 
-    func show(details: String = "") {
+    func show(details: String = "", clientSlug: String? = nil, projectRef: String? = nil) {
         // A fresh form each time, not what was left in it.
-        contentView = NSHostingView(rootView: NewTaskView(prefill: details, onClose: { [weak self] in self?.close() })
+        contentView = NSHostingView(rootView: NewTaskView(clientSlug: clientSlug, projectId: nil, projectRef: projectRef, prefill: details, onClose: { [weak self] in self?.close() })
             .environment(Shared.session).environment(Shared.router))
         setContentSize(NSSize(width: 480, height: 560))
         let screen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main

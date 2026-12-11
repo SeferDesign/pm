@@ -336,7 +336,7 @@ struct PlanBody: View {
                                 .padding(.horizontal, 10).padding(.vertical, 4)
                                 .overlay(Capsule().strokeBorder(Theme.divider, style: StrokeStyle(lineWidth: 1, dash: [3, 2])))
                         }
-                        .buttonStyle(.plain).foregroundStyle(Theme.secondary)
+                        .buttonStyle(.hover).foregroundStyle(Theme.secondary)
                         .disabled(plan.isLocked || plan.isDrafting || busy != nil)
                         .help("Ignored by the planner only. Click to count it again")
                     }
@@ -500,7 +500,7 @@ private struct BlockRow: View {
                 }
                 Spacer()
                 if !locked {
-                    Button { edit { $0.removed = true } } label: { Lucide("x").frame(width: 28, height: 28).contentShape(Rectangle()) }.buttonStyle(.plain).foregroundStyle(Theme.secondary).help("Remove from the plan")
+                    Button { edit { $0.removed = true } } label: { Lucide("x").frame(width: 28, height: 28).contentShape(Rectangle()) }.buttonStyle(.hover).foregroundStyle(Theme.secondary).help("Remove from the plan")
                 }
             }
             HStack(spacing: 8) {

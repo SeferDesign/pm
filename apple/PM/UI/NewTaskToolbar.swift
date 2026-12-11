@@ -4,7 +4,7 @@ extension View {
     /// New task as a toolbar item on the iPad, where the page has no tab bar (a round Liquid Glass button at the top trailing corner,
     /// floating over the page). On the iPhone New task is the separate button after the tab bar instead (PhoneRoot), so this does
     /// nothing there. On the Mac it is a button at the trailing end of the window's toolbar, opposite the Back button, so New task is
-    /// always one click away (and ⌘N). Attach it inside the `NavigationStack` (or split view).
+    /// always one click away (and ⌘N), with Settings and Sync at the leading end. Attach it inside the `NavigationStack` (or split view).
     @ViewBuilder func newTaskToolbar() -> some View {
         #if os(macOS)
         modifier(MacNewTaskToolbar())
@@ -34,8 +34,8 @@ extension View {
 }
 
 extension View {
-    /// Sync as a toolbar item, for the pages that had a Sync button (Today, In Progress). The Mac keeps the button on the page and in
-    /// the sidebar.
+    /// Sync as a toolbar item on the iPhone and iPad, for Today and In Progress. The Mac has it in every page's toolbar already
+    /// (`newTaskToolbar`), beside Settings.
     @ViewBuilder func syncToolbar() -> some View {
         #if os(macOS)
         self
@@ -46,12 +46,25 @@ extension View {
 }
 
 #if os(macOS)
+/// The window toolbar on the Mac, on every page: Settings and Sync at the leading end (beside the Back button, when there is one) and
+/// New task at the trailing end.
 private struct MacNewTaskToolbar: ViewModifier {
     @Environment(AppRouter.self) private var router
+    @Environment(AppSession.self) private var session
+    @Environment(\.openSettings) private var openSettings
 
     func body(content: Content) -> some View {
         content.toolbar {
-            // The spacer pushes it to the trailing end, opposite the Back button.
+            ToolbarItemGroup(placement: .navigation) {
+                Button { openSettings() } label: { Lucide("settings", size: 16) }
+                    .help("Settings (⌘,)")
+                    .accessibilityLabel("Settings")
+                Button { Task { await session.sync() } } label: { SyncIcon(spinning: session.isSyncing, size: 16) }
+                    .allowsHitTesting(!session.isSyncing)
+                    .help("Refresh every source now (\(ShortcutSettings.shared.shortcut(.syncInApp)?.display ?? "no shortcut"))")
+                    .accessibilityLabel(session.isSyncing ? "Syncing" : "Sync")
+            }
+            // The spacer pushes New task to the trailing end.
             ToolbarSpacer(.flexible, placement: .automatic)
             ToolbarItem(placement: .automatic) {
                 Button { router.startNewTask() } label: { Lucide("plus-bold", size: 16) }
@@ -62,6 +75,19 @@ private struct MacNewTaskToolbar: ViewModifier {
     }
 }
 #endif
+
+/// The sync icon: the same one the whole time, spinning while a sync runs instead of being swapped for a spinner.
+private struct SyncIcon: View {
+    var spinning: Bool
+    var size: CGFloat = 20
+
+    var body: some View {
+        TimelineView(.animation(paused: !spinning)) { context in
+            let turn = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1)
+            Lucide("refresh-cw-medium", size: size).foregroundStyle(Theme.primary).rotationEffect(.degrees(spinning ? turn * 360 : 0))
+        }
+    }
+}
 
 #if !os(macOS)
 private struct SyncToolbar: ViewModifier {
@@ -77,17 +103,6 @@ private struct SyncToolbar: ViewModifier {
                 .allowsHitTesting(!session.isSyncing)
                 .accessibilityLabel("Sync")
             }
-        }
-    }
-}
-
-private struct SyncIcon: View {
-    var spinning: Bool
-
-    var body: some View {
-        TimelineView(.animation(paused: !spinning)) { context in
-            let turn = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1)
-            Lucide("refresh-cw-medium", size: 20).foregroundStyle(Theme.primary).rotationEffect(.degrees(spinning ? turn * 360 : 0))
         }
     }
 }

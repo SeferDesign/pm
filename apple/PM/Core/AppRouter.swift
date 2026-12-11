@@ -143,18 +143,21 @@ final class AppRouter {
         path = [destination]
     }
 
-    /// Opens the New task form: a window of its own on the Mac, a sheet on iPhone and iPad. `text` starts the description.
+    /// Opens the New task form: a window of its own on the Mac, a sheet on iPhone and iPad. `text` starts the description, and from a
+    /// project's or a client's page the form starts on it.
     func startNewTask(text: String = "") {
+        let (client, project): (String?, String?)
+        switch (route, path.last) {
+        case (.projects, .project(let ref)?): (client, project) = (ref.split(separator: "/").first.map(String.init), ref)
+        case (.clients, .client(let slug)?): (client, project) = (slug, nil)
+        default: (client, project) = (nil, nil)
+        }
         #if os(macOS)
-        NewTaskPanel.shared.show(details: text)
+        NewTaskPanel.shared.show(details: text, clientSlug: client, projectRef: project)
         #else
         newTaskText = text
-        // From a project's or a client's page, the form starts on it.
-        switch (route, path.last) {
-        case (.projects, .project(let ref)?): newTaskClient = ref.split(separator: "/").first.map(String.init); newTaskProjectRef = ref
-        case (.clients, .client(let slug)?): newTaskClient = slug; newTaskProjectRef = nil
-        default: newTaskClient = nil; newTaskProjectRef = nil
-        }
+        newTaskClient = client
+        newTaskProjectRef = project
         showNewTask = true
         #endif
     }
