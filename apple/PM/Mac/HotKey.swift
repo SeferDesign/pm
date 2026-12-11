@@ -5,16 +5,43 @@ import Observation
 
 /// What a global shortcut does.
 enum ShortcutAction: String, CaseIterable, Identifiable {
-    case launcher, newTask
+    case launcher, newTask, newTaskInApp, launcherInApp, syncInApp
 
     var id: String { rawValue }
-    var title: String { self == .launcher ? "Open the launcher" : "New task" }
-    var defaultShortcut: KeyShortcut { self == .launcher ? .launcher : .newTask }
-    fileprivate var hotKeyID: UInt32 { self == .launcher ? 1 : 2 }
+    var title: String {
+        switch self {
+        case .launcher, .launcherInApp: "Open the launcher"
+        case .newTask, .newTaskInApp: "New task"
+        case .syncInApp: "Sync"
+        }
+    }
+    /// The title with where it works, for a message that has to tell two shortcuts apart.
+    var scopedTitle: String { isGlobal ? title : "\(title) in pm" }
+    var defaultShortcut: KeyShortcut {
+        switch self {
+        case .launcher: .launcher
+        case .newTask: .newTask
+        case .newTaskInApp: .newTaskInApp
+        case .launcherInApp: .launcherInApp
+        case .syncInApp: .syncInApp
+        }
+    }
+    /// A global shortcut works while another app is in front; an in-pm one is a menu item's, and only works while pm is.
+    var isGlobal: Bool { self == .launcher || self == .newTask }
+    fileprivate var hotKeyID: UInt32 {
+        switch self {
+        case .launcher: 1
+        case .newTask: 2
+        case .newTaskInApp: 3
+        case .launcherInApp: 4
+        case .syncInApp: 5
+        }
+    }
 }
 
-/// The two global shortcuts (they work while another app is in front) and the choices behind them: the launcher opens with
-/// Control-Option-Space and a new task with Control-Option-N unless you change them in Settings. A shortcut can also be turned off.
+/// The shortcuts and the choices behind them: the launcher opens with Control-Option-Space and a new task with Control-Option-N from
+/// any app (global); inside pm, New task is Command-N, the launcher Command-K and Sync Command-R (menu shortcuts). Settings changes
+/// any of them, and a shortcut can also be turned off.
 @MainActor
 @Observable
 final class ShortcutSettings {
@@ -36,7 +63,7 @@ final class ShortcutSettings {
         if let shortcut {
             guard shortcut.isUsable else { return "Hold Control, Option or Command with the key." }
             if let other = ShortcutAction.allCases.first(where: { $0 != action && self.shortcut($0) == shortcut }) {
-                return "\(shortcut.display) already opens “\(other.title.lowercased())”."
+                return "\(shortcut.display) already opens “\(other.scopedTitle.lowercased())”."
             }
         }
         let before = self.shortcut(action)
@@ -81,7 +108,8 @@ enum HotKey {
     static func register(_ shortcut: KeyShortcut?, for action: ShortcutAction) -> Bool {
         installHandler()
         if let reference = references.removeValue(forKey: action) { UnregisterEventHotKey(reference) }
-        guard let shortcut else { return true }
+        // The in-app shortcut is the menu's; there is nothing to register with the system.
+        guard action.isGlobal, let shortcut else { return true }
         var modifiers = 0
         if shortcut.modifiers.contains(.control) { modifiers |= controlKey }
         if shortcut.modifiers.contains(.option) { modifiers |= optionKey }
@@ -106,7 +134,7 @@ enum HotKey {
                 switch ShortcutAction.allCases.first(where: { $0.hotKeyID == id }) {
                 case .launcher: LauncherPanel.shared.toggle()
                 case .newTask: NewTaskPanel.shared.summon()
-                case nil: break
+                case .newTaskInApp, .launcherInApp, .syncInApp, nil: break
                 }
             }
             return noErr

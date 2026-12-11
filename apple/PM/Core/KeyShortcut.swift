@@ -19,6 +19,10 @@ nonisolated struct KeyShortcut: Codable, Equatable, Hashable, Sendable {
 
     static let launcher = KeyShortcut(keyCode: 49, modifiers: [.control, .option], label: "Space")
     static let newTask = KeyShortcut(keyCode: 45, modifiers: [.control, .option], label: "N")
+    /// New task from inside pm (a menu shortcut, not a global one).
+    static let newTaskInApp = KeyShortcut(keyCode: 45, modifiers: [.command], label: "N")
+    static let launcherInApp = KeyShortcut(keyCode: 40, modifiers: [.command], label: "K")
+    static let syncInApp = KeyShortcut(keyCode: 15, modifiers: [.command], label: "R")
 
     private static let names: [Int: String] = [
         49: "Space", 36: "↩", 76: "↩", 48: "⇥", 51: "⌫", 117: "⌦", 53: "⎋",

@@ -183,3 +183,31 @@ struct LogicTests {
         #expect(APIClient.requestURL(base: base, path: "overview")?.absoluteString == "http://127.0.0.1:9101/v1/overview")
     }
 }
+
+struct NotesFolderConfigTests {
+    private func home() throws -> URL {
+        let url = FileManager.default.temporaryDirectory.appending(path: "pm-home-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
+        return url
+    }
+
+    @Test func theNotesFolderIsSavedBesideTheRestOfTheConfig() throws {
+        let home = try home()
+        try FileManager.default.createDirectory(at: home.appending(path: ".pm"), withIntermediateDirectories: true)
+        try Data(#"{"url":"https://api.example.com","token":"abc","editor":"zed"}"#.utf8).write(to: home.appending(path: ".pm/config.json"))
+        #expect(Connection.readNotesFolder(home: home) == nil)
+        #expect(Connection.writeNotesFolder("/Users/me/Notes", home: home))
+        #expect(Connection.readNotesFolder(home: home) == "/Users/me/Notes")
+        let file = Connection.readCLIConfig(home: home)
+        #expect(file.url == "https://api.example.com" && file.token == "abc")
+        let text = try String(contentsOf: home.appending(path: ".pm/config.json"), encoding: .utf8)
+        #expect(text.contains("\"editor\" : \"zed\"") && text.contains("/Users/me/Notes"))
+    }
+
+    @Test func clearingTheFolderRemovesOnlyThatKey() throws {
+        let home = try home()
+        #expect(Connection.writeNotesFolder("/n", home: home))
+        #expect(Connection.writeNotesFolder(nil, home: home))
+        #expect(Connection.readNotesFolder(home: home) == nil)
+    }
+}

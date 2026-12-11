@@ -6,6 +6,7 @@ struct PMApp: App {
     @State private var router = Shared.router
     #if os(macOS)
     @State private var shortcuts = ShortcutSettings.shared
+    @AppStorage("menuBarIcon") private var menuBarIcon = true
     #endif
 
     #if os(macOS)
@@ -25,9 +26,12 @@ struct PMApp: App {
         .defaultSize(width: 1280, height: 800)
         .windowToolbarStyle(.unified(showsTitle: false))
         .commands {
-            CommandGroup(after: .newItem) {
-                menuButton("Open Launcher", .launcher) { LauncherPanel.shared.toggle() }
-                menuButton("New Task…", .newTask) { NewTaskPanel.shared.show() }
+            // New task takes File's ⌘N from New Window (the one window is the app; a seferpm:// link goes to it).
+            CommandGroup(replacing: .newItem) {
+                menuButton("New Task…", .newTaskInApp) { Shared.router.startNewTask() }
+                menuButton("Open Launcher", .launcherInApp) { LauncherPanel.shared.toggle() }
+                Divider()
+                menuButton("Sync", .syncInApp) { Task { await Shared.session.sync() } }
             }
             CommandMenu("Go") {
                 ForEach(Array(Route.allCases.prefix(8).enumerated()), id: \.element) { index, route in
@@ -36,7 +40,7 @@ struct PMApp: App {
             }
         }
 
-        MenuBarExtra("pm", image: Lucide.asset("list-todo")) {
+        MenuBarExtra("pm", image: Lucide.asset("list-todo"), isInserted: $menuBarIcon) {
             Button("Open Launcher") { LauncherPanel.shared.toggle() }
             Button("New Task…") { NewTaskPanel.shared.show() }
             Button("Open pm") { MainWindow.show() }
@@ -53,7 +57,7 @@ struct PMApp: App {
         }
     }
 
-    /// A menu item that shows the shortcut you chose (the global shortcut itself is `HotKey`'s).
+    /// A menu item that shows the shortcut you chose (a global shortcut itself is `HotKey`'s).
     @ViewBuilder private func menuButton(_ title: String, _ action: ShortcutAction, run: @escaping () -> Void) -> some View {
         let shortcut = shortcuts.shortcut(action)
         if let shortcut, let key = shortcut.menuKey {

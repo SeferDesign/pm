@@ -15,10 +15,12 @@ In the background the app only refreshes the sidebar's counts every minute.
 
 ## Two modes
 
-**The launcher** (Raycast-style): press **⌃⌥Space** from any app. Type to search tasks, projects and clients, or use what is
-already listed. Both shortcuts below can be changed (or turned off) in **Settings → Keyboard shortcuts**: click one and press the keys you want (hold Control, Option or Command). A shortcut another app or the system already uses is refused.
+On the Mac, **Settings** (⌘,) is laid out like System Settings: a sidebar of **General** (open pm at login, show pm in the menu bar), Account (sign-in), Tasks, **Notes** (the notes folder on this Mac, saved to `~/.pm/config.json` as `pm config --notes` does, which `pm agent` picks up within a minute; and the app notes files open in), Planning (calendars), Agents, Keyboard shortcuts, Connection (API address and token) and About. It opens on the topic you were last on. The iPhone and iPad show the same sections (without the Mac-only ones) on one page.
 
-- **Create**: *New task* (also **⌃⌥N** from any app, which opens the New task form in a small floating window without bringing pm forward; it starts on the last client and project you used). On iPhone and iPad it opens the form as a sheet. Once the task is made, the banner that says so has an **Open** button that goes straight to it.
+**The launcher** (Raycast-style): press **⌃⌥Space** from any app. Type to search tasks, projects and clients, or use what is
+already listed. The shortcuts below can be changed (or turned off) in **Settings → Keyboard shortcuts** (split into *From any app* and *In pm*; inside pm, **⌘N** is New task, **⌘K** the launcher and **⌘R** Sync, all in the File menu): click one and press the keys you want (hold Control, Option or Command). A shortcut another app or the system already uses is refused.
+
+- **Create**: *New task* (also **⌘N** inside pm, from the **File** menu or the **+** at the trailing end of the window's toolbar, which stays on every page, opposite the Back button; and **⌃⌥N** from any app, which opens the New task form in a small floating window without bringing pm forward; it starts on the last client and project you used). On iPhone and iPad it opens the form as a sheet. Once the task is made, the banner that says so has an **Open** button that goes straight to it.
   **With text selected** in the app in front, **⌃⌥N** starts the description with it (select a line in an email or a page, press the shortcut, add a title). It reads the selection through Accessibility, so macOS asks once to allow pm under System Settings → Privacy & Security → Accessibility; without that the form just opens empty. For an app that does not hand over its selection, pm presses ⌘C for you and puts your clipboard back.
 - **Agenda**: *Plan my day* (asks the AI, via the API), *Plan my week*, *Plan tomorrow*; and, once today has a plan, *Review
   today's plan* and *Approve & book today's plan* (one step, straight from the launcher). Today's blocks are listed under it. Plans from the launcher use your **Plan by** setting (project by default).
@@ -57,7 +59,7 @@ changed on both sides is marked **Conflict copy**, with a note on what to do abo
 through the agent.
 
 Which Google calendars to plan around or ignore, and which existing calendar planned events are added to, are set in the app's Settings (⌘,); like every planning setting they are yours alone (the app is signed in as you). Not in the app yet (use the web app or
-`pm`): creating and editing clients, pinning a project to an account, connecting accounts, the other planning settings, source settings, quick links and the notes folder.
+`pm`): creating and editing clients, pinning a project to an account, connecting accounts, the other planning settings, source settings and quick links.
 
 ## iPhone and iPad
 

@@ -63,4 +63,33 @@ nonisolated struct Connection: Equatable, Sendable {
               let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return (nil, nil) }
         return (json["url"] as? String, json["token"] as? String)
     }
+
+    /// The notes folder on this Mac, as `pm config --notes` saves it (`pm agent` sends it to a pm that cannot read it).
+    static func readNotesFolder(home: URL) -> String? {
+        guard let json = readConfigObject(home: home) else { return nil }
+        return (json["notes"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+    }
+
+    /// Saves (or, with nil, clears) the notes folder, leaving the rest of ~/.pm/config.json as it was. False when it cannot be written.
+    @discardableResult
+    static func writeNotesFolder(_ folder: String?, home: URL) -> Bool {
+        var json = readConfigObject(home: home) ?? [:]
+        if let folder, !folder.isEmpty { json["notes"] = folder } else { json.removeValue(forKey: "notes") }
+        let directory = home.appending(path: ".pm")
+        let file = directory.appending(path: "config.json")
+        do {
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            let data = try JSONSerialization.data(withJSONObject: json, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
+            try (data + Data("\n".utf8)).write(to: file, options: .atomic)
+            try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: file.path)
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    private static func readConfigObject(home: URL) -> [String: Any]? {
+        guard let data = try? Data(contentsOf: home.appending(path: ".pm/config.json")) else { return nil }
+        return try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+    }
 }
