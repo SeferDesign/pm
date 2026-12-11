@@ -234,7 +234,8 @@ final class LauncherModel {
             let date = command == .planTomorrow ? Day.adding(1, to: Day.today()) : Day.today()
             message = "Planning…"
             do {
-                let _: Plan = try await session.client().send("POST", "/plans", body: PlanCreate(kind: kind, date: date, instruction: nil, claude: true))
+                let plan: Plan = try await session.client().send("POST", "/plans", body: PlanCreate(kind: kind, date: date, instruction: nil, claude: true, engine: DevicePlanner.engine))
+                DevicePlanner.start(plan, session: session)
                 session.didChangeData()
                 router.openPlan(kind: kind, date: date)
                 close()

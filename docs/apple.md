@@ -105,7 +105,7 @@ saved. For the cloud pm, open **PM → Settings** (⌘,), enter `https://api.pm.
 sign-in page in a secure sheet (saved passwords, passkeys and two-factor work), keeps short-lived tokens in the Keychain and
 renews them, and shows up under **Account settings → API keys → Connected apps** on the web. When a server says you are signed
 out, the window shows a sign-in page. A Mac build with no team signature (`make run`, `make test`, an ad hoc install) keeps
-the sign-in in UserDefaults instead, because the Keychain would ask for your login password after every rebuild. Launches and plans that use AI still need `pm agent` running on the Mac.
+the sign-in in UserDefaults instead, because the Keychain would ask for your login password after every rebuild. Launches and plans that use AI still need `pm agent` running on the Mac, except plans made in the apps on a device with Apple Intelligence: the app answers those with the on-device model (see [planning](planning.md)) and falls back to the agent when it cannot.
 
 ## Links out to Linear and ClickUp
 

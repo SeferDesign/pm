@@ -2276,10 +2276,19 @@ fn clock(local: &str) -> String {
     clock::label(local)
 }
 
+/// Who made a plan: the rules, or the AI and which one (Claude through `pm agent`, or Apple's model on a device).
+fn source_label(source: &str) -> &str {
+    match source {
+        "claude" => "AI (Claude)",
+        "device" => "AI (Apple FM)",
+        other => other,
+    }
+}
+
 /// A plan as text: its blocks by day with the calendar around them, then what did not fit.
 fn plan_text(plan: &Value) -> String {
     let mut lines = vec![format!("{} plan {}{}  [{}, {}, by {}]", str_of(plan, "kind"), str_of(plan, "start_date"),
-        if str_of(plan, "kind") == "week" { format!(" to {}", str_of(plan, "end_date")) } else { String::new() }, str_of(plan, "status"), str_of(plan, "source"), str_of(plan, "by"))];
+        if str_of(plan, "kind") == "week" { format!(" to {}", str_of(plan, "end_date")) } else { String::new() }, str_of(plan, "status"), source_label(str_of(plan, "source")), str_of(plan, "by"))];
     if !str_of(plan, "summary").is_empty() {
         lines.push(clock::localize(str_of(plan, "summary")));
     }
@@ -2869,7 +2878,7 @@ mod tests {
         let fix = text.find(&format!("{}-{}  Fix it", clock("08:30"), clock("09:30"))).unwrap();
         let call = text.find(&format!("{}-{}  Call", clock("10:00"), clock("11:00"))).unwrap();
         assert!(fix < call && !text.contains("Birthday"));
-        assert!(text.contains("✓ on your calendar") && text.contains("Later thing  no room") && text.starts_with("day plan 2030-06-12"));
+        assert!(text.contains("proposed, AI (Claude), by") && text.contains("✓ on your calendar") && text.contains("Later thing  no room") && text.starts_with("day plan 2030-06-12"));
         assert!(Cli::try_parse_from(["pm", "agenda", "week", "--book", "--unbook"]).is_err());
         // The older flag names still work.
         assert!(Cli::try_parse_from(["pm", "agenda", "week", "--lock"]).is_ok());

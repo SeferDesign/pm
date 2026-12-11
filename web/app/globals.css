@@ -316,3 +316,15 @@
     @apply max-h-96 overflow-auto whitespace-pre-wrap rounded-md border border-border bg-muted/40 p-3 font-mono text-xs leading-relaxed;
   }
 }
+
+/* A toast about something still going on (a spinner: `toast.loading` and `progressToast`) is in the "in progress" blue, not the
+   green of a finished one. Sonner reads these variables for the toast's own type, so they win over its colors. */
+[data-sonner-toast][data-type='loading'],
+[data-sonner-toast].toast-progress {
+  --normal-bg: var(--info-soft);
+  --normal-border: var(--info);
+  --normal-text: var(--info);
+  --info-bg: var(--info-soft);
+  --info-border: var(--info);
+  --info-text: var(--info);
+}

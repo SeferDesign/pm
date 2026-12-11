@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
+import { progressToast } from '../lib/progress.js';
 
 const labels = { live: 'Live', local: 'Local', custom: 'Custom (set in .env)' };
 
@@ -23,7 +24,7 @@ export default function BizEnvironment({ environment, environments, webUrl, conn
         await send(true);
       });
       setCurrent(next);
-      toast.success(`Connecting to ${next} Biz`, { description: connected ? 'Connect your account again below.' : undefined });
+      progressToast(`Connecting to ${next} Biz`, { description: connected ? 'Connect your account again below.' : undefined });
       router.refresh();
     } catch (error) {
       setCurrent(environment);

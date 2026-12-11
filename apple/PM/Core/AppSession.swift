@@ -43,7 +43,8 @@ nonisolated struct FollowUpPrompt: Decodable, Sendable {
 
 /// A short message shown over the window: what a launch or a change did.
 struct Banner: Identifiable, Equatable {
-    enum Kind { case info, success, failure }
+    /// `progress` is for something still going on (starting, syncing, waiting), `success` for what is done or created.
+    enum Kind { case progress, success, failure }
     let id = UUID()
     var kind: Kind
     var text: String
@@ -251,7 +252,7 @@ final class AppSession {
             guard let chosen = await chooseRepo(repos, action: name) else { return }
             repo = chosen
         }
-        show(.info, "Starting \(name)…")
+        show(.progress, "Starting \(name)…")
         do {
             var body = LaunchBody(taskId: task?.id, projectId: projectId ?? task?.projectId, action: action, newThread: newThread, followup: followup, repo: repo)
             let queued: LaunchResult
@@ -278,7 +279,7 @@ final class AppSession {
                 default: continue
                 }
             }
-            show(.info, "Still waiting for pm agent.")
+            show(.progress, "Still waiting for pm agent.")
         } catch {
             show(.failure, error.localizedDescription)
         }
@@ -302,7 +303,7 @@ final class AppSession {
 
     /// Asks GitHub to run the task's pull request's failed checks again.
     func rerunChecks(_ task: PMTask) async {
-        show(.info, "Asking GitHub to re-run the failed checks…")
+        show(.progress, "Asking GitHub to re-run the failed checks…")
         do {
             let result: RerunResult = try await client().send("POST", "/tasks/\(task.id)/pull-request/rerun")
             show(.success, result.message)
@@ -338,7 +339,7 @@ final class AppSession {
         guard !isSyncing else { return }
         isSyncing = true
         defer { isSyncing = false }
-        show(.info, "Syncing…")
+        show(.progress, "Syncing…")
         do {
             let _: APIClient.Empty = try await client().send("POST", "/sync")
             await loadOverview()

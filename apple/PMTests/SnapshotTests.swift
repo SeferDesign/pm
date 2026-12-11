@@ -39,6 +39,17 @@ struct SnapshotTests {
         var body: some View { ColorField(hex: $hex) }
     }
 
+    @MainActor @Test func drawsTheBannerForProgressSuccessAndFailure() {
+        let shown: [(String, Banner.Kind, String)] = [("progress", .progress, "Planning again"), ("success", .success, "Added 3 events to your calendar"), ("failure", .failure, "Could not plan")]
+        for dark in [true, false] {
+            for (name, kind, text) in shown {
+                Shared.session.banner = Banner(kind: kind, text: text)
+                render(BannerView().padding(16), name: "banner-\(name)", dark: dark, size: CGSize(width: 380, height: 70))
+            }
+        }
+        Shared.session.banner = nil
+    }
+
     @MainActor @Test func drawsTheColorFieldAndTheLucideIcons() {
         let names = ["calendar-check", "house", "bell", "calendar-clock", "calendar-days", "list-todo", "folder-kanban", "users", "notebook-pen", "refresh-cw", "link-2", "rocket", "key-round",
                      "star-filled", "star", "flag", "circle-dot", "circle-dashed", "circle-check", "circle-x", "triangle-alert", "sparkles", "plus", "pencil", "trash-2", "search", "settings", "x", "check", "chevron-right"]

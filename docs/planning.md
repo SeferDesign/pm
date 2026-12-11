@@ -64,6 +64,22 @@ Code's non-interactive mode) with the request and takes back structured JSON. Th
   preferences. Nothing else leaves the machine, and nothing goes to the AI when "Let AI propose plans" is off.
 - If the agent is not running, you still get the rule-based plan right away.
 
+### On an Apple device
+
+In the Mac, iPhone and iPad apps the AI can be the model that comes with Apple Intelligence, running on the device itself, so the
+plan needs neither `pm agent` nor your Claude subscription, and **nothing leaves the device** (the app sends only the answer to pm).
+This is automatic: when you make a plan, re-run it or ask the AI to revise it in an Apple app and the device has the model
+(Apple Intelligence on and ready), the app answers the request itself and the plan says "By AI (Apple FM)" (a plan from Claude says "By AI (Claude)"; `pm agenda` shows "AI (Apple FM)" or "AI (Claude)"). Plans made on the
+web or with `pm agenda` keep using Claude through `pm agent`; they cannot use the device's model.
+
+- The model is small. pm checks its answer exactly as it checks Claude's, so a block that does not fit your free time is dropped,
+  and if none fit you keep the rule-based plan with a note. Re-run, or ask for a change, to try again.
+- If the request is too big for the model's context (a busy week), or the model fails or refuses, pm says why and asks the AI
+  through `pm agent` instead (the plan stays rule-based, with the reason, if the agent is not running).
+- Technically: with `engine: "device"` on `POST /plans`, `/plans/:id/rerun` or `/plans/:id/revise`, the API keeps the AI request on the
+  plan (`device_request` while it is drafting, no launch queued for the agent), and the app brings the answer back to
+  `POST /plans/:id/proposal`, as `pm agent` does. A plan nobody answers in three minutes settles on the rule-based one.
+
 ## Times
 
 Times are shown the way you write them: "8:50 PM" or "8:50 pm" on a 12-hour clock, "20:50" on a 24-hour one. The web app uses your

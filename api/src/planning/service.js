@@ -137,27 +137,32 @@ function summaryOf(blocks, deferred, days) {
  * A new plan for a day or a week. The rule-based plan is made at once, so there is always something to look at; when Claude
  * is wanted and the agent is running it is asked for a better one, and the plan stays "drafting" until that comes back.
  */
-export async function createPlan(deps, { kind, date, by = null, instruction = null, claude = true, now = Date.now() }) {
+export async function createPlan(deps, { kind, date, by = null, instruction = null, claude = true, device = false, now = Date.now() }) {
   const { store } = deps;
   const context = await buildContext(deps, { kind, date, by, now });
   if (!context.days.length) fail(409, kind === 'week' ? 'There are no working days left in that week' : 'That is not a day pm can plan');
-  const drafted = await draftPlan(deps, context, { instruction, claude, now });
+  const drafted = await draftPlan(deps, context, { instruction, claude, device, now });
   const days = context.days.map((item) => item.day);
   const plan = await store.createPlan({ user_id: deps.userId ?? null, kind, plan_by: context.by, start_date: days[0], end_date: days.at(-1), instruction, ...drafted });
-  if (drafted.status === 'drafting') await store.createLaunch({ action: 'plan', title: `Plan ${plan.start_date}`, options: { plan_id: plan.id } });
+  if (drafted.status === 'drafting' && !device) await store.createLaunch({ action: 'plan', title: `Plan ${plan.start_date}`, options: { plan_id: plan.id } });
   return plan;
 }
 
-/** The rule-based plan for a context, plus the request for Claude's when it is wanted and the agent is running. */
-async function draftPlan(deps, context, { instruction, claude, now }) {
+/**
+ * The rule-based plan for a context, plus the request for the AI's when it is wanted and something can answer it: `pm agent`
+ * (running Claude) when it is online, or, with `device`, the Apple app that asked, which answers with the model on its own device
+ * and so needs no agent. A device request is kept on the plan (`via: 'device'`) for that app to take.
+ */
+async function draftPlan(deps, context, { instruction, claude, device = false, now }) {
   const { blocks, deferred } = proposeBlocks({ days: context.days, candidates: context.candidates, settings: context.settings });
   const ready = withIds(blocks);
   let note = null;
   let request = null;
   let status = 'proposed';
   if (claude && context.settings.use_claude) {
-    if (await deps.agentOnline()) {
+    if (device || await deps.agentOnline()) {
       request = planningRequest({ days: context.days, candidates: context.candidates, settings: context.settings, zone: context.zone, now, instruction, by: context.by });
+      if (device) request.via = 'device';
       status = 'drafting';
     } else {
       note = 'pm agent is not running on your Mac, so this is the rule-based plan. Start it with `pm agent install` to have AI plan.';
@@ -194,13 +199,13 @@ export async function ignoreEvents(deps, plan, ignored, { now = Date.now() } = {
  * the events you ignored counted as free. Claude is asked again when it is on and the agent is running; the rules plan
  * comes first either way. Blocks you edited by hand are replaced. A booked plan has to be unbooked first.
  */
-export async function rerunPlan(deps, plan, { claude = true, now = Date.now() } = {}) {
+export async function rerunPlan(deps, plan, { claude = true, device = false, now = Date.now() } = {}) {
   const { store } = deps;
   if (plan.status === 'locked') fail(409, 'Unbook the plan first: its blocks are on your calendar');
   const context = await buildContext(deps, { kind: plan.kind, date: plan.start_date, by: plan.plan_by, now, ignored: plan.ignored_events });
-  const drafted = await draftPlan(deps, context, { instruction: plan.instruction, claude, now });
+  const drafted = await draftPlan(deps, context, { instruction: plan.instruction, claude, device, now });
   const updated = await store.updatePlan(plan.id, { ...drafted, revision: plan.revision + 1 });
-  if (drafted.status === 'drafting') await store.createLaunch({ action: 'plan', title: `Re-run plan ${plan.start_date}`, options: { plan_id: plan.id } });
+  if (drafted.status === 'drafting' && !device) await store.createLaunch({ action: 'plan', title: `Re-run plan ${plan.start_date}`, options: { plan_id: plan.id } });
   return updated;
 }
 
@@ -219,24 +224,25 @@ export async function applyProposal(deps, plan, { output, error }) {
   }
   const notes = [...parsed.dropped, ...problems.map((item) => `a block for task ${item.block.task_id} was dropped: ${item.reason}`)];
   return settled({
-    source: 'claude', blocks: withIds(valid.map((block) => ({ ...block, tasks: context.candidates.find((task) => task.id === block.task_id)?.tasks, id: undefined }))), deferred: parsed.deferred,
+    source: plan.request?.via === 'device' ? 'device' : 'claude', blocks: withIds(valid.map((block) => ({ ...block, tasks: context.candidates.find((task) => task.id === block.task_id)?.tasks, id: undefined }))), deferred: parsed.deferred,
     summary: parsed.summary || summaryOf(valid, parsed.deferred, context.days), note: notes.length ? `The AI's plan was adjusted: ${notes.slice(0, 3).join('; ')}.` : null,
     revision: plan.revision + 1
   });
 }
 
-/** Asks Claude to change the plan the way you said. Needs the agent. */
-export async function revisePlan(deps, plan, instruction, { now = Date.now() } = {}) {
+/** Asks the AI to change the plan the way you said. Needs the agent, unless an Apple app answers with the model on its device. */
+export async function revisePlan(deps, plan, instruction, { device = false, now = Date.now() } = {}) {
   const { store } = deps;
   const context = await buildContext(deps, { kind: plan.kind, date: plan.start_date, by: plan.plan_by, now, ignored: plan.ignored_events });
   if (!context.settings.use_claude) fail(409, 'AI is switched off in the planning settings');
-  if (!(await deps.agentOnline())) fail(409, 'pm agent is not running on your Mac, and the AI runs through it. Start it with `pm agent install`');
+  if (!device && !(await deps.agentOnline())) fail(409, 'pm agent is not running on your Mac, and the AI runs through it. Start it with `pm agent install`');
   const request = planningRequest({
     days: context.days, candidates: context.candidates, settings: context.settings, zone: context.zone, now, instruction, by: context.by,
     previous: { blocks: plan.blocks.filter((block) => !block.removed) }
   });
+  if (device) request.via = 'device';
   const updated = await store.updatePlan(plan.id, { status: 'drafting', request, instruction, note: null });
-  await store.createLaunch({ action: 'plan', title: `Revise plan ${plan.start_date}`, options: { plan_id: plan.id } });
+  if (!device) await store.createLaunch({ action: 'plan', title: `Revise plan ${plan.start_date}`, options: { plan_id: plan.id } });
   return updated;
 }
 
@@ -423,7 +429,7 @@ export async function describePlan(deps, plan, { now = Date.now() } = {}) {
   const live = plan.blocks.filter((block) => !block.removed);
   return {
     id: plan.id, kind: plan.kind, by: plan.plan_by || 'task', start_date: plan.start_date, end_date: plan.end_date, status: plan.status, source: plan.source, summary: localizeTimes(plan.summary, deps.locale),
-    note: localizeTimes(plan.note, deps.locale), instruction: plan.instruction, revision: plan.revision, locked_at: plan.locked_at, zone: context.zone,
+    note: localizeTimes(plan.note, deps.locale), device_request: plan.status === 'drafting' && plan.request?.via === 'device' ? { system: plan.request.system, prompt: plan.request.prompt } : null, instruction: plan.instruction, revision: plan.revision, locked_at: plan.locked_at, zone: context.zone,
     settings: { work_start: context.settings.work_start, work_end: context.settings.work_end },
     rules: describeRules(context.settings, deps.locale),
     blocks: live.map((block) => ({ id: block.id, task_id: block.task_id, title: block.title, tasks: (block.tasks || []).map(({ id, title }) => ({ id, title })), ...when(block.start, context.zone, 'start'), ...when(block.end, context.zone, 'end'), minutes: Math.round((block.end - block.start) / MINUTE), reason: localizeTimes(block.reason, deps.locale), on_calendar: Boolean(block.event) })),

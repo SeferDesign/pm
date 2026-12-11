@@ -2,6 +2,7 @@
 
 import { toast } from 'sonner';
 import { apiFetch } from './client-api.js';
+import { progressToast } from './progress.js';
 import { appLink } from './format.js';
 
 export const launchLabels = { agent: 'an agent', rex: 'Rex tab', editor: 'editor' };
@@ -85,7 +86,7 @@ export async function launch({ taskId, projectId, action = 'agent', app, newThre
         return;
       }
     }
-    toast.info('Still waiting for pm agent', { id, description: 'See Launches for the result.' });
+    progressToast('Still waiting for pm agent', { id, description: 'See Launches for the result.' });
   } catch (error) {
     toast.error(`Could not start ${launchLabels[action]}`, { id, description: error.message });
   }
