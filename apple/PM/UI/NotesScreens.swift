@@ -646,6 +646,21 @@ struct NoteTasksView: View {
         var hasDue = false
         var due = Date()
         var preview = false
+        /// Made somewhere other than the project and place chosen for the rest.
+        var custom = false
+        var project = 0
+        var destination = ""
+    }
+
+    /// Where a task goes: its own project and place when it has them, else the ones chosen at the top.
+    private struct Place {
+        var project: Int
+        /// Nil until they are loaded.
+        var list: [TaskDestination]?
+        var chosen: TaskDestination?
+        var ready: Bool { project != 0 && (list == nil ? false : chosen != nil) }
+        /// GitHub issues have no due date.
+        var dueDateAllowed: Bool { chosen?.supportsDueDate ?? true }
     }
 
     @State private var drafts: [Draft]
@@ -655,6 +670,8 @@ struct NoteTasksView: View {
     @State private var projects: [Project] = []
     @State private var destinations: [TaskDestination]?
     @State private var destination = ""
+    /// The places of the projects tasks were sent elsewhere to, by project id.
+    @State private var otherPlaces: [Int: [TaskDestination]] = [:]
     @State private var saving = false
     @State private var error: String?
 
@@ -665,10 +682,19 @@ struct NoteTasksView: View {
 
     private var usable: [Project] { projects.filter(\.canCreateTasks) }
     private var chosen: TaskDestination? { destinations?.first { $0.key == destination } }
-    /// GitHub issues have no due date.
-    private var dueDateAllowed: Bool { chosen?.supportsDueDate ?? true }
+    private func place(_ draft: Draft) -> Place {
+        guard draft.custom else { return Place(project: project, list: destinations, chosen: chosen) }
+        let list = otherPlaces[draft.project]
+        return Place(project: draft.project, list: list, chosen: list?.first { $0.key == draft.destination } ?? list?.first)
+    }
+    /// The projects whose places the tasks sent elsewhere need.
+    private var otherProjects: [Int] { Set(drafts.filter { $0.include && $0.custom && $0.project != 0 }.map(\.project)).sorted() }
     private var ticked: [Draft] { drafts.filter { $0.include && !$0.title.trimmingCharacters(in: .whitespaces).isEmpty } }
-    private var canCreate: Bool { !saving && project != 0 && !ticked.isEmpty && (destinations == nil || !destination.isEmpty) }
+    private var canCreate: Bool {
+        !saving && !ticked.isEmpty && ticked.allSatisfy { draft in
+            draft.custom ? place(draft).ready : project != 0 && (destinations == nil || !destination.isEmpty)
+        }
+    }
     private var createLabel: String { saving ? "Creating…" : ticked.count == 1 ? "Create 1 task" : "Create \(ticked.count) tasks" }
 
     var body: some View {
@@ -709,7 +735,7 @@ struct NoteTasksView: View {
                     }
                 }
             } footer: {
-                Text("AI suggested these from the text you highlighted, or the whole note. Untick any you don't want, or give one a due date; they're assigned to you.\(dueDateAllowed ? "" : " GitHub issues have no due date.")").font(Theme.small).foregroundStyle(Theme.secondary)
+                Text("AI suggested these from the text you highlighted, or the whole note. Untick any you don't want, give one a due date, or send one somewhere else; they're assigned to you.").font(Theme.small).foregroundStyle(Theme.secondary)
             }
             ForEach($drafts) { $draft in
                 Section {
@@ -717,7 +743,8 @@ struct NoteTasksView: View {
                         TextField("Title", text: $draft.title)
                     }
                     if draft.include {
-                        if dueDateAllowed {
+                        let there = place(draft)
+                        if there.dueDateAllowed {
                             HStack(spacing: 10) {
                                 Toggle("Due date", isOn: $draft.hasDue)
                                 Button("Today") { draft.hasDue = true; draft.due = Day.date(Day.today()) ?? Date() }
@@ -725,6 +752,25 @@ struct NoteTasksView: View {
                                     .help("Make it due today")
                             }
                             if draft.hasDue { DatePicker("Due", selection: $draft.due, displayedComponents: .date) }
+                        } else {
+                            Text("GitHub issues have no due date.").font(Theme.small).foregroundStyle(Theme.secondary)
+                        }
+                        Toggle("Somewhere else", isOn: Binding(get: { draft.custom }, set: { on in
+                            draft.custom = on
+                            if on && draft.project == 0 { draft.project = project; draft.destination = destination }
+                        }))
+                        .help("Make this one in another project, or another place, than the rest")
+                        if draft.custom {
+                            LabeledContent("Project") {
+                                RichMenuPicker(selection: Binding(get: { draft.project }, set: { draft.project = $0; draft.destination = "" }),
+                                               options: usable.map { .init($0.id, $0.name, detail: $0.clientName, mark: .color(Color(hex: $0.clientColor))) })
+                            }
+                            if let list = there.list, !list.isEmpty {
+                                LabeledContent("Create in") {
+                                    RichMenuPicker(selection: Binding(get: { there.chosen?.key ?? "" }, set: { draft.destination = $0 }),
+                                                   options: list.map { .init($0.key, $0.place, detail: $0.kindLabel, mark: .source($0.source)) })
+                                }
+                            }
                         }
                     }
                 }
@@ -773,6 +819,20 @@ struct NoteTasksView: View {
             }
         }
         .task(id: project) { await loadDestinations() }
+        .task(id: otherProjects) { await loadOtherPlaces() }
+    }
+
+    private func loadOtherPlaces() async {
+        for id in otherProjects where otherPlaces[id] == nil {
+            do {
+                let found: TaskDestinations = try await session.get("/projects/\(id)/destinations")
+                otherPlaces[id] = found.destinations
+                if found.destinations.isEmpty, let problem = found.problems?.first { error = problem }
+            } catch {
+                otherPlaces[id] = []
+                self.error = error.localizedDescription
+            }
+        }
     }
 
     private func loadDestinations() async {
@@ -797,10 +857,11 @@ struct NoteTasksView: View {
         var made = 0
         for draft in ticked {
             let text = draft.body.trimmingCharacters(in: .whitespacesAndNewlines)
+            let there = place(draft)
             do {
                 let _: CreatedTask = try await session.client().send("POST", "/tasks", body: NewTaskBody(
-                    project: project, title: draft.title.trimmingCharacters(in: .whitespaces), body: text.isEmpty ? nil : text, dueDate: draft.hasDue && dueDateAllowed ? Day.string(draft.due) : nil,
-                    destination: chosen.map { .init(source: $0.source, kind: $0.kind, id: $0.id) }, assignToMe: true))
+                    project: there.project, title: draft.title.trimmingCharacters(in: .whitespaces), body: text.isEmpty ? nil : text, dueDate: draft.hasDue && there.dueDateAllowed ? Day.string(draft.due) : nil,
+                    destination: there.chosen.map { .init(source: $0.source, kind: $0.kind, id: $0.id) }, assignToMe: true))
                 drafts.removeAll { $0.id == draft.id }
                 made += 1
             } catch {

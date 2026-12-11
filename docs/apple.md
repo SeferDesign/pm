@@ -49,7 +49,7 @@ client, or a client's project; a note is tied to a task from that task's page), 
 (headings, emphasis, code, links, list markers), with an **Edit / Preview** switch; it saves a second after you stop typing. If
 it changed somewhere else in the meantime (the web app, or its file on your Mac) you're asked to **Use theirs** or **Keep mine**.
 Highlight text and choose **Make tasks with AI** (the toolbar button, or the text's context menu; with nothing highlighted the toolbar button uses the whole note): `pm agent` asks the AI, and
-you review what it suggests (untick, edit, give any a due date, choose the project) before the tasks are made at GitHub, ClickUp or Linear. See
+you review what it suggests (untick, edit, give any a due date, switch **Somewhere else** on for any to choose its own project and place, choose the project) before the tasks are made at GitHub, ClickUp or Linear. See
 [Notes written in pm](sources.md) for how they sync with `~/.pm/notes` on your Mac.
 
 **Sync status**: the Notes page has a bar under its title saying how the copy on your Mac is doing: in step, *N notes waiting for

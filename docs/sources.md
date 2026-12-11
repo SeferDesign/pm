@@ -121,7 +121,7 @@ Highlight text in a note and choose **Make tasks with AI** (web and Apple; `pm n
 terminal). With nothing highlighted it uses the whole note (up to 20,000 characters), and skips work the text says is done (such as
 a ticked `- [x]` item). The proposed descriptions are Markdown, edited with the same Write / Preview editor as a new task's. AI, run by `pm agent` on your Mac the same way it proposes plans (`claude -p`, no tools), suggests one task per
 piece of work in the passage, with a description only when the passage has detail the task needs. You untick, edit, and
-give any a due date (ClickUp and Linear; GitHub issues have none), choose the project (the note's, by default) and where it goes, then pm creates the ones you keep at GitHub, ClickUp or
+give any a due date (ClickUp and Linear; GitHub issues have none), send any to a different project or place with its **Make this one somewhere else** switch (the rest go where you choose at the top; the terminal makes them all in one project), choose the project (the note's, by default) and where it goes, then pm creates the ones you keep at GitHub, ClickUp or
 Linear, exactly as **New task** does. Nothing is created until you say so (`pm note tasks … --create` in the terminal, where
 `--due tomorrow` dates all the tasks and `--due 2=2026-12-31` just the second one, as numbered in the list).
 The agent has to be running; without it pm says so.
