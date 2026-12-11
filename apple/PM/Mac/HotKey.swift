@@ -5,38 +5,43 @@ import Observation
 
 /// What a global shortcut does.
 enum ShortcutAction: String, CaseIterable, Identifiable {
-    case launcher, newTask, newTaskInApp
+    case launcher, newTask, newTaskInApp, launcherInApp, syncInApp
 
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .launcher: "Open the launcher"
+        case .launcher, .launcherInApp: "Open the launcher"
         case .newTask, .newTaskInApp: "New task"
+        case .syncInApp: "Sync"
         }
     }
     /// The title with where it works, for a message that has to tell two shortcuts apart.
-    var scopedTitle: String { self == .newTaskInApp ? "New task in pm" : title }
+    var scopedTitle: String { isGlobal ? title : "\(title) in pm" }
     var defaultShortcut: KeyShortcut {
         switch self {
         case .launcher: .launcher
         case .newTask: .newTask
         case .newTaskInApp: .newTaskInApp
+        case .launcherInApp: .launcherInApp
+        case .syncInApp: .syncInApp
         }
     }
-    /// A global shortcut works while another app is in front; the in-app one is the File menu's, and only works while pm is.
-    var isGlobal: Bool { self != .newTaskInApp }
+    /// A global shortcut works while another app is in front; an in-pm one is a menu item's, and only works while pm is.
+    var isGlobal: Bool { self == .launcher || self == .newTask }
     fileprivate var hotKeyID: UInt32 {
         switch self {
         case .launcher: 1
         case .newTask: 2
         case .newTaskInApp: 3
+        case .launcherInApp: 4
+        case .syncInApp: 5
         }
     }
 }
 
 /// The shortcuts and the choices behind them: the launcher opens with Control-Option-Space and a new task with Control-Option-N from
-/// any app (global), and New task from inside pm is Command-N (a menu shortcut), unless you change them in Settings. A shortcut can
-/// also be turned off.
+/// any app (global); inside pm, New task is Command-N, the launcher Command-K and Sync Command-R (menu shortcuts). Settings changes
+/// any of them, and a shortcut can also be turned off.
 @MainActor
 @Observable
 final class ShortcutSettings {
@@ -129,7 +134,7 @@ enum HotKey {
                 switch ShortcutAction.allCases.first(where: { $0.hotKeyID == id }) {
                 case .launcher: LauncherPanel.shared.toggle()
                 case .newTask: NewTaskPanel.shared.summon()
-                case .newTaskInApp, nil: break
+                case .newTaskInApp, .launcherInApp, .syncInApp, nil: break
                 }
             }
             return noErr

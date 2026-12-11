@@ -1,5 +1,9 @@
 import AuthenticationServices
 import SwiftUI
+#if os(macOS)
+import AppKit
+import ServiceManagement
+#endif
 
 struct SettingsView: View {
     var body: some View {
@@ -9,10 +13,11 @@ struct SettingsView: View {
         // The phone and the iPad: one page of sections.
         Form {
             AccountSection()
-            ConnectionSection()
             AgentAppSection()
+            NotesSettingsSection()
             CalendarsSection()
             if Platform.hasTaskPane { TaskOpeningSection() }
+            ConnectionSection()
             AboutSection()
         }
         .formStyle(.grouped)
@@ -20,39 +25,74 @@ struct SettingsView: View {
     }
 }
 
+/// A form section whose title the Mac's Settings leaves out when the topic's own title says the same.
+struct SettingsSection<Content: View>: View {
+    var title: String
+    @ViewBuilder var content: Content
+    @Environment(\.showsSectionTitles) private var showsTitle
+
+    init(_ title: String, @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.content = content()
+    }
+
+    var body: some View {
+        Section {
+            content
+        } header: {
+            if showsTitle { Text(title) }
+        }
+    }
+}
+
+private struct SectionTitlesKey: EnvironmentKey { static let defaultValue = true }
+extension EnvironmentValues {
+    var showsSectionTitles: Bool {
+        get { self[SectionTitlesKey.self] }
+        set { self[SectionTitlesKey.self] = newValue }
+    }
+}
+
 #if os(macOS)
 /// The Mac's Settings window, laid out like System Settings: a sidebar of topics and the chosen topic's options beside it.
 private struct MacSettings: View {
     enum Pane: String, CaseIterable, Identifiable {
-        case account, tasks, planning, agents, shortcuts, about
+        case general, account, tasks, notes, planning, agents, shortcuts, connection, about
         var id: String { rawValue }
         var title: String {
             switch self {
+            case .general: "General"
             case .account: "Account"
             case .tasks: "Tasks"
+            case .notes: "Notes"
             case .planning: "Planning"
             case .agents: "Agents"
             case .shortcuts: "Keyboard shortcuts"
+            case .connection: "Connection"
             case .about: "About"
             }
         }
         var icon: String {
             switch self {
+            case .general: "settings"
             case .account: "user-round"
             case .tasks: "list-todo"
+            case .notes: "notebook-pen"
             case .planning: "calendar"
             case .agents: "bot"
             case .shortcuts: "keyboard"
+            case .connection: "link-2"
             case .about: "info"
             }
         }
     }
 
     // Opens on the topic you were last on.
-    @AppStorage("settings.pane") private var stored = Pane.account.rawValue
+    @AppStorage("settings.pane") private var stored = Pane.general.rawValue
 
+    private var current: Pane { Pane(rawValue: stored) ?? .general }
     private var pane: Binding<Pane?> {
-        Binding(get: { Pane(rawValue: stored) ?? .account }, set: { if let value = $0 { stored = value.rawValue } })
+        Binding(get: { current }, set: { if let value = $0 { stored = value.rawValue } })
     }
 
     var body: some View {
@@ -64,20 +104,22 @@ private struct MacSettings: View {
             .navigationSplitViewColumnWidth(190)
             .toolbar(removing: .sidebarToggle)
         } detail: {
-            let current = Pane(rawValue: stored) ?? .account
             Form {
                 switch current {
-                case .account:
-                    AccountSection()
-                    ConnectionSection()
+                case .general: GeneralSection()
+                case .account: AccountSection()
                 case .tasks: TaskOpeningSection()
+                case .notes: NotesSettingsSection()
                 case .planning: CalendarsSection()
                 case .agents: AgentAppSection()
                 case .shortcuts: ShortcutsSections()
+                case .connection: ConnectionSection()
                 case .about: AboutSection()
                 }
             }
             .formStyle(.grouped)
+            // A topic with one section does not repeat its title above it; the shortcuts' two sections keep theirs.
+            .environment(\.showsSectionTitles, current == .shortcuts)
             .navigationTitle(current.title)
         }
         .navigationSplitViewStyle(.balanced)
@@ -85,17 +127,48 @@ private struct MacSettings: View {
     }
 }
 
+/// Starting pm at login, and whether it shows in the menu bar.
+private struct GeneralSection: View {
+    @AppStorage("menuBarIcon") private var menuBarIcon = true
+    @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
+    @State private var message: String?
+
+    var body: some View {
+        SettingsSection("General") {
+            Toggle("Open pm when you log in", isOn: Binding(get: { launchAtLogin }, set: { setLaunchAtLogin($0) }))
+            Toggle("Show pm in the menu bar", isOn: $menuBarIcon)
+            if let message { Text(message).font(Theme.small).foregroundStyle(Theme.danger) }
+            Text("The menu bar item opens the launcher and New task, and keeps pm's global shortcuts working while its window is closed. pm agent starts at login on its own (pm agent install).")
+                .font(Theme.small).foregroundStyle(Theme.secondary)
+        }
+        .onAppear { launchAtLogin = SMAppService.mainApp.status == .enabled }
+    }
+
+    private func setLaunchAtLogin(_ on: Bool) {
+        message = nil
+        do {
+            if on { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() }
+        } catch {
+            message = error.localizedDescription
+        }
+        launchAtLogin = SMAppService.mainApp.status == .enabled
+        if on, SMAppService.mainApp.status == .requiresApproval {
+            message = "Allow pm under System Settings → General → Login Items."
+        }
+    }
+}
+
 /// The global shortcuts (they work while another app is in front) and the ones that only work while pm is.
 private struct ShortcutsSections: View {
     var body: some View {
-        Section("From any app") {
+        SettingsSection("From any app") {
             ForEach(ShortcutAction.allCases.filter(\.isGlobal)) { action in
                 LabeledContent(action.title) { ShortcutRecorder(action: action) }
             }
             Text("They work while pm is running; pm lives in the menu bar when its window is closed.").font(Theme.small).foregroundStyle(Theme.secondary)
             Text("With text selected in another app, the New task shortcut starts the description with it. macOS asks once to let pm use Accessibility for that (System Settings → Privacy & Security → Accessibility); without it the form opens empty.").font(Theme.small).foregroundStyle(Theme.secondary)
         }
-        Section("In pm") {
+        SettingsSection("In pm") {
             ForEach(ShortcutAction.allCases.filter { !$0.isGlobal }) { action in
                 LabeledContent(action.title) { ShortcutRecorder(action: action) }
             }
@@ -114,7 +187,7 @@ private struct ConnectionSection: View {
     @State private var status = ""
 
     var body: some View {
-        Section("Connection") {
+        SettingsSection("Connection") {
             TextField("API address", text: $url, prompt: Text(Connection.defaultURL))
             SecureField("Access token", text: $token)
             HStack {
@@ -150,7 +223,7 @@ private struct ConnectionSection: View {
 
 private struct AboutSection: View {
     var body: some View {
-        Section("About") {
+        SettingsSection("About") {
             LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "PMVersion") as? String ?? "dev")
         }
     }
@@ -162,7 +235,7 @@ private struct TaskOpeningSection: View {
 
     var body: some View {
         @Bindable var router = router
-        Section("Tasks") {
+        SettingsSection("Tasks") {
             LabeledContent("Open a task") {
                 RichMenuPicker(selection: $router.taskOpening, options: AppRouter.TaskOpening.allCases.map { .init($0, $0.title, mark: .symbol($0.icon)) })
             }
@@ -180,7 +253,7 @@ private struct CalendarsSection: View {
     @State private var message: String?
 
     var body: some View {
-        Section("Calendars to plan around") {
+        SettingsSection("Calendars to plan around") {
             if calendars.isEmpty {
                 Text(message ?? "No calendars yet. Connect a Google account on the Accounts page.").font(Theme.small).foregroundStyle(Theme.secondary)
             }
@@ -262,7 +335,7 @@ private struct AccountSection: View {
     @State private var error: String?
 
     var body: some View {
-        Section("Account") {
+        SettingsSection("Account") {
             if session.connection.oauth != nil {
                 LabeledContent("Signed in", value: session.email ?? "yes")
                 Button("Sign out") { Task { await session.signOut() } }
@@ -294,4 +367,82 @@ private struct AccountSection: View {
             self.error = error.localizedDescription
         }
     }
+}
+
+/// Where notes are: the folder on this Mac (which `pm agent` reads and sends to a pm that cannot) and the app notes files open in.
+private struct NotesSettingsSection: View {
+    @Environment(AppSession.self) private var session
+    @State private var app = "obsidian"
+    @State private var apps = ["obsidian", "zed", "vscode", "cursor"]
+    #if os(macOS)
+    @State private var folder = Connection.readNotesFolder(home: Connection.homeDirectory) ?? ""
+    @State private var message: String?
+    #endif
+
+    private static let names = ["obsidian": "Obsidian", "zed": "Zed", "vscode": "VS Code", "cursor": "Cursor"]
+
+    var body: some View {
+        SettingsSection("Notes") {
+            #if os(macOS)
+            LabeledContent("Notes folder on this Mac") {
+                HStack(spacing: 8) {
+                    Text(folder.isEmpty ? "Not set" : (folder as NSString).abbreviatingWithTildeInPath)
+                        .foregroundStyle(folder.isEmpty ? Theme.secondary : Theme.primary).lineLimit(1).truncationMode(.middle)
+                    Button("Choose…") { choose() }.buttonStyle(.quiet)
+                    if !folder.isEmpty { Button("Clear") { save(nil) }.buttonStyle(.quiet) }
+                }
+            }
+            if let message { Text(message).font(Theme.small).foregroundStyle(Theme.danger) }
+            Text("pm agent reads this folder and sends it to pm (within a minute of a change), and keeps pm's own notes in ~/.pm/notes. The same setting as pm config --notes.")
+                .font(Theme.small).foregroundStyle(Theme.secondary)
+            #endif
+            LabeledContent("Open notes files in") {
+                RichMenuPicker(selection: Binding(get: { app }, set: { value in Task { await choose(app: value) } }),
+                               options: apps.map { .init($0, Self.names[$0] ?? $0, mark: .symbol("file-text")) })
+            }
+            Text("The app that notes links open. For Obsidian the notes folder has to be inside a vault.").font(Theme.small).foregroundStyle(Theme.secondary)
+        }
+        .task { await load() }
+    }
+
+    private func load() async {
+        if let choices: NotesAppChoices = try? await session.get("/settings") {
+            app = choices.notesApp
+            apps = choices.notesApps
+        }
+    }
+
+    private func choose(app value: String) async {
+        let before = app
+        app = value
+        do {
+            let saved: NotesAppSetting = try await session.client().send("PATCH", "/settings", body: NotesAppSetting(notesApp: value))
+            app = saved.notesApp
+        } catch {
+            app = before
+            session.show(.failure, error.localizedDescription)
+        }
+    }
+
+    #if os(macOS)
+    private func choose() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.allowsMultipleSelection = false
+        panel.prompt = "Choose"
+        panel.message = "Choose your notes folder"
+        if !folder.isEmpty { panel.directoryURL = URL(fileURLWithPath: folder) }
+        if panel.runModal() == .OK, let url = panel.url { save(url.path) }
+    }
+
+    private func save(_ path: String?) {
+        if Connection.writeNotesFolder(path, home: Connection.homeDirectory) {
+            folder = path ?? ""
+            message = nil
+        } else {
+            message = "Could not save to ~/.pm/config.json."
+        }
+    }
+    #endif
 }

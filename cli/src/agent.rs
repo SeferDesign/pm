@@ -151,7 +151,10 @@ pub fn run(api: &Api, config: &Config, editor: Option<&str>, once: bool, out: &O
         // A pm that cannot read your notes folder (the cloud one) is sent it whenever it changes.
         if last_notes.elapsed() >= Duration::from_secs(60) {
             last_notes = Instant::now();
-            if let Err(error) = send_notes(api, config, &mut notes_sent) {
+            // Read the config again each time: the folder can be changed (in the Mac app's Settings, or `pm config --notes`) while the
+            // agent runs.
+            let fresh = crate::config::load().ok();
+            if let Err(error) = send_notes(api, fresh.as_ref().unwrap_or(config), &mut notes_sent) {
                 eprintln!("pm agent: could not send the notes: {error:#}");
             }
         }

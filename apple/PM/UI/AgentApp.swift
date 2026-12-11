@@ -26,7 +26,7 @@ struct AgentAppSection: View {
     @State private var app = "t3"
 
     var body: some View {
-        Section("Agents") {
+        SettingsSection("Agents") {
             LabeledContent("Start agents in") {
                 RichMenuPicker(selection: Binding(get: { app }, set: { value in Task { await choose(value) } }), options: AgentApp.options())
             }
@@ -51,4 +51,14 @@ struct AgentAppSection: View {
             session.show(.failure, error.localizedDescription)
         }
     }
+}
+
+nonisolated struct NotesAppSetting: Codable, Sendable {
+    var notesApp: String
+}
+
+/// What `GET /settings` says about the app notes files open in.
+nonisolated struct NotesAppChoices: Decodable, Sendable {
+    var notesApp: String
+    var notesApps: [String]
 }

@@ -144,7 +144,7 @@ private struct Sidebar: View {
             HStack {
                 Spacer()
                 Button { LauncherPanel.shared.toggle() } label: { Lucide("search") }
-                    .buttonStyle(.plain).foregroundStyle(Theme.secondary).help("Open the launcher (\(ShortcutSettings.shared.shortcut(.launcher)?.display ?? "no shortcut"))")
+                    .buttonStyle(.plain).foregroundStyle(Theme.secondary).help("Open the launcher (\(ShortcutSettings.shared.shortcut(.launcherInApp)?.display ?? "no shortcut"))")
             }
             .padding(.horizontal, 14).padding(.top, 12).padding(.bottom, 4)
             #else

@@ -6,6 +6,7 @@ struct PMApp: App {
     @State private var router = Shared.router
     #if os(macOS)
     @State private var shortcuts = ShortcutSettings.shared
+    @AppStorage("menuBarIcon") private var menuBarIcon = true
     #endif
 
     #if os(macOS)
@@ -28,7 +29,9 @@ struct PMApp: App {
             // New task takes File's ⌘N from New Window (the one window is the app; a seferpm:// link goes to it).
             CommandGroup(replacing: .newItem) {
                 menuButton("New Task…", .newTaskInApp) { Shared.router.startNewTask() }
-                menuButton("Open Launcher", .launcher) { LauncherPanel.shared.toggle() }
+                menuButton("Open Launcher", .launcherInApp) { LauncherPanel.shared.toggle() }
+                Divider()
+                menuButton("Sync", .syncInApp) { Task { await Shared.session.sync() } }
             }
             CommandMenu("Go") {
                 ForEach(Array(Route.allCases.prefix(8).enumerated()), id: \.element) { index, route in
@@ -37,7 +40,7 @@ struct PMApp: App {
             }
         }
 
-        MenuBarExtra("pm", image: Lucide.asset("list-todo")) {
+        MenuBarExtra("pm", image: Lucide.asset("list-todo"), isInserted: $menuBarIcon) {
             Button("Open Launcher") { LauncherPanel.shared.toggle() }
             Button("New Task…") { NewTaskPanel.shared.show() }
             Button("Open pm") { MainWindow.show() }
