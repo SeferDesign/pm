@@ -19,7 +19,11 @@ nonisolated struct PMTask: Codable, Hashable, Identifiable, Sendable {
     var estimateMinutes: Int?
     var dueDate: String?
     var plannedFor: String?
+    /// The day it was started, where its source says (Linear does).
     var startDate: String?
+    /// When it last changed at its source, else when pm last changed it (ISO 8601).
+    var sourceUpdatedAt: String?
+    var updatedAt: String?
     /// When it was finished, as a moment (ISO 8601).
     var completedAt: String?
     var focus: Bool
@@ -54,6 +58,15 @@ nonisolated struct PMTask: Codable, Hashable, Identifiable, Sendable {
         return "Done · \(Day.short(Day.string(moment)))"
     }
     var isActive: Bool { state == "active" }
+    /// The last time the task changed.
+    var lastUpdated: Date? { (sourceUpdatedAt ?? updatedAt).flatMap(ISO8601DateFormatter.moment) }
+    /// "Updated 3 hours ago · Started Dec 4": when it last changed and, if it has been, when it was started. Nil with neither.
+    var historyText: String? {
+        var parts: [String] = []
+        if let moment = lastUpdated { parts.append("Updated \(moment.formatted(.relative(presentation: .named, unitsStyle: .wide)))") }
+        if let start = startDate, start <= Day.today() { parts.append("Started \(Day.short(start))") }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
     /// The day this task is for: the one planned for it, else its due date.
     var scheduledDay: String? { plannedFor ?? dueDate }
     /// pm can change the due date at its source for ClickUp, Linear and Jira; GitHub issues have none of their own.

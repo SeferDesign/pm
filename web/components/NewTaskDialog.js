@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Plus, UserRound, UserRoundX } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
+import { today } from '../lib/format.js';
 import BrandIcon from './BrandIcon.js';
 import RichSelect, { ColorDot } from './RichSelect.js';
 import { destinationKey as keyOf, destinationParts, sourceNames, supportsDueDate } from '../lib/destinations.js';
@@ -177,7 +178,10 @@ export default function NewTaskDialog({ client = null, project = null, size = 's
               </div>
               <label className="grid gap-1 text-sm">
                 <span className="form-label">Due date <span className="font-normal text-muted-foreground">(optional)</span></span>
-                <Input type="date" value={dueDateAllowed ? dueDate : ''} onChange={(event) => setDueDate(event.target.value)} disabled={!dueDateAllowed} aria-label="Due date" />
+                <span className="flex gap-2">
+                  <Input type="date" value={dueDateAllowed ? dueDate : ''} onChange={(event) => setDueDate(event.target.value)} disabled={!dueDateAllowed} aria-label="Due date" />
+                  <Button type="button" variant="outline" onClick={() => setDueDate(today())} disabled={!dueDateAllowed || dueDate === today()}>Today</Button>
+                </span>
                 {!dueDateAllowed ? <span className="text-xs text-muted-foreground">GitHub issues have no due date.</span> : null}
               </label>
             </div>

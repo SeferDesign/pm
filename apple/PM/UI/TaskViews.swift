@@ -4,33 +4,42 @@ import SwiftUI
 struct TaskMenu: View {
     @Environment(AppSession.self) private var session
     var task: PMTask
+    /// The task's own page, which has buttons for starting, finishing, focusing, the agent, the due date and the pull request: its
+    /// More menu leaves those out rather than say them twice.
+    var onPage = false
+    /// The page also has buttons for Rex, the editor and the prompt when there is room for them; without room they stay here.
+    var toolButtons = false
 
     var body: some View {
         if task.isDone {
-            Button("Reopen") { Task { await session.update(task, status: "open") } }
+            if !onPage || task.kind == "pr" { Button("Reopen") { Task { await session.update(task, status: "open") } } }
         } else {
-            if !task.isActive { Button("Start") { Task { await session.update(task, status: "in_progress") } } }
-            Button("Mark done") { Task { await session.update(task, status: "done") } }
+            if !onPage {
+                if !task.isActive { Button("Start") { Task { await session.update(task, status: "in_progress") } } }
+                Button("Mark done") { Task { await session.update(task, status: "done") } }
+            }
             Button("Drop") { Task { await session.update(task, status: "dropped") } }
         }
-        Button(task.focus ? "Remove from focus" : "Add to focus") { Task { await session.update(task, focus: !task.focus) } }
+        if !onPage { Button(task.focus ? "Remove from focus" : "Add to focus") { Task { await session.update(task, focus: !task.focus) } } }
         Menu("Plan for") {
             Button("Today") { Task { await session.update(task, plannedFor: .some(Day.today())) } }
             Button("Tomorrow") { Task { await session.update(task, plannedFor: .some(Day.adding(1, to: Day.today()))) } }
             Button("Next Monday") { Task { await session.update(task, plannedFor: .some(Day.adding(7, to: Day.monday(of: Day.today())))) } }
             if task.plannedFor != nil { Button("Clear") { Task { await session.update(task, plannedFor: .some(nil)) } } }
         }
-        if task.canChangeDueDate {
+        if task.canChangeDueDate && !onPage {
             Menu("Due date") { DueDateMenuItems(task: task) }
         }
         if task.canMoveProject { MoveToProjectMenu(task: task) }
         Divider()
-        Button("Start Agent") { Task { await session.launch(task: task) } }
+        if !onPage { Button("Start Agent") { Task { await session.launch(task: task) } } }
         Button("Start a new agent") { Task { await session.launch(task: task, newThread: true) } }
-        Button("Open in Rex") { Task { await session.launch(task: task, action: "rex") } }
-        Button("Open in editor") { Task { await session.launch(task: task, action: "editor") } }
-        Button("Copy as prompt") { Task { await session.copyPrompt(task) } }
-        if let pr = task.prStatus {
+        if !toolButtons {
+            Button("Open in Rex") { Task { await session.launch(task: task, action: "rex") } }
+            Button("Open in editor") { Task { await session.launch(task: task, action: "editor") } }
+            Button("Copy as prompt") { Task { await session.copyPrompt(task) } }
+        }
+        if let pr = task.prStatus, !onPage {
             Divider()
             PullRequestMenuItems(task: task, status: pr)
         }
@@ -200,6 +209,40 @@ private struct TaskDetailBody: View {
     var asPage = false
     private var task: PMTask { detail.task }
 
+    /// Start, finish and focus the task: its main buttons.
+    @ViewBuilder private var primaryButtons: some View {
+        if task.isDone {
+            DoneBadge(text: task.doneText)
+            if task.kind != "pr" { Button("Reopen") { Task { await session.update(task, status: "open") } }.buttonStyle(.quiet) }
+        } else {
+            if !task.isActive { Button("Start") { Task { await session.update(task, status: "in_progress") } }.buttonStyle(.quiet) }
+            Button { Task { await session.update(task, status: "done") } } label: { Label("Mark done", icon: "check") }.buttonStyle(.tinted(Theme.success))
+        }
+        Button { Task { await session.update(task, focus: !task.focus) } } label: { Label(task.focus ? "Focused" : "Focus", icon: task.focus ? "star-filled" : "star") }.buttonStyle(.quiet)
+    }
+
+    /// Open the task in Rex or the editor, or copy it as a prompt: icons only, so they fit beside the main buttons.
+    @ViewBuilder private var toolButtons: some View {
+        toolButton("Open in Rex", icon: "terminal") { await session.launch(task: task, action: "rex") }
+        toolButton("Open in editor", icon: "code-xml") { await session.launch(task: task, action: "editor") }
+        toolButton("Copy as prompt", icon: "clipboard") { await session.copyPrompt(task) }
+    }
+
+    private func toolButton(_ title: String, icon: String, action: @escaping () async -> Void) -> some View {
+        Button { Task { await action() } } label: { Lucide(icon) }
+            .buttonStyle(.quiet)
+            .accessibilityLabel(title)
+            .help(title)
+    }
+
+    /// What is left that the buttons do not already do.
+    private func moreMenu(toolButtons: Bool) -> some View {
+        Menu {
+            TaskMenu(task: task, onPage: true, toolButtons: toolButtons)
+        } label: { Label("More", icon: "ellipsis") }
+        .menuStyle(.button).buttonStyle(.quiet).fixedSize()
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
@@ -211,20 +254,26 @@ private struct TaskDetailBody: View {
 
                 FlowChips(task: task)
 
-                // Wraps onto a second line when the pane is narrow; no button is ever shortened.
-                FlowLayout(spacing: 6) {
-                    if task.isDone {
-                        DoneBadge(text: task.doneText)
-                        if task.kind != "pr" { Button("Reopen") { Task { await session.update(task, status: "open") } }.buttonStyle(.quiet) }
-                    } else {
-                        if !task.isActive { Button("Start") { Task { await session.update(task, status: "in_progress") } }.buttonStyle(.quiet) }
-                        Button { Task { await session.update(task, status: "done") } } label: { Label("Mark done", icon: "check") }.buttonStyle(.tinted(Theme.success))
+                if let history = task.historyText {
+                    Text(history).font(Theme.small).foregroundStyle(Theme.secondary)
+                }
+                #if os(macOS)
+                RepoFolders(paths: task.projectRepos ?? task.projectRepoPath.map { [$0] } ?? [])
+                #endif
+
+                // With room, one row: what to do to the task, then its tools as icons at the end. Without, the buttons wrap onto a
+                // second line (no button is ever shortened) and the tools move into More.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 6) {
+                        primaryButtons
+                        Spacer(minLength: 12)
+                        toolButtons
+                        moreMenu(toolButtons: true)
                     }
-                    Button { Task { await session.update(task, focus: !task.focus) } } label: { Label(task.focus ? "Focused" : "Focus", icon: task.focus ? "star-filled" : "star") }.buttonStyle(.quiet)
-                    Menu {
-                        TaskMenu(task: task)
-                    } label: { Label("More", icon: "ellipsis") }
-                    .menuStyle(.button).buttonStyle(.quiet).fixedSize()
+                    FlowLayout(spacing: 6) {
+                        primaryButtons
+                        moreMenu(toolButtons: false)
+                    }
                 }
 
                 Button { Task { await session.launch(task: task) } } label: { Label("Start Agent", icon: "sparkles") }
@@ -288,6 +337,33 @@ private struct TaskDetailBody: View {
         }
     }
 }
+
+#if os(macOS)
+/// The project's folders on this Mac: each one's own name (the last part of its path) with a button that copies the whole path.
+private struct RepoFolders: View {
+    @Environment(AppSession.self) private var session
+    var paths: [String]
+
+    var body: some View {
+        if !paths.isEmpty {
+            FlowLayout(spacing: 10) {
+                ForEach(paths, id: \.self) { path in
+                    HStack(spacing: 4) {
+                        Lucide("folder", size: 12)
+                        Text((path as NSString).lastPathComponent).font(Theme.mono).textSelection(.enabled)
+                        Button { Pasteboard.copy(path); session.show(.success, "Copied the folder's path") } label: { Lucide("copy", size: 12) }
+                            .buttonStyle(.plain)
+                            .frame(width: 22, height: 22).contentShape(Rectangle())
+                            .accessibilityLabel("Copy the path of \((path as NSString).lastPathComponent)")
+                            .help("Copy the path: \(path)")
+                    }
+                    .foregroundStyle(Theme.secondary)
+                }
+            }
+        }
+    }
+}
+#endif
 
 /// Where the task lives: its source (GitHub, ClickUp, Linear or Jira) and its id there, which opens it.
 private struct SourceLine: View {
