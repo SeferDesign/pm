@@ -3,7 +3,7 @@ import { timeAgo } from '../../lib/format.js';
 import { ConnectButton, DisconnectButton } from '../../components/AccountButtons.js';
 import JiraConnectForm from '../../components/JiraConnectForm.js';
 import BizEnvironment from '../../components/BizEnvironment.js';
-import CalendarPicker from '../../components/CalendarPicker.js';
+import Link from 'next/link';
 import BrandIcon from '../../components/BrandIcon.js';
 import Notice from '../../components/Notice.js';
 import PageHeading from '../../components/PageHeading.js';
@@ -26,15 +26,12 @@ export default async function AccountsPage({ searchParams }) {
   const { data, error } = await getApiData('/accounts');
   if (error) return <Notice>{error}</Notice>;
   const [connectedProvider, connectedLogin] = (connected || '').split(':');
-  const hasGoogle = data.accounts.some((account) => account.provider === 'google');
-  const calendarData = hasGoogle ? (await getApiData('/calendars')).data : null;
-  const calendars = calendarData?.calendars ?? [];
 
   return (
     <>
       <PageHeading title="Accounts" description="Connect as many GitHub, ClickUp, Linear and Jira accounts as you work in. A project reads its repository, lists or teams with the account you pick for it, or with whichever connected account can see it." />
       {signInError ? <Notice title="Sign-in did not finish">{signInError}</Notice> : null}
-      {connected ? <p className="text-sm text-success">Connected {about[connectedProvider]?.label} {connectedLogin}. {connectedProvider === 'google' ? 'Choose which of its calendars to plan around below.' : 'Its projects are syncing now.'}</p> : null}
+      {connected ? <p className="text-sm text-success">Connected {about[connectedProvider]?.label} {connectedLogin}. {connectedProvider === 'google' ? 'Choose which of its calendars to plan around in Planning settings.' : 'Its projects are syncing now.'}</p> : null}
       <div className="grid gap-4 lg:grid-cols-2 2xl:grid-cols-3">
         {Object.entries(about).map(([provider, info]) => {
           const status = data.providers[provider];
@@ -65,10 +62,7 @@ export default async function AccountsPage({ searchParams }) {
                   </ul>
                 ) : <p className="text-muted-foreground">No {info.label} accounts connected.</p>}
                 {provider === 'google' && accounts.length ? (
-                  <div className="grid gap-2">
-                    <h3 className="text-sm font-medium">Calendars to plan around</h3>
-                    <CalendarPicker key={calendars.map((calendar) => calendar.id).join(',')} calendars={calendars} target={calendarData?.target ?? null} />
-                  </div>
+                  <p className="text-muted-foreground">Which calendars to plan around, and where planned events go, is each person&apos;s own choice: set it in <Link href="/plan/settings#calendars" className="underline">Planning settings</Link>.</p>
                 ) : null}
                 {provider === 'biz' ? <BizEnvironment environment={status.environment} environments={status.environments} webUrl={status.web_url} connected={accounts.length > 0} /> : null}
                 {provider === 'biz' && !accounts.length ? <p className="text-muted-foreground">pm registers itself with Biz the first time (local Biz has to be running); you approve it on Biz&apos;s own page.</p> : null}

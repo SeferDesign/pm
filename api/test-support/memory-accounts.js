@@ -254,7 +254,7 @@ export function createAccountsMemory() {
       if (!apiKey) return undefined;
       apiKey.last_used_at = new Date().toISOString();
       apiKey.updated_at = new Date().toISOString();
-      return { scope: apiKey.scope };
+      return { scope: apiKey.scope, user_id: apiKey.user_id };
     },
     async createOAuthClient(input) {
       const client = { ...input, created_at: new Date().toISOString() };

@@ -137,7 +137,7 @@ export default function PlanSettings({ settings, calendars, target }) {
         </div>
       </section>
 
-      <section className="form-section">
+      <section className="form-section" id="calendars">
         <h2>Calendars</h2>
         {list.length ? (
           <>

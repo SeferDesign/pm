@@ -955,7 +955,7 @@ export function createApp({
     if (selection.length > 20000) fail(400, 'Highlight less text: up to 20,000 characters');
     if (!(await agentStatus()).online) fail(409, 'AI runs through pm agent on your Mac, and it is not running. Start it with `pm agent install`');
     const project = note.project ? await store.getProject(note.project.id) : null;
-    const planning = await loadPlanning(store).catch(() => ({}));
+    const planning = await loadPlanning(store, req.authUserId ?? null).catch(() => ({}));
     const request = noteTasksRequest({ selection, note, project, model: planning.claude_model || null });
     const launch = await store.createLaunch({ projectId: project?.id ?? null, action: 'ai', title: `Tasks from ${note.title}`, options: { purpose: 'note-tasks', note_id: note.id, request } });
     res.status(202).json({ id: launch.id, status: launch.status });
