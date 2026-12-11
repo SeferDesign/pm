@@ -3,6 +3,15 @@ import Testing
 @testable import PM
 
 struct LogicTests {
+    @Test func plannerOpensOnTomorrowFromTwoPm() {
+        let calendar = Calendar.current
+        func at(_ hour: Int) -> Date { calendar.date(from: DateComponents(year: 2026, month: 12, day: 31, hour: hour, minute: 0))! }
+        #expect(Day.planning(now: at(9)) == "2026-12-31")
+        #expect(Day.planning(now: at(13)) == "2026-12-31")
+        #expect(Day.planning(now: at(14)) == "2027-01-01")
+        #expect(Day.planning(now: at(23)) == "2027-01-01")
+    }
+
     @Test func dayArithmetic() {
         #expect(Day.adding(1, to: "2026-12-31") == "2027-01-01")
         #expect(Day.adding(-1, to: "2026-12-09") == "2026-12-08")

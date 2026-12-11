@@ -411,7 +411,7 @@ struct AgendaArgs {
     /// day (default) or week.
     #[arg(default_value = "day", value_parser = ["day", "week"])]
     kind: String,
-    /// The day (YYYY-MM-DD), or any day of the week; today if left out.
+    /// The day (YYYY-MM-DD), or any day of the week; today if left out, or tomorrow once it is 2pm or later.
     date: Option<String>,
     /// Plan by project (events read "Client - project") or by task; your planning setting if left out.
     #[arg(long, value_parser = ["project", "task"])]
@@ -2332,7 +2332,7 @@ fn wait_for_plan(api: &Api, mut plan: Value, out: &Out) -> Result<Value> {
 }
 
 fn agenda(api: &Api, args: AgendaArgs, out: &Out) -> Result<()> {
-    let date = args.date.clone().unwrap_or_else(today);
+    let date = args.date.clone().unwrap_or_else(planning_day);
     let mut plan = if let Some(id) = args.id {
         api.get(&format!("/plans/{id}"))?
     } else if args.show {
@@ -2601,6 +2601,23 @@ fn pull_text(pull: &Value) -> String {
 fn today() -> String {
     std::process::Command::new("date").arg("+%F").output().ok()
         .map(|output| String::from_utf8_lossy(&output.stdout).trim().to_string()).unwrap_or_default()
+}
+
+/// The day the planner opens on: today, or tomorrow from this hour (local time) on.
+const PLAN_TOMORROW_FROM_HOUR: i64 = 14;
+
+/// The day to plan when none is given: `today` ("YYYY-MM-DD"), or the next day once `hour` (0-23) is 2pm or later.
+fn default_plan_day(today: &str, hour: i64) -> String {
+    match day_number(today) {
+        Some(number) if hour >= PLAN_TOMORROW_FROM_HOUR => day_string(number + 1),
+        _ => today.to_string(),
+    }
+}
+
+fn planning_day() -> String {
+    let hour = std::process::Command::new("date").arg("+%H").output().ok()
+        .and_then(|output| String::from_utf8_lossy(&output.stdout).trim().parse::<i64>().ok()).unwrap_or(0);
+    default_plan_day(&today(), hour)
 }
 
 /// The dates the web app shows: the start date ("starts" ahead, "started" since) or else the created date, and the
@@ -2884,6 +2901,14 @@ mod tests {
         let text = upcoming_text(&tasks, "2026-12-09");
         let order: Vec<&str> = text.lines().filter(|line| !line.starts_with(' ')).collect();
         assert_eq!(order, vec!["Overdue", "Tomorrow", "Next week"]);
+    }
+
+    #[test]
+    fn planning_opens_on_tomorrow_from_2pm() {
+        assert_eq!(default_plan_day("2026-12-11", 9), "2026-12-11");
+        assert_eq!(default_plan_day("2026-12-11", 13), "2026-12-11");
+        assert_eq!(default_plan_day("2026-12-11", 14), "2026-12-12");
+        assert_eq!(default_plan_day("2026-12-31", 23), "2027-01-01");
     }
 
     #[test]

@@ -4,7 +4,8 @@ pm looks at your Google calendars and your late, in-progress and upcoming tasks,
 week. You approve it in one click, or edit it first. **Booking** a plan creates the calendar events; nothing reaches
 your calendar before that.
 
-Open **Plan** in the web app, or run `pm agenda` (see below).
+Open **Plan** in the web app, or run `pm agenda` (see below). With no day chosen, the planner opens on today, or on tomorrow
+once it is 2pm or later (in your planning time zone on the web, on this Mac or phone in the apps and `pm`); *Today* goes back.
 
 ## How a plan is made
 
@@ -135,7 +136,7 @@ Google only signs people in through an app registered with it, so create one. Th
 
 | Command | |
 | --- | --- |
-| `pm agenda [day\|week] [date]` | Makes a plan and shows it. Waits for the AI's plan unless `--no-ai`. |
+| `pm agenda [day\|week] [date]` | Makes a plan and shows it (for today, or tomorrow from 2pm, unless you give a date). Waits for the AI's plan unless `--no-ai`. |
 | `pm agenda --show` | Shows the newest plan for the day or week instead of making one. |
 | `pm agenda --by task` | Plans by task instead of by project for this plan (the default is the **Plan by** setting). |
 | `pm agenda -i "keep the afternoon clear"` | Makes a plan with your instruction (with `--id <plan>`, asks the AI to change that plan). |

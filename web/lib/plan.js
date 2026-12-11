@@ -77,6 +77,19 @@ export function applyEdits(blocks, edits) {
   });
 }
 
+/** From this hour (local time) on, the planner opens on tomorrow rather than today. */
+export const PLAN_TOMORROW_FROM_HOUR = 14;
+
+/**
+ * The day the planner opens on when none is chosen: today, or tomorrow from 2pm, since by then the day is mostly spent.
+ * `timeZone` is the one the person plans in (the runtime's own without one).
+ */
+export function planningDay(now = new Date(), timeZone) {
+  const day = now.toLocaleDateString('en-CA', { timeZone });
+  const hour = Number(new Intl.DateTimeFormat('en-GB', { timeZone, hour: '2-digit', hourCycle: 'h23' }).format(now));
+  return hour >= PLAN_TOMORROW_FROM_HOUR ? addDays(day, 1) : day;
+}
+
 export const previous = (day, kind) => addDays(day, kind === 'week' ? -7 : -1);
 export const following = (day, kind) => addDays(day, kind === 'week' ? 7 : 1);
 

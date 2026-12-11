@@ -21,7 +21,7 @@ struct PlanScreen: View {
     @Environment(AppSession.self) private var session
     @Environment(AppRouter.self) private var router
     @State private var kind = "day"
-    @State private var date = Day.today()
+    @State private var date = Day.planning()
     @State private var plan: Plan?
     @State private var loaded = false
     @State private var failure: String?
@@ -571,10 +571,22 @@ struct DayTimeline: View {
                     .offset(x: labelWidth + laneWidth * CGFloat(lane.lane), y: entry.top)
                 }
                 // Not booked time: an outline over the plan, so it shows even where work is booked over it.
+                // Where a block or event sits over it, the label goes to the bottom corner on a solid chip, clear of that block's
+                // own title, and a span too short to hold both shows only its outline.
                 ForEach(freeSpans, id: \.id) { entry in
-                    Text(entry.label).font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.secondary).lineLimit(max(Int((entry.height - 4) / 15), 1))
-                        .padding(.horizontal, 6).padding(.vertical, 2)
-                        .frame(width: width, height: entry.height, alignment: .topTrailing)
+                    let covered = items.contains { $0.top < entry.top + entry.height && $0.top + $0.height > entry.top }
+                    Group {
+                        if !covered {
+                            Text(entry.label).font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.secondary).lineLimit(max(Int((entry.height - 4) / 15), 1))
+                                .padding(.horizontal, 6).padding(.vertical, 2)
+                        } else if entry.height >= 40 {
+                            Text(entry.label).font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.secondary).lineLimit(1)
+                                .padding(.horizontal, 4)
+                                .background(Theme.canvas.opacity(0.9), in: RoundedRectangle(cornerRadius: 3))
+                                .padding(2)
+                        }
+                    }
+                        .frame(width: width, height: entry.height, alignment: covered ? .bottomTrailing : .topTrailing)
                         .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Theme.secondary.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [3, 2])))
                         .offset(x: labelWidth, y: entry.top)
                         .allowsHitTesting(false)
@@ -591,6 +603,7 @@ struct DayTimeline: View {
             .padding(.horizontal, 6).padding(.vertical, 2)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background(Theme.selected, in: RoundedRectangle(cornerRadius: 4))
+            .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Theme.secondary.opacity(0.3), lineWidth: 1))
             .contentShape(Rectangle())
             .onTapGesture { onEvent?(event) }
             .help("\(event.title) (\(Clock.label(event.startLocal))–\(Clock.label(event.endLocal)))" + (onEvent == nil ? "" : ". Click to ignore it (your calendar is not changed)"))

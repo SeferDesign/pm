@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { applyEdits, clock, localizeTimes, parseClock, dayLabel, duration, following, layoutLanes, minutesOfLocal, previous, toClock } from '../lib/plan.js';
+import { applyEdits, clock, localizeTimes, parseClock, dayLabel, duration, following, layoutLanes, minutesOfLocal, planningDay, previous, toClock } from '../lib/plan.js';
 import { mondayOf } from '../lib/schedule.js';
 
 test('times and days read the way a person says them', () => {
@@ -40,4 +40,15 @@ test('times inside a sentence are shown in the reader\'s format, once, and dates
   assert.equal(localizeTimes("It's already 9:47 PM, free until 11 PM.", 'en-US'), "It's already 9:47 PM, free until 11 PM.");
   assert.equal(localizeTimes('Free 08:30 to 16:30', 'en-GB'), 'Free 8:30 to 16:30');
   assert.equal(localizeTimes('Planned 2026-12-09T09:30, ratio 3:1', 'en-US'), 'Planned 2026-12-09T09:30, ratio 3:1');
+});
+
+test('the planner opens on tomorrow from 2pm local time', () => {
+  const at = (iso, zone) => planningDay(new Date(iso), zone);
+  assert.equal(at('2026-12-11T09:00:00Z', 'UTC'), '2026-12-11');
+  assert.equal(at('2026-12-11T13:59:00Z', 'UTC'), '2026-12-11');
+  assert.equal(at('2026-12-11T14:00:00Z', 'UTC'), '2026-12-12');
+  assert.equal(at('2026-12-31T23:30:00Z', 'UTC'), '2027-01-01');
+  // 2pm in Sydney (UTC+11 in December) is 03:00 UTC.
+  assert.equal(at('2026-12-11T02:59:00Z', 'Australia/Sydney'), '2026-12-11');
+  assert.equal(at('2026-12-11T03:00:00Z', 'Australia/Sydney'), '2026-12-12');
 });
