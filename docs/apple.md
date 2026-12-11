@@ -50,7 +50,7 @@ changed on both sides is marked **Conflict copy**, with a note on what to do abo
 through the agent.
 
 Which Google calendars to plan around or ignore, and which existing calendar planned events are added to, are set in the app's Settings (⌘,); like every planning setting they are yours alone (the app is signed in as you). Not in the app yet (use the web app or
-`pm`): creating and editing clients, pinning a project to an account, connecting accounts, the other planning settings, source settings, quick links and the notes folder.
+`pm`): creating and editing clients, pinning a project to an account, connecting accounts, the other planning settings, source settings and quick links.
 
 ## iPhone and iPad
 
