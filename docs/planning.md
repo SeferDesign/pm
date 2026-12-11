@@ -26,7 +26,7 @@ once it is 2pm or later (in your planning time zone on the web, on this Mac or p
    with subtasks keeps the 60 as it is, and a task with an estimate (yours, or ClickUp's time estimate) uses that.
 3. **A rule-based plan** is made at once, so there is always something to review: tasks go into free time in rank
    order, split at your longest block, never past a due date, never beyond the day's cap.
-4. **The AI's plan** (if enabled) replaces it when ready, usually within a minute. If the AI does not answer in three
+4. **The AI's plan** (if enabled) replaces it when ready, usually within a minute. While it works, the quick plan stays on the calendar, dimmed, under a "Planning… 12s" pill that says who is planning (Claude through `pm agent`, or Apple FM on a device). The model on a device can take 10 to 30 seconds. If the AI does not answer in three
    minutes, or answers with something that does not fit your free time, the rule-based plan stays and says why.
 5. **You review.** Move a block (start time), resize it (minutes), remove it, add a task, or tell the AI what to change
    ("keep the afternoon clear"). Then **Approve & book**.

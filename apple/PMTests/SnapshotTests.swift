@@ -39,6 +39,23 @@ struct SnapshotTests {
         var body: some View { ColorField(hex: $hex) }
     }
 
+    @MainActor @Test func drawsADraftingPlanWithItsPlanningOverlay() throws {
+        let json = #"""
+        {"id":3,"kind":"day","by":"task","start_date":"2026-12-09","end_date":"2026-12-09","status":"drafting","source":"rules","summary":"2 blocks","note":null,"revision":1,
+         "settings":{"work_start":"08:30","work_end":"16:30"},
+         "blocks":[{"id":"b1","task_id":7,"title":"Fix the footer","start_local":"2026-12-09T08:30","end_local":"2026-12-09T09:30","minutes":60,"reason":"overdue","on_calendar":false},
+                   {"id":"b2","task_id":8,"title":"Write the launch copy","start_local":"2026-12-09T13:00","end_local":"2026-12-09T14:00","minutes":60,"reason":"planned for today","on_calendar":false}],
+         "deferred":[],"days":[{"day":"2026-12-09","events":[{"id":"e1","title":"Call with Globex","start_local":"2026-12-09T10:00","end_local":"2026-12-09T11:00","busy":true,"all_day":false}]}],
+         "candidates":[],"problems":[],"device_request":{"system":"s","prompt":"p"}}
+        """#
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let plan = try decoder.decode(Plan.self, from: Data(json.utf8))
+        for dark in [true, false] {
+            render(PlanBody(plan: plan, onChange: { _ in }, onDiscard: {}).padding(16), name: "plan-drafting", dark: dark, size: CGSize(width: 900, height: 700))
+        }
+    }
+
     @MainActor @Test func drawsTheBannerForProgressSuccessAndFailure() {
         let shown: [(String, Banner.Kind, String)] = [("progress", .progress, "Planning again"), ("success", .success, "Added 3 events to your calendar"), ("failure", .failure, "Could not plan")]
         for dark in [true, false] {

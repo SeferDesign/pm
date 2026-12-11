@@ -12,6 +12,7 @@ import PlanRules from './PlanRules.js';
 import BrandIcon from './BrandIcon.js';
 import { progressToast } from '../lib/progress.js';
 import RichSelect, { ColorDot } from './RichSelect.js';
+import PlanningOverlay from './PlanningOverlay.js';
 import { Badge } from './ui/badge.js';
 import { Button } from './ui/button.js';
 import { Input } from './ui/input.js';
@@ -121,7 +122,7 @@ export default function PlanView({ initial }) {
         </ul>
       ) : null}
 
-      {drafting ? <p className="text-sm text-muted-foreground">A quick plan is shown while AI works. It needs <code>pm agent</code> running.</p> : null}
+      {drafting ? <p className="text-sm text-muted-foreground">A quick plan is shown while AI works.{plan.device_request ? '' : <> It needs <code>pm agent</code> running.</>}</p> : null}
       {!locked ? <p className="text-sm text-muted-foreground">{ignoredCount ? `Ignoring ${ignoredCount} ${ignoredCount === 1 ? 'event' : 'events'}. Re-run to use the free time. Your calendar is unchanged.` : 'Tap a meeting to ignore it, then Re-run. Your calendar is unchanged.'}</p> : null}
       {emptyPlan ? <p className="text-sm text-muted-foreground">Nothing fits. Add a task, or free up time and re-run.</p> : null}
 
@@ -146,7 +147,12 @@ export default function PlanView({ initial }) {
                   ))}
                 </div>
               ) : null}
-              <DayTimeline events={day.events} blocks={dayBlocks} lunch={day.lunch} start={plan.settings.work_start} end={plan.settings.work_end} compact={plan.kind === 'week'} onEvent={locked || drafting ? null : toggleEvent} />
+              <div className="relative">
+                <div className={drafting ? 'pointer-events-none opacity-45' : undefined} aria-busy={drafting}>
+                  <DayTimeline events={day.events} blocks={dayBlocks} lunch={day.lunch} start={plan.settings.work_start} end={plan.settings.work_end} compact={plan.kind === 'week'} onEvent={locked || drafting ? null : toggleEvent} />
+                </div>
+                {drafting ? <PlanningOverlay engine={plan.device_request ? 'Apple FM, on a device' : 'Claude, through pm agent'} compact={plan.kind === 'week'} /> : null}
+              </div>
             </section>
           );
         })}

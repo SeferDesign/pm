@@ -146,10 +146,36 @@ private struct PlanStart: View {
     }
 }
 
+/// Over the calendar while the AI works on the plan: the quick plan below it is dimmed, and a pill says what is happening and for how long.
+private struct PlanningOverlay: View {
+    var engine: String
+    var compact: Bool
+    @State private var since = Date()
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            let seconds = max(0, Int(context.date.timeIntervalSince(since)))
+            HStack(spacing: 10) {
+                ProgressView().controlSize(.small)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Planning… \(seconds)s").font(Theme.body.weight(.medium))
+                    if !compact { Text(engine).font(Theme.small).foregroundStyle(Theme.secondary) }
+                }
+            }
+            .padding(.horizontal, 14).padding(.vertical, 10)
+            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.divider))
+            .shadow(color: .black.opacity(0.15), radius: 10, y: 3)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("Planning, \(seconds) seconds")
+        }
+    }
+}
+
 /// Changes to a block you have not saved yet: a new start time and length, or removal.
 private struct BlockChange { var start: Int?; var minutes: Int?; var removed = false }
 
-private struct PlanBody: View {
+struct PlanBody: View {
     @Environment(AppSession.self) private var session
     var plan: Plan
     var onChange: (Plan) -> Void
@@ -317,6 +343,8 @@ private struct PlanBody: View {
                 }
             }
             DayTimeline(events: day.events, blocks: dayBlocks, start: plan.settings.workStart, end: plan.settings.workEnd, lunch: day.lunch, compact: plan.kind == "week" && !phone, onEvent: plan.isLocked || plan.isDrafting || busy != nil ? nil : { event in Task { await toggle(event) } })
+                .opacity(plan.isDrafting ? 0.45 : 1)
+                .overlay(alignment: .center) { if plan.isDrafting { PlanningOverlay(engine: plan.deviceRequest == nil ? "Claude, through pm agent" : "Apple FM, on this device", compact: plan.kind == "week" && !phone) } }
         }
         .padding(phone ? 10 : 12)
         .background(Theme.raised, in: RoundedRectangle(cornerRadius: 8))
