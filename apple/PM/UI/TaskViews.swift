@@ -206,7 +206,6 @@ private struct TaskDetailBody: View {
                 HStack(spacing: 8) {
                     StatusIcon(state: task.state, size: 16)
                     Text(task.status.map { $0.capitalized } ?? StatusIcon.name(task.state)).font(Theme.small).foregroundStyle(Theme.secondary)
-                    if let key = task.externalId { Text(key.count > 12 ? String(key.prefix(10)) + "…" : key).font(Theme.mono).foregroundStyle(Theme.tertiary) }
                 }
                 Text(task.title).font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.primary).textSelection(.enabled)
 
@@ -267,15 +266,48 @@ private struct TaskDetailBody: View {
                     .clipShape(RoundedRectangle(cornerRadius: 6))
                     .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.divider))
 
+                Divider().overlay(Theme.divider)
+                SourceLine(task: task)
+
                 if let branch = detail.branch {
-                    Divider().overlay(Theme.divider)
                     Text("Branch").font(Theme.heading)
-                    Text(branch).font(Theme.mono).foregroundStyle(Theme.secondary).textSelection(.enabled)
+                    HStack(spacing: 6) {
+                        Text(branch).font(Theme.mono).foregroundStyle(Theme.secondary).textSelection(.enabled)
+                        Button { Pasteboard.copy(branch); session.show(.success, "Copied the branch name") } label: { Lucide("copy") }
+                            .buttonStyle(.plain).foregroundStyle(Theme.secondary)
+                            .frame(width: 28, height: 28).contentShape(Rectangle())
+                            .accessibilityLabel("Copy branch name")
+                            .help("Copy the branch name")
+                    }
                 }
             }
             .padding(18)
             .frame(maxWidth: asPage ? 760 : .infinity, alignment: .leading)
             .frame(maxWidth: .infinity)
+        }
+    }
+}
+
+/// Where the task lives: its source (GitHub, ClickUp, Linear or Jira) and its id there, which opens it.
+private struct SourceLine: View {
+    var task: PMTask
+
+    var body: some View {
+        HStack(spacing: 8) {
+            HStack(spacing: 5) {
+                SourceLogo(source: task.source, size: 13)
+                Text(task.sourceName).font(Theme.small)
+            }
+            .foregroundStyle(Theme.secondary)
+            .padding(.horizontal, 8).frame(height: 24)
+            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.divider))
+            if let key = task.externalId {
+                if let url = task.url.flatMap(URL.init(string:)) {
+                    Link(key, destination: SourceLinks.destination(for: url, source: task.source)).font(Theme.mono)
+                } else {
+                    Text(key).font(Theme.mono).foregroundStyle(Theme.secondary).textSelection(.enabled)
+                }
+            }
         }
     }
 }
@@ -305,7 +337,6 @@ private struct FlowChips: View {
             if let project = task.projectName { ProjectChip(name: project) }
             DueChip(task: task)
             if let plan = task.plannedFor { Chip("Planned \(Day.relative(plan))", icon: "calendar") }
-            Chip(task.sourceName, icon: task.sourceIcon)
             if task.recurring == true { Chip("Recurring", icon: "repeat") }
             if let minutes = task.estimateMinutes { Chip(Clock.duration(minutes), icon: "clock") }
             if let pr = task.prStatus {

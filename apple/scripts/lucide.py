@@ -19,7 +19,7 @@ VERSION = "1.89.0"
 
 ICONS = """
 app-window badge-check bell calendar calendar-check calendar-clock calendar-days calendar-plus check chevron-left
-chevron-right circle circle-alert circle-check circle-dashed circle-dot circle-plus circle-x clipboard clock ellipsis eye flag folder
+chevron-right circle circle-alert circle-check circle-dashed circle-dot circle-plus circle-x clipboard clock copy ellipsis eye flag folder
 folder-kanban git-branch git-merge hourglass house inbox key-round layers link-2 list-todo message-square message-square-warning
 notebook-pen pencil plus redo-2 refresh-cw repeat rocket rotate-cw search settings sparkles square-kanban star star-filled sunrise
 plus-bold trash-2 triangle-alert user-round user-round-x users x file-text panel-right ban bot square-terminal

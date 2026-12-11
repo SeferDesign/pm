@@ -215,7 +215,7 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
           <div className="task-meta">
             {showClient && current.client_slug ? <ClientPill slug={current.client_slug} name={current.client_name} task={current} /> : null}
             {showProject && current.project_id ? <ProjectPill id={current.project_id} name={current.project_name} /> : null}
-            <SourceBadge task={current} />
+            {detail ? null : <SourceBadge task={current} />}
             {!depth && current.parent_title ? (
               current.parent_id
                 ? <Link href={`/tasks/${current.parent_id}`} className="hover:text-foreground">Part of {current.parent_title}</Link>
