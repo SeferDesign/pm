@@ -365,6 +365,8 @@ nonisolated struct LaunchResult: Decodable, Sendable {
     nonisolated struct Queued: Decodable, Sendable { let id: Int }
     var launch: Queued
     var agent: AgentStatus
+    /// Set when the launch also moved the task to in progress at its source.
+    var message: String?
 }
 
 nonisolated struct LaunchState: Decodable, Sendable {

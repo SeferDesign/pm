@@ -47,6 +47,15 @@ struct Banner: Identifiable, Equatable {
     let id = UUID()
     var kind: Kind
     var text: String
+    /// A button in the banner, such as "Open" after a task is made. Tapping it also dismisses the banner.
+    var action: BannerAction?
+
+    static func == (lhs: Banner, rhs: Banner) -> Bool { lhs.id == rhs.id }
+}
+
+struct BannerAction {
+    var label: String
+    var perform: @MainActor () -> Void
 }
 
 /// A launch asking which of a project's folders to start in.
@@ -167,11 +176,12 @@ final class AppSession {
         await loadOverview()
     }
 
-    func show(_ kind: Banner.Kind, _ text: String) {
-        let banner = Banner(kind: kind, text: text)
+    func show(_ kind: Banner.Kind, _ text: String, action: BannerAction? = nil) {
+        let banner = Banner(kind: kind, text: text, action: action)
         self.banner = banner
         Task {
-            try? await Task.sleep(for: .seconds(kind == .failure ? 8 : 4))
+            // Long enough to reach for the button when there is one.
+            try? await Task.sleep(for: .seconds(kind == .failure || action != nil ? 8 : 4))
             if self.banner?.id == banner.id { self.banner = nil }
         }
     }
@@ -253,6 +263,8 @@ final class AppSession {
                 body.repo = chosen
                 queued = try await client().send("POST", "/launches", body: body)
             }
+            // An agent started for a task that was not started also started the task: lists and pages show it.
+            if queued.message != nil { didChangeData() }
             guard queued.agent.online else {
                 show(.failure, "Queued, but pm agent is not running. Run `pm agent install` on this Mac.")
                 return

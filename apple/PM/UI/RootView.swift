@@ -224,6 +224,9 @@ struct BannerView: View {
                 Lucide(banner.kind == .failure ? "triangle-alert" : banner.kind == .success ? "circle-check" : "hourglass")
                     .foregroundStyle(banner.kind == .failure ? Theme.danger : banner.kind == .success ? Theme.success : Theme.secondary)
                 Text(banner.text).font(Theme.body).lineLimit(3)
+                if let action = banner.action {
+                    Button(action.label) { session.banner = nil; action.perform() }.buttonStyle(.quiet)
+                }
             }
             .padding(.horizontal, 14).padding(.vertical, 10)
             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))

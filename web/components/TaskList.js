@@ -192,12 +192,15 @@ export function useTaskChange(task) {
     }
   }
 
-  return { current, change };
+  // An agent started for the task moved it to in progress at its source.
+  const started = () => { setCurrent((previous) => ({ ...previous, state: 'active' })); router.refresh(); };
+
+  return { current, change, started };
 }
 
 /** `depth` indents a subtask under its parent; a subtask shown on its own says what it is part of instead. `detail` is the task's own page: Done and the due date are buttons there. */
 export function TaskRow({ task, links, showClient = true, showProject = true, depth = 0, detail = false }) {
-  const { current, change } = useTaskChange(task);
+  const { current, change, started } = useTaskChange(task);
   const [editing, setEditing] = useState(false);
   const [moving, setMoving] = useState(false);
   const canLaunch = Boolean(current.project_repos?.length);
@@ -238,7 +241,7 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
         </Button>
         <PlanMenu task={current} onPlan={(day) => change({ planned_for: day })} />
         {canChangeDueDate(current) ? <DueMenu task={current} withDate={detail} onChange={(day) => change({ due_date: day })} /> : null}
-        <Button type="button" variant="outline" size="sm" disabled={!canLaunch} onClick={() => launch({ taskId: current.id, repos, hasThread })}
+        <Button type="button" variant="outline" size="sm" disabled={!canLaunch} onClick={() => launch({ taskId: current.id, repos, hasThread, onStarted: started })}
           title={canLaunch ? 'Start an agent for this task in a new worktree, or open the one already working on it' : 'Set the project\'s repository folder to launch work'}>
           <Rocket aria-hidden="true" /> Start Agent
         </Button>
@@ -247,8 +250,8 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
             <Button type="button" variant="ghost" size="icon" className="size-8" aria-label="More actions"><MoreHorizontal aria-hidden="true" /></Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            <DropdownMenuItem disabled={!canLaunch} onSelect={() => launch({ taskId: current.id, repos, hasThread })}><Rocket /> Open or start an agent</DropdownMenuItem>
-            <DropdownMenuItem disabled={!canLaunch} onSelect={() => launch({ taskId: current.id, newThread: true, repos })}><Rocket /> Start a new agent</DropdownMenuItem>
+            <DropdownMenuItem disabled={!canLaunch} onSelect={() => launch({ taskId: current.id, repos, hasThread, onStarted: started })}><Rocket /> Open or start an agent</DropdownMenuItem>
+            <DropdownMenuItem disabled={!canLaunch} onSelect={() => launch({ taskId: current.id, newThread: true, repos, onStarted: started })}><Rocket /> Start a new agent</DropdownMenuItem>
             <DropdownMenuItem disabled={!canLaunch} onSelect={() => setEditing(true)}><Rocket /> Edit the prompt, then start…</DropdownMenuItem>
             <DropdownMenuItem disabled={!canLaunch} onSelect={() => launch({ taskId: current.id, action: 'rex', repos })}><SquareTerminal /> Open in Rex</DropdownMenuItem>
             <DropdownMenuItem disabled={!canLaunch} onSelect={() => launch({ taskId: current.id, action: 'editor', repos })}><Code /> Open repository in editor</DropdownMenuItem>

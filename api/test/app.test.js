@@ -104,6 +104,33 @@ test('launches are queued for the agent, claimed once, and finished', async () =
   assert.equal((await inject(app, { method: 'POST', url: '/v1/launches', headers: auth, payload: { task_id: 1, action: 'nope' } })).statusCode, 400);
 });
 
+test('starting an agent on a task that is not started marks it in progress, once', async () => {
+  const store = new MemoryStore();
+  const settings = { githubToken: 'gh' };
+  const calls = [];
+  const fetch = async (url, options = {}) => {
+    calls.push(`${options.method || 'GET'} ${url}`);
+    return { ok: true, status: 200, headers: new Map(), json: async () => ({ id: 1, login: 'rob' }), text: async () => '{"id":1,"login":"rob"}' };
+  };
+  const app = createApp({ store, apiAccessToken: token, settings, sync: async () => ({}), fetch });
+  const client = await store.createClient({ slug: 'acme', name: 'Acme' });
+  const project = await store.createProject({ client_id: client.id, slug: 'site', name: 'Site' });
+  await store.updateProject(project.id, { repos: ['/Users/me/sites/acme'] });
+  await store.upsertTask({ client_id: client.id, project_id: project.id, source: 'github', scope: 'github:acme/site', external_id: 'acme/site#7', title: 'Move DNS', state: 'open', status: 'open', kind: 'issue', seen_at: 'a' });
+  const start = () => inject(app, { method: 'POST', url: '/v1/launches', headers: auth, payload: { task_id: 1, action: 'agent' } });
+  const first = await start();
+  assert.equal(first.statusCode, 201);
+  assert.match(first.json().message, /Assigned acme\/site#7/);
+  assert.equal((await store.getTask(1)).state, 'active');
+  assert.ok(calls.some((call) => call.startsWith('POST') && call.endsWith('/issues/7/assignees')));
+  // Already started: the second agent changes nothing at the source.
+  const before = calls.length;
+  const second = await start();
+  assert.equal(second.statusCode, 201);
+  assert.equal(second.json().message, undefined);
+  assert.equal(calls.length, before);
+});
+
 test('an agent starts in the project\'s app, else the account\'s, else T3', async () => {
   const { app, store } = await setup();
   await store.updateProject(1, { repos: ['/Users/me/sites/acme'] });

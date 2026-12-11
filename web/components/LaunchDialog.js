@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { Rocket } from 'lucide-react';
 import { apiFetch } from '../lib/client-api.js';
 import { launch } from '../lib/launch.js';
@@ -16,6 +17,7 @@ import { Textarea } from './ui/textarea.js';
  * instructions), ready to change, and optionally another app, or another model for this one agent (T3 only).
  */
 export default function LaunchDialog({ taskId, repos, hasThread, open, onOpenChange }) {
+  const router = useRouter();
   const [task, setTask] = useState(null);
   const [prompt, setPrompt] = useState('');
   const [provider, setProvider] = useState('');
@@ -37,7 +39,7 @@ export default function LaunchDialog({ taskId, repos, hasThread, open, onOpenCha
 
   function start() {
     onOpenChange(false);
-    launch({ taskId, app: app || undefined, newThread, repos, hasThread: hasThread && (!app || app === 't3'), prompt: prompt !== task?.prompt ? prompt : undefined, provider: usesT3 ? provider.trim() || undefined : undefined, model: usesT3 ? model.trim() || undefined : undefined });
+    launch({ taskId, app: app || undefined, newThread, repos, hasThread: hasThread && (!app || app === 't3'), prompt: prompt !== task?.prompt ? prompt : undefined, provider: usesT3 ? provider.trim() || undefined : undefined, model: usesT3 ? model.trim() || undefined : undefined, onStarted: () => router.refresh() });
   }
 
   return (

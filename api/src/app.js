@@ -1053,6 +1053,16 @@ export function createApp({
     res.json({ rerun: suites, message: suites ? `Asked GitHub to run ${suites === 1 ? 'the failed checks' : `${suites} failed check suites`} again` : 'No check is failing, so nothing was run again' });
   }));
 
+  // Changed at the source with the account that reads the task's project (falling back to the others, as a sync does).
+  const writeAtSource = async (task, write) => {
+    const project = task.project_id ? await store.getProject(task.project_id) : null;
+    const credentials = await credentialsNow();
+    const candidates = project ? credentialsFor(project, task.source, credentials) : credentials[task.source];
+    return readWithCredentials(candidates, (token, credential) => write(token, credential),
+      { what: `${providerLabels[task.source]} ${task.external_id}` })
+      .catch((error) => fail(error.status === 409 ? 409 : 502, error.message));
+  };
+
   v1.patch('/tasks/:id', route(async (req, res) => {
     const task = await findTask(req.params.id);
     const body = req.body || {};
@@ -1062,15 +1072,7 @@ export function createApp({
       if (body.planned_for !== null && !/^\d{4}-\d{2}-\d{2}$/.test(body.planned_for)) fail(400, 'planned_for must be a day like 2026-12-31, or null to clear it');
       await store.updateTask(task.id, { planned_for: body.planned_for });
     }
-    // Changed at the source with the account that reads the task's project (falling back to the others, as a sync does).
-    const atSource = async (write) => {
-      const project = task.project_id ? await store.getProject(task.project_id) : null;
-      const credentials = await credentialsNow();
-      const candidates = project ? credentialsFor(project, task.source, credentials) : credentials[task.source];
-      return readWithCredentials(candidates, (token, credential) => write(token, credential),
-        { what: `${providerLabels[task.source]} ${task.external_id}` })
-        .catch((error) => fail(error.status === 409 ? 409 : 502, error.message));
-    };
+    const atSource = (write) => writeAtSource(task, write);
     let message = null;
     if (body.status !== undefined) {
       if (!taskStatuses.includes(body.status)) fail(400, `status must be one of ${taskStatuses.join(', ')}`);
@@ -1319,7 +1321,21 @@ export function createApp({
       }).filter(([, value]) => value !== undefined && value !== null))
       : repo ? { repo } : null;
     const launch = await store.createLaunch({ taskId: task?.id, projectId: project.id, action, title: task?.title || project.name, options });
-    res.status(201).json({ launch, agent: await agentStatus() });
+    // An agent started for a task that is not started yet starts it too (in progress at its source, as the status menu does).
+    // The launch is already queued, so a source that refuses (no in-progress status, no credentials) never stops it.
+    let started = null;
+    if (isAgent && task && task.kind !== 'pr' && task.state === 'open' && body.followup === undefined) {
+      const write = writers[task.source];
+      if (write) {
+        try {
+          const result = await writeAtSource(task, (token, credential) => write(task, 'in_progress', { token, credential, fetch }));
+          await store.updateTask(task.id, { status: String(result.status).slice(0, 64), state: stateForStatus.in_progress });
+          started = result.message;
+          sync({ sources: [task.source] }).catch(() => {});
+        } catch { /* the agent starts anyway */ }
+      }
+    }
+    res.status(201).json({ launch, agent: await agentStatus(), ...(started && { message: started }) });
   }));
 
   // A pick: asks `pm agent` to show a Finder dialog on the Mac, since a browser never tells a page the full path of a
