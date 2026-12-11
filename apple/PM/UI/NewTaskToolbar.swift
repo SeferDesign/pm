@@ -57,7 +57,7 @@ private struct SyncIcon: View {
     var body: some View {
         TimelineView(.animation(paused: !spinning)) { context in
             let turn = context.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1)
-            Lucide("refresh-cw-medium", size: 20).rotationEffect(.degrees(spinning ? turn * 360 : 0))
+            Lucide("refresh-cw-medium", size: 20).foregroundStyle(Theme.primary).rotationEffect(.degrees(spinning ? turn * 360 : 0))
         }
     }
 }
@@ -72,7 +72,7 @@ private struct NewTaskToolbar: ViewModifier {
             content
                 .toolbar {
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button { router.startNewTask() } label: { Lucide("plus-bold", size: 20) }
+                        Button { router.startNewTask() } label: { Lucide("plus-bold", size: 20).foregroundStyle(Theme.primary) }
                             .accessibilityLabel("New task")
                     }
                 }
@@ -95,7 +95,7 @@ private struct LauncherToolbar: ViewModifier {
             content
                 .toolbar {
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button { router.showLauncher = true } label: { Lucide("search-medium", size: 20) }
+                        Button { router.showLauncher = true } label: { Lucide("search-medium", size: 20).foregroundStyle(Theme.primary) }
                             .accessibilityLabel("Search")
                     }
                 }
