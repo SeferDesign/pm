@@ -464,7 +464,7 @@ struct NewArgs {
     /// Leave it unassigned (the default is to assign it to you).
     #[arg(long)]
     unassigned: bool,
-    /// A due date, as YYYY-MM-DD. ClickUp and Linear only: GitHub issues have none.
+    /// A due date: today, tomorrow, monday, +N or YYYY-MM-DD. ClickUp and Linear only: GitHub issues have none.
     #[arg(long, value_name = "DATE")]
     due: Option<String>,
     /// List where this project's tasks can be made instead of making one.
@@ -1905,7 +1905,10 @@ fn new_task(api: &Api, args: NewArgs, out: &Out) -> Result<()> {
     let title = args.title.as_deref().map(str::trim).filter(|title| !title.is_empty()).ok_or_else(|| coded("invalid_input", "Give the task a title: pm new \"Fix the nav\" -p client/project"))?;
     let mut body = json!({ "project": args.project, "title": title, "assign_to_me": !args.unassigned });
     if let Some(text) = &args.body { body["body"] = json!(text); }
-    if let Some(day) = &args.due { body["due_date"] = json!(day); }
+    if let Some(when) = &args.due {
+        // Today, tomorrow, monday, +N or a date, as `pm due` takes them; "none" is the same as leaving it out.
+        if let Some(day) = plan_day(when, &today())? { body["due_date"] = json!(day); }
+    }
     // Only chosen when asked; otherwise the API uses the project's first.
     if args.destination.is_some() {
         let chosen = pick_destination(&destinations, args.destination.as_deref())?;

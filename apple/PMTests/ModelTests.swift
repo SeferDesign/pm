@@ -23,6 +23,16 @@ struct ModelTests {
         #expect(body.contains("\"base_version\":2"))
     }
 
+    @Test func theAppReadsAgainOnlyWhenThePulseMovesPastTheOneItAlreadyKnows() throws {
+        let pulse = try decoder.decode(Pulse.self, from: Data(#"{"version":"ab12.4","viewing":true,"synced_at":null}"#.utf8))
+        #expect(pulse.version == "ab12.4")
+        // The first look has just read everything, so it is not a change; the same version is not; a later one (or a restart) is.
+        #expect(!Pulse.moved(from: nil, to: pulse.version))
+        #expect(!Pulse.moved(from: "ab12.4", to: pulse.version))
+        #expect(Pulse.moved(from: "ab12.3", to: pulse.version))
+        #expect(Pulse.moved(from: "cd34.0", to: pulse.version))
+    }
+
     @Test func syncStatusSaysWhetherTheMacCopyIsInStepWaitingFailingOrNotKept() throws {
         let now = NoteTime.parse("2026-12-09T12:00:00Z")!
         func status(_ json: String) throws -> NotesSyncStatus { try decoder.decode(NotesSyncStatus.self, from: Data(json.utf8)) }
@@ -297,6 +307,20 @@ extension ModelTests {
         let project = try decoder.decode(Project.self, from: Data(#"{"id":2,"slug":"site","name":"Site","linear_targets":[{"kind":"team","id":"WEB"}]}"#.utf8))
         #expect(project.followsLinear)
         #expect(try !decoder.decode(Project.self, from: Data(#"{"id":3,"slug":"a","name":"A"}"#.utf8)).followsLinear)
+    }
+
+    @Test func aTaskSaysWhenItLastChangedAndWhenItWasStarted() throws {
+        func task(_ extra: String) throws -> PMTask {
+            try decoder.decode(PMTask.self, from: Data(#"{"id":1,"title":"x","source":"linear","state":"open","focus":false\#(extra)}"#.utf8))
+        }
+        #expect(try task("").historyText == nil)
+        let changed = try task(#","source_updated_at":"2020-01-02T03:04:05.000Z""#)
+        #expect(changed.lastUpdated != nil)
+        #expect(changed.historyText?.hasPrefix("Updated ") == true && changed.historyText?.contains("Started") == false)
+        #expect(try task(#","start_date":"2020-01-02""#).historyText == "Started Jan 2")
+        // A start date still to come is not a start.
+        #expect(try task(#","start_date":"2999-01-02""#).historyText == nil)
+        #expect(try task(#","updated_at":"2020-01-02T03:04:05.000Z","start_date":"2020-01-01""#).historyText?.hasSuffix(" · Started Jan 1") == true)
     }
 
     @Test func aServerThatIgnoredADescriptionOrAMoveIsNoticed() throws {

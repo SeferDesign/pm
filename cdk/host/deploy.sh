@@ -124,7 +124,8 @@ jq -r \
 		NOTES_ROOT: "/notes",
 		NOTES_FROM_AGENT: "1",
 		SYNC_INTERVAL_MINUTES: (.SYNC_INTERVAL_MINUTES // "10"),
-		SYNC_FALLBACK_MINUTES: (.SYNC_FALLBACK_MINUTES // "60")
+		SYNC_FALLBACK_MINUTES: (.SYNC_FALLBACK_MINUTES // "60"),
+		SYNC_VIEWING_MINUTES: (.SYNC_VIEWING_MINUTES // "2")
 	}
 	# Sign-in apps and the sources pm reads. Each is set once with `npm run cloud -- secret:set <KEY>`; blank turns that source off.
 	+ ([ "GITHUB_CLIENT_ID", "GITHUB_CLIENT_SECRET", "CLICKUP_CLIENT_ID", "CLICKUP_CLIENT_SECRET", "LINEAR_CLIENT_ID", "LINEAR_CLIENT_SECRET",

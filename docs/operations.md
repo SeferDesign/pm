@@ -72,7 +72,7 @@ rotates them. You set the rest with `npm run cloud -- secret:set <KEY>` (it asks
 | `LINEAR_CLIENT_ID`, `LINEAR_CLIENT_SECRET` | The Linear OAuth app. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | The Google Cloud OAuth client (calendar planning). |
 | `GITHUB_TOKEN`, `CLICKUP_API_TOKEN`, `CLICKUP_TEAM_ID`, `LINEAR_API_KEY` | Optional personal tokens, tried after connected accounts. |
-| `SMTP_FROM`, `SYNC_INTERVAL_MINUTES`, `SYNC_FALLBACK_MINUTES` | Optional: the sender of reset emails (default `noreply@` your hosted zone), how often sources refresh (default 10), and how often a source that sends webhooks is refreshed as a backup (default 60). |
+| `SMTP_FROM`, `SYNC_INTERVAL_MINUTES`, `SYNC_FALLBACK_MINUTES` | Optional: the sender of reset emails (default `noreply@` your hosted zone), how often sources refresh (default 10), and how often a source that sends webhooks is refreshed as a backup (default 60). `SYNC_VIEWING_MINUTES` (default 2; 0 keeps the usual interval) is how often the sources without webhooks are refreshed while an app is open on someone's screen. |
 | `BIZ_LIVE_WEB_URL`, `BIZ_LIVE_API_URL` | Optional: your Biz, for the Biz account on the Accounts page. |
 | `BRAND_NAME`, `BRAND_LOGO` | Optional: a name and a logo path under `web/public` for the title and sidebar. |
 

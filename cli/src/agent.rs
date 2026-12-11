@@ -1,6 +1,7 @@
 //! `pm agent`: the web app runs in Docker and cannot start anything on your Mac, so it queues launches and this loop,
 //! running on the Mac, claims each one, runs it, and reports back. `pm agent install` keeps it running with launchd.
 
+use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
@@ -24,9 +25,16 @@ pub fn hostname() -> String {
         .unwrap_or_else(|| "mac".into())
 }
 
-/// Claims and runs at most one launch. Returns whether there was one.
-pub fn step(api: &Api, host: &str, editor: Option<&str>, out: &Out) -> Result<bool> {
+/// How long the agent waits between each of its chores: the first while nothing is open, the second while an app is open on
+/// someone's screen (the API says so in each claim), so what the Mac holds (notes, threads) reaches the apps sooner.
+fn every(viewing: bool, idle: u64, open: u64) -> Duration {
+    Duration::from_secs(if viewing { open } else { idle })
+}
+
+/// Claims and runs at most one launch. Returns whether there was one. `viewing` is set to whether the API says an app is open.
+pub fn step(api: &Api, host: &str, editor: Option<&str>, out: &Out, viewing: &Cell<bool>) -> Result<bool> {
     let claim = api.post("/launches/claim", &json!({ "host": host }))?;
+    viewing.set(claim.get("viewing").and_then(Value::as_bool).unwrap_or(false));
     let Some(queued) = claim.get("launch").filter(|launch| !launch.is_null()) else { return Ok(false) };
     let id = queued.get("id").and_then(Value::as_i64).context("the claimed launch has no id")?;
     let name = queued.get("action").and_then(Value::as_str).unwrap_or("");
@@ -113,11 +121,13 @@ pub fn watch_threads(api: &Api) -> Result<()> {
     Ok(())
 }
 
-/// Polls every two seconds, forever (or once with `once`). A dropped connection is retried, not fatal.
+/// Polls every two seconds, forever (or once with `once`). A dropped connection is retried, not fatal. While an app is open the
+/// notes are kept in step every 5 seconds (not 15), the notes folder is sent every 15 (not 60) and threads are checked every
+/// 10 (not 30). The cloud keeps the sources themselves fresh (and more often while an app is open).
 pub fn run(api: &Api, config: &Config, editor: Option<&str>, once: bool, out: &Out) -> Result<()> {
     let host = hostname();
     if once {
-        let ran = step(api, &host, editor, out)?;
+        let ran = step(api, &host, editor, out, &Cell::new(false))?;
         out.done(if ran { "" } else { "Nothing queued." }, json!({ "ran": ran }));
         return Ok(());
     }
@@ -128,9 +138,10 @@ pub fn run(api: &Api, config: &Config, editor: Option<&str>, once: bool, out: &O
     let mut notes_sent = String::new();
     let mut last_own_notes = Instant::now() - Duration::from_secs(3600);
     let mut own_notes_error = String::new();
+    let viewing = Cell::new(false);
     loop {
         // Notes written in pm and `~/.pm/notes/` are kept in step, both ways.
-        if last_own_notes.elapsed() >= Duration::from_secs(15) {
+        if last_own_notes.elapsed() >= every(viewing.get(), 15, 5) {
             last_own_notes = Instant::now();
             match pm_notes::sync_folder(api, &notes::today(), false) {
                 Ok(report) => {
@@ -149,7 +160,7 @@ pub fn run(api: &Api, config: &Config, editor: Option<&str>, once: bool, out: &O
             }
         }
         // A pm that cannot read your notes folder (the cloud one) is sent it whenever it changes.
-        if last_notes.elapsed() >= Duration::from_secs(60) {
+        if last_notes.elapsed() >= every(viewing.get(), 60, 15) {
             last_notes = Instant::now();
             // Read the config again each time: the folder can be changed (in the Mac app's Settings, or `pm config --notes`) while the
             // agent runs.
@@ -158,13 +169,13 @@ pub fn run(api: &Api, config: &Config, editor: Option<&str>, once: bool, out: &O
                 eprintln!("pm agent: could not send the notes: {error:#}");
             }
         }
-        if last_threads.elapsed() >= Duration::from_secs(30) {
+        if last_threads.elapsed() >= every(viewing.get(), 30, 10) {
             last_threads = Instant::now();
             if let Err(error) = watch_threads(api) {
                 eprintln!("pm agent: could not check threads: {error:#}");
             }
         }
-        match step(api, &host, editor, out) {
+        match step(api, &host, editor, out, &viewing) {
             Ok(true) => continue,
             Ok(false) => last_error.clear(),
             Err(error) => {
@@ -286,6 +297,12 @@ pub fn uninstall(out: &Out) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_agent_works_faster_while_an_app_is_open() {
+        assert_eq!(every(false, 15, 5), Duration::from_secs(15));
+        assert_eq!(every(true, 15, 5), Duration::from_secs(5));
+    }
 
     #[test]
     fn the_launchd_job_runs_the_agent_with_this_path() {

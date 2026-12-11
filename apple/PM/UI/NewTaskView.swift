@@ -127,7 +127,13 @@ struct NewTaskView: View {
                 LabeledContent("Assign to") {
                     RichMenuPicker(selection: $assignToMe, options: [.init(true, meLabel, mark: .symbol("user-round")), .init(false, "Nobody", mark: .symbol("user-round-x"))])
                 }
-                Toggle("Due date", isOn: $hasDue).disabled(!dueDateAllowed)
+                HStack(spacing: 10) {
+                    Toggle("Due date", isOn: $hasDue)
+                    Button("Today") { hasDue = true; due = Day.date(Day.today()) ?? Date() }
+                        .buttonStyle(.quiet)
+                        .help("Make it due today")
+                }
+                .disabled(!dueDateAllowed)
                 if hasDue && dueDateAllowed { DatePicker("Due", selection: $due, displayedComponents: .date) }
                 if !dueDateAllowed { Text("GitHub issues have no due date.").font(Theme.small).foregroundStyle(Theme.secondary) }
             }
