@@ -76,44 +76,61 @@ struct PhoneRoot: View {
 
     // MARK: More
 
-    /// Projects, Clients and Notes keep a navigation stack of their own (to push a project, client or note), and attach the Launcher item inside it.
-    private static let ownStack: Set<Route> = [.projects, .clients, .notes]
-
-    @ViewBuilder private var more: some View {
-        if let route = moreRoute, Self.ownStack.contains(route) { moreContent } else { page { moreContent } }
+    /// The More tab is one navigation stack: the list, then the page chosen from it, then what that page pushes (a project, a client, a
+    /// note), so the system's Back button (the chevron, and the swipe from the edge) returns each step. The page chosen is `moreRoute`,
+    /// kept in step with the router, whose own path holds what the page pushes.
+    private var morePath: Binding<[AppRouter.Destination]> {
+        Binding(
+            get: { (moreRoute.map { [AppRouter.Destination.route($0)] } ?? []) + router.path },
+            set: { path in
+                if case .route? = path.first {
+                    router.path = Array(path.dropFirst())
+                } else {
+                    moreRoute = nil
+                    router.path = []
+                }
+            }
+        )
     }
 
-    @ViewBuilder private var moreContent: some View {
-        if let route = moreRoute {
-            VStack(spacing: 0) {
-                HStack {
-                    Button { moreRoute = nil; router.show(.today) } label: { Label("More", icon: "chevron-left") }.buttonStyle(.plain).foregroundStyle(Theme.accent)
-                    Spacer()
-                }
-                .font(Theme.body).padding(.horizontal, 16).padding(.vertical, 10)
-                screen(route)
-            }
-            .background(Theme.canvas)
-        } else {
-            VStack(alignment: .leading, spacing: 0) {
-                PageTitle("More")
-                Divider().overlay(Theme.divider)
-                ScrollView {
-                    VStack(spacing: 0) {
-                        ForEach(Self.moreRoutes) { route in
-                            row(route.title, route.icon, badge: route == .changes ? session.unseenChanges : 0) { moreRoute = route; router.show(route) }
-                        }
-                        row("Settings", "settings", badge: 0) { showSettings = true }
-                        HStack(spacing: 6) {
-                            Circle().fill(session.overviewError != nil ? Theme.danger : session.agentOnline ? Theme.success : Theme.inProgress).frame(width: 7, height: 7)
-                            Text(session.overviewError != nil ? "API not reachable" : session.agentOnline ? "pm agent online" : "pm agent offline").font(Theme.small).foregroundStyle(Theme.secondary)
-                            Spacer()
-                        }
-                        .padding(16)
+    private var more: some View {
+        NavigationStack(path: morePath) {
+            moreList
+                .background(Theme.canvas)
+                .launcherToolbar()
+                .navigationDestination(for: AppRouter.Destination.self) { destination in
+                    if case .route(let route) = destination {
+                        pushed(route)
+                    } else {
+                        DestinationView(destination: destination)
                     }
                 }
+        }
+    }
+
+    /// Projects, Clients and Notes attach the Launcher item themselves; the other pages get it here.
+    @ViewBuilder private func pushed(_ route: Route) -> some View {
+        if [.projects, .clients, .notes].contains(route) { screen(route).background(Theme.canvas) } else { screen(route).background(Theme.canvas).launcherToolbar() }
+    }
+
+    private var moreList: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            PageTitle("More")
+            Divider().overlay(Theme.divider)
+            ScrollView {
+                VStack(spacing: 0) {
+                    ForEach(Self.moreRoutes) { route in
+                        row(route.title, route.icon, badge: route == .changes ? session.unseenChanges : 0) { moreRoute = route; router.show(route) }
+                    }
+                    row("Settings", "settings", badge: 0) { showSettings = true }
+                    HStack(spacing: 6) {
+                        Circle().fill(session.overviewError != nil ? Theme.danger : session.agentOnline ? Theme.success : Theme.inProgress).frame(width: 7, height: 7)
+                        Text(session.overviewError != nil ? "API not reachable" : session.agentOnline ? "pm agent online" : "pm agent offline").font(Theme.small).foregroundStyle(Theme.secondary)
+                        Spacer()
+                    }
+                    .padding(16)
+                }
             }
-            .background(Theme.canvas)
         }
     }
 
@@ -137,10 +154,10 @@ struct PhoneRoot: View {
     @ViewBuilder private func screen(_ route: Route) -> some View {
         switch route {
         case .inProgress: InProgressScreen()
-        case .notes: NotesScreen()
-        case .projects: ProjectsScreen()
+        case .notes: NotesScreen(stacked: false)
+        case .projects: ProjectsScreen(stacked: false)
         case .upcoming: UpcomingScreen()
-        case .clients: ClientsScreen()
+        case .clients: ClientsScreen(stacked: false)
         case .changes: ChangesScreen()
         case .onboarding: OnboardingScreen()
         case .sources: SourcesScreen()

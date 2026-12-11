@@ -24,6 +24,7 @@ struct RootView: View {
         }
         .onOpenURL { router.handle($0) }
         #if !os(macOS)
+        .onChange(of: sizeClass, initial: true) { _, size in router.compact = size == .compact }
         .sheet(isPresented: $router.showNewTask, onDismiss: { router.newTaskText = ""; router.newTaskClient = nil; router.newTaskProjectRef = nil }) {
             NewTaskView(clientSlug: router.newTaskClient, projectId: nil, projectRef: router.newTaskProjectRef, prefill: router.newTaskText).environment(session)
         }
@@ -59,13 +60,14 @@ private struct Detail: View {
     var body: some View {
         Group {
             switch router.route {
-            // These two push pages onto a stack, and a pane attached outside a stack never opens from a pushed page, so they
+            // These push pages onto a stack of their own, and a pane attached outside a stack never opens from a pushed page, so they
             // attach it themselves, inside the stack.
             case .projects: ProjectsScreen()
             case .clients: ClientsScreen()
             // Notes attach New task inside their own stack too.
             case .notes: page.taskPane()
-            default: page.taskPane().newTaskToolbar()
+            // Every other page gets a stack so a task opened as a page is pushed, with the standard Back button.
+            default: PageStack { page.taskPane().newTaskToolbar() }
             }
         }
         .background(Theme.canvas)
@@ -92,7 +94,7 @@ private struct Detail: View {
 /// The selected task, opened beside the page. Attach it inside a `NavigationStack` (to the root page and to each pushed page), not
 /// around it: from a pushed page an outer inspector does not open, and neither does a page laid over the whole stack (on the Mac it is
 /// drawn under a pushed project or client). On the iPhone a task is a sheet instead, so this does nothing there. When tasks open as
-/// pages (Settings) the task covers the page it was opened from, which stays as it was underneath for Back.
+/// pages (Settings) they are pushed onto the stack (`Destination.task`), so this does nothing then either.
 private struct TaskPane: ViewModifier {
     @Environment(AppRouter.self) private var router
     #if !os(macOS)
@@ -101,15 +103,12 @@ private struct TaskPane: ViewModifier {
 
     func body(content: Content) -> some View {
         #if !os(macOS)
-        if sizeClass == .compact { content } else if router.taskOpening == .page { page(content) } else { pane(content) }
+        if sizeClass == .compact || router.taskOpening == .page { content } else { pane(content) }
         #else
-        if router.taskOpening == .page { page(content) } else { pane(content) }
+        if router.taskOpening == .page { content } else { pane(content) }
         #endif
     }
 
-    private func page(_ content: Content) -> some View {
-        content.overlay { if let id = router.selectedTaskID { TaskDetailView(id: id) } }
-    }
 
     private func pane(_ content: Content) -> some View {
         content.inspector(isPresented: Binding(get: { router.selectedTaskID != nil }, set: { if !$0 { router.selectedTaskID = nil } })) {
@@ -234,6 +233,41 @@ struct BannerView: View {
             .transition(.move(edge: .bottom).combined(with: .opacity))
             .onTapGesture { session.banner = nil }
             .accessibilityElement(children: .combine)
+        }
+    }
+}
+
+/// A navigation stack on the router's path, for a page whose own screen does not push anything: tasks opened as pages, and the pages the
+/// Mac and iPad push onto it, get the system's Back button. On the iPhone's More tab the stack is PhoneRoot's, so this adds none.
+struct PageStack<Content: View>: View {
+    @Environment(AppRouter.self) private var router
+    var stacked = true
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        @Bindable var router = router
+        if stacked {
+            NavigationStack(path: $router.path) {
+                content.navigationDestination(for: AppRouter.Destination.self) { DestinationView(destination: $0) }
+            }
+        } else {
+            content
+        }
+    }
+}
+
+/// What a pushed `AppRouter.Destination` shows.
+struct DestinationView: View {
+    var destination: AppRouter.Destination
+
+    var body: some View {
+        switch destination {
+        case .project(let ref): ProjectDetailScreen(ref: ref).taskPane()
+        case .client(let slug): ClientDetailScreen(slug: slug).taskPane()
+        case .note(let id): NoteEditorScreen(id: id)
+        case .task(let id): TaskDetailView(id: id, pushed: true)
+        // Only the iPhone's More tab pushes these, and it shows them itself.
+        case .route: EmptyView()
         }
     }
 }

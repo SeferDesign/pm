@@ -284,11 +284,12 @@ struct ProjectRow: View {
 
 struct ProjectsScreen: View {
     @Environment(AppRouter.self) private var router
+    /// False inside the iPhone's More stack, which pushes the projects itself.
+    var stacked = true
     @State private var creating = false
 
     var body: some View {
-        @Bindable var router = router
-        NavigationStack(path: $router.path) {
+        PageStack(stacked: stacked) {
             VStack(spacing: 0) {
                 PageTitle(title: "Projects") {
                     Button { creating = true } label: { Label("New project", icon: "plus") }.buttonStyle(.quiet)
@@ -312,13 +313,6 @@ struct ProjectsScreen: View {
             .taskPane()
             .newTaskToolbar()
             .launcherToolbar()
-            .navigationDestination(for: AppRouter.Destination.self) { destination in
-                switch destination {
-                case .project(let ref): ProjectDetailScreen(ref: ref).taskPane()
-                case .client(let slug): ClientDetailScreen(slug: slug).taskPane()
-                case .note(let id): NoteEditorScreen(id: id)
-                }
-            }
         }
         .sheet(isPresented: $creating) {
             ProjectFormView { project in router.open(.project("\(project.clientSlug ?? "")/\(project.slug)")) }.environment(Shared.session)
@@ -391,10 +385,11 @@ struct ProjectDetailScreen: View {
 
 struct ClientsScreen: View {
     @Environment(AppRouter.self) private var router
+    /// False inside the iPhone's More stack, which pushes the clients itself.
+    var stacked = true
 
     var body: some View {
-        @Bindable var router = router
-        NavigationStack(path: $router.path) {
+        PageStack(stacked: stacked) {
             VStack(spacing: 0) {
                 PageTitle("Clients")
                 Divider().overlay(Theme.divider)
@@ -422,13 +417,6 @@ struct ClientsScreen: View {
             .taskPane()
             .newTaskToolbar()
             .launcherToolbar()
-            .navigationDestination(for: AppRouter.Destination.self) { destination in
-                switch destination {
-                case .client(let slug): ClientDetailScreen(slug: slug).taskPane()
-                case .project(let ref): ProjectDetailScreen(ref: ref).taskPane()
-                case .note(let id): NoteEditorScreen(id: id)
-                }
-            }
         }
     }
 }
