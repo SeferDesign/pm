@@ -94,6 +94,14 @@ struct LogicTests {
     }
 }
 
+@Suite struct CompletedMomentTests {
+    @Test func aMomentIsReadWithOrWithoutFractionalSeconds() {
+        #expect(ISO8601DateFormatter.moment("2026-12-10T03:04:05.000Z") == ISO8601DateFormatter.moment("2026-12-10T03:04:05Z"))
+        #expect(ISO8601DateFormatter.moment("2026-12-10T03:04:05Z") != nil)
+        #expect(ISO8601DateFormatter.moment("soon") == nil)
+    }
+}
+
 @Suite struct MarkdownTests {
     @Test func blocks() {
         let blocks = MarkdownParser.blocks("""

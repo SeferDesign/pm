@@ -134,17 +134,34 @@ export function DueMenu({ task, onChange, withDate = false }) {
   );
 }
 
-/** Finish the task (a check, in green: the one thing most tasks end with), or open it again once it is done. */
+/** "Dec 10", or "Dec 10, 2025" when it was not this year. */
+function shortDay(value) {
+  const text = formatDate(value);
+  return text.endsWith(`, ${today().slice(0, 4)}`) ? text.slice(0, -6) : text;
+}
+
+/**
+ * The action and the state apart. Not done: an outlined green button that says what it does ("Mark done"), filling in on hover.
+ * Done: a solid green badge that says where things stand ("Done · Dec 10"), not a button, beside a quiet Reopen. Pull requests
+ * are finished at GitHub, so they only show the badge.
+ */
 export function DoneButton({ task, onChange }) {
-  if (task.kind === 'pr') return null;
-  if (task.state === 'done') {
-    return <Button type="button" variant="outline" size="sm" onClick={() => onChange({ status: 'open' })}><RotateCcw aria-hidden="true" /> Reopen</Button>;
+  if (task.state !== 'done') {
+    if (task.kind === 'pr') return null;
+    return (
+      <Button type="button" variant="outline" size="sm" onClick={() => onChange({ status: 'done' })} title="Mark this task done"
+        className="border-success/60 text-success hover:bg-success hover:text-background">
+        <Check aria-hidden="true" /> Mark done
+      </Button>
+    );
   }
   return (
-    <Button type="button" variant="outline" size="sm" onClick={() => onChange({ status: 'done' })}
-      className="border-success/40 bg-success-soft text-success hover:bg-success hover:text-white dark:hover:text-background" title="Mark this task done">
-      <Check aria-hidden="true" /> Done
-    </Button>
+    <>
+      <span role="status" className="inline-flex h-8 items-center gap-1.5 rounded-md bg-success px-3 text-sm font-medium text-background">
+        <CircleCheck className="size-4" aria-hidden="true" />Done{task.completed_at ? ` · ${shortDay(task.completed_at)}` : ''}
+      </span>
+      {task.kind === 'pr' ? null : <Button type="button" variant="ghost" size="sm" onClick={() => onChange({ status: 'open' })}><RotateCcw aria-hidden="true" /> Reopen</Button>}
+    </>
   );
 }
 

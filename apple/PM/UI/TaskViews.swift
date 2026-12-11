@@ -214,10 +214,11 @@ private struct TaskDetailBody: View {
 
                 HStack(spacing: 6) {
                     if task.isDone {
-                        Button("Reopen") { Task { await session.update(task, status: "open") } }.buttonStyle(.quiet)
+                        DoneBadge(text: task.doneText)
+                        if task.kind != "pr" { Button("Reopen") { Task { await session.update(task, status: "open") } }.buttonStyle(.quiet) }
                     } else {
                         if !task.isActive { Button("Start") { Task { await session.update(task, status: "in_progress") } }.buttonStyle(.quiet) }
-                        Button { Task { await session.update(task, status: "done") } } label: { Label("Done", icon: "circle-check") }.buttonStyle(.tinted(Theme.success))
+                        Button { Task { await session.update(task, status: "done") } } label: { Label("Mark done", icon: "check") }.buttonStyle(.tinted(Theme.success))
                     }
                     Button { Task { await session.update(task, focus: !task.focus) } } label: { Label(task.focus ? "Focused" : "Focus", icon: task.focus ? "star-filled" : "star") }.buttonStyle(.quiet)
                     Menu {
@@ -276,6 +277,21 @@ private struct TaskDetailBody: View {
             .frame(maxWidth: asPage ? 760 : .infinity, alignment: .leading)
             .frame(maxWidth: .infinity)
         }
+    }
+}
+
+/// Where a finished task stands, apart from the buttons: a solid green badge, not something to press.
+private struct DoneBadge: View {
+    var text: String
+
+    var body: some View {
+        Label(text, icon: "circle-check")
+            .font(Theme.small.weight(.medium))
+            .foregroundStyle(Theme.canvas)
+            .padding(.horizontal, 10)
+            .frame(height: 26)
+            .background(Theme.success, in: RoundedRectangle(cornerRadius: 6))
+            .accessibilityElement(children: .combine)
     }
 }
 

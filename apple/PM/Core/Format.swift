@@ -164,3 +164,13 @@ nonisolated enum Lanes {
         return placed
     }
 }
+
+nonisolated extension ISO8601DateFormatter {
+    /// A moment written the way the API writes one ("2026-12-10T03:04:05.000Z", with or without the fraction).
+    static func moment(_ text: String) -> Date? {
+        let plain = ISO8601DateFormatter()
+        let fractional = ISO8601DateFormatter()
+        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return fractional.date(from: text) ?? plain.date(from: text)
+    }
+}

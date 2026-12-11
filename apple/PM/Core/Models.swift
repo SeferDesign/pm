@@ -20,6 +20,8 @@ nonisolated struct PMTask: Codable, Hashable, Identifiable, Sendable {
     var dueDate: String?
     var plannedFor: String?
     var startDate: String?
+    /// When it was finished, as a moment (ISO 8601).
+    var completedAt: String?
     var focus: Bool
     var clientId: Int?
     var clientSlug: String?
@@ -46,6 +48,11 @@ nonisolated struct PMTask: Codable, Hashable, Identifiable, Sendable {
     var message: String?
 
     var isDone: Bool { state == "done" || state == "dropped" }
+    /// "Done · Dec 10": the state, with the day it was finished when pm knows it.
+    var doneText: String {
+        guard let completedAt, let moment = ISO8601DateFormatter.moment(completedAt) else { return "Done" }
+        return "Done · \(Day.short(Day.string(moment)))"
+    }
     var isActive: Bool { state == "active" }
     /// The day this task is for: the one planned for it, else its due date.
     var scheduledDay: String? { plannedFor ?? dueDate }
