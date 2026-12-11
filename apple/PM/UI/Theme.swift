@@ -5,10 +5,10 @@ import AppKit
 import UIKit
 #endif
 
-/// The look: Linear's. A dense, quiet interface, near-black in the dark and warm grey in the light, one indigo accent, hairline
+/// The look: Linear's. A dense, quiet interface, near-black in the dark and warm grey in the light, one muted turquoise accent, hairline
 /// dividers instead of boxes, 13 pt text, and small round status icons.
 enum Theme {
-    static let accent = Color(red: 0.369, green: 0.416, blue: 0.824)
+    static let accent = Color(red: 0.165, green: 0.522, blue: 0.498)
 
     static let canvas = Color(light: .init(white: 1.0, alpha: 1), dark: .init(srgbRed: 0.090, green: 0.094, blue: 0.106, alpha: 1))
     static let sidebar = Color(light: .init(srgbRed: 0.957, green: 0.957, blue: 0.965, alpha: 1), dark: .init(srgbRed: 0.063, green: 0.067, blue: 0.075, alpha: 1))
@@ -21,7 +21,7 @@ enum Theme {
     static let tertiary = Color(light: .init(srgbRed: 0.62, green: 0.64, blue: 0.68, alpha: 1), dark: .init(srgbRed: 0.40, green: 0.42, blue: 0.47, alpha: 1))
 
     static let inProgress = Color(red: 0.949, green: 0.659, blue: 0.133)
-    static let done = Color(red: 0.369, green: 0.416, blue: 0.824)
+    static let done = accent
     static let danger = Color(red: 0.89, green: 0.33, blue: 0.33)
     static let success = Color(red: 0.30, green: 0.69, blue: 0.47)
 
