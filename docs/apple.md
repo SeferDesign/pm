@@ -4,6 +4,15 @@ A native SwiftUI app for the Mac, iPhone and iPad, in `apple/` (one Xcode projec
 same API as the web app and the `pm` command. On the Mac it has two modes (below); iPhone and iPad are described under
 [iPhone and iPad](#iphone-and-ipad).
 
+## Staying up to date
+
+While the app is on screen (the Mac window in front, or the iPhone or iPad app open) it asks the server every 4 seconds whether
+anything changed (`GET /v1/pulse`, which costs the server almost nothing) and reloads the open screens when it did: a task changed
+on the web, by a webhook or by a sync shows up within seconds, and coming back to the app checks straight away. The same question
+tells the server that someone is looking, so for as long as the app is open the sources without webhooks are read every 2 minutes
+(`SYNC_VIEWING_MINUTES`) instead of every 10, and `pm agent` keeps your notes and T3 threads closer in step (see [the CLI](cli.md)).
+In the background the app only refreshes the sidebar's counts every minute.
+
 ## Two modes
 
 **The launcher** (Raycast-style): press **⌃⌥Space** from any app. Type to search tasks, projects and clients, or use what is

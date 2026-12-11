@@ -4,6 +4,7 @@ import SwiftUI
 struct RootView: View {
     @Environment(AppSession.self) private var session
     @Environment(AppRouter.self) private var router
+    @Environment(\.scenePhase) private var scenePhase
     #if !os(macOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
     #endif
@@ -22,6 +23,8 @@ struct RootView: View {
                 await session.loadOverview()
             }
         }
+        // On screen, ask the server often whether anything changed (and coming back to the app asks straight away).
+        .task(id: scenePhase) { await session.watchChanges(active: scenePhase == .active) }
         .onOpenURL { router.handle($0) }
         #if !os(macOS)
         .onChange(of: sizeClass, initial: true) { _, size in router.compact = size == .compact }

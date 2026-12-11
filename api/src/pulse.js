@@ -1,0 +1,36 @@
+// A cheap way for a client to ask "has anything changed?" without reading everything again, and for the server to know a client
+// is looking. Kept in memory: a restart starts a new run, which makes every client read again once, which is what it should do.
+import { randomBytes } from 'node:crypto';
+
+// A client that checked in with `viewing` this recently counts as open on someone's screen.
+export const viewingWindowMs = 45_000;
+
+export function createPulse({ now = () => Date.now() } = {}) {
+  const run = randomBytes(4).toString('hex');
+  let changes = 0;
+  let viewedAt = 0;
+  let syncedAt = null;
+  return {
+    /** Something clients show changed (a write, a sync). */
+    bump() { changes += 1; },
+    /** What clients compare: it differs whenever something changed since they last asked (and after a restart). */
+    version() { return `${run}.${changes}`; },
+    /** A client is open on screen. */
+    view() { viewedAt = now(); },
+    viewing() { return viewedAt > 0 && now() - viewedAt < viewingWindowMs; },
+    /** A sync finished (any source). */
+    synced() { syncedAt = new Date(now()).toISOString(); },
+    syncedAt() { return syncedAt; }
+  };
+}
+
+// The one the running server shares between the app and the timed sync.
+export const pulse = createPulse();
+
+// Requests that are not changes to what a client shows: the agent's own poll and reports, and the pulse itself.
+const quiet = new Set(['/launches/claim', '/pulse', '/changes/seen']);
+
+/** Whether a finished request changed something clients show. */
+export function changesData(method, path, statusCode) {
+  return method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS' && statusCode < 400 && !quiet.has(path);
+}

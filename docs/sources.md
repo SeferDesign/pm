@@ -6,7 +6,7 @@ source: they are linked to clients and projects so you can see and open them fro
 Tasks stay current two ways. **Live updates (webhooks)** are the main one: a source tells pm when something changes and pm reads
 just that source again, within seconds. The **timed sync** is the backup: every `SYNC_INTERVAL_MINUTES` (default 10) it reads every
 source that is not sending webhooks, and a source that sent one in the last week only every `SYNC_FALLBACK_MINUTES` (default 60), in
-case an event was missed. You can also sync any time: **Sync** at the bottom of the sidebar in the web and Mac apps (it spins and says "Syncing…" while it runs), or `pm sync [markdown|github|clickup|linear]`.
+case an event was missed. While the Mac or iPhone app is open on screen the timed sync speeds up: sources without webhooks are read every `SYNC_VIEWING_MINUTES` (default 2), and the app shows what changed within a few seconds (see [The Apple app](apple.md#staying-up-to-date)). You can also sync any time: **Sync** at the bottom of the sidebar in the web and Mac apps (it spins and says "Syncing…" while it runs), or `pm sync [markdown|github|clickup|linear]`.
 
 ## Live updates (webhooks)
 
