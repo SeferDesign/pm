@@ -431,8 +431,8 @@ struct NoteEditorScreen: View {
                         if asking { Label("Asking AI…", icon: "hourglass") } else { Label("Make tasks with AI", icon: "sparkles") }
                     }
                     .buttonStyle(.quiet)
-                    .disabled(asking || preview || selection.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    .help("Highlight text in the note, then ask AI to turn it into tasks")
+                    .disabled(asking || preview || (selection.isBlank && text.isBlank))
+                    .help("Ask AI to turn the highlighted text into tasks, or the whole note when nothing is highlighted")
                     Button(role: .destructive) { deleting = true } label: { Label("Delete", icon: "trash-2") }.buttonStyle(.quiet)
                 }
             }
@@ -451,7 +451,7 @@ struct NoteEditorScreen: View {
             if asking {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
-                    Text("AI is reading the highlighted text…").font(Theme.small).foregroundStyle(Theme.secondary)
+                    Text(selection.isBlank ? "AI is reading the note…" : "AI is reading the highlighted text…").font(Theme.small).foregroundStyle(Theme.secondary)
                     Spacer()
                 }
                 .padding(.horizontal, 20).padding(.vertical, 8).background(Theme.raised)
@@ -598,13 +598,16 @@ struct NoteEditorScreen: View {
         }
     }
 
-    /// Hands the highlighted text to AI (through pm agent), waits for its answer (up to four minutes), then shows the tasks.
+    /// Hands the highlighted text (the whole note when nothing is highlighted) to AI (through pm agent), waits for its answer
+    /// (up to four minutes), then shows the tasks.
     private func askAI() async {
         let passage = selection.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !passage.isEmpty, !asking else { return }
+        guard !(passage.isEmpty && text.isBlank), !asking else { return }
         asking = true
         aiError = nil
         defer { asking = false }
+        // The whole note is read from pm, so what was just typed has to be there first.
+        if passage.isEmpty, text != savedText { await save() }
         do {
             let question: NoteQuestion = try await session.client().send("POST", "/notes/pm/\(id)/tasks", body: NoteSelectionBody(selection: passage))
             for _ in 0..<120 {
@@ -640,13 +643,35 @@ struct NoteTasksView: View {
         var include = true
         var title: String
         var body: String
+        var hasDue = false
+        var due = Date()
+        var preview = false
+        /// Made somewhere other than the project and place chosen for the rest.
+        var custom = false
+        var project = 0
+        var destination = ""
+    }
+
+    /// Where a task goes: its own project and place when it has them, else the ones chosen at the top.
+    private struct Place {
+        var project: Int
+        /// Nil until they are loaded.
+        var list: [TaskDestination]?
+        var chosen: TaskDestination?
+        var ready: Bool { project != 0 && (list == nil ? false : chosen != nil) }
+        /// GitHub issues have no due date.
+        var dueDateAllowed: Bool { chosen?.supportsDueDate ?? true }
     }
 
     @State private var drafts: [Draft]
+    /// MarkdownTextEditor reports what is highlighted; nothing here uses it.
+    @State private var ignoredSelection = ""
     @State private var project: Int
     @State private var projects: [Project] = []
     @State private var destinations: [TaskDestination]?
     @State private var destination = ""
+    /// The places of the projects tasks were sent elsewhere to, by project id.
+    @State private var otherPlaces: [Int: [TaskDestination]] = [:]
     @State private var saving = false
     @State private var error: String?
 
@@ -657,8 +682,19 @@ struct NoteTasksView: View {
 
     private var usable: [Project] { projects.filter(\.canCreateTasks) }
     private var chosen: TaskDestination? { destinations?.first { $0.key == destination } }
+    private func place(_ draft: Draft) -> Place {
+        guard draft.custom else { return Place(project: project, list: destinations, chosen: chosen) }
+        let list = otherPlaces[draft.project]
+        return Place(project: draft.project, list: list, chosen: list?.first { $0.key == draft.destination } ?? list?.first)
+    }
+    /// The projects whose places the tasks sent elsewhere need.
+    private var otherProjects: [Int] { Set(drafts.filter { $0.include && $0.custom && $0.project != 0 }.map(\.project)).sorted() }
     private var ticked: [Draft] { drafts.filter { $0.include && !$0.title.trimmingCharacters(in: .whitespaces).isEmpty } }
-    private var canCreate: Bool { !saving && project != 0 && !ticked.isEmpty && (destinations == nil || !destination.isEmpty) }
+    private var canCreate: Bool {
+        !saving && !ticked.isEmpty && ticked.allSatisfy { draft in
+            draft.custom ? place(draft).ready : project != 0 && (destinations == nil || !destination.isEmpty)
+        }
+    }
     private var createLabel: String { saving ? "Creating…" : ticked.count == 1 ? "Create 1 task" : "Create \(ticked.count) tasks" }
 
     var body: some View {
@@ -699,7 +735,7 @@ struct NoteTasksView: View {
                     }
                 }
             } footer: {
-                Text("AI suggested these from the text you highlighted. Untick any you don't want; they're assigned to you.").font(Theme.small).foregroundStyle(Theme.secondary)
+                Text("AI suggested these from the text you highlighted, or the whole note. Untick any you don't want, give one a due date, or send one somewhere else; they're assigned to you.").font(Theme.small).foregroundStyle(Theme.secondary)
             }
             ForEach($drafts) { $draft in
                 Section {
@@ -707,7 +743,64 @@ struct NoteTasksView: View {
                         TextField("Title", text: $draft.title)
                     }
                     if draft.include {
-                        TextField("Description", text: $draft.body, axis: .vertical).lineLimit(2...8)
+                        let there = place(draft)
+                        if there.dueDateAllowed {
+                            HStack(spacing: 10) {
+                                Toggle("Due date", isOn: $draft.hasDue)
+                                Button("Today") { draft.hasDue = true; draft.due = Day.date(Day.today()) ?? Date() }
+                                    .buttonStyle(.quiet)
+                                    .help("Make it due today")
+                            }
+                            if draft.hasDue { DatePicker("Due", selection: $draft.due, displayedComponents: .date) }
+                        } else {
+                            Text("GitHub issues have no due date.").font(Theme.small).foregroundStyle(Theme.secondary)
+                        }
+                        Toggle("Somewhere else", isOn: Binding(get: { draft.custom }, set: { on in
+                            draft.custom = on
+                            if on && draft.project == 0 { draft.project = project; draft.destination = destination }
+                        }))
+                        .help("Make this one in another project, or another place, than the rest")
+                        if draft.custom {
+                            LabeledContent("Project") {
+                                RichMenuPicker(selection: Binding(get: { draft.project }, set: { draft.project = $0; draft.destination = "" }),
+                                               options: usable.map { .init($0.id, $0.name, detail: $0.clientName, mark: .color(Color(hex: $0.clientColor))) })
+                            }
+                            if let list = there.list, !list.isEmpty {
+                                LabeledContent("Create in") {
+                                    RichMenuPicker(selection: Binding(get: { there.chosen?.key ?? "" }, set: { draft.destination = $0 }),
+                                                   options: list.map { .init($0.key, $0.place, detail: $0.kindLabel, mark: .source($0.source)) })
+                                }
+                            }
+                        }
+                    }
+                }
+                if draft.include {
+                    // Written and previewed as Markdown, full width, as New task's description is.
+                    Section {
+                        Group {
+                            if draft.preview {
+                                ScrollView {
+                                    if draft.body.isBlank {
+                                        Text("Nothing written yet.").font(Theme.small).foregroundStyle(Theme.secondary).frame(maxWidth: .infinity, alignment: .leading)
+                                    } else {
+                                        MarkdownView(source: draft.body)
+                                    }
+                                }
+                            } else {
+                                MarkdownTextEditor(text: $draft.body, selection: $ignoredSelection, selectionAction: nil)
+                            }
+                        }
+                        .frame(minHeight: 140)
+                    } header: {
+                        HStack {
+                            Text("Description")
+                            Spacer()
+                            Picker("Mode", selection: $draft.preview) {
+                                Text("Write").tag(false)
+                                Text("Preview").tag(true)
+                            }
+                            .pickerStyle(.segmented).labelsHidden().fixedSize()
+                        }
                     }
                 }
             }
@@ -726,6 +819,20 @@ struct NoteTasksView: View {
             }
         }
         .task(id: project) { await loadDestinations() }
+        .task(id: otherProjects) { await loadOtherPlaces() }
+    }
+
+    private func loadOtherPlaces() async {
+        for id in otherProjects where otherPlaces[id] == nil {
+            do {
+                let found: TaskDestinations = try await session.get("/projects/\(id)/destinations")
+                otherPlaces[id] = found.destinations
+                if found.destinations.isEmpty, let problem = found.problems?.first { error = problem }
+            } catch {
+                otherPlaces[id] = []
+                self.error = error.localizedDescription
+            }
+        }
     }
 
     private func loadDestinations() async {
@@ -750,10 +857,11 @@ struct NoteTasksView: View {
         var made = 0
         for draft in ticked {
             let text = draft.body.trimmingCharacters(in: .whitespacesAndNewlines)
+            let there = place(draft)
             do {
                 let _: CreatedTask = try await session.client().send("POST", "/tasks", body: NewTaskBody(
-                    project: project, title: draft.title.trimmingCharacters(in: .whitespaces), body: text.isEmpty ? nil : text, dueDate: nil,
-                    destination: chosen.map { .init(source: $0.source, kind: $0.kind, id: $0.id) }, assignToMe: true))
+                    project: there.project, title: draft.title.trimmingCharacters(in: .whitespaces), body: text.isEmpty ? nil : text, dueDate: draft.hasDue && there.dueDateAllowed ? Day.string(draft.due) : nil,
+                    destination: there.chosen.map { .init(source: $0.source, kind: $0.kind, id: $0.id) }, assignToMe: true))
                 drafts.removeAll { $0.id == draft.id }
                 made += 1
             } catch {
@@ -766,4 +874,8 @@ struct NoteTasksView: View {
         session.show(.success, made == 1 ? "Created 1 task" : "Created \(made) tasks")
         dismiss()
     }
+}
+
+private extension String {
+    var isBlank: Bool { trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 }

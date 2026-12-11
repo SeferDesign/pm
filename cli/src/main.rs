@@ -660,10 +660,10 @@ enum NoteSub {
     Sync,
     /// How the last sync of `~/.pm/notes/` went, how many notes are waiting for the next one, and the conflict copies.
     Status,
-    /// Ask AI to turn part of a note into tasks (needs `pm agent`). Prints them; `--create` makes them.
+    /// Ask AI to turn part of a note (or all of it) into tasks (needs `pm agent`). Prints them; `--create` makes them.
     Tasks {
         id: i64,
-        /// The passage, as text.
+        /// The passage, as text. Without --text or --lines, the whole note.
         #[arg(long, conflicts_with = "lines")]
         text: Option<String>,
         /// The passage, as a range of the note's lines: 12-20 (or 12 for one line).
@@ -674,6 +674,10 @@ enum NoteSub {
         create: bool,
         #[arg(long, requires = "create")]
         project: Option<String>,
+        /// A due date for the created tasks: today, tomorrow, monday, +N or YYYY-MM-DD for all of them, or 2=tomorrow for the second
+        /// one only (as numbered in the list). Repeat it for several. ClickUp and Linear only: GitHub issues have none.
+        #[arg(long, requires = "create")]
+        due: Vec<String>,
     },
 }
 
@@ -1566,12 +1570,12 @@ fn note_command(command: NoteSub, api: &Api, out: &Out) -> Result<()> {
             out.done(text, json!({ "sync": state }));
             Ok(())
         }
-        NoteSub::Tasks { id, text, lines, create, project } => {
+        NoteSub::Tasks { id, text, lines, create, project, due } => {
             let note = api.get(&format!("/notes/pm/{id}"))?;
             let selection = match (text, lines) {
                 (Some(text), _) => text,
                 (None, Some(range)) => note_lines(str_of(&note, "content"), &range)?,
-                (None, None) => return Err(coded("invalid_input", "say which part of the note: --text \"…\" or --lines 12-20")),
+                (None, None) => str_of(&note, "content").to_string(),
             };
             let asked = api.post(&format!("/notes/pm/{id}/tasks"), &json!({ "selection": selection }))?;
             let launch = num(&asked, "id");
@@ -1604,9 +1608,12 @@ fn note_command(command: NoteSub, api: &Api, out: &Out) -> Result<()> {
                 None => answer["project"]["id"].as_i64().or_else(|| note["project"]["id"].as_i64())
                     .ok_or_else(|| coded("invalid_input", "the note is not in a project's folder: say which with --project"))?,
             };
+            let days = task_due_days(&due, tasks.len(), &today())?;
             let mut made = Vec::new();
-            for task in &tasks {
-                let created = api.post("/tasks", &json!({ "project": target, "title": str_of(task, "title"), "body": str_of(task, "body") }))?;
+            for (task, day) in tasks.iter().zip(days) {
+                let mut body = json!({ "project": target, "title": str_of(task, "title"), "body": str_of(task, "body") });
+                if let Some(day) = day { body["due_date"] = json!(day); }
+                let created = api.post("/tasks", &body)?;
                 out.say(str_of(&created, "message"));
                 made.push(created);
             }
@@ -2743,6 +2750,25 @@ fn plan_day(when: &str, today: &str) -> Result<Option<String>> {
     Ok(Some(day_string(day)))
 }
 
+/// The due date for each of `count` proposed tasks from repeated `--due` values: `when` for all of them, or `N=when` for the
+/// Nth (counted from 1, as listed); a later value wins. `when` is as `plan_day` reads it.
+fn task_due_days(specs: &[String], count: usize, today: &str) -> Result<Vec<Option<String>>> {
+    let mut days = vec![None; count];
+    for spec in specs {
+        let (which, when) = match spec.split_once('=') {
+            Some((number, when)) if number.trim().parse::<usize>().is_ok() => (Some(number.trim().parse::<usize>()?), when),
+            _ => (None, spec.as_str()),
+        };
+        let day = plan_day(when, today)?;
+        match which {
+            Some(number) if number >= 1 && number <= count => days[number - 1] = day,
+            Some(number) => return Err(coded("invalid_input", format!("--due {number}=…: there are {count} tasks, numbered from 1"))),
+            None => days.iter_mut().for_each(|slot| *slot = day.clone()),
+        }
+    }
+    Ok(days)
+}
+
 /// A task whose day (planned, else due) is tomorrow or earlier: what `pm today` lists.
 fn is_due_soon(task: &Value, today: &str) -> bool {
     let day = Some(str_of(task, "planned_for")).filter(|day| !day.is_empty()).unwrap_or(str_of(task, "due_date"));
@@ -2901,6 +2927,17 @@ mod tests {
         assert!(plan_day("someday", "2026-12-09").is_err());
         assert_eq!(day_string(day_number("2028-02-29").unwrap() + 1), "2028-03-01");
         assert_eq!(weekday(day_number("2026-12-09").unwrap()), 2);
+    }
+
+    #[test]
+    fn proposed_tasks_get_due_dates_for_all_or_one() {
+        let say = |values: &[&str]| values.iter().map(|value| value.to_string()).collect::<Vec<_>>();
+        assert_eq!(task_due_days(&[], 2, "2026-12-09").unwrap(), vec![None, None]);
+        assert_eq!(task_due_days(&say(&["tomorrow"]), 2, "2026-12-09").unwrap(), vec![Some("2026-12-10".into()), Some("2026-12-10".into())]);
+        assert_eq!(task_due_days(&say(&["tomorrow", "2=2026-12-31"]), 2, "2026-12-09").unwrap(), vec![Some("2026-12-10".into()), Some("2026-12-31".into())]);
+        assert_eq!(task_due_days(&say(&["2=+3"]), 2, "2026-12-09").unwrap(), vec![None, Some("2026-12-12".into())]);
+        assert!(task_due_days(&say(&["3=today"]), 2, "2026-12-09").is_err());
+        assert!(task_due_days(&say(&["0=today"]), 2, "2026-12-09").is_err());
     }
 
     #[test]

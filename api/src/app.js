@@ -961,16 +961,18 @@ export function createApp({
     res.status(204).end();
   }));
 
-  // Highlighted text → tasks: AI (run by `pm agent`, like plans) proposes them; you review them and create the ones you
+  // Highlighted text (or the whole note) → tasks: AI (run by `pm agent`, like plans) proposes them; you review them and create the ones you
   // want with POST /tasks. The answer is read with GET /notes/pm/suggestions/:launch.
   v1.post('/notes/pm/:id/tasks', route(async (req, res) => {
     const note = await showNote(await findNote(req.params.id));
-    const selection = String(req.body?.selection ?? '').trim() || fail(400, 'Highlight the text to turn into tasks first');
-    if (selection.length > 20000) fail(400, 'Highlight less text: up to 20,000 characters');
+    // Nothing highlighted: the whole note.
+    const highlighted = String(req.body?.selection ?? '').trim();
+    const selection = highlighted || String(note.content ?? '').trim() || fail(400, 'The note is empty: write something first');
+    if (selection.length > 20000) fail(400, highlighted ? 'Highlight less text: up to 20,000 characters' : 'The note is longer than 20,000 characters: highlight the part to turn into tasks');
     if (!(await agentStatus()).online) fail(409, 'AI runs through pm agent on your Mac, and it is not running. Start it with `pm agent install`');
     const project = note.project ? await store.getProject(note.project.id) : null;
     const planning = await loadPlanning(store, req.authUserId ?? null).catch(() => ({}));
-    const request = noteTasksRequest({ selection, note, project, model: planning.claude_model || null });
+    const request = noteTasksRequest({ selection, note, project, model: planning.claude_model || null, whole: !highlighted });
     const launch = await store.createLaunch({ projectId: project?.id ?? null, action: 'ai', title: `Tasks from ${note.title}`, options: { purpose: 'note-tasks', note_id: note.id, request } });
     res.status(202).json({ id: launch.id, status: launch.status });
   }));
