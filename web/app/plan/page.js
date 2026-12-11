@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { getApiData, query } from '../../lib/api.js';
 import { today } from '../../lib/format.js';
+import { planningDay } from '../../lib/plan.js';
 import { mondayOf } from '../../lib/schedule.js';
 import Notice from '../../components/Notice.js';
 import PageHeading from '../../components/PageHeading.js';
@@ -14,10 +15,12 @@ export default async function PlanPage({ searchParams }) {
   const params = await searchParams;
   const kind = params.kind === 'week' ? 'week' : 'day';
   const now = today();
-  const date = /^\d{4}-\d{2}-\d{2}$/.test(params.date || '') ? params.date : now;
+  const settings = await getApiData('/planning/settings');
+  // Without a chosen day the planner opens on today, or on tomorrow once it is 2pm where you plan.
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(params.date || '') ? params.date : planningDay(new Date(), settings.data?.timezone || process.env.NEXT_PUBLIC_TIMEZONE || undefined);
   const start = kind === 'week' ? mondayOf(date) : date;
 
-  const [plans, settings, calendars] = await Promise.all([getApiData(`/plans${query({ date: start, kind })}`), getApiData('/planning/settings'), getApiData('/calendars')]);
+  const [plans, calendars] = await Promise.all([getApiData(`/plans${query({ date: start, kind })}`), getApiData('/calendars')]);
   if (plans.error) return <Notice>{plans.error}</Notice>;
   // The newest plan that has not been discarded.
   const current = plans.data.filter((plan) => plan.status !== 'discarded').sort((a, b) => b.id - a.id)[0];

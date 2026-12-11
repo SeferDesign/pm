@@ -19,6 +19,15 @@ nonisolated enum Day {
         return formatter
     }()
 
+    /// From this hour (local time) on, the planner opens on tomorrow rather than today.
+    static let planTomorrowFromHour = 14
+
+    /// The day the planner opens on when none is chosen: today, or tomorrow from 2pm.
+    static func planning(now: Date = .now) -> String {
+        let hour = Calendar.current.component(.hour, from: now)
+        return hour >= planTomorrowFromHour ? adding(1, to: today(now: now)) : today(now: now)
+    }
+
     /// Today in this Mac's time zone.
     static func today(now: Date = .now) -> String {
         let formatter = DateFormatter()

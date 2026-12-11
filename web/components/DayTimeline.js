@@ -57,8 +57,8 @@ export default function DayTimeline({ events, blocks, start, end, lunch = null, 
         {items.map((item, index) => {
           if (item.kind === 'event') {
             const { event } = item;
-            const className = cn('absolute overflow-hidden rounded-sm border border-border bg-muted px-1.5 py-0.5 text-left text-xs leading-tight text-muted-foreground',
-              onEvent && 'cursor-pointer hover:border-foreground/40 focus-visible:outline-2');
+            const className = cn('absolute overflow-hidden rounded-sm border border-muted-foreground/30 bg-muted px-1.5 py-0.5 text-left text-xs leading-tight text-muted-foreground',
+              onEvent && 'cursor-pointer hover:border-foreground/50 focus-visible:outline-2');
             const when = `${event.title} (${clock12(event.start_local)}–${clock12(event.end_local)})`;
             const style = spot(index, item.top, item.height);
             return onEvent ? (
@@ -80,13 +80,19 @@ export default function DayTimeline({ events, blocks, start, end, lunch = null, 
             </div>
           );
         })}
-        {free.map((item) => (
-          // Not booked time: an outline over the plan, so it shows even where work is booked over it, and never pushes a block aside.
-          <div key={item.key} className="pointer-events-none absolute inset-x-0 overflow-hidden rounded-sm border border-dashed border-muted-foreground/50 px-1.5 py-0.5 text-right text-xs leading-tight text-muted-foreground"
-            style={{ top: item.top, height: item.height }} title={`${item.label} (${clock12(item.start)}–${clock12(item.end)}): ${item.hint}`}>
-            <span className="font-medium">{item.label}</span>{item.key === 'lunch' ? null : <span> · Free</span>}
-          </div>
-        ))}
+        {free.map((item) => {
+          // Where a block or event sits over it, the label goes to the bottom corner on a solid chip, clear of the block's own title,
+          // and a span too short to hold both shows only its outline (the label is in its tooltip).
+          const covered = items.some((other) => other.top < item.top + item.height && other.top + other.height > item.top);
+          const label = <><span className="font-medium">{item.label}</span>{item.key === 'lunch' ? null : <span> · Free</span>}</>;
+          return (
+            // Not booked time: an outline over the plan, so it shows even where work is booked over it, and never pushes a block aside.
+            <div key={item.key} className={cn('pointer-events-none absolute inset-x-0 overflow-hidden rounded-sm border border-dashed border-muted-foreground/50 text-right text-xs leading-tight text-muted-foreground', covered ? 'flex items-end justify-end' : 'px-1.5 py-0.5')}
+              style={{ top: item.top, height: item.height }} title={`${item.label} (${clock12(item.start)}–${clock12(item.end)}): ${item.hint}`}>
+              {covered ? (item.height >= 40 ? <span className="m-0.5 max-w-full truncate rounded-sm bg-background/90 px-1">{label}</span> : null) : label}
+            </div>
+          );
+        })}
       </div>
     </div>
   );
