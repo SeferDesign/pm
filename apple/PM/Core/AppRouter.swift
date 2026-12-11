@@ -94,6 +94,8 @@ final class AppRouter {
     var planRequest: PlanRequest?
     /// The New task form, asked for from the launcher on iPhone and iPad (the Mac opens its own window).
     var showNewTask = false
+    /// The Launcher, opened from the search item in the toolbar on iPhone.
+    var showLauncher = false
     /// What the New task sheet starts its description with (text shared to pm); empty for a plain New task.
     var newTaskText = ""
     /// The client and project (as client/project) the New task sheet starts on, when it is asked for from a client's or a project's page.
@@ -121,13 +123,17 @@ final class AppRouter {
     }
 
     /// Opens the New task form: a window of its own on the Mac, a sheet on iPhone and iPad. `text` starts the description.
-    func startNewTask(text: String = "", clientSlug: String? = nil, projectRef: String? = nil) {
+    func startNewTask(text: String = "") {
         #if os(macOS)
         NewTaskPanel.shared.show(details: text)
         #else
         newTaskText = text
-        newTaskClient = clientSlug
-        newTaskProjectRef = projectRef
+        // From a project's or a client's page, the form starts on it.
+        switch (route, path.last) {
+        case (.projects, .project(let ref)?): newTaskClient = ref.split(separator: "/").first.map(String.init); newTaskProjectRef = ref
+        case (.clients, .client(let slug)?): newTaskClient = slug; newTaskProjectRef = nil
+        default: newTaskClient = nil; newTaskProjectRef = nil
+        }
         showNewTask = true
         #endif
     }
