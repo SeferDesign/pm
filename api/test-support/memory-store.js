@@ -156,6 +156,12 @@ export class MemoryStore {
       && (!finishedSince || (task.state === 'done' && task.completed_at && task.completed_at >= finishedSince))
       && (linkedPullRequests || !(task.kind === 'pr' && task.closes_key && decorated.some((other) => other.external_key === task.closes_key && other.state !== 'done'))));
   }
+  async searchableTasks() {
+    return this.listTasks({ state: 'all' });
+  }
+  async tasksByIds(ids) {
+    return (await this.listTasks({ state: 'all' })).filter((task) => ids.includes(task.id)).sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+  }
   async getTask(id) {
     const task = this.tasks.find((item) => item.id === Number(id));
     if (!task) return null;

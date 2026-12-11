@@ -211,6 +211,9 @@ const taskSelect = `SELECT t.*, c.slug AS client_slug, c.name AS client_name, ${
 const taskOrder = `ORDER BY FIELD(t.state, 'active', 'open', 'done'), t.focus DESC, t.due_date IS NULL, t.due_date,
   COALESCE(t.source_updated_at, t.created_at) DESC, t.id DESC`;
 
+// A pull request that names an open task is shown with that task, not on its own.
+const hideLinkedPullRequests = "NOT (t.kind = 'pr' AND EXISTS (SELECT 1 FROM tasks linked WHERE linked.external_key = t.closes_key AND linked.state <> 'done'))";
+
 const countColumns = `COALESCE(SUM(t.state IN ('open', 'active')), 0) AS open_count, COALESCE(SUM(t.state = 'active'), 0) AS active_count`;
 
 export class MySqlStore {
@@ -341,7 +344,7 @@ export class MySqlStore {
   async listTasks({ clientId, projectId, source, state = 'open', focus, q, scheduled, finishedSince, linkedPullRequests = false, agents = false, limit = 500 } = {}) {
     const where = ['c.archived = FALSE', "(p.id IS NULL OR p.status <> 'done')"];
     const values = [];
-    if (!linkedPullRequests) where.push("NOT (t.kind = 'pr' AND EXISTS (SELECT 1 FROM tasks linked WHERE linked.external_key = t.closes_key AND linked.state <> 'done'))");
+    if (!linkedPullRequests) where.push(hideLinkedPullRequests);
     if (agents) where.push("EXISTS (SELECT 1 FROM task_threads th WHERE th.task_id = t.id AND th.status IN ('needs_you', 'working'))");
     if (scheduled) where.push("t.state IN ('open', 'active') AND (t.planned_for IS NOT NULL OR t.due_date IS NOT NULL)");
     if (finishedSince) { where.push("t.state = 'done' AND t.completed_at >= ?"); values.push(sqlTime(new Date(finishedSince))); }
@@ -360,6 +363,19 @@ export class MySqlStore {
     values.push(Math.min(Number(limit) || 500, 2000));
     const rows = await this.query(`${taskSelect} WHERE ${where.join(' AND ')} ${taskOrder} LIMIT ?`, values);
     return rows.map(presentTask);
+  }
+
+  /** What search matches tasks on (id, title, external id, section), every task listTasks would show, in its order. Cheap to read. */
+  async searchableTasks() {
+    return this.query(`SELECT t.id, t.title, t.external_id, t.section FROM tasks t JOIN clients c ON c.id = t.client_id LEFT JOIN projects p ON p.id = t.project_id
+      WHERE c.archived = FALSE AND (p.id IS NULL OR p.status <> 'done') AND ${hideLinkedPullRequests} ${taskOrder}`);
+  }
+
+  /** These tasks, as listTasks shows them, in the order of `ids`. */
+  async tasksByIds(ids) {
+    if (!ids.length) return [];
+    const rows = (await this.query(`${taskSelect} WHERE t.id IN (?)`, [ids])).map(presentTask);
+    return ids.map((id) => rows.find((task) => task.id === id)).filter(Boolean);
   }
 
   async getTask(id) {
