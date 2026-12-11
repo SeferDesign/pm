@@ -59,103 +59,76 @@ struct SwipeBackPeek: View {
     }
 }
 
-/// Listens for the two-finger swipe to the right over its view, the Mac's standard "back".
-private struct SwipeBackMonitor: NSViewRepresentable {
-    var canGoBack: () -> Bool
-    var onChange: (SwipeBackGesture?) -> Void
-    var onBack: () -> Void
+/// Follows the two-finger swipe to the right in any of the app's windows, the Mac's standard "back". One monitor for the app, not one
+/// per page: the pushed page is a different view from the one the monitor was set up behind, and comparing windows per view missed it.
+@Observable
+final class SwipeBackController {
+    static let shared = SwipeBackController()
 
-    func makeNSView(context: Context) -> NSView {
-        let view = NSView()
-        context.coordinator.view = view
-        context.coordinator.start()
-        return view
+    /// The swipe in progress, for the peek.
+    private(set) var gesture: SwipeBackGesture?
+
+    private var router: AppRouter { Shared.router }
+    private var monitor: Any?
+    private var tracking: SwipeBackGesture?
+    private var isTracking = false
+    /// The momentum that follows a swipe we took over is swallowed too, so the page underneath does not scroll with it.
+    private var swallowMomentum = false
+
+    func start() {
+        guard monitor == nil else { return }
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
+            self?.handle(event) ?? event
+        }
     }
 
-    func updateNSView(_ view: NSView, context: Context) {
-        context.coordinator.parent = self
-    }
+    private func handle(_ event: NSEvent) -> NSEvent? {
+        // A mouse wheel has no phases, and a panel (the launcher, New task) has no pages; only a swipe in a window can be followed.
+        guard event.hasPreciseScrollingDeltas, !(event.window is NSPanel) else { return event }
 
-    static func dismantleNSView(_ view: NSView, coordinator: Coordinator) { coordinator.stop() }
+        if event.momentumPhase != [] {
+            guard swallowMomentum else { return event }
+            if event.momentumPhase == .ended || event.momentumPhase == .cancelled { swallowMomentum = false }
+            return nil
+        }
 
-    func makeCoordinator() -> Coordinator { Coordinator(self) }
+        if event.phase.contains(.began) || event.phase.contains(.mayBegin) {
+            tracking = router.path.isEmpty ? nil : SwipeBackGesture()
+            swallowMomentum = false
+        }
+        guard var current = tracking else { return event }
 
-    final class Coordinator {
-        var parent: SwipeBackMonitor
-        weak var view: NSView?
-        private var monitor: Any?
-        private var gesture: SwipeBackGesture?
-        /// The momentum that follows a swipe we took over is swallowed too, so the page underneath does not scroll with it.
-        private var swallowMomentum = false
-
-        init(_ parent: SwipeBackMonitor) { self.parent = parent }
-
-        func start() {
-            guard monitor == nil else { return }
-            monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] event in
-                self?.handle(event) ?? event
+        if event.phase.contains(.changed) || event.phase.contains(.began) {
+            // The fingers' direction, whichever way the "natural scrolling" setting turns the deltas.
+            let sign: CGFloat = event.isDirectionInvertedFromDevice ? 1 : -1
+            current.add(dx: event.scrollingDeltaX * sign, dy: event.scrollingDeltaY * sign)
+            tracking = current
+            switch current.verdict {
+            case .ignored: tracking = nil; return event
+            case .undecided: return event
+            case .back: gesture = current; return nil
             }
         }
 
-        func stop() {
-            if let monitor { NSEvent.removeMonitor(monitor) }
-            monitor = nil
+        if event.phase.contains(.ended) || event.phase.contains(.cancelled) {
+            tracking = nil
             gesture = nil
+            guard current.verdict == .back else { return event }
+            if current.commits && !event.phase.contains(.cancelled), !router.path.isEmpty { router.path.removeLast() }
+            swallowMomentum = true
+            return nil
         }
-
-        private func handle(_ event: NSEvent) -> NSEvent? {
-            // A mouse wheel has no phases; only a trackpad (or Magic Mouse) swipe can be followed.
-            guard event.hasPreciseScrollingDeltas, let view, event.window === view.window else { return event }
-
-            if event.momentumPhase != [] {
-                guard swallowMomentum else { return event }
-                if event.momentumPhase == .ended || event.momentumPhase == .cancelled { swallowMomentum = false }
-                return nil
-            }
-
-            if event.phase.contains(.began) || event.phase.contains(.mayBegin) {
-                let point = view.convert(event.locationInWindow, from: nil)
-                gesture = view.bounds.contains(point) && parent.canGoBack() ? SwipeBackGesture() : nil
-                swallowMomentum = false
-            }
-            guard var current = gesture else { return event }
-
-            if event.phase.contains(.changed) || event.phase.contains(.began) {
-                // The finger's direction, whichever way the "natural scrolling" setting turns the deltas.
-                let sign: CGFloat = event.isDirectionInvertedFromDevice ? 1 : -1
-                current.add(dx: event.scrollingDeltaX * sign, dy: event.scrollingDeltaY * sign)
-                gesture = current
-                guard current.verdict != .ignored else { gesture = nil; return event }
-                parent.onChange(current.verdict == .back ? current : nil)
-                return current.verdict == .back ? nil : event
-            }
-
-            if event.phase.contains(.ended) || event.phase.contains(.cancelled) {
-                gesture = nil
-                guard current.verdict == .back else { return event }
-                parent.onChange(nil)
-                if current.commits && !event.phase.contains(.cancelled) { parent.onBack() }
-                swallowMomentum = true
-                return nil
-            }
-            return current.verdict == .back ? nil : event
-        }
+        return current.verdict == .back ? nil : event
     }
 }
 
 private struct SwipeBack: ViewModifier {
-    @Environment(AppRouter.self) private var router
-    @State private var gesture: SwipeBackGesture?
-
     func body(content: Content) -> some View {
+        let controller = SwipeBackController.shared
         content
-            .background(SwipeBackMonitor(
-                canGoBack: { !router.path.isEmpty },
-                onChange: { gesture = $0 },
-                onBack: { if !router.path.isEmpty { router.path.removeLast() } }
-            ))
+            .onAppear { controller.start() }
             .overlay(alignment: .leading) {
-                if let gesture { SwipeBackPeek(progress: gesture.progress, armed: gesture.commits).padding(.leading, 14) }
+                if let gesture = controller.gesture { SwipeBackPeek(progress: gesture.progress, armed: gesture.commits).padding(.leading, 14) }
             }
     }
 }
