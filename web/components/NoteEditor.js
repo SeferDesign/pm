@@ -169,9 +169,9 @@ export default function NoteEditor({ note: initial }) {
             </button>
           ))}
         </div>
-        <Button type="button" size="sm" variant="outline" disabled={!selection.trim() || mode !== 'write'} onClick={() => setAsking(selection)}
-          title={selection.trim() ? 'Ask AI to turn the highlighted text into tasks' : 'Highlight some text first'}>
-          <Sparkles aria-hidden="true" /> Make tasks
+        <Button type="button" size="sm" variant="outline" disabled={!(selection.trim() || text.trim()) || mode !== 'write'} onClick={() => setAsking(selection)}
+          title={selection.trim() ? 'Ask AI to turn the highlighted text into tasks' : 'Ask AI to turn the whole note into tasks (highlight text to use just that)'}>
+          <Sparkles aria-hidden="true" /> Make tasks with AI
         </Button>
         <span className="ml-auto"><NoteSyncBadge note={note} /></span>
         <span className={cn('text-xs', status === 'failed' || status === 'conflict' ? 'text-danger' : 'text-muted-foreground')} aria-live="polite">{statusText}</span>

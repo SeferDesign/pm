@@ -161,15 +161,16 @@ Make one task per distinct piece of work the passage asks for, in the order it m
 Titles are short and imperative ("Send the revised quote to Dana"). A body holds only detail from the passage that the
 task needs (names, links, numbers, acceptance points), as Markdown; leave it empty otherwise, and never restate the
 note's title, project or client in it (the task already lives there). Never invent work the
-passage does not ask for, and never add dates or people it does not name. When the passage asks for nothing, return no tasks.`;
+passage does not ask for, and never add dates or people it does not name. Skip work that is already done (a ticked
+"- [x]" item, or one the text says is finished) and background that is only information. When the passage asks for nothing, return no tasks.`;
 
-/** The request the agent hands to AI: the passage, with the note's title and project for context. */
-export function noteTasksRequest({ selection, note, project = null, model = null }) {
+/** The request the agent hands to AI: the passage (the whole note when nothing was highlighted), with the note's title and project for context. */
+export function noteTasksRequest({ selection, note, project = null, model = null, whole = false }) {
   const lines = [
     `Note: ${note.title}`,
     project ? `Project: ${project.name}${project.client_name ? ` (client ${project.client_name})` : ''}` : null,
     '',
-    'Passage:',
+    whole ? 'Passage (the whole note):' : 'Passage:',
     '"""',
     selection,
     '"""'

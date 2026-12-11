@@ -431,8 +431,8 @@ struct NoteEditorScreen: View {
                         if asking { Label("Asking AI…", icon: "hourglass") } else { Label("Make tasks with AI", icon: "sparkles") }
                     }
                     .buttonStyle(.quiet)
-                    .disabled(asking || preview || selection.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                    .help("Highlight text in the note, then ask AI to turn it into tasks")
+                    .disabled(asking || preview || (selection.isBlank && text.isBlank))
+                    .help("Ask AI to turn the highlighted text into tasks, or the whole note when nothing is highlighted")
                     Button(role: .destructive) { deleting = true } label: { Label("Delete", icon: "trash-2") }.buttonStyle(.quiet)
                 }
             }
@@ -451,7 +451,7 @@ struct NoteEditorScreen: View {
             if asking {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
-                    Text("AI is reading the highlighted text…").font(Theme.small).foregroundStyle(Theme.secondary)
+                    Text(selection.isBlank ? "AI is reading the note…" : "AI is reading the highlighted text…").font(Theme.small).foregroundStyle(Theme.secondary)
                     Spacer()
                 }
                 .padding(.horizontal, 20).padding(.vertical, 8).background(Theme.raised)
@@ -598,13 +598,16 @@ struct NoteEditorScreen: View {
         }
     }
 
-    /// Hands the highlighted text to AI (through pm agent), waits for its answer (up to four minutes), then shows the tasks.
+    /// Hands the highlighted text (the whole note when nothing is highlighted) to AI (through pm agent), waits for its answer
+    /// (up to four minutes), then shows the tasks.
     private func askAI() async {
         let passage = selection.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !passage.isEmpty, !asking else { return }
+        guard !(passage.isEmpty && text.isBlank), !asking else { return }
         asking = true
         aiError = nil
         defer { asking = false }
+        // The whole note is read from pm, so what was just typed has to be there first.
+        if passage.isEmpty, text != savedText { await save() }
         do {
             let question: NoteQuestion = try await session.client().send("POST", "/notes/pm/\(id)/tasks", body: NoteSelectionBody(selection: passage))
             for _ in 0..<120 {
@@ -642,9 +645,12 @@ struct NoteTasksView: View {
         var body: String
         var hasDue = false
         var due = Date()
+        var preview = false
     }
 
     @State private var drafts: [Draft]
+    /// MarkdownTextEditor reports what is highlighted; nothing here uses it.
+    @State private var ignoredSelection = ""
     @State private var project: Int
     @State private var projects: [Project] = []
     @State private var destinations: [TaskDestination]?
@@ -703,7 +709,7 @@ struct NoteTasksView: View {
                     }
                 }
             } footer: {
-                Text("AI suggested these from the text you highlighted. Untick any you don't want, or give one a due date; they're assigned to you.\(dueDateAllowed ? "" : " GitHub issues have no due date.")").font(Theme.small).foregroundStyle(Theme.secondary)
+                Text("AI suggested these from the text you highlighted, or the whole note. Untick any you don't want, or give one a due date; they're assigned to you.\(dueDateAllowed ? "" : " GitHub issues have no due date.")").font(Theme.small).foregroundStyle(Theme.secondary)
             }
             ForEach($drafts) { $draft in
                 Section {
@@ -711,7 +717,6 @@ struct NoteTasksView: View {
                         TextField("Title", text: $draft.title)
                     }
                     if draft.include {
-                        TextField("Description", text: $draft.body, axis: .vertical).lineLimit(2...8)
                         if dueDateAllowed {
                             HStack(spacing: 10) {
                                 Toggle("Due date", isOn: $draft.hasDue)
@@ -720,6 +725,35 @@ struct NoteTasksView: View {
                                     .help("Make it due today")
                             }
                             if draft.hasDue { DatePicker("Due", selection: $draft.due, displayedComponents: .date) }
+                        }
+                    }
+                }
+                if draft.include {
+                    // Written and previewed as Markdown, full width, as New task's description is.
+                    Section {
+                        Group {
+                            if draft.preview {
+                                ScrollView {
+                                    if draft.body.isBlank {
+                                        Text("Nothing written yet.").font(Theme.small).foregroundStyle(Theme.secondary).frame(maxWidth: .infinity, alignment: .leading)
+                                    } else {
+                                        MarkdownView(source: draft.body)
+                                    }
+                                }
+                            } else {
+                                MarkdownTextEditor(text: $draft.body, selection: $ignoredSelection, selectionAction: nil)
+                            }
+                        }
+                        .frame(minHeight: 140)
+                    } header: {
+                        HStack {
+                            Text("Description")
+                            Spacer()
+                            Picker("Mode", selection: $draft.preview) {
+                                Text("Write").tag(false)
+                                Text("Preview").tag(true)
+                            }
+                            .pickerStyle(.segmented).labelsHidden().fixedSize()
                         }
                     }
                 }
@@ -779,4 +813,8 @@ struct NoteTasksView: View {
         session.show(.success, made == 1 ? "Created 1 task" : "Created \(made) tasks")
         dismiss()
     }
+}
+
+private extension String {
+    var isBlank: Bool { trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 }

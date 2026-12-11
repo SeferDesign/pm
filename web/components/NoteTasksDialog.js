@@ -20,7 +20,7 @@ const pollEvery = 2000;
 const giveUpAfter = 4 * 60 * 1000;
 
 /**
- * Highlighted text → tasks. AI (through pm agent) proposes them; you untick, edit, pick where they go, and pm creates
+ * Highlighted text (the whole note when nothing is highlighted) → tasks. AI (through pm agent) proposes them; you untick, edit, pick where they go, and pm creates
  * the ones you keep at GitHub, ClickUp or Linear. Opens whenever `selection` is set.
  */
 export default function NoteTasksDialog({ note, selection, onClose }) {
@@ -131,7 +131,7 @@ export default function NoteTasksDialog({ note, selection, onClose }) {
     <Dialog open={open} onOpenChange={(next) => { if (!next && phase !== 'creating') onClose(); }}>
       <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
         <DialogTitle className="flex items-center gap-2"><Sparkles className="size-4" aria-hidden="true" /> Tasks from your note</DialogTitle>
-        <DialogDescription>AI suggests tasks from the text you highlighted. Nothing is created until you say so.</DialogDescription>
+        <DialogDescription>AI suggests tasks from the text you highlighted, or the whole note. Nothing is created until you say so.</DialogDescription>
 
         {phase === 'asking' ? (
           <p className="flex items-center gap-2 py-6 text-sm text-muted-foreground"><Spinner /> Asking AI through pm agent on your Mac…</p>

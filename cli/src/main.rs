@@ -660,10 +660,10 @@ enum NoteSub {
     Sync,
     /// How the last sync of `~/.pm/notes/` went, how many notes are waiting for the next one, and the conflict copies.
     Status,
-    /// Ask AI to turn part of a note into tasks (needs `pm agent`). Prints them; `--create` makes them.
+    /// Ask AI to turn part of a note (or all of it) into tasks (needs `pm agent`). Prints them; `--create` makes them.
     Tasks {
         id: i64,
-        /// The passage, as text.
+        /// The passage, as text. Without --text or --lines, the whole note.
         #[arg(long, conflicts_with = "lines")]
         text: Option<String>,
         /// The passage, as a range of the note's lines: 12-20 (or 12 for one line).
@@ -1575,7 +1575,7 @@ fn note_command(command: NoteSub, api: &Api, out: &Out) -> Result<()> {
             let selection = match (text, lines) {
                 (Some(text), _) => text,
                 (None, Some(range)) => note_lines(str_of(&note, "content"), &range)?,
-                (None, None) => return Err(coded("invalid_input", "say which part of the note: --text \"…\" or --lines 12-20")),
+                (None, None) => str_of(&note, "content").to_string(),
             };
             let asked = api.post(&format!("/notes/pm/{id}/tasks"), &json!({ "selection": selection }))?;
             let launch = num(&asked, "id");

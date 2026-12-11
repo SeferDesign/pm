@@ -95,7 +95,10 @@ test('highlighted text becomes a question for AI, answered through pm agent', as
   const note = (await call('POST', '/v1/notes/pm', { title: 'Kickoff', project: project.id })).json();
   assert.equal((await call('POST', `/v1/notes/pm/${note.id}/tasks`, { selection: 'Send Dana the quote' })).statusCode, 409); // no agent
   await store.setSetting('agent_seen_at', new Date().toISOString());
-  assert.equal((await call('POST', `/v1/notes/pm/${note.id}/tasks`, { selection: '  ' })).statusCode, 400);
+  // Nothing highlighted: the whole note is used.
+  const written = (await call('POST', '/v1/notes/pm', { title: 'Plan', content: '- [ ] Book the venue', project: project.id })).json();
+  assert.equal((await call('POST', `/v1/notes/pm/${written.id}/tasks`, {})).statusCode, 202);
+  assert.match((await call('POST', '/v1/launches/claim', { host: 'mac' })).json().ai.prompt, /Passage \(the whole note\):\n"""\n- \[ \] Book the venue/);
   const asked = await call('POST', `/v1/notes/pm/${note.id}/tasks`, { selection: 'Send Dana the quote' });
   assert.equal(asked.statusCode, 202, asked.body);
 

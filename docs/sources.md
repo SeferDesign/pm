@@ -117,8 +117,9 @@ seconds; `pm note sync` does it now). Your notes folder is separate and untouche
 
 ### Tasks from a note
 
-Highlight text in a note and choose **Make tasks** (web and Apple; `pm note tasks <id> --lines 12-20` or `--text "…"` in the
-terminal). AI, run by `pm agent` on your Mac the same way it proposes plans (`claude -p`, no tools), suggests one task per
+Highlight text in a note and choose **Make tasks with AI** (web and Apple; `pm note tasks <id> --lines 12-20` or `--text "…"` in the
+terminal). With nothing highlighted it uses the whole note (up to 20,000 characters), and skips work the text says is done (such as
+a ticked `- [x]` item). The proposed descriptions are Markdown, edited with the same Write / Preview editor as a new task's. AI, run by `pm agent` on your Mac the same way it proposes plans (`claude -p`, no tools), suggests one task per
 piece of work in the passage, with a description only when the passage has detail the task needs. You untick, edit, and
 give any a due date (ClickUp and Linear; GitHub issues have none), choose the project (the note's, by default) and where it goes, then pm creates the ones you keep at GitHub, ClickUp or
 Linear, exactly as **New task** does. Nothing is created until you say so (`pm note tasks … --create` in the terminal, where

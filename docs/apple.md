@@ -48,7 +48,7 @@ A note is tied to a task, a project, a client or nothing; the **Tied to** menu u
 client, or a client's project; a note is tied to a task from that task's page), and its file on your Mac moves to match. A note opens as its Markdown source, lightly highlighted
 (headings, emphasis, code, links, list markers), with an **Edit / Preview** switch; it saves a second after you stop typing. If
 it changed somewhere else in the meantime (the web app, or its file on your Mac) you're asked to **Use theirs** or **Keep mine**.
-Highlight text and choose **Make tasks with AI** (the toolbar button, or the text's context menu): `pm agent` asks the AI, and
+Highlight text and choose **Make tasks with AI** (the toolbar button, or the text's context menu; with nothing highlighted the toolbar button uses the whole note): `pm agent` asks the AI, and
 you review what it suggests (untick, edit, give any a due date, choose the project) before the tasks are made at GitHub, ClickUp or Linear. See
 [Notes written in pm](sources.md) for how they sync with `~/.pm/notes` on your Mac.
 
