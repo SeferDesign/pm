@@ -11,10 +11,11 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .launcher: "Open the launcher"
-        case .newTask: "New task (from any app)"
-        case .newTaskInApp: "New task (in pm)"
+        case .newTask, .newTaskInApp: "New task"
         }
     }
+    /// The title with where it works, for a message that has to tell two shortcuts apart.
+    var scopedTitle: String { self == .newTaskInApp ? "New task in pm" : title }
     var defaultShortcut: KeyShortcut {
         switch self {
         case .launcher: .launcher
@@ -57,7 +58,7 @@ final class ShortcutSettings {
         if let shortcut {
             guard shortcut.isUsable else { return "Hold Control, Option or Command with the key." }
             if let other = ShortcutAction.allCases.first(where: { $0 != action && self.shortcut($0) == shortcut }) {
-                return "\(shortcut.display) already opens “\(other.title.lowercased())”."
+                return "\(shortcut.display) already opens “\(other.scopedTitle.lowercased())”."
             }
         }
         let before = self.shortcut(action)

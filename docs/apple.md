@@ -6,8 +6,10 @@ same API as the web app and the `pm` command. On the Mac it has two modes (below
 
 ## Two modes
 
+On the Mac, **Settings** (⌘,) is laid out like System Settings: a sidebar of Account (sign-in, API address and token), Tasks, Planning (calendars), Agents, Keyboard shortcuts and About, and it opens on the topic you were last on. The iPhone and iPad show the same sections on one page.
+
 **The launcher** (Raycast-style): press **⌃⌥Space** from any app. Type to search tasks, projects and clients, or use what is
-already listed. The shortcuts below can be changed (or turned off) in **Settings → Keyboard shortcuts**: click one and press the keys you want (hold Control, Option or Command). A shortcut another app or the system already uses is refused.
+already listed. The shortcuts below can be changed (or turned off) in **Settings → Keyboard shortcuts** (split into *From any app* and *In pm*): click one and press the keys you want (hold Control, Option or Command). A shortcut another app or the system already uses is refused.
 
 - **Create**: *New task* (also **⌘N** inside pm, from the **File** menu or the **+** at the trailing end of the window's toolbar, which stays on every page, opposite the Back button; and **⌃⌥N** from any app, which opens the New task form in a small floating window without bringing pm forward; it starts on the last client and project you used). On iPhone and iPad it opens the form as a sheet. Once the task is made, the banner that says so has an **Open** button that goes straight to it.
   **With text selected** in the app in front, **⌃⌥N** starts the description with it (select a line in an email or a page, press the shortcut, add a title). It reads the selection through Accessibility, so macOS asks once to allow pm under System Settings → Privacy & Security → Accessibility; without that the form just opens empty. For an app that does not hand over its selection, pm presses ⌘C for you and puts your clipboard back.

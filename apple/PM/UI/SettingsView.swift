@@ -2,45 +2,129 @@ import AuthenticationServices
 import SwiftUI
 
 struct SettingsView: View {
+    var body: some View {
+        #if os(macOS)
+        MacSettings()
+        #else
+        // The phone and the iPad: one page of sections.
+        Form {
+            AccountSection()
+            ConnectionSection()
+            AgentAppSection()
+            CalendarsSection()
+            if Platform.hasTaskPane { TaskOpeningSection() }
+            AboutSection()
+        }
+        .formStyle(.grouped)
+        #endif
+    }
+}
+
+#if os(macOS)
+/// The Mac's Settings window, laid out like System Settings: a sidebar of topics and the chosen topic's options beside it.
+private struct MacSettings: View {
+    enum Pane: String, CaseIterable, Identifiable {
+        case account, tasks, planning, agents, shortcuts, about
+        var id: String { rawValue }
+        var title: String {
+            switch self {
+            case .account: "Account"
+            case .tasks: "Tasks"
+            case .planning: "Planning"
+            case .agents: "Agents"
+            case .shortcuts: "Keyboard shortcuts"
+            case .about: "About"
+            }
+        }
+        var icon: String {
+            switch self {
+            case .account: "user-round"
+            case .tasks: "list-todo"
+            case .planning: "calendar"
+            case .agents: "bot"
+            case .shortcuts: "keyboard"
+            case .about: "info"
+            }
+        }
+    }
+
+    // Opens on the topic you were last on.
+    @AppStorage("settings.pane") private var stored = Pane.account.rawValue
+
+    private var pane: Binding<Pane?> {
+        Binding(get: { Pane(rawValue: stored) ?? .account }, set: { if let value = $0 { stored = value.rawValue } })
+    }
+
+    var body: some View {
+        NavigationSplitView {
+            List(Pane.allCases, selection: pane) { item in
+                Label(item.title, icon: item.icon).tag(item)
+            }
+            .listStyle(.sidebar)
+            .navigationSplitViewColumnWidth(190)
+            .toolbar(removing: .sidebarToggle)
+        } detail: {
+            let current = Pane(rawValue: stored) ?? .account
+            Form {
+                switch current {
+                case .account:
+                    AccountSection()
+                    ConnectionSection()
+                case .tasks: TaskOpeningSection()
+                case .planning: CalendarsSection()
+                case .agents: AgentAppSection()
+                case .shortcuts: ShortcutsSections()
+                case .about: AboutSection()
+                }
+            }
+            .formStyle(.grouped)
+            .navigationTitle(current.title)
+        }
+        .navigationSplitViewStyle(.balanced)
+        .frame(width: 780, height: 540)
+    }
+}
+
+/// The global shortcuts (they work while another app is in front) and the ones that only work while pm is.
+private struct ShortcutsSections: View {
+    var body: some View {
+        Section("From any app") {
+            ForEach(ShortcutAction.allCases.filter(\.isGlobal)) { action in
+                LabeledContent(action.title) { ShortcutRecorder(action: action) }
+            }
+            Text("They work while pm is running; pm lives in the menu bar when its window is closed.").font(Theme.small).foregroundStyle(Theme.secondary)
+            Text("With text selected in another app, the New task shortcut starts the description with it. macOS asks once to let pm use Accessibility for that (System Settings → Privacy & Security → Accessibility); without it the form opens empty.").font(Theme.small).foregroundStyle(Theme.secondary)
+        }
+        Section("In pm") {
+            ForEach(ShortcutAction.allCases.filter { !$0.isGlobal }) { action in
+                LabeledContent(action.title) { ShortcutRecorder(action: action) }
+            }
+            Text("They work while pm is in front, and show beside their items in the File menu.").font(Theme.small).foregroundStyle(Theme.secondary)
+        }
+        Text("Click a shortcut, then press the keys you want (hold Control, Option or Command). Esc cancels.").font(Theme.small).foregroundStyle(Theme.secondary)
+    }
+}
+#endif
+
+/// Where the app talks to: the API's address and access token.
+private struct ConnectionSection: View {
     @Environment(AppSession.self) private var session
     @State private var url = ""
     @State private var token = ""
     @State private var status = ""
 
     var body: some View {
-        Form {
-            AccountSection()
-            Section("Connection") {
-                TextField("API address", text: $url, prompt: Text(Connection.defaultURL))
-                SecureField("Access token", text: $token)
-                HStack {
-                    Button("Save") { save() }
-                    Button("Test") { Task { await test() } }
-                    Text(status).font(Theme.small).foregroundStyle(Theme.secondary)
-                }
-                Text("The address of pm's API: http://127.0.0.1:9101 for the local stack, or the web app's address (with /api) from another device. The token is API_ACCESS_TOKEN from .env; the local stack's development token is the default.")
-                    .font(Theme.small).foregroundStyle(Theme.secondary)
+        Section("Connection") {
+            TextField("API address", text: $url, prompt: Text(Connection.defaultURL))
+            SecureField("Access token", text: $token)
+            HStack {
+                Button("Save") { save() }
+                Button("Test") { Task { await test() } }
+                Text(status).font(Theme.small).foregroundStyle(Theme.secondary)
             }
-            AgentAppSection()
-            CalendarsSection()
-            if Platform.hasTaskPane { TaskOpeningSection() }
-            #if os(macOS)
-            Section("Keyboard shortcuts") {
-                ForEach(ShortcutAction.allCases) { action in
-                    LabeledContent(action.title) { ShortcutRecorder(action: action) }
-                }
-                Text("The launcher and “from any app” shortcuts work from any app while pm is running (pm lives in the menu bar when its window is closed); “in pm” works while pm is in front. Click a shortcut, then press the keys you want (hold Control, Option or Command).").font(Theme.small).foregroundStyle(Theme.secondary)
-                Text("With text selected in another app, the New task shortcut starts the description with it. macOS asks once to let pm use Accessibility for that (System Settings → Privacy & Security → Accessibility); without it the form opens empty.").font(Theme.small).foregroundStyle(Theme.secondary)
-            }
-            #endif
-            Section("About") {
-                LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "PMVersion") as? String ?? "dev")
-            }
+            Text("The address of pm's API: http://127.0.0.1:9101 for the local stack, or the web app's address (with /api) from another device. The token is API_ACCESS_TOKEN from .env; the local stack's development token is the default.")
+                .font(Theme.small).foregroundStyle(Theme.secondary)
         }
-        .formStyle(.grouped)
-        #if os(macOS)
-        .frame(width: 520, height: 640)
-        #endif
         .onAppear {
             url = session.connection.url
             token = session.connection.token
@@ -60,6 +144,14 @@ struct SettingsView: View {
             status = "Connected"
         } catch {
             status = error.localizedDescription
+        }
+    }
+}
+
+private struct AboutSection: View {
+    var body: some View {
+        Section("About") {
+            LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "PMVersion") as? String ?? "dev")
         }
     }
 }

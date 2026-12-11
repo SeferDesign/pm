@@ -23,7 +23,7 @@ app-window badge-check bell calendar calendar-check calendar-clock calendar-days
 chevron-right circle circle-alert circle-check circle-dashed circle-dot circle-plus circle-x clipboard clock copy ellipsis eye flag folder
 folder-kanban git-branch git-merge hourglass house inbox key-round layers link-2 list-todo message-square message-square-warning
 notebook-pen pencil plus redo-2 refresh-cw repeat rocket rotate-cw search settings sparkles square-kanban star star-filled sunrise
-plus-bold search-medium refresh-cw-medium trash-2 triangle-alert user-round user-round-x users x file-text panel-right ban bot square-terminal
+keyboard info plus-bold search-medium refresh-cw-medium trash-2 triangle-alert user-round user-round-x users x file-text panel-right ban bot square-terminal
 """.split()
 
 CATALOG = pathlib.Path(__file__).resolve().parent.parent / "PM" / "Assets.xcassets" / "Lucide"
