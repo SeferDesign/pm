@@ -17,6 +17,8 @@ struct NewTaskView: View {
 
     @AppStorage("newTask.client") private var lastClient = ""
     @AppStorage("newTask.project") private var lastProject = 0
+    /// Where tasks were last made for each project ("Create in"), as JSON: project id to destination key.
+    @AppStorage("newTask.destinations") private var lastDestinations = ""
     @State private var projects: [Project] = []
     @State private var client = ""
     @State private var project = 0
@@ -158,6 +160,10 @@ struct NewTaskView: View {
         .task(id: project) { await loadDestinations() }
     }
 
+    private var rememberedDestinations: [String: String] {
+        (try? JSONDecoder().decode([String: String].self, from: Data(lastDestinations.utf8))) ?? [:]
+    }
+
     private func close() {
         if let onClose { onClose() } else { dismiss() }
     }
@@ -174,7 +180,7 @@ struct NewTaskView: View {
         let wanted = own?.clientSlug ?? clientSlug ?? lastClient
         client = clients.contains { $0.slug == wanted } ? wanted : ""
         let pool = options
-        let remembered = (own?.id ?? (clientSlug == nil ? lastProject : 0))
+        let remembered = (own?.id ?? (clientSlug == nil || clientSlug == lastClient ? lastProject : 0))
         project = pool.first { $0.id == remembered }?.id ?? (pool.count == 1 ? pool[0].id : 0)
     }
 
@@ -187,7 +193,8 @@ struct NewTaskView: View {
             let found: TaskDestinations = try await session.get("/projects/\(project)/destinations")
             destinations = found.destinations
             assignees = found.assignees ?? [:]
-            destination = found.destinations.first?.key ?? ""
+            let remembered = rememberedDestinations[String(project)]
+            destination = found.destinations.first { $0.key == remembered }?.key ?? found.destinations.first?.key ?? ""
             if found.destinations.isEmpty, let problem = found.problems?.first { error = problem }
         } catch {
             self.error = error.localizedDescription
@@ -206,6 +213,11 @@ struct NewTaskView: View {
                 destination: chosen.map { .init(source: $0.source, kind: $0.kind, id: $0.id) }, assignToMe: assignToMe))
             lastClient = client
             lastProject = project
+            if !destination.isEmpty {
+                var all = rememberedDestinations
+                all[String(project)] = destination
+                if let data = try? JSONEncoder().encode(all) { lastDestinations = String(decoding: data, as: UTF8.self) }
+            }
             session.didChangeData()
             // The new task is one tap away: the banner opens it (in the main window on the Mac).
             session.show(.success, made.message ?? "Task created", action: BannerAction(label: "Open") {

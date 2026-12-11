@@ -20,7 +20,7 @@ On the Mac, **Settings** (⌘,) is laid out like System Settings: a sidebar of *
 **The launcher** (Raycast-style): press **⌃⌥Space** from any app. Type to search tasks, projects and clients, or use what is
 already listed. The shortcuts below can be changed (or turned off) in **Settings → Keyboard shortcuts** (split into *From any app* and *In pm*; inside pm, **⌘N** is New task, **⌘K** the launcher and **⌘R** Sync, all in the File menu): click one and press the keys you want (hold Control, Option or Command). A shortcut another app or the system already uses is refused.
 
-- **Create**: *New task* (also **⌘N** inside pm, from the **File** menu or the **+** at the trailing end of the window's toolbar, which stays on every page, opposite the Back button (from a project's or client's page the form starts on it); and **⌃⌥N** from any app, which opens the New task form in a small floating window without bringing pm forward; it starts on the last client and project you used). On iPhone and iPad it opens the form as a sheet. Once the task is made, the banner that says so has an **Open** button that goes straight to it.
+- **Create**: *New task* (also **⌘N** inside pm, from the **File** menu or the **+** at the trailing end of the window's toolbar, which stays on every page, opposite the Back button (from a project's or client's page the form starts on it); and **⌃⌥N** from any app, which opens the New task form in a small floating window without bringing pm forward; it starts on the last client, project and **Create in** place you used). On iPhone and iPad it opens the form as a sheet. Once the task is made, the banner that says so has an **Open** button that goes straight to it.
   **With text selected** in the app in front, **⌃⌥N** starts the description with it (select a line in an email or a page, press the shortcut, add a title). It reads the selection through Accessibility, so macOS asks once to allow pm under System Settings → Privacy & Security → Accessibility; without that the form just opens empty. For an app that does not hand over its selection, pm presses ⌘C for you and puts your clipboard back.
 - **Agenda**: *Plan my day* (asks the AI, via the API), *Plan my week*, *Plan tomorrow*; and, once today has a plan, *Review
   today's plan* and *Approve & book today's plan* (one step, straight from the launcher). Today's blocks are listed under it. Plans from the launcher use your **Plan by** setting (project by default).
@@ -49,7 +49,7 @@ client, or a client's project; a note is tied to a task from that task's page), 
 (headings, emphasis, code, links, list markers), with an **Edit / Preview** switch; it saves a second after you stop typing. If
 it changed somewhere else in the meantime (the web app, or its file on your Mac) you're asked to **Use theirs** or **Keep mine**.
 Highlight text and choose **Make tasks with AI** (the toolbar button, or the text's context menu): `pm agent` asks the AI, and
-you review what it suggests (untick, edit, choose the project) before the tasks are made at GitHub, ClickUp or Linear. See
+you review what it suggests (untick, edit, give any a due date, choose the project) before the tasks are made at GitHub, ClickUp or Linear. See
 [Notes written in pm](sources.md) for how they sync with `~/.pm/notes` on your Mac.
 
 **Sync status**: the Notes page has a bar under its title saying how the copy on your Mac is doing: in step, *N notes waiting for

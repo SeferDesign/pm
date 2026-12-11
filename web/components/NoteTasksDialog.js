@@ -5,7 +5,8 @@ import { useRouter } from 'next/navigation';
 import { Sparkles } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
-import { destinationKey as keyOf, destinationParts, sourceNames } from '../lib/destinations.js';
+import { today } from '../lib/format.js';
+import { destinationKey as keyOf, destinationParts, sourceNames, supportsDueDate } from '../lib/destinations.js';
 import BrandIcon from './BrandIcon.js';
 import RichSelect, { ColorDot } from './RichSelect.js';
 import { Button } from './ui/button.js';
@@ -48,7 +49,7 @@ export default function NoteTasksDialog({ note, selection, onClose }) {
         const answer = await apiFetch(`/notes/pm/suggestions/${id}`);
         if (!live) return;
         if (answer.status === 'done') {
-          setTasks(answer.tasks.map((task) => ({ ...task, keep: true })));
+          setTasks(answer.tasks.map((task) => ({ ...task, keep: true, due: '' })));
           setPhase(answer.tasks.length ? 'review' : 'none');
         } else if (answer.status === 'failed' || answer.status === 'expired') {
           setProblem(answer.message || 'AI could not answer');
@@ -91,6 +92,9 @@ export default function NoteTasksDialog({ note, selection, onClose }) {
   }, [open, projectId]);
 
   const colorOf = useMemo(() => Object.fromEntries(clients.map((item) => [item.slug, item.color])), [clients]);
+  const chosenDestination = destinations?.find((item) => keyOf(item) === destination) || null;
+  // GitHub issues have no due date.
+  const dueDateAllowed = destinations === null ? true : supportsDueDate(chosenDestination);
   const kept = tasks.filter((task) => task.keep && task.title.trim());
   const edit = (index, change) => setTasks((list) => list.map((task, at) => (at === index ? { ...task, ...change } : task)));
 
@@ -104,6 +108,7 @@ export default function NoteTasksDialog({ note, selection, onClose }) {
       try {
         const created = await apiFetch('/tasks', { method: 'POST', body: {
           project: Number(projectId), title: task.title.trim(), ...(task.body?.trim() && { body: task.body }),
+          ...(task.due && supportsDueDate(chosen) && { due_date: task.due }),
           ...(chosen && { destination: { source: chosen.source, kind: chosen.kind, id: chosen.id } })
         } });
         first ??= created;
@@ -147,6 +152,14 @@ export default function NoteTasksDialog({ note, selection, onClose }) {
                     <Textarea value={task.body} onChange={(event) => edit(index, { body: event.target.value })} rows={task.body ? 3 : 1}
                       placeholder="Description" aria-label="Description" className="text-sm" />
                   ) : null}
+                  {task.keep ? (
+                    <div className="flex flex-wrap items-center gap-2 text-sm">
+                      <span className="form-label">Due date <span className="font-normal text-muted-foreground">(optional)</span></span>
+                      <Input type="date" value={dueDateAllowed ? task.due : ''} onChange={(event) => edit(index, { due: event.target.value })}
+                        disabled={!dueDateAllowed} aria-label="Due date" className="w-auto" />
+                      <Button type="button" variant="outline" size="sm" onClick={() => edit(index, { due: today() })} disabled={!dueDateAllowed || task.due === today()}>Today</Button>
+                    </div>
+                  ) : null}
                 </li>
               ))}
             </ul>
@@ -171,6 +184,7 @@ export default function NoteTasksDialog({ note, selection, onClose }) {
                 </p>
               ) : null}
             </div>
+            {!dueDateAllowed ? <p className="text-xs text-muted-foreground">GitHub issues have no due date.</p> : null}
           </div>
         ) : null}
 

@@ -640,6 +640,8 @@ struct NoteTasksView: View {
         var include = true
         var title: String
         var body: String
+        var hasDue = false
+        var due = Date()
     }
 
     @State private var drafts: [Draft]
@@ -657,6 +659,8 @@ struct NoteTasksView: View {
 
     private var usable: [Project] { projects.filter(\.canCreateTasks) }
     private var chosen: TaskDestination? { destinations?.first { $0.key == destination } }
+    /// GitHub issues have no due date.
+    private var dueDateAllowed: Bool { chosen?.supportsDueDate ?? true }
     private var ticked: [Draft] { drafts.filter { $0.include && !$0.title.trimmingCharacters(in: .whitespaces).isEmpty } }
     private var canCreate: Bool { !saving && project != 0 && !ticked.isEmpty && (destinations == nil || !destination.isEmpty) }
     private var createLabel: String { saving ? "Creating…" : ticked.count == 1 ? "Create 1 task" : "Create \(ticked.count) tasks" }
@@ -699,7 +703,7 @@ struct NoteTasksView: View {
                     }
                 }
             } footer: {
-                Text("AI suggested these from the text you highlighted. Untick any you don't want; they're assigned to you.").font(Theme.small).foregroundStyle(Theme.secondary)
+                Text("AI suggested these from the text you highlighted. Untick any you don't want, or give one a due date; they're assigned to you.\(dueDateAllowed ? "" : " GitHub issues have no due date.")").font(Theme.small).foregroundStyle(Theme.secondary)
             }
             ForEach($drafts) { $draft in
                 Section {
@@ -708,6 +712,15 @@ struct NoteTasksView: View {
                     }
                     if draft.include {
                         TextField("Description", text: $draft.body, axis: .vertical).lineLimit(2...8)
+                        if dueDateAllowed {
+                            HStack(spacing: 10) {
+                                Toggle("Due date", isOn: $draft.hasDue)
+                                Button("Today") { draft.hasDue = true; draft.due = Day.date(Day.today()) ?? Date() }
+                                    .buttonStyle(.quiet)
+                                    .help("Make it due today")
+                            }
+                            if draft.hasDue { DatePicker("Due", selection: $draft.due, displayedComponents: .date) }
+                        }
                     }
                 }
             }
@@ -752,7 +765,7 @@ struct NoteTasksView: View {
             let text = draft.body.trimmingCharacters(in: .whitespacesAndNewlines)
             do {
                 let _: CreatedTask = try await session.client().send("POST", "/tasks", body: NewTaskBody(
-                    project: project, title: draft.title.trimmingCharacters(in: .whitespaces), body: text.isEmpty ? nil : text, dueDate: nil,
+                    project: project, title: draft.title.trimmingCharacters(in: .whitespaces), body: text.isEmpty ? nil : text, dueDate: draft.hasDue && dueDateAllowed ? Day.string(draft.due) : nil,
                     destination: chosen.map { .init(source: $0.source, kind: $0.kind, id: $0.id) }, assignToMe: true))
                 drafts.removeAll { $0.id == draft.id }
                 made += 1

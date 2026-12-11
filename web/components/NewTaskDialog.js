@@ -65,7 +65,7 @@ export default function NewTaskDialog({ client = null, project = null, size = 's
       const picked = usable.some((item) => item.client_slug === wantedClient) ? wantedClient : '';
       setClientSlug(picked);
       const options = usable.filter((item) => item.client_slug === picked);
-      const wantedProject = own?.id ?? (fixedClient ? null : last.project);
+      const wantedProject = own?.id ?? (fixedClient && fixedClient !== last.client ? null : last.project);
       setProjectId(String(options.find((item) => item.id === wantedProject)?.id ?? (options.length === 1 ? options[0].id : '')));
       setProblem(null);
     }).catch((failure) => live && setProblem(failure.message));
@@ -89,7 +89,10 @@ export default function NewTaskDialog({ client = null, project = null, size = 's
       if (!live) return;
       setDestinations(found.destinations);
       setAssignees(found.assignees || {});
-      setDestination(found.destinations[0] ? keyOf(found.destinations[0]) : '');
+      // Where tasks were last made for this project, if it is still one of the places.
+      const rememberedKey = lastChoice().destinations?.[projectId];
+      const kept = found.destinations.find((item) => keyOf(item) === rememberedKey) || found.destinations[0];
+      setDestination(kept ? keyOf(kept) : '');
       if (found.problems?.length && !found.destinations.length) setProblem(found.problems[0]);
     }).catch((failure) => live && setProblem(failure.message));
     return () => { live = false; };
@@ -112,7 +115,12 @@ export default function NewTaskDialog({ client = null, project = null, size = 's
         ...(dueDate && supportsDueDate(chosen) && { due_date: dueDate }),
         ...(chosen && { destination: { source: chosen.source, kind: chosen.kind, id: chosen.id } })
       } });
-      try { window.localStorage.setItem(remembered, JSON.stringify({ client: clientSlug, project: Number(projectId) })); } catch { /* remembering is a convenience */ }
+      try {
+        window.localStorage.setItem(remembered, JSON.stringify({
+          client: clientSlug, project: Number(projectId),
+          destinations: { ...lastChoice().destinations, ...(chosen && { [projectId]: keyOf(chosen) }) }
+        }));
+      } catch { /* remembering is a convenience */ }
       // Long enough to reach for the button.
       toast.success(made.message || 'Task created', { duration: 8000, action: { label: 'Open', onClick: () => router.push(`/tasks/${made.id}`) } });
       setOpen(false);
