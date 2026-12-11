@@ -19,7 +19,7 @@ struct TodayScreen: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            PageTitle(title: "Today", subtitle: "What needs your attention now: overdue tasks and the ones planned for or due today and tomorrow.") {
+            PageTitle(title: "Today") {
                 // On the iPhone and iPad, New task and Sync are toolbar items.
                 #if os(macOS)
                 HStack(spacing: 8) {
@@ -53,7 +53,7 @@ struct InProgressScreen: View {
     var body: some View {
         Loaded(load: { session in try await session.get("/overview") as Overview }) { overview, _ in
             VStack(spacing: 0) {
-                PageTitle(title: "In Progress", subtitle: "Everything you're working on across clients.") {
+                PageTitle(title: "In Progress") {
                     #if os(macOS)
                     HStack(spacing: 8) {
                         Button { newTask = true } label: { Label("New task", icon: "plus") }.buttonStyle(.quiet)
@@ -235,7 +235,7 @@ private struct TaskQuery: View {
 struct UpcomingScreen: View {
     var body: some View {
         VStack(spacing: 0) {
-            PageTitle("Upcoming", subtitle: "Open tasks with a day: the one you planned them for, or else their due date.")
+            PageTitle("Upcoming")
             Divider().overlay(Theme.divider)
             Loaded(load: { session in try await session.get("/tasks", query: ["scheduled": "true", "limit": "500"]) as [PMTask] }) { tasks, _ in
                 ScrollView { TaskSections(sections: Self.buckets(tasks), empty: "Nothing is scheduled. Plan a task from its menu, or give it a due date at its source.") }
@@ -478,7 +478,7 @@ struct ChangesScreen: View {
     var body: some View {
         Loaded(load: { session in try await session.get("/changes") as Changes }) { changes, _ in
             VStack(spacing: 0) {
-                PageTitle(title: "Changes", subtitle: "What changed at GitHub, ClickUp, Linear and Jira since you last looked.") {
+                PageTitle(title: "Changes") {
                     Button("Mark all seen") { Task {
                         let _: APIClient.Empty? = try? await session.client().send("POST", "/changes/seen")
                         session.didChangeData()
@@ -518,7 +518,7 @@ struct SourcesScreen: View {
         }) { data, _ in
             let runs = data.runs
             VStack(spacing: 0) {
-                PageTitle(title: "Sources", subtitle: "Where tasks come from, and when they last synced.") {
+                PageTitle(title: "Sources") {
                     Button { Task { await session.sync() } } label: { Label("Sync now", icon: "refresh-cw") }.buttonStyle(.quiet)
                 }
                 Divider().overlay(Theme.divider)
@@ -560,7 +560,7 @@ struct AccountsScreen: View {
     var body: some View {
         Loaded(load: { session in try await session.get("/accounts") as Accounts }) { accounts, _ in
             VStack(spacing: 0) {
-                PageTitle("Accounts", subtitle: "Connect or disconnect accounts on the web app's Accounts page. Jira connects there with a site, an email and an API token.")
+                PageTitle("Accounts")
                 Divider().overlay(Theme.divider)
                 ScrollView {
                     if accounts.accounts.isEmpty { EmptyNote(text: "No accounts connected.") }

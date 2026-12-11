@@ -97,6 +97,8 @@ enum Cmd {
     New(NewArgs),
     /// Onboard a client: make it in pm with an optional first project, and when the work is managed in Linear (internal), its initiative and project there too.
     Onboard(OnboardArgs),
+    /// Onboard a project for a client that is already a Linear initiative: make the project in Linear, inside the initiative, and in pm, following it.
+    OnboardProject(OnboardProjectArgs),
     /// Start a task: in GitHub, ClickUp, Linear or Jira, assign it to you (and move it to a working status).
     Start { id: u64 },
     /// Finish a task: close it in GitHub, or move it to its done status in ClickUp, Linear or Jira.
@@ -462,6 +464,17 @@ struct OnboardArgs {
     #[arg(short, long)]
     project: Option<String>,
     /// The Linear team the project belongs to: its key or part of its name (needed with --project when you have more than one team).
+    #[arg(long)]
+    team: Option<String>,
+}
+
+#[derive(Args)]
+struct OnboardProjectArgs {
+    /// The client, by its slug. It has to be tied to a Linear initiative.
+    client: String,
+    /// The new project's name, made in Linear and in pm.
+    name: String,
+    /// The Linear team the project belongs to: its key or part of its name (needed when you have more than one team).
     #[arg(long)]
     team: Option<String>,
 }
@@ -978,6 +991,7 @@ fn run(command: Cmd, out: &Out) -> Result<()> {
         }
         Cmd::New(args) => new_task(&api, args, out),
         Cmd::Onboard(args) => onboard(&api, args, out),
+        Cmd::OnboardProject(args) => onboard_project(&api, args, out),
         Cmd::Start { id } => set_status(&api, id, "in_progress", out),
         Cmd::Done { id } => set_status(&api, id, "done", out),
         Cmd::Reopen { id } => set_status(&api, id, "open", out),
@@ -1889,6 +1903,19 @@ fn onboard(api: &Api, args: OnboardArgs, out: &Out) -> Result<()> {
             if !team["account_id"].is_null() { body["linear_account"] = team["account_id"].clone(); }
         }
     }
+    let made = api.post("/onboarding", &body)?;
+    let mut lines = vec![str_of(&made, "message").to_string()];
+    for (label, value) in [("Linear initiative", &made["linear"]["initiative"]), ("Linear project", &made["linear"]["project"])] {
+        if !value.is_null() { lines.push(format!("{label:<18} {}", str_of(value, "url"))); }
+    }
+    out.done(lines.join("\n"), made);
+    Ok(())
+}
+
+fn onboard_project(api: &Api, args: OnboardProjectArgs, out: &Out) -> Result<()> {
+    let team = pick_team(api, args.team.as_deref())?;
+    let mut body = json!({ "kind": "project", "client": args.client, "project_name": args.name, "linear_team": team["id"] });
+    if !team["account_id"].is_null() { body["linear_account"] = team["account_id"].clone(); }
     let made = api.post("/onboarding", &body)?;
     let mut lines = vec![str_of(&made, "message").to_string()];
     for (label, value) in [("Linear initiative", &made["linear"]["initiative"]), ("Linear project", &made["linear"]["project"])] {

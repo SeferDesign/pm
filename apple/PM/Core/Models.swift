@@ -437,13 +437,32 @@ nonisolated struct SessionSources: Decodable, Sendable {
     var sources: Sources
 }
 
-/// What POST /onboarding takes: Linear's team and account only for internal work with a project.
+/// What POST /onboarding takes. A client: its name and management, with Linear's team and account only for internal work with a
+/// first project. A project (`kind` "project"): the client's slug, the project's name, and the Linear team and account.
 nonisolated struct OnboardingBody: Encodable, Sendable {
-    var name: String
-    var management: String
+    var kind: String?
+    var client: String?
+    var name: String?
+    var management: String?
     var projectName: String?
     var linearTeam: String?
     var linearAccount: Int?
+
+    init(kind: String? = nil, client: String? = nil, name: String? = nil, management: String? = nil, projectName: String? = nil, linearTeam: String? = nil, linearAccount: Int? = nil) {
+        self.kind = kind
+        self.client = client
+        self.name = name
+        self.management = management
+        self.projectName = projectName
+        self.linearTeam = linearTeam
+        self.linearAccount = linearAccount
+    }
+}
+
+/// Which Linear account each initiative is in, from GET /accounts/linear/initiatives.
+nonisolated struct LinearInitiativeAccounts: Decodable, Sendable {
+    nonisolated struct Item: Decodable, Sendable { var id: String; var accountId: Int? }
+    var initiatives: [Item]
 }
 
 nonisolated struct Onboarded: Decodable, Sendable {

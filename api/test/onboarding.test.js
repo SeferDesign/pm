@@ -11,12 +11,13 @@ function linear({ initiatives = [], teams = [{ id: 'team-1', key: 'WEB', name: '
   const asked = [];
   const fetch = async (url, options) => {
     const { query, variables } = JSON.parse(options.body);
-    const op = ['initiativeToProjectCreate', 'initiativeCreate', 'projectCreate', 'initiatives(', 'teams('].find((name) => query.includes(name));
+    const op = ['initiativeToProjectCreate', 'initiativeCreate', 'projectCreate', 'initiative(', 'initiatives(', 'teams('].find((name) => query.includes(name));
     asked.push({ op, variables });
     const reply = (data) => ({ ok: true, status: 200, json: async () => ({ data }) });
     if (fail[op]) return { ok: true, status: 200, json: async () => ({ errors: [{ message: fail[op], extensions: { code: 'FORBIDDEN' } }] }) };
     if (op === 'teams(') return reply({ teams: { nodes: teams.filter((team) => team.key === variables.key) } });
-    if (op === 'initiatives(') return reply({ initiatives: { nodes: initiatives } });
+    if (op === 'initiatives(') return reply({ initiatives: { nodes: initiatives.map((item) => ({ projects: { nodes: [] }, ...item })) } });
+    if (op === 'initiative(') return reply({ initiative: initiatives.find((item) => item.id === variables.id) || null });
     if (op === 'initiativeCreate') return reply({ initiativeCreate: { success: true, initiative: { id: 'init-1', name: variables.input.name, url: 'https://linear.app/x/initiative/acme', status: 'Planned' } } });
     if (op === 'projectCreate') return reply({ projectCreate: { success: true, project: { id: 'proj-1', slugId: 'abc123def456', name: variables.input.name, url: 'https://linear.app/x/project/site-abc123def456' } } });
     return reply({ initiativeToProjectCreate: { success: true } });
@@ -107,4 +108,55 @@ test('a Linear account that can only read says so, and no client is made', async
   assert.equal(made.statusCode, 502);
   assert.match(made.json().error, /only allows reading/);
   assert.equal(store.clients.length, 0);
+});
+
+const tied = { id: 'init-5', name: 'Initech', url: 'https://linear.app/x/initiative/initech', status: 'Active' };
+
+test('project: makes the project in Linear, inside the client\'s initiative, and a pm project that follows it', async () => {
+  const { store, fake, synced, post } = await setup({ initiatives: [{ ...tied, projects: { nodes: [] } }] });
+  const client = await store.createClient({ slug: 'initech', name: 'Initech', linear_initiative: { id: 'init-5', name: 'Initech', url: tied.url } });
+  const made = await post({ kind: 'project', client: 'initech', project_name: 'Portal', linear_team: 'WEB' });
+  assert.equal(made.statusCode, 201);
+  assert.deepEqual(fake.asked.map((call) => call.op), ['initiatives(', 'teams(', 'initiative(', 'projectCreate', 'initiativeToProjectCreate']);
+  assert.deepEqual(fake.asked[3].variables, { input: { name: 'Portal', teamIds: ['team-1'] } });
+  assert.deepEqual(fake.asked[4].variables, { input: { initiativeId: 'init-5', projectId: 'proj-1' } });
+  const { project } = made.json();
+  assert.deepEqual([project.slug, project.name, project.client_id], ['portal', 'Portal', client.id]);
+  assert.deepEqual(project.linear_targets.map((target) => [target.kind, target.id]), [['project', 'abc123def456']]);
+  assert.equal(store.clients.length, 1);
+  assert.deepEqual(synced, [{ sources: ['linear'] }]);
+  assert.match(made.json().message, /Added Portal to Initech; at Linear made project Portal in Initech/);
+});
+
+test('project: a project of that name already in the initiative is followed rather than made again', async () => {
+  const { store, fake, post } = await setup({ initiatives: [{ ...tied, projects: { nodes: [{ id: 'p9', slugId: 'aaaabbbbcccc', name: 'PORTAL', url: 'pu' }] } }] });
+  await store.createClient({ slug: 'initech', name: 'Initech', linear_initiative: { id: 'init-5', name: 'Initech' } });
+  const made = await post({ kind: 'project', client: 'initech', project_name: 'Portal', linear_team: 'WEB' });
+  assert.equal(made.statusCode, 201);
+  assert.ok(!fake.asked.some((call) => call.op === 'projectCreate'));
+  assert.deepEqual(made.json().linear.reused, ['project']);
+  assert.equal(made.json().project.linear_targets[0].id, 'aaaabbbbcccc');
+});
+
+test('project: it refuses before making anything: unknown or untied client, no name, no team, a taken name, a vanished initiative', async () => {
+  const { store, fake, post } = await setup({ initiatives: [{ ...tied, projects: { nodes: [] } }] });
+  const initech = await store.createClient({ slug: 'initech', name: 'Initech', linear_initiative: { id: 'init-5', name: 'Initech' } });
+  await store.createClient({ slug: 'plain', name: 'Plain' });
+  await store.createClient({ slug: 'gone', name: 'Gone', linear_initiative: { id: 'init-0', name: 'Gone' } });
+  await store.createProject({ slug: 'portal', name: 'Portal', client_id: initech.id });
+  assert.equal((await post({ kind: 'project', project_name: 'X', linear_team: 'WEB' })).statusCode, 400);
+  assert.equal((await post({ kind: 'project', client: 'nope', project_name: 'X', linear_team: 'WEB' })).statusCode, 404);
+  assert.equal((await post({ kind: 'project', client: 'plain', project_name: 'X', linear_team: 'WEB' })).statusCode, 409);
+  assert.equal((await post({ kind: 'project', client: 'initech', linear_team: 'WEB' })).statusCode, 400);
+  assert.equal((await post({ kind: 'project', client: 'initech', project_name: 'X' })).statusCode, 400);
+  assert.equal((await post({ kind: 'project', client: 'initech', project_name: 'Portal', linear_team: 'WEB' })).statusCode, 409);
+  assert.equal((await post({ kind: 'project', client: 'gone', project_name: 'X', linear_team: 'WEB' })).statusCode, 502);
+  const wrongTeam = await post({ kind: 'project', client: 'initech', project_name: 'X', linear_team: 'NOPE' });
+  assert.equal(wrongTeam.statusCode, 502);
+  assert.equal(fake.asked.filter((call) => ['projectCreate', 'initiativeToProjectCreate'].includes(call.op)).length, 0);
+  assert.equal((await post({ kind: 'bogus' })).statusCode, 400);
+  const bare = await setup({}, {});
+  await bare.store.createClient({ slug: 'initech', name: 'Initech', linear_initiative: { id: 'init-5', name: 'Initech' } });
+  assert.equal((await bare.post({ kind: 'project', client: 'initech', project_name: 'X', linear_team: 'WEB' })).statusCode, 409);
+  assert.equal(bare.store.projects.length, 0);
 });

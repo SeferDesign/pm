@@ -16,7 +16,7 @@ import { completeGoogleSignIn, defaultGoogleRedirect, googleAuthorizeUrl, google
 import { bizAuthorizeUrl, bizEndpoints, bizRedirect, bizEnvironments, completeBizSignIn, createPkce, ensureBizClient, listBizClients } from './biz.js';
 import { dueWriters, stateForStatus, taskStatuses, writers } from './writes.js';
 import { assigneesFor, createTask, destinationsFor, dueDateInput, scopeFor } from './create.js';
-import { createInLinear, managements } from './onboarding.js';
+import { createInLinear, createProjectInLinear, managements, onboardingKinds } from './onboarding.js';
 import { listClickupLocations, listClickupWorkspaces, listGithubRepos, listJiraLocations, listLinearInitiatives, listLinearLocations, listLinearProjects } from './directory.js';
 import { replaceNotes } from './notes-ingest.js';
 import { cleanPmNotePath, contentHash, fileNameFor, freePath, isConflictCopy, macSync, noteLimits, noteTasksRequest, pathFor, placeNote, presentNote, readNoteTasks, readSyncReport, taskKey } from './pm-notes.js';
@@ -619,11 +619,55 @@ export function createApp({
     res.json(await store.updateClient(client.id, input));
   }));
 
-  // Onboards a client in one go: { name, management: 'internal' | 'external', project_name?, linear_team?, linear_account? }.
+  /** Picks the connected Linear accounts to try, all of them or the one asked for (`linear_account`). */
+  async function linearCandidates(body, only = null) {
+    const wanted = body.linear_account ?? body.linear_account_id;
+    const account = wanted !== undefined && wanted !== null && wanted !== '' ? await store.findAccount('linear', wanted) || fail(400, `No connected Linear account ${wanted}`) : null;
+    const candidates = (await credentialsNow()).linear.filter((credential) => (!account || credential.accountId === account.id) && (only === null || credential.accountId === only));
+    return { account, candidates };
+  }
+
+  async function onboardProject(body, res) {
+    const client = await findClient(body.client ?? body.client_id ?? fail(400, 'Choose the client the project is for'));
+    const initiative = client.linear_initiative?.id ? client.linear_initiative : fail(409, `${client.name} is not tied to a Linear initiative. Tie it on the client's page, or onboard the project as part of a client`);
+    const projectName = text(body.project_name ?? body.name) || fail(400, 'A project needs a name');
+    const projectFields = projectInput({ name: projectName }, { creating: true });
+    if (await store.findProject(client.id, projectFields.slug)) fail(409, `${client.name} already has a project called ${projectFields.slug}`);
+    const teamKey = text(body.linear_team) || fail(400, 'Choose the Linear team the project belongs to');
+    // The initiative lives in one account: make the project there, not in another one the team key might also fit.
+    const credentials = await credentialsNow();
+    if (!credentials.linear.length) fail(409, 'Connect a Linear account under Accounts first: the project is made in Linear');
+    const known = (await listLinearInitiatives(credentials.linear, { fetch }).catch(() => ({ initiatives: [] }))).initiatives.find((item) => item.id === initiative.id);
+    const { candidates } = await linearCandidates(body, known?.account_id ?? null);
+    if (!candidates.length) fail(409, known ? `Connect the Linear account that has ${initiative.name || 'the initiative'} again under Accounts` : `Linear does not show the initiative ${initiative.name || initiative.id}: has it been deleted, or is its account disconnected?`);
+    const linear = await readWithCredentials(candidates, async (token, credential) => ({ ...await createProjectInLinear({ initiativeId: initiative.id, projectName, teamKey }, { token, fetch }), accountId: credential.accountId }),
+      { what: 'Linear' }).catch((error) => fail([400, 409].includes(error.status) ? error.status : 502, error.message));
+    let project;
+    try {
+      project = await store.createProject({
+        ...projectFields, client_id: client.id,
+        linear_targets: [{ kind: 'project', id: linear.project.slugId, name: linear.project.name, url: linear.project.url }], linear_account_id: linear.accountId
+      });
+    } catch (error) {
+      fail(500, `${error.message} (the Linear project ${linear.project.url || linear.project.name} was made; run this again to use it)`);
+    }
+    await sync({ sources: ['linear'] }).catch(() => {});
+    res.status(201).json({
+      client, project, linear: { initiative: linear.initiative, project: linear.project, reused: linear.reused },
+      message: `Added ${project.name} to ${client.name}; at Linear ${linear.reused.includes('project') ? 'found' : 'made'} project ${linear.project.name} in ${linear.initiative.name}`
+    });
+  }
+
+  // Onboards a client or a project in one go, by `kind`.
+  // 'client' (the default): { name, management: 'internal' | 'external', project_name?, linear_team?, linear_account? }.
   // Internal work is managed in Linear, so the client's initiative (and the project, in the team linear_team, inside it) is
   // made there first and the pm client and project are tied to them. External work only makes the pm client and project.
+  // 'project': { client, project_name, linear_team, linear_account? }. The client has to be tied to a Linear initiative; the
+  // project is made in Linear, in the team linear_team and inside that initiative, and the pm project follows it.
   v1.post('/onboarding', route(async (req, res) => {
     const body = req.body || {};
+    const kind = body.kind === undefined ? 'client' : onboardingKinds.includes(body.kind) ? body.kind : fail(400, `Kind must be one of ${onboardingKinds.join(', ')}`);
+    if (kind === 'project') return onboardProject(body, res);
     const management = managements.includes(body.management) ? body.management : fail(400, `Management must be one of ${managements.join(', ')}`);
     const clientFields = clientInput({ name: body.name }, { creating: true });
     const projectName = text(body.project_name);

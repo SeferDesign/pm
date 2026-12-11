@@ -163,7 +163,7 @@ struct NotesScreen: View {
     var body: some View {
         PageStack(stacked: stacked) {
             VStack(spacing: 0) {
-                PageTitle(title: "Notes", subtitle: "Kept in step with ~/.pm/notes on your Mac by pm agent.") {
+                PageTitle(title: "Notes") {
                     Button { creating = true } label: { Label("New note", icon: "plus") }.buttonStyle(.quiet)
                 }
                 Divider().overlay(Theme.divider)

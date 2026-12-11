@@ -162,6 +162,7 @@ pm ls                      # open tasks, focus and in progress first
 pm launch 12               # start an agent for task 12 (--app t3|claude|codex, --rex, --editor, --copy)
 pm new "Fix nav" -p acme/site # make an issue or task at the project's source, assigned to you
 pm onboard "Acme" --management internal -p "Website" --team WEB # a client, its Linear initiative and project, and the pm records tied to them
+pm onboard-project acme "Portal" --team WEB # a project for a client already tied to a Linear initiative, made in Linear and followed in pm
 pm done 12                 # finish task 12 at its source (GitHub, ClickUp or Linear)
 pm agenda                  # plan today from your calendars and tasks (pm agenda week; --book)
 pm project edit site --repo ~/sites/acme/site --github acme/site --clickup 901234 --clickup space:9012

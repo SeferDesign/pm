@@ -5,43 +5,160 @@ import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import BrandIcon from './BrandIcon.js';
-import RichSelect from './RichSelect.js';
+import RichSelect, { ColorDot } from './RichSelect.js';
 import { Button } from './ui/button.js';
 import { Input } from './ui/input.js';
 
 const teamKey = (team) => `${team.account_id ?? ''}:${team.id}`;
 
+const kinds = [
+  { value: 'client', title: 'A client', help: 'A new client, and optionally its first project.' },
+  { value: 'project', title: 'A project', help: 'A new project for a client that is already a Linear initiative.' }
+];
+
 /**
- * Sets up a client: its name, whether the work is managed internally (in Linear) or externally, and optionally a first
- * project. Internal makes the client's Linear initiative, and the project in it (in the team you pick), before pm's own
- * client and project, which are tied to them.
+ * Sets up a client or a project. A client: its name, whether the work is managed internally (in Linear) or externally,
+ * and optionally a first project; internal makes the client's Linear initiative, and the project in it (in the team you
+ * pick), before pm's own client and project, which are tied to them. A project: a client that is already tied to a Linear
+ * initiative and a name; the project is made in Linear, inside that initiative, and pm's project follows it.
+ * `clients` is the pm clients tied to a Linear initiative.
  */
-export default function OnboardingForm({ linearConnected }) {
+export default function OnboardingForm({ linearConnected, clients = [] }) {
+  const [kind, setKind] = useState('client');
+  return (
+    <div className="space-y-6">
+      <fieldset className="record-form" aria-label="What to onboard">
+        <legend className="form-label mb-2">What are you onboarding?</legend>
+        <div className="grid gap-2 sm:grid-cols-2">
+          {kinds.map((option) => (
+            <label key={option.value} className={`flex cursor-pointer flex-col gap-0.5 rounded-md border p-3 text-sm ${kind === option.value ? 'border-primary bg-accent' : 'border-border'}`}>
+              <span className="flex items-center gap-2 font-medium">
+                <input type="radio" name="kind" value={option.value} checked={kind === option.value} onChange={() => setKind(option.value)} />
+                {option.title}
+              </span>
+              <span className="text-xs text-muted-foreground">{option.help}</span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      {kind === 'client' ? <ClientOnboarding linearConnected={linearConnected} /> : <ProjectOnboarding linearConnected={linearConnected} clients={clients} />}
+    </div>
+  );
+}
+
+/** Loads the Linear teams once `wanted` is true. Returns { teams, error }. */
+function useLinearTeams(wanted, onError) {
+  const [teams, setTeams] = useState(null);
+  useEffect(() => {
+    if (!wanted || teams) return undefined;
+    let live = true;
+    apiFetch('/accounts/linear/locations').then((found) => {
+      if (!live) return;
+      setTeams(found.locations.filter((location) => location.kind === 'team'));
+      if (!found.locations.some((location) => location.kind === 'team') && found.problems?.length) onError(found.problems[0]);
+    }).catch((failure) => live && onError(failure.message));
+    return () => { live = false; };
+  }, [wanted, teams, onError]);
+  return teams;
+}
+
+function TeamSelect({ teams, team, setTeam, help }) {
+  const accounts = new Set((teams || []).map((item) => item.account)).size;
+  return (
+    <div className="form-field form-field-wide">
+      <span className="form-label">Linear team</span>
+      <RichSelect aria-label="Linear team" value={team} onValueChange={setTeam} disabled={!teams} placeholder={teams ? 'Choose…' : 'Loading…'}
+        options={(teams || []).map((item) => ({
+          value: teamKey(item), label: item.name, description: `${item.id}${accounts > 1 ? ` · ${item.account}` : ''}`, icon: <BrandIcon source="linear" title="Linear" />
+        }))} />
+      <span className="form-help">{help}</span>
+    </div>
+  );
+}
+
+function ProjectOnboarding({ linearConnected, clients }) {
+  const router = useRouter();
+  const [client, setClient] = useState('');
+  const [name, setName] = useState('');
+  const [team, setTeam] = useState('');
+  const [initiatives, setInitiatives] = useState(null);
+  const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const teams = useLinearTeams(linearConnected && Boolean(client), setError);
+  const chosenClient = clients.find((item) => item.slug === client) || null;
+
+  // The project goes in the initiative's own Linear account, so only that account's teams are offered.
+  useEffect(() => {
+    if (!client || initiatives) return undefined;
+    let live = true;
+    apiFetch('/accounts/linear/initiatives').then((found) => live && setInitiatives(found.initiatives)).catch(() => live && setInitiatives([]));
+    return () => { live = false; };
+  }, [client, initiatives]);
+  const account = initiatives?.find((item) => item.id === chosenClient?.linear_initiative?.id)?.account_id ?? null;
+  const offered = useMemo(() => (teams && initiatives ? teams.filter((item) => account === null || item.account_id === account) : null), [teams, initiatives, account]);
+  useEffect(() => {
+    if (offered?.length === 1) setTeam(teamKey(offered[0]));
+    else if (offered && !offered.some((item) => teamKey(item) === team)) setTeam('');
+  }, [offered, team]);
+  const chosen = offered?.find((item) => teamKey(item) === team) || null;
+
+  async function submit(event) {
+    event.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      if (!chosen) throw new Error('Choose the Linear team the project belongs to');
+      const body = { kind: 'project', client, project_name: name, linear_team: chosen.id };
+      if (chosen.account_id) body.linear_account = chosen.account_id;
+      const made = await apiFetch('/onboarding', { method: 'POST', body });
+      toast.success(made.project.name, { description: made.message });
+      router.push(`/projects/${made.project.id}`);
+      router.refresh();
+    } catch (failure) {
+      setError(failure.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form onSubmit={submit} className="record-form">
+      <div className="form-field form-field-wide">
+        <span className="form-label">Client</span>
+        <RichSelect aria-label="Client" value={client} onValueChange={setClient} placeholder="Choose a client…"
+          options={clients.map((item) => ({ value: item.slug, label: item.name, description: item.linear_initiative.name || undefined, icon: <ColorDot color={item.color} /> }))} />
+        <span className="form-help">
+          {clients.length
+            ? 'Only clients that are a Linear initiative are listed. The project is made in Linear, inside the client’s initiative, and pm’s project follows it.'
+            : 'No client is tied to a Linear initiative yet. Onboard a client managed internally, or tie an existing one to an initiative on its page.'}
+        </span>
+        {!linearConnected ? <span className="form-error text-sm text-danger">No Linear account is connected. Connect one under Accounts first.</span> : null}
+      </div>
+      <label className="form-field form-field-wide">
+        <span className="form-label">Project name</span>
+        <Input value={name} onChange={(event) => setName(event.target.value)} required placeholder="Website redesign" />
+      </label>
+      {client ? <TeamSelect teams={offered} team={team} setTeam={setTeam} help="The Linear team the new project belongs to." /> : null}
+      {error ? <p className="form-error text-sm text-danger">{error}</p> : null}
+      <div className="form-actions">
+        <Button type="submit" disabled={busy || !linearConnected || !client || !name.trim()}>{busy ? 'Setting up…' : 'Onboard project'}</Button>
+      </div>
+    </form>
+  );
+}
+
+function ClientOnboarding({ linearConnected }) {
   const router = useRouter();
   const [values, setValues] = useState({ name: '', management: 'internal', project_name: '' });
-  const [teams, setTeams] = useState(null);
   const [team, setTeam] = useState('');
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const internal = values.management === 'internal';
   const needsTeam = internal && Boolean(values.project_name.trim());
   const set = (field) => (event) => setValues((previous) => ({ ...previous, [field]: event.target.value }));
-
-  useEffect(() => {
-    if (!needsTeam || teams) return undefined;
-    let live = true;
-    apiFetch('/accounts/linear/locations').then((found) => {
-      if (!live) return;
-      const list = found.locations.filter((location) => location.kind === 'team');
-      setTeams(list);
-      if (list.length === 1) setTeam(teamKey(list[0]));
-      if (!list.length && found.problems?.length) setError(found.problems[0]);
-    }).catch((failure) => live && setError(failure.message));
-    return () => { live = false; };
-  }, [needsTeam, teams]);
-
+  const teams = useLinearTeams(needsTeam, setError);
+  useEffect(() => { if (teams?.length === 1) setTeam(teamKey(teams[0])); }, [teams]);
   const chosen = useMemo(() => teams?.find((item) => teamKey(item) === team) || null, [teams, team]);
-  const accounts = new Set((teams || []).map((item) => item.account)).size;
 
   async function submit(event) {
     event.preventDefault();
@@ -92,16 +209,7 @@ export default function OnboardingForm({ linearConnected }) {
         <span className="form-label">First project (optional)</span>
         <Input value={values.project_name} onChange={set('project_name')} placeholder="Website redesign" />
       </label>
-      {needsTeam ? (
-        <div className="form-field form-field-wide">
-          <span className="form-label">Linear team</span>
-          <RichSelect aria-label="Linear team" value={team} onValueChange={setTeam} disabled={!teams} placeholder={teams ? 'Choose…' : 'Loading…'}
-            options={(teams || []).map((item) => ({
-              value: teamKey(item), label: item.name, description: `${item.id}${accounts > 1 ? ` · ${item.account}` : ''}`, icon: <BrandIcon source="linear" title="Linear" />
-            }))} />
-          <span className="form-help">The Linear team the new project belongs to.</span>
-        </div>
-      ) : null}
+      {needsTeam ? <TeamSelect teams={teams} team={team} setTeam={setTeam} help="The Linear team the new project belongs to." /> : null}
       {error ? <p className="form-error text-sm text-danger">{error}</p> : null}
       <div className="form-actions">
         <Button type="submit" disabled={busy || (internal && !linearConnected)}>{busy ? 'Setting up…' : 'Onboard client'}</Button>
