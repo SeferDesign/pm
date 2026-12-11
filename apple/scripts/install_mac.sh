@@ -8,6 +8,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 APPLE_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 source "$SCRIPT_DIR/version.sh"
+source "$SCRIPT_DIR/quiet.sh"
 DESTINATION_DIR="${DESTINATION_DIR:-/Applications}"
 
 if ! command -v xcodebuild >/dev/null 2>&1; then
@@ -25,8 +26,7 @@ if grep -qs '^DEVELOPMENT_TEAM *= *[A-Z0-9]' "$APPLE_DIR/PM/LocalSigning.xcconfi
   SIGNING=(-allowProvisioningUpdates)
 fi
 
-echo "Building PM (Release)"
-xcodebuild \
+run_quiet "Building PM (Release)" xcodebuild \
   -project "$APPLE_DIR/PM.xcodeproj" \
   -scheme PM \
   -configuration Release \

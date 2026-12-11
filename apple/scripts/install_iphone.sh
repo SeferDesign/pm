@@ -18,6 +18,7 @@ fi
 
 source "$SCRIPT_DIR/load_env.sh"
 source "$SCRIPT_DIR/version.sh"
+source "$SCRIPT_DIR/quiet.sh"
 load_device_env "$CONFIG_PATH"
 release_version_settings
 
@@ -54,8 +55,7 @@ install_on() {
     return 1
   fi
 
-  echo "Building iPhone app for $device..."
-  xcodebuild \
+  run_quiet "Building the iPhone app for $device" xcodebuild \
     -project "$APPLE_DIR/PM.xcodeproj" \
     -scheme PM \
     -configuration Debug \
@@ -72,17 +72,14 @@ install_on() {
     return 1
   fi
 
-  echo "Installing iPhone app on $device..."
-  if ! xcrun devicectl device install app --device "$device" "$app_path"; then
-    echo "Install failed; retrying once..." >&2
+  if ! run_quiet "Installing on $device" xcrun devicectl device install app --device "$device" "$app_path" 2>/dev/null; then
     sleep 2
-    xcrun devicectl device install app --device "$device" "$app_path" || return 1
+    run_quiet "Installing on $device (second try)" xcrun devicectl device install app --device "$device" "$app_path" || return 1
   fi
 
-  echo "Launching iPhone app on $device..."
   local app_id
   app_id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app_path/Info.plist")"
-  xcrun devicectl device process launch --device "$device" "$app_id"
+  run_quiet "Launching on $device" xcrun devicectl device process launch --device "$device" "$app_id"
 }
 
 succeeded=()
@@ -95,7 +92,6 @@ for id in "${IDS[@]}"; do
   fi
 done
 
-echo
 echo "Installed on ${#succeeded[@]} of ${#IDS[@]} iPhone(s)."
 if [[ ${#failed[@]} -gt 0 ]]; then
   echo "Failed: ${failed[*]}" >&2

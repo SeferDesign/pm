@@ -19,6 +19,7 @@ if [[ $# -gt 0 ]]; then
 fi
 
 source "$SCRIPT_DIR/load_env.sh"
+source "$SCRIPT_DIR/quiet.sh"
 load_device_env "$CONFIG_PATH"
 
 if [[ ! "$SIMULATOR_ID" =~ ^[[:xdigit:]]{8}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{4}-[[:xdigit:]]{12}$ ]]; then
@@ -49,8 +50,7 @@ if [[ -z "$FRONTEND_APP" ]]; then
   exit 1
 fi
 
-echo "Building for simulator $SIMULATOR_ID..."
-xcodebuild \
+run_quiet "Building for simulator $SIMULATOR_ID" xcodebuild \
   -project "$APPLE_DIR/PM.xcodeproj" \
   -scheme PM \
   -configuration Debug \
@@ -66,24 +66,18 @@ if [[ ! -d "$APP_PATH" ]]; then
   exit 1
 fi
 
-echo "Opening simulator frontend..."
 if [[ "$FRONTEND_APP" == */Simulator.app ]]; then
   open -a "$FRONTEND_APP" --args -CurrentDeviceUDID "$SIMULATOR_ID"
 else
   open -a "$FRONTEND_APP"
 fi
 
-echo "Booting simulator..."
-xcrun simctl bootstatus "$SIMULATOR_ID" -b
+run_quiet "Booting simulator" xcrun simctl bootstatus "$SIMULATOR_ID" -b
 
 if command -v mkcert >/dev/null 2>&1 && [[ -f "$(mkcert -CAROOT)/rootCA.pem" ]]; then
-  echo "Trusting the mkcert root CA in the simulator (for https://api.pm.loc:9543)..."
-  xcrun simctl keychain "$SIMULATOR_ID" add-root-cert "$(mkcert -CAROOT)/rootCA.pem" || echo "Could not add the mkcert CA; the local stack will not be trusted." >&2
+  # So the local stack at https://api.pm.loc:9543 is trusted.
+  run_quiet "Trusting the mkcert root CA" xcrun simctl keychain "$SIMULATOR_ID" add-root-cert "$(mkcert -CAROOT)/rootCA.pem" || echo "The local stack will not be trusted in the simulator." >&2
 fi
 
-echo "Installing simulator app..."
-xcrun simctl install "$SIMULATOR_ID" "$APP_PATH"
-
-echo "Launching simulator app..."
 APP_ID="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP_PATH/Info.plist")"
-xcrun simctl launch --terminate-running-process "$SIMULATOR_ID" "$APP_ID"
+run_quiet "Installing and launching in the simulator" bash -c 'xcrun simctl install "$1" "$2" && xcrun simctl launch --terminate-running-process "$1" "$3"' _ "$SIMULATOR_ID" "$APP_PATH" "$APP_ID"
