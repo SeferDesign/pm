@@ -114,6 +114,8 @@ A project can be named by id, slug, or `client/slug`.
 | `pm note ls [--task <id> \| --project <p> \| --client <c>]` | Notes, newest first, with what each is tied to. A project's or client's include its tasks' notes. |
 | `pm note new <title> [--task <id> \| --project <p> \| --client <c>] [--content <markdown>]` | Start a note tied to a task, project or client (or standalone). |
 | `pm note tie <id> --task <id> \| --project <p> \| --client <c> \| --none` | Change what a note is tied to; its file in `~/.pm/notes` moves to match. |
+| `pm note outline <id>` | The projects (not finished) and open tasks beside a note: its client's, or just its project's. |
+| `pm meeting <client> [--project <p>] [--title <t>] [--date YYYY-MM-DD]` | The Meeting workflow: start a note for a meeting with the client (and project), with an agenda, notes and action items to fill in. |
 | `pm note show <id>`, `pm note rm <id>` | Print a note's Markdown; delete it (its file goes at the next sync). |
 | `pm note sync` | Sync `~/.pm/notes/` with pm now, both ways. `pm agent` does it every 15 seconds, and tells pm how it went. |
 | `pm note status` | The agent, how the last notes sync went, how many notes are waiting for the next one, and any conflict copies. |

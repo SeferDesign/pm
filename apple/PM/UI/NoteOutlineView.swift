@@ -1,0 +1,122 @@
+import SwiftUI
+
+/// Beside a note: its client's projects that are not finished, each with its open tasks (just the project's when the note is tied to
+/// one). A task opens where Settings says. "New task" makes one for that client or project without leaving the note, and the list
+/// reloads, so the new task shows up.
+struct NoteOutlineView: View {
+    var noteId: Int
+    /// The note's tie, so the list follows a note that is tied to something else.
+    var tie: String
+    /// The task the note is about, highlighted in the list.
+    var currentTask: Int?
+    /// A narrow screen puts the list above the note, folded away until asked for.
+    var compact = false
+
+    @Environment(AppSession.self) private var session
+    @Environment(AppRouter.self) private var router
+    @State private var outline: NoteOutline?
+    @State private var open = false
+
+    var body: some View {
+        Group {
+            if let outline, let client = outline.client {
+                if compact {
+                    VStack(spacing: 0) {
+                        Button { open.toggle() } label: {
+                            HStack(spacing: 6) {
+                                Lucide(open ? "chevron-down" : "chevron-right", size: 11).foregroundStyle(Theme.tertiary)
+                                Text(title(outline, client)).font(Theme.small.weight(.medium)).foregroundStyle(Theme.primary)
+                                Text("\(count(outline)) open").font(Theme.small).foregroundStyle(Theme.secondary)
+                                Spacer()
+                            }
+                            .padding(.horizontal, 20).padding(.vertical, 8).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        if open {
+                            ScrollView { groups(outline, client).padding(.horizontal, 12).padding(.bottom, 8) }.frame(maxHeight: 260)
+                        }
+                    }
+                    .background(Theme.raised)
+                } else {
+                    VStack(alignment: .leading, spacing: 0) {
+                        HStack(spacing: 8) {
+                            Text(title(outline, client)).font(Theme.heading).foregroundStyle(Theme.primary).lineLimit(1)
+                            Spacer(minLength: 0)
+                            newTask(outline, client)
+                        }
+                        .padding(.horizontal, 14).padding(.vertical, 10)
+                        Divider().overlay(Theme.divider)
+                        ScrollView { groups(outline, client).padding(.horizontal, 8).padding(.vertical, 8) }
+                    }
+                    .background(Theme.sidebar)
+                }
+            }
+        }
+        // Follows the note's tie, and reloads when anything changed (a task made, finished, moved).
+        .task(id: "\(session.revision)-\(tie)") {
+            if let fresh = try? await session.get("/notes/pm/\(noteId)/outline") as NoteOutline { outline = fresh }
+        }
+    }
+
+    private func title(_ outline: NoteOutline, _ client: PMNote.Owner) -> String { outline.project?.name ?? client.name }
+    private func count(_ outline: NoteOutline) -> Int { outline.projects.reduce(outline.tasks.count) { $0 + $1.tasks.count } }
+
+    private func newTask(_ outline: NoteOutline, _ client: PMNote.Owner) -> some View {
+        Button { router.startNewTask(client: client.slug, projectId: outline.project?.id) } label: { Label("New task", icon: "plus") }
+            .buttonStyle(.quiet)
+    }
+
+    @ViewBuilder private func groups(_ outline: NoteOutline, _ client: PMNote.Owner) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if compact { newTask(outline, client).padding(.leading, 8) }
+            if outline.project != nil {
+                taskList(outline.projects.first?.tasks ?? [])
+            } else {
+                ForEach(outline.projects) { project in
+                    group(project.name, tint: Color(hex: client.color) ?? Theme.tertiary, tasks: project.tasks, detail: project.status == "active" ? nil : project.status)
+                }
+                if !outline.tasks.isEmpty { group("No project", tint: Theme.tertiary, tasks: outline.tasks, detail: nil) }
+                if outline.projects.isEmpty && outline.tasks.isEmpty { Text("No open projects or tasks.").font(Theme.small).foregroundStyle(Theme.secondary).padding(8) }
+            }
+        }
+    }
+
+    private func group(_ name: String, tint: Color, tasks: [NoteOutline.OutlineTask], detail: String?) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 6) {
+                Circle().fill(tint).frame(width: 8, height: 8)
+                Text(name).font(Theme.small.weight(.medium)).foregroundStyle(Theme.primary).lineLimit(1)
+                if let detail { Text(detail).font(Theme.tiny).foregroundStyle(Theme.tertiary) }
+                Spacer(minLength: 0)
+                Text("\(tasks.count)").font(Theme.tiny).foregroundStyle(Theme.secondary)
+            }
+            .padding(.horizontal, 8).padding(.top, 4)
+            taskList(tasks)
+        }
+    }
+
+    @ViewBuilder private func taskList(_ tasks: [NoteOutline.OutlineTask]) -> some View {
+        if tasks.isEmpty {
+            Text("No open tasks").font(Theme.small).foregroundStyle(Theme.secondary).padding(.horizontal, 8).padding(.vertical, 2)
+        } else {
+            ForEach(tasks) { task in
+                Button { router.openTask(task.id) } label: {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        SourceLogo(source: task.source ?? "", size: 12)
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(task.title).font(Theme.body).foregroundStyle(Theme.primary).lineLimit(2).multilineTextAlignment(.leading)
+                            if let due = task.dueDate {
+                                Text(due < Day.today() ? "Overdue · \(due)" : "Due \(due)").font(Theme.tiny).foregroundStyle(due < Day.today() ? Theme.danger : Theme.secondary)
+                            }
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 8).padding(.vertical, 4)
+                    .background(task.id == currentTask ? Theme.hover : .clear, in: RoundedRectangle(cornerRadius: 6))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+}

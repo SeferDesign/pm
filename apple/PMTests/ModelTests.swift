@@ -50,6 +50,20 @@ struct ModelTests {
         #expect(try status(#"{"agent":{"online":true},"last":\#(last),"notes":2,"waiting":0,"conflict_copies":0}"#).line(now: now).tone == .ok)
     }
 
+    @Test func aNotesOutlineDecodesAndTheMeetingBodyEncodes() throws {
+        let outline = try decoder.decode(NoteOutline.self, from: Data(##"{"client":{"id":1,"slug":"acme-co","name":"Acme Co","color":"#ff0000"},"project":null,"projects":[{"id":7,"name":"Site","status":"paused","tasks":[{"id":3,"title":"Hero","external_id":"SDC-1","source":"linear","status":"open","due_date":"2026-12-20","url":null,"project_id":7}]}],"tasks":[{"id":4,"title":"Loose","external_id":"SDC-5","source":"linear","due_date":null}]}"##.utf8))
+        #expect(outline.client?.slug == "acme-co")
+        #expect(outline.project == nil)
+        #expect(outline.projects[0].tasks[0].dueDate == "2026-12-20")
+        #expect(outline.tasks[0].externalId == "SDC-5")
+        let none = try decoder.decode(NoteOutline.self, from: Data(#"{"client":null,"project":null,"projects":[],"tasks":[]}"#.utf8))
+        #expect(none.client == nil)
+        let encoder = JSONEncoder()
+        encoder.keyEncodingStrategy = .convertToSnakeCase
+        let body = String(decoding: try encoder.encode(NewMeetingBody(client: "acme-co", project: 7, title: nil, date: "2026-12-11")), as: UTF8.self)
+        #expect(body.contains("\"client\":\"acme-co\"") && body.contains("\"project\":7") && body.contains("\"date\":\"2026-12-11\""))
+    }
+
     @Test func aNotesSyncMarkIsAConflictCopyWaitingOnTheMacOrNothing() throws {
         func note(_ extra: String) throws -> PMNote { try decoder.decode(PMNote.self, from: Data(#"{"id":1,"path":"A.md","title":"A","version":1\#(extra)}"#.utf8)) }
         #expect(try note("").syncMark == nil)

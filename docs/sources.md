@@ -115,6 +115,19 @@ seconds; `pm note sync` does it now). Your notes folder is separate and untouche
 - If `~/.pm/notes` disappears after a sync, the agent syncs nothing rather than deleting your notes in pm. Delete
   `~/.pm/pm-notes-sync.json` too to start afresh (pm's copy comes back down).
 
+### A note's client and project tasks
+
+A note tied to a client shows, beside it (folded above it on a phone), that client's projects that are not finished, each with its
+open tasks (and the tasks that have no project). A note tied to a project, or to a task in one, shows only that project. Click a
+task to open it; **New task** makes one for that client or project without leaving the note, and it appears in the list (web, Mac,
+iPhone and iPad; `pm note outline <id>` in the terminal). A note with no client has no list.
+
+### The Meeting workflow
+
+**Meeting**, under **Workflows** in the sidebar (web, Mac, iPhone and iPad; `pm meeting <client> [--project <p>] [--title …] [--date …]`
+in the terminal), asks for a client and, optionally, one of its projects, then starts a note for the meeting (an agenda, notes and action items to
+fill in, titled "Meeting <date>" unless you name it) tied to them, and opens it.
+
 ### Tasks from a note
 
 Highlight text in a note and choose **Make tasks with AI** (web and Apple; `pm note tasks <id> --lines 12-20` or `--text "…"` in the
@@ -219,7 +232,7 @@ only for finding things: they never change anything at Linear or ClickUp. The on
 
 ## Onboarding a client or a project
 
-**Onboarding** (the web app's sidebar, the same page in the Mac, iPhone and iPad apps) starts by asking what you are
+**Onboarding** (under **Workflows** in the web app's sidebar, the same page in the Mac, iPhone and iPad apps) starts by asking what you are
 onboarding: **a client** or **a project**.
 
 ### A client
