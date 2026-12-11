@@ -13,7 +13,7 @@ struct StatusIcon: View {
                 Circle().trim(from: 0, to: 0.5).rotation(.degrees(90)).fill(Theme.inProgress).padding(3)
             case "done":
                 Circle().fill(Theme.done)
-                Lucide("check", size: size * 0.5).foregroundStyle(.white)
+                Lucide("check", size: size * 0.5).foregroundStyle(Theme.onAccent)
             case "dropped":
                 Circle().strokeBorder(Theme.tertiary, lineWidth: 1.5)
                 Lucide("x", size: size * 0.45).foregroundStyle(Theme.tertiary)
@@ -357,7 +357,7 @@ struct QuietButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(Theme.small.weight(.medium))
-            .foregroundStyle(prominent ? Color.white : Theme.primary)
+            .foregroundStyle(prominent ? Theme.onAccent : Theme.primary)
             .padding(.horizontal, 10)
             .frame(height: 26)
             .background(prominent ? Theme.accent : Theme.hover.opacity(configuration.isPressed ? 2 : 1), in: RoundedRectangle(cornerRadius: 6))
