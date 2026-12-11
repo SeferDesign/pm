@@ -2,6 +2,13 @@
   "$schema": "https://t3.codes/schema/t3.json",
   "scripts": [
     {
+      "name": "Set up worktree",
+      "command": "scripts/worktree-setup.sh",
+      "icon": "configure",
+      "runOnWorktreeCreate": true,
+      "async": false
+    },
+    {
       "name": "Install everywhere",
       "command": "make install"
     },
