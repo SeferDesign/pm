@@ -61,9 +61,13 @@ private struct NewTaskToolbar: ViewModifier {
     func body(content: Content) -> some View {
         content
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { router.startNewTask(clientSlug: clientSlug, projectRef: projectRef) } label: { Lucide("plus-bold", size: 18) }
-                        .accessibilityLabel("New task")
+                // On the Duo, New task is the separate button after the tab bar (PhoneRoot). That one cannot know which project or
+                // client page is open, so those two pages keep the toolbar item there too.
+                if !Platform.isDuo || clientSlug != nil {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button { router.startNewTask(clientSlug: clientSlug, projectRef: projectRef) } label: { Lucide("plus-bold", size: 18) }
+                            .accessibilityLabel("New task")
+                    }
                 }
             }
             .navigationBarTitleDisplayMode(.inline)

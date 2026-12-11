@@ -11,7 +11,10 @@ struct PhoneRoot: View {
     @State private var showSettings = false
     @State private var launcher = LauncherModel()
 
-    enum PhoneTab: Hashable { case home, plan, tasks, more, search }
+    /// The tab to go back to when New task, which opens a sheet rather than a page, is tapped.
+    @State private var lastTab: PhoneTab = .home
+
+    enum PhoneTab: Hashable { case home, plan, tasks, more, search, newTask }
 
     private static let moreRoutes: [Route] = [.inProgress, .notes, .projects, .upcoming, .clients, .changes, .onboarding, .sources, .linear, .accounts]
 
@@ -21,6 +24,10 @@ struct PhoneRoot: View {
             tabItem("Plan", Route.plan.icon, .plan) { page { PlanScreen() } }
             tabItem("Tasks", Route.tasks.icon, .tasks) { page { TasksScreen() } }
             tabItem("More", "ellipsis", .more) { more }
+            // Only where iOS has room to set it apart (the Duo); see Platform.isDuo.
+            if Platform.isDuo {
+                Tab("New task", image: Lucide.asset("plus-bold"), value: PhoneTab.newTask, role: .prominent) { Color.clear }
+            }
             Tab("Launcher", image: Lucide.asset("search"), value: PhoneTab.search, role: .search) {
                 LauncherView(model: launcher, close: { tab = .home })
                     .task { launcher.reset(); await launcher.refresh() }
@@ -155,12 +162,17 @@ struct PhoneRoot: View {
     }
 
     private func report(_ tab: PhoneTab) {
+        if tab == .newTask {
+            self.tab = lastTab
+            router.startNewTask()
+            return
+        }
+        lastTab = tab
         switch tab {
         case .home: router.show(.today)
         case .plan: router.show(.plan)
         case .tasks: router.show(.tasks)
-        case .more: break
-        case .search: break
+        case .more, .search, .newTask: break
         }
     }
 }
