@@ -14,6 +14,31 @@ const tz = 'America/Chicago';
 const DAY = '2030-06-12'; // a Wednesday far enough ahead that "now" never matters
 const at = (time, day = DAY) => instantAt(day, toMinutes(time), tz).getTime();
 const oauth = { github: {}, clickup: {}, linear: {}, google: { clientId: 'g', clientSecret: 's', redirectUri: 'http://localhost:9102/connect/google/callback' }, biz: {}, tokenKey: key, appUrl: 'https://pm.loc:9543' };
+test('an Apple app that asked with engine "device" answers the request itself: no agent, no queued launch, and the plan is marked as made on a device', async () => {
+  const { call, store } = await setup([meeting], { agent: false });
+  const drafting = (await call('POST', '/plans', { kind: 'day', date: DAY, engine: 'device' })).json();
+  assert.equal(drafting.status, 'drafting');
+  assert.match(drafting.device_request.prompt, /Call with Globex/);
+  assert.match(drafting.device_request.system, /You plan a freelancer/);
+
+  const answer = { summary: 'Footer first.', blocks: [{ task_id: 1, start: `${DAY}T08:30`, end: `${DAY}T09:30`, reason: 'overdue' }], deferred: [] };
+  const done = (await call('POST', `/plans/${drafting.id}/proposal`, { output: answer })).json();
+  assert.deepEqual([done.status, done.source, done.device_request], ['proposed', 'device', null]);
+  assert.equal(store.plans[0].request, null);
+
+  // A re-run and a revision work the same way, and without the engine an offline agent still means the rule-based plan.
+  const again = (await call('POST', `/plans/${done.id}/rerun`, { engine: 'device' })).json();
+  assert.equal(again.status, 'drafting');
+  assert.ok(again.device_request);
+  await call('POST', `/plans/${done.id}/proposal`, { error: 'the model could not' });
+  const revised = (await call('POST', `/plans/${done.id}/revise`, { instruction: 'Keep the afternoon clear', engine: 'device' })).json();
+  assert.equal(revised.status, 'drafting');
+  assert.match(revised.device_request.prompt, /Keep the afternoon clear/);
+  await call('POST', `/plans/${done.id}/proposal`, { error: 'the model could not' });
+  assert.equal((await call('POST', `/plans/${done.id}/revise`, { instruction: 'Again' })).statusCode, 409);
+  // Nothing was queued for an agent along the way (claiming also marks the agent as online, so this goes last).
+  assert.equal((await call('POST', '/launches/claim', { host: 'mac' })).json().launch, null);
+});
 
 /** A Google that remembers what was written to it. */
 function fakeGoogle(events = []) {

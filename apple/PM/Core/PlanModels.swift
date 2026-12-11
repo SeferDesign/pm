@@ -102,6 +102,8 @@ nonisolated struct Plan: Codable, Hashable, Identifiable, Sendable {
     var days: [PlanDay]
     var candidates: [PlanCandidate]
     var problems: [String]
+    /// Set while the plan waits on the AI model of the device that asked for it (see `DevicePlanner`).
+    var deviceRequest: DeviceRequest? = nil
 
     var isLocked: Bool { status == "locked" }
     var isDrafting: Bool { status == "drafting" }
@@ -170,6 +172,4 @@ nonisolated struct CalendarUse: Encodable, Sendable {
     var includeBusy: Bool
 }
 
-nonisolated struct ClaudeBody: Encodable, Sendable {
-    var claude: Bool
-}
+

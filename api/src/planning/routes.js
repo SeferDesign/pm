@@ -84,7 +84,7 @@ export function planningRoutes({ store, credentialsNow, fetch, google, agentStat
       for (const old of await store.listPlans({ from: date, to: date, kind, status, userId })) if (!old.user_id || old.user_id === userId) await store.deletePlan(old.id);
     }
     const by = body.by === undefined || body.by === null ? undefined : ['project', 'task'].includes(body.by) ? body.by : fail(400, 'by must be project or task');
-    const plan = await createPlan(await deps(req), { kind, by, date: kind === 'week' ? mondayOf(date) : date, instruction: typeof body.instruction === 'string' ? body.instruction.slice(0, 2000) : null, claude: body.claude !== false });
+    const plan = await createPlan(await deps(req), { kind, by, date: kind === 'week' ? mondayOf(date) : date, instruction: typeof body.instruction === 'string' ? body.instruction.slice(0, 2000) : null, claude: body.claude !== false, device: body.engine === 'device' });
     res.status(201).json(await describePlan(await deps(req, plan), plan));
   });
 
@@ -122,14 +122,14 @@ export function planningRoutes({ store, credentialsNow, fetch, google, agentStat
   router.post('/plans/:id/rerun', async (req, res) => {
     const plan = await findPlan(req.params.id);
     if (plan.status === 'drafting') fail(409, 'The AI is still working on this plan');
-    res.json(await describePlan(await deps(req, plan), await rerunPlan(await deps(req, plan), plan, { claude: req.body?.claude !== false })));
+    res.json(await describePlan(await deps(req, plan), await rerunPlan(await deps(req, plan), plan, { claude: req.body?.claude !== false, device: req.body?.engine === 'device' })));
   });
 
   router.post('/plans/:id/revise', async (req, res) => {
     const plan = await findPlan(req.params.id);
     const instruction = typeof req.body?.instruction === 'string' ? req.body.instruction.trim().slice(0, 2000) : '';
     if (!instruction) fail(400, 'Say what to change');
-    res.json(await describePlan(await deps(req, plan), await revisePlan(await deps(req, plan), plan, instruction)));
+    res.json(await describePlan(await deps(req, plan), await revisePlan(await deps(req, plan), plan, instruction, { device: req.body?.engine === 'device' })));
   });
 
   router.post('/plans/:id/lock', async (req, res) => {
@@ -150,7 +150,7 @@ export function planningRoutes({ store, credentialsNow, fetch, google, agentStat
     res.status(204).end();
   });
 
-  // `pm agent` brings back what Claude said (or why it could not).
+  // `pm agent` brings back what Claude said (or why it could not); so does an Apple app that asked with `engine: 'device'`.
   router.post('/plans/:id/proposal', async (req, res) => {
     const plan = await findPlan(req.params.id);
     if (plan.status !== 'drafting') return res.json(await describePlan(await deps(req, plan), plan));

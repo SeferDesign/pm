@@ -7,13 +7,15 @@ nonisolated struct PlanCreate: Encodable, Sendable {
     var claude: Bool
     /// "project" or "task"; left out, the planning setting decides.
     var by: String? = nil
+    /// "device" when this device's own AI model answers the plan's request (`DevicePlanner`); left out, `pm agent` does.
+    var engine: String? = nil
 }
 
 nonisolated struct PlanPatch: Encodable, Sendable {
     var blocks: [BlockEdit]
 }
 
-nonisolated struct InstructionBody: Encodable, Sendable { var instruction: String }
+nonisolated struct InstructionBody: Encodable, Sendable { var instruction: String; var engine: String? = nil }
 nonisolated struct TaskBody: Encodable, Sendable { var taskId: Int }
 
 /// Your day or week, planned from your calendars and tasks: propose, edit, approve and book (which creates the calendar events).
@@ -135,7 +137,9 @@ private struct PlanStart: View {
         defer { busy = nil }
         do {
             let text = instruction.trimmingCharacters(in: .whitespacesAndNewlines)
-            created(try await session.client().send("POST", "/plans", body: PlanCreate(kind: kind, date: date, instruction: text.isEmpty ? nil : text, claude: claude, by: by)))
+            let plan: Plan = try await session.client().send("POST", "/plans", body: PlanCreate(kind: kind, date: date, instruction: text.isEmpty ? nil : text, claude: claude, by: by, engine: claude ? DevicePlanner.engine : nil))
+            DevicePlanner.start(plan, session: session)
+            created(plan)
         } catch {
             session.show(.failure, error.localizedDescription)
         }
@@ -212,7 +216,7 @@ private struct PlanBody: View {
                 }
                 .padding(10).background(Theme.raised, in: RoundedRectangle(cornerRadius: 6))
             }
-            if plan.isDrafting { Text("A quick plan is shown while AI works. It needs `pm agent` running.").font(Theme.small).foregroundStyle(Theme.secondary) }
+            if plan.isDrafting { Text(plan.deviceRequest == nil ? "A quick plan is shown while AI works. It needs `pm agent` running." : "A quick plan is shown while the AI model on this device works.").font(Theme.small).foregroundStyle(Theme.secondary) }
             if current.isEmpty && !plan.isDrafting { Text("Nothing fits. Add a task, or free up time and re-run.").font(Theme.body).foregroundStyle(Theme.secondary) }
 
             if phone {
@@ -242,7 +246,7 @@ private struct PlanBody: View {
     private func header(_ current: [PlanBlock]) -> some View {
         let status = HStack(spacing: 10) {
             Chip(plan.isDrafting ? "AI is planning" : plan.isLocked ? "Booked" : "Proposed", icon: plan.isLocked ? "calendar-check" : plan.isDrafting ? "hourglass" : "file-text", tint: plan.isLocked ? Theme.success : Theme.secondary)
-            if plan.source == "claude" { Label("By AI", icon: "sparkles").font(Theme.small).foregroundStyle(Theme.secondary) }
+            if plan.source == "claude" || plan.source == "device" { Label(plan.source == "device" ? "By AI on a device" : "By AI", icon: "sparkles").font(Theme.small).foregroundStyle(Theme.secondary) }
             else if plan.source == "rules" { Text("By rules").font(Theme.small).foregroundStyle(Theme.secondary) }
         }
         return Group {
@@ -402,7 +406,7 @@ private struct PlanBody: View {
 
     /// Plans again from scratch: the same request and settings, with ignored events counted as free. Replaces edits.
     private func rerun() async {
-        await run("rerun", success: "Planning again") { try await session.client().send("POST", "/plans/\(plan.id)/rerun", body: ClaudeBody(claude: true)) }
+        await run("rerun", success: "Planning again") { try await started(session.client().send("POST", "/plans/\(plan.id)/rerun", body: EngineBody(engine: DevicePlanner.engine))) }
     }
 
     private func add() async {
@@ -415,7 +419,13 @@ private struct PlanBody: View {
         let text = instruction.trimmingCharacters(in: .whitespaces)
         guard !text.isEmpty else { return }
         instruction = ""
-        await run("revise", success: "Asked AI to revise it") { try await session.client().send("POST", "/plans/\(plan.id)/revise", body: InstructionBody(instruction: text)) }
+        await run("revise", success: "Asked AI to revise it") { try await started(session.client().send("POST", "/plans/\(plan.id)/revise", body: InstructionBody(instruction: text, engine: DevicePlanner.engine))) }
+    }
+
+    /// A plan the API left waiting on this device's AI model is answered by it.
+    private func started(_ plan: Plan) -> Plan {
+        DevicePlanner.start(plan, session: session)
+        return plan
     }
 
     private func discard() async {
