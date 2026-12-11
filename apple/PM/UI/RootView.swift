@@ -69,8 +69,6 @@ private struct Detail: View {
             }
         }
         .background(Theme.canvas)
-        // As a page, the task covers the screen it was opened from, which stays as it was underneath for Back.
-        .overlay { if router.taskOpening == .page, let id = router.selectedTaskID { TaskDetailView(id: id) } }
     }
 
     @ViewBuilder private var page: some View {
@@ -92,8 +90,9 @@ private struct Detail: View {
 }
 
 /// The selected task, opened beside the page. Attach it inside a `NavigationStack` (to the root page and to each pushed page), not
-/// around it: from a pushed page an outer inspector does not open. On the iPhone a task is a sheet instead, so this does nothing there,
-/// and when tasks open as pages (Settings) the window shows the task over the page instead.
+/// around it: from a pushed page an outer inspector does not open, and neither does a page laid over the whole stack (on the Mac it is
+/// drawn under a pushed project or client). On the iPhone a task is a sheet instead, so this does nothing there. When tasks open as
+/// pages (Settings) the task covers the page it was opened from, which stays as it was underneath for Back.
 private struct TaskPane: ViewModifier {
     @Environment(AppRouter.self) private var router
     #if !os(macOS)
@@ -102,10 +101,14 @@ private struct TaskPane: ViewModifier {
 
     func body(content: Content) -> some View {
         #if !os(macOS)
-        if sizeClass == .compact || router.taskOpening == .page { content } else { pane(content) }
+        if sizeClass == .compact { content } else if router.taskOpening == .page { page(content) } else { pane(content) }
         #else
-        if router.taskOpening == .page { content } else { pane(content) }
+        if router.taskOpening == .page { page(content) } else { pane(content) }
         #endif
+    }
+
+    private func page(_ content: Content) -> some View {
+        content.overlay { if let id = router.selectedTaskID { TaskDetailView(id: id) } }
     }
 
     private func pane(_ content: Content) -> some View {
