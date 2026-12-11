@@ -121,9 +121,24 @@ async function linearToken(fields, oauth, fetch, what) {
 async function readJson(response, what) {
   const body = await response.json().catch(() => null);
   if (!response.ok || body?.error) {
-    throw new Error(`${what}: ${body?.error_description || body?.err || body?.message || body?.error || `HTTP ${response.status}`}`);
+    throw Object.assign(new Error(`${what}: ${body?.error_description || body?.err || body?.message || body?.error || `HTTP ${response.status}`}`), { status: response.status });
   }
   return body;
+}
+
+/**
+ * GitHub's token endpoint takes JSON and answers 200 even for a refused code or refresh token (`error` in the body).
+ * An OAuth app (or GitHub App) with "expire user authorization tokens" on gives a token for 8 hours plus a refresh
+ * token for 6 months, and every refresh hands back a new refresh token; without it, there is neither.
+ */
+async function githubToken(fields, oauth, fetch, what) {
+  const token = await readJson(await fetch('https://github.com/login/oauth/access_token', {
+    method: 'POST',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ client_id: oauth.github.clientId, client_secret: oauth.github.clientSecret, ...fields }),
+    signal: AbortSignal.timeout(20_000)
+  }), what);
+  return { token: token.access_token, refreshToken: token.refresh_token || null, expiresAt: expiresAt(token.expires_in), scope: token.scope || null };
 }
 
 /** Swaps the callback's code for a token and finds out whose it is. */
@@ -131,19 +146,16 @@ export async function completeSignIn(provider, code, oauth, { fetch = globalThis
   if (!code) throw new Error(`${providerLabels[provider]} did not send a sign-in code`);
   const signal = AbortSignal.timeout(20_000);
   if (provider === 'github') {
-    const token = await readJson(await fetch('https://github.com/login/oauth/access_token', {
-      method: 'POST',
-      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-      body: JSON.stringify({ client_id: oauth.github.clientId, client_secret: oauth.github.clientSecret, code, redirect_uri: redirectUri(oauth, 'github') }),
-      signal
-    }), 'GitHub sign-in');
+    const granted = await githubToken({ code, redirect_uri: redirectUri(oauth, 'github') }, oauth, fetch, 'GitHub sign-in');
     const user = await readJson(await fetch('https://api.github.com/user', {
-      headers: { Accept: 'application/vnd.github+json', Authorization: `Bearer ${token.access_token}`, 'User-Agent': 'seferpm' },
+      headers: { Accept: 'application/vnd.github+json', Authorization: `Bearer ${granted.token}`, 'User-Agent': 'seferpm' },
       signal
     }), 'GitHub account');
     return {
-      token: token.access_token,
-      account: { provider, external_id: String(user.id), login: user.login, name: user.name || user.login, avatar_url: user.avatar_url || null, scopes: token.scope || null }
+      token: granted.token,
+      refreshToken: granted.refreshToken,
+      expiresAt: granted.expiresAt,
+      account: { provider, external_id: String(user.id), login: user.login, name: user.name || user.login, avatar_url: user.avatar_url || null, scopes: granted.scope }
     };
   }
   if (provider === 'linear') {
@@ -192,18 +204,30 @@ export async function loadCredentials(store, { tokenKey, githubToken, clickupTok
   for (const account of await store.listAccounts({ withTokens: true })) {
     let token = null;
     let problem = null;
+    const refreshable = canRenew(account);
     try {
       token = decryptToken(account.token_encrypted, tokenKey);
       if (account.token_expires_at && utcTime(account.token_expires_at) - Date.now() < refreshMarginMs) {
-        token = await renewToken(store, account, { tokenKey, oauth, fetch });
+        try {
+          token = await renewToken(store, account, { tokenKey, oauth, fetch });
+        } catch (error) {
+          // A hiccup at the provider (or a network blip) is not a reason to give up on a token that still works.
+          if (!error.transient || utcTime(account.token_expires_at) <= Date.now()) throw error;
+        }
       }
     } catch (error) {
-      problem = error.renew
+      problem = error.transient
+        ? `${providerLabels[account.provider]} ${account.login}'s token could not be renewed just now (${error.message}); pm tries again at the next sync`
+        : error.renew
         ? `${providerLabels[account.provider]} ${account.login} needs connecting again (${error.message})`
         : `can't read the token for ${providerLabels[account.provider]} ${account.login}; reconnect it (TOKEN_ENCRYPTION_KEY changed?)`;
       token = null;
     }
-    credentials[account.provider]?.push({ accountId: account.id, label: account.login, token, problem, user: { id: account.external_id, login: account.login } });
+    credentials[account.provider]?.push({
+      accountId: account.id, label: account.login, token, problem, user: { id: account.external_id, login: account.login },
+      // When the provider turns a token down early (revoked, or expired sooner than it said), a read swaps it for a new one once.
+      ...(refreshable && { renew: (rejected) => renewToken(store, account, { tokenKey, oauth, fetch, rejected }) })
+    });
   }
   if (githubToken) credentials.github.push({ accountId: null, label: 'GITHUB_TOKEN', token: githubToken });
   if (clickupToken) credentials.clickup.push({ accountId: null, label: 'CLICKUP_API_TOKEN', token: clickupToken });
@@ -211,28 +235,42 @@ export async function loadCredentials(store, { tokenKey, githubToken, clickupTok
   return credentials;
 }
 
-// One renewal per account at a time: Linear rotates the refresh token, so two at once would race.
+// One renewal per account at a time: Linear and GitHub rotate the refresh token, so two at once would race.
 const renewals = new Map();
+const renewable = ['github', 'linear', 'biz', 'google'];
+const canRenew = (account) => renewable.includes(account.provider) && Boolean(account.refresh_token_encrypted);
 
-/** Swaps an expiring Linear token for a new pair and saves it. Errors carry `renew` so the message says to reconnect. */
-export function renewToken(store, account, { tokenKey, oauth = oauthSettings(), fetch = globalThis.fetch }) {
+/**
+ * Swaps an expiring token for a new pair and saves it. Errors carry `renew` so the message says to reconnect, or
+ * `transient` when the provider could not be reached or had a problem of its own (the refresh token is still good).
+ * `rejected` is a token the provider just refused: a newer one already saved by someone else is used instead.
+ */
+export function renewToken(store, account, { tokenKey, oauth = oauthSettings(), fetch = globalThis.fetch, rejected = null }) {
   if (renewals.has(account.id)) return renewals.get(account.id);
   const renewal = (async () => {
-    if (!['linear', 'biz', 'google'].includes(account.provider) || !account.refresh_token_encrypted) throw Object.assign(new Error('the token expired'), { renew: true });
-    const refreshToken = decryptToken(account.refresh_token_encrypted, tokenKey);
+    if (!canRenew(account)) throw Object.assign(new Error('the token expired'), { renew: true });
+    // Another sync, a webhook or a write may have renewed this token while we waited. A refresh token works once, so
+    // look again before spending the one we were handed.
+    const latest = (await store.listAccounts({ provider: account.provider, withTokens: true })).find((item) => item.id === account.id) || account;
+    const saved = decryptToken(latest.token_encrypted, tokenKey);
+    const stale = rejected ? saved === rejected : latest.token_expires_at && utcTime(latest.token_expires_at) - Date.now() < refreshMarginMs;
+    if (!stale) return saved;
+    const refreshToken = decryptToken(latest.refresh_token_encrypted, tokenKey);
     let fresh;
     try {
       fresh = account.provider === 'google'
         ? await refreshGoogleToken(refreshToken, { oauth, fetch })
         : account.provider === 'biz'
-        ? await refreshBizToken(refreshToken, { oauth, clientId: account.oauth_client_id, fetch })
+        ? await refreshBizToken(refreshToken, { oauth, clientId: latest.oauth_client_id, fetch })
+        : account.provider === 'github'
+        ? await githubToken({ grant_type: 'refresh_token', refresh_token: refreshToken }, oauth, fetch, 'GitHub')
         : await linearToken({ grant_type: 'refresh_token', refresh_token: refreshToken }, oauth, fetch, 'Linear');
     } catch (error) {
-      throw Object.assign(error, { renew: true });
+      throw Object.assign(error, { renew: true, transient: error.status === undefined || error.status >= 500 });
     }
     await store.updateAccountTokens(account.id, {
       token_encrypted: encryptToken(fresh.token, tokenKey),
-      refresh_token_encrypted: fresh.refreshToken ? encryptToken(fresh.refreshToken, tokenKey) : account.refresh_token_encrypted,
+      refresh_token_encrypted: fresh.refreshToken ? encryptToken(fresh.refreshToken, tokenKey) : latest.refresh_token_encrypted,
       token_expires_at: fresh.expiresAt ? fresh.expiresAt.slice(0, 19).replace('T', ' ') : null
     });
     return fresh.token;
@@ -293,8 +331,19 @@ export async function readWithCredentials(candidates, read, { what }) {
     try {
       return await read(candidate.token, candidate);
     } catch (error) {
-      if (![401, 403, 404].includes(error.status)) throw error;
-      failures.push(`${candidate.label}: ${error.message}`);
+      let failure = error;
+      // The provider turned the token down: if it can be renewed, do that and read again once.
+      if (error.status === 401 && candidate.renew) {
+        try {
+          candidate.token = await candidate.renew(candidate.token);
+          return await read(candidate.token, candidate);
+        } catch (retry) {
+          // A refresh token the provider refuses means the account has to be connected again; a hiccup is thrown as is.
+          failure = retry.renew && !retry.transient ? Object.assign(new Error(`needs connecting again (${retry.message})`), { status: 401, renew: true }) : retry;
+        }
+      }
+      if (![401, 403, 404].includes(failure.status)) throw failure;
+      failures.push(`${candidate.label}: ${failure.message}${failure.status === 401 && !failure.renew ? ' (connect it again under Accounts)' : ''}`);
     }
   }
   throw new Error(failures.length === 1 ? failures[0] : `${what}: no account could read it (${failures.join('; ')})`);
