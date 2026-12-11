@@ -112,7 +112,8 @@ export default function NewTaskDialog({ client = null, project = null, size = 's
         ...(chosen && { destination: { source: chosen.source, kind: chosen.kind, id: chosen.id } })
       } });
       try { window.localStorage.setItem(remembered, JSON.stringify({ client: clientSlug, project: Number(projectId) })); } catch { /* remembering is a convenience */ }
-      toast.success(made.message || 'Task created', { action: { label: 'Open', onClick: () => router.push(`/tasks/${made.id}`) } });
+      // Long enough to reach for the button.
+      toast.success(made.message || 'Task created', { duration: 8000, action: { label: 'Open', onClick: () => router.push(`/tasks/${made.id}`) } });
       setOpen(false);
       setTitle('');
       setBody('');
