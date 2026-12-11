@@ -106,9 +106,15 @@ kept in the macOS Keychain as "pm token encryption key"; set it in `.env` to ove
 accounts stop working until you connect them again (the Sources page says so). Tokens never leave the API: the
 accounts list shows only the login, name and picture.
 
-GitHub OAuth app tokens and ClickUp tokens do not expire. Linear's last a day: pm keeps Linear's refresh token too
-(encrypted the same way) and renews the access token before it runs out. A refresh token lasts 30 days and every
-renewal starts a new one, so as long as pm syncs now and then it never lapses; if it does, the Sources page asks you to
-connect that account again. Instead of an account you can also set `LINEAR_API_KEY` (a personal API key), tried after
-connected accounts like the other fallback tokens. Revoke one at the provider (GitHub: Settings → Applications;
+ClickUp tokens do not expire. GitHub's can: an OAuth app (or GitHub App) with **Expire user authorization tokens** on
+gives an access token for 8 hours and a refresh token for 6 months, and pm keeps both. Linear's last a day with a refresh
+token for 30 days. For all of these, pm renews the access token (encrypted the same way) before it runs out, and again
+straight away if the provider turns a token down early, so a sync, a write or a pull request check never stops halfway.
+Every renewal starts a new refresh token, so as long as pm syncs now and then it never lapses; pm renews each account
+one at a time, so two syncs at once cannot spend the same refresh token. If a renewal fails because the provider is
+down, pm keeps using the token while it still works and tries again at the next sync; if the provider refuses the
+refresh token, the Sources page asks you to connect that account again. A GitHub account connected before pm kept refresh
+tokens has none: connect it once more. A GitHub OAuth app with the expiry switched off gives a token that never
+expires, which is the simplest setup. Instead of an account you can also set `LINEAR_API_KEY` (a personal API key),
+tried after connected accounts like the other fallback tokens. Revoke one at the provider (GitHub: Settings → Applications;
 ClickUp: Settings → Apps) or with Disconnect, which only makes pm forget it.
