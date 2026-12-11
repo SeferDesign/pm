@@ -1059,7 +1059,13 @@ fn run(command: Cmd, out: &Out) -> Result<()> {
             };
             let extras = launch::Extras { new_thread: args.new, prompt, provider: args.provider, model: args.model, repo: args.repo };
             let outcome = launch::run(action, project.as_ref(), Some(&task), editor.as_deref(), &extras)?;
-            out.done(&outcome.message, json!({ "message": outcome.message, "url": outcome.url }));
+            // An agent started for a task that is not started yet starts it too, as the server does for a launch from the web app.
+            // The agent is already running, so a source that refuses (no in-progress status) only costs a note.
+            let starts_task = matches!(action, Action::T3 | Action::Claude | Action::Codex) && followup.is_none()
+                && str_of(&task, "state") == "open" && str_of(&task, "kind") != "pr";
+            let started = if starts_task { api.patch(&format!("/tasks/{}", args.id), &json!({ "status": "in_progress" })).ok().map(|changed| str_of(&changed, "message").to_string()).filter(|message| !message.is_empty()) } else { None };
+            let message = match &started { Some(started) => format!("{}\n{started}", outcome.message), None => outcome.message.clone() };
+            out.done(&message, json!({ "message": outcome.message, "url": outcome.url, "started": started }));
             Ok(())
         }
         Cmd::Pr { id, rerun } => pull_request(&api, id, rerun, out),

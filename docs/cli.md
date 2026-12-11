@@ -37,7 +37,7 @@ Every command takes `--json` and then prints exactly one object: `{"ok": true, .
 | Command | |
 | --- | --- |
 | `pm pr <id> [--rerun]` | A task's pull request, read live: its checks (each failing one named), review, open comments and what was asked for. `--rerun` asks GitHub to run the failed checks again. |
-| `pm launch <id>` | Start an agent in the project's app, else the one set with `pm settings --agent-app` (T3 Code by default). In T3 Code it switches to the task's thread if one is still open (not settled or archived), and T3 Code opens on the thread and comes to the front; every app otherwise starts in a new worktree. |
+| `pm launch <id>` | Start an agent in the project's app, else the one set with `pm settings --agent-app` (T3 Code by default). In T3 Code it switches to the task's thread if one is still open (not settled or archived), and T3 Code opens on the thread and comes to the front; every app otherwise starts in a new worktree. A task that is not started yet is also moved to in progress at its source (as `pm start` does), as it is when an agent is started from the web or Apple apps. |
 | `pm launch <id> --app t3\|claude\|codex` | Start in this app for this one launch (`--t3` is the same as `--app t3`). Claude Code and Codex run in a tab of the project's Rex session, in a worktree under `~/.pm/worktrees/`. |
 | `pm launch <id> --new` | With T3 Code: start a new thread even if one is open. |
 | `pm launch <id> --rex` | A tab for the task in the project's Rex session. |

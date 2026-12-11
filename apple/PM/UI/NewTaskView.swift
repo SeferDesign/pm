@@ -201,7 +201,11 @@ struct NewTaskView: View {
             lastClient = client
             lastProject = project
             session.didChangeData()
-            session.show(.success, made.message ?? "Task created")
+            // The new task is one tap away: the banner opens it (in the main window on the Mac).
+            session.show(.success, made.message ?? "Task created", action: BannerAction(label: "Open") {
+                Shared.router.openTask(made.id)
+                MainWindow.show()
+            })
             close()
         } catch {
             self.error = error.localizedDescription

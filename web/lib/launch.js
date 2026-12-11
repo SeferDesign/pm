@@ -47,9 +47,10 @@ async function queue(body, repos) {
  * Codex). For T3, pm switches to a thread still open for the task unless `newThread` asks for a fresh one. `prompt` (edited
  * first), `provider` and `model` apply to this agent only (T3 uses them). A project with several folders asks which to use
  * (`repos`), unless `repo` was already chosen, or this may only switch to a thread that is open (`hasThread`: found in whichever
- * folder it is; if the app turns out not to be T3, the answer is to choose a folder, and this asks then).
+ * folder it is; if the app turns out not to be T3, the answer is to choose a folder, and this asks then). `onStarted` is called
+ * when the launch also moved the task to in progress.
  */
-export async function launch({ taskId, projectId, action = 'agent', app, newThread = false, prompt, provider, model, followup, repos, repo: chosenRepo, hasThread = false }) {
+export async function launch({ taskId, projectId, action = 'agent', app, newThread = false, prompt, provider, model, followup, repos, repo: chosenRepo, hasThread = false, onStarted }) {
   let repo = chosenRepo;
   const reopens = action === 'agent' && !newThread && !followup && hasThread;
   if (!repo && !reopens) {
@@ -59,7 +60,9 @@ export async function launch({ taskId, projectId, action = 'agent', app, newThre
   }
   const id = toast.loading(reopens ? 'Opening an agent…' : `Starting ${launchLabels[action]}…`);
   try {
-    const { launch: queued, agent } = await queue({ task_id: taskId, project_id: projectId, action, app, new_thread: newThread, prompt, provider, model, followup, repo }, reopens && !repo ? repos : null);
+    const { launch: queued, agent, message: started } = await queue({ task_id: taskId, project_id: projectId, action, app, new_thread: newThread, prompt, provider, model, followup, repo }, reopens && !repo ? repos : null);
+    // An agent started for a task that was not started also started the task, at its source: `onStarted` shows it.
+    if (started) onStarted?.();
     if (!agent.online) {
       toast.warning('Queued, but pm agent is not running', {
         id,
