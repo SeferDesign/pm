@@ -49,7 +49,8 @@ test('ClickUp locations list every space, folder and list with where it lives', 
     '/team': { teams: [{ id: '1', name: 'Acme' }] },
     '/team/1/space': { spaces: [{ id: '10', name: 'Clients' }] },
     '/space/10/folder': { folders: [{ id: '20', name: 'Site', lists: [{ id: '30', name: 'Build' }, { id: '31', name: 'Old', archived: true }] }] },
-    '/space/10/list': { lists: [{ id: '32', name: 'Inbox' }] }
+    '/space/10/list': { lists: [{ id: '32', name: 'Inbox' }] },
+    '/team/1/shared': { shared: { tasks: [], lists: [{ id: '40', name: 'Personal List' }, { id: '32', name: 'Inbox' }, { id: '41', name: 'Gone', archived: true }], folders: [{ id: '50', name: 'Shared folder', lists: [{ id: '51', name: 'Shared list' }] }] } }
   };
   const fetch = async (url) => ({ ok: true, json: async () => bodies[url.replace('https://api.clickup.com/api/v2', '').split('?')[0]] });
   const { locations } = await listClickupLocations([{ accountId: 4, label: 'rob', token: 'tok' }], { fetch });
@@ -57,8 +58,23 @@ test('ClickUp locations list every space, folder and list with where it lives', 
     ['space', '10', 'Clients', 'Acme'],
     ['folder', '20', 'Site', 'Acme › Clients'],
     ['list', '30', 'Build', 'Acme › Clients › Site'],
-    ['list', '32', 'Inbox', 'Acme › Clients']
+    ['list', '32', 'Inbox', 'Acme › Clients'],
+    ['folder', '50', 'Shared folder', 'Acme › Personal and shared with you'],
+    ['list', '51', 'Shared list', 'Acme › Personal and shared with you › Shared folder'],
+    ['list', '40', 'Personal List', 'Acme › Personal and shared with you']
   ]);
+});
+
+test('ClickUp locations still list the spaces when the token cannot read what is shared', async () => {
+  clearDirectoryCache();
+  const bodies = { '/team': { teams: [{ id: '1', name: 'Acme' }] }, '/team/1/space': { spaces: [{ id: '10', name: 'Clients' }] }, '/space/10/folder': { folders: [] }, '/space/10/list': { lists: [] } };
+  const fetch = async (url) => {
+    const path = url.replace('https://api.clickup.com/api/v2', '').split('?')[0];
+    return path === '/team/1/shared' ? { ok: false, status: 401, json: async () => ({ err: 'Not authorized' }) } : { ok: true, json: async () => bodies[path] };
+  };
+  const { locations, problems } = await listClickupLocations([{ accountId: 4, label: 'rob', token: 'tok' }], { fetch });
+  assert.deepEqual(locations.map((item) => item.id), ['10']);
+  assert.deepEqual(problems, []);
 });
 
 test('finished launches are pruned after 30 days, except T3 threads that were started', async () => {
