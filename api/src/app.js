@@ -321,7 +321,8 @@ export function createApp({
     // Where the notes live on your Mac, for links that open a file: the folder mounted into the local stack, else the one
     // `pm agent` last pushed from.
     const notesHost = process.env.NOTES_DIR_HOST || (settings.notesFromAgent ? await store.getSetting('notes_root_host') : null) || (settings.notesFromAgent ? null : settings.notesRoot);
-    res.json({ ok: true, mcp_url: publicApiUrl ? `${publicApiUrl.replace(/\/+$/, '')}/v1/mcp` : null, notes_root: settings.notesRoot ? notesHost : null, notes_from_agent: Boolean(settings.notesFromAgent),
+    // `web_url` is where the web app is, so a client can tell a link to one of pm's own pages (a task in a note) from any other.
+    res.json({ ok: true, web_url: publicAppUrl ? publicAppUrl.replace(/\/+$/, '') : null, mcp_url: publicApiUrl ? `${publicApiUrl.replace(/\/+$/, '')}/v1/mcp` : null, notes_root: settings.notesRoot ? notesHost : null, notes_from_agent: Boolean(settings.notesFromAgent),
       notes_app: (await store.getSetting('notes_app')) || defaultNotesApp,
       agent_app: (await store.getSetting('agent_app')) || defaultAgentApp,
       clickup_links: (await store.getSetting('clickup_links')) || defaultClickupLinks,

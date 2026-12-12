@@ -303,6 +303,9 @@
   .markdown li:has(> input[type='checkbox']) { @apply list-none -ml-5; }
   .markdown li > :where(ul, ol) { @apply my-1; }
   .markdown a { @apply text-primary underline underline-offset-2 hover:no-underline; }
+  /* A link to a pm task in a note: the task's state and name in a pill (the whole pill is the link). */
+  .markdown a.task-chip { @apply inline-flex max-w-full items-center gap-1.5 rounded-full border border-border bg-muted/50 px-2 py-0.5 align-middle text-[0.85em] leading-snug font-medium text-foreground no-underline hover:bg-muted; }
+  .markdown a.task-chip .task-chip-title { @apply min-w-0 truncate; }
   .markdown code { @apply rounded bg-muted px-1 py-0.5 font-mono text-[0.85em]; }
   .markdown pre { @apply overflow-auto rounded-md border border-border bg-muted/50 p-3; }
   .markdown pre code { @apply bg-transparent p-0 text-xs; }

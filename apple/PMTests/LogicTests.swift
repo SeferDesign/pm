@@ -130,6 +130,40 @@ struct LogicTests {
     }
 }
 
+@Suite struct TaskLinkTests {
+    let web = "https://pm.example.com"
+
+    @Test func aLinkToATaskNamesTheTask() {
+        #expect(TaskLink.id(of: "https://pm.example.com/tasks/51", webURL: web) == 51)
+        #expect(TaskLink.id(of: "https://pm.example.com/tasks/51/", webURL: web) == 51)
+        #expect(TaskLink.id(of: "seferpm://task/51", webURL: nil) == 51)
+    }
+
+    @Test func otherLinksAreNotTaskLinks() {
+        #expect(TaskLink.id(of: "https://other.example.com/tasks/51", webURL: web) == nil)
+        #expect(TaskLink.id(of: "https://pm.example.com/tasks/51/edit", webURL: web) == nil)
+        #expect(TaskLink.id(of: "https://pm.example.com/projects/51", webURL: web) == nil)
+        #expect(TaskLink.id(of: "https://pm.example.com/tasks/51", webURL: nil) == nil)
+        #expect(TaskLink.id(of: "http://pm.example.com:9102/tasks/51", webURL: web) == nil)
+    }
+
+    @Test func aLineOfOnlyTaskLinksBecomesChips() {
+        #expect(TaskLink.onlyTasks(in: "[https://pm.example.com/tasks/51](<https://pm.example.com/tasks/51>)", webURL: web) == [51])
+        #expect(TaskLink.onlyTasks(in: "https://pm.example.com/tasks/51 https://pm.example.com/tasks/52", webURL: web) == [51, 52])
+        #expect(TaskLink.onlyTasks(in: "See https://pm.example.com/tasks/51", webURL: web) == nil)
+        #expect(TaskLink.onlyTasks(in: "[the ticket](https://example.com/412)", webURL: web) == nil)
+    }
+
+    @Test func aLinkInTextOpensTheTaskInTheApp() {
+        let titles = [51: "Fix [the] redirect"]
+        #expect(TaskLink.opening(in: "See https://pm.example.com/tasks/51 now", webURL: web, titles: titles) == "See [Fix \\[the\\] redirect](seferpm://task/51) now")
+        #expect(TaskLink.opening(in: "See [the fix](https://pm.example.com/tasks/51)", webURL: web, titles: [:]) == "See [the fix](seferpm://task/51)")
+        #expect(TaskLink.opening(in: "https://pm.example.com/tasks/9", webURL: web, titles: [:]) == "[Task 9](seferpm://task/9)")
+        #expect(TaskLink.opening(in: "https://pm.example.com/tasks/9", webURL: web, titles: [:], except: [9]) == "https://pm.example.com/tasks/9")
+        #expect(TaskLink.opening(in: "[docs](https://example.com/tasks/9)", webURL: web, titles: [:]) == "[docs](https://example.com/tasks/9)")
+    }
+}
+
 @Suite struct MarkdownTests {
     @Test func blocks() {
         let blocks = MarkdownParser.blocks("""

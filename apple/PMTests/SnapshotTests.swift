@@ -123,6 +123,18 @@ struct SnapshotTests {
         }
     }
 
+    @MainActor @Test func drawsTaskChips() {
+        let tasks = [("active", "Rich chips for pm tasks in notes"), ("done", "Delete a task, at its source"), ("open", "A very long title that runs on for far more than a single line of a phone's width allows")]
+        for dark in [true, false] {
+            render(VStack(alignment: .leading, spacing: 8) {
+                ForEach(Array(tasks.enumerated()), id: \.offset) { index, task in
+                    TaskChip(task: PMTask(id: 50 + index, title: task.1, source: "linear", state: task.0, focus: false), id: 50 + index)
+                }
+                TaskChip(task: nil, id: 99)
+            }.frame(maxWidth: .infinity, alignment: .leading).padding(16), name: "task-chips", dark: dark, size: CGSize(width: 390, height: 190))
+        }
+    }
+
     @MainActor @Test func drawsTaskLists() {
         for dark in [true, false] {
             render(VStack(spacing: 0) {

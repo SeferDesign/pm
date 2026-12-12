@@ -130,11 +130,38 @@ private struct ChecklistBox: View {
     }
 }
 
+/// A link to a pm task shown as a chip: the task's state as a circle and its title, the whole chip a button that opens the task.
+struct TaskChip: View {
+    var task: PMTask?
+    var id: Int
+
+    var body: some View {
+        Button { Shared.router.openTask(id) } label: {
+            HStack(spacing: 6) {
+                StatusIcon(state: task?.state ?? "open", size: 14)
+                Text(task?.title ?? "Task \(id)").font(Theme.body).foregroundStyle(Theme.primary).lineLimit(1)
+            }
+            .padding(.horizontal, 9).padding(.vertical, 4)
+            .background(Theme.raised, in: Capsule())
+            .overlay(Capsule().strokeBorder(Theme.divider))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(task.map { "\($0.title), \(StatusIcon.name($0.state))" } ?? "Task \(id)")
+        .accessibilityHint("Opens the task")
+    }
+}
+
 /// Markdown from another system, shown formatted in the app's type.
 struct MarkdownView: View {
     var source: String
     /// With this, a checklist item's box can be ticked: it is given the item's line of the source.
     var onToggle: ((Int) -> Void)?
+    /// With this, a link to one of pm's own tasks (`https://pm.example.com/tasks/51`) alone on its line shows as a chip, and in a
+    /// line of text opens the task in the app. Links to a task that cannot be read stay as they were written.
+    var taskChips = false
+
+    @State private var loader = TaskChipLoader()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -144,6 +171,30 @@ struct MarkdownView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .environment(\.openURL, OpenURLAction { url in
+            guard taskChips, url.scheme == AppLink.scheme else { return .systemAction }
+            Shared.router.handle(url)
+            return .handled
+        })
+        .task(id: taskChips) { if taskChips { await loader.loadWebURL() } }
+        .task(id: taskIDs) { if taskChips { await loader.load(taskIDs) } }
+    }
+
+    /// Every task the text links to (once the web app's address is known), so they are read together as the text changes.
+    private var taskIDs: [Int] {
+        guard taskChips, let web = loader.webURL else { return [] }
+        return TaskLink.links(in: source, webURL: web).map(\.id)
+    }
+
+    /// A line made only of links to tasks the server can read: the tasks, to show as chips. Anything else is text.
+    private func chips(in text: String) -> [Int]? {
+        guard taskChips, let web = loader.webURL, let ids = TaskLink.onlyTasks(in: text, webURL: web),
+              ids.allSatisfy({ !loader.missing.contains($0) }) else { return nil }
+        return ids
+    }
+
+    private func chipRow(_ ids: [Int]) -> some View {
+        FlowLayout(spacing: 6) { ForEach(Array(ids.enumerated()), id: \.offset) { _, id in TaskChip(task: loader.tasks[id], id: id) } }
     }
 
     @ViewBuilder
@@ -152,11 +203,15 @@ struct MarkdownView: View {
         case .heading(let level, let text):
             Text(inline(text)).font(level == 1 ? Theme.heading : .system(size: level == 2 ? 14 : 13, weight: .semibold)).padding(.top, 4)
         case .paragraph(let text):
-            Text(inline(text)).font(Theme.body).foregroundStyle(Theme.primary).fixedSize(horizontal: false, vertical: true)
+            if let ids = chips(in: text) { chipRow(ids) } else {
+                Text(inline(text)).font(Theme.body).foregroundStyle(Theme.primary).fixedSize(horizontal: false, vertical: true)
+            }
         case .item(let marker, let text, let indent):
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(marker).font(Theme.body).foregroundStyle(Theme.secondary).frame(minWidth: 16, alignment: .trailing)
-                Text(inline(text)).font(Theme.body).foregroundStyle(Theme.primary).fixedSize(horizontal: false, vertical: true)
+                if let ids = chips(in: text) { chipRow(ids) } else {
+                    Text(inline(text)).font(Theme.body).foregroundStyle(Theme.primary).fixedSize(horizontal: false, vertical: true)
+                }
             }
             .padding(.leading, CGFloat(indent) * 14)
         case .task(let checked, let text, let indent, let line):
@@ -198,6 +253,7 @@ struct MarkdownView: View {
     }
 
     private func inline(_ text: String) -> AttributedString {
-        (try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnly))) ?? AttributedString(text)
+        let text = taskChips && loader.webURL != nil ? TaskLink.opening(in: text, webURL: loader.webURL, titles: loader.tasks.mapValues(\.title), except: loader.missing) : text
+        return (try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnly))) ?? AttributedString(text)
     }
 }

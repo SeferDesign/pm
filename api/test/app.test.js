@@ -183,6 +183,14 @@ test('a project with several folders needs a launch to choose one', async () => 
   assert.equal((await inject(app, { method: 'PATCH', url: '/v1/projects/1', headers: auth, payload: { repos: 'nope' } })).statusCode, 400);
 });
 
+test('the session says where the web app is, so a client can recognise a link to one of its pages', async () => {
+  const store = new MemoryStore();
+  const settings = {};
+  const at = (publicAppUrl) => createApp({ store, apiAccessToken: token, settings, sync: async () => ({}), publicAppUrl });
+  assert.equal((await inject(at('https://pm.example.test/'), { url: '/v1/session', headers: auth })).json().web_url, 'https://pm.example.test');
+  assert.equal((await inject(at(undefined), { url: '/v1/session', headers: auth })).json().web_url, null);
+});
+
 test('the app that opens notes files is a shared setting, Obsidian unless changed', async () => {
   // A live Biz is only offered when .env names one.
   Object.assign(process.env, { BIZ_LIVE_WEB_URL: 'https://biz.example.test', BIZ_LIVE_API_URL: 'https://api.biz.example.test' });
