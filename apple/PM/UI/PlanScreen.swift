@@ -32,17 +32,16 @@ struct PlanScreen: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            // On the Mac Day | Week and the arrows are in the window's toolbar; the iPhone and iPad keep them in the title row.
             PageTitle(title: "Plan", subtitle: kind == "week" ? "Week of \(Day.label(start))" : Day.label(date)) {
+                #if !os(macOS)
                 HStack(spacing: 8) {
-                    Picker("", selection: $kind) {
-                        Text("Day").tag("day")
-                        Text("Week").tag("week")
-                    }
-                    .pickerStyle(.segmented).labelsHidden().frame(width: 120)
-                    Button { date = Day.adding(kind == "week" ? -7 : -1, to: date) } label: { Lucide("chevron-left") }.buttonStyle(.quiet)
+                    kindPicker
+                    Button { step(-1) } label: { Lucide("chevron-left") }.buttonStyle(.quiet)
                     Button("Today") { date = Day.today() }.buttonStyle(.quiet)
-                    Button { date = Day.adding(kind == "week" ? 7 : 1, to: date) } label: { Lucide("chevron-right") }.buttonStyle(.quiet)
+                    Button { step(1) } label: { Lucide("chevron-right") }.buttonStyle(.quiet)
                 }
+                #endif
             }
             Divider().overlay(Theme.divider)
             if plan == nil, loaded {
@@ -63,6 +62,16 @@ struct PlanScreen: View {
                 .refreshable { await load() }
             }
         }
+        #if os(macOS)
+        .toolbar {
+            ToolbarItemGroup(placement: .principal) {
+                kindPicker
+                Button { step(-1) } label: { Lucide("chevron-left", size: 16) }.help(kind == "week" ? "Previous week" : "Previous day").accessibilityLabel("Previous")
+                Button("Today") { date = Day.today() }
+                Button { step(1) } label: { Lucide("chevron-right", size: 16) }.help(kind == "week" ? "Next week" : "Next day").accessibilityLabel("Next")
+            }
+        }
+        #endif
         .task(id: "\(kind)-\(start)-\(session.revision)") { await load() }
         .onChange(of: router.todayRequests) { date = Day.today() }
         .task(id: plan?.isDrafting == true) { await pollWhileDrafting() }
@@ -74,6 +83,16 @@ struct PlanScreen: View {
             }
         }
     }
+
+    private var kindPicker: some View {
+        Picker("", selection: $kind) {
+            Text("Day").tag("day")
+            Text("Week").tag("week")
+        }
+        .pickerStyle(.segmented).labelsHidden().frame(width: 120)
+    }
+
+    private func step(_ direction: Int) { date = Day.adding(direction * (kind == "week" ? 7 : 1), to: date) }
 
     private func load() async {
         do {
@@ -277,7 +296,39 @@ struct PlanBody: View {
         }
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
+        #if os(macOS)
+        .toolbar { ToolbarItemGroup(placement: .primaryAction) { toolbarActions(current) } }
+        #endif
     }
+
+    #if os(macOS)
+    /// The plan's buttons in the window's toolbar: Approve & book as the main one, Save and Undo while there are edits, the rest in a menu.
+    @ViewBuilder private func toolbarActions(_ current: [PlanBlock]) -> some View {
+        if plan.isLocked {
+            Button("Unbook") { Task { await run("unlock") { try await session.client().send("POST", "/plans/\(plan.id)/unlock") } } }.disabled(busy != nil)
+        } else {
+            if dirty {
+                Button("Undo") { edits = [:] }.disabled(busy != nil)
+                Button("Save") { Task { await run("save") { try await save(current) } } }.disabled(busy != nil)
+            }
+            Button(busy == "lock" ? "Booking…" : dirty ? "Save & book" : "Approve & book") { Task { await lock(current) } }
+                .buttonStyle(.borderedProminent).tint(Theme.accent).keyboardShortcut(.return, modifiers: .command)
+                .disabled(plan.isDrafting || current.isEmpty || busy != nil)
+        }
+        Menu {
+            if !plan.isLocked {
+                Button("Re-run", icon: "rotate-cw") { Task { await rerun() } }
+                    .disabled(plan.isDrafting)
+                    .help("Plan again from scratch with the same request, counting ignored events as free. Replaces your edits.")
+            }
+            Button("Discard", icon: "trash-2") { Task { await discard() } }
+        } label: { Lucide("ellipsis", size: 16) }
+            .menuIcons()
+            .disabled(busy != nil)
+            .help("More")
+            .accessibilityLabel("More")
+    }
+    #endif
 
     // MARK: Header
 
@@ -298,7 +349,10 @@ struct PlanBody: View {
                 HStack(spacing: 10) {
                     status
                     Spacer()
+                    // On the Mac the actions are in the window's toolbar.
+                    #if !os(macOS)
                     actions(current, primaryFirst: false)
+                    #endif
                 }
             }
         }

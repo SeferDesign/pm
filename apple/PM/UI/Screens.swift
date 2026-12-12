@@ -171,28 +171,50 @@ struct TasksScreen: View {
     @State private var focusOnly = false
     @State private var query = ""
 
+    private var statePicker: some View {
+        RichMenuPicker(selection: $state, options: [
+            .init("open", "Open", mark: .symbol("circle")), .init("active", "In progress", mark: .symbol("circle-dot", Theme.accent)),
+            .init("done", "Closed", mark: .symbol("circle-check", Theme.success)),
+            .init("completed", "Completed", mark: .symbol("circle-check", Theme.success)),
+            .init("not_planned", "Not planned", mark: .symbol("circle-x", Theme.secondary)), .init("all", "All", mark: .symbol("layers"))
+        ]).fixedSize()
+    }
+
+    private var sourcePicker: some View {
+        RichMenuPicker(selection: $source, options: [
+            .init("all", "Every source", mark: .symbol("layers")), .init("github", "GitHub", mark: .source("github")),
+            .init("clickup", "ClickUp", mark: .source("clickup")), .init("linear", "Linear", mark: .source("linear")),
+            .init("jira", "Jira", mark: .source("jira"))
+        ]).fixedSize()
+    }
+
     var body: some View {
         VStack(spacing: 0) {
+            // On the Mac the filters are in the window's toolbar; the iPhone and iPad keep them in the title row.
             PageTitle(title: "Tasks") {
+                #if !os(macOS)
                 HStack(spacing: 8) {
                     TextField("Filter", text: $query).textFieldStyle(.roundedBorder).frame(minWidth: 140, maxWidth: 160)
-                    RichMenuPicker(selection: $state, options: [
-                        .init("open", "Open", mark: .symbol("circle")), .init("active", "In progress", mark: .symbol("circle-dot", Theme.accent)),
-                        .init("done", "Closed", mark: .symbol("circle-check", Theme.success)),
-                        .init("completed", "Completed", mark: .symbol("circle-check", Theme.success)),
-                        .init("not_planned", "Not planned", mark: .symbol("circle-x", Theme.secondary)), .init("all", "All", mark: .symbol("layers"))
-                    ]).fixedSize()
-                    RichMenuPicker(selection: $source, options: [
-                        .init("all", "Every source", mark: .symbol("layers")), .init("github", "GitHub", mark: .source("github")),
-                        .init("clickup", "ClickUp", mark: .source("clickup")), .init("linear", "Linear", mark: .source("linear")),
-                        .init("jira", "Jira", mark: .source("jira"))
-                    ]).fixedSize()
+                    statePicker
+                    sourcePicker
                     Toggle(isOn: $focusOnly) { Lucide("star") }.toggleStyle(.button).help("Focus tasks only")
                 }
+                #endif
             }
             Divider().overlay(Theme.divider)
             TaskQuery(state: state, source: source, focusOnly: focusOnly, query: query)
         }
+        #if os(macOS)
+        .searchable(text: $query, placement: .toolbar, prompt: "Filter tasks")
+        .toolbar {
+            ToolbarItemGroup(placement: .principal) {
+                statePicker
+                sourcePicker
+                Toggle(isOn: $focusOnly) { Lucide(focusOnly ? "star-filled" : "star", size: 16) }.toggleStyle(.button)
+                    .help("Focus tasks only").accessibilityLabel("Focus tasks only")
+            }
+        }
+        #endif
     }
 }
 
@@ -258,6 +280,8 @@ struct UpcomingScreen: View {
         let to = style == .calendar ? weeks.last?.last ?? Day.today() : Day.adding(Self.eventDaysAhead, to: Day.today())
         VStack(spacing: 0) {
             PageTitle(title: "Upcoming", subtitle: style == .calendar ? Day.monthLabel(month) : nil) {
+                // On the Mac these are in the window's toolbar; the iPhone and iPad keep them in the title row.
+                #if !os(macOS)
                 HStack(spacing: 8) {
                     IconSegments(selection: $style, options: [.init(value: .list, title: "List", icon: "list"), .init(value: .calendar, title: "Calendar", icon: "calendar-days")])
                     Picker("Show", selection: $show) {
@@ -270,6 +294,7 @@ struct UpcomingScreen: View {
                         Button { step(1) } label: { Lucide("chevron-right") }.buttonStyle(.quiet).accessibilityLabel("Next month")
                     }
                 }
+                #endif
             }
             Divider().overlay(Theme.divider)
             Loaded(load: { session in try await Self.load(session, show: show, style: style, from: from, to: to) }) { content, _ in
@@ -285,6 +310,22 @@ struct UpcomingScreen: View {
             // Another filter, or another month (which needs other events), reads the page again.
             .id("\(show.rawValue)-\(style.rawValue)-\(style == .calendar ? month : "")")
         }
+        #if os(macOS)
+        .toolbar {
+            ToolbarItemGroup(placement: .principal) {
+                IconSegments(selection: $style, options: [.init(value: .list, title: "List", icon: "list"), .init(value: .calendar, title: "Calendar", icon: "calendar-days")])
+                Picker("Show", selection: $show) {
+                    ForEach(Show.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }
+                .pickerStyle(.segmented).labelsHidden().frame(width: 190)
+                if style == .calendar {
+                    Button { step(-1) } label: { Lucide("chevron-left", size: 16) }.help("Previous month").accessibilityLabel("Previous month")
+                    Button("Today") { month = String(Day.today().prefix(7)); selected = Day.today() }
+                    Button { step(1) } label: { Lucide("chevron-right", size: 16) }.help("Next month").accessibilityLabel("Next month")
+                }
+            }
+        }
+        #endif
         // ⌘T: on the calendar, back to this month with today chosen.
         .onChange(of: router.todayRequests) {
             guard style == .calendar else { return }
