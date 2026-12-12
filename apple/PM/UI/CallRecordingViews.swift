@@ -39,9 +39,16 @@ struct RecordMeetingView: View {
         VStack(spacing: 0) {
             Form {
                 if model.isReady {
+                    if let event = request.event, let link = event.url.flatMap(URL.init(string:)) {
+                        LabeledContent("Meeting") { Link(event.provider.map { "Open \($0)" } ?? "Open the call", destination: link).font(Theme.small) }
+                    }
                     TextField("Title", text: $title)
                     if !request.fixed {
                         NotePlacePicker(client: $client, project: $project, clients: clients, projects: projects)
+                        if let reason = request.suggestionReason, request.suggestedClient != nil {
+                            Label("Suggested from your calendar: \(reason). Change it if that is wrong.", icon: "sparkles")
+                                .font(Theme.small).foregroundStyle(Theme.secondary)
+                        }
                     }
                     if model.showsReminder {
                         Label("Tell everyone on the call that you are recording. Recording laws vary by place, and some need everyone's consent.", icon: "info")
@@ -70,6 +77,8 @@ struct RecordMeetingView: View {
         .task { await prefill() }
         // A new client: an untouched title follows it.
         .onChange(of: client) { old, new in
+            // A meeting from your calendar keeps its own title.
+            guard request.event == nil else { return }
             let name = { (slug: String) in clients.first { $0.slug == slug }?.name }
             if title == request.title || name(old).map({ title == "Meeting with \($0)" }) == true {
                 title = name(new).map { "Meeting with \($0)" } ?? request.title
@@ -84,6 +93,17 @@ struct RecordMeetingView: View {
         async let loadedProjects = try? session.get("/projects") as [Project]
         clients = await loadedClients ?? []
         projects = await loadedProjects ?? []
+        if request.event != nil {
+            // The place that was suggested. Choosing a client clears the project, so that is set once the client has settled.
+            if let slug = request.suggestedClient, clients.contains(where: { $0.slug == slug }) {
+                client = slug
+                if let id = request.suggestedProject {
+                    try? await Task.sleep(for: .milliseconds(100))
+                    project = id
+                }
+            }
+            return
+        }
         let clientName = request.client.flatMap { slug in clients.first { $0.slug == slug }?.name }
             ?? request.project.flatMap { id in projects.first { $0.id == id }?.clientName }
         // A title you already typed (on the Meeting workflow) is kept.

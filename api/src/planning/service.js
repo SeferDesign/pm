@@ -76,6 +76,24 @@ export async function gatherEvents(deps, { from, to, settings = null }) {
   return value;
 }
 
+/**
+ * The meetings with a video call that are on now or start within `ahead` minutes, for the Mac app to suggest recording. Only
+ * ones you are going to: not declined, not all-day, not events pm made. Each carries what is needed to guess which client or
+ * project it is for (the invitation's title, text and guests).
+ */
+export async function upcomingMeetings(deps, { now = Date.now(), ahead = 180, behind = 15 } = {}) {
+  const settings = await loadPlanning(deps.store, deps.userId);
+  const { events, problems } = await gatherEvents(deps, { from: now - behind * MINUTE, to: now + ahead * MINUTE, settings });
+  const meetings = events
+    .filter((event) => event.video && !event.all_day && !event.pm && !event.declined && event.end > now && event.start <= now + ahead * MINUTE)
+    .map((event) => ({
+      key: event.key, title: event.title, start: new Date(event.start).toISOString(), end: new Date(event.end).toISOString(),
+      start_local: formatLocal(event.start, planningZone(settings)), video_url: event.video.url, provider: event.video.provider,
+      attendees: event.attendees, description: event.description, calendar: event.calendar_name
+    }));
+  return { meetings, problems };
+}
+
 // ----------------------------------------------------------------------------------------------------------- context
 
 /** The days a plan covers: just the day, or the working days of its week from today on. */

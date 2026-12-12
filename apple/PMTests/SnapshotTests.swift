@@ -56,6 +56,15 @@ struct SnapshotTests {
         }
     }
 
+    #if os(macOS)
+    @MainActor @Test func drawsTheMeetingSuggestionSettings() {
+        for dark in [true, false] {
+            render(VStack(alignment: .leading, spacing: 8) { MeetingSuggestionRows(model: CallTranscription.shared) }.padding(20),
+                   name: "meeting-suggestions", dark: dark, size: CGSize(width: 560, height: 260))
+        }
+    }
+    #endif
+
     @MainActor @Test func drawsTheBannerForProgressSuccessAndFailure() {
         let shown: [(String, Banner.Kind, String)] = [("progress", .progress, "Planning again"), ("success", .success, "Added 3 events to your calendar"), ("failure", .failure, "Could not plan")]
         for dark in [true, false] {

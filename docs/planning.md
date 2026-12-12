@@ -80,6 +80,15 @@ web or with `pm agenda` keep using Claude through `pm agent`; they cannot use th
   plan (`device_request` while it is drafting, no launch queued for the agent), and the app brings the answer back to
   `POST /plans/:id/proposal`, as `pm agent` does. A plan nobody answers in three minutes settles on the rule-based one.
 
+## Meetings to record
+
+`GET /calendar/meetings` (query `ahead` and `behind`, in minutes: default 180 and 15) lists the events on the calendars that count that have a
+video call and that you are going to: not declined, not all-day, not booked by pm. Each has `key`, `title`, `start`, `end`, `video_url`,
+`provider` (Google Meet, Zoom, Microsoft Teams, Webex…), `attendees` (up to 20 guests other than you, and not rooms), a plain-text
+`description` and `calendar`. The call comes from Google's own conference data or `hangoutLink`, else from a link to a known video service in
+the event's location or description. Only the Mac app uses it, to suggest recording a meeting as it starts (see
+[Call Transcription](apple.md#call-transcription-mac)); the web app and `pm` do not.
+
 ## Times
 
 Times are shown the way you write them: "8:50 PM" or "8:50 pm" on a 12-hour clock, "20:50" on a 24-hour one. The web app uses your

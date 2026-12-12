@@ -85,8 +85,20 @@ struct CTRecordRequest: Identifiable, Equatable {
     var task: Int?
     var project: Int?
     var client: String?
+    /// The calendar event the recording was suggested for (from a notification), which gives the title.
+    var event: Event?
+    /// Where AI or the names in the invitation think the note goes, and why: preselected in the sheet, for you to change.
+    var suggestedClient: String?
+    var suggestedProject: Int?
+    var suggestionReason: String?
     /// Whether the note's place was fixed by the page (so the sheet does not offer a choice).
     var fixed: Bool { task != nil || project != nil || client != nil }
+
+    struct Event: Equatable {
+        var key: String
+        var url: String?
+        var provider: String?
+    }
 }
 
 nonisolated struct CTPathBody: Encodable, Sendable {
