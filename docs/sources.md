@@ -268,9 +268,22 @@ project of that name in it) is used rather than made again, so running onboardin
 stopped. The team is only asked for when there is a project; with a single Linear team it is chosen for you. Linear accounts
 connected before pm could make changes need connecting again under Accounts.
 
+### A GitHub repository for the project
+
+Either kind can also **make a GitHub repository** for the project: tick **Make a GitHub repository for it** (the web app and the
+Mac, iPhone and iPad apps; `--github-repo` on the commands). Choose who owns it, your own account or an organization you belong to,
+and its name, which starts as the project's (`my-site` for "My Site"). It is **private** unless you untick Private
+(`--public`), and starts empty. The project follows it as soon as it is made, using the account that made it. The repository
+name and the GitHub account are checked before anything else is made; GitHub is done after Linear and before pm's own records, so
+a name that is taken stops everything before a client exists (and, when Linear was done first, the error says what was made there;
+running onboarding again picks that up). For a client the repository is for the first project, so it needs one.
+
+`pm onboard "Acme" --management internal -p "Website" --team WEB --github-repo --github-owner acme-co` makes the repository
+`acme-co/website`; `--github-repo=name` picks another name and `--public` makes it public. `pm onboard-project` takes the same flags.
+
 ### A project
 
-`pm onboard-project <client> "<project>" [--team ENG]` adds a project to a client that is **already a Linear initiative**:
+`pm onboard-project <client> "<project>" [--team ENG] [--github-repo]` adds a project to a client that is **already a Linear initiative**:
 only clients tied to an initiative are offered (tie one on its page, or onboard it as an internal client). You pick the
 client and give the project's name (and the Linear team, chosen for you when the initiative's Linear account has one). pm
 makes the project in Linear, in that team and inside the client's initiative, then makes a pm project of the same name that
@@ -310,6 +323,22 @@ only when they are assigned to you, not just opened by you.
 
 Attach a repository to a project (`owner/name` or its URL). pm reads its open issues and pull requests; open pull
 requests count as in progress. Which account reads it: see [accounts.md](accounts.md).
+
+### Making a repository
+
+pm can also make the repository. In a project's settings, **New repository** (next to Add, in the web app and the Mac, iPhone and
+iPad apps) asks who owns it, the name (the project's, to start with) and whether it is private, makes it at GitHub, and adds it to
+the form; save the project to follow it. It is also part of [onboarding](#a-github-repository-for-the-project).
+
+`pm new-repo <name> [--owner <org>] [--public] [-d "<description>"] [-p <client/project>]` does the same from the terminal: the
+repository is made in your own account unless `--owner` names an organization you belong to (`pm new-repo --owners` lists the choices),
+**private** unless `--public`, and empty; `-p` makes that project follow it. The API is `POST /v1/github/repos`
+(`{ name, owner?, private?, description?, account?, project? }`) and `GET /v1/accounts/github/owners`.
+
+With more than one GitHub account connected, `account` (the id or login) picks the one that makes it; otherwise each is tried in turn.
+The sign-in's `repo` scope is enough to make a private repository, in an organization too when it lets members make them and, if it
+restricts OAuth apps, has approved pm. GitHub's own refusal ("name already exists on this account", not allowed to make
+repositories in the organization) is what pm shows.
 
 ## ClickUp
 

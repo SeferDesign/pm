@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import inject from 'light-my-request';
 import { createApp } from '../src/app.js';
 import { MemoryStore } from '../test-support/memory-store.js';
+import { fakeGithub } from '../test-support/github-fake.js';
 
 const auth = { authorization: 'Bearer t' };
 
@@ -25,13 +26,16 @@ function linear({ initiatives = [], teams = [{ id: 'team-1', key: 'WEB', name: '
   return { asked, fetch };
 }
 
-async function setup(options, settings = { linearToken: 'lin_api_1' }) {
+async function setup(options, settings = { linearToken: 'lin_api_1' }, githubOptions = null) {
   const store = new MemoryStore();
   const fake = linear(options);
+  const github = fakeGithub(githubOptions || {});
   const synced = [];
-  const app = createApp({ store, apiAccessToken: 't', settings, sync: async (call) => { synced.push(call); return {}; }, fetch: fake.fetch });
+  // Linear's address goes to the fake Linear, GitHub's to the fake GitHub.
+  const fetch = (url, request) => (String(url).startsWith('https://api.github.com') ? github.fetch(url, request) : fake.fetch(url, request));
+  const app = createApp({ store, apiAccessToken: 't', settings: githubOptions ? { githubToken: 'ghp_env', ...settings } : settings, sync: async (call) => { synced.push(call); return {}; }, fetch });
   const post = (payload) => inject(app, { method: 'POST', url: '/v1/onboarding', headers: auth, payload });
-  return { store, fake, synced, post };
+  return { store, fake, github, synced, post };
 }
 
 test('internal: makes the Linear initiative and project, then a client and project tied to them', async () => {
@@ -159,4 +163,64 @@ test('project: it refuses before making anything: unknown or untied client, no n
   await bare.store.createClient({ slug: 'initech', name: 'Initech', linear_initiative: { id: 'init-5', name: 'Initech' } });
   assert.equal((await bare.post({ kind: 'project', client: 'initech', project_name: 'X', linear_team: 'WEB' })).statusCode, 409);
   assert.equal(bare.store.projects.length, 0);
+});
+
+test('a GitHub repository is made for the first project, private, named like it, and the project follows it', async () => {
+  const { store, fake, github, synced, post } = await setup({}, undefined, {});
+  const made = await post({ name: 'Acme', management: 'internal', project_name: 'Website Redesign', linear_team: 'WEB', new_github_repo: { owner: 'acme' } });
+  assert.equal(made.statusCode, 201);
+  assert.deepEqual(github.created().map((call) => [call.path, call.body]), [['/orgs/acme/repos', { name: 'website-redesign', private: true }]]);
+  assert.deepEqual(made.json().project.github_repos, ['acme/website-redesign']);
+  assert.equal(made.json().github.repo.url, 'https://github.com/acme/website-redesign');
+  assert.match(made.json().message, /at Linear made initiative Acme and made project Website Redesign; at GitHub made private repository acme\/website-redesign/);
+  assert.equal(store.projects[0].github_repos[0], 'acme/website-redesign');
+  assert.deepEqual(synced, [{ sources: ['linear', 'github'] }]);
+  assert.ok(fake.asked.length > 0);
+});
+
+test('external work gets the repository too, with the name you chose and public when asked', async () => {
+  const { github, post } = await setup({}, {}, {});
+  const made = await post({ name: 'Globex', management: 'external', project_name: 'Portal', new_github_repo: { name: 'globex-portal', private: false } });
+  assert.equal(made.statusCode, 201);
+  assert.deepEqual(github.created()[0].body, { name: 'globex-portal', private: false });
+  assert.deepEqual(made.json().project.github_repos, ['octo/globex-portal']);
+});
+
+test('a repository needs a project, and a bad one or no GitHub account stops everything before Linear or pm is touched', async () => {
+  const { store, fake, github, post } = await setup({}, undefined, {});
+  assert.equal((await post({ name: 'Acme', management: 'internal', new_github_repo: {} })).statusCode, 400);
+  assert.equal((await post({ name: 'Acme', management: 'internal', project_name: 'Site', linear_team: 'WEB', new_github_repo: { name: 'no spaces' } })).statusCode, 400);
+  assert.deepEqual([store.clients.length, github.created().length], [0, 0]);
+  assert.ok(fake.asked.every((call) => call.op === 'teams('));
+  const bare = await setup();
+  const none = await bare.post({ name: 'Acme', management: 'external', project_name: 'Site', new_github_repo: {} });
+  assert.equal(none.statusCode, 409);
+  assert.match(none.json().error, /Connect a GitHub account/);
+  assert.equal(bare.store.clients.length, 0);
+});
+
+test('a name taken at GitHub is reported, and no client is made; after Linear it says what was made there', async () => {
+  const external = await setup({}, {}, { taken: ['octo/site'] });
+  const clash = await external.post({ name: 'Acme', management: 'external', project_name: 'Site', new_github_repo: {} });
+  assert.equal(clash.statusCode, 409);
+  assert.equal(external.store.clients.length, 0);
+  const { store, post } = await setup({}, undefined, { taken: ['octo/site'] });
+  const made = await post({ name: 'Acme', management: 'internal', project_name: 'Site', linear_team: 'WEB', new_github_repo: {} });
+  assert.equal(made.statusCode, 409);
+  assert.match(made.json().error, /name already exists.*Linear initiative .* was made; run this again/);
+  assert.equal(store.clients.length, 0);
+});
+
+test('project: a repository is made for the new project and the project follows it', async () => {
+  const { store, github, synced, post } = await setup({ initiatives: [{ ...tied, projects: { nodes: [] } }] }, undefined, {});
+  await store.createClient({ slug: 'initech', name: 'Initech', linear_initiative: { id: 'init-5', name: 'Initech' } });
+  const made = await post({ kind: 'project', client: 'initech', project_name: 'Portal', linear_team: 'WEB', new_github_repo: { owner: 'acme', private: true } });
+  assert.equal(made.statusCode, 201);
+  assert.deepEqual(github.created().map((call) => call.path), ['/orgs/acme/repos']);
+  assert.deepEqual(made.json().project.github_repos, ['acme/portal']);
+  assert.match(made.json().message, /at GitHub made private repository acme\/portal/);
+  assert.deepEqual(synced, [{ sources: ['linear', 'github'] }]);
+  const refused = await post({ kind: 'project', client: 'initech', project_name: 'Other', linear_team: 'WEB', new_github_repo: { name: '..' } });
+  assert.equal(refused.statusCode, 400);
+  assert.equal(store.projects.length, 1);
 });

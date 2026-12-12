@@ -89,7 +89,7 @@ struct ProjectFormView: View {
                 Text("Where this project reads its tasks from, below. Leave a source empty to skip it. The setting applies to all of them.")
             }
             Section {
-                GithubReposField(repos: $draft.githubRepos)
+                GithubReposField(repos: $draft.githubRepos, projectName: draft.name)
                 AccountPicker(provider: "github", label: "GitHub", accounts: accounts, selection: $draft.githubAccountId)
             } header: { sourceHeader("github", "GitHub") }
             Section {

@@ -12,8 +12,8 @@ export default async function OnboardingPage() {
   if (clients.error) return <Notice>{clients.error}</Notice>;
   return (
     <>
-      <PageHeading title="Onboarding" description="Set up a new client, or a new project for a client that is already a Linear initiative, in pm and, when you manage the work in Linear, there too." />
-      <OnboardingForm linearConnected={Boolean(data.sources?.linear)} clients={clients.data.filter((client) => client.linear_initiative?.id)} />
+      <PageHeading title="Onboarding" description="Set up a new client, or a new project for a client that is already a Linear initiative, in pm and, when you manage the work in Linear, there too. A GitHub repository can be made for the project as well." />
+      <OnboardingForm linearConnected={Boolean(data.sources?.linear)} githubConnected={Boolean(data.sources?.github)} clients={clients.data.filter((client) => client.linear_initiative?.id)} />
     </>
   );
 }
