@@ -72,16 +72,29 @@ nonisolated enum TaskLink {
         }
     }
 
+    /// Whether a link's words are just its address (as a pasted link is written down), not words the writer chose for it.
+    static func isBare(_ label: String?, of address: String) -> Bool {
+        guard let label else { return true }
+        func spelled(_ text: String) -> String {
+            var text = text.trimmingCharacters(in: .whitespaces).lowercased()
+            for scheme in ["https://", "http://"] where text.hasPrefix(scheme) { text.removeFirst(scheme.count) }
+            while text.hasSuffix("/") { text.removeLast() }
+            return text
+        }
+        return label.trimmingCharacters(in: .whitespaces).isEmpty || spelled(label) == spelled(address)
+    }
+
     /// Every link to a task, client, project or issue in a line of text, as written in Markdown (`[words](address)`,
     /// `[address](<address>)`) or pasted bare.
     static func links(in text: String, webURLs: [String]) -> [Found] {
-        let pattern = /\[([^\]]*)\]\(<?([^)>\s]*)>?\)|https?:\/\/[^\s<>)\]]+/
+        // `[words](address)` and `[address](<address>)` (which is how a phone writes a pasted link down), `<address>`, or a bare address.
+        let pattern = /\[([^\]]*)\]\(<?([^)>\s]*)>?\)|<(https?:\/\/[^\s<>]+)>|https?:\/\/[^\s<>)\]]+/
         return text.matches(of: pattern).compactMap { match in
             let label = match.output.1.map(String.init)
-            let address = match.output.2.map(String.init) ?? String(match.output.0)
+            let address = match.output.2.map(String.init) ?? match.output.3.map(String.init) ?? String(match.output.0)
             if let target = pmTarget(of: address, webURLs: webURLs) { return Found(range: match.range, label: label, address: address, target: target) }
             // Words the writer chose for a link to an issue at its source stay a plain link; only a pasted address becomes a chip.
-            guard looksLikeSourceLink(address), label == nil || label == address else { return nil }
+            guard looksLikeSourceLink(address), isBare(label, of: address) else { return nil }
             return Found(range: match.range, label: label, address: address, target: .source(address))
         }
     }
@@ -89,7 +102,8 @@ nonisolated enum TaskLink {
     /// What a line is made of, when it holds nothing but such links (the line is shown as chips); nil for any other line.
     static func onlyTasks(in text: String, webURLs: [String]) -> [Target]? {
         let found = links(in: text, webURLs: webURLs)
-        guard !found.isEmpty else { return nil }
+        // Words the writer chose for a link keep it a link, as on the web.
+        guard !found.isEmpty, found.allSatisfy({ isBare($0.label, of: $0.address) }) else { return nil }
         var rest = text
         for link in found.reversed() { rest.removeSubrange(link.range) }
         return rest.allSatisfy { $0.isWhitespace || $0 == "," } ? found.map(\.target) : nil
@@ -110,7 +124,7 @@ nonisolated enum TaskLink {
             case .source: continue
             }
             let words: String
-            if let label = link.label, label != link.address, !label.isEmpty { words = label } else { words = infos[link.target]?.title ?? "Open" }
+            if let label = link.label, !isBare(label, of: link.address) { words = label } else { words = infos[link.target]?.title ?? "Open" }
             let safe = words.replacingOccurrences(of: "[", with: "\\[").replacingOccurrences(of: "]", with: "\\]")
             result.replaceSubrange(link.range, with: "[\(safe)](\(AppLink.scheme)://\(inApp))")
         }
@@ -151,7 +165,10 @@ final class TaskChipLoader {
     func loadWebURL() async {
         guard !askedForWebURL else { return }
         askedForWebURL = true
-        webURLs = await Shared.session.webURLs()
+        let found = await Shared.session.webURLs()
+        webURLs = found
+        // Nothing known yet (the server could not be reached as the note opened): ask again next time.
+        if found.isEmpty { askedForWebURL = false }
     }
 
     func load(_ targets: [TaskLink.Target]) async {

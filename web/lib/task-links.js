@@ -29,10 +29,13 @@ export function taskLinkId(href, origins) {
   return link?.kind === 'task' ? link.ref : null;
 }
 
-/** Whether a link's text is just its address (a pasted link), as opposed to words the writer chose for it. */
+// An address as it reads, without its scheme, a trailing slash or capitals: what two spellings of the same address share.
+const spelled = (address) => String(address || '').trim().replace(/^https?:\/\//i, '').replace(/\/+$/, '').toLowerCase();
+
+/** Whether a link's text is just its address (a pasted link, however a phone wrote it down), as opposed to words the writer chose for it. */
 export function isBareLink(text, href) {
   const shown = String(text || '').trim();
-  return shown === '' || shown === String(href || '').trim();
+  return shown === '' || spelled(shown) === spelled(href);
 }
 
 /**

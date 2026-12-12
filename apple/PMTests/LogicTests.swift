@@ -176,6 +176,21 @@ struct LogicTests {
         }
     }
 
+    @Test func aLinkWrittenDownTheWayAPhoneDoesStillBecomesAChip() {
+        let address = "https://pm.example.com/tasks/51"
+        for text in ["[\(address)](<\(address)>)", "[\(address)](\(address))", "<\(address)>", address, "  \(address)  ", "[pm.example.com/tasks/51/](<\(address)>)", "[HTTPS://PM.example.com/tasks/51](<\(address)>)"] {
+            #expect(TaskLink.onlyTasks(in: text, webURLs: web) == [.task(51)], "\(text)")
+        }
+        #expect(TaskLink.onlyTasks(in: "[the fix](<\(address)>)", webURLs: web) == nil)
+        #expect(TaskLink.onlyTasks(in: "- [\(address)](<\(address)>) and <\(address)>", webURLs: web) == nil)
+    }
+
+    @Test func theWebAddressIsGuessedFromTheAPIWhenTheServerDoesNotSay() {
+        #expect(Connection(url: "https://api.pm.example.com", token: "").guessedWebURL == "https://pm.example.com")
+        #expect(Connection(url: "https://api.pm.example.com:9543/v1", token: "").guessedWebURL == "https://pm.example.com:9543")
+        #expect(Connection(url: "http://127.0.0.1:9101", token: "").guessedWebURL == nil)
+    }
+
     @Test func aLinkToAClientOrAProjectNamesIt() {
         #expect(TaskLink.pmTarget(of: "https://pm.example.com/clients/acme-co", webURLs: web) == .client("acme-co"))
         #expect(TaskLink.pmTarget(of: "https://pm.example.com/projects/7", webURLs: web) == .project(7))

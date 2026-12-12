@@ -31,6 +31,8 @@ test('other links are not task links', () => {
 test('only a link whose text is its address becomes a chip', () => {
   assert.equal(isBareLink('https://pm.example.com/tasks/51', 'https://pm.example.com/tasks/51'), true);
   assert.equal(isBareLink('', 'https://pm.example.com/tasks/51'), true);
+  assert.equal(isBareLink('pm.example.com/tasks/51/', 'https://pm.example.com/tasks/51'), true);
+  assert.equal(isBareLink('HTTPS://PM.example.com/tasks/51', 'https://pm.example.com/tasks/51'), true);
   assert.equal(isBareLink('the login fix', 'https://pm.example.com/tasks/51'), false);
 });
 

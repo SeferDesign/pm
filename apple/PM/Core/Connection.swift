@@ -17,6 +17,12 @@ nonisolated struct Connection: Equatable, Sendable {
         self.oauth = oauth
     }
 
+    /// The web app's address when the API is at `api.` + its host (the way pm is deployed), else nil.
+    var guessedWebURL: String? {
+        guard let url = apiURL, let host = url.host(), host.hasPrefix("api."), let scheme = url.scheme else { return nil }
+        return "\(scheme)://\(host.dropFirst(4))\(url.port.map { ":\($0)" } ?? "")"
+    }
+
     /// The API root: the address with `/v1` on the end.
     var apiURL: URL? {
         var text = url.trimmingCharacters(in: .whitespacesAndNewlines)
