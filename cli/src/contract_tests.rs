@@ -92,3 +92,16 @@ fn notifications_and_the_choices_about_them_print_what_the_api_says() {
     }
     assert_eq!(changes["events"].as_object().unwrap().len(), settings["event_types"].as_array().unwrap().len());
 }
+
+#[test]
+fn an_overbooked_day_prints_its_message_and_what_would_move() {
+    let capacity = contract("capacity");
+    let warnings = items(&capacity["warnings"]);
+    assert_eq!(warnings.len(), 1, "{capacity}");
+    let text = capacity_text(&warnings);
+    assert!(text.starts_with("! Jun 13 has 7h planned in a 6h day, and 2 tasks are due that week."), "{text}");
+    assert!(text.contains("Push 1 task") && text.contains("pm capacity --fix"), "{text}");
+    for field in ["day", "kind", "moves", "suggestion", "over_minutes"] {
+        assert!(warnings[0].get(field).is_some(), "a capacity warning has no {field}");
+    }
+}

@@ -3,6 +3,7 @@ import { Router } from 'express';
 import { addDays, dayOf, isDay, localeOf, mondayOf, parseLocal } from './time.js';
 import { describeRules } from './rule-list.js';
 import { calendarsFor, loadPlanning, planningZone, savePlanning } from './settings.js';
+import { capacityReport, capacityTasks, relieve } from './capacity.js';
 import { addTaskToPlan, applyProposal, createPlan, describePlan, editBlocks, ignoreEvents, rerunPlan, lockPlan, revisePlan, syncCalendars, unlockPlan, clearEventCache, upcomingMeetings, calendarEvents, completedTasks } from './service.js';
 
 const fail = (status, message) => { throw Object.assign(new Error(message), { status }); };
@@ -82,6 +83,32 @@ export function planningRoutes({ store, credentialsNow, fetch, google, agentStat
   router.get('/calendar/meetings', async (req, res) => {
     const within = (value, fallback, max) => (Number.isFinite(Number(value)) && Number(value) > 0 ? Math.min(Number(value), max) : fallback);
     res.json(await upcomingMeetings(await deps(req), { ahead: within(req.query.ahead, 180, 1440), behind: within(req.query.behind, 15, 120) }));
+  });
+
+  // Is a day or week booked with more than the working day holds? `from` and `to` (days; today and the 4 weeks after by default, at most
+  // 90 days) say how far to look. Each day and week says what it holds and what is planned in it; `warnings` are the ones over, with
+  // the lowest-ranked work that would move to the next day with room.
+  router.get('/capacity', async (req, res) => {
+    const settings = await loadPlanning(store, userOf(req));
+    const today = dayOf(Date.now(), planningZone(settings));
+    const from = req.query.from === undefined ? today : isDay(req.query.from) ? req.query.from : fail(400, 'from must be a day (YYYY-MM-DD)');
+    const to = req.query.to === undefined ? addDays(from < today ? today : from, 27) : isDay(req.query.to) ? req.query.to : fail(400, 'to must be a day (YYYY-MM-DD)');
+    if (to < from) fail(400, 'to must not be before from');
+    if (addDays(from, 89) < to) fail(400, 'Ask for at most 90 days at a time');
+    res.json(capacityReport({ tasks: await capacityTasks(store), settings, today, from, to }));
+  });
+
+  // Pushes the lowest-ranked work off an overbooked day ({ day }) or week ({ week: any day in it }) to the next day with room. It changes
+  // the day pm keeps for each task, never anything at a source.
+  router.post('/capacity/relieve', async (req, res) => {
+    const body = req.body || {};
+    const scope = body.week !== undefined ? 'week' : 'day';
+    const day = scope === 'week' ? body.week : body.day;
+    if (!isDay(day)) fail(400, 'Say which day (day: 2026-12-10) or week (week: a day in it) to relieve');
+    const settings = await loadPlanning(store, userOf(req));
+    const today = dayOf(Date.now(), planningZone(settings));
+    if ((scope === 'week' ? addDays(mondayOf(day), 6) : day) < today) fail(409, 'That day is over, so nothing is planned on it');
+    res.json(await relieve({ store, settings, today, scope, day }));
   });
 
   router.get('/plans', async (req, res) => {

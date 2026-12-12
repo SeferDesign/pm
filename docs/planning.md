@@ -48,6 +48,29 @@ Meetings and blocks that overlap in time are drawn side by side. On a phone ever
 Plans are checked on the way in: a block outside your free time, overlapping another, or for an unknown task is dropped,
 whether it came from the AI or from an edit.
 
+## Overbooking
+
+pm warns when a day (or a week) has more planned in it than the working day holds, for example *Thursday has 9h planned in a 6h day, and
+3 tasks are due that week.* The warning shows at the top of **Today**, **Plan** (for the day or week on screen) and **Upcoming**
+(the next four weeks) on the web and in the Apple apps, under `pm today`, `pm upcoming` and `pm plan <id> <day>`, in `pm capacity`, in the MCP
+server (`get_capacity`) and as an **Overbooked** line in the launcher's empty state. One button (the Apple launcher line, `pm capacity --fix`,
+`relieve_capacity`) **pushes the lowest-ranked work to the next day with room**.
+
+- **What is planned.** Every open task with a day: the one you planned it for, else its due date (as Upcoming lists it). A late task counts
+  against today. Each counts as long as the planner would make its block: its estimate (yours, else its source's), else the usual time for a
+  task with none (60 minutes by default, **Planning settings → Default task time**).
+- **What a day holds.** The working day (Planning settings) minus fixed breaks and lunch, and never more than **Most task time in a day**
+  (6 hours by default). A day off holds nothing and is never warned about, though what is planned on it still counts toward its week. A week
+  holds what is left of its working days, so this week counts from today.
+  The calendar is not read: it is about what you have asked of the day, not about meetings; the planner still fits blocks around those.
+- **A week** is warned about when it is over even though no single day is.
+- **What moves.** The lowest-ranked tasks planned for that day (ranked as the planner ranks them: starred, in progress, priority and so
+  on count for more), one at a time, each to the first working day after it with room for it, until the day fits. A task that is late, or is due
+  before the day it would go to, stays. A week pushes work to the following weeks. Only the day pm keeps for the task changes (never a due
+  date or anything at a source), so *Clear the plan* on the task undoes it.
+- **Where it is computed.** In the API, `GET /v1/capacity?from=&to=` and `POST /v1/capacity/relieve` (`{ day }` or `{ week }`), so every client says
+  the same thing.
+
 ## Reviewing the week
 
 **Review** (web and Mac, iPhone and iPad; `pm review`; the `get_weekly_review` MCP tool) looks back across every client at once, before you plan

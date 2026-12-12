@@ -46,6 +46,13 @@ struct PlanScreen: View {
                 #endif
             }
             Divider().overlay(Theme.divider)
+            if !past {
+                // What is planned for the day (or week) against what it holds; the planner's own blocks are the plan, this is the tasks' days.
+                let week = Day.monday(of: start)
+                CapacityBannerLoader(from: start, to: kind == "week" ? Day.adding(6, to: start) : start, keep: { [kind, start] warning in
+                    kind == "week" ? warning.weekStart == start : warning.day == start || warning.weekStart == week
+                })
+            }
             if plan == nil, loaded {
                 // A form, like the others (Meeting, a new client): it is the page, not something inside a scroll view.
                 PlanStart(kind: kind, date: start, past: past, selected: $date) { self.plan = $0 }

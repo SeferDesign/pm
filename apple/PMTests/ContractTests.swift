@@ -93,3 +93,14 @@ extension ContractTests {
         #expect(settings.devices.isEmpty && !settings.pushAvailable && settings.deliveryError == nil)
     }
 }
+
+extension ContractTests {
+    @Test func overbookedDaysDecode() throws {
+        let report: CapacityReport = try contract("capacity")
+        let warning = try #require(report.warnings.first)
+        #expect(report.warnings.count == 1 && warning.kind == "day" && warning.day == "2030-06-13")
+        #expect(warning.message == "Jun 13 has 7h planned in a 6h day, and 2 tasks are due that week.")
+        #expect(warning.canMove && warning.overMinutes == 60 && warning.moves.first?.title == "Review the footer")
+        #expect(warning.action == "Push 1 task (1h) to Jun 14")
+    }
+}

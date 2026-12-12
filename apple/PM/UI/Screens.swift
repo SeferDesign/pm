@@ -41,7 +41,10 @@ struct TodayScreen: View {
 
     private func tasks<Wrapper: View>(in wrap: @escaping (TaskSections) -> Wrapper) -> some View {
         Loaded(load: { session in try await session.get("/tasks", query: ["scheduled": "true", "limit": "500"]) as [PMTask] }) { tasks, _ in
-            ScrollView { wrap(TaskSections(sections: Self.sections(tasks), empty: "Nothing is overdue, or planned or due today or tomorrow. See Upcoming for what is further out.")) }
+            VStack(spacing: 0) {
+                CapacityBannerLoader(from: Day.today(), to: Day.adding(1, to: Day.today()))
+                ScrollView { wrap(TaskSections(sections: Self.sections(tasks), empty: "Nothing is overdue, or planned or due today or tomorrow. See Upcoming for what is further out.")) }
+            }
         }
     }
 
@@ -292,6 +295,7 @@ struct UpcomingScreen: View {
                 #endif
             }
             Divider().overlay(Theme.divider)
+            if show != .events { CapacityBannerLoader(from: Day.today(), to: Day.adding(27, to: Day.today())) }
             Loaded(load: { session in try await Self.load(session, show: show, style: style, from: from, to: to) }) { content, _ in
                 VStack(spacing: 0) {
                     ForEach(content.problems, id: \.self) { Text($0).font(Theme.small).foregroundStyle(Theme.danger).padding(.horizontal, 20).padding(.top, 8).frame(maxWidth: .infinity, alignment: .leading) }

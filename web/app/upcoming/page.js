@@ -1,6 +1,7 @@
 import { getApiData, getLinks, query } from '../../lib/api.js';
 import { today } from '../../lib/format.js';
 import { addDays, bucketLabels, bucketTasks, EVENT_DAYS_AHEAD, listedDay, monthOf, monthWeeks, showOf } from '../../lib/schedule.js';
+import CapacityBanner from '../../components/CapacityBanner.js';
 import CollapsibleSection from '../../components/CollapsibleSection.js';
 import EventList from '../../components/EventList.js';
 import Notice from '../../components/Notice.js';
@@ -47,6 +48,7 @@ export default async function UpcomingPage({ searchParams }) {
     <>
       <PageHeading title="Upcoming" description="Open tasks with a day (the one you planned them for, else their due date) and events on the calendars you use for planning." />
       <UpcomingNav view={view} month={month} today={now} show={show} />
+      {show === 'events' ? null : <CapacityBanner from={now} to={addDays(now, 27)} />}
       {problems.map((problem) => <p key={problem} className="text-sm text-danger">{problem}</p>)}
       {view === 'calendar' ? <UpcomingCalendar key={`${month}-${show}`} month={month} today={now} tasks={tasks} events={events} completed={completed} links={links} show={show} /> : null}
       {view === 'list' && empty ? <p className="text-sm text-muted-foreground">{nothing}</p> : null}

@@ -123,7 +123,9 @@ extension AppSession {
         async let tasks: [PMTask]? = try? get("/tasks", query: ["scheduled": "true", "limit": "500"])
         async let pulls: [PMTask]? = try? get("/tasks", query: ["kind": "pr", "limit": "200"])
         async let plan = todaysPlanBlocks()
-        let (found, foundPulls, blocks) = await (tasks, pulls, plan)
+        async let capacity = capacityWarnings(from: Day.today(), to: Day.adding(13, to: Day.today()))
+        let (found, foundPulls, blocks, warnings) = await (tasks, pulls, plan, capacity)
+        overbooked = warnings
         if let found { todayTasks = found }
         if let foundPulls { pullRequests = PullRequestList.open(foundPulls) }
         todayPlan = blocks
