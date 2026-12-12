@@ -26,7 +26,12 @@ struct NoteOutlineView: View {
     @State private var loading = true
 
     var body: some View {
-        Group {
+        // The loading `.task` hangs on a view that is always there: SwiftUI never runs modifiers on a `Group` that is empty
+        // (nothing to show yet), so the list would never load. A failed load is tried twice more, a few seconds apart, before it is
+        // reported, and it reloads when the note's tie changes or anything changed (a task made, finished, moved).
+        VStack(spacing: 0) {
+            Color.clear.frame(width: 0, height: 0)
+                .task(id: "\(session.revision)-\(tie)-\(attempt)") { await load() }
             if let failure {
                 problem("Could not load this client's tasks: \(failure)")
             } else if let outline, outline.client == nil {
@@ -67,30 +72,29 @@ struct NoteOutlineView: View {
                 }
             }
         }
-        // Follows the note's tie, and reloads when anything changed (a task made, finished, moved).
-        .task(id: "\(session.revision)-\(tie)-\(attempt)") {
-            // A failed load is tried twice more, a few seconds apart, before it is reported.
-            for tryNumber in 0..<3 {
-                do {
-                    let fresh = try await session.get("/notes/pm/\(noteId)/outline") as NoteOutline
-                    outline = fresh
-                    failure = nil
-                    loading = false
-                    // The same tasks in full, for the right-click menu. Without them the menu just offers to open the task.
-                    if let slug = fresh.client?.slug {
-                        var query = ["client": slug, "state": "open", "limit": "2000"]
-                        if let project = fresh.project?.id { query["project"] = String(project) }
-                        if let all = try? await session.get("/tasks", query: query) as [PMTask] {
-                            fullTasks = Dictionary(all.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-                        }
+    }
+
+    private func load() async {
+        for tryNumber in 0..<3 {
+            do {
+                let fresh = try await session.get("/notes/pm/\(noteId)/outline") as NoteOutline
+                outline = fresh
+                failure = nil
+                loading = false
+                // The same tasks in full, for the right-click menu. Without them the menu just offers to open the task.
+                if let slug = fresh.client?.slug {
+                    var query = ["client": slug, "state": "open", "limit": "2000"]
+                    if let project = fresh.project?.id { query["project"] = String(project) }
+                    if let all = try? await session.get("/tasks", query: query) as [PMTask] {
+                        fullTasks = Dictionary(all.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
                     }
-                    return
-                } catch {
-                    if Task.isCancelled || error is CancellationError { return }
-                    if tryNumber == 2 { failure = error.localizedDescription; loading = false; return }
-                    try? await Task.sleep(for: .seconds(3))
-                    if Task.isCancelled { return }
                 }
+                return
+            } catch {
+                if Task.isCancelled || error is CancellationError { return }
+                if tryNumber == 2 { failure = error.localizedDescription; loading = false; return }
+                try? await Task.sleep(for: .seconds(3))
+                if Task.isCancelled { return }
             }
         }
     }
