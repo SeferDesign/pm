@@ -1,6 +1,7 @@
 // The MySQL store: every query pm makes. Routes and the sync call these methods and never write SQL themselves.
 import { createHash } from 'node:crypto';
 import { getPool } from './pool.js';
+import { notPlannedPattern, outcomeOf } from '../outcome.js';
 import { usersMethods } from './store/users.js';
 import { credentialsMethods } from './store/credentials.js';
 import { oauthMethods } from './store/oauth.js';
@@ -126,6 +127,7 @@ export function presentTask(row) {
     thread_status: row.thread_status ?? null,
     thread_link: row.thread_link ?? null,
     vanished: Boolean(row.vanished),
+    outcome: outcomeOf(row.state, row.status),
     estimate_minutes: row.estimate_minutes ?? null,
     source_estimate_minutes: row.source_estimate_minutes ?? null,
     planned_for: row.planned_for ? String(row.planned_for).slice(0, 10) : null,
@@ -210,6 +212,9 @@ const taskSelect = `SELECT t.*, c.slug AS client_slug, c.name AS client_name, ${
 // Open tasks first by how far along they are, then focused ones, then those due soonest, then the newest.
 const taskOrder = `ORDER BY FIELD(t.state, 'active', 'open', 'done'), t.focus DESC, t.due_date IS NULL, t.due_date,
   COALESCE(t.source_updated_at, t.created_at) DESC, t.id DESC`;
+
+// Finished tasks, the latest first: what you want to see when you look back.
+const finishedOrder = 'ORDER BY COALESCE(t.completed_at, t.source_updated_at, t.created_at) DESC, t.id DESC';
 
 // A pull request that names an open task is shown with that task, not on its own.
 const hideLinkedPullRequests = "NOT (t.kind = 'pr' AND EXISTS (SELECT 1 FROM tasks linked WHERE linked.external_key = t.closes_key AND linked.state <> 'done'))";
@@ -338,7 +343,8 @@ export class MySqlStore {
 
   /**
    * Tasks, filtered. `scheduled` keeps open tasks that have a planned or due date; `finishedSince` (an ISO time) keeps
-   * tasks that finished then or later. A pull request that names an open task is shown with that task instead of on its
+   * tasks that finished then or later. `state` is open, active, done (finished either way), completed, not_planned (closed
+   * without doing it) or all. A pull request that names an open task is shown with that task instead of on its
    * own, unless `linkedPullRequests` asks for them.
    */
   async listTasks({ clientId, projectId, source, state = 'open', focus, q, scheduled, finishedSince, kind, linkedPullRequests = false, agents = false, limit = 500 } = {}) {
@@ -354,7 +360,11 @@ export class MySqlStore {
     if (source) { where.push('t.source = ?'); values.push(source); }
     if (kind) { where.push('t.kind = ?'); values.push(kind); }
     if (state === 'open') where.push("t.state IN ('open', 'active')");
-    else if (state && state !== 'all') { where.push('t.state = ?'); values.push(state); }
+    // `completed` and `not_planned` are the two ways a task ends; `done` is both.
+    else if (state === 'completed' || state === 'not_planned') {
+      where.push(`t.state = 'done' AND COALESCE(t.status, '') ${state === 'completed' ? 'NOT REGEXP' : 'REGEXP'} ?`);
+      values.push(notPlannedPattern);
+    } else if (state && state !== 'all') { where.push('t.state = ?'); values.push(state); }
     if (focus) where.push('t.focus = TRUE');
     if (q) {
       where.push('(t.title LIKE ? OR t.external_id LIKE ? OR t.section LIKE ?)');
@@ -362,7 +372,8 @@ export class MySqlStore {
       values.push(like, like, like);
     }
     values.push(Math.min(Number(limit) || 500, 2000));
-    const rows = await this.query(`${taskSelect} WHERE ${where.join(' AND ')} ${taskOrder} LIMIT ?`, values);
+    const finished = ['done', 'completed', 'not_planned'].includes(state);
+    const rows = await this.query(`${taskSelect} WHERE ${where.join(' AND ')} ${finished ? finishedOrder : taskOrder} LIMIT ?`, values);
     return rows.map(presentTask);
   }
 

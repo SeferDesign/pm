@@ -1,5 +1,6 @@
 // Finds the task pm holds for a link to an issue at its source (GitHub, Linear, ClickUp, Jira), so a note that links to one can
 // show it as a chip. Only tasks pm already syncs are found; a link to anything else is just a link.
+import { outcomeOf } from './outcome.js';
 
 /** What a link names: its source, the task's id there and (for Jira, which has many sites) the host it must be on. Null for other links. */
 export function referenceInLink(link) {
@@ -41,5 +42,5 @@ export async function taskForLink(store, link) {
       return null;
     }
   }
-  return { id: task.id, title: task.title, state: task.state, status: task.status, source: task.source, kind: task.kind, external_id: task.external_id, url: task.url };
+  return { id: task.id, title: task.title, state: task.state, outcome: outcomeOf(task.state, task.status), status: task.status, source: task.source, kind: task.kind, external_id: task.external_id, url: task.url };
 }

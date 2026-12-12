@@ -49,7 +49,7 @@ export default async function ProjectPage({ params, searchParams }) {
             </p>
           ) : null}
           <nav className="filter-row text-sm" aria-label="Task state">
-            {[['open', 'Open'], ['done', 'Done'], ['all', 'All']].map(([value, label]) => (
+            {[['open', 'Open'], ['done', 'Closed'], ['completed', 'Completed'], ['not_planned', 'Not planned'], ['all', 'All']].map(([value, label]) => (
               <Link key={value} href={`/projects/${project.id}?state=${value}`} className={value === state ? 'font-semibold' : 'text-muted-foreground hover:text-foreground'}>{label}</Link>
             ))}
           </nav>

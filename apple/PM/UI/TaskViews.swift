@@ -247,7 +247,7 @@ private struct TaskDetailBody: View {
     /// Start, finish and focus the task: its main buttons.
     @ViewBuilder private var primaryButtons: some View {
         if task.isDone {
-            DoneBadge(text: task.doneText)
+            DoneBadge(text: task.doneText, notPlanned: task.isNotPlanned)
             if task.kind != "pr" { Button("Reopen") { Task { await session.update(task, status: "open") } }.buttonStyle(.quiet) }
         } else {
             if !task.isActive { Button("Start") { Task { await session.update(task, status: "in_progress") } }.buttonStyle(.quiet) }
@@ -282,8 +282,8 @@ private struct TaskDetailBody: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 8) {
-                    StatusIcon(state: task.state, size: 16)
-                    Text(task.status.map { $0.capitalized } ?? StatusIcon.name(task.state)).font(Theme.small).foregroundStyle(Theme.secondary)
+                    StatusIcon(state: task.shownState, size: 16)
+                    Text(task.status.map { $0.capitalized } ?? StatusIcon.name(task.shownState)).font(Theme.small).foregroundStyle(Theme.secondary)
                 }
                 Text(task.title).font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.primary).textSelection(.enabled)
 
@@ -429,15 +429,17 @@ private struct SourceLine: View {
 /// Where a finished task stands, apart from the buttons: a solid green badge, not something to press.
 private struct DoneBadge: View {
     var text: String
+    /// Closed without doing it: quiet and grey, not the green of something finished.
+    var notPlanned = false
 
     var body: some View {
-        Label(text, icon: "circle-check")
+        Label(text, icon: notPlanned ? "circle-x" : "circle-check")
             .font(Theme.small.weight(.medium))
-            .foregroundStyle(Theme.canvas)
+            .foregroundStyle(notPlanned ? Theme.secondary : Theme.canvas)
             .padding(.horizontal, 10)
             .frame(height: 26)
             .fixedSize()
-            .background(Theme.success, in: RoundedRectangle(cornerRadius: 6))
+            .background(notPlanned ? Theme.secondary.opacity(0.15) : Theme.success, in: RoundedRectangle(cornerRadius: 6))
             .accessibilityElement(children: .combine)
     }
 }

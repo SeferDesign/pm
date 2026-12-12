@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { getApiData, getLinks } from '../../../lib/api.js';
 import NewNoteButton from '../../../components/NewNoteButton.js';
 import { NotesSection } from '../../../components/PmNotesList.js';
-import { appLink, emptyValue, formatDate, linkTarget, sourceLabels, sourceUrl, taskDates, timeAgo } from '../../../lib/format.js';
+import { appLink, emptyValue, formatDate, linkTarget, shownState, sourceLabels, sourceUrl, stateLabels, taskDates, timeAgo } from '../../../lib/format.js';
 import CopyButton from '../../../components/CopyButton.js';
 import BrandIcon from '../../../components/BrandIcon.js';
 import { Badge } from '../../../components/ui/badge.js';
@@ -16,8 +16,6 @@ import AgentRuns from '../../../components/AgentRuns.js';
 import TaskList, { TaskRow } from '../../../components/TaskList.js';
 
 export const metadata = { title: 'Task' };
-
-const stateLabels = { open: 'Open', active: 'In progress', done: 'Done' };
 
 export default async function TaskPage({ params }) {
   const { id } = await params;
@@ -36,7 +34,7 @@ export default async function TaskPage({ params }) {
         {task.parent_title ? <><dt>Part of</dt><dd>{task.parent_id ? <Link href={`/tasks/${task.parent_id}`} className="hover:underline">{task.parent_title}</Link> : task.parent_title}</dd></> : null}
         <dt>Client</dt><dd><Link href={`/clients/${task.client_slug}`} className="hover:underline">{task.client_name}</Link></dd>
         <dt>Project</dt><dd>{task.project_id ? <Link href={`/projects/${task.project_id}`} className="hover:underline">{task.project_name}</Link> : emptyValue}</dd>
-        <dt>State</dt><dd>{stateLabels[task.state] || task.state}{task.status ? ` (${task.status})` : ''}</dd>
+        <dt>State</dt><dd>{stateLabels[shownState(task)] || task.state}{task.status ? ` (${task.status})` : ''}</dd>
         {task.start_date ? <><dt>Start</dt><dd>{formatDate(task.start_date)}</dd></> : task.source_created_at ? <><dt>Created</dt><dd>{formatDate(task.source_created_at)}</dd></> : null}
         {task.due_date ? <><dt>Due</dt><dd className={taskDates(task).some((date) => date.kind === 'overdue') ? 'font-medium text-danger' : undefined}>{formatDate(task.due_date)}</dd></> : null}
         <dt>Updated</dt><dd>{timeAgo(task.source_updated_at || task.updated_at)}</dd>

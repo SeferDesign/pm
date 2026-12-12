@@ -16,8 +16,11 @@ pub(crate) fn num(value: &Value, field: &str) -> i64 {
 
 /// "  12 [/]* Move DNS  (acme/site, clickup)"
 pub(crate) fn task_line(task: &Value) -> String {
+    // A finished task closed without doing it (GitHub's "not planned", Linear's canceled) is [-], not [x].
+    let not_planned = str_of(task, "state") == "done" && str_of(task, "outcome") == "not_planned";
     let mark = match str_of(task, "state") {
         "active" => "[/]",
+        "done" if not_planned => "[-]",
         "done" => "[x]",
         _ => "[ ]",
     };
@@ -34,6 +37,11 @@ pub(crate) fn task_line(task: &Value) -> String {
         "working" => dates.push_str(", agent working"),
         "idle" => dates.push_str(", agent open"),
         _ => {}
+    }
+    // When a finished task ended, and how.
+    if str_of(task, "state") == "done" {
+        let day: String = str_of(task, "completed_at").chars().take(10).collect();
+        dates.push_str(&format!(", {}{}", if not_planned { "not planned" } else { "done" }, if day.is_empty() { String::new() } else { format!(" {day}") }));
     }
     if task["recurring"].as_bool() == Some(true) {
         dates.push_str(", recurring");

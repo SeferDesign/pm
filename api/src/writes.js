@@ -44,7 +44,8 @@ async function githubChange(task, status, { token, credential, fetch }) {
     dropped: { state: 'closed', state_reason: 'not_planned' }
   }[status];
   await send(url, { method: 'PATCH', headers, body: change, fetch, what });
-  return { status: change.state, message: `${status === 'open' ? 'Reopened' : 'Closed'} ${task.external_id}` };
+  // The status pm keeps says how it ended, since GitHub's state alone is just "closed" (see outcome.js).
+  return { status: status === 'dropped' ? 'not_planned' : change.state, message: `${status === 'open' ? 'Reopened' : 'Closed'} ${task.external_id}` };
 }
 
 // -------------------------------------------------------------------------------------------------------- ClickUp
