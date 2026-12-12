@@ -1,4 +1,4 @@
-import { callSummaryRequest, cleanPmNotePath, contentHash, fileNameFor, freePath, isConflictCopy, macSync, meetingNote, noteLimits, noteOutline, noteTasksRequest, pathFor, placeNote, presentNote, readCallSummary, readNoteTasks, readSpeakerNames, readSyncReport, speakerLabels, speakerNamesRequest, taskKey, transcriptLimit } from '../pm-notes.js';
+import { callSummaryRequest, cleanPmNotePath, contentHash, fileNameFor, freePath, isConflictCopy, macSync, meetingNote, noteLimits, noteOutline, noteTasksLimit, noteTasksRequest, pathFor, placeNote, presentNote, readCallSummary, readNoteTasks, readSpeakerNames, readSyncReport, speakerLabels, speakerNamesRequest, taskKey, transcriptLimit } from '../pm-notes.js';
 import { findUnlinked, listNotesFiles, notesKind } from '../sources/markdown.js';
 import { loadPlanning } from '../planning/settings.js';
 import { replaceNotes } from '../notes-ingest.js';
@@ -225,7 +225,7 @@ export function notesRoutes({ agentStatus, findClient, findProject, findTask, se
     // Nothing highlighted: the whole note.
     const highlighted = String(req.body?.selection ?? '').trim();
     const selection = highlighted || String(note.content ?? '').trim() || fail(400, 'The note is empty: write something first');
-    if (selection.length > 20000) fail(400, highlighted ? 'Highlight less text: up to 20,000 characters' : 'The note is longer than 20,000 characters: highlight the part to turn into tasks');
+    if (selection.length > noteTasksLimit) fail(400, highlighted ? 'Highlight less text: up to 100,000 characters' : 'The note is longer than 100,000 characters: highlight the part to turn into tasks');
     if (!(await agentStatus()).online) fail(409, 'AI runs through pm agent on your Mac, and it is not running. Start it with `pm agent install`');
     const project = note.project ? await store.getProject(note.project.id) : null;
     const planning = await loadPlanning(store, req.authUserId ?? null).catch(() => ({}));
