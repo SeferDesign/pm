@@ -289,6 +289,18 @@ app's "Open … links in" setting, so a Browser choice there only applies to the
 
 When **Start Agent** (or **Start a new agent**) starts or reopens a T3 Code thread, the banner that says so has an **Open** button, as the web app's toast does. On the Mac it opens the thread in the T3 Code app (`t3code://threads/…`); on an iPhone or iPad, which have no such app, it opens the thread's web link. Claude Code and Codex start in a terminal and have no link, so their banner has no button.
 
+## Shortcuts, Siri and Spotlight
+
+The app offers App Intents on the Mac, iPhone and iPad, so Siri, Spotlight and the Shortcuts app can use pm without opening it:
+
+- **What's next** says how many tasks are overdue, or planned or due today and tomorrow, and names the first five. It also hands the
+  tasks to a shortcut as a list.
+- **Add a task** makes a task in a project (a title, and a due day if you like), at the project's own source, like the New Task window.
+- **Start a task** starts the AI agent on a task through `pm agent` on your Mac, like the launcher.
+- **Open a task** and **Open a project** open them in the app.
+
+Tasks and projects are chosen by name (Shortcuts searches pm as you type). They use the sign-in the app already has.
+
 ## Links into the app
 
 `seferpm://tasks`, `seferpm://plan`, `seferpm://plan/week`, `seferpm://task/12`, `seferpm://project/<client>/<project>`, `seferpm://client/<client>`, and the
