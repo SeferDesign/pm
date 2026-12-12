@@ -7,6 +7,7 @@ import { apiFetch } from '../lib/client-api.js';
 import BrandIcon from './BrandIcon.js';
 import RichSelect, { ColorDot } from './RichSelect.js';
 import { Button } from './ui/button.js';
+import { NewRepoSection, useNewRepo } from './NewGithubRepo.js';
 import { Input } from './ui/input.js';
 
 const teamKey = (team) => `${team.account_id ?? ''}:${team.id}`;
@@ -20,10 +21,11 @@ const kinds = [
  * Sets up a client or a project. A client: its name, whether the work is managed internally (in Linear) or externally,
  * and optionally a first project; internal makes the client's Linear initiative, and the project in it (in the team you
  * pick), before pm's own client and project, which are tied to them. A project: a client that is already tied to a Linear
- * initiative and a name; the project is made in Linear, inside that initiative, and pm's project follows it.
+ * initiative and a name; the project is made in Linear, inside that initiative, and pm's project follows it. Either can also
+ * make a GitHub repository for the project (private unless you say otherwise), which the project then follows.
  * `clients` is the pm clients tied to a Linear initiative.
  */
-export default function OnboardingForm({ linearConnected, clients = [] }) {
+export default function OnboardingForm({ linearConnected, githubConnected, clients = [] }) {
   const [kind, setKind] = useState('client');
   return (
     <div className="space-y-6">
@@ -41,7 +43,7 @@ export default function OnboardingForm({ linearConnected, clients = [] }) {
           ))}
         </div>
       </fieldset>
-      {kind === 'client' ? <ClientOnboarding linearConnected={linearConnected} /> : <ProjectOnboarding linearConnected={linearConnected} clients={clients} />}
+      {kind === 'client' ? <ClientOnboarding linearConnected={linearConnected} githubConnected={githubConnected} /> : <ProjectOnboarding linearConnected={linearConnected} githubConnected={githubConnected} clients={clients} />}
     </div>
   );
 }
@@ -76,7 +78,7 @@ function TeamSelect({ teams, team, setTeam, help }) {
   );
 }
 
-function ProjectOnboarding({ linearConnected, clients }) {
+function ProjectOnboarding({ linearConnected, githubConnected, clients }) {
   const router = useRouter();
   const [client, setClient] = useState('');
   const [name, setName] = useState('');
@@ -84,6 +86,8 @@ function ProjectOnboarding({ linearConnected, clients }) {
   const [initiatives, setInitiatives] = useState(null);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [repoOn, setRepoOn] = useState(false);
+  const repo = useNewRepo(name, repoOn && githubConnected);
   const teams = useLinearTeams(linearConnected && Boolean(client), setError);
   const chosenClient = clients.find((item) => item.slug === client) || null;
 
@@ -110,6 +114,10 @@ function ProjectOnboarding({ linearConnected, clients }) {
       if (!chosen) throw new Error('Choose the Linear team the project belongs to');
       const body = { kind: 'project', client, project_name: name, linear_team: chosen.id };
       if (chosen.account_id) body.linear_account = chosen.account_id;
+      if (repoOn) {
+        if (!repo.payload) throw new Error('Choose who owns the GitHub repository and give it a valid name');
+        body.new_github_repo = repo.payload;
+      }
       const made = await apiFetch('/onboarding', { method: 'POST', body });
       toast.success(made.project.name, { description: made.message });
       router.push(`/projects/${made.project.id}`);
@@ -139,24 +147,29 @@ function ProjectOnboarding({ linearConnected, clients }) {
         <Input value={name} onChange={(event) => setName(event.target.value)} required placeholder="Website redesign" />
       </label>
       {client ? <TeamSelect teams={offered} team={team} setTeam={setTeam} help="The Linear team the new project belongs to." /> : null}
+      <NewRepoSection repo={repo} on={repoOn} onChange={setRepoOn} connected={githubConnected} />
       {error ? <p className="form-error text-sm text-danger">{error}</p> : null}
       <div className="form-actions">
-        <Button type="submit" disabled={busy || !linearConnected || !client || !name.trim()}>{busy ? 'Setting up…' : 'Onboard project'}</Button>
+        <Button type="submit" disabled={busy || !linearConnected || !client || !name.trim() || (repoOn && !repo.payload)}>{busy ? 'Setting up…' : 'Onboard project'}</Button>
       </div>
     </form>
   );
 }
 
-function ClientOnboarding({ linearConnected }) {
+function ClientOnboarding({ linearConnected, githubConnected }) {
   const router = useRouter();
   const [values, setValues] = useState({ name: '', management: 'internal', project_name: '' });
   const [team, setTeam] = useState('');
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [repoOn, setRepoOn] = useState(false);
   const internal = values.management === 'internal';
   const needsTeam = internal && Boolean(values.project_name.trim());
   const set = (field) => (event) => setValues((previous) => ({ ...previous, [field]: event.target.value }));
   const teams = useLinearTeams(needsTeam, setError);
+  // A repository is for the first project, so it is only offered once there is one.
+  const wantsRepo = repoOn && Boolean(values.project_name.trim());
+  const repo = useNewRepo(values.project_name, wantsRepo && githubConnected);
   useEffect(() => { if (teams?.length === 1) setTeam(teamKey(teams[0])); }, [teams]);
   const chosen = useMemo(() => teams?.find((item) => teamKey(item) === team) || null, [teams, team]);
 
@@ -170,6 +183,10 @@ function ClientOnboarding({ linearConnected }) {
         if (!chosen) throw new Error('Choose the Linear team the project belongs to');
         body.linear_team = chosen.id;
         if (chosen.account_id) body.linear_account = chosen.account_id;
+      }
+      if (wantsRepo) {
+        if (!repo.payload) throw new Error('Choose who owns the GitHub repository and give it a valid name');
+        body.new_github_repo = repo.payload;
       }
       const made = await apiFetch('/onboarding', { method: 'POST', body });
       toast.success(made.client.name, { description: made.message });
@@ -210,9 +227,10 @@ function ClientOnboarding({ linearConnected }) {
         <Input value={values.project_name} onChange={set('project_name')} placeholder="Website redesign" />
       </label>
       {needsTeam ? <TeamSelect teams={teams} team={team} setTeam={setTeam} help="The Linear team the new project belongs to." /> : null}
+      {values.project_name.trim() ? <NewRepoSection repo={repo} on={repoOn} onChange={setRepoOn} connected={githubConnected} /> : null}
       {error ? <p className="form-error text-sm text-danger">{error}</p> : null}
       <div className="form-actions">
-        <Button type="submit" disabled={busy || (internal && !linearConnected)}>{busy ? 'Setting up…' : 'Onboard client'}</Button>
+        <Button type="submit" disabled={busy || (internal && !linearConnected) || (wantsRepo && !repo.payload)}>{busy ? 'Setting up…' : 'Onboard client'}</Button>
       </div>
     </form>
   );

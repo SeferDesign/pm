@@ -217,7 +217,10 @@ struct PlacesField: View {
 struct GithubReposField: View {
     @Environment(AppSession.self) private var session
     @Binding var repos: [String]
+    /// The project's name, which a new repository is named after.
+    var projectName = ""
     @State private var picking = false
+    @State private var making = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -229,10 +232,19 @@ struct GithubReposField: View {
                     }
                 }
             }
-            Button { picking = true } label: { Label(repos.isEmpty ? "Choose…" : "Add more…", icon: "plus") }
-                .buttonStyle(.quiet).labelStyle(.titleAndIcon).labelStyle(.titleAndIcon)
+            HStack(spacing: 12) {
+                Button { picking = true } label: { Label(repos.isEmpty ? "Choose…" : "Add more…", icon: "plus") }
+                    .buttonStyle(.quiet).labelStyle(.titleAndIcon)
+                Button { making = true } label: { Label("New repository…", icon: "plus") }
+                    .buttonStyle(.quiet).labelStyle(.titleAndIcon)
+            }
         }
         .padding(.vertical, 2)
+        .sheet(isPresented: $making) {
+            NewRepoSheet(project: projectName) { name in
+                if !repos.contains(where: { $0.caseInsensitiveCompare(name) == .orderedSame }) { repos.append(name) }
+            }
+        }
         .sheet(isPresented: $picking) {
             PlacePickerSheet(title: "GitHub repositories", source: "github", prompt: "Search your repositories, or type owner/name", load: { refresh in
                 let found: GithubRepos = try await session.get("/accounts/github/repos", query: refresh ? ["refresh": "true"] : [:])

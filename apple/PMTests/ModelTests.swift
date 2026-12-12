@@ -251,6 +251,32 @@ struct ModelTests {
         #expect(made.client.slug == "acme" && made.project == nil && made.message == "Added Acme")
     }
 
+    @Test func aNewGithubRepositoryIsPrivateAndNamedLikeTheProject() throws {
+        let encoder = JSONEncoder()
+        encoder.keyEncodingStrategy = .convertToSnakeCase
+        let body = OnboardingBody(kind: "project", client: "acme", projectName: "Portal", linearTeam: "WEB", newGithubRepo: NewGithubRepo(name: "portal", owner: "acme", private: true, account: 4))
+        let text = String(decoding: try encoder.encode(body), as: UTF8.self)
+        #expect(text.contains("\"new_github_repo\":{") && text.contains("\"private\":true") && text.contains("\"owner\":\"acme\"") && text.contains("\"account\":4"))
+        #expect(!String(decoding: try encoder.encode(OnboardingBody(name: "Acme", management: "external")), as: UTF8.self).contains("new_github_repo"))
+        let found = try decoder.decode(GithubOwners.self, from: Data(#"{"owners":[{"login":"octo","kind":"user","avatar_url":"https://a/o","account_id":4,"account":"octo"},{"login":"acme","kind":"org","avatar_url":null,"account_id":null,"account":"GITHUB_TOKEN"}],"problems":[]}"#.utf8))
+        #expect(found.owners.map(\.key) == ["4:octo", ":acme"])
+        #expect(found.owners[0].avatarUrl == "https://a/o")
+
+        #expect(NewRepoDraft.name(from: "Website  Redesign!") == "website-redesign")
+        #expect(NewRepoDraft.name(from: "Café Ñandú") == "cafe-nandu")
+        #expect(NewRepoDraft.isValid("website-redesign") && NewRepoDraft.isValid("a.b_c-1"))
+        #expect(!NewRepoDraft.isValid("two words") && !NewRepoDraft.isValid("..") && !NewRepoDraft.isValid("site.git") && !NewRepoDraft.isValid(""))
+        let draft = NewRepoDraft()
+        draft.owners = found.owners
+        draft.owner = found.owners[1].key
+        #expect(draft.request(for: "Portal") == NewGithubRepo(name: "portal", owner: "acme", private: true, account: nil))
+        draft.typedName = "portal-site"
+        draft.isPrivate = false
+        #expect(draft.request(for: "Portal") == NewGithubRepo(name: "portal-site", owner: "acme", private: false, account: nil))
+        draft.typedName = "no good"
+        #expect(draft.request(for: "Portal") == nil)
+    }
+
     @Test func theLinearOverviewDecodesWhatPmFollowsAndWhatItDoesNot() throws {
         let json = #"""
         {"connected":true,"problems":[],

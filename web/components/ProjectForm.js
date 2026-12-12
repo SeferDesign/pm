@@ -10,6 +10,7 @@ import { pickPath } from '../lib/pick.js';
 import { agentAppOptions } from './agentApps.js';
 import BrandIcon from './BrandIcon.js';
 import Combobox from './Combobox.js';
+import NewRepoDialog from './NewGithubRepo.js';
 import NotesPathField from './NotesPathField.js';
 import RichSelect, { ColorDot } from './RichSelect.js';
 import { Button } from './ui/button.js';
@@ -86,7 +87,7 @@ function TargetsField({ provider, label, placeholder, help, targets, onChange, t
 }
 
 /** The GitHub repositories a project follows: picked from what the connected accounts can see, or typed as owner/name. */
-function GithubReposField({ repos, onChange }) {
+function GithubReposField({ repos, onChange, projectName }) {
   const [draft, setDraft] = useState('');
   const has = (name) => repos.some((repo) => repo.toLowerCase() === name.toLowerCase());
   const add = (name) => {
@@ -135,8 +136,9 @@ function GithubReposField({ repos, onChange }) {
           />
         </div>
         <Button type="button" variant="outline" onClick={() => add(draft)} disabled={!draft.trim()}>Add</Button>
+        <NewRepoDialog projectName={projectName} onCreated={add} />
       </div>
-      <span className="form-help">Pick one, or type owner/name and press Add. A project that combines several repositories follows the issues and pull requests of each.</span>
+      <span className="form-help">Pick one, type owner/name and press Add, or make a new one. A project that combines several repositories follows the issues and pull requests of each.</span>
     </div>
   );
 }
@@ -375,7 +377,7 @@ export default function ProjectForm({ project, clients, defaultClient, accounts 
 
       <FormSection title="Task sources" description="The places this project reads its tasks from. Leave a source empty to skip it.">
         <SourceGroup source="github" name="GitHub">
-          <GithubReposField repos={values.github_repos} onChange={(repos) => setValues((previous) => ({ ...previous, github_repos: repos }))} />
+          <GithubReposField projectName={values.name} repos={values.github_repos} onChange={(repos) => setValues((previous) => ({ ...previous, github_repos: repos }))} />
           <AccountSelect provider="github" label="GitHub" accounts={accounts} value={values.github_account_id} onChange={pick('github_account_id')} />
         </SourceGroup>
         <SourceGroup source="clickup" name="ClickUp">

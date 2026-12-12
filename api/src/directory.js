@@ -16,6 +16,11 @@ async function cached(key, refresh, load) {
   return value;
 }
 
+/** Forgets what was kept for a provider ("github"), so a list read straight after a change shows it. */
+export function forgetDirectory(provider) {
+  for (const key of cache.keys()) if (key.startsWith(`${provider}:`) || key.startsWith(`${provider}-`)) cache.delete(key);
+}
+
 async function getJson(url, headers, fetch, what) {
   const response = await fetch(url, { headers, signal: AbortSignal.timeout(20_000) });
   const body = await response.json().catch(() => null);
@@ -61,6 +66,26 @@ export async function listGithubRepos(credentials, { fetch = globalThis.fetch, r
   const { items, problems } = await gather(credentials, 'github', refresh, load, (repo) => repo.full_name.toLowerCase());
   items.sort((left, right) => String(right.pushed_at).localeCompare(String(left.pushed_at)));
   return { repos: items, problems };
+}
+
+/**
+ * Where each connected GitHub account can make a repository: its own personal account, then the organizations it belongs to
+ * (not every one lets members make repositories: GitHub says so when one is tried).
+ */
+export async function listGithubOwners(credentials, { fetch = globalThis.fetch, refresh = false } = {}) {
+  const load = async (token) => {
+    const headers = { Accept: 'application/vnd.github+json', Authorization: `Bearer ${token}`, 'User-Agent': 'seferpm', 'X-GitHub-Api-Version': '2022-11-28' };
+    const me = await getJson('https://api.github.com/user', headers, fetch, 'GitHub account');
+    const owners = [{ login: me.login, kind: 'user', avatar_url: me.avatar_url || null }];
+    for (let page = 1; page <= 5; page += 1) {
+      const batch = await getJson(`https://api.github.com/user/orgs?per_page=100&page=${page}`, headers, fetch, 'GitHub organizations');
+      owners.push(...batch.map((org) => ({ login: org.login, kind: 'org', avatar_url: org.avatar_url || null })));
+      if (batch.length < 100) break;
+    }
+    return owners;
+  };
+  const { items, problems } = await gather(credentials, 'github-owners', refresh, load, (owner) => owner.login.toLowerCase());
+  return { owners: items, problems };
 }
 
 /** The lists holding tasks assigned to `me` in a workspace that are in none of its listed spaces (a few pages of tasks at most). */

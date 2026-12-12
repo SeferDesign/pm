@@ -45,8 +45,8 @@ callbacks go to the web app, which hands the code to the API.
    - Homepage URL: `https://pm.loc:9543`
    - Authorization callback URL: `https://pm.loc:9543/connect/github/callback`
    - Generate a client secret. pm asks for the `repo`, `read:org` and `read:user` scopes, so private and organisation
-     repositories work. An organisation with OAuth app restrictions has to approve the app (GitHub offers this on the
-     sign-in page).
+     repositories work, and so does making a repository (see [GitHub](sources.md#github)). An organisation with OAuth app
+     restrictions has to approve the app (GitHub offers this on the sign-in page).
 2. **ClickUp**: ClickUp → Settings → Integrations → ClickUp API → Create an App.
    - Redirect URL: `https://pm.loc:9543/connect/clickup/callback` (some ClickUp versions want just the domain,
      `pm.loc:9543`). On sign-in you choose which workspaces the account shares with pm.
