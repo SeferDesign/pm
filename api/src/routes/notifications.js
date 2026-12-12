@@ -3,7 +3,7 @@ import { loadPlanning, planningZone } from '../planning/settings.js';
 import { fail, route, text } from './inputs.js';
 
 // What the apps read and change for notifications: the inbox, each person's choices, the digest, the iPhones and iPads a push can
-// reach, and what `pm agent` collects to show on the Mac. What is notable is decided by the server (notifications/), never here.
+// reach, and what the Mac app collects to show. What is notable is decided by the server (notifications/), never here.
 export function notificationsRoutes({ agentStatus, notifier, store, v1 }) {
   const needUser = (req) => req.authUserId ?? fail(409, 'Notifications are set per person: sign in (or use your own API key) rather than the shared token');
 

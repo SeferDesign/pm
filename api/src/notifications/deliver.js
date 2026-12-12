@@ -1,5 +1,5 @@
 // Getting notifications to people: an email through the SMTP setup the password reset already uses, a push to each iPhone or iPad,
-// and (for the Mac) the notifications `pm agent` collects and shows. Each channel keeps a cursor per person, so a notification
+// and (for the Mac) the notifications the Mac app collects and shows. Each channel keeps a cursor per person, so a notification
 // goes out once, in order, and not at all while it is quiet hours (it waits for them to end, unless it has got stale).
 import { getTransporter } from '../email/password-reset-mailer.js';
 import { loadPlanning, planningZone } from '../planning/settings.js';
