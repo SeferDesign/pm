@@ -44,7 +44,7 @@ export default async function AccountsPage({ searchParams }) {
                   ? `pm reads ${info.reads}. Nothing is ever written to Biz.`
                   : provider === 'google'
                     ? `pm reads ${info.reads}, and adds events only when you book a plan.`
-                  : `pm reads ${info.reads}, and changes them only when you start, finish, reopen or drop one.`}</CardDescription>
+                  : `pm reads ${info.reads}, and changes them only when you start, finish, reopen or close one as not planned.`}</CardDescription>
               </CardHeader>
               <CardContent className="grid gap-4 px-4 text-sm">
                 {accounts.length ? (

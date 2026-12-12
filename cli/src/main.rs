@@ -124,8 +124,15 @@ enum Cmd {
     Done { id: u64 },
     /// Open a task again: reopen it in GitHub, or move it back to its open status in ClickUp, Linear or Jira.
     Reopen { id: u64 },
-    /// Drop a task: close it as not planned in GitHub, or cancel it in ClickUp, Linear or Jira.
+    /// Close a task as not planned: close it as not planned in GitHub, or cancel it in ClickUp, Linear or Jira.
     Drop { id: u64 },
+    /// Delete a task at its source (Linear, ClickUp or Jira; GitHub cannot delete issues, so it closes it as not planned). Asks first.
+    Delete {
+        id: u64,
+        /// Do not ask: needed when there is no terminal to ask on.
+        #[arg(long)]
+        yes: bool,
+    },
     /// Star a task so it shows under Focus (--off removes it).
     Focus {
         id: u64,
@@ -1057,6 +1064,7 @@ fn run(command: Cmd, out: &Out) -> Result<()> {
         Cmd::Done { id } => set_status(&api, id, "done", out),
         Cmd::Reopen { id } => set_status(&api, id, "open", out),
         Cmd::Drop { id } => set_status(&api, id, "dropped", out),
+        Cmd::Delete { id, yes } => delete_task(&api, id, yes, out),
         Cmd::Focus { id, off } => {
             let task = api.patch(&format!("/tasks/{id}"), &json!({ "focus": !off }))?;
             out.done(format!("{} {}", if off { "Unstarred" } else { "Starred" }, str_of(&task, "title")), json!({ "task": task }));
@@ -2044,6 +2052,45 @@ fn read_description(path: &str) -> Result<String> {
     std::fs::read_to_string(path).with_context(|| format!("could not read {path}"))
 }
 
+/// What deleting a task says before it happens: where it goes, and that it cannot be undone. GitHub cannot delete issues.
+fn delete_warning(task: &Value) -> String {
+    let name = format!("{} \u{201C}{}\u{201D}", str_of(task, "external_id"), str_of(task, "title"));
+    match str_of(task, "source") {
+        "github" => format!("GitHub cannot delete issues, so {name} will be closed as not planned instead."),
+        source => format!("Delete {name} in {}? It is removed there as well as from pm, and that cannot be undone.", capitalised(source)),
+    }
+}
+
+fn capitalised(word: &str) -> String {
+    let mut letters = word.chars();
+    letters.next().map(|first| first.to_uppercase().collect::<String>() + letters.as_str()).unwrap_or_default()
+}
+
+/// `pm delete <id>`: asks (on a terminal) and then deletes at the source. Without a terminal it needs `--yes`.
+fn delete_task(api: &Api, id: u64, yes: bool, out: &Out) -> Result<()> {
+    use std::io::{IsTerminal, Write};
+    let task = api.get(&format!("/tasks/{id}"))?;
+    if str_of(&task, "kind") == "pr" {
+        anyhow::bail!("Pull requests are closed or merged on GitHub, not deleted");
+    }
+    if !yes {
+        if !std::io::stdin().is_terminal() {
+            anyhow::bail!("{} Run it again with --yes to go ahead.", delete_warning(&task));
+        }
+        print!("{} [y/N] ", delete_warning(&task));
+        std::io::stdout().flush().ok();
+        let mut answer = String::new();
+        std::io::stdin().read_line(&mut answer).context("could not read the answer")?;
+        if !matches!(answer.trim().to_lowercase().as_str(), "y" | "yes") {
+            out.done("Nothing was deleted.", json!({ "deleted": false }));
+            return Ok(());
+        }
+    }
+    let result = api.delete(&format!("/tasks/{id}"))?;
+    out.done(str_of(&result, "message"), result.clone());
+    Ok(())
+}
+
 fn set_status(api: &Api, id: u64, status: &str, out: &Out) -> Result<()> {
     let task = api.patch(&format!("/tasks/{id}"), &json!({ "status": status }))?;
     // GitHub, ClickUp and Linear say what they changed ("Moved ENG-5 to Done").
@@ -2910,6 +2957,15 @@ fn task_details(task: &Value) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn deleting_says_where_the_task_goes() {
+        let linear = json!({ "source": "linear", "external_id": "ENG-5", "title": "Fix" });
+        assert_eq!(delete_warning(&linear), "Delete ENG-5 \u{201C}Fix\u{201D} in Linear? It is removed there as well as from pm, and that cannot be undone.");
+        let github = json!({ "source": "github", "external_id": "acme/app#7", "title": "Bug" });
+        assert!(delete_warning(&github).starts_with("GitHub cannot delete issues, so acme/app#7"));
+        assert!(delete_warning(&github).ends_with("closed as not planned instead."));
+    }
 
     #[test]
     fn linear_ties_say_what_is_tied_and_what_is_not() {

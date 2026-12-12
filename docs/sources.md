@@ -183,11 +183,11 @@ either project: follow a Linear project, not the team, in the projects you move 
 
 ## Changing tasks
 
-Start, done, reopen and drop work for GitHub, ClickUp, Linear and Jira: the status circle on a task in the web app (start → done → open,
-with Undo on the message that follows), or `pm start|done|reopen|drop <id>`. pm makes the change with the account
+Start, done, reopen and close as not planned (`drop`) work for GitHub, ClickUp, Linear and Jira: the status circle on a task in the web app (start → done → open,
+with Undo on the message that follows), or `pm start|done|reopen|drop <id>`. In the Mac, iPhone and iPad apps, **Close as not planned** is in the task menus. pm makes the change with the account
 that reads the project:
 
-| | Start | Done | Reopen | Drop |
+| | Start | Done | Reopen | Close as not planned |
 | --- | --- | --- | --- | --- |
 | GitHub issue | assigned to you (GitHub has no in-progress state) | closed as completed | reopened | closed as not planned |
 | ClickUp | the list's first working status, assigned to you | the list's closed status (or, if it has none, its done status) | the list's open status | the closed status |
@@ -196,6 +196,20 @@ that reads the project:
 
 Pull requests are left alone: merge or close them on GitHub. Undo puts the status back but leaves an assignment in place.
 Linear accounts connected before pm could change issues only allow reading; connect them again under Accounts.
+
+**Delete** removes a task at its source for good, and from pm: **Delete task…** in a task's More menu on the web, the Mac, iPhone and
+iPad (also in the right-click menu on a task row), or `pm delete <id>`. All of them ask first and say where the task goes.
+`DELETE /v1/tasks/:id` does it:
+
+| | Delete does |
+| --- | --- |
+| Linear | deletes the issue (`issueDelete`) |
+| ClickUp | deletes the task |
+| Jira | deletes the issue and its sub-tasks |
+| GitHub issue | cannot be deleted through GitHub's API, so it is closed as not planned instead (the same as Close as not planned) |
+
+An issue that is already gone at its source is just removed from pm. Pull requests and notes tasks are refused. Notes tied to a
+deleted task stay, untied. There is no undo. The MCP server does not offer it: an agent should not be able to delete your tasks.
 
 ## Tying clients and projects to Linear
 

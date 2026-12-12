@@ -15,10 +15,10 @@ In the background the app only refreshes the sidebar's counts every minute.
 
 ## Two modes
 
-On the Mac, **Settings** (⌘,) is laid out like System Settings: a sidebar of **General** (open pm at login, show pm in the menu bar), Account (sign-in), Tasks, **Notes** (the notes folder on this Mac, saved to `~/.pm/config.json` as `pm config --notes` does, which `pm agent` picks up within a minute; and the app notes files open in), Planning (calendars), Agents, Keyboard shortcuts, Connection (API address and token) and About. It opens on the topic you were last on. The iPhone and iPad show the same sections (without the Mac-only ones) on one page.
+On the Mac, **Settings** (⌘,) is laid out like System Settings: a sidebar of **General** (open pm at login, show pm in the menu bar), Account (sign-in), Tasks, **Notes** (the notes folder on this Mac, saved to `~/.pm/config.json` as `pm config --notes` does, which `pm agent` picks up within a minute; and the app notes files open in), Planning (calendars), Agents, **Call Transcription** (see below), Keyboard Shortcuts, Connection (API address and token) and About. It opens on the topic you were last on. The iPhone and iPad show the same sections (without the Mac-only ones) on one page.
 
 **The launcher** (Raycast-style): press **⌃⌥Space** from any app. Type to search tasks, projects and clients, or use what is
-already listed. The shortcuts below can be changed (or turned off) in **Settings → Keyboard shortcuts** (split into *From any app* and *In pm*; inside pm, **⌘N** is New task, **⌘K** the launcher and **⌘R** Sync, all in the File menu): click one and press the keys you want (hold Control, Option or Command). A shortcut another app or the system already uses is refused.
+already listed. The shortcuts below can be changed (or turned off) in **Settings → Keyboard Shortcuts** (split into *From any app* and *In pm*; inside pm, **⌘N** is New task, **⇧⌘N** New recording (Mac, Call Transcription), **⌘K** the launcher and **⌘R** Sync, all in the File menu): click one and press the keys you want (hold Control, Option or Command). A shortcut another app or the system already uses is refused.
 
 - **Create**: *New task* (also **⌘N** inside pm, from the **File** menu or the **+** at the trailing end of the window's toolbar, which stays on every page, opposite the Back button (from a project's or client's page the form starts on it); and **⌃⌥N** from any app, which opens the New task form in a small floating window without bringing pm forward; it starts on the last client, project and **Create in** place you used). On iPhone and iPad it opens the form as a sheet. Once the task is made, the banner that says so has an **Open** button that goes straight to it.
   **With text selected** in the app in front, **⌃⌥N** starts the description with it (select a line in an email or a page, press the shortcut, add a title). It reads the selection through Accessibility, so macOS asks once to allow pm under System Settings → Privacy & Security → Accessibility; without that the form just opens empty. For an app that does not hand over its selection, pm presses ⌘C for you and puts your clipboard back.
@@ -33,7 +33,7 @@ copies a task as a prompt, **↑/↓** move, **esc** closes. Typing a page's nam
 
 **The app**: everything the web app shows, in a Linear-style layout (sidebar, dense task lines, status and priority icons, the
 open task beside the list; close it with the **Close** button at the top of the pane, or Esc). The icons are Lucide's, the same as the web app's. **Settings → Tasks → Open a task** (Mac and iPad) chooses where a task opens: *In a sidebar* (the default: beside the list, which stays where it is) or *As a page* (it is pushed onto the page it was opened from, and the system's Back button, or Esc, returns to it; every Back in the apps is that standard button). On the Mac a two-finger swipe to the right over a pushed page goes back too, as in Safari and Finder: a small rounded square with a back arrow slides in from the left edge while you swipe, turns dark once you have gone far enough, and letting go then goes back (let go sooner and it slides away). The iPhone and iPad already have the system's edge swipe. Choosing a page in the sidebar closes the open task. Pages: Today (what is overdue or planned or due today and tomorrow; the page the app opens on), In Progress (with today's plan), Plan, Upcoming, Tasks (filters and search, with GitHub, ClickUp, Linear and Jira tasks; **New task** makes an issue or task at GitHub, ClickUp or Linear, with a **Today** button beside the due date), Projects,
-Clients (with the week's summary; **Edit** on a client's page changes its name and color, picked from swatches, any color, or a hex code), Changes, Sources (sync now; the sidebar's Sync button shows a sync running), Linear (its projects and initiatives, and which pm projects and clients are tied to them; create a project or client from one), Onboarding and Meeting (under **Workflows** in the sidebar: Onboarding is a new client, its Linear initiative and a first project, or a new project, made in Linear and in pm, for a client that is already a Linear initiative; Meeting asks for a client and project and starts a note for the meeting and opens it) and Accounts (listed here; connect Jira on the web app with a site, an email and an API token). On a task: start, done, reopen, drop, focus, plan for a day, and
+Clients (with the week's summary; **Edit** on a client's page changes its name and color, picked from swatches, any color, or a hex code), Changes, Sources (sync now; the sidebar's Sync button shows a sync running), Linear (its projects and initiatives, and which pm projects and clients are tied to them; create a project or client from one), Onboarding and Meeting (under **Workflows** in the sidebar: Onboarding is a new client, its Linear initiative and a first project, or a new project, made in Linear and in pm, for a client that is already a Linear initiative; Meeting asks for a client and project and starts a note for the meeting and opens it; on the Mac its **Record meeting** button instead opens the Record sheet for that client or project and title, to record and transcribe the call; the date is for the note, a recording starts now). On the Mac the two workflow pages sit on the page's own background, like the rest of the app and Accounts (listed here; connect Jira on the web app with a site, an email and an API token). On a task: start, done, reopen, **Close as not planned** (closes it at GitHub as not planned, or cancels it in ClickUp, Linear or Jira), **Delete task…** (More menu on the task's page and sidebar, and the right-click menu on a task: it asks first, then deletes the task at Linear, ClickUp or Jira and from pm for good; a GitHub issue cannot be deleted, so it only has Close as not planned, and neither can a pull request), focus, plan for a day, and
 launch (start an agent, a new agent, Rex, editor, copy prompt; **Due date** changes a ClickUp, Linear or Jira task's due date at its source: today, tomorrow, next Monday, in a week, any day, or remove it; a project with several folders asks which to use first). The client and project chips at the top open that client's or project's page (as they do on the web), and the task's source (GitHub, ClickUp, Linear or Jira) and its id sit under the description, above the branch, which has a copy button (the web page does the same). Under the chips, in small text, the task says when it was last updated and, if it has been started, when (Linear gives a start day); on the Mac the project's folders follow, each as its own name with a button that copies the whole path. With room, the buttons sit on one row with **Open in Rex**, **Open in editor** and **Copy as prompt** as icon-only buttons at the end (Rex's own logo has no vector to use, so a terminal icon stands in); in a narrow pane or on an iPhone they wrap and those three move into **More**, which never repeats a button the page already has (no Start, Mark done, Focus, Start Agent, due date or pull-request actions). **Mark done** is an outlined green button with a check; once a task is done it is replaced by a solid green **Done · Dec 10** badge (a state, not a button) beside **Reopen**, the **due date** is a calendar chip you click to change or remove it, the description is edited after **Edit** (the pencil; GitHub, ClickUp and Linear tasks), and **Move to project** in the More menu moves a Linear task to another project that follows Linear. A task with a pull request shows where it stands (CI, review, open comments, merge conflicts: only the problems on a task line, everything on the task) and offers **Re-run failed checks**, **Fix CI with an agent**, **Address review comments with an agent** and **Copy follow-up prompt**, each enabled only when there is something to do. The Plan page does what the web one does: day or week, the calendar
 beside the blocks, pick project or task, move or resize a block, remove or add one, click a calendar event to ignore it, **Re-run** to plan again with that, ask the AI to revise, then **Approve & book** (⌘↩), or unbook or discard. Events marked Free are drawn as dashed outlines over the plan (work can go over them), the time kept clear for lunch is shown the same way, and **Rules this plan follows** lists every rule in force.
 
@@ -52,7 +52,7 @@ Highlight text and choose **Make tasks with AI** (the toolbar button, or the tex
 you review what it suggests (untick, edit, give any a due date, switch **Somewhere else** on for any to choose its own project and place, choose the project) before the tasks are made at GitHub, ClickUp or Linear. See
 [Notes written in pm](sources.md) for how they sync with `~/.pm/notes` on your Mac.
 
-A note tied to a client also shows that client's open projects and tasks beside it (folded above it on iPhone), or just its project's when it is tied to a project. Tap a task to open it; **New task** there makes one without leaving the note, and it joins the list.
+A note tied to a client also shows that client's open projects and tasks beside it (folded above it on iPhone; in the Mac's own right-hand sidebar, which the **panel button** at the end of the toolbar shows and hides, and which remembers which), or just its project's when it is tied to a project. Tap a task to open it (on the Mac it opens in that sidebar, with **Close** back to the list); **New task** there makes one without leaving the note, and it joins the list. On the Mac, **right-click** a task there for the same actions as on any task row: start, mark done, close as not planned, focus, plan for a day, due date, move to a project, start an agent, open in Rex or the editor, copy as prompt, and open at its source.
 
 **Sync status**: the Notes page has a bar under its title saying how the copy on your Mac is doing: in step, *N notes waiting for
 your Mac*, *the last sync failed* (with why), or *pm agent isn't running*. **Sync now** asks `pm agent` to sync straight away
@@ -64,6 +64,108 @@ through the agent.
 
 Which Google calendars to plan around or ignore, and which existing calendar planned events are added to, are set in the app's Settings (⌘,); like every planning setting they are yours alone (the app is signed in as you). Not in the app yet (use the web app or
 `pm`): creating and editing clients, pinning a project to an account, connecting accounts, the other planning settings, source settings and quick links.
+
+## Call Transcription (Mac)
+
+Record a call in any app (Meet in a browser, Zoom, Teams, Slack huddles, ClickUp), transcribe it on this Mac and label who said what.
+Nothing leaves the Mac. It records system audio (a Core Audio process tap, so no driver) and your microphone to two separate
+16 kHz files, so it works with whatever call app you use. Headphones work best: with speakers the call is also picked up by your mic.
+
+**Settings → Call Transcription** is a numbered checklist. Each step shows *Not installed*, *Installing 42%* (with Cancel), *Installed*,
+*Cancelled* (Resume) or *Failed* (Retry, with the reason):
+
+1. **Audio capture**: allow the microphone and *System audio* (macOS lists it under Privacy & Security → Screen & System Audio
+   Recording). A refused permission shows a button to that page of System Settings. Below them, choose which microphone to record.
+2. **Transcription engine**: [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (open source, Apple silicon), about 31 MB.
+3. **Speech model**: *Fast, English (Parakeet)*, the default (about 660 MB); *Whisper small.en* (about 375 MB, about 4× slower); or
+   *Whisper medium.en* (about 950 MB, slow). With Parakeet an hour's call takes about 5 to 7 minutes in all on an M-series Mac.
+4. **Speaker models**: pyannote segmentation and a CAM++ voice model (about 36 MB) that tell the voices in the call apart.
+5. **Test**: *Record 5 seconds and transcribe* records both sources (pm says a sentence aloud through another process so the call
+   side has speech even with nothing playing; turn that off to test with a real call), shows a level meter for each, then shows
+   what each side said and how many voices it found. The button stays disabled until steps 1–4 are done.
+
+Nothing is bundled with PM.app. Everything is downloaded into `~/Library/Application Support/PM/CallTranscription/` (`bin/` and
+`models/`) from URLs pinned in `PM/Mac/CallTranscription/CTCatalog.swift`. Each file's SHA-256 is checked before it is used, and the
+engine's binaries must have a valid (ad hoc is fine) code signature. pm removes the quarantine flag only from files it downloaded
+and verified. A download resumes where it stopped, and an install interrupted by a quit is cleared on the next launch. **Files**
+shows the space used and *Remove all call transcription files*, which returns every step to *Not installed*. The tools run as
+low-priority subprocesses on at most half the cores (four at most).
+
+**Recording a meeting.** **Record meeting** is on the Notes page and in the Notes section of a client's, project's or task's page
+(so the note is tied to it), and **Start recording a meeting…** is in the menu bar item, so it is in reach mid-call. Inside pm, **File → New Recording…** (**⇧⌘N** by default, changeable in Settings → Keyboard Shortcuts) opens the same sheet. It is disabled,
+pointing to Settings, until steps 1–4 are done. The sheet takes a title (*Meeting with Example Co* on a client's page) and, on the Notes
+page, what the note is for in two steps: **Client** (*Standalone* by default) and then, once a client with projects is chosen,
+**Project** (*No project* by default). **New note** on the Notes page asks for the same two steps (on a client's or project's page the
+note is already tied to it); this picker is the same on the Mac, iPhone and iPad. Choosing a client changes an untouched title to *Meeting with* that client. Before your first recording it reminds you to tell everyone on the call (recording laws vary). While it
+records, the bottom of the sidebar shows a red dot, the time, a level meter for your mic and one for the call, **Pause** and **Stop**
+(also in the menu bar item). A paused stretch is left out of the audio, and the times in the transcript allow for it.
+
+Each recording gets its own folder in the notes, inside the folders its client and project give it, with two notes:
+
+- **Notes.md**, yours: it starts with the meeting's heading, *Attendees*, *Notes* and *Action items*, and pm never writes to it.
+  It opens as soon as you start recording, with the transcript beside it, so you can jot things down during the call.
+- **Transcript.md**, pm's: it fills in as the call goes. PM splits the recording into chunks of about a minute and a half (cut at the first
+  quiet moment after 90 seconds, and by 150) and transcribes each one in the background while you talk. On this Mac a minute and a half of
+  call takes about 12 seconds to transcribe, so the transcript trails the conversation by roughly two minutes, and when you stop only the
+  last chunk is left: the transcript is finished within about 15 seconds, even after an hour-long call. The transcript beside your notes
+  scrolls to follow the new text, unless you have scrolled up to read.
+
+```
+Acme Co/Site rebuild/Meeting with Acme Co 2026-12-11/
+  Notes.md
+  Transcript.md
+```
+
+Beside Notes.md the transcript can be selected across as many paragraphs as you like and copied, or right-click → **Make tasks with AI**
+to turn the highlighted part into tasks (in the notes' project). The client's or project's open tasks are in the right-hand sidebar. The transcript follows along while recording, with a red *Live* mark and **Open** to go to it.
+The transcript note itself links back to the notes. **Open notes** in the sidebar's recording panel goes to the notes. If you do
+edit Transcript.md during the call: what you add after the transcript or above the *Recording since* line is kept, and a speaker
+you rename mid-call stays renamed, but edits inside the transcript only get new lines added at the end. **Delete** on either note of a meeting asks what to delete: **Delete notes**, **Delete transcript** or **Delete both**. Deleting the
+transcript also ends the meeting: a recording still going is stopped and a transcription still running is dropped, and the audio is
+thrown away (the dialog says so when that applies). Deleting only the notes leaves the transcript, and the meeting, running. A second
+meeting with the
+same title on the same day gets "… 2". Recordings made before this change are a single note, as they were.
+
+When it is done, Transcript.md reads:
+
+```markdown
+# Meeting with Example Co, 11 Dec 2026 · Transcript
+
+*Recorded 10:02–10:47 · 3 speakers*
+
+**Alex Morgan** (10:02): Thanks everyone for joining…
+
+**Speaker 1** (10:03): Happy to be here…
+```
+
+Everything from your mic is labelled with your name from your pm account (first and last name, set under Account settings on
+the web, read from `GET /v1/me`), or **You** when the account has no name or the app uses the shared access token. The call's voices are **Speaker 1, 2, 3…**, numbered in the order they first speak. A line from
+your mic that just repeats the call at the same moment (the call coming out of speakers) is dropped. Speakers keep their numbers
+from chunk to chunk: PM keeps a short sample (up to 10 s) of each voice in the meeting and puts the samples in front of each new chunk
+before telling the voices apart, so it recognises who is who. If pm quits partway, it carries on at the next launch from the kept
+audio (the chunk that was open may be lost). Audio is kept no longer than it is needed: each chunk's audio is deleted as soon as it
+is transcribed, and the few seconds of voice samples with the rest of the meeting's folder when the note is finished, unless **Keep
+recordings** (Settings → Call Transcription → Recording) is set to 1, 7 or 30 days (then the whole meeting's audio is kept that long,
+and deleted when pm next starts or finishes a meeting after that). A chunk that fails to transcribe is named at the end of the note. If
+the note itself cannot be saved (offline, signed out), the audio is kept for 7 days so it can be recovered, then deleted. Anything
+else left in the recordings folder (a Settings test, a folder with no meeting in it) is deleted after an hour. A meeting recording
+or being transcribed is never cleaned up. Nothing is ever sent anywhere: the AI features get the transcript, not the audio.
+
+**Speaker names.** After each call (Settings → Call Transcription → *Suggest speaker names with AI after each call*, on by default)
+PM asks the AI connected to pm, through `pm agent`, who Speaker 1, 2… are, from how people address each other. Each guess shows as a bar
+on the note: *Speaker 2 is probably **Dana*** with the line that gave it away, and **Confirm** (renames them throughout), **Change…**
+or ✕ (not them). The guesses are kept on this Mac until you deal with them. Nothing happens if pm agent is offline.
+
+**Rename speakers** on a transcript note lists each speaker other than you with a few of their lines and a name field, and replaces the label
+throughout. **Suggest names with AI** asks the AI connected to pm (through `pm agent`) to guess from how people address each
+other: it fills in its guesses with the line that gave each away, and you check them before renaming. It is only a suggestion.
+
+**Add an AI summary above the transcript** (off by default) asks the same AI for a Summary, Decisions and Action items once the
+transcript is saved, and puts them above a *Transcript* heading. Only the transcript is sent, never the audio. Both AI features use
+`POST /notes/pm/:id/call-summary` and `POST /notes/pm/:id/speaker-names`, read with `GET /notes/pm/ai/:launch`.
+
+Mac only: iOS can't record other apps' audio, the web can't install native tools, and the CLI is out of scope. A transcript is an
+ordinary note, so it syncs to `~/.pm/notes` and shows in the web app and `pm` like any other.
 
 ## iPhone and iPad
 

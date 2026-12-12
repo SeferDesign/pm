@@ -15,9 +15,13 @@ struct MarkdownTextEditor: View {
     @Binding var text: String
     @Binding var selection: String
     var selectionAction: (title: String, run: () -> Void)?
+    /// Selectable and copyable, but not editable (a transcript beside your own notes).
+    var readOnly = false
+    /// Scrolls to the end whenever the text changes (a transcript that is still filling in).
+    var followEnd = false
 
     var body: some View {
-        Representable(text: $text, selection: $selection, selectionAction: selectionAction)
+        Representable(text: $text, selection: $selection, selectionAction: selectionAction, readOnly: readOnly, followEnd: followEnd)
     }
 }
 
@@ -95,6 +99,8 @@ private struct Representable: NSViewRepresentable {
     @Binding var text: String
     @Binding var selection: String
     var selectionAction: (title: String, run: () -> Void)?
+    var readOnly = false
+    var followEnd = false
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -103,7 +109,9 @@ private struct Representable: NSViewRepresentable {
         scroll.drawsBackground = false
         guard let textView = scroll.documentView as? NSTextView else { return scroll }
         textView.isRichText = false
-        textView.allowsUndo = true
+        textView.isEditable = !readOnly
+        textView.isSelectable = true
+        textView.allowsUndo = !readOnly
         textView.drawsBackground = false
         textView.isAutomaticQuoteSubstitutionEnabled = false
         textView.isAutomaticDashSubstitutionEnabled = false
@@ -119,8 +127,24 @@ private struct Representable: NSViewRepresentable {
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         context.coordinator.parent = self
         guard let textView = scroll.documentView as? NSTextView, textView.string != text else { return }
+        // A new chunk of transcript arrives: keep what is selected, and follow the end if the reader is at it (or has nothing yet).
+        let selected = textView.selectedRange()
+        let visible = scroll.contentView.bounds
+        let atEnd = textView.string.isEmpty || textView.frame.height <= visible.height + 1 || visible.maxY >= textView.frame.maxY - 48
         textView.string = text
         if let storage = textView.textStorage { MarkdownHighlighter.apply(to: storage) }
+        if readOnly, NSMaxRange(selected) <= (text as NSString).length { textView.setSelectedRange(selected) }
+        if followEnd, atEnd { Self.scrollToEnd(textView) }
+    }
+
+    /// The new text has to be laid out before its end is known, and its height settles a moment after: scroll now and once more.
+    private static func scrollToEnd(_ textView: NSTextView) {
+        func scroll() {
+            if let container = textView.textContainer { textView.layoutManager?.ensureLayout(for: container) }
+            textView.scrollRangeToVisible(NSRange(location: (textView.string as NSString).length, length: 0))
+        }
+        scroll()
+        DispatchQueue.main.async { scroll() }
     }
 
     final class Coordinator: NSObject, NSTextViewDelegate {
@@ -158,6 +182,8 @@ private struct Representable: UIViewRepresentable {
     @Binding var text: String
     @Binding var selection: String
     var selectionAction: (title: String, run: () -> Void)?
+    var readOnly = false
+    var followEnd = false
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -169,6 +195,7 @@ private struct Representable: UIViewRepresentable {
         textView.smartDashesType = .no
         textView.textContainerInset = UIEdgeInsets(top: 12, left: 12, bottom: 24, right: 12)
         textView.alwaysBounceVertical = true
+        textView.isEditable = !readOnly
         textView.keyboardDismissMode = .interactive
         textView.typingAttributes = MarkdownHighlighter.base
         textView.delegate = context.coordinator

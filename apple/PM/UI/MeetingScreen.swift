@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// The Meeting workflow, the same page as the web app's: choose a client and (optionally) one of its projects, and pm starts a note for
-/// the meeting, tied to them, with room for an agenda, the notes and action items, and opens it.
+/// the meeting, tied to them, with room for an agenda, the notes and action items, and opens it. On the Mac the meeting can also be
+/// recorded instead (Call Transcription): a folder with your own Notes.md beside a live Transcript.md.
 struct MeetingScreen: View {
     @Environment(AppSession.self) private var session
     @Environment(AppRouter.self) private var router
@@ -35,16 +36,27 @@ struct MeetingScreen: View {
                     DatePicker("Date", selection: $date, displayedComponents: .date)
                     TextField("Title (optional)", text: $title, prompt: Text("Meeting \(Day.string(date))"))
                 } footer: {
+                    #if os(macOS)
+                    Text("Start a note for the meeting, tied to the client or project, with room for an agenda, notes and action items. Or record it: the call is transcribed on this Mac into a Transcript beside your own Notes, starting now (the date is for the note).")
+                    #else
                     Text("pm starts a note for the meeting, tied to the client or project, and opens it.")
+                    #endif
                 }
                 Section {
                     if let error { Text(error).font(Theme.small).foregroundStyle(Theme.danger).textSelection(.enabled) }
-                    Button(saving ? "Starting…" : "Start meeting note") { Task { await start() } }
-                        .buttonStyle(.prominent).disabled(saving || client.isEmpty)
-                        .keyboardShortcut(.defaultAction)
+                    HStack(spacing: 8) {
+                        Button(saving ? "Starting…" : "Start meeting note") { Task { await start() } }
+                            .buttonStyle(.prominent).disabled(saving || client.isEmpty)
+                            .keyboardShortcut(.defaultAction)
+                        #if os(macOS)
+                        Button { record() } label: { Label("Record meeting", icon: "mic") }
+                            .buttonStyle(.quiet).disabled(client.isEmpty || CallTranscription.shared.recorder.isRecording)
+                            .help(CallTranscription.shared.isReady ? "Record the call and transcribe it into a note beside your own" : "Set up recording in Settings → Call Transcription first")
+                        #endif
+                    }
                 }
             }
-            .formStyle(.grouped)
+            .pageForm()
         }
         .task {
             async let loadedClients = try? session.get("/clients") as [Client]
@@ -54,6 +66,17 @@ struct MeetingScreen: View {
         }
         .onChange(of: client) { project = 0 }
     }
+
+    #if os(macOS)
+    /// Opens the Record sheet for this client (or project) and title; it starts when you confirm there.
+    private func record() {
+        let name = title.trimmingCharacters(in: .whitespaces)
+        var request = CTRecordRequest()
+        if !name.isEmpty { request.title = name }
+        if project != 0 { request.project = project } else { request.client = client }
+        CallTranscription.shared.recordRequest = request
+    }
+    #endif
 
     private func start() async {
         saving = true

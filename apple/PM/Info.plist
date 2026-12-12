@@ -24,6 +24,10 @@
 		<string>linear</string>
 		<string>clickup</string>
 	</array>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Call Transcription records your side of a call, and transcribes it on this Mac.</string>
+	<key>NSAudioCaptureUsageDescription</key>
+	<string>Call Transcription records the other people on a call (the audio your Mac plays), and transcribes it on this Mac.</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>

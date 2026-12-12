@@ -23,6 +23,18 @@ struct LogicTests {
         #expect(Day.relative("2026-12-20", today: "2026-12-09") == "Dec 20")
     }
 
+    @Test func aTaskCanBeDeletedUnlessItIsAPullRequestOrANote() {
+        func task(_ source: String, kind: String? = nil) -> PMTask {
+            PMTask(id: 1, title: "Fix", source: source, kind: kind, externalId: "ENG-5", state: "open", focus: false)
+        }
+        for source in ["github", "clickup", "linear", "jira"] { #expect(task(source).canDelete) }
+        #expect(!task("linear", kind: "pr").canDelete)
+        #expect(!task("markdown").canDelete)
+        #expect(task("linear").deleteWarning == "Delete ENG-5 \u{201C}Fix\u{201D} in Linear? It is removed there as well as from pm, and that cannot be undone.")
+        #expect(task("jira").deleteWarning.contains("in Jira?"))
+        #expect(task("github").deleteWarning == "GitHub cannot delete issues, so ENG-5 \u{201C}Fix\u{201D} will be closed as not planned instead.")
+    }
+
     @Test func syncStatusText() {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         #expect(SyncStatus.text(nil, now: now) == "Not synced yet")

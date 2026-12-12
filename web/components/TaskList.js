@@ -3,10 +3,10 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Calendar, CalendarClock, CalendarPlus, Check, Circle, CircleCheck, CircleDot, Clipboard, Code, FolderInput, MoreHorizontal, Repeat, Rocket, RotateCcw, Star, SquareTerminal } from 'lucide-react';
+import { Calendar, CalendarClock, CalendarPlus, Check, Circle, CircleCheck, CircleDot, Clipboard, Code, FolderInput, MoreHorizontal, Repeat, Rocket, RotateCcw, Star, SquareTerminal, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
-import { appLink, canChangeDueDate, canMoveProject, formatDate, linkTarget, sourceLabels, sourceUrl, taskDates, today } from '../lib/format.js';
+import { appLink, canChangeDueDate, canDeleteTask, canMoveProject, deleteWarning, formatDate, linkTarget, sourceLabels, sourceUrl, taskDates, today } from '../lib/format.js';
 import { copyPrompt, launch } from '../lib/launch.js';
 import { addDays, nextMonday } from '../lib/schedule.js';
 import PullRequestStanding from './PullRequestStanding.js';
@@ -192,15 +192,30 @@ export function useTaskChange(task) {
     }
   }
 
+  // Deletes the task at its source (GitHub: closes it as not planned) after asking. On its own page it goes back to its client.
+  async function remove({ leave = false } = {}) {
+    if (!window.confirm(deleteWarning(current))) return false;
+    try {
+      const result = await apiFetch(`/tasks/${current.id}`, { method: 'DELETE' });
+      toast.success(result.message);
+      if (leave) router.push(current.client_slug ? `/clients/${current.client_slug}` : '/');
+      else router.refresh();
+      return true;
+    } catch (error) {
+      toast.error('Could not delete the task', { description: error.message });
+      return false;
+    }
+  }
+
   // An agent started for the task moved it to in progress at its source.
   const started = () => { setCurrent((previous) => ({ ...previous, state: 'active' })); router.refresh(); };
 
-  return { current, change, started };
+  return { current, change, started, remove };
 }
 
 /** `depth` indents a subtask under its parent; a subtask shown on its own says what it is part of instead. `detail` is the task's own page: Done and the due date are buttons there. */
 export function TaskRow({ task, links, showClient = true, showProject = true, depth = 0, detail = false }) {
-  const { current, change, started } = useTaskChange(task);
+  const { current, change, started, remove } = useTaskChange(task);
   const [editing, setEditing] = useState(false);
   const [moving, setMoving] = useState(false);
   const canLaunch = Boolean(current.project_repos?.length);
@@ -259,6 +274,12 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
             {canMoveProject(current) ? <DropdownMenuItem onSelect={() => setMoving(true)}><FolderInput /> Move to another project…</DropdownMenuItem> : null}
             <DropdownMenuSeparator />
             {current.url ? <DropdownMenuItem asChild><a href={sourceUrl(current, links)} {...linkTarget(sourceUrl(current, links))}><BrandIcon source={current.source} /> Open in {sourceLabels[current.source]}</a></DropdownMenuItem> : null}
+            {canDeleteTask(current) ? (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem variant="destructive" onSelect={() => remove({ leave: detail })}><Trash2 /> {current.source === 'github' ? 'Close as not planned…' : 'Delete task…'}</DropdownMenuItem>
+              </>
+            ) : null}
           </DropdownMenuContent>
         </DropdownMenu>
       </div>

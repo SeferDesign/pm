@@ -180,6 +180,13 @@ export class MemoryStore {
     if (input.state) task.completed_at = input.state === 'done' ? this.clock() : null;
     return this.getTask(id);
   }
+  async deleteTask(id) {
+    const before = this.tasks.length;
+    this.tasks = this.tasks.filter((item) => item.id !== Number(id));
+    // Notes tied to it stay, untied (as the database does).
+    for (const note of this.pmNotes ?? []) if (Number(note.task_id) === Number(id)) note.task_id = null;
+    return this.tasks.length < before;
+  }
   async moveTask(id, { client_id, project_id, scope, external_id = null, url = null }) {
     const task = this.tasks.find((item) => item.id === id);
     Object.assign(task, { client_id, project_id, scope, ...(external_id && { external_id }), ...(url && { url }) });

@@ -164,7 +164,12 @@ struct NotesScreen: View {
         PageStack(stacked: stacked) {
             VStack(spacing: 0) {
                 PageTitle(title: "Notes") {
-                    Button { creating = true } label: { Label("New note", icon: "plus") }.buttonStyle(.quiet)
+                    HStack(spacing: 8) {
+                        #if os(macOS)
+                        RecordMeetingButton()
+                        #endif
+                        Button { creating = true } label: { Label("New note", icon: "plus") }.buttonStyle(.quiet)
+                    }
                 }
                 Divider().overlay(Theme.divider)
                 NotesSyncBar()
@@ -219,7 +224,13 @@ struct NotesSection: View {
             VStack(spacing: 0) {
                 ZStack(alignment: .trailing) {
                     GroupHeader(title: "Notes", count: notes.count, icon: "file-text")
-                    Button { creating = true } label: { Label("New note", icon: "plus") }.buttonStyle(.quiet).padding(.trailing, 10)
+                    HStack(spacing: 4) {
+                        #if os(macOS)
+                        RecordMeetingButton(task: taskId, project: taskId == nil ? projectId : nil, client: taskId == nil && projectId == nil ? clientSlug : nil)
+                        #endif
+                        Button { creating = true } label: { Label("New note", icon: "plus") }.buttonStyle(.quiet)
+                    }
+                    .padding(.trailing, 10)
                 }
                 ForEach(notes) { note in
                     if taskId != nil {
@@ -240,6 +251,41 @@ struct NotesSection: View {
     }
 }
 
+/// Where a note goes, in two steps: the client (Standalone to begin with), then, once that client has projects, one of them (or none).
+/// Used by New note and by New recording.
+struct NotePlacePicker: View {
+    @Binding var client: String
+    @Binding var project: Int
+    var clients: [Client]
+    var projects: [Project]
+
+    private var clientOptions: [RichMenuPicker<String>.Option] {
+        [.init("", "Standalone", mark: .symbol("inbox"))]
+            + clients.filter { $0.archived != true }.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+                .map { .init($0.slug, $0.name, mark: .color(Color(hex: $0.color))) }
+    }
+
+    private var clientProjects: [Project] {
+        projects.filter { $0.clientSlug == client }.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+
+    private var projectOptions: [RichMenuPicker<Int>.Option] {
+        let color = Color(hex: clients.first { $0.slug == client }?.color)
+        return [.init(0, "No project", mark: .symbol("inbox"))] + clientProjects.map { .init($0.id, $0.name, mark: .color(color)) }
+    }
+
+    var body: some View {
+        Group {
+            LabeledContent("Client") { RichMenuPicker(selection: $client, options: clientOptions) }
+            if !client.isEmpty, !clientProjects.isEmpty {
+                LabeledContent("Project") { RichMenuPicker(selection: $project, options: projectOptions) }
+            }
+        }
+        // Another client: its projects start again from none.
+        .onChange(of: client) { project = 0 }
+    }
+}
+
 /// A title, and where the note goes (fixed from a client's or project's page; a choice on the Notes page).
 struct NewNoteView: View {
     var projectId: Int?
@@ -249,24 +295,15 @@ struct NewNoteView: View {
     @Environment(AppSession.self) private var session
     @Environment(\.dismiss) private var dismiss
     @State private var title = ""
+    @State private var clients: [Client] = []
     @State private var projects: [Project] = []
-    @State private var place = ""
+    /// What the note is for, in two steps: the client's slug ("" for standalone), then one of its projects (0 for none).
+    @State private var client = ""
+    @State private var project = 0
     @State private var saving = false
     @State private var error: String?
 
     private var fixed: Bool { projectId != nil || clientSlug != nil || taskId != nil }
-    /// "" (no client), "c:acme" (a client) or "p:12" (a project).
-    private var places: [RichMenuPicker<String>.Option] {
-        var options: [RichMenuPicker<String>.Option] = [.init("", "No client", mark: .symbol("inbox"))]
-        var seen = Set<String>()
-        for project in projects.sorted(by: { ($0.clientName ?? "", $0.name) < ($1.clientName ?? "", $1.name) }) {
-            if let slug = project.clientSlug, seen.insert(slug).inserted {
-                options.append(.init("c:\(slug)", project.clientName ?? slug, mark: .color(Color(hex: project.clientColor))))
-            }
-            options.append(.init("p:\(project.id)", project.name, detail: project.clientName, mark: .color(Color(hex: project.clientColor))))
-        }
-        return options
-    }
 
     var body: some View {
         #if os(macOS)
@@ -298,14 +335,20 @@ struct NewNoteView: View {
         Form {
             TextField("Title", text: $title)
             if !fixed {
-                LabeledContent("For") { RichMenuPicker(selection: $place, options: places) }
+                NotePlacePicker(client: $client, project: $project, clients: clients, projects: projects)
             }
             #if !os(macOS)
             if let error { Text(error).font(Theme.small).foregroundStyle(Theme.danger) }
             #endif
         }
         .formStyle(.grouped)
-        .task { if !fixed { projects = (try? await session.get("/projects") as [Project]) ?? [] } }
+        .task {
+            guard !fixed else { return }
+            async let loadedClients = try? session.get("/clients") as [Client]
+            async let loadedProjects = try? session.get("/projects") as [Project]
+            clients = await loadedClients ?? []
+            projects = await loadedProjects ?? []
+        }
     }
 
     private func create() async {
@@ -313,8 +356,9 @@ struct NewNoteView: View {
         error = nil
         defer { saving = false }
         var body = NewNoteBody(title: title.trimmingCharacters(in: .whitespaces), task: taskId, project: projectId, client: clientSlug)
-        if place.hasPrefix("p:") { body.project = Int(place.dropFirst(2)) }
-        if place.hasPrefix("c:") { body.client = String(place.dropFirst(2)) }
+        if !fixed {
+            if project != 0 { body.project = project } else if !client.isEmpty { body.client = client }
+        }
         if body.title.isEmpty { body.title = "Untitled" }
         do {
             let note: PMNote = try await session.client().send("POST", "/notes/pm", body: body)
@@ -334,6 +378,7 @@ struct NewNoteView: View {
 struct NoteEditorScreen: View {
     var id: Int
     @Environment(AppSession.self) private var session
+    @Environment(AppRouter.self) private var router
     @Environment(\.dismiss) private var dismiss
 
     private enum SaveState: Equatable { case saved, saving, failed(String) }
@@ -355,6 +400,15 @@ struct NoteEditorScreen: View {
     @State private var clients: [Client] = []
     @State private var projects: [Project] = []
     @State private var retying = false
+    #if os(macOS)
+    @State private var renaming = false
+    /// The other note of a recorded meeting's pair (the transcript beside Notes.md, or Notes.md for the transcript).
+    @State private var companion: PMNote?
+    #endif
+    /// What is highlighted in the transcript beside the notes (Mac only; always empty elsewhere).
+    @State private var paneSelection = ""
+    /// Which of the two highlights (the note's own, or the transcript's) was made last, so Make tasks with AI uses that one.
+    @State private var selectedInPane = false
 
     struct SuggestedTasks: Identifiable {
         let id = UUID()
@@ -390,6 +444,9 @@ struct NoteEditorScreen: View {
             }
         }
         .background(Theme.canvas)
+        #if os(macOS)
+        .noteTasksSidebar(noteId: id, tie: note?.tieValue ?? "none", currentTask: note?.task?.id)
+        #endif
         .task { await load() }
         // A saved version reaches the file on the Mac at pm agent's next sync (every 15 seconds): watch for it.
         .task(id: note?.macSync) {
@@ -411,12 +468,90 @@ struct NoteEditorScreen: View {
         .sheet(item: $suggestion) { found in
             NoteTasksView(tasks: found.tasks, projectId: found.projectId).environment(session)
         }
-        .confirmationDialog("Delete \(note?.title ?? "this note")?", isPresented: $deleting, titleVisibility: .visible) {
+        #if os(macOS)
+        .sheet(isPresented: $renaming) {
+            RenameSpeakersView(noteID: id, text: text, saveFirst: { if text != savedText { await save() } }, rename: { text = $0 }).environment(session)
+        }
+        .onChange(of: selection) { if !selection.isEmpty { selectedInPane = false } }
+        .onChange(of: paneSelection) { if !paneSelection.isEmpty { selectedInPane = true } }
+        // A recorded meeting filled this note in: show it, unless you have typed in the meantime.
+        .onChange(of: CallTranscription.shared.noteUpdates) {
+            guard CallTranscription.shared.updatedNote == id, text == savedText, theirs == nil else { return }
+            Task { if let fresh = try? await session.get("/notes/pm/\(id)") as PMNote { adopt(fresh) } }
+        }
+        #endif
+        .confirmationDialog(deleteTitle, isPresented: $deleting, titleVisibility: .visible) {
+            #if os(macOS)
+            if meeting != nil {
+                Button("Delete notes", role: .destructive) { Task { await removeMeeting(.notes) } }
+                Button("Delete transcript", role: .destructive) { Task { await removeMeeting(.transcript) } }
+                Button("Delete both", role: .destructive) { Task { await removeMeeting(.both) } }
+            } else {
+                Button("Delete note", role: .destructive) { Task { await remove() } }
+            }
+            #else
             Button("Delete note", role: .destructive) { Task { await remove() } }
+            #endif
         } message: {
-            Text("pm agent removes its file from ~/.pm/notes on your Mac too.")
+            Text(deleteMessage)
         }
     }
+
+    private var deleteTitle: String {
+        #if os(macOS)
+        if meeting != nil { return "Delete this meeting's notes, transcript or both?" }
+        #endif
+        return "Delete \(note?.title ?? "this note")?"
+    }
+
+    private var deleteMessage: String {
+        var text = "pm agent removes the deleted files from ~/.pm/notes on your Mac too."
+        #if os(macOS)
+        if let meeting {
+            text = "Notes.md is what you wrote; Transcript.md is what pm recorded. " + text
+            if let warning = CallTranscription.shared.warning(forTranscript: meeting.transcript) { text += "\n\n" + warning }
+        }
+        #endif
+        return text
+    }
+
+    #if os(macOS)
+    /// Both notes of a recorded meeting (this one and the one beside it), when this is one of them.
+    private var meeting: (notes: Int, transcript: Int)? {
+        guard let note, let companion, CTMeeting.companion(of: note.path) == companion.path else { return nil }
+        return note.path.hasSuffix("/\(CTMeeting.notesFile)") ? (id, companion.id) : (companion.id, id)
+    }
+
+    /// Deletes the notes, the transcript or both. Deleting the transcript also ends its recording and processing.
+    private func removeMeeting(_ choice: CTMeeting.Delete) async {
+        guard let meeting else { return }
+        let plan = CTMeeting.deletion(choice, notes: meeting.notes, transcript: meeting.transcript, viewing: id)
+        var deleted: [Int] = []
+        var failure: String?
+        for target in plan.ids {
+            do {
+                try await session.client().delete("/notes/pm/\(target)")
+            } catch APIError.server(404, _) {
+                // Already gone.
+            } catch {
+                failure = error.localizedDescription
+                break
+            }
+            deleted.append(target)
+            CallTranscription.shared.noteDeleted(target)
+        }
+        session.didChangeData()
+        if deleted.contains(companion?.id ?? -1) { companion = nil }
+        if let failure { session.show(.failure, "Could not delete everything: \(failure)") }
+        if deleted.contains(id) {
+            note = nil
+            session.show(.success, deleted.count == 2 ? "Deleted the notes and the transcript" : "Deleted the \(choice == .transcript ? "transcript" : "notes")")
+            if let open = plan.open, !deleted.contains(open) { router.open(.note(open)) } else { dismiss() }
+        } else if failure == nil {
+            session.show(.success, "Deleted the \(choice == .transcript ? "transcript" : "notes")")
+        }
+    }
+    #endif
 
     private func editor(_ note: PMNote) -> some View {
         VStack(spacing: 0) {
@@ -431,12 +566,30 @@ struct NoteEditorScreen: View {
                         if asking { Label("Asking AI…", icon: "hourglass") } else { Label("Make tasks with AI", icon: "sparkles") }
                     }
                     .buttonStyle(.quiet)
-                    .disabled(asking || preview || (selection.isBlank && text.isBlank))
+                    .disabled(asking || preview || (selection.isBlank && paneSelection.isBlank && text.isBlank))
                     .help("Ask AI to turn the highlighted text into tasks, or the whole note when nothing is highlighted")
+                    #if os(macOS)
+                    if !CTTranscript.speakers(in: text, samples: 0, you: CallTranscription.shared.accountName).isEmpty {
+                        Button { renaming = true } label: { Label("Rename speakers", icon: "users") }.buttonStyle(.quiet)
+                            .help("Replace Speaker 1, 2… with names throughout the transcript")
+                    }
+                    #endif
                     Button(role: .destructive) { deleting = true } label: { Label("Delete", icon: "trash-2") }.buttonStyle(.quiet)
                 }
             }
             tieBar(note)
+            #if os(macOS)
+            SpeakerSuggestionsBar(noteID: id, text: $text, change: { renaming = true })
+            if let companion, companion.path.hasSuffix("/\(CTMeeting.notesFile)") {
+                HStack(spacing: 8) {
+                    Lucide("notebook-pen", size: 13).foregroundStyle(Theme.secondary)
+                    Text("This meeting's own notes are beside this transcript in Notes.md.").font(Theme.small).foregroundStyle(Theme.secondary)
+                    Button("Open notes") { router.open(.note(companion.id)) }.buttonStyle(.quiet)
+                    Spacer()
+                }
+                .padding(.horizontal, 20).padding(.vertical, 6).background(Theme.raised)
+            }
+            #endif
             if note.conflictCopy == true { conflictCopyBar }
             if let theirs { conflictBar(theirs) }
             if let aiError {
@@ -451,26 +604,50 @@ struct NoteEditorScreen: View {
             if asking {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
-                    Text(selection.isBlank ? "AI is reading the note…" : "AI is reading the highlighted text…").font(Theme.small).foregroundStyle(Theme.secondary)
+                    Text(selection.isBlank && paneSelection.isBlank ? "AI is reading the note…" : "AI is reading the highlighted text…").font(Theme.small).foregroundStyle(Theme.secondary)
                     Spacer()
                 }
                 .padding(.horizontal, 20).padding(.vertical, 8).background(Theme.raised)
             }
             Divider().overlay(Theme.divider)
             // A note with a client has its client's (or its project's) open tasks beside it, or folded above it on a narrow screen.
+            // (On the Mac they are in the right-hand sidebar instead.)
+            #if !os(macOS)
             if note.client != nil && !sideBySide {
                 NoteOutlineView(noteId: id, tie: note.tieValue, currentTask: note.task?.id, compact: true)
                 Divider().overlay(Theme.divider)
             }
+            #endif
             HStack(spacing: 0) {
                 noteBody(note)
+                #if os(macOS)
+                if let companion, companion.path.hasSuffix("/\(CTMeeting.transcriptFile)") {
+                    Divider().overlay(Theme.divider)
+                    MeetingTranscriptPane(noteID: companion.id, selection: $paneSelection, makeTasks: { Task { await askAI(fromTranscript: true) } })
+                        .frame(minWidth: 260, idealWidth: 380, maxWidth: 520)
+                }
+                #else
                 if note.client != nil && sideBySide {
                     Divider().overlay(Theme.divider)
                     NoteOutlineView(noteId: id, tie: note.tieValue, currentTask: note.task?.id).frame(width: 280)
                 }
+                #endif
             }
         }
+        #if os(macOS)
+        .task(id: note.path) { await findCompanion(note) }
+        #endif
     }
+
+    #if os(macOS)
+    /// A meeting's Notes.md shows its transcript beside it; its Transcript.md links back to the notes.
+    private func findCompanion(_ note: PMNote) async {
+        guard let path = CTMeeting.companion(of: note.path) else { companion = nil; return }
+        let query = note.client?.slug.map { ["client": $0] } ?? [:]
+        let notes = (try? await session.get("/notes/pm", query: query) as [PMNote]) ?? []
+        companion = notes.first { $0.path == path }
+    }
+    #endif
 
     @ViewBuilder private func noteBody(_ note: PMNote) -> some View {
         if preview {
@@ -622,8 +799,14 @@ struct NoteEditorScreen: View {
 
     /// Hands the highlighted text (the whole note when nothing is highlighted) to AI (through pm agent), waits for its answer
     /// (up to four minutes), then shows the tasks.
-    private func askAI() async {
+    private func askAI(fromTranscript: Bool? = nil) async {
+        #if os(macOS)
+        // Highlighted in the transcript beside the notes (from its menu), or whichever highlight was made last.
+        let useTranscript = fromTranscript ?? (selectedInPane && !paneSelection.isBlank)
+        let passage = (useTranscript ? paneSelection : selection).trimmingCharacters(in: .whitespacesAndNewlines)
+        #else
         let passage = selection.trimmingCharacters(in: .whitespacesAndNewlines)
+        #endif
         guard !(passage.isEmpty && text.isBlank), !asking else { return }
         asking = true
         aiError = nil

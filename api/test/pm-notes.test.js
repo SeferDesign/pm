@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import inject from 'light-my-request';
 import { createApp } from '../src/app.js';
-import { cleanPmNotePath, fileNameFor, freePath, noteTasksRequest, pathFor, placeNote, readNoteTasks, taskKey } from '../src/pm-notes.js';
+import { callSummaryRequest, cleanPmNotePath, fileNameFor, freePath, noteTasksRequest, pathFor, placeNote, readCallSummary, readNoteTasks, readSpeakerNames, speakerLabels, taskKey } from '../src/pm-notes.js';
 import { MemoryStore } from '../test-support/memory-store.js';
 
 const auth = { authorization: 'Bearer t' };
@@ -114,6 +114,59 @@ test('highlighted text becomes a question for AI, answered through pm agent', as
   assert.deepEqual([answer.status, answer.tasks, answer.project.id], ['done', [{ title: 'Send Dana the quote', body: '' }], project.id]);
 });
 
+test('a call transcript gets an AI summary and speaker-name suggestions through pm agent', async () => {
+  const { store, project, call } = await setup();
+  const content = '# Meeting with Example Co\n\n**You** (10:02): Thanks for joining, Dana.\n**Speaker 1** (10:02): Happy to be here.\n**Speaker 2** (10:03): Morning.\n';
+  const note = (await call('POST', '/v1/notes/pm', { title: 'Meeting with Example Co', content, project: project.id })).json();
+  const empty = (await call('POST', '/v1/notes/pm', { title: 'No speakers' })).json();
+  assert.equal((await call('POST', `/v1/notes/pm/${note.id}/call-summary`, {})).statusCode, 409); // no agent
+  await store.setSetting('agent_seen_at', new Date().toISOString());
+
+  const summary = await call('POST', `/v1/notes/pm/${note.id}/call-summary`, {});
+  assert.equal(summary.statusCode, 202, summary.body);
+  let claim = (await call('POST', '/v1/launches/claim', { host: 'mac' })).json();
+  assert.match(claim.ai.prompt, /Transcript:\n"""\n# Meeting with Example Co/);
+  assert.ok(claim.ai.schema.properties.action_items);
+  assert.equal((await call('GET', `/v1/notes/pm/ai/${summary.json().id}`)).json().status, 'running');
+  await call('POST', `/v1/launches/${claim.launch.id}/finish`, { ok: true, message: 'AI answered', output: { summary: ' A kickoff. ', decisions: ['Ship Monday', ''], action_items: ['Dana  sends the quote'] } });
+  const read = (await call('GET', `/v1/notes/pm/ai/${summary.json().id}`)).json();
+  assert.deepEqual([read.status, read.purpose, read.summary], ['done', 'call-summary', { summary: 'A kickoff.', decisions: ['Ship Monday'], action_items: ['Dana sends the quote'] }]);
+
+  const names = await call('POST', `/v1/notes/pm/${note.id}/speaker-names`, {});
+  assert.equal(names.statusCode, 202, names.body);
+  claim = (await call('POST', '/v1/launches/claim', { host: 'mac' })).json();
+  assert.match(claim.ai.prompt, /Speakers to name: Speaker 1, Speaker 2/);
+  await call('POST', `/v1/launches/${claim.launch.id}/finish`, { ok: true, message: 'AI answered', output: { speakers: [{ label: 'Speaker 1', name: 'Dana', reason: 'You thank Dana' }, { label: 'Speaker 9', name: 'X', reason: '' }] } });
+  const named = (await call('GET', `/v1/notes/pm/ai/${names.json().id}`)).json();
+  assert.deepEqual(named.speakers, [{ label: 'Speaker 1', name: 'Dana', reason: 'You thank Dana' }]);
+  assert.equal((await call('POST', `/v1/notes/pm/${empty.id}/speaker-names`, {})).statusCode, 400);
+  // Each route only reads its own answers.
+  const asked = (await call('POST', `/v1/notes/pm/${note.id}/tasks`, { selection: 'x' })).json();
+  assert.equal((await call('GET', `/v1/notes/pm/ai/${asked.id}`)).statusCode, 404);
+  assert.equal((await call('GET', `/v1/notes/pm/suggestions/${names.json().id}`)).statusCode, 404);
+});
+
+test('a recorded meeting gets its own folder: the transcript is moved in and its notes made beside it, both keeping their ties', async () => {
+  const { project, call } = await setup();
+  const transcript = (await call('POST', '/v1/notes/pm', { title: 'Meeting with Acme Co', content: '# Meeting with Acme Co, 11 Dec 2026 · Transcript\n', project: project.id })).json();
+  assert.equal(transcript.path, 'Acme Co/Site rebuild/Meeting with Acme Co.md');
+  const moved = await call('PUT', `/v1/notes/pm/${transcript.id}`, { path: 'Acme Co/Site rebuild/Meeting with Acme Co 2026-12-11/Transcript.md' });
+  assert.equal(moved.statusCode, 200, moved.body);
+  assert.deepEqual([moved.json().path, moved.json().project.id, moved.json().title], ['Acme Co/Site rebuild/Meeting with Acme Co 2026-12-11/Transcript.md', project.id, 'Meeting with Acme Co, 11 Dec 2026 · Transcript']);
+  const notes = (await call('POST', '/v1/notes/pm', { path: 'Acme Co/Site rebuild/Meeting with Acme Co 2026-12-11/Notes.md', content: '# Meeting with Acme Co, 11 Dec 2026\n', project: project.id })).json();
+  assert.deepEqual([notes.project.id, notes.title], [project.id, 'Meeting with Acme Co, 11 Dec 2026']);
+  // A second meeting with the same name that day finds the folder taken.
+  const again = (await call('POST', '/v1/notes/pm', { title: 'Meeting with Acme Co', project: project.id })).json();
+  assert.equal((await call('PUT', `/v1/notes/pm/${again.id}`, { path: 'Acme Co/Site rebuild/Meeting with Acme Co 2026-12-11/Transcript.md' })).statusCode, 409);
+});
+
+test('transcript AI helpers find speakers and clean answers', () => {
+  assert.deepEqual(speakerLabels('**Speaker 2** (1): a\n**You** (2): b\n**Speaker 1** (3): c\n**Speaker 2** (4): d'), ['Speaker 2', 'Speaker 1']);
+  assert.deepEqual(readCallSummary(null), { summary: '', decisions: [], action_items: [] });
+  assert.deepEqual(readSpeakerNames({ speakers: [{ label: 'Speaker 1', name: ' Dana   Lee ' }] }, ['Speaker 1']), [{ label: 'Speaker 1', name: 'Dana Lee', reason: '' }]);
+  assert.match(callSummaryRequest({ note: { title: 'Call' }, transcript: 'hi' }).prompt, /^Note: Call\n\nTranscript:\n"""\nhi\n"""$/);
+});
+
 test('the AI request names the note and passage, and its answer is cleaned up', () => {
   const request = noteTasksRequest({ selection: 'Fix the footer', note: { title: 'Ideas' }, project: null });
   assert.equal(request.prompt, 'Note: Ideas\n\nPassage:\n"""\nFix the footer\n"""');
@@ -184,6 +237,23 @@ test('a note\'s outline lists its client\'s unfinished projects with their open 
   const limited = (await call('GET', `/v1/notes/pm/${forProject.id}/outline`)).json();
   assert.deepEqual([limited.project.id, limited.projects.map((item) => item.name), limited.tasks], [project.id, ['Site rebuild'], []]);
   assert.deepEqual(limited.projects[0].tasks.map((one) => one.external_id), ['SDC-1']);
+});
+
+test('a meeting started for a client and project has that project\'s open tasks beside it, also once moved into a meeting folder', async () => {
+  const { store, client, project, call } = await setup();
+  const other = await store.createProject({ client_id: client.id, slug: 'retainer', name: 'Retainer' });
+  const task = (extra) => store.upsertTask({ client_id: client.id, source: 'linear', state: 'open', ...extra }, { quiet: true });
+  await task({ project_id: project.id, external_id: 'SDC-1', title: 'One' });
+  await task({ project_id: project.id, external_id: 'SDC-2', title: 'Two', due_date: '2026-12-14' });
+  await task({ project_id: other.id, external_id: 'SDC-3', title: 'Elsewhere' });
+  const note = (await call('POST', '/v1/workflows/meeting', { client: 'acme-co', project: project.id })).json();
+  const outline = (await call('GET', `/v1/notes/pm/${note.id}/outline`)).json();
+  assert.deepEqual([outline.client.slug, outline.project.id], ['acme-co', project.id]);
+  assert.deepEqual(outline.projects.map((item) => item.tasks.map((one) => one.external_id)), [['SDC-1', 'SDC-2']]);
+  // The recorder moves a note into its meeting folder: its ties, and so its tasks, stay.
+  await call('PUT', `/v1/notes/pm/${note.id}`, { path: 'Acme Co/Site rebuild/Call 2026-12-11/Notes.md' });
+  const moved = (await call('GET', `/v1/notes/pm/${note.id}/outline`)).json();
+  assert.deepEqual(moved.projects.map((item) => item.tasks.length), [2]);
 });
 
 test('the Meeting workflow starts a note for a client, and a project of theirs, to fill in', async () => {

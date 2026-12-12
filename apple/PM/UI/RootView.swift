@@ -27,6 +27,13 @@ struct RootView: View {
         // On screen, ask the server often whether anything changed (and coming back to the app asks straight away).
         .task(id: scenePhase) { await session.watchChanges(active: scenePhase == .active) }
         .onOpenURL { router.handle($0) }
+        #if os(macOS)
+        .sheet(item: Binding(get: { CallTranscription.shared.recordRequest }, set: { CallTranscription.shared.recordRequest = $0 })) { request in
+            RecordMeetingView(request: request).environment(session)
+        }
+        // Meetings a quit interrupted carry on transcribing.
+        .task(id: session.needsSignIn) { if !session.needsSignIn { CallTranscription.shared.resumePending() } }
+        #endif
         #if !os(macOS)
         .sheet(isPresented: $router.showLauncher) {
             LauncherView(model: launcher, close: { router.showLauncher = false })
@@ -69,6 +76,7 @@ struct RootView: View {
         .overlay(alignment: .bottom) { BannerView().padding(.bottom, 14) }
         .repoChooser()
         .dueDateChooser()
+        .taskDeleteConfirmation()
     }
 }
 
@@ -83,7 +91,12 @@ private struct Detail: View {
             case .projects: ProjectsScreen()
             case .clients: ClientsScreen()
             // Notes attach New task inside their own stack too.
+            // (On the Mac a note has its own sidebar for the tasks it shows.)
+            #if os(macOS)
+            case .notes: page
+            #else
             case .notes: page.taskPane()
+            #endif
             // Every other page gets a stack so a task opened as a page is pushed, with the standard Back button.
             default: PageStack { page.taskPane().newTaskToolbar() }
             }
@@ -170,6 +183,9 @@ private struct Sidebar: View {
                 .padding(.horizontal, 8)
             }
 
+            #if os(macOS)
+            CallRecordingPanel()
+            #endif
             SyncStatusButton().padding(.horizontal, 8)
 
             HStack(spacing: 6) {
@@ -347,7 +363,7 @@ struct DestinationView: View {
         case .project(let ref): ProjectDetailScreen(ref: ref).taskPane()
         case .client(let slug): ClientDetailScreen(slug: slug).taskPane()
         // On the Mac New task stays in the toolbar on these too (the iPad and iPhone have their own).
-        case .note(let id): NoteEditorScreen(id: id).macNewTaskToolbar()
+        case .note(let id): NoteEditorScreen(id: id).id(id).macNewTaskToolbar(relatedTasksToggle: true)
         case .task(let id): TaskDetailView(id: id, pushed: true).macNewTaskToolbar()
         // Only the iPhone's More tab pushes these, and it shows them itself.
         case .route: EmptyView()

@@ -31,6 +31,7 @@ struct PhoneRoot: View {
         .overlay(alignment: .bottom) { BannerView().padding(.bottom, 64) }
         .repoChooser()
         .dueDateChooser()
+        .taskDeleteConfirmation()
         .sheet(isPresented: Binding(get: { router.selectedTaskID != nil }, set: { if !$0 { router.selectedTaskID = nil } })) {
             if let id = router.selectedTaskID {
                 NavigationStack {

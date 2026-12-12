@@ -29,6 +29,12 @@ struct PMApp: App {
             // New task takes File's ⌘N from New Window (the one window is the app; a seferpm:// link goes to it).
             CommandGroup(replacing: .newItem) {
                 menuButton("New Task…", .newTaskInApp) { Shared.router.startNewTask() }
+                // Call Transcription: the Record sheet (set up in Settings first; nothing while a recording is going).
+                menuButton("New Recording…", .recordInApp) {
+                    guard !CallTranscription.shared.recorder.isRecording else { return }
+                    CallTranscription.shared.recordRequest = CTRecordRequest()
+                    MainWindow.show()
+                }
                 menuButton("Open Launcher", .launcherInApp) { LauncherPanel.shared.toggle() }
                 Divider()
                 menuButton("Sync", .syncInApp) { Task { await Shared.session.sync() } }
@@ -46,6 +52,18 @@ struct PMApp: App {
             Button("Open pm") { MainWindow.show() }
             Divider()
             Button("Plan my day") { router.openPlan(kind: "day", date: Day.today()); MainWindow.show() }
+            Divider()
+            if CallTranscription.shared.recorder.isRecording {
+                Button(CallTranscription.shared.recorder.isPaused ? "Resume recording" : "Pause recording") {
+                    if CallTranscription.shared.recorder.isPaused { CallTranscription.shared.resumeMeeting() } else { CallTranscription.shared.pauseMeeting() }
+                }
+                Button("Stop recording") { CallTranscription.shared.stopMeeting() }
+            } else {
+                Button("Start recording a meeting…") {
+                    CallTranscription.shared.recordRequest = CTRecordRequest()
+                    MainWindow.show()
+                }
+            }
             Button("Sync") { Task { await session.sync() } }
             Divider()
             SettingsLink { Text("Settings…") }

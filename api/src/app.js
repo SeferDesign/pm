@@ -15,12 +15,12 @@ import { planningRoutes } from './planning/routes.js';
 import { syncCalendars } from './planning/service.js';
 import { completeGoogleSignIn, defaultGoogleRedirect, googleAuthorizeUrl, googleRedirect } from './google.js';
 import { bizAuthorizeUrl, bizEndpoints, bizRedirect, bizEnvironments, completeBizSignIn, createPkce, ensureBizClient, listBizClients } from './biz.js';
-import { bodyWriters, dueWriters, linearTargetOf, moveWriters, stateForStatus, taskStatuses, writers } from './writes.js';
+import { bodyWriters, deleters, dueWriters, linearTargetOf, moveWriters, stateForStatus, taskStatuses, writers } from './writes.js';
 import { assigneesFor, createTask, destinationsFor, dueDateInput, scopeFor } from './create.js';
 import { createInLinear, createProjectInLinear, managements, onboardingKinds } from './onboarding.js';
 import { listClickupLocations, listClickupWorkspaces, listGithubRepos, listJiraLocations, listLinearInitiatives, listLinearLocations, listLinearProjects } from './directory.js';
 import { replaceNotes } from './notes-ingest.js';
-import { cleanPmNotePath, contentHash, fileNameFor, freePath, isConflictCopy, macSync, meetingNote, noteLimits, noteOutline, noteTasksRequest, pathFor, placeNote, presentNote, readNoteTasks, readSyncReport, taskKey } from './pm-notes.js';
+import { callSummaryRequest, cleanPmNotePath, contentHash, fileNameFor, freePath, isConflictCopy, macSync, meetingNote, noteLimits, noteOutline, noteTasksRequest, pathFor, placeNote, presentNote, readCallSummary, readNoteTasks, readSpeakerNames, readSyncReport, speakerLabels, speakerNamesRequest, taskKey, transcriptLimit } from './pm-notes.js';
 import { loadPlanning } from './planning/settings.js';
 import { followUpPrompt, followUps, pullRequestDetails, rerunFailedChecks } from './pulls.js';
 import { createWebhooks, webhookSources } from './webhooks.js';
@@ -578,6 +578,15 @@ export function createApp({
     return input;
   }
 
+  // Who is signed in, for clients that need the person's name (the Mac app labels your side of a recorded call with it). The shared
+  // access token belongs to no one, so it gets no user.
+  v1.get('/me', route(async (req, res) => {
+    const user = req.authUserId ? await store.getUserProfile(req.authUserId) : null;
+    if (!user) return res.json({ user: null });
+    const name = [user.first_name, user.last_name].map((part) => String(part ?? '').trim()).filter(Boolean).join(' ');
+    res.json({ user: { id: user.id, email: user.email, first_name: user.first_name || '', last_name: user.last_name || '', name } });
+  }));
+
   v1.get('/overview', route(async (req, res) => {
     const seenAt = await store.getSetting('changes_seen_at');
     const [counts, projects, focus, active, sync, agent, unseen, agents] = await Promise.all([
@@ -1016,6 +1025,45 @@ export function createApp({
     });
   }));
 
+  // A call transcript (recorded and transcribed by the Mac app) → AI's Summary, Decisions and Action items, or its guess at who
+  // Speaker 1, 2… are. Both run through `pm agent`, like tasks from a note, and are read with GET /notes/pm/ai/:launch.
+  const askAboutTranscript = async (req, purpose, build, title) => {
+    const note = await showNote(await findNote(req.params.id));
+    const transcript = String(note.content ?? '').trim() || fail(400, 'The note is empty');
+    if (transcript.length > transcriptLimit) fail(400, 'The transcript is too long for AI');
+    if (!(await agentStatus()).online) fail(409, 'AI runs through pm agent on your Mac, and it is not running. Start it with `pm agent install`');
+    const planning = await loadPlanning(store, req.authUserId ?? null).catch(() => ({}));
+    const extra = build(note, transcript, planning.claude_model || null);
+    return store.createLaunch({ projectId: note.project?.id ?? null, action: 'ai', title: `${title} ${note.title}`, options: { purpose, note_id: note.id, ...extra } });
+  };
+
+  v1.post('/notes/pm/:id/call-summary', route(async (req, res) => {
+    const launch = await askAboutTranscript(req, 'call-summary', (note, transcript, model) => ({ request: callSummaryRequest({ note, transcript, model }) }), 'Summary of');
+    res.status(202).json({ id: launch.id, status: launch.status });
+  }));
+
+  v1.post('/notes/pm/:id/speaker-names', route(async (req, res) => {
+    const launch = await askAboutTranscript(req, 'speaker-names', (note, transcript, model) => {
+      const labels = speakerLabels(transcript);
+      if (!labels.length) fail(400, 'This note has no Speaker 1, 2… to name');
+      return { labels, request: speakerNamesRequest({ note, transcript, labels, model }) };
+    }, 'Speaker names for');
+    res.status(202).json({ id: launch.id, status: launch.status });
+  }));
+
+  v1.get('/notes/pm/ai/:launch', route(async (req, res) => {
+    const launch = await store.getLaunch(req.params.launch);
+    const purpose = launch?.options?.purpose;
+    if (!launch || launch.action !== 'ai' || !['call-summary', 'speaker-names'].includes(purpose)) fail(404, 'Answer not found');
+    const done = launch.status === 'done';
+    res.json({
+      id: launch.id, status: launch.status, purpose, note_id: launch.options.note_id,
+      summary: done && purpose === 'call-summary' ? readCallSummary(launch.output) : null,
+      speakers: done && purpose === 'speaker-names' ? readSpeakerNames(launch.output, launch.options.labels ?? []) : null,
+      message: launch.status === 'failed' ? launch.message : launch.status === 'expired' ? 'pm agent did not pick this up. Is it running?' : null
+    });
+  }));
+
   // ----------------------------------------------------------------------------------------------------------- tasks
 
   v1.get('/tasks', route(async (req, res) => {
@@ -1106,6 +1154,24 @@ export function createApp({
       { what: `${providerLabels[task.source]} ${task.external_id}` })
       .catch((error) => fail(error.status === 409 ? 409 : 502, error.message));
   };
+
+  // Deletes a task at its source (Linear, ClickUp, Jira) and from pm. GitHub cannot delete issues through its API, so there the issue is
+  // closed as not planned instead. Pull requests are left alone. Nothing can be undone from here: the clients ask first.
+  v1.delete('/tasks/:id', route(async (req, res) => {
+    const task = await findTask(req.params.id);
+    if (task.kind === 'pr') fail(409, 'Pull requests are closed or merged on GitHub, not deleted');
+    const atSource = (write) => writeAtSource(task, write);
+    if (task.source === 'github') {
+      const result = await atSource((token, credential) => writers.github(task, 'dropped', { token, credential, fetch }));
+      await store.updateTask(task.id, { status: String(result.status).slice(0, 64), state: stateForStatus.dropped });
+      sync({ sources: ['github'] }).catch(() => {});
+      return res.json({ id: task.id, deleted: false, dropped: true, message: `GitHub cannot delete issues, so ${task.external_id} was closed as not planned` });
+    }
+    const remove = deleters[task.source] || fail(409, `pm can't delete ${providerLabels[task.source] || task.source} tasks`);
+    const result = await atSource((token, credential) => remove(task, { token, credential, fetch }));
+    await store.deleteTask(task.id);
+    res.json({ id: task.id, deleted: true, dropped: false, message: result.message });
+  }));
 
   v1.patch('/tasks/:id', route(async (req, res) => {
     const task = await findTask(req.params.id);
