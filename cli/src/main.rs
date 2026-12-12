@@ -124,7 +124,7 @@ enum Cmd {
     Done { id: u64 },
     /// Open a task again: reopen it in GitHub, or move it back to its open status in ClickUp, Linear or Jira.
     Reopen { id: u64 },
-    /// Drop a task: close it as not planned in GitHub, or cancel it in ClickUp, Linear or Jira.
+    /// Close a task as not planned: close it as not planned in GitHub, or cancel it in ClickUp, Linear or Jira.
     Drop { id: u64 },
     /// Delete a task at its source (Linear, ClickUp or Jira; GitHub cannot delete issues, so it closes it as not planned). Asks first.
     Delete {

@@ -18,7 +18,8 @@ struct TaskMenu: View {
                 if !task.isActive { Button("Start") { Task { await session.update(task, status: "in_progress") } } }
                 Button("Mark done") { Task { await session.update(task, status: "done") } }
             }
-            Button("Drop") { Task { await session.update(task, status: "dropped") } }
+            // Closed at GitHub as not planned; cancelled in ClickUp, Linear and Jira.
+            Button("Close as not planned") { Task { await session.update(task, status: "dropped") } }
         }
         if !onPage { Button(task.focus ? "Remove from focus" : "Add to focus") { Task { await session.update(task, focus: !task.focus) } } }
         Menu("Plan for") {
@@ -47,9 +48,10 @@ struct TaskMenu: View {
             Divider()
             Link("Open in \(task.sourceName)", destination: SourceLinks.destination(for: url, source: task.source))
         }
-        if task.canDelete {
+        // (A GitHub issue cannot be deleted, only closed as not planned, which is already above.)
+        if task.canDelete && task.source != "github" {
             Divider()
-            Button(task.source == "github" ? "Close as not planned…" : "Delete task…", role: .destructive) { session.deleteRequest = task }
+            Button("Delete task…", role: .destructive) { session.deleteRequest = task }
         }
     }
 }

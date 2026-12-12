@@ -183,11 +183,11 @@ either project: follow a Linear project, not the team, in the projects you move 
 
 ## Changing tasks
 
-Start, done, reopen and drop work for GitHub, ClickUp, Linear and Jira: the status circle on a task in the web app (start → done → open,
-with Undo on the message that follows), or `pm start|done|reopen|drop <id>`. pm makes the change with the account
+Start, done, reopen and close as not planned (`drop`) work for GitHub, ClickUp, Linear and Jira: the status circle on a task in the web app (start → done → open,
+with Undo on the message that follows), or `pm start|done|reopen|drop <id>`. In the Mac, iPhone and iPad apps, **Close as not planned** is in the task menus. pm makes the change with the account
 that reads the project:
 
-| | Start | Done | Reopen | Drop |
+| | Start | Done | Reopen | Close as not planned |
 | --- | --- | --- | --- | --- |
 | GitHub issue | assigned to you (GitHub has no in-progress state) | closed as completed | reopened | closed as not planned |
 | ClickUp | the list's first working status, assigned to you | the list's closed status (or, if it has none, its done status) | the list's open status | the closed status |
@@ -206,7 +206,7 @@ iPad (also in the right-click menu on a task row), or `pm delete <id>`. All of t
 | Linear | deletes the issue (`issueDelete`) |
 | ClickUp | deletes the task |
 | Jira | deletes the issue and its sub-tasks |
-| GitHub issue | cannot be deleted through GitHub's API, so it is closed as not planned instead (the same as Drop) |
+| GitHub issue | cannot be deleted through GitHub's API, so it is closed as not planned instead (the same as Close as not planned) |
 
 An issue that is already gone at its source is just removed from pm. Pull requests and notes tasks are refused. Notes tied to a
 deleted task stay, untied. There is no undo. The MCP server does not offer it: an agent should not be able to delete your tasks.
