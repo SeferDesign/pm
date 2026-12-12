@@ -32,8 +32,13 @@ pub(crate) fn run(command: Cmd, out: &Out) -> Result<()> {
         Cmd::PushNotes => notes_push(&config, &api, out),
         Cmd::Status => status(&api, out),
         Cmd::Ls(args) => {
+            // Waiting and in review are marks on open tasks.
+            let (state, hold) = match args.state.as_deref() {
+                Some(held @ ("waiting" | "in_review")) => (Some("open".to_string()), Some(held.to_string())),
+                _ => (args.state, None),
+            };
             let path = format!("/tasks{}", query(&[
-                ("client", args.client), ("project", args.project), ("source", args.source), ("state", args.state),
+                ("client", args.client), ("project", args.project), ("source", args.source), ("state", state), ("hold", hold),
                 ("focus", args.focus.then(|| "true".into())), ("q", args.q), ("limit", Some(args.limit.to_string())),
             ]));
             let tasks = api.get(&path)?;
@@ -242,6 +247,23 @@ Marked {} seen.", chosen.len()), json!({ "tasks": list, "seen": chosen.len() }))
         Cmd::OnboardProject(args) => onboard_project(&api, args, out),
         Cmd::NewRepo(args) => new_repo(&api, args, out),
         Cmd::Start { id } => set_status(&api, id, "in_progress", out),
+        Cmd::InReview { id } => set_status(&api, id, "in_review", out),
+        Cmd::Wait { id, on, until } => {
+            let mut body = json!({ "status": "waiting" });
+            if let Some(who) = on {
+                body["waiting_on"] = json!(who);
+            }
+            if let Some(day) = until {
+                body["follow_up_on"] = json!(plan_day(&day, &today())?);
+            }
+            let task = api.patch(&format!("/tasks/{id}"), &body)?;
+            let text = match task.get("message").and_then(Value::as_str) {
+                Some(message) => format!("{}\n{message}", task_line(&task)),
+                None => task_line(&task),
+            };
+            out.done(text, json!({ "task": task }));
+            Ok(())
+        }
         Cmd::Done { id } => set_status(&api, id, "done", out),
         Cmd::Reopen { id } => set_status(&api, id, "open", out),
         Cmd::Drop { id } => set_status(&api, id, "dropped", out),

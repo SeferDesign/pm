@@ -240,9 +240,27 @@ extension PMTask {
     /// "Overdue", "Today", "Dec 12": the due date as a chip says it.
     var dueText: String? {
         guard let dueDate, !isDone else { return nil }
+        // A waiting task is with someone else, so a day gone by is not "overdue".
+        if isWaiting && dueDate < Day.today() { return Day.short(dueDate) }
         return dueDate < Day.today() ? "Overdue · \(Day.short(dueDate))" : Day.relative(dueDate)
     }
-    var isOverdue: Bool { !isDone && (dueDate ?? "9999") < Day.today() }
+    var isOverdue: Bool { !isDone && !isWaiting && (dueDate ?? "9999") < Day.today() }
+}
+
+/// "Waiting on Dana" (the hourglass) or "In review" (an eye) on a task that is one; nothing otherwise. `full` adds how long and the follow-up day.
+struct HoldChip: View {
+    var task: PMTask
+    var full = false
+
+    var body: some View {
+        if task.isWaiting {
+            let due = task.followUpDue()
+            Chip(full ? task.waitingText() : (task.holdNote.map { "Waiting on \($0)" } ?? "Waiting"), icon: "hourglass", tint: due ? Theme.danger : Theme.secondary)
+                .help(task.waitingText()).accessibilityLabel(task.waitingText() + (due ? ", time to follow up" : ""))
+        } else if task.isInReview {
+            Chip("In review", icon: "eye", tint: Theme.accent)
+        }
+    }
 }
 
 /// One task as a line: status, title, then where it is from and when it is due. Used in every list.
@@ -276,7 +294,8 @@ struct TaskRow: View {
                     if showClient, let client = task.clientName { ClientChip(name: client, color: task.clientColorValue) }
                     if showProject, let project = task.projectName { ProjectChip(name: project) }
                     if let label = task.assignedLabel { Chip(label, icon: "user-round", tint: Theme.accent).help(task.assignedText) }
-                    if let plan = task.plannedFor, !task.isDone { Chip(Day.relative(plan), icon: "calendar") }
+                    HoldChip(task: task)
+                    if let plan = task.plannedFor, !task.isDone, !task.isWaiting { Chip(Day.relative(plan), icon: "calendar") }
                     if let due = task.dueText { Chip(due, icon: "flag", tint: task.isOverdue ? Theme.danger : Theme.secondary) }
                     ForEach(task.prStatus?.problemTexts ?? [], id: \.self) { Chip($0, icon: "triangle-alert", tint: Theme.danger) }
                     Lucide(task.sourceIcon, size: 12).foregroundStyle(Theme.tertiary)
@@ -298,7 +317,8 @@ struct TaskRow: View {
             Text(task.title).font(Theme.body).foregroundStyle(task.isDone ? Theme.secondary : Theme.primary).strikethrough(task.isDone).lineLimit(1)
             Spacer(minLength: 8)
             if task.focus { Lucide("star-filled", size: 10).foregroundStyle(Theme.inProgress).accessibilityLabel("Focus") }
-            if let plan = task.plannedFor, !task.isDone { Chip(Day.relative(plan), icon: "calendar") }
+            HoldChip(task: task)
+            if let plan = task.plannedFor, !task.isDone, !task.isWaiting { Chip(Day.relative(plan), icon: "calendar") }
             if let due = task.dueText { Chip(due, icon: "flag", tint: task.isOverdue ? Theme.danger : Theme.secondary) }
             if let problem = task.prStatus?.problemTexts.first { Chip(problem, icon: "triangle-alert", tint: Theme.danger) }
             if let label = task.assignedLabel { Chip(label, icon: "user-round", tint: Theme.accent).help(task.assignedText) }

@@ -18,7 +18,7 @@ once it is 2pm or later (in your planning time zone on the web, on this Mac or p
    a lunch event, or a break named lunch, keeps nothing extra clear; if meetings leave no 30 minutes in the window,
    nothing can be kept.
 2. **Candidates.** Open tasks are ranked: overdue and missed plans first, then tasks planned or due in the range, tasks
-   in progress, focus tasks, and a bonus for priority. A task blocked by another that is still open (Linear's *blocked by*) ranks lower, and is left out unless it would score well anyway. Done tasks and pull requests are left out. What is planned
+   in progress, focus tasks, and a bonus for priority. A waiting task (with the client, or someone else) is left out until its follow-up day, and is offered then. A task blocked by another that is still open (Linear's *blocked by*) ranks lower, and is left out unless it would score well anyway. Done tasks and pull requests are left out. What is planned
    depends on **Plan by** (below): by **project** (the default) the tasks of one project become a single item, named
    "Client - project", and a block is time on that project; by **task**, each task is its own item and block.
    A task with no estimate and no subtasks is one block of 60 minutes by default. In a gap between 30 and 90 minutes long it takes the whole

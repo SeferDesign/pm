@@ -122,9 +122,11 @@ extension AppSession {
     func loadAttention() async {
         async let tasks: [PMTask]? = try? get("/tasks", query: ["scheduled": "true", "limit": "500"])
         async let pulls: [PMTask]? = try? get("/tasks", query: ["kind": "pr", "limit": "200"])
+        async let waiting: [PMTask]? = try? get("/tasks", query: ["hold": "waiting", "limit": "200"])
         async let plan = todaysPlanBlocks()
-        let (found, foundPulls, blocks) = await (tasks, pulls, plan)
+        let (found, foundPulls, foundWaiting, blocks) = await (tasks, pulls, waiting, plan)
         if let found { todayTasks = found }
+        if let foundWaiting { waitingTasks = foundWaiting.filter(\.isWaiting) }
         if let foundPulls { pullRequests = PullRequestList.open(foundPulls) }
         todayPlan = blocks
     }

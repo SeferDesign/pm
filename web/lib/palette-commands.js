@@ -13,6 +13,7 @@ export const pages = [
 const commands = [
   { key: 'sync', label: 'Sync all sources', hint: 'GitHub, ClickUp, Linear, Jira', action: 'sync', words: 'refresh update pull fetch' },
   { key: 'plan-day', label: 'Plan my day', hint: 'From your calendar and tasks', href: '/plan', words: 'agenda calendar schedule today' },
+  { key: 'waiting', label: 'Waiting on others', hint: 'Tasks with the client or someone else', href: '/tasks?state=waiting', words: 'client follow up with hold blocked' },
   { key: 'review', label: 'Weekly review', hint: 'What got done and what slipped', href: '/review', words: 'week summary slipped done last' },
   { key: 'new-note', label: 'Notes', hint: 'Write or open a note', href: '/notes', words: 'new note write meeting' },
   { key: 'settings', label: 'Settings', hint: 'Your account and preferences', href: '/settings/account', words: 'preferences account password security api keys notifications' }

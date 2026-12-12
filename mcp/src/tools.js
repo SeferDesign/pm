@@ -68,6 +68,7 @@ export const tools = [
       source: z.enum(['github', 'clickup', 'linear', 'jira']).optional(),
       state: z.enum(['open', 'active', 'done', 'completed', 'not_planned', 'all']).default('open').describe('done is every finished task; completed and not_planned (closed without doing it) split it'),
       focus: z.boolean().optional().describe('Only starred tasks'),
+      hold: z.enum(['waiting', 'in_review']).optional().describe('Only tasks that are waiting (on the client or someone else) or in review'),
       scheduled: z.boolean().optional().describe('Only tasks planned for a day or with a due date'),
       assigned: z.boolean().optional().describe('Only tasks someone else assigned to the person that they have not marked as seen; each has assigned_by (null when the source does not say) and assigned_at'),
       kind: z.enum(['pr', 'issue', 'task']).optional().describe('Only pull requests (pr), issues or plain tasks; pr lists every open pull request, including those shown with their task'),
@@ -135,7 +136,9 @@ export const tools = [
       assignment_seen: z.literal(true).optional().describe('Say the person has seen that someone assigned this task to them (it stops being listed as newly assigned)'),
       planned_for: day('The day to plan the task for').nullable().optional().describe('A day to plan the task for (YYYY-MM-DD), or null to clear it'),
       due_date: day('The due date').nullable().optional().describe('Change the due date at its source (ClickUp, Linear or Jira) to a day (YYYY-MM-DD), or null to remove it'),
-      status: z.enum(['open', 'in_progress', 'done', 'dropped']).optional().describe('Change it at its source (GitHub, ClickUp, Linear or Jira)'),
+      status: z.enum(['open', 'in_progress', 'done', 'dropped', 'in_review', 'waiting']).optional().describe('Change it at its source (GitHub, ClickUp, Linear or Jira). in_review and waiting (with the client, or on someone else) move it to the source\'s matching status where there is one, and otherwise only mark it in pm; any other status ends the mark'),
+      waiting_on: z.string().max(255).nullable().optional().describe('With status waiting (or on a task that is waiting): who it is waiting on, or null for nobody'),
+      follow_up_on: day('The day to follow up').nullable().optional().describe('With status waiting (or on a task that is waiting): the day to follow up (YYYY-MM-DD), or null for none. The task leaves the schedule until then'),
       body: z.string().max(100000).nullable().optional().describe('Replace the description, as Markdown (GitHub, ClickUp and Linear), or null to remove it'),
       project: z.union([z.string().min(1), z.number().int()]).optional().describe('Move a Linear task to this project (slug or id, as listed by the list tools), in Linear too')
     },

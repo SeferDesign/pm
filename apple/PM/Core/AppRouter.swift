@@ -106,6 +106,8 @@ final class AppRouter {
     var selectedTaskID: Int?
     /// A plan to show when the Plan page opens (from the launcher).
     var planRequest: PlanRequest?
+    /// A state for the Tasks page to open on ("waiting", from the launcher); the page takes it and clears it.
+    var tasksState: String?
     /// Bumped by ⌘T (Go → Jump to Today): the Plan page and Upcoming's calendar go back to today, whatever day or month they show.
     var todayRequests = 0
     /// The New task form, asked for from the launcher on iPhone and iPad (the Mac opens its own window).

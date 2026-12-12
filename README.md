@@ -95,7 +95,7 @@ on another Mac needs that key (`TOKEN_ENCRYPTION_KEY` in `.env`) or the accounts
   or with `pm project edit`. In the web app, the GitHub and ClickUp fields search what your connected accounts can see,
   and **Choose…** next to a repository folder and the notes file opens a Finder dialog on your Mac (through `pm agent`,
   since browsers never hand a page a file's full path).
-- A **task** is open, in progress, or finished (completed, or closed as not planned: the Tasks page and `pm ls --state` list each). Star tasks to keep them under **Focus** on the In Progress page.
+- A **task** is open, in progress, or finished (completed, or closed as not planned: the Tasks page and `pm ls --state` list each). Star tasks to keep them under **Focus** on the In Progress page. A task can also be **Waiting** (with the client; it leaves your schedule until its follow-up day) or **In review**, mapped to the source's own status where there is one (see [docs/sources.md](docs/sources.md#in-review-and-waiting)).
 
 See [docs/sources.md](docs/sources.md) for how notes link to clients and how each source maps to tasks.
 

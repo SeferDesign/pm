@@ -1,7 +1,8 @@
 // The morning message: today's plan, what is overdue, pull requests waiting on you and what changed overnight. It reads what the
 // rest of pm already keeps: planned and due tasks, the Changes feed (task events) and the pull request status each sync stores.
 import { dayOf } from '../planning/time.js';
-import { overdueTasks } from './detect.js';
+import { followUpTasks, overdueTasks } from './detect.js';
+import { scheduledDay } from '../holds.js';
 
 const dayLabel = (day) => new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(new Date(`${day}T12:00:00Z`));
 const plural = (count, one, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
@@ -32,7 +33,8 @@ export async function buildDigest(store, { now = new Date(), zone = 'UTC', revie
   const scheduled = await store.listTasks({ scheduled: true, limit: 2000 });
   const projects = await store.listProjects({ status: 'all' });
   const assignedOnly = new Set(projects.filter((project) => project.assigned_only).map((project) => project.id));
-  const planned = scheduled.filter((task) => (task.planned_for ? task.planned_for === today : task.due_date === today));
+  const planned = scheduled.filter((task) => task.hold !== 'waiting' && scheduledDay(task) === today);
+  const followUps = followUpTasks(scheduled, today);
   const overdue = overdueTasks(scheduled, today, { assignedOnly });
   const waiting = [
     ...reviews.map((request) => ({ title: `Review: ${request.title}`, detail: `${request.repo}#${request.number}${request.author ? ` by ${request.author}` : ''}`, url: request.url })),
@@ -46,12 +48,13 @@ export async function buildDigest(store, { now = new Date(), zone = 'UTC', revie
   const sections = [
     section('plan', `Today (${dayLabel(today)})`, planned, (task) => ({ title: task.title, detail: whereOf(task), url: taskPath(task.id) })),
     section('overdue', 'Overdue', overdue, ({ task, late }) => ({ title: task.title, detail: [whereOf(task), `${late.why === 'due' ? 'due' : 'planned'} ${dayLabel(late.day)}`].filter(Boolean).join(' · '), url: taskPath(task.id) })),
+    section('follow_ups', 'Follow up', followUps, (task) => ({ title: task.title, detail: [whereOf(task), task.hold_note ? `waiting on ${task.hold_note}` : null].filter(Boolean).join(' · '), url: taskPath(task.id) })),
     section('prs', 'Pull requests waiting on you', waiting, (item) => item),
     section('changes', 'Overnight', events, (event) => ({ title: event.title, detail: [eventWords[event.kind] || event.kind, event.client_name].filter(Boolean).join(' · '), url: taskPath(event.task_id) }))
   ].filter((entry) => entry.count);
   const counts = Object.fromEntries(sections.map((entry) => [entry.key, entry.count]));
   const parts = [
-    counts.plan && `${plural(counts.plan, 'task')} for today`, counts.overdue && `${counts.overdue} overdue`,
+    counts.plan && `${plural(counts.plan, 'task')} for today`, counts.overdue && `${counts.overdue} overdue`, counts.follow_ups && `${plural(counts.follow_ups, 'follow-up')} due`,
     counts.prs && `${plural(counts.prs, 'pull request')} waiting on you`, counts.changes && `${plural(counts.changes, 'change')} overnight`
   ].filter(Boolean);
   const summary = parts.join(' · ');
