@@ -105,6 +105,17 @@ struct LogicTests {
         #expect(sections.flatMap { $0.tasks.map(\.id) } == [1, 2, 3])
     }
 
+    @Test func monthsStepAndLayOutAsMondayFirstWeeks() {
+        #expect(Day.addingMonths(1, to: "2026-12") == "2027-01")
+        #expect(Day.addingMonths(-1, to: "2026-01") == "2025-12")
+        let weeks = Day.monthWeeks("2026-12") // 1 December 2026 is a Tuesday
+        #expect(weeks.count == 5)
+        #expect(weeks.first?.first == "2026-11-30")
+        #expect(weeks.last?.last == "2027-01-03")
+        #expect(Day.monthWeeks("2027-02").count == 4)
+        #expect(Day.monthLabel("2026-12") == "December 2026")
+    }
+
     @Test func upcomingBuckets() {
         func task(_ id: Int, due: String?, planned: String? = nil) -> PMTask {
             PMTask(id: id, title: "T\(id)", source: "github", state: "open", dueDate: due, plannedFor: planned, focus: false)

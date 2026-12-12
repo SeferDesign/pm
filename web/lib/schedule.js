@@ -39,3 +39,31 @@ export function bucketTasks(tasks, today) {
 
 /** The Monday of the week a day is in. */
 export const mondayOf = (day) => addDays(day, -weekdayIndex(day));
+
+/** "2026-12" for a day. */
+export const monthOf = (day) => day.slice(0, 7);
+
+/** The month `count` months from `month` ("2026-12"), as "YYYY-MM". */
+export function addMonths(month, count) {
+  const total = Number(month.slice(0, 4)) * 12 + Number(month.slice(5, 7)) - 1 + count;
+  return `${Math.floor(total / 12)}-${String((total % 12) + 1).padStart(2, '0')}`;
+}
+
+/** Every day the month's calendar shows, as weeks of seven (Monday first): whole weeks, so the first and last may spill into the next month. */
+export function monthWeeks(month) {
+  const first = `${month}-01`;
+  const last = addDays(`${addMonths(month, 1)}-01`, -1);
+  const weeks = [];
+  for (let start = mondayOf(first); start <= last; start = addDays(start, 7)) weeks.push(Array.from({ length: 7 }, (_, index) => addDays(start, index)));
+  return weeks;
+}
+
+/** Scheduled tasks by the day they are scheduled for: { "2026-12-10": [task, …] }. */
+export function tasksByDay(tasks) {
+  const days = {};
+  for (const task of tasks) {
+    const day = scheduledDay(task)?.slice(0, 10);
+    if (day) (days[day] ||= []).push(task);
+  }
+  return days;
+}
