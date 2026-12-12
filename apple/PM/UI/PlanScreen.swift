@@ -29,6 +29,8 @@ struct PlanScreen: View {
     @State private var failure: String?
 
     private var start: String { kind == "week" ? Day.monday(of: date) : date }
+    /// Nothing is planned in the past: a day before today, or a week that is over (one that has begun is planned from today on).
+    private var past: Bool { (kind == "week" ? Day.adding(6, to: start) : start) < Day.today() }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -46,7 +48,7 @@ struct PlanScreen: View {
             Divider().overlay(Theme.divider)
             if plan == nil, loaded {
                 // A form, like the others (Meeting, a new client): it is the page, not something inside a scroll view.
-                PlanStart(kind: kind, date: start, selected: $date) { self.plan = $0 }
+                PlanStart(kind: kind, date: start, past: past, selected: $date) { self.plan = $0 }
                     .refreshable { await load() }
             } else {
                 ScrollView {
@@ -129,6 +131,8 @@ struct PlanStart: View {
     @Environment(AppSession.self) private var session
     var kind: String
     var date: String
+    /// The day or week is before today: it can be looked at but not planned.
+    var past = false
     /// The page's chosen day: the mini calendar shows it (the week it is in, for a week) and changes it.
     @Binding var selected: String
     var created: (Plan) -> Void
@@ -151,7 +155,11 @@ struct PlanStart: View {
                     ])
                 }
             } footer: {
-                Text("Fits your tasks around your calendar. Nothing is booked until you approve it.")
+                if past {
+                    Text("Plans cannot be made for \(kind == "week" ? "a week" : "a day") before today.").foregroundStyle(Theme.danger)
+                } else {
+                    Text("Fits your tasks around your calendar. Nothing is booked until you approve it.")
+                }
             }
             Section {
                 HStack(spacing: 8) {
@@ -159,7 +167,7 @@ struct PlanStart: View {
                         .buttonStyle(.prominent).keyboardShortcut(.defaultAction)
                     Button(busy == "rules" ? "Planning…" : "Plan without AI") { Task { await make(claude: false) } }.buttonStyle(.quiet)
                 }
-                .disabled(busy != nil)
+                .disabled(busy != nil || past)
             }
         }
         .pageForm()
@@ -242,6 +250,8 @@ struct PlanBody: View {
     }
 
     private var dirty: Bool { !edits.isEmpty }
+    /// A plan for days before today stays to look at, but is not planned again or revised.
+    private var past: Bool { plan.endDate < Day.today() }
     private var ignoredCount: Int { plan.days.reduce(0) { $0 + $1.events.filter { $0.ignored == true }.count } }
 
     var body: some View {
@@ -323,7 +333,7 @@ struct PlanBody: View {
         Menu {
             if !plan.isLocked {
                 Button("Re-run", icon: "rotate-cw") { Task { await rerun() } }
-                    .disabled(plan.isDrafting)
+                    .disabled(plan.isDrafting || past)
                     .help("Plan again from scratch with the same request, counting ignored events as free. Replaces your edits.")
             }
             Button("Discard", icon: "trash-2") { Task { await discard() } }
@@ -374,7 +384,7 @@ struct PlanBody: View {
                 Button("Save") { Task { await run("save") { try await save(current) } } }.buttonStyle(.quiet)
             }
             Button(busy == "rerun" ? "Planning…" : "Re-run") { Task { await rerun() } }.buttonStyle(.quiet)
-                .disabled(plan.isDrafting)
+                .disabled(plan.isDrafting || past)
                 .help("Plan again from scratch with the same request, counting ignored events as free. Replaces your edits.")
             if !primaryFirst { bookButton(current) }
         }
@@ -451,7 +461,7 @@ struct PlanBody: View {
                     TextField("Ask AI to change it: keep the afternoon clear", text: $instruction).textFieldStyle(.roundedBorder)
                         .onSubmit { Task { await revise() } }
                     Button { Task { await revise() } } label: { Label(busy == "revise" ? "Asking…" : "Revise", icon: "sparkles") }
-                        .buttonStyle(.quiet).disabled(instruction.trimmingCharacters(in: .whitespaces).isEmpty || busy != nil || plan.isDrafting)
+                        .buttonStyle(.quiet).disabled(instruction.trimmingCharacters(in: .whitespaces).isEmpty || busy != nil || plan.isDrafting || past)
                 }.padding(.top, 4)
             }
         }
@@ -796,7 +806,7 @@ struct MiniCalendar: View {
         return Button { selected = week ? Day.monday(of: day) : day } label: {
             Text("\(Int(day.suffix(2)) ?? 0)")
                 .font(Theme.small).monospacedDigit()
-                .foregroundStyle(chosen ? Theme.onAccent : dimmed ? Theme.tertiary : Theme.primary)
+                .foregroundStyle(chosen ? Theme.onAccent : dimmed ? Theme.tertiary : day < today ? Theme.secondary : Theme.primary)
                 .frame(maxWidth: .infinity, minHeight: Theme.scale > 1 ? 38 : 30)
                 .background {
                     // A week is Monday to Sunday (as plans count it), so on a grid that starts on Sunday it can run over into the next row.

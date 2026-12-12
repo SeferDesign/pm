@@ -23,7 +23,7 @@ const statusText = { drafting: 'AI is planning', proposed: 'Proposed', locked: '
  * One plan: the proposed blocks beside the calendar, editable until it is booked. Edits are kept here (start time and
  * length by block) and saved when you book, or with "Save changes".
  */
-export default function PlanView({ initial }) {
+export default function PlanView({ initial, past = false }) {
   const clock12 = useClock();
   const said = useLocalized();
   const router = useRouter();
@@ -100,8 +100,8 @@ export default function PlanView({ initial }) {
               </Button>
               {dirty ? <Button variant="ghost" size="sm" disabled={busy} onClick={() => setEdits({})}><Undo2 aria-hidden="true" /> Undo</Button> : null}
               {dirty ? <Button variant="outline" size="sm" disabled={busy || drafting} onClick={() => run('save', save, 'Saved')}>Save</Button> : null}
-              <Button variant="outline" size="sm" disabled={busy || drafting}
-                title="Plan again from scratch with the same request, counting ignored events as free. Replaces your edits."
+              <Button variant="outline" size="sm" disabled={busy || drafting || past}
+                title={past ? 'This plan is for days before today' : 'Plan again from scratch with the same request, counting ignored events as free. Replaces your edits.'}
                 onClick={() => { if (dirty && !window.confirm('Re-running replaces your edits. Continue?')) return; run('rerun', () => apiFetch(`/plans/${plan.id}/rerun`, { method: 'POST', body: {} }), 'Planning again', { inProgress: true }); }}>
                 <RotateCw aria-hidden="true" /> {busy === 'rerun' ? 'Planning…' : 'Re-run'}
               </Button>
@@ -206,7 +206,7 @@ export default function PlanView({ initial }) {
           {!locked ? (
             <form className="flex gap-2" onSubmit={(event) => { event.preventDefault(); if (instruction.trim()) run('revise', () => apiFetch(`/plans/${plan.id}/revise`, { method: 'POST', body: { instruction } }), 'Asked AI to revise it', { inProgress: true }).then(() => setInstruction('')); }}>
               <Input id="plan-instruction" className="min-w-0 flex-1" aria-label="Ask AI to change the plan" value={instruction} onChange={(event) => setInstruction(event.target.value)} placeholder="Ask AI to change it: keep the afternoon clear" />
-              <Button type="submit" variant="outline" size="sm" disabled={!instruction.trim() || busy || drafting}><Sparkles aria-hidden="true" /> {busy === 'revise' ? 'Asking…' : 'Revise'}</Button>
+              <Button type="submit" variant="outline" size="sm" disabled={!instruction.trim() || busy || drafting || past}><Sparkles aria-hidden="true" /> {busy === 'revise' ? 'Asking…' : 'Revise'}</Button>
             </form>
           ) : null}
         </section>

@@ -760,8 +760,9 @@ mod tests {
         let text = calendar_text(&tasks, &[], &json!({}), "2026-12", "2026-12-09").unwrap();
         let lines: Vec<&str> = text.lines().collect();
         assert_eq!(lines[0], "December 2026");
-        // 1 December 2026 is a Tuesday: the first week starts under Tue, and the 9th (today) is bracketed.
-        assert_eq!(lines[2].trim_start(), "1    2    3    4    5    6");
+        // 1 December 2026 is a Tuesday: the first week (Sunday first) starts under Tue, and the 9th (today) is bracketed.
+        assert_eq!(lines[1], " Sun  Mon  Tue  Wed  Thu  Fri  Sat");
+        assert_eq!(lines[2].trim_start(), "1    2    3    4    5");
         assert!(lines[3].trim_start().starts_with('1'));
         assert!(lines[4].contains("[ 9]"));
         assert!(text.contains("Thu 2026-12-10\n") && text.contains("Also the 10th") && !text.contains("Next month"));

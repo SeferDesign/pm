@@ -255,6 +255,7 @@ struct SnapshotTests {
             await renderInWindow(PlanStart(kind: "day", date: today, selected: .constant(today)) { _ in }, name: "plan-start", dark: dark, size: CGSize(width: 700, height: 620))
             await renderInWindow(PlanStart(kind: "week", date: Day.monday(of: today), selected: .constant(Day.monday(of: today))) { _ in }, name: "plan-start-week", dark: dark, size: CGSize(width: 700, height: 620))
             await renderInWindow(PlanStart(kind: "day", date: today, selected: .constant(today)) { _ in }, name: "plan-start-phone", dark: dark, size: CGSize(width: 390, height: 640))
+            await renderInWindow(PlanStart(kind: "day", date: Day.adding(-3, to: today), past: true, selected: .constant(Day.adding(-3, to: today))) { _ in }, name: "plan-start-past", dark: dark, size: CGSize(width: 700, height: 620))
             await renderInWindow(HStack(spacing: 10) { Button("Re-run") {}.buttonStyle(.quiet); Button("Approve & book") {}.buttonStyle(.prominent); Button("Mark done") {}.buttonStyle(.tinted(Theme.success)); Button("Disabled") {}.buttonStyle(.quiet).disabled(true) }.padding(20),
                                  name: "buttons", dark: dark, size: CGSize(width: 520, height: 70))
             #else

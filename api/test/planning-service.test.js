@@ -14,6 +14,15 @@ const tz = 'America/Chicago';
 const DAY = '2030-06-12'; // a Wednesday far enough ahead that "now" never matters
 const at = (time, day = DAY) => instantAt(day, toMinutes(time), tz).getTime();
 const oauth = { github: {}, clickup: {}, linear: {}, google: { clientId: 'g', clientSecret: 's', redirectUri: 'http://localhost:9102/connect/google/callback' }, biz: {}, tokenKey: key, appUrl: 'https://pm.loc:9543' };
+test('a day before today, or a week that is over, cannot be planned', async () => {
+  const { call } = await setup([], { agent: false });
+  const day = await call('POST', '/plans', { kind: 'day', date: '2020-06-10' });
+  assert.deepEqual([day.statusCode, day.json().error], [409, 'Plans cannot be made for a day before today']);
+  const week = await call('POST', '/plans', { kind: 'week', date: '2020-06-10' });
+  assert.deepEqual([week.statusCode, week.json().error], [409, 'Plans cannot be made for a week before today']);
+  assert.equal((await call('POST', '/plans', { kind: 'day', date: DAY })).statusCode, 201);
+});
+
 test('an Apple app that asked with engine "device" answers the request itself: no agent, no queued launch, and the plan is marked as made on a device', async () => {
   const { call, store } = await setup([meeting], { agent: false });
   const drafting = (await call('POST', '/plans', { kind: 'day', date: DAY, engine: 'device' })).json();
