@@ -69,6 +69,13 @@ async function seeded(store) {
     state: 'in_progress', status: 'In Progress', kind: 'issue', seen_at: '2026-12-01 00:00:00'
   });
   await inject(app, { method: 'PATCH', url: '/v1/tasks/1', headers: auth, payload: { focus: true } });
+  // An agent run that ended in a merged pull request, and one that failed.
+  const run = await store.createLaunch({ taskId: 1, projectId: project.id, action: 't3', title: 'Move DNS', options: { model: 'gpt-5.5', provider: 'codex' } });
+  await store.finishLaunch(run.id, { ok: true, message: 'Started', url: 'https://t3.example.com/thread/abc' });
+  await store.saveThreads([{ task_id: 1, thread_id: 'abc', link: 'https://t3.example.com/thread/abc', status: 'settled', pr_url: 'https://github.com/acme/site/pull/9', pr_state: 'merged' }]);
+  const failed = await store.createLaunch({ taskId: 1, projectId: project.id, action: 'claude', title: 'Move DNS' });
+  await store.finishLaunch(failed.id, { ok: false, message: 'pm agent could not start it' });
+  await store.pruneLaunches();
   await store.saveAccount({ provider: 'github', external_id: '501', login: 'octo', name: 'Octo Cat', avatar_url: 'https://example.com/octo.png', scopes: 'repo', token_encrypted: 'x' });
   return { app, store };
 }
@@ -101,7 +108,9 @@ const endpoints = [
   ['sync', '/v1/sync'],
   ['accounts', '/v1/accounts'],
   ['search', '/v1/search?q=dns'],
-  ['pulse', '/v1/pulse']
+  ['pulse', '/v1/pulse'],
+  ['runs', '/v1/tasks/1/runs'],
+  ['agent-runs', '/v1/agent-runs']
 ];
 
 // MySQL is what production runs on, and the in-memory store the other tests use answers some of these differently (the

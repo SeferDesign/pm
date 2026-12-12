@@ -1,0 +1,130 @@
+{
+  "days": 90,
+  "runs": 2,
+  "followed": 2,
+  "merged": 1,
+  "by_app": [
+    {
+      "id": "claude",
+      "app": "claude",
+      "runs": 1,
+      "merged": 0,
+      "pr_open": 0,
+      "closed": 0,
+      "no_pr": 0,
+      "working": 0,
+      "needs_you": 0,
+      "open": 0,
+      "failed": 1,
+      "starting": 0,
+      "unknown": 0
+    },
+    {
+      "id": "t3",
+      "app": "t3",
+      "runs": 1,
+      "merged": 1,
+      "pr_open": 0,
+      "closed": 0,
+      "no_pr": 0,
+      "working": 0,
+      "needs_you": 0,
+      "open": 0,
+      "failed": 0,
+      "starting": 0,
+      "unknown": 0
+    }
+  ],
+  "by_model": [
+    {
+      "id": "claude/default",
+      "app": "claude",
+      "model": null,
+      "runs": 1,
+      "merged": 0,
+      "pr_open": 0,
+      "closed": 0,
+      "no_pr": 0,
+      "working": 0,
+      "needs_you": 0,
+      "open": 0,
+      "failed": 1,
+      "starting": 0,
+      "unknown": 0
+    },
+    {
+      "id": "t3/gpt-5.5",
+      "app": "t3",
+      "model": "gpt-5.5",
+      "runs": 1,
+      "merged": 1,
+      "pr_open": 0,
+      "closed": 0,
+      "no_pr": 0,
+      "working": 0,
+      "needs_you": 0,
+      "open": 0,
+      "failed": 0,
+      "starting": 0,
+      "unknown": 0
+    }
+  ],
+  "by_kind": [
+    {
+      "id": "start",
+      "kind": "start",
+      "runs": 2,
+      "merged": 1,
+      "pr_open": 0,
+      "closed": 0,
+      "no_pr": 0,
+      "working": 0,
+      "needs_you": 0,
+      "open": 0,
+      "failed": 1,
+      "starting": 0,
+      "unknown": 0
+    }
+  ],
+  "recent": [
+    {
+      "id": 2,
+      "task_id": 1,
+      "task_title": "Move DNS",
+      "project_id": 1,
+      "app": "claude",
+      "provider": null,
+      "model": null,
+      "kind": "start",
+      "status": "failed",
+      "message": "pm agent could not start it",
+      "thread_link": null,
+      "thread": null,
+      "started_at": "2026-01-01T00:00:00.000Z",
+      "finished_at": "2026-01-01T00:00:00.000Z",
+      "outcome": "failed"
+    },
+    {
+      "id": 1,
+      "task_id": 1,
+      "task_title": "Move DNS",
+      "project_id": 1,
+      "app": "t3",
+      "provider": "codex",
+      "model": "gpt-5.5",
+      "kind": "start",
+      "status": "done",
+      "message": "Started",
+      "thread_link": "https://t3.example.com/thread/abc",
+      "thread": {
+        "status": "settled",
+        "pr_url": "https://github.com/acme/site/pull/9",
+        "pr_state": "merged",
+        "checked_at": "2026-01-01T00:00:00.000Z"
+      },
+      "started_at": "2026-01-01T00:00:00.000Z",
+      "finished_at": "2026-01-01T00:00:00.000Z",
+      "outcome": "merged"
+    }
+  ]
+}

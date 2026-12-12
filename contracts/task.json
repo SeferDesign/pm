@@ -57,8 +57,24 @@
   "subtasks": [],
   "branch": "7-move-dns",
   "prompt": "> Work on this task in this repo. Read the repo's AGENTS.md/CLAUDE.md first. Commit on the branch `7-move-dns` and include `#7` in commit messages and the PR title/description. Do not push or open a pull request unless I ask. If the task is ambiguous, ask before building. Don't change GitHub.\n\n# Move DNS\n\nClient: Acme\nProject: Site\nSource: GitHub issue\nStatus: open\nDue: 2026-12-20\nURL: https://github.com/acme/site/issues/7\n\n## Description\n\nPoint the records at the new host.\n",
-  "threads": [],
+  "threads": [
+    "https://t3.example.com/thread/abc"
+  ],
   "agent_app": "t3",
   "pull_requests": [],
-  "thread_states": []
+  "thread_states": [
+    {
+      "id": 1,
+      "task_id": 1,
+      "thread_id": "abc",
+      "link": "https://t3.example.com/thread/abc",
+      "title": null,
+      "status": "settled",
+      "pending_requests": 0,
+      "pr_url": "https://github.com/acme/site/pull/9",
+      "pr_state": "merged",
+      "checked_at": "2026-01-01T00:00:00.000Z",
+      "created_at": "2026-01-01T00:00:00.000Z"
+    }
+  ]
 }

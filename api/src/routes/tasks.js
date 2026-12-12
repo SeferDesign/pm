@@ -5,6 +5,7 @@ import { pullRequestDetails, rerunFailedChecks } from '../pulls.js';
 import { sqlTime } from '../db/store.js';
 import { taskForLink } from '../task-links.js';
 import { taskSourceNames } from '../sync.js';
+import { presentRun, statistics } from '../agent-runs.js';
 import { fail, route, text } from './inputs.js';
 
 export function tasksRoutes({ credentialsNow, fetch, findClient, findProject, findTask, followUpFor, pullRequestOf, readPullRequest, store, sync, taskForLaunch, v1, writeAtSource }) {
@@ -30,6 +31,20 @@ export function tasksRoutes({ credentialsNow, fetch, findClient, findProject, fi
   v1.get('/tasks/lookup', route(async (req, res) => {
     res.json((await taskForLink(store, text(req.query.url))) || fail(404, 'pm has no task for that link'));
   }));
+  // What was tried on a task with an agent and how each run ended (a pull request merged, closed, still open, or none), newest first.
+  v1.get('/tasks/:id/runs', route(async (req, res) => {
+    const task = await findTask(req.params.id);
+    res.json((await store.listAgentRuns({ taskId: task.id })).map(presentRun));
+  }));
+
+  // How agents did over the last `days` (90 by default, 365 at most): runs by app, by model and by kind (a fresh start, a new thread,
+  // a CI fix, a review answer), how many ended in a merged pull request, and the latest runs.
+  v1.get('/agent-runs', route(async (req, res) => {
+    const days = Math.min(Math.max(Math.trunc(Number(req.query.days)) || 90, 1), 365);
+    const runs = (await store.listAgentRuns({ days })).map(presentRun);
+    res.json({ ...statistics(runs, { days }), recent: runs.slice(0, 30) });
+  }));
+
   v1.get('/tasks/:id', route(async (req, res) => {
     const task = await findTask(req.params.id);
     // Also the pull requests that name this task, and what the agent last saw of its threads.
