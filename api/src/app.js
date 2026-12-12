@@ -22,6 +22,8 @@ import { accountsRoutes } from './routes/accounts.js';
 import { clientsRoutes } from './routes/clients.js';
 import { projectsRoutes } from './routes/projects.js';
 import { notesRoutes } from './routes/notes.js';
+import { notificationsRoutes } from './routes/notifications.js';
+import { createNotifier } from './notifications/service.js';
 import { tasksRoutes } from './routes/tasks.js';
 import { systemRoutes } from './routes/system.js';
 
@@ -51,6 +53,8 @@ export function createApp({
   sync: runSource = (options) => runSync(store, { settings, ...options }),
   oauth = oauthSettings(),
   fetch = globalThis.fetch,
+  // Finds what is worth telling and sends it (notifications/); the server also runs it on a timer.
+  notifier = createNotifier({ store, fetch, settings, oauth, pulse, appUrl: publicAppUrl }),
   google = undefined,
   corsAllowedOrigins = (process.env.CORS_ALLOWED_ORIGINS || '').split(',').map((value) => value.trim()).filter(Boolean),
   trustProxy = process.env.TRUST_PROXY === '1' ? 1 : false
@@ -297,6 +301,7 @@ export function createApp({
   accountsRoutes({ agentStatus, credentialsNow, fetch, findProject, makeRepo, oauth, prepareRepo, repoLabel, settings, store, sync, useBiz, v1, webhooks });
   clientsRoutes({ credentialsNow, fetch, findClient, makeRepo, prepareRepo, repoLabel, store, sync, v1 });
   projectsRoutes({ accountInput, findClient, findProject, store, sync, v1 });
+  notificationsRoutes({ agentStatus, notifier, store, v1 });
   notesRoutes({ agentStatus, findClient, findProject, findTask, settings, store, sync, v1 });
   tasksRoutes({ credentialsNow, fetch, findClient, findProject, findTask, followUpFor, pullRequestOf, readPullRequest, store, sync, taskForLaunch, v1, writeAtSource });
   systemRoutes({ agentStatus, credentialsNow, fetch, findClient, findProject, findTask, followUpFor, google, oauth, pulse, settings, store, sync, taskForLaunch, v1, writeAtSource });

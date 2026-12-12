@@ -2,6 +2,7 @@ import { agentApps, defaultAgentApp, launchActions } from '../db/store.js';
 import { createSearchIndex } from '../search-index.js';
 import { listBizClients } from '../biz.js';
 import { markdownFiles, slugify } from '../sources/markdown.js';
+import { observeAgent, observeLaunchFailed } from '../notifications/observe.js';
 import { planningRoutes } from '../planning/routes.js';
 import { readWithCredentials } from '../accounts.js';
 import { sourceNames } from '../sync.js';
@@ -116,15 +117,26 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
   v1.get('/threads/watch', route(async (req, res) => res.json(await store.threadsToWatch())));
   v1.post('/threads/report', route(async (req, res) => {
     const reports = [];
+    const before = new Map();
+    const tasks = new Map();
     for (const item of Array.isArray(req.body?.threads) ? req.body.threads.slice(0, 100) : []) {
-      if (!item?.task_id || !text(item.thread_id) || !(await store.getTask(item.task_id))) continue;
-      reports.push({
+      const task = item?.task_id && text(item.thread_id) ? await store.getTask(item.task_id) : null;
+      if (!task) continue;
+      const report = {
         task_id: Number(item.task_id), thread_id: text(item.thread_id).slice(0, 64), link: text(item.link) || '', title: text(item.title),
         status: ['working', 'needs_you', 'idle', 'settled'].includes(item.status) ? item.status : 'idle',
         pending_requests: Math.max(0, Number(item.pending_requests) || 0), pr_url: text(item.pr_url), pr_state: text(item.pr_state)
-      });
+      };
+      reports.push(report);
+      tasks.set(report.task_id, task);
+      const known = (await store.listThreads(report.task_id)).find((thread) => thread.thread_id === report.thread_id);
+      before.set(`${report.task_id}:${report.thread_id}`, known ? { ...known } : null);
     }
     await store.saveThreads(reports);
+    // A thread that finished, or is now waiting on you, is worth a notification (once: only a change from what pm last saw).
+    for (const report of reports) {
+      await observeAgent(store, { task: tasks.get(report.task_id), previous: before.get(`${report.task_id}:${report.thread_id}`), report }).catch(() => {});
+    }
     res.json({ saved: reports.length });
   }));
   // Whether `pm agent` is running on the Mac (it checks in whenever it polls for launches).
@@ -218,6 +230,11 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
   v1.post('/launches/:id/finish', route(async (req, res) => {
     const launch = (await store.getLaunch(req.params.id)) || fail(404, 'Launch not found');
     const output = req.body?.output !== undefined && launch.action === 'ai' ? req.body.output : null;
-    res.json(await store.finishLaunch(launch.id, { ok: Boolean(req.body?.ok), message: req.body?.message, url: req.body?.url, output }));
+    const finished = await store.finishLaunch(launch.id, { ok: Boolean(req.body?.ok), message: req.body?.message, url: req.body?.url, output });
+    // An agent that could not be started is something you want to know, since nobody is watching it start.
+    if (!req.body?.ok && agentApps.includes(launch.action) && finished?.status === 'failed') {
+      await observeLaunchFailed(store, { launch: finished, task: launch.task_id ? await store.getTask(launch.task_id) : null }).catch(() => {});
+    }
+    res.json(finished);
   }));
 }

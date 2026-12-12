@@ -9,6 +9,7 @@ import { listLinearInitiatives } from './directory.js';
 import { fetchJiraIssues } from './sources/jira.js';
 import { sqlTime } from './db/store.js';
 import { linkPullRequests } from './links.js';
+import { observeTask } from './notifications/observe.js';
 import { watchRateLimits } from './sync-health.js';
 import { credentialsFor, identify, loadCredentials, readWithCredentials } from './accounts.js';
 
@@ -84,7 +85,7 @@ export async function syncMarkdown(store, { notesRoot }) {
   return { count: 0, message: `${folders.length} client folders${unlinked ? `, ${unlinked} not linked to a client` : ''}` };
 }
 
-async function syncRemote(store, source, { projects, read, scopeOf, now, partial = false }) {
+async function syncRemote(store, source, { projects, read, scopeOf, now, partial = false, observe = null }) {
   const seenAt = sqlTime(now);
   const errors = [];
   const liveScopes = [];
@@ -98,7 +99,10 @@ async function syncRemote(store, source, { projects, read, scopeOf, now, partial
       const quiet = (await store.scopeSize(scope)) === 0;
       const tasks = await read(project);
       for (const task of tasks) {
-        await store.upsertTask({ ...task, client_id: project.client_id, project_id: project.id, source, scope, seen_at: seenAt }, { quiet });
+        const full = { ...task, client_id: project.client_id, project_id: project.id, source, scope, seen_at: seenAt };
+        const change = await store.upsertTask(full, { quiet });
+        // What this change to the task means for someone (checks, a review, a new assignment). Telling them never fails the sync.
+        if (!quiet && change && observe) await observe({ task: full, change, project }).catch(() => {});
       }
       // What left the list stays as done for a month, so "what did I finish" has an answer.
       await store.retireStaleTasks(scope, seenAt);
@@ -169,6 +173,9 @@ async function runSyncNow(store, { sources = sourceNames, projectIds = null, set
   const fetch = watchRateLimits(baseFetch, rates, requests);
   const remote = (sources.some((source) => source !== 'markdown') ? await store.projectsWithRemoteSources() : []).filter((project) => !partial || projectIds.includes(project.id));
   const credentials = remote.length ? await loadCredentials(store, settings, { fetch }) : { github: [], clickup: [], linear: [], jira: [] };
+  // The GitHub accounts' logins tell which pull requests are yours; what a change to a task means is recorded as a notification.
+  const logins = credentials.github.map((credential) => credential.user?.login).filter(Boolean);
+  const observe = (change) => observeTask(store, { ...change, logins });
   const jobs = {
     markdown: () => syncMarkdown(store, { notesRoot: settings.notesRoot }),
     github: () => syncRemote(store, 'github', {
@@ -179,7 +186,7 @@ async function runSyncNow(store, { sources = sourceNames, projectIds = null, set
         async (token, credential) => fetchRepoIssues(project.github_repo, {
           token, fetch, assignee: project.assigned_only ? (await identify('github', credential, fetch)).login : null
         }), { what: `GitHub ${project.github_repo}` }),
-      now, partial
+      now, partial, observe
     }),
     clickup: () => syncRemote(store, 'clickup', {
       projects: remote.filter((project) => project.clickup_targets?.length),
@@ -195,7 +202,7 @@ async function runSyncNow(store, { sources = sourceNames, projectIds = null, set
         }
         return tasks;
       },
-      now, partial
+      now, partial, observe
     }),
     jira: () => syncRemote(store, 'jira', {
       projects: remote.filter((project) => project.jira_targets?.length),
@@ -208,7 +215,7 @@ async function runSyncNow(store, { sources = sourceNames, projectIds = null, set
         }
         return tasks;
       },
-      now, partial
+      now, partial, observe
     }),
     linear: async () => {
       // Best effort: a client's color follows its initiative's, but a failure to read it never fails the sync.
@@ -229,7 +236,7 @@ async function runSyncNow(store, { sources = sourceNames, projectIds = null, set
           }
           return tasks;
         },
-        now, partial
+        now, partial, observe
       });
     }
   };

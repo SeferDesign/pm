@@ -76,3 +76,20 @@ fn agent_runs_print_who_ran_what_and_how_it_ended() {
     assert!(stats.contains("2 runs, 1 ended in a merged pull request"), "{stats}");
     assert!(stats.contains("By model") && stats.contains("T3 Code · gpt-5.5"), "{stats}");
 }
+
+#[test]
+fn notifications_and_the_choices_about_them_print_what_the_api_says() {
+    let inbox = contract("notifications");
+    let text = notify_cmd::inbox_text(&inbox, false);
+    assert!(text.contains("review_requested") && text.contains("Review requested: Add search") && text.contains("acme/site#12 by sam"), "{text}");
+    assert!(text.starts_with('*') && text.contains("1 unseen"), "{text}");
+    let settings = contract("notification-settings");
+    let text = notify_cmd::settings_text(&settings);
+    assert!(text.contains("Channel:      neither") && text.contains("review_requested") && text.contains("Quiet hours:  on"), "{text}");
+    // Every field the CLI changes is one the API says it has.
+    let changes = notify_cmd::config_changes(&NotifyConfigArgs { channel: Some("both".into()), events: Some("agent".into()), digest_time: Some("8am".into()), quiet_hours: Some("9pm-7am".into()), ..Default::default() }, &settings).unwrap();
+    for field in changes.as_object().unwrap().keys() {
+        assert!(settings.get(field).is_some(), "the settings have no {field}");
+    }
+    assert_eq!(changes["events"].as_object().unwrap().len(), settings["event_types"].as_array().unwrap().len());
+}

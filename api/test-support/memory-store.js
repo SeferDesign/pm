@@ -15,6 +15,9 @@ export class MemoryStore {
     this.threads = [];
     this.clock = () => new Date().toISOString();
     this.settings = new Map();
+    this.notifications = [];
+    this.notificationSettings = new Map();
+    this.pushDevices = [];
     this.syncRuns = new Map();
     // Users, sessions, API keys, passkeys and OAuth.
     Object.assign(this, createAccountsMemory());
@@ -104,6 +107,7 @@ export class MemoryStore {
     const existing = this.tasks.find((item) => item.source === task.source && item.external_id === task.external_id);
     if (existing) {
       const was = { state: existing.state, status: existing.status };
+      const previous = { state: existing.state, status: existing.status, vanished: Boolean(existing.vanished), pr_checks: existing.pr_checks ?? null, pr_review: existing.pr_review ?? null, pr_threads: existing.pr_threads ?? null };
       Object.assign(existing, task, { vanished: false });
       if (task.state === 'done' && was.state !== 'done') existing.completed_at = this.clock();
       if (task.state !== 'done' && was.state === 'done') existing.completed_at = null;
@@ -111,11 +115,12 @@ export class MemoryStore {
         const kind = was.state === task.state ? 'status' : task.state === 'done' ? 'finished' : task.state === 'active' ? 'started' : 'reopened';
         this.event(existing, kind, was.state === task.state ? `${was.status} → ${task.status}` : task.status);
       }
-    } else {
-      const added = { id: this.tasks.length + 1, focus: false, ...task };
-      this.tasks.push(added);
-      if (!quiet) this.event(added, 'new', task.status);
+      return { id: existing.id, created: false, previous };
     }
+    const added = { id: this.tasks.length + 1, focus: false, ...task };
+    this.tasks.push(added);
+    if (!quiet) this.event(added, 'new', task.status);
+    return { id: added.id, created: true, previous: null };
   }
   async scopeSize(scope) {
     return this.tasks.filter((task) => task.scope === scope).length;
@@ -393,6 +398,74 @@ export class MemoryStore {
     }
     return true;
   }
+  // ------------------------------------------------------------------------------------------------ notifications
+
+  async recordNotification({ kind, key = null, user_id = null, title, body = null, url = null, task_id = null, client_id = null, project_id = null, silent = false }) {
+    if (key && this.notifications.some((item) => item.dedupe_key === key)) return null;
+    const item = { id: this.notifications.length + 1, kind, dedupe_key: key, user_id, title, body, url, task_id, client_id, project_id, silent: Boolean(silent), created_at: this.clock() };
+    this.notifications.push(item);
+    return item.id;
+  }
+  async notificationKeysRecorded(keys) {
+    return new Set(this.notifications.filter((item) => keys.includes(item.dedupe_key)).map((item) => item.dedupe_key));
+  }
+  async listNotifications({ userId = null, afterId = 0, limit = 50 } = {}) {
+    return this.notifications.filter((item) => !item.silent && (item.user_id === null || item.user_id === userId) && item.id > Number(afterId || 0)).reverse().slice(0, Number(limit) || 50);
+  }
+  async pendingNotifications(userId, afterId, { limit = 100 } = {}) {
+    return this.notifications.filter((item) => !item.silent && (item.user_id === null || item.user_id === userId) && item.id > afterId).slice(0, limit);
+  }
+  async maxNotificationId() {
+    return this.notifications.length ? Math.max(...this.notifications.map((item) => item.id)) : 0;
+  }
+  async pruneNotifications() {
+    return 0;
+  }
+  async getNotificationSettings(userId) {
+    const row = this.notificationSettings.get(Number(userId));
+    return row ? { ...row, settings: { ...row.settings } } : null;
+  }
+  async listNotificationSettings() {
+    return [...this.notificationSettings.values()].map((row) => ({ ...row, settings: { ...row.settings } }));
+  }
+  async saveNotificationSettings(userId, settings, { cursor = 0, resetCursors = false } = {}) {
+    const row = this.notificationSettings.get(Number(userId));
+    if (row) {
+      row.settings = settings;
+      if (resetCursors) Object.assign(row, { email_cursor: cursor, push_cursor: cursor, local_cursor: cursor });
+    } else {
+      this.notificationSettings.set(Number(userId), { user_id: Number(userId), settings, seen_id: cursor, email_cursor: cursor, push_cursor: cursor, local_cursor: cursor, last_digest_on: null, delivery_error: null });
+    }
+    return this.getNotificationSettings(userId);
+  }
+  async setNotificationState(userId, fields) {
+    Object.assign(this.notificationSettings.get(Number(userId)), fields);
+  }
+  async advanceNotificationCursor(userId, field, from, to) {
+    const row = this.notificationSettings.get(Number(userId));
+    if (row[field] !== from) return false;
+    row[field] = to;
+    return true;
+  }
+  async claimDigest(userId, day) {
+    const row = this.notificationSettings.get(Number(userId));
+    if (row.last_digest_on && row.last_digest_on >= day) return false;
+    row.last_digest_on = day;
+    return true;
+  }
+  async savePushDevice(userId, { token, platform = 'ios', environment = 'production', label = null }) {
+    this.pushDevices = this.pushDevices.filter((device) => device.token !== token);
+    this.pushDevices.push({ id: this.pushDevices.length + 1, user_id: Number(userId), platform, token, environment, label, created_at: this.clock(), last_seen_at: this.clock() });
+  }
+  async listPushDevices(userId) {
+    return this.pushDevices.filter((device) => device.user_id === Number(userId));
+  }
+  async deletePushDevice(token, userId = null) {
+    const before = this.pushDevices.length;
+    this.pushDevices = this.pushDevices.filter((device) => device.token !== token || (userId && device.user_id !== Number(userId)));
+    return this.pushDevices.length < before;
+  }
+
   async getSetting(name) {
     return this.settings.get(name) ?? null;
   }

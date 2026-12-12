@@ -129,7 +129,8 @@ jq -r \
 	}
 	# Sign-in apps and the sources pm reads. Each is set once with `npm run cloud -- secret:set <KEY>`; blank turns that source off.
 	+ ([ "GITHUB_CLIENT_ID", "GITHUB_CLIENT_SECRET", "CLICKUP_CLIENT_ID", "CLICKUP_CLIENT_SECRET", "LINEAR_CLIENT_ID", "LINEAR_CLIENT_SECRET",
-	     "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "BIZ_LIVE_WEB_URL", "BIZ_LIVE_API_URL", "GITHUB_TOKEN", "CLICKUP_API_TOKEN", "CLICKUP_TEAM_ID", "LINEAR_API_KEY" ]
+	     "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "BIZ_LIVE_WEB_URL", "BIZ_LIVE_API_URL", "GITHUB_TOKEN", "CLICKUP_API_TOKEN", "CLICKUP_TEAM_ID", "LINEAR_API_KEY",
+	     "APNS_KEY", "APNS_KEY_ID", "APNS_TEAM_ID", "APNS_TOPIC" ]
 	   | map({ key: ., value: (($secrets[.]) // "") }) | from_entries)
 	+ (if .AWS_SES_SMTP_USERNAME != "" then {
 		SMTP_HOST: "email-smtp.\($region).amazonaws.com",

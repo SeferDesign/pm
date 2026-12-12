@@ -10,6 +10,11 @@ PM_VERSION = dev
 
 DEVELOPMENT_TEAM =
 
+// Which Apple push service the iPhone and iPad build registers with (the aps-environment entitlement): the sandbox for a build run from
+// Xcode, production for an archive (TestFlight, the App Store). The app tells the server which one a device uses when it registers.
+APS_ENVIRONMENT = development
+APS_ENVIRONMENT[config=Release] = production
+
 // The server the app offers on its sign-in page (the iPhone has no local stack to fall back on). Put your own in the git-ignored
 // PM/LocalSigning.xcconfig, with the // written as /$()/ (xcconfig reads // as a comment): PM_DEFAULT_SERVER = https:/$()/api.example.com
 PM_DEFAULT_SERVER =

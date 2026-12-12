@@ -27,6 +27,7 @@ import { apiFetch } from '../lib/client-api.js';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from './ui/dropdown-menu.js';
 import { BrandLockup, BrandProvider } from './Brand.js';
 import SearchPalette from './SearchPalette.js';
+import BrowserNotifications from './BrowserNotifications.js';
 import SyncButton from './SyncButton.js';
 import BrandIcon from './BrandIcon.js';
 
@@ -192,6 +193,7 @@ export default function AppShell({ children, version, notes, user, brand, folded
           </div>
         </header>
         <div className="flex min-w-0 flex-1 flex-col gap-6 p-4 pt-0 md:p-6 md:pt-0">{children}</div>
+        <BrowserNotifications />
       </SidebarInset>
     </SidebarProvider>
     </BrandProvider>

@@ -2,9 +2,9 @@ import nodemailer from 'nodemailer';
 
 let transporter;
 
-function getTransporter() {
+export function getTransporter() {
   if (!process.env.SMTP_HOST) {
-    throw new Error('Password reset email delivery is not configured (SMTP_HOST is required)');
+    throw new Error('Email delivery is not configured (SMTP_HOST is required)');
   }
   if (!transporter) {
     const port = Number(process.env.SMTP_PORT || 587);

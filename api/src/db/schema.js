@@ -438,7 +438,54 @@ export const migrations = [
   // with every task pm holds (about twice as slow at 10,000 tasks, and the search results five times).
   [60, `ALTER TABLE tasks
     MODIFY parent_key CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL,
-    MODIFY closes_key CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL`]
+    MODIFY closes_key CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL`],
+  // Notifications (SDC-81). What is worth telling someone, decided once here: `dedupe_key` stops the same thing being recorded
+  // twice, `user_id` makes one for a single person (their digest), and `silent` ones are kept only so they are not announced later
+  // (what already existed when a kind of notification was first looked for).
+  [61, `CREATE TABLE IF NOT EXISTS notifications (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    kind VARCHAR(24) NOT NULL,
+    dedupe_key VARCHAR(190) CHARACTER SET ascii COLLATE ascii_bin NULL,
+    user_id INT NULL,
+    title VARCHAR(255) NOT NULL,
+    body TEXT NULL,
+    url VARCHAR(1024) NULL,
+    task_id BIGINT UNSIGNED NULL,
+    client_id BIGINT UNSIGNED NULL,
+    project_id BIGINT UNSIGNED NULL,
+    silent BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE INDEX notifications_dedupe_unique (dedupe_key),
+    INDEX notifications_created_idx (created_at)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`],
+  // Each person's choices (channel, event types, digest, quiet hours) and where each channel has got to: a cursor is the last
+  // notification id handled, so nothing is sent twice and a person who turns a channel on is not sent the past.
+  [62, `CREATE TABLE IF NOT EXISTS notification_settings (
+    user_id INT NOT NULL PRIMARY KEY,
+    settings JSON NOT NULL,
+    seen_id BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    email_cursor BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    push_cursor BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    local_cursor BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    last_digest_on DATE NULL,
+    delivery_error VARCHAR(500) NULL,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    CONSTRAINT notification_settings_user_fk FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`],
+  // iPhones and iPads that can be sent a push (APNs): the token the device gave the app, and which APNs it belongs to.
+  [63, `CREATE TABLE IF NOT EXISTS push_devices (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL,
+    platform VARCHAR(8) NOT NULL DEFAULT 'ios',
+    token VARCHAR(200) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+    environment VARCHAR(12) NOT NULL DEFAULT 'production',
+    label VARCHAR(100) NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    last_seen_at DATETIME NULL,
+    CONSTRAINT push_devices_user_fk FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    UNIQUE INDEX push_devices_token_unique (token),
+    INDEX push_devices_user_idx (user_id)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`]
 ];
 
 // A lock keeps two starting API containers (a blue/green rollout) from running the same migration at once.

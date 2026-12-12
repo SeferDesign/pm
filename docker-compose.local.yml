@@ -83,6 +83,11 @@ services:
       SYNC_FALLBACK_MINUTES: ${SYNC_FALLBACK_MINUTES:-60}
       SYNC_VIEWING_MINUTES: ${SYNC_VIEWING_MINUTES:-2}
       SYNC_TIMING: ${SYNC_TIMING:-0}
+      APNS_KEY: ${APNS_KEY:-}
+      APNS_KEY_ID: ${APNS_KEY_ID:-}
+      APNS_TEAM_ID: ${APNS_TEAM_ID:-}
+      APNS_TOPIC: ${APNS_TOPIC:-}
+      NOTIFY_INTERVAL_SECONDS: ${NOTIFY_INTERVAL_SECONDS:-60}
       # Where the web app is reached from (sign-in links, passkeys, the pm command's browser sign-in): the direct port works
       # without the TLS proxy. Both addresses are allowed to call the API.
       PUBLIC_APP_URL: http://localhost:9102

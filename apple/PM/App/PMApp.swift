@@ -101,6 +101,9 @@ struct PMApp: App {
         return modifiers
     }
     #else
+    // Where an iPhone or iPad hears from APNs (its device token, and a push that arrives or is tapped).
+    @UIApplicationDelegateAdaptor(PMPhoneDelegate.self) private var phoneDelegate
+
     var body: some Scene {
         WindowGroup {
             RootView()

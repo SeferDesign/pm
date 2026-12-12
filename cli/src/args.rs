@@ -271,6 +271,11 @@ pub(crate) enum Cmd {
         #[arg(long)]
         create: bool,
     },
+    /// What pm tells you: the inbox, how you hear about it (push, email, both or neither), and the daily digest. See docs/notifications.md.
+    Notify {
+        #[command(subcommand)]
+        command: Option<NotifySub>,
+    },
     /// List connected accounts and whether each works; `pm accounts check|reconnect|enable|disable|delete <id>` manage one.
     Accounts {
         #[command(subcommand)]
@@ -645,6 +650,62 @@ pub(crate) enum BizSub {
     Link { biz_id: String, client: String },
     /// Untie a pm client from its Biz client.
     Unlink { client: String },
+}
+
+#[derive(Subcommand)]
+pub(crate) enum NotifySub {
+    /// The inbox, newest first (the default). Unseen ones are starred.
+    Ls {
+        /// Up to 200 instead of the latest 20.
+        #[arg(long)]
+        all: bool,
+        /// Only what you have not seen.
+        #[arg(long)]
+        unseen: bool,
+        #[arg(long)]
+        limit: Option<u32>,
+    },
+    /// Mark everything seen.
+    Seen,
+    /// Show your choices: channel, event types, digest, quiet hours, and whether email and push are set up.
+    Settings,
+    /// Change your choices (with no flags, shows them).
+    Config(NotifyConfigArgs),
+    /// Send a test to the channels you chose and say what happened to each.
+    Test,
+    /// The morning digest: what it would say now, or `--send` to send it now.
+    Digest {
+        #[arg(long)]
+        send: bool,
+    },
+}
+
+#[derive(Args, Default)]
+pub(crate) struct NotifyConfigArgs {
+    /// How you hear: push (iPhone and iPad, and the Mac through pm agent), email, both or neither.
+    #[arg(long, value_parser = ["push", "email", "both", "neither"])]
+    pub(crate) channel: Option<String>,
+    /// Exactly these event types are on, comma separated (review_requested, pr_update, overdue, assigned, agent, source).
+    #[arg(long)]
+    pub(crate) events: Option<String>,
+    /// Switch an event type on. Repeat for more.
+    #[arg(long, value_name = "EVENT")]
+    pub(crate) on: Vec<String>,
+    /// Switch an event type off. Repeat for more.
+    #[arg(long, value_name = "EVENT")]
+    pub(crate) off: Vec<String>,
+    /// The morning digest: on or off.
+    #[arg(long, value_name = "on|off", value_parser = ["on", "off"])]
+    pub(crate) digest: Option<String>,
+    /// When the digest is sent, such as 8am (turns it on unless --digest off).
+    #[arg(long)]
+    pub(crate) digest_time: Option<String>,
+    /// Quiet hours: on or off.
+    #[arg(long, value_name = "on|off", value_parser = ["on", "off"])]
+    pub(crate) quiet: Option<String>,
+    /// When it is quiet, such as 21:00-07:00 (turns quiet hours on unless --quiet off).
+    #[arg(long)]
+    pub(crate) quiet_hours: Option<String>,
 }
 
 /// What can be done to one connected account, by the id `pm accounts` shows.
