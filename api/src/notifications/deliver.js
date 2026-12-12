@@ -10,7 +10,7 @@ export const staleAfterMs = 24 * 3_600_000;
 
 const escapeHtml = (text) => String(text).replace(/[&<>"]/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[char]);
 
-/** A pm path ("/tasks/12") as an address people can open from outside pm; an address already complete is left alone. */
+/** A pm path ("/tasks/12") as the web address people can open from outside pm; an address already complete is left alone. */
 export function absoluteUrl(url, appUrl) {
   if (!url) return null;
   if (/^https?:\/\//i.test(url)) return url;
@@ -42,22 +42,66 @@ export function pushBody(message) {
   return lines.join(' · ').slice(0, 200) || null;
 }
 
-/** The email for a message: plain text and a light HTML version, each with a link back into pm. */
+// The pm pages the app opens itself (seferpm://). A page the app has no screen for is left to the web link.
+const appPages = ['plan', 'upcoming', 'tasks', 'notes', 'projects', 'clients', 'changes', 'sources', 'linear', 'accounts', 'agents', 'meeting', 'onboarding'];
+
+/** A pm web path (`/tasks/12`) as the link that opens it in the app (`seferpm://task/12`), or null for anything else (another address, a page the app lacks). */
+export function appLink(url) {
+  if (!url || /^[a-z][a-z0-9+.-]*:/i.test(url)) return null;
+  const parts = String(url).split('?')[0].split('/').filter(Boolean);
+  if (!parts.length) return 'seferpm://today';
+  if (parts[0] === 'tasks') return /^\d+$/.test(parts[1] || '') ? `seferpm://task/${parts[1]}` : 'seferpm://tasks';
+  return appPages.includes(parts[0]) ? `seferpm://${parts[0] === 'agents' ? 'agentRuns' : parts[0]}` : null;
+}
+
+/** A link in an email: opens the app where there is a page for it, with the same page on the web beside it for a browser or a computer without the app. */
+function linksFor(url, appUrl) {
+  const web = absoluteUrl(url, appUrl);
+  const app = appLink(url);
+  return { app, web: web && web !== app ? web : null };
+}
+
+/** The email for a message: plain text and a light HTML version. Every item links into the app (and to the web), the digest's each task. */
 export function renderEmail(message, appUrl) {
-  const link = (url) => absoluteUrl(url, appUrl);
+  const digest = message.kind === 'digest' ? message.items?.[0]?.data?.sections : null;
   const entries = message.kind === 'group' ? message.items : [message];
-  const text = entries.map((item) => [item.title, item.body, link(item.url)].filter(Boolean).join('\n')).join('\n\n');
-  const html = entries.map((item) => {
-    const lines = String(item.body || '').split('\n');
-    const body = lines.map((line) => (line.startsWith('- ') ? `<li>${escapeHtml(line.slice(2))}</li>` : line ? `<p style="margin:0 0 8px">${escapeHtml(line)}</p>` : '')).join('')
-      .replace(/(<li>.*?<\/li>)+/g, (list) => `<ul style="margin:0 0 12px;padding-left:20px">${list}</ul>`);
-    const href = link(item.url);
-    return `<h3 style="margin:0 0 6px;font-size:15px">${escapeHtml(item.title)}</h3>${body}${href ? `<p style="margin:0 0 16px"><a href="${escapeHtml(href)}">Open in pm</a></p>` : ''}`;
-  }).join('<hr style="border:0;border-top:1px solid #ddd;margin:16px 0">');
+  const text = [];
+  const html = [];
+  const anchor = (href, label) => `<a href="${escapeHtml(href)}">${escapeHtml(label)}</a>`;
+  if (digest?.length) {
+    text.push(message.title, '');
+    html.push(`<h3 style="margin:0 0 10px;font-size:15px">${escapeHtml(message.title)}</h3>`);
+    for (const section of digest) {
+      text.push(section.title);
+      html.push(`<p style="margin:12px 0 4px;font-weight:600">${escapeHtml(section.title)}</p><ul style="margin:0 0 8px;padding-left:20px">`);
+      for (const item of section.items) {
+        const { app, web } = linksFor(item.url, appUrl);
+        text.push(`- ${item.title}${item.detail ? ` (${item.detail})` : ''}${app || web ? ` ${app || web}` : ''}`);
+        const title = app || web ? anchor(app || web, item.title) : escapeHtml(item.title);
+        html.push(`<li>${title}${item.detail ? ` <span style="color:#666">${escapeHtml(item.detail)}</span>` : ''}${app && web ? ` <a style="color:#888;font-size:12px" href="${escapeHtml(web)}">web</a>` : ''}</li>`);
+      }
+      if (section.more) { text.push(`- and ${section.more} more`); html.push(`<li style="color:#666">and ${section.more} more</li>`); }
+      text.push('');
+      html.push('</ul>');
+    }
+    const { app, web } = linksFor(message.url, appUrl);
+    if (app || web) html.push(`<p style="margin:12px 0 16px">${app ? anchor(app, 'Open pm') : ''}${app && web ? ' · ' : ''}${web ? anchor(web, app ? 'on the web' : 'Open pm') : ''}</p>`);
+    if (app) text.push(`Open pm: ${app}`);
+  } else {
+    for (const item of entries) {
+      const { app, web } = linksFor(item.url, appUrl);
+      text.push([item.title, item.body, app, web].filter(Boolean).join('\n'), '');
+      const lines = String(item.body || '').split('\n');
+      const body = lines.map((line) => (line.startsWith('- ') ? `<li>${escapeHtml(line.slice(2))}</li>` : line ? `<p style="margin:0 0 8px">${escapeHtml(line)}</p>` : '')).join('')
+        .replace(/(<li>.*?<\/li>)+/g, (list) => `<ul style="margin:0 0 12px;padding-left:20px">${list}</ul>`);
+      const links = [app && anchor(app, 'Open in pm'), web && anchor(web, app ? 'on the web' : 'Open in pm')].filter(Boolean).join(' · ');
+      html.push(`<h3 style="margin:0 0 6px;font-size:15px">${escapeHtml(item.title)}</h3>${body}${links ? `<p style="margin:0 0 16px">${links}</p>` : ''}`);
+    }
+  }
   return {
     subject: `${process.env.NODE_ENV === 'development' ? 'DEV - ' : ''}${message.title}`,
-    text: `${text}\n\n-- \nYou get this from pm. Change what it tells you in Settings > Notifications.`,
-    html: `<div style="font:14px/1.5 -apple-system,Segoe UI,sans-serif;color:#222">${html}<p style="color:#888;font-size:12px">You get this from pm. Change what it tells you in Settings &gt; Notifications.</p></div>`
+    text: `${text.join('\n').trimEnd()}\n\n-- \nYou get this from pm. Change what it tells you in Settings > Notifications.`,
+    html: `<div style="font:14px/1.5 -apple-system,Segoe UI,sans-serif;color:#222">${html.join(digest?.length ? '' : '<hr style="border:0;border-top:1px solid #ddd;margin:16px 0">')}<p style="color:#888;font-size:12px">You get this from pm. Change what it tells you in Settings &gt; Notifications.</p></div>`
   };
 }
 
@@ -75,7 +119,7 @@ export function createDelivery({ store, sender, mailer = sendEmail, appUrl = pro
     if (!sender.configured) throw new Error('Push is not set up on the server (APNS_KEY, APNS_KEY_ID, APNS_TEAM_ID and APNS_TOPIC)');
     const failures = [];
     for (const message of messages) {
-      const results = await sender.deliver(devices, { title: message.title, body: pushBody(message), url: absoluteUrl(message.url, appUrl) || message.url, id: message.id, thread: message.kind });
+      const results = await sender.deliver(devices, { title: message.title, body: pushBody(message), url: message.url, id: message.id, thread: message.kind });
       for (const result of results) {
         if (result.gone) await store.deletePushDevice(result.device.token);
         else if (!result.ok) failures.push(result.reason || `status ${result.status}`);
@@ -135,7 +179,7 @@ export function createDelivery({ store, sender, mailer = sendEmail, appUrl = pro
       if (!row || !wantsPush(row.settings)) return [];
       let items = [];
       await pass(row, 'local_cursor', async (due) => { items = due; });
-      return messagesFor(items).map((message) => ({ id: message.id, kind: message.kind, title: message.title, body: pushBody(message), url: message.url, absolute_url: absoluteUrl(message.url, appUrl) }));
+      return messagesFor(items).map((message) => ({ id: message.id, kind: message.kind, title: message.title, body: pushBody(message), url: message.url }));
     },
 
     /** Sends a test straight away to the channels a person chose: `{ email, push }`, each saying what happened. */

@@ -10,21 +10,99 @@ struct SettingsView: View {
         #if os(macOS)
         MacSettings()
         #else
-        // The phone and the iPad: one page of sections.
-        Form {
-            AccountSection()
-            AgentAppSection()
-            NotificationsSection()
-            NotesSettingsSection()
-            CalendarsSection()
-            if Platform.hasTaskPane { TaskOpeningSection() }
-            ConnectionSection()
-            AboutSection()
-        }
-        .formStyle(.grouped)
+        PhoneSettings()
         #endif
     }
 }
+
+/// The topics of Settings, the same on the Mac (a sidebar beside the topic) and on the iPhone and iPad (a list that opens the topic).
+private enum SettingsPane: String, CaseIterable, Identifiable {
+    case general, account, tasks, notes, planning, agents, notifications, callTranscription, shortcuts, connection, about
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .general: "General"
+        case .account: "Account"
+        case .tasks: "Tasks"
+        case .notes: "Notes"
+        case .planning: "Planning"
+        case .agents: "Agents"
+        case .notifications: "Notifications"
+        case .callTranscription: "Call Transcription"
+        case .shortcuts: "Keyboard Shortcuts"
+        case .connection: "Connection"
+        case .about: "About"
+        }
+    }
+    var icon: String {
+        switch self {
+        case .general: "settings"
+        case .account: "user-round"
+        case .tasks: "list-todo"
+        case .notes: "notebook-pen"
+        case .planning: "calendar"
+        case .agents: "bot"
+        case .notifications: "bell"
+        case .callTranscription: "audio-lines"
+        case .shortcuts: "keyboard"
+        case .connection: "link-2"
+        case .about: "info"
+        }
+    }
+
+    /// The topics this device has: the Mac's launch at login, call transcription and global shortcuts are the Mac's alone, and a task opens in a pane only where there is room.
+    @MainActor
+    static var available: [SettingsPane] {
+        #if os(macOS)
+        allCases
+        #else
+        allCases.filter { ![.general, .callTranscription, .shortcuts].contains($0) && ($0 != .tasks || Platform.hasTaskPane) }
+        #endif
+    }
+}
+
+/// One topic's sections.
+private struct SettingsPaneForm: View {
+    var pane: SettingsPane
+
+    var body: some View {
+        Form {
+            switch pane {
+            case .account: AccountSection()
+            case .tasks: TaskOpeningSection()
+            case .notes: NotesSettingsSection()
+            case .planning: CalendarsSection()
+            case .agents: AgentAppSection()
+            case .notifications: NotificationsSection()
+            case .connection: ConnectionSection()
+            case .about: AboutSection()
+            #if os(macOS)
+            case .general: GeneralSection()
+            case .callTranscription: CallTranscriptionSettings()
+            case .shortcuts: ShortcutsSections()
+            #else
+            case .general, .callTranscription, .shortcuts: EmptyView()
+            #endif
+            }
+        }
+        .formStyle(.grouped)
+        // A topic with one section does not repeat its title above it; the shortcuts', Call Transcription's and Notifications' sections keep theirs.
+        .environment(\.showsSectionTitles, [.shortcuts, .callTranscription, .notifications].contains(pane))
+        .navigationTitle(pane.title)
+    }
+}
+
+#if !os(macOS)
+/// Settings on the iPhone and iPad: a list of topics, each opening its own page (the Mac's sidebar, as a list).
+private struct PhoneSettings: View {
+    var body: some View {
+        List(SettingsPane.available) { pane in
+            NavigationLink(value: pane) { Label(pane.title, icon: pane.icon) }
+        }
+        .navigationDestination(for: SettingsPane.self) { SettingsPaneForm(pane: $0) }
+    }
+}
+#endif
 
 /// A form section whose title the Mac's Settings leaves out when the topic's own title says the same.
 struct SettingsSection<Content: View>: View {
@@ -57,77 +135,24 @@ extension EnvironmentValues {
 #if os(macOS)
 /// The Mac's Settings window, laid out like System Settings: a sidebar of topics and the chosen topic's options beside it.
 private struct MacSettings: View {
-    enum Pane: String, CaseIterable, Identifiable {
-        case general, account, tasks, notes, planning, agents, notifications, callTranscription, shortcuts, connection, about
-        var id: String { rawValue }
-        var title: String {
-            switch self {
-            case .general: "General"
-            case .account: "Account"
-            case .tasks: "Tasks"
-            case .notes: "Notes"
-            case .planning: "Planning"
-            case .agents: "Agents"
-            case .notifications: "Notifications"
-            case .callTranscription: "Call Transcription"
-            case .shortcuts: "Keyboard Shortcuts"
-            case .connection: "Connection"
-            case .about: "About"
-            }
-        }
-        var icon: String {
-            switch self {
-            case .general: "settings"
-            case .account: "user-round"
-            case .tasks: "list-todo"
-            case .notes: "notebook-pen"
-            case .planning: "calendar"
-            case .agents: "bot"
-            case .notifications: "bell"
-            case .callTranscription: "audio-lines"
-            case .shortcuts: "keyboard"
-            case .connection: "link-2"
-            case .about: "info"
-            }
-        }
-    }
-
     // Opens on the topic you were last on.
-    @AppStorage("settings.pane") private var stored = Pane.general.rawValue
+    @AppStorage("settings.pane") private var stored = SettingsPane.general.rawValue
 
-    private var current: Pane { Pane(rawValue: stored) ?? .general }
-    private var pane: Binding<Pane?> {
+    private var current: SettingsPane { SettingsPane(rawValue: stored) ?? .general }
+    private var pane: Binding<SettingsPane?> {
         Binding(get: { current }, set: { if let value = $0 { stored = value.rawValue } })
     }
 
     var body: some View {
         NavigationSplitView {
-            List(Pane.allCases, selection: pane) { item in
+            List(SettingsPane.allCases, selection: pane) { item in
                 Label(item.title, icon: item.icon).tag(item)
             }
             .listStyle(.sidebar)
             .navigationSplitViewColumnWidth(190)
             .toolbar(removing: .sidebarToggle)
         } detail: {
-            Form {
-                switch current {
-                case .general: GeneralSection()
-                case .account: AccountSection()
-                case .tasks: TaskOpeningSection()
-                case .notes: NotesSettingsSection()
-                case .planning: CalendarsSection()
-                case .agents: AgentAppSection()
-                case .notifications: NotificationsSection()
-                case .callTranscription: CallTranscriptionSettings()
-                case .shortcuts: ShortcutsSections()
-                case .connection: ConnectionSection()
-                case .about: AboutSection()
-                }
-            }
-            .formStyle(.grouped)
-            // A topic with one section does not repeat its title above it; the shortcuts' and Call Transcription's sections keep theirs.
-            .environment(\.showsSectionTitles, current == .shortcuts || current == .callTranscription || current == .notifications)
-            .navigationTitle(current.title)
+            SettingsPaneForm(pane: current)
         }
         .navigationSplitViewStyle(.balanced)
         .frame(width: 780, height: 540)

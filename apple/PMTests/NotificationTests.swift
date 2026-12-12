@@ -94,9 +94,9 @@ struct NotificationTests {
         #expect(LocalPolling.interval(windowVisible: true) == 5 && LocalPolling.interval(windowVisible: false) == 15)
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
-        let claim = try decoder.decode(LocalClaim.self, from: Data(#"{"notifications":[{"id":7,"kind":"agent","title":"Agent is waiting on you: Hero","body":"1 request for you in Hero.","url":"/tasks/4","absolute_url":"https://pm.example.com/tasks/4"}]}"#.utf8))
+        let claim = try decoder.decode(LocalClaim.self, from: Data(#"{"notifications":[{"id":7,"kind":"agent","title":"Agent is waiting on you: Hero","body":"1 request for you in Hero.","url":"/tasks/4"}]}"#.utf8))
         let item = try #require(claim.notifications.first)
-        #expect(item.title == "Agent is waiting on you: Hero" && item.absoluteUrl == "https://pm.example.com/tasks/4")
+        #expect(item.title == "Agent is waiting on you: Hero" && item.url == "/tasks/4")
         // What a click gets back is what a push carries, so the same code opens it.
         #expect(item.userInfo == ["url": "/tasks/4", "notification_id": "7"])
         #expect(NotificationLink.target(item.userInfo["url"]) == .task(4))

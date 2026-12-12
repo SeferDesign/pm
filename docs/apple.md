@@ -21,7 +21,7 @@ the pulse above and the Sync button. The web app and `pm` have no equivalent, so
 
 ## Two modes
 
-On the Mac, **Settings** (⌘,) is laid out like System Settings: a sidebar of **General** (open pm at login, show pm in the menu bar), Account (sign-in), Tasks, **Notes** (the notes folder on this Mac, saved to `~/.pm/config.json` as `pm config --notes` does, which `pm agent` picks up within a minute; and the app notes files open in), Planning (calendars), Agents, **Call Transcription** (see below), Keyboard Shortcuts, Connection (API address and token) and About. It opens on the topic you were last on. The iPhone and iPad show the same sections (without the Mac-only ones) on one page.
+On the Mac, **Settings** (⌘,) is laid out like System Settings: a sidebar of **General** (open pm at login, show pm in the menu bar), Account (sign-in), Tasks, **Notes** (the notes folder on this Mac, saved to `~/.pm/config.json` as `pm config --notes` does, which `pm agent` picks up within a minute; and the app notes files open in), Planning (calendars), Agents, **Call Transcription** (see below), Keyboard Shortcuts, Connection (API address and token) and About. It opens on the topic you were last on. The iPhone and iPad show the same topics (without the Mac-only ones: General, Call Transcription and Keyboard Shortcuts) as a list; tap one to open its page.
 
 **The launcher** (Raycast-style): press **⌃⌥Space** from any app. Type to search tasks, projects and clients, or use what is
 already listed. The shortcuts below can be changed (or turned off) in **Settings → Keyboard Shortcuts** (split into *From any app* and *In pm*; inside pm, **⌘N** is New task, **⇧⌘N** New recording (Mac, Call Transcription), **⌘K** the launcher and **⌘R** Sync, all in the File menu): click one and press the keys you want (hold Control, Option or Command). A shortcut another app or the system already uses is refused.
@@ -291,7 +291,7 @@ When **Start Agent** (or **Start a new agent**) starts or reopens a T3 Code thre
 
 ## Notifications
 
-*Settings → Notifications* (the *Notifications* topic of the Mac's Settings window; a section of Settings on the iPhone and iPad) holds
+*Settings → Notifications* (a topic of Settings on the Mac, the iPhone and the iPad) holds
 your choices, which are the same ones the web app and `pm notify` change ([notifications.md](notifications.md)): **how** you are
 told (push, email, both or neither; nothing is sent until you choose), **what** (review requests, your pull requests, overdue
 tasks, assignments, agents, failing sources), the **daily digest** and its time, and **quiet hours**. *Send a test* sends to the

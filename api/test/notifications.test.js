@@ -12,7 +12,7 @@ import { observeTask } from '../src/notifications/observe.js';
 import { taskNotifications, overdueSince } from '../src/notifications/detect.js';
 import { defaultNotificationSettings, inQuietHours, normalizeNotificationSettings } from '../src/notifications/settings.js';
 import { apnsConfig, createApnsSender, providerToken } from '../src/notifications/apns.js';
-import { messagesFor, renderEmail } from '../src/notifications/deliver.js';
+import { appLink, messagesFor, renderEmail } from '../src/notifications/deliver.js';
 import { runSync } from '../src/sync.js';
 
 const quiet = { log: () => {}, error: () => {}, warn: () => {}, info: () => {} };
@@ -328,7 +328,11 @@ test('the morning digest has today\'s plan, what is overdue, pull requests waiti
   for (const line of ['Today (Dec 8)', '- Write the brief (Acme · Site)', 'Overdue', '- Send the invoice', 'Pull requests waiting on you', '- Deploy (acme/site#3, checks failing)', 'Overnight', '- Ship it (Finished · Acme)']) {
     assert.ok(message.body.includes(line), `${line} is in the digest`);
   }
-  assert.match(renderEmail(message, 'https://pm.example.com').html, /<li>Write the brief \(Acme · Site\)<\/li>/);
+  // Each task links into the app, with the web page beside it; the text version carries the app link.
+  const email = renderEmail(message, 'https://pm.example.com');
+  assert.match(email.html, /<li><a href="seferpm:\/\/task\/1">Write the brief<\/a> <span[^>]*>Acme · Site<\/span> <a [^>]*href="https:\/\/pm\.example\.com\/tasks\/1">web<\/a><\/li>/);
+  assert.match(email.text, /- Write the brief \(Acme · Site\) seferpm:\/\/task\/1/);
+  assert.match(email.html, /<a href="seferpm:\/\/today">Open pm<\/a> · <a href="https:\/\/pm\.example\.com\/">on the web<\/a>/);
   // Once a day.
   clock.now = new Date('2026-12-08T09:00:00Z');
   await notifier.tick();
@@ -427,4 +431,25 @@ test('APNs is configured from the environment, signs a provider token and sends 
   assert.deepEqual(requests[0].body, { aps: { alert: { title: 'Hello', body: 'World' }, sound: 'default' }, url: 'https://pm.example.com/tasks/1', notification_id: 7 });
   // Without a key it says so instead of pretending.
   assert.equal((await createApnsSender({ config: null }).deliver([{ token: 'aa' }], { title: 'x' }))[0].ok, false);
+});
+
+test('a pm page opens in the app where the app has it; nothing else is made into an app link', () => {
+  assert.equal(appLink('/tasks/12'), 'seferpm://task/12');
+  assert.equal(appLink('/tasks'), 'seferpm://tasks');
+  assert.equal(appLink('/'), 'seferpm://today');
+  assert.equal(appLink('/upcoming'), 'seferpm://upcoming');
+  assert.equal(appLink('/agents'), 'seferpm://agentRuns');
+  assert.equal(appLink('/settings/notifications'), null);
+  assert.equal(appLink('https://github.com/acme/site/pull/12'), null);
+});
+
+test('a push and the Mac get the pm path, which the app opens itself, never the web address', async () => {
+  const { store, notifier, one, pushes } = await setup();
+  await choose(one, { channel: 'push' });
+  await one('POST', '/notifications/devices', { token: 'ab'.repeat(32) });
+  await store.recordNotification({ kind: 'overdue', title: 'Overdue: x', url: '/tasks/7', key: 'x' });
+  await notifier.tick();
+  assert.equal(pushes[0].message.url, '/tasks/7');
+  const [claimed] = (await one('POST', '/notifications/local/claim')).json().notifications;
+  assert.deepEqual([claimed.url, claimed.absolute_url], ['/tasks/7', undefined]);
 });

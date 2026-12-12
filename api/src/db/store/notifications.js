@@ -5,7 +5,7 @@ const cursors = ['seen_id', 'email_cursor', 'push_cursor', 'local_cursor'];
 
 function presentNotification(row) {
   return { ...row, id: Number(row.id), user_id: row.user_id ?? null, task_id: row.task_id == null ? null : Number(row.task_id), client_id: row.client_id == null ? null : Number(row.client_id),
-    project_id: row.project_id == null ? null : Number(row.project_id), silent: Boolean(row.silent), created_at: isoTime(row.created_at) };
+    project_id: row.project_id == null ? null : Number(row.project_id), data: row.data ? parse(row.data) : null, silent: Boolean(row.silent), created_at: isoTime(row.created_at) };
 }
 
 function presentSettingsRow(row) {
@@ -20,9 +20,9 @@ function presentSettingsRow(row) {
 
 export const notificationsMethods = {
   /** Records something worth telling. A `key` already recorded makes it a no-op (null); otherwise the new id. */
-  async recordNotification({ kind, key = null, user_id = null, title, body = null, url = null, task_id = null, client_id = null, project_id = null, silent = false }) {
-    const [result] = await this.pool.query(`INSERT IGNORE INTO notifications (kind, dedupe_key, user_id, title, body, url, task_id, client_id, project_id, silent) VALUES (?)`,
-      [[kind, key, user_id, String(title).slice(0, 255), body ? String(body).slice(0, 20_000) : null, url ? String(url).slice(0, 1024) : null, task_id, client_id, project_id, silent ? 1 : 0]]);
+  async recordNotification({ kind, key = null, user_id = null, title, body = null, url = null, data = null, task_id = null, client_id = null, project_id = null, silent = false }) {
+    const [result] = await this.pool.query(`INSERT IGNORE INTO notifications (kind, dedupe_key, user_id, title, body, url, data, task_id, client_id, project_id, silent) VALUES (?)`,
+      [[kind, key, user_id, String(title).slice(0, 255), body ? String(body).slice(0, 20_000) : null, url ? String(url).slice(0, 1024) : null, data ? JSON.stringify(data) : null, task_id, client_id, project_id, silent ? 1 : 0]]);
     return result.affectedRows ? Number(result.insertId) : null;
   },
 
