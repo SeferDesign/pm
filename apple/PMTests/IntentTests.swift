@@ -46,3 +46,30 @@ struct MenuBarTasksTests {
     }
 }
 #endif
+
+struct WidgetSnapshotTests {
+    private func task(_ id: Int, _ title: String, due: String?, thread: String? = nil) throws -> PMTask {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let json = #"{"id":\#(id),"title":"\#(title)","source":"linear","state":"open","focus":false,"due_date":\#(due.map { "\"\($0)\"" } ?? "null"),"thread_status":\#(thread.map { "\"\($0)\"" } ?? "null"),"project_name":"Site"}"#
+        return try decoder.decode(PMTask.self, from: Data(json.utf8))
+    }
+
+    @Test func theWidgetListsOverdueFirstAndFlagsAgentsWaiting() throws {
+        let tasks = [try task(1, "Today thing", due: "2026-12-12", thread: "needs_you"), try task(2, "Late thing", due: "2026-12-01"), try task(3, "Far off", due: "2027-02-01")]
+        let snapshot = WidgetSnapshot.make(from: tasks, now: Date(timeIntervalSince1970: 0), today: "2026-12-12")
+        #expect(snapshot.items.map(\.id) == [2, 1])
+        #expect(snapshot.overdueCount == 1)
+        #expect(snapshot.items[0].overdue && !snapshot.items[1].overdue)
+        #expect(snapshot.items[1].agentWaiting)
+    }
+
+    @Test func aSnapshotSurvivesBeingSavedAndRead() throws {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let original = WidgetSnapshot(updatedAt: Date(timeIntervalSince1970: 1_800_000_000), overdueCount: 2, items: WidgetSnapshot.sample.items)
+        #expect(try decoder.decode(WidgetSnapshot.self, from: encoder.encode(original)) == original)
+    }
+}

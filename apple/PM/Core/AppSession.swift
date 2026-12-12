@@ -139,6 +139,7 @@ final class AppSession {
             overviewError = nil
             needsSignIn = false
             if let found: [Project] = try? await get("/projects") { projects = found }
+            await refreshWidget()
         } catch {
             overviewError = error.localizedDescription
             if case APIError.unauthorized = error { needsSignIn = true }

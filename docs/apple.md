@@ -304,6 +304,20 @@ Tasks and projects are chosen by name (Shortcuts searches pm as you type). They 
 The Mac's menu bar menu lists the agents waiting for you and what is in progress or starred (five of each), above the launcher and
 New Task. A click opens the task in the app.
 
+## Today widget (iPhone and iPad)
+
+*PM → Today* is a Home Screen and Lock Screen widget (small, medium, and the rectangular Lock Screen one) listing what is overdue, or
+planned or due today and tomorrow. A tap on a task opens it in the app. It is the `PMWidget` extension.
+
+A widget has no sign-in of its own, so the app writes the list into a container the app and the widget share (the App Group
+`group.com.seferdesign.pm`) each time it reads the server, and asks the widget to redraw. The widget is therefore as fresh as the
+last time the app ran, and says when that was. Until the app has run once it says to open it.
+
+- The App Group has to exist on your Apple Developer account. `make install-iphone` and `make beta` build with
+  `-allowProvisioningUpdates`, which registers it the first time. The simulator needs nothing.
+- There is no Mac widget yet: the Mac app is not sandboxed and a widget extension on the Mac must be, so sharing a container between
+  them needs signing set up for it that ad hoc builds (`make run`, the tests) cannot do. The Mac has the menu bar menu instead.
+
 ## Links into the app
 
 `seferpm://tasks`, `seferpm://plan`, `seferpm://plan/week`, `seferpm://task/12`, `seferpm://project/<client>/<project>`, `seferpm://client/<client>`, and the
