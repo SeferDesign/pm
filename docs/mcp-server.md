@@ -28,7 +28,7 @@ do, so it lists every tool and the API refuses what the key is not allowed.
 Each tool has typed inputs, a description written for a model, and annotations saying whether it only reads or changes things, so a
 client can let the read tools run without asking and ask before the others.
 
-**Read** (`GET` only): `get_overview`, `list_clients`, `get_client`, `get_client_summary`, `list_projects`, `get_project`, `list_tasks`,
+**Read** (`GET` only): `get_overview`, `list_clients`, `get_client`, `get_client_summary`, `get_weekly_review`, `list_projects`, `get_project`, `list_tasks`,
 `get_task`, `search`, `list_changes`, `get_pull_request`, `get_pull_request_followup_prompt`, `get_sync_status`, `get_linear_ties`, `list_plans`, `get_plan`.
 
 **Write** (need the `write` scope):

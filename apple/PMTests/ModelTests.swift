@@ -21,6 +21,14 @@ struct ModelTests {
         #expect(release.free == nil)
     }
 
+    @Test func theWeeklyReviewDecodesPerClient() throws {
+        let task = ##"{"id":3,"title":"Late one","source":"linear","state":"open","focus":false,"due_date":"2026-12-10"}"##
+        let found = try decoder.decode(WeeklyReview.self, from: Data(##"{"totals":{"finished":0,"slipped":1,"active":0,"upcoming":0},"clients":[{"slug":"acme","name":"Acme Co","color":"#336699","finished":[],"slipped":[\##(task)],"active":[],"upcoming":[]}],"markdown":"# Weekly review\n"}"##.utf8))
+        #expect(found.totals.slipped == 1)
+        #expect(found.clients.map(\.name) == ["Acme Co"])
+        #expect(found.clients[0].slipped.map(\.title) == ["Late one"])
+    }
+
     @Test func completedTasksDecodeByDay() throws {
         let found = try decoder.decode(CompletedTasks.self, from: Data(#"{"days":{"2026-12-10":[{"id":3,"title":"Shipped","source":"github","state":"done","focus":false,"completed_at":"2026-12-10T04:00:00.000Z"}]},"zone":"UTC"}"#.utf8))
         #expect(found.days["2026-12-10"]?.map(\.title) == ["Shipped"])

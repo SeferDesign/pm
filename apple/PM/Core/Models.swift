@@ -290,6 +290,31 @@ nonisolated struct ClientSummary: Decodable, Sendable {
     var markdown: String
 }
 
+/// GET /review: every client's last week, grouped by client, with the same text the web app and `pm review` copy.
+nonisolated struct WeeklyReview: Decodable, Sendable {
+    struct Totals: Decodable, Sendable {
+        var finished: Int
+        var slipped: Int
+        var active: Int
+        var upcoming: Int
+    }
+
+    struct ClientReview: Decodable, Identifiable, Sendable {
+        var slug: String
+        var name: String
+        var color: String?
+        var finished: [PMTask]
+        var slipped: [PMTask]
+        var active: [PMTask]
+        var upcoming: [PMTask]
+        var id: String { slug }
+    }
+
+    var totals: Totals
+    var clients: [ClientReview]
+    var markdown: String
+}
+
 nonisolated struct AgentStatus: Codable, Hashable, Sendable {
     var online: Bool
     var host: String?

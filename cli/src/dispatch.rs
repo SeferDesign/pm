@@ -218,6 +218,17 @@ pub(crate) fn run(command: Cmd, out: &Out) -> Result<()> {
             }
             Ok(())
         }
+        Cmd::Review { days, copy } => {
+            let review = api.get(&format!("/review?days={days}"))?;
+            let markdown = str_of(&review, "markdown").to_string();
+            if copy {
+                launch::copy_text(&markdown)?;
+                out.done("Copied the review.", json!({ "review": review }));
+            } else {
+                out.done(markdown.trim_end(), json!({ "review": review }));
+            }
+            Ok(())
+        }
         Cmd::New(args) => new_task(&api, args, out),
         Cmd::Onboard(args) => onboard(&api, args, out),
         Cmd::OnboardProject(args) => onboard_project(&api, args, out),

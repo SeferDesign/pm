@@ -122,6 +122,15 @@ pub(crate) enum Cmd {
         #[arg(long)]
         copy: bool,
     },
+    /// Every client's week at once: what got done, what slipped (planned or due earlier, still open), what is in progress and what is coming up.
+    Review {
+        /// How many days back (and ahead) to look.
+        #[arg(long, default_value_t = 7)]
+        days: u32,
+        /// Copy it to the clipboard instead of printing it.
+        #[arg(long)]
+        copy: bool,
+    },
     /// Make a task at GitHub, ClickUp or Linear, in the project's repository, list or team, assigned to you (not Jira: pm cannot make Jira issues).
     New(NewArgs),
     /// Onboard a client: make it in pm with an optional first project, and when the work is managed in Linear (internal), its initiative and project there too. --github-repo also makes a GitHub repository for the project.

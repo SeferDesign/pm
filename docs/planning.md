@@ -48,6 +48,13 @@ Meetings and blocks that overlap in time are drawn side by side. On a phone ever
 Plans are checked on the way in: a block outside your free time, overlapping another, or for an unknown task is dropped,
 whether it came from the AI or from an edit.
 
+## Reviewing the week
+
+**Review** (web and Mac, iPhone and iPad; `pm review`; the `get_weekly_review` MCP tool) looks back across every client at once, before you plan
+the next week: what got **done**, what **slipped** (planned or due before today and still open), what is **in progress** and what is
+**coming up**, grouped by client, for the last 7, 14 or 30 days, with the same thing as Markdown to copy into an update. A client's own
+page has the same for one client under *Summary*. In the Mac launcher it is *Weekly review*, under Agenda.
+
 ## The rules in force
 
 The rules a plan follows are listed in the app, worked out from your settings so the list is always the one in use:
