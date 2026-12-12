@@ -84,6 +84,25 @@ struct CallTranscriptTests {
         #expect(CTTranscript.recorderLabel("**") == "You")
     }
 
+    @Test func aMeetingIsAFolderWithNotesAndATranscript() {
+        let utc = TimeZone(identifier: "UTC")!
+        let day = Date(timeIntervalSince1970: 1_796_983_320)
+        #expect(CTMeeting.folderName("Meeting with Example Co", day, timeZone: utc) == "Meeting with Example Co 2026-12-11")
+        #expect(CTMeeting.folderName("Q&A: pricing / scope?", day, timeZone: utc) == "Q&A- pricing - scope 2026-12-11")
+        #expect(CTMeeting.folderName("  ", day, timeZone: utc) == "Meeting 2026-12-11")
+        #expect(CTMeeting.path(base: "Example Co/Site", folder: "Call 2026-12-11", file: "Notes.md") == "Example Co/Site/Call 2026-12-11/Notes.md")
+        #expect(CTMeeting.path(base: "", folder: "Call 2026-12-11", file: "Notes.md") == "Call 2026-12-11/Notes.md")
+        #expect(CTMeeting.companion(of: "Example Co/Call 2026-12-11/Notes.md") == "Example Co/Call 2026-12-11/Transcript.md")
+        #expect(CTMeeting.companion(of: "Call 2026-12-11/Transcript.md") == "Call 2026-12-11/Notes.md")
+        #expect(CTMeeting.companion(of: "Notes.md") == nil)
+        #expect(CTMeeting.companion(of: "Example Co/Ideas.md") == nil)
+        let notes = CTMeeting.notesTemplate(title: "Call", started: day, timeZone: utc, locale: Locale(identifier: "en_GB"))
+        #expect(notes.hasPrefix("# Call, 11 Dec 2026\n\n**Attendees:** "))
+        #expect(notes.contains("## Action items"))
+        let transcript = CTTranscript.markdown(title: "Call", lines: [], started: day, ended: nil, label: "Transcript", timeZone: utc, locale: Locale(identifier: "en_GB"))
+        #expect(transcript.hasPrefix("# Call, 11 Dec 2026 · Transcript\n\n*Recording since 10:02"))
+    }
+
     @Test func findsAndRenamesSpeakers() {
         let text = """
         # Meeting

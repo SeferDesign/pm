@@ -98,16 +98,30 @@ page, what the note is for. Before your first recording it reminds you to tell e
 records, the bottom of the sidebar shows a red dot, the time, a level meter for your mic and one for the call, **Pause** and **Stop**
 (also in the menu bar item). A paused stretch is left out of the audio, and the times in the transcript allow for it.
 
-The note appears as soon as you start (*Recording since 10:02 · the transcript so far*) and fills in as the call goes: PM
-splits the recording into chunks of about five minutes (cut at the first quiet moment after five minutes, and by eight), and
-transcribes each one in the background while you talk. When you stop, only the last few minutes are left, so the finished note
-follows in well under a minute rather than several minutes after an hour-long call. **Open note** in the sidebar's recording panel
-goes to it. It is best not to type in the note during the call: what you add after the transcript or above the *Recording since*
-line is kept, and a speaker you rename mid-call stays renamed, but edits inside the transcript only get new lines added at the end.
-When it is done the note reads:
+Each recording gets its own folder in the notes, inside the folders its client and project give it, with two notes:
+
+- **Notes.md**, yours: it starts with the meeting's heading, *Attendees*, *Notes* and *Action items*, and pm never writes to it.
+  It opens as soon as you start recording, with the transcript beside it, so you can jot things down during the call.
+- **Transcript.md**, pm's: it fills in as the call goes. PM splits the recording into chunks of about five minutes (cut at the first
+  quiet moment after five minutes, and by eight) and transcribes each one in the background while you talk. When you stop, only the
+  last few minutes are left, so the transcript is finished well under a minute after an hour-long call.
+
+```
+Acme Co/Site rebuild/Meeting with Acme Co 2026-12-11/
+  Notes.md
+  Transcript.md
+```
+
+Beside Notes.md the transcript is read-only. It follows along while recording, with a red *Live* mark and **Open** to go to it.
+The transcript note itself links back to the notes. **Open notes** in the sidebar's recording panel goes to the notes. If you do
+edit Transcript.md during the call: what you add after the transcript or above the *Recording since* line is kept, and a speaker
+you rename mid-call stays renamed, but edits inside the transcript only get new lines added at the end. A second meeting with the
+same title on the same day gets "… 2". Recordings made before this change are a single note, as they were.
+
+When it is done, Transcript.md reads:
 
 ```markdown
-# Meeting with Example Co, 11 Dec 2026
+# Meeting with Example Co, 11 Dec 2026 · Transcript
 
 *Recorded 10:02–10:47 · 3 speakers*
 

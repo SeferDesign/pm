@@ -146,6 +146,20 @@ test('a call transcript gets an AI summary and speaker-name suggestions through 
   assert.equal((await call('GET', `/v1/notes/pm/suggestions/${names.json().id}`)).statusCode, 404);
 });
 
+test('a recorded meeting gets its own folder: the transcript is moved in and its notes made beside it, both keeping their ties', async () => {
+  const { project, call } = await setup();
+  const transcript = (await call('POST', '/v1/notes/pm', { title: 'Meeting with Acme Co', content: '# Meeting with Acme Co, 11 Dec 2026 · Transcript\n', project: project.id })).json();
+  assert.equal(transcript.path, 'Acme Co/Site rebuild/Meeting with Acme Co.md');
+  const moved = await call('PUT', `/v1/notes/pm/${transcript.id}`, { path: 'Acme Co/Site rebuild/Meeting with Acme Co 2026-12-11/Transcript.md' });
+  assert.equal(moved.statusCode, 200, moved.body);
+  assert.deepEqual([moved.json().path, moved.json().project.id, moved.json().title], ['Acme Co/Site rebuild/Meeting with Acme Co 2026-12-11/Transcript.md', project.id, 'Meeting with Acme Co, 11 Dec 2026 · Transcript']);
+  const notes = (await call('POST', '/v1/notes/pm', { path: 'Acme Co/Site rebuild/Meeting with Acme Co 2026-12-11/Notes.md', content: '# Meeting with Acme Co, 11 Dec 2026\n', project: project.id })).json();
+  assert.deepEqual([notes.project.id, notes.title], [project.id, 'Meeting with Acme Co, 11 Dec 2026']);
+  // A second meeting with the same name that day finds the folder taken.
+  const again = (await call('POST', '/v1/notes/pm', { title: 'Meeting with Acme Co', project: project.id })).json();
+  assert.equal((await call('PUT', `/v1/notes/pm/${again.id}`, { path: 'Acme Co/Site rebuild/Meeting with Acme Co 2026-12-11/Transcript.md' })).statusCode, 409);
+});
+
 test('transcript AI helpers find speakers and clean answers', () => {
   assert.deepEqual(speakerLabels('**Speaker 2** (1): a\n**You** (2): b\n**Speaker 1** (3): c\n**Speaker 2** (4): d'), ['Speaker 2', 'Speaker 1']);
   assert.deepEqual(readCallSummary(null), { summary: '', decisions: [], action_items: [] });

@@ -125,10 +125,10 @@ struct CallRecordingPanel: View {
                 HStack(spacing: 6) {
                     Text(job.title).font(Theme.tiny).foregroundStyle(Theme.secondary).lineLimit(1)
                     Spacer()
-                    if let note = model.jobs[job.id]?.noteID {
-                        Button("Open note") { Shared.router.open(.note(note)); MainWindow.show() }
+                    if let note = model.jobs[job.id].flatMap({ $0.notesID ?? $0.noteID }) {
+                        Button("Open notes") { Shared.router.open(.note(note)); MainWindow.show() }
                             .buttonStyle(.plain).font(Theme.tiny).foregroundStyle(Theme.accent)
-                            .help("The transcript fills in every few minutes. Typing in it during the call is best avoided.")
+                            .help("Your notes for this meeting, with the transcript filling in beside them")
                     }
                 }
                 Meter(icon: "mic", level: model.recorder.micLevel, help: "Your microphone")
@@ -307,6 +307,71 @@ struct SpeakerSuggestionsBar: View {
             .padding(.horizontal, 20).padding(.vertical, 8)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Theme.raised)
+        }
+    }
+}
+#endif
+
+#if os(macOS)
+/// Beside a meeting's Notes.md: its transcript, read-only here, following along while the call records.
+struct MeetingTranscriptPane: View {
+    var noteID: Int
+    @Environment(AppSession.self) private var session
+    @Environment(AppRouter.self) private var router
+    @State private var model = CallTranscription.shared
+    @State private var text = ""
+    @State private var failed: String?
+
+    private var live: Bool { text.contains("\n*Recording since ") }
+    private var toConfirm: Int { (model.suggestions[noteID] ?? []).filter { text.contains("**\($0.label)** (") }.count }
+    /// The transcript without its heading (the notes beside it have the same one).
+    private var body_: String { text.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false).dropFirst().joined() }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                Label("Transcript", icon: "audio-lines").font(Theme.heading)
+                if live {
+                    Circle().fill(Theme.danger).frame(width: 7, height: 7)
+                    Text("Live").font(Theme.tiny).foregroundStyle(Theme.secondary)
+                }
+                Spacer()
+                Button("Open") { router.open(.note(noteID)) }.buttonStyle(.quiet)
+                    .help("Open the transcript to rename speakers or edit it")
+            }
+            .padding(.horizontal, 14).padding(.vertical, 8)
+            if toConfirm > 0 {
+                Button { router.open(.note(noteID)) } label: {
+                    Label("\(toConfirm) speaker \(toConfirm == 1 ? "name" : "names") to confirm", icon: "sparkles").font(Theme.small)
+                }
+                .buttonStyle(.plain).foregroundStyle(Theme.accent).padding(.horizontal, 14).padding(.bottom, 6)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            Divider().overlay(Theme.divider)
+            ScrollViewReader { proxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 0) {
+                        if let failed { Text(failed).font(Theme.small).foregroundStyle(Theme.danger) }
+                        MarkdownView(source: body_)
+                        Color.clear.frame(height: 1).id("end")
+                    }
+                    .padding(14)
+                }
+                // New lines arrive at the bottom while recording: follow them.
+                .onChange(of: text) { if live { withAnimation { proxy.scrollTo("end", anchor: .bottom) } } }
+            }
+        }
+        .background(Theme.canvas)
+        .task(id: model.noteUpdates) { await load() }
+    }
+
+    private func load() async {
+        do {
+            let note: PMNote = try await session.get("/notes/pm/\(noteID)")
+            text = note.content ?? ""
+            failed = nil
+        } catch {
+            failed = error.localizedDescription
         }
     }
 }

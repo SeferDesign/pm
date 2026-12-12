@@ -48,6 +48,13 @@ final class CallTranscription {
     var progress: [String: (Double, String)] = [:]
     /// The last note a meeting filled in, so an open editor can reload it.
     var updatedNote: Int?
+    /// Counts every such update (the same note fills in again and again).
+    var noteUpdates = 0
+
+    func noteUpdated(_ id: Int) {
+        updatedNote = id
+        noteUpdates += 1
+    }
     var queue: [CTWork] = []
     var worker: Task<Void, Never>?
     /// Meetings being recorded or transcribed, by id (each also saved as job.json beside its audio).

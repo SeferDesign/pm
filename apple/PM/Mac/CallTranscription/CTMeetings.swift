@@ -17,6 +17,8 @@ nonisolated struct CTJob: Codable, Identifiable, Equatable, Sendable {
     var modelID: String
     var summarize: Bool
     var noteID: Int?
+    /// The meeting's Notes.md, for your own notes beside the transcript (nil for meetings recorded before there was one).
+    var notesID: Int?
     /// The label for the mic's side: the recording account's name ("You" when it has none), looked up once.
     var speaker: String?
     /// The chunks closed so far (a whole recording made before chunking is one chunk).
@@ -82,6 +84,19 @@ struct CTRecordRequest: Identifiable, Equatable {
     var client: String?
     /// Whether the note's place was fixed by the page (so the sheet does not offer a choice).
     var fixed: Bool { task != nil || project != nil || client != nil }
+}
+
+nonisolated struct CTPathBody: Encodable, Sendable {
+    var path: String
+}
+
+/// POST /notes/pm at a given path (a meeting's folder), tied as given.
+nonisolated struct CTNewNoteAtPath: Encodable, Sendable {
+    var path: String
+    var content: String
+    var task: Int?
+    var project: Int?
+    var client: String?
 }
 
 nonisolated struct CTNewNoteBody: Encodable, Sendable {
@@ -312,19 +327,41 @@ extension CallTranscription {
             accountName = job.speaker
         }
         guard job.noteID == nil else { return }
-        progress[job.id] = (0, "Making the note…")
+        progress[job.id] = (0, "Making the notes…")
         let content = render(job)
-        let note: PMNote = try await api.send("POST", "/notes/pm", body: CTNewNoteBody(
+        // Made where its ties put it (so pm works out the client's and project's folders), then moved into the meeting's own folder.
+        let first: PMNote = try await api.send("POST", "/notes/pm", body: CTNewNoteBody(
             title: job.title, content: content, task: job.task, project: job.project, client: job.client))
-        job.noteID = note.id
-        job.written = note.content ?? content
+        job.noteID = first.id
+        job.written = first.content ?? content
+        save(job)
+        let base = (first.path as NSString).deletingLastPathComponent
+        let name = CTMeeting.folderName(job.title, job.started)
+        for attempt in 1...20 {
+            let folder = attempt == 1 ? name : "\(name) \(attempt)"
+            do {
+                let _: PMNote = try await api.send("PUT", "/notes/pm/\(first.id)", body: CTPathBody(path: CTMeeting.path(base: base, folder: folder, file: CTMeeting.transcriptFile)))
+                let notes: PMNote = try await api.send("POST", "/notes/pm", body: CTNewNoteAtPath(
+                    path: CTMeeting.path(base: base, folder: folder, file: CTMeeting.notesFile),
+                    content: CTMeeting.notesTemplate(title: job.title, started: job.started), task: job.task, project: job.project, client: job.client))
+                job.notesID = notes.id
+                break
+            } catch APIError.server(409, _) where attempt < 20 {
+                continue
+            }
+        }
         save(job)
         Shared.session.didChangeData()
+        // Your notes open with the transcript beside them.
+        if job.stage == .recording, let notes = job.notesID {
+            Shared.router.open(.note(notes))
+            MainWindow.show()
+        }
     }
 
     private func render(_ job: CTJob) -> String {
         let text = CTTranscript.markdown(title: job.title, lines: job.lines, started: job.started, ended: job.stage == .recording ? nil : job.ended,
-                                         pauses: job.pauses, you: job.speaker ?? "You")
+                                         pauses: job.pauses, you: job.speaker ?? "You", label: job.notesID == nil && job.noteID != nil ? nil : "Transcript")
         return CTTranscript.renaming(text, job.renames)
     }
 
@@ -411,7 +448,7 @@ extension CallTranscription {
         }
         job.written = outcome.0
         job.renames = outcome.1
-        updatedNote = note
+        noteUpdated(note)
     }
 
     /// After the last chunk: the note's final header, any parts that failed, the AI summary and the AI's guess at names (if on), then
@@ -443,7 +480,7 @@ extension CallTranscription {
         job.finished = Date()
         save(job)
         progress[job.id] = nil
-        updatedNote = note
+        noteUpdated(note)
         Shared.session.didChangeData()
         Shared.session.show(.success, "Transcribed \(job.title)")
         if keepDays == 0 { try? FileManager.default.removeItem(at: folder(job)) }
@@ -460,7 +497,7 @@ extension CallTranscription {
         guard !found.isEmpty else { return }
         suggestions[note] = found
         storeSuggestions()
-        updatedNote = note
+        noteUpdated(note)
     }
 
     func dismissSuggestion(note: Int, label: String) {

@@ -345,6 +345,7 @@ struct NewNoteView: View {
 struct NoteEditorScreen: View {
     var id: Int
     @Environment(AppSession.self) private var session
+    @Environment(AppRouter.self) private var router
     @Environment(\.dismiss) private var dismiss
 
     private enum SaveState: Equatable { case saved, saving, failed(String) }
@@ -368,6 +369,8 @@ struct NoteEditorScreen: View {
     @State private var retying = false
     #if os(macOS)
     @State private var renaming = false
+    /// The other note of a recorded meeting's pair (the transcript beside Notes.md, or Notes.md for the transcript).
+    @State private var companion: PMNote?
     #endif
 
     struct SuggestedTasks: Identifiable {
@@ -430,8 +433,8 @@ struct NoteEditorScreen: View {
             RenameSpeakersView(noteID: id, text: text, saveFirst: { if text != savedText { await save() } }, rename: { text = $0 }).environment(session)
         }
         // A recorded meeting filled this note in: show it, unless you have typed in the meantime.
-        .onChange(of: CallTranscription.shared.updatedNote) { _, updated in
-            guard updated == id, text == savedText, theirs == nil else { return }
+        .onChange(of: CallTranscription.shared.noteUpdates) {
+            guard CallTranscription.shared.updatedNote == id, text == savedText, theirs == nil else { return }
             Task { if let fresh = try? await session.get("/notes/pm/\(id)") as PMNote { adopt(fresh) } }
         }
         #endif
@@ -469,6 +472,15 @@ struct NoteEditorScreen: View {
             tieBar(note)
             #if os(macOS)
             SpeakerSuggestionsBar(noteID: id, text: $text, change: { renaming = true })
+            if let companion, companion.path.hasSuffix("/\(CTMeeting.notesFile)") {
+                HStack(spacing: 8) {
+                    Lucide("notebook-pen", size: 13).foregroundStyle(Theme.secondary)
+                    Text("This meeting's own notes are beside this transcript in Notes.md.").font(Theme.small).foregroundStyle(Theme.secondary)
+                    Button("Open notes") { router.open(.note(companion.id)) }.buttonStyle(.quiet)
+                    Spacer()
+                }
+                .padding(.horizontal, 20).padding(.vertical, 6).background(Theme.raised)
+            }
             #endif
             if note.conflictCopy == true { conflictCopyBar }
             if let theirs { conflictBar(theirs) }
@@ -497,13 +509,36 @@ struct NoteEditorScreen: View {
             }
             HStack(spacing: 0) {
                 noteBody(note)
+                #if os(macOS)
+                if let companion, companion.path.hasSuffix("/\(CTMeeting.transcriptFile)") {
+                    Divider().overlay(Theme.divider)
+                    MeetingTranscriptPane(noteID: companion.id).frame(minWidth: 300, idealWidth: 420, maxWidth: 520)
+                } else if note.client != nil && sideBySide {
+                    Divider().overlay(Theme.divider)
+                    NoteOutlineView(noteId: id, tie: note.tieValue, currentTask: note.task?.id).frame(width: 280)
+                }
+                #else
                 if note.client != nil && sideBySide {
                     Divider().overlay(Theme.divider)
                     NoteOutlineView(noteId: id, tie: note.tieValue, currentTask: note.task?.id).frame(width: 280)
                 }
+                #endif
             }
         }
+        #if os(macOS)
+        .task(id: note.path) { await findCompanion(note) }
+        #endif
     }
+
+    #if os(macOS)
+    /// A meeting's Notes.md shows its transcript beside it; its Transcript.md links back to the notes.
+    private func findCompanion(_ note: PMNote) async {
+        guard let path = CTMeeting.companion(of: note.path) else { companion = nil; return }
+        let query = note.client?.slug.map { ["client": $0] } ?? [:]
+        let notes = (try? await session.get("/notes/pm", query: query) as [PMNote]) ?? []
+        companion = notes.first { $0.path == path }
+    }
+    #endif
 
     @ViewBuilder private func noteBody(_ note: PMNote) -> some View {
         if preview {

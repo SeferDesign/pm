@@ -155,12 +155,13 @@ nonisolated enum CTTranscript {
 
     /// The note: a heading, when it was recorded and how many people spoke, then one paragraph per line.
     /// `ended` nil: still recording, so the note says it is a transcript so far.
-    static func markdown(title: String, lines: [Line], started: Date, ended: Date?, pauses: [Pause] = [], you: String = "You",
+    /// `label` follows the heading ("· Transcript") when the transcript has a notes file beside it.
+    static func markdown(title: String, lines: [Line], started: Date, ended: Date?, pauses: [Pause] = [], you: String = "You", label: String? = nil,
                          timeZone: TimeZone = .current, locale: Locale = .current) -> String {
         let clock = Date.FormatStyle(date: .omitted, time: .shortened, locale: locale, timeZone: timeZone)
         let day = Date.FormatStyle(locale: locale, timeZone: timeZone).day().month(.abbreviated).year()
         let speakers = Set(lines.map(\.speaker)).count
-        var text = "# \(title), \(started.formatted(day))\n\n"
+        var text = "# \(title), \(started.formatted(day))\(label.map { " · \($0)" } ?? "")\n\n"
         if let ended {
             text += "*Recorded \(started.formatted(clock))–\(ended.formatted(clock)) · \(speakers) \(speakers == 1 ? "speaker" : "speakers")*\n\n"
             if lines.isEmpty { text += "*No speech was recognised in this recording.*\n" }
@@ -273,4 +274,46 @@ nonisolated enum CTTranscript {
         return text
     }
 }
+
+/// A recorded meeting's folder: Notes.md (yours, never written by pm) beside Transcript.md (filled in as the call goes).
+nonisolated enum CTMeeting {
+    static let notesFile = "Notes.md"
+    static let transcriptFile = "Transcript.md"
+
+    /// "Meeting with Example Co 2026-12-11": the title and day, safe as a folder name.
+    static func folderName(_ title: String, _ day: Date, timeZone: TimeZone = .current) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        let parts = calendar.dateComponents([.year, .month, .day], from: day)
+        let date = String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
+        let safe = title.replacingOccurrences(of: #"[/\\:*?"<>|#]+"#, with: "-", options: .regularExpression)
+            .trimmingCharacters(in: CharacterSet(charactersIn: ".- ").union(.whitespacesAndNewlines))
+        return "\(String((safe.isEmpty ? "Meeting" : safe).prefix(60))) \(date)"
+    }
+
+    /// The meeting folder's path inside the folders a note's ties give it ("" when it has none).
+    static func path(base: String, folder: String, file: String) -> String {
+        [base, folder, file].filter { !$0.isEmpty }.joined(separator: "/")
+    }
+
+    /// The other file of a meeting's pair: Transcript.md for Notes.md and the other way round (nil for any other note).
+    static func companion(of path: String) -> String? {
+        let parts = path.split(separator: "/").map(String.init)
+        guard parts.count >= 2, let file = parts.last else { return nil }
+        let other: String
+        switch file {
+        case notesFile: other = transcriptFile
+        case transcriptFile: other = notesFile
+        default: return nil
+        }
+        return (parts.dropLast() + [other]).joined(separator: "/")
+    }
+
+    /// What Notes.md starts with: the same heading as the meeting, and room for attendees, notes and action items.
+    static func notesTemplate(title: String, started: Date, timeZone: TimeZone = .current, locale: Locale = .current) -> String {
+        let day = Date.FormatStyle(locale: locale, timeZone: timeZone).day().month(.abbreviated).year()
+        return "# \(title), \(started.formatted(day))\n\n**Attendees:** \n\n## Notes\n\n- \n\n## Action items\n\n- [ ] \n"
+    }
+}
 #endif
+
