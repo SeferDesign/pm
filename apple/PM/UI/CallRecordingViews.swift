@@ -122,7 +122,15 @@ struct CallRecordingPanel: View {
                     }
                     Spacer()
                 }
-                Text(job.title).font(Theme.tiny).foregroundStyle(Theme.secondary).lineLimit(1)
+                HStack(spacing: 6) {
+                    Text(job.title).font(Theme.tiny).foregroundStyle(Theme.secondary).lineLimit(1)
+                    Spacer()
+                    if let note = model.jobs[job.id]?.noteID {
+                        Button("Open note") { Shared.router.open(.note(note)); MainWindow.show() }
+                            .buttonStyle(.plain).font(Theme.tiny).foregroundStyle(Theme.accent)
+                            .help("The transcript fills in every few minutes. Typing in it during the call is best avoided.")
+                    }
+                }
                 Meter(icon: "mic", level: model.recorder.micLevel, help: "Your microphone")
                 Meter(icon: "audio-lines", level: model.recorder.callLevel, help: "The call (system audio)")
                 HStack(spacing: 6) {
@@ -223,6 +231,7 @@ struct RenameSpeakersView: View {
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.quiet)
                 Button("Rename") {
                     rename(CTTranscript.renaming(text, names))
+                    for label in names.keys { CallTranscription.shared.dismissSuggestion(note: noteID, label: label) }
                     dismiss()
                 }
                 .keyboardShortcut(.defaultAction).buttonStyle(.prominent)
@@ -231,6 +240,13 @@ struct RenameSpeakersView: View {
             .padding(12)
         }
         .frame(width: 480, height: 520)
+        // AI's guesses from after the call open filled in, for you to check.
+        .onAppear {
+            for guess in CallTranscription.shared.suggestions[noteID] ?? [] where (names[guess.label] ?? "").isEmpty {
+                names[guess.label] = guess.name
+                reasons[guess.label] = guess.reason
+            }
+        }
     }
 
     private func suggest() async {
@@ -248,6 +264,49 @@ struct RenameSpeakersView: View {
             }
         } catch {
             self.error = error.localizedDescription
+        }
+    }
+}
+#endif
+
+#if os(macOS)
+/// On a transcript note: AI's guess at each unnamed speaker, with Confirm (renames them throughout) and Not them.
+struct SpeakerSuggestionsBar: View {
+    var noteID: Int
+    @Binding var text: String
+    var change: () -> Void
+    @State private var model = CallTranscription.shared
+
+    private var pending: [CTAIAnswer.SpeakerName] {
+        (model.suggestions[noteID] ?? []).filter { text.contains("**\($0.label)** (") }
+    }
+
+    var body: some View {
+        if !pending.isEmpty {
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(pending, id: \.label) { guess in
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Lucide("sparkles", size: 13).foregroundStyle(Theme.accent)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("\(guess.label) is probably **\(guess.name)**").font(Theme.small)
+                            if !guess.reason.isEmpty { Text(guess.reason).font(Theme.tiny).foregroundStyle(Theme.secondary).lineLimit(2) }
+                        }
+                        Spacer()
+                        Button("Confirm") {
+                            text = CTTranscript.renaming(text, [guess.label: guess.name])
+                            model.dismissSuggestion(note: noteID, label: guess.label)
+                        }
+                        .buttonStyle(.prominent)
+                        Button("Change…", action: change).buttonStyle(.quiet)
+                        Button { model.dismissSuggestion(note: noteID, label: guess.label) } label: { Lucide("x") }
+                            .buttonStyle(.hoverIcon).foregroundStyle(Theme.secondary).help("Not them: dismiss this guess")
+                    }
+                }
+                Text("AI's guesses from how people address each other. Check before confirming.").font(Theme.tiny).foregroundStyle(Theme.tertiary)
+            }
+            .padding(.horizontal, 20).padding(.vertical, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.raised)
         }
     }
 }

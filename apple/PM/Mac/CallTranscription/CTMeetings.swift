@@ -19,9 +19,30 @@ nonisolated struct CTJob: Codable, Identifiable, Equatable, Sendable {
     var noteID: Int?
     /// The label for the mic's side: the recording account's name ("You" when it has none), looked up once.
     var speaker: String?
+    /// The chunks closed so far (a whole recording made before chunking is one chunk).
+    var chunks: [Chunk] = []
+    /// The transcript so far.
+    var lines: [CTTranscript.Line] = []
+    /// How many call speakers are known (Speaker 1…N), each with a sample in samples/.
+    var speakers = 0
+    /// The note's text as pm last saved it, to tell what you changed since.
+    var written: String?
+    /// Renames you made in the note while it was filling in ("Speaker 2" → "Dana"), kept for the chunks still to come.
+    var renames: [String: String] = [:]
+    /// Parts that could not be transcribed, said at the end of the note.
+    var failures: [String] = []
     var stage: Stage = .recording
     var error: String?
     var finished: Date?
+
+    nonisolated struct Chunk: Codable, Equatable, Sendable {
+        var index: Int
+        var mic: String
+        var call: String
+        var micStart: Double
+        var callStart: Double
+        var done = false
+    }
 
     static func file(in folder: URL) -> URL { folder.appending(path: "job.json") }
 
@@ -36,6 +57,19 @@ nonisolated struct CTJob: Codable, Identifiable, Equatable, Sendable {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         try? encoder.encode(self).write(to: Self.file(in: folder), options: .atomic)
+    }
+}
+
+/// The background work, one at a time: make a meeting's note, transcribe one of its chunks, or finish it.
+enum CTWork: Equatable {
+    case begin(String)
+    case chunk(String, Int)
+    case finish(String)
+
+    var jobID: String {
+        switch self {
+        case .begin(let id), .chunk(let id, _), .finish(let id): id
+        }
     }
 }
 
@@ -74,7 +108,7 @@ nonisolated struct CTAIAnswer: Decodable, Sendable {
         var decisions: [String]
         var actionItems: [String]
     }
-    nonisolated struct SpeakerName: Decodable, Hashable, Sendable {
+    nonisolated struct SpeakerName: Codable, Hashable, Sendable {
         var label: String
         var name: String
         var reason: String
@@ -108,57 +142,72 @@ nonisolated enum CTAI {
 }
 
 extension CallTranscription {
-    static let placeholder = "*Processing the recording… This note fills in with the transcript when it is done.*"
-
     // MARK: Recording
 
-    /// Starts recording a meeting whose note goes where `request` says.
+    /// Starts recording a meeting whose note goes where `request` says. The note is made straight away and fills in every few minutes.
     func startMeeting(_ request: CTRecordRequest) throws {
         guard isReady, !recorder.isRecording else { return }
         let started = Date()
         let id = "meeting-\(Int(started.timeIntervalSince1970))"
         let folder = installer.paths.recordings.appending(path: id, directoryHint: .isDirectory)
-        try recorder.start(in: folder, micUID: micUID.isEmpty ? nil : micUID)
+        try recorder.start(in: folder, micUID: micUID.isEmpty ? nil : micUID) { [weak self] chunk in self?.closed(chunk, of: id) }
         let title = request.title.trimmingCharacters(in: .whitespacesAndNewlines)
         let job = CTJob(id: id, title: title.isEmpty ? "Meeting" : title, task: request.task, project: request.project, client: request.client,
                         started: started, modelID: modelID, summarize: summarize)
         job.write(to: folder)
+        jobs[id] = job
         current = job
         UserDefaults.standard.set(true, forKey: "callTranscription.reminded")
+        enqueue(.begin(id))
     }
 
     func pauseMeeting() {
-        guard var job = current, !recorder.isPaused else { return }
+        guard let id = current?.id, var job = jobs[id], !recorder.isPaused else { return }
         job.pauses.append(CTTranscript.Pause(at: recorder.elapsed(), length: 0))
         recorder.pause()
-        current = job
+        save(job)
         pausedAt = Date()
     }
 
     func resumeMeeting() {
-        guard var job = current, recorder.isPaused, let pausedAt, !job.pauses.isEmpty else { return }
+        guard let id = current?.id, var job = jobs[id], recorder.isPaused, let pausedAt, !job.pauses.isEmpty else { return }
         job.pauses[job.pauses.count - 1].length = Date().timeIntervalSince(pausedAt)
         recorder.resume()
         self.pausedAt = nil
-        current = job
-        job.write(to: folder(job))
+        save(job)
     }
 
-    /// Stops recording and starts processing: the note appears straight away and fills in when transcription finishes.
+    /// Stops recording. Only the last few minutes are left to transcribe, so the note is finished shortly after.
     func stopMeeting() {
-        guard var job = current else { return }
-        if recorder.isPaused { resumeMeeting(); job = current ?? job }
-        recorder.stop()
+        guard let id = current?.id, var job = jobs[id] else { return }
+        if recorder.isPaused { resumeMeeting(); job = jobs[id] ?? job }
         job.ended = Date()
         job.stage = .processing
-        job.write(to: folder(job))
+        save(job)
         current = nil
-        enqueue(job)
+        // Hands over the last chunk (through `closed`), which queues it and then the finish.
+        recorder.stop()
+    }
+
+    /// A chunk was closed while recording: remember it and transcribe it in the background.
+    private func closed(_ chunk: CTRecorder.Chunk, of id: String) {
+        guard var job = jobs[id] else { return }
+        job.chunks.append(CTJob.Chunk(index: chunk.index, mic: chunk.mic.lastPathComponent, call: chunk.call.lastPathComponent,
+                                      micStart: chunk.micStart, callStart: chunk.callStart))
+        save(job)
+        enqueue(.chunk(id, chunk.index))
+        if chunk.final { enqueue(.finish(id)) }
     }
 
     func folder(_ job: CTJob) -> URL { installer.paths.recordings.appending(path: job.id, directoryHint: .isDirectory) }
 
-    // MARK: Processing
+    private func save(_ job: CTJob) {
+        jobs[job.id] = job
+        if current?.id == job.id { current = job }
+        job.write(to: folder(job))
+    }
+
+    // MARK: Resuming
 
     /// Picks up meetings a quit interrupted (recording or processing) and clears out recordings older than the keep setting.
     func resumePending() {
@@ -167,6 +216,7 @@ extension CallTranscription {
         Task {
             if let me: CTMe = try? await Shared.session.get("/me") { accountName = CTTranscript.recorderLabel(me.user?.name) }
         }
+        loadSuggestions()
         let fm = FileManager.default
         let folders = (try? fm.contentsOfDirectory(at: installer.paths.recordings, includingPropertiesForKeys: nil)) ?? []
         for folder in folders.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
@@ -174,13 +224,11 @@ extension CallTranscription {
             guard var job = CTJob.read(folder) else { continue }
             switch job.stage {
             case .recording, .processing:
-                // A recording cut off by a quit is processed as far as it got.
-                if job.stage == .recording {
-                    job.ended = (try? fm.attributesOfItem(atPath: folder.appending(path: "call.wav").path)[.modificationDate] as? Date) ?? Date()
-                    job.stage = .processing
-                    job.write(to: folder)
-                }
-                enqueue(job)
+                job = Self.recover(job, in: folder)
+                save(job)
+                if job.noteID == nil { enqueue(.begin(job.id)) }
+                for chunk in job.chunks where !chunk.done { enqueue(.chunk(job.id, chunk.index)) }
+                enqueue(.finish(job.id))
             case .done, .failed:
                 let age = Date().timeIntervalSince(job.finished ?? job.started)
                 if job.stage == .done, age > Double(keepDays) * 86_400 { try? fm.removeItem(at: folder) }
@@ -188,100 +236,251 @@ extension CallTranscription {
         }
     }
 
-    private func enqueue(_ job: CTJob) {
-        queue.append(job)
-        progress[job.id] = (0, "Waiting…")
+    /// A job a quit cut off: a recording made before chunking becomes one chunk, and the chunk that was open when recording stopped
+    /// is added (as far as it got).
+    nonisolated static func recover(_ start: CTJob, in folder: URL) -> CTJob {
+        var job = start
+        let fm = FileManager.default
+        if job.chunks.isEmpty, fm.fileExists(atPath: folder.appending(path: "call.wav").path) {
+            job.chunks = [CTJob.Chunk(index: 0, mic: "mic.wav", call: "call.wav", micStart: 0, callStart: 0)]
+        }
+        let next = (job.chunks.map(\.index).max() ?? -1) + 1
+        let mic = CTRecorder.chunkName("mic", next), call = CTRecorder.chunkName("call", next)
+        if fm.fileExists(atPath: folder.appending(path: call).path) {
+            let start = job.chunks.last.map { $0.callStart + CTAudio.duration(folder.appending(path: $0.call)) } ?? 0
+            job.chunks.append(CTJob.Chunk(index: next, mic: mic, call: call, micStart: start, callStart: start))
+        }
+        if job.stage == .recording {
+            job.ended = (try? fm.attributesOfItem(atPath: folder.appending(path: call).path)[.modificationDate] as? Date)
+                ?? job.started.addingTimeInterval(CTTranscript.wallOffset(job.chunks.last.map { $0.callStart } ?? 0, pauses: job.pauses))
+            job.stage = .processing
+        }
+        return job
+    }
+
+    // MARK: Processing
+
+    private func enqueue(_ work: CTWork) {
+        guard !queue.contains(work) else { return }
+        queue.append(work)
+        if progress[work.jobID] == nil { progress[work.jobID] = (0, "Starting…") }
         guard worker == nil else { return }
         worker = Task { [weak self] in
             while let self, !self.queue.isEmpty {
                 let next = self.queue.removeFirst()
-                await self.process(next)
+                await self.run(next)
             }
             self?.worker = nil
         }
     }
 
-    private func process(_ start: CTJob) async {
-        var job = start
-        let folder = folder(job)
-        let stage = { [weak self] (fraction: Double, text: String) in self?.progress[job.id] = (fraction, text) }
+    private func run(_ work: CTWork) async {
+        guard var job = jobs[work.jobID] else { return }
         do {
             let api = try Shared.session.client()
-            // The note first, so it is there while the transcript is made.
-            if job.noteID == nil {
-                stage(0.02, "Making the note…")
-                let note: PMNote = try await api.send("POST", "/notes/pm", body: CTNewNoteBody(
-                    title: job.title, content: "# \(job.title)\n\n\(Self.placeholder)\n", task: job.task, project: job.project, client: job.client))
-                job.noteID = note.id
-                job.write(to: folder)
-                Shared.session.didChangeData()
+            try await prepare(&job, api)
+            switch work {
+            case .begin: break
+            case .chunk(_, let index):
+                guard let position = job.chunks.firstIndex(where: { $0.index == index }), !job.chunks[position].done else { break }
+                try await transcribe(&job, chunk: position, api)
+            case .finish:
+                try await finish(&job, api)
+                return
             }
-            if job.speaker == nil {
-                // An older server without /me, or the shared token: "You".
-                let me: CTMe? = try? await api.get("/me")
-                job.speaker = CTTranscript.recorderLabel(me?.user?.name)
-                accountName = job.speaker
-                job.write(to: folder)
-            }
-            let engine = CTEngine(paths: installer.paths, model: CTCatalog.speechModel(job.modelID))
-            guard installer.isInstalled(engine.model.component) else { throw CTCaptureError("The speech model is not installed. Install it in Settings → Call Transcription.") }
-            stage(0.05, "Transcribing your side…")
-            let mic = try await engine.transcribe(folder.appending(path: "mic.wav"))
-            stage(0.35, "Transcribing the call…")
-            let call = try await engine.transcribe(folder.appending(path: "call.wav"))
-            stage(0.7, "Telling the speakers apart…")
-            let turns = call.isEmpty ? [] : try await engine.diarize(folder.appending(path: "call.wav"))
-            stage(0.95, "Saving the note…")
-            let lines = CTTranscript.merge(mic: mic, call: call, turns: turns)
-            let markdown = CTTranscript.markdown(title: job.title, lines: lines, started: job.started, ended: job.ended ?? Date(), pauses: job.pauses,
-                                                   you: job.speaker ?? "You")
-            try await fill(api, note: job.noteID!, with: markdown)
-            if job.summarize, !lines.isEmpty {
-                stage(0.97, "Summarising with AI…")
-                do {
-                    let answer = try await CTAI.ask(api, note: job.noteID!, "call-summary")
-                    if let summary = answer.summary {
-                        let text = CTTranscript.summaryMarkdown(summary: summary.summary, decisions: summary.decisions, actionItems: summary.actionItems)
-                        try await edit(api, note: job.noteID!) { CTTranscript.inserting(summary: text, into: $0) }
-                    }
-                } catch {
-                    Shared.session.show(.failure, "The transcript is saved, but the AI summary failed: \(error.localizedDescription)")
-                }
-            }
-            job.stage = .done
-            job.finished = Date()
-            job.error = nil
-            job.write(to: folder)
-            // The audio goes once the note has the transcript, unless you keep recordings for a while.
-            if keepDays == 0 { try? FileManager.default.removeItem(at: folder) }
-            Shared.session.show(.success, "Transcribed \(job.title)")
+            save(job)
         } catch is CancellationError {
             return
         } catch {
+            // The note could not be made or saved (offline, signed out): keep the audio and say so.
             job.stage = .failed
             job.error = error.localizedDescription
             job.finished = Date()
-            job.write(to: folder)
-            if let id = job.noteID, let api = try? Shared.session.client() {
-                try? await edit(api, note: id) { $0.replacingOccurrences(of: Self.placeholder, with: "*Transcription failed: \(error.localizedDescription) The recording is kept in Settings → Call Transcription → Show in Finder.*") }
-            }
-            Shared.session.show(.failure, "Could not transcribe \(job.title): \(error.localizedDescription)")
+            save(job)
+            queue.removeAll { $0.jobID == job.id }
+            progress[job.id] = nil
+            Shared.session.show(.failure, "Could not transcribe \(job.title): \(error.localizedDescription) The recording is kept (Settings → Call Transcription → Show in Finder).")
         }
-        progress[job.id] = nil
-        if let id = job.noteID { updatedNote = id }
+    }
+
+    /// Makes the note (so it is there from the start) and looks up the name for your side, once.
+    private func prepare(_ job: inout CTJob, _ api: APIClient) async throws {
+        if job.speaker == nil {
+            // An older server without /me, or the shared token: "You".
+            let me: CTMe? = try? await api.get("/me")
+            job.speaker = CTTranscript.recorderLabel(me?.user?.name)
+            accountName = job.speaker
+        }
+        guard job.noteID == nil else { return }
+        progress[job.id] = (0, "Making the note…")
+        let content = render(job)
+        let note: PMNote = try await api.send("POST", "/notes/pm", body: CTNewNoteBody(
+            title: job.title, content: content, task: job.task, project: job.project, client: job.client))
+        job.noteID = note.id
+        job.written = note.content ?? content
+        save(job)
         Shared.session.didChangeData()
     }
 
-    /// Puts the transcript in the note. If the note is still just the placeholder it is replaced; if you wrote in it meanwhile,
-    /// the transcript takes the placeholder's place (or goes at the end) and your text stays.
-    private func fill(_ api: APIClient, note: Int, with markdown: String) async throws {
-        try await edit(api, note: note) { current in
-            let body = markdown.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false).last.map(String.init) ?? markdown
-            let trimmed = current.trimmingCharacters(in: .whitespacesAndNewlines)
-            if trimmed.hasPrefix("# "), trimmed.hasSuffix(Self.placeholder), trimmed.components(separatedBy: "\n").count <= 3 { return markdown }
-            if current.contains(Self.placeholder) { return current.replacingOccurrences(of: Self.placeholder, with: body.trimmingCharacters(in: .newlines)) }
-            return current + "\n\n" + body
+    private func render(_ job: CTJob) -> String {
+        let text = CTTranscript.markdown(title: job.title, lines: job.lines, started: job.started, ended: job.stage == .recording ? nil : job.ended,
+                                         pauses: job.pauses, you: job.speaker ?? "You")
+        return CTTranscript.renaming(text, job.renames)
+    }
+
+    /// Transcribes one chunk: both sides, then the call's voices, matched to the speakers heard so far by putting each one's sample in
+    /// front of the chunk. Then the note is brought up to date.
+    private func transcribe(_ job: inout CTJob, chunk position: Int, _ api: APIClient) async throws {
+        let chunk = job.chunks[position]
+        let folder = folder(job)
+        let id = job.id
+        let span = "\(CTClock.text(chunk.callStart))–"
+        let stage = { [weak self] (fraction: Double, text: String) in self?.progress[id] = (fraction, text) }
+        let engine = CTEngine(paths: installer.paths, model: CTCatalog.speechModel(job.modelID))
+        do {
+            guard installer.isInstalled(engine.model.component) else { throw CTCaptureError("The speech model is not installed (Settings → Call Transcription).") }
+            stage(0.1, "Transcribing from \(span)…")
+            let mic = try await engine.transcribe(folder.appending(path: chunk.mic)).map { CTSegment(start: $0.start + chunk.micStart, end: $0.end + chunk.micStart, text: $0.text) }
+            stage(0.4, "Transcribing the call from \(span)…")
+            let callFile = folder.appending(path: chunk.call)
+            let local = try await engine.transcribe(callFile)
+            var callLines: [CTTranscript.Line] = []
+            if !local.isEmpty {
+                stage(0.7, "Telling the speakers apart…")
+                let turns = try await speakers(in: callFile, job: &job, engine: engine)
+                let fallback = job.lines.last { $0.speaker != .you }?.speaker ?? .other(max(1, job.speakers))
+                if job.speakers == 0, turns.isEmpty { job.speakers = 1 }
+                callLines = local.map { segment in
+                    let speaker: CTTranscript.Speaker = turns.isEmpty ? fallback : .other(CTTranscript.speaker(for: segment, in: turns))
+                    return CTTranscript.Line(speaker: speaker, start: segment.start + chunk.callStart, end: segment.end + chunk.callStart, text: segment.text)
+                }
+            }
+            let call = callLines.map { CTSegment(start: $0.start, end: $0.end, text: $0.text) }
+            job.lines = CTTranscript.appending(CTTranscript.merge(mic: mic, callLines: callLines, call: call), to: job.lines)
+        } catch let error as CancellationError {
+            throw error
+        } catch {
+            job.failures.append("From \(span): \(error.localizedDescription)")
         }
+        job.chunks[position].done = true
+        stage(0.95, "Updating the note…")
+        try await update(&job, api)
+        if job.stage == .recording { progress[id] = (0, "Transcribed up to \(CTClock.text(chunk.callStart + CTAudio.duration(callFile(job, chunk))))") }
+    }
+
+    private func callFile(_ job: CTJob, _ chunk: CTJob.Chunk) -> URL { folder(job).appending(path: chunk.call) }
+
+    /// The chunk's diarization in Speaker 1…N numbers that carry over from earlier chunks. A new voice gets the next number and a
+    /// sample (its longest turn, up to 10 s) for the chunks after.
+    private func speakers(in chunk: URL, job: inout CTJob, engine: CTEngine) async throws -> [CTSpeakerTurn] {
+        let folder = folder(job)
+        let samples = folder.appending(path: "samples", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: samples, withIntermediateDirectories: true)
+        let known = (1...max(1, job.speakers)).compactMap { number -> (Int, URL)? in
+            let url = samples.appending(path: "speaker-\(number).wav")
+            return job.speakers > 0 && FileManager.default.fileExists(atPath: url.path) ? (number, url) : nil
+        }
+        let stitched = folder.appending(path: "stitched.wav")
+        defer { try? FileManager.default.removeItem(at: stitched) }
+        let layout = try CTAudio.stitch(references: known, chunk: chunk, into: stitched)
+        let raw = try await engine.diarize(stitched)
+        let turns = CTTranscript.mapChunk(turns: raw, references: layout.references, chunkStart: layout.chunkStart, known: job.speakers)
+        let newcomers = Set(turns.map(\.speaker)).filter { $0 > job.speakers }.sorted()
+        for number in newcomers {
+            if let span = CTTranscript.sample(for: number, in: turns) {
+                try? CTAudio.write(CTAudio.read(chunk, from: span.start, to: span.end), to: samples.appending(path: "speaker-\(number).wav"))
+            }
+        }
+        job.speakers = max(job.speakers, newcomers.last ?? 0)
+        return turns
+    }
+
+    /// Saves the transcript so far into the note, keeping what you typed and any speakers you renamed meanwhile.
+    private func update(_ job: inout CTJob, _ api: APIClient) async throws {
+        guard let note = job.noteID else { return }
+        var outcome = (job.written ?? "", job.renames)
+        let snapshot = job
+        try await edit(api, note: note) { [self] current in
+            let result = CTTranscript.reconcile(current: current, written: snapshot.written, renames: snapshot.renames, you: snapshot.speaker) { renames in
+                var renamed = snapshot
+                renamed.renames = renames
+                return self.render(renamed)
+            }
+            outcome = (result.content, result.renames)
+            return result.content
+        }
+        job.written = outcome.0
+        job.renames = outcome.1
+        updatedNote = note
+    }
+
+    /// After the last chunk: the note's final header, any parts that failed, the AI summary and the AI's guess at names (if on), then
+    /// the audio goes (unless kept).
+    private func finish(_ job: inout CTJob, _ api: APIClient) async throws {
+        guard !job.chunks.contains(where: { !$0.done }) else { return }
+        if job.stage == .recording { job.stage = .processing }
+        job.ended = job.ended ?? Date()
+        progress[job.id] = (0.97, "Finishing the note…")
+        try await update(&job, api)
+        let note = job.noteID!
+        if !job.failures.isEmpty {
+            let failures = job.failures
+            try await edit(api, note: note) { $0 + "\n*Parts of the recording could not be transcribed:* " + failures.joined(separator: "; ") + "\n" }
+        }
+        if job.summarize, !job.lines.isEmpty {
+            progress[job.id] = (0.98, "Summarising with AI…")
+            do {
+                let answer = try await CTAI.ask(api, note: note, "call-summary")
+                if let summary = answer.summary {
+                    let text = CTTranscript.summaryMarkdown(summary: summary.summary, decisions: summary.decisions, actionItems: summary.actionItems)
+                    try await edit(api, note: note) { CTTranscript.inserting(summary: text, into: $0) }
+                }
+            } catch {
+                Shared.session.show(.failure, "The transcript is saved, but the AI summary failed: \(error.localizedDescription)")
+            }
+        }
+        job.stage = .done
+        job.finished = Date()
+        save(job)
+        progress[job.id] = nil
+        updatedNote = note
+        Shared.session.didChangeData()
+        Shared.session.show(.success, "Transcribed \(job.title)")
+        if keepDays == 0 { try? FileManager.default.removeItem(at: folder(job)) }
+        if autoSuggest, job.speakers > 0 { await suggestNames(note: note, api) }
+    }
+
+    // MARK: Speaker names
+
+    /// Asks AI who Speaker 1, 2… are; its guesses show on the note as one-click Confirm bars. Quietly does nothing when AI is not
+    /// available (pm agent offline, or a server without these routes).
+    func suggestNames(note: Int, _ api: APIClient) async {
+        guard let answer = try? await CTAI.ask(api, note: note, "speaker-names", minutes: 4) else { return }
+        let found = (answer.speakers ?? []).filter { !$0.name.isEmpty }
+        guard !found.isEmpty else { return }
+        suggestions[note] = found
+        storeSuggestions()
+        updatedNote = note
+    }
+
+    func dismissSuggestion(note: Int, label: String) {
+        suggestions[note]?.removeAll { $0.label == label }
+        if suggestions[note]?.isEmpty == true { suggestions[note] = nil }
+        storeSuggestions()
+    }
+
+    private var suggestionsFile: URL { installer.paths.root.appending(path: "suggestions.json") }
+
+    func loadSuggestions() {
+        guard let data = try? Data(contentsOf: suggestionsFile),
+              let stored = try? JSONDecoder().decode([String: [CTAIAnswer.SpeakerName]].self, from: data) else { return }
+        suggestions = Dictionary(uniqueKeysWithValues: stored.compactMap { key, value in Int(key).map { ($0, value) } })
+    }
+
+    private func storeSuggestions() {
+        let stored = Dictionary(uniqueKeysWithValues: suggestions.map { (String($0.key), $0.value) })
+        try? FileManager.default.createDirectory(at: installer.paths.root, withIntermediateDirectories: true)
+        try? JSONEncoder().encode(stored).write(to: suggestionsFile, options: .atomic)
     }
 
     /// Reads the note, changes its text, and saves it against the version read (trying again if it changed in between).

@@ -48,8 +48,16 @@ final class CallTranscription {
     var progress: [String: (Double, String)] = [:]
     /// The last note a meeting filled in, so an open editor can reload it.
     var updatedNote: Int?
-    var queue: [CTJob] = []
+    var queue: [CTWork] = []
     var worker: Task<Void, Never>?
+    /// Meetings being recorded or transcribed, by id (each also saved as job.json beside its audio).
+    var jobs: [String: CTJob] = [:]
+    /// AI's guesses at a transcript note's speakers, by note id, until you confirm or dismiss them.
+    var suggestions: [Int: [CTAIAnswer.SpeakerName]] = [:]
+    /// Whether AI guesses the speakers' names after each call (shown on the note to confirm).
+    var autoSuggest: Bool {
+        didSet { UserDefaults.standard.set(autoSuggest, forKey: "callTranscription.autoSuggest") }
+    }
     var resumed = false
     /// The signed-in account's name, which labels your side of a transcript ("You" when the account has none).
     var accountName: String?
@@ -78,6 +86,7 @@ final class CallTranscription {
         keepDays = UserDefaults.standard.integer(forKey: "callTranscription.keepDays")
         summarize = UserDefaults.standard.bool(forKey: "callTranscription.summarize")
         remindEveryTime = UserDefaults.standard.bool(forKey: "callTranscription.remindEveryTime")
+        autoSuggest = UserDefaults.standard.object(forKey: "callTranscription.autoSuggest") as? Bool ?? true
         refresh()
     }
 

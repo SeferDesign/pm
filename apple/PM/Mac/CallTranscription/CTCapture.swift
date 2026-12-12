@@ -135,8 +135,11 @@ nonisolated final class CTTrackWriter: @unchecked Sendable {
     /// A gap shorter than this (0.1 s) is jitter, not a dropout.
     static let tolerance: Int64 = 1_600
 
-    let url: URL
-    private let file: AVAudioFile
+    /// The file being written: the whole track, or the current chunk when the recording is split.
+    private(set) var url: URL
+    private var file: AVAudioFile
+    /// Frames written before the current chunk began.
+    private var chunkStart: Int64 = 0
     private let output = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: sampleRate, channels: 1, interleaved: false)!
     private var startHostTime: UInt64
     private var pausedAt: UInt64?
@@ -149,11 +152,32 @@ nonisolated final class CTTrackWriter: @unchecked Sendable {
     init(url: URL, startHostTime: UInt64) throws {
         self.url = url
         self.startHostTime = startHostTime
-        file = try AVAudioFile(forWriting: url, settings: [
-            AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: Self.sampleRate, AVNumberOfChannelsKey: 1,
+        file = try Self.open(url)
+    }
+
+    private static func open(_ url: URL) throws -> AVAudioFile {
+        try AVAudioFile(forWriting: url, settings: [
+            AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: sampleRate, AVNumberOfChannelsKey: 1,
             AVLinearPCMBitDepthKey: 16, AVLinearPCMIsFloatKey: false, AVLinearPCMIsBigEndianKey: false,
         ], commonFormat: .pcmFormatFloat32, interleaved: false)
     }
+
+    /// Closes the current chunk and carries on in `next`. Returns the closed file and where it starts in the recording (seconds).
+    func rotate(to next: URL) throws -> (url: URL, start: Double) {
+        try lock.withLock {
+            drain()
+            let opened = try Self.open(next)
+            file.close()
+            let closed = (url, Double(chunkStart) / Self.sampleRate)
+            file = opened
+            url = next
+            chunkStart = written
+            return closed
+        }
+    }
+
+    /// Where the current chunk starts in the recording (seconds).
+    var currentStart: Double { lock.withLock { Double(chunkStart) / Self.sampleRate } }
 
     /// Frames of silence to write before audio that should start at `expected`, when `written` frames are already down.
     static func gap(written: Int64, expected: Int64) -> Int64 {
@@ -444,6 +468,27 @@ final class CTRecorder {
     private var mic: CTMicCapture?
     private var tap: CTSystemAudioTap?
     private var meter: Timer?
+    /// When set, the recording is split into chunks of about five minutes, each handed over as soon as it is closed.
+    private var onChunk: ((Chunk) -> Void)?
+    private var chunkIndex = 0
+    private var folder: URL?
+    private var quietTicks = 0
+
+    /// A closed stretch of both tracks. `micStart` and `callStart` are where each begins in the recording (seconds).
+    struct Chunk: Sendable {
+        var index: Int
+        var mic: URL
+        var call: URL
+        var micStart: Double
+        var callStart: Double
+        var final: Bool
+    }
+
+    /// A chunk is closed at the first quiet moment after `chunkLength` seconds, and by `maxChunkLength` whatever is happening.
+    nonisolated static let chunkLength = 300.0
+    nonisolated static let maxChunkLength = 480.0
+
+    nonisolated static func chunkName(_ track: String, _ index: Int) -> String { String(format: "%@-%03d.wav", track, index) }
 
     struct Tracks: Sendable {
         var folder: URL
@@ -452,12 +497,17 @@ final class CTRecorder {
         var duration: Double
     }
 
-    func start(in folder: URL, micUID: String?) throws {
+    func start(in folder: URL, micUID: String?, onChunk: ((Chunk) -> Void)? = nil) throws {
         guard !isRecording else { return }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let start = mach_absolute_time()
-        let micWriter = try CTTrackWriter(url: folder.appending(path: "mic.wav"), startHostTime: start)
-        let callWriter = try CTTrackWriter(url: folder.appending(path: "call.wav"), startHostTime: start)
+        let names = onChunk == nil ? ("mic.wav", "call.wav") : (Self.chunkName("mic", 0), Self.chunkName("call", 0))
+        let micWriter = try CTTrackWriter(url: folder.appending(path: names.0), startHostTime: start)
+        let callWriter = try CTTrackWriter(url: folder.appending(path: names.1), startHostTime: start)
+        self.onChunk = onChunk
+        self.folder = folder
+        chunkIndex = 0
+        quietTicks = 0
         let tap = CTSystemAudioTap(writer: callWriter)
         let mic = CTMicCapture(writer: micWriter, deviceUID: micUID)
         try tap.start()
@@ -483,6 +533,32 @@ final class CTRecorder {
         callLevel = callWriter?.takeLevel() ?? 0
         micPeak = max(micPeak, micLevel)
         callPeak = max(callPeak, callLevel)
+        guard onChunk != nil, !isPaused, let callWriter else { return }
+        quietTicks = micLevel < 0.03 && callLevel < 0.03 ? quietTicks + 1 : 0
+        let length = elapsed() - callWriter.currentStart
+        if (length >= Self.chunkLength && quietTicks >= 3) || length >= Self.maxChunkLength { rotate(final: false) }
+    }
+
+    /// Closes the current chunk of both tracks (starting the next unless this is the end) and hands it over.
+    private func rotate(final: Bool) {
+        guard let onChunk, let folder, let micWriter, let callWriter else { return }
+        let next = chunkIndex + 1
+        do {
+            let mic: (url: URL, start: Double)
+            let call: (url: URL, start: Double)
+            if final {
+                mic = (micWriter.url, micWriter.currentStart)
+                call = (callWriter.url, callWriter.currentStart)
+            } else {
+                mic = try micWriter.rotate(to: folder.appending(path: Self.chunkName("mic", next)))
+                call = try callWriter.rotate(to: folder.appending(path: Self.chunkName("call", next)))
+            }
+            onChunk(Chunk(index: chunkIndex, mic: mic.url, call: call.url, micStart: mic.start, callStart: call.start, final: final))
+            chunkIndex = next
+            quietTicks = 0
+        } catch {
+            // Could not open the next file: keep writing the current chunk and try again on the next tick.
+        }
     }
 
     /// Seconds recorded so far, leaving out pauses.
@@ -522,6 +598,8 @@ final class CTRecorder {
         let duration = elapsed()
         micWriter.finish(at: duration)
         callWriter.finish(at: duration)
+        if onChunk != nil { rotate(final: true) }
+        onChunk = nil
         (mic, tap, self.micWriter, self.callWriter) = (nil, nil, nil, nil)
         isRecording = false
         isPaused = false

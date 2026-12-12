@@ -3,7 +3,7 @@ import Foundation
 
 /// Turns the two transcribed tracks and the call's diarization into one transcript, and back out of Markdown for renaming.
 nonisolated enum CTTranscript {
-    enum Speaker: Hashable, Sendable {
+    enum Speaker: Hashable, Codable, Sendable {
         /// Whoever recorded the call (everything from the mic), shown with their account's name.
         case you
         /// Speaker 1, 2, 3…, numbered by who speaks first.
@@ -18,7 +18,7 @@ nonisolated enum CTTranscript {
         }
     }
 
-    struct Line: Equatable, Sendable {
+    struct Line: Equatable, Codable, Sendable {
         var speaker: Speaker
         var start: Double
         var end: Double
@@ -48,10 +48,20 @@ nonisolated enum CTTranscript {
             }()
             return Line(speaker: .other(number), start: segment.start, end: segment.end, text: segment.text)
         }
+        return merge(mic: mic, callLines: callLines, call: call)
+    }
+
+    /// Merges the mic with call lines whose speakers are already decided (a chunk mapped onto the call's speakers so far).
+    static func merge(mic: [CTSegment], callLines: [Line], call: [CTSegment]) -> [Line] {
         let micLines = mic.filter { !isEcho($0, of: call) }.map { Line(speaker: .you, start: $0.start, end: $0.end, text: $0.text) }
         let ordered = (micLines + callLines).sorted { ($0.start, $0.speaker == .you ? 0 : 1) < ($1.start, $1.speaker == .you ? 0 : 1) }
-        var joined: [Line] = []
-        for line in ordered {
+        return appending(ordered, to: [])
+    }
+
+    /// Adds lines after `existing`, joining a speaker's back-to-back lines (also across a chunk boundary).
+    static func appending(_ lines: [Line], to existing: [Line]) -> [Line] {
+        var joined = existing
+        for line in lines {
             if var last = joined.last, last.speaker == line.speaker, line.start - last.end < joinGap {
                 last.text += " " + line.text
                 last.end = max(last.end, line.end)
@@ -61,6 +71,48 @@ nonisolated enum CTTranscript {
             }
         }
         return joined
+    }
+
+    // MARK: Chunks
+
+    /// Where one known speaker's sample sits at the start of a stitched file.
+    struct Reference: Equatable, Sendable {
+        var speaker: Int
+        var start: Double
+        var end: Double
+    }
+
+    /// Reads diarization of a stitched file (the known speakers' samples, then a new chunk from `chunkStart`): each chunk voice that
+    /// shares a cluster with a sample is that known speaker; the rest are new, numbered after `known` in the order they first speak.
+    /// Returns the chunk's turns, in the chunk's own time, with those numbers.
+    static func mapChunk(turns: [CTSpeakerTurn], references: [Reference], chunkStart: Double, known: Int) -> [CTSpeakerTurn] {
+        var overlap: [Int: [Int: Double]] = [:]
+        for turn in turns {
+            for reference in references {
+                let shared = min(turn.end, reference.end) - max(turn.start, reference.start)
+                if shared > 0 { overlap[turn.speaker, default: [:]][reference.speaker, default: 0] += shared }
+            }
+        }
+        var numbers = overlap.compactMapValues { $0.max { ($0.value, -$0.key) < ($1.value, -$1.key) }?.key }
+        var next = known + 1
+        var mapped: [CTSpeakerTurn] = []
+        for turn in turns.sorted(by: { $0.start < $1.start }) where turn.end > chunkStart {
+            let number = numbers[turn.speaker] ?? {
+                defer { next += 1 }
+                numbers[turn.speaker] = next
+                return next
+            }()
+            mapped.append(CTSpeakerTurn(start: max(0, turn.start - chunkStart), end: turn.end - chunkStart, speaker: number))
+        }
+        return mapped
+    }
+
+    /// The best stretch to keep as a speaker's sample: their longest turn, trimmed to at most `limit` seconds.
+    static func sample(for speaker: Int, in turns: [CTSpeakerTurn], limit: Double = 10) -> (start: Double, end: Double)? {
+        guard let longest = turns.filter({ $0.speaker == speaker }).max(by: { ($0.end - $0.start) < ($1.end - $1.start) }),
+              longest.end - longest.start >= 1 else { return nil }
+        let start = longest.start + min(0.3, (longest.end - longest.start) / 10)
+        return (start, min(longest.end, start + limit))
     }
 
     /// The diarized speaker a segment overlaps most; with no overlap, the nearest one; with no diarization at all, one speaker.
@@ -102,14 +154,19 @@ nonisolated enum CTTranscript {
     }
 
     /// The note: a heading, when it was recorded and how many people spoke, then one paragraph per line.
-    static func markdown(title: String, lines: [Line], started: Date, ended: Date, pauses: [Pause] = [], you: String = "You",
+    /// `ended` nil: still recording, so the note says it is a transcript so far.
+    static func markdown(title: String, lines: [Line], started: Date, ended: Date?, pauses: [Pause] = [], you: String = "You",
                          timeZone: TimeZone = .current, locale: Locale = .current) -> String {
         let clock = Date.FormatStyle(date: .omitted, time: .shortened, locale: locale, timeZone: timeZone)
         let day = Date.FormatStyle(locale: locale, timeZone: timeZone).day().month(.abbreviated).year()
         let speakers = Set(lines.map(\.speaker)).count
         var text = "# \(title), \(started.formatted(day))\n\n"
-        text += "*Recorded \(started.formatted(clock))–\(ended.formatted(clock)) · \(speakers) \(speakers == 1 ? "speaker" : "speakers")*\n\n"
-        if lines.isEmpty { text += "*No speech was recognised in this recording.*\n" }
+        if let ended {
+            text += "*Recorded \(started.formatted(clock))–\(ended.formatted(clock)) · \(speakers) \(speakers == 1 ? "speaker" : "speakers")*\n\n"
+            if lines.isEmpty { text += "*No speech was recognised in this recording.*\n" }
+        } else {
+            text += "*Recording since \(started.formatted(clock)) · the transcript so far, added every few minutes*\n\n"
+        }
         for line in lines {
             let at = started.addingTimeInterval(wallOffset(line.start, pauses: pauses))
             text += "**\(line.speaker.label(you: you))** (\(at.formatted(clock))): \(line.text)\n\n"
@@ -121,6 +178,46 @@ nonisolated enum CTTranscript {
     static func recorderLabel(_ name: String?) -> String {
         let clean = (name ?? "").replacingOccurrences(of: "*", with: "").trimmingCharacters(in: .whitespacesAndNewlines)
         return clean.isEmpty ? "You" : clean
+    }
+
+    // MARK: Updating a note as it fills in
+
+    /// The note's new text after another chunk, given what is there now (`current`) and what pm last saved (`written`). Speakers you
+    /// renamed are learnt and kept (`render` draws the transcript with them). What you typed is kept: text added after the transcript
+    /// stays after it, text above the "*Recording…*" line stays above it, and if you edited the transcript itself, only the new lines
+    /// are added at the end.
+    static func reconcile(current: String, written: String?, renames: [String: String], you: String?,
+                          render: ([String: String]) -> String) -> (content: String, renames: [String: String]) {
+        var renames = renames
+        guard let written, current != written else { return (render(renames), renames) }
+        // Renames: the same speakers in the same order, some under new names.
+        let before = speakers(in: written, samples: 0, you: you).map(\.label)
+        let after = speakers(in: current, samples: 0, you: you).map(\.label)
+        var changed: [String: String] = [:]
+        if before.count == after.count {
+            for (old, new) in zip(before, after) where old != new {
+                changed[old] = new
+                renames[renames.first { $0.value == old }?.key ?? old] = new
+            }
+        }
+        let was = renaming(written, changed)
+        let rendered = render(renames)
+        if current == was { return (rendered, renames) }
+        if current.hasPrefix(was) { return (rendered + current.dropFirst(was.count), renames) }
+        let (aboveNow, regionNow) = split(current)
+        let (_, regionWas) = split(was)
+        let (_, regionNew) = split(rendered)
+        if let regionNow, regionNow == regionWas, let regionNew { return (aboveNow + regionNew, renames) }
+        // Lines that were already there (even if you have since edited them) are not added again.
+        let have = Set(current.components(separatedBy: "\n") + was.components(separatedBy: "\n"))
+        let added = (regionNew ?? rendered).components(separatedBy: "\n").filter { $0.hasPrefix("**") && !have.contains($0) }
+        return (added.isEmpty ? current : current + "\n\n" + added.joined(separator: "\n\n") + "\n", renames)
+    }
+
+    /// The note before the "*Recording…*" or "*Recorded…*" line, and from it to the end (nil when there is no such line).
+    private static func split(_ text: String) -> (String, String?) {
+        guard let range = text.range(of: "\n*Recording since ") ?? text.range(of: "\n*Recorded ") else { return (text, nil) }
+        return (String(text[..<range.lowerBound]), String(text[range.lowerBound...]))
     }
 
     // MARK: Renaming
@@ -162,7 +259,7 @@ nonisolated enum CTTranscript {
     /// Puts an AI summary under the "*Recorded …*" line (or the heading), above the transcript.
     static func inserting(summary: String, into markdown: String) -> String {
         var lines = markdown.components(separatedBy: "\n")
-        let after = lines.firstIndex { $0.hasPrefix("*Recorded ") } ?? lines.firstIndex { $0.hasPrefix("# ") }
+        let after = lines.firstIndex { $0.hasPrefix("*Recorded ") || $0.hasPrefix("*Recording since ") } ?? lines.firstIndex { $0.hasPrefix("# ") }
         guard let after else { return summary + "\n\n" + markdown }
         lines.insert(contentsOf: ["", summary.trimmingCharacters(in: .newlines), "", "## Transcript"], at: after + 1)
         return lines.joined(separator: "\n")

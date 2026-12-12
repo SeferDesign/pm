@@ -98,8 +98,13 @@ page, what the note is for. Before your first recording it reminds you to tell e
 records, the bottom of the sidebar shows a red dot, the time, a level meter for your mic and one for the call, **Pause** and **Stop**
 (also in the menu bar item). A paused stretch is left out of the audio, and the times in the transcript allow for it.
 
-When you stop, the note appears straight away (*Processing the recording…*) and the sidebar shows the progress: your side, then the call,
-then telling the speakers apart. The note then fills in:
+The note appears as soon as you start (*Recording since 10:02 · the transcript so far*) and fills in as the call goes: PM
+splits the recording into chunks of about five minutes (cut at the first quiet moment after five minutes, and by eight), and
+transcribes each one in the background while you talk. When you stop, only the last few minutes are left, so the finished note
+follows in well under a minute rather than several minutes after an hour-long call. **Open note** in the sidebar's recording panel
+goes to it. It is best not to type in the note during the call: what you add after the transcript or above the *Recording since*
+line is kept, and a speaker you rename mid-call stays renamed, but edits inside the transcript only get new lines added at the end.
+When it is done the note reads:
 
 ```markdown
 # Meeting with Example Co, 11 Dec 2026
@@ -113,10 +118,17 @@ then telling the speakers apart. The note then fills in:
 
 Everything from your mic is labelled with your name from your pm account (first and last name, set under Account settings on
 the web, read from `GET /v1/me`), or **You** when the account has no name or the app uses the shared access token. The call's voices are **Speaker 1, 2, 3…**, numbered in the order they first speak. A line from
-your mic that just repeats the call at the same moment (the call coming out of speakers) is dropped. Anything you typed in the note
-while it processed is kept. If pm quits partway, it carries on at the next launch from the kept audio. The audio is deleted once the
-note has the transcript, unless **Keep recordings** (Settings → Call Transcription → Recording) is set to 1, 7 or 30 days. If
-transcription fails, the note says why and the audio is kept.
+your mic that just repeats the call at the same moment (the call coming out of speakers) is dropped. Speakers keep their numbers
+from chunk to chunk: PM keeps a short sample (up to 10 s) of each voice in the meeting and puts the samples in front of each new chunk
+before telling the voices apart, so it recognises who is who. If pm quits partway, it carries on at the next launch from the kept
+audio (the chunk that was open may be lost). The audio and samples are deleted once the note is finished, unless **Keep recordings**
+(Settings → Call Transcription → Recording) is set to 1, 7 or 30 days. A chunk that fails to transcribe is named at the end of the note;
+if the note itself cannot be saved, the audio is kept.
+
+**Speaker names.** After each call (Settings → Call Transcription → *Suggest speaker names with AI after each call*, on by default)
+PM asks the AI connected to pm, through `pm agent`, who Speaker 1, 2… are, from how people address each other. Each guess shows as a bar
+on the note: *Speaker 2 is probably **Dana*** with the line that gave it away, and **Confirm** (renames them throughout), **Change…**
+or ✕ (not them). The guesses are kept on this Mac until you deal with them. Nothing happens if pm agent is offline.
 
 **Rename speakers** on a transcript note lists each speaker other than you with a few of their lines and a name field, and replaces the label
 throughout. **Suggest names with AI** asks the AI connected to pm (through `pm agent`) to guess from how people address each

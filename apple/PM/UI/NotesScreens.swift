@@ -467,6 +467,9 @@ struct NoteEditorScreen: View {
                 }
             }
             tieBar(note)
+            #if os(macOS)
+            SpeakerSuggestionsBar(noteID: id, text: $text, change: { renaming = true })
+            #endif
             if note.conflictCopy == true { conflictCopyBar }
             if let theirs { conflictBar(theirs) }
             if let aiError {
