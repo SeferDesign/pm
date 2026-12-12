@@ -13,7 +13,7 @@ export const defaultAgentApp = 't3';
 export const launchActions = ['agent', ...agentApps, 'rex', 'editor'];
 const clientFields = ['slug', 'name', 'color', 'notes_folder', 'biz_client_id', 'linear_initiative', 'clickup_workspace', 'instructions', 'auto_pr', 'archived'];
 const projectFields = ['client_id', 'slug', 'name', 'status', 'description', 'repos', 'base_branch', 'instructions', 'agent_provider', 'agent_model', 'agent_app', 'auto_pr', 'github_repos', 'github_account_id', 'clickup_targets', 'clickup_account_id', 'linear_targets', 'linear_account_id', 'jira_targets', 'jira_account_id', 'assigned_only', 'notes_file'];
-const accountColumns = 'id, provider, external_id, login, name, avatar_url, scopes, token_expires_at, created_at, updated_at';
+const accountColumns = 'id, provider, external_id, login, name, avatar_url, scopes, token_expires_at, disabled_at, status, status_message, checked_at, created_at, updated_at';
 
 /** MySQL's UTC "YYYY-MM-DD HH:MM:SS" for a Date. */
 export const sqlTime = (date = new Date()) => date.toISOString().slice(0, 19).replace('T', ' ');
@@ -169,7 +169,7 @@ function presentPlan(row) {
 
 function presentAccount(row) {
   if (!row) return null;
-  return { ...row, token_expires_at: isoTime(row.token_expires_at), created_at: isoTime(row.created_at), updated_at: isoTime(row.updated_at) };
+  return { ...row, token_expires_at: isoTime(row.token_expires_at), disabled_at: isoTime(row.disabled_at), disabled: Boolean(row.disabled_at), checked_at: isoTime(row.checked_at), created_at: isoTime(row.created_at), updated_at: isoTime(row.updated_at) };
 }
 
 function presentPmNote(row) {
@@ -846,9 +846,15 @@ export class MySqlStore {
     return presentAccount(row);
   }
 
-  /** Adds an account, or refreshes it (new token, name, picture) when the same person signs in again. */
+  /**
+   * Adds an account, or refreshes it (new token, name, picture) when the same person signs in again. A sign-in just worked, so
+   * the account counts as working and is switched on again: that is how a disabled or broken account is reconnected.
+   */
   async saveAccount(account) {
-    const row = pick(account, ['provider', 'external_id', 'login', 'name', 'avatar_url', 'scopes', 'token_encrypted', 'refresh_token_encrypted', 'token_expires_at', 'oauth_client_id']);
+    const row = {
+      ...pick(account, ['provider', 'external_id', 'login', 'name', 'avatar_url', 'scopes', 'token_encrypted', 'refresh_token_encrypted', 'token_expires_at', 'oauth_client_id']),
+      disabled_at: null, status: 'ok', status_message: null, checked_at: sqlTime()
+    };
     const updates = Object.keys(row).filter((column) => !['provider', 'external_id'].includes(column)).map((column) => `${column} = VALUES(${column})`).join(', ');
     await this.pool.query(`INSERT INTO accounts (${Object.keys(row).join(', ')}) VALUES (?) ON DUPLICATE KEY UPDATE ${updates}`, [Object.values(row)]);
     const [saved] = await this.query(`SELECT ${accountColumns} FROM accounts WHERE provider = ? AND external_id = ?`, [row.provider, row.external_id]);
@@ -859,6 +865,16 @@ export class MySqlStore {
   async updateAccountTokens(id, { token_encrypted, refresh_token_encrypted, token_expires_at }) {
     await this.pool.query('UPDATE accounts SET token_encrypted = ?, refresh_token_encrypted = ?, token_expires_at = ? WHERE id = ?',
       [token_encrypted, refresh_token_encrypted, token_expires_at, id]);
+  }
+
+  /** Switches an account off (pm stops using it, but keeps it) or on. */
+  async setAccountDisabled(id, disabled) {
+    await this.pool.query('UPDATE accounts SET disabled_at = ? WHERE id = ?', [disabled ? sqlTime() : null, id]);
+  }
+
+  /** What the last test of an account's token found: 'ok' or 'needs_reconnect', and why. */
+  async setAccountStatus(id, status, message = null) {
+    await this.pool.query('UPDATE accounts SET status = ?, status_message = ?, checked_at = ? WHERE id = ?', [status, message ? String(message).slice(0, 500) : null, sqlTime(), id]);
   }
 
   async deleteAccount(id) {

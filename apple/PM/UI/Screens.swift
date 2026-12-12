@@ -521,27 +521,130 @@ struct SourcesScreen: View {
 }
 
 struct AccountsScreen: View {
+    @Environment(AppSession.self) private var session
+    @Environment(\.openURL) private var openURL
+    @State private var deleting: Account?
+    @State private var busy: Int?
+
     var body: some View {
-        Loaded(load: { session in try await session.get("/accounts") as Accounts }) { accounts, _ in
+        Loaded(load: { session in try await session.get("/accounts") as Accounts }) { accounts, reload in
             VStack(spacing: 0) {
                 PageTitle("Accounts")
                 Divider().overlay(Theme.divider)
                 ScrollView {
-                    if accounts.accounts.isEmpty { EmptyNote(text: "No accounts connected.") }
+                    if accounts.accounts.isEmpty { EmptyNote(text: "No accounts connected. Connect one on the web app's Accounts page.") }
                     LazyVStack(spacing: 0) {
                         ForEach(accounts.accounts) { account in
-                            HStack(spacing: 10) {
-                                Chip(account.provider.capitalized)
-                                Text(account.login).font(Theme.body.weight(.medium))
-                                if let name = account.name, name != account.login { Text(name).font(Theme.small).foregroundStyle(Theme.secondary) }
-                                Spacer()
-                            }
-                            .padding(.horizontal, 14).frame(height: 38)
+                            row(account, reload: reload)
                             Divider().overlay(Theme.divider)
                         }
                     }
                 }
             }
+            .confirmationDialog("Delete \(deleting?.login ?? "this account")?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible) {
+                Button("Delete account", role: .destructive) {
+                    if let account = deleting { Task { await remove(account, reload: reload) } }
+                }
+            } message: {
+                Text("pm forgets it, and projects pinned to it go back to using any account. This does not revoke its access at \(deleting?.provider.capitalized ?? "the provider").")
+            }
+        }
+    }
+
+    private func row(_ account: Account, reload: @escaping () async -> Void) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 10) {
+                Chip(account.provider.capitalized)
+                Text(account.login).font(Theme.body.weight(.medium))
+                if let name = account.name, name != account.login { Text(name).font(Theme.small).foregroundStyle(Theme.secondary).lineLimit(1) }
+                Spacer()
+                statusChip(account)
+            }
+            if account.state == .needsReconnect, let message = account.statusMessage {
+                Text(message).font(Theme.small).foregroundStyle(Theme.danger)
+            } else if account.state == .disabled {
+                Text("pm is not using this account. Enable it to test it and start using it again.").font(Theme.small).foregroundStyle(Theme.secondary)
+            }
+            // Wraps under the name on a phone.
+            FlowLayout(spacing: 4) {
+                Button { Task { await check(account, reload: reload) } } label: { Label("Check", icon: "shield-check") }.buttonStyle(.quiet)
+                Button { Task { await reconnect() } } label: { Label("Reconnect", icon: "refresh-cw") }.buttonStyle(.quiet)
+                Button { Task { await toggle(account, reload: reload) } } label: { Label(account.disabled == true ? "Enable" : "Disable", icon: account.disabled == true ? "power" : "power-off") }.buttonStyle(.quiet)
+                Button { deleting = account } label: { Lucide("trash-2") }.buttonStyle(.quiet).help("Delete").accessibilityLabel("Delete \(account.login)")
+            }
+            .disabled(busy == account.id)
+        }
+        .padding(.horizontal, 14).padding(.vertical, 8)
+    }
+
+    @ViewBuilder private func statusChip(_ account: Account) -> some View {
+        switch account.state {
+        case .connected: Chip("Connected", icon: "circle-check", tint: Theme.success)
+        case .needsReconnect: Chip("Needs reconnecting", icon: "triangle-alert", tint: Theme.danger)
+        case .disabled: Chip("Disabled", icon: "ban")
+        case .notChecked: Chip("Not checked yet", icon: "circle-dashed")
+        }
+    }
+
+    private func check(_ account: Account, reload: () async -> Void) async {
+        busy = account.id
+        defer { busy = nil }
+        do {
+            let result: AccountCheck = try await session.client().send("POST", "/accounts/\(account.id)/check")
+            switch result.status {
+            case "ok": session.show(.success, "\(account.login) works")
+            case "needs_reconnect": session.show(.failure, result.message ?? "\(account.login) needs connecting again")
+            default: session.show(.failure, result.message ?? "Could not check \(account.login)")
+            }
+            await reload()
+        } catch {
+            session.show(.failure, error.localizedDescription)
+        }
+    }
+
+    /// Off keeps the account but stops pm using it. On tests it first; one that no longer works stays off, and signing in again (on the web app) turns it on.
+    private func toggle(_ account: Account, reload: () async -> Void) async {
+        busy = account.id
+        defer { busy = nil }
+        do {
+            if account.disabled != true {
+                let _: AccountCheck = try await session.client().send("POST", "/accounts/\(account.id)/disable")
+                session.show(.success, "Disabled \(account.login)")
+            } else {
+                let result: AccountCheck = try await session.client().send("POST", "/accounts/\(account.id)/enable")
+                if result.working == true {
+                    session.show(.success, "Enabled \(account.login)")
+                } else {
+                    session.show(.failure, "\(account.login) no longer works. Reconnect it on the web app's Accounts page.")
+                    await reload()
+                    await reconnect()
+                    return
+                }
+            }
+            session.didChangeData()
+            await reload()
+        } catch {
+            session.show(.failure, error.localizedDescription)
+        }
+    }
+
+    /// Signing in to an account happens in the browser: the provider sends it back to the web app, not to this one.
+    private func reconnect() async {
+        guard let web = await session.webURL(), let url = URL(string: "\(web)/accounts") else {
+            session.show(.failure, "pm does not know the web app's address. Set PUBLIC_APP_URL on the server")
+            return
+        }
+        openURL(url)
+    }
+
+    private func remove(_ account: Account, reload: () async -> Void) async {
+        do {
+            let _: APIClient.Empty = try await session.client().send("DELETE", "/accounts/\(account.id)")
+            session.show(.success, "Deleted \(account.login)")
+            session.didChangeData()
+            await reload()
+        } catch {
+            session.show(.failure, error.localizedDescription)
         }
     }
 }

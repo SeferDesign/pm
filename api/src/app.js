@@ -31,7 +31,7 @@ import { createOriginProtection, createRateLimiters } from './routing/security.j
 import { createMcpHttpHandler } from '@seferpm/mcp/src/http.js';
 import { appVersion } from './version.js';
 import { taskForLink } from './task-links.js';
-import { authorizeUrl, completeSignIn, createState, credentialsFor, encryptToken, loadCredentials, oauthReady, oauthSettings, providerLabels, providers, readState, readWithCredentials, redirectUri, tokenProviders } from './accounts.js';
+import { authorizeUrl, checkAccount, completeSignIn, createState, credentialsFor, encryptToken, loadCredentials, oauthReady, oauthSettings, providerLabels, providers, readState, readWithCredentials, redirectUri, tokenProviders } from './accounts.js';
 
 // Apps that can open a notes file from a link. Obsidian finds the vault that holds the file on its own.
 export const notesApps = ['obsidian', 'zed', 'vscode', 'cursor'];
@@ -320,7 +320,7 @@ export function createApp({
 
   v1.get('/session', route(async (req, res) => {
     const accounts = await store.listAccounts();
-    const connected = (provider) => accounts.some((account) => account.provider === provider);
+    const connected = (provider) => accounts.some((account) => account.provider === provider && !account.disabled);
     // Where the notes live on your Mac, for links that open a file: the folder mounted into the local stack, else the one
     // `pm agent` last pushed from.
     const notesHost = process.env.NOTES_DIR_HOST || (settings.notesFromAgent ? await store.getSetting('notes_root_host') : null) || (settings.notesFromAgent ? null : settings.notesRoot);
@@ -564,6 +564,43 @@ export function createApp({
     await store.deleteAccount(account.id);
     sync({ sources: [account.provider] }).catch(() => {});
     res.status(204).end();
+  }));
+
+  /** Tests the account's token with its provider and remembers whether it works. */
+  async function testAccount(account) {
+    if (!oauth.tokenKey) fail(409, 'Set TOKEN_ENCRYPTION_KEY first: account tokens are kept encrypted');
+    await useBiz();
+    return checkAccount(store, account.id, { tokenKey: oauth.tokenKey, oauth, fetch });
+  }
+  const foundAccount = async (id) => (await store.getAccount(id)) || fail(404, 'Account not found');
+
+  // Is the connection still good? Asks the provider, and shows the answer under Accounts.
+  v1.post('/accounts/:id/check', route(async (req, res) => {
+    const account = await foundAccount(req.params.id);
+    const result = await testAccount(account);
+    res.json({ account: await store.getAccount(account.id), ...result });
+  }));
+
+  // Switches an account off: pm keeps it but stops reading and writing with it, until it is enabled again.
+  v1.post('/accounts/:id/disable', route(async (req, res) => {
+    const account = await foundAccount(req.params.id);
+    await store.setAccountDisabled(account.id, true);
+    sync({ sources: [account.provider] }).catch(() => {});
+    res.json({ account: await store.getAccount(account.id) });
+  }));
+
+  // Switches it back on, but only if it still works. When it does not, it stays off and says so (`working: false`): the client
+  // goes on to the reconnect flow (the provider's sign-in, or a new API token for Jira).
+  v1.post('/accounts/:id/enable', route(async (req, res) => {
+    const account = await foundAccount(req.params.id);
+    const result = await testAccount(account);
+    if (result.status === 'unreachable') fail(502, result.message);
+    const working = result.status === 'ok';
+    if (working) {
+      await store.setAccountDisabled(account.id, false);
+      sync({ sources: [account.provider] }).catch(() => {});
+    }
+    res.json({ account: await store.getAccount(account.id), working, ...result });
   }));
 
   /** Turns `github_account` / `clickup_account` (an id or login, or empty for "any account") into account ids. */

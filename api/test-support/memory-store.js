@@ -358,9 +358,16 @@ export class MemoryStore {
   }
   async saveAccount(input) {
     let account = this.accounts.find((item) => item.provider === input.provider && item.external_id === input.external_id);
-    if (account) Object.assign(account, input);
-    else this.accounts.push(account = { id: this.accounts.length + 1, ...input });
+    const fresh = { disabled_at: null, disabled: false, status: 'ok', status_message: null, checked_at: new Date().toISOString() };
+    if (account) Object.assign(account, input, fresh);
+    else this.accounts.push(account = { id: this.accounts.length + 1, ...input, ...fresh });
     return this.getAccount(account.id);
+  }
+  async setAccountDisabled(id, disabled) {
+    Object.assign(this.accounts.find((account) => account.id === Number(id)), { disabled: Boolean(disabled), disabled_at: disabled ? new Date().toISOString() : null });
+  }
+  async setAccountStatus(id, status, message = null) {
+    Object.assign(this.accounts.find((account) => account.id === Number(id)), { status, status_message: message, checked_at: new Date().toISOString() });
   }
   async updateAccountTokens(id, tokens) {
     Object.assign(this.accounts.find((account) => account.id === Number(id)), tokens);

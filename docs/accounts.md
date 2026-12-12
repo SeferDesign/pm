@@ -17,6 +17,25 @@ once per sync whose token it is.
 
 Pin a project when more than one account can see it and you care which one reads it, or to stop pm trying the others.
 
+## Connect, reconnect, disable and delete
+
+Each connected account on **Accounts** shows its status and has four actions (`pm accounts` lists the same, and
+`pm accounts check|reconnect|enable|disable|delete <id>` does them):
+
+- **Status**: *Connected* (the last test of its token worked), *Needs reconnecting* (the provider refuses the token, or pm
+  cannot read it, with the reason underneath), *Disabled*, or *Not checked yet*. Connecting an account tests it, and **Check**
+  tests it again by asking the provider who the token belongs to, renewing the token first if it is about to expire. A sync that
+  finds a token it cannot renew marks the account *Needs reconnecting* by itself. A provider that cannot be reached says
+  nothing about the account, so a check then reports that and leaves the status as it was.
+- **Reconnect**: sign in again (Jira: give a new API token; its site and email are kept). The provider sends back the same person,
+  so the account keeps its id and its pinned projects, gets the new token, and is switched on if it was off. Sign in as the same
+  account: signing in as another person connects that one as a second account instead.
+- **Disable / Enable**: a disabled account is kept but pm stops using it: no sync, pinned project, pull request check or
+  calendar reads or writes with it, and the sources it was the only account for show as not connected. **Enable** tests it
+  first. If it no longer works it stays off and takes you straight into reconnecting it.
+- **Delete** (the trash icon): pm forgets the account and the encrypted token. Projects pinned to it go back to any connected
+  account. Nothing is revoked at the provider; do that there (see [How tokens are kept](#how-tokens-are-kept)).
+
 ## One-time setup
 
 GitHub and ClickUp only send sign-ins back to apps registered with them, so register one app per service. Both
@@ -117,4 +136,4 @@ refresh token, the Sources page asks you to connect that account again. A GitHub
 tokens has none: connect it once more. A GitHub OAuth app with the expiry switched off gives a token that never
 expires, which is the simplest setup. Instead of an account you can also set `LINEAR_API_KEY` (a personal API key),
 tried after connected accounts like the other fallback tokens. Revoke one at the provider (GitHub: Settings → Applications;
-ClickUp: Settings → Apps) or with Disconnect, which only makes pm forget it.
+ClickUp: Settings → Apps) or with Delete, which only makes pm forget it.

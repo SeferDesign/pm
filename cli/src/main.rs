@@ -269,8 +269,11 @@ enum Cmd {
         #[arg(long)]
         create: bool,
     },
-    /// List connected GitHub, ClickUp, Linear and Jira accounts.
-    Accounts,
+    /// List connected accounts and whether each works; `pm accounts check|reconnect|enable|disable|delete <id>` manage one.
+    Accounts {
+        #[command(subcommand)]
+        command: Option<AccountsSub>,
+    },
     /// Connect a GitHub, ClickUp or Linear account: opens the sign-in page in your browser. Jira has no sign-in page:
     /// `pm connect jira --site acme --email you@example.com --token <API token>`.
     Connect {
@@ -321,7 +324,8 @@ enum Cmd {
         #[arg(long)]
         refresh: bool,
     },
-    /// Disconnect an account (by the id `pm accounts` shows).
+    /// Delete an account (same as `pm accounts delete`).
+    #[command(hide = true)]
     Disconnect { id: u64 },
     /// Run launches queued from the web app on this Mac.
     Agent(AgentArgs),
@@ -599,6 +603,37 @@ enum BizSub {
     Link { biz_id: String, client: String },
     /// Untie a pm client from its Biz client.
     Unlink { client: String },
+}
+
+/// What can be done to one connected account, by the id `pm accounts` shows.
+#[derive(Subcommand)]
+enum AccountsSub {
+    /// Test whether the account still works.
+    Check { id: u64 },
+    /// Sign in to the account again (opens the provider's sign-in page; for Jira, give a new API token).
+    Reconnect {
+        id: u64,
+        /// Print the sign-in link and exit instead of waiting for you to finish.
+        #[arg(long)]
+        no_wait: bool,
+        /// Jira: the new API token. Asked for when left out.
+        #[arg(long)]
+        token: Option<String>,
+    },
+    /// Switch an account back on. It is tested first; if it no longer works, you are taken through reconnecting it.
+    Enable {
+        id: u64,
+        /// If it no longer works, print the sign-in link and exit instead of waiting for you to finish.
+        #[arg(long)]
+        no_wait: bool,
+        /// Jira: a new API token, for when it no longer works. Asked for when left out.
+        #[arg(long)]
+        token: Option<String>,
+    },
+    /// Switch an account off: pm keeps it but stops using it.
+    Disable { id: u64 },
+    /// Forget an account. Projects pinned to it go back to any connected account. Access is not revoked at the provider.
+    Delete { id: u64 },
 }
 
 #[derive(Subcommand)]
@@ -1358,10 +1393,11 @@ fn run(command: Cmd, out: &Out) -> Result<()> {
         }
         Cmd::Agent(args) => agent::run(&api, &config, editor.as_deref(), args.once, out),
         Cmd::Webhooks { source, new_secret, secret, create } => webhooks(&api, source.as_deref(), new_secret, secret, create, out),
-        Cmd::Accounts => {
+        Cmd::Accounts { command: Some(command) } => accounts_command(&api, command, out),
+        Cmd::Accounts { command: None } => {
             let listing = api.get("/accounts")?;
             let accounts = listing["accounts"].as_array().cloned().unwrap_or_default();
-            let mut lines: Vec<String> = accounts.iter().map(account_line).collect();
+            let mut lines: Vec<String> = accounts.iter().map(|account| format!("{}  {}", account_line(account), account_status(account))).collect();
             for provider in ["github", "clickup", "linear", "jira"] {
                 let status = &listing["providers"][provider];
                 if status["token_connect"].as_bool() == Some(true) {
@@ -1379,7 +1415,7 @@ fn run(command: Cmd, out: &Out) -> Result<()> {
             out.done(text, json!({ "accounts": listing["accounts"], "providers": listing["providers"] }));
             Ok(())
         }
-        Cmd::Connect { provider, no_wait, site, email, token } => connect(&api, &provider, no_wait, JiraLogin { site, email, token }, out),
+        Cmd::Connect { provider, no_wait, site, email, token } => connect(&api, &provider, no_wait, JiraLogin { site, email, token }, "Connected", out),
         Cmd::Repos { query, refresh } => {
             let found = api.get(&format!("/accounts/github/repos{}", api::query(&[("refresh", refresh.then(|| "true".into()))])))?;
             let repos: Vec<Value> = found["repos"].as_array().cloned().unwrap_or_default().into_iter()
@@ -1393,14 +1429,7 @@ fn run(command: Cmd, out: &Out) -> Result<()> {
         Cmd::Lists { query, refresh } => list_locations(&api, "clickup", query.as_deref(), refresh, "No ClickUp spaces, folders or lists found.", out),
         Cmd::Jira { query, refresh } => list_locations(&api, "jira", query.as_deref(), refresh, "No Jira projects found.", out),
         Cmd::Linear { query, refresh } => list_locations(&api, "linear", query.as_deref(), refresh, "No Linear teams or projects found.", out),
-        Cmd::Disconnect { id } => {
-            let accounts = api.get("/accounts")?;
-            let account = accounts["accounts"].as_array().and_then(|list| list.iter().find(|account| num(account, "id") == id as i64).cloned())
-                .ok_or_else(|| coded("not_found", format!("no account {id}. See `pm accounts`")))?;
-            api.delete(&format!("/accounts/{id}"))?;
-            out.done(format!("Disconnected {}", account_line(&account).trim()), json!({ "removed": account }));
-            Ok(())
-        }
+        Cmd::Disconnect { id } => accounts_command(&api, AccountsSub::Delete { id }, out),
     }
 }
 
@@ -1831,6 +1860,70 @@ fn account_line(account: &Value) -> String {
     format!("{:>4} {:<8} {login}{extra}", num(account, "id"), str_of(account, "provider"))
 }
 
+/// Whether an account works: "connected", "needs reconnecting (why)", "disabled" or "not checked yet".
+fn account_status(account: &Value) -> String {
+    if account["disabled"].as_bool() == Some(true) {
+        return "disabled".into();
+    }
+    match str_of(account, "status") {
+        "ok" => "connected".into(),
+        "needs_reconnect" => match str_of(account, "status_message") {
+            "" => "needs reconnecting".into(),
+            why => format!("needs reconnecting: {why}"),
+        },
+        _ => "not checked yet".into(),
+    }
+}
+
+/// `pm accounts check|reconnect|enable|disable|delete <id>`.
+fn accounts_command(api: &Api, command: AccountsSub, out: &Out) -> Result<()> {
+    let find = |id: u64| -> Result<Value> {
+        api.get("/accounts")?["accounts"].as_array().and_then(|list| list.iter().find(|account| num(account, "id") == id as i64).cloned())
+            .ok_or_else(|| coded("not_found", format!("no account {id}. See `pm accounts`")))
+    };
+    // Signing in again is connecting again: Jira with the site and email it already has, the others through the provider's page.
+    let reconnect = |account: &Value, no_wait: bool, token: Option<String>| -> Result<()> {
+        let jira = JiraLogin { site: Some(str_of(account, "name").to_string()), email: Some(str_of(account, "login").to_string()), token };
+        connect(api, str_of(account, "provider"), no_wait, if str_of(account, "provider") == "jira" { jira } else { JiraLogin { site: None, email: None, token: None } }, "Reconnected", out)
+    };
+    match command {
+        AccountsSub::Check { id } => {
+            let account = find(id)?;
+            let result = api.post(&format!("/accounts/{id}/check"), &json!({}))?;
+            let line = format!("{}  {}", account_line(&account), account_status(&result["account"]));
+            match str_of(&result, "status") {
+                "ok" => out.done(line, json!({ "account": result["account"], "status": "ok" })),
+                "needs_reconnect" => out.done(format!("{line}\nRun `pm accounts reconnect {id}` to sign in again."), json!({ "account": result["account"], "status": "needs_reconnect", "message": result["message"] })),
+                _ => return Err(coded("error", str_of(&result, "message").to_string())),
+            }
+            Ok(())
+        }
+        AccountsSub::Reconnect { id, no_wait, token } => reconnect(&find(id)?, no_wait, token),
+        AccountsSub::Enable { id, no_wait, token } => {
+            let account = find(id)?;
+            let result = api.post(&format!("/accounts/{id}/enable"), &json!({}))?;
+            if result["working"].as_bool() == Some(true) {
+                out.done(format!("Enabled {}", account_line(&account).trim()), json!({ "account": result["account"] }));
+                return Ok(());
+            }
+            out.say(format!("{} no longer works ({}). Signing in again…", account_line(&account).trim(), str_of(&result, "message")));
+            reconnect(&account, no_wait, token)
+        }
+        AccountsSub::Disable { id } => {
+            let account = find(id)?;
+            let result = api.post(&format!("/accounts/{id}/disable"), &json!({}))?;
+            out.done(format!("Disabled {}. pm stops using it until you run `pm accounts enable {id}`.", account_line(&account).trim()), json!({ "account": result["account"] }));
+            Ok(())
+        }
+        AccountsSub::Delete { id } => {
+            let account = find(id)?;
+            api.delete(&format!("/accounts/{id}"))?;
+            out.done(format!("Deleted {}", account_line(&account).trim()), json!({ "removed": account }));
+            Ok(())
+        }
+    }
+}
+
 /// Opens the provider's sign-in page; the web app finishes it. Then waits (up to five minutes) for the account to appear.
 /// What Jira needs to connect: it has no sign-in page, so a site, an email and an API token are given instead.
 struct JiraLogin {
@@ -1839,7 +1932,8 @@ struct JiraLogin {
     token: Option<String>,
 }
 
-fn connect(api: &Api, provider: &str, no_wait: bool, jira: JiraLogin, out: &Out) -> Result<()> {
+/// `done` is what the result says it did ("Connected" or "Reconnected").
+fn connect(api: &Api, provider: &str, no_wait: bool, jira: JiraLogin, done: &str, out: &Out) -> Result<()> {
     if !["github", "clickup", "linear", "jira", "google", "biz"].contains(&provider) {
         return Err(coded("invalid_input", "connect github, clickup, linear, jira, google or biz"));
     }
@@ -1851,13 +1945,14 @@ fn connect(api: &Api, provider: &str, no_wait: bool, jira: JiraLogin, out: &Out)
             None => rpassword::prompt_password("Jira API token: ").context("could not read the API token (pass --token)")?,
         };
         let made = api.post("/accounts/jira/token", &json!({ "site": site, "email": email, "token": token }))?;
-        out.done(format!("Connected {}", account_line(&made["account"]).trim()), json!({ "account": made["account"] }));
+        out.done(format!("{done} {}", account_line(&made["account"]).trim()), json!({ "account": made["account"] }));
         return Ok(());
     } else if jira.site.is_some() || jira.email.is_some() || jira.token.is_some() {
         return Err(coded("invalid_input", "--site, --email and --token are for `pm connect jira`"));
     }
-    let ids = |listing: &Value| -> Vec<i64> { listing["accounts"].as_array().map(|list| list.iter().map(|account| num(account, "id")).collect()).unwrap_or_default() };
-    let before = ids(&api.get("/accounts")?);
+    // An account is new when its id is, or (when signing in to one that exists again) when its last check is.
+    let seen = |listing: &Value| -> Vec<(i64, String)> { listing["accounts"].as_array().map(|list| list.iter().map(|account| (num(account, "id"), str_of(account, "checked_at").to_string())).collect()).unwrap_or_default() };
+    let before = seen(&api.get("/accounts")?);
     let started = api.post(&format!("/accounts/{provider}/authorize"), &json!({ "return_to": "/accounts" }))?;
     let url = str_of(&started, "url").to_string();
     if no_wait {
@@ -1873,9 +1968,9 @@ fn connect(api: &Api, provider: &str, no_wait: bool, jira: JiraLogin, out: &Out)
         std::thread::sleep(std::time::Duration::from_secs(2));
         let listing = api.get("/accounts")?;
         let found = listing["accounts"].as_array().and_then(|list| list.iter()
-            .find(|account| str_of(account, "provider") == provider && !before.contains(&num(account, "id"))).cloned());
+            .find(|account| str_of(account, "provider") == provider && !before.contains(&(num(account, "id"), str_of(account, "checked_at").to_string()))).cloned());
         if let Some(account) = found {
-            out.done(format!("Connected {}", account_line(&account).trim()), json!({ "account": account }));
+            out.done(format!("{done} {}", account_line(&account).trim()), json!({ "account": account }));
             return Ok(());
         }
     }
@@ -3232,10 +3327,19 @@ mod tests {
         // Jira needs a site and an email before anything is sent; other providers refuse its flags.
         let api = Api::bare("http://127.0.0.1:1");
         let out = Out { json: true };
-        let missing = |login: JiraLogin| connect(&api, "jira", true, login, &out).unwrap_err().to_string();
+        let missing = |login: JiraLogin| connect(&api, "jira", true, login, "Connected", &out).unwrap_err().to_string();
         assert!(missing(JiraLogin { site: None, email: Some("a@b.c".into()), token: Some("x".into()) }).contains("--site"));
         assert!(missing(JiraLogin { site: Some("acme".into()), email: None, token: Some("x".into()) }).contains("--email"));
-        assert!(connect(&api, "github", true, JiraLogin { site: Some("acme".into()), email: None, token: None }, &out).unwrap_err().to_string().contains("pm connect jira"));
+        assert!(connect(&api, "github", true, JiraLogin { site: Some("acme".into()), email: None, token: None }, "Connected", &out).unwrap_err().to_string().contains("pm connect jira"));
+        // An account says whether it works, and the account commands parse.
+        assert_eq!(account_status(&json!({ "status": "ok", "disabled": false })), "connected");
+        assert_eq!(account_status(&json!({ "status": "ok", "disabled": true })), "disabled");
+        assert_eq!(account_status(&json!({ "status": "needs_reconnect", "status_message": "revoked" })), "needs reconnecting: revoked");
+        assert_eq!(account_status(&json!({ "status": "unknown" })), "not checked yet");
+        for command in ["check", "reconnect", "enable", "disable", "delete"] {
+            assert!(Cli::try_parse_from(["pm", "accounts", command, "3"]).is_ok());
+        }
+        assert!(Cli::try_parse_from(["pm", "disconnect", "3"]).is_ok());
         let shown = quick_links(&[json!({ "jira_targets": [{ "kind": "project", "id": "WEB", "name": "Website", "url": "https://acme.atlassian.net/browse/WEB" }] })], &[], &json!({}));
         assert_eq!(shown, vec![("jira".to_string(), "Website".to_string(), "https://acme.atlassian.net/browse/WEB".to_string())]);
     }

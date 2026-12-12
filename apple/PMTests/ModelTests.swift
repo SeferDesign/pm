@@ -101,6 +101,18 @@ struct ModelTests {
         #expect(task.sourceIcon == "square-kanban")
         let accounts = try decoder.decode(Accounts.self, from: Data(#"{"accounts":[{"id":3,"provider":"jira","login":"rob@example.com","name":"acme.atlassian.net"}]}"#.utf8))
         #expect(accounts.accounts[0].provider == "jira")
+        #expect(accounts.accounts[0].state == .notChecked)
+    }
+
+    @Test func anAccountSaysWhetherItWorks() throws {
+        let broken = try decoder.decode(AccountCheck.self, from: Data(#"{"account":{"id":3,"provider":"github","login":"octo","disabled":true,"status":"needs_reconnect","status_message":"revoked"},"working":false,"status":"needs_reconnect","message":"revoked"}"#.utf8))
+        #expect(broken.account.state == .disabled)
+        #expect(broken.working == false)
+        let working = try decoder.decode(Account.self, from: Data(#"{"id":4,"provider":"github","login":"octo","disabled":false,"status":"ok","checked_at":"2026-12-12T01:00:00Z"}"#.utf8))
+        #expect(working.state == .connected)
+        let failing = try decoder.decode(Account.self, from: Data(#"{"id":5,"provider":"linear","login":"x","status":"needs_reconnect","status_message":"gone"}"#.utf8))
+        #expect(failing.state == .needsReconnect)
+        #expect(failing.statusMessage == "gone")
     }
 
     @Test func aPullRequestStatusDecodesAndSaysWhatIsWrong() throws {

@@ -1,6 +1,7 @@
 import { getApiData } from '../../lib/api.js';
 import { timeAgo } from '../../lib/format.js';
-import { ConnectButton, DisconnectButton } from '../../components/AccountButtons.js';
+import { AccountActions, AccountStatus, ConnectButton } from '../../components/AccountButtons.js';
+import { accountState } from '../../lib/accounts.js';
 import JiraConnectForm from '../../components/JiraConnectForm.js';
 import BizEnvironment from '../../components/BizEnvironment.js';
 import Link from 'next/link';
@@ -37,7 +38,7 @@ export default async function AccountsPage({ searchParams }) {
           const status = data.providers[provider];
           const accounts = data.accounts.filter((account) => account.provider === provider);
           return (
-            <Card key={provider} className="gap-3 py-4">
+            <Card key={provider} className="min-w-0 gap-3 py-4">
               <CardHeader className="px-4">
                 <CardTitle className="flex items-center gap-2 text-base"><BrandIcon source={provider} className="size-5" />{info.label}</CardTitle>
                 <CardDescription>{provider === 'biz'
@@ -48,15 +49,21 @@ export default async function AccountsPage({ searchParams }) {
               </CardHeader>
               <CardContent className="grid gap-4 px-4 text-sm">
                 {accounts.length ? (
-                  <ul className="divide-y divide-border rounded-md border border-border">
+                  <ul className="min-w-0 divide-y divide-border rounded-md border border-border">
                     {accounts.map((account) => (
-                      <li key={account.id} className="flex items-center gap-3 px-3 py-2">
-                        {account.avatar_url ? <img src={account.avatar_url} alt="" className="size-7 rounded-full" /> : <span className="size-7 rounded-full bg-muted" />}
-                        <div className="min-w-0 flex-1">
-                          <div className="font-medium">{account.login} <span className="font-normal text-muted-foreground">#{account.id}</span></div>
-                          <div className="truncate text-xs text-muted-foreground">{account.name && account.name !== account.login ? `${account.name} · ` : ''}connected {timeAgo(account.created_at)}</div>
+                      <li key={account.id} className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2 px-3 py-2">
+                        <div className="flex items-center gap-3">
+                          {account.avatar_url ? <img src={account.avatar_url} alt="" className="size-7 rounded-full" /> : <span className="size-7 rounded-full bg-muted" />}
+                          <div className="min-w-0 flex-1">
+                            <div className="font-medium">{account.login} <span className="font-normal text-muted-foreground">#{account.id}</span></div>
+                            <div className="truncate text-xs text-muted-foreground">{account.name && account.name !== account.login ? `${account.name} · ` : ''}connected {timeAgo(account.created_at)}</div>
+                          </div>
+                          <AccountStatus account={account} />
                         </div>
-                        <DisconnectButton account={account} />
+                        {accountState(account) === 'needs_reconnect' && account.status_message ? <p className="text-xs text-danger">{account.status_message}</p> : null}
+                        {accountState(account) === 'ok' && account.checked_at ? <p className="text-xs text-muted-foreground">Checked {timeAgo(account.checked_at)}.</p> : null}
+                        {accountState(account) === 'disabled' ? <p className="text-xs text-muted-foreground">pm is not using this account. Enable it to test it and start using it again.</p> : null}
+                        <AccountActions account={account} />
                       </li>
                     ))}
                   </ul>
@@ -76,7 +83,7 @@ export default async function AccountsPage({ searchParams }) {
                 ) : (
                   <div className="grid gap-2 text-muted-foreground">
                     <p>To connect accounts, register an OAuth app with {info.label} using this callback URL:</p>
-                    <code className="rounded bg-muted px-2 py-1 text-xs text-foreground">{status.redirect_uri}</code>
+                    <code className="overflow-x-auto rounded bg-muted px-2 py-1 text-xs text-foreground">{status.redirect_uri}</code>
                     <p>Then set <code>{info.prefix}_CLIENT_ID</code> and <code>{info.prefix}_CLIENT_SECRET</code> in <code>.env</code> and run <code>npm run restart</code>. See docs/accounts.md.</p>
                   </div>
                 )}
