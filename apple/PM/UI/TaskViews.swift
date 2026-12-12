@@ -11,6 +11,10 @@ struct TaskMenu: View {
     var toolButtons = false
 
     var body: some View {
+        content.menuIcons()
+    }
+
+    @ViewBuilder private var content: some View {
         if task.isDone {
             if !onPage || task.kind == "pr" { Button("Reopen", icon: "rotate-ccw") { Task { await session.update(task, status: "open") } } }
         } else {
@@ -27,9 +31,9 @@ struct TaskMenu: View {
             Button("Tomorrow", icon: "sunrise") { Task { await session.update(task, plannedFor: .some(Day.adding(1, to: Day.today()))) } }
             Button("Next Monday", icon: "calendar-days") { Task { await session.update(task, plannedFor: .some(Day.adding(7, to: Day.monday(of: Day.today())))) } }
             if task.plannedFor != nil { Button("Clear", icon: "x") { Task { await session.update(task, plannedFor: .some(nil)) } } }
-        } label: { Label("Plan for", icon: "calendar-plus") }
+        } label: { Label("Plan for", menuIcon: "calendar-plus") }
         if task.canChangeDueDate && !onPage {
-            Menu { DueDateMenuItems(task: task) } label: { Label("Due date", icon: "calendar-clock") }
+            Menu { DueDateMenuItems(task: task) } label: { Label("Due date", menuIcon: "calendar-clock") }
         }
         if task.canMoveProject { MoveToProjectMenu(task: task) }
         Divider()
@@ -47,7 +51,7 @@ struct TaskMenu: View {
         }
         if let url = task.url.flatMap(URL.init(string:)) {
             Divider()
-            Link(destination: SourceLinks.destination(for: url, source: task.source)) { Label("Open in \(task.sourceName)", icon: task.sourceIcon) }
+            Link(destination: SourceLinks.destination(for: url, source: task.source)) { Label("Open in \(task.sourceName)", source: task.source) }
         }
         // (A GitHub issue cannot be deleted, only closed as not planned, which is already above.)
         if task.canDelete && task.source != "github" {
@@ -91,6 +95,10 @@ struct DueDateMenuItems: View {
     var task: PMTask
 
     var body: some View {
+        items.menuIcons()
+    }
+
+    @ViewBuilder private var items: some View {
         Button("Today", icon: "calendar-check") { Task { await session.update(task, dueDate: .some(Day.today())) } }
         Button("Tomorrow", icon: "sunrise") { Task { await session.update(task, dueDate: .some(Day.adding(1, to: Day.today()))) } }
         Button("Next Monday", icon: "calendar-days") { Task { await session.update(task, dueDate: .some(Day.adding(7, to: Day.monday(of: Day.today())))) } }
@@ -126,7 +134,8 @@ struct MoveToProjectMenu: View {
                     }
                 }
             }
-        } label: { Label("Move to project", icon: "folder-input") }
+        } label: { Label("Move to project", menuIcon: "folder-input") }
+        .menuIcons()
     }
 }
 
@@ -138,13 +147,17 @@ struct PullRequestMenuItems: View {
     var status: PRStatus
 
     var body: some View {
+        items.menuIcons()
+    }
+
+    @ViewBuilder private var items: some View {
         Button("Re-run failed checks", icon: "rotate-cw") { Task { await session.rerunChecks(task) } }.disabled(!status.checksFailing)
         Button("Fix CI with an agent", icon: "bot") { Task { await session.launch(task: task, followup: "fix_ci") } }.disabled(!status.checksFailing || task.projectRepoPath == nil)
         Button("Address review comments with an agent", icon: "bot") { Task { await session.launch(task: task, followup: "address_review") } }.disabled(!status.needsReview || task.projectRepoPath == nil)
         Menu {
             Button("Fix CI", icon: "circle-alert") { Task { await session.copyFollowUpPrompt(task, kind: "fix_ci") } }.disabled(!status.checksFailing)
             Button("Address review", icon: "message-square-warning") { Task { await session.copyFollowUpPrompt(task, kind: "address_review") } }.disabled(!status.needsReview)
-        } label: { Label("Copy follow-up prompt", icon: "clipboard") }
+        } label: { Label("Copy follow-up prompt", menuIcon: "clipboard") }
     }
 }
 

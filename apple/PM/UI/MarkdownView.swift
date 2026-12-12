@@ -190,10 +190,15 @@ struct TaskChip: View {
         .accessibilityLabel(label)
         .accessibilityHint(info?.source == nil ? "Opens it" : "Opens the issue")
         .contextMenu {
-            Button("Open", icon: "external-link") { open() }
-            if let info, info.source != nil { Button("Open in pm", icon: "panel-right") { Shared.router.openTask(info.id) } }
-            Button("Copy URL", icon: "link-2") { copyURL() }
-            if let title = info?.title { Button("Copy title", icon: "copy") { Pasteboard.copy(title) } }
+            Group {
+                Button { open() } label: {
+                    if let source = info?.source { Label("Open", source: source) } else { Label("Open", menuIcon: "external-link") }
+                }
+                if let info, info.source != nil { Button("Open in pm", icon: "panel-right") { Shared.router.openTask(info.id) } }
+                Button("Copy URL", icon: "link-2") { copyURL() }
+                if let title = info?.title { Button("Copy title", icon: "copy") { Pasteboard.copy(title) } }
+            }
+            .menuIcons()
         }
     }
 

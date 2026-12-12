@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Calendar, CalendarCheck, CalendarClock, CalendarDays, CalendarPlus, Check, Circle, CircleCheck, CircleDot, CircleX, Clipboard, Code, FolderInput, Link2, MoreHorizontal, Repeat, Rocket, RotateCcw, Star, Sunrise, SquareTerminal, Trash2, X } from 'lucide-react';
+import { Calendar, CalendarClock, CalendarPlus, Check, Circle, CircleCheck, CircleDot, CircleX, Clipboard, Code, FolderInput, Link2, MoreHorizontal, Repeat, Rocket, RotateCcw, Star, SquareTerminal, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { appLink, canChangeDueDate, canDeleteTask, canMoveProject, deleteWarning, formatDate, linkTarget, shownState, sourceLabels, sourceUrl, stateLabels, taskDates, today } from '../lib/format.js';
@@ -75,7 +75,7 @@ function Progress({ task }) {
 /** Plan a task for a day (pm keeps it; nothing changes at the source), or take it off the plan. */
 export function PlanMenu({ task, onPlan }) {
   const now = today();
-  const options = [['Today', now, CalendarCheck], ['Tomorrow', addDays(now, 1), Sunrise], ['Next Monday', nextMonday(now), CalendarDays], ['In a week', addDays(now, 7), CalendarDays]];
+  const options = [['Today', now], ['Tomorrow', addDays(now, 1)], ['Next Monday', nextMonday(now)], ['In a week', addDays(now, 7)]];
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -84,15 +84,15 @@ export function PlanMenu({ task, onPlan }) {
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        {options.map(([label, day, Icon]) => <DropdownMenuItem key={label} onSelect={() => onPlan(day)}><Icon aria-hidden="true" />{label}</DropdownMenuItem>)}
+        {options.map(([label, day]) => <DropdownMenuItem key={label} onSelect={() => onPlan(day)}>{label}</DropdownMenuItem>)}
         <DropdownMenuItem onSelect={(event) => { event.preventDefault(); }} className="p-0">
           <label className="flex w-full cursor-pointer items-center gap-2 px-2 py-1.5 text-sm">
-            <Calendar className="size-4 text-muted-foreground" aria-hidden="true" />Pick a day
+            Pick a day
             <input type="date" className="ml-auto rounded border border-input bg-transparent px-1 text-xs" min={now} defaultValue={task.planned_for || ''}
               onChange={(event) => event.target.value && onPlan(event.target.value)} />
           </label>
         </DropdownMenuItem>
-        {task.planned_for ? <><DropdownMenuSeparator /><DropdownMenuItem onSelect={() => onPlan(null)}><X aria-hidden="true" />Clear the plan</DropdownMenuItem></> : null}
+        {task.planned_for ? <><DropdownMenuSeparator /><DropdownMenuItem onSelect={() => onPlan(null)}>Clear the plan</DropdownMenuItem></> : null}
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -104,7 +104,7 @@ export function PlanMenu({ task, onPlan }) {
  */
 export function DueMenu({ task, onChange, withDate = false }) {
   const now = today();
-  const options = [['Today', now, CalendarCheck], ['Tomorrow', addDays(now, 1), Sunrise], ['Next Monday', nextMonday(now), CalendarDays], ['In a week', addDays(now, 7), CalendarDays]];
+  const options = [['Today', now], ['Tomorrow', addDays(now, 1)], ['Next Monday', nextMonday(now)], ['In a week', addDays(now, 7)]];
   const overdue = taskDates(task).some((date) => date.kind === 'overdue');
   const dated = withDate && task.due_date;
   return (
@@ -121,15 +121,15 @@ export function DueMenu({ task, onChange, withDate = false }) {
         )}
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        {options.map(([label, day, Icon]) => <DropdownMenuItem key={label} onSelect={() => onChange(day)}><Icon aria-hidden="true" />{label}</DropdownMenuItem>)}
+        {options.map(([label, day]) => <DropdownMenuItem key={label} onSelect={() => onChange(day)}>{label}</DropdownMenuItem>)}
         <DropdownMenuItem onSelect={(event) => { event.preventDefault(); }} className="p-0">
           <label className="flex w-full cursor-pointer items-center gap-2 px-2 py-1.5 text-sm">
-            <Calendar className="size-4 text-muted-foreground" aria-hidden="true" />Pick a day
+            Pick a day
             <input type="date" className="ml-auto rounded border border-input bg-transparent px-1 text-xs" defaultValue={task.due_date || ''} aria-label="Due date"
               onChange={(event) => event.target.value && onChange(event.target.value)} />
           </label>
         </DropdownMenuItem>
-        {task.due_date ? <><DropdownMenuSeparator /><DropdownMenuItem onSelect={() => onChange(null)}><X aria-hidden="true" />Remove the due date</DropdownMenuItem></> : null}
+        {task.due_date ? <><DropdownMenuSeparator /><DropdownMenuItem onSelect={() => onChange(null)}>Remove the due date</DropdownMenuItem></> : null}
       </DropdownMenuContent>
     </DropdownMenu>
   );

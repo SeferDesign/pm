@@ -195,6 +195,25 @@ struct RichMenuPicker<Value: Hashable>: View {
     }
 }
 
+extension Label where Title == Text, Icon == Image {
+    /// "Open in GitHub" and the like in a menu: the source's own logo (GitHub's follows the text color, the others keep their brand
+    /// colors), or a plain icon for a source without one. A menu draws an image at its own size, so the logo is drawn at 16 pt first.
+    init(_ title: String, source: String) {
+        let asset = ["github": "LogoGitHub", "clickup": "LogoClickUp", "linear": "LogoLinear", "jira": "LogoJira"][source]
+        guard let asset else { self.init(title, menuIcon: "file-text"); return }
+        let side: CGFloat = 16
+        #if os(macOS)
+        let image = (NSImage(named: asset)?.copy() as? NSImage) ?? NSImage()
+        image.size = NSSize(width: side, height: side)
+        self.init { Text(title) } icon: { Image(nsImage: image) }
+        #else
+        let source = UIImage(named: asset) ?? UIImage()
+        let drawn = UIGraphicsImageRenderer(size: CGSize(width: side, height: side)).image { _ in source.draw(in: CGRect(x: 0, y: 0, width: side, height: side)) }
+        self.init { Text(title) } icon: { Image(uiImage: asset == "LogoGitHub" ? drawn.withRenderingMode(.alwaysTemplate) : drawn.withRenderingMode(.alwaysOriginal)) }
+        #endif
+    }
+}
+
 extension PMTask {
     var clientColorValue: Color { Color(hex: clientColor) ?? Theme.tertiary }
 
