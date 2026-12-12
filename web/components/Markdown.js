@@ -24,7 +24,7 @@ function componentsFor(onToggle, taskChips) {
     a({ href, children }) {
       if (!href || !/^(https?:|mailto:|#|\/)/.test(href)) return <span>{children}</span>;
       // A pasted link to a pm task becomes a chip (the page's own address is only known in the browser, so it decides there).
-      if (taskChips) return <PmTaskLink href={href} anchor={anchor(href, children)}>{children}</PmTaskLink>;
+      if (taskChips) return <PmTaskLink href={href} anchor={anchor(href, children)} />;
       return anchor(href, children);
     },
     li({ node, children, className }) {
@@ -43,7 +43,8 @@ function componentsFor(onToggle, taskChips) {
  * changes the text itself (see lib/checklist.js). Without it they only show.
  *
  * A pasted link to one of pm's own tasks (https://pm.example.com/tasks/51) shows as a chip: the task's state as a circle and its
- * title (`taskChips={false}` leaves it a link). Words written for a link, and links to anything else, stay links.
+ * title (`taskChips={false}` leaves it a link). Only a link's address counts, not its words: Linear rewrites those, and a link to anything
+ * else stays a link.
  */
 export default function Markdown({ children, className = '', onToggleCheckbox = null, taskChips = true }) {
   return (

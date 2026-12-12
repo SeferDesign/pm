@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isBareLink, looksLikeSourceLink, pmLink, taskLinkId } from '../lib/task-links.js';
+import { looksLikeSourceLink, pmLink, taskLinkId } from '../lib/task-links.js';
 
 const origin = 'https://pm.example.com';
 
@@ -26,14 +26,6 @@ test('other links are not task links', () => {
   assert.equal(taskLinkId('https://pm.example.com/tasks/51', null), null);
   assert.equal(taskLinkId('not a link', origin), null);
   assert.equal(taskLinkId(undefined, origin), null);
-});
-
-test('only a link whose text is its address becomes a chip', () => {
-  assert.equal(isBareLink('https://pm.example.com/tasks/51', 'https://pm.example.com/tasks/51'), true);
-  assert.equal(isBareLink('', 'https://pm.example.com/tasks/51'), true);
-  assert.equal(isBareLink('pm.example.com/tasks/51/', 'https://pm.example.com/tasks/51'), true);
-  assert.equal(isBareLink('HTTPS://PM.example.com/tasks/51', 'https://pm.example.com/tasks/51'), true);
-  assert.equal(isBareLink('the login fix', 'https://pm.example.com/tasks/51'), false);
 });
 
 test('links to issues at their sources are worth looking up, others are not', () => {

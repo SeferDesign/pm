@@ -394,8 +394,8 @@ final class AppSession {
         guard let found = await readWebAddress() else { return [] }
         let known = found.webUrls ?? found.webUrl.map { [$0] } ?? []
         // A server that does not say (it has no PUBLIC_APP_URL, or is older than this app) still has the usual address: the web app is
-        // the API's without its leading "api." (api.pm.example.com and pm.example.com).
-        return known.isEmpty ? connection.guessedWebURL.map { [$0] } ?? [] : known
+        // the API's without its leading "api." (api.pm.example.com and pm.example.com), or the same host.
+        return known.isEmpty ? connection.guessedWebURLs : known
     }
 
     /// The address of a page of the web app (a task, client or project: what a note turns into a chip), on the clipboard.
