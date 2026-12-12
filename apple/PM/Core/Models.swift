@@ -562,7 +562,7 @@ nonisolated struct LinearLocations: Decodable, Sendable {
 
 /// Which sources have an account (or token) connected, from GET /session.
 nonisolated struct SessionSources: Decodable, Sendable {
-    nonisolated struct Sources: Decodable, Sendable { var linear: Bool }
+    nonisolated struct Sources: Decodable, Sendable { var linear: Bool; var github: Bool? }
     var sources: Sources
 }
 
@@ -576,8 +576,10 @@ nonisolated struct OnboardingBody: Encodable, Sendable {
     var projectName: String?
     var linearTeam: String?
     var linearAccount: Int?
+    /// A GitHub repository to make for the project, which the project then follows.
+    var newGithubRepo: NewGithubRepo?
 
-    init(kind: String? = nil, client: String? = nil, name: String? = nil, management: String? = nil, projectName: String? = nil, linearTeam: String? = nil, linearAccount: Int? = nil) {
+    init(kind: String? = nil, client: String? = nil, name: String? = nil, management: String? = nil, projectName: String? = nil, linearTeam: String? = nil, linearAccount: Int? = nil, newGithubRepo: NewGithubRepo? = nil) {
         self.kind = kind
         self.client = client
         self.name = name
@@ -585,7 +587,43 @@ nonisolated struct OnboardingBody: Encodable, Sendable {
         self.projectName = projectName
         self.linearTeam = linearTeam
         self.linearAccount = linearAccount
+        self.newGithubRepo = newGithubRepo
     }
+}
+
+/// A GitHub repository to make (POST /github/repos, or `new_github_repo` in POST /onboarding): empty, and private unless said otherwise.
+nonisolated struct NewGithubRepo: Encodable, Equatable, Sendable {
+    var name: String
+    /// An organization, or the account's own login.
+    var owner: String
+    var `private`: Bool
+    /// The connected GitHub account that makes it (nil: any that can).
+    var account: Int?
+}
+
+/// Where a connected GitHub account can make a repository, from GET /accounts/github/owners.
+nonisolated struct GithubOwner: Decodable, Hashable, Sendable {
+    var login: String
+    /// "user" or "org".
+    var kind: String
+    var avatarUrl: String?
+    var accountId: Int?
+    var account: String?
+
+    /// Unique across accounts: two of them can both belong to one organization.
+    var key: String { "\(accountId.map(String.init) ?? ""):\(login)" }
+}
+
+nonisolated struct GithubOwners: Decodable, Sendable {
+    var owners: [GithubOwner]
+    var problems: [String]?
+}
+
+/// What POST /github/repos answers.
+nonisolated struct MadeRepo: Decodable, Sendable {
+    nonisolated struct Repo: Decodable, Sendable { var fullName: String; var url: String }
+    var repo: Repo
+    var message: String?
 }
 
 /// Which Linear account each initiative is in, from GET /accounts/linear/initiatives.

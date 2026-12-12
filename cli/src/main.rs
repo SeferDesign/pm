@@ -121,10 +121,12 @@ enum Cmd {
     },
     /// Make a task at GitHub, ClickUp or Linear, in the project's repository, list or team, assigned to you (not Jira: pm cannot make Jira issues).
     New(NewArgs),
-    /// Onboard a client: make it in pm with an optional first project, and when the work is managed in Linear (internal), its initiative and project there too.
+    /// Onboard a client: make it in pm with an optional first project, and when the work is managed in Linear (internal), its initiative and project there too. --github-repo also makes a GitHub repository for the project.
     Onboard(OnboardArgs),
-    /// Onboard a project for a client that is already a Linear initiative: make the project in Linear, inside the initiative, and in pm, following it.
+    /// Onboard a project for a client that is already a Linear initiative: make the project in Linear, inside the initiative, and in pm, following it. --github-repo also makes a GitHub repository for it.
     OnboardProject(OnboardProjectArgs),
+    /// Make a GitHub repository, in your account or an organization you belong to. Private and empty unless you say otherwise; --project makes a project follow it.
+    NewRepo(NewRepoArgs),
     /// Start a task: in GitHub, ClickUp, Linear or Jira, assign it to you (and move it to a working status).
     Start { id: u64 },
     /// Finish a task: close it in GitHub, or move it to its done status in ClickUp, Linear or Jira.
@@ -492,6 +494,42 @@ struct NewArgs {
     destinations: bool,
 }
 
+/// What onboarding takes to make a GitHub repository for the new project.
+#[derive(Args)]
+struct RepoFlags {
+    /// Also make a GitHub repository for the project, and have the project follow it. Private, and named like the project, unless you give a name (--github-repo=name).
+    #[arg(long, value_name = "NAME", num_args = 0..=1, default_missing_value = "", require_equals = true)]
+    github_repo: Option<String>,
+    /// Who owns that repository: an organization, or your own login (the default). `pm new-repo --owners` lists them.
+    #[arg(long, value_name = "LOGIN", requires = "github_repo")]
+    github_owner: Option<String>,
+    /// Make that repository public instead of private.
+    #[arg(long, requires = "github_repo")]
+    public: bool,
+}
+
+#[derive(Args)]
+struct NewRepoArgs {
+    /// The repository's name (letters, numbers, dots, hyphens and underscores).
+    #[arg(required_unless_present = "owners")]
+    name: Option<String>,
+    /// Who owns it: an organization you belong to, or your own login (the default). With --owners, see the choices.
+    #[arg(long, value_name = "LOGIN")]
+    owner: Option<String>,
+    /// Make it public instead of private.
+    #[arg(long)]
+    public: bool,
+    /// A short description for the repository.
+    #[arg(short, long)]
+    description: Option<String>,
+    /// A project (client/project, or its id) that should follow the new repository.
+    #[arg(short, long, value_name = "PROJECT")]
+    project: Option<String>,
+    /// List where a repository can be made (your accounts and their organizations) instead of making one.
+    #[arg(long, conflicts_with_all = ["owner", "public", "description", "project"])]
+    owners: bool,
+}
+
 #[derive(Args)]
 struct OnboardArgs {
     /// The client's name. Internal work also makes a Linear initiative with it.
@@ -505,6 +543,8 @@ struct OnboardArgs {
     /// The Linear team the project belongs to: its key or part of its name (needed with --project when you have more than one team).
     #[arg(long)]
     team: Option<String>,
+    #[command(flatten)]
+    repo: RepoFlags,
 }
 
 #[derive(Args)]
@@ -516,6 +556,8 @@ struct OnboardProjectArgs {
     /// The Linear team the project belongs to: its key or part of its name (needed when you have more than one team).
     #[arg(long)]
     team: Option<String>,
+    #[command(flatten)]
+    repo: RepoFlags,
 }
 
 #[derive(Subcommand)]
@@ -1116,6 +1158,7 @@ fn run(command: Cmd, out: &Out) -> Result<()> {
         Cmd::New(args) => new_task(&api, args, out),
         Cmd::Onboard(args) => onboard(&api, args, out),
         Cmd::OnboardProject(args) => onboard_project(&api, args, out),
+        Cmd::NewRepo(args) => new_repo(&api, args, out),
         Cmd::Start { id } => set_status(&api, id, "in_progress", out),
         Cmd::Done { id } => set_status(&api, id, "done", out),
         Cmd::Reopen { id } => set_status(&api, id, "open", out),
@@ -2125,8 +2168,32 @@ fn pick_team(api: &Api, wanted: Option<&str>) -> Result<Value> {
     }
 }
 
+/// The `new_github_repo` an onboarding request carries, when --github-repo was given.
+fn repo_request(flags: &RepoFlags) -> Option<Value> {
+    let name = flags.github_repo.as_deref()?.trim();
+    let mut repo = json!({ "private": !flags.public });
+    if !name.is_empty() { repo["name"] = json!(name); }
+    if let Some(owner) = flags.github_owner.as_deref().map(str::trim).filter(|owner| !owner.is_empty()) { repo["owner"] = json!(owner); }
+    Some(repo)
+}
+
+/// The lines onboarding prints for what it made at Linear and GitHub.
+fn onboarded_lines(made: &Value) -> Vec<String> {
+    let mut lines = vec![str_of(made, "message").to_string()];
+    for (label, value) in [("Linear initiative", &made["linear"]["initiative"]), ("Linear project", &made["linear"]["project"]), ("GitHub repository", &made["github"]["repo"])] {
+        if !value.is_null() { lines.push(format!("{label:<18} {}", str_of(value, "url"))); }
+    }
+    lines
+}
+
 fn onboard(api: &Api, args: OnboardArgs, out: &Out) -> Result<()> {
     let mut body = json!({ "name": args.name, "management": args.management });
+    if let Some(repo) = repo_request(&args.repo) {
+        if args.project.as_deref().map(str::trim).filter(|project| !project.is_empty()).is_none() {
+            return Err(coded("invalid_input", "A repository is made for the first project: give one with -p \"<project>\""));
+        }
+        body["new_github_repo"] = repo;
+    }
     if let Some(project) = args.project.as_deref().map(str::trim).filter(|project| !project.is_empty()) {
         body["project_name"] = json!(project);
         if args.management == "internal" {
@@ -2136,11 +2203,7 @@ fn onboard(api: &Api, args: OnboardArgs, out: &Out) -> Result<()> {
         }
     }
     let made = api.post("/onboarding", &body)?;
-    let mut lines = vec![str_of(&made, "message").to_string()];
-    for (label, value) in [("Linear initiative", &made["linear"]["initiative"]), ("Linear project", &made["linear"]["project"])] {
-        if !value.is_null() { lines.push(format!("{label:<18} {}", str_of(value, "url"))); }
-    }
-    out.done(lines.join("\n"), made);
+    out.done(onboarded_lines(&made).join("\n"), made);
     Ok(())
 }
 
@@ -2148,12 +2211,31 @@ fn onboard_project(api: &Api, args: OnboardProjectArgs, out: &Out) -> Result<()>
     let team = pick_team(api, args.team.as_deref())?;
     let mut body = json!({ "kind": "project", "client": args.client, "project_name": args.name, "linear_team": team["id"] });
     if !team["account_id"].is_null() { body["linear_account"] = team["account_id"].clone(); }
+    if let Some(repo) = repo_request(&args.repo) { body["new_github_repo"] = repo; }
     let made = api.post("/onboarding", &body)?;
-    let mut lines = vec![str_of(&made, "message").to_string()];
-    for (label, value) in [("Linear initiative", &made["linear"]["initiative"]), ("Linear project", &made["linear"]["project"])] {
-        if !value.is_null() { lines.push(format!("{label:<18} {}", str_of(value, "url"))); }
+    out.done(onboarded_lines(&made).join("\n"), made);
+    Ok(())
+}
+
+/// `pm new-repo`: makes a GitHub repository (or, with --owners, lists where one can be made).
+fn new_repo(api: &Api, args: NewRepoArgs, out: &Out) -> Result<()> {
+    if args.owners {
+        let found = api.get("/accounts/github/owners")?;
+        let owners = found["owners"].as_array().cloned().unwrap_or_default();
+        let mut lines: Vec<String> = owners.iter().map(|owner| format!("{:<30} {}{}", str_of(owner, "login"),
+            if str_of(owner, "kind") == "org" { "organization" } else { "personal account" },
+            if str_of(owner, "account").is_empty() || str_of(owner, "account") == str_of(owner, "login") { String::new() } else { format!(" (via {})", str_of(owner, "account")) })).collect();
+        lines.extend(problems(&found));
+        out.done(if lines.is_empty() { "No GitHub account is connected. Run `pm connect github`.".into() } else { lines.join("\n") }, json!({ "owners": owners, "problems": found["problems"] }));
+        return Ok(());
     }
-    out.done(lines.join("\n"), made);
+    let name = args.name.as_deref().map(str::trim).filter(|name| !name.is_empty()).ok_or_else(|| coded("invalid_input", "Give the repository a name: pm new-repo my-site"))?;
+    let mut body = json!({ "name": name, "private": !args.public });
+    if let Some(owner) = args.owner.as_deref().map(str::trim).filter(|owner| !owner.is_empty()) { body["owner"] = json!(owner); }
+    if let Some(description) = args.description.as_deref().map(str::trim).filter(|text| !text.is_empty()) { body["description"] = json!(description); }
+    if let Some(project) = &args.project { body["project"] = json!(project); }
+    let made = api.post("/github/repos", &body)?;
+    out.done(format!("{}\n{}", str_of(&made, "message"), str_of(&made["repo"], "url")), made);
     Ok(())
 }
 
@@ -3382,5 +3464,22 @@ mod tests {
         assert!(outline_text(&json!({ "client": null })).contains("not tied to a client"));
         assert!(Cli::try_parse_from(["pm", "meeting", "acme", "--project", "site", "--title", "Kickoff", "--date", "2026-12-11"]).is_ok());
         assert!(Cli::try_parse_from(["pm", "note", "outline", "3"]).is_ok());
+    }
+
+    #[test]
+    fn a_github_repository_is_private_and_named_like_the_project_unless_asked() {
+        let flags = |args: &[&str]| match Cli::try_parse_from(["pm", "onboard", "Acme", "--management", "external", "-p", "Site"].iter().chain(args)).unwrap().command {
+            Cmd::Onboard(parsed) => repo_request(&parsed.repo),
+            _ => unreachable!(),
+        };
+        assert_eq!(flags(&[]), None);
+        assert_eq!(flags(&["--github-repo"]), Some(json!({ "private": true })));
+        assert_eq!(flags(&["--github-repo=acme-site", "--github-owner", "acme", "--public"]), Some(json!({ "name": "acme-site", "owner": "acme", "private": false })));
+        assert!(Cli::try_parse_from(["pm", "onboard", "Acme", "--management", "external", "--public"]).is_err());
+        assert!(Cli::try_parse_from(["pm", "onboard-project", "acme", "Portal", "--github-repo"]).is_ok());
+        assert!(Cli::try_parse_from(["pm", "new-repo", "site", "--owner", "acme", "--public", "-p", "acme/site", "-d", "The site"]).is_ok());
+        assert!(Cli::try_parse_from(["pm", "new-repo", "--owners"]).is_ok());
+        assert!(Cli::try_parse_from(["pm", "new-repo"]).is_err());
+        assert!(Cli::try_parse_from(["pm", "new-repo", "--owners", "--public"]).is_err());
     }
 }

@@ -3,7 +3,8 @@ import SwiftUI
 /// Setting up a new client or project: the same page as the web app's. A client: name it, say whether the work is managed internally
 /// (in Linear) or externally, and optionally start a first project. Internal makes the client's Linear initiative, and the project
 /// in it (in the team you pick), before pm's own client and project, which are tied to them. A project: pick a client that is
-/// already a Linear initiative and name it; it is made in Linear, inside that initiative, and pm's project follows it.
+/// already a Linear initiative and name it; it is made in Linear, inside that initiative, and pm's project follows it. Either can also
+/// make a GitHub repository for the project (private unless you say otherwise), which the project then follows.
 struct OnboardingScreen: View {
     private enum Kind: String, CaseIterable, Identifiable {
         case client, project
@@ -38,6 +39,8 @@ private struct ClientOnboarding: View {
     @State private var management = Management.internal
     @State private var projectName = ""
     @State private var linearConnected = true
+    @State private var githubConnected = true
+    @State private var repo = NewRepoDraft()
     @State private var teams: [LinearLocation]?
     @State private var team = ""
     @State private var saving = false
@@ -53,8 +56,11 @@ private struct ClientOnboarding: View {
     private var needsTeam: Bool { management == .internal && !project.isEmpty }
     private var chosen: LinearLocation? { teams?.first { $0.key == team } }
     private var accounts: Int { Set((teams ?? []).map { $0.account ?? "" }).count }
+    /// A repository is for the first project, so it is only offered once there is one.
+    private var wantsRepo: Bool { repo.on && !project.isEmpty }
     private var canCreate: Bool {
         !saving && !name.trimmingCharacters(in: .whitespaces).isEmpty && (management == .external || linearConnected) && (!needsTeam || chosen != nil)
+            && (!wantsRepo || (githubConnected && repo.request(for: project) != nil))
     }
 
     var body: some View {
@@ -81,6 +87,7 @@ private struct ClientOnboarding: View {
                         }
                     }
                 }
+                if !project.isEmpty { NewRepoSection(draft: repo, project: project, connected: githubConnected) }
                 if management == .internal && !linearConnected {
                     Section { Text("No Linear account is connected. Connect one on the web app's Accounts page first.").font(Theme.small).foregroundStyle(Theme.danger) }
                 }
@@ -100,6 +107,7 @@ private struct ClientOnboarding: View {
     private func loadSources() async {
         let found: SessionSources? = try? await session.get("/session")
         linearConnected = found?.sources.linear ?? true
+        githubConnected = found?.sources.github ?? true
     }
 
     private func loadTeams() async {
@@ -123,12 +131,14 @@ private struct ClientOnboarding: View {
             let made: Onboarded = try await session.client().send("POST", "/onboarding", body: OnboardingBody(
                 name: name.trimmingCharacters(in: .whitespaces), management: management.rawValue,
                 projectName: project.isEmpty ? nil : project,
-                linearTeam: needsTeam ? chosen?.id : nil, linearAccount: needsTeam ? chosen?.accountId : nil))
+                linearTeam: needsTeam ? chosen?.id : nil, linearAccount: needsTeam ? chosen?.accountId : nil,
+                newGithubRepo: wantsRepo ? repo.request(for: project) : nil))
             session.didChangeData()
             session.show(.success, made.message ?? "Added \(made.client.name)")
             name = ""
             projectName = ""
             team = ""
+            repo = NewRepoDraft()
             if let created = made.project { router.open(.project("\(made.client.slug)/\(created.slug)")) } else { router.open(.client(made.client.slug)) }
         } catch {
             self.error = error.localizedDescription
@@ -144,6 +154,8 @@ private struct ProjectOnboarding: View {
     @State private var clients: [Client]?
     @State private var initiatives: [LinearInitiativeAccounts.Item]?
     @State private var linearConnected = true
+    @State private var githubConnected = true
+    @State private var repo = NewRepoDraft()
     @State private var client = ""
     @State private var name = ""
     @State private var teams: [LinearLocation]?
@@ -163,6 +175,7 @@ private struct ProjectOnboarding: View {
     private var accounts: Int { Set((offered ?? []).map { $0.account ?? "" }).count }
     private var canCreate: Bool {
         !saving && linearConnected && chosenClient != nil && !name.trimmingCharacters(in: .whitespaces).isEmpty && chosen != nil
+            && (!repo.on || (githubConnected && repo.request(for: name) != nil))
     }
 
     var body: some View {
@@ -186,6 +199,7 @@ private struct ProjectOnboarding: View {
                     ? "No client is tied to a Linear initiative yet. Onboard a client managed internally, or tie an existing one to an initiative on its page."
                     : "Only clients that are a Linear initiative are listed. The project is made in Linear, inside the client's initiative, and pm's project follows it.")
             }
+            NewRepoSection(draft: repo, project: name.trimmingCharacters(in: .whitespaces), connected: githubConnected)
             if !linearConnected {
                 Section { Text("No Linear account is connected. Connect one on the web app's Accounts page first.").font(Theme.small).foregroundStyle(Theme.danger) }
             }
@@ -207,6 +221,7 @@ private struct ProjectOnboarding: View {
     private func load() async {
         let found: SessionSources? = try? await session.get("/session")
         linearConnected = found?.sources.linear ?? true
+        githubConnected = found?.sources.github ?? true
         clients = ((try? await session.get("/clients")) as [Client]?) ?? []
     }
 
@@ -236,11 +251,12 @@ private struct ProjectOnboarding: View {
         do {
             let made: Onboarded = try await session.client().send("POST", "/onboarding", body: OnboardingBody(
                 kind: "project", client: chosenClient.slug, projectName: name.trimmingCharacters(in: .whitespaces),
-                linearTeam: chosen.id, linearAccount: chosen.accountId))
+                linearTeam: chosen.id, linearAccount: chosen.accountId, newGithubRepo: repo.on ? repo.request(for: name.trimmingCharacters(in: .whitespaces)) : nil))
             session.didChangeData()
             session.show(.success, made.message ?? "Added \(name)")
             name = ""
             team = ""
+            repo = NewRepoDraft()
             if let created = made.project { router.open(.project("\(made.client.slug)/\(created.slug)")) } else { router.open(.client(made.client.slug)) }
         } catch {
             self.error = error.localizedDescription
