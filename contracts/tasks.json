@@ -54,7 +54,8 @@
     "thread_status": null,
     "thread_link": null,
     "project_repo_path": null,
-    "pr_status": null
+    "pr_status": null,
+    "outcome": null
   },
   {
     "id": 1,
@@ -111,6 +112,7 @@
     "thread_status": null,
     "thread_link": null,
     "project_repo_path": null,
-    "pr_status": null
+    "pr_status": null,
+    "outcome": null
   }
 ]

@@ -20,7 +20,7 @@ Every command takes `--json` and then prints exactly one object: `{"ok": true, .
 
 | Command | |
 | --- | --- |
-| `pm ls` | Open tasks, in progress and focus first. Filters: `--client`, `--project`, `--source github\|clickup\|linear\|jira`, `--state open\|active\|done\|all`, `--focus`, `-q <text>`. |
+| `pm ls` | Open tasks, in progress and focus first. Filters: `--client`, `--project`, `--source github\|clickup\|linear\|jira`, `--state open\|active\|done\|completed\|not_planned\|all`, `--focus`, `-q <text>`. Finished tasks are listed latest first: `done` is every closed task, `completed` those that were done and `not_planned` those closed without doing them (`[-]`, "not planned <day>"; the others show `[x]` and "done <day>"). |
 | `pm show <id>` | One task with its details, branch and repository. |
 | `pm prompt <id> [--copy]` | The task written as a prompt for an agent. |
 | `pm url <id> [--copy]` | The address of the task's page in pm (`https://pm.example.com/tasks/51`). Pasted in a note on its own, it shows as a chip. |

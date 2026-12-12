@@ -362,7 +362,7 @@ pub(crate) struct ListArgs {
     /// markdown, github, clickup, linear or jira.
     #[arg(long)]
     pub(crate) source: Option<String>,
-    /// open (default), active, done or all.
+    /// open (default), active, done (closed either way), completed, not_planned (closed without doing it) or all.
     #[arg(long)]
     pub(crate) state: Option<String>,
     /// Only starred tasks.

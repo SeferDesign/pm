@@ -698,6 +698,16 @@ mod tests {
     }
 
     #[test]
+    fn a_finished_task_says_how_it_ended() {
+        let done = json!({ "id": 4, "state": "done", "outcome": "completed", "completed_at": "2026-12-10T09:00:00Z", "title": "Ship", "source": "github", "client_slug": "acme" });
+        assert_eq!(task_line(&done), "    4 [x]  Ship  (acme, github, done 2026-12-10)");
+        let dropped = json!({ "id": 5, "state": "done", "outcome": "not_planned", "completed_at": "2026-12-11T09:00:00Z", "title": "Idea", "source": "linear", "client_slug": "acme" });
+        assert_eq!(task_line(&dropped), "    5 [-]  Idea  (acme, linear, not planned 2026-12-11)");
+        let unknown = json!({ "id": 6, "state": "done", "title": "Old", "source": "clickup", "client_slug": "acme" });
+        assert_eq!(task_line(&unknown), "    6 [x]  Old  (acme, clickup, done)");
+    }
+
+    #[test]
     fn launch_takes_one_action_and_project_edits_keep_only_given_fields() {
         assert!(Cli::try_parse_from(["pm", "launch", "4", "--rex", "--editor"]).is_err());
         assert!(Cli::try_parse_from(["pm", "launch", "4", "--copy"]).is_ok());

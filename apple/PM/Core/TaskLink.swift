@@ -168,7 +168,7 @@ final class TaskChipLoader {
             let found: TaskChipInfo?
             switch target {
             case .task(let id):
-                found = (try? await session.get("/tasks/\(id)") as PMTask).map { TaskChipInfo(id: $0.id, title: $0.title, state: $0.state) }
+                found = (try? await session.get("/tasks/\(id)") as PMTask).map { TaskChipInfo(id: $0.id, title: $0.title, state: $0.shownState) }
             case .client(let slug):
                 found = (try? await session.get("/clients/\(slug)", query: ["brief": "true"]) as Client).map {
                     TaskChipInfo(kind: .client, id: $0.id, title: $0.name, color: $0.color, route: $0.slug)
@@ -178,7 +178,7 @@ final class TaskChipLoader {
                     TaskChipInfo(kind: .project, id: $0.id, title: $0.name, route: "\($0.clientSlug ?? "")/\($0.slug)", detail: $0.clientName)
                 }
             case .source(let address):
-                found = (try? await session.get("/tasks/lookup", query: ["url": address]) as PMTask.Lookup).map { TaskChipInfo(id: $0.id, title: $0.title, state: $0.state, source: $0.source) }
+                found = (try? await session.get("/tasks/lookup", query: ["url": address]) as PMTask.Lookup).map { TaskChipInfo(id: $0.id, title: $0.title, state: $0.outcome == "not_planned" && $0.state == "done" ? "dropped" : $0.state, source: $0.source) }
             }
             if let found { tasks[target] = found } else { missing.insert(target) }
         }

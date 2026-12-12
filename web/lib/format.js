@@ -4,6 +4,9 @@ export const emptyValue = '—';
 export const taskSourceLabels = { github: 'GitHub', clickup: 'ClickUp', linear: 'Linear', jira: 'Jira' };
 export const sourceLabels = { markdown: 'Notes', ...taskSourceLabels };
 export const statusLabels = { open: 'Open', in_progress: 'In progress', done: 'Done', dropped: 'Dropped' };
+/** How a task is shown: its state, except that a finished task closed without doing it is `dropped` ("Not planned"). */
+export const shownState = (task) => (task?.state === 'done' && task.outcome === 'not_planned' ? 'dropped' : task?.state);
+export const stateLabels = { open: 'Open', active: 'In progress', done: 'Done', dropped: 'Not planned' };
 
 /** "3 minutes ago", "2 days ago": for sync times and activity. */
 export function timeAgo(value, now = Date.now()) {
