@@ -92,11 +92,6 @@ export const plansMethods = {
     return rows.map((row) => ({ ...row, created_at: isoTime(row.created_at) }));
   },
 
-  async countEvents({ since } = {}) {
-    const [row] = await this.query(`SELECT COUNT(*) AS count FROM task_events ${since ? 'WHERE created_at > ?' : ''}`, since ? [sqlTime(new Date(since))] : []);
-    return Number(row.count);
-  },
-
   /** Events older than 60 days are dropped. */
   async pruneEvents() {
     const [result] = await this.pool.query('DELETE FROM task_events WHERE created_at < UTC_TIMESTAMP() - INTERVAL 60 DAY');

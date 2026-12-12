@@ -57,6 +57,10 @@ nonisolated struct PMTask: Codable, Hashable, Identifiable, Sendable {
     var threadStatus: String?
     var threadLink: String?
     var assignees: [String]?
+    /// Who put it on your list, when someone else did (nil when the source does not say), when, and when you said you had seen it (ISO 8601).
+    var assignedBy: String?
+    var assignedAt: String?
+    var assignedAckAt: String?
     var labels: [String]?
     /// What a change made at the source said ("Moved ENG-5 to Site"); only on the answer to a change.
     var message: String?
@@ -82,6 +86,19 @@ nonisolated struct PMTask: Codable, Hashable, Identifiable, Sendable {
         return "\(word) · \(Day.short(Day.string(moment)))"
     }
     var isActive: Bool { state == "active" }
+    /// Someone else assigned it to you and you have not yet said you have seen that.
+    var isNewlyAssigned: Bool { assignedAt != nil && assignedAckAt == nil && !isDone }
+    /// What the pill on a task says when someone else put it on your list ("Assigned by Dana", or "Assigned to you" when the source does not say who); nil otherwise.
+    var assignedLabel: String? {
+        guard assignedAt != nil, !isDone else { return nil }
+        return assignedBy.map { "Assigned by \($0)" } ?? "Assigned to you"
+    }
+    /// "Assigned by Dana · 2 hours ago", or "Assigned to you · 2 hours ago" when the source does not say who.
+    var assignedText: String {
+        var parts = [assignedBy.map { "Assigned by \($0)" } ?? "Assigned to you"]
+        if let assignedAt, let moment = ISO8601DateFormatter.moment(assignedAt) { parts.append(moment.formatted(.relative(presentation: .named, unitsStyle: .wide))) }
+        return parts.joined(separator: " · ")
+    }
     /// The last time the task changed.
     var lastUpdated: Date? { (sourceUpdatedAt ?? updatedAt).flatMap(ISO8601DateFormatter.moment) }
     /// "Updated 3 hours ago · Started Dec 4": when it last changed and, if it has been, when it was started. Nil with neither.
@@ -406,27 +423,8 @@ nonisolated struct Overview: Decodable, Sendable {
     var agents: [PMTask]?
     var sync: [SyncRun]
     var agent: AgentStatus
-    var changes: Unseen?
-
-    nonisolated struct Unseen: Codable, Hashable, Sendable { var unseen: Int }
-}
-
-nonisolated struct ChangeEvent: Codable, Hashable, Identifiable, Sendable {
-    let id: Int
-    var taskId: Int?
-    var source: String
-    var kind: String
-    var title: String
-    var detail: String?
-    var clientName: String?
-    var projectName: String?
-    var createdAt: String
-    var unseen: Bool?
-}
-
-nonisolated struct Changes: Decodable, Sendable {
-    var events: [ChangeEvent]
-    var unseen: Int
+    /// Tasks someone else assigned to you that you have not marked seen.
+    var assigned: [PMTask]?
 }
 
 nonisolated struct SearchResults: Decodable, Sendable {

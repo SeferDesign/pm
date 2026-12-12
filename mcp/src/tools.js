@@ -12,7 +12,6 @@ const ref = (what) => z.string().min(1).describe(`The ${what}'s slug or id (as l
 
 const read = { readOnlyHint: true, openWorldHint: false };
 const additive = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false };
-const edit = { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false };
 // Changes something outside pm: a task at its source (GitHub, ClickUp, Linear or Jira), a calendar, a check run, a thread on the
 // person's Mac.
 const external = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true };
@@ -70,6 +69,7 @@ export const tools = [
       state: z.enum(['open', 'active', 'done', 'completed', 'not_planned', 'all']).default('open').describe('done is every finished task; completed and not_planned (closed without doing it) split it'),
       focus: z.boolean().optional().describe('Only starred tasks'),
       scheduled: z.boolean().optional().describe('Only tasks planned for a day or with a due date'),
+      assigned: z.boolean().optional().describe('Only tasks someone else assigned to the person that they have not marked as seen; each has assigned_by (null when the source does not say) and assigned_at'),
       kind: z.enum(['pr', 'issue', 'task']).optional().describe('Only pull requests (pr), issues or plain tasks; pr lists every open pull request, including those shown with their task'),
       q: z.string().optional().describe('Words in the title, id or section'),
       limit: z.number().int().min(1).max(500).default(50)
@@ -87,12 +87,6 @@ export const tools = [
     description: 'Search tasks, projects, clients and notes files by words.',
     input: { q: z.string().min(2).describe('What to look for (at least 2 characters)') },
     request: (args) => ({ path: '/search', query: args })
-  },
-  {
-    name: 'list_changes', access: 'read', annotations: read, title: 'What changed',
-    description: 'What changed at the sources between syncs: new tasks, started, finished, reopened, and tasks that left the list. Newest first.',
-    input: { limit: z.number().int().min(1).max(200).default(50) },
-    request: (args) => ({ path: '/changes', query: args })
   },
   {
     name: 'get_pull_request', access: 'read', annotations: read, title: 'Where a task\'s pull request stands',
@@ -138,6 +132,7 @@ export const tools = [
     input: {
       id: id('task'),
       focus: z.boolean().optional().describe('Star or unstar the task'),
+      assignment_seen: z.literal(true).optional().describe('Say the person has seen that someone assigned this task to them (it stops being listed as newly assigned)'),
       planned_for: day('The day to plan the task for').nullable().optional().describe('A day to plan the task for (YYYY-MM-DD), or null to clear it'),
       due_date: day('The due date').nullable().optional().describe('Change the due date at its source (ClickUp, Linear or Jira) to a day (YYYY-MM-DD), or null to remove it'),
       status: z.enum(['open', 'in_progress', 'done', 'dropped']).optional().describe('Change it at its source (GitHub, ClickUp, Linear or Jira)'),
@@ -196,12 +191,6 @@ export const tools = [
     description: 'Remove the calendar events a booked plan made. The plan stays, to book again.',
     input: { id: id('plan') },
     request: ({ id: planId }) => ({ method: 'POST', path: `/plans/${planId}/unlock`, body: {} })
-  },
-  {
-    name: 'mark_changes_seen', access: 'write', annotations: edit, title: 'Mark changes as seen',
-    description: 'Mark everything in the changes list as seen.',
-    input: {},
-    request: () => ({ method: 'POST', path: '/changes/seen', body: {} })
   }
 ];
 

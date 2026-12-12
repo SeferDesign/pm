@@ -11,15 +11,20 @@ const whereOf = (row) => [row.client_name, row.project_name].filter(Boolean).joi
 /** A pull request's lowercase logins: who wrote it and who it is assigned to. */
 const peopleOf = (task) => [task.author, ...(task.assignees || [])].filter(Boolean).map((login) => String(login).toLowerCase());
 
+/** Is this pull request yours: you wrote it, or it is assigned to you? `logins` are the connected GitHub accounts' logins. */
+export function isOwnPullRequest(task, logins = []) {
+  const mine = new Set(logins.map((login) => String(login).toLowerCase()));
+  return task.kind === 'pr' && peopleOf(task).some((login) => mine.has(login));
+}
+
 /**
  * What a sync's change to one task means. `change` is what the store says it was before ({ id, created, previous }), `project`
  * the project it was read for, and `logins` the GitHub logins of the connected accounts (a pull request is yours when you wrote
  * it or it is assigned to you).
  */
-export function taskNotifications({ task, change, project = {}, logins = [] }) {
+export function taskNotifications({ task, change, project = {}, logins = [], assignment = null }) {
   if (!change?.id) return [];
-  const mine = new Set(logins.map((login) => String(login).toLowerCase()));
-  const own = task.kind === 'pr' && peopleOf(task).some((login) => mine.has(login));
+  const own = isOwnPullRequest(task, logins);
   const found = [];
   const ref = task.external_id;
   const base = { task_id: change.id, client_id: task.client_id ?? project.client_id ?? null, project_id: task.project_id ?? project.id ?? null, url: taskUrl(change.id) };
@@ -37,9 +42,9 @@ export function taskNotifications({ task, change, project = {}, logins = [] }) {
     }
   }
   // A task that is new to your list in a project that reads only what is assigned to you, or that came back after leaving it
-  // (reassigned to you). Your own pull requests are not "assigned".
-  if ((change.created || previous?.vanished) && project.assigned_only && task.state !== 'done' && !own) {
-    found.push({ ...base, kind: 'assigned', title: `Assigned to you: ${clip(task.title, 160)}`, body: [project.client_name, project.name].filter(Boolean).join(' · ') || null });
+  // (reassigned to you). Your own pull requests are not "assigned", and neither is what you assigned to yourself (`assignment.self`).
+  if ((change.created || previous?.vanished) && project.assigned_only && task.state !== 'done' && !own && !assignment?.self) {
+    found.push({ ...base, kind: 'assigned', title: `Assigned to you${assignment?.by ? ` by ${assignment.by}` : ''}: ${clip(task.title, 160)}`, body: [project.client_name, project.name].filter(Boolean).join(' · ') || null });
   }
   return found;
 }

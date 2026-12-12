@@ -68,6 +68,12 @@ export function deleteWarning(task) {
   return `Delete ${name} in ${sourceLabels[task.source] || task.source}? It is removed there as well as from pm, and that cannot be undone.`;
 }
 
+/** What a task's pill says when someone else put it on your list: "Assigned by Dana", or "Assigned to you" when the source does not say who. Null otherwise. */
+export function assignedLabel(task) {
+  if (!task?.assigned_at || task.state === 'done') return null;
+  return task.assigned_by ? `Assigned by ${task.assigned_by}` : 'Assigned to you';
+}
+
 export function taskDates(task) {
   const dates = [];
   if (task.start_date) dates.push({ kind: 'start', text: `${task.start_date > today() ? 'Starts' : 'Started'} ${formatDate(task.start_date)}` });

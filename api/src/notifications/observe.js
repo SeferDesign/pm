@@ -3,10 +3,10 @@
 import { agentNotification, launchFailedNotification, taskNotifications } from './detect.js';
 
 /** The notifications a sync's change to a task calls for, recorded. `logins` are the connected GitHub accounts' logins. */
-export async function observeTask(store, { task, change, project, logins }) {
+export async function observeTask(store, { task, change, project, logins, assignment = null }) {
   if (!store.recordNotification) return 0;
   let recorded = 0;
-  for (const item of taskNotifications({ task, change, project, logins })) if (await store.recordNotification(item)) recorded += 1;
+  for (const item of taskNotifications({ task, change, project, logins, assignment })) if (await store.recordNotification(item)) recorded += 1;
   return recorded;
 }
 

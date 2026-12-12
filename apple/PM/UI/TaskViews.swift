@@ -319,6 +319,16 @@ private struct TaskDetailBody: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
+                if task.isNewlyAssigned {
+                    HStack(spacing: 8) {
+                        Lucide("user-round", size: 14).foregroundStyle(Theme.accent)
+                        Text(task.assignedText).font(Theme.small.weight(.medium)).foregroundStyle(Theme.primary)
+                        Spacer(minLength: 8)
+                        Button { Task { await session.markAssignmentSeen(task) } } label: { Label("Got it", icon: "check") }.buttonStyle(.quiet)
+                    }
+                    .padding(10)
+                    .background(Theme.raised, in: RoundedRectangle(cornerRadius: 6))
+                }
                 HStack(spacing: 8) {
                     StatusIcon(state: task.shownState, size: 16)
                     Text(task.status.map { $0.capitalized } ?? StatusIcon.name(task.shownState)).font(Theme.small).foregroundStyle(Theme.secondary)
@@ -512,6 +522,7 @@ private struct FlowChips: View {
                     ProjectChip(name: project)
                 }
             }
+            if let label = task.assignedLabel { Chip(label, icon: "user-round", tint: Theme.accent).help(task.assignedText) }
             DueChip(task: task)
             if let plan = task.plannedFor { Chip("Planned \(Day.relative(plan))", icon: "calendar") }
             if let blockers = task.blockedBy, !blockers.isEmpty { Chip("Blocked by \(blockers.map(\.id).joined(separator: ", "))", icon: "ban", tint: Theme.danger) }

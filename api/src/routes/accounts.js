@@ -233,17 +233,16 @@ export function accountsRoutes({ agentStatus, credentialsNow, fetch, findProject
     res.json({ user: { id: user.id, email: user.email, first_name: user.first_name || '', last_name: user.last_name || '', name } });
   }));
   v1.get('/overview', route(async (req, res) => {
-    const seenAt = await store.getSetting('changes_seen_at');
-    const [counts, projects, focus, active, sync, agent, unseen, agents] = await Promise.all([
+    const [counts, projects, focus, active, sync, agent, agents, assigned] = await Promise.all([
       store.taskCounts(),
       store.listProjects({ status: 'active' }),
       store.listTasks({ focus: true, limit: 50 }),
       store.listTasks({ state: 'active', limit: 50 }),
       store.listSyncRuns(),
       agentStatus(),
-      store.countEvents({ since: seenAt }),
-      store.listTasks({ agents: true, limit: 50 })
+      store.listTasks({ agents: true, limit: 50 }),
+      store.listTasks({ assigned: true, limit: 50 })
     ]);
-    res.json({ counts, projects, focus, active, sync, agent, agents, changes: { unseen } });
+    res.json({ counts, projects, focus, active, sync, agent, agents, assigned });
   }));
 }

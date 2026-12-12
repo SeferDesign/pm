@@ -5,6 +5,7 @@
 // A webhook is only believed when it is signed with a secret pm knows. The secrets are kept encrypted in the settings, per
 // source (ClickUp makes one per workspace, so a source can have several).
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { rememberClickupAssignment } from './assignments.js';
 import { decryptToken, encryptToken } from './accounts.js';
 import { listClickupWorkspaces } from './directory.js';
 import { clickupAuthorization } from './sources/clickup.js';
@@ -152,6 +153,8 @@ export function createWebhooks({ store, settings = {}, sync, fetch = globalThis.
     if (!webhookSources.includes(source)) return { status: 404, body: { error: 'Unknown source' } };
     const secrets = await secretsOf(source);
     if (!verifySignature(source, { raw, headers, body }, secrets)) return { status: 401, body: { error: 'The signature does not match a secret pm knows' } };
+    // ClickUp says who assigned a task only here, so it is kept for the refresh this webhook starts.
+    if (source === 'clickup') rememberClickupAssignment(body);
     await store.setSetting(`webhook_seen_at_${source}`, new Date().toISOString());
     await store.setSetting(`webhook_count_${source}`, String(Number((await store.getSetting(`webhook_count_${source}`)) || 0) + 1));
     const affected = affectedProjects(source, { headers, body }, await store.projectsWithRemoteSources());

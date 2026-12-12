@@ -121,7 +121,6 @@ final class AppSession {
     var agentOnline: Bool { overview?.agent.online ?? false }
     /// When the sources were last read: the latest finish among them, as the overview reports it.
     var lastSynced: Date? { overview?.sync.compactMap { $0.finishedAt.flatMap(ISO8601DateFormatter.moment) }.max() }
-    var unseenChanges: Int { overview?.changes?.unseen ?? 0 }
 
     /// Every screen reloads after this.
     func didChangeData() {
@@ -265,6 +264,17 @@ final class AppSession {
         } catch {
             show(.failure, error.localizedDescription)
             return nil
+        }
+    }
+
+    /// Says you have seen that someone assigned this task to you: it stops being listed as new.
+    func markAssignmentSeen(_ task: PMTask) async {
+        do {
+            let _: PMTask = try await client().send("PATCH", "/tasks/\(task.id)", body: ["assignment_seen": true])
+            didChangeData()
+            await loadOverview()
+        } catch {
+            show(.failure, error.localizedDescription)
         }
     }
 

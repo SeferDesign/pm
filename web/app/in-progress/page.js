@@ -41,9 +41,6 @@ export default async function OverviewPage() {
       {!agent.online ? (
         <p className="text-sm text-muted-foreground">pm agent is not running, so launches will wait. Run <code>pm agent install</code> on your Mac.</p>
       ) : null}
-      {data.changes?.unseen ? (
-        <p className="text-sm"><Link href="/changes" className="font-medium underline-offset-4 hover:underline">{plural(data.changes.unseen, 'change')} since you last looked</Link> at GitHub, ClickUp or Linear.</p>
-      ) : null}
       {todaysPlan && todaysPlan.status !== 'drafting' ? (
         <section className="grid gap-2 rounded-lg border border-border bg-card px-4 py-3">
           <div className="flex items-center gap-2">

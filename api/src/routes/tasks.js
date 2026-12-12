@@ -22,6 +22,7 @@ export function tasksRoutes({ credentialsNow, fetch, findClient, findProject, fi
       state: req.query.state || 'open',
       focus: req.query.focus === 'true',
       scheduled: req.query.scheduled === 'true',
+      assigned: req.query.assigned === 'true',
       finishedSince: text(req.query.finished_since),
       linkedPullRequests: req.query.linked_prs === 'true' || req.query.kind === 'pr',
       kind: ['pr', 'issue', 'task'].includes(req.query.kind) ? req.query.kind : undefined,
@@ -90,6 +91,8 @@ export function tasksRoutes({ credentialsNow, fetch, findClient, findProject, fi
     const task = await findTask(req.params.id);
     const body = req.body || {};
     if (body.focus !== undefined) await store.updateTask(task.id, { focus: Boolean(body.focus) });
+    // Said you have seen that someone assigned it to you: it is no longer listed as new.
+    if (body.assignment_seen === true) await store.acknowledgeAssignment(task.id);
     // A day pm keeps for the task, to plan around; it never changes at the source.
     if (body.planned_for !== undefined) {
       if (body.planned_for !== null && !/^\d{4}-\d{2}-\d{2}$/.test(body.planned_for)) fail(400, 'planned_for must be a day like 2026-12-31, or null to clear it');

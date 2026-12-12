@@ -15,7 +15,7 @@ struct PhoneRoot: View {
 
     enum PhoneTab: Hashable { case home, plan, tasks, more, newTask }
 
-    private static let moreRoutes: [Route] = [.inProgress, .notes, .projects, .upcoming, .review, .agentRuns, .clients, .changes, .onboarding, .meeting, .sources, .linear, .accounts]
+    private static let moreRoutes: [Route] = [.inProgress, .notes, .projects, .upcoming, .review, .clients, .onboarding, .meeting, .sources, .linear, .accounts, .agentRuns]
 
     var body: some View {
         TabView(selection: $tab) {
@@ -108,9 +108,9 @@ struct PhoneRoot: View {
             ScrollView {
                 VStack(spacing: 0) {
                     ForEach(Self.moreRoutes) { route in
-                        row(route.title, route.icon, badge: route == .changes ? session.unseenChanges : 0) { moreRoute = route; router.show(route) }
+                        row(route.title, route.icon) { moreRoute = route; router.show(route) }
                     }
-                    row("Settings", "settings", badge: 0) { router.showSettings = true }
+                    row("Settings", "settings") { router.showSettings = true }
                     SyncStatusButton().padding(.horizontal, 10).padding(.top, 8)
                     HStack(spacing: 6) {
                         Circle().fill(session.overviewError != nil ? Theme.danger : session.agentOnline ? Theme.success : Theme.inProgress).frame(width: 7, height: 7)
@@ -124,14 +124,13 @@ struct PhoneRoot: View {
         }
     }
 
-    private func row(_ title: String, _ image: String, badge: Int, action: @escaping () -> Void) -> some View {
+    private func row(_ title: String, _ image: String, action: @escaping () -> Void) -> some View {
         VStack(spacing: 0) {
             Button(action: action) {
                 HStack(spacing: 12) {
                     Lucide(image, size: 16).foregroundStyle(Theme.secondary).frame(width: 22)
                     Text(title).font(.system(size: 16)).foregroundStyle(Theme.primary)
                     Spacer()
-                    if badge > 0 { Text("\(badge)").font(Theme.small.weight(.semibold)).foregroundStyle(Theme.accent) }
                     Lucide("chevron-right", size: 12).foregroundStyle(Theme.tertiary)
                 }
                 .padding(.horizontal, 16).frame(height: 48).contentShape(Rectangle())
@@ -150,7 +149,6 @@ struct PhoneRoot: View {
         case .review: ReviewScreen()
         case .agentRuns: AgentRunsScreen()
         case .clients: ClientsScreen(stacked: false)
-        case .changes: ChangesScreen()
         case .onboarding: OnboardingScreen()
         case .meeting: MeetingScreen()
         case .sources: SourcesScreen()

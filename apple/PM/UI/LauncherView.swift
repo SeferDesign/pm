@@ -199,7 +199,7 @@ final class LauncherModel {
     private func taskItem(_ task: PMTask, section: String) -> LauncherItem {
         let problem = task.kind == "pr" ? PullRequestList.problem(task) : nil
         return LauncherItem(id: "task-\(section)-\(task.id)", section: section, title: task.title,
-                            subtitle: ([problem] + [task.clientName, task.projectName, task.dueText]).compactMap { $0 }.joined(separator: " · "),
+                            subtitle: ([problem, section == "Assigned to you" ? task.assignedBy.map { "by \($0)" } : nil] + [task.clientName, task.projectName, task.dueText]).compactMap { $0 }.joined(separator: " · "),
                             icon: task.kind == "pr" ? "git-pull-request" : task.isActive ? "circle-dot" : "circle-dashed",
                             tint: problem != nil || task.isOverdue ? Theme.danger : task.isActive ? Theme.inProgress : Theme.secondary, kind: .task(task))
     }
@@ -247,6 +247,7 @@ final class LauncherModel {
             func unique(_ tasks: [PMTask]) -> [PMTask] { tasks.filter { seen.insert($0.id).inserted } }
             let overview = session.overview
             list += unique((overview?.agents ?? []).filter { $0.threadStatus == "needs_you" }).map { taskItem($0, section: "Needs you") }
+            list += unique(overview?.assigned ?? []).map { taskItem($0, section: "Assigned to you") }
             list += unique(session.pullRequests.filter(PullRequestList.needsAttention)).prefix(5).map { taskItem($0, section: "Pull requests to fix") }
             list += unique(overview?.focus ?? []).map { taskItem($0, section: "Focus") }
             list += unique(session.todayTasks.filter { ($0.scheduledDay ?? "9999") <= Day.today() && !$0.isDone }).prefix(8).map { taskItem($0, section: "Due or planned") }

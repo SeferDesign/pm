@@ -1,6 +1,6 @@
 import SwiftUI
 
-// The pages of the web app, one after the other: Today, In Progress, Tasks, Upcoming, Projects, Clients, Changes, Sources, Accounts.
+// The pages of the web app, one after the other: Today, In Progress, Tasks, Upcoming, Projects, Clients, Sources, Accounts.
 
 private func page<Content: View>(_ title: String, subtitle: String? = nil, @ViewBuilder _ content: () -> Content) -> some View {
     VStack(spacing: 0) {
@@ -66,10 +66,6 @@ struct InProgressScreen: View {
                     VStack(alignment: .leading, spacing: 0) {
                         if !overview.agent.online {
                             Text("pm agent is not running, so launches will wait. Run `pm agent install` on this Mac.").font(Theme.small).foregroundStyle(Theme.secondary).padding(.horizontal, 20).padding(.top, 12)
-                        }
-                        if let unseen = overview.changes?.unseen, unseen > 0 {
-                            Button { router.show(.changes) } label: { Label("\(unseen) \(unseen == 1 ? "change" : "changes") since you last looked", icon: "bell") }
-                                .buttonStyle(.hover).foregroundStyle(Theme.accent).font(Theme.small).padding(.horizontal, 20).padding(.top, 12)
                         }
                         TodayPlanCard().padding(.horizontal, 20).padding(.top, 12)
                         Grid(horizontalSpacing: 10, verticalSpacing: 10) {
@@ -678,44 +674,7 @@ struct ClientDetailScreen: View {
     }
 }
 
-// MARK: Changes, sources, accounts
-
-struct ChangesScreen: View {
-    @Environment(AppSession.self) private var session
-
-    var body: some View {
-        Loaded(load: { session in try await session.get("/changes") as Changes }) { changes, _ in
-            VStack(spacing: 0) {
-                PageTitle(title: "Changes") {
-                    Button("Mark all seen") { Task {
-                        let _: APIClient.Empty? = try? await session.client().send("POST", "/changes/seen")
-                        session.didChangeData()
-                        await session.loadOverview()
-                    } }.buttonStyle(.quiet).disabled(changes.unseen == 0)
-                }
-                Divider().overlay(Theme.divider)
-                ScrollView {
-                    if changes.events.isEmpty { EmptyNote(text: "Nothing has changed yet.") }
-                    LazyVStack(spacing: 0) {
-                        ForEach(changes.events) { event in
-                            HStack(spacing: 10) {
-                                Circle().fill(event.unseen == true ? Theme.accent : .clear).frame(width: 6, height: 6)
-                                Text(event.kind.capitalized).font(Theme.small.weight(.medium)).foregroundStyle(Theme.secondary).frame(width: 70, alignment: .leading)
-                                Text(event.title).font(Theme.body).lineLimit(1)
-                                Spacer()
-                                if let client = event.clientName { ClientChip(name: client, color: nil) }
-                                if let project = event.projectName { ProjectChip(name: project) }
-                                Text(event.source.capitalized).font(Theme.small).foregroundStyle(Theme.tertiary)
-                            }
-                            .padding(.horizontal, 14).frame(height: 38)
-                            Divider().overlay(Theme.divider)
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
+// MARK: Sources, accounts
 
 struct SourcesScreen: View {
     @Environment(AppSession.self) private var session

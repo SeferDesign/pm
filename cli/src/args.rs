@@ -78,6 +78,14 @@ pub(crate) enum Cmd {
         /// The project to move it to: client/project, or its id.
         project: String,
     },
+    /// Tasks someone else assigned to you that you have not seen yet, and who assigned each (when the source says). `--seen` says you have: all of them, or the ids given.
+    Assigned {
+        /// Mark them seen.
+        #[arg(long)]
+        seen: bool,
+        /// With --seen: only these tasks.
+        ids: Vec<u64>,
+    },
     /// What needs working on now: open tasks that are overdue or planned or due today or tomorrow.
     Today,
     /// The task to work on next: the earliest of what `pm today` lists that is not a pull request and has no agent on it. `--start` starts an agent on it, as `pm launch` does.
@@ -96,12 +104,6 @@ pub(crate) enum Cmd {
         /// What to show: `all` (tasks and the events on the calendars you use for planning, the default), `tasks` or `events`.
         #[arg(long, value_enum, default_value_t = UpcomingShow::All)]
         show: UpcomingShow,
-    },
-    /// What changed at GitHub, ClickUp, Linear and Jira since you last looked (then marks it seen, unless --keep).
-    Changes {
-        /// Leave it marked as unseen.
-        #[arg(long)]
-        keep: bool,
     },
     /// How agents did: runs by app and model and how many ended in a merged pull request. With a task id, the runs made on that task.
     Runs {

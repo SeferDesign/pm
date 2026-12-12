@@ -321,6 +321,24 @@ account that reads it** (see [accounts.md](accounts.md) for which one that is). 
 its settings, or with `pm project edit <project> --assigned all` (`--assigned mine` switches back). Pull requests count
 only when they are assigned to you, not just opened by you.
 
+### When someone else assigns a task to you
+
+In a project that reads only what is assigned to you, a task that is new to your list (or that came back to it) is noted as
+**assigned to you** with who assigned it, unless that was you. It is flagged on the task's page until you say you have seen it (**Got it**), marked on the task's own line and page by a small pill (*Assigned by Dana*, or *Assigned to you* when the source does not say who) for as long as the task is open, shown first in the launcher, listed by
+`pm assigned`, and offered to the MCP tools as `list_tasks` with `assigned`. A project's first read is
+not news, and neither is a task you assigned to yourself.
+
+What each source can say about who assigned it:
+
+| Source | Where pm finds who | When it cannot |
+| --- | --- | --- |
+| GitHub | The issue's events: an `assigned` event names the person who did it. | |
+| Linear | The issue's history (who changed the assignee), else who made the issue. | |
+| Jira | The issue's changelog (who changed the assignee), else its reporter. | |
+| ClickUp | Only a webhook says it (`taskAssigneeUpdated`), so pm keeps it for the refresh that webhook starts. | Without the webhook (a timed sync found it) the task is still flagged, as *Assigned to you*, with no name. |
+
+A project that reads everything, not just what is assigned to you, does not do this: its tasks are nobody's in particular.
+
 ## GitHub
 
 Attach a repository to a project (`owner/name` or its URL). pm reads its open issues and pull requests; open pull
@@ -429,9 +447,6 @@ it and copies the prompt to your clipboard to paste, rather than starting a seco
   planned day wins): overdue, today, tomorrow, the rest of the week, next week, later. It also lists the **events** on the calendars
   you use for planning (see [planning](planning.md#events-in-upcoming)); a filter beside List | Calendar shows **All** (the default),
   only **Tasks** or only **Events**, in the list and in the calendar, on the web, in `pm upcoming --show` and in the Apple apps.
-- **Changes** lists what changed at GitHub, ClickUp and Linear between syncs: new tasks on your list, tasks started,
-  finished or reopened, and tasks that left your list. A project's first read is not news. Opening Changes marks them
-  seen; the dashboard says how many are new, and `pm changes` does the same.
 - A client's **Summary** tab (or `pm summary <client> --days 7`) writes the week as an update you can paste: done, in
   progress, coming up. "Done" counts tasks finished through pm or seen to finish at the source, not ones that just left
   your list.

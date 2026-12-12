@@ -119,7 +119,6 @@ private struct Detail: View {
         case .agentRuns: AgentRunsScreen()
         case .tasks: TasksScreen()
         case .notes: NotesScreen()
-        case .changes: ChangesScreen()
         case .onboarding: OnboardingScreen()
         case .meeting: MeetingScreen()
         case .sources: SourcesScreen()
@@ -166,10 +165,10 @@ private struct Sidebar: View {
     @Environment(AppSession.self) private var session
     @Environment(AppRouter.self) private var router
 
-    private let overview: [Route] = [.today, .inProgress, .changes, .plan, .upcoming, .review, .agentRuns]
+    private let overview: [Route] = [.today, .inProgress, .plan, .upcoming, .review]
     private let data: [Route] = [.tasks, .projects, .clients, .notes]
     private let workflows: [Route] = [.onboarding, .meeting]
-    private let system: [Route] = [.sources, .linear, .accounts]
+    private let system: [Route] = [.sources, .linear, .accounts, .agentRuns]
     /// The sections folded away, saved with the person (at the server, so the web app and every device of theirs agree).
     @State private var folded: Set<String> = []
 
@@ -254,7 +253,6 @@ private struct Sidebar: View {
                 Lucide(route.icon, size: 14 * Theme.scale).frame(width: 20).foregroundStyle(router.route == route ? Theme.primary : Theme.secondary)
                 Text(route.title).font(.system(size: 14 * Theme.scale)).foregroundStyle(router.route == route ? Theme.primary : Theme.secondary)
                 Spacer()
-                if route == .changes, session.unseenChanges > 0 { Text("\(session.unseenChanges)").font(Theme.tiny.weight(.semibold)).foregroundStyle(Theme.accent) }
             }
             .padding(.horizontal, 10).frame(height: 32)
             .contentShape(Rectangle())
