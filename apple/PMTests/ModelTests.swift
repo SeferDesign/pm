@@ -9,6 +9,28 @@ struct ModelTests {
         return decoder
     }()
 
+    @Test func calendarEventsDecodeAndSayWhenTheyAre() throws {
+        let found = try decoder.decode(CalendarEvents.self, from: Data(##"{"events":[{"key":"a@1","title":"Standup","all_day":false,"free":false,"days":["2026-12-10"],"location":null,"start":"2026-12-10T09:30:00.000Z","end":"2026-12-10T09:45:00.000Z","start_local":"2026-12-10T09:30","end_local":"2026-12-10T09:45","calendar":"Work","color":"#0b8043","video_url":"https://meet.google.com/x"},{"key":"b@2","title":"Offsite","all_day":true,"free":false,"days":["2026-12-10","2026-12-11"],"location":"Hobart","start_local":"2026-12-10","end_local":"2026-12-11","calendar":"Personal","color":null,"video_url":null},{"key":"c@3","title":"Release","all_day":false,"days":["2026-12-10","2026-12-11"],"start_local":"2026-12-10T23:00","end_local":"2026-12-11T02:00"}],"problems":[],"zone":"UTC"}"##.utf8))
+        let standup = found.events[0], offsite = found.events[1], release = found.events[2]
+        let us = Locale(identifier: "en_US")
+        #expect(standup.videoUrl == "https://meet.google.com/x")
+        #expect(standup.when(on: "2026-12-10", locale: us) == "9:30 AM – 9:45 AM")
+        #expect(offsite.when(on: "2026-12-10", locale: us) == "All day, through Dec 11")
+        #expect(release.when(on: "2026-12-10", locale: us) == "From 11 PM")
+        #expect(release.when(on: "2026-12-11", locale: us) == "Until 2 AM")
+        #expect(release.free == nil)
+    }
+
+    @Test func upcomingListsEventsBeforeTheTasksOfTheSameDay() {
+        let task = PMTask(id: 1, title: "Write", source: "github", state: "open", dueDate: nil, plannedFor: "2026-12-10", focus: false)
+        let event = CalendarEvent(key: "a@1", title: "Standup", allDay: false, free: false, days: ["2026-12-10"], location: nil, startLocal: "2026-12-10T09:30", endLocal: "2026-12-10T09:45", calendar: "Work", color: nil, videoUrl: nil)
+        let sections = UpcomingScreen.buckets([task], events: [event], today: "2026-12-09")
+        let tomorrow = sections.first { $0.title == "Tomorrow" }
+        #expect(tomorrow?.events.map(\.event.title) == ["Standup"])
+        #expect(tomorrow?.tasks.map(\.id) == [1])
+        #expect(sections.first { $0.title == "Today" }?.events.isEmpty == true)
+    }
+
     @Test func notesAndTheirSuggestionsDecode() throws {
         let notes = try decoder.decode([PMNote].self, from: Data(##"[{"id":4,"path":"Acme Co/Site/Kickoff.md","title":"Kickoff","hash":"ab","version":2,"deleted":false,"client":{"id":1,"slug":"acme-co","name":"Acme Co","color":"#ff0000"},"project":{"id":7,"name":"Site"},"created_at":"2026-12-09T10:00:00.000Z","updated_at":"2026-12-09T10:00:00.000Z"}]"##.utf8))
         #expect(notes[0].project?.id == 7)

@@ -80,6 +80,20 @@ web or with `pm agenda` keep using Claude through `pm agent`; they cannot use th
   plan (`device_request` while it is drafting, no launch queued for the agent), and the app brings the answer back to
   `POST /plans/:id/proposal`, as `pm agent` does. A plan nobody answers in three minutes settles on the rule-based one.
 
+## Events in Upcoming
+
+`GET /calendar/events?from=YYYY-MM-DD&to=YYYY-MM-DD` (both days inclusive, in your planning time zone, at most 93 days) lists the events on
+the calendars that count, for the **Upcoming** page: `events` (each with `key`, `title`, `all_day`, `free`, `days` (the days it falls
+on within the range; an all-day or overnight event can have several), `start` and `end` (instants), `start_local` and `end_local` (in the
+planning zone; for an all-day event its first and last day), `location`, `calendar`, `color` and `video_url`), `problems` (calendars that
+could not be read) and `zone`. Declined events and the ones pm booked itself (those are the plan's tasks, already shown as tasks) are left
+out; events marked Free are kept. pm only reads them.
+
+Upcoming has a filter, **All** (the default: tasks and events), **Tasks** or **Events**, for both the list and the calendar. The list looks
+60 days ahead for events (from today: events are never "overdue"); the calendar reads the days its month grid shows. The web app keeps the
+filter in the address (`?show=events`), `pm upcoming --show all|tasks|events` does the same, and the Mac, iPhone and iPad apps have it beside
+List | Calendar.
+
 ## Meetings to record
 
 `GET /calendar/meetings` (query `ahead` and `behind`, in minutes: default 180 and 15) lists the events on the calendars that count that have a

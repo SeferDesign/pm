@@ -1,6 +1,7 @@
-import { getApiData, getLinks } from '../../lib/api.js';
+import { getApiData, getLinks, query } from '../../lib/api.js';
 import { today } from '../../lib/format.js';
-import { bucketLabels, bucketTasks, monthOf } from '../../lib/schedule.js';
+import { addDays, bucketLabels, bucketTasks, EVENT_DAYS_AHEAD, monthOf, monthWeeks, showOf } from '../../lib/schedule.js';
+import EventList from '../../components/EventList.js';
 import Notice from '../../components/Notice.js';
 import PageHeading from '../../components/PageHeading.js';
 import TaskList from '../../components/TaskList.js';
@@ -13,24 +14,39 @@ export default async function UpcomingPage({ searchParams }) {
   const params = await searchParams;
   const now = today();
   const view = params.view === 'calendar' ? 'calendar' : 'list';
+  const show = showOf(params.show);
   const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(params.month || '') ? params.month : monthOf(now);
-  const [{ data, error }, links] = await Promise.all([getApiData('/tasks?scheduled=true&limit=500'), getLinks()]);
-  if (error) return <Notice>{error}</Notice>;
-  const buckets = bucketTasks(data, now);
-  const empty = Object.values(buckets).every((list) => !list.length);
+  // Events are read from the calendars you count (Plan → Planning settings): the days the calendar shows, or the next two months for the list.
+  const weeks = monthWeeks(month);
+  const range = view === 'calendar' ? { from: weeks[0][0], to: weeks.at(-1)[6] } : { from: now, to: addDays(now, EVENT_DAYS_AHEAD) };
+  const [tasksResult, eventsResult, links] = await Promise.all([
+    show === 'events' ? { data: [] } : getApiData('/tasks?scheduled=true&limit=500'),
+    show === 'tasks' ? { data: { events: [], problems: [] } } : getApiData(`/calendar/events${query(range)}`),
+    getLinks()
+  ]);
+  if (tasksResult.error) return <Notice>{tasksResult.error}</Notice>;
+  const tasks = tasksResult.data;
+  const events = eventsResult.data?.events || [];
+  const problems = eventsResult.error ? [`Events could not be read: ${eventsResult.error}`] : eventsResult.data?.problems || [];
+  const buckets = bucketTasks(tasks, now);
+  const eventBuckets = bucketTasks(events, now, (event) => event.days[0]);
+  const empty = Object.values(buckets).every((list) => !list.length) && Object.values(eventBuckets).every((list) => !list.length);
+  const nothing = { all: 'Nothing is scheduled. Plan a task from its row, or give it a due date at its source.', tasks: 'No tasks are scheduled. Plan a task from its row, or give it a due date at its source.', events: `No events in the next ${EVENT_DAYS_AHEAD} days on the calendars you use.` }[show];
   return (
     <>
-      <PageHeading title="Upcoming" description="Open tasks with a day: the one you planned them for (the calendar button on a task), or else their due date." />
-      <UpcomingNav view={view} month={month} today={now} />
-      {view === 'calendar' ? <UpcomingCalendar key={month} month={month} today={now} tasks={data} links={links} /> : null}
-      {view === 'list' && empty ? <p className="text-sm text-muted-foreground">Nothing is scheduled. Plan a task from its row, or give it a due date at its source.</p> : null}
-      {view === 'list' ? Object.entries(buckets).filter(([, list]) => list.length).map(([name, list]) => (
+      <PageHeading title="Upcoming" description="Open tasks with a day (the one you planned them for, else their due date) and events on the calendars you use for planning." />
+      <UpcomingNav view={view} month={month} today={now} show={show} />
+      {problems.map((problem) => <p key={problem} className="text-sm text-danger">{problem}</p>)}
+      {view === 'calendar' ? <UpcomingCalendar key={`${month}-${show}`} month={month} today={now} tasks={tasks} events={events} links={links} show={show} /> : null}
+      {view === 'list' && empty ? <p className="text-sm text-muted-foreground">{nothing}</p> : null}
+      {view === 'list' ? Object.keys(buckets).filter((name) => buckets[name].length || eventBuckets[name].length).map((name) => (
         <section key={name} className="grid gap-3">
           <div className="section-heading">
             <h2 className={name === 'overdue' ? 'text-danger' : undefined}>{bucketLabels[name]}</h2>
-            <span className="section-note">{list.length}</span>
+            <span className="section-note">{buckets[name].length + eventBuckets[name].length}</span>
           </div>
-          <TaskList tasks={list} links={links} />
+          <EventList events={eventBuckets[name]} />
+          {buckets[name].length ? <TaskList tasks={buckets[name]} links={links} /> : null}
         </section>
       )) : null}
     </>

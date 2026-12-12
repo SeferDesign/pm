@@ -21,19 +21,19 @@ export const bucketLabels = {
   overdue: 'Overdue', today: 'Today', tomorrow: 'Tomorrow', week: 'Later this week', nextWeek: 'Next week', later: 'Later'
 };
 
-/** Groups scheduled tasks into Overdue, Today, Tomorrow, the rest of this week, next week and later (weeks start on Monday). */
-export function bucketTasks(tasks, today) {
+/** Groups scheduled tasks (or anything with a day: `dayOf` says which) into Overdue, Today, Tomorrow, the rest of this week, next week and later (weeks start on Monday). */
+export function bucketTasks(tasks, today, dayOf = scheduledDay) {
   const tomorrow = addDays(today, 1);
   const endOfWeek = addDays(today, 6 - weekdayIndex(today));
   const endOfNextWeek = addDays(endOfWeek, 7);
   const buckets = { overdue: [], today: [], tomorrow: [], week: [], nextWeek: [], later: [] };
   for (const task of tasks) {
-    const day = scheduledDay(task);
+    const day = dayOf(task);
     if (!day) continue;
     const bucket = day < today ? 'overdue' : day === today ? 'today' : day === tomorrow ? 'tomorrow' : day <= endOfWeek ? 'week' : day <= endOfNextWeek ? 'nextWeek' : 'later';
     buckets[bucket].push(task);
   }
-  for (const list of Object.values(buckets)) list.sort((left, right) => scheduledDay(left).localeCompare(scheduledDay(right)));
+  for (const list of Object.values(buckets)) list.sort((left, right) => dayOf(left).localeCompare(dayOf(right)));
   return buckets;
 }
 
@@ -67,3 +67,19 @@ export function tasksByDay(tasks) {
   }
   return days;
 }
+
+/** What Upcoming shows: everything (the default), only tasks, or only calendar events. */
+export const showOptions = [['all', 'All'], ['tasks', 'Tasks'], ['events', 'Events']];
+
+/** `all`, `tasks` or `events` from the address; anything else is `all`. */
+export const showOf = (value) => (value === 'tasks' || value === 'events' ? value : 'all');
+
+/** Calendar events by each day they fall on: { "2026-12-10": [event, …] } (an event more than a day long is under each). */
+export function eventsByDay(events) {
+  const days = {};
+  for (const event of events) for (const day of event.days) (days[day] ||= []).push(event);
+  return days;
+}
+
+/** How far ahead (days) the list view looks for calendar events. */
+export const EVENT_DAYS_AHEAD = 60;

@@ -184,32 +184,76 @@ pub(crate) fn pr_needs_attention(task: &Value) -> bool {
         || status["threads"].as_i64().unwrap_or(0) > 0 || str_of(status, "mergeable") == "conflicting"
 }
 
-/// Scheduled tasks under Overdue, Today, Tomorrow, Later this week, Next week and Later, as the web app groups them.
-pub(crate) fn upcoming_text(tasks: &[Value], today: &str) -> String {
+/// When an event is on one of its days, as `event_line` writes it: "9:00 AM-9:30 AM", "from 11:00 PM", "until 2:00 AM" or "all day".
+pub(crate) fn event_when(event: &Value, day: &str) -> String {
+    let (start, end) = (str_of(event, "start_local"), str_of(event, "end_local"));
+    let (start_day, end_day) = (start.get(..10).unwrap_or(start), end.get(..10).unwrap_or(end));
+    if event["all_day"].as_bool() == Some(true) {
+        return if end_day > start_day { format!("all day, through {end_day}") } else { "all day".to_string() };
+    }
+    match (start_day == day, end_day == day) {
+        (true, true) => format!("{}-{}", clock::label(start), clock::label(end)),
+        (true, false) => format!("from {}", clock::label(start)),
+        (false, true) => format!("until {}", clock::label(end)),
+        _ => "all day".to_string(),
+    }
+}
+
+/// "Event  9:00 AM-9:30 AM  Standup  (Work)": a calendar event, marked so it is not taken for a task.
+pub(crate) fn event_line(event: &Value, day: &str) -> String {
+    let calendar = str_of(event, "calendar");
+    format!("Event  {}  {}{}", event_when(event, day), str_of(event, "title"), if calendar.is_empty() { String::new() } else { format!("  ({calendar})") })
+}
+
+/// The first day an event is listed under (its `days` are the days it falls on in the range asked for).
+fn event_days(event: &Value) -> Vec<&str> {
+    event["days"].as_array().map(|days| days.iter().filter_map(Value::as_str).collect()).unwrap_or_default()
+}
+
+/// Scheduled tasks and calendar events under Overdue, Today, Tomorrow, Later this week, Next week and Later, as the web app groups them
+/// (events from today on, each under the first day it falls on, before the tasks of the same day).
+pub(crate) fn upcoming_text(tasks: &[Value], events: &[Value], today: &str) -> String {
     let now = day_number(today).unwrap_or(0);
     let end_of_week = now + 6 - weekday(now);
     let groups = ["Overdue", "Today", "Tomorrow", "Later this week", "Next week", "Later"];
-    let mut buckets: Vec<Vec<(String, &Value)>> = vec![Vec::new(); groups.len()];
+    // (day, 0 for an event and 1 for a task so events come first, the line)
+    let mut buckets: Vec<Vec<(String, u8, String)>> = vec![Vec::new(); groups.len()];
+    let bucket_of = |number: i64| if number < now { 0 } else if number == now { 1 } else if number == now + 1 { 2 } else if number <= end_of_week { 3 } else if number <= end_of_week + 7 { 4 } else { 5 };
     for task in tasks {
         let day = Some(str_of(task, "planned_for")).filter(|day| !day.is_empty()).unwrap_or(str_of(task, "due_date"));
         let Some(number) = day_number(day.get(..10).unwrap_or(day)) else { continue };
-        let bucket = if number < now { 0 } else if number == now { 1 } else if number == now + 1 { 2 } else if number <= end_of_week { 3 } else if number <= end_of_week + 7 { 4 } else { 5 };
-        buckets[bucket].push((day.get(..10).unwrap_or(day).to_string(), task));
+        buckets[bucket_of(number)].push((day.get(..10).unwrap_or(day).to_string(), 1, task_line(task)));
+    }
+    for event in events {
+        let Some(day) = event_days(event).first().copied() else { continue };
+        let Some(number) = day_number(day) else { continue };
+        buckets[bucket_of(number)].push((day.to_string(), 0, event_line(event, day)));
     }
     let mut lines = Vec::new();
     for (name, mut list) in groups.iter().zip(buckets) {
         if list.is_empty() {
             continue;
         }
-        list.sort_by(|left, right| left.0.cmp(&right.0));
+        list.sort_by(|left, right| (&left.0, left.1).cmp(&(&right.0, right.1)));
         lines.push((*name).to_string());
-        lines.extend(list.iter().map(|(day, task)| format!("  {day}  {}", task_line(task))));
+        lines.extend(list.iter().map(|(day, _, line)| format!("  {day}  {line}")));
     }
     lines.join("\n")
 }
 
-/// A month ("2026-12") as a calendar of the scheduled tasks (a day's count under its number; weeks start on Monday), then each day's tasks.
-pub(crate) fn calendar_text(tasks: &[Value], month: &str, today: &str) -> Result<String, String> {
+/// The first and last day of a month ("2026-12"), as "YYYY-MM-DD"; None if it is not one.
+pub(crate) fn month_range(month: &str) -> Option<(String, String)> {
+    let (year, number) = month.split_once('-').and_then(|(year, number)| Some((year.parse::<i64>().ok()?, number.parse::<usize>().ok()?)))?;
+    if !(1..=12).contains(&number) || month.len() != 7 {
+        return None;
+    }
+    let (next_year, next_number) = if number == 12 { (year + 1, 1) } else { (year, number + 1) };
+    Some((format!("{year:04}-{number:02}-01"), day_string(day_number(&format!("{next_year:04}-{next_number:02}-01"))? - 1)))
+}
+
+/// A month ("2026-12") as a calendar of the scheduled tasks and events (a day's count under its number; weeks start on Monday), then each
+/// day's events and tasks.
+pub(crate) fn calendar_text(tasks: &[Value], events: &[Value], month: &str, today: &str) -> Result<String, String> {
     const NAMES: [&str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
     let bad = || format!("\"{month}\" is not a month: use YYYY-MM, like {}.", today.get(..7).unwrap_or("2026-12"));
     let (year, number) = month.split_once('-').and_then(|(year, number)| Some((year.parse::<i64>().ok()?, number.parse::<usize>().ok()?))).ok_or_else(bad)?;
@@ -219,12 +263,23 @@ pub(crate) fn calendar_text(tasks: &[Value], month: &str, today: &str) -> Result
     let first = day_number(&format!("{year:04}-{number:02}-01")).ok_or_else(bad)?;
     let (next_year, next_number) = if number == 12 { (year + 1, 1) } else { (year, number + 1) };
     let end = day_number(&format!("{next_year:04}-{next_number:02}-01")).ok_or_else(bad)?;
-    let mut days: std::collections::BTreeMap<i64, Vec<&Value>> = std::collections::BTreeMap::new();
+    // Each day's entries: (0 for an event and 1 for a task so events come first, the line).
+    let mut days: std::collections::BTreeMap<i64, Vec<(u8, String)>> = std::collections::BTreeMap::new();
     for task in tasks {
         let day = Some(str_of(task, "planned_for")).filter(|day| !day.is_empty()).unwrap_or(str_of(task, "due_date"));
         if let Some(found) = day_number(day.get(..10).unwrap_or(day)).filter(|found| (first..end).contains(found)) {
-            days.entry(found).or_default().push(task);
+            days.entry(found).or_default().push((1, task_line(task)));
         }
+    }
+    for event in events {
+        for day in event_days(event) {
+            if let Some(found) = day_number(day).filter(|found| (first..end).contains(found)) {
+                days.entry(found).or_default().push((0, event_line(event, day)));
+            }
+        }
+    }
+    for list in days.values_mut() {
+        list.sort_by_key(|entry| entry.0);
     }
     let mut lines = vec![format!("{} {year}", NAMES[number - 1]), " Mon  Tue  Wed  Thu  Fri  Sat  Sun".to_string()];
     let now = day_number(today).unwrap_or(0);
@@ -254,7 +309,7 @@ pub(crate) fn calendar_text(tasks: &[Value], month: &str, today: &str) -> Result
     for (found, list) in &days {
         lines.push(String::new());
         lines.push(format!("{} {}{}", ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][weekday(*found) as usize], day_string(*found), if *found == now { " (today)" } else if *found < now { " (overdue)" } else { "" }));
-        lines.extend(list.iter().map(|task| format!("  {}", task_line(task))));
+        lines.extend(list.iter().map(|(_, line)| format!("  {line}")));
     }
     Ok(lines.join("\n"))
 }

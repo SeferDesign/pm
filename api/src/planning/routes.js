@@ -1,9 +1,9 @@
 // The planning API: settings, the calendars that count, and plans (propose, edit, ask Claude to change, book, unbook).
 import { Router } from 'express';
-import { dayOf, isDay, localeOf, mondayOf, parseLocal } from './time.js';
+import { addDays, dayOf, isDay, localeOf, mondayOf, parseLocal } from './time.js';
 import { describeRules } from './rule-list.js';
 import { calendarsFor, loadPlanning, planningZone, savePlanning } from './settings.js';
-import { addTaskToPlan, applyProposal, createPlan, describePlan, editBlocks, ignoreEvents, rerunPlan, lockPlan, revisePlan, syncCalendars, unlockPlan, clearEventCache, upcomingMeetings } from './service.js';
+import { addTaskToPlan, applyProposal, createPlan, describePlan, editBlocks, ignoreEvents, rerunPlan, lockPlan, revisePlan, syncCalendars, unlockPlan, clearEventCache, upcomingMeetings, calendarEvents } from './service.js';
 
 const fail = (status, message) => { throw Object.assign(new Error(message), { status }); };
 // A plan waiting for Claude for longer than this gives up and keeps the rule-based one.
@@ -60,6 +60,14 @@ export function planningRoutes({ store, credentialsNow, fetch, google, agentStat
     } else if (!(await store.updateCalendar(id, { include_busy: Boolean(req.body.include_busy) }))) fail(404, 'Calendar not found');
     clearEventCache();
     res.json((await calendarsFor(store, await loadPlanning(store, userId))).find((item) => item.id === id));
+  });
+
+  // The events on the calendars that count, for the days `from` to `to` (YYYY-MM-DD, at most 93 of them): what Upcoming shows beside tasks.
+  router.get('/calendar/events', async (req, res) => {
+    const { from, to } = req.query;
+    if (!isDay(from) || !isDay(to) || to < from) fail(400, 'from and to must be days (YYYY-MM-DD), to not before from');
+    if (addDays(from, 92) < to) fail(400, 'Ask for at most 93 days at a time');
+    res.json(await calendarEvents(await deps(req), { from, to }));
   });
 
   // The meetings with a video call on now or soon, which the Mac app suggests recording (`ahead` and `behind` are minutes).

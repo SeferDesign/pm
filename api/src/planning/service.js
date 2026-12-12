@@ -94,6 +94,31 @@ export async function upcomingMeetings(deps, { now = Date.now(), ahead = 180, be
   return { meetings, problems };
 }
 
+/**
+ * The events on the calendars you count, for the days `from` to `to` (inclusive, "YYYY-MM-DD", in your planning time zone), for the
+ * Upcoming page. Each lists the `days` it falls on within the range (a multi-day or all-day event more than one). Declined events and the
+ * ones pm booked itself (they are the plan's tasks, already shown as tasks) are left out; events marked Free stay, with `free: true`.
+ */
+export async function calendarEvents(deps, { from, to }) {
+  const settings = await loadPlanning(deps.store, deps.userId);
+  const zone = planningZone(settings);
+  const { events, problems } = await gatherEvents(deps, { from: instantAt(from, 0, zone).getTime(), to: instantAt(addDays(to, 1), 0, zone).getTime(), settings });
+  const list = events.filter((event) => !event.declined && !event.pm).map((event) => {
+    // An all-day event is a date (its end is the day after the last one), not a moment, so it reads the same in every zone.
+    const first = event.all_day ? new Date(event.start).toISOString().slice(0, 10) : dayOf(event.start, zone);
+    const last = event.all_day ? addDays(new Date(event.end).toISOString().slice(0, 10), -1) : dayOf(Math.max(event.start, event.end - 1), zone);
+    const days = [];
+    for (let day = first < from ? from : first; day <= last && day <= to; day = addDays(day, 1)) days.push(day);
+    return {
+      key: event.key, title: event.title, all_day: event.all_day, free: Boolean(event.free), days, location: event.location,
+      start: new Date(event.start).toISOString(), end: new Date(event.end).toISOString(),
+      start_local: event.all_day ? first : formatLocal(event.start, zone), end_local: event.all_day ? last : formatLocal(event.end, zone),
+      calendar: event.calendar_name, color: event.color || null, video_url: event.video?.url || null
+    };
+  }).filter((event) => event.days.length);
+  return { events: list, problems, zone };
+}
+
 // ----------------------------------------------------------------------------------------------------------- context
 
 /** The days a plan covers: just the day, or the working days of its week from today on. */

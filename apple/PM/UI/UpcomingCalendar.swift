@@ -1,12 +1,14 @@
 import SwiftUI
 
-/// A month of scheduled tasks, a day to a cell (the day it is planned for, else its due date), weeks starting on Monday. A wide
+/// A month of scheduled tasks and calendar events (what the filter lets through), a day to a cell (the day it is planned for, else its due date), weeks starting on Monday. A wide
 /// window lists the first tasks in each cell; a narrow one (the iPhone) shows a dot for each. The chosen day's tasks are listed
 /// below the month, with everything a task row offers.
 struct UpcomingCalendar: View {
     var tasks: [PMTask]
+    var events: [CalendarEvent] = []
     var month: String
     @Binding var selected: String
+    var show: UpcomingScreen.Show = .all
     @State private var width: CGFloat = 600
 
     private static let weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
@@ -14,6 +16,7 @@ struct UpcomingCalendar: View {
 
     var body: some View {
         let byDay = Dictionary(grouping: tasks.filter { $0.scheduledDay != nil }) { String($0.scheduledDay!.prefix(10)) }
+        let eventsByDay = Self.eventsByDay(events)
         let today = Day.today()
         ScrollView {
             VStack(spacing: 0) {
@@ -28,7 +31,7 @@ struct UpcomingCalendar: View {
                         Divider().overlay(Theme.divider)
                         HStack(spacing: 0) {
                             ForEach(week, id: \.self) { day in
-                                cell(day, tasks: byDay[day] ?? [], today: today)
+                                cell(day, tasks: byDay[day] ?? [], events: eventsByDay[day] ?? [], today: today)
                                 if day != week.last { Divider().overlay(Theme.divider) }
                             }
                         }
@@ -38,14 +41,23 @@ struct UpcomingCalendar: View {
                 .clipShape(RoundedRectangle(cornerRadius: 8))
                 .padding(14)
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-                TaskSections(sections: [TaskSection(title: Day.label(selected) + (selected == today ? " (today)" : ""), tasks: byDay[selected] ?? [], tint: selected < today ? Theme.danger : Theme.secondary)],
+                TaskSections(sections: [TaskSection(title: Day.label(selected) + (selected == today ? " (today)" : ""), tasks: byDay[selected] ?? [], tint: selected < today ? Theme.danger : Theme.secondary,
+                                                    events: eventsByDay[selected] ?? [])],
                              empty: "Nothing is scheduled for \(Day.short(selected)).")
             }
         }
     }
 
-    private func cell(_ day: String, tasks list: [PMTask], today: String) -> some View {
+    /// Events under each day they fall on.
+    static func eventsByDay(_ events: [CalendarEvent]) -> [String: [EventEntry]] {
+        var days: [String: [EventEntry]] = [:]
+        for event in events { for day in event.days { days[day, default: []].append(EventEntry(event: event, day: day)) } }
+        return days
+    }
+
+    private func cell(_ day: String, tasks list: [PMTask], events eventList: [EventEntry], today: String) -> some View {
         let inMonth = day.hasPrefix(month)
+        let count = list.count + eventList.count
         return Button { selected = day } label: {
             VStack(alignment: .leading, spacing: 3) {
                 Text("\(Int(day.suffix(2)) ?? 0)")
@@ -54,15 +66,25 @@ struct UpcomingCalendar: View {
                     .frame(minWidth: 20, minHeight: 20)
                     .background(Circle().fill(day == today ? Theme.accent : .clear))
                 if wide {
-                    ForEach(list.prefix(2)) { task in
+                    // Events first, as an agenda reads: a ring in the calendar's color, and quieter text than a task's.
+                    ForEach(eventList.prefix(2)) { entry in
+                        HStack(spacing: 4) {
+                            Circle().stroke(entry.event.colorValue, lineWidth: 1.5).frame(width: 6, height: 6)
+                            Text(entry.event.title).font(Theme.tiny).lineLimit(1).foregroundStyle(Theme.secondary)
+                        }
+                    }
+                    ForEach(list.prefix(max(0, 2 - eventList.count))) { task in
                         HStack(spacing: 4) {
                             Circle().fill(task.clientColorValue).frame(width: 6, height: 6)
                             Text(task.title).font(Theme.tiny).lineLimit(1).foregroundStyle(day < today ? Theme.danger : Theme.primary)
                         }
                     }
-                    if list.count > 2 { Text("+\(list.count - 2) more").font(Theme.tiny).foregroundStyle(Theme.secondary) }
-                } else if !list.isEmpty {
-                    HStack(spacing: 2) { ForEach(list.prefix(4)) { Circle().fill($0.clientColorValue).frame(width: 5, height: 5) } }
+                    if count > 2 { Text("+\(count - 2) more").font(Theme.tiny).foregroundStyle(Theme.secondary) }
+                } else if count > 0 {
+                    HStack(spacing: 2) {
+                        ForEach(eventList.prefix(4)) { Circle().stroke($0.event.colorValue, lineWidth: 1.2).frame(width: 5, height: 5) }
+                        ForEach(list.prefix(max(0, 4 - eventList.count))) { Circle().fill($0.clientColorValue).frame(width: 5, height: 5) }
+                    }
                 }
                 Spacer(minLength: 0)
             }
@@ -72,6 +94,6 @@ struct UpcomingCalendar: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(Day.label(day)), \(list.count) \(list.count == 1 ? "task" : "tasks")")
+        .accessibilityLabel("\(Day.label(day)), \(count) \(show == .tasks ? (count == 1 ? "task" : "tasks") : show == .events ? (count == 1 ? "event" : "events") : (count == 1 ? "item" : "items"))")
     }
 }

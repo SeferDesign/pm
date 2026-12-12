@@ -154,6 +154,8 @@ struct TaskSection: Identifiable {
     var tasks: [PMTask]
     var tint: Color = Theme.secondary
     var icon: String?
+    /// Calendar events under the same header (Upcoming), listed before the tasks.
+    var events: [EventEntry] = []
     var id: String { title }
 }
 
@@ -165,13 +167,17 @@ struct TaskSections: View {
     var empty = "Nothing here."
 
     var body: some View {
-        let visible = sections.filter { !$0.tasks.isEmpty }
+        let visible = sections.filter { !$0.tasks.isEmpty || !$0.events.isEmpty }
         if visible.isEmpty {
             EmptyNote(text: empty)
         } else {
             LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
                 ForEach(visible) { section in
                     Section {
+                        ForEach(section.events) { entry in
+                            EventRow(entry: entry)
+                            Divider().overlay(Theme.divider)
+                        }
                         ForEach(section.tasks) { task in
                             TaskRow(task: task, showClient: showClient, showProject: showProject, isSelected: router.selectedTaskID == task.id)
                                 .onTapGesture { router.select(task) }
@@ -179,7 +185,7 @@ struct TaskSections: View {
                             Divider().overlay(Theme.divider)
                         }
                     } header: {
-                        GroupHeader(title: section.title, count: section.tasks.count, tint: section.tint, icon: section.icon)
+                        GroupHeader(title: section.title, count: section.tasks.count + section.events.count, tint: section.tint, icon: section.icon)
                     }
                 }
             }
