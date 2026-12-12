@@ -71,6 +71,9 @@ export async function listClickupLocations(credentials, { fetch = globalThis.fet
     const locations = [];
     for (const team of teams) {
       const { spaces = [] } = await getJson(`${api}/team/${team.id}/space?archived=false`, headers, fetch, `ClickUp ${team.name}`);
+      // Lists that sit in no space you can open (your Personal List, anything shared with you alone) are not in the spaces:
+      // ClickUp keeps them under "shared". Not every token may ask, so a failure just leaves them out.
+      const { shared } = await getJson(`${api}/team/${team.id}/shared`, headers, fetch, `ClickUp ${team.name}`).catch(() => ({}));
       const contents = await Promise.all(spaces.map((space) => Promise.all([
         getJson(`${api}/space/${space.id}/folder?archived=false`, headers, fetch, `ClickUp ${space.name}`),
         getJson(`${api}/space/${space.id}/list?archived=false`, headers, fetch, `ClickUp ${space.name}`)
@@ -90,6 +93,18 @@ export async function listClickupLocations(credentials, { fetch = globalThis.fet
           if (!list.archived) locations.push({ kind: 'list', id: String(list.id), name: list.name, path: spacePath, workspace });
         }
       });
+      const known = new Set(locations.filter((location) => location.workspace === String(team.id)).map((location) => `${location.kind}:${location.id}`));
+      const sharedPath = `${team.name} › Personal and shared with you`;
+      const addShared = (kind, item, path) => {
+        if (!item || item.archived || known.has(`${kind}:${item.id}`)) return;
+        known.add(`${kind}:${item.id}`);
+        locations.push({ kind, id: String(item.id), name: item.name, path, workspace: String(team.id) });
+      };
+      for (const folder of shared?.folders || []) {
+        addShared('folder', folder, sharedPath);
+        for (const list of folder.lists || []) addShared('list', list, `${sharedPath} › ${folder.name}`);
+      }
+      for (const list of shared?.lists || []) addShared('list', list, sharedPath);
     }
     return locations;
   };
