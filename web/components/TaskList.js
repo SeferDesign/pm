@@ -3,11 +3,11 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Calendar, CalendarClock, CalendarPlus, Check, Circle, CircleCheck, CircleDot, Clipboard, Code, FolderInput, MoreHorizontal, Repeat, Rocket, RotateCcw, Star, SquareTerminal, Trash2 } from 'lucide-react';
+import { Calendar, CalendarClock, CalendarPlus, Check, Circle, CircleCheck, CircleDot, Clipboard, Code, FolderInput, Link2, MoreHorizontal, Repeat, Rocket, RotateCcw, Star, SquareTerminal, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { appLink, canChangeDueDate, canDeleteTask, canMoveProject, deleteWarning, formatDate, linkTarget, sourceLabels, sourceUrl, taskDates, today } from '../lib/format.js';
-import { copyPrompt, launch } from '../lib/launch.js';
+import { copyPrompt, copyTaskUrl, launch } from '../lib/launch.js';
 import { addDays, nextMonday } from '../lib/schedule.js';
 import PullRequestStanding from './PullRequestStanding.js';
 import BrandIcon from './BrandIcon.js';
@@ -271,6 +271,7 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
             <DropdownMenuItem disabled={!canLaunch} onSelect={() => launch({ taskId: current.id, action: 'rex', repos })}><SquareTerminal /> Open in Rex</DropdownMenuItem>
             <DropdownMenuItem disabled={!canLaunch} onSelect={() => launch({ taskId: current.id, action: 'editor', repos })}><Code /> Open repository in editor</DropdownMenuItem>
             <DropdownMenuItem onSelect={() => copyPrompt(current.id)}><Clipboard /> Copy as prompt</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => copyTaskUrl(current.id)}><Link2 /> Copy URL</DropdownMenuItem>
             {canMoveProject(current) ? <DropdownMenuItem onSelect={() => setMoving(true)}><FolderInput /> Move to another project…</DropdownMenuItem> : null}
             <DropdownMenuSeparator />
             {current.url ? <DropdownMenuItem asChild><a href={sourceUrl(current, links)} {...linkTarget(sourceUrl(current, links))}><BrandIcon source={current.source} /> Open in {sourceLabels[current.source]}</a></DropdownMenuItem> : null}

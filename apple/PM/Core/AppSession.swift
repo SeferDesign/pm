@@ -379,6 +379,27 @@ final class AppSession {
         }
     }
 
+    /// Where the web app is (`web_url` in GET /session), read once; nil when the server does not know its own address.
+    private var webAddress: String??
+
+    func webURL() async -> String? {
+        if let known = webAddress { return known }
+        guard let found: SessionWebAddress = try? await get("/session") else { return nil }
+        webAddress = .some(found.webUrl)
+        return found.webUrl
+    }
+
+    /// The address of a task's page on the web app (what a note turns into a chip), on the clipboard.
+    func copyURL(_ task: PMTask) async {
+        guard let web = await webURL() else {
+            show(.failure, "pm does not know the web app's address. Set PUBLIC_APP_URL on the server")
+            return
+        }
+        let url = "\(web)/tasks/\(task.id)"
+        Pasteboard.copy(url)
+        show(.success, "Copied the task's URL")
+    }
+
     func sync() async {
         guard !isSyncing else { return }
         isSyncing = true

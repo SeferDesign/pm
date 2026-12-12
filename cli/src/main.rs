@@ -60,6 +60,13 @@ enum Cmd {
         #[arg(long)]
         copy: bool,
     },
+    /// Print the address of a task's page in pm (the link a note turns into a chip).
+    Url {
+        id: u64,
+        /// Copy it to the clipboard instead.
+        #[arg(long)]
+        copy: bool,
+    },
     /// Plan a task for a day (pm keeps it; nothing changes at the source): today, tomorrow, monday, a date, or none.
     Plan {
         id: u64,
@@ -985,6 +992,20 @@ fn run(command: Cmd, out: &Out) -> Result<()> {
                 out.done(outcome.message, json!({ "branch": task["branch"], "prompt": task["prompt"] }));
             } else {
                 out.done(str_of(&task, "prompt"), json!({ "branch": task["branch"], "prompt": task["prompt"] }));
+            }
+            Ok(())
+        }
+        Cmd::Url { id, copy } => {
+            // The task must exist; the address is the server's own web address with the task's page on it.
+            let task = api.get(&format!("/tasks/{id}"))?;
+            let session = api.get("/session")?;
+            let web = session["web_url"].as_str().ok_or_else(|| coded("not_found", "the server does not know its web address; set PUBLIC_APP_URL on it"))?;
+            let url = format!("{}/tasks/{}", web.trim_end_matches('/'), task["id"].as_u64().unwrap_or(id));
+            if copy {
+                launch::copy_text(&url)?;
+                out.done(format!("Copied {url}"), json!({ "url": url }));
+            } else {
+                out.done(url.clone(), json!({ "url": url }));
             }
             Ok(())
         }

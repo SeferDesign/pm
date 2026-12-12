@@ -149,6 +149,11 @@ struct TaskChip: View {
         .buttonStyle(.plain)
         .accessibilityLabel(task.map { "\($0.title), \(StatusIcon.name($0.state))" } ?? "Task \(id)")
         .accessibilityHint("Opens the task")
+        .contextMenu {
+            Button("Open") { Shared.router.openTask(id) }
+            if let task { Button("Copy URL") { Task { await Shared.session.copyURL(task) } } }
+            if let title = task?.title { Button("Copy title") { Pasteboard.copy(title) } }
+        }
     }
 }
 

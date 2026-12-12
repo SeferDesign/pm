@@ -73,8 +73,7 @@ final class TaskChipLoader {
     func loadWebURL() async {
         guard !askedForWebURL else { return }
         askedForWebURL = true
-        let session: SessionWebAddress? = try? await Shared.session.get("/session")
-        webURL = session?.webUrl
+        webURL = await Shared.session.webURL()
     }
 
     func load(_ ids: [Int]) async {
