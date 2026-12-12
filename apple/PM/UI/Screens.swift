@@ -12,17 +12,36 @@ private func page<Content: View>(_ title: String, subtitle: String? = nil, @View
 
 // MARK: Today
 
-/// What needs working on now: overdue, planned or due today, and tomorrow.
+/// What needs working on now: overdue, planned or due today, and tomorrow, with the day's events and plan beside it (above it on the iPhone).
 struct TodayScreen: View {
+    #if !os(macOS)
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    private var phone: Bool { sizeClass == .compact }
+    #else
+    private var phone: Bool { false }
+    #endif
 
     var body: some View {
         VStack(spacing: 0) {
             // New task and Sync are toolbar items, not buttons on the page.
             PageTitle("Today").syncToolbar()
             Divider().overlay(Theme.divider)
-            Loaded(load: { session in try await session.get("/tasks", query: ["scheduled": "true", "limit": "500"]) as [PMTask] }) { tasks, _ in
-                ScrollView { TaskSections(sections: Self.sections(tasks), empty: "Nothing is overdue, or planned or due today or tomorrow. See Upcoming for what is further out.") }
+            if phone {
+                // One column: the day's events and plan, then the tasks.
+                tasks(in: { content in VStack(alignment: .leading, spacing: 0) { TodaySidebar(inline: true); Divider().overlay(Theme.divider); content } })
+            } else {
+                HStack(spacing: 0) {
+                    tasks(in: { $0 })
+                    Divider().overlay(Theme.divider)
+                    TodaySidebar().frame(width: 320)
+                }
             }
+        }
+    }
+
+    private func tasks<Wrapper: View>(in wrap: @escaping (TaskSections) -> Wrapper) -> some View {
+        Loaded(load: { session in try await session.get("/tasks", query: ["scheduled": "true", "limit": "500"]) as [PMTask] }) { tasks, _ in
+            ScrollView { wrap(TaskSections(sections: Self.sections(tasks), empty: "Nothing is overdue, or planned or due today or tomorrow. See Upcoming for what is further out.")) }
         }
     }
 

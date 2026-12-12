@@ -278,7 +278,7 @@ private struct TaskDetailBody: View {
             if task.kind != "pr" { Button("Reopen") { Task { await session.update(task, status: "open") } }.buttonStyle(.quiet) }
         } else {
             if !task.isActive { Button("Start") { Task { await session.update(task, status: "in_progress") } }.buttonStyle(.quiet) }
-            Button { Task { await session.update(task, status: "done") } } label: { Label("Mark done", icon: "check") }.buttonStyle(.tinted(Theme.success))
+            Button { Task { await session.update(task, status: "done") } } label: { Label("Mark done", icon: "check") }.buttonStyle(.bordered).tint(Theme.success)
         }
         Button { Task { await session.update(task, focus: !task.focus) } } label: { Label(task.focus ? "Focused" : "Focus", icon: task.focus ? "star-filled" : "star") }.buttonStyle(.quiet)
     }

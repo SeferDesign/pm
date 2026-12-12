@@ -458,72 +458,22 @@ extension ButtonStyle where Self == HoverButtonStyle {
     static var hoverIcon: HoverButtonStyle { HoverButtonStyle(inset: 4) }
 }
 
-/// A button with Linear's quiet look: grey text and a hairline, accent when it is the main action. It darkens under the pointer.
-struct QuietButtonStyle: ButtonStyle {
-    var prominent = false
+/// Buttons are the system's own, so they look and behave as buttons do on the platform (the Mac's bordered buttons and iOS's, with
+/// Liquid Glass where the system draws it), in the app's accent. `quiet` is the ordinary one and `prominent` the main action on a
+/// screen (one per screen).
+extension PrimitiveButtonStyle where Self == BorderedButtonStyle {
+    static var quiet: BorderedButtonStyle { .bordered }
+}
 
+/// The system's prominent button, in the app's accent (the system draws it in the user's own accent color otherwise).
+struct ProminentButtonStyle: PrimitiveButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
-        Lit(configuration: configuration, prominent: prominent)
-    }
-
-    private struct Lit: View {
-        var configuration: ButtonStyleConfiguration
-        var prominent: Bool
-        @Environment(\.isEnabled) private var enabled
-        @State private var hovering = false
-
-        var body: some View {
-            let lit = hovering && enabled
-            configuration.label
-                .font(Theme.small.weight(.medium))
-                .lineLimit(1).fixedSize()
-                .foregroundStyle(prominent ? Theme.onAccent : Theme.primary)
-                .padding(.horizontal, 10)
-                .frame(height: 26)
-                .background(prominent ? Theme.accent : configuration.isPressed || lit ? Theme.selected : Theme.hover, in: RoundedRectangle(cornerRadius: 6))
-                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(prominent ? .clear : Theme.divider, lineWidth: 1))
-                .opacity(configuration.isPressed ? 0.85 : prominent && lit ? 0.9 : 1)
-                .onHover { hovering = $0 }
-        }
+        Button(configuration).buttonStyle(.borderedProminent).tint(Theme.accent)
     }
 }
 
-extension ButtonStyle where Self == QuietButtonStyle {
-    static var quiet: QuietButtonStyle { QuietButtonStyle() }
-    static var prominent: QuietButtonStyle { QuietButtonStyle(prominent: true) }
-}
-
-/// An outlined button in a color (a task's "Mark done" is green), so the main way to finish something stands apart from the quiet ones.
-/// It fills in while pressed, and a little under the pointer.
-struct TintedButtonStyle: ButtonStyle {
-    var tint: Color
-
-    func makeBody(configuration: Configuration) -> some View {
-        Lit(configuration: configuration, tint: tint)
-    }
-
-    private struct Lit: View {
-        var configuration: ButtonStyleConfiguration
-        var tint: Color
-        @Environment(\.isEnabled) private var enabled
-        @State private var hovering = false
-
-        var body: some View {
-            configuration.label
-                .font(Theme.small.weight(.medium))
-                .lineLimit(1).fixedSize()
-                .foregroundStyle(tint)
-                .padding(.horizontal, 10)
-                .frame(height: 26)
-                .background(tint.opacity(configuration.isPressed ? 0.24 : hovering && enabled ? 0.12 : 0), in: RoundedRectangle(cornerRadius: 6))
-                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(tint.opacity(0.45), lineWidth: 1))
-                .onHover { hovering = $0 }
-        }
-    }
-}
-
-extension ButtonStyle where Self == TintedButtonStyle {
-    static func tinted(_ tint: Color) -> TintedButtonStyle { TintedButtonStyle(tint: tint) }
+extension PrimitiveButtonStyle where Self == ProminentButtonStyle {
+    static var prominent: ProminentButtonStyle { ProminentButtonStyle() }
 }
 
 struct EmptyNote: View {

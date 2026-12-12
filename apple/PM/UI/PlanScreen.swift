@@ -45,19 +45,23 @@ struct PlanScreen: View {
                 }
             }
             Divider().overlay(Theme.divider)
-            ScrollView {
-                if let plan {
-                    PlanBody(plan: plan, onChange: { self.plan = $0 }, onDiscard: { self.plan = nil; session.didChangeData() })
-                        .id("\(plan.id)-\(plan.revision ?? 0)-\(plan.status)")
-                } else if loaded {
-                    PlanStart(kind: kind, date: start) { self.plan = $0 }
-                } else if let failure {
-                    EmptyNote(text: failure)
-                } else {
-                    ProgressView().controlSize(.small).frame(maxWidth: .infinity).padding(40)
+            if plan == nil, loaded {
+                // A form, like the others (Meeting, a new client): it is the page, not something inside a scroll view.
+                PlanStart(kind: kind, date: start) { self.plan = $0 }
+                    .refreshable { await load() }
+            } else {
+                ScrollView {
+                    if let plan {
+                        PlanBody(plan: plan, onChange: { self.plan = $0 }, onDiscard: { self.plan = nil; session.didChangeData() })
+                            .id("\(plan.id)-\(plan.revision ?? 0)-\(plan.status)")
+                    } else if let failure {
+                        EmptyNote(text: failure)
+                    } else {
+                        ProgressView().controlSize(.small).frame(maxWidth: .infinity).padding(40)
+                    }
                 }
+                .refreshable { await load() }
             }
-            .refreshable { await load() }
         }
         .task(id: "\(kind)-\(start)-\(session.revision)") { await load() }
         .onChange(of: router.todayRequests) { date = Day.today() }
@@ -101,7 +105,8 @@ struct PlanScreen: View {
     }
 }
 
-private struct PlanStart: View {
+/// The first plan for a day or week: what to keep in mind and how to plan, then make it. The same grouped form as Meeting and the others.
+struct PlanStart: View {
     @Environment(AppSession.self) private var session
     var kind: String
     var date: String
@@ -111,24 +116,29 @@ private struct PlanStart: View {
     @State private var by = "project"
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Fits your tasks around your calendar. Nothing is booked until you approve it.")
-                .font(Theme.body).foregroundStyle(Theme.secondary)
-            TextField("Anything to keep in mind? Optional", text: $instruction).textFieldStyle(.roundedBorder)
-            Picker("Plan by", selection: $by) {
-                Text("Project").tag("project")
-                Text("Task").tag("task")
+        Form {
+            Section {
+                TextField("Anything to keep in mind?", text: $instruction, prompt: Text("Optional, e.g. leave the afternoon clear"), axis: .vertical)
+                    .lineLimit(1...4)
+                LabeledContent("Plan by") {
+                    RichMenuPicker(selection: $by, options: [
+                        .init("project", "Project", mark: .symbol("folder-kanban")),
+                        .init("task", "Task", mark: .symbol("list-todo"))
+                    ])
+                }
+            } footer: {
+                Text("Fits your tasks around your calendar. Nothing is booked until you approve it.")
             }
-            .pickerStyle(.segmented)
-            HStack {
-                Button { Task { await make(claude: true) } } label: { Label(busy == "claude" ? "Planning…" : "Plan my \(kind) with AI", icon: "sparkles") }.buttonStyle(.prominent)
-                Button(busy == "rules" ? "Planning…" : "Plan without AI") { Task { await make(claude: false) } }.buttonStyle(.quiet)
+            Section {
+                HStack(spacing: 8) {
+                    Button { Task { await make(claude: true) } } label: { Label(busy == "claude" ? "Planning…" : "Plan my \(kind) with AI", icon: "sparkles") }
+                        .buttonStyle(.prominent).keyboardShortcut(.defaultAction)
+                    Button(busy == "rules" ? "Planning…" : "Plan without AI") { Task { await make(claude: false) } }.buttonStyle(.quiet)
+                }
+                .disabled(busy != nil)
             }
-            .disabled(busy != nil)
         }
-        .frame(maxWidth: 520, alignment: .leading)
-        .padding(20)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .pageForm()
         .task {
             if let settings: PlanningSettings = try? await session.get("/planning/settings"), let planBy = settings.planBy { by = planBy }
         }

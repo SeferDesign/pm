@@ -37,6 +37,10 @@
 - Every item of a menu (a dropdown, a right-click or context menu) has an icon: Lucide's on the web (`<Icon />` inside the item), `Button("Title", icon: "name")` in the Apple app, with `.menuIcons()` on the menu's content (a macOS menu shows only titles without it) and `Label("Open in X", source:)` for a source's own logo. Keep the two in step.
 - Any color field uses `ColorPicker` (`web/components/ColorPicker.js`): swatches, none, any color and a hex field. Never a bare text box for a color.
 
+## The launcher
+- Consider the launcher (`apple/PM/UI/LauncherView.swift`: the ⌃⌥Space window on the Mac, a sheet on iPhone and iPad) in every new feature. Ask whether it deserves a command (an action people will want without opening a page), a search result, or a line in its empty state (something that needs attention now, such as *Up next* or *Needs you*), and add it, or say in the PR why not.
+- Keep it fast: build lines from what `AppSession` already keeps fresh rather than asking the server again, read anything new together with what is already read, and never block the first frame on the network. `docs/apple.md` lists what it shows.
+
 ## Installing what you change
 - After changing anything in `cli/` (including what `pm agent` runs), install it yourself: `npm run cli:install`, then `pm agent install` so the background agent runs the new binary. Don't ask me to. Check with `pm --help` or the new command.
 - After changing `api/` or `web/`, run `npm run restart` (the stack serves built code) and check the page or endpoint responds.
