@@ -7,6 +7,8 @@ struct KeyShortcutTests {
         #expect(KeyShortcut.launcher.display == "⌃⌥Space")
         #expect(KeyShortcut.newTask.display == "⌃⌥N")
         #expect(KeyShortcut.newTaskInApp.display == "⌘N")
+        #expect(KeyShortcut.recordInApp.display == "⇧⌘N")
+        #expect(KeyShortcut.recordInApp.menuKey == "n")
         #expect(KeyShortcut.launcherInApp.display == "⌘K")
         #expect(KeyShortcut.syncInApp.display == "⌘R")
         #expect(KeyShortcut(keyCode: 0, modifiers: [.command, .shift, .control, .option], label: "a").display == "⌃⌥⇧⌘A")

@@ -29,6 +29,12 @@ struct PMApp: App {
             // New task takes File's ⌘N from New Window (the one window is the app; a seferpm:// link goes to it).
             CommandGroup(replacing: .newItem) {
                 menuButton("New Task…", .newTaskInApp) { Shared.router.startNewTask() }
+                // Call Transcription: the Record sheet (set up in Settings first; nothing while a recording is going).
+                menuButton("New Recording…", .recordInApp) {
+                    guard !CallTranscription.shared.recorder.isRecording else { return }
+                    CallTranscription.shared.recordRequest = CTRecordRequest()
+                    MainWindow.show()
+                }
                 menuButton("Open Launcher", .launcherInApp) { LauncherPanel.shared.toggle() }
                 Divider()
                 menuButton("Sync", .syncInApp) { Task { await Shared.session.sync() } }

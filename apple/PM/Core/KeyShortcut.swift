@@ -23,6 +23,8 @@ nonisolated struct KeyShortcut: Codable, Equatable, Hashable, Sendable {
     static let newTaskInApp = KeyShortcut(keyCode: 45, modifiers: [.command], label: "N")
     static let launcherInApp = KeyShortcut(keyCode: 40, modifiers: [.command], label: "K")
     static let syncInApp = KeyShortcut(keyCode: 15, modifiers: [.command], label: "R")
+    /// New recording (Call Transcription, Mac) from inside pm.
+    static let recordInApp = KeyShortcut(keyCode: 45, modifiers: [.command, .shift], label: "N")
 
     private static let names: [Int: String] = [
         49: "Space", 36: "↩", 76: "↩", 48: "⇥", 51: "⌫", 117: "⌦", 53: "⎋",

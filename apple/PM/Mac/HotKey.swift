@@ -5,7 +5,7 @@ import Observation
 
 /// What a global shortcut does.
 enum ShortcutAction: String, CaseIterable, Identifiable {
-    case launcher, newTask, newTaskInApp, launcherInApp, syncInApp
+    case launcher, newTask, newTaskInApp, launcherInApp, syncInApp, recordInApp
 
     var id: String { rawValue }
     var title: String {
@@ -13,6 +13,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
         case .launcher, .launcherInApp: "Open the launcher"
         case .newTask, .newTaskInApp: "New task"
         case .syncInApp: "Sync"
+        case .recordInApp: "New recording"
         }
     }
     /// The title with where it works, for a message that has to tell two shortcuts apart.
@@ -24,6 +25,7 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
         case .newTaskInApp: .newTaskInApp
         case .launcherInApp: .launcherInApp
         case .syncInApp: .syncInApp
+        case .recordInApp: .recordInApp
         }
     }
     /// A global shortcut works while another app is in front; an in-pm one is a menu item's, and only works while pm is.
@@ -35,12 +37,14 @@ enum ShortcutAction: String, CaseIterable, Identifiable {
         case .newTaskInApp: 3
         case .launcherInApp: 4
         case .syncInApp: 5
+        case .recordInApp: 6
         }
     }
 }
 
 /// The shortcuts and the choices behind them: the launcher opens with Control-Option-Space and a new task with Control-Option-N from
-/// any app (global); inside pm, New task is Command-N, the launcher Command-K and Sync Command-R (menu shortcuts). Settings changes
+/// any app (global); inside pm, New task is Command-N, New recording Command-Shift-N, the launcher Command-K and Sync Command-R (menu
+/// shortcuts). Settings changes
 /// any of them, and a shortcut can also be turned off.
 @MainActor
 @Observable
@@ -134,7 +138,7 @@ enum HotKey {
                 switch ShortcutAction.allCases.first(where: { $0.hotKeyID == id }) {
                 case .launcher: LauncherPanel.shared.toggle()
                 case .newTask: NewTaskPanel.shared.summon()
-                case .newTaskInApp, .launcherInApp, .syncInApp, nil: break
+                case .newTaskInApp, .launcherInApp, .syncInApp, .recordInApp, nil: break
                 }
             }
             return noErr
