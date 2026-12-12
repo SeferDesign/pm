@@ -301,6 +301,9 @@ The app offers App Intents on the Mac, iPhone and iPad, so Siri, Spotlight and t
 
 Tasks and projects are chosen by name (Shortcuts searches pm as you type). They use the sign-in the app already has.
 
+The Mac's menu bar menu lists the agents waiting for you and what is in progress or starred (five of each), above the launcher and
+New Task. A click opens the task in the app.
+
 ## Links into the app
 
 `seferpm://tasks`, `seferpm://plan`, `seferpm://plan/week`, `seferpm://task/12`, `seferpm://project/<client>/<project>`, `seferpm://client/<client>`, and the

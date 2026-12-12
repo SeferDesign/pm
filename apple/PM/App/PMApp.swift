@@ -50,6 +50,7 @@ struct PMApp: App {
         }
 
         MenuBarExtra("pm", image: Lucide.asset("list-todo"), isInserted: $menuBarIcon) {
+            MenuBarTasks().environment(session).environment(router)
             Button("Open Launcher") { LauncherPanel.shared.toggle() }
             Button("New Task…") { NewTaskPanel.shared.show() }
             Button("Open pm") { MainWindow.show() }

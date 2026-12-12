@@ -24,3 +24,25 @@ struct IntentTests {
         #expect(TaskEntity(try task(8, "Loose", project: nil, key: nil)).detail == "")
     }
 }
+
+#if os(macOS)
+struct MenuBarTasksTests {
+    private func overview(_ json: String) throws -> Overview {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        return try decoder.decode(Overview.self, from: Data(json.utf8))
+    }
+
+    @Test func theMenuListsWaitingAgentsFirstAndNoTaskTwice() throws {
+        let task = { (id: Int, title: String, thread: String?) in
+            #"{"id":\#(id),"title":"\#(title)","source":"linear","state":"active","focus":true,"external_id":"SDC-\#(id)","thread_status":\#(thread.map { "\"\($0)\"" } ?? "null")}"#
+        }
+        let found = try overview(#"{"counts":{"open":3,"active":2,"focus":1},"projects":[],"focus":[\#(task(1, "Fix DNS", nil)),\#(task(2, "Send quote", "needs_you"))],"active":[\#(task(2, "Send quote", "needs_you")),\#(task(3, "Logo", "working"))],"sync":[],"agent":{"online":true}}"#)
+        let lists = MenuBarTasks.lists(found)
+        #expect(lists.waiting.map(\.id) == [2])
+        #expect(lists.next.map(\.id) == [3, 1])
+        #expect(MenuBarTasks.label(lists.waiting[0]) == "SDC-2  Send quote")
+        #expect(MenuBarTasks.lists(nil).waiting.isEmpty)
+    }
+}
+#endif
