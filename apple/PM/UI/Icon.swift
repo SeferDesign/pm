@@ -27,6 +27,13 @@ extension Label where Title == Text, Icon == Lucide {
     }
 }
 
+extension Button where Label == SwiftUI.Label<Text, Lucide> {
+    /// A button with a Lucide icon beside its title: what every item of a menu is.
+    init(_ title: String, icon: String, role: ButtonRole? = nil, action: @escaping () -> Void) {
+        self.init(role: role, action: action) { SwiftUI.Label(title, icon: icon) }
+    }
+}
+
 #if !os(macOS)
 extension Lucide {
     /// The icon drawn at a tab bar's size. A tab takes its image at the image's own size, and the catalog's icons are 16 pt, which
