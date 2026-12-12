@@ -353,3 +353,25 @@ extension ModelTests {
         #expect(try AppSession.notKept(body: nil, project: nil, answer: answer("\"body\":\"old\"")) == nil)
     }
 }
+
+/// What the chips in a note read from a running pm API (`PM_CHIPS_API=http://127.0.0.1:4301 PM_CHIPS_TOKEN=… make test`): the web
+/// address, then the task, client, project and issue a note links to.
+@Suite struct ChipLoadingTests {
+    @MainActor @Test func aRunningServerGivesWhatChipsShow() async throws {
+        let environment = ProcessInfo.processInfo.environment
+        guard let url = environment["PM_CHIPS_API"], let token = environment["PM_CHIPS_TOKEN"] else { return }
+        let loader = TaskChipLoader(session: AppSession(connection: Connection(url: url, token: token)))
+        await loader.loadWebURL()
+        let web = try #require(loader.webURLs)
+        #expect(web == [environment["PM_CHIPS_WEB"] ?? "https://pm.example.com"])
+        let text = "\(web[0])/tasks/1 \(web[0])/clients/acme \(web[0])/projects/1 https://github.com/acme/site/issues/7"
+        let targets = try #require(TaskLink.onlyTasks(in: text, webURLs: web))
+        #expect(targets.count == 4)
+        await loader.load(targets)
+        #expect(loader.missing.isEmpty, "\(loader.missing)")
+        #expect(loader.tasks[.task(1)]?.title == "Move DNS")
+        #expect(loader.tasks[.client("acme")]?.title == "Acme Co")
+        #expect(loader.tasks[.project(1)]?.route == "acme/site")
+        #expect(loader.tasks[.source("https://github.com/acme/site/issues/7")]?.source == "github")
+    }
+}

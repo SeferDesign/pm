@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { Circle, CircleCheck, CircleDot, CircleX, FolderKanban, Users } from 'lucide-react';
 import { apiFetch } from '../lib/client-api.js';
-import { isBareLink, looksLikeSourceLink, pmLink } from '../lib/task-links.js';
+import { looksLikeSourceLink, pmLink } from '../lib/task-links.js';
 import { clientColor, sourceLabels } from '../lib/format.js';
 import BrandIcon from './BrandIcon.js';
 
@@ -84,7 +84,7 @@ const readAddresses = () => (knownAddresses ||= apiFetch('/session').then((sessi
  * browser (and the others from the server), so the first draw (on the server too) is the plain `anchor` and the chip replaces it
  * once they are known.
  */
-export function PmTaskLink({ href, anchor, children }) {
+export function PmTaskLink({ href, anchor }) {
   const [origins, setOrigins] = useState(null);
   useEffect(() => {
     let current = true;
@@ -92,9 +92,8 @@ export function PmTaskLink({ href, anchor, children }) {
     readAddresses().then((others) => { if (current) setOrigins([window.location.origin, ...others]); });
     return () => { current = false; };
   }, []);
-  const words = (Array.isArray(children) ? children : [children]).map((child) => (typeof child === 'string' ? child : null)).join('');
-  const bare = isBareLink(words, href);
-  const link = origins && bare ? pmLink(href, origins) : null;
+  // Only the address counts: another system may rewrite a link's words (Linear turns them into the issue's name).
+  const link = origins ? pmLink(href, origins) : null;
   if (link) return <TaskChip link={link} anchor={anchor} />;
-  return bare && looksLikeSourceLink(href) ? <TaskChip href={href} anchor={anchor} /> : anchor;
+  return looksLikeSourceLink(href) ? <TaskChip href={href} anchor={anchor} /> : anchor;
 }

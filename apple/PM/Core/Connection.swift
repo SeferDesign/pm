@@ -17,6 +17,14 @@ nonisolated struct Connection: Equatable, Sendable {
         self.oauth = oauth
     }
 
+    /// Where the web app probably is when the server does not say: the API's host without its leading `api.` (the way pm is deployed),
+    /// and the API's own host (when one address serves both). Empty for an address that is just a machine (127.0.0.1).
+    var guessedWebURLs: [String] {
+        guard let url = apiURL, let host = url.host(), let scheme = url.scheme, host.contains(".") || host == "localhost", Int(host.replacingOccurrences(of: ".", with: "")) == nil else { return [] }
+        let port = url.port.map { ":\($0)" } ?? ""
+        return (host.hasPrefix("api.") ? ["\(scheme)://\(host.dropFirst(4))\(port)"] : []) + ["\(scheme)://\(host)\(port)"]
+    }
+
     /// The API root: the address with `/v1` on the end.
     var apiURL: URL? {
         var text = url.trimmingCharacters(in: .whitespacesAndNewlines)

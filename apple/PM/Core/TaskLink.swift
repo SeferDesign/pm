@@ -75,13 +75,14 @@ nonisolated enum TaskLink {
     /// Every link to a task, client, project or issue in a line of text, as written in Markdown (`[words](address)`,
     /// `[address](<address>)`) or pasted bare.
     static func links(in text: String, webURLs: [String]) -> [Found] {
-        let pattern = /\[([^\]]*)\]\(<?([^)>\s]*)>?\)|https?:\/\/[^\s<>)\]]+/
+        // `[words](address)` and `[address](<address>)` (which is how a phone writes a pasted link down), `<address>`, or a bare address.
+        let pattern = /\[([^\]]*)\]\(<?([^)>\s]*)>?\)|<(https?:\/\/[^\s<>]+)>|https?:\/\/[^\s<>)\]]+/
         return text.matches(of: pattern).compactMap { match in
             let label = match.output.1.map(String.init)
-            let address = match.output.2.map(String.init) ?? String(match.output.0)
+            let address = match.output.2.map(String.init) ?? match.output.3.map(String.init) ?? String(match.output.0)
             if let target = pmTarget(of: address, webURLs: webURLs) { return Found(range: match.range, label: label, address: address, target: target) }
-            // Words the writer chose for a link to an issue at its source stay a plain link; only a pasted address becomes a chip.
-            guard looksLikeSourceLink(address), label == nil || label == address else { return nil }
+            // Only the address counts, not the words: another system may rewrite them (Linear turns them into the issue's name).
+            guard looksLikeSourceLink(address) else { return nil }
             return Found(range: match.range, label: label, address: address, target: .source(address))
         }
     }
@@ -95,8 +96,8 @@ nonisolated enum TaskLink {
         return rest.allSatisfy { $0.isWhitespace || $0 == "," } ? found.map(\.target) : nil
     }
 
-    /// The text with each link to a pm task, client or project made to open it in the app, a pasted address showing its title (once it
-    /// is known) rather than the address. Words the writer chose for a link stay, and anything that could not be read is left alone.
+    /// The text with each link to a pm task, client or project made to open it in the app, showing its title (once it is known) rather
+    /// than the address or the link's words. Anything that could not be read is left alone.
     /// (An issue at its source keeps its link: it opens where it goes.)
     static func opening(in text: String, webURLs: [String], infos: [Target: TaskChipInfo], except missing: Set<Target> = []) -> String {
         var result = text
@@ -109,8 +110,7 @@ nonisolated enum TaskLink {
             case .project: guard let route = infos[link.target]?.route else { continue }; inApp = "project/\(route)"
             case .source: continue
             }
-            let words: String
-            if let label = link.label, label != link.address, !label.isEmpty { words = label } else { words = infos[link.target]?.title ?? "Open" }
+            let words = infos[link.target]?.title ?? link.label.flatMap { $0.isEmpty || $0 == link.address ? nil : $0 } ?? "Open"
             let safe = words.replacingOccurrences(of: "[", with: "\\[").replacingOccurrences(of: "]", with: "\\]")
             result.replaceSubrange(link.range, with: "[\(safe)](\(AppLink.scheme)://\(inApp))")
         }
@@ -147,11 +147,19 @@ final class TaskChipLoader {
     private(set) var missing: Set<TaskLink.Target> = []
     private var asked: Set<TaskLink.Target> = []
     private var askedForWebURL = false
+    private let session: AppSession
+
+    init(session: AppSession = Shared.session) {
+        self.session = session
+    }
 
     func loadWebURL() async {
         guard !askedForWebURL else { return }
         askedForWebURL = true
-        webURLs = await Shared.session.webURLs()
+        let found = await session.webURLs()
+        webURLs = found
+        // Nothing known yet (the server could not be reached as the note opened): ask again next time.
+        if found.isEmpty { askedForWebURL = false }
     }
 
     func load(_ targets: [TaskLink.Target]) async {
@@ -160,17 +168,17 @@ final class TaskChipLoader {
             let found: TaskChipInfo?
             switch target {
             case .task(let id):
-                found = (try? await Shared.session.get("/tasks/\(id)") as PMTask).map { TaskChipInfo(id: $0.id, title: $0.title, state: $0.state) }
+                found = (try? await session.get("/tasks/\(id)") as PMTask).map { TaskChipInfo(id: $0.id, title: $0.title, state: $0.state) }
             case .client(let slug):
-                found = (try? await Shared.session.get("/clients/\(slug)", query: ["brief": "true"]) as Client).map {
+                found = (try? await session.get("/clients/\(slug)", query: ["brief": "true"]) as Client).map {
                     TaskChipInfo(kind: .client, id: $0.id, title: $0.name, color: $0.color, route: $0.slug)
                 }
             case .project(let id):
-                found = (try? await Shared.session.get("/projects/\(id)", query: ["brief": "true"]) as Project).map {
+                found = (try? await session.get("/projects/\(id)", query: ["brief": "true"]) as Project).map {
                     TaskChipInfo(kind: .project, id: $0.id, title: $0.name, route: "\($0.clientSlug ?? "")/\($0.slug)", detail: $0.clientName)
                 }
             case .source(let address):
-                found = (try? await Shared.session.get("/tasks/lookup", query: ["url": address]) as PMTask.Lookup).map { TaskChipInfo(id: $0.id, title: $0.title, state: $0.state, source: $0.source) }
+                found = (try? await session.get("/tasks/lookup", query: ["url": address]) as PMTask.Lookup).map { TaskChipInfo(id: $0.id, title: $0.title, state: $0.state, source: $0.source) }
             }
             if let found { tasks[target] = found } else { missing.insert(target) }
         }

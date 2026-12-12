@@ -166,14 +166,40 @@ struct LogicTests {
         #expect(TaskLink.onlyTasks(in: github, webURLs: web) == [.source(github)])
         #expect(TaskLink.onlyTasks(in: "[\(github)](<\(github)>)", webURLs: web) == [.source(github)])
         #expect(TaskLink.onlyTasks(in: "https://linear.app/acme/issue/SDC-71/chips https://pm.example.com/tasks/3", webURLs: web) == [.source("https://linear.app/acme/issue/SDC-71/chips"), .task(3)])
-        // Words the writer chose, other pages of those sites, and other sites stay links; and a source link in text is not rewritten.
-        #expect(TaskLink.onlyTasks(in: "[the issue](\(github))", webURLs: web) == nil)
+        // Other pages of those sites and other sites stay links; and a source link in text is not rewritten.
         #expect(TaskLink.onlyTasks(in: "https://github.com/acme/site", webURLs: web) == nil)
         #expect(TaskLink.onlyTasks(in: "https://example.com/docs", webURLs: web) == nil)
         #expect(TaskLink.opening(in: "See \(github) now", webURLs: web, infos: [:]) == "See \(github) now")
         for link in ["https://app.clickup.com/t/86bd8kfy4", "https://acme.atlassian.net/browse/WEB-3", "https://github.com/acme/site/pull/9"] {
             #expect(TaskLink.looksLikeSourceLink(link), "\(link)")
         }
+    }
+
+    @Test func aLinkWrittenDownTheWayAPhoneDoesStillBecomesAChip() {
+        let address = "https://pm.example.com/tasks/51"
+        for text in ["[\(address)](<\(address)>)", "[\(address)](\(address))", "<\(address)>", address, "  \(address)  "] {
+            #expect(TaskLink.onlyTasks(in: text, webURLs: web) == [.task(51)], "\(text)")
+        }
+        #expect(TaskLink.onlyTasks(in: "- [\(address)](<\(address)>) and <\(address)>", webURLs: web) == nil)
+    }
+
+    /// Another system may rewrite a link's words (Linear turns them into the issue's name), so only the address counts.
+    @Test func onlyTheAddressOfALinkCounts() {
+        let address = "https://pm.example.com/tasks/51"
+        let linear = "https://linear.app/acme/issue/SDC-71/rich-chips"
+        #expect(TaskLink.onlyTasks(in: "[the fix](<\(address)>)", webURLs: web) == [.task(51)])
+        #expect(TaskLink.onlyTasks(in: "[SDC-71 Rich chips for pm tasks in notes](\(linear))", webURLs: web) == [.source(linear)])
+        #expect(TaskLink.onlyTasks(in: "[docs](https://example.com/docs)", webURLs: web) == nil)
+        // In a line of text a pm link opens in the app, showing the task's name once it is known and its own words until then.
+        #expect(TaskLink.opening(in: "See [the fix](\(address))", webURLs: web, infos: [:]) == "See [the fix](seferpm://task/51)")
+        #expect(TaskLink.opening(in: "See [the fix](\(address))", webURLs: web, infos: [.task(51): TaskChipInfo(id: 51, title: "Fix the redirect")]) == "See [Fix the redirect](seferpm://task/51)")
+    }
+
+    @Test func theWebAddressIsGuessedFromTheAPIWhenTheServerDoesNotSay() {
+        #expect(Connection(url: "https://api.pm.example.com", token: "").guessedWebURLs == ["https://pm.example.com", "https://api.pm.example.com"])
+        #expect(Connection(url: "https://api.pm.example.com:9543/v1", token: "").guessedWebURLs == ["https://pm.example.com:9543", "https://api.pm.example.com:9543"])
+        #expect(Connection(url: "https://pm.example.com", token: "").guessedWebURLs == ["https://pm.example.com"])
+        #expect(Connection(url: "http://127.0.0.1:9101", token: "").guessedWebURLs == [])
     }
 
     @Test func aLinkToAClientOrAProjectNamesIt() {

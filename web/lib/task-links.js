@@ -29,12 +29,6 @@ export function taskLinkId(href, origins) {
   return link?.kind === 'task' ? link.ref : null;
 }
 
-/** Whether a link's text is just its address (a pasted link), as opposed to words the writer chose for it. */
-export function isBareLink(text, href) {
-  const shown = String(text || '').trim();
-  return shown === '' || shown === String(href || '').trim();
-}
-
 /**
  * Whether a link looks like one to an issue at its source (GitHub, Linear, ClickUp, Jira): worth asking the API whether pm holds
  * that task. The API makes the real decision (api/src/task-links.js); this only spares it links that can't be one.
