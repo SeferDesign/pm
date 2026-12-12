@@ -180,35 +180,6 @@ struct TaskSection: Identifiable {
     var id: String { title }
 }
 
-/// Tasks someone else put on your list that you have not yet said you have seen: who assigned each, and a button to say so.
-struct AssignedSection: View {
-    @Environment(AppSession.self) private var session
-    @Environment(AppRouter.self) private var router
-
-    var body: some View {
-        let tasks = session.overview?.assigned ?? []
-        if !tasks.isEmpty {
-            VStack(spacing: 0) {
-                GroupHeader(title: "Assigned to you", count: tasks.count, tint: Theme.accent, icon: "user-round")
-                ForEach(tasks) { task in
-                    HStack(spacing: 10) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(task.title).font(Theme.body).lineLimit(2).foregroundStyle(Theme.primary)
-                            Text(([task.assignedText, task.clientName, task.projectName].compactMap { $0 }).joined(separator: " · ")).font(Theme.small).foregroundStyle(Theme.secondary).lineLimit(1)
-                        }
-                        Spacer(minLength: 8)
-                        Button { Task { await session.markAssignmentSeen(task) } } label: { Label("Got it", icon: "check") }.buttonStyle(.quiet)
-                    }
-                    .padding(.horizontal, 14).padding(.vertical, 8)
-                    .contentShape(Rectangle())
-                    .onTapGesture { router.select(task) }
-                    Divider().overlay(Theme.divider)
-                }
-            }
-        }
-    }
-}
-
 struct TaskSections: View {
     @Environment(AppRouter.self) private var router
     var sections: [TaskSection]

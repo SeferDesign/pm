@@ -324,9 +324,8 @@ only when they are assigned to you, not just opened by you.
 ### When someone else assigns a task to you
 
 In a project that reads only what is assigned to you, a task that is new to your list (or that came back to it) is noted as
-**assigned to you** with who assigned it, unless that was you. It is listed at the top of **Today** (web and Apple apps, with a
-**Got it** button), flagged on the task's page until you say you have seen it, marked on the task's own line and page by a small pill (*Assigned by Dana*, or *Assigned to you* when the source does not say who) for as long as the task is open, shown first in the launcher, listed by
-`pm assigned` and at the top of `pm today`, and offered to the MCP tools as `list_tasks` with `assigned`. A project's first read is
+**assigned to you** with who assigned it, unless that was you. It is flagged on the task's page until you say you have seen it (**Got it**), marked on the task's own line and page by a small pill (*Assigned by Dana*, or *Assigned to you* when the source does not say who) for as long as the task is open, shown first in the launcher, listed by
+`pm assigned`, and offered to the MCP tools as `list_tasks` with `assigned`. A project's first read is
 not news, and neither is a task you assigned to yourself.
 
 What each source can say about who assigned it:

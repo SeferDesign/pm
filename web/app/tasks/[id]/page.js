@@ -28,7 +28,7 @@ export default async function TaskPage({ params }) {
       <PageHeading title={task.title}>
         <TaskLaunchButtons task={task} />
       </PageHeading>
-      <AssignedToYou tasks={task.assigned_at && !task.assigned_ack_at && task.state !== 'done' ? [task] : []} heading={false} />
+      <AssignedToYou task={task} />
       <ul className="task-list"><TaskRow key={`${task.id}-${task.updated_at}`} task={task} links={links} detail /></ul>
       {task.kind === 'pr' ? <PullRequestActions task={task} /> : null}
       <dl className="fact-list">

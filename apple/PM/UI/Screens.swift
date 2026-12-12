@@ -41,12 +41,7 @@ struct TodayScreen: View {
 
     private func tasks<Wrapper: View>(in wrap: @escaping (TaskSections) -> Wrapper) -> some View {
         Loaded(load: { session in try await session.get("/tasks", query: ["scheduled": "true", "limit": "500"]) as [PMTask] }) { tasks, _ in
-            ScrollView {
-                VStack(spacing: 0) {
-                    AssignedSection()
-                    wrap(TaskSections(sections: Self.sections(tasks), empty: "Nothing is overdue, or planned or due today or tomorrow. See Upcoming for what is further out."))
-                }
-            }
+            ScrollView { wrap(TaskSections(sections: Self.sections(tasks), empty: "Nothing is overdue, or planned or due today or tomorrow. See Upcoming for what is further out.")) }
         }
     }
 

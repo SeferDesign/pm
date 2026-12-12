@@ -127,10 +127,7 @@ Marked {} seen.", chosen.len()), json!({ "tasks": list, "seen": chosen.len() }))
             let tasks = api.get("/tasks?scheduled=true&limit=500")?;
             let list: Vec<Value> = tasks.as_array().cloned().unwrap_or_default().into_iter().filter(|task| is_due_soon(task, &today())).collect();
             let text = if list.is_empty() { "Nothing is overdue, or planned or due today or tomorrow. `pm upcoming` shows what is further out.".to_string() } else { upcoming_text(&list, &[], &today()) };
-            // What someone else put on your list comes first, as on the Today page (an older server has none).
-            let assigned = only_assigned(api.get("/tasks?assigned=true&limit=50").ok().and_then(|found| found.as_array().cloned()).unwrap_or_default());
-            let text = if assigned.is_empty() { text } else { format!("{}\n\n{text}", assigned_text(&assigned)) };
-            out.done(text, json!({ "tasks": list, "assigned": assigned }));
+            out.done(text, json!({ "tasks": list }));
             Ok(())
         }
         Cmd::Next { start } => {
