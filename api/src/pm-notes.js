@@ -232,7 +232,7 @@ export const callSummarySchema = {
   }
 };
 
-const callSummarySystem = `You summarise the transcript of a call for the notes of the person who recorded it ("You" in the transcript).
+const callSummarySystem = `You summarise the transcript of a call for the notes of the person who recorded it (labelled with their own name, or "You").
 Speakers are labelled as the transcript labels them (You, Speaker 1, or a name); keep those labels and never guess other names.
 Write plainly and briefly. Only include decisions that were actually agreed and action items someone actually took on; leave a
 list empty rather than inventing. The transcript is machine-made, so ignore obvious mis-hearings rather than repeating them.`;
@@ -280,8 +280,8 @@ export const speakerNamesSchema = {
   }
 };
 
-const speakerNamesSystem = `You read the transcript of a call where everyone but the person recording ("You") is labelled Speaker 1, Speaker 2 and so on,
-and suggest each speaker's name from how people address or introduce each other. Only suggest a name the transcript actually
+const speakerNamesSystem = `You read the transcript of a call where everyone but the person recording (labelled with their own name, or "You")
+is labelled Speaker 1, Speaker 2 and so on, and suggest each speaker's name from how people address or introduce each other. Only suggest a name the transcript actually
 supports, and say which line gives it away; leave the name empty when there is no clue. This is a suggestion for the user to confirm.`;
 
 /** The request the agent hands to AI for guessing who Speaker 1, 2… are. */

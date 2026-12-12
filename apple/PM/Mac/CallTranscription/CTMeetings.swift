@@ -17,6 +17,8 @@ nonisolated struct CTJob: Codable, Identifiable, Equatable, Sendable {
     var modelID: String
     var summarize: Bool
     var noteID: Int?
+    /// The label for the mic's side: the recording account's name ("You" when it has none), looked up once.
+    var speaker: String?
     var stage: Stage = .recording
     var error: String?
     var finished: Date?
@@ -54,6 +56,15 @@ nonisolated struct CTNewNoteBody: Encodable, Sendable {
     var task: Int?
     var project: Int?
     var client: String?
+}
+
+/// GET /me: who the app is signed in as (nil for the shared access token).
+nonisolated struct CTMe: Decodable, Sendable {
+    nonisolated struct User: Decodable, Sendable {
+        var name: String?
+        var email: String?
+    }
+    var user: User?
 }
 
 /// GET /notes/pm/ai/:launch: an AI summary of a call, or its guess at the speakers' names.
@@ -153,6 +164,9 @@ extension CallTranscription {
     func resumePending() {
         guard !resumed else { return }
         resumed = true
+        Task {
+            if let me: CTMe = try? await Shared.session.get("/me") { accountName = CTTranscript.recorderLabel(me.user?.name) }
+        }
         let fm = FileManager.default
         let folders = (try? fm.contentsOfDirectory(at: installer.paths.recordings, includingPropertiesForKeys: nil)) ?? []
         for folder in folders.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
@@ -202,6 +216,13 @@ extension CallTranscription {
                 job.write(to: folder)
                 Shared.session.didChangeData()
             }
+            if job.speaker == nil {
+                // An older server without /me, or the shared token: "You".
+                let me: CTMe? = try? await api.get("/me")
+                job.speaker = CTTranscript.recorderLabel(me?.user?.name)
+                accountName = job.speaker
+                job.write(to: folder)
+            }
             let engine = CTEngine(paths: installer.paths, model: CTCatalog.speechModel(job.modelID))
             guard installer.isInstalled(engine.model.component) else { throw CTCaptureError("The speech model is not installed. Install it in Settings → Call Transcription.") }
             stage(0.05, "Transcribing your side…")
@@ -212,7 +233,8 @@ extension CallTranscription {
             let turns = call.isEmpty ? [] : try await engine.diarize(folder.appending(path: "call.wav"))
             stage(0.95, "Saving the note…")
             let lines = CTTranscript.merge(mic: mic, call: call, turns: turns)
-            let markdown = CTTranscript.markdown(title: job.title, lines: lines, started: job.started, ended: job.ended ?? Date(), pauses: job.pauses)
+            let markdown = CTTranscript.markdown(title: job.title, lines: lines, started: job.started, ended: job.ended ?? Date(), pauses: job.pauses,
+                                                   you: job.speaker ?? "You")
             try await fill(api, note: job.noteID!, with: markdown)
             if job.summarize, !lines.isEmpty {
                 stage(0.97, "Summarising with AI…")

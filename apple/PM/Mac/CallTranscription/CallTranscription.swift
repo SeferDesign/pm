@@ -51,6 +51,8 @@ final class CallTranscription {
     var queue: [CTJob] = []
     var worker: Task<Void, Never>?
     var resumed = false
+    /// The signed-in account's name, which labels your side of a transcript ("You" when the account has none).
+    var accountName: String?
 
     enum TestState: Equatable {
         case idle

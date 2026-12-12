@@ -4,13 +4,15 @@ import Foundation
 /// Turns the two transcribed tracks and the call's diarization into one transcript, and back out of Markdown for renaming.
 nonisolated enum CTTranscript {
     enum Speaker: Hashable, Sendable {
+        /// Whoever recorded the call (everything from the mic), shown with their account's name.
         case you
         /// Speaker 1, 2, 3…, numbered by who speaks first.
         case other(Int)
 
-        var label: String {
+        /// `you` is the recorder's name ("You" when the account has none).
+        func label(you: String = "You") -> String {
             switch self {
-            case .you: "You"
+            case .you: you
             case .other(let number): "Speaker \(number)"
             }
         }
@@ -100,7 +102,7 @@ nonisolated enum CTTranscript {
     }
 
     /// The note: a heading, when it was recorded and how many people spoke, then one paragraph per line.
-    static func markdown(title: String, lines: [Line], started: Date, ended: Date, pauses: [Pause] = [],
+    static func markdown(title: String, lines: [Line], started: Date, ended: Date, pauses: [Pause] = [], you: String = "You",
                          timeZone: TimeZone = .current, locale: Locale = .current) -> String {
         let clock = Date.FormatStyle(date: .omitted, time: .shortened, locale: locale, timeZone: timeZone)
         let day = Date.FormatStyle(locale: locale, timeZone: timeZone).day().month(.abbreviated).year()
@@ -110,9 +112,15 @@ nonisolated enum CTTranscript {
         if lines.isEmpty { text += "*No speech was recognised in this recording.*\n" }
         for line in lines {
             let at = started.addingTimeInterval(wallOffset(line.start, pauses: pauses))
-            text += "**\(line.speaker.label)** (\(at.formatted(clock))): \(line.text)\n\n"
+            text += "**\(line.speaker.label(you: you))** (\(at.formatted(clock))): \(line.text)\n\n"
         }
         return text
+    }
+
+    /// The label for the recorder's side of a call: the account's name, or "You" when it has none.
+    static func recorderLabel(_ name: String?) -> String {
+        let clean = (name ?? "").replacingOccurrences(of: "*", with: "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return clean.isEmpty ? "You" : clean
     }
 
     // MARK: Renaming
@@ -123,14 +131,15 @@ nonisolated enum CTTranscript {
         var samples: [String]
     }
 
-    /// The speakers in a transcript note other than You, in order of first appearance, with up to `samples` of their longest lines.
-    static func speakers(in markdown: String, samples: Int = 3) -> [Named] {
+    /// The speakers in a transcript note other than whoever recorded it (`you`, or "You"), in order of first appearance, with up to
+    /// `samples` of their longest lines.
+    static func speakers(in markdown: String, samples: Int = 3, you: String? = nil) -> [Named] {
         var order: [String] = []
         var lines: [String: [String]] = [:]
         for line in markdown.split(whereSeparator: \.isNewline) {
             guard let match = line.wholeMatch(of: /\*\*([^*]+)\*\* \([^)]*\): (.*)/) else { continue }
             let label = String(match.1)
-            guard label != "You" else { continue }
+            guard label != "You", label != you else { continue }
             if lines[label] == nil { order.append(label) }
             lines[label, default: []].append(String(match.2))
         }

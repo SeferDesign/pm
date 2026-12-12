@@ -458,7 +458,7 @@ struct NoteEditorScreen: View {
                     .disabled(asking || preview || (selection.isBlank && text.isBlank))
                     .help("Ask AI to turn the highlighted text into tasks, or the whole note when nothing is highlighted")
                     #if os(macOS)
-                    if !CTTranscript.speakers(in: text, samples: 0).isEmpty {
+                    if !CTTranscript.speakers(in: text, samples: 0, you: CallTranscription.shared.accountName).isEmpty {
                         Button { renaming = true } label: { Label("Rename speakers", icon: "users") }.buttonStyle(.quiet)
                             .help("Replace Speaker 1, 2… with names throughout the transcript")
                     }

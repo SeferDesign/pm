@@ -465,3 +465,21 @@ test('API keys carry a scope: read-only keys can read but not change anything, a
   // Like any API key, a read-only one still cannot reach the account routes.
   assert.equal((await anonymous(app).get('/v1/auth/api-keys').set(withKey('default-key'))).status, 401);
 });
+
+test('GET /v1/me names whoever the credential belongs to', async () => {
+  const store = new MemoryStore();
+  const app = createApp({ store, apiAccessToken: TEST_API_ACCESS_TOKEN });
+  store.users.push({ id: 71, email: 'dana@example.com', first_name: ' Dana', last_name: 'Lee ', encrypted_password: 'x', otp_required_for_login: false });
+  store.users.push({ id: 72, email: 'sam@example.com', first_name: '', last_name: '', encrypted_password: 'x', otp_required_for_login: false });
+  await store.createApiKey(71, { label: 'Mac', key: 'dana-key' });
+  await store.createApiKey(72, { label: 'Mac', key: 'sam-key' });
+
+  const dana = await anonymous(app).get('/v1/me').set('Authorization', 'Bearer dana-key');
+  assert.equal(dana.status, 200);
+  assert.equal(dana.body.user.name, 'Dana Lee');
+  assert.equal(dana.body.user.email, 'dana@example.com');
+  assert.equal((await anonymous(app).get('/v1/me').set('Authorization', 'Bearer sam-key')).body.user.name, '');
+  // The shared access token is no one in particular.
+  assert.deepEqual((await anonymous(app).get('/v1/me').set('Authorization', `Bearer ${TEST_API_ACCESS_TOKEN}`)).body, { user: null });
+  assert.equal((await anonymous(app).get('/v1/me')).status, 401);
+});

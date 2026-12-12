@@ -578,6 +578,15 @@ export function createApp({
     return input;
   }
 
+  // Who is signed in, for clients that need the person's name (the Mac app labels your side of a recorded call with it). The shared
+  // access token belongs to no one, so it gets no user.
+  v1.get('/me', route(async (req, res) => {
+    const user = req.authUserId ? await store.getUserProfile(req.authUserId) : null;
+    if (!user) return res.json({ user: null });
+    const name = [user.first_name, user.last_name].map((part) => String(part ?? '').trim()).filter(Boolean).join(' ');
+    res.json({ user: { id: user.id, email: user.email, first_name: user.first_name || '', last_name: user.last_name || '', name } });
+  }));
+
   v1.get('/overview', route(async (req, res) => {
     const seenAt = await store.getSetting('changes_seen_at');
     const [counts, projects, focus, active, sync, agent, unseen, agents] = await Promise.all([

@@ -69,6 +69,21 @@ struct CallTranscriptTests {
         """)
     }
 
+    @Test func labelsTheRecordersSideWithTheirName() {
+        let started = Date(timeIntervalSince1970: 1_796_983_320)
+        let lines = [CTTranscript.Line(speaker: .you, start: 0, end: 2, text: "Hi all."), CTTranscript.Line(speaker: .other(1), start: 3, end: 4, text: "Hello.")]
+        let text = CTTranscript.markdown(title: "Call", lines: lines, started: started, ended: started.addingTimeInterval(60), you: "Alex Morgan",
+                                         timeZone: TimeZone(identifier: "UTC")!, locale: Locale(identifier: "en_GB"))
+        #expect(text.contains("**Alex Morgan** (10:02): Hi all."))
+        #expect(!text.contains("**You**"))
+        // Renaming lists the call's speakers, not the person who recorded it.
+        #expect(CTTranscript.speakers(in: text, you: "Alex Morgan").map(\.label) == ["Speaker 1"])
+        #expect(CTTranscript.recorderLabel(" Alex Morgan ") == "Alex Morgan")
+        #expect(CTTranscript.recorderLabel("") == "You")
+        #expect(CTTranscript.recorderLabel(nil) == "You")
+        #expect(CTTranscript.recorderLabel("**") == "You")
+    }
+
     @Test func findsAndRenamesSpeakers() {
         let text = """
         # Meeting
@@ -107,7 +122,7 @@ struct CallTranscriptTests {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: folder) }
         let job = CTJob(id: "meeting-1", title: "Meeting with Example Co", project: 4, started: Date(timeIntervalSince1970: 1_796_983_320),
-                        pauses: [.init(at: 10, length: 5)], modelID: "parakeet-tdt-0.6b-v2-int8", summarize: true, noteID: 9, stage: .processing)
+                        pauses: [.init(at: 10, length: 5)], modelID: "parakeet-tdt-0.6b-v2-int8", summarize: true, noteID: 9, speaker: "Alex Morgan", stage: .processing)
         job.write(to: folder)
         #expect(CTJob.read(folder) == job)
         #expect(CTClock.text(65) == "1:05")

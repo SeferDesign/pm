@@ -190,7 +190,7 @@ struct RenameSpeakersView: View {
     @State private var asking = false
     @State private var error: String?
 
-    private var speakers: [CTTranscript.Named] { CTTranscript.speakers(in: text) }
+    private var speakers: [CTTranscript.Named] { CTTranscript.speakers(in: text, you: CallTranscription.shared.accountName) }
     private var unnamed: Bool { speakers.contains { $0.label.hasPrefix("Speaker ") } }
 
     var body: some View {

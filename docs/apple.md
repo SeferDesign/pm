@@ -106,18 +106,19 @@ then telling the speakers apart. The note then fills in:
 
 *Recorded 10:02–10:47 · 3 speakers*
 
-**You** (10:02): Thanks everyone for joining…
+**Alex Morgan** (10:02): Thanks everyone for joining…
 
 **Speaker 1** (10:03): Happy to be here…
 ```
 
-Everything from your mic is **You**. The call's voices are **Speaker 1, 2, 3…**, numbered in the order they first speak. A line from
+Everything from your mic is labelled with your name from your pm account (first and last name, set under Account settings on
+the web, read from `GET /v1/me`), or **You** when the account has no name or the app uses the shared access token. The call's voices are **Speaker 1, 2, 3…**, numbered in the order they first speak. A line from
 your mic that just repeats the call at the same moment (the call coming out of speakers) is dropped. Anything you typed in the note
 while it processed is kept. If pm quits partway, it carries on at the next launch from the kept audio. The audio is deleted once the
 note has the transcript, unless **Keep recordings** (Settings → Call Transcription → Recording) is set to 1, 7 or 30 days. If
 transcription fails, the note says why and the audio is kept.
 
-**Rename speakers** on a transcript note lists each speaker with a few of their lines and a name field, and replaces the label
+**Rename speakers** on a transcript note lists each speaker other than you with a few of their lines and a name field, and replaces the label
 throughout. **Suggest names with AI** asks the AI connected to pm (through `pm agent`) to guess from how people address each
 other: it fills in its guesses with the line that gave each away, and you check them before renaming. It is only a suggestion.
 
