@@ -487,7 +487,9 @@ export const migrations = [
     INDEX push_devices_user_idx (user_id)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`],
   // A digest keeps its sections (each with the pm page every item is about), so its email can link to each task.
-  [64, 'ALTER TABLE notifications ADD COLUMN data JSON NULL AFTER url']
+  [64, 'ALTER TABLE notifications ADD COLUMN data JSON NULL AFTER url'],
+  // The open tasks a source says must be done first, as [{ id, title }] (a Linear issue's "blocked by" relations).
+  [65, 'ALTER TABLE tasks ADD COLUMN blocked_by JSON NULL AFTER recurring_label']
 ];
 
 // A lock keeps two starting API containers (a blue/green rollout) from running the same migration at once.

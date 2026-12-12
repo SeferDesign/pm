@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Calendar, CalendarClock, CalendarPlus, Check, Circle, CircleCheck, CircleDot, CircleX, Clipboard, Code, FolderInput, Link2, MoreHorizontal, Repeat, Rocket, RotateCcw, Star, SquareTerminal, Trash2 } from 'lucide-react';
+import { Calendar, CalendarClock, CalendarPlus, Check, Circle, CircleCheck, CircleDot, CircleX, Clipboard, Code, FolderInput, Link2, MoreHorizontal, Ban, Repeat, Rocket, RotateCcw, Star, SquareTerminal, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { appLink, canChangeDueDate, canDeleteTask, canMoveProject, deleteWarning, formatDate, linkTarget, shownState, sourceLabels, sourceUrl, stateLabels, taskDates, today } from '../lib/format.js';
@@ -243,6 +243,7 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
                 : <span>Part of {current.parent_title}</span>
             ) : null}
             {current.recurring ? <span title={current.recurring_label ? `Repeats: ${current.recurring_label}` : 'Repeats on a schedule'} className="inline-flex items-center gap-1"><Repeat className="size-3" aria-hidden="true" />Recurring</span> : null}
+            {current.blocked_by?.length ? <span title={`Waiting on ${current.blocked_by.map((blocker) => `${blocker.id} ${blocker.title}`).join('; ')}`} className="inline-flex items-center gap-1 text-warning"><Ban className="size-3" aria-hidden="true" />Blocked by {current.blocked_by.map((blocker) => blocker.id).join(', ')}</span> : null}
             <Progress task={current} />
             {current.subtask_count ? <span>{current.subtask_count} open {current.subtask_count === 1 ? 'subtask' : 'subtasks'}</span> : null}
             {current.section ? <span>{current.section}</span> : null}

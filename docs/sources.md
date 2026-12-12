@@ -370,6 +370,10 @@ since Linear issues have no planned start date. Branches are named after the ide
 prompt asks for `ENG-123` in commits and pull requests, so Linear's GitHub integration links the work. Links to Linear issues open in the Linear desktop app (`linear://linear.app/<workspace>/issue/<id>`), or in the browser
 if you choose that on the Sources page or with `pm settings --linear-links web`. Which account reads them: see [accounts.md](accounts.md).
 
+An issue made by a recurring template is marked **Recurring** (Linear opens the next one itself), and one that other open issues block
+says **Blocked by ENG-12** (its first ten *blocked by* relations; one that is done or canceled no longer counts). Blocked issues rank lower
+when a day or week is planned. The other sources do not report either yet.
+
 ## Jira
 
 A project follows any number of Jira **projects** (by key). Add them in the project's settings (the picker lists what your

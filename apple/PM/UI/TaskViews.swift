@@ -514,6 +514,7 @@ private struct FlowChips: View {
             }
             DueChip(task: task)
             if let plan = task.plannedFor { Chip("Planned \(Day.relative(plan))", icon: "calendar") }
+            if let blockers = task.blockedBy, !blockers.isEmpty { Chip("Blocked by \(blockers.map(\.id).joined(separator: ", "))", icon: "ban", tint: Theme.danger) }
             if task.recurring == true { Chip("Recurring", icon: "repeat") }
             if let minutes = task.estimateMinutes { Chip(Clock.duration(minutes), icon: "clock") }
             if let pr = task.prStatus {

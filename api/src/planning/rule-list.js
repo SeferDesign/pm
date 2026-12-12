@@ -28,7 +28,7 @@ export function describeRules(settings, locale = 'en-US') {
       : 'No time is kept clear for lunch.'
   });
   rules.push({ id: 'blocks', text: `Blocks are ${settings.min_block_minutes} to ${settings.max_block_minutes} minutes; longer work is split. A task with no estimate and no subtasks is given ${settings.default_task_minutes} minutes, stretched to as many as ${settings.task_minutes_max} or squeezed to as few as ${settings.task_minutes_min} to fit the gap it goes in. At most ${settings.max_focus_minutes} minutes of tasks go in a day.` });
-  rules.push({ id: 'rank', text: 'Tasks are ranked: overdue or missed plans first, then tasks planned for or due in the range, tasks in progress, and starred tasks, with a bonus for priority. Done tasks and pull requests are left out.' });
+  rules.push({ id: 'rank', text: 'Tasks are ranked: overdue or missed plans first, then tasks planned for or due in the range, tasks in progress, and starred tasks, with a bonus for priority. Tasks blocked by an open task rank lower, and are left out unless they would score well anyway. Done tasks and pull requests are left out.' });
   rules.push({ id: 'due', text: 'A task is never planned after its due day unless it is already late.' });
   rules.push({ id: 'plan_by', text: settings.plan_by === 'task' ? 'Each task gets its own block.' : 'A block is time on a client project, named "Client - project", with its tasks listed under it.' });
   rules.push({ id: 'valid', text: 'A block outside free time, or overlapping another, is dropped, whoever proposed it.' });

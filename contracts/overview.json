@@ -62,6 +62,7 @@
       "parent_key": null,
       "recurring": false,
       "recurring_label": null,
+      "blocked_by": [],
       "closes_key": null,
       "title": "Move DNS",
       "body": "Point the records at the new host.",
