@@ -1,18 +1,32 @@
 'use client';
 
-import { useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useCallback, useEffect, useState } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
 import { RefreshCw } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
-import { sourceLabels } from '../lib/format.js';
+import { plural, sourceLabels, timeAgo } from '../lib/format.js';
 import { Button } from './ui/button.js';
 import { SidebarMenuButton } from './ui/sidebar.js';
 
 /** Refreshes every source (or one), then reloads the page's data. `sidebar` renders it as a sidebar menu item. */
 export default function SyncButton({ source, label = 'Sync', variant = 'outline' }) {
   const router = useRouter();
+  const pathname = usePathname();
   const [busy, setBusy] = useState(false);
+  // How the last sync went, for the sidebar's button: when it finished, and which sources are failing. Read again on each page
+  // and every minute, so it is never long out of date. The button works without it.
+  const [runs, setRuns] = useState(null);
+  const watching = variant === 'sidebar';
+  const load = useCallback(() => apiFetch('/sync').then(setRuns, () => {}), []);
+  useEffect(() => {
+    if (!watching) return undefined;
+    load();
+    const timer = setInterval(load, 60_000);
+    return () => clearInterval(timer);
+  }, [watching, load, pathname]);
+  const lastSync = runs?.map((run) => run.finished_at).filter(Boolean).sort().at(-1);
+  const failing = runs?.filter((run) => run.finished_at && !run.ok) ?? [];
 
   async function sync() {
     setBusy(true);
@@ -26,6 +40,7 @@ export default function SyncButton({ source, label = 'Sync', variant = 'outline'
         toast.success(`Synced ${total} tasks`);
       }
       router.refresh();
+      if (watching) load();
     } catch (error) {
       toast.error('Sync failed', { description: error.message });
     } finally {
@@ -33,11 +48,19 @@ export default function SyncButton({ source, label = 'Sync', variant = 'outline'
     }
   }
 
+  const status = runs
+    ? `Sync all sources. Last synced ${timeAgo(lastSync)}${failing.length ? `; ${plural(failing.length, 'source')} with problems (${failing.map((run) => sourceLabels[run.source] || run.source).join(', ')})` : ''}.`
+    : 'Sync all sources';
+
   if (variant === 'sidebar') {
     return (
-      <SidebarMenuButton type="button" tooltip={busy ? 'Syncing…' : 'Sync all sources'} onClick={sync} disabled={busy} aria-busy={busy}>
-        <RefreshCw className={busy ? 'animate-spin text-info' : undefined} aria-hidden="true" />
+      <SidebarMenuButton type="button" tooltip={busy ? 'Syncing…' : status} onClick={sync} disabled={busy} aria-busy={busy}>
+        <span className="relative">
+          <RefreshCw className={busy ? 'animate-spin text-info' : undefined} aria-hidden="true" />
+          {failing.length && !busy ? <span className="absolute -right-0.5 -top-0.5 size-2 rounded-full bg-amber-500 ring-2 ring-sidebar" aria-hidden="true" /> : null}
+        </span>
         <span>{busy ? 'Syncing…' : label}</span>
+        {runs ? <span className="sr-only">{status}</span> : null}
       </SidebarMenuButton>
     );
   }
