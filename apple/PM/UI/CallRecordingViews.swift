@@ -35,31 +35,13 @@ struct RecordMeetingView: View {
     @State private var projects: [Project] = []
     @State private var error: String?
 
-    private var clientOptions: [RichMenuPicker<String>.Option] {
-        [.init("", "Standalone", mark: .symbol("inbox"))]
-            + clients.filter { $0.archived != true }.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
-                .map { .init($0.slug, $0.name, mark: .color(Color(hex: $0.color))) }
-    }
-
-    private var clientProjects: [Project] {
-        projects.filter { $0.clientSlug == client }.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
-    }
-
-    private var projectOptions: [RichMenuPicker<Int>.Option] {
-        let color = Color(hex: clients.first { $0.slug == client }?.color)
-        return [.init(0, "No project", mark: .symbol("inbox"))] + clientProjects.map { .init($0.id, $0.name, mark: .color(color)) }
-    }
-
     var body: some View {
         VStack(spacing: 0) {
             Form {
                 if model.isReady {
                     TextField("Title", text: $title)
                     if !request.fixed {
-                        LabeledContent("Client") { RichMenuPicker(selection: $client, options: clientOptions) }
-                        if !client.isEmpty, !clientProjects.isEmpty {
-                            LabeledContent("Project") { RichMenuPicker(selection: $project, options: projectOptions) }
-                        }
+                        NotePlacePicker(client: $client, project: $project, clients: clients, projects: projects)
                     }
                     if model.showsReminder {
                         Label("Tell everyone on the call that you are recording. Recording laws vary by place, and some need everyone's consent.", icon: "info")
@@ -86,9 +68,8 @@ struct RecordMeetingView: View {
         }
         .frame(width: 440)
         .task { await prefill() }
-        // A new client: its projects are offered from scratch, and an untouched title follows it.
+        // A new client: an untouched title follows it.
         .onChange(of: client) { old, new in
-            project = 0
             let name = { (slug: String) in clients.first { $0.slug == slug }?.name }
             if title == request.title || name(old).map({ title == "Meeting with \($0)" }) == true {
                 title = name(new).map { "Meeting with \($0)" } ?? request.title

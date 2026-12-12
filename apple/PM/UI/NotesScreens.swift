@@ -251,6 +251,41 @@ struct NotesSection: View {
     }
 }
 
+/// Where a note goes, in two steps: the client (Standalone to begin with), then, once that client has projects, one of them (or none).
+/// Used by New note and by New recording.
+struct NotePlacePicker: View {
+    @Binding var client: String
+    @Binding var project: Int
+    var clients: [Client]
+    var projects: [Project]
+
+    private var clientOptions: [RichMenuPicker<String>.Option] {
+        [.init("", "Standalone", mark: .symbol("inbox"))]
+            + clients.filter { $0.archived != true }.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+                .map { .init($0.slug, $0.name, mark: .color(Color(hex: $0.color))) }
+    }
+
+    private var clientProjects: [Project] {
+        projects.filter { $0.clientSlug == client }.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+
+    private var projectOptions: [RichMenuPicker<Int>.Option] {
+        let color = Color(hex: clients.first { $0.slug == client }?.color)
+        return [.init(0, "No project", mark: .symbol("inbox"))] + clientProjects.map { .init($0.id, $0.name, mark: .color(color)) }
+    }
+
+    var body: some View {
+        Group {
+            LabeledContent("Client") { RichMenuPicker(selection: $client, options: clientOptions) }
+            if !client.isEmpty, !clientProjects.isEmpty {
+                LabeledContent("Project") { RichMenuPicker(selection: $project, options: projectOptions) }
+            }
+        }
+        // Another client: its projects start again from none.
+        .onChange(of: client) { project = 0 }
+    }
+}
+
 /// A title, and where the note goes (fixed from a client's or project's page; a choice on the Notes page).
 struct NewNoteView: View {
     var projectId: Int?
@@ -260,24 +295,15 @@ struct NewNoteView: View {
     @Environment(AppSession.self) private var session
     @Environment(\.dismiss) private var dismiss
     @State private var title = ""
+    @State private var clients: [Client] = []
     @State private var projects: [Project] = []
-    @State private var place = ""
+    /// What the note is for, in two steps: the client's slug ("" for standalone), then one of its projects (0 for none).
+    @State private var client = ""
+    @State private var project = 0
     @State private var saving = false
     @State private var error: String?
 
     private var fixed: Bool { projectId != nil || clientSlug != nil || taskId != nil }
-    /// "" (no client), "c:acme" (a client) or "p:12" (a project).
-    private var places: [RichMenuPicker<String>.Option] {
-        var options: [RichMenuPicker<String>.Option] = [.init("", "No client", mark: .symbol("inbox"))]
-        var seen = Set<String>()
-        for project in projects.sorted(by: { ($0.clientName ?? "", $0.name) < ($1.clientName ?? "", $1.name) }) {
-            if let slug = project.clientSlug, seen.insert(slug).inserted {
-                options.append(.init("c:\(slug)", project.clientName ?? slug, mark: .color(Color(hex: project.clientColor))))
-            }
-            options.append(.init("p:\(project.id)", project.name, detail: project.clientName, mark: .color(Color(hex: project.clientColor))))
-        }
-        return options
-    }
 
     var body: some View {
         #if os(macOS)
@@ -309,14 +335,20 @@ struct NewNoteView: View {
         Form {
             TextField("Title", text: $title)
             if !fixed {
-                LabeledContent("For") { RichMenuPicker(selection: $place, options: places) }
+                NotePlacePicker(client: $client, project: $project, clients: clients, projects: projects)
             }
             #if !os(macOS)
             if let error { Text(error).font(Theme.small).foregroundStyle(Theme.danger) }
             #endif
         }
         .formStyle(.grouped)
-        .task { if !fixed { projects = (try? await session.get("/projects") as [Project]) ?? [] } }
+        .task {
+            guard !fixed else { return }
+            async let loadedClients = try? session.get("/clients") as [Client]
+            async let loadedProjects = try? session.get("/projects") as [Project]
+            clients = await loadedClients ?? []
+            projects = await loadedProjects ?? []
+        }
     }
 
     private func create() async {
@@ -324,8 +356,9 @@ struct NewNoteView: View {
         error = nil
         defer { saving = false }
         var body = NewNoteBody(title: title.trimmingCharacters(in: .whitespaces), task: taskId, project: projectId, client: clientSlug)
-        if place.hasPrefix("p:") { body.project = Int(place.dropFirst(2)) }
-        if place.hasPrefix("c:") { body.client = String(place.dropFirst(2)) }
+        if !fixed {
+            if project != 0 { body.project = project } else if !client.isEmpty { body.client = client }
+        }
         if body.title.isEmpty { body.title = "Untitled" }
         do {
             let note: PMNote = try await session.client().send("POST", "/notes/pm", body: body)

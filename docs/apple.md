@@ -95,7 +95,8 @@ low-priority subprocesses on at most half the cores (four at most).
 (so the note is tied to it), and **Start recording a meeting…** is in the menu bar item, so it is in reach mid-call. Inside pm, **File → New Recording…** (**⇧⌘N** by default, changeable in Settings → Keyboard Shortcuts) opens the same sheet. It is disabled,
 pointing to Settings, until steps 1–4 are done. The sheet takes a title (*Meeting with Example Co* on a client's page) and, on the Notes
 page, what the note is for in two steps: **Client** (*Standalone* by default) and then, once a client with projects is chosen,
-**Project** (*No project* by default). Choosing a client changes an untouched title to *Meeting with* that client. Before your first recording it reminds you to tell everyone on the call (recording laws vary). While it
+**Project** (*No project* by default). **New note** on the Notes page asks for the same two steps (on a client's or project's page the
+note is already tied to it); this picker is the same on the Mac, iPhone and iPad. Choosing a client changes an untouched title to *Meeting with* that client. Before your first recording it reminds you to tell everyone on the call (recording laws vary). While it
 records, the bottom of the sidebar shows a red dot, the time, a level meter for your mic and one for the call, **Pause** and **Stop**
 (also in the menu bar item). A paused stretch is left out of the audio, and the times in the transcript allow for it.
 
