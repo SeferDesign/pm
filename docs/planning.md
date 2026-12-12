@@ -48,6 +48,20 @@ Meetings and blocks that overlap in time are drawn side by side. On a phone ever
 Plans are checked on the way in: a block outside your free time, overlapping another, or for an unknown task is dropped,
 whether it came from the AI or from an edit.
 
+## Wrapping up the day
+
+**Wrap up** (web and Mac, iPhone and iPad; `pm wrapup`; the `get_day_wrapup` MCP tool; in the Mac launcher *Wrap up my day*, under Agenda) closes the day. It lists what got **done** today
+(by the day in your planning time zone) and what is **still open**: tasks planned for today (**Planned today**), due today with no plan (**Due today**) and anything planned or due
+earlier that is still open (**From earlier**). Every open task is ticked; **Carry** plans the ticked ones for the next working day (from your work days setting, so a Friday carries to Monday)
+and **Plan** opens that day's plan, to book what is left of it. `pm wrapup --carry` does the same from a terminal (`--skip <id>` leaves a task, `--to` picks another day).
+
+Carrying only changes the day pm keeps for a task (`planned_for`). Nothing changes at the task's source, and the events a booked plan put on your calendar stay as the record of the day.
+Nothing is planned in the past: a day before today is refused (409).
+
+`GET /wrapup?day=YYYY-MM-DD` (today when not given) answers `day`, `today`, `next_day`, `zone`, `done`, `unfinished` (tasks, each with a `reason`: `planned`, `due` or `earlier`), `next_plan`
+(the plan already made for `next_day`, if any) and `markdown`. `POST /wrapup/carry` takes `{ "task_ids": [12, 13], "to": "2026-12-14" }` (`to` defaults to the next working day) and answers
+`{ "to", "moved" }`.
+
 ## Reviewing the week
 
 **Review** (web and Mac, iPhone and iPad; `pm review`; the `get_weekly_review` MCP tool) looks back across every client at once, before you plan

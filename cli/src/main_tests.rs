@@ -419,3 +419,13 @@ fn a_github_repository_is_private_and_named_like_the_project_unless_asked() {
     assert!(Cli::try_parse_from(["pm", "new-repo"]).is_err());
     assert!(Cli::try_parse_from(["pm", "new-repo", "--owners", "--public"]).is_err());
 }
+
+#[test]
+fn wrapup_can_carry_what_is_left_and_skip_some() {
+    assert!(Cli::try_parse_from(["pm", "wrapup"]).is_ok());
+    assert!(Cli::try_parse_from(["pm", "wrapup", "--carry", "--skip", "3", "--skip", "4", "--to", "2026-12-14"]).is_ok());
+    match Cli::try_parse_from(["pm", "wrapup", "--carry", "--skip", "3", "--skip", "4"]).unwrap().command {
+        Cmd::Wrapup { carry, skip, .. } => assert!(carry && skip == vec![3, 4]),
+        _ => panic!("not the wrap-up command"),
+    }
+}

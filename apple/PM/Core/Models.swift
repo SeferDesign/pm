@@ -340,6 +340,54 @@ nonisolated struct WeeklyReview: Decodable, Sendable {
     var markdown: String
 }
 
+/// GET /wrapup: a day's done tasks and what is still open from its plan or due dates, with the next working day to carry them to.
+nonisolated struct DayWrapup: Decodable, Sendable {
+    /// A task still open, and why it is listed: "planned" for the day, "due" that day with no plan, or "earlier".
+    struct Open: Decodable, Identifiable, Sendable {
+        var task: PMTask
+        var reason: String
+        var id: Int { task.id }
+
+        private enum Keys: String, CodingKey { case reason }
+
+        init(from decoder: Decoder) throws {
+            task = try PMTask(from: decoder)
+            reason = try decoder.container(keyedBy: Keys.self).decode(String.self, forKey: .reason)
+        }
+
+        var reasonText: String {
+            switch reason {
+            case "planned": "Planned today"
+            case "due": "Due today"
+            default: "From earlier"
+            }
+        }
+    }
+
+    struct NextPlan: Decodable, Sendable {
+        var id: Int
+        var status: String
+    }
+
+    var day: String
+    var nextDay: String
+    var done: [PMTask]
+    var unfinished: [Open]
+    var nextPlan: NextPlan?
+    var markdown: String
+}
+
+/// POST /wrapup/carry: plan these tasks for a day.
+nonisolated struct WrapupCarry: Encodable, Sendable {
+    var taskIds: [Int]
+    var to: String
+}
+
+nonisolated struct WrapupCarried: Decodable, Sendable {
+    var to: String
+    var moved: Int
+}
+
 nonisolated struct AgentStatus: Codable, Hashable, Sendable {
     var online: Bool
     var host: String?

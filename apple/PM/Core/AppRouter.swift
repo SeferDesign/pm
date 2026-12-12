@@ -7,7 +7,7 @@ nonisolated enum AppLink {
 }
 
 enum Route: String, CaseIterable, Hashable, Identifiable {
-    case today, inProgress, plan, upcoming, review, agentRuns, tasks, notes, projects, clients, onboarding, meeting, sources, linear, accounts
+    case today, inProgress, plan, upcoming, review, wrapup, agentRuns, tasks, notes, projects, clients, onboarding, meeting, sources, linear, accounts
 
     var id: String { rawValue }
 
@@ -18,6 +18,7 @@ enum Route: String, CaseIterable, Hashable, Identifiable {
         case .plan: "Plan"
         case .upcoming: "Upcoming"
         case .review: "Review"
+        case .wrapup: "Wrap up"
         case .agentRuns: "Agents"
         case .tasks: "Tasks"
         case .notes: "Notes"
@@ -38,6 +39,7 @@ enum Route: String, CaseIterable, Hashable, Identifiable {
         case .plan: "calendar-clock"
         case .upcoming: "calendar-days"
         case .review: "clipboard-check"
+        case .wrapup: "sunset"
         case .agentRuns: "bot"
         case .tasks: "list-todo"
         case .notes: "notebook-pen"

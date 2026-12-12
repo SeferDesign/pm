@@ -5,7 +5,7 @@
 import { bucketTasks } from './schedule.js';
 
 export const pages = [
-  ['Today', '/'], ['In Progress', '/in-progress'], ['Plan', '/plan'], ['Upcoming', '/upcoming'], ['Review', '/review'], ['Tasks', '/tasks'], ['Projects', '/projects'],
+  ['Today', '/'], ['In Progress', '/in-progress'], ['Plan', '/plan'], ['Upcoming', '/upcoming'], ['Review', '/review'], ['Wrap up', '/wrapup'], ['Tasks', '/tasks'], ['Projects', '/projects'],
   ['Clients', '/clients'], ['Notes', '/notes'], ['Sources', '/sources'], ['Linear', '/linear'], ['Workflows', '/workflows'], ['Onboarding', '/workflows/onboarding'], ['Meeting', '/workflows/meeting'], ['Accounts', '/accounts'], ['Agents', '/agents']
 ];
 
@@ -13,6 +13,7 @@ export const pages = [
 const commands = [
   { key: 'sync', label: 'Sync all sources', hint: 'GitHub, ClickUp, Linear, Jira', action: 'sync', words: 'refresh update pull fetch' },
   { key: 'plan-day', label: 'Plan my day', hint: 'From your calendar and tasks', href: '/plan', words: 'agenda calendar schedule today' },
+  { key: 'wrapup', label: 'Wrap up my day', hint: 'What got done, and carry the rest to tomorrow', href: '/wrapup', words: 'end evening close carry over tomorrow shutdown done' },
   { key: 'review', label: 'Weekly review', hint: 'What got done and what slipped', href: '/review', words: 'week summary slipped done last' },
   { key: 'new-note', label: 'Notes', hint: 'Write or open a note', href: '/notes', words: 'new note write meeting' },
   { key: 'settings', label: 'Settings', hint: 'Your account and preferences', href: '/settings/account', words: 'preferences account password security api keys notifications' }

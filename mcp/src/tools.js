@@ -49,6 +49,12 @@ export const tools = [
     request: ({ days, today }) => ({ path: '/review', query: { days, today } })
   },
   {
+    name: 'get_day_wrapup', access: 'read', annotations: read, title: 'Wrap up the day',
+    description: 'What was finished on a day (today unless given), and what is still open from that day\'s plan or due dates, with the next working day to carry it to and text ready to read.',
+    input: { day: day('The day to wrap up').optional() },
+    request: ({ day: wrapDay }) => ({ path: '/wrapup', query: { day: wrapDay } })
+  },
+  {
     name: 'list_projects', access: 'read', annotations: read, title: 'List projects',
     description: 'List projects with their client, status, repository and open task counts. Defaults to active ones.',
     input: { status: z.enum(['active', 'paused', 'done', 'all']).default('active') },
@@ -140,6 +146,12 @@ export const tools = [
       project: z.union([z.string().min(1), z.number().int()]).optional().describe('Move a Linear task to this project (slug or id, as listed by the list tools), in Linear too')
     },
     request: ({ id: taskId, ...body }) => ({ method: 'PATCH', path: `/tasks/${taskId}`, body })
+  },
+  {
+    name: 'carry_over_tasks', access: 'write', annotations: additive, title: 'Carry tasks over to another day',
+    description: 'Plan these tasks for the next working day (or a day you give). Only the day pm keeps for them changes: nothing at their source and nothing on the calendar. Use get_day_wrapup for what is left over.',
+    input: { task_ids: z.array(id('task')).min(1).max(200), to: day('The day to plan them for').optional().describe('Defaults to the next working day') },
+    request: (body) => ({ method: 'POST', path: '/wrapup/carry', body })
   },
   {
     name: 'create_task', access: 'write', annotations: external, title: 'Create a task',
