@@ -43,6 +43,8 @@ nonisolated struct CTJob: Codable, Identifiable, Equatable, Sendable {
         var call: String
         var micStart: Double
         var callStart: Double
+        /// Where it ends in the recording (seconds); nil for jobs saved before this was kept.
+        var callEnd: Double?
         var done = false
     }
 
@@ -208,7 +210,7 @@ extension CallTranscription {
     private func closed(_ chunk: CTRecorder.Chunk, of id: String) {
         guard !discarded.contains(id), var job = jobs[id] else { return }
         job.chunks.append(CTJob.Chunk(index: chunk.index, mic: chunk.mic.lastPathComponent, call: chunk.call.lastPathComponent,
-                                      micStart: chunk.micStart, callStart: chunk.callStart))
+                                      micStart: chunk.micStart, callStart: chunk.callStart, callEnd: chunk.callEnd))
         save(job)
         enqueue(.chunk(id, chunk.index))
         if chunk.final { enqueue(.finish(id)) }
@@ -268,7 +270,39 @@ extension CallTranscription {
 
     // MARK: Resuming
 
-    /// Picks up meetings a quit interrupted (recording or processing) and clears out recordings older than the keep setting.
+    /// A recording that could not be processed (the note could not be saved) is kept this long for you to recover, then deleted.
+    static let failedKeepDays = 7
+
+    func removeAudio(of chunk: CTJob.Chunk, in job: CTJob) {
+        let folder = folder(job)
+        for name in [chunk.mic, chunk.call] { try? FileManager.default.removeItem(at: folder.appending(path: name)) }
+    }
+
+    /// Deletes audio that has outlived its purpose: a finished meeting's after the keep setting (nothing is left when it is 0), a failed
+    /// one's after `failedKeepDays`, and any folder that is not a meeting being worked on (a test, or one with no readable job).
+    /// Never touches a meeting that is recording or being transcribed now.
+    func cleanRecordings(now: Date = Date()) {
+        let fm = FileManager.default
+        let folders = (try? fm.contentsOfDirectory(at: installer.paths.recordings, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+        for folder in folders {
+            let id = folder.lastPathComponent
+            if jobs[id] != nil, jobs[id]?.stage == .recording || jobs[id]?.stage == .processing { continue }
+            guard let job = CTJob.read(folder), !id.hasPrefix("test-") else {
+                // Not a meeting: a Settings test or an unreadable one. An hour's grace in case one is being set up as this runs.
+                let touched = (try? folder.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+                if now.timeIntervalSince(touched) > 3_600 { try? fm.removeItem(at: folder) }
+                continue
+            }
+            let age = now.timeIntervalSince(job.finished ?? job.started)
+            switch job.stage {
+            case .done: if age > Double(keepDays) * 86_400 { try? fm.removeItem(at: folder) }
+            case .failed: if age > Double(Self.failedKeepDays) * 86_400 { try? fm.removeItem(at: folder) }
+            case .recording, .processing: break
+            }
+        }
+    }
+
+    /// Picks up meetings a quit interrupted (recording or processing) and clears out recordings that are no longer needed.
     func resumePending() {
         guard !resumed else { return }
         resumed = true
@@ -279,8 +313,7 @@ extension CallTranscription {
         let fm = FileManager.default
         let folders = (try? fm.contentsOfDirectory(at: installer.paths.recordings, includingPropertiesForKeys: nil)) ?? []
         for folder in folders.sorted(by: { $0.lastPathComponent < $1.lastPathComponent }) {
-            if folder.lastPathComponent.hasPrefix("test-") { try? fm.removeItem(at: folder); continue }
-            guard var job = CTJob.read(folder) else { continue }
+            guard var job = CTJob.read(folder), !folder.lastPathComponent.hasPrefix("test-") else { continue }
             switch job.stage {
             case .recording, .processing:
                 job = Self.recover(job, in: folder)
@@ -288,11 +321,10 @@ extension CallTranscription {
                 if job.noteID == nil { enqueue(.begin(job.id)) }
                 for chunk in job.chunks where !chunk.done { enqueue(.chunk(job.id, chunk.index)) }
                 enqueue(.finish(job.id))
-            case .done, .failed:
-                let age = Date().timeIntervalSince(job.finished ?? job.started)
-                if job.stage == .done, age > Double(keepDays) * 86_400 { try? fm.removeItem(at: folder) }
+            case .done, .failed: break
             }
         }
+        cleanRecordings()
     }
 
     /// A job a quit cut off: a recording made before chunking becomes one chunk, and the chunk that was open when recording stopped
@@ -306,7 +338,8 @@ extension CallTranscription {
         let next = (job.chunks.map(\.index).max() ?? -1) + 1
         let mic = CTRecorder.chunkName("mic", next), call = CTRecorder.chunkName("call", next)
         if fm.fileExists(atPath: folder.appending(path: call).path) {
-            let start = job.chunks.last.map { $0.callStart + CTAudio.duration(folder.appending(path: $0.call)) } ?? 0
+            // Where the last closed chunk ended (its audio may already be gone: it is deleted as soon as it is transcribed).
+            let start = job.chunks.last.map { $0.callEnd ?? $0.callStart + CTAudio.duration(folder.appending(path: $0.call)) } ?? 0
             job.chunks.append(CTJob.Chunk(index: next, mic: mic, call: call, micStart: start, callStart: start))
         }
         if job.stage == .recording {
@@ -343,6 +376,9 @@ extension CallTranscription {
             case .chunk(_, let index):
                 guard let position = job.chunks.firstIndex(where: { $0.index == index }), !job.chunks[position].done else { break }
                 try await transcribe(&job, chunk: position, api)
+                save(job)
+                // Its words are in the job now: the audio is not needed (unless you chose to keep recordings).
+                if keepDays == 0 { removeAudio(of: job.chunks[position], in: job) }
             case .finish:
                 try await finish(&job, api)
                 return
@@ -364,7 +400,7 @@ extension CallTranscription {
             save(job)
             queue.removeAll { $0.jobID == job.id }
             progress[job.id] = nil
-            Shared.session.show(.failure, "Could not transcribe \(job.title): \(error.localizedDescription) The recording is kept (Settings → Call Transcription → Show in Finder).")
+            Shared.session.show(.failure, "Could not transcribe \(job.title): \(error.localizedDescription) The recording is kept for \(Self.failedKeepDays) days (Settings → Call Transcription → Show in Finder), then deleted.")
         }
     }
 
@@ -534,6 +570,7 @@ extension CallTranscription {
         Shared.session.didChangeData()
         Shared.session.show(.success, "Transcribed \(job.title)")
         if keepDays == 0 { try? FileManager.default.removeItem(at: folder(job)) }
+        cleanRecordings()
         if autoSuggest, job.speakers > 0 { await suggestNames(note: note, api) }
     }
 

@@ -481,6 +481,8 @@ final class CTRecorder {
         var call: URL
         var micStart: Double
         var callStart: Double
+        /// Where the chunk ends in the recording (seconds), so its audio can be deleted once transcribed without losing the timing.
+        var callEnd: Double
         var final: Bool
     }
 
@@ -553,7 +555,9 @@ final class CTRecorder {
                 mic = try micWriter.rotate(to: folder.appending(path: Self.chunkName("mic", next)))
                 call = try callWriter.rotate(to: folder.appending(path: Self.chunkName("call", next)))
             }
-            onChunk(Chunk(index: chunkIndex, mic: mic.url, call: call.url, micStart: mic.start, callStart: call.start, final: final))
+            // The next chunk starts where this one ends; the last one ends where the recording does.
+            let end = final ? callWriter.duration : callWriter.currentStart
+            onChunk(Chunk(index: chunkIndex, mic: mic.url, call: call.url, micStart: mic.start, callStart: call.start, callEnd: end, final: final))
             chunkIndex = next
             quietTicks = 0
         } catch {

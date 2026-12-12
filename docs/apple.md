@@ -143,9 +143,13 @@ the web, read from `GET /v1/me`), or **You** when the account has no name or the
 your mic that just repeats the call at the same moment (the call coming out of speakers) is dropped. Speakers keep their numbers
 from chunk to chunk: PM keeps a short sample (up to 10 s) of each voice in the meeting and puts the samples in front of each new chunk
 before telling the voices apart, so it recognises who is who. If pm quits partway, it carries on at the next launch from the kept
-audio (the chunk that was open may be lost). The audio and samples are deleted once the note is finished, unless **Keep recordings**
-(Settings → Call Transcription → Recording) is set to 1, 7 or 30 days. A chunk that fails to transcribe is named at the end of the note;
-if the note itself cannot be saved, the audio is kept.
+audio (the chunk that was open may be lost). Audio is kept no longer than it is needed: each chunk's audio is deleted as soon as it
+is transcribed, and the few seconds of voice samples with the rest of the meeting's folder when the note is finished, unless **Keep
+recordings** (Settings → Call Transcription → Recording) is set to 1, 7 or 30 days (then the whole meeting's audio is kept that long,
+and deleted when pm next starts or finishes a meeting after that). A chunk that fails to transcribe is named at the end of the note. If
+the note itself cannot be saved (offline, signed out), the audio is kept for 7 days so it can be recovered, then deleted. Anything
+else left in the recordings folder (a Settings test, a folder with no meeting in it) is deleted after an hour. A meeting recording
+or being transcribed is never cleaned up. Nothing is ever sent anywhere: the AI features get the transcript, not the audio.
 
 **Speaker names.** After each call (Settings → Call Transcription → *Suggest speaker names with AI after each call*, on by default)
 PM asks the AI connected to pm, through `pm agent`, who Speaker 1, 2… are, from how people address each other. Each guess shows as a bar

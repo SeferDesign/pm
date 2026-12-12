@@ -244,6 +244,78 @@ struct CallMeetingDeleteTests {
         #expect(model.warning(forTranscript: 10)?.contains("still recording") == true)
     }
 
+    private func write(_ job: CTJob, in paths: CTPaths) throws -> URL {
+        let folder = paths.recordings.appending(path: job.id, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data("audio".utf8).write(to: folder.appending(path: "call-000.wav"))
+        job.write(to: folder)
+        return folder
+    }
+
+    @Test func audioThatHasServedItsPurposeIsDeleted() throws {
+        let paths = scratch()
+        defer { try? FileManager.default.removeItem(at: paths.root) }
+        let model = model(paths)
+        let day = 86_400.0
+        let now = Date()
+        func job(_ id: String, _ stage: CTJob.Stage, finished days: Double?) -> CTJob {
+            var job = CTJob(id: id, title: "Call", started: now.addingTimeInterval(-30 * day), modelID: "m", summarize: false, stage: stage)
+            job.finished = days.map { now.addingTimeInterval(-$0 * day) }
+            return job
+        }
+        let doneNew = try write(job("done-new", .done, finished: 0.5), in: paths)
+        let doneOld = try write(job("done-old", .done, finished: 10), in: paths)
+        let failedNew = try write(job("failed-new", .failed, finished: 3), in: paths)
+        let failedOld = try write(job("failed-old", .failed, finished: 8), in: paths)
+        let working = try write(job("working", .processing, finished: nil), in: paths)
+        let orphan = paths.recordings.appending(path: "no-job", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: orphan, withIntermediateDirectories: true)
+        let test = paths.recordings.appending(path: "test-1", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: test, withIntermediateDirectories: true)
+
+        // Keep nothing (the default): a finished meeting's audio is already gone, and anything left is cleared at once.
+        model.keepDays = 0
+        model.cleanRecordings(now: now)
+        #expect(!FileManager.default.fileExists(atPath: doneNew.path))
+        #expect(!FileManager.default.fileExists(atPath: doneOld.path))
+        // A failed one is kept a week for recovery, then deleted. A meeting being processed is never touched.
+        #expect(FileManager.default.fileExists(atPath: failedNew.path))
+        #expect(!FileManager.default.fileExists(atPath: failedOld.path))
+        #expect(FileManager.default.fileExists(atPath: working.path))
+        // Folders that are not meetings are given an hour (here they are brand new), then cleared.
+        #expect(FileManager.default.fileExists(atPath: orphan.path))
+        model.cleanRecordings(now: Date().addingTimeInterval(7_200))
+        #expect(!FileManager.default.fileExists(atPath: orphan.path))
+        #expect(!FileManager.default.fileExists(atPath: test.path))
+
+        // Keep for 7 days: only what is older goes.
+        let keepNew = try write(job("keep-new", .done, finished: 3), in: paths)
+        let keepOld = try write(job("keep-old", .done, finished: 9), in: paths)
+        model.keepDays = 7
+        model.cleanRecordings(now: now)
+        #expect(FileManager.default.fileExists(atPath: keepNew.path))
+        #expect(!FileManager.default.fileExists(atPath: keepOld.path))
+    }
+
+    @Test func aTranscribedChunksAudioGoesButTheJobKeepsTheTiming() throws {
+        let paths = scratch()
+        defer { try? FileManager.default.removeItem(at: paths.root) }
+        let model = model(paths)
+        var job = CTJob(id: "meeting-2", title: "Call", started: Date(timeIntervalSince1970: 1_796_983_320), modelID: "m", summarize: false, stage: .recording)
+        job.chunks = [CTJob.Chunk(index: 0, mic: "mic-000.wav", call: "call-000.wav", micStart: 0, callStart: 0, callEnd: 93.5, done: true)]
+        let folder = try write(job, in: paths)
+        try Data("audio".utf8).write(to: folder.appending(path: "mic-000.wav"))
+        model.removeAudio(of: job.chunks[0], in: job)
+        #expect(!FileManager.default.fileExists(atPath: folder.appending(path: "call-000.wav").path))
+        #expect(!FileManager.default.fileExists(atPath: folder.appending(path: "mic-000.wav").path))
+
+        // The quit comes while chunk 1 is still being recorded: its start is where chunk 0 ended, though chunk 0's file is gone.
+        try CTAudio.write([Float](repeating: 0, count: 16_000), to: folder.appending(path: "call-001.wav"))
+        let recovered = CallTranscription.recover(job, in: folder)
+        #expect(recovered.chunks.map(\.index) == [0, 1])
+        #expect(recovered.chunks[1].callStart == 93.5)
+    }
+
     @Test func eachChoiceDeletesWhatItSays() {
         // Viewing the notes (11) of a meeting whose transcript is 10.
         let notes = CTMeeting.deletion(.notes, notes: 11, transcript: 10, viewing: 11)
