@@ -50,7 +50,13 @@ test('ClickUp locations list every space, folder and list with where it lives', 
     '/team/1/space': { spaces: [{ id: '10', name: 'Clients' }] },
     '/space/10/folder': { folders: [{ id: '20', name: 'Site', lists: [{ id: '30', name: 'Build' }, { id: '31', name: 'Old', archived: true }] }] },
     '/space/10/list': { lists: [{ id: '32', name: 'Inbox' }] },
-    '/team/1/shared': { shared: { tasks: [], lists: [{ id: '40', name: 'Personal List' }, { id: '32', name: 'Inbox' }, { id: '41', name: 'Gone', archived: true }], folders: [{ id: '50', name: 'Shared folder', lists: [{ id: '51', name: 'Shared list' }] }] } }
+    '/user': { user: { id: 7 } },
+    '/team/1/task': { tasks: [
+      { id: 't1', list: { id: '30', name: 'Build' }, space: { id: '10' } },
+      { id: 't2', list: { id: '60', name: 'Personal List' }, space: { id: '90' } },
+      { id: 't3', list: { id: '60', name: 'Personal List' }, space: { id: '90' } }
+    ] },
+    '/team/1/shared': { shared: { tasks: [], lists: [{ id: '40', name: 'Shared list two' }, { id: '32', name: 'Inbox' }, { id: '41', name: 'Gone', archived: true }], folders: [{ id: '50', name: 'Shared folder', lists: [{ id: '51', name: 'Shared list' }] }] } }
   };
   const fetch = async (url) => ({ ok: true, json: async () => bodies[url.replace('https://api.clickup.com/api/v2', '').split('?')[0]] });
   const { locations } = await listClickupLocations([{ accountId: 4, label: 'rob', token: 'tok' }], { fetch });
@@ -61,7 +67,8 @@ test('ClickUp locations list every space, folder and list with where it lives', 
     ['list', '32', 'Inbox', 'Acme › Clients'],
     ['folder', '50', 'Shared folder', 'Acme › Personal and shared with you'],
     ['list', '51', 'Shared list', 'Acme › Personal and shared with you › Shared folder'],
-    ['list', '40', 'Personal List', 'Acme › Personal and shared with you']
+    ['list', '40', 'Shared list two', 'Acme › Personal and shared with you'],
+    ['list', '60', 'Personal List', 'Acme › Personal and shared with you']
   ]);
 });
 

@@ -63,17 +63,35 @@ export async function listGithubRepos(credentials, { fetch = globalThis.fetch, r
   return { repos: items, problems };
 }
 
+/** The lists holding tasks assigned to `me` in a workspace that are in none of its listed spaces (a few pages of tasks at most). */
+async function personalLists(team, { api, headers, fetch, me, spaceIds }) {
+  if (!me) return [];
+  const lists = new Map();
+  for (let page = 0; page < 5; page += 1) {
+    const query = new URLSearchParams({ page: String(page), subtasks: 'true' });
+    query.append('assignees[]', String(me));
+    const body = await getJson(`${api}/team/${team.id}/task?${query}`, headers, fetch, `ClickUp ${team.name}`).catch(() => null);
+    const tasks = body?.tasks || [];
+    for (const task of tasks) {
+      if (task.list?.id && task.space?.id && !spaceIds.has(String(task.space.id))) lists.set(String(task.list.id), { id: task.list.id, name: task.list.name || String(task.list.id) });
+    }
+    if (tasks.length < 100) break;
+  }
+  return [...lists.values()];
+}
+
 export async function listClickupLocations(credentials, { fetch = globalThis.fetch, refresh = false } = {}) {
   const api = 'https://api.clickup.com/api/v2';
   const load = async (token) => {
     const headers = { Authorization: clickupAuthorization(token) };
     const { teams = [] } = await getJson(`${api}/team`, headers, fetch, 'ClickUp workspaces');
+    const me = (await getJson(`${api}/user`, headers, fetch, 'ClickUp account').catch(() => null))?.user?.id || null;
     const locations = [];
     for (const team of teams) {
       const { spaces = [] } = await getJson(`${api}/team/${team.id}/space?archived=false`, headers, fetch, `ClickUp ${team.name}`);
-      // Lists that sit in no space you can open (your Personal List, anything shared with you alone) are not in the spaces:
-      // ClickUp keeps them under "shared". Not every token may ask, so a failure just leaves them out.
-      const { shared } = await getJson(`${api}/team/${team.id}/shared`, headers, fetch, `ClickUp ${team.name}`).catch(() => ({}));
+      // Lists shared with you that sit in no space you can open are not in the spaces: ClickUp keeps them under "shared".
+      // Not every token may ask, so a failure just leaves them out.
+      const shared = (await getJson(`${api}/team/${team.id}/shared`, headers, fetch, `ClickUp ${team.name}`).catch(() => null))?.shared;
       const contents = await Promise.all(spaces.map((space) => Promise.all([
         getJson(`${api}/space/${space.id}/folder?archived=false`, headers, fetch, `ClickUp ${space.name}`),
         getJson(`${api}/space/${space.id}/list?archived=false`, headers, fetch, `ClickUp ${space.name}`)
@@ -105,6 +123,11 @@ export async function listClickupLocations(credentials, { fetch = globalThis.fet
         for (const list of folder.lists || []) addShared('list', list, `${sharedPath} › ${folder.name}`);
       }
       for (const list of shared?.lists || []) addShared('list', list, sharedPath);
+      // Your Personal List is in neither: ClickUp keeps it in a hidden space of its own that no listing returns. Its tasks
+      // do show up in the workspace's task search, so any list holding a task assigned to you, in a space not listed
+      // above, is a personal or shared one. (One with no task assigned to you can still be added by pasting its link.)
+      const spaceIds = new Set(spaces.map((space) => String(space.id)));
+      for (const list of await personalLists(team, { api, headers, fetch, me, spaceIds })) addShared('list', list, sharedPath);
     }
     return locations;
   };
