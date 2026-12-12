@@ -289,6 +289,12 @@ app's "Open … links in" setting, so a Browser choice there only applies to the
 
 When **Start Agent** (or **Start a new agent**) starts or reopens a T3 Code thread, the banner that says so has an **Open** button, as the web app's toast does. On the Mac it opens the thread in the T3 Code app (`t3code://threads/…`); on an iPhone or iPad, which have no such app, it opens the thread's web link. Claude Code and Codex start in a terminal and have no link, so their banner has no button.
 
+## Agent runs
+
+*Agent runs* (in the sidebar on the Mac and iPad, under More on the iPhone) shows how agents did over 30 days, 90 days or a year: runs by
+app, model and kind, how many ended in a merged pull request, and the latest runs. A task also lists the runs made on it, under its
+description. Only T3 Code threads are followed after they start, so a run in another app counts as not followed.
+
 ## Shortcuts, Siri and Spotlight
 
 The app offers App Intents on the Mac, iPhone and iPad, so Siri, Spotlight and the Shortcuts app can use pm without opening it:

@@ -1,0 +1,141 @@
+import SwiftUI
+
+/// A run as a row: who ran, what kind, how it ended (colored), the thread and pull request, and when.
+struct AgentRunRow: View {
+    var run: AgentRun
+    var showTask = false
+
+    private var tone: Color {
+        switch run.outcome {
+        case "merged": Theme.success
+        case "failed", "closed": Theme.danger
+        case "needs_you": Theme.accent
+        default: Theme.secondary
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            if showTask, let title = run.taskTitle {
+                Text(title).font(Theme.body).lineLimit(1)
+                Text(run.who).font(Theme.small).foregroundStyle(Theme.secondary)
+            } else {
+                Text(run.who).font(Theme.body)
+            }
+            FlowLayout(spacing: 8) {
+                Text(run.kindText).foregroundStyle(Theme.secondary)
+                Text(run.outcomeText).foregroundStyle(tone)
+                if let link = run.threadLink { Button("Thread") { AgentLinks.open(link) }.buttonStyle(.plain).foregroundStyle(Theme.accent) }
+                if let pull = run.thread?.prUrl.flatMap(URL.init(string:)) { Link("Pull request", destination: pull).foregroundStyle(Theme.accent) }
+                if let started = ISO8601DateFormatter.moment(run.startedAt) {
+                    Text(started, format: .relative(presentation: .named)).foregroundStyle(Theme.tertiary)
+                }
+            }
+            .font(Theme.small)
+        }
+        .padding(.vertical, 6)
+    }
+}
+
+/// The runs made on a task, under its description. Nothing at all while it has none.
+struct AgentRunsSection: View {
+    @Environment(AppSession.self) private var session
+    var taskId: Int
+    @State private var runs: [AgentRun] = []
+
+    var body: some View {
+        Group {
+            if !runs.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    Divider().overlay(Theme.divider)
+                    Text("Agent runs").font(Theme.heading)
+                    ForEach(runs) { run in
+                        AgentRunRow(run: run)
+                        if run.id != runs.last?.id { Divider().overlay(Theme.divider) }
+                    }
+                }
+            }
+        }
+        .task(id: session.revision) {
+            runs = (try? await session.get("/tasks/\(taskId)/runs")) ?? []
+        }
+    }
+}
+
+/// How agents did: the totals, runs by app, model and kind, and the latest runs.
+struct AgentRunsScreen: View {
+    @State private var days = 90
+
+    var body: some View {
+        VStack(spacing: 0) {
+            PageTitle(title: "Agent runs") {
+                Picker("Period", selection: $days) {
+                    Text("30 days").tag(30)
+                    Text("90 days").tag(90)
+                    Text("A year").tag(365)
+                }
+                .pickerStyle(.segmented).labelsHidden().fixedSize()
+            }
+            Divider().overlay(Theme.divider)
+            Loaded(load: { [days] session in try await session.get("/agent-runs", query: ["days": String(days)]) as AgentRunStats }) { stats, _ in
+                AgentRunStatsView(stats: stats)
+            }
+            .id(days)
+        }
+    }
+}
+
+/// The numbers and the latest runs of GET /agent-runs.
+struct AgentRunStatsView: View {
+    var stats: AgentRunStats
+
+    var body: some View {
+        ScrollView { AgentRunStatsContent(stats: stats) }
+    }
+}
+
+/// What the page scrolls (drawn on its own by the snapshot test, since a snapshot does not draw a scroll view).
+struct AgentRunStatsContent: View {
+    var stats: AgentRunStats
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            Text("Only T3 Code threads are followed after they start, so runs in other apps count as not followed.")
+                .font(Theme.small).foregroundStyle(Theme.secondary)
+            Text(stats.summary).font(Theme.body)
+            group("By app", stats.byApp) { AgentRun.appName($0.app ?? "") }
+            group("By model", stats.byModel) { "\(AgentRun.appName($0.app ?? "")) · \($0.model ?? "default model")" }
+            group("By kind", stats.byKind) { AgentRun.kindText($0.kind ?? "") }
+            if !stats.recent.isEmpty {
+                Text("Latest").font(Theme.heading)
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(stats.recent) { run in
+                        AgentRunRow(run: run, showTask: true)
+                        Divider().overlay(Theme.divider)
+                    }
+                }
+            }
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder private func group(_ title: String, _ rows: [AgentRunStats.Row], name: @escaping (AgentRunStats.Row) -> String) -> some View {
+        if !rows.isEmpty {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title).font(Theme.heading)
+                ForEach(rows) { row in
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(name(row)).font(Theme.body).lineLimit(2)
+                        Spacer(minLength: 12)
+                        VStack(alignment: .trailing, spacing: 0) {
+                            Text("\(row.runs) \(row.runs == 1 ? "run" : "runs")").font(Theme.body)
+                            Text(row.mergedText + (row.failed > 0 ? ", \(row.failed) did not start" : "")).font(Theme.small).foregroundStyle(Theme.secondary)
+                        }
+                    }
+                    Divider().overlay(Theme.divider)
+                }
+            }
+        }
+    }
+}

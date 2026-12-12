@@ -334,6 +334,8 @@ private struct TaskDetailBody: View {
                     TaskDescription(task: task)
                 }
 
+                AgentRunsSection(taskId: task.id)
+
                 if !detail.subtasks.isEmpty {
                     Divider().overlay(Theme.divider)
                     Text("Subtasks").font(Theme.heading)

@@ -9,7 +9,7 @@ struct ContractTests {
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         .appendingPathComponent("contracts")
 
-    private func contract<T: Decodable>(_ name: String, as type: T.Type = T.self) throws -> T {
+    fileprivate func contract<T: Decodable>(_ name: String, as type: T.Type = T.self) throws -> T {
         let data = try Data(contentsOf: Self.folder.appendingPathComponent("\(name).json"))
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
@@ -61,5 +61,20 @@ struct ContractTests {
         #expect(accounts.accounts.map(\.login) == ["octo"])
         let pulse: Pulse = try contract("pulse")
         #expect(!pulse.version.isEmpty)
+    }
+}
+
+extension ContractTests {
+    @Test func agentRunsDecode() throws {
+        let runs: [AgentRun] = try contract("runs")
+        #expect(runs.map(\.outcome) == ["failed", "merged"])
+        let merged = try #require(runs.first { $0.outcome == "merged" })
+        #expect(merged.who == "T3 Code · gpt-5.5" && merged.thread?.prUrl == "https://github.com/acme/site/pull/9")
+        #expect(runs[0].outcomeText == "Did not start" && runs[0].who == "Claude Code")
+        let stats: AgentRunStats = try contract("agent-runs")
+        #expect(stats.runs == 2 && stats.merged == 1 && stats.recent.count == 2)
+        #expect(stats.byApp.map(\.id).sorted() == ["claude", "t3"])
+        #expect(stats.summary == "2 runs, 1 ended in a merged pull request (50% of the 2 that were followed).")
+        #expect(stats.byModel.first { $0.model == "gpt-5.5" }?.mergedText == "1 of 1 merged")
     }
 }
