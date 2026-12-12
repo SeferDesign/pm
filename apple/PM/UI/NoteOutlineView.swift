@@ -179,7 +179,7 @@ struct NoteOutlineView: View {
 #if os(macOS)
 /// A note's related tasks in the Mac's own right-hand sidebar (an inspector): its client's, or its project's, open tasks, with
 /// New task and a right-click menu on each. A task you open shows here too, with a Close that goes back to the list. The toolbar's
-/// button (and dragging the edge) shows and hides it, and it remembers which.
+/// button (a separate one, after New task) and dragging the edge show and hide it, and it remembers which.
 private struct NoteTasksSidebar: ViewModifier {
     var noteId: Int
     var tie: String
@@ -199,15 +199,8 @@ private struct NoteTasksSidebar: ViewModifier {
                 }
                 .inspectorColumnWidth(min: 260, ideal: 320, max: 560)
             }
-            // Opening a task shows it even when the sidebar was hidden.
+            // Opening a task shows it even when the sidebar was hidden. (The button that toggles it is in the window toolbar, with New task.)
             .onChange(of: router.selectedTaskID) { if router.selectedTaskID != nil { shown = true } }
-            .toolbar {
-                ToolbarItem(placement: .primaryAction) {
-                    Button { shown.toggle() } label: { Lucide("panel-right", size: 16) }
-                        .help(shown ? "Hide the related tasks" : "Show the related tasks")
-                        .accessibilityLabel("Related tasks")
-                }
-            }
     }
 }
 

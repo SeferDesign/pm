@@ -13,10 +13,11 @@ extension View {
         #endif
     }
 
-    /// New task in the Mac's toolbar, for the pages pushed onto a stack that have none of their own.
-    @ViewBuilder func macNewTaskToolbar() -> some View {
+    /// New task in the Mac's toolbar, for the pages pushed onto a stack that have none of their own. `relatedTasksToggle` adds the button
+    /// that shows and hides a note's right-hand sidebar, after New task and apart from it.
+    @ViewBuilder func macNewTaskToolbar(relatedTasksToggle: Bool = false) -> some View {
         #if os(macOS)
-        modifier(MacNewTaskToolbar())
+        modifier(MacNewTaskToolbar(relatedTasksToggle: relatedTasksToggle))
         #else
         self
         #endif
@@ -49,12 +50,17 @@ extension View {
 /// The window toolbar on the Mac, on every page: Settings and Sync at the leading end (beside the Back button, when there is one) and
 /// New task at the trailing end.
 private struct MacNewTaskToolbar: ViewModifier {
+    var relatedTasksToggle = false
     @Environment(AppRouter.self) private var router
     @Environment(AppSession.self) private var session
     @Environment(\.openSettings) private var openSettings
+    /// Whether a note's right-hand sidebar is shown (the same setting the sidebar reads).
+    @AppStorage("noteTasksSidebar") private var sidebarShown = true
 
     func body(content: Content) -> some View {
         content.toolbar {
+            // On a pushed page the system's Back button comes first: a gap keeps it a button of its own, apart from Settings and Sync.
+            if !router.path.isEmpty { ToolbarSpacer(.fixed, placement: .navigation) }
             ToolbarItemGroup(placement: .navigation) {
                 Button { openSettings() } label: { Lucide("settings", size: 16) }
                     .help("Settings (⌘,)")
@@ -70,6 +76,15 @@ private struct MacNewTaskToolbar: ViewModifier {
                 Button { router.startNewTask() } label: { Lucide("plus-bold", size: 16) }
                     .help("New task (\(ShortcutSettings.shared.shortcut(.newTaskInApp)?.display ?? "no shortcut"))")
                     .accessibilityLabel("New task")
+            }
+            // The sidebar toggle is its own button, a gap after New task.
+            if relatedTasksToggle {
+                ToolbarSpacer(.fixed, placement: .automatic)
+                ToolbarItem(placement: .automatic) {
+                    Button { sidebarShown.toggle() } label: { Lucide("panel-right", size: 16) }
+                        .help(sidebarShown ? "Hide the related tasks" : "Show the related tasks")
+                        .accessibilityLabel("Related tasks")
+                }
             }
         }
     }
