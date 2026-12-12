@@ -149,3 +149,27 @@ test('a source that has more than pm reads fails, so the tasks past the limit ar
   const clickup = async () => ({ ok: true, json: async () => ({ tasks: [{ id: '1', name: 'a', status: { status: 'open', type: 'open' } }], last_page: false }) });
   await assert.rejects(fetchListTasks('9', { token: 'x', fetch: clickup, maxPages: 2 }), /ClickUp list 9 has more than 200 open items/);
 });
+
+test('ClickUp reads several lists at once, and a task in two of them is filed under the first', async () => {
+  const lists = ['1', '2', '3', '4', '5', '6'];
+  let running = 0;
+  let most = 0;
+  const fetch = async (url) => {
+    const path = new URL(url).pathname;
+    if (/\/space\/9$/.test(path)) return { ok: true, json: async () => ({ id: '9', name: 'Space' }) };
+    if (path.endsWith('/space/9/folder')) return { ok: true, json: async () => ({ folders: [] }) };
+    if (path.endsWith('/space/9/list')) return { ok: true, json: async () => ({ lists: lists.map((id) => ({ id, name: `List ${id}` })) }) };
+    if (path.endsWith('/team')) return { ok: true, json: async () => ({ teams: [{ id: '7' }] }) };
+    const id = path.split('/')[4];
+    running += 1;
+    most = Math.max(most, running);
+    // The first list answers last, so reading in the order they finish would file the shared task under another one.
+    await new Promise((resolve) => setTimeout(resolve, id === '1' ? 30 : 5));
+    running -= 1;
+    return { ok: true, json: async () => ({ last_page: true, tasks: [{ id: 'shared', name: 'Shared', status: { status: 'open', type: 'open' } }, { id: `own-${id}`, name: `Own ${id}`, status: { status: 'open', type: 'open' } }] }) };
+  };
+  const { tasks } = await fetchTargetTasks([{ kind: 'space', id: '9' }], { token: 'pk', fetch });
+  assert.equal(tasks.length, 7);
+  assert.equal(tasks.find((task) => task.external_id === 'shared').section, 'List 1');
+  assert.ok(most > 1 && most <= 4, `${most} lists were read at once`);
+});
