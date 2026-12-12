@@ -8,11 +8,15 @@ struct LauncherItem: Identifiable, Hashable {
         case project(Project)
         case client(Client)
         case planBlock(PlanBlock)
+        /// A meeting on today's calendar.
+        case event(CalendarEvent)
     }
 
     enum Command: Hashable {
-        case newTask, planDay, planWeek, reviewDay, lockDay, planTomorrow, sync, openApp
+        case newTask, startNext, planDay, replanDay, planWeek, reviewDay, lockDay, planTomorrow, sync, openApp, openSettings
         case goTo(Route)
+        /// Mac only: records the call you are on.
+        case recordMeeting
     }
 
     var id: String
@@ -24,83 +28,153 @@ struct LauncherItem: Identifiable, Hashable {
     var icon: String
     var tint: Color = Theme.secondary
     var kind: Kind
+    /// Other words that find a command ("calendar" finds "Plan my day"), matched when you type but not shown.
+    var keywords = ""
 }
 
 /// What the launcher shows and does. Without a query: the day's agenda options and the tasks that matter now. With one: matches.
+///
+/// It is quick because it asks the server for almost nothing: the tasks come from what the session already keeps fresh (the overview,
+/// today's tasks and the pull requests), the list is built once per change rather than on every read, typing finds matches among
+/// those at once while the server's search catches up, and showing it again within a few seconds asks for nothing at all.
 @Observable
 final class LauncherModel {
-    var query = "" { didSet { if query != oldValue { Task { await search() } } } }
+    var query = "" { didSet { if query != oldValue { queryChanged() } } }
     var selection: String?
-    private(set) var results: SearchResults = .empty
-    private(set) var overview: Overview?
-    private(set) var todaysPlan: Plan?
-    private(set) var dueToday: [PMTask] = []
+    /// The lines shown, built by `rebuild()` whenever what they are made from changes.
+    private(set) var items: [LauncherItem] = []
+    private var results: SearchResults = .empty
+    /// What `results` is the answer to, so an answer for an earlier query is not shown against a later one.
+    private var resultsQuery = ""
+    private var todaysPlan: Plan?
+    private var todaysEvents: [CalendarEvent] = []
     private(set) var message: String?
     /// Counts the times the launcher was brought up, so the view can put the cursor in the field each time.
     private(set) var focusRequests = 0
     private var searchTask: Task<Void, Never>?
+    private var loadedAt: Date?
+    private var loadedRevision = -1
 
     /// Asks the view to put the cursor in the field; call it once the window is on screen and key.
     func requestFocus() { focusRequests += 1 }
 
     func reset() {
+        searchTask?.cancel()
         query = ""
         results = .empty
+        resultsQuery = ""
         message = nil
-        selection = nil
+        rebuild()
+        selection = items.first?.id
     }
 
+    /// Shows what the session already has at once, then reads today's plan and events (together) unless they were read moments ago.
     func refresh() async {
         let session = Shared.session
-        overview = try? await session.get("/overview") as Overview
-        dueToday = ((try? await session.get("/tasks", query: ["scheduled": "true", "limit": "200"]) as [PMTask]) ?? [])
-            .filter { ($0.scheduledDay ?? "9999") <= Day.today() }
-        let today = Day.today()
-        if let listing = try? await session.get("/plans", query: ["date": today, "kind": "day"]) as [PlanListing],
-           let newest = listing.filter({ $0.status != "discarded" }).max(by: { $0.id < $1.id }) {
-            todaysPlan = try? await session.get("/plans/\(newest.id)") as Plan
-        } else {
-            todaysPlan = nil
-        }
+        rebuild()
         if selection == nil { selection = items.first?.id }
+        if let loadedAt, loadedRevision == session.revision, Date().timeIntervalSince(loadedAt) < 20 { return }
+        let revision = session.revision
+        async let plan = Self.plan(session)
+        async let events = Self.events(session)
+        let (foundPlan, foundEvents) = await (plan, events)
+        todaysPlan = foundPlan
+        todaysEvents = foundEvents
+        loadedAt = .now
+        loadedRevision = revision
+        rebuild()
+        if selection == nil || !items.contains(where: { $0.id == selection }) { selection = items.first?.id }
     }
 
-    private func search() async {
-        searchTask?.cancel()
+    /// Today's newest plan that is not thrown away.
+    private static func plan(_ session: AppSession) async -> Plan? {
+        let today = Day.today()
+        guard let listing = try? await session.get("/plans", query: ["date": today, "kind": "day"]) as [PlanListing],
+              let newest = listing.filter({ $0.status != "discarded" }).max(by: { $0.id < $1.id }) else { return nil }
+        return try? await session.get("/plans/\(newest.id)") as Plan
+    }
+
+    /// Today's events on the calendars you plan with, the earliest first.
+    private static func events(_ session: AppSession) async -> [CalendarEvent] {
+        let today = Day.today()
+        let found = (try? await session.get("/calendar/events", query: ["from": today, "to": today]) as CalendarEvents)?.events ?? []
+        return found.filter { !$0.allDay }.sorted { $0.startLocal < $1.startLocal }
+    }
+
+    // MARK: Search
+
+    private func queryChanged() {
         let text = query.trimmingCharacters(in: .whitespaces)
-        guard text.count >= 2 else { results = .empty; selection = items.first?.id; return }
+        searchTask?.cancel()
+        // What the session has matches at once; the server's answer replaces it when it arrives.
+        rebuild()
+        selection = items.first?.id
+        guard text.count >= 2, resultsQuery != text else { return }
         searchTask = Task {
-            try? await Task.sleep(for: .milliseconds(180))
+            try? await Task.sleep(for: .milliseconds(150))
             guard !Task.isCancelled else { return }
             let found = (try? await Shared.session.get("/search", query: ["q": text]) as SearchResults) ?? .empty
             guard !Task.isCancelled else { return }
             results = found
+            resultsQuery = text
+            rebuild()
             selection = items.first?.id
         }
     }
 
     // MARK: Items
 
+    private var now: Int {
+        let parts = Calendar.current.dateComponents([.hour, .minute], from: .now)
+        return (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
+    }
+
+    /// Today's meetings that are not over, the soonest first.
+    private var upNext: [CalendarEvent] {
+        let today = Day.today(), now = now
+        return todaysEvents.filter { event in
+            let end = Clock.day(event.endLocal) > today ? 24 * 60 : Clock.minutes(event.endLocal)
+            return end > now && event.free != true
+        }
+    }
+
+    private func line(_ id: String, _ section: String, _ title: String, _ subtitle: String? = nil, icon: String, tint: Color = Theme.secondary,
+                         trailing: String? = nil, keywords: String = "", _ command: LauncherItem.Command) -> LauncherItem {
+        LauncherItem(id: "cmd-\(id)", section: section, title: title, subtitle: subtitle, trailing: trailing, icon: icon, tint: tint, kind: .command(command), keywords: keywords)
+    }
+
     private var commands: [LauncherItem] {
+        let session = Shared.session
         let planned = todaysPlan.map { !$0.isDrafting } ?? false
         var list: [LauncherItem] = []
-        list.append(.init(id: "cmd-new-task", section: "Create", title: "New task", subtitle: "At GitHub, ClickUp or Linear", trailing: newTaskShortcut, icon: "circle-plus", tint: Theme.accent, kind: .command(.newTask)))
+        list.append(line("new-task", "Create", "New task", "At GitHub, ClickUp or Linear", icon: "circle-plus", tint: Theme.accent, trailing: newTaskShortcut, keywords: "add create issue", .newTask))
+        if let next = NextTask.pick(session.todayTasks) {
+            list.append(line("start-next", "Create", "Start next task", next.title, icon: "sparkles", tint: Theme.accent, keywords: "agent work begin go", .startNext))
+        }
         if let plan = todaysPlan, !plan.isDrafting {
-            list.append(.init(id: "cmd-review", section: "Agenda", title: plan.isLocked ? "Open today's plan" : "Review today's plan",
-                              subtitle: "\(Clock.duration(plan.blocks.reduce(0) { $0 + $1.minutes })) across \(plan.blocks.count) \(plan.blocks.count == 1 ? "block" : "blocks")\(plan.isLocked ? ", on your calendar" : "")",
-                              icon: "calendar-clock", tint: Theme.accent, kind: .command(.reviewDay)))
+            list.append(line("review", "Agenda", plan.isLocked ? "Open today's plan" : "Review today's plan",
+                                "\(Clock.duration(plan.blocks.reduce(0) { $0 + $1.minutes })) across \(plan.blocks.count) \(plan.blocks.count == 1 ? "block" : "blocks")\(plan.isLocked ? ", on your calendar" : "")",
+                                icon: "calendar-clock", tint: Theme.accent, keywords: "agenda schedule", .reviewDay))
             if !plan.isLocked && !plan.blocks.isEmpty {
-                list.append(.init(id: "cmd-lock", section: "Agenda", title: "Approve & book today's plan", subtitle: "Adds the blocks to your calendar", icon: "calendar-plus", tint: Theme.success, kind: .command(.lockDay)))
+                list.append(line("lock", "Agenda", "Approve & book today's plan", "Adds the blocks to your calendar", icon: "calendar-plus", tint: Theme.success, keywords: "confirm schedule", .lockDay))
+            }
+            if !plan.isLocked {
+                list.append(line("replan", "Agenda", "Plan my day again", "From scratch, with the same request", icon: "rotate-cw", keywords: "re-plan redo rerun", .replanDay))
             }
         }
         if !planned {
-            list.append(.init(id: "cmd-plan-day", section: "Agenda", title: todaysPlan?.isDrafting == true ? "AI is planning today…" : "Plan my day", subtitle: "From your calendars and tasks, with AI", icon: "sparkles", tint: Theme.accent, kind: .command(.planDay)))
+            list.append(line("plan-day", "Agenda", todaysPlan?.isDrafting == true ? "AI is planning today…" : "Plan my day", "From your calendars and tasks, with AI",
+                                icon: "sparkles", tint: Theme.accent, keywords: "agenda schedule today", .planDay))
         }
-        list.append(.init(id: "cmd-plan-week", section: "Agenda", title: "Plan my week", subtitle: "Monday to Friday, around your meetings", icon: "calendar", kind: .command(.planWeek)))
-        list.append(.init(id: "cmd-plan-tomorrow", section: "Agenda", title: "Plan tomorrow", subtitle: nil, icon: "sunrise", kind: .command(.planTomorrow)))
-        list.append(.init(id: "cmd-sync", section: "Commands", title: "Sync all sources", subtitle: nil, icon: "refresh-cw", kind: .command(.sync)))
+        list.append(line("plan-week", "Agenda", "Plan my week", "Monday to Friday, around your meetings", icon: "calendar", keywords: "agenda schedule", .planWeek))
+        list.append(line("plan-tomorrow", "Agenda", "Plan tomorrow", icon: "sunrise", keywords: "agenda schedule", .planTomorrow))
+        list.append(line("sync", "Commands", "Sync all sources", icon: "refresh-cw", keywords: "refresh update github clickup linear jira", .sync))
         #if os(macOS)
-        list.append(.init(id: "cmd-open", section: "Commands", title: "Open pm", subtitle: "The full app", icon: "app-window", kind: .command(.openApp)))
+        list.append(line("record", "Commands", "Record a meeting", "Transcribe the call on this Mac", icon: "mic", keywords: "call transcript notes", .recordMeeting))
+        #endif
+        list.append(line("settings", "Commands", "Settings", icon: "settings", keywords: "preferences options shortcuts account", .openSettings))
+        #if os(macOS)
+        list.append(line("open", "Commands", "Open pm", "The full app", icon: "app-window", .openApp))
         #endif
         return list
     }
@@ -122,42 +196,78 @@ final class LauncherModel {
     }
 
     private func taskItem(_ task: PMTask, section: String) -> LauncherItem {
-        LauncherItem(id: "task-\(section)-\(task.id)", section: section, title: task.title,
-                     subtitle: [task.clientName, task.projectName, task.dueText].compactMap { $0 }.joined(separator: " · "),
-                     icon: task.isActive ? "circle-dot" : "circle-dashed", tint: task.isActive ? Theme.inProgress : task.isOverdue ? Theme.danger : Theme.secondary, kind: .task(task))
+        let problem = task.kind == "pr" ? PullRequestList.problem(task) : nil
+        return LauncherItem(id: "task-\(section)-\(task.id)", section: section, title: task.title,
+                            subtitle: ([problem] + [task.clientName, task.projectName, task.dueText]).compactMap { $0 }.joined(separator: " · "),
+                            icon: task.kind == "pr" ? "git-pull-request" : task.isActive ? "circle-dot" : "circle-dashed",
+                            tint: problem != nil || task.isOverdue ? Theme.danger : task.isActive ? Theme.inProgress : Theme.secondary, kind: .task(task))
     }
 
-    var items: [LauncherItem] {
+    private func eventItem(_ event: CalendarEvent, section: String) -> LauncherItem {
+        let today = Day.today()
+        let minutes = Clock.minutes(event.startLocal) - now
+        let soon = minutes > 0 && minutes <= 90 ? "in \(Clock.duration(minutes))" : minutes <= 0 ? "now" : nil
+        return LauncherItem(id: "event-\(event.key)", section: section, title: event.title,
+                            subtitle: [event.when(on: today), soon, event.videoUrl == nil ? nil : "Join with ↩"].compactMap { $0 }.joined(separator: " · "),
+                            icon: event.videoUrl == nil ? "calendar-days" : "link-2", tint: minutes <= 10 ? Theme.accent : Theme.secondary, kind: .event(event))
+    }
+
+    /// Tasks the session already has that match, for the moments before the server's search answers.
+    private func localTasks(_ text: String) -> [PMTask] {
+        let session = Shared.session
+        let overview = session.overview
+        let pool = (overview?.agents ?? []) + (overview?.focus ?? []) + (overview?.active ?? []) + session.todayTasks + session.pullRequests
+        var seen = Set<Int>()
+        return Array(pool.filter { task in
+            seen.insert(task.id).inserted && [task.title, task.clientName, task.projectName].compactMap { $0 }.joined(separator: " ").lowercased().contains(text)
+        }.prefix(10))
+    }
+
+    private func localProjects(_ text: String) -> [Project] {
+        Shared.session.projects.filter { ($0.name + " " + ($0.clientName ?? "")).lowercased().contains(text) }.prefix(5).map { $0 }
+    }
+
+    /// Builds the lines from the query and what is known now. Called when either changes, not when the view reads.
+    func rebuild() {
+        let session = Shared.session
         let text = query.trimmingCharacters(in: .whitespaces).lowercased()
         if text.isEmpty {
-            var list = commands
+            var list: [LauncherItem] = []
+            let meetings = upNext.prefix(2)
+            list += meetings.map { eventItem($0, section: "Up next") }
+            list += commands
             if let plan = todaysPlan, !plan.isDrafting {
-                list += plan.blocks.prefix(5).map { block in
+                list += plan.blocks.sorted { $0.startLocal < $1.startLocal }.prefix(5).map { block in
                     LauncherItem(id: "block-\(block.id)", section: "Today's plan", title: block.title, subtitle: "\(Clock.label(block.startLocal))–\(Clock.label(block.endLocal))",
                                  icon: block.onCalendar ? "calendar-check" : "clock", kind: .planBlock(block))
                 }
             }
             var seen = Set<Int>()
             func unique(_ tasks: [PMTask]) -> [PMTask] { tasks.filter { seen.insert($0.id).inserted } }
-            let agents = unique((overview?.agents ?? []).filter { $0.threadStatus == "needs_you" })
-            list += agents.map { taskItem($0, section: "Needs you") }
+            let overview = session.overview
+            list += unique((overview?.agents ?? []).filter { $0.threadStatus == "needs_you" }).map { taskItem($0, section: "Needs you") }
+            list += unique(session.pullRequests.filter(PullRequestList.needsAttention)).prefix(5).map { taskItem($0, section: "Pull requests to fix") }
             list += unique(overview?.focus ?? []).map { taskItem($0, section: "Focus") }
-            list += unique(dueToday).prefix(8).map { taskItem($0, section: "Due or planned") }
+            list += unique(session.todayTasks.filter { ($0.scheduledDay ?? "9999") <= Day.today() && !$0.isDone }).prefix(8).map { taskItem($0, section: "Due or planned") }
             list += unique(overview?.active ?? []).prefix(8).map { taskItem($0, section: "In progress") }
-            return list
+            items = list
+            return
         }
-        var list = (commands + pages).filter { ($0.title + " " + ($0.subtitle ?? "")).lowercased().contains(text) }
-        list += results.tasks.map { taskItem($0, section: "Tasks") }
-        list += results.projects.map { LauncherItem(id: "project-\($0.id)", section: "Projects", title: $0.name, subtitle: $0.clientName, icon: "folder-kanban", kind: .project($0)) }
-        list += results.clients.map { LauncherItem(id: "client-\($0.id)", section: "Clients", title: $0.name, subtitle: nil, icon: "users", kind: .client($0)) }
-        return list
+        let matching = (commands + pages).filter { ($0.title + " " + ($0.subtitle ?? "") + " " + $0.keywords).lowercased().contains(text) }
+        // The ones that start with what you typed come first.
+        var list = matching.filter { $0.title.lowercased().hasPrefix(text) } + matching.filter { !$0.title.lowercased().hasPrefix(text) }
+        list += upNext.filter { $0.title.lowercased().contains(text) }.map { eventItem($0, section: "Today's events") }
+        let answered = resultsQuery == text
+        list += (answered ? results.tasks : localTasks(text)).map { taskItem($0, section: "Tasks") }
+        list += (answered ? results.projects : localProjects(text)).map { LauncherItem(id: "project-\($0.id)", section: "Projects", title: $0.name, subtitle: $0.clientName, icon: "folder-kanban", kind: .project($0)) }
+        if answered { list += results.clients.map { LauncherItem(id: "client-\($0.id)", section: "Clients", title: $0.name, subtitle: nil, icon: "users", kind: .client($0)) } }
+        items = list
     }
 
     func move(_ offset: Int) {
-        let list = items
-        guard !list.isEmpty else { return }
-        let index = list.firstIndex { $0.id == selection } ?? (offset > 0 ? -1 : list.count)
-        selection = list[min(max(index + offset, 0), list.count - 1)].id
+        guard !items.isEmpty else { return }
+        let index = items.firstIndex { $0.id == selection } ?? (offset > 0 ? -1 : items.count)
+        selection = items[min(max(index + offset, 0), items.count - 1)].id
     }
 
     var selected: LauncherItem? { items.first { $0.id == selection } }
@@ -178,6 +288,14 @@ final class LauncherModel {
             if let id = block.taskId { router.openTask(id) }
             close()
             MainWindow.show()
+        case .event(let event):
+            close()
+            if let link = event.videoUrl, let url = URL(string: link) {
+                Platform.open(url)
+            } else {
+                router.show(.today)
+                MainWindow.show()
+            }
         case .project(let project):
             router.open(.project("\(project.clientSlug ?? "")/\(project.slug)"))
             close()
@@ -197,6 +315,7 @@ final class LauncherModel {
         switch item.kind {
         case .task(let task): router.show(.tasks); router.select(task)
         case .planBlock(let block): if let id = block.taskId { router.openTask(id) }
+        case .event: router.show(.today)
         case .project(let project): router.open(.project("\(project.clientSlug ?? "")/\(project.slug)"))
         case .client(let client): router.open(.client(client.slug))
         case .command(let command):
@@ -230,6 +349,9 @@ final class LauncherModel {
         case .newTask:
             close()
             presentNewTask()
+        case .startNext:
+            close()
+            _ = await session.startNextTask()
         case .goTo(let route):
             router.show(route)
             close()
@@ -243,6 +365,19 @@ final class LauncherModel {
                 DevicePlanner.start(plan, session: session)
                 session.didChangeData()
                 router.openPlan(kind: kind, date: date)
+                close()
+                MainWindow.show()
+            } catch {
+                message = error.localizedDescription
+            }
+        case .replanDay:
+            guard let plan = todaysPlan else { return }
+            message = "Planning again…"
+            do {
+                let next: Plan = try await session.client().send("POST", "/plans/\(plan.id)/rerun", body: EngineBody(engine: DevicePlanner.engine))
+                DevicePlanner.start(next, session: session)
+                session.didChangeData()
+                router.openPlan(kind: "day", date: Day.today())
                 close()
                 MainWindow.show()
             } catch {
@@ -266,6 +401,22 @@ final class LauncherModel {
         case .sync:
             close()
             await session.sync()
+        case .recordMeeting:
+            #if os(macOS)
+            close()
+            if !CallTranscription.shared.recorder.isRecording {
+                CallTranscription.shared.recordRequest = CTRecordRequest()
+                MainWindow.show()
+            }
+            #endif
+        case .openSettings:
+            close()
+            #if os(macOS)
+            NSApp.activate()
+            NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
+            #else
+            router.showSettings = true
+            #endif
         case .openApp:
             close()
             MainWindow.show()
@@ -282,6 +433,7 @@ struct LauncherView: View {
     var body: some View {
         @Bindable var model = model
         let items = model.items
+        let selected = model.selected
         VStack(spacing: 0) {
             HStack(spacing: 10) {
                 Lucide("search").foregroundStyle(Theme.secondary)
@@ -318,9 +470,9 @@ struct LauncherView: View {
                 if let message = model.message {
                     Text(message).font(Theme.small).foregroundStyle(Theme.secondary)
                 } else {
-                    Hint(keys: "↩", text: hintForReturn(model.selected))
+                    Hint(keys: "↩", text: hintForReturn(selected))
                     Hint(keys: "⌘↩", text: "Open in pm")
-                    if case .task = model.selected?.kind { Hint(keys: "⌘P", text: "Copy prompt") }
+                    if case .task = selected?.kind { Hint(keys: "⌘P", text: "Copy prompt") }
                 }
                 Spacer()
                 Hint(keys: "esc", text: "Close")
@@ -367,8 +519,10 @@ struct LauncherView: View {
     private func hintForReturn(_ item: LauncherItem?) -> String {
         switch item?.kind {
         case .task: "Start Agent"
+        case .event(let event): event.videoUrl == nil ? "Open" : "Join"
         case .command(.lockDay): "Book"
         case .command(.newTask): "Create"
+        case .command(.startNext): "Start"
         case .command(.goTo): "Open"
         case .command: "Run"
         case .some: "Open"

@@ -9,14 +9,14 @@ import { cn } from '../lib/utils.js';
 import EventList from './EventList.js';
 import TaskList from './TaskList.js';
 
-const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const CHIPS = 3;
 
 const longDay = (day) => new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' }).format(new Date(`${day}T12:00:00Z`));
 
 /**
  * A month of scheduled tasks and calendar events (what `show` lets through), a day to a cell (the day you planned a task for, else its
- * due date), weeks starting on Monday. A wide screen lists the first few in each cell; a narrow one shows a dot for each, events in their
+ * due date), weeks starting on Sunday. A wide screen lists the first few in each cell; a narrow one shows a dot for each, events in their
  * calendar's color and tasks in their client's. Choosing a day lists that day's events and tasks below, with everything the list view
  * lets you do to them. A day that is past is a little greyed, and says how many tasks were finished on it (`completed`, by day) in a
  * treatment of its own; choosing it lists those tasks too.

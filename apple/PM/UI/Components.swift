@@ -482,7 +482,7 @@ struct QuietButtonStyle: ButtonStyle {
                 .frame(height: 26)
                 .background(prominent ? Theme.accent : configuration.isPressed || lit ? Theme.selected : Theme.hover, in: RoundedRectangle(cornerRadius: 6))
                 .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(prominent ? .clear : Theme.divider, lineWidth: 1))
-                .opacity(configuration.isPressed ? 0.85 : prominent && lit ? 0.9 : 1)
+                .opacity(!enabled ? 0.4 : configuration.isPressed ? 0.85 : prominent && lit ? 0.9 : 1)
                 .onHover { hovering = $0 }
         }
     }
@@ -517,6 +517,7 @@ struct TintedButtonStyle: ButtonStyle {
                 .frame(height: 26)
                 .background(tint.opacity(configuration.isPressed ? 0.24 : hovering && enabled ? 0.12 : 0), in: RoundedRectangle(cornerRadius: 6))
                 .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(tint.opacity(0.45), lineWidth: 1))
+                .opacity(enabled ? 1 : 0.4)
                 .onHover { hovering = $0 }
         }
     }

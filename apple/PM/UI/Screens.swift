@@ -12,17 +12,36 @@ private func page<Content: View>(_ title: String, subtitle: String? = nil, @View
 
 // MARK: Today
 
-/// What needs working on now: overdue, planned or due today, and tomorrow.
+/// What needs working on now: overdue, planned or due today, and tomorrow, with the day's events and plan beside it (above it on the iPhone).
 struct TodayScreen: View {
+    #if !os(macOS)
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    private var phone: Bool { sizeClass == .compact }
+    #else
+    private var phone: Bool { false }
+    #endif
 
     var body: some View {
         VStack(spacing: 0) {
             // New task and Sync are toolbar items, not buttons on the page.
             PageTitle("Today").syncToolbar()
             Divider().overlay(Theme.divider)
-            Loaded(load: { session in try await session.get("/tasks", query: ["scheduled": "true", "limit": "500"]) as [PMTask] }) { tasks, _ in
-                ScrollView { TaskSections(sections: Self.sections(tasks), empty: "Nothing is overdue, or planned or due today or tomorrow. See Upcoming for what is further out.") }
+            if phone {
+                // One column: the day's events and plan, then the tasks.
+                tasks(in: { content in VStack(alignment: .leading, spacing: 0) { TodaySidebar(inline: true); Divider().overlay(Theme.divider); content } })
+            } else {
+                HStack(spacing: 0) {
+                    tasks(in: { $0 })
+                    Divider().overlay(Theme.divider)
+                    TodaySidebar().frame(width: 320)
+                }
             }
+        }
+    }
+
+    private func tasks<Wrapper: View>(in wrap: @escaping (TaskSections) -> Wrapper) -> some View {
+        Loaded(load: { session in try await session.get("/tasks", query: ["scheduled": "true", "limit": "500"]) as [PMTask] }) { tasks, _ in
+            ScrollView { wrap(TaskSections(sections: Self.sections(tasks), empty: "Nothing is overdue, or planned or due today or tomorrow. See Upcoming for what is further out.")) }
         }
     }
 
@@ -152,28 +171,50 @@ struct TasksScreen: View {
     @State private var focusOnly = false
     @State private var query = ""
 
+    private var statePicker: some View {
+        RichMenuPicker(selection: $state, options: [
+            .init("open", "Open", mark: .symbol("circle")), .init("active", "In progress", mark: .symbol("circle-dot", Theme.accent)),
+            .init("done", "Closed", mark: .symbol("circle-check", Theme.success)),
+            .init("completed", "Completed", mark: .symbol("circle-check", Theme.success)),
+            .init("not_planned", "Not planned", mark: .symbol("circle-x", Theme.secondary)), .init("all", "All", mark: .symbol("layers"))
+        ]).fixedSize()
+    }
+
+    private var sourcePicker: some View {
+        RichMenuPicker(selection: $source, options: [
+            .init("all", "Every source", mark: .symbol("layers")), .init("github", "GitHub", mark: .source("github")),
+            .init("clickup", "ClickUp", mark: .source("clickup")), .init("linear", "Linear", mark: .source("linear")),
+            .init("jira", "Jira", mark: .source("jira"))
+        ]).fixedSize()
+    }
+
     var body: some View {
         VStack(spacing: 0) {
+            // On the Mac the filters are in the window's toolbar; the iPhone and iPad keep them in the title row.
             PageTitle(title: "Tasks") {
+                #if !os(macOS)
                 HStack(spacing: 8) {
                     TextField("Filter", text: $query).textFieldStyle(.roundedBorder).frame(minWidth: 140, maxWidth: 160)
-                    RichMenuPicker(selection: $state, options: [
-                        .init("open", "Open", mark: .symbol("circle")), .init("active", "In progress", mark: .symbol("circle-dot", Theme.accent)),
-                        .init("done", "Closed", mark: .symbol("circle-check", Theme.success)),
-                        .init("completed", "Completed", mark: .symbol("circle-check", Theme.success)),
-                        .init("not_planned", "Not planned", mark: .symbol("circle-x", Theme.secondary)), .init("all", "All", mark: .symbol("layers"))
-                    ]).fixedSize()
-                    RichMenuPicker(selection: $source, options: [
-                        .init("all", "Every source", mark: .symbol("layers")), .init("github", "GitHub", mark: .source("github")),
-                        .init("clickup", "ClickUp", mark: .source("clickup")), .init("linear", "Linear", mark: .source("linear")),
-                        .init("jira", "Jira", mark: .source("jira"))
-                    ]).fixedSize()
+                    statePicker
+                    sourcePicker
                     Toggle(isOn: $focusOnly) { Lucide("star") }.toggleStyle(.button).help("Focus tasks only")
                 }
+                #endif
             }
             Divider().overlay(Theme.divider)
             TaskQuery(state: state, source: source, focusOnly: focusOnly, query: query)
         }
+        #if os(macOS)
+        .searchable(text: $query, placement: .toolbar, prompt: "Filter tasks")
+        .toolbar {
+            ToolbarItemGroup(placement: .principal) {
+                statePicker
+                sourcePicker
+                Toggle(isOn: $focusOnly) { Lucide(focusOnly ? "star-filled" : "star", size: 16) }.toggleStyle(.button)
+                    .help("Focus tasks only").accessibilityLabel("Focus tasks only")
+            }
+        }
+        #endif
     }
 }
 
@@ -239,6 +280,8 @@ struct UpcomingScreen: View {
         let to = style == .calendar ? weeks.last?.last ?? Day.today() : Day.adding(Self.eventDaysAhead, to: Day.today())
         VStack(spacing: 0) {
             PageTitle(title: "Upcoming", subtitle: style == .calendar ? Day.monthLabel(month) : nil) {
+                // On the Mac these are in the window's toolbar; the iPhone and iPad keep them in the title row.
+                #if !os(macOS)
                 HStack(spacing: 8) {
                     IconSegments(selection: $style, options: [.init(value: .list, title: "List", icon: "list"), .init(value: .calendar, title: "Calendar", icon: "calendar-days")])
                     Picker("Show", selection: $show) {
@@ -251,6 +294,7 @@ struct UpcomingScreen: View {
                         Button { step(1) } label: { Lucide("chevron-right") }.buttonStyle(.quiet).accessibilityLabel("Next month")
                     }
                 }
+                #endif
             }
             Divider().overlay(Theme.divider)
             Loaded(load: { session in try await Self.load(session, show: show, style: style, from: from, to: to) }) { content, _ in
@@ -266,6 +310,22 @@ struct UpcomingScreen: View {
             // Another filter, or another month (which needs other events), reads the page again.
             .id("\(show.rawValue)-\(style.rawValue)-\(style == .calendar ? month : "")")
         }
+        #if os(macOS)
+        .toolbar {
+            ToolbarItemGroup(placement: .principal) {
+                IconSegments(selection: $style, options: [.init(value: .list, title: "List", icon: "list"), .init(value: .calendar, title: "Calendar", icon: "calendar-days")])
+                Picker("Show", selection: $show) {
+                    ForEach(Show.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }
+                .pickerStyle(.segmented).labelsHidden().frame(width: 190)
+                if style == .calendar {
+                    Button { step(-1) } label: { Lucide("chevron-left", size: 16) }.help("Previous month").accessibilityLabel("Previous month")
+                    Button("Today") { month = String(Day.today().prefix(7)); selected = Day.today() }
+                    Button { step(1) } label: { Lucide("chevron-right", size: 16) }.help("Next month").accessibilityLabel("Next month")
+                }
+            }
+        }
+        #endif
         // ⌘T: on the calendar, back to this month with today chosen.
         .onChange(of: router.todayRequests) {
             guard style == .calendar else { return }
@@ -370,15 +430,40 @@ struct ProjectsScreen: View {
     /// False inside the iPhone's More stack, which pushes the projects itself.
     var stacked = true
     @State private var creating = false
+    /// Which projects to list: the active ones unless told otherwise.
+    @State private var status = "active"
+    @State private var search = ""
 
     var body: some View {
         PageStack(stacked: stacked) {
             VStack(spacing: 0) {
                 PageTitle(title: "Projects") {
+                    // On the Mac New project is in the window's toolbar.
+                    #if !os(macOS)
                     Button { creating = true } label: { Label("New project", icon: "plus") }.buttonStyle(.quiet)
+                    #endif
                 }
                 Divider().overlay(Theme.divider)
-                Loaded(load: { session in try await session.get("/projects") as [Project] }) { projects, _ in
+                HStack(spacing: 10) {
+                    SearchField(prompt: "Search projects", text: $search)
+                    RichMenuPicker(selection: $status, options: [
+                        .init("active", "Active", mark: .symbol("circle-dot", Theme.inProgress)),
+                        .init("paused", "Paused", mark: .symbol("circle-pause", Theme.secondary)),
+                        .init("done", "Done", mark: .symbol("circle-check", Theme.success)),
+                        .init("all", "All", mark: .symbol("layers"))
+                    ]).fixedSize()
+                }
+                .padding(.horizontal, 14).padding(.vertical, 8)
+                Divider().overlay(Theme.divider)
+                Loaded(load: { session in try await session.get("/projects", query: ["status": "all"]) as [Project] }) { all, _ in
+                    let needle = search.trimmingCharacters(in: .whitespaces)
+                    let projects = all.filter { project in
+                        (status == "all" || (project.status ?? "active") == status)
+                            && (needle.isEmpty || [project.name, project.slug, project.clientName, project.description].contains { $0?.localizedCaseInsensitiveContains(needle) == true })
+                    }
+                    if projects.isEmpty {
+                        Text(needle.isEmpty ? "No \(status == "all" ? "" : status + " ")projects." : "No projects match.").font(Theme.body).foregroundStyle(Theme.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(14)
+                    }
                     ScrollView {
                         LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
                             ForEach(Dictionary(grouping: projects) { $0.clientName ?? "No client" }.sorted { $0.key.localizedCaseInsensitiveCompare($1.key) == .orderedAscending }, id: \.key) { client, list in
@@ -396,6 +481,13 @@ struct ProjectsScreen: View {
             .taskPane()
             .newTaskToolbar()
             .launcherToolbar()
+            #if os(macOS)
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    Button { creating = true } label: { Label("New project", icon: "plus").labelStyle(.titleAndIcon) }.help("New project")
+                }
+            }
+            #endif
         }
         .sheet(isPresented: $creating) {
             ProjectFormView { project in router.open(.project("\(project.clientSlug ?? "")/\(project.slug)")) }.environment(Shared.session)
@@ -412,21 +504,29 @@ struct ProjectDetailScreen: View {
     /// Which of the project's tasks to list: the open ones, or the finished ones (either way, or only how they ended).
     @State private var state = "open"
 
+    /// Which of the project's tasks to list.
+    private var projectStatePicker: some View {
+        RichMenuPicker(selection: $state, options: [
+            .init("open", "Open", mark: .symbol("circle")),
+            .init("done", "Closed", mark: .symbol("circle-check", Theme.success)),
+            .init("completed", "Completed", mark: .symbol("circle-check", Theme.success)),
+            .init("not_planned", "Not planned", mark: .symbol("circle-x", Theme.secondary)),
+            .init("all", "All", mark: .symbol("layers"))
+        ]).fixedSize()
+    }
+
     var body: some View {
         Loaded(load: { [ref, state] session in try await session.get("/projects/\(APIClient.segment(ref))", query: ["state": state]) as ProjectDetail }, syncScope: { ["project": String($0.project.id)] }) { detail, _ in
             VStack(spacing: 0) {
                 PageTitle(title: detail.project.name, subtitle: [detail.project.clientName, (detail.project.githubRepos ?? []).isEmpty ? detail.project.githubRepo : (detail.project.githubRepos ?? []).joined(separator: ", "), (detail.project.repos ?? []).isEmpty ? detail.project.repoPath : (detail.project.repos ?? []).joined(separator: ", ")].compactMap { $0 }.joined(separator: " · ")) {
+                    // On the Mac these are in the window's toolbar.
+                    #if !os(macOS)
                     HStack(spacing: 8) {
-                        RichMenuPicker(selection: $state, options: [
-                            .init("open", "Open", mark: .symbol("circle")),
-                            .init("done", "Closed", mark: .symbol("circle-check", Theme.success)),
-                            .init("completed", "Completed", mark: .symbol("circle-check", Theme.success)),
-                            .init("not_planned", "Not planned", mark: .symbol("circle-x", Theme.secondary)),
-                            .init("all", "All", mark: .symbol("layers"))
-                        ]).fixedSize()
+                        projectStatePicker
                         Button { editing = detail.project } label: { Label("Edit", icon: "pencil") }.buttonStyle(.quiet)
                         Button(role: .destructive) { deleting = detail.project } label: { Label("Delete", icon: "trash-2") }.buttonStyle(.quiet)
                     }
+                    #endif
                 }
                 Divider().overlay(Theme.divider)
                 ScrollView {
@@ -441,6 +541,18 @@ struct ProjectDetailScreen: View {
                     }
                 }
             }
+            #if os(macOS)
+            .toolbar {
+                ToolbarItemGroup(placement: .primaryAction) {
+                    projectStatePicker
+                    Button { editing = detail.project } label: { Label("Edit", icon: "pencil").labelStyle(.titleAndIcon) }.help("Edit the project")
+                    Menu {
+                        Button("Delete", icon: "trash-2", role: .destructive) { deleting = detail.project }
+                    } label: { Lucide("ellipsis", size: 16) }
+                    .menuIcons().help("More").accessibilityLabel("More")
+                }
+            }
+            #endif
         }
         .id(state)
         .newTaskToolbar()
@@ -521,10 +633,13 @@ struct ClientDetailScreen: View {
         Loaded(load: { [slug] session in try await session.get("/clients/\(slug)") as ClientDetail }, syncScope: { _ in ["client": slug] }) { detail, _ in
             VStack(spacing: 0) {
                 PageTitle(title: detail.client.name, subtitle: ["\(detail.projects.count) projects", detail.client.linearInitiative?.name.map { "Linear: \($0)" }, detail.client.clickupWorkspace?.name.map { "ClickUp: \($0)" }].compactMap { $0 }.joined(separator: " · ")) {
+                    // On the Mac these are in the window's toolbar.
+                    #if !os(macOS)
                     HStack(spacing: 8) {
                         Button { editing = detail.client } label: { Label("Edit", icon: "pencil") }.buttonStyle(.quiet)
                         Button { Task { await copySummary() } } label: { Label("Copy the week's summary", icon: "clipboard") }.buttonStyle(.quiet)
                     }
+                    #endif
                 }
                 Divider().overlay(Theme.divider)
                 ScrollView {
@@ -539,6 +654,14 @@ struct ClientDetailScreen: View {
                     }
                 }
             }
+            #if os(macOS)
+            .toolbar {
+                ToolbarItemGroup(placement: .primaryAction) {
+                    Button { editing = detail.client } label: { Label("Edit", icon: "pencil").labelStyle(.titleAndIcon) }.help("Edit the client")
+                    Button { Task { await copySummary() } } label: { Label("Copy the week's summary", icon: "clipboard").labelStyle(.titleAndIcon) }
+                }
+            }
+            #endif
         }
         .newTaskToolbar()
         .sheet(item: $editing) { client in ClientFormView(client: client).environment(session) }

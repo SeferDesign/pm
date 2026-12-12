@@ -84,11 +84,17 @@ nonisolated enum Day {
         return String(format: "%04d-%02d", total / 12, total % 12 + 1)
     }
 
-    /// Every day a month's calendar shows, as whole weeks of seven starting on Monday (the first and last may spill into the next month).
+    /// The Sunday on or before a day: calendar grids start their weeks there (plans and the lists around them still count from Monday).
+    static func sunday(of day: String) -> String {
+        guard let date = date(day) else { return day }
+        return adding(-(calendar.component(.weekday, from: date) - 1), to: day)
+    }
+
+    /// Every day a month's calendar shows, as whole weeks of seven starting on Sunday (the first and last may spill into the next month).
     static func monthWeeks(_ month: String) -> [[String]] {
         let last = adding(-1, to: "\(addingMonths(1, to: month))-01")
         var weeks: [[String]] = []
-        var start = monday(of: "\(month)-01")
+        var start = sunday(of: "\(month)-01")
         while start <= last {
             weeks.append((0..<7).map { adding($0, to: start) })
             start = adding(7, to: start)

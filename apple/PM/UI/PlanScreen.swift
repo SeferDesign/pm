@@ -29,36 +29,51 @@ struct PlanScreen: View {
     @State private var failure: String?
 
     private var start: String { kind == "week" ? Day.monday(of: date) : date }
+    /// Nothing is planned in the past: a day before today, or a week that is over (one that has begun is planned from today on).
+    private var past: Bool { (kind == "week" ? Day.adding(6, to: start) : start) < Day.today() }
 
     var body: some View {
         VStack(spacing: 0) {
+            // On the Mac Day | Week and the arrows are in the window's toolbar; the iPhone and iPad keep them in the title row.
             PageTitle(title: "Plan", subtitle: kind == "week" ? "Week of \(Day.label(start))" : Day.label(date)) {
+                #if !os(macOS)
                 HStack(spacing: 8) {
-                    Picker("", selection: $kind) {
-                        Text("Day").tag("day")
-                        Text("Week").tag("week")
-                    }
-                    .pickerStyle(.segmented).labelsHidden().frame(width: 120)
-                    Button { date = Day.adding(kind == "week" ? -7 : -1, to: date) } label: { Lucide("chevron-left") }.buttonStyle(.quiet)
+                    kindPicker
+                    Button { step(-1) } label: { Lucide("chevron-left") }.buttonStyle(.quiet)
                     Button("Today") { date = Day.today() }.buttonStyle(.quiet)
-                    Button { date = Day.adding(kind == "week" ? 7 : 1, to: date) } label: { Lucide("chevron-right") }.buttonStyle(.quiet)
+                    Button { step(1) } label: { Lucide("chevron-right") }.buttonStyle(.quiet)
                 }
+                #endif
             }
             Divider().overlay(Theme.divider)
-            ScrollView {
-                if let plan {
-                    PlanBody(plan: plan, onChange: { self.plan = $0 }, onDiscard: { self.plan = nil; session.didChangeData() })
-                        .id("\(plan.id)-\(plan.revision ?? 0)-\(plan.status)")
-                } else if loaded {
-                    PlanStart(kind: kind, date: start) { self.plan = $0 }
-                } else if let failure {
-                    EmptyNote(text: failure)
-                } else {
-                    ProgressView().controlSize(.small).frame(maxWidth: .infinity).padding(40)
+            if plan == nil, loaded {
+                // A form, like the others (Meeting, a new client): it is the page, not something inside a scroll view.
+                PlanStart(kind: kind, date: start, past: past, selected: $date) { self.plan = $0 }
+                    .refreshable { await load() }
+            } else {
+                ScrollView {
+                    if let plan {
+                        PlanBody(plan: plan, onChange: { self.plan = $0 }, onDiscard: { self.plan = nil; session.didChangeData() })
+                            .id("\(plan.id)-\(plan.revision ?? 0)-\(plan.status)")
+                    } else if let failure {
+                        EmptyNote(text: failure)
+                    } else {
+                        ProgressView().controlSize(.small).frame(maxWidth: .infinity).padding(40)
+                    }
                 }
+                .refreshable { await load() }
             }
-            .refreshable { await load() }
         }
+        #if os(macOS)
+        .toolbar {
+            ToolbarItemGroup(placement: .principal) {
+                kindPicker
+                Button { step(-1) } label: { Lucide("chevron-left", size: 16) }.help(kind == "week" ? "Previous week" : "Previous day").accessibilityLabel("Previous")
+                Button("Today") { date = Day.today() }
+                Button { step(1) } label: { Lucide("chevron-right", size: 16) }.help(kind == "week" ? "Next week" : "Next day").accessibilityLabel("Next")
+            }
+        }
+        #endif
         .task(id: "\(kind)-\(start)-\(session.revision)") { await load() }
         .onChange(of: router.todayRequests) { date = Day.today() }
         .task(id: plan?.isDrafting == true) { await pollWhileDrafting() }
@@ -70,6 +85,16 @@ struct PlanScreen: View {
             }
         }
     }
+
+    private var kindPicker: some View {
+        Picker("", selection: $kind) {
+            Text("Day").tag("day")
+            Text("Week").tag("week")
+        }
+        .pickerStyle(.segmented).labelsHidden().frame(width: 120)
+    }
+
+    private func step(_ direction: Int) { date = Day.adding(direction * (kind == "week" ? 7 : 1), to: date) }
 
     private func load() async {
         do {
@@ -101,34 +126,51 @@ struct PlanScreen: View {
     }
 }
 
-private struct PlanStart: View {
+/// The first plan for a day or week: what to keep in mind and how to plan, then make it. The same grouped form as Meeting and the others.
+struct PlanStart: View {
     @Environment(AppSession.self) private var session
     var kind: String
     var date: String
+    /// The day or week is before today: it can be looked at but not planned.
+    var past = false
+    /// The page's chosen day: the mini calendar shows it (the week it is in, for a week) and changes it.
+    @Binding var selected: String
     var created: (Plan) -> Void
     @State private var instruction = ""
     @State private var busy: String?
     @State private var by = "project"
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Fits your tasks around your calendar. Nothing is booked until you approve it.")
-                .font(Theme.body).foregroundStyle(Theme.secondary)
-            TextField("Anything to keep in mind? Optional", text: $instruction).textFieldStyle(.roundedBorder)
-            Picker("Plan by", selection: $by) {
-                Text("Project").tag("project")
-                Text("Task").tag("task")
+        Form {
+            Section {
+                MiniCalendar(selected: $selected, week: kind == "week")
             }
-            .pickerStyle(.segmented)
-            HStack {
-                Button { Task { await make(claude: true) } } label: { Label(busy == "claude" ? "Planning…" : "Plan my \(kind) with AI", icon: "sparkles") }.buttonStyle(.prominent)
-                Button(busy == "rules" ? "Planning…" : "Plan without AI") { Task { await make(claude: false) } }.buttonStyle(.quiet)
+            Section {
+                TextField("Anything to keep in mind?", text: $instruction, prompt: Text("Optional, e.g. leave the afternoon clear"), axis: .vertical)
+                    .lineLimit(1...4)
+                LabeledContent("Plan by") {
+                    RichMenuPicker(selection: $by, options: [
+                        .init("project", "Project", mark: .symbol("folder-kanban")),
+                        .init("task", "Task", mark: .symbol("list-todo"))
+                    ])
+                }
+            } footer: {
+                if past {
+                    Text("Plans cannot be made for \(kind == "week" ? "a week" : "a day") before today.").foregroundStyle(Theme.danger)
+                } else {
+                    Text("Fits your tasks around your calendar. Nothing is booked until you approve it.")
+                }
             }
-            .disabled(busy != nil)
+            Section {
+                HStack(spacing: 8) {
+                    Button { Task { await make(claude: true) } } label: { Label(busy == "claude" ? "Planning…" : "Plan my \(kind) with AI", icon: "sparkles") }
+                        .buttonStyle(.prominent).keyboardShortcut(.defaultAction)
+                    Button(busy == "rules" ? "Planning…" : "Plan without AI") { Task { await make(claude: false) } }.buttonStyle(.quiet)
+                }
+                .disabled(busy != nil || past)
+            }
         }
-        .frame(maxWidth: 520, alignment: .leading)
-        .padding(20)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .pageForm()
         .task {
             if let settings: PlanningSettings = try? await session.get("/planning/settings"), let planBy = settings.planBy { by = planBy }
         }
@@ -208,6 +250,8 @@ struct PlanBody: View {
     }
 
     private var dirty: Bool { !edits.isEmpty }
+    /// A plan for days before today stays to look at, but is not planned again or revised.
+    private var past: Bool { plan.endDate < Day.today() }
     private var ignoredCount: Int { plan.days.reduce(0) { $0 + $1.events.filter { $0.ignored == true }.count } }
 
     var body: some View {
@@ -267,7 +311,39 @@ struct PlanBody: View {
         }
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
+        #if os(macOS)
+        .toolbar { ToolbarItemGroup(placement: .primaryAction) { toolbarActions(current) } }
+        #endif
     }
+
+    #if os(macOS)
+    /// The plan's buttons in the window's toolbar: Approve & book as the main one, Save and Undo while there are edits, the rest in a menu.
+    @ViewBuilder private func toolbarActions(_ current: [PlanBlock]) -> some View {
+        if plan.isLocked {
+            Button("Unbook") { Task { await run("unlock") { try await session.client().send("POST", "/plans/\(plan.id)/unlock") } } }.disabled(busy != nil)
+        } else {
+            if dirty {
+                Button("Undo") { edits = [:] }.disabled(busy != nil)
+                Button("Save") { Task { await run("save") { try await save(current) } } }.disabled(busy != nil)
+            }
+            Button(busy == "lock" ? "Booking…" : dirty ? "Save & book" : "Approve & book") { Task { await lock(current) } }
+                .buttonStyle(.borderedProminent).tint(Theme.accent).keyboardShortcut(.return, modifiers: .command)
+                .disabled(plan.isDrafting || current.isEmpty || busy != nil)
+        }
+        Menu {
+            if !plan.isLocked {
+                Button("Re-run", icon: "rotate-cw") { Task { await rerun() } }
+                    .disabled(plan.isDrafting || past)
+                    .help("Plan again from scratch with the same request, counting ignored events as free. Replaces your edits.")
+            }
+            Button("Discard", icon: "trash-2") { Task { await discard() } }
+        } label: { Lucide("ellipsis", size: 16) }
+            .menuIcons()
+            .disabled(busy != nil)
+            .help("More")
+            .accessibilityLabel("More")
+    }
+    #endif
 
     // MARK: Header
 
@@ -288,7 +364,10 @@ struct PlanBody: View {
                 HStack(spacing: 10) {
                     status
                     Spacer()
+                    // On the Mac the actions are in the window's toolbar.
+                    #if !os(macOS)
                     actions(current, primaryFirst: false)
+                    #endif
                 }
             }
         }
@@ -305,7 +384,7 @@ struct PlanBody: View {
                 Button("Save") { Task { await run("save") { try await save(current) } } }.buttonStyle(.quiet)
             }
             Button(busy == "rerun" ? "Planning…" : "Re-run") { Task { await rerun() } }.buttonStyle(.quiet)
-                .disabled(plan.isDrafting)
+                .disabled(plan.isDrafting || past)
                 .help("Plan again from scratch with the same request, counting ignored events as free. Replaces your edits.")
             if !primaryFirst { bookButton(current) }
         }
@@ -382,7 +461,7 @@ struct PlanBody: View {
                     TextField("Ask AI to change it: keep the afternoon clear", text: $instruction).textFieldStyle(.roundedBorder)
                         .onSubmit { Task { await revise() } }
                     Button { Task { await revise() } } label: { Label(busy == "revise" ? "Asking…" : "Revise", icon: "sparkles") }
-                        .buttonStyle(.quiet).disabled(instruction.trimmingCharacters(in: .whitespaces).isEmpty || busy != nil || plan.isDrafting)
+                        .buttonStyle(.quiet).disabled(instruction.trimmingCharacters(in: .whitespaces).isEmpty || busy != nil || plan.isDrafting || past)
                 }.padding(.top, 4)
             }
         }
@@ -675,5 +754,69 @@ private extension View {
         #else
         datePickerStyle(.compact)
         #endif
+    }
+}
+
+/// A month to choose the day (or week) to plan from: the chosen day, or the Monday-to-Sunday days of its week, in the accent color; today
+/// ringed; days of the neighbouring months dimmed. The same seven columns at any width.
+struct MiniCalendar: View {
+    @Binding var selected: String
+    /// Choosing a day chooses its whole week (Monday to Sunday).
+    var week = false
+    @State private var month: String
+
+    private static let weekdays = ["S", "M", "T", "W", "T", "F", "S"]
+
+    init(selected: Binding<String>, week: Bool = false) {
+        _selected = selected
+        self.week = week
+        _month = State(initialValue: String(selected.wrappedValue.prefix(7)))
+    }
+
+    var body: some View {
+        let today = Day.today()
+        let chosen = week ? Set((0..<7).map { Day.adding($0, to: Day.monday(of: selected)) }) : [selected]
+        VStack(spacing: 4) {
+            HStack(spacing: 4) {
+                Text(Day.monthLabel(month)).font(Theme.heading)
+                Spacer()
+                Button { month = Day.addingMonths(-1, to: month) } label: { Lucide("chevron-left").frame(width: 28, height: 28).contentShape(Rectangle()) }
+                    .buttonStyle(.hoverIcon).foregroundStyle(Theme.secondary).accessibilityLabel("Previous month")
+                Button { month = Day.addingMonths(1, to: month) } label: { Lucide("chevron-right").frame(width: 28, height: 28).contentShape(Rectangle()) }
+                    .buttonStyle(.hoverIcon).foregroundStyle(Theme.secondary).accessibilityLabel("Next month")
+            }
+            HStack(spacing: 0) {
+                ForEach(Array(Self.weekdays.enumerated()), id: \.offset) { _, name in
+                    Text(name).font(Theme.tiny).foregroundStyle(Theme.tertiary).frame(maxWidth: .infinity)
+                }
+            }
+            ForEach(Day.monthWeeks(month), id: \.first) { days in
+                HStack(spacing: 0) {
+                    ForEach(days, id: \.self) { day in cell(day, chosen: chosen.contains(day), today: today) }
+                }
+            }
+        }
+        .frame(maxWidth: 320)
+        .frame(maxWidth: .infinity)
+        .onChange(of: selected) { _, day in if !day.hasPrefix(month) { month = String(day.prefix(7)) } }
+    }
+
+    private func cell(_ day: String, chosen: Bool, today: String) -> some View {
+        let dimmed = !day.hasPrefix(month)
+        return Button { selected = week ? Day.monday(of: day) : day } label: {
+            Text("\(Int(day.suffix(2)) ?? 0)")
+                .font(Theme.small).monospacedDigit()
+                .foregroundStyle(chosen ? Theme.onAccent : dimmed ? Theme.tertiary : day < today ? Theme.secondary : Theme.primary)
+                .frame(maxWidth: .infinity, minHeight: Theme.scale > 1 ? 38 : 30)
+                .background {
+                    // A week is Monday to Sunday (as plans count it), so on a grid that starts on Sunday it can run over into the next row.
+                    if chosen { (week ? AnyShape(RoundedRectangle(cornerRadius: 8)) : AnyShape(Circle())).fill(Theme.accent).padding(2) }
+                    else if day == today && !chosen { Circle().strokeBorder(Theme.accent, lineWidth: 1.5).padding(2) }
+                }
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Day.label(day) + (day == today ? ", today" : ""))
+        .accessibilityAddTraits(chosen ? .isSelected : [])
     }
 }

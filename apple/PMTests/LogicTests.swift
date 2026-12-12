@@ -105,14 +105,15 @@ struct LogicTests {
         #expect(sections.flatMap { $0.tasks.map(\.id) } == [1, 2, 3])
     }
 
-    @Test func monthsStepAndLayOutAsMondayFirstWeeks() {
+    @Test func monthsStepAndLayOutAsSundayFirstWeeks() {
         #expect(Day.addingMonths(1, to: "2026-12") == "2027-01")
         #expect(Day.addingMonths(-1, to: "2026-01") == "2025-12")
         let weeks = Day.monthWeeks("2026-12") // 1 December 2026 is a Tuesday
         #expect(weeks.count == 5)
-        #expect(weeks.first?.first == "2026-11-30")
-        #expect(weeks.last?.last == "2027-01-03")
-        #expect(Day.monthWeeks("2027-02").count == 4)
+        #expect(weeks.first?.first == "2026-11-29")
+        #expect(weeks.last?.last == "2027-01-02")
+        #expect(Day.monthWeeks("2027-02").count == 5) // 1 February 2027 is a Monday, so the first week starts on Sunday 31 January
+        #expect(Day.sunday(of: "2026-12-13") == "2026-12-13" && Day.sunday(of: "2026-12-12") == "2026-12-06")
         #expect(Day.monthLabel("2026-12") == "December 2026")
     }
 

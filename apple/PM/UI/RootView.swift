@@ -177,7 +177,10 @@ private struct Sidebar: View {
     var body: some View {
         @Bindable var router = router
         VStack(alignment: .leading, spacing: 0) {
+            // On the Mac Search (the launcher) is in the window's toolbar.
+            #if !os(macOS)
             SidebarSearchField()
+            #endif
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {

@@ -200,6 +200,8 @@ function summaryOf(blocks, deferred, days) {
 export async function createPlan(deps, { kind, date, by = null, instruction = null, claude = true, device = false, now = Date.now() }) {
   const { store } = deps;
   const context = await buildContext(deps, { kind, date, by, now });
+  // Nothing is planned in the past: a day before today, or a week that is over (a week that has begun is planned from today on).
+  if ((kind === 'week' ? addDays(mondayOf(date), 6) : date) < context.today) fail(409, `Plans cannot be made for ${kind === 'week' ? 'a week' : 'a day'} before today`);
   if (!context.days.length) fail(409, kind === 'week' ? 'There are no working days left in that week' : 'That is not a day pm can plan');
   const drafted = await draftPlan(deps, context, { instruction, claude, device, now });
   const days = context.days.map((item) => item.day);
@@ -263,6 +265,7 @@ export async function rerunPlan(deps, plan, { claude = true, device = false, now
   const { store } = deps;
   if (plan.status === 'locked') fail(409, 'Unbook the plan first: its blocks are on your calendar');
   const context = await buildContext(deps, { kind: plan.kind, date: plan.start_date, by: plan.plan_by, now, ignored: plan.ignored_events });
+  if (plan.end_date < context.today) fail(409, 'That plan is for days before today, so it cannot be planned again');
   const drafted = await draftPlan(deps, context, { instruction: plan.instruction, claude, device, now });
   const updated = await store.updatePlan(plan.id, { ...drafted, revision: plan.revision + 1 });
   if (drafted.status === 'drafting' && !device) await store.createLaunch({ action: 'plan', title: `Re-run plan ${plan.start_date}`, options: { plan_id: plan.id } });
@@ -294,6 +297,7 @@ export async function applyProposal(deps, plan, { output, error }) {
 export async function revisePlan(deps, plan, instruction, { device = false, now = Date.now() } = {}) {
   const { store } = deps;
   const context = await buildContext(deps, { kind: plan.kind, date: plan.start_date, by: plan.plan_by, now, ignored: plan.ignored_events });
+  if (plan.end_date < context.today) fail(409, 'That plan is for days before today, so it cannot be revised');
   if (!context.settings.use_claude) fail(409, 'AI is switched off in the planning settings');
   if (!device && !(await deps.agentOnline())) fail(409, 'pm agent is not running on your Mac, and the AI runs through it. Start it with `pm agent install`');
   const request = planningRequest({

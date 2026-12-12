@@ -24,6 +24,30 @@ struct SnapshotTests {
         try? png.write(to: URL(fileURLWithPath: directory).appending(path: "\(name)-\(dark ? "dark" : "light").png"))
     }
 
+    /// Like `render`, but draws the view in a real (off-screen) window, which is how a `Form`, a `ScrollView` and the system's buttons
+    /// are drawn as they are on screen. The Mac only: the image renderer leaves those blank.
+    #if os(macOS)
+    @MainActor
+    private func renderInWindow<V: View>(_ view: V, name: String, dark: Bool, size: CGSize) async {
+        guard let directory = ProcessInfo.processInfo.environment["PM_SNAPSHOTS"] else { return }
+        let hosting = NSHostingView(rootView: view.frame(width: size.width, height: size.height).background(Theme.canvas)
+            .environment(Shared.session).environment(Shared.router))
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled], backing: .buffered, defer: false)
+        window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        window.contentView = hosting
+        NSApp.activate()
+        window.makeKeyAndOrderFront(nil)
+        for _ in 0..<6 {
+            try? await Task.sleep(for: .milliseconds(100))
+            hosting.layoutSubtreeIfNeeded()
+        }
+        guard let bitmap = hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds) else { return }
+        hosting.cacheDisplay(in: hosting.bounds, to: bitmap)
+        try? bitmap.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: directory).appending(path: "\(name)-\(dark ? "dark" : "light").png"))
+        window.orderOut(nil)
+    }
+    #endif
+
     private var tasks: [PMTask] {
         [
             PMTask(id: 1, title: "Review the deploy automations before Dana leaves", source: "clickup", state: "active", priority: "high", dueDate: "2026-12-08", focus: true, clientName: "Initech", clientColor: "#30443f", projectName: "Site Redesign"),
@@ -178,6 +202,7 @@ struct SnapshotTests {
             for query in ["", "task"] {
                 let model = LauncherModel()
                 model.query = query
+                model.rebuild()
                 var sections: [(title: String, items: [LauncherItem])] = []
                 for item in model.items {
                     if let index = sections.firstIndex(where: { $0.title == item.section }) { sections[index].items.append(item) } else { sections.append((item.section, [item])) }
@@ -201,6 +226,42 @@ struct SnapshotTests {
                 render(list, name: "launcher-phone\(query.isEmpty ? "" : "-typed")", dark: dark, size: CGSize(width: 390, height: 420))
                 #endif
             }
+        }
+    }
+
+    /// Today's sidebar (events, the plan and its buttons) and the new-plan form, which are what the Today page and the Plan page show.
+    @MainActor @Test func drawsTheTodaySidebarAndTheNewPlanForm() async throws {
+        let today = Day.today()
+        let json = """
+        {"id":3,"kind":"day","by":"task","start_date":"\(today)","end_date":"\(today)","status":"proposed","source":"claude","summary":"2 blocks","note":null,"revision":1,
+         "settings":{"work_start":"08:30","work_end":"16:30"},
+         "blocks":[{"id":"b1","task_id":7,"title":"Initech - Site Redesign","start_local":"\(today)T08:30","end_local":"\(today)T10:00","minutes":90,"reason":"overdue","on_calendar":false},
+                   {"id":"b2","task_id":8,"title":"Globex - Launch copy","start_local":"\(today)T13:00","end_local":"\(today)T14:00","minutes":60,"reason":"planned for today","on_calendar":false}],
+         "deferred":[],"days":[],"candidates":[],"problems":[]}
+        """
+        let events = """
+        [{"key":"e1","title":"Stand-up","all_day":false,"days":["\(today)"],"start_local":"\(today)T10:00","end_local":"\(today)T10:15","calendar":"Work","color":"#019eff","video_url":"https://meet.example.com/abc"},
+         {"key":"e2","title":"Call with Globex","all_day":false,"days":["\(today)"],"start_local":"\(today)T11:00","end_local":"\(today)T12:00","calendar":"Work","location":"Zoom"}]
+        """
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let plan = try decoder.decode(Plan.self, from: Data(json.utf8))
+        let found = try decoder.decode([CalendarEvent].self, from: Data(events.utf8))
+        for dark in [true, false] {
+            #if os(macOS)
+            await renderInWindow(TodayAgendaView(agenda: TodayAgenda(events: found, plan: plan), open: {}, replan: { _ in }), name: "today-sidebar", dark: dark, size: CGSize(width: 320, height: 560))
+            await renderInWindow(TodayAgendaView(agenda: TodayAgenda(events: [], plan: nil), open: {}, replan: { _ in }), name: "today-sidebar-empty", dark: dark, size: CGSize(width: 320, height: 240))
+            await renderInWindow(TodayAgendaView(agenda: TodayAgenda(events: found, plan: plan), inline: true, open: {}, replan: { _ in }), name: "today-sidebar-phone", dark: dark, size: CGSize(width: 390, height: 560))
+            await renderInWindow(PlanStart(kind: "day", date: today, selected: .constant(today)) { _ in }, name: "plan-start", dark: dark, size: CGSize(width: 700, height: 620))
+            await renderInWindow(PlanStart(kind: "week", date: Day.monday(of: today), selected: .constant(Day.monday(of: today))) { _ in }, name: "plan-start-week", dark: dark, size: CGSize(width: 700, height: 620))
+            await renderInWindow(PlanStart(kind: "day", date: today, selected: .constant(today)) { _ in }, name: "plan-start-phone", dark: dark, size: CGSize(width: 390, height: 640))
+            await renderInWindow(PlanStart(kind: "day", date: Day.adding(-3, to: today), past: true, selected: .constant(Day.adding(-3, to: today))) { _ in }, name: "plan-start-past", dark: dark, size: CGSize(width: 700, height: 620))
+            await renderInWindow(HStack(spacing: 10) { Button("Re-run") {}.buttonStyle(.quiet); Button("Approve & book") {}.buttonStyle(.prominent); Button("Mark done") {}.buttonStyle(.tinted(Theme.success)); Button("Disabled") {}.buttonStyle(.quiet).disabled(true) }.padding(20),
+                                 name: "buttons", dark: dark, size: CGSize(width: 520, height: 70))
+            #else
+            render(TodayAgendaView(agenda: TodayAgenda(events: found, plan: plan), inline: true, open: {}, replan: { _ in }), name: "today-sidebar-ios", dark: dark, size: CGSize(width: 390, height: 640))
+            render(HStack(spacing: 10) { Button("Re-run") {}.buttonStyle(.quiet); Button("Approve & book") {}.buttonStyle(.prominent) }.padding(20), name: "buttons-ios", dark: dark, size: CGSize(width: 390, height: 80))
+            #endif
         }
     }
 

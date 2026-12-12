@@ -279,11 +279,16 @@ export class MySqlStore {
 
   // ------------------------------------------------------------------------------------------------------ projects
 
-  async listProjects({ clientId, status } = {}) {
+  async listProjects({ clientId, status, q } = {}) {
     const where = ['c.archived = FALSE'];
     const values = [];
     if (clientId) { where.push('p.client_id = ?'); values.push(clientId); }
     if (status && status !== 'all') { where.push('p.status = ?'); values.push(status); }
+    if (q) {
+      where.push('(p.name LIKE ? OR p.slug LIKE ? OR c.name LIKE ? OR p.description LIKE ?)');
+      const like = `%${String(q).replace(/[\\%_]/g, '\\$&')}%`;
+      values.push(like, like, like, like);
+    }
     const rows = await this.query(`SELECT p.*, c.auto_pr AS client_auto_pr, c.notes_folder AS client_notes_folder, c.slug AS client_slug, c.name AS client_name, ${clientColorSql('c')} AS client_color,
         ${countColumns},
         MAX(COALESCE(t.source_updated_at, t.updated_at)) AS last_activity_at

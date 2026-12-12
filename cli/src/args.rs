@@ -254,6 +254,9 @@ pub(crate) enum Cmd {
         /// active (default), paused, done or all.
         #[arg(long)]
         status: Option<String>,
+        /// Only projects whose name, client or description has this text.
+        #[arg(long, short)]
+        q: Option<String>,
     },
     /// Show, add or change a project.
     Project(ProjectCmd),
@@ -797,6 +800,9 @@ pub(crate) enum NoteSub {
         /// Only this task's (its pm id).
         #[arg(long, conflicts_with_all = ["project", "client"])]
         task: Option<i64>,
+        /// Only notes whose title, text, client or project has this text.
+        #[arg(long, short)]
+        q: Option<String>,
     },
     /// Start a note, tied to a task, project, client or nothing. Its file goes in the client's and project's folder.
     New {

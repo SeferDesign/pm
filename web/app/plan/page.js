@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { getApiData, query } from '../../lib/api.js';
 import { today } from '../../lib/format.js';
 import { planningDay } from '../../lib/plan.js';
-import { mondayOf } from '../../lib/schedule.js';
+import { addDays, mondayOf } from '../../lib/schedule.js';
 import Notice from '../../components/Notice.js';
 import PageHeading from '../../components/PageHeading.js';
 import PlanNav from '../../components/PlanNav.js';
@@ -19,6 +19,8 @@ export default async function PlanPage({ searchParams }) {
   // Without a chosen day the planner opens on today, or on tomorrow once it is 2pm where you plan.
   const date = /^\d{4}-\d{2}-\d{2}$/.test(params.date || '') ? params.date : planningDay(new Date(), settings.data?.timezone || process.env.NEXT_PUBLIC_TIMEZONE || undefined);
   const start = kind === 'week' ? mondayOf(date) : date;
+  // Nothing is planned in the past: a day before today, or a week that is over.
+  const past = (kind === 'week' ? addDays(start, 6) : start) < now;
 
   const [plans, calendars] = await Promise.all([getApiData(`/plans${query({ date: start, kind })}`), getApiData('/calendars')]);
   if (plans.error) return <Notice>{plans.error}</Notice>;
@@ -36,7 +38,7 @@ export default async function PlanPage({ searchParams }) {
           Plans assume you are free all day and cannot create events. <Link href="/accounts" className="underline">Connect Google</Link>.
         </Notice>
       ) : null}
-      {plan ? <PlanView key={`${plan.data.id}-${plan.data.revision}-${plan.data.status}`} initial={plan.data} /> : <PlanStart kind={kind} date={start} claudeEnabled={settings.data?.use_claude !== false} defaultBy={settings.data?.plan_by || 'project'} />}
+      {plan ? <PlanView key={`${plan.data.id}-${plan.data.revision}-${plan.data.status}`} initial={plan.data} past={plan.data.end_date < now} /> : <PlanStart kind={kind} date={start} past={past} claudeEnabled={settings.data?.use_claude !== false} defaultBy={settings.data?.plan_by || 'project'} />}
     </>
   );
 }

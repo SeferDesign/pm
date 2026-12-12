@@ -257,7 +257,7 @@ pub(crate) fn month_range(month: &str) -> Option<(String, String)> {
     Some((format!("{year:04}-{number:02}-01"), day_string(day_number(&format!("{next_year:04}-{next_number:02}-01"))? - 1)))
 }
 
-/// A month ("2026-12") as a calendar of the scheduled tasks and events (a day's count under its number; weeks start on Monday), then each
+/// A month ("2026-12") as a calendar of the scheduled tasks and events (a day's count under its number; weeks start on Sunday), then each
 /// day's events and tasks. `completed` is the tasks finished on each past day (`{ "2026-12-10": [task, …] }`): a day that has some
 /// says how many, and lists them, apart from what was scheduled.
 pub(crate) fn calendar_text(tasks: &[Value], events: &[Value], completed: &Value, month: &str, today: &str) -> Result<String, String> {
@@ -296,8 +296,9 @@ pub(crate) fn calendar_text(tasks: &[Value], events: &[Value], completed: &Value
     for list in days.values_mut() {
         list.sort_by_key(|entry| entry.0);
     }
-    let mut lines = vec![format!("{} {year}", NAMES[number - 1]), " Mon  Tue  Wed  Thu  Fri  Sat  Sun".to_string()];
-    let mut start = first - weekday(first);
+    let mut lines = vec![format!("{} {year}", NAMES[number - 1]), " Sun  Mon  Tue  Wed  Thu  Fri  Sat".to_string()];
+    // The grid's weeks start on Sunday (`weekday` counts from Monday).
+    let mut start = first - (weekday(first) + 1) % 7;
     while start < end {
         let (mut numbers, mut counts) = (String::new(), String::new());
         for found in start..start + 7 {
