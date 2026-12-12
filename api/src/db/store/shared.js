@@ -1,0 +1,217 @@
+// Helpers the store's modules share: what the API presents for each row, and the SQL that selects it.
+import { createHash } from 'node:crypto';
+import { outcomeOf } from '../../outcome.js';
+export const projectStatuses = ['active', 'paused', 'done'];
+/** The apps an agent can be started in. `t3` is the default, and the only one pm follows afterwards (threads, status). */
+export const agentApps = ['t3', 'claude', 'codex'];
+export const defaultAgentApp = 't3';
+/** `agent` is resolved to one of agentApps (the project's choice, else the account's) before it is queued. */
+export const launchActions = ['agent', ...agentApps, 'rex', 'editor'];
+export const clientFields = ['slug', 'name', 'color', 'notes_folder', 'biz_client_id', 'linear_initiative', 'clickup_workspace', 'instructions', 'auto_pr', 'archived'];
+export const projectFields = ['client_id', 'slug', 'name', 'status', 'description', 'repos', 'base_branch', 'instructions', 'agent_provider', 'agent_model', 'agent_app', 'auto_pr', 'github_repos', 'github_account_id', 'clickup_targets', 'clickup_account_id', 'linear_targets', 'linear_account_id', 'jira_targets', 'jira_account_id', 'assigned_only', 'notes_file'];
+export const accountColumns = 'id, provider, external_id, login, name, avatar_url, scopes, token_expires_at, disabled_at, status, status_message, checked_at, created_at, updated_at';
+
+/** MySQL's UTC "YYYY-MM-DD HH:MM:SS" for a Date. */
+export const sqlTime = (date = new Date()) => date.toISOString().slice(0, 19).replace('T', ' ');
+/** The other way: a stored UTC time as ISO 8601, or null. */
+export const isoTime = (value) => (value ? `${String(value).replace(' ', 'T')}Z` : null);
+export const json = (value) => (typeof value === 'string' ? JSON.parse(value) : value ?? []);
+/** The thread id at the end of a T3 link. Ids can carry a colon, which links write as %3A. */
+export function threadIdOf(link) {
+  const last = String(link).split(/[?#]/)[0].replace(/\/+$/, '').split('/').pop();
+  try {
+    return decodeURIComponent(last);
+  } catch {
+    return last;
+  }
+}
+
+export const externalKey = (source, externalId) => createHash('sha256').update(`${source}:${externalId}`).digest('hex');
+
+/**
+ * The color a client shows: its own when one was picked, else the color of the Linear initiative it is tied to (kept in
+ * the tie, and re-read on every sync). `color` is what to draw; `own_color` is the override (what an edit form shows),
+ * and `linear_color` is what Linear says.
+ */
+export function clientColors(row) {
+  const tie = row.linear_initiative ? json(row.linear_initiative) : null;
+  const own = row.color || null;
+  const linear = tie?.color || null;
+  return { color: own ?? linear, own_color: own, linear_color: linear };
+}
+/** The same choice in SQL, for the `client_color` that tasks, projects and events carry. */
+export const clientColorSql = (alias) => `COALESCE(${alias}.color, NULLIF(JSON_UNQUOTE(JSON_EXTRACT(${alias}.linear_initiative, '$.color')), 'null'))`;
+
+export function presentClient(row) {
+  if (!row) return null;
+  return {
+    ...row,
+    ...('linear_initiative' in row && clientColors(row)),
+    archived: Boolean(row.archived),
+    ...('auto_pr' in row && { auto_pr: Boolean(row.auto_pr) }),
+    ...('linear_initiative' in row && { linear_initiative: row.linear_initiative ? json(row.linear_initiative) : null }),
+    ...('clickup_workspace' in row && { clickup_workspace: row.clickup_workspace ? json(row.clickup_workspace) : null }),
+    ...('clickup_targets' in row && { clickup_targets: json(row.clickup_targets) }),
+    ...('linear_targets' in row && { linear_targets: json(row.linear_targets) }),
+    ...('jira_targets' in row && { jira_targets: json(row.jira_targets) }),
+    ...('assigned_only' in row && { assigned_only: Boolean(row.assigned_only) }),
+    ...('auto_pr' in row && { auto_pr: row.auto_pr === null ? null : Boolean(row.auto_pr) }),
+    ...('client_auto_pr' in row && { client_auto_pr: Boolean(row.client_auto_pr) }),
+    created_at: isoTime(row.created_at),
+    updated_at: isoTime(row.updated_at),
+    ...(row.open_count !== undefined && { open_count: Number(row.open_count), active_count: Number(row.active_count), project_count: Number(row.project_count) })
+  };
+}
+
+/** A project's folders on the Mac: `repos`, and `repo_path` (the first) for anything that wants just one. */
+export const reposOf = (value) => (value ? json(value) : []);
+
+export function presentProject(row) {
+  if (!row) return null;
+  return {
+    ...row,
+    ...('repos' in row && { repos: reposOf(row.repos), repo_path: reposOf(row.repos)[0] ?? null }),
+    ...('github_repos' in row && { github_repos: reposOf(row.github_repos), github_repo: reposOf(row.github_repos)[0] ?? null }),
+    ...('clickup_targets' in row && { clickup_targets: json(row.clickup_targets) }),
+    ...('linear_targets' in row && { linear_targets: json(row.linear_targets) }),
+    ...('jira_targets' in row && { jira_targets: json(row.jira_targets) }),
+    ...('assigned_only' in row && { assigned_only: Boolean(row.assigned_only) }),
+    created_at: isoTime(row.created_at),
+    updated_at: isoTime(row.updated_at),
+    ...(row.open_count !== undefined && { open_count: Number(row.open_count), active_count: Number(row.active_count) })
+  };
+}
+
+/**
+ * Where a pull request stands, for a task that is one or has one open: { checks, review, mergeable, threads, head_ref } (each
+ * null when GitHub did not say), or null for a task with no pull request.
+ */
+export function prStatus(row) {
+  const own = row.kind === 'pr';
+  if (!own && !Number(row.pr_count || 0)) return null;
+  const pick = (name) => (own ? row[name] : row[`lpr_${name}`]) ?? null;
+  return { checks: pick('pr_checks'), review: pick('pr_review'), mergeable: pick('pr_mergeable'), threads: pick('pr_threads') === null ? null : Number(pick('pr_threads')), head_ref: pick('pr_head_ref') };
+}
+
+export function presentTask(row) {
+  if (!row) return null;
+  return {
+    ...row,
+    ...('project_repos' in row && { project_repos: reposOf(row.project_repos), project_repo_path: reposOf(row.project_repos)[0] ?? null }),
+    focus: Boolean(row.focus),
+    open_pr: Boolean(row.open_pr),
+    parent_id: row.parent_id ?? null,
+    parent_title: row.parent_name ?? row.parent_title ?? null,
+    parent_name: undefined,
+    subtask_count: Number(row.subtask_count || 0),
+    pr_status: prStatus(row),
+    pr_checks: undefined,
+    pr_review: undefined,
+    pr_mergeable: undefined,
+    pr_threads: undefined,
+    pr_head_ref: undefined,
+    lpr_pr_checks: undefined,
+    lpr_pr_review: undefined,
+    lpr_pr_mergeable: undefined,
+    lpr_pr_threads: undefined,
+    lpr_pr_head_ref: undefined,
+    recurring: Boolean(row.recurring),
+    recurring_label: row.recurring_label ?? null,
+    pr_count: Number(row.pr_count || 0),
+    pr_url: row.pr_url ?? null,
+    thread_status: row.thread_status ?? null,
+    thread_link: row.thread_link ?? null,
+    vanished: Boolean(row.vanished),
+    outcome: outcomeOf(row.state, row.status),
+    estimate_minutes: row.estimate_minutes ?? null,
+    source_estimate_minutes: row.source_estimate_minutes ?? null,
+    planned_for: row.planned_for ? String(row.planned_for).slice(0, 10) : null,
+    completed_at: isoTime(row.completed_at),
+    labels: json(row.labels),
+    assignees: json(row.assignees),
+    due_date: row.due_date ? String(row.due_date).slice(0, 10) : null,
+    start_date: row.start_date ? String(row.start_date).slice(0, 10) : null,
+    source_created_at: isoTime(row.source_created_at),
+    source_updated_at: isoTime(row.source_updated_at),
+    seen_at: isoTime(row.seen_at),
+    created_at: isoTime(row.created_at),
+    updated_at: isoTime(row.updated_at)
+  };
+}
+
+export function clientRow(input) {
+  const fields = pick(input, clientFields);
+  for (const field of ['linear_initiative', 'clickup_workspace']) {
+    if (fields[field] !== undefined) fields[field] = fields[field] ? JSON.stringify(fields[field]) : null;
+  }
+  return fields;
+}
+
+export function projectRow(input) {
+  const fields = pick(input, projectFields);
+  for (const field of ['repos', 'github_repos', 'clickup_targets', 'linear_targets', 'jira_targets']) {
+    if (fields[field] !== undefined) fields[field] = fields[field]?.length ? JSON.stringify(fields[field]) : null;
+  }
+  return fields;
+}
+
+export function presentPlan(row) {
+  if (!row) return null;
+  return {
+    ...row, start_date: String(row.start_date).slice(0, 10), end_date: String(row.end_date).slice(0, 10),
+    blocks: json(row.blocks), deferred: json(row.deferred), ignored_events: row.ignored_events ? json(row.ignored_events) : [], request: row.request ? json(row.request) : null,
+    locked_at: isoTime(row.locked_at), created_at: isoTime(row.created_at), updated_at: isoTime(row.updated_at)
+  };
+}
+
+export function presentAccount(row) {
+  if (!row) return null;
+  return { ...row, token_expires_at: isoTime(row.token_expires_at), disabled_at: isoTime(row.disabled_at), disabled: Boolean(row.disabled_at), checked_at: isoTime(row.checked_at), created_at: isoTime(row.created_at), updated_at: isoTime(row.updated_at) };
+}
+
+export function presentPmNote(row) {
+  if (!row) return null;
+  const id = (value) => (value == null ? null : Number(value));
+  return { ...row, id: Number(row.id), client_id: id(row.client_id), project_id: id(row.project_id), task_id: id(row.task_id), version: Number(row.version), deleted: Boolean(row.deleted), created_at: isoTime(row.created_at), updated_at: isoTime(row.updated_at) };
+}
+
+export function presentLaunch(row) {
+  if (!row) return null;
+  return { ...row, options: row.options ? json(row.options) : null, output: row.output ? json(row.output) : null, created_at: isoTime(row.created_at), claimed_at: isoTime(row.claimed_at), finished_at: isoTime(row.finished_at) };
+}
+
+export function pick(input, fields) {
+  return Object.fromEntries(fields.filter((field) => input[field] !== undefined).map((field) => [field, input[field]]));
+}
+
+// With the parent task (when pm has it) and how many of the task's own subtasks are still open.
+export const taskSelect = `SELECT t.*, c.slug AS client_slug, c.name AS client_name, ${clientColorSql('c')} AS client_color,
+  p.slug AS project_slug, p.name AS project_name, p.repos AS project_repos,
+  COALESCE(p.auto_pr, c.auto_pr, FALSE) AS open_pr, c.instructions AS client_instructions, p.instructions AS project_instructions,
+  pt.id AS parent_id, COALESCE(pt.title, t.parent_title) AS parent_name,
+  (SELECT COUNT(*) FROM tasks ch WHERE ch.parent_key = t.external_key AND ch.state <> 'done') AS subtask_count,
+  (SELECT COUNT(*) FROM tasks pr WHERE pr.closes_key = t.external_key AND pr.state <> 'done') AS pr_count,
+  (SELECT pr.url FROM tasks pr WHERE pr.closes_key = t.external_key AND pr.state <> 'done' ORDER BY pr.id DESC LIMIT 1) AS pr_url,
+  (SELECT pr.pr_checks FROM tasks pr WHERE pr.closes_key = t.external_key AND pr.state <> 'done' ORDER BY pr.id DESC LIMIT 1) AS lpr_pr_checks,
+  (SELECT pr.pr_review FROM tasks pr WHERE pr.closes_key = t.external_key AND pr.state <> 'done' ORDER BY pr.id DESC LIMIT 1) AS lpr_pr_review,
+  (SELECT pr.pr_mergeable FROM tasks pr WHERE pr.closes_key = t.external_key AND pr.state <> 'done' ORDER BY pr.id DESC LIMIT 1) AS lpr_pr_mergeable,
+  (SELECT pr.pr_threads FROM tasks pr WHERE pr.closes_key = t.external_key AND pr.state <> 'done' ORDER BY pr.id DESC LIMIT 1) AS lpr_pr_threads,
+  (SELECT pr.pr_head_ref FROM tasks pr WHERE pr.closes_key = t.external_key AND pr.state <> 'done' ORDER BY pr.id DESC LIMIT 1) AS lpr_pr_head_ref,
+  (SELECT th.status FROM task_threads th WHERE th.task_id = t.id AND th.status <> 'settled'
+    ORDER BY FIELD(th.status, 'needs_you', 'working', 'idle'), th.id DESC LIMIT 1) AS thread_status,
+  (SELECT th.link FROM task_threads th WHERE th.task_id = t.id AND th.status <> 'settled'
+    ORDER BY FIELD(th.status, 'needs_you', 'working', 'idle'), th.id DESC LIMIT 1) AS thread_link
+  FROM tasks t JOIN clients c ON c.id = t.client_id LEFT JOIN projects p ON p.id = t.project_id
+  LEFT JOIN tasks pt ON pt.external_key = t.parent_key`;
+
+// Open tasks first by how far along they are, then focused ones, then those due soonest, then the newest.
+export const taskOrder = `ORDER BY FIELD(t.state, 'active', 'open', 'done'), t.focus DESC, t.due_date IS NULL, t.due_date,
+  COALESCE(t.source_updated_at, t.created_at) DESC, t.id DESC`;
+
+// Finished tasks, the latest first: what you want to see when you look back.
+export const finishedOrder = 'ORDER BY COALESCE(t.completed_at, t.source_updated_at, t.created_at) DESC, t.id DESC';
+
+// A pull request that names an open task is shown with that task, not on its own.
+export const hideLinkedPullRequests = "NOT (t.kind = 'pr' AND EXISTS (SELECT 1 FROM tasks linked WHERE linked.external_key = t.closes_key AND linked.state <> 'done'))";
+
+export const countColumns = `COALESCE(SUM(t.state IN ('open', 'active')), 0) AS open_count, COALESCE(SUM(t.state = 'active'), 0) AS active_count`;

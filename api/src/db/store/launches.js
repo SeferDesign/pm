@@ -1,0 +1,67 @@
+import { isoTime, json, presentLaunch } from './shared.js';
+
+// Launches: part of the flat MySqlStore API (see ../store.js).
+export const launchesMethods = {
+  async createLaunch({ taskId = null, projectId = null, action, title, options = null }) {
+    const [result] = await this.pool.query('INSERT INTO launches (task_id, project_id, action, title, options) VALUES (?, ?, ?, ?, ?)',
+      [taskId, projectId, action, String(title || '').slice(0, 1024), options ? JSON.stringify(options) : null]);
+    return this.getLaunch(result.insertId);
+  },
+
+  async getLaunch(id) {
+    const [row] = await this.query('SELECT * FROM launches WHERE id = ?', [Number(id) || 0]);
+    return presentLaunch(row);
+  },
+
+  /**
+   * Launches are a queue, not a history: finished ones go after 30 days. The exceptions are the agents' (T3 Code, Claude Code
+   * and Codex), which are the history of what was tried on a task and how it went, and a T3 thread's link is how pm finds the
+   * thread for a task again: those are kept for a year.
+   */
+  async pruneLaunches() {
+    const [result] = await this.pool.query(`DELETE FROM launches WHERE status IN ('done', 'failed', 'expired') AND (
+      (finished_at < UTC_TIMESTAMP() - INTERVAL 30 DAY AND action NOT IN ('t3', 'claude', 'codex'))
+      OR finished_at < UTC_TIMESTAMP() - INTERVAL 365 DAY)`);
+    return result.affectedRows;
+  },
+
+  /** Agent launches (newest first), each with the thread it started when pm follows one: a task's, or every task's in the last `days`. */
+  async listAgentRuns({ taskId = null, days = null, limit = 500 } = {}) {
+    const where = ["l.action IN ('t3', 'claude', 'codex')"];
+    const values = [];
+    if (taskId !== null) { where.push('l.task_id = ?'); values.push(Number(taskId)); }
+    if (days !== null) { where.push('l.created_at > UTC_TIMESTAMP() - INTERVAL ? DAY'); values.push(Number(days)); }
+    const rows = await this.query(`SELECT l.id, l.task_id, l.project_id, l.action, l.title, l.status, l.message, l.result_url, l.options, l.created_at, l.finished_at,
+        t.title AS task_title, th.status AS thread_row_status, th.pr_url, th.pr_state, th.checked_at AS thread_checked_at
+      FROM launches l LEFT JOIN tasks t ON t.id = l.task_id LEFT JOIN task_threads th ON th.task_id = l.task_id AND th.link = l.result_url
+      WHERE ${where.join(' AND ')} ORDER BY l.id DESC LIMIT ?`, [...values, Number(limit)]);
+    return rows.map((row) => ({ ...row, options: row.options ? json(row.options) : null, created_at: isoTime(row.created_at), finished_at: isoTime(row.finished_at), thread_checked_at: isoTime(row.thread_checked_at) }));
+  },
+
+  /** Hands the oldest queued launch to one agent. The conditional update makes sure two agents never get the same one. */
+  async claimLaunch() {
+    // Launches nobody picked up within ten minutes are stale: running them now would surprise you.
+    await this.pool.query(`UPDATE launches SET status = 'expired', finished_at = UTC_TIMESTAMP()
+      WHERE status = 'queued' AND created_at < UTC_TIMESTAMP() - INTERVAL 10 MINUTE`);
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const [next] = await this.query("SELECT id FROM launches WHERE status = 'queued' ORDER BY id LIMIT 1");
+      if (!next) return null;
+      const [result] = await this.pool.query("UPDATE launches SET status = 'running', claimed_at = UTC_TIMESTAMP() WHERE id = ? AND status = 'queued'", [next.id]);
+      if (result.affectedRows) return this.getLaunch(next.id);
+    }
+    return null;
+  },
+
+  /** Links from a task's earlier successful launches of one kind (its T3 threads), newest first. */
+  async launchResults(taskId, action, limit = 5) {
+    const rows = await this.query(`SELECT result_url FROM launches WHERE task_id = ? AND action = ? AND status = 'done'
+      AND result_url IS NOT NULL ORDER BY id DESC LIMIT ?`, [taskId, action, limit]);
+    return [...new Set(rows.map((row) => row.result_url))];
+  },
+
+  async finishLaunch(id, { ok, message, url, output = null }) {
+    await this.pool.query("UPDATE launches SET status = ?, message = ?, result_url = ?, output = ?, finished_at = UTC_TIMESTAMP() WHERE id = ? AND status IN ('running', 'queued')",
+      [ok ? 'done' : 'failed', message ? String(message).slice(0, 4000) : null, url || null, output == null ? null : JSON.stringify(output), id]);
+    return this.getLaunch(id);
+  },
+};

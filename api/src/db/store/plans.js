@@ -1,0 +1,156 @@
+import { sqlTime, isoTime, threadIdOf, externalKey, clientColorSql, presentTask, presentPlan, pick, taskSelect } from './shared.js';
+
+// Plans: part of the flat MySqlStore API (see ../store.js).
+export const plansMethods = {
+  async createPlan(plan) {
+    const [result] = await this.pool.query(`INSERT INTO plans (user_id, kind, plan_by, start_date, end_date, status, source, summary, note, instruction, blocks, deferred, request)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [plan.user_id ?? null, plan.kind, plan.plan_by || 'task', plan.start_date, plan.end_date, plan.status || 'proposed', plan.source || 'rules', plan.summary ?? null,
+      plan.note ?? null, plan.instruction ?? null, JSON.stringify(plan.blocks || []), JSON.stringify(plan.deferred || []), plan.request ? JSON.stringify(plan.request) : null]);
+    return this.getPlan(result.insertId);
+  },
+
+  async getPlan(id) {
+    const [row] = await this.query('SELECT * FROM plans WHERE id = ?', [Number(id) || 0]);
+    return presentPlan(row);
+  },
+
+  async updatePlan(id, changes) {
+    const fields = pick(changes, ['status', 'source', 'summary', 'note', 'instruction', 'revision', 'locked_at', 'request']);
+    for (const name of ['blocks', 'deferred', 'ignored_events']) if (changes[name] !== undefined) fields[name] = JSON.stringify(changes[name]);
+    if (fields.request !== undefined && fields.request !== null) fields.request = JSON.stringify(fields.request);
+    if (Object.keys(fields).length) await this.pool.query('UPDATE plans SET ? WHERE id = ?', [fields, id]);
+    return this.getPlan(id);
+  },
+
+  /** Plans whose dates touch [from, to], newest first; `kind` narrows them. With `userId`, that person's plans and the ones nobody owns. */
+  async listPlans({ from, to, kind, status, userId } = {}) {
+    const where = ['1 = 1'];
+    const values = [];
+    if (userId) { where.push('(user_id IS NULL OR user_id = ?)'); values.push(userId); }
+    if (from) { where.push('end_date >= ?'); values.push(from); }
+    if (to) { where.push('start_date <= ?'); values.push(to); }
+    if (kind) { where.push('kind = ?'); values.push(kind); }
+    if (status) { where.push('status = ?'); values.push(status); }
+    return (await this.query(`SELECT * FROM plans WHERE ${where.join(' AND ')} ORDER BY id DESC LIMIT 100`, values)).map(presentPlan);
+  },
+
+  async deletePlan(id) {
+    const [result] = await this.pool.query('DELETE FROM plans WHERE id = ?', [id]);
+    return result.affectedRows > 0;
+  },
+
+  /** Open tasks with what pull request matching needs. */
+  async linkableTasks() {
+    return this.query("SELECT id, client_id, source, kind, external_id, external_key, title, body, state, closes_key FROM tasks WHERE state <> 'done'");
+  },
+
+  /** Records which task each pull request names ({ pullRequestId: externalKey | null }), changing only what differs. */
+  async setClosesKeys(matches, current) {
+    let changed = 0;
+    for (const [id, key] of matches) {
+      if ((current.get(id) ?? null) === key) continue;
+      await this.pool.query('UPDATE tasks SET closes_key = ? WHERE id = ?', [key, id]);
+      changed += 1;
+    }
+    return changed;
+  },
+
+  /** Every T3 thread pm started for a task in the last two weeks, plus those it already follows: what `pm agent` checks. */
+  async threadsToWatch() {
+    const rows = await this.query(`SELECT DISTINCT l.task_id, l.result_url AS link FROM launches l
+      WHERE l.action = 't3' AND l.status = 'done' AND l.result_url IS NOT NULL AND l.task_id IS NOT NULL
+        AND l.finished_at > UTC_TIMESTAMP() - INTERVAL 14 DAY
+      AND NOT EXISTS (SELECT 1 FROM task_threads th WHERE th.task_id = l.task_id AND th.link = l.result_url AND th.status = 'settled')`);
+    return rows.map((row) => ({ task_id: row.task_id, link: row.link, thread_id: threadIdOf(row.link) }));
+  },
+
+  /** What `pm agent` saw of a task's threads. */
+  async saveThreads(reports) {
+    for (const report of reports) {
+      await this.pool.query(`INSERT INTO task_threads (task_id, thread_id, link, title, status, pending_requests, pr_url, pr_state, checked_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP())
+        ON DUPLICATE KEY UPDATE link = VALUES(link), title = VALUES(title), status = VALUES(status), pending_requests = VALUES(pending_requests),
+          pr_url = VALUES(pr_url), pr_state = VALUES(pr_state), checked_at = UTC_TIMESTAMP()`,
+      [report.task_id, report.thread_id, report.link, report.title ?? null, report.status, report.pending_requests ?? 0, report.pr_url ?? null, report.pr_state ?? null]);
+    }
+  },
+
+  async listThreads(taskId) {
+    return (await this.query('SELECT * FROM task_threads WHERE task_id = ? ORDER BY id DESC', [taskId])).map((row) => ({ ...row, checked_at: isoTime(row.checked_at), created_at: isoTime(row.created_at) }));
+  },
+
+  /** Open pull requests that name this task. */
+  async listLinkedPullRequests(task) {
+    return (await this.query(`${taskSelect} WHERE t.closes_key = ? AND t.state <> 'done' ORDER BY t.id DESC`, [task.external_key])).map(presentTask);
+  },
+
+  /** The newest events first; `since` (an ISO time) keeps only later ones. */
+  async listEvents({ since, limit = 200 } = {}) {
+    const rows = await this.query(`SELECT e.*, c.slug AS client_slug, c.name AS client_name, ${clientColorSql('c')} AS client_color, p.name AS project_name
+      FROM task_events e LEFT JOIN clients c ON c.id = e.client_id LEFT JOIN projects p ON p.id = e.project_id
+      ${since ? 'WHERE e.created_at > ?' : ''} ORDER BY e.id DESC LIMIT ?`, [...(since ? [sqlTime(new Date(since))] : []), Math.min(Number(limit) || 200, 1000)]);
+    return rows.map((row) => ({ ...row, created_at: isoTime(row.created_at) }));
+  },
+
+  async countEvents({ since } = {}) {
+    const [row] = await this.query(`SELECT COUNT(*) AS count FROM task_events ${since ? 'WHERE created_at > ?' : ''}`, since ? [sqlTime(new Date(since))] : []);
+    return Number(row.count);
+  },
+
+  /** Events older than 60 days are dropped. */
+  async pruneEvents() {
+    const [result] = await this.pool.query('DELETE FROM task_events WHERE created_at < UTC_TIMESTAMP() - INTERVAL 60 DAY');
+    return result.affectedRows;
+  },
+
+  async deleteStaleScopes(source, liveScopes) {
+    if (!liveScopes.length) return (await this.pool.query('DELETE FROM tasks WHERE source = ?', [source]))[0].affectedRows;
+    const [result] = await this.pool.query('DELETE FROM tasks WHERE source = ? AND scope NOT IN (?)', [source, liveScopes]);
+    return result.affectedRows;
+  },
+
+  /** Removes a task from pm (after it was deleted at its source). Notes tied to it stay, untied; events and launches keep their text. */
+  async deleteTask(id) {
+    const [result] = await this.pool.query('DELETE FROM tasks WHERE id = ?', [id]);
+    return result.affectedRows > 0;
+  },
+
+  async updateTask(id, input) {
+    const fields = pick(input, ['focus', 'status', 'state', 'planned_for', 'due_date', 'estimate_minutes', 'body']);
+    // Finishing a task here counts as finishing it now (the next sync would not know when).
+    if (fields.state === 'done') fields.completed_at = sqlTime();
+    else if (fields.state) fields.completed_at = null;
+    if (Object.keys(fields).length) await this.pool.query('UPDATE tasks SET ? WHERE id = ?', [fields, id]);
+    return this.getTask(id);
+  },
+
+  /**
+   * Files a task under another project after it was moved at its source. A move to another Linear team renames the issue, so
+   * its identifier (and with it the key tasks are found by) can change; subtasks and pull requests that name it catch up at the next sync.
+   */
+  async moveTask(id, { client_id, project_id, scope, external_id = null, url = null }) {
+    const [task] = await this.query('SELECT source, external_id FROM tasks WHERE id = ?', [id]);
+    const fields = { client_id, project_id, scope };
+    if (external_id && external_id !== task.external_id) Object.assign(fields, { external_id, external_key: externalKey(task.source, external_id) });
+    if (url) fields.url = url;
+    await this.pool.query('UPDATE tasks SET ? WHERE id = ?', [fields, id]);
+    return this.getTask(id);
+  },
+
+  async taskCounts() {
+    const rows = await this.query(`SELECT t.source, t.state, COUNT(*) AS count FROM tasks t JOIN clients c ON c.id = t.client_id
+      LEFT JOIN projects p ON p.id = t.project_id
+      WHERE c.archived = FALSE AND (p.id IS NULL OR p.status <> 'done') GROUP BY t.source, t.state`);
+    const counts = { open: 0, active: 0, focus: 0, by_source: {} };
+    for (const row of rows) {
+      if (row.state === 'done') continue;
+      const count = Number(row.count);
+      counts.open += count;
+      if (row.state === 'active') counts.active += count;
+      counts.by_source[row.source] = (counts.by_source[row.source] || 0) + count;
+    }
+    const [focus] = await this.query("SELECT COUNT(*) AS count FROM tasks WHERE focus = TRUE AND state IN ('open', 'active')");
+    counts.focus = Number(focus.count);
+    return counts;
+  },
+};

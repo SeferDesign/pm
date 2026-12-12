@@ -1,0 +1,162 @@
+import { notPlannedPattern } from '../../outcome.js';
+import { sqlTime, externalKey, presentTask, taskSelect, taskOrder, finishedOrder, hideLinkedPullRequests } from './shared.js';
+
+// Tasks: part of the flat MySqlStore API (see ../store.js).
+export const tasksMethods = {
+  /**
+   * Tasks, filtered. `scheduled` keeps open tasks that have a planned or due date; `finishedSince` (an ISO time) keeps
+   * tasks that finished then or later. `state` is open, active, done (finished either way), completed, not_planned (closed
+   * without doing it) or all. A pull request that names an open task is shown with that task instead of on its
+   * own, unless `linkedPullRequests` asks for them.
+   */
+  async listTasks({ clientId, projectId, source, state = 'open', focus, q, scheduled, finishedSince, kind, linkedPullRequests = false, agents = false, limit = 500 } = {}) {
+    const where = ['c.archived = FALSE', "(p.id IS NULL OR p.status <> 'done')"];
+    const values = [];
+    if (!linkedPullRequests) where.push(hideLinkedPullRequests);
+    if (agents) where.push("EXISTS (SELECT 1 FROM task_threads th WHERE th.task_id = t.id AND th.status IN ('needs_you', 'working'))");
+    if (scheduled) where.push("t.state IN ('open', 'active') AND (t.planned_for IS NOT NULL OR t.due_date IS NOT NULL)");
+    if (finishedSince) { where.push("t.state = 'done' AND t.completed_at >= ?"); values.push(sqlTime(new Date(finishedSince))); }
+    if (clientId) { where.push('t.client_id = ?'); values.push(clientId); }
+    if (projectId === 'none') where.push('t.project_id IS NULL');
+    else if (projectId) { where.push('t.project_id = ?'); values.push(projectId); }
+    if (source) { where.push('t.source = ?'); values.push(source); }
+    if (kind) { where.push('t.kind = ?'); values.push(kind); }
+    if (state === 'open') where.push("t.state IN ('open', 'active')");
+    // `completed` and `not_planned` are the two ways a task ends; `done` is both.
+    else if (state === 'completed' || state === 'not_planned') {
+      where.push(`t.state = 'done' AND COALESCE(t.status, '') ${state === 'completed' ? 'NOT REGEXP' : 'REGEXP'} ?`);
+      values.push(notPlannedPattern);
+    } else if (state && state !== 'all') { where.push('t.state = ?'); values.push(state); }
+    if (focus) where.push('t.focus = TRUE');
+    if (q) {
+      where.push('(t.title LIKE ? OR t.external_id LIKE ? OR t.section LIKE ?)');
+      const like = `%${String(q).replace(/[\\%_]/g, '\\$&')}%`;
+      values.push(like, like, like);
+    }
+    values.push(Math.min(Number(limit) || 500, 2000));
+    const finished = ['done', 'completed', 'not_planned'].includes(state);
+    const rows = await this.query(`${taskSelect} WHERE ${where.join(' AND ')} ${finished ? finishedOrder : taskOrder} LIMIT ?`, values);
+    return rows.map(presentTask);
+  },
+
+  /** What search matches tasks on (id, title, external id, section), every task listTasks would show, in its order. Cheap to read. */
+  async searchableTasks() {
+    return this.query(`SELECT t.id, t.title, t.external_id, t.section FROM tasks t JOIN clients c ON c.id = t.client_id LEFT JOIN projects p ON p.id = t.project_id
+      WHERE c.archived = FALSE AND (p.id IS NULL OR p.status <> 'done') AND ${hideLinkedPullRequests} ${taskOrder}`);
+  },
+
+  /** These tasks, as listTasks shows them, in the order of `ids`. */
+  async tasksByIds(ids) {
+    if (!ids.length) return [];
+    const rows = (await this.query(`${taskSelect} WHERE t.id IN (?)`, [ids])).map(presentTask);
+    return ids.map((id) => rows.find((task) => task.id === id)).filter(Boolean);
+  },
+
+  async getTask(id) {
+    const [row] = await this.query(`${taskSelect} WHERE t.id = ?`, [Number(id) || 0]);
+    return presentTask(row);
+  },
+
+  /** A task's subtasks (open and done), in the usual order. */
+  async listSubtasks(task) {
+    return (await this.query(`${taskSelect} WHERE t.parent_key = ? ${taskOrder}`, [task.external_key])).map(presentTask);
+  },
+
+  async getTaskByExternalId(source, externalId) {
+    const [row] = await this.query(`${taskSelect} WHERE t.external_key = ?`, [externalKey(source, externalId)]);
+    return presentTask(row);
+  },
+
+  /** Inserts or refreshes one task from a source. Local fields (focus) are never touched by a sync. Says what it was before: `{ id, created, previous }`. */
+  async upsertTask(task, { quiet = false } = {}) {
+    const row = {
+      client_id: task.client_id,
+      project_id: task.project_id ?? null,
+      source: task.source,
+      scope: task.scope,
+      kind: task.kind || 'task',
+      external_id: task.external_id,
+      external_key: externalKey(task.source, task.external_id),
+      title: String(task.title).slice(0, 1024),
+      body: task.body ?? null,
+      status: String(task.status || 'open').slice(0, 64),
+      state: task.state || 'open',
+      url: task.url ?? null,
+      file: task.file ?? null,
+      line: task.line ?? null,
+      section: task.section ? String(task.section).slice(0, 255) : null,
+      labels: JSON.stringify(task.labels || []),
+      assignees: JSON.stringify(task.assignees || []),
+      priority: task.priority ?? null,
+      parent_external_id: task.parent_external_id ?? null,
+      parent_title: task.parent_title ? String(task.parent_title).slice(0, 1024) : null,
+      parent_key: task.parent_external_id ? externalKey(task.source, task.parent_external_id) : null,
+      pr_checks: task.pr_checks ?? null,
+      pr_review: task.pr_review ?? null,
+      pr_mergeable: task.pr_mergeable ?? null,
+      pr_threads: task.pr_threads ?? null,
+      pr_head_ref: task.pr_head_ref ?? null,
+      recurring: task.recurring ? 1 : 0,
+      recurring_label: task.recurring_label ? String(task.recurring_label).slice(0, 255) : null,
+      due_date: task.due_date ?? null,
+      source_estimate_minutes: task.source_estimate_minutes ?? null,
+      start_date: task.start_date ?? null,
+      source_created_at: task.source_created_at ? sqlTime(new Date(task.source_created_at)) : null,
+      source_updated_at: task.source_updated_at ? sqlTime(new Date(task.source_updated_at)) : null,
+      seen_at: task.seen_at
+    };
+    // Update first and insert only new tasks: INSERT ... ON DUPLICATE KEY UPDATE would use up an id on every sync, and
+    // task ids are what people type (`pm done 12`), so they should stay small and steady.
+    const { external_key: key, ...changes } = row;
+    const [[old]] = await this.pool.query('SELECT id, state, status, vanished, pr_checks, pr_review, pr_threads FROM tasks WHERE external_key = ?', [key]);
+    if (old) {
+      // Seen again, so it is back on the list; and a change of state is noted when it came from outside pm.
+      changes.vanished = false;
+      if (row.state === 'done' && old.state !== 'done') changes.completed_at = sqlTime();
+      if (row.state !== 'done' && old.state === 'done') changes.completed_at = null;
+      await this.pool.query('UPDATE tasks SET ? WHERE id = ?', [changes, old.id]);
+      if (old.state !== row.state || old.status !== row.status) {
+        const kind = old.state === row.state ? 'status' : row.state === 'done' ? 'finished' : row.state === 'active' ? 'started' : 'reopened';
+        await this.recordEvent({ task_id: old.id, row, kind, detail: old.state === row.state ? `${old.status} → ${row.status}` : row.status });
+      }
+      return { id: Number(old.id), created: false, previous: { state: old.state, status: old.status, vanished: Boolean(old.vanished), pr_checks: old.pr_checks ?? null, pr_review: old.pr_review ?? null, pr_threads: old.pr_threads ?? null } };
+    }
+    const columns = Object.keys(row);
+    const updates = columns.filter((column) => column !== 'external_key').map((column) => `${column} = VALUES(${column})`).join(', ');
+    // Still an upsert, in case two syncs race to add the same task.
+    const [inserted] = await this.pool.query(`INSERT INTO tasks (${columns.join(', ')}) VALUES (?) ON DUPLICATE KEY UPDATE ${updates}`, [Object.values(row)]);
+    if (!quiet) await this.recordEvent({ task_id: inserted.insertId || null, row, kind: 'new', detail: row.status });
+    return { id: Number(inserted.insertId) || null, created: true, previous: null };
+  },
+
+  async recordEvent({ task_id = null, row, kind, detail = null }) {
+    await this.pool.query('INSERT INTO task_events (task_id, client_id, project_id, source, kind, title, detail) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      [task_id, row.client_id, row.project_id ?? null, row.source, kind, String(row.title).slice(0, 1024), detail ? String(detail).slice(0, 255) : null]);
+  },
+
+  /** How many tasks a scope has, so a project's first sync can be told apart from later ones. */
+  async scopeSize(scope) {
+    const [row] = await this.query('SELECT COUNT(*) AS count FROM tasks WHERE scope = ?', [scope]);
+    return Number(row.count);
+  },
+
+  /**
+   * Tasks that left a remote scope (closed, or not assigned to you any more) stay as done for 30 days, so "what did I
+   * finish" has an answer; older ones go.
+   */
+  async retireStaleTasks(scope, seenBefore) {
+    const gone = await this.query("SELECT id, client_id, project_id, source, title FROM tasks WHERE scope = ? AND seen_at < ? AND state <> 'done'", [scope, seenBefore]);
+    if (gone.length) {
+      await this.pool.query("UPDATE tasks SET state = 'done', vanished = TRUE, completed_at = UTC_TIMESTAMP() WHERE id IN (?)", [gone.map((task) => task.id)]);
+      for (const task of gone) await this.recordEvent({ task_id: task.id, row: task, kind: 'cleared', detail: 'closed, or no longer yours' });
+    }
+    const [purged] = await this.pool.query("DELETE FROM tasks WHERE scope = ? AND state = 'done' AND seen_at < UTC_TIMESTAMP() - INTERVAL 30 DAY", [scope]);
+    return gone.length + purged.affectedRows;
+  },
+
+  /** Removes a scope's tasks that the latest read of it did not see: closed, deleted, or moved elsewhere. */
+  async deleteStaleTasks(scope, seenBefore) {
+    const [result] = await this.pool.query('DELETE FROM tasks WHERE scope = ? AND seen_at < ?', [scope, seenBefore]);
+    return result.affectedRows;
+  },
+};
