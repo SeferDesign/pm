@@ -3,6 +3,7 @@ import AppKit
 import AVFoundation
 import CoreAudio
 import Observation
+import os
 
 // MARK: - Permissions
 
@@ -148,10 +149,14 @@ nonisolated final class CTTrackWriter: @unchecked Sendable {
     private var written: Int64 = 0
     private var peak: Float = 0
     private let lock = NSLock()
+    /// Host time of the last buffer taken, and what went wrong with the last write (cleared by the next one that works).
+    private var lastAppend: UInt64
+    private var failure: String?
 
     init(url: URL, startHostTime: UInt64) throws {
         self.url = url
         self.startHostTime = startHostTime
+        lastAppend = startHostTime
         file = try Self.open(url)
     }
 
@@ -162,19 +167,59 @@ nonisolated final class CTTrackWriter: @unchecked Sendable {
         ], commonFormat: .pcmFormatFloat32, interleaved: false)
     }
 
-    /// Closes the current chunk and carries on in `next`. Returns the closed file and where it starts in the recording (seconds).
-    func rotate(to next: URL) throws -> (url: URL, start: Double) {
-        try lock.withLock {
+    /// A file opened for the next chunk, not yet written to. Opening is the part that can fail (no space, no folder), so it is done
+    /// first for every track; `commit` then swaps without failing.
+    struct Pending {
+        fileprivate let file: AVAudioFile
+        let url: URL
+        /// Throws the file away, leaving the writer as it was.
+        func discard() { try? FileManager.default.removeItem(at: url) }
+    }
+
+    /// Opens the file for the next chunk without touching what is being written. No lock is held, so the audio thread never waits on the disk.
+    func open(next url: URL) throws -> Pending {
+        Pending(file: try Self.open(url), url: url)
+    }
+
+    /// Closes the current chunk and carries on in the pending file. Returns the closed file and where it starts in the recording (seconds).
+    func commit(_ pending: Pending) -> (url: URL, start: Double) {
+        lock.withLock {
             drain()
-            let opened = try Self.open(next)
             file.close()
             let closed = (url, Double(chunkStart) / Self.sampleRate)
-            file = opened
-            url = next
+            file = pending.file
+            url = pending.url
             chunkStart = written
             return closed
         }
     }
+
+    /// Closes the current chunk and carries on in `next`. Returns the closed file and where it starts in the recording (seconds).
+    func rotate(to next: URL) throws -> (url: URL, start: Double) {
+        commit(try open(next: next))
+    }
+
+    /// Moves two tracks to their next chunks together: both files open first, and if the second cannot, the first is thrown away and
+    /// neither track has changed. (Rotating one and not the other would leave the tracks out of step.)
+    static func rotate(_ first: CTTrackWriter, to nextFirst: URL, _ second: CTTrackWriter, to nextSecond: URL) throws
+        -> (first: (url: URL, start: Double), second: (url: URL, start: Double)) {
+        let one = try first.open(next: nextFirst)
+        let two: Pending
+        do { two = try second.open(next: nextSecond) } catch {
+            one.discard()
+            throw error
+        }
+        return (first.commit(one), second.commit(two))
+    }
+
+    /// Seconds since the last buffer arrived (a source that has gone quiet is not necessarily silent: a working one keeps delivering).
+    func secondsSinceAudio(now: UInt64 = mach_absolute_time()) -> Double {
+        let last = lock.withLock { lastAppend }
+        return Double(AudioConvertHostTimeToNanos(now > last ? now - last : 0)) / 1_000_000_000
+    }
+
+    /// What went wrong with the last write to disk, nil when the last one worked.
+    var problem: String? { lock.withLock { failure } }
 
     /// Where the current chunk starts in the recording (seconds).
     var currentStart: Double { lock.withLock { Double(chunkStart) / Self.sampleRate } }
@@ -204,6 +249,7 @@ nonisolated final class CTTrackWriter: @unchecked Sendable {
         guard buffer.frameLength > 0 else { return }
         lock.withLock {
             guard pausedAt == nil else { return }
+            lastAppend = mach_absolute_time()
             peak = max(peak, Self.rms(buffer))
             // Flush the old converter before measuring the gap, so what it held back is counted.
             if source != buffer.format {
@@ -235,8 +281,20 @@ nonisolated final class CTTrackWriter: @unchecked Sendable {
             status.pointee = .haveData
             return buffer
         }
-        guard error == nil, converted.frameLength > 0, (try? file.write(from: converted)) != nil else { return }
+        guard error == nil, converted.frameLength > 0, write(converted) else { return }
         written += Int64(converted.frameLength)
+    }
+
+    /// Writes to the file, remembering a failure (a full disk, say) so the recorder can say so instead of recording nothing in silence.
+    private func write(_ buffer: AVAudioPCMBuffer) -> Bool {
+        do {
+            try file.write(from: buffer)
+            failure = nil
+            return true
+        } catch {
+            failure = "Could not save audio to disk: \(error.localizedDescription)"
+            return false
+        }
     }
 
     private func drain() {
@@ -252,7 +310,7 @@ nonisolated final class CTTrackWriter: @unchecked Sendable {
             guard let silence = AVAudioPCMBuffer(pcmFormat: output, frameCapacity: count) else { return }
             silence.frameLength = count
             if let channel = silence.floatChannelData?[0] { channel.update(repeating: 0, count: Int(count)) }
-            guard (try? file.write(from: silence)) != nil else { return }
+            guard write(silence) else { return }
             written += Int64(count)
             left -= Int64(count)
         }
@@ -267,6 +325,7 @@ nonisolated final class CTTrackWriter: @unchecked Sendable {
         lock.withLock {
             guard let pausedAt else { return }
             startHostTime += hostTime > pausedAt ? hostTime - pausedAt : 0
+            lastAppend = hostTime
             self.pausedAt = nil
         }
     }
@@ -304,8 +363,21 @@ nonisolated struct CTCaptureError: LocalizedError {
     }
 }
 
+/// Something a capture source is struggling with, readable from any thread.
+nonisolated final class CTTrouble: @unchecked Sendable {
+    private let lock = NSLock()
+    private var text: String?
+    var value: String? {
+        get { lock.withLock { text } }
+        set { lock.withLock { text = newValue } }
+    }
+}
+
 /// Records everything the Mac plays (any call app, any browser) except pm itself, with a Core Audio process tap and a private
 /// aggregate device. No driver needed; macOS asks once for "System Audio Recording".
+///
+/// The aggregate device is clocked by the output device that was the default when it was built, so when the default changes (AirPods
+/// connect, a display's speakers are chosen) or the Mac wakes from sleep it is built again; the writer fills the gap with silence.
 nonisolated final class CTSystemAudioTap: @unchecked Sendable {
     private let writer: CTTrackWriter
     private var tap = AudioObjectID(kAudioObjectUnknown)
@@ -313,14 +385,60 @@ nonisolated final class CTSystemAudioTap: @unchecked Sendable {
     private var ioProc: AudioDeviceIOProcID?
     private var format: AVAudioFormat?
     private let lock = NSLock()
+    /// Audio arrives here.
     private let queue = DispatchQueue(label: "com.seferdesign.pm.calltap", qos: .userInitiated)
+    /// Building, rebuilding and tearing down happen here, one at a time.
+    private let control = DispatchQueue(label: "com.seferdesign.pm.calltap.control")
     private var formatListener: AudioObjectPropertyListenerBlock?
+    private var outputListener: AudioObjectPropertyListenerBlock?
+    private var running = false
+    private var retry: DispatchWorkItem?
+    let trouble = CTTrouble()
 
     init(writer: CTTrackWriter) {
         self.writer = writer
     }
 
     func start() throws {
+        try control.sync {
+            try build()
+            running = true
+            var address = CTAudioDevices.address(kAudioHardwarePropertyDefaultSystemOutputDevice)
+            let listener: AudioObjectPropertyListenerBlock = { [weak self] _, _ in self?.restart() }
+            outputListener = listener
+            AudioObjectAddPropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, control, listener)
+        }
+    }
+
+    /// Builds the tap again (the default output changed, the Mac woke up); tries again every few seconds until it works.
+    func restart() {
+        control.async { [self] in
+            guard running else { return }
+            retry?.cancel()
+            teardown()
+            attempt(1)
+        }
+    }
+
+    private func attempt(_ number: Int) {
+        do {
+            try build()
+            trouble.value = nil
+            CTLog.recording.notice("System audio tap rebuilt")
+        } catch {
+            teardown()
+            trouble.value = "System audio stopped; trying again…"
+            CTLog.recording.error("System audio tap could not be rebuilt: \(error.localizedDescription, privacy: .public)")
+            let item = DispatchWorkItem { [weak self] in
+                guard let self, self.running else { return }
+                self.attempt(number + 1)
+            }
+            retry = item
+            control.asyncAfter(deadline: .now() + .seconds(min(10, 2 * number)), execute: item)
+        }
+    }
+
+    private func build() throws {
         let description = CATapDescription(stereoGlobalTapButExcludeProcesses: CTAudioDevices.ownProcessObject().map { [$0] } ?? [])
         description.uuid = UUID()
         description.name = "pm call recording"
@@ -328,37 +446,42 @@ nonisolated final class CTSystemAudioTap: @unchecked Sendable {
         description.muteBehavior = .unmuted
         var status = AudioHardwareCreateProcessTap(description, &tap)
         guard status == noErr else { throw CTCaptureError("Could not start recording system audio", status) }
-        try readFormat()
+        do {
+            try readFormat()
 
-        var formatAddress = CTAudioDevices.address(kAudioTapPropertyFormat)
-        let listener: AudioObjectPropertyListenerBlock = { [weak self] _, _ in try? self?.readFormat() }
-        formatListener = listener
-        AudioObjectAddPropertyListenerBlock(tap, &formatAddress, queue, listener)
+            var formatAddress = CTAudioDevices.address(kAudioTapPropertyFormat)
+            let listener: AudioObjectPropertyListenerBlock = { [weak self] _, _ in try? self?.readFormat() }
+            formatListener = listener
+            AudioObjectAddPropertyListenerBlock(tap, &formatAddress, queue, listener)
 
-        var settings: [String: Any] = [
-            kAudioAggregateDeviceNameKey: "pm call recording",
-            kAudioAggregateDeviceUIDKey: "pm-\(UUID().uuidString)",
-            kAudioAggregateDeviceIsPrivateKey: true,
-            kAudioAggregateDeviceIsStackedKey: false,
-            kAudioAggregateDeviceTapAutoStartKey: true,
-            kAudioAggregateDeviceTapListKey: [[kAudioSubTapDriftCompensationKey: true, kAudioSubTapUIDKey: description.uuid.uuidString]],
-        ]
-        if let output = CTAudioDevices.defaultOutputUID() {
-            settings[kAudioAggregateDeviceMainSubDeviceKey] = output
-            settings[kAudioAggregateDeviceSubDeviceListKey] = [[kAudioSubDeviceUIDKey: output]]
+            var settings: [String: Any] = [
+                kAudioAggregateDeviceNameKey: "pm call recording",
+                kAudioAggregateDeviceUIDKey: "pm-\(UUID().uuidString)",
+                kAudioAggregateDeviceIsPrivateKey: true,
+                kAudioAggregateDeviceIsStackedKey: false,
+                kAudioAggregateDeviceTapAutoStartKey: true,
+                kAudioAggregateDeviceTapListKey: [[kAudioSubTapDriftCompensationKey: true, kAudioSubTapUIDKey: description.uuid.uuidString]],
+            ]
+            if let output = CTAudioDevices.defaultOutputUID() {
+                settings[kAudioAggregateDeviceMainSubDeviceKey] = output
+                settings[kAudioAggregateDeviceSubDeviceListKey] = [[kAudioSubDeviceUIDKey: output]]
+            }
+            status = AudioHardwareCreateAggregateDevice(settings as CFDictionary, &aggregate)
+            guard status == noErr else { throw CTCaptureError("Could not set up the recording device", status) }
+
+            status = AudioDeviceCreateIOProcIDWithBlock(&ioProc, aggregate, queue) { [weak self] _, input, inputTime, _, _ in
+                guard let self, let format = self.lock.withLock({ self.format }),
+                      let buffer = AVAudioPCMBuffer(pcmFormat: format, bufferListNoCopy: input, deallocator: nil) else { return }
+                let hostTime = inputTime.pointee.mFlags.contains(.hostTimeValid) ? inputTime.pointee.mHostTime : mach_absolute_time()
+                self.writer.append(buffer, hostTime: hostTime)
+            }
+            guard status == noErr else { throw CTCaptureError("Could not read system audio", status) }
+            status = AudioDeviceStart(aggregate, ioProc)
+            guard status == noErr else { throw CTCaptureError("Could not start the recording device", status) }
+        } catch {
+            teardown()
+            throw error
         }
-        status = AudioHardwareCreateAggregateDevice(settings as CFDictionary, &aggregate)
-        guard status == noErr else { stop(); throw CTCaptureError("Could not set up the recording device", status) }
-
-        status = AudioDeviceCreateIOProcIDWithBlock(&ioProc, aggregate, queue) { [weak self] _, input, inputTime, _, _ in
-            guard let self, let format = self.lock.withLock({ self.format }),
-                  let buffer = AVAudioPCMBuffer(pcmFormat: format, bufferListNoCopy: input, deallocator: nil) else { return }
-            let hostTime = inputTime.pointee.mFlags.contains(.hostTimeValid) ? inputTime.pointee.mHostTime : mach_absolute_time()
-            self.writer.append(buffer, hostTime: hostTime)
-        }
-        guard status == noErr else { stop(); throw CTCaptureError("Could not read system audio", status) }
-        status = AudioDeviceStart(aggregate, ioProc)
-        guard status == noErr else { stop(); throw CTCaptureError("Could not start the recording device", status) }
     }
 
     private func readFormat() throws {
@@ -373,6 +496,19 @@ nonisolated final class CTSystemAudioTap: @unchecked Sendable {
     }
 
     func stop() {
+        control.sync {
+            running = false
+            retry?.cancel()
+            if let outputListener {
+                var address = CTAudioDevices.address(kAudioHardwarePropertyDefaultSystemOutputDevice)
+                AudioObjectRemovePropertyListenerBlock(AudioObjectID(kAudioObjectSystemObject), &address, control, outputListener)
+                self.outputListener = nil
+            }
+            teardown()
+        }
+    }
+
+    private func teardown() {
         if aggregate != kAudioObjectUnknown {
             AudioDeviceStop(aggregate, ioProc)
             if let ioProc { AudioDeviceDestroyIOProcID(aggregate, ioProc) }
@@ -384,6 +520,7 @@ nonisolated final class CTSystemAudioTap: @unchecked Sendable {
             if let formatListener {
                 var address = CTAudioDevices.address(kAudioTapPropertyFormat)
                 AudioObjectRemovePropertyListenerBlock(tap, &address, queue, formatListener)
+                self.formatListener = nil
             }
             AudioHardwareDestroyProcessTap(tap)
             tap = AudioObjectID(kAudioObjectUnknown)
@@ -395,11 +532,19 @@ nonisolated final class CTSystemAudioTap: @unchecked Sendable {
 
 /// Records the chosen microphone (or the system default). When the input changes format mid-call (AirPods drop to a lower rate once
 /// their mic opens, or a headset is plugged in) the engine is reconfigured and recording carries on; the writer fills the gap.
+///
+/// Everything that touches the engine runs on one queue: a configuration change arrives on whatever thread Core Audio picks, and
+/// reconfiguring while `stop` runs is a crash. If the engine cannot be restarted it is tried again every few seconds until it can, and
+/// `trouble` says so meanwhile.
 nonisolated final class CTMicCapture: @unchecked Sendable {
     private let engine = AVAudioEngine()
     private let writer: CTTrackWriter
     private let deviceUID: String?
+    private let queue = DispatchQueue(label: "com.seferdesign.pm.micengine")
     private var observer: NSObjectProtocol?
+    private var stopped = true
+    private var retry: DispatchWorkItem?
+    let trouble = CTTrouble()
 
     init(writer: CTTrackWriter, deviceUID: String?) {
         self.writer = writer
@@ -407,42 +552,77 @@ nonisolated final class CTMicCapture: @unchecked Sendable {
     }
 
     func start() throws {
-        if let deviceUID, var device = CTAudioDevices.device(uid: deviceUID) {
-            let status = engine.inputNode.withAudioUnit { unit -> OSStatus in
-                guard let unit else { return kAudioUnitErr_Uninitialized }
-                return AudioUnitSetProperty(unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0, &device,
-                                            UInt32(MemoryLayout<AudioDeviceID>.size))
+        try queue.sync {
+            if let deviceUID, var device = CTAudioDevices.device(uid: deviceUID) {
+                let status = engine.inputNode.withAudioUnit { unit -> OSStatus in
+                    guard let unit else { return kAudioUnitErr_Uninitialized }
+                    return AudioUnitSetProperty(unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0, &device,
+                                                UInt32(MemoryLayout<AudioDeviceID>.size))
+                }
+                guard status == noErr else { throw CTCaptureError("Could not use that microphone", status) }
             }
-            guard status == noErr else { throw CTCaptureError("Could not use that microphone", status) }
+            stopped = false
+            observer = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil) { [weak self] _ in
+                self?.restartNow()
+            }
+            do { try begin() } catch {
+                stopped = true
+                if let observer { NotificationCenter.default.removeObserver(observer) }
+                observer = nil
+                throw error
+            }
         }
-        observer = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: engine, queue: nil) { [weak self] _ in
-            self?.restart()
-        }
-        try begin()
     }
 
+    /// Only call on `queue`.
     private func begin() throws {
         let input = engine.inputNode
         let format = input.outputFormat(forBus: 0)
         guard format.sampleRate > 0, format.channelCount > 0 else { throw CTCaptureError("The microphone isn't available") }
-        input.installTap(onBus: 0, bufferSize: 4_096, format: format) { [writer] buffer, time in
+        input.removeTap(onBus: 0)
+        // No format: the tap takes whatever the input is now. Naming one that has since changed raises an exception Swift cannot catch.
+        input.installTap(onBus: 0, bufferSize: 4_096, format: nil) { [writer] buffer, time in
             writer.append(buffer, hostTime: time.isHostTimeValid ? time.hostTime : mach_absolute_time())
         }
         engine.prepare()
         try engine.start()
     }
 
-    private func restart() {
-        engine.inputNode.removeTap(onBus: 0)
-        engine.stop()
-        try? begin()
+    /// Stops and starts the engine again (the input changed, the Mac woke up, or nothing has arrived for a while).
+    func restartNow() {
+        queue.async { [self] in
+            guard !stopped else { return }
+            retry?.cancel()
+            engine.inputNode.removeTap(onBus: 0)
+            engine.stop()
+            attempt(1)
+        }
+    }
+
+    private func attempt(_ number: Int) {
+        guard !stopped else { return }
+        do {
+            try begin()
+            trouble.value = nil
+            CTLog.recording.notice("Microphone restarted")
+        } catch {
+            trouble.value = "The microphone stopped; trying again…"
+            CTLog.recording.error("Microphone could not restart: \(error.localizedDescription, privacy: .public)")
+            let item = DispatchWorkItem { [weak self] in self?.attempt(number + 1) }
+            retry = item
+            queue.asyncAfter(deadline: .now() + .seconds(min(10, 2 * number)), execute: item)
+        }
     }
 
     func stop() {
-        if let observer { NotificationCenter.default.removeObserver(observer) }
-        observer = nil
-        engine.inputNode.removeTap(onBus: 0)
-        engine.stop()
+        queue.sync {
+            stopped = true
+            retry?.cancel()
+            if let observer { NotificationCenter.default.removeObserver(observer) }
+            observer = nil
+            engine.inputNode.removeTap(onBus: 0)
+            engine.stop()
+        }
     }
 }
 
@@ -462,6 +642,8 @@ final class CTRecorder {
     /// The loudest each source got during the recording, so a test can say whether both were live.
     private(set) var micPeak: Float = 0
     private(set) var callPeak: Float = 0
+    /// Something wrong with the recording right now (the mic stopped, the disk is filling), for the panel to say; nil when all is well.
+    private(set) var warning: String?
 
     private var micWriter: CTTrackWriter?
     private var callWriter: CTTrackWriter?
@@ -473,6 +655,12 @@ final class CTRecorder {
     private var chunkIndex = 0
     private var folder: URL?
     private var quietTicks = 0
+    private var ticks = 0
+    private var lowDisk = false
+    private var lastMicRestart = Date.distantPast
+    /// Keeps macOS from napping or suddenly ending pm while it records.
+    private var activity: NSObjectProtocol?
+    private var wakeObserver: NSObjectProtocol?
 
     /// A closed stretch of both tracks. `micStart` and `callStart` are where each begins in the recording (seconds).
     struct Chunk: Sendable {
@@ -489,8 +677,17 @@ final class CTRecorder {
     /// A chunk is closed at the first quiet moment after `chunkLength` seconds, and by `maxChunkLength` whatever is happening.
     nonisolated static let chunkLength = 90.0
     nonisolated static let maxChunkLength = 150.0
+    /// Recording does not start with less than this free, and warns below `warnFreeBytes`.
+    nonisolated static let minimumFreeBytes: Int64 = 500_000_000
+    nonisolated static let warnFreeBytes: Int64 = 200_000_000
+    /// A microphone that has delivered nothing for this long (seconds) is restarted: a working one delivers even in silence.
+    nonisolated static let micSilenceLimit = 10.0
 
     nonisolated static func chunkName(_ track: String, _ index: Int) -> String { String(format: "%@-%03d.wav", track, index) }
+
+    nonisolated static func freeBytes(at url: URL) -> Int64? {
+        (try? url.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey]))?.volumeAvailableCapacityForImportantUsage
+    }
 
     struct Tracks: Sendable {
         var folder: URL
@@ -502,6 +699,9 @@ final class CTRecorder {
     func start(in folder: URL, micUID: String?, onChunk: ((Chunk) -> Void)? = nil) throws {
         guard !isRecording else { return }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        if let free = Self.freeBytes(at: folder), free < Self.minimumFreeBytes {
+            throw CTCaptureError("There is not enough free disk space to record (\(free / 1_000_000) MB left; pm needs at least \(Self.minimumFreeBytes / 1_000_000) MB).")
+        }
         let start = mach_absolute_time()
         let names = onChunk == nil ? ("mic.wav", "call.wav") : (Self.chunkName("mic", 0), Self.chunkName("call", 0))
         let micWriter = try CTTrackWriter(url: folder.appending(path: names.0), startHostTime: start)
@@ -510,6 +710,10 @@ final class CTRecorder {
         self.folder = folder
         chunkIndex = 0
         quietTicks = 0
+        ticks = 0
+        lowDisk = false
+        warning = nil
+        lastMicRestart = .distantPast
         let tap = CTSystemAudioTap(writer: callWriter)
         let mic = CTMicCapture(writer: micWriter, deviceUID: micUID)
         try tap.start()
@@ -525,9 +729,22 @@ final class CTRecorder {
         isPaused = false
         startedAt = Date()
         isRecording = true
+        activity = ProcessInfo.processInfo.beginActivity(options: [.userInitiated, .suddenTerminationDisabled], reason: "Recording a meeting")
+        wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.recoverAfterWake() }
+        }
+        CTLog.recording.notice("Recording started")
         meter = Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.readLevels() }
         }
+    }
+
+    /// The Mac woke from sleep: whatever the audio hardware was doing before is not to be trusted, so both sources start again.
+    private func recoverAfterWake() {
+        guard isRecording else { return }
+        CTLog.recording.notice("Woke from sleep while recording")
+        mic?.restartNow()
+        tap?.restart()
     }
 
     private func readLevels() {
@@ -535,10 +752,33 @@ final class CTRecorder {
         callLevel = callWriter?.takeLevel() ?? 0
         micPeak = max(micPeak, micLevel)
         callPeak = max(callPeak, callLevel)
+        ticks += 1
+        checkHealth()
         guard onChunk != nil, !isPaused, let callWriter else { return }
         quietTicks = micLevel < 0.03 && callLevel < 0.03 ? quietTicks + 1 : 0
         let length = elapsed() - callWriter.currentStart
         if (length >= Self.chunkLength && quietTicks >= 3) || length >= Self.maxChunkLength { rotate(final: false) }
+    }
+
+    /// What is wrong with the recording, if anything: a write that failed, a source that is struggling or has gone quiet, a filling disk.
+    private func checkHealth() {
+        if ticks % 50 == 0, let folder, let free = Self.freeBytes(at: folder) { lowDisk = free < Self.warnFreeBytes }
+        var found: String?
+        if let problem = micWriter?.problem ?? callWriter?.problem {
+            found = problem
+        } else if let trouble = mic?.trouble.value ?? tap?.trouble.value {
+            found = trouble
+        } else if !isPaused, let micWriter, micWriter.secondsSinceAudio() > Self.micSilenceLimit {
+            found = "No audio from the microphone; restarting it…"
+            if Date().timeIntervalSince(lastMicRestart) > Self.micSilenceLimit {
+                lastMicRestart = Date()
+                CTLog.recording.error("No microphone audio for \(Self.micSilenceLimit, privacy: .public) s; restarting it")
+                mic?.restartNow()
+            }
+        } else if lowDisk {
+            found = "The disk is almost full; the recording may stop."
+        }
+        if found != warning { warning = found }
     }
 
     /// Closes the current chunk of both tracks (starting the next unless this is the end) and hands it over.
@@ -552,8 +792,8 @@ final class CTRecorder {
                 mic = (micWriter.url, micWriter.currentStart)
                 call = (callWriter.url, callWriter.currentStart)
             } else {
-                mic = try micWriter.rotate(to: folder.appending(path: Self.chunkName("mic", next)))
-                call = try callWriter.rotate(to: folder.appending(path: Self.chunkName("call", next)))
+                (mic, call) = try CTTrackWriter.rotate(micWriter, to: folder.appending(path: Self.chunkName("mic", next)),
+                                                       callWriter, to: folder.appending(path: Self.chunkName("call", next)))
             }
             // The next chunk starts where this one ends; the last one ends where the recording does.
             let end = final ? callWriter.duration : callWriter.currentStart
@@ -561,7 +801,8 @@ final class CTRecorder {
             chunkIndex = next
             quietTicks = 0
         } catch {
-            // Could not open the next file: keep writing the current chunk and try again on the next tick.
+            // Could not open the next files (neither track has changed): keep writing the current chunk and try again on the next tick.
+            CTLog.recording.error("Could not start the next chunk: \(error.localizedDescription, privacy: .public)")
         }
     }
 
@@ -596,6 +837,8 @@ final class CTRecorder {
         guard isRecording, let micWriter, let callWriter, startedAt != nil else { return nil }
         meter?.invalidate()
         meter = nil
+        if let wakeObserver { NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver) }
+        wakeObserver = nil
         mic?.stop()
         tap?.stop()
         if isPaused { resume() }
@@ -610,6 +853,10 @@ final class CTRecorder {
         self.startedAt = nil
         micLevel = 0
         callLevel = 0
+        warning = nil
+        if let activity { ProcessInfo.processInfo.endActivity(activity) }
+        activity = nil
+        CTLog.recording.notice("Recording stopped after \(duration, privacy: .public) s")
         return Tracks(folder: micWriter.url.deletingLastPathComponent(), mic: micWriter.url, call: callWriter.url, duration: duration)
     }
 }

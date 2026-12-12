@@ -1,5 +1,6 @@
 #if os(macOS)
 import Foundation
+import os
 
 /// One recorded meeting, saved as `job.json` beside its audio so processing picks up again after a quit.
 nonisolated struct CTJob: Codable, Identifiable, Equatable, Sendable {
@@ -36,6 +37,11 @@ nonisolated struct CTJob: Codable, Identifiable, Equatable, Sendable {
     var stage: Stage = .recording
     var error: String?
     var finished: Date?
+    /// The note is where it belongs (moved into the meeting's folder, with Notes.md beside it). False while that is still to do,
+    /// nil for meetings made before this was kept (nothing to do).
+    var placed: Bool?
+    /// It failed for a reason that may pass (pm was unreachable, or you were signed out), so the next launch tries it again.
+    var retryable: Bool?
 
     nonisolated struct Chunk: Codable, Equatable, Sendable {
         var index: Int
@@ -46,6 +52,26 @@ nonisolated struct CTJob: Codable, Identifiable, Equatable, Sendable {
         /// Where it ends in the recording (seconds); nil for jobs saved before this was kept.
         var callEnd: Double?
         var done = false
+
+        init(index: Int, mic: String, call: String, micStart: Double, callStart: Double, callEnd: Double? = nil, done: Bool = false) {
+            (self.index, self.mic, self.call, self.micStart, self.callStart, self.callEnd, self.done) = (index, mic, call, micStart, callStart, callEnd, done)
+        }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            index = try c.decode(Int.self, forKey: .index)
+            mic = try c.decode(String.self, forKey: .mic)
+            call = try c.decode(String.self, forKey: .call)
+            micStart = try c.decodeIfPresent(Double.self, forKey: .micStart) ?? 0
+            callStart = try c.decodeIfPresent(Double.self, forKey: .callStart) ?? 0
+            callEnd = try c.decodeIfPresent(Double.self, forKey: .callEnd)
+            done = try c.decodeIfPresent(Bool.self, forKey: .done) ?? false
+        }
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, title, task, project, client, started, ended, pauses, modelID, summarize, noteID, notesID, speaker, chunks, lines
+        case speakers, written, renames, failures, stage, error, finished, placed, retryable
     }
 
     static func file(in folder: URL) -> URL { folder.appending(path: "job.json") }
@@ -61,6 +87,38 @@ nonisolated struct CTJob: Codable, Identifiable, Equatable, Sendable {
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         try? encoder.encode(self).write(to: Self.file(in: folder), options: .atomic)
+    }
+}
+
+nonisolated extension CTJob {
+    /// Reads a job written by any version of pm: only the id and start are needed, and every other field has a default. (A job that
+    /// stopped decoding after an update would be a recording that could never be finished.)
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        started = try c.decode(Date.self, forKey: .started)
+        title = try c.decodeIfPresent(String.self, forKey: .title) ?? "Meeting"
+        task = try? c.decodeIfPresent(Int.self, forKey: .task)
+        project = try? c.decodeIfPresent(Int.self, forKey: .project)
+        client = try? c.decodeIfPresent(String.self, forKey: .client)
+        ended = try? c.decodeIfPresent(Date.self, forKey: .ended)
+        pauses = (try? c.decodeIfPresent([CTTranscript.Pause].self, forKey: .pauses)) ?? []
+        modelID = try c.decodeIfPresent(String.self, forKey: .modelID) ?? CTCatalog.parakeet.id
+        summarize = try c.decodeIfPresent(Bool.self, forKey: .summarize) ?? false
+        noteID = try? c.decodeIfPresent(Int.self, forKey: .noteID)
+        notesID = try? c.decodeIfPresent(Int.self, forKey: .notesID)
+        speaker = try? c.decodeIfPresent(String.self, forKey: .speaker)
+        chunks = (try? c.decodeIfPresent([Chunk].self, forKey: .chunks)) ?? []
+        lines = (try? c.decodeIfPresent([CTTranscript.Line].self, forKey: .lines)) ?? []
+        speakers = (try? c.decodeIfPresent(Int.self, forKey: .speakers)) ?? 0
+        written = try? c.decodeIfPresent(String.self, forKey: .written)
+        renames = (try? c.decodeIfPresent([String: String].self, forKey: .renames)) ?? [:]
+        failures = (try? c.decodeIfPresent([String].self, forKey: .failures)) ?? []
+        stage = (try? c.decodeIfPresent(Stage.self, forKey: .stage)) ?? .processing
+        error = try? c.decodeIfPresent(String.self, forKey: .error)
+        finished = try? c.decodeIfPresent(Date.self, forKey: .finished)
+        placed = try? c.decodeIfPresent(Bool.self, forKey: .placed)
+        retryable = try? c.decodeIfPresent(Bool.self, forKey: .retryable)
     }
 }
 
@@ -301,7 +359,12 @@ extension CallTranscription {
             let id = folder.lastPathComponent
             if jobs[id] != nil, jobs[id]?.stage == .recording || jobs[id]?.stage == .processing { continue }
             guard let job = CTJob.read(folder), !id.hasPrefix("test-") else {
-                // Not a meeting: a Settings test or an unreadable one. An hour's grace in case one is being set up as this runs.
+                // Not a meeting: a Settings test, or one whose job cannot be read. An hour's grace in case one is being set up as this
+                // runs. A folder that still holds a recording is never deleted unread: its audio may be all that is left of a meeting.
+                if !id.hasPrefix("test-"), Self.holdsAudio(folder) {
+                    CTLog.recording.error("Keeping \(id, privacy: .public): it has audio but its job.json cannot be read")
+                    continue
+                }
                 let touched = (try? folder.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
                 if now.timeIntervalSince(touched) > 3_600 { try? fm.removeItem(at: folder) }
                 continue
@@ -313,6 +376,12 @@ extension CallTranscription {
             case .recording, .processing: break
             }
         }
+    }
+
+    /// Whether a meeting's folder still has recorded audio in it (not counting speaker samples).
+    nonisolated static func holdsAudio(_ folder: URL) -> Bool {
+        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        return files.contains { $0.pathExtension == "wav" && $0.lastPathComponent != "stitched.wav" }
     }
 
     /// Picks up meetings a quit interrupted (recording or processing) and clears out recordings that are no longer needed.
@@ -329,12 +398,29 @@ extension CallTranscription {
             guard var job = CTJob.read(folder), !folder.lastPathComponent.hasPrefix("test-") else { continue }
             switch job.stage {
             case .recording, .processing:
+                if job.stage == .recording {
+                    // A recording only stays in this stage if pm ended without stopping it (a crash, a power cut, a force quit).
+                    CTLog.recording.error("Recovering \(job.id, privacy: .public): pm ended while it was recording")
+                    Shared.session.show(.failure, "pm closed while recording \(job.title). What was recorded is being recovered and transcribed.")
+                }
                 job = Self.recover(job, in: folder)
                 save(job)
                 if job.noteID == nil { enqueue(.begin(job.id)) }
                 for chunk in job.chunks where !chunk.done { enqueue(.chunk(job.id, chunk.index)) }
                 enqueue(.finish(job.id))
-            case .done, .failed: break
+            case .failed:
+                // Failed for a reason that may have passed (pm was unreachable): try again now that it may not be, while the audio is kept.
+                let age = Date().timeIntervalSince(job.finished ?? job.started)
+                guard job.retryable == true, age < Double(Self.failedKeepDays) * 86_400, Self.holdsAudio(folder) else { continue }
+                job.stage = .processing
+                job.error = nil
+                job.finished = nil
+                job.retryable = nil
+                save(job)
+                if job.noteID == nil { enqueue(.begin(job.id)) }
+                for chunk in job.chunks where !chunk.done { enqueue(.chunk(job.id, chunk.index)) }
+                enqueue(.finish(job.id))
+            case .done: break
             }
         }
         cleanRecordings()
@@ -345,6 +431,10 @@ extension CallTranscription {
     nonisolated static func recover(_ start: CTJob, in folder: URL) -> CTJob {
         var job = start
         let fm = FileManager.default
+        // The chunk that was open when pm ended was never closed, so its header says it is empty: set it from the file's size.
+        for file in (try? fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [] where file.pathExtension == "wav" {
+            if CTAudio.repair(file) { CTLog.recording.notice("Repaired \(file.lastPathComponent, privacy: .public)") }
+        }
         if job.chunks.isEmpty, fm.fileExists(atPath: folder.appending(path: "call.wav").path) {
             job.chunks = [CTJob.Chunk(index: 0, mic: "mic.wav", call: "call.wav", micStart: 0, callStart: 0)]
         }
@@ -379,42 +469,85 @@ extension CallTranscription {
         }
     }
 
-    private func run(_ work: CTWork) async {
-        guard !discarded.contains(work.jobID), var job = jobs[work.jobID] else { return }
-        do {
-            let api = try Shared.session.client()
-            try await prepare(&job, api)
-            switch work {
-            case .begin: break
-            case .chunk(_, let index):
-                guard let position = job.chunks.firstIndex(where: { $0.index == index }), !job.chunks[position].done else { break }
-                try await transcribe(&job, chunk: position, api)
-                save(job)
-                // Its words are in the job now: the audio is not needed (unless you chose to keep recordings).
-                if keepDays == 0 { removeAudio(of: job.chunks[position], in: job) }
-            case .finish:
-                try await finish(&job, api)
-                return
-            }
-            save(job)
-        } catch is CancellationError {
-            return
-        } catch {
-            // The transcript was deleted (here, or on the web) while this ran: there is nothing left to fill in.
-            if discarded.contains(job.id) { return }
-            if case APIError.server(404, _) = error, job.noteID != nil {
-                discard(job.id)
-                return
-            }
-            // The note could not be made or saved (offline, signed out): keep the audio and say so.
-            job.stage = .failed
-            job.error = error.localizedDescription
-            job.finished = Date()
-            save(job)
-            queue.removeAll { $0.jobID == job.id }
-            progress[job.id] = nil
-            Shared.session.show(.failure, "Could not transcribe \(job.title): \(error.localizedDescription) The recording is kept for \(Self.failedKeepDays) days (Settings → Call Transcription → Show in Finder), then deleted.")
+    /// How long to wait before the `attempt`th retry (5, 10, 20, 40, then a minute), and how many retries before giving up (about half an hour).
+    nonisolated static func backoff(_ attempt: Int) -> Double { min(60, 5 * pow(2, Double(max(0, attempt - 1)))) }
+    nonisolated static let maxRetries = 30
+
+    /// Whether an error is one that may pass: pm not reachable, a server hiccup, or being signed out (which signing in cures). A note that
+    /// is gone, or a request pm refuses, is not: trying again would only fail the same way.
+    nonisolated static func isRetryable(_ error: Error) -> Bool {
+        if error is URLError { return true }
+        switch error as? APIError {
+        case .offline, .unauthorized: return true
+        case .server(let status, _): return status >= 500 || status == 408 || status == 429
+        default: return false
         }
+    }
+
+    private func run(_ work: CTWork) async {
+        var attempt = 0
+        while true {
+            guard !discarded.contains(work.jobID), var job = jobs[work.jobID] else { return }
+            do {
+                try await perform(work, &job)
+                return
+            } catch is CancellationError {
+                return
+            } catch {
+                // The transcript was deleted (here, or on the web) while this ran: there is nothing left to fill in.
+                if discarded.contains(job.id) { return }
+                if case APIError.server(404, _) = error, job.noteID != nil {
+                    discard(job.id)
+                    return
+                }
+                // pm could not be reached (offline, restarting, signed out): the recording carries on and the work waits, in order, for pm.
+                if Self.isRetryable(error), attempt < Self.maxRetries {
+                    attempt += 1
+                    let wait = Self.backoff(attempt)
+                    CTLog.recording.error("\(job.id, privacy: .public): \(error.localizedDescription, privacy: .public); retrying in \(wait, privacy: .public) s")
+                    progress[job.id] = (progress[job.id]?.0 ?? 0, "Waiting for pm… trying again in \(Int(wait)) s")
+                    try? await Task.sleep(for: .seconds(wait))
+                    if Task.isCancelled { return }
+                    continue
+                }
+                // The note could not be made or saved: keep the audio and say so.
+                job.stage = .failed
+                job.error = error.localizedDescription
+                job.finished = Date()
+                job.retryable = Self.isRetryable(error)
+                save(job)
+                queue.removeAll { $0.jobID == job.id }
+                progress[job.id] = nil
+                Shared.session.show(.failure, "Could not transcribe \(job.title): \(error.localizedDescription) The recording is kept for \(Self.failedKeepDays) days (Settings → Call Transcription → Show in Finder), then deleted.")
+                return
+            }
+        }
+    }
+
+    private func perform(_ work: CTWork, _ job: inout CTJob) async throws {
+        let api = try Shared.session.client()
+        try await prepare(&job, api)
+        switch work {
+        case .begin: break
+        case .chunk(_, let index):
+            guard let position = job.chunks.firstIndex(where: { $0.index == index }) else { break }
+            if !job.chunks[position].done {
+                try await transcribe(&job, chunk: position)
+                // Its words are in the job now, even if the note cannot take them yet: a retry only has to save them.
+                save(job)
+            }
+            let text = "Transcribed up to \(CTClock.text(job.chunks[position].callStart + CTAudio.duration(callFile(job, job.chunks[position]))))"
+            progress[job.id] = (0.95, "Updating the note…")
+            try await update(&job, api)
+            if job.stage == .recording { progress[job.id] = (0, text) }
+            save(job)
+            // Its words are in the note: the audio is not needed (unless you chose to keep recordings).
+            if keepDays == 0 { removeAudio(of: job.chunks[position], in: job) }
+        case .finish:
+            try await finish(&job, api)
+            return
+        }
+        save(job)
     }
 
     /// Makes the note (so it is there from the start) and looks up the name for your side, once.
@@ -425,7 +558,14 @@ extension CallTranscription {
             job.speaker = CTTranscript.recorderLabel(me?.user?.name)
             accountName = job.speaker
         }
-        guard job.noteID == nil else { return }
+        guard job.noteID == nil else {
+            // An earlier attempt made the note but pm dropped out before it was moved into the meeting's folder: finish that.
+            if job.placed == false, let note = job.noteID {
+                let first: PMNote = try await api.get("/notes/pm/\(note)")
+                try await place(&job, first, api)
+            }
+            return
+        }
         progress[job.id] = (0, "Making the notes…")
         let content = render(job)
         // Made where its ties put it (so pm works out the client's and project's folders), then moved into the meeting's own folder.
@@ -433,7 +573,14 @@ extension CallTranscription {
             title: job.title, content: content, task: job.task, project: job.project, client: job.client))
         job.noteID = first.id
         job.written = first.content ?? content
+        job.placed = false
         save(job)
+        try await place(&job, first, api)
+    }
+
+    /// Moves the new transcript into the meeting's own folder and makes Notes.md beside it. Its own step so that, if pm drops out
+    /// between the two, a retry finishes the job rather than skipping it.
+    private func place(_ job: inout CTJob, _ first: PMNote, _ api: APIClient) async throws {
         let base = (first.path as NSString).deletingLastPathComponent
         let name = CTMeeting.folderName(job.title, job.started)
         for attempt in 1...20 {
@@ -449,6 +596,7 @@ extension CallTranscription {
                 continue
             }
         }
+        job.placed = true
         save(job)
         Shared.session.didChangeData()
         // Your notes open with the transcript beside them.
@@ -465,8 +613,8 @@ extension CallTranscription {
     }
 
     /// Transcribes one chunk: both sides, then the call's voices, matched to the speakers heard so far by putting each one's sample in
-    /// front of the chunk. Then the note is brought up to date.
-    private func transcribe(_ job: inout CTJob, chunk position: Int, _ api: APIClient) async throws {
+    /// front of the chunk. (The note is brought up to date by the caller.)
+    private func transcribe(_ job: inout CTJob, chunk position: Int) async throws {
         let chunk = job.chunks[position]
         let folder = folder(job)
         let id = job.id
@@ -499,9 +647,6 @@ extension CallTranscription {
             job.failures.append("From \(span): \(error.localizedDescription)")
         }
         job.chunks[position].done = true
-        stage(0.95, "Updating the note…")
-        try await update(&job, api)
-        if job.stage == .recording { progress[id] = (0, "Transcribed up to \(CTClock.text(chunk.callStart + CTAudio.duration(callFile(job, chunk))))") }
     }
 
     private func callFile(_ job: CTJob, _ chunk: CTJob.Chunk) -> URL { folder(job).appending(path: chunk.call) }

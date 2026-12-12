@@ -5,6 +5,7 @@ struct PMApp: App {
     @State private var session = Shared.session
     @State private var router = Shared.router
     #if os(macOS)
+    @NSApplicationDelegateAdaptor(PMAppDelegate.self) private var appDelegate
     @State private var shortcuts = ShortcutSettings.shared
     @AppStorage("menuBarIcon") private var menuBarIcon = true
     #endif

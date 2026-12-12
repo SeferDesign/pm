@@ -151,6 +151,11 @@ struct CallRecordingPanel: View {
                 }
                 Meter(icon: "mic", level: model.recorder.micLevel, help: "Your microphone")
                 Meter(icon: "audio-lines", level: model.recorder.callLevel, help: "The call (system audio)")
+                if let warning = model.recorder.warning {
+                    Label(warning, icon: "triangle-alert").font(Theme.tiny).foregroundStyle(Theme.danger)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .help("pm is still recording and is trying to put this right. The audio already recorded is safe.")
+                }
                 HStack(spacing: 6) {
                     Button(model.recorder.isPaused ? "Resume" : "Pause") {
                         if model.recorder.isPaused { model.resumeMeeting() } else { model.pauseMeeting() }
