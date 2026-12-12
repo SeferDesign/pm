@@ -1,0 +1,15 @@
+[
+  {
+    "source": "markdown",
+    "started_at": "2026-01-01T00:00:00.000Z",
+    "finished_at": "2026-01-01T00:00:00.000Z",
+    "ok": true,
+    "item_count": 0,
+    "message": "1 client folders",
+    "last_ok_at": "2026-01-01T00:00:00.000Z",
+    "rate_remaining": null,
+    "rate_limit": null,
+    "rate_resets_at": null,
+    "problems": []
+  }
+]

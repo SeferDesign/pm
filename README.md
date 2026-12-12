@@ -178,7 +178,14 @@ npm test          # API
 npm run test:cli  # CLI
 npm run test:apple # Mac app (needs Xcode)
 npm run lint
+npm run contracts # the API's answers against contracts/ (starts a throwaway MySQL in Docker)
 ```
+
+`contracts/` holds the API's real answers for the endpoints the clients read. The API test checks them against the server, and
+the CLI (`cli/src/contract_tests.rs`) and Apple (`apple/PMTests/ContractTests.swift`) tests decode them, so a change to the API
+that a client can't read fails a test instead of showing up in use. After a deliberate API change run `npm run contracts:update`,
+look at the diff, then `npm run test:cli` and `npm run test:apple`. The files are made from MySQL, not the in-memory store the
+other API tests use, because the two differ in places.
 
 ## Documentation
 

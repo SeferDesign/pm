@@ -1,0 +1,122 @@
+// The contract between the API and the clients that read it (the `pm` CLI and the Apple app; the web app shares the code).
+// Each endpoint is called against seeded data and its answer is compared with a file in contracts/ at the repository root.
+// Those files are what the clients' own tests decode (cli/src/contract_tests.rs, apple/PMTests/ContractTests.swift), so
+// changing what the API says fails here until the files are made again, and then fails in the clients that no longer
+// understand it. Make them again after a deliberate change:  UPDATE_CONTRACTS=1 npm test --workspace api
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import inject from 'light-my-request';
+import { createApp } from '../src/app.js';
+import { runSync } from '../src/sync.js';
+import { randomBytes } from 'node:crypto';
+import { createPool } from '../src/db/pool.js';
+import { initializeSchema } from '../src/db/schema.js';
+import { MySqlStore } from '../src/db/store.js';
+
+const folder = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../contracts');
+const token = 'test-token';
+const auth = { authorization: `Bearer ${token}` };
+const update = process.env.UPDATE_CONTRACTS === '1';
+const serverUrl = process.env.TEST_DATABASE_URL;
+
+const isoTime = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/;
+const sqlTime = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/;
+
+/** Times and the pulse's version change on every run; everything else must be the same each time. */
+function steady(value, key = '') {
+  if (Array.isArray(value)) return value.map((item) => steady(item, key));
+  if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([name, item]) => [name, steady(item, name)]));
+  if (typeof value === 'string' && isoTime.test(value)) return '2026-01-01T00:00:00.000Z';
+  if (typeof value === 'string' && sqlTime.test(value)) return '2026-01-01 00:00:00';
+  if (key === 'version' && typeof value === 'string' && /^[0-9a-f]+\.\d+$/.test(value)) return 'run.0';
+  return value;
+}
+
+/** A MySQL store on a throwaway database. */
+async function mysqlStore(t) {
+  const name = `pm_contract_${randomBytes(4).toString('hex')}`;
+  const admin = createPool(`${serverUrl.replace(/\/$/, '')}/`.replace(/\/\/([^/]*)\/$/, '//$1/mysql'));
+  await admin.query(`CREATE DATABASE \`${name}\``);
+  const pool = createPool(`${serverUrl.replace(/\/$/, '')}/${name}`);
+  t.after(async () => {
+    await pool.end();
+    await admin.query(`DROP DATABASE IF EXISTS \`${name}\``);
+    await admin.end();
+  });
+  await initializeSchema(pool);
+  return new MySqlStore(pool);
+}
+
+async function seeded(store) {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'pm-contract-'));
+  await fs.mkdir(path.join(root, 'acme'));
+  await fs.writeFile(path.join(root, 'acme', 'site.md'), '# Site\n');
+  const settings = { notesRoot: root };
+  const app = createApp({ store, apiAccessToken: token, settings, sync: (options) => runSync(store, { settings, ...options }) });
+  await runSync(store, { sources: ['markdown'], settings });
+  const project = await store.createProject({ client_id: 1, slug: 'site', name: 'Site', github_repo: 'acme/site' });
+  await store.upsertTask({
+    client_id: 1, project_id: project.id, source: 'github', scope: 'github:acme/site', external_id: 'acme/site#7',
+    title: 'Move DNS', body: 'Point the records at the new host.', state: 'open', status: 'open', kind: 'issue',
+    due_date: '2026-12-20', url: 'https://github.com/acme/site/issues/7', seen_at: '2026-12-01 00:00:00'
+  });
+  await store.upsertTask({
+    client_id: 1, project_id: project.id, source: 'linear', scope: 'linear:site', external_id: 'SDC-5', title: 'Hero image',
+    state: 'in_progress', status: 'In Progress', kind: 'issue', seen_at: '2026-12-01 00:00:00'
+  });
+  await inject(app, { method: 'PATCH', url: '/v1/tasks/1', headers: auth, payload: { focus: true } });
+  await store.saveAccount({ provider: 'github', external_id: '501', login: 'octo', name: 'Octo Cat', avatar_url: 'https://example.com/octo.png', scopes: 'repo', token_encrypted: 'x' });
+  return { app, store };
+}
+
+/** Compares what `url` answers with contracts/<name>.json, or writes that file when asked to. */
+async function contract(app, name, url) {
+  const response = await inject(app, { url, headers: auth });
+  assert.equal(response.statusCode, 200, `${url} answered ${response.statusCode}: ${response.body}`);
+  const actual = steady(response.json());
+  const file = path.join(folder, `${name}.json`);
+  if (update) {
+    await fs.mkdir(folder, { recursive: true });
+    await fs.writeFile(file, `${JSON.stringify(actual, null, 2)}\n`);
+    return actual;
+  }
+  const expected = JSON.parse(await fs.readFile(file, 'utf8').catch(() => assert.fail(`contracts/${name}.json is missing; make it with UPDATE_CONTRACTS=1`)));
+  assert.deepEqual(actual, expected, `${url} no longer matches contracts/${name}.json. If that was meant, run UPDATE_CONTRACTS=1 npm test --workspace api, then run the CLI and Apple tests.`);
+  return actual;
+}
+
+const endpoints = [
+  ['overview', '/v1/overview'],
+  ['tasks', '/v1/tasks?state=all'],
+  ['task', '/v1/tasks/1'],
+  ['projects', '/v1/projects'],
+  ['project', '/v1/projects/1'],
+  ['clients', '/v1/clients'],
+  ['client', '/v1/clients/acme'],
+  ['changes', '/v1/changes'],
+  ['sync', '/v1/sync'],
+  ['accounts', '/v1/accounts'],
+  ['search', '/v1/search?q=dns'],
+  ['pulse', '/v1/pulse']
+];
+
+// MySQL is what production runs on, and the in-memory store the other tests use answers some of these differently (the
+// overview's counts, for one), so the files are made from MySQL only. CI has one; locally `npm run contracts` starts a
+// throwaway one in Docker (never the stack's own).
+const skip = !serverUrl && 'TEST_DATABASE_URL is not set (npm run contracts starts a throwaway MySQL)';
+for (const [name, url] of endpoints) {
+  test(`the ${name} answer is the one the clients are tested against`, { skip }, async (t) => {
+    const { app } = await seeded(await mysqlStore(t));
+    await contract(app, name, url);
+  });
+}
+
+test('every contract file belongs to an endpoint above', { skip }, async () => {
+  if (update) return;
+  const files = (await fs.readdir(folder)).filter((file) => file.endsWith('.json')).map((file) => file.replace(/\.json$/, ''));
+  assert.deepEqual(files.sort(), endpoints.map(([name]) => name).sort());
+});

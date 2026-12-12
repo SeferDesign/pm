@@ -5,6 +5,8 @@ mod agent;
 mod api;
 mod clock;
 mod config;
+#[cfg(test)]
+mod contract_tests;
 mod launch;
 mod notes;
 mod pm_notes;

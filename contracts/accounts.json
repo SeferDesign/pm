@@ -1,0 +1,59 @@
+{
+  "accounts": [
+    {
+      "id": 1,
+      "provider": "github",
+      "external_id": "501",
+      "login": "octo",
+      "name": "Octo Cat",
+      "avatar_url": "https://example.com/octo.png",
+      "scopes": "repo",
+      "token_expires_at": null,
+      "disabled_at": null,
+      "status": "ok",
+      "status_message": null,
+      "checked_at": "2026-01-01T00:00:00.000Z",
+      "created_at": "2026-01-01T00:00:00.000Z",
+      "updated_at": "2026-01-01T00:00:00.000Z",
+      "disabled": false
+    }
+  ],
+  "providers": {
+    "github": {
+      "oauth": false,
+      "redirect_uri": "https://pm.loc:9543/connect/github/callback",
+      "environment_token": false
+    },
+    "clickup": {
+      "oauth": false,
+      "redirect_uri": "https://pm.loc:9543/connect/clickup/callback",
+      "environment_token": false
+    },
+    "linear": {
+      "oauth": false,
+      "redirect_uri": "https://pm.loc:9543/connect/linear/callback",
+      "environment_token": false
+    },
+    "jira": {
+      "oauth": false,
+      "token_connect": true,
+      "redirect_uri": "https://pm.loc:9543/connect/jira/callback",
+      "environment_token": false
+    },
+    "google": {
+      "oauth": false,
+      "redirect_uri": "http://localhost:9102/connect/google/callback",
+      "environment_token": false
+    },
+    "biz": {
+      "environment": "local",
+      "environments": [
+        "local"
+      ],
+      "web_url": "https://biz.loc:9443",
+      "oauth": false,
+      "redirect_uri": "https://pm.loc:9543/connect/biz/callback",
+      "environment_token": false
+    }
+  }
+}
