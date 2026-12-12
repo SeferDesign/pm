@@ -191,18 +191,17 @@ export const taskSelect = `SELECT t.*, c.slug AS client_slug, c.name AS client_n
   pt.id AS parent_id, COALESCE(pt.title, t.parent_title) AS parent_name,
   (SELECT COUNT(*) FROM tasks ch WHERE ch.parent_key = t.external_key AND ch.state <> 'done') AS subtask_count,
   (SELECT COUNT(*) FROM tasks pr WHERE pr.closes_key = t.external_key AND pr.state <> 'done') AS pr_count,
-  (SELECT pr.url FROM tasks pr WHERE pr.closes_key = t.external_key AND pr.state <> 'done' ORDER BY pr.id DESC LIMIT 1) AS pr_url,
-  (SELECT pr.pr_checks FROM tasks pr WHERE pr.closes_key = t.external_key AND pr.state <> 'done' ORDER BY pr.id DESC LIMIT 1) AS lpr_pr_checks,
-  (SELECT pr.pr_review FROM tasks pr WHERE pr.closes_key = t.external_key AND pr.state <> 'done' ORDER BY pr.id DESC LIMIT 1) AS lpr_pr_review,
-  (SELECT pr.pr_mergeable FROM tasks pr WHERE pr.closes_key = t.external_key AND pr.state <> 'done' ORDER BY pr.id DESC LIMIT 1) AS lpr_pr_mergeable,
-  (SELECT pr.pr_threads FROM tasks pr WHERE pr.closes_key = t.external_key AND pr.state <> 'done' ORDER BY pr.id DESC LIMIT 1) AS lpr_pr_threads,
-  (SELECT pr.pr_head_ref FROM tasks pr WHERE pr.closes_key = t.external_key AND pr.state <> 'done' ORDER BY pr.id DESC LIMIT 1) AS lpr_pr_head_ref,
+  lpr.url AS pr_url, lpr.pr_checks AS lpr_pr_checks, lpr.pr_review AS lpr_pr_review, lpr.pr_mergeable AS lpr_pr_mergeable,
+  lpr.pr_threads AS lpr_pr_threads, lpr.pr_head_ref AS lpr_pr_head_ref,
   (SELECT th.status FROM task_threads th WHERE th.task_id = t.id AND th.status <> 'settled'
     ORDER BY FIELD(th.status, 'needs_you', 'working', 'idle'), th.id DESC LIMIT 1) AS thread_status,
   (SELECT th.link FROM task_threads th WHERE th.task_id = t.id AND th.status <> 'settled'
     ORDER BY FIELD(th.status, 'needs_you', 'working', 'idle'), th.id DESC LIMIT 1) AS thread_link
   FROM tasks t JOIN clients c ON c.id = t.client_id LEFT JOIN projects p ON p.id = t.project_id
-  LEFT JOIN tasks pt ON pt.external_key = t.parent_key`;
+  LEFT JOIN tasks pt ON pt.external_key = t.parent_key
+  -- The newest open pull request that closes the task, read once for its url and standing.
+  LEFT JOIN LATERAL (SELECT pr.url, pr.pr_checks, pr.pr_review, pr.pr_mergeable, pr.pr_threads, pr.pr_head_ref FROM tasks pr
+    WHERE pr.closes_key = t.external_key AND pr.state <> 'done' ORDER BY pr.id DESC LIMIT 1) lpr ON TRUE`;
 
 // Open tasks first by how far along they are, then focused ones, then those due soonest, then the newest.
 export const taskOrder = `ORDER BY FIELD(t.state, 'active', 'open', 'done'), t.focus DESC, t.due_date IS NULL, t.due_date,
