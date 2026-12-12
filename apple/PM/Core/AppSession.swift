@@ -210,6 +210,8 @@ final class AppSession {
 
     /// Ends this app's sign-in on the server and forgets it here.
     func signOut() async {
+        // This device stops being pushed to (needs the sign-in that is about to end).
+        await PushRegistration.shared.forget(session: self)
         if let tokens = connection.oauth { await OAuth.revoke(tokens) }
         Keychain.deleteTokens()
         UserDefaults.standard.removeObject(forKey: "signedInEmail")

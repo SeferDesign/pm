@@ -289,6 +289,28 @@ app's "Open … links in" setting, so a Browser choice there only applies to the
 
 When **Start Agent** (or **Start a new agent**) starts or reopens a T3 Code thread, the banner that says so has an **Open** button, as the web app's toast does. On the Mac it opens the thread in the T3 Code app (`t3code://threads/…`); on an iPhone or iPad, which have no such app, it opens the thread's web link. Claude Code and Codex start in a terminal and have no link, so their banner has no button.
 
+## Notifications
+
+*Settings → Notifications* (the *Notifications* topic of the Mac's Settings window; a section of Settings on the iPhone and iPad) holds
+your choices, which are the same ones the web app and `pm notify` change ([notifications.md](notifications.md)): **how** you are
+told (push, email, both or neither; nothing is sent until you choose), **what** (review requests, your pull requests, overdue
+tasks, assignments, agents, failing sources), the **daily digest** and its time, and **quiet hours**. *Send a test* sends to the
+channels you chose and says what happened to each, *Preview* and *Send now* show or send the morning digest, and **Recent** lists
+what pm has told you (the new ones marked; tap one to open its task or page, or a pull request in the browser).
+
+- **iPhone and iPad** receive a **push** (APNs). With push or both chosen, the app asks iOS for permission, registers the device
+  token with the server (`POST /notifications/devices`, as `sandbox` for a build run from Xcode and `production` for TestFlight and
+  the App Store) every time it opens, and shows a push that arrives while it is open as a banner. A tap opens the task or page it
+  is about. The token is taken back when you change the channel away from push, or sign out. This needs the **push capability**:
+  the iOS build is signed with `aps-environment` (`development` for Debug, `production` for Release, `APS_ENVIRONMENT` in
+  `Config/Base.xcconfig`), so the App ID needs Push Notifications turned on (automatic signing does it), and the **server** needs
+  your APNs key (`APNS_KEY`, `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_TOPIC`; see [operations.md](operations.md#secrets)). Without it the
+  screen says the server has no push key yet.
+- **The Mac** does not use APNs. While the app is running (it stays in the menu bar when its window is closed) it asks the server
+  every 15 seconds (5 while its window is open) what is due (`POST /notifications/local/claim`; each notification is handed out once)
+  and shows each as a macOS notification from pm; a click opens what it points at. It needs permission under System Settings →
+  Notifications → pm, which the app asks for when push or both is chosen. When pm is not running nothing is shown.
+
 ## Agents
 
 *Agents* (in the sidebar on the Mac and iPad, under More on the iPhone) shows how agents did over 30 days, 90 days or a year: runs by

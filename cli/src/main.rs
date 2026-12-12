@@ -13,6 +13,7 @@ mod launch;
 mod login;
 mod notes;
 mod notes_cmd;
+mod notify_cmd;
 mod oauth;
 mod out;
 mod plan_cmd;
@@ -34,6 +35,7 @@ use crate::config::Config;
 use crate::launch::Action;
 use crate::login::*;
 use crate::notes_cmd::*;
+use crate::notify_cmd::*;
 use crate::out::{Out, coded};
 use crate::plan_cmd::*;
 use crate::project_cmd::*;
@@ -525,6 +527,7 @@ fn run(command: Cmd, out: &Out) -> Result<()> {
             Ok(())
         }
         Cmd::Agent(args) => agent::run(&api, &config, editor.as_deref(), args.once, out),
+        Cmd::Notify { command } => notify(&api, command, out),
         Cmd::Webhooks { source, new_secret, secret, create } => webhooks(&api, source.as_deref(), new_secret, secret, create, out),
         Cmd::Accounts { command: Some(command) } => accounts_command(&api, command, out),
         Cmd::Accounts { command: None } => {

@@ -27,6 +27,8 @@ struct RootView: View {
         // On screen, ask the server often whether anything changed (and coming back to the app asks straight away).
         .task(id: scenePhase) { await session.watchChanges(active: scenePhase == .active) }
         .onOpenURL { router.handle($0) }
+        // An iPhone or iPad signed in as someone who chose push keeps its token fresh at the server (nothing on the Mac).
+        .task(id: session.needsSignIn) { if !session.needsSignIn { await PushRegistration.shared.refresh(session: session) } }
         #if os(macOS)
         .sheet(item: Binding(get: { CallTranscription.shared.recordRequest }, set: { CallTranscription.shared.recordRequest = $0 })) { request in
             RecordMeetingView(request: request).environment(session)

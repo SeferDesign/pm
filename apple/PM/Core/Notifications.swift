@@ -1,0 +1,183 @@
+import Foundation
+
+// Notifications (docs/notifications.md): the server decides what is notable and records it; the app shows the list, holds this
+// person's choices, and (on an iPhone or iPad) is where a push arrives. A Mac is told through `pm agent` instead.
+
+/// One kind of thing pm can tell you about, as the server describes it (its label and what it is for).
+nonisolated struct NotificationEventType: Decodable, Hashable, Identifiable, Sendable {
+    var key: String
+    var label: String
+    var description: String
+    var id: String { key }
+}
+
+/// An iPhone or iPad that can be sent a push.
+nonisolated struct PushDevice: Decodable, Hashable, Identifiable, Sendable {
+    var id: Int
+    var platform: String
+    var environment: String
+    var label: String?
+    var lastSeenAt: String?
+}
+
+/// This person's choices (`GET`/`PATCH /notifications/settings`) with what a screen needs to show them.
+nonisolated struct NotificationSettings: Decodable, Equatable, Sendable {
+    /// `push`, `email`, `both` or `neither`.
+    var channel: String
+    /// Which event types are on, by key. (The decoder's snake_case conversion also renames dictionary keys, so ask with `isOn`.)
+    var events: [String: Bool]
+    var digest: Bool
+    /// "08:00".
+    var digestTime: String
+    var quietHours: Bool
+    var quietStart: String
+    var quietEnd: String
+    var channels: [String]
+    var eventTypes: [NotificationEventType]
+    var email: String?
+    var timezone: String?
+    var devices: [PushDevice]
+    var emailAvailable: Bool
+    var pushAvailable: Bool
+    var agentOnline: Bool
+    var deliveryError: String?
+    var lastDigestOn: String?
+
+    func isOn(_ key: String) -> Bool {
+        events[key] ?? events[Self.camel(key)] ?? false
+    }
+
+    /// "review_requested" as the decoder's snake_case conversion writes it: "reviewRequested".
+    nonisolated static func camel(_ key: String) -> String {
+        let parts = key.split(separator: "_").map(String.init)
+        return (parts.first ?? "") + parts.dropFirst().map(\.capitalized).joined()
+    }
+
+    var wantsPush: Bool { channel == "push" || channel == "both" }
+    var wantsEmail: Bool { channel == "email" || channel == "both" }
+
+    /// "Quiet 9 PM to 7 AM", or "Quiet hours are off".
+    func quietSummary(locale: Locale = .autoupdatingCurrent) -> String {
+        quietHours ? "Quiet \(Clock.label(quietStart, locale: locale)) to \(Clock.label(quietEnd, locale: locale))" : "Quiet hours are off"
+    }
+
+    /// "Digest at 8 AM", or "No digest".
+    func digestSummary(locale: Locale = .autoupdatingCurrent) -> String {
+        digest ? "Digest at \(Clock.label(digestTime, locale: locale))" : "No digest"
+    }
+
+    nonisolated static let channelTitles = ["push": "Push", "email": "Email", "both": "Push and email", "neither": "Neither"]
+}
+
+/// What a change to the choices sends: only what is being changed.
+nonisolated struct NotificationSettingsChange: Encodable, Sendable {
+    var channel: String?
+    var events: [String: Bool]?
+    var digest: Bool?
+    var digestTime: String?
+    var quietHours: Bool?
+    var quietStart: String?
+    var quietEnd: String?
+}
+
+/// One notification in the inbox.
+nonisolated struct NotificationItem: Decodable, Hashable, Identifiable, Sendable {
+    var id: Int
+    var kind: String
+    var title: String
+    var body: String?
+    var url: String?
+    var taskId: Int?
+    var createdAt: String
+    var unseen: Bool
+}
+
+nonisolated struct NotificationInbox: Decodable, Sendable {
+    var notifications: [NotificationItem]
+    var unseen: Int
+    var seenId: Int
+    var latestId: Int
+}
+
+/// What a test did on each channel ("sent", "off", or why not).
+nonisolated struct NotificationTestResult: Decodable, Sendable {
+    var email: String
+    var push: String
+}
+
+/// The morning digest as the server would write it now.
+nonisolated struct DigestPreview: Decodable, Sendable {
+    var empty: Bool
+    var title: String
+    var summary: String?
+    var body: String
+}
+
+nonisolated struct DeviceRegistration: Encodable, Sendable {
+    var token: String
+    var environment: String
+    var label: String
+}
+
+/// The device token APNs gives the app, as the server wants it, and which APNs it belongs to.
+nonisolated enum PushToken {
+    /// "ab12…" for the token's bytes.
+    static func hex(_ data: Data) -> String {
+        data.map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// A development build (run from Xcode) uses Apple's sandbox; TestFlight and the App Store use production.
+    static var environment: String {
+        #if DEBUG
+        "sandbox"
+        #else
+        "production"
+        #endif
+    }
+}
+
+/// Where a notification's `url` leads: a pm page (the server writes them as web paths such as /tasks/12) or another address.
+nonisolated enum NotificationLink: Equatable {
+    case task(Int)
+    case route(Route)
+    case settings
+    case external(URL)
+
+    /// Reads a web path (`/tasks/12`, `/upcoming`, `/`) as a place in the app, or an absolute address as an external one.
+    static func target(_ url: String?) -> NotificationLink? {
+        guard let url = url?.trimmingCharacters(in: .whitespaces), !url.isEmpty else { return nil }
+        if url.lowercased().hasPrefix("http://") || url.lowercased().hasPrefix("https://") { return URL(string: url).map(external) }
+        let parts = url.split(separator: "?").first.map(String.init)?.split(separator: "/").map(String.init) ?? []
+        switch parts.first {
+        case nil: return .route(.today)
+        case "tasks": return parts.dropFirst().first.flatMap(Int.init).map(task) ?? .route(.tasks)
+        case "settings": return .settings
+        case let name?: return Route.allCases.first { $0.rawValue.lowercased() == name.lowercased() }.map(route)
+        }
+    }
+}
+
+/// One notification `POST /notifications/local/claim` hands the Mac app to show (each is handed out once).
+nonisolated struct LocalNotification: Decodable, Hashable, Sendable {
+    var id: Int?
+    var kind: String
+    var title: String
+    var body: String?
+    var url: String?
+    var absoluteUrl: String?
+
+    /// What a tap on it gets back: the same `url` and `notification_id` a push carries.
+    var userInfo: [String: String] {
+        ["url": url ?? "", "notification_id": id.map(String.init) ?? ""]
+    }
+}
+
+nonisolated struct LocalClaim: Decodable, Sendable {
+    var notifications: [LocalNotification]
+}
+
+/// How the Mac app collects its notifications while it runs.
+nonisolated enum LocalPolling {
+    /// Seconds between asking: quickly while a window is open, gently while pm only sits in the menu bar.
+    static func interval(windowVisible: Bool) -> Int { windowVisible ? 5 : 15 }
+}

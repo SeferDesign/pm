@@ -143,6 +143,21 @@ A project can be named by id, slug, or `client/slug`.
 | `pm connect jira --site <acme> --email <you> [--token <API token>]` | Jira has no sign-in page: connect a site with your Atlassian email and an API token (made at id.atlassian.com/manage-profile/security/api-tokens). pm checks them with Jira and keeps the token encrypted. Leave `--token` out to be asked for it. |
 | `pm accounts delete <id>` | Forget an account (what `pm disconnect <id>` used to be called, which still works). Projects pinned to it go back to any connected account. Access is not revoked at the provider. |
 
+## Notifications
+
+What pm tells you, and how. The server decides what is notable (review requests, your pull requests, overdue tasks, agents, failing
+sources) and each person chooses how to hear about it; see [notifications.md](notifications.md). Choices are per person, so these need a
+sign-in (`pm login`) or a personal API key, not the shared development token.
+
+| Command | |
+| --- | --- |
+| `pm notify` (or `pm notify ls`) | The inbox, newest first, unseen ones starred, each with its kind, title, a line of detail and how long ago. `--unseen` shows only those, `--all` up to 200 instead of the latest 20 (`--limit <n>` picks a number). Reading marks nothing seen. |
+| `pm notify seen` | Mark everything seen. |
+| `pm notify settings` | Your choices: the channel and what it needs (the email address, the iPhones and iPads registered), each event type on or off, the digest and quiet hours, and the last problem sending. |
+| `pm notify config [--channel push\|email\|both\|neither] [--events <list>] [--on <event>] [--off <event>] [--digest on\|off] [--digest-time 8am] [--quiet on\|off] [--quiet-hours 21:00-07:00]` | Change them (with no flags it shows them). `--channel` is how you hear: **neither** until you choose, **push** (iPhone and iPad, and the Mac app on a Mac), **email** or **both**. `--events a,b` says exactly which event types are on (`review_requested`, `pr_update`, `overdue`, `assigned`, `agent`, `source`); `--on` and `--off` change one and can be repeated. Giving `--digest-time` or `--quiet-hours` turns that on unless you also say off. Times read as 8am or 07:30. |
+| `pm notify test` | Send a test to the channels you chose and say what happened to each (sent, not set up, no device registered). |
+| `pm notify digest [--send]` | What the morning digest (today's plan, overdue, pull requests waiting on you, what changed overnight) would say now; `--send` sends it now to your channels. |
+
 ## The agent
 
 The web app's launch buttons queue a launch; `pm agent` runs them on your Mac.

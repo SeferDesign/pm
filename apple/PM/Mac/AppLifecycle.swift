@@ -1,12 +1,16 @@
 #if os(macOS)
 import AppKit
+import UserNotifications
 
 /// Keeps a recording from being lost to a quit: asking to quit while a meeting records stops it first (what was recorded is kept and
 /// transcribed at the next launch, or straight away if pm stays open), instead of killing it mid-file.
 @MainActor
-final class PMAppDelegate: NSObject, NSApplicationDelegate {
+final class PMAppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         DiagnosticsCollector.shared.start()
+        // Notifications pm tells you about (docs/notifications.md): shown by this app while it runs, also while it is in front, and a click opens them.
+        UNUserNotificationCenter.current().delegate = self
+        MacNotifications.start()
         // The window keeps its own pages fresh; with it closed, the menu bar item still shows what needs you, so it is read here.
         Task { @MainActor in
             while !Task.isCancelled {
@@ -16,8 +20,17 @@ final class PMAppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    private static var hasOpenWindow: Bool {
+    static var hasOpenWindow: Bool {
         NSApp.windows.contains { $0.isVisible && $0.styleMask.contains(.titled) && !($0 is NSPanel) }
+    }
+
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async -> UNNotificationPresentationOptions {
+        [.banner, .list, .sound]
+    }
+
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+        let url = response.notification.request.content.userInfo["url"] as? String
+        await MainActor.run { NotificationOpener.open(url) }
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
