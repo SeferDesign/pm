@@ -171,6 +171,10 @@ or being transcribed is never cleaned up. Nothing is ever sent anywhere: the AI 
 - *pm unreachable.* Recording never depends on pm. If the server is offline, restarting or signed out while the transcript fills in, the work
   waits, in order, and retries (5 s, 10 s, 20 s, 40 s, then every minute, for about half an hour) with *Waiting for pm…* in the panel. Only then
   does the meeting fail, and one that failed because pm was unreachable is tried again at the next launch while its audio is kept.
+- *A flaky connection.* Reading from pm (a GET) is tried again, up to twice, when the connection drops or times out (the Mac has just woken,
+  pm is restarting) or pm's proxy answers 502, 503 or 504 (waiting as long as `Retry-After` says, up to 5 s). A call that changes something is
+  only repeated when the connection was refused, which means it never arrived, so nothing is done twice. A screen that goes away mid-request
+  no longer shows as "pm is not reachable".
 - *Files that can't be read.* `job.json` reads from any version of pm (only the id and start are needed). A meeting folder that holds audio
   but whose job cannot be read is never deleted; Settings → Call Transcription → *Show in Finder* opens the folder.
 - *A stuck transcription tool* (it runs `sherpa-onnx`) is stopped after 15 minutes so the chunks behind it are not held up; that chunk is

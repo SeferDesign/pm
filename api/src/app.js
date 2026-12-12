@@ -30,6 +30,7 @@ import { createOAuthRouters, oauthPublicCors, scopeAllowsMethod } from './routin
 import { createOriginProtection, createRateLimiters } from './routing/security.js';
 import { createMcpHttpHandler } from '@seferpm/mcp/src/http.js';
 import { appVersion } from './version.js';
+import { isDatabaseUnavailable } from './db/pool.js';
 import { taskForLink } from './task-links.js';
 import { authorizeUrl, checkAccount, completeSignIn, createState, credentialsFor, encryptToken, loadCredentials, oauthReady, oauthSettings, providerLabels, providers, readState, readWithCredentials, redirectUri, tokenProviders } from './accounts.js';
 
@@ -234,7 +235,11 @@ export function createApp({
   app.use('/v1/auth/password-reset', limiters.reset);
 
   app.get('/health', (req, res) => res.json({ status: 'ok', service: 'api' }));
-  app.get('/v1/health', (req, res) => res.json({ status: 'ok', service: 'api', version: appVersion }));
+  // Still 200 when the database is not answering (so a deploy is not held up by a blip), but it says so for monitoring.
+  app.get('/v1/health', async (req, res) => {
+    const database = store.ping ? await store.ping().then(() => 'ok', () => 'unreachable') : undefined;
+    res.json({ status: 'ok', service: 'api', version: appVersion, ...(database && { database }) });
+  });
 
   const appOAuth = createOAuthRouters(store, { publicApiUrl, publicAppUrl });
   app.use('/.well-known', appOAuth.discovery);
@@ -1031,6 +1036,9 @@ export function createApp({
       }
     }
     if (!Object.keys(changes).length) return res.json(await showNote(current));
+    // A save that was already applied (its answer was lost on the way back, so the client sent it again) is not a conflict with itself.
+    if (body.base_version != null && Number(body.base_version) !== current.version && changes.content === current.content
+      && Object.keys(changes).every((key) => key === 'content' || key === 'hash')) return res.json(await showNote(current));
     const saved = await store.updatePmNote(current.id, changes, body.base_version ?? null)
       .catch((error) => (error.code === 'ER_DUP_ENTRY' ? fail(409, 'Another note already has that name') : Promise.reject(error)));
     if (!saved) await conflict(await store.getPmNote(current.id));
@@ -1546,7 +1554,12 @@ export function createApp({
     if (error.type === 'entity.too.large') return res.status(413).json({ error: 'Request body is too large' });
     if (error.type === 'entity.parse.failed') return res.status(400).json({ error: 'Invalid JSON body' });
     if (error instanceof HttpError || error.status) return res.status(error.status).json({ error: error.message, ...(error.note !== undefined && { note: error.note }) });
-    console.error(error);
+    // The database (or the network to it) is down: that is the server being unavailable, which a client may try again, not a bug.
+    if (isDatabaseUnavailable(error)) {
+      console.error(`${req.method} ${req.originalUrl.split('?')[0]}: database unavailable (${error.code})`);
+      return res.status(503).set('Retry-After', '5').json({ error: 'pm is starting up or its database is unavailable. Try again in a moment.' });
+    }
+    console.error(`${req.method} ${req.originalUrl.split('?')[0]}:`, error);
     return res.status(500).json({ error: 'Something went wrong' });
   });
 

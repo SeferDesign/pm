@@ -734,6 +734,11 @@ export class MySqlStore {
     return (await this.query('SELECT id, version, path FROM pm_notes WHERE deleted = FALSE')).map((row) => ({ id: Number(row.id), version: Number(row.version), path: row.path }));
   }
 
+  /** Rejects when the database does not answer. */
+  async ping() {
+    await this.pool.query('SELECT 1');
+  }
+
   async getPmNote(id) {
     const [row] = await this.query('SELECT * FROM pm_notes WHERE id = ?', [Number(id) || 0]);
     return presentPmNote(row);

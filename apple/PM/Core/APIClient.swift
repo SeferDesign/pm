@@ -77,10 +77,29 @@ nonisolated struct APIClient: Sendable {
         return components.url
     }
 
+    /// How long to wait before trying a call again, or nil to give up. A read (GET) is tried again, up to twice, when the connection
+    /// dropped or timed out (the Mac has just woken, pm is restarting) or pm's proxy answered 502, 503 or 504. A call that changes
+    /// something is only repeated when it cannot have reached the server (the connection was refused), so nothing is done twice.
+    nonisolated static func retryDelay(method: String, error: Error? = nil, status: Int? = nil, retryAfter: String? = nil, attempt: Int) -> Double? {
+        guard attempt < 2 else { return nil }
+        let step = attempt == 0 ? 0.7 : 2.0
+        if let code = (error as? URLError)?.code {
+            switch code {
+            case .cannotConnectToHost: return step
+            case .networkConnectionLost: return method == "GET" ? step : nil
+            case .timedOut: return method == "GET" && attempt == 0 ? step : nil
+            default: return nil
+            }
+        }
+        if let status, method == "GET", [502, 503, 504].contains(status) { return min(5, retryAfter.flatMap(Double.init) ?? step) }
+        return nil
+    }
+
     private func request<T: Decodable & Sendable>(_ method: String, _ path: String, query: [String: String], body: Data?) async throws -> T {
         guard let url = Self.requestURL(base: baseURL, path: path, query: query) else { throw APIError.badResponse }
         var bearer = try await credentials.bearer()
         var retried = false
+        var attempt = 0
         while true {
             var request = URLRequest(url: url, timeoutInterval: 30)
             request.httpMethod = method
@@ -94,6 +113,13 @@ nonisolated struct APIClient: Sendable {
             do {
                 (data, response) = try await URLSession.shared.data(for: request)
             } catch {
+                // The screen that asked has gone: that is not the server being unreachable.
+                if Task.isCancelled || (error as? URLError)?.code == .cancelled { throw CancellationError() }
+                if let wait = Self.retryDelay(method: method, error: error, attempt: attempt) {
+                    attempt += 1
+                    try await Task.sleep(for: .seconds(wait))
+                    continue
+                }
                 throw APIError.offline(baseURL.host() ?? baseURL.absoluteString)
             }
             guard let http = response as? HTTPURLResponse else { throw APIError.badResponse }
@@ -105,6 +131,11 @@ nonisolated struct APIClient: Sendable {
             }
             guard (200..<300).contains(http.statusCode) else {
                 if http.statusCode == 401 { throw APIError.unauthorized }
+                if let wait = Self.retryDelay(method: method, status: http.statusCode, retryAfter: http.value(forHTTPHeaderField: "Retry-After"), attempt: attempt) {
+                    attempt += 1
+                    try await Task.sleep(for: .seconds(wait))
+                    continue
+                }
                 let message = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["error"] as? String
                 throw APIError.server(http.statusCode, message ?? "The API returned \(http.statusCode).")
             }
