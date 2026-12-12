@@ -14,6 +14,8 @@ struct LauncherItem: Identifiable, Hashable {
 
     enum Command: Hashable {
         case newTask, startNext, planDay, replanDay, planWeek, reviewDay, lockDay, planTomorrow, sync, openApp, openSettings
+        /// The Tasks page, showing what is waiting on someone else.
+        case waitingOnOthers
         case goTo(Route)
         /// Mac only: records the call you are on.
         case recordMeeting
@@ -168,6 +170,7 @@ final class LauncherModel {
         }
         list.append(line("plan-week", "Agenda", "Plan my week", "Monday to Friday, around your meetings", icon: "calendar", keywords: "agenda schedule", .planWeek))
         list.append(line("plan-tomorrow", "Agenda", "Plan tomorrow", icon: "sunrise", keywords: "agenda schedule", .planTomorrow))
+        list.append(line("waiting", "Agenda", "Waiting on others", "Tasks with the client or someone else, and when to follow up", icon: "hourglass", keywords: "agenda client waiting follow up review blocked", .waitingOnOthers))
         list.append(line("weekly-review", "Agenda", "Weekly review", "Done, slipped and coming up, across clients", icon: "clipboard-check", keywords: "agenda summary week slipped last done", .goTo(.review)))
         list.append(line("sync", "Commands", "Sync all sources", icon: "refresh-cw", keywords: "refresh update github clickup linear jira", .sync))
         #if os(macOS)
@@ -199,8 +202,8 @@ final class LauncherModel {
     private func taskItem(_ task: PMTask, section: String) -> LauncherItem {
         let problem = task.kind == "pr" ? PullRequestList.problem(task) : nil
         return LauncherItem(id: "task-\(section)-\(task.id)", section: section, title: task.title,
-                            subtitle: ([problem, section == "Assigned to you" ? task.assignedBy.map { "by \($0)" } : nil] + [task.clientName, task.projectName, task.dueText]).compactMap { $0 }.joined(separator: " · "),
-                            icon: task.kind == "pr" ? "git-pull-request" : task.isActive ? "circle-dot" : "circle-dashed",
+                            subtitle: ([problem, section == "Assigned to you" ? task.assignedBy.map { "by \($0)" } : nil] + [task.clientName, task.projectName, task.isWaiting ? task.waitingText() : task.dueText]).compactMap { $0 }.joined(separator: " · "),
+                            icon: task.kind == "pr" ? "git-pull-request" : task.isWaiting ? "hourglass" : task.isActive ? "circle-dot" : "circle-dashed",
                             tint: problem != nil || task.isOverdue ? Theme.danger : task.isActive ? Theme.inProgress : Theme.secondary, kind: .task(task))
     }
 
@@ -217,7 +220,7 @@ final class LauncherModel {
     private func localTasks(_ text: String) -> [PMTask] {
         let session = Shared.session
         let overview = session.overview
-        let pool = (overview?.agents ?? []) + (overview?.focus ?? []) + (overview?.active ?? []) + session.todayTasks + session.pullRequests
+        let pool = (overview?.agents ?? []) + (overview?.focus ?? []) + (overview?.active ?? []) + session.todayTasks + session.waitingTasks + session.pullRequests
         var seen = Set<Int>()
         return Array(pool.filter { task in
             seen.insert(task.id).inserted && [task.title, task.clientName, task.projectName].compactMap { $0 }.joined(separator: " ").lowercased().contains(text)
@@ -250,7 +253,8 @@ final class LauncherModel {
             list += unique(overview?.assigned ?? []).map { taskItem($0, section: "Assigned to you") }
             list += unique(session.pullRequests.filter(PullRequestList.needsAttention)).prefix(5).map { taskItem($0, section: "Pull requests to fix") }
             list += unique(overview?.focus ?? []).map { taskItem($0, section: "Focus") }
-            list += unique(session.todayTasks.filter { ($0.scheduledDay ?? "9999") <= Day.today() && !$0.isDone }).prefix(8).map { taskItem($0, section: "Due or planned") }
+            list += unique(session.waitingTasks.filter { $0.followUpDue() }).prefix(5).map { taskItem($0, section: "Follow up") }
+            list += unique(session.todayTasks.filter { ($0.scheduledDay ?? "9999") <= Day.today() && !$0.isDone && !$0.isWaiting }).prefix(8).map { taskItem($0, section: "Due or planned") }
             list += unique(overview?.active ?? []).prefix(8).map { taskItem($0, section: "In progress") }
             items = list
             return
@@ -324,6 +328,7 @@ final class LauncherModel {
             switch command {
             case .newTask: close(); presentNewTask(); return
             case .goTo(let route): router.show(route)
+            case .waitingOnOthers: router.tasksState = "waiting"; router.show(.tasks)
             case .planWeek: router.openPlan(kind: "week", date: Day.today())
             case .planTomorrow: router.openPlan(kind: "day", date: Day.adding(1, to: Day.today()))
             default: router.openPlan(kind: "day", date: Day.today())
@@ -356,6 +361,11 @@ final class LauncherModel {
             _ = await session.startNextTask()
         case .goTo(let route):
             router.show(route)
+            close()
+            MainWindow.show()
+        case .waitingOnOthers:
+            router.tasksState = "waiting"
+            router.show(.tasks)
             close()
             MainWindow.show()
         case .planDay, .planTomorrow, .planWeek:

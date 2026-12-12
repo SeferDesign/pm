@@ -12,7 +12,7 @@ import { cn } from '../../lib/utils.js';
 export const metadata = { title: 'Weekly review' };
 
 const ranges = [[7, 'Last 7 days'], [14, 'Last 14 days'], [30, 'Last 30 days']];
-const sections = [['finished', 'Done'], ['slipped', 'Slipped'], ['active', 'In progress'], ['upcoming', 'Coming up']];
+const sections = [['finished', 'Done'], ['slipped', 'Slipped'], ['active', 'In progress'], ['waiting', 'Waiting'], ['upcoming', 'Coming up']];
 
 function Stat({ label, value, danger = false }) {
   return (
@@ -44,6 +44,7 @@ export default async function ReviewPage({ searchParams }) {
         <Stat label="Done" value={data.totals.finished} />
         <Stat label="Slipped" value={data.totals.slipped} danger />
         <Stat label="In progress" value={data.totals.active} />
+        <Stat label="Waiting" value={data.totals.waiting ?? 0} />
         <Stat label="Coming up" value={data.totals.upcoming} />
       </div>
       {data.clients.length ? data.clients.map((client) => (
@@ -51,7 +52,7 @@ export default async function ReviewPage({ searchParams }) {
           <div className="section-heading">
             <h2 className="flex items-center gap-2"><ColorDot color={client.color} /><Link href={`/clients/${client.slug}`} className="hover:underline">{client.name}</Link></h2>
           </div>
-          {sections.filter(([key]) => client[key].length).map(([key, title]) => (
+          {sections.filter(([key]) => client[key]?.length).map(([key, title]) => (
             <CollapsibleSection key={key} id={`review.${client.slug}.${key}`} level="h3" title={title} note={client[key].length}
               titleClassName={key === 'slipped' ? 'text-danger' : 'text-muted-foreground'}>
               <TaskList tasks={client[key]} links={links} showClient={false} />

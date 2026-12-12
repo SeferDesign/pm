@@ -51,7 +51,7 @@ export function taskNotifications({ task, change, project = {}, logins = [], ass
 
 /** The day a task slipped past: its due date when that has gone by, else the day it was planned for, else null. */
 export function overdueSince(task, today) {
-  if (task.state === 'done' || task.vanished) return null;
+  if (task.state === 'done' || task.vanished || task.hold === 'waiting') return null;
   if (task.due_date && task.due_date < today) return { day: task.due_date, why: 'due' };
   if (task.planned_for && task.planned_for < today) return { day: task.planned_for, why: 'planned' };
   return null;
@@ -66,6 +66,20 @@ export function overdueTasks(tasks, today, { assignedOnly = new Set() } = {}) {
   return tasks.map((task) => ({ task, late: overdueSince(task, today) }))
     .filter(({ task, late }) => late && (task.planned_for || !task.project_id || assignedOnly.has(task.project_id)))
     .sort((a, b) => a.late.day.localeCompare(b.late.day) || a.task.id - b.task.id);
+}
+
+/** The waiting tasks whose follow-up day has come (today or before), oldest first. */
+export function followUpTasks(tasks, today) {
+  return tasks.filter((task) => task.state !== 'done' && !task.vanished && task.hold === 'waiting' && task.follow_up_on && task.follow_up_on <= today)
+    .sort((a, b) => a.follow_up_on.localeCompare(b.follow_up_on) || a.id - b.id);
+}
+
+/** The notification for a follow-up that is due: once per task per follow-up day (counted under Overdue in the settings). */
+export function followUpNotification(task) {
+  return {
+    kind: 'overdue', key: `follow_up:${task.id}:${task.follow_up_on}`, task_id: task.id, client_id: task.client_id ?? null, project_id: task.project_id ?? null, url: taskUrl(task.id),
+    title: `Follow up: ${clip(task.title, 170)}`, body: [whereOf(task), task.hold_note ? `waiting on ${task.hold_note}` : 'waiting', `follow up ${dayLabel(task.follow_up_on)}`].filter(Boolean).join(' · ')
+  };
 }
 
 /** The notification for one overdue task. Once per task per date: planning it again for another day announces it again. */

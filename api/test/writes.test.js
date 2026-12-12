@@ -262,3 +262,57 @@ test('deleting: GitHub cannot delete issues, so it closes them as not planned; p
   assert.equal((await remove(server)).statusCode, 409);
   assert.equal(store.tasks.length, 1);
 });
+
+test('in review and waiting go to the source\'s own status where there is one', () => {
+  const statuses = [
+    { status: 'to do', type: 'open', orderindex: 0 }, { status: 'in progress', type: 'custom', orderindex: 1 }, { status: 'client review', type: 'custom', orderindex: 2 },
+    { status: 'waiting on client', type: 'custom', orderindex: 3 }, { status: 'complete', type: 'closed', orderindex: 4 }
+  ];
+  // "Client review" reads as review (it is not waiting on the client, it is the client's review of it: matched as waiting first)
+  assert.deepEqual(['waiting', 'in_review'].map((status) => clickupStatusFor(statuses, status)), ['client review', null]);
+  assert.equal(clickupStatusFor([...statuses.slice(0, 2), { status: 'qa', type: 'custom' }], 'in_review'), 'qa');
+  assert.equal(clickupStatusFor(statuses.slice(0, 2), 'waiting'), null);
+  const states = [{ id: 'u', name: 'Todo', type: 'unstarted', position: 0 }, { id: 'r', name: 'In Review', type: 'started', position: 2 }, { id: 'b', name: 'Blocked', type: 'started', position: 3 }, { id: 'c', name: 'Done', type: 'completed', position: 4 }];
+  assert.deepEqual(['in_review', 'waiting'].map((status) => linearStateFor(states, status).id), ['r', 'b']);
+  assert.equal(linearStateFor(states.slice(0, 1), 'in_review'), null);
+});
+
+test('GitHub has no statuses, so waiting is pm\'s mark only, with who and the follow-up day; starting the task clears it', async () => {
+  const { store, calls, app } = await setup('github', { external_id: 'acme/app#7', kind: 'issue', title: 'Bug', status: 'open' }, { githubToken: 'gh' });
+  const server = app(async (url) => ok(url.endsWith('/user') ? { id: 1, login: 'rob' } : {}));
+  const waiting = await inject(server, { method: 'PATCH', url: '/v1/tasks/1', headers: auth, payload: { status: 'waiting', waiting_on: ' Dana at Acme ', follow_up_on: '2026-12-18' } });
+  assert.equal(waiting.statusCode, 200, waiting.body);
+  assert.equal(waiting.json().message, 'Marked acme/app#7 waiting in pm only (GitHub issues have no statuses)');
+  assert.deepEqual([waiting.json().hold, waiting.json().hold_note, waiting.json().follow_up_on, waiting.json().state], ['waiting', 'Dana at Acme', '2026-12-18', 'open']);
+  assert.ok(waiting.json().hold_since);
+  assert.equal(calls.length, 0);
+  // The follow-up day and who can be changed on their own; only for a waiting task.
+  const later = await inject(server, { method: 'PATCH', url: '/v1/tasks/1', headers: auth, payload: { follow_up_on: '2026-12-21', waiting_on: null } });
+  assert.deepEqual([later.json().follow_up_on, later.json().hold_note, later.json().hold], ['2026-12-21', null, 'waiting']);
+  assert.equal((await inject(server, { method: 'PATCH', url: '/v1/tasks/1', headers: auth, payload: { follow_up_on: 'next week' } })).statusCode, 400);
+  assert.equal((await inject(server, { method: 'GET', url: '/v1/tasks?hold=waiting', headers: auth })).json().length, 1);
+  assert.equal((await inject(server, { method: 'GET', url: '/v1/tasks?hold=in_review', headers: auth })).json().length, 0);
+  const started = await patch(server, 'in_progress');
+  assert.deepEqual([started.json().hold, started.json().follow_up_on, started.json().hold_note, started.json().state], [null, null, null, 'active']);
+  assert.equal(store.tasks[0].hold, null);
+  const stranger = await inject(server, { method: 'PATCH', url: '/v1/tasks/1', headers: auth, payload: { follow_up_on: '2026-12-21' } });
+  assert.equal(stranger.statusCode, 409);
+});
+
+test('ClickUp: waiting moves the task to the list\'s waiting status, and marks it in pm only when the list has none', async () => {
+  const { calls, app } = await setup('clickup', { external_id: 'abc', title: 'Copy', status: 'doing', state: 'active' }, { clickupToken: 'pk_1' });
+  let statuses = [{ status: 'to do', type: 'open', orderindex: 0 }, { status: 'doing', type: 'custom', orderindex: 1 }, { status: 'with client', type: 'custom', orderindex: 2 }, { status: 'complete', type: 'closed', orderindex: 3 }];
+  const server = app(async (url, options = {}) => {
+    if (url.endsWith('/task/abc') && (options.method || 'GET') === 'GET') return ok({ id: 'abc', name: 'Copy', status: { status: 'doing' }, list: { id: '55' } });
+    if (url.endsWith('/list/55')) return ok({ name: 'Website', statuses });
+    return ok({});
+  });
+  const waiting = await patch(server, 'waiting');
+  assert.equal(waiting.json().message, 'Moved Copy to "with client"');
+  assert.deepEqual(calls.at(-1), { url: 'https://api.clickup.com/api/v2/task/abc', method: 'PUT', body: { status: 'with client' } });
+  assert.deepEqual([waiting.json().hold, waiting.json().status], ['waiting', 'with client']);
+  statuses = statuses.filter((item) => item.status !== 'with client');
+  const review = await patch(server, 'in_review');
+  assert.equal(review.json().message, 'Marked abc in review in pm only (Website has no in review status)');
+  assert.deepEqual([review.json().hold, review.json().status, calls.at(-1).method], ['in_review', 'with client', 'GET']);
+});

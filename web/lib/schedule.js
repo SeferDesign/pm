@@ -14,8 +14,8 @@ const weekdayIndex = (day) => (parse(day).getUTCDay() + 6) % 7;
 /** The next Monday after `day` (a Monday gives the following one). */
 export const nextMonday = (day) => addDays(day, 7 - weekdayIndex(day));
 
-/** The day a task is scheduled for: the day you planned it, else its due date. */
-export const scheduledDay = (task) => task.planned_for || task.due_date || null;
+/** The day a task is scheduled for: the day you planned it, else its due date. A waiting task's day is its follow-up day (none when it has none). */
+export const scheduledDay = (task) => (task.hold === 'waiting' ? task.follow_up_on || null : task.planned_for || task.due_date || null);
 
 export const bucketLabels = {
   overdue: 'Overdue', today: 'Today', tomorrow: 'Tomorrow', week: 'Later this week', nextWeek: 'Next week', later: 'Later'

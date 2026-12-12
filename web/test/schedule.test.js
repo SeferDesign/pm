@@ -43,3 +43,12 @@ test('tasks are filed under the day they are scheduled for', () => {
   assert.deepEqual(Object.keys(days), ['2026-12-08']);
   assert.deepEqual(days['2026-12-08'].map((task) => task.id), [1, 2]);
 });
+
+test('a waiting task is scheduled for its follow-up day, and for none when it has none', () => {
+  const waiting = { hold: 'waiting', planned_for: '2026-12-10', due_date: '2026-12-01' };
+  assert.equal(scheduledDay({ ...waiting, follow_up_on: '2026-12-18' }), '2026-12-18');
+  assert.equal(scheduledDay(waiting), null);
+  assert.equal(scheduledDay({ hold: 'in_review', planned_for: '2026-12-10' }), '2026-12-10');
+  const buckets = bucketTasks([{ id: 1, ...waiting }, { id: 2, hold: 'waiting', follow_up_on: '2026-12-12' }], '2026-12-12');
+  assert.deepEqual([buckets.today.map((task) => task.id), buckets.overdue.length], [[2], 0]);
+});

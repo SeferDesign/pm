@@ -78,6 +78,7 @@ struct RootView: View {
         .overlay(alignment: .bottom) { BannerView().padding(.bottom, 14) }
         .repoChooser()
         .dueDateChooser()
+        .waitingChooser()
         .taskDeleteConfirmation()
     }
 }

@@ -62,6 +62,12 @@ nonisolated struct PMTask: Codable, Hashable, Identifiable, Sendable {
     var assignedAt: String?
     var assignedAckAt: String?
     var labels: [String]?
+    /// "waiting" (with the client, or on anyone else) or "in_review": pm's own mark, or what the source's status says. Nil on an older server.
+    var hold: String?
+    /// Who a waiting task waits on, when it has been said; and since when (pm's own mark), and the day to follow up (YYYY-MM-DD).
+    var holdNote: String?
+    var holdSince: String?
+    var followUpOn: String?
     /// What a change made at the source said ("Moved ENG-5 to Site"); only on the answer to a change.
     var message: String?
 
@@ -108,8 +114,24 @@ nonisolated struct PMTask: Codable, Hashable, Identifiable, Sendable {
         if let start = startDate, start <= Day.today() { parts.append("Started \(Day.short(start))") }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
-    /// The day this task is for: the one planned for it, else its due date.
-    var scheduledDay: String? { plannedFor ?? dueDate }
+    /// With someone else (the client, say): not yours to work on until the follow-up day.
+    var isWaiting: Bool { hold == "waiting" && !isDone }
+    /// Someone is checking the work.
+    var isInReview: Bool { hold == "in_review" && !isDone }
+    /// A waiting task whose follow-up day has come.
+    func followUpDue(today: String = Day.today()) -> Bool { isWaiting && (followUpOn ?? "9999") <= today }
+    /// "Waiting on Dana · 3 days · follow up Dec 18": who it waits on, for how long and when to follow up, as far as pm knows.
+    func waitingText(today: String = Day.today()) -> String {
+        var parts = [holdNote.map { "Waiting on \($0)" } ?? "Waiting"]
+        if let since = holdSince.flatMap(ISO8601DateFormatter.moment) {
+            let days = max(0, Calendar.current.dateComponents([.day], from: Calendar.current.startOfDay(for: since), to: Day.date(today) ?? .now).day ?? 0)
+            parts.append(days == 0 ? "today" : days == 1 ? "1 day" : "\(days) days")
+        }
+        if let followUpOn { parts.append("follow up \(Day.short(followUpOn))") }
+        return parts.joined(separator: " · ")
+    }
+    /// The day this task is for: the one planned for it, else its due date. A waiting task's is its follow-up day (none when it has none).
+    var scheduledDay: String? { isWaiting ? followUpOn : plannedFor ?? dueDate }
     /// pm can change the due date at its source for ClickUp, Linear and Jira; GitHub issues have none of their own.
     var canChangeDueDate: Bool { ["clickup", "linear", "jira"].contains(source) }
     /// pm can change the description at GitHub, ClickUp and Linear (Jira keeps its own document format).
@@ -321,7 +343,20 @@ nonisolated struct WeeklyReview: Decodable, Sendable {
         var finished: Int
         var slipped: Int
         var active: Int
+        /// Missing from an older server.
+        var waiting: Int
         var upcoming: Int
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            finished = try container.decode(Int.self, forKey: .finished)
+            slipped = try container.decode(Int.self, forKey: .slipped)
+            active = try container.decode(Int.self, forKey: .active)
+            waiting = try container.decodeIfPresent(Int.self, forKey: .waiting) ?? 0
+            upcoming = try container.decode(Int.self, forKey: .upcoming)
+        }
+
+        private enum CodingKeys: String, CodingKey { case finished, slipped, active, waiting, upcoming }
     }
 
     struct ClientReview: Decodable, Identifiable, Sendable {
@@ -331,8 +366,24 @@ nonisolated struct WeeklyReview: Decodable, Sendable {
         var finished: [PMTask]
         var slipped: [PMTask]
         var active: [PMTask]
+        /// Missing from an older server.
+        var waiting: [PMTask]
         var upcoming: [PMTask]
         var id: String { slug }
+
+        init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            slug = try container.decode(String.self, forKey: .slug)
+            name = try container.decode(String.self, forKey: .name)
+            color = try container.decodeIfPresent(String.self, forKey: .color)
+            finished = try container.decode([PMTask].self, forKey: .finished)
+            slipped = try container.decode([PMTask].self, forKey: .slipped)
+            active = try container.decode([PMTask].self, forKey: .active)
+            waiting = try container.decodeIfPresent([PMTask].self, forKey: .waiting) ?? []
+            upcoming = try container.decode([PMTask].self, forKey: .upcoming)
+        }
+
+        private enum CodingKeys: String, CodingKey { case slug, name, color, finished, slipped, active, waiting, upcoming }
     }
 
     var totals: Totals

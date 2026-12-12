@@ -78,16 +78,24 @@ export function taskDates(task) {
   const dates = [];
   if (task.start_date) dates.push({ kind: 'start', text: `${task.start_date > today() ? 'Starts' : 'Started'} ${formatDate(task.start_date)}` });
   else if (task.source_created_at) dates.push({ kind: 'created', text: `Created ${formatDate(task.source_created_at)}` });
+  // A waiting task is with someone else: its dates are not late.
+  const waiting = task.hold === 'waiting';
   if (task.due_date) {
-    const overdue = task.state !== 'done' && task.due_date < today();
+    const overdue = task.state !== 'done' && !waiting && task.due_date < today();
     dates.push({ kind: overdue ? 'overdue' : 'due', text: `${overdue ? 'Overdue' : 'Due'} ${formatDate(task.due_date)}` });
   }
   // The day you planned it for (pm's own); one that has passed without the task being done is flagged.
   if (task.planned_for) {
-    const missed = task.state !== 'done' && task.planned_for < today();
+    const missed = task.state !== 'done' && !waiting && task.planned_for < today();
     dates.push({ kind: missed ? 'missed' : 'planned', text: `Planned ${formatDate(task.planned_for)}` });
   }
   return dates;
+}
+
+/** How long a task has been held (waiting or in review), as "3 days", or null when pm does not know (the source moved it) or it is today. */
+export function heldFor(task, now = Date.now()) {
+  const days = task.hold_since ? Math.floor((now - Date.parse(task.hold_since)) / 86_400_000) : 0;
+  return days > 0 ? plural(days, 'day') : null;
 }
 
 export function plural(count, word, many = `${word}s`) {

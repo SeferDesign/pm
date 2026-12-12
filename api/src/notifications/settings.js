@@ -8,7 +8,7 @@ export const channels = ['neither', 'push', 'email', 'both'];
 export const eventTypes = [
   { key: 'review_requested', label: 'Review requested', description: 'A pull request where you were asked to review' },
   { key: 'pr_update', label: 'Your pull requests', description: 'Checks pass or fail, a review comes in, new review comments' },
-  { key: 'overdue', label: 'Overdue', description: 'A task you planned, or that was due, is now overdue' },
+  { key: 'overdue', label: 'Overdue', description: 'A task you planned, or that was due, is now overdue, or a follow-up you set is due' },
   { key: 'assigned', label: 'Assigned to you', description: 'A task newly assigned to you at its source' },
   { key: 'agent', label: 'Agents', description: 'An agent pm started finished, or is waiting on you' },
   { key: 'source', label: 'Sources failing', description: 'A source keeps failing to sync, such as an expired token' }
