@@ -92,7 +92,7 @@ export function notificationsRoutes({ agentStatus, notifier, store, v1 }) {
     res.json({ removed: await store.deletePushDevice(String(req.params.token).toLowerCase(), userId) });
   }));
 
-  // `pm agent` on the Mac collects what is due for the push channel and shows it as macOS notifications.
+  // The Mac app collects what is due for the push channel and shows it as macOS notifications.
   v1.post('/notifications/local/claim', route(async (req, res) => {
     const userId = req.authUserId;
     res.json({ notifications: userId ? await notifier.delivery.claimLocal(userId) : [] });

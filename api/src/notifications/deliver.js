@@ -129,7 +129,7 @@ export function createDelivery({ store, sender, mailer = sendEmail, appUrl = pro
       return sent;
     },
 
-    /** What `pm agent` should show on the Mac for this person: due push notifications it has not collected yet. */
+    /** What the Mac app should show for this person: due push notifications it has not collected yet. */
     async claimLocal(userId) {
       const row = await store.getNotificationSettings(userId);
       if (!row || !wantsPush(row.settings)) return [];
@@ -152,7 +152,7 @@ export function createDelivery({ store, sender, mailer = sendEmail, appUrl = pro
       }
       if (wantsPush(settings)) {
         const devices = (await store.listPushDevices(userId)).filter((device) => device.platform === 'ios');
-        if (!devices.length) result.push = 'No iPhone or iPad is registered; the Mac shows it through pm agent';
+        if (!devices.length) result.push = 'No iPhone or iPad is registered; the Mac app shows it while it is running';
         else {
           try { await pushTo(userId, [message]); result.push = `sent to ${devices.length} ${devices.length === 1 ? 'device' : 'devices'}`; } catch (error) { result.push = error.message; }
         }

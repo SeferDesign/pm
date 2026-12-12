@@ -32,9 +32,9 @@ Each person picks, in **Settings → Notifications** (web and Mac/iPhone/iPad), 
 | `digest`, `digest_time` | The morning digest, off by default, at `08:00` (in your planning time zone; sent up to six hours late if pm was down or it was quiet hours). |
 | `quiet_hours`, `quiet_start`, `quiet_end` | `21:00` to `07:00` by default. Notifications wait until quiet hours end (and are dropped if they are then a day old). |
 
-**Push** goes to every iPhone and iPad signed in as you (APNs), and, on a Mac, `pm agent` collects what is due and shows it as a
-macOS notification (it asks `POST /v1/notifications/local/claim` every few seconds, so a Mac needs `pm agent install` and no
-credential). **Email** goes to your account's address through the same SMTP/SES setup as the password reset. Several
+**Push** goes to every iPhone and iPad signed in as you (APNs). On a Mac, the **PM app** shows it as a macOS notification while it
+is running: it asks `POST /v1/notifications/local/claim` every few seconds, so a Mac needs no credential, only the app open
+(it can sit in the menu bar) and its notification permission in System Settings. **Email** goes to your account's address through the same SMTP/SES setup as the password reset. Several
 notifications that are due together arrive as one message; a digest and a test are always their own.
 
 The web app can also show browser notifications while it is open (Settings → Notifications → "Show them in this browser"); that
@@ -84,4 +84,4 @@ person to hold choices).
 | `POST /notifications/test` | Send a test to your channels. |
 | `GET`, `POST /notifications/digest` | Preview the digest, or send it now. |
 | `POST /notifications/devices`, `DELETE /notifications/devices/<token>` | Register or forget an iPhone or iPad: `{ token, environment: "sandbox" \| "production", label }`. |
-| `POST /notifications/local/claim` | For `pm agent`: the push notifications due for this Mac, once each. |
+| `POST /notifications/local/claim` | For the Mac app: the push notifications due for this Mac, once each. |
