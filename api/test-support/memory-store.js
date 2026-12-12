@@ -400,9 +400,9 @@ export class MemoryStore {
   }
   // ------------------------------------------------------------------------------------------------ notifications
 
-  async recordNotification({ kind, key = null, user_id = null, title, body = null, url = null, task_id = null, client_id = null, project_id = null, silent = false }) {
+  async recordNotification({ kind, key = null, user_id = null, title, body = null, url = null, data = null, task_id = null, client_id = null, project_id = null, silent = false }) {
     if (key && this.notifications.some((item) => item.dedupe_key === key)) return null;
-    const item = { id: this.notifications.length + 1, kind, dedupe_key: key, user_id, title, body, url, task_id, client_id, project_id, silent: Boolean(silent), created_at: this.clock() };
+    const item = { id: this.notifications.length + 1, kind, dedupe_key: key, user_id, title, body, url, data, task_id, client_id, project_id, silent: Boolean(silent), created_at: this.clock() };
     this.notifications.push(item);
     return item.id;
   }

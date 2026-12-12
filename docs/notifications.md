@@ -37,6 +37,11 @@ is running: it asks `POST /v1/notifications/local/claim` every few seconds, so a
 (it can sit in the menu bar) and its notification permission in System Settings. **Email** goes to your account's address through the same SMTP/SES setup as the password reset. Several
 notifications that are due together arrive as one message; a digest and a test are always their own.
 
+**Links.** A push, and a notification the Mac app shows, carry the pm path (`/tasks/12`) and open the task in the app; only something
+with no page of its own in pm (a review request) opens its pull request on GitHub. An email links into the app too
+(`seferpm://task/12`, which opens in Mail on a phone or Mac that has the app), with the same page on the web beside it for a
+browser or a computer without the app: the digest links each task it lists, and a message about one thing links that thing.
+
 The web app can also show browser notifications while it is open (Settings → Notifications → "Show them in this browser"); that
 is the browser's own permission and is not one of the channels.
 

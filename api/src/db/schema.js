@@ -485,7 +485,9 @@ export const migrations = [
     CONSTRAINT push_devices_user_fk FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
     UNIQUE INDEX push_devices_token_unique (token),
     INDEX push_devices_user_idx (user_id)
-  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`]
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`],
+  // A digest keeps its sections (each with the pm page every item is about), so its email can link to each task.
+  [64, 'ALTER TABLE notifications ADD COLUMN data JSON NULL AFTER url']
 ];
 
 // A lock keeps two starting API containers (a blue/green rollout) from running the same migration at once.

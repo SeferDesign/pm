@@ -164,7 +164,6 @@ nonisolated struct LocalNotification: Decodable, Hashable, Sendable {
     var title: String
     var body: String?
     var url: String?
-    var absoluteUrl: String?
 
     /// What a tap on it gets back: the same `url` and `notification_id` a push carries.
     var userInfo: [String: String] {

@@ -125,7 +125,7 @@ export function createNotifier({
       if (!await store.claimDigest(row.user_id, today)) continue;
       const digest = await buildDigest(store, { now: at, zone, reviews: state.reviews });
       if (digest.empty) continue;
-      if (await store.recordNotification({ kind: 'digest', key: `digest:${row.user_id}:${today}`, user_id: row.user_id, title: digest.title, body: digest.body, url: '/' })) recorded += 1;
+      if (await store.recordNotification({ kind: 'digest', key: `digest:${row.user_id}:${today}`, user_id: row.user_id, title: digest.title, body: digest.body, url: '/', data: { sections: digest.sections } })) recorded += 1;
     }
     return recorded;
   }
@@ -140,7 +140,7 @@ export function createNotifier({
     /** Makes and sends this person's digest now (a morning message, ahead of its time). */
     async sendDigest(userId) {
       const digest = await this.previewDigest(userId);
-      if (!digest.empty) await store.recordNotification({ kind: 'digest', key: `digest:${userId}:${digest.day}:${now().getTime()}`, user_id: userId, title: digest.title, body: digest.body, url: '/' });
+      if (!digest.empty) await store.recordNotification({ kind: 'digest', key: `digest:${userId}:${digest.day}:${now().getTime()}`, user_id: userId, title: digest.title, body: digest.body, url: '/', data: { sections: digest.sections } });
       return digest;
     },
     /** One look: record what is new, make the digests, send what is due. Each part fails on its own. */
