@@ -240,11 +240,7 @@ struct UpcomingScreen: View {
         VStack(spacing: 0) {
             PageTitle(title: "Upcoming", subtitle: style == .calendar ? Day.monthLabel(month) : nil) {
                 HStack(spacing: 8) {
-                    Picker("", selection: $style) {
-                        Text("List").tag(Style.list)
-                        Text("Calendar").tag(Style.calendar)
-                    }
-                    .pickerStyle(.segmented).labelsHidden().frame(width: 150)
+                    IconSegments(selection: $style, options: [.init(value: .list, title: "List", icon: "list"), .init(value: .calendar, title: "Calendar", icon: "calendar-days")])
                     Picker("Show", selection: $show) {
                         ForEach(Show.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                     }

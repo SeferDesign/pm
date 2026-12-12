@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { CalendarDays, ChevronLeft, ChevronRight, List } from 'lucide-react';
 import { addMonths, monthOf, showOptions } from '../lib/schedule.js';
 import { cn } from '../lib/utils.js';
 import { buttonVariants } from './ui/button.js';
@@ -21,9 +21,9 @@ export default function UpcomingNav({ view, month, today, show = 'all' }) {
   return (
     <div className="flex flex-wrap items-center gap-2">
       <div className="inline-flex rounded-md border border-border p-0.5" role="group" aria-label="View">
-        {[['list', 'List'], ['calendar', 'Calendar']].map(([option, label]) => (
+        {[['list', 'List', List], ['calendar', 'Calendar', CalendarDays]].map(([option, label, Icon]) => (
           <Link key={option} href={href(option, month, show)} aria-current={view === option ? 'page' : undefined}
-            className={cn('rounded px-3 py-1 text-sm', view === option ? 'bg-accent font-medium' : 'text-muted-foreground hover:text-foreground')}>{label}</Link>
+            className={cn('inline-flex items-center gap-1.5 rounded px-3 py-1 text-sm', view === option ? 'bg-accent font-medium' : 'text-muted-foreground hover:text-foreground')}><Icon className="size-3.5" aria-hidden="true" />{label}</Link>
         ))}
       </div>
       <div className="inline-flex rounded-md border border-border p-0.5" role="group" aria-label="Show">
