@@ -19,4 +19,3 @@ Guide for the Apple app in this folder. See [docs/apple.md](../docs/apple.md) fo
 - Run `make test` and `make test-ios` (needs `SIMULATOR_ID` in `apple/.env`) from `apple/` before declaring work done; `PM_LIVE_API=1 make test` also checks the models against the running stack.
 - Never run `make install-mac` or `make install-iphone` unasked: they replace the installed app. `make install-simulator` is fine.
 - The launcher (`PM/UI/LauncherView.swift`) is part of every new feature: add a command, a result or an empty-state line for it, or say in the PR why not (see the root `AGENTS.md`). Keep it quick: lines come from `AppSession`'s data, not new requests on each showing.
-- Buttons are the system's: `.buttonStyle(.quiet)` is `.bordered` and `.prominent` is `.borderedProminent` in the accent (one per screen). Do not draw a button's own background, border or height.
