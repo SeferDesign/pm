@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// A month of scheduled tasks and calendar events (what the filter lets through), a day to a cell (the day it is planned for, else its due date), weeks starting on Monday. A wide
+/// A month of scheduled tasks and calendar events (what the filter lets through), a day to a cell (the day it is planned for, else its due date), weeks starting on Sunday. A wide
 /// window lists the first tasks in each cell; a narrow one (the iPhone) shows a dot for each. The chosen day's tasks are listed
 /// below the month, with everything a task row offers.
 struct UpcomingCalendar: View {
@@ -13,7 +13,7 @@ struct UpcomingCalendar: View {
     var show: UpcomingScreen.Show = .all
     @State private var width: CGFloat = 600
 
-    private static let weekdays = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+    private static let weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
     private var wide: Bool { width >= 560 }
 
     var body: some View {

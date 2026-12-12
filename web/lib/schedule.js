@@ -49,12 +49,15 @@ export function addMonths(month, count) {
   return `${Math.floor(total / 12)}-${String((total % 12) + 1).padStart(2, '0')}`;
 }
 
-/** Every day the month's calendar shows, as weeks of seven (Monday first): whole weeks, so the first and last may spill into the next month. */
+/** The Sunday on or before a day: calendar grids start their weeks there (plans and the lists below still count weeks from Monday). */
+export const sundayOf = (day) => addDays(day, -parse(day).getUTCDay());
+
+/** Every day the month's calendar shows, as weeks of seven (Sunday first): whole weeks, so the first and last may spill into the next month. */
 export function monthWeeks(month) {
   const first = `${month}-01`;
   const last = addDays(`${addMonths(month, 1)}-01`, -1);
   const weeks = [];
-  for (let start = mondayOf(first); start <= last; start = addDays(start, 7)) weeks.push(Array.from({ length: 7 }, (_, index) => addDays(start, index)));
+  for (let start = sundayOf(first); start <= last; start = addDays(start, 7)) weeks.push(Array.from({ length: 7 }, (_, index) => addDays(start, index)));
   return weeks;
 }
 

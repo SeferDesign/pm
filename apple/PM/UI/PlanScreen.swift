@@ -747,7 +747,7 @@ private extension View {
     }
 }
 
-/// A month to choose the day (or week) to plan from: the chosen day, or the Monday-to-Sunday row it is in, in the accent color; today
+/// A month to choose the day (or week) to plan from: the chosen day, or the Monday-to-Sunday days of its week, in the accent color; today
 /// ringed; days of the neighbouring months dimmed. The same seven columns at any width.
 struct MiniCalendar: View {
     @Binding var selected: String
@@ -755,7 +755,7 @@ struct MiniCalendar: View {
     var week = false
     @State private var month: String
 
-    private static let weekdays = ["M", "T", "W", "T", "F", "S", "S"]
+    private static let weekdays = ["S", "M", "T", "W", "T", "F", "S"]
 
     init(selected: Binding<String>, week: Bool = false) {
         _selected = selected
@@ -784,7 +784,6 @@ struct MiniCalendar: View {
                 HStack(spacing: 0) {
                     ForEach(days, id: \.self) { day in cell(day, chosen: chosen.contains(day), today: today) }
                 }
-                .background(week && days.allSatisfy(chosen.contains) ? Theme.accent : .clear, in: RoundedRectangle(cornerRadius: 8))
             }
         }
         .frame(maxWidth: 320)
@@ -800,7 +799,8 @@ struct MiniCalendar: View {
                 .foregroundStyle(chosen ? Theme.onAccent : dimmed ? Theme.tertiary : Theme.primary)
                 .frame(maxWidth: .infinity, minHeight: Theme.scale > 1 ? 38 : 30)
                 .background {
-                    if chosen && !week { Circle().fill(Theme.accent).padding(2) }
+                    // A week is Monday to Sunday (as plans count it), so on a grid that starts on Sunday it can run over into the next row.
+                    if chosen { (week ? AnyShape(RoundedRectangle(cornerRadius: 8)) : AnyShape(Circle())).fill(Theme.accent).padding(2) }
                     else if day == today && !chosen { Circle().strokeBorder(Theme.accent, lineWidth: 1.5).padding(2) }
                 }
                 .contentShape(Rectangle())

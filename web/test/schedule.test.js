@@ -27,15 +27,15 @@ test('scheduled tasks fall into overdue, today, tomorrow, this week, next week a
   assert.deepEqual(ids, { overdue: [1], today: [2], tomorrow: [3], week: [8, 4], nextWeek: [5, 6], later: [7] });
 });
 
-test('months step across years and lay out as whole Monday-first weeks', () => {
+test('months step across years and lay out as whole Sunday-first weeks', () => {
   assert.equal(addMonths('2026-12', 1), '2027-01');
   assert.equal(addMonths('2026-01', -1), '2025-12');
   assert.equal(addMonths('2026-12', -12), '2025-12');
   const weeks = monthWeeks('2026-12'); // 1 Dec is a Tuesday, 31 Dec a Thursday
   assert.equal(weeks.length, 5);
-  assert.deepEqual([weeks[0][0], weeks[0][1], weeks[4][6]], ['2026-11-30', '2026-12-01', '2027-01-03']);
+  assert.deepEqual([weeks[0][0], weeks[0][2], weeks[4][6]], ['2026-11-29', '2026-12-01', '2027-01-02']);
   assert.ok(weeks.every((week) => week.length === 7));
-  assert.equal(monthWeeks('2027-02').length, 4); // 1 Feb 2027 is a Monday and the month has 28 days
+  assert.equal(monthWeeks('2027-02').length, 5); // 1 Feb 2027 is a Monday, so the first week starts on Sunday 31 Jan
 });
 
 test('tasks are filed under the day they are scheduled for', () => {
