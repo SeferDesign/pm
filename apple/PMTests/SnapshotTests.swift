@@ -252,7 +252,9 @@ struct SnapshotTests {
             await renderInWindow(TodayAgendaView(agenda: TodayAgenda(events: found, plan: plan), open: {}, replan: { _ in }), name: "today-sidebar", dark: dark, size: CGSize(width: 320, height: 560))
             await renderInWindow(TodayAgendaView(agenda: TodayAgenda(events: [], plan: nil), open: {}, replan: { _ in }), name: "today-sidebar-empty", dark: dark, size: CGSize(width: 320, height: 240))
             await renderInWindow(TodayAgendaView(agenda: TodayAgenda(events: found, plan: plan), inline: true, open: {}, replan: { _ in }), name: "today-sidebar-phone", dark: dark, size: CGSize(width: 390, height: 560))
-            await renderInWindow(PlanStart(kind: "day", date: today) { _ in }, name: "plan-start", dark: dark, size: CGSize(width: 700, height: 360))
+            await renderInWindow(PlanStart(kind: "day", date: today, selected: .constant(today)) { _ in }, name: "plan-start", dark: dark, size: CGSize(width: 700, height: 620))
+            await renderInWindow(PlanStart(kind: "week", date: Day.monday(of: today), selected: .constant(Day.monday(of: today))) { _ in }, name: "plan-start-week", dark: dark, size: CGSize(width: 700, height: 620))
+            await renderInWindow(PlanStart(kind: "day", date: today, selected: .constant(today)) { _ in }, name: "plan-start-phone", dark: dark, size: CGSize(width: 390, height: 640))
             await renderInWindow(HStack(spacing: 10) { Button("Re-run") {}.buttonStyle(.quiet); Button("Approve & book") {}.buttonStyle(.prominent); Button("Mark done") {}.buttonStyle(.tinted(Theme.success)); Button("Disabled") {}.buttonStyle(.quiet).disabled(true) }.padding(20),
                                  name: "buttons", dark: dark, size: CGSize(width: 520, height: 70))
             #else
