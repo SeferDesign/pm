@@ -47,14 +47,24 @@ function TaskChip({ id, anchor }) {
   );
 }
 
+// The other addresses pm is known by (the server's own, and PM_WEB_URLS), read once.
+let knownAddresses;
+const readAddresses = () => (knownAddresses ||= apiFetch('/session').then((session) => session.web_urls || [], () => []));
+
 /**
  * A link in a note: a chip when it is a pasted link to a pm task, as it was written otherwise. pm's own address is only known in the
- * browser, so the first draw (on the server too) is the plain `anchor` and the chip replaces it once the page is there.
+ * browser (and the others from the server), so the first draw (on the server too) is the plain `anchor` and the chip replaces it
+ * once they are known.
  */
 export function PmTaskLink({ href, anchor, children }) {
-  const [origin, setOrigin] = useState(null);
-  useEffect(() => setOrigin(window.location.origin), []);
+  const [origins, setOrigins] = useState(null);
+  useEffect(() => {
+    let current = true;
+    setOrigins([window.location.origin]);
+    readAddresses().then((others) => { if (current) setOrigins([window.location.origin, ...others]); });
+    return () => { current = false; };
+  }, []);
   const shown = (Array.isArray(children) ? children : [children]).map((child) => (typeof child === 'string' ? child : null)).join('');
-  const id = origin && isBareLink(shown, href) ? taskLinkId(href, origin) : null;
+  const id = origins && isBareLink(shown, href) ? taskLinkId(href, origins) : null;
   return id ? <TaskChip id={id} anchor={anchor} /> : anchor;
 }

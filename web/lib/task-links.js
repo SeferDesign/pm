@@ -1,16 +1,16 @@
 /**
  * The id of the pm task a link points at (`https://pm.example.com/tasks/51`, or just `/tasks/51`), or null for any other link.
- * A link with an address only counts when it is on `origin`, the address pm itself is served from, so a link to another
- * site's `/tasks/51` is left alone.
+ * A link with an address only counts when it is on one of `origins`, the addresses pm is served from (an address, or a list of
+ * them), so a link to another site's `/tasks/51` is left alone.
  */
-export function taskLinkId(href, origin) {
+export function taskLinkId(href, origins) {
   const text = String(href || '').trim();
   const relative = /^\/tasks\/(\d+)\/?(?:[?#].*)?$/.exec(text);
   if (relative) return Number(relative[1]);
-  if (!origin) return null;
   try {
     const url = new URL(text);
-    if (url.origin !== new URL(origin).origin) return null;
+    const known = [origins].flat().filter(Boolean).map((origin) => new URL(origin).origin);
+    if (!known.includes(url.origin)) return null;
     const found = /^\/tasks\/(\d+)\/?$/.exec(url.pathname);
     return found ? Number(found[1]) : null;
   } catch {

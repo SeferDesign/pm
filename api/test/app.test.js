@@ -186,9 +186,13 @@ test('a project with several folders needs a launch to choose one', async () => 
 test('the session says where the web app is, so a client can recognise a link to one of its pages', async () => {
   const store = new MemoryStore();
   const settings = {};
-  const at = (publicAppUrl) => createApp({ store, apiAccessToken: token, settings, sync: async () => ({}), publicAppUrl });
+  const at = (publicAppUrl, otherWebUrls) => createApp({ store, apiAccessToken: token, settings, sync: async () => ({}), publicAppUrl, otherWebUrls });
   assert.equal((await inject(at('https://pm.example.test/'), { url: '/v1/session', headers: auth })).json().web_url, 'https://pm.example.test');
   assert.equal((await inject(at(undefined), { url: '/v1/session', headers: auth })).json().web_url, null);
+  // Other addresses it is known by count too (the cloud one, from the local stack); a bad one is left out, and none repeats.
+  const both = (await inject(at('http://localhost:9102', 'https://pm.example.com/, nonsense, http://localhost:9102'), { url: '/v1/session', headers: auth })).json();
+  assert.deepEqual(both.web_urls, ['http://localhost:9102', 'https://pm.example.com']);
+  assert.deepEqual((await inject(at(undefined), { url: '/v1/session', headers: auth })).json().web_urls, []);
 });
 
 test('the app that opens notes files is a shared setting, Obsidian unless changed', async () => {

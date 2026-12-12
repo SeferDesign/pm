@@ -11,6 +11,13 @@ test('a link to a pm task gives the task id', () => {
   assert.equal(taskLinkId('/tasks/51#notes', null), 51);
 });
 
+test('any of the addresses pm is known by counts', () => {
+  const origins = ['http://localhost:9102', 'https://pm.example.com'];
+  assert.equal(taskLinkId('https://pm.example.com/tasks/51', origins), 51);
+  assert.equal(taskLinkId('http://localhost:9102/tasks/7', origins), 7);
+  assert.equal(taskLinkId('https://elsewhere.example.com/tasks/51', origins), null);
+});
+
 test('other links are not task links', () => {
   assert.equal(taskLinkId('https://other.example.com/tasks/51', origin), null);
   assert.equal(taskLinkId('https://pm.example.com/tasks', origin), null);

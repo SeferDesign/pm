@@ -379,14 +379,20 @@ final class AppSession {
         }
     }
 
-    /// Where the web app is (`web_url` in GET /session), read once; nil when the server does not know its own address.
-    private var webAddress: String??
+    /// Where the web app is (`web_url` and `web_urls` in GET /session), read once.
+    private var webAddress: SessionWebAddress?
 
-    func webURL() async -> String? {
-        if let known = webAddress { return known }
-        guard let found: SessionWebAddress = try? await get("/session") else { return nil }
-        webAddress = .some(found.webUrl)
-        return found.webUrl
+    private func readWebAddress() async -> SessionWebAddress? {
+        if webAddress == nil { webAddress = try? await get("/session") }
+        return webAddress
+    }
+
+    func webURL() async -> String? { await readWebAddress()?.webUrl }
+
+    /// Every address the web app is known by (its own, and any the server was told of), for telling pm's links from others.
+    func webURLs() async -> [String] {
+        guard let found = await readWebAddress() else { return [] }
+        return found.webUrls ?? found.webUrl.map { [$0] } ?? []
     }
 
     /// The address of a task's page on the web app (what a note turns into a chip), on the clipboard.

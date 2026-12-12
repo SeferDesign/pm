@@ -131,36 +131,43 @@ struct LogicTests {
 }
 
 @Suite struct TaskLinkTests {
-    let web = "https://pm.example.com"
+    let web = ["https://pm.example.com"]
 
     @Test func aLinkToATaskNamesTheTask() {
-        #expect(TaskLink.id(of: "https://pm.example.com/tasks/51", webURL: web) == 51)
-        #expect(TaskLink.id(of: "https://pm.example.com/tasks/51/", webURL: web) == 51)
-        #expect(TaskLink.id(of: "seferpm://task/51", webURL: nil) == 51)
+        #expect(TaskLink.id(of: "https://pm.example.com/tasks/51", webURLs: web) == 51)
+        #expect(TaskLink.id(of: "https://pm.example.com/tasks/51/", webURLs: web) == 51)
+        #expect(TaskLink.id(of: "seferpm://task/51", webURLs: []) == 51)
+    }
+
+    @Test func anyOfTheAddressesPmIsKnownByCounts() {
+        let both = ["http://localhost:9102", "https://pm.example.com"]
+        #expect(TaskLink.id(of: "https://pm.example.com/tasks/51", webURLs: both) == 51)
+        #expect(TaskLink.id(of: "http://localhost:9102/tasks/7", webURLs: both) == 7)
+        #expect(TaskLink.id(of: "https://elsewhere.example.com/tasks/51", webURLs: both) == nil)
     }
 
     @Test func otherLinksAreNotTaskLinks() {
-        #expect(TaskLink.id(of: "https://other.example.com/tasks/51", webURL: web) == nil)
-        #expect(TaskLink.id(of: "https://pm.example.com/tasks/51/edit", webURL: web) == nil)
-        #expect(TaskLink.id(of: "https://pm.example.com/projects/51", webURL: web) == nil)
-        #expect(TaskLink.id(of: "https://pm.example.com/tasks/51", webURL: nil) == nil)
-        #expect(TaskLink.id(of: "http://pm.example.com:9102/tasks/51", webURL: web) == nil)
+        #expect(TaskLink.id(of: "https://other.example.com/tasks/51", webURLs: web) == nil)
+        #expect(TaskLink.id(of: "https://pm.example.com/tasks/51/edit", webURLs: web) == nil)
+        #expect(TaskLink.id(of: "https://pm.example.com/projects/51", webURLs: web) == nil)
+        #expect(TaskLink.id(of: "https://pm.example.com/tasks/51", webURLs: []) == nil)
+        #expect(TaskLink.id(of: "http://pm.example.com:9102/tasks/51", webURLs: web) == nil)
     }
 
     @Test func aLineOfOnlyTaskLinksBecomesChips() {
-        #expect(TaskLink.onlyTasks(in: "[https://pm.example.com/tasks/51](<https://pm.example.com/tasks/51>)", webURL: web) == [51])
-        #expect(TaskLink.onlyTasks(in: "https://pm.example.com/tasks/51 https://pm.example.com/tasks/52", webURL: web) == [51, 52])
-        #expect(TaskLink.onlyTasks(in: "See https://pm.example.com/tasks/51", webURL: web) == nil)
-        #expect(TaskLink.onlyTasks(in: "[the ticket](https://example.com/412)", webURL: web) == nil)
+        #expect(TaskLink.onlyTasks(in: "[https://pm.example.com/tasks/51](<https://pm.example.com/tasks/51>)", webURLs: web) == [51])
+        #expect(TaskLink.onlyTasks(in: "https://pm.example.com/tasks/51 https://pm.example.com/tasks/52", webURLs: web) == [51, 52])
+        #expect(TaskLink.onlyTasks(in: "See https://pm.example.com/tasks/51", webURLs: web) == nil)
+        #expect(TaskLink.onlyTasks(in: "[the ticket](https://example.com/412)", webURLs: web) == nil)
     }
 
     @Test func aLinkInTextOpensTheTaskInTheApp() {
         let titles = [51: "Fix [the] redirect"]
-        #expect(TaskLink.opening(in: "See https://pm.example.com/tasks/51 now", webURL: web, titles: titles) == "See [Fix \\[the\\] redirect](seferpm://task/51) now")
-        #expect(TaskLink.opening(in: "See [the fix](https://pm.example.com/tasks/51)", webURL: web, titles: [:]) == "See [the fix](seferpm://task/51)")
-        #expect(TaskLink.opening(in: "https://pm.example.com/tasks/9", webURL: web, titles: [:]) == "[Task 9](seferpm://task/9)")
-        #expect(TaskLink.opening(in: "https://pm.example.com/tasks/9", webURL: web, titles: [:], except: [9]) == "https://pm.example.com/tasks/9")
-        #expect(TaskLink.opening(in: "[docs](https://example.com/tasks/9)", webURL: web, titles: [:]) == "[docs](https://example.com/tasks/9)")
+        #expect(TaskLink.opening(in: "See https://pm.example.com/tasks/51 now", webURLs: web, titles: titles) == "See [Fix \\[the\\] redirect](seferpm://task/51) now")
+        #expect(TaskLink.opening(in: "See [the fix](https://pm.example.com/tasks/51)", webURLs: web, titles: [:]) == "See [the fix](seferpm://task/51)")
+        #expect(TaskLink.opening(in: "https://pm.example.com/tasks/9", webURLs: web, titles: [:]) == "[Task 9](seferpm://task/9)")
+        #expect(TaskLink.opening(in: "https://pm.example.com/tasks/9", webURLs: web, titles: [:], except: [9]) == "https://pm.example.com/tasks/9")
+        #expect(TaskLink.opening(in: "[docs](https://example.com/tasks/9)", webURLs: web, titles: [:]) == "[docs](https://example.com/tasks/9)")
     }
 }
 

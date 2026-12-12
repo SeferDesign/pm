@@ -162,9 +162,9 @@ struct MarkdownView: View {
     var source: String
     /// With this, a checklist item's box can be ticked: it is given the item's line of the source.
     var onToggle: ((Int) -> Void)?
-    /// With this, a link to one of pm's own tasks (`https://pm.example.com/tasks/51`) alone on its line shows as a chip, and in a
-    /// line of text opens the task in the app. Links to a task that cannot be read stay as they were written.
-    var taskChips = false
+    /// A link to one of pm's own tasks (`https://pm.example.com/tasks/51`) alone on its line shows as a chip, and in a line of text
+    /// opens the task in the app. Links to a task that cannot be read stay as they were written.
+    var taskChips = true
 
     @State private var loader = TaskChipLoader()
 
@@ -187,13 +187,13 @@ struct MarkdownView: View {
 
     /// Every task the text links to (once the web app's address is known), so they are read together as the text changes.
     private var taskIDs: [Int] {
-        guard taskChips, let web = loader.webURL else { return [] }
-        return TaskLink.links(in: source, webURL: web).map(\.id)
+        guard taskChips, let web = loader.webURLs else { return [] }
+        return TaskLink.links(in: source, webURLs: web).map(\.id)
     }
 
     /// A line made only of links to tasks the server can read: the tasks, to show as chips. Anything else is text.
     private func chips(in text: String) -> [Int]? {
-        guard taskChips, let web = loader.webURL, let ids = TaskLink.onlyTasks(in: text, webURL: web),
+        guard taskChips, let web = loader.webURLs, let ids = TaskLink.onlyTasks(in: text, webURLs: web),
               ids.allSatisfy({ !loader.missing.contains($0) }) else { return nil }
         return ids
     }
@@ -258,7 +258,7 @@ struct MarkdownView: View {
     }
 
     private func inline(_ text: String) -> AttributedString {
-        let text = taskChips && loader.webURL != nil ? TaskLink.opening(in: text, webURL: loader.webURL, titles: loader.tasks.mapValues(\.title), except: loader.missing) : text
+        let text = taskChips && loader.webURLs != nil ? TaskLink.opening(in: text, webURLs: loader.webURLs ?? [], titles: loader.tasks.mapValues(\.title), except: loader.missing) : text
         return (try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnly))) ?? AttributedString(text)
     }
 }

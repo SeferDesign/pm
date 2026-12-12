@@ -204,7 +204,7 @@ export default function NoteEditor({ note: initial }) {
       </div>
       {mode === 'preview' ? (
         <div className="rounded-lg border border-border bg-card px-4 py-4 sm:px-6">
-          {text.trim() ? <Markdown onToggleCheckbox={tick} taskChips>{text}</Markdown> : <p className="text-sm text-muted-foreground">Nothing written yet.</p>}
+          {text.trim() ? <Markdown onToggleCheckbox={tick}>{text}</Markdown> : <p className="text-sm text-muted-foreground">Nothing written yet.</p>}
         </div>
       ) : null}
       <p className="text-xs text-muted-foreground">

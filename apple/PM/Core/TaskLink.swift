@@ -12,34 +12,34 @@ nonisolated enum TaskLink {
         var id: Int
     }
 
-    /// The task a link points at, or nil for any other link. A web address only counts on `webURL` (where the web app is), so a link
-    /// to another site's `/tasks/51` is left alone.
-    static func id(of address: String, webURL: String?) -> Int? {
+    /// The task a link points at, or nil for any other link. A web address only counts on one of `webURLs` (the addresses the web app
+    /// is known by), so a link to another site's `/tasks/51` is left alone.
+    static func id(of address: String, webURLs: [String]) -> Int? {
         guard let url = URL(string: address.trimmingCharacters(in: .whitespaces)) else { return nil }
         let parts = url.pathComponents.filter { $0 != "/" }
         if url.scheme == AppLink.scheme {
             guard url.host() == "task", let id = parts.first, parts.count == 1 else { return nil }
             return Int(id)
         }
-        guard let web = webURL.flatMap({ URL(string: $0) }), url.scheme == web.scheme, url.host() == web.host(), url.port == web.port else { return nil }
+        guard webURLs.contains(where: { URL(string: $0).map { url.scheme == $0.scheme && url.host() == $0.host() && url.port == $0.port } ?? false }) else { return nil }
         guard parts.count == 2, parts[0] == "tasks" else { return nil }
         return Int(parts[1])
     }
 
     /// Every link to a task in a line of text, as written in Markdown (`[words](address)`, `[address](<address>)`) or pasted bare.
-    static func links(in text: String, webURL: String?) -> [Found] {
+    static func links(in text: String, webURLs: [String]) -> [Found] {
         let pattern = /\[([^\]]*)\]\(<?([^)>\s]*)>?\)|https?:\/\/[^\s<>)\]]+/
         return text.matches(of: pattern).compactMap { match in
             let label = match.output.1.map(String.init)
             let address = match.output.2.map(String.init) ?? String(match.output.0)
-            guard let id = id(of: address, webURL: webURL) else { return nil }
+            guard let id = id(of: address, webURLs: webURLs) else { return nil }
             return Found(range: match.range, label: label, address: address, id: id)
         }
     }
 
     /// The tasks a line is made of, when it holds nothing but links to tasks (the line is shown as chips); nil for any other line.
-    static func onlyTasks(in text: String, webURL: String?) -> [Int]? {
-        let found = links(in: text, webURL: webURL)
+    static func onlyTasks(in text: String, webURLs: [String]) -> [Int]? {
+        let found = links(in: text, webURLs: webURLs)
         guard !found.isEmpty else { return nil }
         var rest = text
         for link in found.reversed() { rest.removeSubrange(link.range) }
@@ -48,9 +48,9 @@ nonisolated enum TaskLink {
 
     /// The text with each link to a task made to open the task in the app, a pasted address showing the task's title (once it is
     /// known) rather than the address. Words the writer chose for a link stay, and a task that could not be read is left alone.
-    static func opening(in text: String, webURL: String?, titles: [Int: String], except missing: Set<Int> = []) -> String {
+    static func opening(in text: String, webURLs: [String], titles: [Int: String], except missing: Set<Int> = []) -> String {
         var result = text
-        for link in links(in: text, webURL: webURL).reversed() where !missing.contains(link.id) {
+        for link in links(in: text, webURLs: webURLs).reversed() where !missing.contains(link.id) {
             let words: String
             if let label = link.label, label != link.address, !label.isEmpty { words = label } else { words = titles[link.id] ?? "Task \(link.id)" }
             let safe = words.replacingOccurrences(of: "[", with: "\\[").replacingOccurrences(of: "]", with: "\\]")
@@ -63,7 +63,8 @@ nonisolated enum TaskLink {
 /// What the chips in a text need from the server: where the web app is (to know which links are pm's), and the tasks they name.
 @MainActor @Observable
 final class TaskChipLoader {
-    private(set) var webURL: String?
+    /// nil until the server has been asked.
+    private(set) var webURLs: [String]?
     private(set) var tasks: [Int: PMTask] = [:]
     /// Tasks that could not be read (deleted, or not the signed-in person's): their links stay plain.
     private(set) var missing: Set<Int> = []
@@ -73,7 +74,7 @@ final class TaskChipLoader {
     func loadWebURL() async {
         guard !askedForWebURL else { return }
         askedForWebURL = true
-        webURL = await Shared.session.webURL()
+        webURLs = await Shared.session.webURLs()
     }
 
     func load(_ ids: [Int]) async {
@@ -84,7 +85,8 @@ final class TaskChipLoader {
     }
 }
 
-/// Where the web app is, from GET /session.
+/// Where the web app is, and every address it is known by, from GET /session.
 nonisolated struct SessionWebAddress: Decodable, Sendable {
     var webUrl: String?
+    var webUrls: [String]?
 }

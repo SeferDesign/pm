@@ -652,7 +652,7 @@ struct NoteEditorScreen: View {
     @ViewBuilder private func noteBody(_ note: PMNote) -> some View {
         if preview {
             // A box ticked here edits the text, which saves a second later like any other edit.
-            ScrollView { MarkdownView(source: text, onToggle: { line in text = MarkdownChecklist.toggled(text, line: line) }, taskChips: true).padding(20) }
+            ScrollView { MarkdownView(source: text, onToggle: { line in text = MarkdownChecklist.toggled(text, line: line) }).padding(20) }
         } else {
             MarkdownTextEditor(text: $text, selection: $selection, selectionAction: (title: "Make tasks with AI", run: { Task { await askAI() } }))
         }

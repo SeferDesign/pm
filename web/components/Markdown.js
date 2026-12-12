@@ -42,10 +42,10 @@ function componentsFor(onToggle, taskChips) {
  * With `onToggleCheckbox(line)` its checkboxes can be ticked: it gets the (1-based) line of the text the box is on, and
  * changes the text itself (see lib/checklist.js). Without it they only show.
  *
- * With `taskChips`, a pasted link to one of pm's own tasks (https://pm.example.com/tasks/51) shows as a chip: the task's state
- * as a circle and its title. Links to pm tasks are made by people writing notes, so other text keeps them as links.
+ * A pasted link to one of pm's own tasks (https://pm.example.com/tasks/51) shows as a chip: the task's state as a circle and its
+ * title (`taskChips={false}` leaves it a link). Words written for a link, and links to anything else, stay links.
  */
-export default function Markdown({ children, className = '', onToggleCheckbox = null, taskChips = false }) {
+export default function Markdown({ children, className = '', onToggleCheckbox = null, taskChips = true }) {
   return (
     <div className={`markdown ${className}`}>
       <ReactMarkdown remarkPlugins={[remarkGfm]} components={componentsFor(onToggleCheckbox, taskChips)}>{String(children || '')}</ReactMarkdown>
