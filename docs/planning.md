@@ -93,12 +93,12 @@ web or with `pm agenda` keep using Claude through `pm agent`; they cannot use th
 `GET /calendar/events?from=YYYY-MM-DD&to=YYYY-MM-DD` (both days inclusive, in your planning time zone, at most 200 days) lists the events on
 the calendars that count, for the **Upcoming** page: `events` (each with `key`, `title`, `all_day`, `free`, `days` (the days it falls
 on within the range; an all-day or overnight event can have several), `start` and `end` (instants), `start_local` and `end_local` (in the
-planning zone; for an all-day event its first and last day), `location`, `calendar`, `color` and `video_url`), `problems` (calendars that
+planning zone; for an all-day event its first and last day), `location`, `calendar`, `color` and `video_url`: the video call, or else a location that is itself a link, which Join opens), `problems` (calendars that
 could not be read) and `zone`. Declined events and the ones pm booked itself (those are the plan's tasks, already shown as tasks) are left
 out; events marked Free are kept. pm only reads them.
 
 Upcoming has a filter, **All** (the default: tasks and events), **Tasks** or **Events**, for both the list and the calendar. The list looks
-45 days back and 90 ahead for events (an event that is over is not "overdue": it is listed last, under **Earlier**, the latest first; one
+from today to 90 days ahead for events (an event that is over is not listed, and is not "overdue"; one
 still going on today is today's); the calendar reads the days its month grid shows. The web app keeps the
 filter in the address (`?show=events`), `pm upcoming --show all|tasks|events` does the same, and the Mac, iPhone and iPad apps have it beside
 List | Calendar.

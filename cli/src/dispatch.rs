@@ -160,12 +160,12 @@ Marked {} seen.", chosen.len()), json!({ "tasks": list, "seen": chosen.len() }))
             let tasks = if show == UpcomingShow::Events { json!([]) } else { api.get("/tasks?scheduled=true&limit=500")? };
             let list = tasks.as_array().cloned().unwrap_or_default();
             let now = today();
-            // Events come from the calendars you use for planning: the month asked for, or 45 days back and 90 ahead. A server too old to know them
+            // Events come from the calendars you use for planning: the month asked for, or today and the 90 days ahead. A server too old to know them
             // still lists tasks.
             let month = calendar.map(|month| if month.is_empty() { now[..7].to_string() } else { month });
             let range = match &month {
                 Some(month) => month_range(month),
-                None => day_number(&now).map(|number| (day_string(number - 45), day_string(number + 90))),
+                None => day_number(&now).map(|number| (now.clone(), day_string(number + 90))),
             };
             let mut events: Vec<Value> = Vec::new();
             if show != UpcomingShow::Tasks {
@@ -195,7 +195,7 @@ Marked {} seen.", chosen.len()), json!({ "tasks": list, "seen": chosen.len() }))
             }
             let nothing = match show {
                 UpcomingShow::Tasks => "No tasks are scheduled. Plan a task with `pm plan <id> today`.",
-                UpcomingShow::Events => "No events in the last 45 or next 90 days on the calendars you use.",
+                UpcomingShow::Events => "No events in the next 90 days on the calendars you use.",
                 UpcomingShow::All => "Nothing is scheduled. Plan a task with `pm plan <id> today`.",
             };
             let text = if list.is_empty() && events.is_empty() { nothing.to_string() } else { upcoming_text(&list, &events, &now) };

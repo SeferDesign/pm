@@ -53,11 +53,11 @@ struct ModelTests {
         #expect(tomorrow?.events.map(\.event.title) == ["Standup"])
         #expect(tomorrow?.tasks.map(\.id) == [1])
         #expect(sections.first { $0.title == "Today" }?.events.isEmpty == true)
-        // An event that is over is not overdue: it is under Earlier. One still going on today is today's.
+        // An event that is over is not overdue: it is not listed. One still going on today is today's.
         let over = CalendarEvent(key: "b@2", title: "Gone", allDay: false, free: false, days: ["2026-12-01"], location: nil, startLocal: "2026-12-01T09:00", endLocal: "2026-12-01T10:00", calendar: nil, color: nil, videoUrl: nil)
         let going = CalendarEvent(key: "c@3", title: "Going", allDay: true, free: false, days: ["2026-12-08", "2026-12-09"], location: nil, startLocal: "2026-12-08", endLocal: "2026-12-09", calendar: nil, color: nil, videoUrl: nil)
         let later = UpcomingScreen.buckets([], events: [over, going], today: "2026-12-09")
-        #expect(later.first { $0.title == "Earlier" }?.events.map(\.event.title) == ["Gone"])
+        #expect(later.flatMap(\.events).map(\.event.title) == ["Going"])
         #expect(later.first { $0.title == "Today" }?.events.map(\.day) == ["2026-12-09"])
         #expect(later.first { $0.title == "Overdue" }?.events.isEmpty == true)
     }

@@ -1,6 +1,6 @@
 import { getApiData, getLinks, query } from '../../lib/api.js';
 import { today } from '../../lib/format.js';
-import { addDays, bucketLabels, bucketTasks, EVENT_DAYS_AHEAD, EVENT_DAYS_BACK, listedDay, monthOf, monthWeeks, showOf } from '../../lib/schedule.js';
+import { addDays, bucketLabels, bucketTasks, EVENT_DAYS_AHEAD, listedDay, monthOf, monthWeeks, showOf } from '../../lib/schedule.js';
 import CollapsibleSection from '../../components/CollapsibleSection.js';
 import EventList from '../../components/EventList.js';
 import Notice from '../../components/Notice.js';
@@ -17,9 +17,9 @@ export default async function UpcomingPage({ searchParams }) {
   const view = params.view === 'calendar' ? 'calendar' : 'list';
   const show = showOf(params.show);
   const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(params.month || '') ? params.month : monthOf(now);
-  // Events are read from the calendars you count (Plan → Planning settings): the days the calendar shows, or 45 days back and 90 ahead for the list.
+  // Events are read from the calendars you count (Plan → Planning settings): the days the calendar shows, or today and the 90 days ahead for the list.
   const weeks = monthWeeks(month);
-  const range = view === 'calendar' ? { from: weeks[0][0], to: weeks.at(-1)[6] } : { from: addDays(now, -EVENT_DAYS_BACK), to: addDays(now, EVENT_DAYS_AHEAD) };
+  const range = view === 'calendar' ? { from: weeks[0][0], to: weeks.at(-1)[6] } : { from: now, to: addDays(now, EVENT_DAYS_AHEAD) };
   const yesterday = addDays(now, -1);
   const wantsCompleted = view === 'calendar' && show !== 'events' && range.from <= yesterday;
   // The calendar's past days say how many tasks were finished on them (not for Events only).
@@ -38,12 +38,11 @@ export default async function UpcomingPage({ searchParams }) {
     ...(completedResult.error ? [`Finished tasks could not be read: ${completedResult.error}`] : [])
   ];
   const buckets = bucketTasks(tasks, now);
-  // Events that are over are not overdue: they go in their own "Earlier" section, last, the latest first.
+  // An event that is over is not overdue: it is not listed at all.
   const eventBuckets = bucketTasks(events, now, (event) => listedDay(event, now));
-  const earlier = eventBuckets.overdue.reverse();
   eventBuckets.overdue = [];
-  const empty = Object.values(buckets).every((list) => !list.length) && Object.values(eventBuckets).every((list) => !list.length) && !earlier.length;
-  const nothing = { all: 'Nothing is scheduled. Plan a task from its row, or give it a due date at its source.', tasks: 'No tasks are scheduled. Plan a task from its row, or give it a due date at its source.', events: `No events in the last ${EVENT_DAYS_BACK} or next ${EVENT_DAYS_AHEAD} days on the calendars you use.` }[show];
+  const empty = Object.values(buckets).every((list) => !list.length) && Object.values(eventBuckets).every((list) => !list.length);
+  const nothing = { all: 'Nothing is scheduled. Plan a task from its row, or give it a due date at its source.', tasks: 'No tasks are scheduled. Plan a task from its row, or give it a due date at its source.', events: `No events in the next ${EVENT_DAYS_AHEAD} days on the calendars you use.` }[show];
   return (
     <>
       <PageHeading title="Upcoming" description="Open tasks with a day (the one you planned them for, else their due date) and events on the calendars you use for planning." />
@@ -57,11 +56,6 @@ export default async function UpcomingPage({ searchParams }) {
           {buckets[name].length ? <TaskList tasks={buckets[name]} links={links} /> : null}
         </CollapsibleSection>
       )) : null}
-      {view === 'list' && earlier.length ? (
-        <CollapsibleSection id="upcoming.earlier" title="Earlier" note={earlier.length}>
-          <EventList events={earlier} today={now} />
-        </CollapsibleSection>
-      ) : null}
     </>
   );
 }

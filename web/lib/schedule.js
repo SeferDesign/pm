@@ -85,7 +85,6 @@ export function eventsByDay(events) {
 }
 
 /** How far back and ahead (days) the list view looks for calendar events. */
-export const EVENT_DAYS_BACK = 45;
 export const EVENT_DAYS_AHEAD = 90;
 
 /** The day an event is listed under: the first of its days that is not past (one still going on today is today's), else its first. */

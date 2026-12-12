@@ -121,13 +121,13 @@ fn upcoming_and_the_calendar_list_events_before_the_tasks_of_their_day() {
     assert!(lines[3].contains("Write"), "{text}");
     // Events alone, and a multi-day event under each of its days in the calendar.
     assert_eq!(upcoming_text(&[], &events, "2026-12-09").lines().count(), 3);
-    // An event that is over is under Earlier, last, and is not overdue; one still going on today is today's.
+    // An event that is over is not listed, and is not overdue; one still going on today is today's.
     let past = json!({ "title": "Gone", "calendar": "Work", "all_day": false, "days": ["2026-12-01"], "start_local": "2026-12-01T09:00", "end_local": "2026-12-01T10:00" });
     let going = json!({ "title": "Going", "calendar": "Work", "all_day": true, "days": ["2026-12-08", "2026-12-09"], "start_local": "2026-12-08", "end_local": "2026-12-09" });
     let text = upcoming_text(&[], &[past, going], "2026-12-09");
     let order: Vec<&str> = text.lines().filter(|line| !line.starts_with(' ')).collect();
-    assert_eq!(order, vec!["Today", "Earlier"], "{text}");
-    assert!(text.contains("2026-12-09  Event") && text.contains("2026-12-01  Event"), "{text}");
+    assert_eq!(order, vec!["Today"], "{text}");
+    assert!(text.contains("2026-12-09  Event") && !text.contains("Gone"), "{text}");
     let month = calendar_text(&tasks, &events, &json!({}), "2026-12", "2026-12-09").unwrap();
     assert_eq!(month.matches("Offsite").count(), 2, "{month}");
     // A past day with finished tasks says how many and lists them; it is not overdue, and its count is of what was scheduled.
