@@ -68,7 +68,7 @@ struct AgentRunsScreen: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            PageTitle(title: "Agent runs") {
+            PageTitle(title: "Agents") {
                 Picker("Period", selection: $days) {
                     Text("30 days").tag(30)
                     Text("90 days").tag(90)

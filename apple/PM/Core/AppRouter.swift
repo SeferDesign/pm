@@ -17,7 +17,7 @@ enum Route: String, CaseIterable, Hashable, Identifiable {
         case .inProgress: "In Progress"
         case .plan: "Plan"
         case .upcoming: "Upcoming"
-        case .agentRuns: "Agent runs"
+        case .agentRuns: "Agents"
         case .tasks: "Tasks"
         case .notes: "Notes"
         case .projects: "Projects"

@@ -1,4 +1,4 @@
-/** How an agent run is said on the Agent runs page and on a task: what it came to, and how the numbers read. */
+/** How an agent run is said on the Agents page and on a task: what it came to, and how the numbers read. */
 
 export const outcomeLabels = {
   merged: 'Pull request merged',

@@ -34,7 +34,7 @@ const overview = [
   { href: '/changes', label: 'Changes', icon: Bell, iconColor: 'text-amber-600 dark:text-amber-400' },
   { href: '/plan', label: 'Plan', icon: CalendarClock, iconColor: 'text-emerald-600 dark:text-emerald-400' },
   { href: '/upcoming', label: 'Upcoming', icon: CalendarDays, iconColor: 'text-rose-600 dark:text-rose-400' },
-  { href: '/agents', label: 'Agent runs', icon: Bot, iconColor: 'text-indigo-600 dark:text-indigo-400' }
+  { href: '/agents', label: 'Agents', icon: Bot, iconColor: 'text-indigo-600 dark:text-indigo-400' }
 ];
 
 const data = [
