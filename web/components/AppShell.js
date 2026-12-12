@@ -1,8 +1,10 @@
 'use client';
 
 import Link from 'next/link';
+import { useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
-import { Bell, Bot, CalendarCheck, CalendarClock, CalendarDays, ChevronsUpDown, FolderKanban, Handshake, House, KeyRound, ListTodo, LogOut, NotebookPen, RefreshCw, Rocket, UserRound, Users } from 'lucide-react';
+import { toast } from 'sonner';
+import { Bell, Bot, CalendarCheck, CalendarClock, CalendarDays, ChevronDown, ChevronsUpDown, FolderKanban, Handshake, House, KeyRound, ListTodo, LogOut, NotebookPen, RefreshCw, Rocket, UserRound, Users } from 'lucide-react';
 import {
   Sidebar,
   SidebarContent,
@@ -70,11 +72,23 @@ function NavItem({ pathname, item }) {
   );
 }
 
-function NavGroup({ pathname, label, items }) {
+/**
+ * A sidebar section: its name folds it away (and brings it back). With the sidebar shrunk to icons there is no name to click,
+ * so every section shows its icons whatever was folded.
+ */
+function NavGroup({ pathname, id, label, items, folded, onToggle }) {
+  const { state } = useSidebar();
+  const hidden = folded && state !== 'collapsed';
   return (
     <SidebarGroup>
-      <SidebarGroupLabel>{label}</SidebarGroupLabel>
-      <SidebarGroupContent>
+      <SidebarGroupLabel className="p-0">
+        <button type="button" onClick={() => onToggle(id)} aria-expanded={!hidden} aria-controls={`nav-${id}`} title={hidden ? `Show ${label}` : `Hide ${label}`}
+          className="flex h-8 w-full items-center justify-between rounded-md px-2 text-left hover:bg-sidebar-accent hover:text-sidebar-accent-foreground">
+          {label}
+          <ChevronDown className={`size-3.5 transition-transform ${hidden ? '-rotate-90' : ''}`} aria-hidden="true" />
+        </button>
+      </SidebarGroupLabel>
+      <SidebarGroupContent id={`nav-${id}`} hidden={hidden}>
         <SidebarMenu>
           {items.map((item) => <NavItem key={item.href} pathname={pathname} item={item} />)}
         </SidebarMenu>
@@ -131,8 +145,21 @@ function AccountMenu({ user, version }) {
   );
 }
 
-export default function AppShell({ children, version, notes, user, brand }) {
+export default function AppShell({ children, version, notes, user, brand, foldedSections = [] }) {
   const pathname = usePathname();
+  // Which sections are folded away: saved with the person, so every browser and app of theirs shows the same.
+  const [folded, setFolded] = useState(foldedSections);
+  async function toggleSection(id) {
+    const before = folded;
+    const next = before.includes(id) ? before.filter((name) => name !== id) : [...before, id];
+    setFolded(next);
+    try {
+      await apiFetch('/preferences', { method: 'PATCH', body: { collapsed_sections: next } });
+    } catch (error) {
+      setFolded(before);
+      toast.error('Could not save the sidebar', { description: error.message });
+    }
+  }
   if (barePaths.some((path) => pathname === path || pathname.startsWith(`${path}/`)) || !user) return <BrandProvider value={brand}>{children}</BrandProvider>;
   return (
     <BrandProvider value={brand}>
@@ -143,10 +170,10 @@ export default function AppShell({ children, version, notes, user, brand }) {
         </SidebarHeader>
         <SidebarContent>
           <nav aria-label="Main navigation">
-            <NavGroup pathname={pathname} label="Overview" items={overview} />
-            <NavGroup pathname={pathname} label="Data" items={data} />
-            <NavGroup pathname={pathname} label="Workflows" items={workflows} />
-            <NavGroup pathname={pathname} label="System" items={system} />
+            <NavGroup pathname={pathname} id="overview" label="Overview" items={overview} folded={folded.includes('overview')} onToggle={toggleSection} />
+            <NavGroup pathname={pathname} id="data" label="Data" items={data} folded={folded.includes('data')} onToggle={toggleSection} />
+            <NavGroup pathname={pathname} id="workflows" label="Workflows" items={workflows} folded={folded.includes('workflows')} onToggle={toggleSection} />
+            <NavGroup pathname={pathname} id="system" label="System" items={system} folded={folded.includes('system')} onToggle={toggleSection} />
           </nav>
         </SidebarContent>
         <SidebarFooter>

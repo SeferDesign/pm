@@ -2,6 +2,12 @@ import { agentApps, defaultAgentApp } from '../db/store.js';
 import { bizEnvironments } from '../biz.js';
 import { clickupLinkTargets, defaultClickupLinks, defaultLinearLinks, defaultNotesApp, fail, notesApps, route } from './inputs.js';
 
+/** The sidebar's sections, as the web app and the Apple apps name them. */
+export const sidebarSections = ['overview', 'data', 'workflows', 'system'];
+
+// How each person has the apps set up (which sidebar sections are folded away): theirs alone, so one setting per person.
+const preferencesName = (userId) => (userId ? `preferences_user_${Number(userId)}` : 'preferences');
+
 export function settingsRoutes({ oauth, store, useBiz, v1 }) {
   // -------------------------------------------------------------------------------------------------------- settings
 
@@ -16,6 +22,24 @@ export function settingsRoutes({ oauth, store, useBiz, v1 }) {
     clickup_link_targets: clickupLinkTargets,
     linear_links: (await store.getSetting('linear_links')) || defaultLinearLinks
   });
+  const readPreferences = async (req) => {
+    let saved = {};
+    try {
+      saved = JSON.parse((await store.getSetting(preferencesName(req.authUserId))) || '{}') || {};
+    } catch {
+      // unreadable: start again from nothing
+    }
+    return { collapsed_sections: sidebarSections.filter((name) => (saved.collapsed_sections || []).includes(name)), sidebar_sections: sidebarSections };
+  };
+  v1.get('/preferences', route(async (req, res) => res.json(await readPreferences(req))));
+  v1.patch('/preferences', route(async (req, res) => {
+    const sections = req.body?.collapsed_sections;
+    if (sections !== undefined) {
+      if (!Array.isArray(sections) || sections.some((name) => !sidebarSections.includes(name))) fail(400, `collapsed_sections must be a list of ${sidebarSections.join(', ')}`);
+      await store.setSetting(preferencesName(req.authUserId), JSON.stringify({ collapsed_sections: sidebarSections.filter((name) => sections.includes(name)) }));
+    }
+    res.json(await readPreferences(req));
+  }));
   v1.get('/settings', route(async (req, res) => res.json(await readSettings())));
   v1.patch('/settings', route(async (req, res) => {
     if (req.body?.notes_app !== undefined) {

@@ -167,6 +167,10 @@ private struct Sidebar: View {
     private let data: [Route] = [.tasks, .projects, .clients, .notes]
     private let workflows: [Route] = [.onboarding, .meeting]
     private let system: [Route] = [.sources, .linear, .accounts]
+    /// The sections folded away, saved with the person (at the server, so the web app and every device of theirs agree).
+    @State private var folded: Set<String> = []
+
+    private nonisolated struct Preferences: Decodable, Sendable { var collapsedSections: [String] }
 
     var body: some View {
         @Bindable var router = router
@@ -175,14 +179,10 @@ private struct Sidebar: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
-                    sectionTitle("Overview", first: true)
-                    ForEach(overview) { item(for: $0) }
-                    sectionTitle("Data")
-                    ForEach(data) { item(for: $0) }
-                    sectionTitle("Workflows")
-                    ForEach(workflows) { item(for: $0) }
-                    sectionTitle("System")
-                    ForEach(system) { item(for: $0) }
+                    section("overview", "Overview", overview, first: true)
+                    section("data", "Data", data)
+                    section("workflows", "Workflows", workflows)
+                    section("system", "System", system)
                 }
                 .padding(.horizontal, 8)
             }
@@ -201,6 +201,9 @@ private struct Sidebar: View {
             .help(session.overviewError ?? "")
         }
         .background(Theme.sidebar)
+        .task(id: session.revision) {
+            if let saved: Preferences = try? await session.get("/preferences") { folded = Set(saved.collapsedSections) }
+        }
         #if os(macOS)
         // The window opens with nothing in the sidebar focused (no ring on Today, Search or Sync): rows are clicked, not tabbed to.
         .focusable(false)
@@ -208,8 +211,35 @@ private struct Sidebar: View {
         #endif
     }
 
-    private func sectionTitle(_ title: String, first: Bool = false) -> some View {
-        Text(title).font(Theme.small.weight(.medium)).foregroundStyle(Theme.tertiary).padding(.horizontal, 14).padding(.top, first ? 6 : 14).padding(.bottom, 6)
+    /// A section's name, which folds it away (and brings it back), and its pages.
+    @ViewBuilder private func section(_ id: String, _ title: String, _ routes: [Route], first: Bool = false) -> some View {
+        let isFolded = folded.contains(id)
+        Button { fold(id) } label: {
+            HStack(spacing: 4) {
+                Text(title).font(Theme.small.weight(.medium)).foregroundStyle(Theme.tertiary)
+                Lucide(isFolded ? "chevron-right" : "chevron-down", size: 10 * Theme.scale).foregroundStyle(Theme.tertiary)
+                Spacer()
+            }
+            .padding(.horizontal, 14).padding(.top, first ? 6 : 14).padding(.bottom, 6)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("\(title), \(isFolded ? "hidden" : "shown")")
+        .accessibilityHint(isFolded ? "Shows the pages" : "Hides the pages")
+        if !isFolded { ForEach(routes) { item(for: $0) } }
+    }
+
+    private func fold(_ id: String) {
+        let before = folded
+        if folded.contains(id) { folded.remove(id) } else { folded.insert(id) }
+        let sections = folded.sorted()
+        Task {
+            do {
+                let _: Preferences = try await session.client().send("PATCH", "/preferences", body: ["collapsed_sections": sections])
+            } catch {
+                folded = before
+            }
+        }
     }
 
     private func item(for route: Route) -> some View {

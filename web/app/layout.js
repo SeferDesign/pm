@@ -20,11 +20,13 @@ export function generateMetadata() {
 
 export default async function RootLayout({ children }) {
   const [links, session, locale] = await Promise.all([getLinks(), getApiData('/auth/session'), requestLocale()]);
+  // Only asked of someone signed in, and the sidebar simply opens unfolded if it cannot be read.
+  const preferences = session.data?.user ? await getApiData('/preferences') : {};
   return (
     <html lang="en">
       <body>
         <LocaleProvider locale={locale}>
-          <AppShell version={process.env.APP_VERSION || 'dev'} notes={links} user={session.data?.user ?? null} brand={brand()}>{children}</AppShell>
+          <AppShell version={process.env.APP_VERSION || 'dev'} notes={links} user={session.data?.user ?? null} brand={brand()} foldedSections={preferences.data?.collapsed_sections ?? []}>{children}</AppShell>
         </LocaleProvider>
         <Toaster />
         <RepoChooser />
