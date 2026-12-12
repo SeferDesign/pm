@@ -44,5 +44,7 @@ test('GET /calendar/events lists the events of the calendars that count, by the 
   assert.equal((await get('/calendar/events?from=2030-06-14')).statusCode, 400);
   assert.equal((await get('/calendar/events?from=2030-06-14&to=2030-06-12')).statusCode, 400);
   assert.equal((await get('/calendar/events?from=2030-01-01&to=2030-12-31')).statusCode, 400);
+  // The list asks for 45 days back and 90 ahead: 136 days in all.
+  assert.equal((await get('/calendar/events?from=2030-05-01&to=2030-09-13')).statusCode, 200);
   assert.equal((await inject(app, { method: 'GET', url: '/v1/calendar/events?from=2030-06-12&to=2030-06-14' })).statusCode, 401);
 });

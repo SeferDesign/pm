@@ -62,11 +62,11 @@ export function planningRoutes({ store, credentialsNow, fetch, google, agentStat
     res.json((await calendarsFor(store, await loadPlanning(store, userId))).find((item) => item.id === id));
   });
 
-  // The events on the calendars that count, for the days `from` to `to` (YYYY-MM-DD, at most 93 of them): what Upcoming shows beside tasks.
+  // The events on the calendars that count, for the days `from` to `to` (YYYY-MM-DD, at most 200 of them): what Upcoming shows beside tasks.
   router.get('/calendar/events', async (req, res) => {
     const { from, to } = req.query;
     if (!isDay(from) || !isDay(to) || to < from) fail(400, 'from and to must be days (YYYY-MM-DD), to not before from');
-    if (addDays(from, 92) < to) fail(400, 'Ask for at most 93 days at a time');
+    if (addDays(from, 199) < to) fail(400, 'Ask for at most 200 days at a time');
     res.json(await calendarEvents(await deps(req), { from, to }));
   });
 

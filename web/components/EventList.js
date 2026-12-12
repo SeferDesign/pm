@@ -2,6 +2,7 @@
 
 import { CalendarDays, Video } from 'lucide-react';
 import { formatDate, linkTarget } from '../lib/format.js';
+import { listedDay } from '../lib/schedule.js';
 import { useClock } from './LocaleProvider.js';
 
 /** When an event is, on the day it is listed under: "9:00 AM – 9:30 AM", "From 11:00 PM", "Until 2:00 AM" or "All day". */
@@ -40,12 +41,15 @@ export function EventRow({ event, day }) {
   );
 }
 
-/** Events on a day, or a few days (each under its first day shown), as a list. Events first, the way an agenda reads. */
-export default function EventList({ events, day, empty = null }) {
+/** Events on a day (`day`), or a few days (each under the day `listedDay` gives, as of `today`), as a list. */
+export default function EventList({ events, day, today, empty = null }) {
   if (!events?.length) return empty ? <p className="rounded-lg border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">{empty}</p> : null;
   return (
     <ul className="task-list">
-      {events.map((event) => <EventRow key={`${event.key}-${day ?? event.days[0]}`} event={event} day={day ?? event.days[0]} />)}
+      {events.map((event) => {
+        const shown = day ?? listedDay(event, today);
+        return <EventRow key={`${event.key}-${shown}`} event={event} day={shown} />;
+      })}
     </ul>
   );
 }
