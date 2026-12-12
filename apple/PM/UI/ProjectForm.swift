@@ -10,6 +10,7 @@ struct ProjectFormView: View {
 
     @State private var draft: ProjectDraft
     @State private var clients: [Client] = []
+    @State private var accounts: [Account] = []
     @State private var saving = false
     @State private var error: String?
 
@@ -36,7 +37,7 @@ struct ProjectFormView: View {
             }
             .padding(12)
         }
-        .frame(width: 540, height: 680)
+        .frame(width: 560, height: 720)
         #else
         NavigationStack {
             form
@@ -66,34 +67,54 @@ struct ProjectFormView: View {
                 LabeledContent("Status") {
                     RichMenuPicker(selection: $draft.status, options: ProjectDraft.statuses.map { .init($0, $0.capitalized, mark: .color($0 == "active" ? Theme.success : $0 == "paused" ? .orange : Theme.tertiary)) })
                 }
-            }
+            } header: { Text("General") }
+
             Section {
-                TextField("Folders on your Mac", text: $draft.repos, axis: .vertical).lineLimit(1...6).autocorrectionDisabled().textInputAutocapitalizationNever()
-                TextField("Base branch", text: $draft.baseBranch).autocorrectionDisabled().textInputAutocapitalizationNever()
-                TextField("GitHub repositories", text: $draft.githubRepos, axis: .vertical).lineLimit(1...6).autocorrectionDisabled().textInputAutocapitalizationNever()
-            } header: { Text("Code") } footer: {
-                Text("One folder per line. They are where `pm agent` starts agents and opens the editor, so each is a path on the Mac the agent runs on, like /Users/you/clients/site. With more than one, starting work asks which. GitHub repositories look like owner/name, one per line: the project follows the issues and pull requests of each.")
-            }
-            Section {
-                TextField("ClickUp lists, folders or spaces", text: $draft.clickup, axis: .vertical).lineLimit(2...6)
-                    .autocorrectionDisabled().textInputAutocapitalizationNever()
-                TextField("Linear teams or projects", text: $draft.linear, axis: .vertical).lineLimit(2...6)
-                    .autocorrectionDisabled().textInputAutocapitalizationNever()
-                TextField("Jira projects", text: $draft.jira, axis: .vertical).lineLimit(1...6)
-                    .autocorrectionDisabled().textInputAutocapitalizationNever()
-                Toggle("Only tasks assigned to me", isOn: $draft.assignedOnly)
-            } header: { Text("Tasks from") } footer: {
-                Text("One per line. ClickUp: a list id, space:123, folder:123, or a link. Linear: team:ENG, a team key, project:<id>, or a link. Jira: a project key such as WEB, or a link to an issue.")
-            }
-            Section {
-                Picker("Open a pull request when done", selection: $draft.pullRequest) { ForEach(ProjectDraft.PullRequest.allCases, id: \.self) { Text($0.title).tag($0) } }
-                TextField("Instructions for the AI", text: $draft.instructions, axis: .vertical).lineLimit(2...8)
-                TextField("Notes document or folder", text: $draft.notesFile).autocorrectionDisabled().textInputAutocapitalizationNever()
+                FoldersField(folders: $draft.repos)
                 LabeledContent("Agent app") { RichMenuPicker(selection: $draft.agentApp, options: AgentApp.options(first: .init("", "Default (chosen in Settings)", mark: .symbol("user-round")))) }
-                TextField("T3 Code provider", text: $draft.agentProvider).autocorrectionDisabled().textInputAutocapitalizationNever()
-                TextField("T3 Code model", text: $draft.agentModel).autocorrectionDisabled().textInputAutocapitalizationNever()
-            } header: { Text("Work") } footer: {
-                Text("The notes path is relative to your notes folder. Start Agent runs in the agent app; Claude Code and Codex start in a Rex tab. Leave the T3 Code provider and model blank to use the default.")
+                LabeledContent("Pull requests") {
+                    RichMenuPicker(selection: $draft.pullRequest, options: ProjectDraft.PullRequest.allCases.map { .init($0, $0.title, mark: .symbol($0.icon)) })
+                }
+                TextField("Standing instructions for the AI", text: $draft.instructions, axis: .vertical).lineLimit(2...8)
+                LabeledContent("Base branch") { textField("origin's default", $draft.baseBranch) }
+                LabeledContent("T3 Code provider") { textField("T3's default", $draft.agentProvider) }
+                LabeledContent("T3 Code model") { textField("T3's default", $draft.agentModel) }
+            } header: { Text("Code and agents") } footer: {
+                Text("The folders are on the Mac `pm agent` runs on: where it starts agents and opens the editor. With more than one, starting work asks which. Start Agent runs in the agent app; Claude Code and Codex start in a Rex tab. The instructions are added to every prompt for this project. Leave the T3 Code provider and model blank to use T3's default.")
+            }
+
+            Section {
+                Toggle("Only tasks assigned to me", isOn: $draft.assignedOnly)
+            } header: { Text("Task sources") } footer: {
+                Text("Where this project reads its tasks from, below. Leave a source empty to skip it. The setting applies to all of them.")
+            }
+            Section {
+                GithubReposField(repos: $draft.githubRepos)
+                AccountPicker(provider: "github", label: "GitHub", accounts: accounts, selection: $draft.githubAccountId)
+            } header: { sourceHeader("github", "GitHub") }
+            Section {
+                PlacesField(source: "clickup", title: "Lists, folders and spaces", prompt: "Search ClickUp, or paste a link", places: $draft.clickup)
+                AccountPicker(provider: "clickup", label: "ClickUp", accounts: accounts, selection: $draft.clickupAccountId)
+            } header: { sourceHeader("clickup", "ClickUp") } footer: {
+                Text("A folder or space includes every list in it.")
+            }
+            Section {
+                PlacesField(source: "linear", title: "Teams and projects", prompt: "Search Linear, or type a team key (ENG)", places: $draft.linear)
+                AccountPicker(provider: "linear", label: "Linear", accounts: accounts, selection: $draft.linearAccountId)
+            } header: { sourceHeader("linear", "Linear") }
+            Section {
+                PlacesField(source: "jira", title: "Projects", prompt: "Search Jira, or type a project key (WEB)", places: $draft.jira)
+                AccountPicker(provider: "jira", label: "Jira", accounts: accounts, selection: $draft.jiraAccountId)
+            } header: { sourceHeader("jira", "Jira") }
+
+            Section {
+                #if os(macOS)
+                NotesPathField(path: $draft.notesFile)
+                #else
+                TextField("Notes document or folder", text: $draft.notesFile).autocorrectionDisabled().textInputAutocapitalizationNever()
+                #endif
+            } header: { Text("Notes") } footer: {
+                Text("Relative to your notes folder. Left empty, the project shows its client's notes.")
             }
             #if !os(macOS)
             if let error { Section { Text(error).font(Theme.small).foregroundStyle(Theme.danger) } }
@@ -101,6 +122,17 @@ struct ProjectFormView: View {
         }
         .formStyle(.grouped)
         .task { if creating { clients = ((try? await session.get("/clients")) as [Client]?) ?? [] } }
+        .task { accounts = ((try? await session.get("/accounts")) as Accounts?)?.accounts ?? [] }
+    }
+
+    /// A short typed value beside its title, such as a branch name.
+    private func textField(_ placeholder: String, _ text: Binding<String>) -> some View {
+        TextField("", text: text, prompt: Text(placeholder)).labelsHidden().multilineTextAlignment(.trailing)
+            .autocorrectionDisabled().textInputAutocapitalizationNever()
+    }
+
+    private func sourceHeader(_ source: String, _ name: String) -> some View {
+        HStack(spacing: 6) { SourceLogo(source: source, size: 13); Text(name) }
     }
 
     private func save() async {
@@ -115,16 +147,5 @@ struct ProjectFormView: View {
         } catch {
             self.error = error.localizedDescription
         }
-    }
-}
-
-private extension View {
-    /// Paths, repository names and ids are typed exactly: no capital letters or correction on iPhone and iPad.
-    @ViewBuilder func textInputAutocapitalizationNever() -> some View {
-        #if os(macOS)
-        self
-        #else
-        textInputAutocapitalization(.never)
-        #endif
     }
 }

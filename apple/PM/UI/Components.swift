@@ -136,6 +136,8 @@ struct RichMenuPicker<Value: Hashable>: View {
         case source(String)
         case color(Color?)
         case symbol(String, Color? = nil)
+        /// An account's picture (its source's logo while it loads, or when it has none).
+        case avatar(String?, fallback: String)
     }
 
     struct Option {
@@ -164,6 +166,11 @@ struct RichMenuPicker<Value: Hashable>: View {
         case .source(let source): SourceLogo(source: source)
         case .color(let color): Circle().fill(color ?? Theme.tertiary).frame(width: 9, height: 9)
         case .symbol(let name, let tint): Lucide(name, size: 14).foregroundStyle(tint ?? Theme.secondary)
+        case .avatar(let url, let fallback):
+            AsyncImage(url: url.flatMap(URL.init(string:))) { phase in
+                if let image = phase.image { image.resizable().scaledToFill() } else { SourceLogo(source: fallback) }
+            }
+            .frame(width: 14, height: 14).clipShape(Circle())
         }
     }
 

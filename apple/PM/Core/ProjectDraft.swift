@@ -1,7 +1,36 @@
 import Foundation
 
-/// A project as the form edits it: plain text for everything, turned into the API's body when saved. Blank fields are sent as
-/// null, so clearing a field on screen clears it on the server.
+/// A ClickUp list, folder or space, a Linear team or project, or a Jira project a draft follows: what the API takes back
+/// (`reference`: a list's id, `space:123`, `team:ENG`, `project:WEB`, or an address), and what the form shows for it.
+nonisolated struct ProjectPlace: Hashable, Identifiable, Sendable {
+    var reference: String
+    var title: String
+    /// "space", "folder", "list", "team" or "project", when known.
+    var kind: String?
+    /// Who it is, whichever way it was written down: `kind:id` (a link to a space and `space:123` are the same place).
+    var identity: String
+    var id: String { reference }
+
+    init(reference: String, title: String? = nil, kind: String? = nil, identity: String? = nil) {
+        self.reference = reference
+        self.title = title ?? reference
+        self.kind = kind
+        self.identity = identity ?? reference
+    }
+
+    /// What the server has: named when it has a name, its kind when it has one.
+    init?(_ target: SourceTarget, reference: String?) {
+        guard let reference else { return nil }
+        self.init(reference: reference, title: target.name.flatMap { $0.isEmpty ? nil : $0 } ?? target.id ?? reference, kind: target.kind,
+                  identity: target.id.map { "\(target.kind.flatMap { $0.isEmpty ? nil : $0 } ?? "list"):\($0)" })
+    }
+
+    /// "List", "Space", "Team": how a chip or a row says what kind of place it is.
+    var kindLabel: String? { kind.flatMap { $0.isEmpty ? nil : $0.capitalized } }
+}
+
+/// A project as the form edits it, turned into the API's body when saved. Blank fields are sent as null, so clearing a field on
+/// screen clears it on the server.
 nonisolated struct ProjectDraft: Equatable, Sendable {
     enum PullRequest: String, CaseIterable, Sendable {
         case client, yes, no
@@ -9,8 +38,16 @@ nonisolated struct ProjectDraft: Equatable, Sendable {
         var title: String {
             switch self {
             case .client: "Follow the client"
-            case .yes: "Open one"
-            case .no: "Don't"
+            case .yes: "Open one when done"
+            case .no: "Don't unless asked"
+            }
+        }
+
+        var icon: String {
+            switch self {
+            case .client: "users"
+            case .yes: "git-pull-request"
+            case .no: "git-pull-request-closed"
             }
         }
     }
@@ -20,19 +57,19 @@ nonisolated struct ProjectDraft: Equatable, Sendable {
     var slug = ""
     var description = ""
     var status = "active"
-    /// One folder on the Mac per line.
-    var repos = ""
+    /// The folders on the Mac agents work in, the first being the main one.
+    var repos: [String] = []
     var baseBranch = ""
-    /// One GitHub repository (owner/name) per line.
-    var githubRepos = ""
-    /// One ClickUp list, folder or space per line (ids, `space:123`, or addresses).
-    var clickup = ""
-    /// One Linear team or project per line (`team:ENG`, a team key, `project:<id>`, or addresses).
-    var linear = ""
-    /// The Linear account that reads them: set for a project made from a Linear project, left alone otherwise (any account).
+    /// The GitHub repositories (owner/name) it follows.
+    var githubRepos: [String] = []
+    var clickup: [ProjectPlace] = []
+    var linear: [ProjectPlace] = []
+    var jira: [ProjectPlace] = []
+    /// The connected account that reads each source's places: nil is any account that can see them.
+    var githubAccountId: Int?
+    var clickupAccountId: Int?
     var linearAccountId: Int?
-    /// One Jira project per line (`WEB`, `project:WEB`, or a link to the project or one of its issues).
-    var jira = ""
+    var jiraAccountId: Int?
     var notesFile = ""
     var instructions = ""
     var pullRequest = PullRequest.client
@@ -52,12 +89,16 @@ nonisolated struct ProjectDraft: Equatable, Sendable {
         slug = project.slug
         description = project.description ?? ""
         status = project.status ?? "active"
-        repos = (project.repos ?? project.repoPath.map { [$0] } ?? []).joined(separator: "\n")
+        repos = project.repos ?? project.repoPath.map { [$0] } ?? []
         baseBranch = project.baseBranch ?? ""
-        githubRepos = (project.githubRepos ?? project.githubRepo.map { [$0] } ?? []).joined(separator: "\n")
-        clickup = (project.clickupTargets ?? []).compactMap(\.reference).joined(separator: "\n")
-        linear = (project.linearTargets ?? []).compactMap(\.reference).joined(separator: "\n")
-        jira = (project.jiraTargets ?? []).compactMap(\.jiraReference).joined(separator: "\n")
+        githubRepos = project.githubRepos ?? project.githubRepo.map { [$0] } ?? []
+        clickup = (project.clickupTargets ?? []).compactMap { ProjectPlace($0, reference: $0.reference) }
+        linear = (project.linearTargets ?? []).compactMap { ProjectPlace($0, reference: $0.reference) }
+        jira = (project.jiraTargets ?? []).compactMap { ProjectPlace($0, reference: $0.jiraReference) }
+        githubAccountId = project.githubAccountId
+        clickupAccountId = project.clickupAccountId
+        linearAccountId = project.linearAccountId
+        jiraAccountId = project.jiraAccountId
         notesFile = project.notesFile ?? ""
         instructions = project.instructions ?? ""
         pullRequest = project.autoPr == nil ? .client : project.autoPr == true ? .yes : .no
@@ -71,7 +112,7 @@ nonisolated struct ProjectDraft: Equatable, Sendable {
     init(following project: LinearProject) {
         clientId = project.suggestedClient?.id
         name = project.name
-        linear = "project:\(project.slugId)"
+        linear = [ProjectPlace(reference: "project:\(project.slugId)", title: project.name, kind: "project")]
         linearAccountId = project.accountId
     }
 
@@ -85,9 +126,11 @@ nonisolated struct ProjectDraft: Equatable, Sendable {
         return trimmed.isEmpty ? .null : .string(trimmed)
     }
 
-    private func lines(_ value: String) -> JSONValue {
-        .array(value.split(whereSeparator: \.isNewline).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }.map(JSONValue.string))
+    private func strings(_ values: [String]) -> JSONValue {
+        .array(values.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }.map(JSONValue.string))
     }
+
+    private func account(_ id: Int?) -> JSONValue { id.map(JSONValue.int) ?? .null }
 
     /// The body for POST /projects (`creating`) or PATCH /projects/:ref.
     func body(creating: Bool) -> [String: JSONValue] {
@@ -97,12 +140,16 @@ nonisolated struct ProjectDraft: Equatable, Sendable {
             "slug": slug.trimmingCharacters(in: .whitespaces).isEmpty ? .null : .string(slug.trimmingCharacters(in: .whitespaces)),
             "description": text(description),
             "status": .string(status),
-            "repos": lines(repos),
+            "repos": strings(repos),
             "base_branch": text(baseBranch),
-            "github_repos": lines(githubRepos),
-            "clickup_targets": lines(clickup),
-            "linear_targets": lines(linear),
-            "jira_targets": lines(jira),
+            "github_repos": strings(githubRepos),
+            "clickup_targets": strings(clickup.map(\.reference)),
+            "linear_targets": strings(linear.map(\.reference)),
+            "jira_targets": strings(jira.map(\.reference)),
+            "github_account_id": account(githubAccountId),
+            "clickup_account_id": account(clickupAccountId),
+            "linear_account_id": account(linearAccountId),
+            "jira_account_id": account(jiraAccountId),
             "notes_file": text(notesFile),
             "instructions": text(instructions),
             "auto_pr": pullRequest == .client ? .null : .bool(pullRequest == .yes),
@@ -112,7 +159,6 @@ nonisolated struct ProjectDraft: Equatable, Sendable {
             "agent_app": text(agentApp)
         ]
         if creating, let clientId { body["client_id"] = .int(clientId) }
-        if creating, let linearAccountId { body["linear_account"] = .int(linearAccountId) }
         return body
     }
 }
