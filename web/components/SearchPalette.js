@@ -137,7 +137,7 @@ export default function SearchPalette({ notesUrl }) {
             ))}
             {typed && results && !groups.length ? <p className="px-1 text-sm text-muted-foreground" role="status">Nothing found.</p> : null}
           </div>
-          <p className="px-1 text-xs text-muted-foreground" aria-hidden="true">↑↓ to move · ↩ to open · esc to close</p>
+          <p className="px-1 text-xs text-muted-foreground" aria-hidden="true">↑↓ to move · Enter to open · Esc to close</p>
         </DialogContent>
       </Dialog>
       <NewTaskDialog open={newTask} onOpenChange={setNewTask} />
