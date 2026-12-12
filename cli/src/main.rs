@@ -169,6 +169,32 @@ fn run(command: Cmd, out: &Out) -> Result<()> {
             out.done(text, json!({ "tasks": list }));
             Ok(())
         }
+        Cmd::Next { start } => {
+            let tasks = api.get("/tasks?scheduled=true&limit=500")?;
+            let list = tasks.as_array().cloned().unwrap_or_default();
+            let Some(task) = next_task(&list, &today()) else {
+                out.done("Nothing is waiting: no task that is overdue, or planned or due today or tomorrow is free to start.", json!({ "task": null }));
+                return Ok(());
+            };
+            if start {
+                return run(Cmd::Launch(LaunchArgs { id: num(task, "id") as u64, ..LaunchArgs::default() }), out);
+            }
+            out.done(task_line(task), json!({ "task": task }));
+            Ok(())
+        }
+        Cmd::Prs => {
+            let tasks = api.get("/tasks?kind=pr&limit=200")?;
+            // An older server ignores `kind`, so keep only the pull requests here too.
+            let mut list: Vec<Value> = tasks.as_array().cloned().unwrap_or_default().into_iter().filter(|task| str_of(task, "kind") == "pr").collect();
+            list.sort_by_key(|task| !pr_needs_attention(task));
+            let attention = list.iter().filter(|task| pr_needs_attention(task)).count();
+            let text = if list.is_empty() { "No open pull requests.".to_string() } else {
+                let lines = list.iter().map(|task| format!("{}{}", if pr_needs_attention(task) { "! " } else { "  " }, task_line(task))).collect::<Vec<_>>();
+                format!("{}\n({} open, {attention} need attention, marked !)", lines.join("\n"), list.len())
+            };
+            out.done(text, json!({ "pull_requests": list, "waiting": list.len(), "needs_attention": attention }));
+            Ok(())
+        }
         Cmd::Upcoming => {
             let tasks = api.get("/tasks?scheduled=true&limit=500")?;
             let list = tasks.as_array().cloned().unwrap_or_default();
@@ -645,6 +671,31 @@ mod tests {
         let text = upcoming_text(&tasks, "2026-12-09");
         let order: Vec<&str> = text.lines().filter(|line| !line.starts_with(' ')).collect();
         assert_eq!(order, vec!["Overdue", "Tomorrow", "Next week"]);
+    }
+
+    #[test]
+    fn the_next_task_is_the_earliest_one_nothing_is_working_on() {
+        let tasks = vec![
+            json!({ "id": 1, "state": "open", "due_date": "2026-12-01", "kind": "pr" }),
+            json!({ "id": 2, "state": "open", "due_date": "2026-12-02", "thread_status": "working" }),
+            json!({ "id": 3, "state": "open", "due_date": "2026-12-12", "planned_for": "2026-12-10" }),
+            json!({ "id": 4, "state": "open", "due_date": "2026-12-11" }),
+            json!({ "id": 5, "state": "done", "due_date": "2026-12-01" }),
+            json!({ "id": 6, "state": "open", "due_date": "2027-01-01" }),
+        ];
+        assert_eq!(next_task(&tasks, "2026-12-10").map(|task| num(task, "id")), Some(3));
+        assert!(next_task(&tasks[..2], "2026-12-10").is_none());
+        assert!(next_task(&[], "2026-12-10").is_none());
+    }
+
+    #[test]
+    fn a_pull_request_needs_attention_when_something_is_wrong_with_it() {
+        assert!(pr_needs_attention(&json!({ "pr_status": { "checks": "failing" } })));
+        assert!(pr_needs_attention(&json!({ "pr_status": { "review": "changes_requested" } })));
+        assert!(pr_needs_attention(&json!({ "pr_status": { "threads": 2 } })));
+        assert!(pr_needs_attention(&json!({ "pr_status": { "mergeable": "conflicting" } })));
+        assert!(!pr_needs_attention(&json!({ "pr_status": { "checks": "passing", "review": "approved", "threads": 0 } })));
+        assert!(!pr_needs_attention(&json!({ "pr_status": null })));
     }
 
     #[test]

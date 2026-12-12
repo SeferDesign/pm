@@ -64,6 +64,7 @@ export const tools = [
       state: z.enum(['open', 'active', 'done', 'all']).default('open'),
       focus: z.boolean().optional().describe('Only starred tasks'),
       scheduled: z.boolean().optional().describe('Only tasks planned for a day or with a due date'),
+      kind: z.enum(['pr', 'issue', 'task']).optional().describe('Only pull requests (pr), issues or plain tasks; pr lists every open pull request, including those shown with their task'),
       q: z.string().optional().describe('Words in the title, id or section'),
       limit: z.number().int().min(1).max(500).default(50)
     },

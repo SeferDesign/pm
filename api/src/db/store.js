@@ -341,7 +341,7 @@ export class MySqlStore {
    * tasks that finished then or later. A pull request that names an open task is shown with that task instead of on its
    * own, unless `linkedPullRequests` asks for them.
    */
-  async listTasks({ clientId, projectId, source, state = 'open', focus, q, scheduled, finishedSince, linkedPullRequests = false, agents = false, limit = 500 } = {}) {
+  async listTasks({ clientId, projectId, source, state = 'open', focus, q, scheduled, finishedSince, kind, linkedPullRequests = false, agents = false, limit = 500 } = {}) {
     const where = ['c.archived = FALSE', "(p.id IS NULL OR p.status <> 'done')"];
     const values = [];
     if (!linkedPullRequests) where.push(hideLinkedPullRequests);
@@ -352,6 +352,7 @@ export class MySqlStore {
     if (projectId === 'none') where.push('t.project_id IS NULL');
     else if (projectId) { where.push('t.project_id = ?'); values.push(projectId); }
     if (source) { where.push('t.source = ?'); values.push(source); }
+    if (kind) { where.push('t.kind = ?'); values.push(kind); }
     if (state === 'open') where.push("t.state IN ('open', 'active')");
     else if (state && state !== 'all') { where.push('t.state = ?'); values.push(state); }
     if (focus) where.push('t.focus = TRUE');

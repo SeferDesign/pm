@@ -99,6 +99,8 @@ A project can be named by id, slug, or `client/slug`.
 | `pm describe <id> "<text>"\|--file <path>\|--clear` | Change a task's description at its source (GitHub, ClickUp or Linear; Jira keeps its own format), as Markdown. `--file -` reads standard input. |
 | `pm move <id> <client/project>` | Move a Linear task to another project, in Linear too: into the project's Linear project (or team). The project has to follow one; moving to another team renames the issue (ENG-5 becomes WEB-12). GitHub, ClickUp and Jira tasks stay where they were made. |
 | `pm today` | What needs working on now: open tasks that are overdue or planned or due today or tomorrow (the Today page). |
+| `pm next [--start]` | The task to work on next: the earliest of what `pm today` lists that is not a pull request and has no agent on it. `--start` starts an agent on it, as `pm launch <id>` does (the Apple app's *Start the next task* shortcut). |
+| `pm prs` | Open pull requests and where each stands, those that need attention first (failing checks, changes requested, open comments, a merge conflict): the count the Apple app's *PRs waiting* widget shows. |
 | `pm upcoming` | Open tasks with a day (planned, else due), grouped: overdue, today, tomorrow, this week, next week, later. |
 | `pm changes [--keep]` | What changed at GitHub, ClickUp, Linear and Jira since you last looked, then marks it seen. |
 | `pm runs [--days N]` | How agents did over the last N days (90 by default): runs by app, model and kind, and how many ended in a merged pull request. Only T3 Code threads are followed after they start, so runs in other apps count as not followed. |

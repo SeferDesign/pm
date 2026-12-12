@@ -91,6 +91,10 @@ final class AppSession {
     private(set) var revision = 0
     private(set) var overview: Overview?
     private(set) var overviewError: String?
+    /// What Today lists, the open pull requests (those that need something done first) and today's plan: read with the overview.
+    var todayTasks: [PMTask] = []
+    var pullRequests: [PMTask] = []
+    var todayPlan: [PlanBlock] = []
     /// The server turned the app away: sign in (Settings, or the sign-in page that replaces the window).
     private(set) var needsSignIn = false
     /// Who is signed in, when the server said.
@@ -139,7 +143,8 @@ final class AppSession {
             overviewError = nil
             needsSignIn = false
             if let found: [Project] = try? await get("/projects") { projects = found }
-            await refreshWidget()
+            await loadAttention()
+            refreshWidget()
         } catch {
             overviewError = error.localizedDescription
             if case APIError.unauthorized = error { needsSignIn = true }

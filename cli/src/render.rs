@@ -156,6 +156,26 @@ pub(crate) fn is_due_soon(task: &Value, today: &str) -> bool {
     }
 }
 
+/// The task to start next: of what `pm today` lists (overdue, or planned or due today or tomorrow), the one with the earliest day
+/// that is not finished, not a pull request and has no agent working on it or waiting for you. Ties keep the list's order.
+pub(crate) fn next_task<'a>(tasks: &'a [Value], today: &str) -> Option<&'a Value> {
+    let day = |task: &'a Value| -> &'a str {
+        let day = Some(str_of(task, "planned_for")).filter(|day| !day.is_empty()).unwrap_or(str_of(task, "due_date"));
+        day.get(..10).unwrap_or(day)
+    };
+    tasks.iter()
+        .filter(|task| is_due_soon(task, today) && !matches!(str_of(task, "state"), "done" | "dropped") && str_of(task, "kind") != "pr"
+            && !matches!(str_of(task, "thread_status"), "working" | "needs_you"))
+        .min_by_key(|task| day(task))
+}
+
+/// A pull request that wants something done: failing checks, changes requested, open review comments or a merge conflict.
+pub(crate) fn pr_needs_attention(task: &Value) -> bool {
+    let status = &task["pr_status"];
+    str_of(status, "checks") == "failing" || str_of(status, "review") == "changes_requested"
+        || status["threads"].as_i64().unwrap_or(0) > 0 || str_of(status, "mergeable") == "conflicting"
+}
+
 /// Scheduled tasks under Overdue, Today, Tomorrow, Later this week, Next week and Later, as the web app groups them.
 pub(crate) fn upcoming_text(tasks: &[Value], today: &str) -> String {
     let now = day_number(today).unwrap_or(0);

@@ -178,11 +178,15 @@ final class AppRouter {
         route = .plan
     }
 
-    /// seferpm://new-task?text=… (the Share extension's), seferpm://tasks, seferpm://plan/week, seferpm://task/12, seferpm://project/acme/site, seferpm://client/acme, seferpm://note/4.
+    /// seferpm://new-task?text=… (the Share extension's; with &project=12 it makes the task there at once), seferpm://tasks, seferpm://plan/week, seferpm://task/12, seferpm://project/acme/site, seferpm://client/acme, seferpm://note/4.
     func handle(_ url: URL) {
         guard url.scheme == AppLink.scheme else { return }
         if let text = NewTaskLink.text(in: url) {
-            startNewTask(text: text)
+            if let project = NewTaskLink.project(in: url), !NewTaskLink.split(text).title.isEmpty {
+                Task { await Shared.session.addShared(text: text, projectId: project) }
+            } else {
+                startNewTask(text: text)
+            }
             return
         }
         let parts = ([url.host()].compactMap { $0 } + url.pathComponents.filter { $0 != "/" })
