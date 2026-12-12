@@ -396,12 +396,12 @@ final class AppSession {
     }
 
     /// The address of a task's page on the web app (what a note turns into a chip), on the clipboard.
-    func copyURL(_ task: PMTask) async {
+    func copyURL(taskID: Int) async {
         guard let web = await webURL() else {
             show(.failure, "pm does not know the web app's address. Set PUBLIC_APP_URL on the server")
             return
         }
-        let url = "\(web)/tasks/\(task.id)"
+        let url = "\(web)/tasks/\(taskID)"
         Pasteboard.copy(url)
         show(.success, "Copied the task's URL")
     }

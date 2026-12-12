@@ -30,6 +30,7 @@ import { createOAuthRouters, oauthPublicCors, scopeAllowsMethod } from './routin
 import { createOriginProtection, createRateLimiters } from './routing/security.js';
 import { createMcpHttpHandler } from '@seferpm/mcp/src/http.js';
 import { appVersion } from './version.js';
+import { taskForLink } from './task-links.js';
 import { authorizeUrl, completeSignIn, createState, credentialsFor, encryptToken, loadCredentials, oauthReady, oauthSettings, providerLabels, providers, readState, readWithCredentials, redirectUri, tokenProviders } from './accounts.js';
 
 // Apps that can open a notes file from a link. Obsidian finds the vault that holds the file on its own.
@@ -1096,6 +1097,11 @@ export function createApp({
     const agentApp = project?.agent_app || (await store.getSetting('agent_app')) || defaultAgentApp;
     return { ...task, subtasks, ...promptFor({ ...task, subtasks }), threads: await store.launchResults(task.id, 't3'), agent_app: agentApps.includes(agentApp) ? agentApp : defaultAgentApp };
   };
+
+  // The task pm holds for a link to an issue at its source (`?url=https://github.com/acme/site/issues/7`): what a chip shows.
+  v1.get('/tasks/lookup', route(async (req, res) => {
+    res.json((await taskForLink(store, text(req.query.url))) || fail(404, 'pm has no task for that link'));
+  }));
 
   v1.get('/tasks/:id', route(async (req, res) => {
     const task = await findTask(req.params.id);

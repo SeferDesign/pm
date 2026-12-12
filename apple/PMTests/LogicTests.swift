@@ -155,10 +155,25 @@ struct LogicTests {
     }
 
     @Test func aLineOfOnlyTaskLinksBecomesChips() {
-        #expect(TaskLink.onlyTasks(in: "[https://pm.example.com/tasks/51](<https://pm.example.com/tasks/51>)", webURLs: web) == [51])
-        #expect(TaskLink.onlyTasks(in: "https://pm.example.com/tasks/51 https://pm.example.com/tasks/52", webURLs: web) == [51, 52])
+        #expect(TaskLink.onlyTasks(in: "[https://pm.example.com/tasks/51](<https://pm.example.com/tasks/51>)", webURLs: web) == [.pm(51)])
+        #expect(TaskLink.onlyTasks(in: "https://pm.example.com/tasks/51 https://pm.example.com/tasks/52", webURLs: web) == [.pm(51), .pm(52)])
         #expect(TaskLink.onlyTasks(in: "See https://pm.example.com/tasks/51", webURLs: web) == nil)
         #expect(TaskLink.onlyTasks(in: "[the ticket](https://example.com/412)", webURLs: web) == nil)
+    }
+
+    @Test func aPastedLinkToAnIssueAtItsSourceBecomesAChip() {
+        let github = "https://github.com/acme/site/issues/7"
+        #expect(TaskLink.onlyTasks(in: github, webURLs: web) == [.source(github)])
+        #expect(TaskLink.onlyTasks(in: "[\(github)](<\(github)>)", webURLs: web) == [.source(github)])
+        #expect(TaskLink.onlyTasks(in: "https://linear.app/acme/issue/SDC-71/chips https://pm.example.com/tasks/3", webURLs: web) == [.source("https://linear.app/acme/issue/SDC-71/chips"), .pm(3)])
+        // Words the writer chose, other pages of those sites, and other sites stay links; and a source link in text is not rewritten.
+        #expect(TaskLink.onlyTasks(in: "[the issue](\(github))", webURLs: web) == nil)
+        #expect(TaskLink.onlyTasks(in: "https://github.com/acme/site", webURLs: web) == nil)
+        #expect(TaskLink.onlyTasks(in: "https://example.com/docs", webURLs: web) == nil)
+        #expect(TaskLink.opening(in: "See \(github) now", webURLs: web, titles: [:]) == "See \(github) now")
+        for link in ["https://app.clickup.com/t/86bd8kfy4", "https://acme.atlassian.net/browse/WEB-3", "https://github.com/acme/site/pull/9"] {
+            #expect(TaskLink.looksLikeSourceLink(link), "\(link)")
+        }
     }
 
     @Test func aLinkInTextOpensTheTaskInTheApp() {

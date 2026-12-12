@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isBareLink, taskLinkId } from '../lib/task-links.js';
+import { isBareLink, looksLikeSourceLink, taskLinkId } from '../lib/task-links.js';
 
 const origin = 'https://pm.example.com';
 
@@ -32,4 +32,13 @@ test('only a link whose text is its address becomes a chip', () => {
   assert.equal(isBareLink('https://pm.example.com/tasks/51', 'https://pm.example.com/tasks/51'), true);
   assert.equal(isBareLink('', 'https://pm.example.com/tasks/51'), true);
   assert.equal(isBareLink('the login fix', 'https://pm.example.com/tasks/51'), false);
+});
+
+test('links to issues at their sources are worth looking up, others are not', () => {
+  for (const link of ['https://github.com/acme/site/issues/7', 'https://github.com/acme/site/pull/7', 'https://linear.app/acme/issue/SDC-71/chips', 'https://app.clickup.com/t/86bd8kfy4', 'https://acme.atlassian.net/browse/WEB-3']) {
+    assert.equal(looksLikeSourceLink(link), true, link);
+  }
+  for (const link of ['https://github.com/acme/site', 'https://github.com/acme/site/issues', 'https://linear.app/acme/team/SDC', 'https://example.com/docs', 'mailto:me@example.com', 'nope']) {
+    assert.equal(looksLikeSourceLink(link), false, link);
+  }
 });

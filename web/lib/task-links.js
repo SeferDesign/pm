@@ -23,3 +23,22 @@ export function isBareLink(text, href) {
   const shown = String(text || '').trim();
   return shown === '' || shown === String(href || '').trim();
 }
+
+/**
+ * Whether a link looks like one to an issue at its source (GitHub, Linear, ClickUp, Jira): worth asking the API whether pm holds
+ * that task. The API makes the real decision (api/src/task-links.js); this only spares it links that can't be one.
+ */
+export function looksLikeSourceLink(href) {
+  try {
+    const url = new URL(String(href || '').trim());
+    if (!/^https?:$/.test(url.protocol)) return false;
+    const path = url.pathname.split('/').filter(Boolean);
+    const host = url.hostname.toLowerCase();
+    return (host === 'github.com' && path.length >= 4 && ['issues', 'pull'].includes(path[2]) && /^\d+$/.test(path[3]))
+      || (host === 'linear.app' && path.length >= 3 && path[1] === 'issue')
+      || (host === 'app.clickup.com' && path[0] === 't' && path.length >= 2)
+      || (path[0] === 'browse' && path.length === 2 && /^[A-Za-z][A-Za-z0-9]*-\d+$/.test(path[1]));
+  } catch {
+    return false;
+  }
+}
