@@ -1,6 +1,7 @@
 import { getApiData, getLinks, query } from '../../lib/api.js';
 import { today } from '../../lib/format.js';
 import { addDays, bucketLabels, bucketTasks, EVENT_DAYS_AHEAD, EVENT_DAYS_BACK, listedDay, monthOf, monthWeeks, showOf } from '../../lib/schedule.js';
+import CollapsibleSection from '../../components/CollapsibleSection.js';
 import EventList from '../../components/EventList.js';
 import Notice from '../../components/Notice.js';
 import PageHeading from '../../components/PageHeading.js';
@@ -51,23 +52,15 @@ export default async function UpcomingPage({ searchParams }) {
       {view === 'calendar' ? <UpcomingCalendar key={`${month}-${show}`} month={month} today={now} tasks={tasks} events={events} completed={completed} links={links} show={show} /> : null}
       {view === 'list' && empty ? <p className="text-sm text-muted-foreground">{nothing}</p> : null}
       {view === 'list' ? Object.keys(buckets).filter((name) => buckets[name].length || eventBuckets[name].length).map((name) => (
-        <section key={name} className="grid gap-3">
-          <div className="section-heading">
-            <h2 className={name === 'overdue' ? 'text-danger' : undefined}>{bucketLabels[name]}</h2>
-            <span className="section-note">{buckets[name].length + eventBuckets[name].length}</span>
-          </div>
+        <CollapsibleSection key={name} id={`upcoming.${name}`} title={bucketLabels[name]} titleClassName={name === 'overdue' ? 'text-danger' : undefined} note={buckets[name].length + eventBuckets[name].length}>
           <EventList events={eventBuckets[name]} today={now} />
           {buckets[name].length ? <TaskList tasks={buckets[name]} links={links} /> : null}
-        </section>
+        </CollapsibleSection>
       )) : null}
       {view === 'list' && earlier.length ? (
-        <section className="grid gap-3">
-          <div className="section-heading">
-            <h2>Earlier</h2>
-            <span className="section-note">{earlier.length}</span>
-          </div>
+        <CollapsibleSection id="upcoming.earlier" title="Earlier" note={earlier.length}>
           <EventList events={earlier} today={now} />
-        </section>
+        </CollapsibleSection>
       ) : null}
     </>
   );

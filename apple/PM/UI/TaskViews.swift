@@ -186,6 +186,8 @@ struct TaskSections: View {
     var showClient = true
     var showProject = true
     var empty = "Nothing here."
+    /// The titles of the sections folded away: tap a header to fold or unfold its group.
+    @State private var folded: Set<String> = []
 
     var body: some View {
         let visible = sections.filter { !$0.tasks.isEmpty || !$0.events.isEmpty }
@@ -195,18 +197,21 @@ struct TaskSections: View {
             LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
                 ForEach(visible) { section in
                     Section {
-                        ForEach(section.events) { entry in
-                            EventRow(entry: entry)
-                            Divider().overlay(Theme.divider)
-                        }
-                        ForEach(section.tasks) { task in
-                            TaskRow(task: task, showClient: showClient, showProject: showProject, isSelected: router.selectedTaskID == task.id)
-                                .onTapGesture { router.select(task) }
-                                .contextMenu { TaskMenu(task: task) }
-                            Divider().overlay(Theme.divider)
+                        if !folded.contains(section.id) {
+                            ForEach(section.events) { entry in
+                                EventRow(entry: entry)
+                                Divider().overlay(Theme.divider)
+                            }
+                            ForEach(section.tasks) { task in
+                                TaskRow(task: task, showClient: showClient, showProject: showProject, isSelected: router.selectedTaskID == task.id)
+                                    .onTapGesture { router.select(task) }
+                                    .contextMenu { TaskMenu(task: task) }
+                                Divider().overlay(Theme.divider)
+                            }
                         }
                     } header: {
-                        GroupHeader(title: section.title, count: section.tasks.count + section.events.count, tint: section.tint, icon: section.icon)
+                        GroupHeader(title: section.title, count: section.tasks.count + section.events.count, tint: section.tint, icon: section.icon,
+                                    collapsed: Binding(get: { folded.contains(section.id) }, set: { if $0 { folded.insert(section.id) } else { folded.remove(section.id) } }))
                     }
                 }
             }

@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { getApiData, getLinks, requestLocale } from '../../lib/api.js';
 import { plural, sourceLabels, timeAgo, today } from '../../lib/format.js';
 import { clock, dayLabel, duration } from '../../lib/plan.js';
+import CollapsibleSection from '../../components/CollapsibleSection.js';
 import Notice from '../../components/Notice.js';
 import NewTaskDialog from '../../components/NewTaskDialog.js';
 import PageHeading from '../../components/PageHeading.js';
@@ -63,21 +64,18 @@ export default async function OverviewPage() {
       </div>
 
       {data.agents?.length ? (
-        <section className="grid gap-3">
-          <div className="section-heading"><h2>Agents</h2><span className="section-note">Threads pm started that are working or waiting for you.</span></div>
+        <CollapsibleSection id="in-progress.agents" title="Agents" note="Threads pm started that are working or waiting for you.">
           <TaskList tasks={[...data.agents].sort((left, right) => Number(right.thread_status === 'needs_you') - Number(left.thread_status === 'needs_you'))} links={links} />
-        </section>
+        </CollapsibleSection>
       ) : null}
 
-      <section className="grid gap-3">
-        <div className="section-heading"><h2>Focus</h2><span className="section-note">Star a task to pin it here.</span></div>
+      <CollapsibleSection id="in-progress.focus" title="Focus" note="Star a task to pin it here.">
         <TaskList tasks={focus} links={links} empty="No focus tasks. Star the ones you want in front of you." />
-      </section>
+      </CollapsibleSection>
 
-      <section className="grid gap-3">
-        <div className="section-heading"><h2>In progress</h2><span className="section-note">Open pull requests, and ClickUp, Linear and Jira tasks in a working status.</span></div>
+      <CollapsibleSection id="in-progress.active" title="In progress" note="Open pull requests, and ClickUp, Linear and Jira tasks in a working status.">
         <TaskList tasks={active.filter((task) => !task.focus)} links={links} empty="Nothing in progress." />
-      </section>
+      </CollapsibleSection>
 
       <section className="grid gap-3">
         <div className="section-heading"><h2>Active projects</h2><Link href="/projects/new" className="text-sm underline-offset-4 hover:underline">Add a project</Link></div>

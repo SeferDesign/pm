@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { getApiData, getLinks, query } from '../../lib/api.js';
 import { plural, today } from '../../lib/format.js';
+import CollapsibleSection from '../../components/CollapsibleSection.js';
 import CopyButton from '../../components/CopyButton.js';
 import Notice from '../../components/Notice.js';
 import PageHeading from '../../components/PageHeading.js';
@@ -51,10 +52,10 @@ export default async function ReviewPage({ searchParams }) {
             <h2 className="flex items-center gap-2"><ColorDot color={client.color} /><Link href={`/clients/${client.slug}`} className="hover:underline">{client.name}</Link></h2>
           </div>
           {sections.filter(([key]) => client[key].length).map(([key, title]) => (
-            <div key={key} className="grid gap-2">
-              <h3 className={cn('text-sm font-medium', key === 'slipped' ? 'text-danger' : 'text-muted-foreground')}>{title} <span className="font-normal">{client[key].length}</span></h3>
+            <CollapsibleSection key={key} id={`review.${client.slug}.${key}`} level="h3" title={title} note={client[key].length}
+              titleClassName={key === 'slipped' ? 'text-danger' : 'text-muted-foreground'}>
               <TaskList tasks={client[key]} links={links} showClient={false} />
-            </div>
+            </CollapsibleSection>
           ))}
         </section>
       )) : <p className="rounded-lg border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">Nothing finished, late, under way or coming up in this time. Sync, or look further back.</p>}
