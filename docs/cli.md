@@ -129,10 +129,14 @@ A project can be named by id, slug, or `client/slug`.
 
 | Command | |
 | --- | --- |
-| `pm accounts` | Connected accounts (GitHub, ClickUp, Linear, Jira, Google, Biz), with their ids. |
+| `pm accounts` | Connected accounts (GitHub, ClickUp, Linear, Jira, Google, Biz), with their ids and whether each works (connected, needs reconnecting and why, disabled, or not checked yet). |
+| `pm accounts check <id>` | Test whether the account still works (asks the provider, and shows the answer under Accounts too). |
+| `pm accounts reconnect <id> [--no-wait] [--token <API token>]` | Sign in to the account again: opens the provider's sign-in page and waits. For Jira it asks for a new API token (`--token`), keeping the site and email. |
+| `pm accounts enable <id> [--no-wait] [--token <API token>]` | Switch an account back on. It is tested first; if it no longer works it stays off and goes on to the reconnect flow. |
+| `pm accounts disable <id>` | Switch an account off: pm keeps it but stops using it. |
 | `pm connect github\|clickup\|linear\|google` | Opens the sign-in page in your browser and waits until the account shows up. `--no-wait` just prints the link. |
 | `pm connect jira --site <acme> --email <you> [--token <API token>]` | Jira has no sign-in page: connect a site with your Atlassian email and an API token (made at id.atlassian.com/manage-profile/security/api-tokens). pm checks them with Jira and keeps the token encrypted. Leave `--token` out to be asked for it. |
-| `pm disconnect <id>` | Forget an account. Projects pinned to it go back to any connected account. |
+| `pm accounts delete <id>` | Forget an account (what `pm disconnect <id>` used to be called, which still works). Projects pinned to it go back to any connected account. Access is not revoked at the provider. |
 
 ## The agent
 

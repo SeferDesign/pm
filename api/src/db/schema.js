@@ -425,7 +425,14 @@ export const migrations = [
   [57, 'ALTER TABLE projects ADD COLUMN agent_app VARCHAR(16) NULL AFTER agent_model'],
   // Who a plan was made for: it is planned and booked with that person's own planner settings. Empty for plans made before
   // this, or with the shared development token.
-  [58, 'ALTER TABLE plans ADD COLUMN user_id INT NULL AFTER id, ADD INDEX plans_user_idx (user_id, start_date)']
+  [58, 'ALTER TABLE plans ADD COLUMN user_id INT NULL AFTER id, ADD INDEX plans_user_idx (user_id, start_date)'],
+  // Whether an account works: switched off by hand (disabled_at), and what the last test of its token found
+  // (status: unknown, ok or needs_reconnect, with the provider's reason). Accounts that exist are assumed to be working.
+  [59, `ALTER TABLE accounts
+    ADD COLUMN disabled_at DATETIME NULL AFTER token_expires_at,
+    ADD COLUMN status VARCHAR(16) NOT NULL DEFAULT 'unknown' AFTER disabled_at,
+    ADD COLUMN status_message VARCHAR(500) NULL AFTER status,
+    ADD COLUMN checked_at DATETIME NULL AFTER status_message`]
 ];
 
 // A lock keeps two starting API containers (a blue/green rollout) from running the same migration at once.

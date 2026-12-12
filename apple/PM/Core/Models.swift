@@ -410,10 +410,31 @@ nonisolated struct Account: Codable, Hashable, Identifiable, Sendable {
     var name: String?
     var avatarUrl: String?
     var createdAt: String?
+    var disabled: Bool?
+    /// What the last test of the account's token found: ok, needs_reconnect, or unknown (never tested).
+    var status: String?
+    var statusMessage: String?
+    var checkedAt: String?
+
+    /// How the account is shown: switched off, working, needing a new sign-in, or never tested.
+    var state: State {
+        if disabled == true { return .disabled }
+        switch status { case "ok": return .connected; case "needs_reconnect": return .needsReconnect; default: return .notChecked }
+    }
+
+    enum State { case connected, needsReconnect, disabled, notChecked }
 }
 
 nonisolated struct Accounts: Decodable, Sendable {
     var accounts: [Account]
+}
+
+/// What testing, disabling or enabling an account answers: its new state, and for a test or an enable whether it works.
+nonisolated struct AccountCheck: Decodable, Sendable {
+    var account: Account
+    var status: String?
+    var message: String?
+    var working: Bool?
 }
 
 nonisolated struct LaunchResult: Decodable, Sendable {

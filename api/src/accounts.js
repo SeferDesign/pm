@@ -202,6 +202,8 @@ export async function completeSignIn(provider, code, oauth, { fetch = globalThis
 export async function loadCredentials(store, { tokenKey, githubToken, clickupToken, linearToken: linearKey } = {}, { oauth = oauthSettings(), fetch = globalThis.fetch } = {}) {
   const credentials = { github: [], clickup: [], linear: [], jira: [], google: [], biz: [] };
   for (const account of await store.listAccounts({ withTokens: true })) {
+    // A disabled account is kept but not used: no sync, pinned project or pull request check reads with it.
+    if (account.disabled) continue;
     let token = null;
     let problem = null;
     const refreshable = canRenew(account);
@@ -222,6 +224,8 @@ export async function loadCredentials(store, { tokenKey, githubToken, clickupTok
         ? `${providerLabels[account.provider]} ${account.login} needs connecting again (${error.message})`
         : `can't read the token for ${providerLabels[account.provider]} ${account.login}; reconnect it (TOKEN_ENCRYPTION_KEY changed?)`;
       token = null;
+      // Remember it, so Accounts shows that this one needs connecting again without anyone having to ask.
+      if (error.renew && !error.transient && account.status !== 'needs_reconnect') store.setAccountStatus?.(account.id, 'needs_reconnect', problem)?.catch?.(() => {});
     }
     credentials[account.provider]?.push({
       accountId: account.id, label: account.login, token, problem, user: { id: account.external_id, login: account.login },
@@ -312,6 +316,59 @@ export async function identify(provider, credential, fetch = globalThis.fetch) {
   return credential.user;
 }
 
+// ------------------------------------------------------------------------------------------ is an account working?
+
+/** Asks the provider who the token belongs to: the cheapest call that fails when the token is revoked, expired or turned down. */
+async function probe(account, token, { oauth, fetch }) {
+  const signal = AbortSignal.timeout(20_000);
+  if (account.provider === 'google') {
+    return readJson(await fetch('https://openidconnect.googleapis.com/v1/userinfo', { headers: { Authorization: `Bearer ${token}` }, signal }), 'Google');
+  }
+  if (account.provider === 'biz') {
+    return readJson(await fetch(`${oauth.biz.apiUrl}/v1/oauth/userinfo`, { headers: { Authorization: `Bearer ${token}` }, signal }), 'Biz');
+  }
+  return identify(account.provider, { token, label: account.login }, fetch);
+}
+
+/**
+ * Tests a connected account's token against its provider, renewing it first when it is about to expire (or was just turned
+ * down), and remembers the answer. Resolves to `{ status, message }`: 'ok' (it works), 'needs_reconnect' (the provider
+ * refuses the token, or it can't be read: sign in again) or 'unreachable' (the provider could not be asked; nothing is
+ * remembered, since that says nothing about the account).
+ */
+export async function checkAccount(store, accountId, { tokenKey, oauth = oauthSettings(), fetch = globalThis.fetch } = {}) {
+  const account = (await store.listAccounts({ withTokens: true })).find((item) => item.id === Number(accountId));
+  if (!account) return null;
+  const name = `${providerLabels[account.provider]} ${account.login}`;
+  const finish = async (status, message = null) => {
+    if (status !== 'unreachable') await store.setAccountStatus(account.id, status, message);
+    return { status, message };
+  };
+  let token;
+  try {
+    token = decryptToken(account.token_encrypted, tokenKey);
+  } catch {
+    return finish('needs_reconnect', `${name}'s token can't be read; connect it again (TOKEN_ENCRYPTION_KEY changed?)`);
+  }
+  const renew = (rejected) => renewToken(store, account, { tokenKey, oauth, fetch, rejected });
+  const refused = (error) => (error.renew && !error.transient) || [401, 403].includes(error.status) || (account.provider === 'linear' && error.status === 400);
+  try {
+    if (canRenew(account) && account.token_expires_at && utcTime(account.token_expires_at) - Date.now() < refreshMarginMs) token = await renew();
+    try {
+      await probe(account, token, { oauth, fetch });
+    } catch (error) {
+      // Turned down early: a token that can be renewed gets one more try with a new one.
+      if (error.status !== 401 || !canRenew(account)) throw error;
+      token = await renew(token);
+      await probe(account, token, { oauth, fetch });
+    }
+    return finish('ok');
+  } catch (error) {
+    if (refused(error)) return finish('needs_reconnect', `${name} needs connecting again (${error.message})`);
+    return finish('unreachable', `Could not reach ${providerLabels[account.provider]} to check ${account.login}: ${error.message}`);
+  }
+}
+
 /** A project pinned to an account uses only that one; otherwise every token is tried until one can read it. */
 export function credentialsFor(project, provider, credentials) {
   const pinned = project[`${provider}_account_id`];
@@ -321,7 +378,7 @@ export function credentialsFor(project, provider, credentials) {
 
 /** Runs `read(token, credential)` with each token in turn, moving on when access is refused or the thing is not found. */
 export async function readWithCredentials(candidates, read, { what }) {
-  if (!candidates.length) throw new Error(`${what}: no account can read it. Connect one under Accounts`);
+  if (!candidates.length) throw new Error(`${what}: no account can read it. Connect one (or switch a disabled one back on) under Accounts`);
   const failures = [];
   for (const candidate of candidates) {
     if (!candidate.token) {
