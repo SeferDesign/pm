@@ -16,7 +16,7 @@ In the background the app only refreshes the sidebar's counts every minute.
 On the iPhone and iPad, pulling a page down reads it again (SwiftUI's own pull to refresh) along with the sidebar's counts and the
 agent status: every page that loads from the server (Today, In Progress, Tasks, Upcoming, Projects, Clients, a project's, client's or
 task's page, Changes, Sources, Accounts, Notes), Plan, and **More** (counts and agent status). On **Linear** it asks Linear again, as
-the Refresh button does. A pull that fails says so in a banner; the page stays as it was. The Mac has no pull gesture, so it relies on
+the Refresh button does. On a **project's**, a **client's** or a **task's** page it also reads that project's (or that client's projects', or the task's project's) tasks from GitHub, ClickUp, Linear or Jira first (`POST /v1/sync` with `project` or `client`), so the page is as fresh as the source and not just the last sync; the other pages only read pm again, and the Sync button still reads everything. A pull that fails says so in a banner; the page stays as it was. The Mac has no pull gesture, so it relies on
 the pulse above and the Sync button. The web app and `pm` have no equivalent, so nothing changes there.
 
 ## Two modes

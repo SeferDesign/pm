@@ -70,3 +70,22 @@ test('the timed sync runs more often while someone is looking, and not otherwise
   assert.ok(runs.length >= 2, `expected more syncs while viewing, saw ${runs.length}`);
   assert.ok(pulse.syncedAt());
 });
+
+test('a sync can be limited to one project, or to a client\'s projects', async () => {
+  const store = new MemoryStore();
+  const runs = [];
+  const app = createApp({ store, apiAccessToken: token, sync: async (options) => { runs.push(options); return {}; } });
+  const client = await store.createClient({ slug: 'acme', name: 'Acme' });
+  const site = await store.createProject({ client_id: client.id, slug: 'site', name: 'Site' });
+  const shop = await store.createProject({ client_id: client.id, slug: 'shop', name: 'Shop' });
+  const post = (payload) => inject(app, { method: 'POST', url: '/v1/sync', headers: auth, payload });
+  await post({ project: String(site.id) });
+  await post({ client: 'acme' });
+  await post({});
+  assert.deepEqual(runs[0].projectIds, [site.id]);
+  assert.equal(runs[0].sources.includes('markdown'), false);
+  assert.deepEqual(runs[1].projectIds.sort(), [site.id, shop.id].sort());
+  assert.equal(runs[2].projectIds, undefined);
+  assert.equal(runs[2].sources.includes('markdown'), true);
+  assert.equal((await post({ project: 'nope' })).statusCode, 404);
+});
