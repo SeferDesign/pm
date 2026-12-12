@@ -158,4 +158,103 @@ struct CallChunkTests {
         #expect(CallTranscription.recover(before, in: old).chunks.map(\.call) == ["call.wav"])
     }
 }
+
+@MainActor
+struct CallMeetingDeleteTests {
+    private func scratch() -> CTPaths {
+        CTPaths(root: FileManager.default.temporaryDirectory.appending(path: "pm-ct-\(UUID().uuidString)", directoryHint: .isDirectory))
+    }
+
+    private func model(_ paths: CTPaths) -> CallTranscription {
+        CallTranscription(installer: CTInstaller(paths: paths, fetcher: NoFetch()))
+    }
+
+    private struct NoFetch: CTFetching {
+        func fetch(_ url: URL, into file: URL, progress: @escaping @Sendable (Int64) -> Void) async throws {}
+    }
+
+    /// A meeting with a transcript (note 10), notes (note 11), audio on disk and a chunk queued.
+    private func meeting(_ model: CallTranscription, _ paths: CTPaths, stage: CTJob.Stage = .processing) throws -> (CTJob, URL) {
+        var job = CTJob(id: "meeting-1", title: "Call", started: Date(timeIntervalSince1970: 1_796_983_320), modelID: "m", summarize: false,
+                        noteID: 10, stage: stage)
+        job.notesID = 11
+        let folder = paths.recordings.appending(path: job.id, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data("audio".utf8).write(to: folder.appending(path: "call-000.wav"))
+        model.save(job)
+        model.queue = [.chunk(job.id, 0), .finish(job.id)]
+        model.progress[job.id] = (0.5, "Transcribing…")
+        return (job, folder)
+    }
+
+    @Test func deletingTheTranscriptEndsTheMeetingAndItsAudio() throws {
+        let paths = scratch()
+        defer { try? FileManager.default.removeItem(at: paths.root) }
+        let model = model(paths)
+        let (job, folder) = try meeting(model, paths)
+        #expect(model.warning(forTranscript: 10)?.contains("still being transcribed") == true)
+        model.noteDeleted(10)
+        #expect(model.jobs[job.id] == nil)
+        #expect(model.queue.isEmpty)
+        #expect(model.progress[job.id] == nil)
+        #expect(!FileManager.default.fileExists(atPath: folder.path))
+        #expect(model.warning(forTranscript: 10) == nil)
+        // Nothing the pipeline does afterwards brings it back.
+        model.save(job)
+        model.enqueue(.chunk(job.id, 1))
+        #expect(model.jobs[job.id] == nil)
+        #expect(model.queue.isEmpty)
+        #expect(!FileManager.default.fileExists(atPath: folder.path))
+    }
+
+    @Test func deletingTheNotesLeavesTheMeetingRunning() throws {
+        let paths = scratch()
+        defer { try? FileManager.default.removeItem(at: paths.root) }
+        let model = model(paths)
+        let (job, folder) = try meeting(model, paths)
+        model.noteDeleted(11)
+        #expect(model.jobs[job.id]?.notesID == nil)
+        #expect(model.jobs[job.id]?.noteID == 10)
+        #expect(model.queue.count == 2)
+        #expect(CTJob.read(folder)?.notesID == nil)
+        #expect(FileManager.default.fileExists(atPath: folder.appending(path: "call-000.wav").path))
+        // Some other note being deleted changes nothing.
+        model.noteDeleted(99)
+        #expect(model.jobs[job.id] != nil)
+    }
+
+    @Test func deletingBothLeavesNothing() throws {
+        let paths = scratch()
+        defer { try? FileManager.default.removeItem(at: paths.root) }
+        let model = model(paths)
+        let (job, folder) = try meeting(model, paths)
+        for id in CTMeeting.deletion(.both, notes: 11, transcript: 10, viewing: 11).ids { model.noteDeleted(id) }
+        #expect(model.jobs[job.id] == nil)
+        #expect(!FileManager.default.fileExists(atPath: folder.path))
+    }
+
+    @Test func aFinishedMeetingHasNothingToWarnAbout() throws {
+        let paths = scratch()
+        defer { try? FileManager.default.removeItem(at: paths.root) }
+        let model = model(paths)
+        _ = try meeting(model, paths, stage: .done)
+        #expect(model.warning(forTranscript: 10) == nil)
+        let recording = try meeting(model, paths, stage: .recording)
+        _ = recording
+        #expect(model.warning(forTranscript: 10)?.contains("still recording") == true)
+    }
+
+    @Test func eachChoiceDeletesWhatItSays() {
+        // Viewing the notes (11) of a meeting whose transcript is 10.
+        let notes = CTMeeting.deletion(.notes, notes: 11, transcript: 10, viewing: 11)
+        #expect(notes.ids == [11] && notes.open == 10)
+        let transcript = CTMeeting.deletion(.transcript, notes: 11, transcript: 10, viewing: 11)
+        #expect(transcript.ids == [10] && transcript.open == nil)
+        let both = CTMeeting.deletion(.both, notes: 11, transcript: 10, viewing: 11)
+        #expect(both.ids == [10, 11] && both.open == nil)
+        // Viewing the transcript.
+        #expect(CTMeeting.deletion(.transcript, notes: 11, transcript: 10, viewing: 10).open == 11)
+        #expect(CTMeeting.deletion(.notes, notes: 11, transcript: 10, viewing: 10).open == nil)
+    }
+}
 #endif

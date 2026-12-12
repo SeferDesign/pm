@@ -332,6 +332,9 @@ struct SpeakerSuggestionsBar: View {
 /// Beside a meeting's Notes.md: its transcript, read-only here, following along while the call records.
 struct MeetingTranscriptPane: View {
     var noteID: Int
+    /// What is highlighted in the transcript (across as many paragraphs as you like), and what to do with it.
+    @Binding var selection: String
+    var makeTasks: () -> Void
     @Environment(AppSession.self) private var session
     @Environment(AppRouter.self) private var router
     @State private var model = CallTranscription.shared
@@ -364,18 +367,11 @@ struct MeetingTranscriptPane: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             Divider().overlay(Theme.divider)
-            ScrollViewReader { proxy in
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 0) {
-                        if let failed { Text(failed).font(Theme.small).foregroundStyle(Theme.danger) }
-                        MarkdownView(source: body_)
-                        Color.clear.frame(height: 1).id("end")
-                    }
-                    .padding(14)
-                }
-                // New lines arrive at the bottom while recording: follow them.
-                .onChange(of: text) { if live { withAnimation { proxy.scrollTo("end", anchor: .bottom) } } }
-            }
+            if let failed { Text(failed).font(Theme.small).foregroundStyle(Theme.danger).padding(14) }
+            // One text view, so a highlight can run across paragraphs. New lines arrive at the bottom while recording: it follows them
+            // (unless you have scrolled up to read).
+            MarkdownTextEditor(text: .constant(body_), selection: $selection, selectionAction: (title: "Make tasks with AI", run: makeTasks),
+                               readOnly: true, followEnd: live)
         }
         .background(Theme.canvas)
         .task(id: model.noteUpdates) { await load() }

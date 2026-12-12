@@ -372,6 +372,10 @@ struct NoteEditorScreen: View {
     /// The other note of a recorded meeting's pair (the transcript beside Notes.md, or Notes.md for the transcript).
     @State private var companion: PMNote?
     #endif
+    /// What is highlighted in the transcript beside the notes (Mac only; always empty elsewhere).
+    @State private var paneSelection = ""
+    /// Which of the two highlights (the note's own, or the transcript's) was made last, so Make tasks with AI uses that one.
+    @State private var selectedInPane = false
 
     struct SuggestedTasks: Identifiable {
         let id = UUID()
@@ -432,18 +436,95 @@ struct NoteEditorScreen: View {
         .sheet(isPresented: $renaming) {
             RenameSpeakersView(noteID: id, text: text, saveFirst: { if text != savedText { await save() } }, rename: { text = $0 }).environment(session)
         }
+        .onChange(of: selection) { if !selection.isEmpty { selectedInPane = false } }
+        .onChange(of: paneSelection) { if !paneSelection.isEmpty { selectedInPane = true } }
         // A recorded meeting filled this note in: show it, unless you have typed in the meantime.
         .onChange(of: CallTranscription.shared.noteUpdates) {
             guard CallTranscription.shared.updatedNote == id, text == savedText, theirs == nil else { return }
             Task { if let fresh = try? await session.get("/notes/pm/\(id)") as PMNote { adopt(fresh) } }
         }
         #endif
-        .confirmationDialog("Delete \(note?.title ?? "this note")?", isPresented: $deleting, titleVisibility: .visible) {
+        .confirmationDialog(deleteTitle, isPresented: $deleting, titleVisibility: .visible) {
+            #if os(macOS)
+            if meeting != nil {
+                Button("Delete notes", role: .destructive) { Task { await removeMeeting(.notes) } }
+                Button("Delete transcript", role: .destructive) { Task { await removeMeeting(.transcript) } }
+                Button("Delete both", role: .destructive) { Task { await removeMeeting(.both) } }
+            } else {
+                Button("Delete note", role: .destructive) { Task { await remove() } }
+            }
+            #else
             Button("Delete note", role: .destructive) { Task { await remove() } }
+            #endif
         } message: {
-            Text("pm agent removes its file from ~/.pm/notes on your Mac too.")
+            Text(deleteMessage)
         }
     }
+
+    /// Whether a meeting's transcript sits beside this note, which leaves no room for the outline there.
+    private var hasTranscriptBeside: Bool {
+        #if os(macOS)
+        companion?.path.hasSuffix("/\(CTMeeting.transcriptFile)") == true
+        #else
+        false
+        #endif
+    }
+
+    private var deleteTitle: String {
+        #if os(macOS)
+        if meeting != nil { return "Delete this meeting's notes, transcript or both?" }
+        #endif
+        return "Delete \(note?.title ?? "this note")?"
+    }
+
+    private var deleteMessage: String {
+        var text = "pm agent removes the deleted files from ~/.pm/notes on your Mac too."
+        #if os(macOS)
+        if let meeting {
+            text = "Notes.md is what you wrote; Transcript.md is what pm recorded. " + text
+            if let warning = CallTranscription.shared.warning(forTranscript: meeting.transcript) { text += "\n\n" + warning }
+        }
+        #endif
+        return text
+    }
+
+    #if os(macOS)
+    /// Both notes of a recorded meeting (this one and the one beside it), when this is one of them.
+    private var meeting: (notes: Int, transcript: Int)? {
+        guard let note, let companion, CTMeeting.companion(of: note.path) == companion.path else { return nil }
+        return note.path.hasSuffix("/\(CTMeeting.notesFile)") ? (id, companion.id) : (companion.id, id)
+    }
+
+    /// Deletes the notes, the transcript or both. Deleting the transcript also ends its recording and processing.
+    private func removeMeeting(_ choice: CTMeeting.Delete) async {
+        guard let meeting else { return }
+        let plan = CTMeeting.deletion(choice, notes: meeting.notes, transcript: meeting.transcript, viewing: id)
+        var deleted: [Int] = []
+        var failure: String?
+        for target in plan.ids {
+            do {
+                try await session.client().delete("/notes/pm/\(target)")
+            } catch APIError.server(404, _) {
+                // Already gone.
+            } catch {
+                failure = error.localizedDescription
+                break
+            }
+            deleted.append(target)
+            CallTranscription.shared.noteDeleted(target)
+        }
+        session.didChangeData()
+        if deleted.contains(companion?.id ?? -1) { companion = nil }
+        if let failure { session.show(.failure, "Could not delete everything: \(failure)") }
+        if deleted.contains(id) {
+            note = nil
+            session.show(.success, deleted.count == 2 ? "Deleted the notes and the transcript" : "Deleted the \(choice == .transcript ? "transcript" : "notes")")
+            if let open = plan.open, !deleted.contains(open) { router.open(.note(open)) } else { dismiss() }
+        } else if failure == nil {
+            session.show(.success, "Deleted the \(choice == .transcript ? "transcript" : "notes")")
+        }
+    }
+    #endif
 
     private func editor(_ note: PMNote) -> some View {
         VStack(spacing: 0) {
@@ -458,7 +539,7 @@ struct NoteEditorScreen: View {
                         if asking { Label("Asking AI…", icon: "hourglass") } else { Label("Make tasks with AI", icon: "sparkles") }
                     }
                     .buttonStyle(.quiet)
-                    .disabled(asking || preview || (selection.isBlank && text.isBlank))
+                    .disabled(asking || preview || (selection.isBlank && paneSelection.isBlank && text.isBlank))
                     .help("Ask AI to turn the highlighted text into tasks, or the whole note when nothing is highlighted")
                     #if os(macOS)
                     if !CTTranscript.speakers(in: text, samples: 0, you: CallTranscription.shared.accountName).isEmpty {
@@ -496,14 +577,15 @@ struct NoteEditorScreen: View {
             if asking {
                 HStack(spacing: 8) {
                     ProgressView().controlSize(.small)
-                    Text(selection.isBlank ? "AI is reading the note…" : "AI is reading the highlighted text…").font(Theme.small).foregroundStyle(Theme.secondary)
+                    Text(selection.isBlank && paneSelection.isBlank ? "AI is reading the note…" : "AI is reading the highlighted text…").font(Theme.small).foregroundStyle(Theme.secondary)
                     Spacer()
                 }
                 .padding(.horizontal, 20).padding(.vertical, 8).background(Theme.raised)
             }
             Divider().overlay(Theme.divider)
             // A note with a client has its client's (or its project's) open tasks beside it, or folded above it on a narrow screen.
-            if note.client != nil && !sideBySide {
+            // (A meeting's notes have the transcript beside them, so its client's tasks fold away here instead.)
+            if note.client != nil && (!sideBySide || hasTranscriptBeside) {
                 NoteOutlineView(noteId: id, tie: note.tieValue, currentTask: note.task?.id, compact: true)
                 Divider().overlay(Theme.divider)
             }
@@ -512,7 +594,8 @@ struct NoteEditorScreen: View {
                 #if os(macOS)
                 if let companion, companion.path.hasSuffix("/\(CTMeeting.transcriptFile)") {
                     Divider().overlay(Theme.divider)
-                    MeetingTranscriptPane(noteID: companion.id).frame(minWidth: 300, idealWidth: 420, maxWidth: 520)
+                    MeetingTranscriptPane(noteID: companion.id, selection: $paneSelection, makeTasks: { Task { await askAI(fromTranscript: true) } })
+                        .frame(minWidth: 300, idealWidth: 420, maxWidth: 520)
                 } else if note.client != nil && sideBySide {
                     Divider().overlay(Theme.divider)
                     NoteOutlineView(noteId: id, tie: note.tieValue, currentTask: note.task?.id).frame(width: 280)
@@ -690,8 +773,14 @@ struct NoteEditorScreen: View {
 
     /// Hands the highlighted text (the whole note when nothing is highlighted) to AI (through pm agent), waits for its answer
     /// (up to four minutes), then shows the tasks.
-    private func askAI() async {
+    private func askAI(fromTranscript: Bool? = nil) async {
+        #if os(macOS)
+        // Highlighted in the transcript beside the notes (from its menu), or whichever highlight was made last.
+        let useTranscript = fromTranscript ?? (selectedInPane && !paneSelection.isBlank)
+        let passage = (useTranscript ? paneSelection : selection).trimmingCharacters(in: .whitespacesAndNewlines)
+        #else
         let passage = selection.trimmingCharacters(in: .whitespacesAndNewlines)
+        #endif
         guard !(passage.isEmpty && text.isBlank), !asking else { return }
         asking = true
         aiError = nil

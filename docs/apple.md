@@ -113,10 +113,15 @@ Acme Co/Site rebuild/Meeting with Acme Co 2026-12-11/
   Transcript.md
 ```
 
-Beside Notes.md the transcript is read-only. It follows along while recording, with a red *Live* mark and **Open** to go to it.
+Beside Notes.md the transcript can be selected across as many paragraphs as you like and copied, or right-click → **Make tasks with AI**
+to turn the highlighted part into tasks (in the notes' project). The client's or project's open tasks fold away in a row above
+the notes: click it to open the list. The transcript follows along while recording, with a red *Live* mark and **Open** to go to it.
 The transcript note itself links back to the notes. **Open notes** in the sidebar's recording panel goes to the notes. If you do
 edit Transcript.md during the call: what you add after the transcript or above the *Recording since* line is kept, and a speaker
-you rename mid-call stays renamed, but edits inside the transcript only get new lines added at the end. A second meeting with the
+you rename mid-call stays renamed, but edits inside the transcript only get new lines added at the end. **Delete** on either note of a meeting asks what to delete: **Delete notes**, **Delete transcript** or **Delete both**. Deleting the
+transcript also ends the meeting: a recording still going is stopped and a transcription still running is dropped, and the audio is
+thrown away (the dialog says so when that applies). Deleting only the notes leaves the transcript, and the meeting, running. A second
+meeting with the
 same title on the same day gets "… 2". Recordings made before this change are a single note, as they were.
 
 When it is done, Transcript.md reads:

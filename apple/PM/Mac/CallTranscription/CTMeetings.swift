@@ -206,7 +206,7 @@ extension CallTranscription {
 
     /// A chunk was closed while recording: remember it and transcribe it in the background.
     private func closed(_ chunk: CTRecorder.Chunk, of id: String) {
-        guard var job = jobs[id] else { return }
+        guard !discarded.contains(id), var job = jobs[id] else { return }
         job.chunks.append(CTJob.Chunk(index: chunk.index, mic: chunk.mic.lastPathComponent, call: chunk.call.lastPathComponent,
                                       micStart: chunk.micStart, callStart: chunk.callStart))
         save(job)
@@ -216,10 +216,54 @@ extension CallTranscription {
 
     func folder(_ job: CTJob) -> URL { installer.paths.recordings.appending(path: job.id, directoryHint: .isDirectory) }
 
-    private func save(_ job: CTJob) {
+    func save(_ job: CTJob) {
+        // A meeting whose transcript was deleted stays gone: nothing may write its job or folder back.
+        guard !discarded.contains(job.id) else { return }
         jobs[job.id] = job
         if current?.id == job.id { current = job }
         job.write(to: folder(job))
+    }
+
+    // MARK: Deleting
+
+    /// A note was deleted. Your Notes.md just stops being linked to its meeting; the transcript going means the meeting is over: its
+    /// recording stops, its processing is dropped and its audio is deleted, and nothing writes the note back.
+    func noteDeleted(_ id: Int) {
+        for job in jobs.values {
+            if job.notesID == id {
+                var kept = job
+                kept.notesID = nil
+                save(kept)
+            }
+            if job.noteID == id { discard(job.id) }
+        }
+        if suggestions.removeValue(forKey: id) != nil { storeSuggestions() }
+    }
+
+    /// Drops a meeting: stops it if it is still recording, forgets its queued work and deletes its folder (audio, samples, job).
+    func discard(_ id: String) {
+        discarded.insert(id)
+        queue.removeAll { $0.jobID == id }
+        if current?.id == id {
+            // The recorder hands over its last chunk as it stops; `closed` ignores it now.
+            recorder.stop()
+            current = nil
+            pausedAt = nil
+        }
+        let folder = installer.paths.recordings.appending(path: id, directoryHint: .isDirectory)
+        jobs[id] = nil
+        progress[id] = nil
+        try? FileManager.default.removeItem(at: folder)
+    }
+
+    /// What deleting a meeting's transcript would also do, for the confirmation: nil when it is already finished.
+    func warning(forTranscript id: Int) -> String? {
+        guard let job = jobs.values.first(where: { $0.noteID == id }) else { return nil }
+        switch job.stage {
+        case .recording: return "This meeting is still recording. Deleting the transcript stops the recording and throws its audio away."
+        case .processing: return "This meeting is still being transcribed. Deleting the transcript stops that and throws its audio away."
+        case .done, .failed: return nil
+        }
     }
 
     // MARK: Resuming
@@ -275,8 +319,8 @@ extension CallTranscription {
 
     // MARK: Processing
 
-    private func enqueue(_ work: CTWork) {
-        guard !queue.contains(work) else { return }
+    func enqueue(_ work: CTWork) {
+        guard !queue.contains(work), !discarded.contains(work.jobID) else { return }
         queue.append(work)
         if progress[work.jobID] == nil { progress[work.jobID] = (0, "Starting…") }
         guard worker == nil else { return }
@@ -290,7 +334,7 @@ extension CallTranscription {
     }
 
     private func run(_ work: CTWork) async {
-        guard var job = jobs[work.jobID] else { return }
+        guard !discarded.contains(work.jobID), var job = jobs[work.jobID] else { return }
         do {
             let api = try Shared.session.client()
             try await prepare(&job, api)
@@ -307,6 +351,12 @@ extension CallTranscription {
         } catch is CancellationError {
             return
         } catch {
+            // The transcript was deleted (here, or on the web) while this ran: there is nothing left to fill in.
+            if discarded.contains(job.id) { return }
+            if case APIError.server(404, _) = error, job.noteID != nil {
+                discard(job.id)
+                return
+            }
             // The note could not be made or saved (offline, signed out): keep the audio and say so.
             job.stage = .failed
             job.error = error.localizedDescription

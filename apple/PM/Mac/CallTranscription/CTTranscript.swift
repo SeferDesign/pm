@@ -296,6 +296,20 @@ nonisolated enum CTMeeting {
         [base, folder, file].filter { !$0.isEmpty }.joined(separator: "/")
     }
 
+    enum Delete: Sendable { case notes, transcript, both }
+
+    /// What a delete choice removes, in order (the transcript first, so a recording stops before anything else), and which note to
+    /// open afterwards: the one left behind when the note being viewed is among those deleted.
+    static func deletion(_ choice: Delete, notes: Int, transcript: Int, viewing: Int) -> (ids: [Int], open: Int?) {
+        let ids: [Int] = switch choice {
+        case .notes: [notes]
+        case .transcript: [transcript]
+        case .both: [transcript, notes]
+        }
+        let left = [notes, transcript].filter { !ids.contains($0) }
+        return (ids, ids.contains(viewing) ? left.first : nil)
+    }
+
     /// The other file of a meeting's pair: Transcript.md for Notes.md and the other way round (nil for any other note).
     static func companion(of path: String) -> String? {
         let parts = path.split(separator: "/").map(String.init)

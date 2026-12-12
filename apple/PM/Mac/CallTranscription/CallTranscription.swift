@@ -66,6 +66,8 @@ final class CallTranscription {
         didSet { UserDefaults.standard.set(autoSuggest, forKey: "callTranscription.autoSuggest") }
     }
     var resumed = false
+    /// Meetings whose transcript was deleted: nothing may queue, run or save for them again.
+    var discarded: Set<String> = []
     /// The signed-in account's name, which labels your side of a transcript ("You" when the account has none).
     var accountName: String?
 
