@@ -55,6 +55,16 @@ export const canEditDescription = (task) => ['github', 'clickup', 'linear'].incl
 /** Whether pm can move the task to another project (at its source): Linear issues. */
 export const canMoveProject = (task) => task.source === 'linear' && task.kind !== 'pr';
 
+/** A task can be deleted from pm when its source can take it (or, GitHub, close it): not pull requests, not notes. */
+export const canDeleteTask = (task) => ['github', 'clickup', 'linear', 'jira'].includes(task.source) && task.kind !== 'pr';
+
+/** What deleting says before it happens: where it goes and that it cannot be undone. GitHub cannot delete issues, so it closes them. */
+export function deleteWarning(task) {
+  const name = `${task.external_id} “${task.title}”`;
+  if (task.source === 'github') return `GitHub cannot delete issues, so ${name} will be closed as not planned instead. Continue?`;
+  return `Delete ${name} in ${sourceLabels[task.source] || task.source}? It is removed there as well as from pm, and that cannot be undone.`;
+}
+
 export function taskDates(task) {
   const dates = [];
   if (task.start_date) dates.push({ kind: 'start', text: `${task.start_date > today() ? 'Starts' : 'Started'} ${formatDate(task.start_date)}` });

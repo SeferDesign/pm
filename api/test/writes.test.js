@@ -206,3 +206,59 @@ test('moving a task: a followed team takes the issue out of its project; same pr
   assert.deepEqual([other.statusCode, github.calls.length], [409, 0]);
   assert.match(other.json().error, /only move Linear tasks/);
 });
+
+const remove = (app) => inject(app, { method: 'DELETE', url: '/v1/tasks/1', headers: auth });
+
+test('deleting: Linear deletes the issue and pm forgets it; a read-only account is told to reconnect and keeps it', async () => {
+  const { store, calls, app } = await setup('linear', { external_id: 'ENG-5', title: 'Fix' }, { linearToken: 'lin_api_1' });
+  let allowWrites = false;
+  const server = app(async (url, options) => {
+    const { query } = JSON.parse(options.body);
+    if (query.startsWith('mutation')) return allowWrites ? ok({ data: { issueDelete: { success: true } } }) : ok({ errors: [{ message: 'Forbidden', extensions: { code: 'FORBIDDEN' } }] });
+    return ok({ data: { issue: { id: 'uuid-5' } } });
+  });
+  const refused = await remove(server);
+  assert.equal(refused.statusCode, 502);
+  assert.match(refused.json().error, /only allows reading/);
+  assert.equal(store.tasks.length, 1);
+  allowWrites = true;
+  const deleted = await remove(server);
+  assert.deepEqual([deleted.statusCode, deleted.json().deleted, deleted.json().message], [200, true, 'Deleted ENG-5 in Linear']);
+  assert.deepEqual(calls.at(-1).body.variables, { id: 'uuid-5' });
+  assert.match(calls.at(-1).body.query, /issueDelete/);
+  assert.equal(store.tasks.length, 0);
+  assert.equal((await remove(server)).statusCode, 404);
+});
+
+test('deleting: ClickUp and Jira delete at the source, and an issue already gone there is still removed from pm', async () => {
+  const clickup = await setup('clickup', { external_id: 'abc', title: 'Copy' }, { clickupToken: 'pk_1' });
+  const cserver = clickup.app(async () => ({ ok: false, status: 404, json: async () => ({ err: 'Task not found' }) }));
+  const gone = await remove(cserver);
+  assert.deepEqual([gone.statusCode, gone.json().deleted, gone.json().message], [200, true, 'Deleted abc in ClickUp']);
+  assert.deepEqual(clickup.calls.at(-1), { url: 'https://api.clickup.com/api/v2/task/abc', method: 'DELETE', body: null });
+  assert.equal(clickup.store.tasks.length, 0);
+
+  const jira = await setup('jira', { external_id: 'APP-9', title: 'Ship' }, { tokenKey: 'test-key' });
+  await jira.store.saveAccount({ provider: 'jira', external_id: 'abc', login: 'a@example.com', token_encrypted: encryptToken(jiraCredential({ site: 'acme.atlassian.net', email: 'a@example.com', token: 't' }), 'test-key') });
+  const jserver = jira.app(async () => ({ ok: true, status: 204, json: async () => { throw new Error('no body'); } }));
+  assert.equal((await remove(jserver)).json().message, 'Deleted APP-9 in Jira');
+  assert.deepEqual(jira.calls.at(-1), { url: 'https://acme.atlassian.net/rest/api/3/issue/APP-9?deleteSubtasks=true', method: 'DELETE', body: null });
+  assert.equal(jira.store.tasks.length, 0);
+});
+
+test('deleting: GitHub cannot delete issues, so it closes them as not planned; pull requests and other sources are refused', async () => {
+  const { store, calls, app } = await setup('github', { external_id: 'acme/app#7', kind: 'issue', title: 'Bug' }, { githubToken: 'gh' });
+  const server = app(async () => ok({}));
+  const closed = await remove(server);
+  assert.deepEqual([closed.statusCode, closed.json().deleted, closed.json().dropped], [200, false, true]);
+  assert.match(closed.json().message, /GitHub cannot delete issues, so acme\/app#7 was closed as not planned/);
+  assert.deepEqual(calls.at(-1), { url: 'https://api.github.com/repos/acme/app/issues/7', method: 'PATCH', body: { state: 'closed', state_reason: 'not_planned' } });
+  assert.deepEqual([store.tasks.length, store.tasks[0].state], [1, 'done']);
+  store.tasks[0].kind = 'pr';
+  const pull = await remove(server);
+  assert.deepEqual([pull.statusCode, pull.json().error], [409, 'Pull requests are closed or merged on GitHub, not deleted']);
+  store.tasks[0].kind = 'issue';
+  store.tasks[0].source = 'markdown';
+  assert.equal((await remove(server)).statusCode, 409);
+  assert.equal(store.tasks.length, 1);
+});

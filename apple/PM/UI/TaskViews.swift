@@ -47,7 +47,39 @@ struct TaskMenu: View {
             Divider()
             Link("Open in \(task.sourceName)", destination: SourceLinks.destination(for: url, source: task.source))
         }
+        if task.canDelete {
+            Divider()
+            Button(task.source == "github" ? "Close as not planned…" : "Delete task…", role: .destructive) { session.deleteRequest = task }
+        }
     }
+}
+
+/// The question before a task is deleted: where it goes and that it cannot be undone. Deleting the task you have open closes it.
+struct TaskDeleteConfirmation: ViewModifier {
+    @Environment(AppSession.self) private var session
+    @Environment(AppRouter.self) private var router
+
+    func body(content: Content) -> some View {
+        content.confirmationDialog(
+            session.deleteRequest.map { $0.source == "github" ? "Close this issue?" : "Delete this task?" } ?? "",
+            isPresented: Binding(get: { session.deleteRequest != nil }, set: { if !$0 { session.deleteRequest = nil } }),
+            titleVisibility: .visible, presenting: session.deleteRequest
+        ) { task in
+            Button(task.source == "github" ? "Close as not planned" : "Delete task", role: .destructive) {
+                Task {
+                    guard await session.delete(task) else { return }
+                    if router.selectedTaskID == task.id { router.selectedTaskID = nil }
+                    if router.path.last == .task(task.id) { router.path.removeLast() }
+                }
+            }
+        } message: { task in
+            Text(task.deleteWarning)
+        }
+    }
+}
+
+extension View {
+    func taskDeleteConfirmation() -> some View { modifier(TaskDeleteConfirmation()) }
 }
 
 /// The due date's choices: a few days, a day to pick, or none. In the More menu and under the due date itself.

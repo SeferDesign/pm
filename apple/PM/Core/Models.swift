@@ -75,6 +75,21 @@ nonisolated struct PMTask: Codable, Hashable, Identifiable, Sendable {
     var canEditBody: Bool { ["github", "clickup", "linear"].contains(source) }
     /// pm can move a Linear issue to another project; every other source stays where it was made.
     var canMoveProject: Bool { source == "linear" && kind != "pr" }
+    /// pm can delete a task at Linear, ClickUp and Jira, and close a GitHub issue as not planned (GitHub cannot delete issues). Not pull requests.
+    var canDelete: Bool { ["github", "clickup", "linear", "jira"].contains(source) && kind != "pr" }
+    /// What deleting says before it happens: where the task goes, and that it cannot be undone.
+    var deleteWarning: String {
+        let name = "\(externalId ?? "#\(id)") \u{201C}\(title)\u{201D}"
+        if source == "github" { return "GitHub cannot delete issues, so \(name) will be closed as not planned instead." }
+        let place = ["clickup": "ClickUp", "linear": "Linear", "jira": "Jira"][source] ?? source.capitalized
+        return "Delete \(name) in \(place)? It is removed there as well as from pm, and that cannot be undone."
+    }
+}
+
+/// DELETE /tasks/:id: what was done ("Deleted ENG-5 in Linear", or the GitHub issue closed instead).
+nonisolated struct TaskDeleted: Decodable, Sendable {
+    var message: String
+    var deleted: Bool
 }
 
 /// Where a task's pull request stands (the task is one, or has one open): its checks, its review, whether it merges, and open threads.

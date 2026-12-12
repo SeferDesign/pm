@@ -94,6 +94,8 @@ final class AppSession {
     var repoChoice: RepoChoice?
     /// A task whose due date is being picked; the app shows the day chooser.
     var dueDateTask: PMTask?
+    /// A task waiting for its delete to be confirmed; the app shows the question.
+    var deleteRequest: PMTask?
     /// The projects, for the menu that moves a task to another one.
     private(set) var projects: [Project] = []
     /// A sync is running, so the sidebar shows it in progress and a second one is not started.
@@ -221,6 +223,19 @@ final class AppSession {
     /// `status`, `dueDate` (a day, or `.some(nil)` to remove it), `body` (the description as Markdown, or `.some(nil)` to clear it) and
     /// `project` (an id: moves a Linear task there) change a task at its source. `focus` and `plannedFor` are pm's own.
     @discardableResult
+    /// Deletes the task at its source (a GitHub issue is closed as not planned instead) and says what happened. Whether it went through.
+    func delete(_ task: PMTask) async -> Bool {
+        do {
+            let result: TaskDeleted = try await client().send("DELETE", "/tasks/\(task.id)")
+            didChangeData()
+            show(.success, result.message)
+            return true
+        } catch {
+            show(.failure, error.localizedDescription)
+            return false
+        }
+    }
+
     func update(_ task: PMTask, status: String? = nil, focus: Bool? = nil, plannedFor: String?? = nil, dueDate: String?? = nil, body: String?? = nil, project: Int? = nil) async -> PMTask? {
         let payload = Self.changeBody(status: status, focus: focus, plannedFor: plannedFor, dueDate: dueDate, body: body, project: project)
         do {

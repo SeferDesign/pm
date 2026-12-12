@@ -139,6 +139,42 @@ async function jiraChange(task, status, { token, credential, fetch }) {
 
 export const writers = { github: githubChange, clickup: clickupChange, linear: linearChange, jira: jiraChange };
 
+// ----------------------------------------------------------------------------------------------------------- Deleting
+//
+// Deleting a task removes it at its source, for good. A source that was already without it counts as done. GitHub cannot delete an
+// issue through its API, so there the task is closed as not planned instead (`deleters.github` is absent; the route does that).
+
+async function clickupDelete(task, { token, fetch }) {
+  const what = `ClickUp ${task.external_id}`;
+  await send(`https://api.clickup.com/api/v2/task/${task.external_id}`, { method: 'DELETE', headers: { Authorization: clickupAuthorization(token) }, fetch, what })
+    .catch((error) => { if (error.status !== 404) throw error; });
+  return { message: `Deleted ${task.external_id} in ClickUp` };
+}
+
+async function linearDelete(task, { token, fetch }) {
+  const what = `Linear ${task.external_id}`;
+  const found = await linearQuery('query($id: String!) { issue(id: $id) { id } }', { id: task.external_id }, { token, fetch, what })
+    .catch((error) => { if (error.status === 404 || /not found|entity/i.test(error.message)) return { issue: null }; throw error; });
+  if (found.issue) {
+    const result = await linearQuery('mutation($id: String!) { issueDelete(id: $id) { success } }', { id: found.issue.id }, { token, fetch, what }).catch((error) => {
+      if (error.status === 403) throw Object.assign(new Error(`${what}: this Linear account only allows reading. Connect it again under Accounts to allow changes`), { status: 403 });
+      throw error;
+    });
+    if (!result.issueDelete?.success) throw new Error(`${what}: Linear did not delete it`);
+  }
+  return { message: `Deleted ${task.external_id} in Linear` };
+}
+
+async function jiraDelete(task, { token, fetch }) {
+  const what = `Jira ${task.external_id}`;
+  // Its sub-tasks go with it: Jira refuses to delete an issue that has them otherwise.
+  await jiraRequest(token, `/issue/${encodeURIComponent(task.external_id)}?deleteSubtasks=true`, { method: 'DELETE', fetch, what })
+    .catch((error) => { if (error.status !== 404) throw error; });
+  return { message: `Deleted ${task.external_id} in Jira` };
+}
+
+export const deleters = { clickup: clickupDelete, linear: linearDelete, jira: jiraDelete };
+
 // ------------------------------------------------------------------------------------------------------- Due dates
 
 /** ClickUp: a day, not a moment: noon in your timezone (TZ), so it reads as the same day there. `null` clears it. */

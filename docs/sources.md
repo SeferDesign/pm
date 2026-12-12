@@ -197,6 +197,20 @@ that reads the project:
 Pull requests are left alone: merge or close them on GitHub. Undo puts the status back but leaves an assignment in place.
 Linear accounts connected before pm could change issues only allow reading; connect them again under Accounts.
 
+**Delete** removes a task at its source for good, and from pm: **Delete task…** in a task's More menu on the web, the Mac, iPhone and
+iPad (also in the right-click menu on a task row), or `pm delete <id>`. All of them ask first and say where the task goes.
+`DELETE /v1/tasks/:id` does it:
+
+| | Delete does |
+| --- | --- |
+| Linear | deletes the issue (`issueDelete`) |
+| ClickUp | deletes the task |
+| Jira | deletes the issue and its sub-tasks |
+| GitHub issue | cannot be deleted through GitHub's API, so it is closed as not planned instead (the same as Drop) |
+
+An issue that is already gone at its source is just removed from pm. Pull requests and notes tasks are refused. Notes tied to a
+deleted task stay, untied. There is no undo. The MCP server does not offer it: an agent should not be able to delete your tasks.
+
 ## Tying clients and projects to Linear
 
 - **A pm client to a Linear initiative**: on the client's settings (web), pick a **Linear initiative** from what your connected

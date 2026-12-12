@@ -15,7 +15,7 @@ import { planningRoutes } from './planning/routes.js';
 import { syncCalendars } from './planning/service.js';
 import { completeGoogleSignIn, defaultGoogleRedirect, googleAuthorizeUrl, googleRedirect } from './google.js';
 import { bizAuthorizeUrl, bizEndpoints, bizRedirect, bizEnvironments, completeBizSignIn, createPkce, ensureBizClient, listBizClients } from './biz.js';
-import { bodyWriters, dueWriters, linearTargetOf, moveWriters, stateForStatus, taskStatuses, writers } from './writes.js';
+import { bodyWriters, deleters, dueWriters, linearTargetOf, moveWriters, stateForStatus, taskStatuses, writers } from './writes.js';
 import { assigneesFor, createTask, destinationsFor, dueDateInput, scopeFor } from './create.js';
 import { createInLinear, createProjectInLinear, managements, onboardingKinds } from './onboarding.js';
 import { listClickupLocations, listClickupWorkspaces, listGithubRepos, listJiraLocations, listLinearInitiatives, listLinearLocations, listLinearProjects } from './directory.js';
@@ -1154,6 +1154,24 @@ export function createApp({
       { what: `${providerLabels[task.source]} ${task.external_id}` })
       .catch((error) => fail(error.status === 409 ? 409 : 502, error.message));
   };
+
+  // Deletes a task at its source (Linear, ClickUp, Jira) and from pm. GitHub cannot delete issues through its API, so there the issue is
+  // closed as not planned instead. Pull requests are left alone. Nothing can be undone from here: the clients ask first.
+  v1.delete('/tasks/:id', route(async (req, res) => {
+    const task = await findTask(req.params.id);
+    if (task.kind === 'pr') fail(409, 'Pull requests are closed or merged on GitHub, not deleted');
+    const atSource = (write) => writeAtSource(task, write);
+    if (task.source === 'github') {
+      const result = await atSource((token, credential) => writers.github(task, 'dropped', { token, credential, fetch }));
+      await store.updateTask(task.id, { status: String(result.status).slice(0, 64), state: stateForStatus.dropped });
+      sync({ sources: ['github'] }).catch(() => {});
+      return res.json({ id: task.id, deleted: false, dropped: true, message: `GitHub cannot delete issues, so ${task.external_id} was closed as not planned` });
+    }
+    const remove = deleters[task.source] || fail(409, `pm can't delete ${providerLabels[task.source] || task.source} tasks`);
+    const result = await atSource((token, credential) => remove(task, { token, credential, fetch }));
+    await store.deleteTask(task.id);
+    res.json({ id: task.id, deleted: true, dropped: false, message: result.message });
+  }));
 
   v1.patch('/tasks/:id', route(async (req, res) => {
     const task = await findTask(req.params.id);

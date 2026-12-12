@@ -620,6 +620,12 @@ export class MySqlStore {
     return result.affectedRows;
   }
 
+  /** Removes a task from pm (after it was deleted at its source). Notes tied to it stay, untied; events and launches keep their text. */
+  async deleteTask(id) {
+    const [result] = await this.pool.query('DELETE FROM tasks WHERE id = ?', [id]);
+    return result.affectedRows > 0;
+  }
+
   async updateTask(id, input) {
     const fields = pick(input, ['focus', 'status', 'state', 'planned_for', 'due_date', 'estimate_minutes', 'body']);
     // Finishing a task here counts as finishing it now (the next sync would not know when).
