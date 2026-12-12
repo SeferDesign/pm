@@ -233,6 +233,10 @@ A task's **Open in Linear** / **Open in ClickUp** menu item opens the Linear or 
 to `linear://` and `clickup://`, which load the same page as the https link) and the browser when it isn't. The app does not read the web
 app's "Open … links in" setting, so a Browser choice there only applies to the web app and `pm`.
 
+## Opening a started agent
+
+When **Start Agent** (or **Start a new agent**) starts or reopens a T3 Code thread, the banner that says so has an **Open** button, as the web app's toast does. On the Mac it opens the thread in the T3 Code app (`t3code://threads/…`); on an iPhone or iPad, which have no such app, it opens the thread's web link. Claude Code and Codex start in a terminal and have no link, so their banner has no button.
+
 ## Links into the app
 
 `seferpm://tasks`, `seferpm://plan`, `seferpm://plan/week`, `seferpm://task/12`, `seferpm://project/<client>/<project>`, `seferpm://client/<client>`, and the

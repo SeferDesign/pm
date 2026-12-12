@@ -318,7 +318,11 @@ final class AppSession {
                 try await Task.sleep(for: .seconds(1))
                 let state: LaunchState = try await get("/launches/\(queued.launch.id)")
                 switch state.status {
-                case "done": show(.success, state.message ?? "Started \(name)"); return
+                case "done":
+                    // A T3 Code thread comes with its link: one tap opens it in the app.
+                    let thread = state.resultUrl.flatMap { $0.isEmpty ? nil : $0 }
+                    show(.success, state.message ?? "Started \(name)", action: thread.map { link in BannerAction(label: "Open") { AgentLinks.open(link) } })
+                    return
                 case "failed", "expired": show(.failure, state.message ?? "Could not start \(name)"); return
                 default: continue
                 }
