@@ -49,6 +49,11 @@ export async function createGithubRepo({ name, owner = null, description = null,
   } catch (error) {
     // Not an organization this account is in (or one that does not exist): GitHub says 404.
     if (!personal && error.status === 404) throw Object.assign(new Error(`GitHub: ${owner} is not an organization ${me.login} belongs to`), { status: 404 });
+    // No answer at all (a timeout, a dropped connection): GitHub may well have made it. Saying so beats a bare "aborted", and a
+    // second try would only be told the name is taken.
+    if (error.status === undefined) {
+      throw new Error(`GitHub did not answer, so the repository ${personal ? me.login : owner}/${name} may have been made anyway. Check GitHub before trying again (${error.message})`);
+    }
     throw error;
   }
   return {

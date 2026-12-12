@@ -76,8 +76,26 @@ nonisolated struct CTEngine: Sendable {
         }
     }
 
-    /// Runs a tool at background priority and returns everything it printed (both streams; the tools mix them).
-    static func run(_ tool: URL, _ arguments: [String]) async throws -> String {
+    struct TimedOut: LocalizedError {
+        var tool: String
+        var errorDescription: String? { "\(tool) did not finish in time and was stopped." }
+    }
+
+    /// Set from the watchdog, read when the tool ends.
+    private final class Flag: @unchecked Sendable {
+        private let lock = NSLock()
+        private var on = false
+        var value: Bool { lock.withLock { on } }
+        func set() { lock.withLock { on = true } }
+    }
+
+    /// How long one tool may run: a minute and a half of audio takes seconds, so a tool still going after this is stuck, and stuck
+    /// would block every transcription behind it.
+    static let timeout = Duration.seconds(900)
+
+    /// Runs a tool at background priority and returns everything it printed (both streams; the tools mix them). A tool that runs past
+    /// `timeout` is stopped (then killed, if it ignores that) and throws `TimedOut`.
+    static func run(_ tool: URL, _ arguments: [String], timeout: Duration = timeout) async throws -> String {
         let process = Process()
         process.executableURL = tool
         process.arguments = arguments
@@ -87,6 +105,15 @@ nonisolated struct CTEngine: Sendable {
         process.standardError = pipe
         process.standardInput = FileHandle.nullDevice
         let reader = Task.detached { (try? pipe.fileHandleForReading.readToEnd()) ?? Data() }
+        let timedOut = Flag()
+        let watchdog = Task.detached {
+            try await Task.sleep(for: timeout)
+            timedOut.set()
+            process.terminate()
+            try await Task.sleep(for: .seconds(5))
+            if process.isRunning { kill(process.processIdentifier, SIGKILL) }
+        }
+        defer { watchdog.cancel() }
         let status: Int32 = try await withTaskCancellationHandler {
             try await withCheckedThrowingContinuation { continuation in
                 process.terminationHandler = { continuation.resume(returning: $0.terminationStatus) }
@@ -104,6 +131,7 @@ nonisolated struct CTEngine: Sendable {
         }
         let output = String(decoding: await reader.value, as: UTF8.self)
         try Task.checkCancellation()
+        if timedOut.value { throw TimedOut(tool: tool.lastPathComponent) }
         guard status == 0 else { throw Failure(tool: tool.lastPathComponent, status: status, output: output) }
         return output
     }

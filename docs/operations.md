@@ -98,6 +98,23 @@ npm run cloud -- db:tunnel            # forward localhost:13306 to MySQL
 The notes `pm agent` sends are kept on the data volume (`/opt/pm/data/notes`), so they are in the snapshots, but they are
 not in the database dumps. They are always one `pm push-notes` away, since your folder is the source.
 
+## Staying up
+
+The API is built to survive a bad moment rather than drop work (`api/src/server-lifecycle.js`):
+
+- **Stopping.** On `SIGTERM` or `SIGINT` (a deploy, `docker stop`, `npm run restart`) it stops taking new connections, lets requests
+  being served finish (up to 10 s), stops the sync worker, closes the database pool and exits. The log says `pm api stopping (SIGTERM)`.
+- **Stray errors.** After startup an unhandled promise rejection is logged and the API keeps serving, so one failed background job
+  does not take every request down. An uncaught exception is logged and followed by the same clean stop (Docker's restart policy
+  starts a fresh process). Every 500 logs the method and path.
+- **Behind Caddy.** Node keeps connections open for 65 s (Caddy reuses them for longer than Node's 5 s default, which showed up as
+  sporadic 502s), and the database pool gives up on a connection after 10 s and sends keep-alives.
+- **Database down.** A request that fails because MySQL cannot be reached answers **503** with `Retry-After: 5` (not a 500), which the
+  apps and `pm agent` treat as try-again. `GET /v1/health` stays 200 but adds `"database": "ok"` or `"unreachable"`, so a monitor can
+  tell, without a blip holding up a deploy.
+- **Saves that were already applied.** Saving a note against an old `base_version` with exactly the text it already has is a 200,
+  not a 409: when the answer to a save is lost and the app sends it again, the note does not conflict with itself.
+
 ## Releases
 
 Every deploy of `main` is a release numbered `YYYY.MM.NNN` (`scripts/next-version.mjs`), shown on `GET /v1/health`,

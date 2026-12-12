@@ -1,0 +1,37 @@
+#if os(macOS)
+import AppKit
+
+/// Keeps a recording from being lost to a quit: asking to quit while a meeting records stops it first (what was recorded is kept and
+/// transcribed at the next launch, or straight away if pm stays open), instead of killing it mid-file.
+@MainActor
+final class PMAppDelegate: NSObject, NSApplicationDelegate {
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        DiagnosticsCollector.shared.start()
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        let model = CallTranscription.shared
+        guard model.recorder.isRecording else { return .terminateNow }
+        // Logging out or shutting down is not up to a dialog: stop and let it go.
+        if !Self.isSystemShutdown {
+            let alert = NSAlert()
+            alert.messageText = "pm is recording a meeting"
+            alert.informativeText = "If you quit now the recording stops. What has been recorded is kept and transcribed."
+            alert.addButton(withTitle: "Keep Recording")
+            alert.addButton(withTitle: "Stop and Quit")
+            guard alert.runModal() == .alertSecondButtonReturn else { return .terminateCancel }
+        }
+        model.stopMeeting()
+        // A recording that is not a meeting (the Settings test) has no job to stop it through.
+        if model.recorder.isRecording { model.recorder.stop() }
+        return .terminateNow
+    }
+
+    /// The quit came from the system shutting down, restarting or logging out (the Apple event says why).
+    private static var isSystemShutdown: Bool {
+        func code(_ text: String) -> OSType { text.utf8.reduce(0) { $0 << 8 | OSType($1) } }
+        guard let reason = NSAppleEventManager.shared().currentAppleEvent?.attributeDescriptor(forKeyword: code("why?"))?.enumCodeValue else { return false }
+        return [code("shut"), code("rest"), code("rlgo"), code("logo")].contains(reason)
+    }
+}
+#endif

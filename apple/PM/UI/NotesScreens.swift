@@ -380,6 +380,7 @@ struct NoteEditorScreen: View {
     @Environment(AppSession.self) private var session
     @Environment(AppRouter.self) private var router
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
 
     private enum SaveState: Equatable { case saved, saving, failed(String) }
 
@@ -400,6 +401,8 @@ struct NoteEditorScreen: View {
     @State private var clients: [Client] = []
     @State private var projects: [Project] = []
     @State private var retying = false
+    /// Failed saves in a row, which spaces out the automatic tries.
+    @State private var failedSaves = 0
     #if os(macOS)
     @State private var renaming = false
     /// The other note of a recorded meeting's pair (the transcript beside Notes.md, or Notes.md for the transcript).
@@ -455,16 +458,40 @@ struct NoteEditorScreen: View {
                 if let fresh = try? await session.get("/notes/pm/\(id)") as PMNote { note?.macSync = fresh.macSync }
             }
         }
-        // Saves a second after the last change.
+        // Keeps what you type on this device a moment after the last change, then saves it to pm a second after that.
         .task(id: text) {
             guard note != nil, text != savedText, theirs == nil else { return }
-            try? await Task.sleep(for: .seconds(1))
+            try? await Task.sleep(for: .milliseconds(300))
+            guard !Task.isCancelled else { return }
+            NoteDrafts.store(id: id, text: text, baseVersion: version)
+            try? await Task.sleep(for: .milliseconds(700))
             guard !Task.isCancelled else { return }
             await save()
         }
-        .onDisappear {
-            if note != nil, text != savedText, theirs == nil { Task { await save() } }
+        // A save that failed (pm unreachable, signed out) is tried again, 5 s, 10 s, 20 s… apart, until it works or you change the text.
+        .task(id: state) {
+            guard case .failed = state, theirs == nil else { return }
+            try? await Task.sleep(for: .seconds(NoteDrafts.retryDelay(failedSaves - 1)))
+            guard !Task.isCancelled, case .failed = state, text != savedText, theirs == nil else { return }
+            await save()
         }
+        .onDisappear {
+            if note != nil, text != savedText, theirs == nil {
+                NoteDrafts.store(id: id, text: text, baseVersion: version)
+                Task { await save() }
+            }
+        }
+        // Leaving the app (switching away, closing the window) saves now rather than a second later.
+        .onChange(of: scenePhase) {
+            guard scenePhase != .active, note != nil, text != savedText, theirs == nil else { return }
+            NoteDrafts.store(id: id, text: text, baseVersion: version)
+            Task { await save() }
+        }
+        #if os(macOS)
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
+            if note != nil, text != savedText { NoteDrafts.store(id: id, text: text, baseVersion: version) }
+        }
+        #endif
         .sheet(item: $suggestion) { found in
             NoteTasksView(tasks: found.tasks, projectId: found.projectId).environment(session)
         }
@@ -752,14 +779,26 @@ struct NoteEditorScreen: View {
         version = fresh.version
         theirs = nil
         state = .saved
+        failedSaves = 0
+        NoteDrafts.clear(id)
     }
 
     private func load() async {
         guard note == nil else { return }
+        let draft = NoteDrafts.load(id)
         do {
             adopt(try await session.get("/notes/pm/\(id)") as PMNote)
         } catch {
             loadError = error.localizedDescription
+            return
+        }
+        // Text that was typed but never reached pm (it was unreachable, or the app ended first): put it back, on the version it was
+        // typed on, so a note that changed elsewhere since shows as a conflict rather than being overwritten. It saves in a moment.
+        if let draft, draft.text != text {
+            text = draft.text
+            version = draft.baseVersion
+            NoteDrafts.store(id: id, text: draft.text, baseVersion: draft.baseVersion)
+            session.show(.success, "Restored the changes you had not saved")
         }
     }
 
@@ -773,12 +812,16 @@ struct NoteEditorScreen: View {
             version = saved.version
             savedText = sending
             state = .saved
+            failedSaves = 0
+            // What is still on this device is what was typed since: keep that, and drop the rest.
+            if text == sending { NoteDrafts.clear(id) } else { NoteDrafts.store(id: id, text: text, baseVersion: version) }
             session.didChangeData()
         } catch APIError.server(409, _) {
             state = .saved
             theirs = try? await session.get("/notes/pm/\(id)") as PMNote
             if theirs == nil { state = .failed("the note was deleted somewhere else") }
         } catch {
+            failedSaves += 1
             state = .failed(error.localizedDescription)
         }
         // Typing went on while that was saving: save again.

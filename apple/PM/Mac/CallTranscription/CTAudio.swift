@@ -11,6 +11,50 @@ nonisolated enum CTAudio {
         return Double(file.length) / file.fileFormat.sampleRate
     }
 
+    /// A WAV whose writer died before closing it (a crash, a kill, a power cut) holds all its samples, but its header still says there
+    /// are none: the sizes are only written on close, so it reads as empty. This sets them from the file's length. Returns whether the
+    /// file needed it. Only a header that says 0 (or more than the file holds) is touched; a closed file is left alone.
+    @discardableResult
+    static func repair(_ url: URL) -> Bool {
+        guard let handle = try? FileHandle(forUpdating: url) else { return false }
+        defer { try? handle.close() }
+        guard let size = try? handle.seekToEnd(), size >= 44 else { return false }
+        func read(at offset: UInt64, _ count: Int) -> Data? {
+            guard (try? handle.seek(toOffset: offset)) != nil, let data = try? handle.read(upToCount: count), data.count == count else { return nil }
+            return data
+        }
+        func le32(_ data: Data) -> UInt64 { data.enumerated().reduce(0) { $0 | UInt64($1.element) << (8 * UInt64($1.offset)) } }
+        func bytes(_ value: UInt64) -> Data { Data((0..<4).map { UInt8(truncatingIfNeeded: value >> (8 * UInt64($0))) }) }
+        guard let head = read(at: 0, 12), head.prefix(4) == Data("RIFF".utf8), head.suffix(4) == Data("WAVE".utf8) else { return false }
+        var blockAlign: UInt64 = 2
+        var offset: UInt64 = 12
+        while offset + 8 <= size {
+            guard let chunk = read(at: offset, 8) else { return false }
+            let id = String(decoding: chunk.prefix(4), as: UTF8.self)
+            let length = le32(chunk.suffix(4))
+            if id == "fmt ", let align = read(at: offset + 8 + 12, 2) { blockAlign = max(1, le32(align)) }
+            if id == "data" {
+                let start = offset + 8
+                let actual = size - start
+                guard length == 0 || length > actual else { return false }
+                let whole = actual - actual % blockAlign
+                guard whole > 0 else { return false }
+                do {
+                    try handle.truncate(atOffset: start + whole)
+                    try handle.seek(toOffset: offset + 4)
+                    try handle.write(contentsOf: bytes(whole))
+                    try handle.seek(toOffset: 4)
+                    try handle.write(contentsOf: bytes(start + whole - 8))
+                    return true
+                } catch {
+                    return false
+                }
+            }
+            offset += 8 + length + (length & 1)
+        }
+        return false
+    }
+
     /// The samples from `from` to `to` seconds (to the end when nil).
     static func read(_ url: URL, from: Double = 0, to: Double? = nil) throws -> [Float] {
         let file = try AVAudioFile(forReading: url, commonFormat: .pcmFormatFloat32, interleaved: false)

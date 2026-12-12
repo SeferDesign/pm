@@ -20,6 +20,11 @@ export function createPool(connectionUrl) {
     allowPublicKeyRetrieval: databaseUrl.searchParams.get('allowPublicKeyRetrieval') === 'true',
     waitForConnections: true,
     connectionLimit: 10,
+    // A database that is down answers a new connection with a hang unless told to give up; and idle connections send keep-alives so a
+    // firewall does not drop them (which shows up as "connection lost" on the next query).
+    connectTimeout: 10_000,
+    enableKeepAlive: true,
+    keepAliveInitialDelay: 10_000,
     dateStrings: true,
     decimalNumbers: true
   });
@@ -40,4 +45,13 @@ export async function closePool() {
     await pool.end();
     pool = undefined;
   }
+}
+
+// What the driver reports when the database cannot be reached or has just gone away: the server is unavailable, which is not a bug in
+// the request and is worth a client trying again.
+const unavailable = new Set(['ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'EPIPE', 'ENOTFOUND', 'EAI_AGAIN', 'PROTOCOL_CONNECTION_LOST',
+  'ER_CON_COUNT_ERROR', 'ER_SERVER_SHUTDOWN', 'ER_ABORTING_CONNECTION', 'POOL_CLOSED']);
+
+export function isDatabaseUnavailable(error) {
+  return Boolean(error) && (unavailable.has(error.code) || error.fatal === true);
 }

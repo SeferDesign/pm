@@ -146,13 +146,46 @@ the web, read from `GET /v1/me`), or **You** when the account has no name or the
 your mic that just repeats the call at the same moment (the call coming out of speakers) is dropped. Speakers keep their numbers
 from chunk to chunk: PM keeps a short sample (up to 10 s) of each voice in the meeting and puts the samples in front of each new chunk
 before telling the voices apart, so it recognises who is who. If pm quits partway, it carries on at the next launch from the kept
-audio (the chunk that was open may be lost). Audio is kept no longer than it is needed: each chunk's audio is deleted as soon as it
+audio (the chunk that was open is recovered too, see *Keeping a recording safe*). Audio is kept no longer than it is needed: each chunk's audio is deleted as soon as it
 is transcribed, and the few seconds of voice samples with the rest of the meeting's folder when the note is finished, unless **Keep
 recordings** (Settings → Call Transcription → Recording) is set to 1, 7 or 30 days (then the whole meeting's audio is kept that long,
 and deleted when pm next starts or finishes a meeting after that). A chunk that fails to transcribe is named at the end of the note. If
 the note itself cannot be saved (offline, signed out), the audio is kept for 7 days so it can be recovered, then deleted. Anything
 else left in the recordings folder (a Settings test, a folder with no meeting in it) is deleted after an hour. A meeting recording
 or being transcribed is never cleaned up. Nothing is ever sent anywhere: the AI features get the transcript, not the audio.
+
+**Keeping a recording safe.** Notes and recordings are what pm must not lose, so the Mac app is built to carry on through trouble:
+
+- *A crash or force quit.* The recording is cut into chunks (about a minute and a half each) and each is closed, saved and transcribed as it
+  ends. The chunk that was open when pm ended has all its audio on disk but a header that says it is empty (a WAV's sizes are written when it
+  is closed); at the next launch pm sets the header from the file's size, so at most the last fraction of a second is lost, then finishes
+  the meeting. A toast says *pm closed while recording…*. **Quit** while recording asks first (**Keep Recording** / **Stop and Quit**) and
+  stops cleanly; a shutdown or logout stops it without asking.
+- *Two tracks, in step.* The mic and the call move to their next chunk together: if the files for the next chunk cannot both be made, neither
+  moves and the current chunk keeps going.
+- *The microphone and system audio.* One queue drives the mic engine, so a device change (AirPods, a headset, the Mac waking) cannot race
+  with stopping it; if it cannot restart it is tried again every few seconds. The call's tap is built again when the default output
+  changes and after wake. A mic that delivers nothing for 10 s is restarted. The recording panel names whatever is wrong (*The microphone
+  stopped; trying again…*, *Could not save audio to disk…*, *The disk is almost full*), and recording does not start with under 500 MB free.
+  While recording, pm tells macOS not to nap it or end it suddenly.
+- *pm unreachable.* Recording never depends on pm. If the server is offline, restarting or signed out while the transcript fills in, the work
+  waits, in order, and retries (5 s, 10 s, 20 s, 40 s, then every minute, for about half an hour) with *Waiting for pm…* in the panel. Only then
+  does the meeting fail, and one that failed because pm was unreachable is tried again at the next launch while its audio is kept.
+- *A flaky connection.* Reading from pm (a GET) is tried again, up to twice, when the connection drops or times out (the Mac has just woken,
+  pm is restarting) or pm's proxy answers 502, 503 or 504 (waiting as long as `Retry-After` says, up to 5 s). A call that changes something is
+  only repeated when the connection was refused, which means it never arrived, so nothing is done twice. A screen that goes away mid-request
+  no longer shows as "pm is not reachable".
+- *Files that can't be read.* `job.json` reads from any version of pm (only the id and start are needed). A meeting folder that holds audio
+  but whose job cannot be read is never deleted; Settings → Call Transcription → *Show in Finder* opens the folder.
+- *A stuck transcription tool* (it runs `sherpa-onnx`) is stopped after 15 minutes so the chunks behind it are not held up; that chunk is
+  named at the end of the note.
+- *Notes.* What you type in any note is also kept on this device (Application Support → PM → NoteDrafts) 0.3 s after you stop, until pm has
+  saved it. If a save fails (pm unreachable) it is tried again, 5 s, 10 s, 20 s… apart, and *Not saved* shows meanwhile. If the app
+  ends first, the text comes back the next time the note opens (*Restored the changes you had not saved*), on the version it was typed
+  on, so a note that changed elsewhere meanwhile shows the usual *changed somewhere else* choice instead of being overwritten. This is
+  in the iPhone and iPad apps too; the web app and `pm` have their own editors and are unchanged.
+- *After a crash.* The recorder logs to Console (subsystem `com.seferdesign.pm`, category `recording`), and macOS's crash and hang reports
+  are saved as JSON in Application Support → PM → Diagnostics at the next launch.
 
 **Speaker names.** After each call (Settings → Call Transcription → *Suggest speaker names with AI after each call*, on by default)
 PM asks the AI connected to pm, through `pm agent`, who Speaker 1, 2… are, from how people address each other. Each guess shows as a bar
