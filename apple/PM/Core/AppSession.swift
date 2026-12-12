@@ -395,13 +395,13 @@ final class AppSession {
         return found.webUrls ?? found.webUrl.map { [$0] } ?? []
     }
 
-    /// The address of a task's page on the web app (what a note turns into a chip), on the clipboard.
-    func copyURL(taskID: Int) async {
+    /// The address of a page of the web app (a task, client or project: what a note turns into a chip), on the clipboard.
+    func copyURL(path: String) async {
         guard let web = await webURL() else {
             show(.failure, "pm does not know the web app's address. Set PUBLIC_APP_URL on the server")
             return
         }
-        let url = "\(web)/tasks/\(taskID)"
+        let url = "\(web)\(path)"
         Pasteboard.copy(url)
         show(.success, "Copied the task's URL")
     }

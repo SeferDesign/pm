@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isBareLink, looksLikeSourceLink, taskLinkId } from '../lib/task-links.js';
+import { isBareLink, looksLikeSourceLink, pmLink, taskLinkId } from '../lib/task-links.js';
 
 const origin = 'https://pm.example.com';
 
@@ -41,4 +41,17 @@ test('links to issues at their sources are worth looking up, others are not', ()
   for (const link of ['https://github.com/acme/site', 'https://github.com/acme/site/issues', 'https://linear.app/acme/team/SDC', 'https://example.com/docs', 'mailto:me@example.com', 'nope']) {
     assert.equal(looksLikeSourceLink(link), false, link);
   }
+});
+
+test('links to pm clients and projects are found too', () => {
+  assert.deepEqual(pmLink('https://pm.example.com/clients/acme-co', origin), { kind: 'client', ref: 'acme-co' });
+  assert.deepEqual(pmLink('/clients/acme-co/', null), { kind: 'client', ref: 'acme-co' });
+  assert.deepEqual(pmLink('https://pm.example.com/projects/7', origin), { kind: 'project', ref: 7 });
+  assert.deepEqual(pmLink('https://pm.example.com/tasks/51', origin), { kind: 'task', ref: 51 });
+  // The pages that make one, other pages of a client, and other sites are not links to a client.
+  assert.equal(pmLink('https://pm.example.com/clients/new', origin), null);
+  assert.equal(pmLink('https://pm.example.com/projects/new', origin), null);
+  assert.equal(pmLink('https://pm.example.com/clients/acme/edit', origin), null);
+  assert.equal(pmLink('https://other.example.com/clients/acme', origin), null);
+  assert.equal(pmLink('https://pm.example.com/clients/acme', null), null);
 });

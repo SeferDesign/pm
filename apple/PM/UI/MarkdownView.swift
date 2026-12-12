@@ -130,8 +130,9 @@ private struct ChecklistBox: View {
     }
 }
 
-/// A link to a task shown as a chip: the task's state as a circle and its title, the whole chip a button. A pm task opens in the app;
-/// an issue at its source opens where it was linked (in its app when it is installed) and carries its source's logo.
+/// A link shown as a chip, the whole chip a button. A pm task: its state as a circle and its title; a client: its name in its color; a
+/// project: its name. Each opens in the app. An issue at its source opens where it was linked (in its app when it is installed) and
+/// carries its source's logo.
 struct TaskChip: View {
     var info: TaskChipInfo?
     var target: TaskLink.Target
@@ -139,24 +140,44 @@ struct TaskChip: View {
 
     private var placeholder: String {
         switch target {
-        case .pm(let id): "Task \(id)"
+        case .task(let id): "Task \(id)"
+        case .client(let slug): slug
+        case .project(let id): "Project \(id)"
         case .source: "Loading…"
         }
     }
 
     private func open() {
         switch target {
-        case .pm(let id): Shared.router.openTask(id)
+        case .task(let id): Shared.router.openTask(id)
+        case .client(let slug): Shared.router.open(.client(slug))
+        case .project: if let route = info?.route { Shared.router.open(.project(route)) }
         case .source(let address):
             guard let url = URL(string: address) else { return }
             openURL(SourceLinks.destination(for: url, source: info?.source ?? ""))
         }
     }
 
+    @ViewBuilder private var mark: some View {
+        switch info?.kind ?? kindOfTarget {
+        case .client: Lucide("users", size: 13).foregroundStyle(Color(hex: info?.color) ?? Theme.tertiary)
+        case .project: Lucide("folder-kanban", size: 13).foregroundStyle(Theme.secondary)
+        case .task: StatusIcon(state: info?.state ?? "open", size: 14)
+        }
+    }
+
+    private var kindOfTarget: TaskChipInfo.Kind {
+        switch target {
+        case .client: .client
+        case .project: .project
+        default: .task
+        }
+    }
+
     var body: some View {
         Button(action: open) {
             HStack(spacing: 6) {
-                StatusIcon(state: info?.state ?? "open", size: 14)
+                mark
                 Text(info?.title ?? placeholder).font(Theme.body).foregroundStyle(Theme.primary).lineLimit(1)
                 if let source = info?.source { SourceLogo(source: source, size: 12).opacity(0.75) }
             }
@@ -166,22 +187,28 @@ struct TaskChip: View {
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(info.map { "\($0.title), \(StatusIcon.name($0.state))" } ?? placeholder)
-        .accessibilityHint(info?.source == nil ? "Opens the task" : "Opens the issue")
+        .accessibilityLabel(label)
+        .accessibilityHint(info?.source == nil ? "Opens it" : "Opens the issue")
         .contextMenu {
             Button("Open") { open() }
             if let info, info.source != nil { Button("Open in pm") { Shared.router.openTask(info.id) } }
-            if let info { Button("Copy URL") { copyURL(info) } }
+            Button("Copy URL") { copyURL() }
             if let title = info?.title { Button("Copy title") { Pasteboard.copy(title) } }
         }
     }
 
-    /// A pm task's address on the web app, or the link an issue at its source was written with.
-    private func copyURL(_ info: TaskChipInfo) {
-        switch target {
-        case .pm: Task { await Shared.session.copyURL(taskID: info.id) }
-        case .source(let address): Pasteboard.copy(address)
+    private var label: String {
+        guard let info else { return placeholder }
+        switch info.kind {
+        case .task: return "\(info.title), \(StatusIcon.name(info.state))"
+        case .client: return "\(info.title), client"
+        case .project: return "\(info.title), project"
         }
+    }
+
+    /// A pm page's address on the web app, or the link an issue at its source was written with.
+    private func copyURL() {
+        if let path = target.webPath { Task { await Shared.session.copyURL(path: path) } } else if case .source(let address) = target { Pasteboard.copy(address) }
     }
 }
 
@@ -190,9 +217,9 @@ struct MarkdownView: View {
     var source: String
     /// With this, a checklist item's box can be ticked: it is given the item's line of the source.
     var onToggle: ((Int) -> Void)?
-    /// A pasted link to one of pm's own tasks (`https://pm.example.com/tasks/51`) or to an issue at its source that pm holds (GitHub,
-    /// Linear, ClickUp, Jira) alone on its line shows as a chip; a pm task link in a line of text opens the task in the app. Links to a
-    /// task that cannot be read stay as they were written.
+    /// A pasted link to one of pm's own tasks, clients or projects (`https://pm.example.com/tasks/51`) or to an issue at its source that
+    /// pm holds (GitHub, Linear, ClickUp, Jira) alone on its line shows as a chip; a pm link in a line of text opens it in the app.
+    /// Links to anything that cannot be read stay as they were written.
     var taskChips = true
 
     @State private var loader = TaskChipLoader()
@@ -287,7 +314,7 @@ struct MarkdownView: View {
     }
 
     private func inline(_ text: String) -> AttributedString {
-        let text = taskChips && loader.webURLs != nil ? TaskLink.opening(in: text, webURLs: loader.webURLs ?? [], titles: loader.titles, except: loader.missingTasks) : text
+        let text = taskChips && loader.webURLs != nil ? TaskLink.opening(in: text, webURLs: loader.webURLs ?? [], infos: loader.tasks, except: loader.missing) : text
         return (try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnly))) ?? AttributedString(text)
     }
 }

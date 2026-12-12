@@ -204,6 +204,17 @@ test('a link to an issue at its source finds the task pm holds for it', async ()
   assert.equal((await find('https://app.clickup.com/t/86bd8kfy4')).json().title, 'Launch');
 });
 
+test('a client or a project can be read alone, for a chip', async () => {
+  const { app } = await setup();
+  const client = (await inject(app, { url: '/v1/clients/acme?brief=true', headers: auth })).json();
+  assert.equal(client.slug, 'acme');
+  assert.equal('tasks' in client, false);
+  assert.equal('tasks' in (await inject(app, { url: '/v1/clients/acme', headers: auth })).json(), true);
+  const project = (await inject(app, { url: '/v1/projects/1?brief=true', headers: auth })).json();
+  assert.deepEqual([project.name, project.client_slug, 'tasks' in project], ['Site', 'acme', false]);
+  assert.equal((await inject(app, { url: '/v1/clients/nobody?brief=true', headers: auth })).statusCode, 404);
+});
+
 test('the session says where the web app is, so a client can recognise a link to one of its pages', async () => {
   const store = new MemoryStore();
   const settings = {};

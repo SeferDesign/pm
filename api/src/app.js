@@ -629,6 +629,8 @@ export function createApp({
 
   v1.get('/clients/:ref', route(async (req, res) => {
     const client = await findClient(req.params.ref);
+    // `?brief=true`: the client alone, without its projects and tasks (what a chip in a note shows).
+    if (req.query.brief === 'true') return res.json(client);
     const [projects, tasks] = await Promise.all([
       store.listProjects({ clientId: client.id, status: 'all' }),
       store.listTasks({ clientId: client.id, projectId: 'none' })
@@ -755,6 +757,7 @@ export function createApp({
 
   v1.get('/projects/:ref', route(async (req, res) => {
     const project = await findProject(req.params.ref);
+    if (req.query.brief === 'true') return res.json(project);
     const tasks = await store.listTasks({ projectId: project.id, state: req.query.state || 'open' });
     res.json({ ...project, tasks });
   }));
