@@ -167,6 +167,19 @@ other: it fills in its guesses with the line that gave each away, and you check 
 transcript is saved, and puts them above a *Transcript* heading. Only the transcript is sent, never the audio. Both AI features use
 `POST /notes/pm/:id/call-summary` and `POST /notes/pm/:id/speaker-names`, read with `GET /notes/pm/ai/:launch`.
 
+**Suggesting a recording** (on by default, under *Recording* in the same settings; Mac only): while pm runs (the menu bar item keeps it
+running with the window closed), it reads the next two hours of your calendar through `GET /calendar/meetings` every five minutes and,
+a few minutes before a meeting with a video call (**Notify me**: 1, 2, 5 or 10 minutes before; it still offers one that began up to ten
+minutes ago), posts a macOS notification with a **Record** button. macOS asks to allow notifications the first time. The call is a Google Meet or
+other conference Google knows about, or a Meet, Zoom, Teams, Webex, GoTo, Whereby, Jitsi, BlueJeans, Chime or Slack huddle link in the
+event's location or description. Only calendars that Planning counts are read, and an event you declined, an all-day event and events pm
+booked are left out. Choosing **Record** (or the notification) opens the usual Record sheet with the event's title, a link to open the call and
+the client, and project, that the meeting most likely belongs to, with the reason, for you to check or change. The place is found from names
+first (a client or project named in the title scores most, then the invitation's text, then a guest's email domain such as `dana@acme.example`;
+two equally likely clients give no answer), and when those say nothing clear the model that comes with Apple Intelligence is asked on this
+Mac, from the same facts and your clients and projects, and its answer is checked against them. Nothing leaves the Mac for that. Each
+meeting is suggested once. The iPhone, iPad, web app and `pm` do not record calls, so they do not suggest it.
+
 Mac only: iOS can't record other apps' audio, the web can't install native tools, and the CLI is out of scope. A transcript is an
 ordinary note, so it syncs to `~/.pm/notes` and shows in the web app and `pm` like any other.
 

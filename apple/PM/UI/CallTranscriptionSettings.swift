@@ -1,5 +1,6 @@
 #if os(macOS)
 import SwiftUI
+import UserNotifications
 
 /// Settings → Call Transcription: a numbered checklist that installs what recording needs (downloaded, never bundled), then a
 /// five-second test that proves capture, the engine and the models work.
@@ -77,6 +78,7 @@ struct CallTranscriptionSettings: View {
             Toggle("Suggest speaker names with AI after each call", isOn: $model.autoSuggest)
             Text("AI guesses who Speaker 1, 2… are from how people address each other, and the note asks you to confirm each guess with one click. Only the transcript is sent.")
                 .font(Theme.small).foregroundStyle(Theme.secondary)
+            MeetingSuggestionRows(model: model)
             Toggle("Remind me to tell people before every recording", isOn: $model.remindEveryTime)
             Text("The reminder always shows before your first recording. Recording laws vary by place.")
                 .font(Theme.small).foregroundStyle(Theme.secondary)
@@ -113,6 +115,33 @@ struct CallTranscriptionSettings: View {
         Task.detached(priority: .utility) {
             let bytes = installer.diskUsage()
             await MainActor.run { usage = bytes }
+        }
+    }
+}
+
+/// "Suggest recording meetings": a notification just before a meeting with a video call starts.
+struct MeetingSuggestionRows: View {
+    @Bindable var model: CallTranscription
+    private var suggester = MeetingSuggester.shared
+
+    init(model: CallTranscription) { self.model = model }
+
+    var body: some View {
+        Toggle("Suggest recording when a video call is about to start", isOn: $model.suggestMeetings)
+            .task { await suggester.refreshNotifications(ask: false) }
+        Text("pm reads your calendars (the ones Planning counts) and, a few minutes before a meeting with a Meet, Zoom, Teams or Webex link, sends a notification with a Record button. It picks the likely client or project from the invitation's title, text and guests' email addresses, with the AI on this Mac when the names do not say.")
+            .font(Theme.small).foregroundStyle(Theme.secondary)
+        if model.suggestMeetings {
+            LabeledContent("Notify me") {
+                Picker("Notify me", selection: $model.suggestLead) {
+                    ForEach([1, 2, 5, 10], id: \.self) { Text($0 == 1 ? "1 minute before" : "\($0) minutes before").tag($0) }
+                }
+                .labelsHidden().fixedSize()
+            }
+            if suggester.notifications == .denied {
+                Label("Notifications for pm are off. Turn them on in System Settings → Notifications.", icon: "triangle-alert")
+                    .font(Theme.small).foregroundStyle(Theme.primary)
+            }
         }
     }
 }

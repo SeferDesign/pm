@@ -12,6 +12,8 @@ struct PMApp: App {
     #if os(macOS)
     init() {
         ShortcutSettings.shared.registerAll()
+        // Offers to record a meeting with a video call as it starts (needs the menu bar app to be running, not its window).
+        Task { @MainActor in MeetingSuggester.shared.start() }
     }
 
     var body: some Scene {

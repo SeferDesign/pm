@@ -37,6 +37,14 @@ final class CallTranscription {
     var remindEveryTime: Bool {
         didSet { UserDefaults.standard.set(remindEveryTime, forKey: "callTranscription.remindEveryTime") }
     }
+    /// Whether a notification offers to record a meeting with a video call as it is about to start.
+    var suggestMeetings: Bool {
+        didSet { UserDefaults.standard.set(suggestMeetings, forKey: "callTranscription.suggestMeetings") }
+    }
+    /// How many minutes before a meeting starts that notification comes.
+    var suggestLead: Int {
+        didSet { UserDefaults.standard.set(suggestLead, forKey: "callTranscription.suggestLead") }
+    }
     var showsReminder: Bool { remindEveryTime || !UserDefaults.standard.bool(forKey: "callTranscription.reminded") }
 
     /// The meeting being recorded.
@@ -96,6 +104,8 @@ final class CallTranscription {
         summarize = UserDefaults.standard.bool(forKey: "callTranscription.summarize")
         remindEveryTime = UserDefaults.standard.bool(forKey: "callTranscription.remindEveryTime")
         autoSuggest = UserDefaults.standard.object(forKey: "callTranscription.autoSuggest") as? Bool ?? true
+        suggestMeetings = UserDefaults.standard.object(forKey: "callTranscription.suggestMeetings") as? Bool ?? true
+        suggestLead = UserDefaults.standard.object(forKey: "callTranscription.suggestLead") as? Int ?? 2
         refresh()
     }
 

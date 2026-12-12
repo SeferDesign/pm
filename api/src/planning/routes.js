@@ -3,7 +3,7 @@ import { Router } from 'express';
 import { dayOf, isDay, localeOf, mondayOf, parseLocal } from './time.js';
 import { describeRules } from './rule-list.js';
 import { calendarsFor, loadPlanning, planningZone, savePlanning } from './settings.js';
-import { addTaskToPlan, applyProposal, createPlan, describePlan, editBlocks, ignoreEvents, rerunPlan, lockPlan, revisePlan, syncCalendars, unlockPlan, clearEventCache } from './service.js';
+import { addTaskToPlan, applyProposal, createPlan, describePlan, editBlocks, ignoreEvents, rerunPlan, lockPlan, revisePlan, syncCalendars, unlockPlan, clearEventCache, upcomingMeetings } from './service.js';
 
 const fail = (status, message) => { throw Object.assign(new Error(message), { status }); };
 // A plan waiting for Claude for longer than this gives up and keeps the rule-based one.
@@ -60,6 +60,12 @@ export function planningRoutes({ store, credentialsNow, fetch, google, agentStat
     } else if (!(await store.updateCalendar(id, { include_busy: Boolean(req.body.include_busy) }))) fail(404, 'Calendar not found');
     clearEventCache();
     res.json((await calendarsFor(store, await loadPlanning(store, userId))).find((item) => item.id === id));
+  });
+
+  // The meetings with a video call on now or soon, which the Mac app suggests recording (`ahead` and `behind` are minutes).
+  router.get('/calendar/meetings', async (req, res) => {
+    const within = (value, fallback, max) => (Number.isFinite(Number(value)) && Number(value) > 0 ? Math.min(Number(value), max) : fallback);
+    res.json(await upcomingMeetings(await deps(req), { ahead: within(req.query.ahead, 180, 1440), behind: within(req.query.behind, 15, 120) }));
   });
 
   router.get('/plans', async (req, res) => {

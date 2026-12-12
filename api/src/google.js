@@ -107,6 +107,58 @@ export async function listCalendarList(token, { fetch } = {}) {
   }));
 }
 
+// The video services a meeting link can point at, by host (a subdomain counts: us02web.zoom.us is Zoom).
+const videoServices = [
+  ['Google Meet', /^meet\.google\.com$/],
+  ['Zoom', /(^|\.)zoom\.us$|(^|\.)zoom\.com$|(^|\.)zoomgov\.com$/],
+  ['Microsoft Teams', /^teams\.microsoft\.com$|^teams\.live\.com$|^teams\.cloud\.microsoft$/],
+  ['Webex', /(^|\.)webex\.com$/],
+  ['GoTo Meeting', /(^|\.)gotomeet\.me$|(^|\.)gotomeeting\.com$|^global\.gotomeeting\.com$/],
+  ['Whereby', /(^|\.)whereby\.com$/],
+  ['Jitsi', /^meet\.jit\.si$/],
+  ['BlueJeans', /(^|\.)bluejeans\.com$/],
+  ['Amazon Chime', /(^|\.)chime\.aws$/],
+  ['Slack huddle', /^app\.slack\.com$/]
+];
+
+const serviceOf = (url) => {
+  try {
+    const { protocol, hostname, pathname } = new URL(url);
+    if (!/^https?:$/.test(protocol)) return null;
+    const found = videoServices.find(([, pattern]) => pattern.test(hostname));
+    // Slack's app host serves everything; only a huddle is a call.
+    if (found?.[0] === 'Slack huddle' && !pathname.includes('/huddle/')) return null;
+    return found ? found[0] : null;
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * The video call an event is for, as `{ url, provider }`, or null. Google says so itself for a Meet (`hangoutLink`) or any
+ * conference it knows (`conferenceData`); otherwise the link is somewhere in the location or the description, as Zoom
+ * and Teams invitations leave it.
+ */
+export function videoCallOf(event) {
+  const entry = (event.conferenceData?.entryPoints || []).find((point) => point.entryPointType === 'video' && point.uri);
+  if (entry) return { url: entry.uri, provider: event.conferenceData.conferenceSolution?.name || serviceOf(entry.uri) || 'Video call' };
+  if (event.hangoutLink) return { url: event.hangoutLink, provider: 'Google Meet' };
+  for (const text of [event.location, event.description]) {
+    for (const match of String(text || '').replaceAll('&amp;', '&').matchAll(/https?:\/\/[^\s<>"'\\)]+/g)) {
+      const url = match[0].replace(/[.,;:!?]+$/, '');
+      const provider = serviceOf(url);
+      if (provider) return { url, provider };
+    }
+  }
+  return null;
+}
+
+/** An event's description as plain text (Google keeps some as HTML), shortened. */
+const plainText = (text, max = 800) => String(text || '')
+  .replace(/<br\s*\/?>|<\/(p|div|li)>/gi, '\n').replace(/<[^>]+>/g, ' ')
+  .replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'")
+  .replace(/[ \t]+/g, ' ').replace(/\s*\n\s*/g, '\n').trim().slice(0, max);
+
 const instantOf = (value) => (value?.dateTime ? Date.parse(value.dateTime) : value?.date ? Date.parse(`${value.date}T00:00:00Z`) : NaN);
 
 /**
@@ -130,7 +182,11 @@ export function normalizeEvent(event, calendar) {
   return {
     id: event.id, ical_uid: event.iCalUID || event.id, title: event.summary || '(no title)', start, end, all_day: allDay, busy, free,
     calendar_id: calendar.google_id, calendar_name: calendar.name, color: calendar.color || null, pm: mine, pm_plan: priv.pm_plan ? Number(priv.pm_plan) : null, pm_block: priv.pm_block || null,
-    declined, location: event.location || null
+    declined, location: event.location || null,
+    // For finding the meetings to record (GET /calendar/meetings): the video call, who is on it, and what the invitation says.
+    video: videoCallOf(event),
+    attendees: (event.attendees || []).filter((attendee) => !attendee.self && !attendee.resource && attendee.email).slice(0, 20).map((attendee) => ({ email: attendee.email, name: attendee.displayName || null })),
+    description: plainText(event.description) || null
   };
 }
 
