@@ -188,6 +188,19 @@ fn run(command: Cmd, out: &Out) -> Result<()> {
             out.done(text, json!({ "changes": changes }));
             Ok(())
         }
+        Cmd::Runs { task, days } => {
+            match task {
+                Some(id) => {
+                    let runs = api.get(&format!("/tasks/{id}/runs"))?;
+                    out.done(task_runs_text(&runs), json!({ "runs": runs }));
+                }
+                None => {
+                    let stats = api.get(&format!("/agent-runs?days={days}"))?;
+                    out.done(run_stats_text(&stats), json!({ "stats": stats }));
+                }
+            }
+            Ok(())
+        }
         Cmd::Summary { client, days, copy } => {
             let summary = api.get(&format!("/clients/{}/summary?days={days}", encode(&client)))?;
             let markdown = str_of(&summary, "markdown").to_string();

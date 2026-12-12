@@ -230,3 +230,81 @@ pub(crate) fn task_details(task: &Value) -> String {
     }
     lines.join("\n")
 }
+
+/// "T3 Code", "Codex": how an agent app is named.
+pub(crate) fn app_label(app: &str) -> &str {
+    match app {
+        "t3" => "T3 Code",
+        "claude" => "Claude Code",
+        "codex" => "Codex",
+        other => other,
+    }
+}
+
+/// What a run came to, in words.
+pub(crate) fn outcome_label(outcome: &str) -> &str {
+    match outcome {
+        "merged" => "pull request merged",
+        "pr_open" => "pull request open",
+        "closed" => "pull request closed",
+        "no_pr" => "finished with no pull request",
+        "working" => "working",
+        "needs_you" => "needs you",
+        "open" => "thread open",
+        "failed" => "did not start",
+        "starting" => "starting",
+        _ => "not followed",
+    }
+}
+
+fn kind_label(kind: &str) -> &str {
+    match kind {
+        "reopened" => "reopened a thread",
+        "new_thread" => "new thread",
+        "fix_ci" => "fix failing checks",
+        "address_review" => "answer the review",
+        _ => "started",
+    }
+}
+
+/// A task's agent runs, newest first: when, which app and model, what kind, and how it ended.
+pub(crate) fn task_runs_text(runs: &Value) -> String {
+    let list = runs.as_array().cloned().unwrap_or_default();
+    if list.is_empty() {
+        return "No agent has been started on this task.".to_string();
+    }
+    list.iter().map(|run| {
+        let model = Some(str_of(run, "model")).filter(|model| !model.is_empty()).map(|model| format!(" · {model}")).unwrap_or_default();
+        let pull = run["thread"]["pr_url"].as_str().map(|url| format!("  {url}")).unwrap_or_default();
+        format!("{}  {}{model}  {}, {}{pull}", str_of(run, "started_at").get(..10).unwrap_or(""), app_label(str_of(run, "app")), kind_label(str_of(run, "kind")), outcome_label(str_of(run, "outcome")))
+    }).collect::<Vec<_>>().join("\n")
+}
+
+/// How agents did: the totals, then runs by app, by model and by kind.
+pub(crate) fn run_stats_text(stats: &Value) -> String {
+    let days = num(stats, "days");
+    if num(stats, "runs") == 0 {
+        return format!("No agent has been started in the last {days} days.");
+    }
+    let followed = num(stats, "followed");
+    let share = if followed > 0 { format!(" ({}% of the {followed} that were followed)", num(stats, "merged") * 100 / followed) } else { String::new() };
+    let mut lines = vec![format!("Last {days} days: {} runs, {} ended in a merged pull request{share}.", num(stats, "runs"), num(stats, "merged"))];
+    for (title, key) in [("By app", "by_app"), ("By model", "by_model"), ("By kind", "by_kind")] {
+        let rows = stats[key].as_array().cloned().unwrap_or_default();
+        if rows.is_empty() {
+            continue;
+        }
+        lines.push(String::new());
+        lines.push(title.to_string());
+        for row in rows {
+            let name = match key {
+                "by_app" => app_label(str_of(&row, "app")).to_string(),
+                "by_model" => format!("{} · {}", app_label(str_of(&row, "app")), Some(str_of(&row, "model")).filter(|model| !model.is_empty()).unwrap_or("default model")),
+                _ => kind_label(str_of(&row, "kind")).to_string(),
+            };
+            let followed = num(&row, "runs") - num(&row, "unknown") - num(&row, "starting");
+            lines.push(format!("  {name:<28} {:>3} runs, {} merged of {followed} followed, {} did not start", num(&row, "runs"), num(&row, "merged"), num(&row, "failed")));
+        }
+    }
+    lines.join("\n")
+}

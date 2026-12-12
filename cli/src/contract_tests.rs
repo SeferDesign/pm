@@ -66,3 +66,13 @@ fn the_answers_the_cli_reads_for_counts_and_search_have_their_fields() {
     assert!(contract("pulse")["version"].is_string());
     assert!(contract("changes")["events"].is_array());
 }
+
+#[test]
+fn agent_runs_print_who_ran_what_and_how_it_ended() {
+    let runs = task_runs_text(&contract("runs"));
+    assert!(runs.contains("T3 Code · gpt-5.5") && runs.contains("pull request merged") && runs.contains("https://github.com/acme/site/pull/9"), "{runs}");
+    assert!(runs.contains("Claude Code") && runs.contains("did not start"), "{runs}");
+    let stats = run_stats_text(&contract("agent-runs"));
+    assert!(stats.contains("2 runs, 1 ended in a merged pull request"), "{stats}");
+    assert!(stats.contains("By model") && stats.contains("T3 Code · gpt-5.5"), "{stats}");
+}

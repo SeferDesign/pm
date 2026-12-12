@@ -88,6 +88,14 @@ pub(crate) enum Cmd {
         #[arg(long)]
         keep: bool,
     },
+    /// How agents did: runs by app and model and how many ended in a merged pull request. With a task id, the runs made on that task.
+    Runs {
+        /// A task id: list the runs made on it instead.
+        task: Option<u64>,
+        /// How many days back the numbers go (1 to 365).
+        #[arg(long, default_value_t = 90)]
+        days: u32,
+    },
     /// A client's week as text for an update: done, in progress, coming up.
     Summary {
         /// Client slug.
