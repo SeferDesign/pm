@@ -85,7 +85,7 @@ kept in the same parameter as the other secrets and backed up with the AWS accou
 All as for Biz: a nightly gzipped `mysqldump` to the backup bucket (08:00 UTC, kept 30 days), daily EBS snapshots of the data
 volume (09:30 UTC, kept seven), alarms for the host, the disks, a stale backup and the two health checks, and a weekly
 **Verify backup** workflow that restores the newest dump into a throwaway MySQL and checks that the key tables exist and
-`users` has a row. Commands:
+`users`, `clients` and `tasks` hold rows, and that the app's schema migrations run on the restored data. Commands:
 
 ```bash
 npm run cloud -- db:backup            # back up now
