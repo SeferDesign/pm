@@ -1,0 +1,223 @@
+import { agentApps, defaultAgentApp, launchActions } from '../db/store.js';
+import { createSearchIndex } from '../search-index.js';
+import { listBizClients } from '../biz.js';
+import { markdownFiles, slugify } from '../sources/markdown.js';
+import { planningRoutes } from '../planning/routes.js';
+import { readWithCredentials } from '../accounts.js';
+import { sourceNames } from '../sync.js';
+import { stateForStatus, writers } from '../writes.js';
+import { fail, presentPick, route, text } from './inputs.js';
+
+export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, findProject, findTask, followUpFor, google, oauth, pulse, settings, store, sync, taskForLaunch, v1, writeAtSource }) {
+  // ------------------------------------------------------------------------------------------------------------- biz
+  //
+  // Optional: with a Biz account connected (Accounts), pm lists Biz's clients and ties pm clients to them. Linking only
+  // records Biz's client id on the pm client; nothing is ever written to Biz.
+
+  const bizSuggestion = (bizClient, unlinked) => unlinked.find((client) => client.slug === slugify(bizClient.name) || client.name.toLowerCase() === String(bizClient.name).toLowerCase()) ?? null;
+  async function bizClients() {
+    const credentials = await credentialsNow();
+    if (!credentials.biz.length) return { connected: false, clients: [] };
+    const found = await readWithCredentials(credentials.biz, (token) => listBizClients(token, { oauth, fetch }), { what: 'Biz' }).catch((error) => fail(502, error.message));
+    const ours = await store.listClients({ includeArchived: true });
+    const linked = new Map(ours.filter((client) => client.biz_client_id).map((client) => [client.biz_client_id, client]));
+    const unlinked = ours.filter((client) => !client.biz_client_id);
+    return {
+      connected: true,
+      clients: found.map((bizClient) => {
+        const own = linked.get(bizClient.id);
+        const suggested = own ? null : bizSuggestion(bizClient, unlinked);
+        return { ...bizClient, client: own ? { slug: own.slug, name: own.name } : null, suggested: suggested ? { slug: suggested.slug, name: suggested.name } : null };
+      })
+    };
+  }
+  v1.get('/biz/clients', route(async (req, res) => res.json(await bizClients())));
+  // Creates a pm client for each Biz client that has none (`ids` picks some), or links it to the pm client with the same
+  // name when there is one.
+  v1.post('/biz/import', route(async (req, res) => {
+    const { connected, clients } = await bizClients();
+    if (!connected) fail(409, 'Connect Biz under Accounts first');
+    const wanted = Array.isArray(req.body?.ids) ? new Set(req.body.ids.map(String)) : null;
+    const unlinked = (await store.listClients({ includeArchived: true })).filter((client) => !client.biz_client_id);
+    const created = [];
+    const linked = [];
+    for (const bizClient of clients.filter((item) => !item.client && (!wanted || wanted.has(item.id)))) {
+      const match = bizSuggestion(bizClient, unlinked);
+      if (match) {
+        unlinked.splice(unlinked.indexOf(match), 1);
+        linked.push(await store.updateClient(match.id, { biz_client_id: bizClient.id }));
+        continue;
+      }
+      let slug = slugify(bizClient.name) || 'client';
+      for (let suffix = 2; await store.getClient(slug); suffix += 1) slug = `${slugify(bizClient.name) || 'client'}-${suffix}`;
+      created.push(await store.createClient({ slug, name: bizClient.name, biz_client_id: bizClient.id }));
+    }
+    res.json({ created, linked });
+  }));
+  v1.use(planningRoutes({ store, credentialsNow, fetch, google, agentStatus }));
+  // ---------------------------------------------------------------------------------------------------------- search
+  //
+  // One box for everything: tasks (title, id, section), projects and clients (name), and notes files (file name; their
+  // contents are not read).
+
+  // Searching reads an index kept in memory (search-index.js), made again after a sync or a write, not the database and the
+  // notes folder on every keystroke.
+  const searchIndex = createSearchIndex({ store, pulse, notesRoot: () => settings.notesRoot, listFiles: markdownFiles });
+  v1.get('/search', route(async (req, res) => {
+    const q = text(req.query.q);
+    if (!q || q.length < 2) return res.json({ tasks: [], projects: [], clients: [], notes: [] });
+    return res.json(await searchIndex.search(q));
+  }));
+  // ---------------------------------------------------------------------------------------------------------- changes
+  //
+  // What changed at GitHub, ClickUp and Linear between syncs: new tasks, started, finished, reopened, cleared (closed or
+  // no longer yours). `unseen` counts those since you last looked; POST /changes/seen says you have.
+
+  v1.get('/changes', route(async (req, res) => {
+    const seenAt = await store.getSetting('changes_seen_at');
+    const events = (await store.listEvents({ limit: req.query.limit })).map((event) => ({ ...event, unseen: !seenAt || event.created_at > seenAt }));
+    res.json({ events, unseen: events.filter((event) => event.unseen).length, seen_at: seenAt });
+  }));
+  v1.post('/changes/seen', route(async (req, res) => {
+    await store.setSetting('changes_seen_at', new Date().toISOString());
+    res.json({ unseen: 0 });
+  }));
+  // ------------------------------------------------------------------------------------------------------------ sync
+
+  v1.get('/sync', route(async (req, res) => res.json(await store.listSyncRuns())));
+  // What an app polls while it is open: `version` changes whenever something it shows did, so it reads again only then.
+  // `?viewing=1` says it is on screen, which makes the timed sync (and `pm agent`) work faster while someone is looking.
+  v1.get('/pulse', route(async (req, res) => {
+    if (req.query.viewing === '1') pulse.view();
+    res.json({ version: pulse.version(), viewing: pulse.viewing(), synced_at: pulse.syncedAt() });
+  }));
+  v1.post('/sync', route(async (req, res) => {
+    const requested = [req.body?.source, req.query.source].find(Boolean);
+    if (requested && !sourceNames.includes(requested)) fail(400, `Source must be one of ${sourceNames.join(', ')}`);
+    // `project` (id or slug) or `client` (slug) reads only that project's, or that client's projects', tasks from their sources
+    // (what a pull to refresh on that page does); notes folders are not read, since they hold no tasks.
+    const scope = [req.body?.project ?? req.query.project, req.body?.client ?? req.query.client];
+    if (scope[0] || scope[1]) {
+      const projectIds = scope[0]
+        ? [(await findProject(scope[0])).id]
+        : (await store.listProjects({ clientId: (await findClient(scope[1])).id, status: 'all' })).map((project) => project.id);
+      const remote = sourceNames.filter((name) => name !== 'markdown');
+      return res.json(await sync({ sources: requested ? [requested] : remote, projectIds }));
+    }
+    res.json(await sync({ sources: requested ? [requested] : sourceNames }));
+  }));
+  // -------------------------------------------------------------------------------------------------------- launches
+  //
+  // The API runs in Docker, so it cannot start anything on your Mac. A launch is queued here and `pm agent`, running on
+  // the Mac, claims it, starts the agent (T3, Claude Code or Codex), Rex tab, or editor, and reports back.
+
+  // `pm agent` checks on the T3 threads pm started (they live on the Mac) and reports what it sees: which are working,
+  // which are waiting for you, which have a pull request.
+  v1.get('/threads/watch', route(async (req, res) => res.json(await store.threadsToWatch())));
+  v1.post('/threads/report', route(async (req, res) => {
+    const reports = [];
+    for (const item of Array.isArray(req.body?.threads) ? req.body.threads.slice(0, 100) : []) {
+      if (!item?.task_id || !text(item.thread_id) || !(await store.getTask(item.task_id))) continue;
+      reports.push({
+        task_id: Number(item.task_id), thread_id: text(item.thread_id).slice(0, 64), link: text(item.link) || '', title: text(item.title),
+        status: ['working', 'needs_you', 'idle', 'settled'].includes(item.status) ? item.status : 'idle',
+        pending_requests: Math.max(0, Number(item.pending_requests) || 0), pr_url: text(item.pr_url), pr_state: text(item.pr_state)
+      });
+    }
+    await store.saveThreads(reports);
+    res.json({ saved: reports.length });
+  }));
+  // Whether `pm agent` is running on the Mac (it checks in whenever it polls for launches).
+  v1.get('/agent', route(async (req, res) => res.json(await agentStatus())));
+  v1.post('/launches', route(async (req, res) => {
+    const body = req.body || {};
+    if (!launchActions.includes(body.action)) fail(400, `Action must be one of ${launchActions.join(', ')}`);
+    const task = body.task_id ? await findTask(body.task_id) : null;
+    const project = task?.project_id ? await findProject(task.project_id) : body.project_id ? await findProject(body.project_id) : null;
+    if (!task && !project) fail(400, 'A launch needs a task or a project');
+    const repos = project?.repos || [];
+    if (!repos.length) fail(409, `Set a repository folder on ${project ? project.name : 'the task\'s project'} first`);
+    // `agent` starts an agent in the app that was asked for (`app`), else the project's, else the account's choice in Settings.
+    let action = body.action;
+    if (action === 'agent') {
+      const app = text(body.app) || project?.agent_app || (await store.getSetting('agent_app')) || defaultAgentApp;
+      if (!agentApps.includes(app)) fail(400, `app must be one of ${agentApps.join(', ')}`);
+      action = app;
+    }
+    const isAgent = agentApps.includes(action);
+    // With several folders a launch has to say which one (`repo`), except for a T3 thread that only switches to one still
+    // open for the task, which pm finds in any of them.
+    const repo = text(body.repo);
+    if (repo && !repos.includes(repo)) fail(400, `${repo} is not one of ${project.name}'s folders`);
+    const reopens = action === 't3' && !body.new_thread && body.followup === undefined && task && (await store.launchResults(task.id, 't3')).length > 0;
+    if (repos.length > 1 && !repo && !reopens) fail(409, `${project.name} has ${repos.length} folders: choose which one (repo)`);
+    // `new_thread`: start a fresh T3 thread even if one for this task is still open. `prompt`: the prompt as edited before
+    // launching, instead of the task's own. `provider` and `model` override the project's choice for this thread (T3 only).
+    // `followup` (fix_ci or address_review) sends the agent back to the task's pull request: the prompt is made here, from what
+    // GitHub says is failing or was asked for, and the agent continues the pull request's own branch.
+    let followupPrompt;
+    if (body.followup !== undefined) {
+      if (!isAgent) fail(400, 'A pull request follow-up starts an agent');
+      followupPrompt = await followUpFor(task || fail(400, 'A follow-up needs a task'), body.followup);
+    }
+    const options = isAgent
+      ? Object.fromEntries(Object.entries({
+        new_thread: body.new_thread ? true : undefined, prompt: followupPrompt || text(body.prompt)?.slice(0, 60_000),
+        provider: text(body.provider), model: text(body.model), followup: followupPrompt ? body.followup : undefined, repo
+      }).filter(([, value]) => value !== undefined && value !== null))
+      : repo ? { repo } : null;
+    const launch = await store.createLaunch({ taskId: task?.id, projectId: project.id, action, title: task?.title || project.name, options });
+    // An agent started for a task that is not started yet starts it too (in progress at its source, as the status menu does).
+    // The launch is already queued, so a source that refuses (no in-progress status, no credentials) never stops it.
+    let started = null;
+    if (isAgent && task && task.kind !== 'pr' && task.state === 'open' && body.followup === undefined) {
+      const write = writers[task.source];
+      if (write) {
+        try {
+          const result = await writeAtSource(task, (token, credential) => write(task, 'in_progress', { token, credential, fetch }));
+          await store.updateTask(task.id, { status: String(result.status).slice(0, 64), state: stateForStatus.in_progress });
+          started = result.message;
+          sync({ sources: [task.source] }).catch(() => {});
+        } catch { /* the agent starts anyway */ }
+      }
+    }
+    res.status(201).json({ launch, agent: await agentStatus(), ...(started && { message: started }) });
+  }));
+  // A pick: asks `pm agent` to show a Finder dialog on the Mac, since a browser never tells a page the full path of a
+  // folder or file you choose. The web app polls GET /picks/:id for the path.
+  v1.post('/picks', route(async (req, res) => {
+    const kind = ['folder', 'file'].includes(req.body?.kind) ? req.body.kind : fail(400, 'kind must be folder or file');
+    // Queued for later, a Finder dialog would pop up out of nowhere when the agent next starts, so don't queue one.
+    const agent = await agentStatus();
+    if (!agent.online) fail(409, 'pm agent is not running on your Mac, so it cannot show a Finder dialog. Run `pm agent install`, or type the path');
+    const options = { kind, start: text(req.body?.start), extensions: Array.isArray(req.body?.extensions) ? req.body.extensions.map(String).slice(0, 10) : null };
+    const pick = await store.createLaunch({ action: 'pick', title: text(req.body?.prompt) || `Choose a ${kind}`, options });
+    res.status(201).json({ pick: presentPick(pick), agent });
+  }));
+  v1.get('/picks/:id', route(async (req, res) => {
+    const pick = await store.getLaunch(req.params.id);
+    if (!pick || pick.action !== 'pick') fail(404, 'Pick not found');
+    res.json(presentPick(pick));
+  }));
+  v1.get('/launches/:id', route(async (req, res) => res.json((await store.getLaunch(req.params.id)) || fail(404, 'Launch not found'))));
+  // The agent's poll: records that it is alive and hands it the next launch with everything needed to run it.
+  v1.post('/launches/claim', route(async (req, res) => {
+    await store.setSetting('agent_seen_at', new Date().toISOString());
+    if (text(req.body?.host)) await store.setSetting('agent_host', text(req.body.host).slice(0, 255));
+    const launch = await store.claimLaunch();
+    // `viewing`: an app is open on someone's screen, so the agent keeps the Mac's side (notes, threads) closer in step.
+    if (!launch) return res.json({ launch: null, viewing: pulse.viewing() });
+    const task = launch.task_id ? await store.getTask(launch.task_id) : null;
+    const project = launch.project_id ? await store.getProject(launch.project_id) : null;
+    // A planning job carries the request for Claude (the facts, the rules, the answer's shape).
+    const plan = launch.action === 'plan' ? await store.getPlan(launch.options?.plan_id) : null;
+    // A question for AI (tasks from a note) carries its request; the answer comes back with the finish.
+    const ai = launch.action === 'ai' ? launch.options?.request ?? null : null;
+    return res.json({ launch, viewing: pulse.viewing(), task: task && await taskForLaunch(task), project, ...(plan?.request && { plan: { id: plan.id, ...plan.request } }), ...(ai && { ai }) });
+  }));
+  v1.post('/launches/:id/finish', route(async (req, res) => {
+    const launch = (await store.getLaunch(req.params.id)) || fail(404, 'Launch not found');
+    const output = req.body?.output !== undefined && launch.action === 'ai' ? req.body.output : null;
+    res.json(await store.finishLaunch(launch.id, { ok: Boolean(req.body?.ok), message: req.body?.message, url: req.body?.url, output }));
+  }));
+}
