@@ -52,7 +52,7 @@ export default function UpcomingCalendar({ month, today, tasks, events = [], com
               const overdue = day < today;
               const done = overdue ? completed[day]?.length || 0 : 0;
               return (
-                <div key={day} data-day={day} onClick={() => setSelected(day)}
+                <div key={day} data-day={day} role="presentation" onClick={() => setSelected(day)}
                   className={cn('min-h-16 cursor-pointer border-r border-border p-1 last:border-r-0 md:min-h-28', !inMonth && 'bg-muted/30', inMonth && overdue && 'bg-muted/15', day === selected && 'bg-accent/60')}>
                   <button type="button" onClick={() => setSelected(day)} aria-pressed={day === selected} aria-label={`${longDay(day)}, ${list.length} ${noun[list.length === 1 ? 0 : 1]}`}
                     className={cn('flex size-6 items-center justify-center rounded-full text-xs', !inMonth && 'text-muted-foreground/60', inMonth && overdue && 'text-muted-foreground', day === today && 'bg-primary font-semibold text-primary-foreground')}>

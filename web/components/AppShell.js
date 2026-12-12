@@ -164,6 +164,8 @@ export default function AppShell({ children, version, notes, user, brand, folded
   if (barePaths.some((path) => pathname === path || pathname.startsWith(`${path}/`)) || !user) return <BrandProvider value={brand}>{children}</BrandProvider>;
   return (
     <BrandProvider value={brand}>
+    {/* The first stop for the keyboard: jumps past the sidebar to the page. */}
+    <a href="#content" className="sr-only z-50 rounded-md bg-background px-3 py-2 text-sm font-medium shadow-md ring-2 ring-ring focus:not-sr-only focus:fixed focus:left-2 focus:top-2">Skip to content</a>
     <SidebarProvider>
       <Sidebar collapsible="icon">
         <SidebarHeader>
@@ -192,7 +194,7 @@ export default function AppShell({ children, version, notes, user, brand, folded
             <SearchPalette notesUrl={notes ? (file) => notesFileUrl(notes, file) : undefined} />
           </div>
         </header>
-        <div className="flex min-w-0 flex-1 flex-col gap-6 p-4 pt-0 md:p-6 md:pt-0">{children}</div>
+        <div id="content" tabIndex={-1} className="flex min-w-0 flex-1 flex-col gap-6 p-4 pt-0 outline-none md:p-6 md:pt-0">{children}</div>
         <BrowserNotifications />
       </SidebarInset>
     </SidebarProvider>

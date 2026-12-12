@@ -23,6 +23,7 @@ function Alert({ className, variant, ...props }) {
 }
 
 function AlertTitle({ className, ...props }) {
+  // eslint-disable-next-line jsx-a11y/heading-has-content -- the content is passed in as children
   return <h5 data-slot="alert-title" className={cn('font-medium leading-none', className)} {...props} />;
 }
 
