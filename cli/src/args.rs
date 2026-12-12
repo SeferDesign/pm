@@ -254,6 +254,9 @@ pub(crate) enum Cmd {
         /// active (default), paused, done or all.
         #[arg(long)]
         status: Option<String>,
+        /// Only projects whose name, client or description has this text.
+        #[arg(long, short)]
+        q: Option<String>,
     },
     /// Show, add or change a project.
     Project(ProjectCmd),

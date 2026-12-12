@@ -541,8 +541,8 @@ fn run(command: Cmd, out: &Out) -> Result<()> {
             out.done(format!("Saved client {} ({})", str_of(&client, "name"), str_of(&client, "slug")), json!({ "client": client }));
             Ok(())
         }
-        Cmd::Projects { client, status } => {
-            let projects = api.get(&format!("/projects{}", query(&[("client", client), ("status", status)])))?;
+        Cmd::Projects { client, status, q } => {
+            let projects = api.get(&format!("/projects{}", query(&[("client", client), ("status", status), ("q", q)])))?;
             let text = projects.as_array().map(|list| list.iter().map(project_line).collect::<Vec<_>>().join("\n"))
                 .filter(|text| !text.is_empty()).unwrap_or_else(|| "No projects.".into());
             out.done(text, json!({ "projects": projects }));

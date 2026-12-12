@@ -389,6 +389,9 @@ struct ProjectsScreen: View {
     /// False inside the iPhone's More stack, which pushes the projects itself.
     var stacked = true
     @State private var creating = false
+    /// Which projects to list: the active ones unless told otherwise.
+    @State private var status = "active"
+    @State private var search = ""
 
     var body: some View {
         PageStack(stacked: stacked) {
@@ -397,7 +400,26 @@ struct ProjectsScreen: View {
                     Button { creating = true } label: { Label("New project", icon: "plus") }.buttonStyle(.quiet)
                 }
                 Divider().overlay(Theme.divider)
-                Loaded(load: { session in try await session.get("/projects") as [Project] }) { projects, _ in
+                HStack(spacing: 10) {
+                    SearchField(prompt: "Search projects", text: $search)
+                    RichMenuPicker(selection: $status, options: [
+                        .init("active", "Active", mark: .symbol("circle-dot", Theme.inProgress)),
+                        .init("paused", "Paused", mark: .symbol("circle-pause", Theme.secondary)),
+                        .init("done", "Done", mark: .symbol("circle-check", Theme.success)),
+                        .init("all", "All", mark: .symbol("layers"))
+                    ]).fixedSize()
+                }
+                .padding(.horizontal, 14).padding(.vertical, 8)
+                Divider().overlay(Theme.divider)
+                Loaded(load: { session in try await session.get("/projects", query: ["status": "all"]) as [Project] }) { all, _ in
+                    let needle = search.trimmingCharacters(in: .whitespaces)
+                    let projects = all.filter { project in
+                        (status == "all" || (project.status ?? "active") == status)
+                            && (needle.isEmpty || [project.name, project.slug, project.clientName, project.description].contains { $0?.localizedCaseInsensitiveContains(needle) == true })
+                    }
+                    if projects.isEmpty {
+                        Text(needle.isEmpty ? "No \(status == "all" ? "" : status + " ")projects." : "No projects match.").font(Theme.body).foregroundStyle(Theme.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(14)
+                    }
                     ScrollView {
                         LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
                             ForEach(Dictionary(grouping: projects) { $0.clientName ?? "No client" }.sorted { $0.key.localizedCaseInsensitiveCompare($1.key) == .orderedAscending }, id: \.key) { client, list in

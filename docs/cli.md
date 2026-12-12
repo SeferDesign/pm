@@ -73,7 +73,7 @@ A project can be named by id, slug, or `client/slug`.
 | `pm project edit <project> --agent-app t3\|claude\|codex\|default` | The app this project's agents start in; `default` follows the setting. |
 | `pm client edit <client> --auto-pr true\|false` | Whether agents open a pull request when they finish a task (off unless turned on). Projects follow it unless they set their own. |
 | `pm project edit <project> --auto-pr on\|off\|client` | Override the client's pull request setting for one project, or follow the client again. |
-| `pm projects [--client <slug>] [--status active\|paused\|done\|all]` | |
+| `pm projects [--client <slug>] [--status active\|paused\|done\|all] [-q <text>]` | Active ones unless you say; `-q` keeps projects whose name, client or description has the text. |
 | `pm project show <project>` | |
 | `pm project add <client> <name> [--repo <folder>]... [--github owner/name]... [--clickup <url\|id>]... [--github-account <id\|login>] [--clickup-account <id\|login>] [--base <branch>] [--notes <file>]` | `--clickup` takes a list, folder or space (URL, list id, or `space:<id>` / `folder:<id>`) and can repeat. |
 | `pm project edit <project> [same options] [--name] [--status]` | `--clickup` replaces the whole set. Pass `""` to clear GitHub or ClickUp, or to unpin an account (any connected account then). |

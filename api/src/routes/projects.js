@@ -1,12 +1,12 @@
 import { clientSummary } from '../summary.js';
-import { fail, projectInput, route } from './inputs.js';
+import { fail, projectInput, route, text } from './inputs.js';
 
 export function projectsRoutes({ accountInput, findClient, findProject, store, sync, v1 }) {
   // -------------------------------------------------------------------------------------------------------- projects
 
   v1.get('/projects', route(async (req, res) => {
     const client = req.query.client ? await findClient(req.query.client) : null;
-    res.json(await store.listProjects({ clientId: client?.id, status: req.query.status || 'active' }));
+    res.json(await store.listProjects({ clientId: client?.id, status: req.query.status || 'active', q: text(req.query.q) }));
   }));
   v1.post('/projects', route(async (req, res) => {
     const body = req.body || {};
