@@ -351,8 +351,7 @@ fn start_t3(repo: Option<&Path>, all: &[PathBuf], choices: &[String], project: O
     let shown = show_in_t3(link.as_deref());
     Ok(Outcome {
         message: format!(
-            "Started a T3 thread on {branch} from {base}{}{}",
-            id.as_ref().map(|id| format!(" ({id})")).unwrap_or_default(),
+            "Started a T3 thread on {branch} from {base}{}",
             if shown { "" } else { "; open it from T3 Code's sidebar" },
         ),
         url: link,
