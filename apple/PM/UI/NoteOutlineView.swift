@@ -16,10 +16,21 @@ struct NoteOutlineView: View {
     @Environment(AppRouter.self) private var router
     @State private var outline: NoteOutline?
     @State private var open = false
+    /// Why the tasks could not be loaded (shown with a Retry, rather than leaving the space empty), and a counter that retries.
+    @State private var failure: String?
+    @State private var attempt = 0
+    @State private var loading = true
 
     var body: some View {
         Group {
-            if let outline, let client = outline.client {
+            if let failure {
+                problem("Could not load this client's tasks: \(failure)")
+            } else if let outline, outline.client == nil {
+                problem("This note has no client, so there are no tasks to show.", retry: false)
+            } else if outline == nil, loading, !compact {
+                VStack { ProgressView().controlSize(.small).padding(.top, 24); Spacer(minLength: 0) }
+                    .frame(maxWidth: .infinity).background(Theme.sidebar)
+            } else if let outline, let client = outline.client {
                 if compact {
                     VStack(spacing: 0) {
                         Button { open.toggle() } label: {
@@ -53,9 +64,32 @@ struct NoteOutlineView: View {
             }
         }
         // Follows the note's tie, and reloads when anything changed (a task made, finished, moved).
-        .task(id: "\(session.revision)-\(tie)") {
-            if let fresh = try? await session.get("/notes/pm/\(noteId)/outline") as NoteOutline { outline = fresh }
+        .task(id: "\(session.revision)-\(tie)-\(attempt)") {
+            // A failed load is tried twice more, a few seconds apart, before it is reported.
+            for tryNumber in 0..<3 {
+                do {
+                    outline = try await session.get("/notes/pm/\(noteId)/outline") as NoteOutline
+                    failure = nil
+                    loading = false
+                    return
+                } catch {
+                    if Task.isCancelled || error is CancellationError { return }
+                    if tryNumber == 2 { failure = error.localizedDescription; loading = false; return }
+                    try? await Task.sleep(for: .seconds(3))
+                    if Task.isCancelled { return }
+                }
+            }
         }
+    }
+
+    /// The tasks column when there is nothing to list: what went wrong, and a way to try again.
+    private func problem(_ message: String, retry: Bool = true) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label(message, icon: "triangle-alert").font(Theme.small).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
+            if retry { Button("Retry") { failure = nil; loading = true; attempt += 1 }.buttonStyle(.quiet) }
+            if !compact { Spacer(minLength: 0) }
+        }
+        .padding(14).frame(maxWidth: .infinity, alignment: .leading).background(compact ? Theme.raised : Theme.sidebar)
     }
 
     private func title(_ outline: NoteOutline, _ client: PMNote.Owner) -> String { outline.project?.name ?? client.name }

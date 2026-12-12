@@ -239,6 +239,23 @@ test('a note\'s outline lists its client\'s unfinished projects with their open 
   assert.deepEqual(limited.projects[0].tasks.map((one) => one.external_id), ['SDC-1']);
 });
 
+test('a meeting started for a client and project has that project\'s open tasks beside it, also once moved into a meeting folder', async () => {
+  const { store, client, project, call } = await setup();
+  const other = await store.createProject({ client_id: client.id, slug: 'retainer', name: 'Retainer' });
+  const task = (extra) => store.upsertTask({ client_id: client.id, source: 'linear', state: 'open', ...extra }, { quiet: true });
+  await task({ project_id: project.id, external_id: 'SDC-1', title: 'One' });
+  await task({ project_id: project.id, external_id: 'SDC-2', title: 'Two', due_date: '2026-12-14' });
+  await task({ project_id: other.id, external_id: 'SDC-3', title: 'Elsewhere' });
+  const note = (await call('POST', '/v1/workflows/meeting', { client: 'acme-co', project: project.id })).json();
+  const outline = (await call('GET', `/v1/notes/pm/${note.id}/outline`)).json();
+  assert.deepEqual([outline.client.slug, outline.project.id], ['acme-co', project.id]);
+  assert.deepEqual(outline.projects.map((item) => item.tasks.map((one) => one.external_id)), [['SDC-1', 'SDC-2']]);
+  // The recorder moves a note into its meeting folder: its ties, and so its tasks, stay.
+  await call('PUT', `/v1/notes/pm/${note.id}`, { path: 'Acme Co/Site rebuild/Call 2026-12-11/Notes.md' });
+  const moved = (await call('GET', `/v1/notes/pm/${note.id}/outline`)).json();
+  assert.deepEqual(moved.projects.map((item) => item.tasks.length), [2]);
+});
+
 test('the Meeting workflow starts a note for a client, and a project of theirs, to fill in', async () => {
   const { store, project, call } = await setup();
   const other = await store.createClient({ slug: 'other', name: 'Other' });
