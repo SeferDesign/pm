@@ -432,7 +432,13 @@ export const migrations = [
     ADD COLUMN disabled_at DATETIME NULL AFTER token_expires_at,
     ADD COLUMN status VARCHAR(16) NOT NULL DEFAULT 'unknown' AFTER disabled_at,
     ADD COLUMN status_message VARCHAR(500) NULL AFTER status,
-    ADD COLUMN checked_at DATETIME NULL AFTER status_message`]
+    ADD COLUMN checked_at DATETIME NULL AFTER status_message`],
+  // parent_key and closes_key are compared with external_key (ascii_bin) in every task query. In the default collation MySQL
+  // cannot use external_key's index for those joins and reads the whole table for each task it shows, so a list got slower
+  // with every task pm holds (about twice as slow at 10,000 tasks, and the search results five times).
+  [60, `ALTER TABLE tasks
+    MODIFY parent_key CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL,
+    MODIFY closes_key CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL`]
 ];
 
 // A lock keeps two starting API containers (a blue/green rollout) from running the same migration at once.
