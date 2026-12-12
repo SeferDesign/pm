@@ -1,10 +1,13 @@
 // A run is a launch of an agent (T3 Code, Claude Code or Codex) on a task, with what became of it. Only T3 threads are followed
 // after the launch (`pm agent` reports each thread's status and pull request), so a run in another app has no known outcome.
 
+// A launch pm agent has not finished within this long is not starting any more: the agent was not running, or died.
+const startingMs = 15 * 60_000;
+
 /** What a run came to: the pull request's end if there is one, else how the thread or the launch stands. */
-export function outcomeOf(run) {
+export function outcomeOf(run, now = Date.now()) {
   if (run.status === 'failed' || run.status === 'expired') return 'failed';
-  if (run.status === 'queued' || run.status === 'running') return 'starting';
+  if (run.status === 'queued' || run.status === 'running') return now - Date.parse(run.started_at) > startingMs ? 'failed' : 'starting';
   if (!run.thread) return 'unknown';
   const state = String(run.thread.pr_state || '').toLowerCase();
   if (state === 'merged') return 'merged';
@@ -15,7 +18,7 @@ export function outcomeOf(run) {
 }
 
 /** A launch row (with its thread's columns, when it has a thread) as clients show it. */
-export function presentRun(row) {
+export function presentRun(row, now = Date.now()) {
   const options = row.options && typeof row.options === 'object' ? row.options : {};
   const thread = row.thread_row_status === null || row.thread_row_status === undefined ? null
     : { status: row.thread_row_status, pr_url: row.pr_url ?? null, pr_state: row.pr_state ?? null, checked_at: row.thread_checked_at ?? null };
@@ -27,7 +30,8 @@ export function presentRun(row) {
     app: row.action,
     provider: options.provider ?? null,
     model: options.model ?? null,
-    kind: options.followup ?? (options.new_thread ? 'new_thread' : 'start'),
+    // `pm agent` says this when the task already had a thread open and it only opened it: not a new try.
+    kind: options.followup ?? (/^Opened the T3 thread already working/.test(row.message || '') ? 'reopened' : options.new_thread ? 'new_thread' : 'start'),
     status: row.status,
     message: row.message ?? null,
     thread_link: row.result_url ?? null,
@@ -35,7 +39,7 @@ export function presentRun(row) {
     started_at: row.created_at,
     finished_at: row.finished_at ?? null
   };
-  return { ...run, outcome: outcomeOf(run) };
+  return { ...run, outcome: outcomeOf(run, now) };
 }
 
 const outcomes = ['merged', 'pr_open', 'closed', 'no_pr', 'working', 'needs_you', 'open', 'failed', 'starting', 'unknown'];

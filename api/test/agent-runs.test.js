@@ -21,7 +21,8 @@ test('a run ends as its pull request did, or as its thread stands, and says when
   assert.equal(launch({ action: 'claude' }).outcome, 'unknown');
   assert.equal(launch({ status: 'failed' }).outcome, 'failed');
   assert.equal(launch({ status: 'expired' }).outcome, 'failed');
-  assert.equal(launch({ status: 'queued' }).outcome, 'starting');
+  assert.equal(launch({ status: 'queued', created_at: new Date().toISOString() }).outcome, 'starting');
+  assert.equal(launch({ status: 'queued', created_at: new Date(Date.now() - 3_600_000).toISOString() }).outcome, 'failed');
   assert.equal(outcomeOf({ status: 'done', thread: { status: 'idle', pr_url: null, pr_state: null } }), 'open');
 });
 
@@ -30,6 +31,7 @@ test('a run says which app and model, and what kind it was', () => {
   assert.deepEqual([run.app, run.model, run.provider, run.kind], ['t3', 'gpt-5', 'codex', 'fix_ci']);
   assert.equal(launch({ options: { new_thread: true } }).kind, 'new_thread');
   assert.equal(launch({}).kind, 'start');
+  assert.equal(launch({ message: 'Opened the T3 thread already working on this (Fix footer, eng-1)' }).kind, 'reopened');
 });
 
 test('statistics count runs by app, model and kind and how many were merged', () => {

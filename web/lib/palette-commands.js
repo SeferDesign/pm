@@ -1,7 +1,7 @@
 /** What the search palette offers besides search results: obvious actions, and the app's pages once you type a name. */
 
 export const pages = [
-  ['Today', '/'], ['In Progress', '/in-progress'], ['Changes', '/changes'], ['Plan', '/plan'], ['Upcoming', '/upcoming'], ['Tasks', '/tasks'], ['Projects', '/projects'],
+  ['Today', '/'], ['In Progress', '/in-progress'], ['Changes', '/changes'], ['Plan', '/plan'], ['Upcoming', '/upcoming'], ['Agent runs', '/agents'], ['Tasks', '/tasks'], ['Projects', '/projects'],
   ['Clients', '/clients'], ['Notes', '/notes'], ['Sources', '/sources'], ['Linear', '/linear'], ['Workflows', '/workflows'], ['Onboarding', '/workflows/onboarding'], ['Meeting', '/workflows/meeting'], ['Accounts', '/accounts']
 ];
 

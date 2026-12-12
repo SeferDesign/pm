@@ -1,0 +1,37 @@
+/** How an agent run is said on the Agent runs page and on a task: what it came to, and how the numbers read. */
+
+export const outcomeLabels = {
+  merged: 'Pull request merged',
+  pr_open: 'Pull request open',
+  closed: 'Pull request closed',
+  no_pr: 'Finished with no pull request',
+  working: 'Working',
+  needs_you: 'Needs you',
+  open: 'Thread open',
+  failed: 'Did not start',
+  starting: 'Starting',
+  unknown: 'Not followed'
+};
+
+/** What colors an outcome (a class of the status colors the app already uses). */
+export function outcomeTone(outcome) {
+  if (outcome === 'merged') return 'text-success';
+  if (outcome === 'failed' || outcome === 'closed') return 'text-danger';
+  if (outcome === 'needs_you') return 'text-warning';
+  return 'text-muted-foreground';
+}
+
+/** "Codex gpt-5.5", "T3 Code": the app and, when it was chosen for this run, the model. */
+export function runWho(run, appLabels) {
+  const app = appLabels[run.app] || run.app;
+  return run.model ? `${app} · ${run.model}` : app;
+}
+
+export const kindLabels = { start: 'Started', reopened: 'Reopened a thread', new_thread: 'New thread', fix_ci: 'Fix failing checks', address_review: 'Answer the review' };
+
+/** "3 of 5 (60%)", for the runs that were followed to an end (not the ones nobody can say anything about). */
+export function mergedText(row) {
+  const followed = row.runs - (row.unknown || 0) - (row.starting || 0);
+  if (!followed) return '—';
+  return `${row.merged} of ${followed} (${Math.round((row.merged / followed) * 100)}%)`;
+}

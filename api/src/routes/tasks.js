@@ -41,7 +41,8 @@ export function tasksRoutes({ credentialsNow, fetch, findClient, findProject, fi
   // a CI fix, a review answer), how many ended in a merged pull request, and the latest runs.
   v1.get('/agent-runs', route(async (req, res) => {
     const days = Math.min(Math.max(Math.trunc(Number(req.query.days)) || 90, 1), 365);
-    const runs = (await store.listAgentRuns({ days })).map(presentRun);
+    // Opening a thread that was already there is not another try.
+    const runs = (await store.listAgentRuns({ days })).map((run) => presentRun(run)).filter((run) => run.kind !== 'reopened');
     res.json({ ...statistics(runs, { days }), recent: runs.slice(0, 30) });
   }));
 

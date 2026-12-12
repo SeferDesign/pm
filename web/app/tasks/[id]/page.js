@@ -12,6 +12,7 @@ import PullRequestActions from '../../../components/PullRequestActions.js';
 import PullRequestStanding from '../../../components/PullRequestStanding.js';
 import TaskDescription from '../../../components/TaskDescription.js';
 import TaskLaunchButtons from '../../../components/TaskLaunchButtons.js';
+import AgentRuns from '../../../components/AgentRuns.js';
 import TaskList, { TaskRow } from '../../../components/TaskList.js';
 
 export const metadata = { title: 'Task' };
@@ -20,7 +21,7 @@ const stateLabels = { open: 'Open', active: 'In progress', done: 'Done' };
 
 export default async function TaskPage({ params }) {
   const { id } = await params;
-  const [{ data: task, error }, links, notes] = await Promise.all([getApiData(`/tasks/${id}`), getLinks(), getApiData(`/notes/pm?task=${encodeURIComponent(id)}`)]);
+  const [{ data: task, error }, links, notes, runs] = await Promise.all([getApiData(`/tasks/${id}`), getLinks(), getApiData(`/notes/pm?task=${encodeURIComponent(id)}`), getApiData(`/tasks/${id}/runs`)]);
   if (error) return <Notice>{error}</Notice>;
 
   return (
@@ -66,6 +67,12 @@ export default async function TaskPage({ params }) {
               </li>
             ))}
           </ul>
+        </section>
+      ) : null}
+      {runs.data?.length ? (
+        <section className="grid gap-2">
+          <h2 className="text-lg font-semibold">Agent runs</h2>
+          <AgentRuns runs={runs.data} />
         </section>
       ) : null}
       {task.thread_states?.length ? (

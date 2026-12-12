@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { Bell, CalendarCheck, CalendarClock, CalendarDays, ChevronsUpDown, FolderKanban, Handshake, House, KeyRound, ListTodo, LogOut, NotebookPen, RefreshCw, Rocket, UserRound, Users } from 'lucide-react';
+import { Bell, Bot, CalendarCheck, CalendarClock, CalendarDays, ChevronsUpDown, FolderKanban, Handshake, House, KeyRound, ListTodo, LogOut, NotebookPen, RefreshCw, Rocket, UserRound, Users } from 'lucide-react';
 import {
   Sidebar,
   SidebarContent,
@@ -33,7 +33,8 @@ const overview = [
   { href: '/in-progress', label: 'In Progress', icon: House, iconColor: 'text-muted-foreground' },
   { href: '/changes', label: 'Changes', icon: Bell, iconColor: 'text-amber-600 dark:text-amber-400' },
   { href: '/plan', label: 'Plan', icon: CalendarClock, iconColor: 'text-emerald-600 dark:text-emerald-400' },
-  { href: '/upcoming', label: 'Upcoming', icon: CalendarDays, iconColor: 'text-rose-600 dark:text-rose-400' }
+  { href: '/upcoming', label: 'Upcoming', icon: CalendarDays, iconColor: 'text-rose-600 dark:text-rose-400' },
+  { href: '/agents', label: 'Agent runs', icon: Bot, iconColor: 'text-indigo-600 dark:text-indigo-400' }
 ];
 
 const data = [
