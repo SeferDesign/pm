@@ -133,8 +133,10 @@ fill in, titled "Meeting <date>" unless you name it) tied to them, and opens it.
 ### Tasks from a note
 
 Highlight text in a note and choose **Make tasks with AI** (web and Apple; `pm note tasks <id> --lines 12-20` or `--text "…"` in the
-terminal). With nothing highlighted it uses the whole note (up to 20,000 characters), and skips work the text says is done (such as
-a ticked `- [x]` item). The proposed descriptions are Markdown, edited with the same Write / Preview editor as a new task's. AI, run by `pm agent` on your Mac the same way it proposes plans (`claude -p`, no tools), suggests one task per
+terminal). With nothing highlighted it reads the whole note (up to 100,000 characters, so a long meeting note works without highlighting anything); highlight text to use just that.
+Either way AI looks for every piece of work in the text, wherever it is mentioned, and lists the same work once. A section called **Action items**, **Next steps**,
+**To-do** or **Follow-ups** is taken as the note-taker's own list: when something there is also mentioned elsewhere, the section's item wins (its wording, with any extra detail
+from the other mention), and those tasks come first. It skips work the text says is done (such as a ticked `- [x]` item). The proposed descriptions are Markdown, edited with the same Write / Preview editor as a new task's. AI, run by `pm agent` on your Mac the same way it proposes plans (`claude -p`, no tools), suggests one task per
 piece of work in the passage, with a description only when the passage has detail the task needs. You untick, edit, and
 give any a due date (ClickUp and Linear; GitHub issues have none), send any to a different project or place with its **Make this one somewhere else** switch (the rest go where you choose at the top; the terminal makes them all in one project), choose the project (the note's, by default) and where it goes, then pm creates the ones you keep at GitHub, ClickUp or
 Linear, exactly as **New task** does. Nothing is created until you say so (`pm note tasks … --create` in the terminal, where

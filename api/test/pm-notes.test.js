@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import inject from 'light-my-request';
 import { createApp } from '../src/app.js';
-import { callSummaryRequest, cleanPmNotePath, fileNameFor, freePath, noteTasksRequest, pathFor, placeNote, readCallSummary, readNoteTasks, readSpeakerNames, speakerLabels, taskKey } from '../src/pm-notes.js';
+import { callSummaryRequest, cleanPmNotePath, fileNameFor, freePath, actionSections, noteTasksRequest, pathFor, placeNote, readCallSummary, readNoteTasks, readSpeakerNames, speakerLabels, taskKey } from '../src/pm-notes.js';
 import { MemoryStore } from '../test-support/memory-store.js';
 
 const auth = { authorization: 'Bearer t' };
@@ -172,6 +172,56 @@ test('the AI request names the note and passage, and its answer is cleaned up', 
   assert.equal(request.prompt, 'Note: Ideas\n\nPassage:\n"""\nFix the footer\n"""');
   assert.deepEqual(readNoteTasks({ tasks: [{ title: 'a\n b' }, { body: 'x' }] }), [{ title: 'a b', body: '' }]);
   assert.deepEqual(readNoteTasks(null), []);
+});
+
+test('the AI is told where the note lists what to do, and told to find every task once, the Action items one winning', () => {
+  const note = '# Kickoff\n\n## Notes\n\nDana will send the quote.\n\n## Action Items\n\n- [ ] Send Dana the quote\n\n### **Next steps**\n\n- Book the venue';
+  assert.deepEqual(actionSections(note), ['Action Items', 'Next steps']);
+  assert.deepEqual(actionSections('## Actions taken\n\n## Notes\n#todo not a heading'), []);
+  const request = noteTasksRequest({ selection: note, note: { title: 'Kickoff' }, whole: true });
+  assert.match(request.prompt, /^Note: Kickoff\nAction item sections in the passage: "Action Items", "Next steps"\n\nPassage \(the whole note\):/);
+  assert.match(request.system, /every distinct piece of work/);
+  assert.match(request.system, /Return it once, never twice/);
+  assert.match(request.system, /Action items.*authority/s);
+  assert.ok(request.schema.properties.tasks.items.properties.from_action_items);
+});
+
+test('the same work is listed once, the Action items version wins and keeps the detail, and those come first', () => {
+  const found = readNoteTasks({ tasks: [
+    { title: 'Book the venue', body: 'Ask for the garden room.' },
+    { title: 'Send the quote to Dana.', body: 'She wants it Friday.' },
+    { title: 'send Dana the quote', body: '', from_action_items: true },
+    { title: 'Send the quote to dana', body: '' },
+    { title: 'Order the signs', body: '' },
+    { title: 'Book the venue', body: 'Ask for the garden room.', from_action_items: true }
+  ] });
+  // "Send Dana the quote" and "Send the quote to Dana." read differently, so the AI is trusted to merge those; exact repeats are removed here.
+  assert.deepEqual(found, [
+    { title: 'Book the venue', body: 'Ask for the garden room.' },
+    { title: 'send Dana the quote', body: '' },
+    { title: 'Send the quote to Dana.', body: 'She wants it Friday.' },
+    { title: 'Order the signs', body: '' }
+  ]);
+  const merged = readNoteTasks({ tasks: [{ title: 'Call Sam', body: 'About the invoice.' }, { title: 'call sam!', body: 'Number is in the thread.', from_action_items: true }] });
+  assert.deepEqual(merged, [{ title: 'call sam!', body: 'Number is in the thread.\n\nAbout the invoice.' }]);
+  assert.equal(readNoteTasks({ tasks: Array.from({ length: 40 }, (_, index) => ({ title: `Task ${index}` })) }).length, 30);
+});
+
+test('a long note is read whole, without highlighting anything', async () => {
+  const { store, project, call } = await setup();
+  await store.setSetting('agent_seen_at', new Date().toISOString());
+  const long = `# Kickoff\n\n${'We talked about the site for a while. '.repeat(1500)}\n\n## Action items\n\n- [ ] Send Dana the quote\n`;
+  assert.ok(long.length > 20000 && long.length < 100000);
+  const note = (await call('POST', '/v1/notes/pm', { title: 'Kickoff', content: long, project: project.id })).json();
+  assert.equal((await call('POST', `/v1/notes/pm/${note.id}/tasks`, {})).statusCode, 202);
+  const claim = (await call('POST', '/v1/launches/claim', { host: 'mac' })).json();
+  assert.match(claim.ai.prompt, /Action item sections in the passage: "Action items"/);
+  assert.match(claim.ai.prompt, /- \[ \] Send Dana the quote/);
+  const tooLong = (await call('POST', '/v1/notes/pm', { title: 'Huge', content: 'x'.repeat(100001), project: project.id }));
+  if (tooLong.statusCode === 201) {
+    const refused = await call('POST', `/v1/notes/pm/${tooLong.json().id}/tasks`, {});
+    assert.deepEqual([refused.statusCode, refused.json().error], [400, 'The note is longer than 100,000 characters: highlight the part to turn into tasks']);
+  }
 });
 
 test('the agent\'s sync report shows which notes the Mac copy is behind on, and a sync can be asked for', async () => {
