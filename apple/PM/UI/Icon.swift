@@ -27,6 +27,26 @@ extension Label where Title == Text, Icon == Lucide {
     }
 }
 
+/// A menu item takes its icon as a plain image: macOS draws only an `Image` beside a menu item's title, never a view that wraps one
+/// (as `Lucide` does), so the icon would go missing.
+extension Label where Title == Text, Icon == Image {
+    init(_ title: String, menuIcon name: String) {
+        self.init(title, image: Lucide.asset(name))
+    }
+}
+
+extension View {
+    /// Draws the icons of a menu's items. A menu shows only titles unless it is told to show the icons too.
+    func menuIcons() -> some View { labelStyle(.titleAndIcon) }
+}
+
+extension Button where Label == SwiftUI.Label<Text, Image> {
+    /// A button with a Lucide icon beside its title: what every item of a menu is.
+    init(_ title: String, icon: String, role: ButtonRole? = nil, action: @escaping () -> Void) {
+        self.init(role: role, action: action) { SwiftUI.Label(title, menuIcon: icon) }
+    }
+}
+
 #if !os(macOS)
 extension Lucide {
     /// The icon drawn at a tab bar's size. A tab takes its image at the image's own size, and the catalog's icons are 16 pt, which

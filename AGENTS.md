@@ -34,6 +34,7 @@
 
 ## Dropdowns and colors
 - Don't add a plain `<select>` or `Picker` where the options have something to show: a source (GitHub, ClickUp, Linear logo), a client's color, an account's avatar, an icon. Use `RichSelect` (web, `web/components/RichSelect.js`; `FilterSelect` inside a GET form) and `RichMenuPicker` (Apple, `PM/UI/Components.swift`), with `BrandIcon` / `SourceLogo` for sources. A plain select is fine when there is nothing to add (a number of days).
+- Every item of a menu (a dropdown, a right-click or context menu) has an icon: Lucide's on the web (`<Icon />` inside the item), `Button("Title", icon: "name")` in the Apple app, with `.menuIcons()` on the menu's content (a macOS menu shows only titles without it) and `Label("Open in X", source:)` for a source's own logo. Keep the two in step.
 - Any color field uses `ColorPicker` (`web/components/ColorPicker.js`): swatches, none, any color and a hex field. Never a bare text box for a color.
 
 ## Installing what you change

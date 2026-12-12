@@ -172,7 +172,7 @@ struct NoteOutlineView: View {
                     if let full = fullTasks[task.id] {
                         TaskMenu(task: full)
                     } else {
-                        Button("Open") { router.openTask(task.id) }
+                        Button("Open", icon: "external-link") { router.openTask(task.id) }.menuIcons()
                     }
                 }
             }

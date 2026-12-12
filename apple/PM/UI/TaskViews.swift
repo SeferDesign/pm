@@ -3,6 +3,7 @@ import SwiftUI
 /// What you can do to a task from a list: change it at its source, star it, plan it, start an agent on it.
 struct TaskMenu: View {
     @Environment(AppSession.self) private var session
+    @Environment(AppRouter.self) private var router
     var task: PMTask
     /// The task's own page, which has buttons for starting, finishing, focusing, the agent, the due date and the pull request: its
     /// More menu leaves those out rather than say them twice.
@@ -11,48 +12,59 @@ struct TaskMenu: View {
     var toolButtons = false
 
     var body: some View {
+        content.menuIcons()
+    }
+
+    @ViewBuilder private var content: some View {
+        if !onPage {
+            Button("Open", icon: "panel-right") { router.select(task) }
+            Divider()
+        }
         if task.isDone {
-            if !onPage || task.kind == "pr" { Button("Reopen") { Task { await session.update(task, status: "open") } } }
+            if !onPage || task.kind == "pr" { Button("Reopen", icon: "rotate-ccw") { Task { await session.update(task, status: "open") } } }
         } else {
             if !onPage {
-                if !task.isActive { Button("Start") { Task { await session.update(task, status: "in_progress") } } }
-                Button("Mark done") { Task { await session.update(task, status: "done") } }
+                if !task.isActive { Button("Start", icon: "circle-dot") { Task { await session.update(task, status: "in_progress") } } }
+                Button("Mark done", icon: "check") { Task { await session.update(task, status: "done") } }
             }
             // Closed at GitHub as not planned; cancelled in ClickUp, Linear and Jira.
-            Button("Close as not planned") { Task { await session.update(task, status: "dropped") } }
+            Button("Close as not planned", icon: "circle-x") { Task { await session.update(task, status: "dropped") } }
         }
-        if !onPage { Button(task.focus ? "Remove from focus" : "Add to focus") { Task { await session.update(task, focus: !task.focus) } } }
-        Menu("Plan for") {
-            Button("Today") { Task { await session.update(task, plannedFor: .some(Day.today())) } }
-            Button("Tomorrow") { Task { await session.update(task, plannedFor: .some(Day.adding(1, to: Day.today()))) } }
-            Button("Next Monday") { Task { await session.update(task, plannedFor: .some(Day.adding(7, to: Day.monday(of: Day.today())))) } }
-            if task.plannedFor != nil { Button("Clear") { Task { await session.update(task, plannedFor: .some(nil)) } } }
-        }
+        if !onPage { Button(task.focus ? "Remove from focus" : "Add to focus", icon: task.focus ? "star-filled" : "star") { Task { await session.update(task, focus: !task.focus) } } }
+        Menu {
+            Button("Today", icon: "calendar-check") { Task { await session.update(task, plannedFor: .some(Day.today())) } }
+            Button("Tomorrow", icon: "sunrise") { Task { await session.update(task, plannedFor: .some(Day.adding(1, to: Day.today()))) } }
+            Button("Next Monday", icon: "calendar-days") { Task { await session.update(task, plannedFor: .some(Day.adding(7, to: Day.monday(of: Day.today())))) } }
+            if task.plannedFor != nil { Button("Clear", icon: "x") { Task { await session.update(task, plannedFor: .some(nil)) } } }
+        } label: { Label("Plan for", menuIcon: "calendar-plus") }
         if task.canChangeDueDate && !onPage {
-            Menu("Due date") { DueDateMenuItems(task: task) }
+            Menu { DueDateMenuItems(task: task) } label: { Label("Due date", menuIcon: "calendar-clock") }
         }
         if task.canMoveProject { MoveToProjectMenu(task: task) }
         Divider()
-        if !onPage { Button("Start Agent") { Task { await session.launch(task: task) } } }
-        Button("Start a new agent") { Task { await session.launch(task: task, newThread: true) } }
+        // A task with an agent already has a thread: the first button opens it, the second starts another. Without one they would
+        // be the same thing, so there is one.
+        let hasThread = task.threadStatus != nil
+        if !onPage { Button(hasThread ? "Open agent" : "Start agent", icon: "rocket") { Task { await session.launch(task: task) } } }
+        if hasThread { Button("Start a new agent", icon: "rocket") { Task { await session.launch(task: task, newThread: true) } } }
         if !toolButtons {
-            Button("Open in Rex") { Task { await session.launch(task: task, action: "rex") } }
-            Button("Open in editor") { Task { await session.launch(task: task, action: "editor") } }
-            Button("Copy as prompt") { Task { await session.copyPrompt(task) } }
+            Button("Open in Rex", icon: "square-terminal") { Task { await session.launch(task: task, action: "rex") } }
+            Button("Open in editor", icon: "code-xml") { Task { await session.launch(task: task, action: "editor") } }
+            Button("Copy as prompt", icon: "clipboard") { Task { await session.copyPrompt(task) } }
         }
-        Button("Copy URL") { Task { await session.copyURL(path: "/tasks/\(task.id)") } }
+        Button("Copy URL", icon: "link-2") { Task { await session.copyURL(path: "/tasks/\(task.id)") } }
         if let pr = task.prStatus, !onPage {
             Divider()
             PullRequestMenuItems(task: task, status: pr)
         }
         if let url = task.url.flatMap(URL.init(string:)) {
             Divider()
-            Link("Open in \(task.sourceName)", destination: SourceLinks.destination(for: url, source: task.source))
+            Link(destination: SourceLinks.destination(for: url, source: task.source)) { Label("Open in \(task.sourceName)", source: task.source) }
         }
         // (A GitHub issue cannot be deleted, only closed as not planned, which is already above.)
         if task.canDelete && task.source != "github" {
             Divider()
-            Button("Delete task…", role: .destructive) { session.deleteRequest = task }
+            Button("Delete task…", icon: "trash-2", role: .destructive) { session.deleteRequest = task }
         }
     }
 }
@@ -91,12 +103,16 @@ struct DueDateMenuItems: View {
     var task: PMTask
 
     var body: some View {
-        Button("Today") { Task { await session.update(task, dueDate: .some(Day.today())) } }
-        Button("Tomorrow") { Task { await session.update(task, dueDate: .some(Day.adding(1, to: Day.today()))) } }
-        Button("Next Monday") { Task { await session.update(task, dueDate: .some(Day.adding(7, to: Day.monday(of: Day.today())))) } }
-        Button("In a week") { Task { await session.update(task, dueDate: .some(Day.adding(7, to: Day.today()))) } }
-        Button("Pick a day…") { session.dueDateTask = task }
-        if task.dueDate != nil { Button("Remove the due date") { Task { await session.update(task, dueDate: .some(nil)) } } }
+        items.menuIcons()
+    }
+
+    @ViewBuilder private var items: some View {
+        Button("Today", icon: "calendar-check") { Task { await session.update(task, dueDate: .some(Day.today())) } }
+        Button("Tomorrow", icon: "sunrise") { Task { await session.update(task, dueDate: .some(Day.adding(1, to: Day.today()))) } }
+        Button("Next Monday", icon: "calendar-days") { Task { await session.update(task, dueDate: .some(Day.adding(7, to: Day.monday(of: Day.today())))) } }
+        Button("In a week", icon: "calendar-days") { Task { await session.update(task, dueDate: .some(Day.adding(7, to: Day.today()))) } }
+        Button("Pick a day…", icon: "calendar") { session.dueDateTask = task }
+        if task.dueDate != nil { Button("Remove the due date", icon: "x") { Task { await session.update(task, dueDate: .some(nil)) } } }
     }
 }
 
@@ -114,7 +130,7 @@ struct MoveToProjectMenu: View {
     }
 
     var body: some View {
-        Menu("Move to project") {
+        Menu {
             if groups.isEmpty {
                 Text("No other project follows Linear")
             } else {
@@ -126,7 +142,8 @@ struct MoveToProjectMenu: View {
                     }
                 }
             }
-        }
+        } label: { Label("Move to project", menuIcon: "folder-input") }
+        .menuIcons()
     }
 }
 
@@ -138,13 +155,17 @@ struct PullRequestMenuItems: View {
     var status: PRStatus
 
     var body: some View {
-        Button("Re-run failed checks") { Task { await session.rerunChecks(task) } }.disabled(!status.checksFailing)
-        Button("Fix CI with an agent") { Task { await session.launch(task: task, followup: "fix_ci") } }.disabled(!status.checksFailing || task.projectRepoPath == nil)
-        Button("Address review comments with an agent") { Task { await session.launch(task: task, followup: "address_review") } }.disabled(!status.needsReview || task.projectRepoPath == nil)
-        Menu("Copy follow-up prompt") {
-            Button("Fix CI") { Task { await session.copyFollowUpPrompt(task, kind: "fix_ci") } }.disabled(!status.checksFailing)
-            Button("Address review") { Task { await session.copyFollowUpPrompt(task, kind: "address_review") } }.disabled(!status.needsReview)
-        }
+        items.menuIcons()
+    }
+
+    @ViewBuilder private var items: some View {
+        Button("Re-run failed checks", icon: "rotate-cw") { Task { await session.rerunChecks(task) } }.disabled(!status.checksFailing)
+        Button("Fix CI with an agent", icon: "bot") { Task { await session.launch(task: task, followup: "fix_ci") } }.disabled(!status.checksFailing || task.projectRepoPath == nil)
+        Button("Address review comments with an agent", icon: "bot") { Task { await session.launch(task: task, followup: "address_review") } }.disabled(!status.needsReview || task.projectRepoPath == nil)
+        Menu {
+            Button("Fix CI", icon: "circle-alert") { Task { await session.copyFollowUpPrompt(task, kind: "fix_ci") } }.disabled(!status.checksFailing)
+            Button("Address review", icon: "message-square-warning") { Task { await session.copyFollowUpPrompt(task, kind: "address_review") } }.disabled(!status.needsReview)
+        } label: { Label("Copy follow-up prompt", menuIcon: "clipboard") }
     }
 }
 
