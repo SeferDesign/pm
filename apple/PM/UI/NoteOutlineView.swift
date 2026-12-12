@@ -11,10 +11,14 @@ struct NoteOutlineView: View {
     var currentTask: Int?
     /// A narrow screen puts the list above the note, folded away until asked for.
     var compact = false
+    /// Inside the Mac's right-hand sidebar, which draws its own background.
+    var embedded = false
 
     @Environment(AppSession.self) private var session
     @Environment(AppRouter.self) private var router
     @State private var outline: NoteOutline?
+    /// The same tasks in full (what a right-click acts on), by id.
+    @State private var fullTasks: [Int: PMTask] = [:]
     @State private var open = false
     /// Why the tasks could not be loaded (shown with a Retry, rather than leaving the space empty), and a counter that retries.
     @State private var failure: String?
@@ -29,7 +33,7 @@ struct NoteOutlineView: View {
                 problem("This note has no client, so there are no tasks to show.", retry: false)
             } else if outline == nil, loading, !compact {
                 VStack { ProgressView().controlSize(.small).padding(.top, 24); Spacer(minLength: 0) }
-                    .frame(maxWidth: .infinity).background(Theme.sidebar)
+                    .frame(maxWidth: .infinity).background(embedded ? Color.clear : Theme.sidebar)
             } else if let outline, let client = outline.client {
                 if compact {
                     VStack(spacing: 0) {
@@ -59,7 +63,7 @@ struct NoteOutlineView: View {
                         Divider().overlay(Theme.divider)
                         ScrollView { groups(outline, client).padding(.horizontal, 8).padding(.vertical, 8) }
                     }
-                    .background(Theme.sidebar)
+                    .background(embedded ? Color.clear : Theme.sidebar)
                 }
             }
         }
@@ -68,9 +72,18 @@ struct NoteOutlineView: View {
             // A failed load is tried twice more, a few seconds apart, before it is reported.
             for tryNumber in 0..<3 {
                 do {
-                    outline = try await session.get("/notes/pm/\(noteId)/outline") as NoteOutline
+                    let fresh = try await session.get("/notes/pm/\(noteId)/outline") as NoteOutline
+                    outline = fresh
                     failure = nil
                     loading = false
+                    // The same tasks in full, for the right-click menu. Without them the menu just offers to open the task.
+                    if let slug = fresh.client?.slug {
+                        var query = ["client": slug, "state": "open", "limit": "2000"]
+                        if let project = fresh.project?.id { query["project"] = String(project) }
+                        if let all = try? await session.get("/tasks", query: query) as [PMTask] {
+                            fullTasks = Dictionary(all.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+                        }
+                    }
                     return
                 } catch {
                     if Task.isCancelled || error is CancellationError { return }
@@ -89,7 +102,7 @@ struct NoteOutlineView: View {
             if retry { Button("Retry") { failure = nil; loading = true; attempt += 1 }.buttonStyle(.quiet) }
             if !compact { Spacer(minLength: 0) }
         }
-        .padding(14).frame(maxWidth: .infinity, alignment: .leading).background(compact ? Theme.raised : Theme.sidebar)
+        .padding(14).frame(maxWidth: .infinity, alignment: .leading).background(compact ? Theme.raised : embedded ? Color.clear : Theme.sidebar)
     }
 
     private func title(_ outline: NoteOutline, _ client: PMNote.Owner) -> String { outline.project?.name ?? client.name }
@@ -146,11 +159,62 @@ struct NoteOutlineView: View {
                         Spacer(minLength: 0)
                     }
                     .padding(.horizontal, 8).padding(.vertical, 4)
-                    .background(task.id == currentTask ? Theme.hover : .clear, in: RoundedRectangle(cornerRadius: 6))
+                    .background(task.id == currentTask || task.id == router.selectedTaskID ? Theme.hover : .clear, in: RoundedRectangle(cornerRadius: 6))
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                // Right-click: the same actions as on any task row (start, done, focus, plan, due date, move, agent…).
+                .contextMenu {
+                    if let full = fullTasks[task.id] {
+                        TaskMenu(task: full)
+                    } else {
+                        Button("Open") { router.openTask(task.id) }
+                    }
+                }
             }
         }
     }
 }
+
+#if os(macOS)
+/// A note's related tasks in the Mac's own right-hand sidebar (an inspector): its client's, or its project's, open tasks, with
+/// New task and a right-click menu on each. A task you open shows here too, with a Close that goes back to the list. The toolbar's
+/// button (and dragging the edge) shows and hides it, and it remembers which.
+private struct NoteTasksSidebar: ViewModifier {
+    var noteId: Int
+    var tie: String
+    var currentTask: Int?
+    @Environment(AppRouter.self) private var router
+    @AppStorage("noteTasksSidebar") private var shown = true
+
+    func body(content: Content) -> some View {
+        content
+            .inspector(isPresented: $shown) {
+                Group {
+                    if !router.opensTasksAsPages, let task = router.selectedTaskID {
+                        TaskDetailView(id: task)
+                    } else {
+                        NoteOutlineView(noteId: noteId, tie: tie, currentTask: currentTask, embedded: true)
+                    }
+                }
+                .inspectorColumnWidth(min: 260, ideal: 320, max: 560)
+            }
+            // Opening a task shows it even when the sidebar was hidden.
+            .onChange(of: router.selectedTaskID) { if router.selectedTaskID != nil { shown = true } }
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    Button { shown.toggle() } label: { Lucide("panel-right", size: 16) }
+                        .help(shown ? "Hide the related tasks" : "Show the related tasks")
+                        .accessibilityLabel("Related tasks")
+                }
+            }
+    }
+}
+
+extension View {
+    func noteTasksSidebar(noteId: Int, tie: String, currentTask: Int?) -> some View {
+        modifier(NoteTasksSidebar(noteId: noteId, tie: tie, currentTask: currentTask))
+    }
+}
+#endif
+

@@ -444,6 +444,9 @@ struct NoteEditorScreen: View {
             }
         }
         .background(Theme.canvas)
+        #if os(macOS)
+        .noteTasksSidebar(noteId: id, tie: note?.tieValue ?? "none", currentTask: note?.task?.id)
+        #endif
         .task { await load() }
         // A saved version reaches the file on the Mac at pm agent's next sync (every 15 seconds): watch for it.
         .task(id: note?.macSync) {
@@ -492,15 +495,6 @@ struct NoteEditorScreen: View {
         } message: {
             Text(deleteMessage)
         }
-    }
-
-    /// Whether a meeting's transcript sits beside this note, which leaves no room for the outline there.
-    private var hasTranscriptBeside: Bool {
-        #if os(macOS)
-        companion?.path.hasSuffix("/\(CTMeeting.transcriptFile)") == true
-        #else
-        false
-        #endif
     }
 
     private var deleteTitle: String {
@@ -617,21 +611,20 @@ struct NoteEditorScreen: View {
             }
             Divider().overlay(Theme.divider)
             // A note with a client has its client's (or its project's) open tasks beside it, or folded above it on a narrow screen.
-            // (A meeting's notes have the transcript beside them, so its client's tasks fold away here instead.)
-            if note.client != nil && (!sideBySide || hasTranscriptBeside) {
+            // (On the Mac they are in the right-hand sidebar instead.)
+            #if !os(macOS)
+            if note.client != nil && !sideBySide {
                 NoteOutlineView(noteId: id, tie: note.tieValue, currentTask: note.task?.id, compact: true)
                 Divider().overlay(Theme.divider)
             }
+            #endif
             HStack(spacing: 0) {
                 noteBody(note)
                 #if os(macOS)
                 if let companion, companion.path.hasSuffix("/\(CTMeeting.transcriptFile)") {
                     Divider().overlay(Theme.divider)
                     MeetingTranscriptPane(noteID: companion.id, selection: $paneSelection, makeTasks: { Task { await askAI(fromTranscript: true) } })
-                        .frame(minWidth: 300, idealWidth: 420, maxWidth: 520)
-                } else if note.client != nil && sideBySide {
-                    Divider().overlay(Theme.divider)
-                    NoteOutlineView(noteId: id, tie: note.tieValue, currentTask: note.task?.id).frame(width: 280)
+                        .frame(minWidth: 260, idealWidth: 380, maxWidth: 520)
                 }
                 #else
                 if note.client != nil && sideBySide {

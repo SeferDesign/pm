@@ -90,7 +90,12 @@ private struct Detail: View {
             case .projects: ProjectsScreen()
             case .clients: ClientsScreen()
             // Notes attach New task inside their own stack too.
+            // (On the Mac a note has its own sidebar for the tasks it shows.)
+            #if os(macOS)
+            case .notes: page
+            #else
             case .notes: page.taskPane()
+            #endif
             // Every other page gets a stack so a task opened as a page is pushed, with the standard Back button.
             default: PageStack { page.taskPane().newTaskToolbar() }
             }

@@ -52,7 +52,7 @@ Highlight text and choose **Make tasks with AI** (the toolbar button, or the tex
 you review what it suggests (untick, edit, give any a due date, switch **Somewhere else** on for any to choose its own project and place, choose the project) before the tasks are made at GitHub, ClickUp or Linear. See
 [Notes written in pm](sources.md) for how they sync with `~/.pm/notes` on your Mac.
 
-A note tied to a client also shows that client's open projects and tasks beside it (folded above it on iPhone), or just its project's when it is tied to a project. Tap a task to open it; **New task** there makes one without leaving the note, and it joins the list.
+A note tied to a client also shows that client's open projects and tasks beside it (folded above it on iPhone; in the Mac's own right-hand sidebar, which the **panel button** at the end of the toolbar shows and hides, and which remembers which), or just its project's when it is tied to a project. Tap a task to open it (on the Mac it opens in that sidebar, with **Close** back to the list); **New task** there makes one without leaving the note, and it joins the list. On the Mac, **right-click** a task there for the same actions as on any task row: start, mark done, drop, focus, plan for a day, due date, move to a project, start an agent, open in Rex or the editor, copy as prompt, and open at its source.
 
 **Sync status**: the Notes page has a bar under its title saying how the copy on your Mac is doing: in step, *N notes waiting for
 your Mac*, *the last sync failed* (with why), or *pm agent isn't running*. **Sync now** asks `pm agent` to sync straight away
@@ -117,8 +117,7 @@ Acme Co/Site rebuild/Meeting with Acme Co 2026-12-11/
 ```
 
 Beside Notes.md the transcript can be selected across as many paragraphs as you like and copied, or right-click → **Make tasks with AI**
-to turn the highlighted part into tasks (in the notes' project). The client's or project's open tasks fold away in a row above
-the notes: click it to open the list. The transcript follows along while recording, with a red *Live* mark and **Open** to go to it.
+to turn the highlighted part into tasks (in the notes' project). The client's or project's open tasks are in the right-hand sidebar. The transcript follows along while recording, with a red *Live* mark and **Open** to go to it.
 The transcript note itself links back to the notes. **Open notes** in the sidebar's recording panel goes to the notes. If you do
 edit Transcript.md during the call: what you add after the transcript or above the *Recording since* line is kept, and a speaker
 you rename mid-call stays renamed, but edits inside the transcript only get new lines added at the end. **Delete** on either note of a meeting asks what to delete: **Delete notes**, **Delete transcript** or **Delete both**. Deleting the
