@@ -5,48 +5,88 @@ import WidgetKit
 struct PMWidgets: WidgetBundle {
     var body: some Widget {
         TodayWidget()
+        PullRequestsWidget()
     }
 }
 
-struct TodayEntry: TimelineEntry {
+struct SnapshotEntry: TimelineEntry {
     var date: Date
     var snapshot: WidgetSnapshot?
 }
 
-struct TodayProvider: TimelineProvider {
-    func placeholder(in context: Context) -> TodayEntry { TodayEntry(date: .now, snapshot: .sample) }
+/// Both widgets read the same snapshot the app writes. The app reloads them when it has new data; the policy is only the backstop for
+/// a long time with the app closed, and for the plan's next block to change as the day goes on.
+struct SnapshotProvider: TimelineProvider {
+    func placeholder(in context: Context) -> SnapshotEntry { SnapshotEntry(date: .now, snapshot: .sample) }
 
-    func getSnapshot(in context: Context, completion: @escaping (TodayEntry) -> Void) {
-        completion(TodayEntry(date: .now, snapshot: context.isPreview ? .sample : WidgetSnapshot.read()))
+    func getSnapshot(in context: Context, completion: @escaping (SnapshotEntry) -> Void) {
+        completion(SnapshotEntry(date: .now, snapshot: context.isPreview ? .sample : WidgetSnapshot.read()))
     }
 
-    func getTimeline(in context: Context, completion: @escaping (Timeline<TodayEntry>) -> Void) {
-        // The app reloads this when it has new tasks; this is only the backstop for a long time with the app closed.
-        completion(Timeline(entries: [TodayEntry(date: .now, snapshot: WidgetSnapshot.read())], policy: .after(.now.addingTimeInterval(30 * 60))))
+    func getTimeline(in context: Context, completion: @escaping (Timeline<SnapshotEntry>) -> Void) {
+        completion(Timeline(entries: [SnapshotEntry(date: .now, snapshot: WidgetSnapshot.read())], policy: .after(.now.addingTimeInterval(15 * 60))))
     }
 }
 
+private enum Links {
+    static let today = URL(string: "seferpm://today")!
+    static let tasks = URL(string: "seferpm://tasks")!
+    static func task(_ id: Int) -> URL { URL(string: "seferpm://task/\(id)") ?? today }
+}
+
+/// The local time in the planning zone's text form, which is how plan blocks are written.
+private func localNow(_ date: Date) -> String {
+    let formatter = DateFormatter()
+    formatter.calendar = Calendar(identifier: .gregorian)
+    formatter.locale = Locale(identifier: "en_US_POSIX")
+    formatter.dateFormat = "yyyy-MM-dd'T'HH:mm"
+    return formatter.string(from: date)
+}
+
+/// "9:30 AM" from "2026-12-12T09:30".
+private func clock(_ local: String) -> String {
+    let parser = DateFormatter()
+    parser.calendar = Calendar(identifier: .gregorian)
+    parser.locale = Locale(identifier: "en_US_POSIX")
+    parser.dateFormat = "yyyy-MM-dd'T'HH:mm"
+    guard let date = parser.date(from: local) else { return "" }
+    return date.formatted(date: .omitted, time: .shortened)
+}
+
+private struct NoData: View {
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("pm").font(.headline)
+            Text("Open pm once to load your tasks.").font(.caption).foregroundStyle(.secondary)
+        }
+        .widgetURL(Links.today)
+    }
+}
+
+// MARK: Today
+
 struct TodayWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "PMToday", provider: TodayProvider()) { entry in
+        StaticConfiguration(kind: "PMToday", provider: SnapshotProvider()) { entry in
             TodayWidgetView(entry: entry)
                 .containerBackground(.fill.tertiary, for: .widget)
         }
         .configurationDisplayName("Today")
-        .description("What is overdue, or planned or due today and tomorrow.")
+        .description("Today's plan and the next tasks: what is overdue, or planned or due today and tomorrow.")
         .supportedFamilies([.systemSmall, .systemMedium, .accessoryRectangular])
     }
 }
 
 struct TodayWidgetView: View {
     @Environment(\.widgetFamily) private var family
-    var entry: TodayEntry
+    var entry: SnapshotEntry
 
+    /// Tasks shown; the next plan block takes a line when there is one.
     private var limit: Int {
         switch family {
-        case .systemSmall: 3
-        case .accessoryRectangular: 2
-        default: 4
+        case .systemSmall: 2
+        case .accessoryRectangular: 1
+        default: 3
         }
     }
 
@@ -54,15 +94,12 @@ struct TodayWidgetView: View {
         if let snapshot = entry.snapshot {
             content(snapshot)
         } else {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("pm").font(.headline)
-                Text("Open pm once to load today's tasks.").font(.caption).foregroundStyle(.secondary)
-            }
-            .widgetURL(URL(string: "seferpm://today"))
+            NoData()
         }
     }
 
     @ViewBuilder private func content(_ snapshot: WidgetSnapshot) -> some View {
+        let next = snapshot.upcomingPlan(now: localNow(entry.date)).first
         let shown = Array(snapshot.items.prefix(limit))
         VStack(alignment: .leading, spacing: family == .accessoryRectangular ? 1 : 5) {
             HStack(spacing: 4) {
@@ -72,11 +109,18 @@ struct TodayWidgetView: View {
                 }
                 Spacer(minLength: 0)
             }
-            if shown.isEmpty {
+            if let next {
+                HStack(spacing: 4) {
+                    Image(systemName: "calendar").font(.caption2).foregroundStyle(.secondary)
+                    Text("\(clock(next.start)) \(next.title)").font(.caption.weight(.medium)).lineLimit(1)
+                    Spacer(minLength: 0)
+                }
+            }
+            if shown.isEmpty && next == nil {
                 Text("Nothing is overdue, or planned or due today or tomorrow.").font(.caption).foregroundStyle(.secondary)
             }
             ForEach(shown) { item in
-                Link(destination: URL(string: "seferpm://task/\(item.id)") ?? URL(string: "seferpm://today")!) {
+                Link(destination: Links.task(item.id)) {
                     HStack(spacing: 4) {
                         Circle().fill(item.agentWaiting ? Color.orange : item.overdue ? Color.red : Color.secondary.opacity(0.5)).frame(width: 6, height: 6)
                         Text(item.title).font(.caption).lineLimit(1)
@@ -84,21 +128,114 @@ struct TodayWidgetView: View {
                     }
                 }
             }
-            if snapshot.items.count > shown.count {
+            if snapshot.items.count > shown.count && family != .accessoryRectangular {
                 Text("+\(snapshot.items.count - shown.count) more").font(.caption2).foregroundStyle(.secondary)
             }
-            if family != .accessoryRectangular {
+            if family == .systemMedium {
                 Spacer(minLength: 0)
                 Text("Updated \(snapshot.updatedAt, style: .time)").font(.caption2).foregroundStyle(.tertiary)
             }
         }
-        .widgetURL(URL(string: "seferpm://today"))
+        .widgetURL(Links.today)
     }
 }
 
-#Preview(as: .systemMedium) {
+// MARK: Pull requests
+
+struct PullRequestsWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "PMPullRequests", provider: SnapshotProvider()) { entry in
+            PullRequestsWidgetView(entry: entry)
+                .containerBackground(.fill.tertiary, for: .widget)
+        }
+        .configurationDisplayName("Pull requests")
+        .description("How many pull requests are open, and how many need something done.")
+        .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular, .accessoryInline])
+    }
+}
+
+struct PullRequestsWidgetView: View {
+    @Environment(\.widgetFamily) private var family
+    var entry: SnapshotEntry
+
+    var body: some View {
+        if let pulls = entry.snapshot?.pullRequests {
+            content(pulls)
+        } else {
+            NoData()
+        }
+    }
+
+    private func destination(_ pulls: WidgetSnapshot.PullRequests) -> URL {
+        pulls.items.first.map { Links.task($0.id) } ?? Links.tasks
+    }
+
+    @ViewBuilder private func content(_ pulls: WidgetSnapshot.PullRequests) -> some View {
+        switch family {
+        case .accessoryInline:
+            Text("\(pulls.waiting) \(pulls.waiting == 1 ? "PR" : "PRs") waiting\(pulls.needAttention > 0 ? ", \(pulls.needAttention) need attention" : "")")
+                .widgetURL(destination(pulls))
+        case .accessoryCircular:
+            ZStack {
+                AccessoryWidgetBackground()
+                VStack(spacing: 0) {
+                    Text("\(pulls.waiting)").font(.title2.weight(.semibold)).monospacedDigit()
+                    Text("PRs").font(.caption2)
+                }
+            }
+            .widgetURL(destination(pulls))
+        case .accessoryRectangular:
+            VStack(alignment: .leading, spacing: 1) {
+                Text("\(pulls.waiting) \(pulls.waiting == 1 ? "PR" : "PRs") waiting").font(.headline)
+                if pulls.needAttention > 0 {
+                    Text("\(pulls.needAttention) need attention").font(.caption)
+                } else if let first = pulls.items.first {
+                    Text(first.title).font(.caption).lineLimit(1)
+                }
+            }
+            .widgetURL(destination(pulls))
+        default:
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text("\(pulls.waiting)").font(.largeTitle.weight(.semibold)).monospacedDigit()
+                    Text(pulls.waiting == 1 ? "PR waiting" : "PRs waiting").font(.subheadline).foregroundStyle(.secondary)
+                    Spacer(minLength: 0)
+                }
+                if pulls.needAttention > 0 {
+                    Text("\(pulls.needAttention) need attention").font(.caption.weight(.medium)).foregroundStyle(.red)
+                } else if pulls.waiting > 0 {
+                    Text("None need anything").font(.caption).foregroundStyle(.secondary)
+                } else {
+                    Text("No open pull requests").font(.caption).foregroundStyle(.secondary)
+                }
+                if family == .systemMedium {
+                    ForEach(pulls.items.prefix(3)) { item in
+                        Link(destination: Links.task(item.id)) {
+                            HStack(spacing: 4) {
+                                Circle().fill(item.problem == nil ? Color.secondary.opacity(0.5) : Color.red).frame(width: 6, height: 6)
+                                Text(item.title).font(.caption).lineLimit(1)
+                                Spacer(minLength: 0)
+                                if let problem = item.problem { Text(problem).font(.caption2).foregroundStyle(.secondary).lineLimit(1) }
+                            }
+                        }
+                    }
+                }
+                Spacer(minLength: 0)
+            }
+            .widgetURL(destination(pulls))
+        }
+    }
+}
+
+#Preview("Today", as: .systemMedium) {
     TodayWidget()
 } timeline: {
-    TodayEntry(date: .now, snapshot: .sample)
-    TodayEntry(date: .now, snapshot: nil)
+    SnapshotEntry(date: .now, snapshot: .sample)
+    SnapshotEntry(date: .now, snapshot: nil)
+}
+
+#Preview("Pull requests", as: .systemSmall) {
+    PullRequestsWidget()
+} timeline: {
+    SnapshotEntry(date: .now, snapshot: .sample)
 }

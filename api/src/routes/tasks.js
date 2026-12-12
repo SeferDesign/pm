@@ -22,7 +22,8 @@ export function tasksRoutes({ credentialsNow, fetch, findClient, findProject, fi
       focus: req.query.focus === 'true',
       scheduled: req.query.scheduled === 'true',
       finishedSince: text(req.query.finished_since),
-      linkedPullRequests: req.query.linked_prs === 'true',
+      linkedPullRequests: req.query.linked_prs === 'true' || req.query.kind === 'pr',
+      kind: ['pr', 'issue', 'task'].includes(req.query.kind) ? req.query.kind : undefined,
       q: text(req.query.q),
       limit: req.query.limit
     }));

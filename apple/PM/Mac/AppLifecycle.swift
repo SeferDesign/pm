@@ -7,6 +7,17 @@ import AppKit
 final class PMAppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         DiagnosticsCollector.shared.start()
+        // The window keeps its own pages fresh; with it closed, the menu bar item still shows what needs you, so it is read here.
+        Task { @MainActor in
+            while !Task.isCancelled {
+                if !Self.hasOpenWindow { await Shared.session.loadOverview() }
+                try? await Task.sleep(for: .seconds(60))
+            }
+        }
+    }
+
+    private static var hasOpenWindow: Bool {
+        NSApp.windows.contains { $0.isVisible && $0.styleMask.contains(.titled) && !($0 is NSPanel) }
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {

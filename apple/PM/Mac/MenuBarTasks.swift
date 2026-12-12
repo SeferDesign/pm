@@ -1,13 +1,21 @@
 import SwiftUI
 
 #if os(macOS)
-/// The top of the menu bar menu: agents waiting for you, then what is in progress and starred. One click opens the task in the app.
+/// The top of the menu bar menu: the task you are on or should start next, what needs you, agents waiting for you, then what is in
+/// progress and starred. One click opens the task in the app.
 struct MenuBarTasks: View {
     @Environment(AppSession.self) private var session
     @Environment(AppRouter.self) private var router
 
     var body: some View {
-        let (waiting, next) = Self.lists(session.overview)
+        let current = NextTask.current(overview: session.overview, today: session.todayTasks)
+        if let current {
+            Button("\(current.started ? "Now" : "Next"): \(Self.label(current.task))") { open(current.task) }
+        }
+        let summary = AttentionSummary(overview: session.overview, pullRequests: session.pullRequests).text
+        if let summary { Text(summary) }
+        if current != nil || summary != nil { Divider() }
+        let (waiting, next) = Self.lists(session.overview, excluding: current?.task.id)
         if !waiting.isEmpty {
             Section("Agents waiting for you") { ForEach(waiting) { row($0) } }
         }
@@ -18,17 +26,19 @@ struct MenuBarTasks: View {
     }
 
     private func row(_ task: PMTask) -> some View {
-        Button(Self.label(task)) {
-            router.openTask(task.id)
-            MainWindow.show()
-        }
+        Button(Self.label(task)) { open(task) }
+    }
+
+    private func open(_ task: PMTask) {
+        router.openTask(task.id)
+        MainWindow.show()
     }
 
     /// The tasks whose agent needs you, and the other starred or in-progress ones, five of each at most and none twice.
-    nonisolated static func lists(_ overview: Overview?, limit: Int = 5) -> (waiting: [PMTask], next: [PMTask]) {
+    nonisolated static func lists(_ overview: Overview?, limit: Int = 5, excluding current: Int? = nil) -> (waiting: [PMTask], next: [PMTask]) {
         guard let overview else { return ([], []) }
-        let waiting = Array(((overview.agents ?? []) + overview.active + overview.focus).filter { $0.threadStatus == "needs_you" }.uniqued().prefix(limit))
-        let taken = Set(waiting.map(\.id))
+        let waiting = Array(((overview.agents ?? []) + overview.active + overview.focus).filter { $0.threadStatus == "needs_you" && $0.id != current }.uniqued().prefix(limit))
+        let taken = Set(waiting.map(\.id) + [current].compactMap { $0 })
         let next = Array((overview.active + overview.focus).filter { !taken.contains($0.id) && $0.state != "done" }.uniqued().prefix(limit))
         return (waiting, next)
     }
@@ -44,6 +54,19 @@ private extension Array where Element == PMTask {
     nonisolated func uniqued() -> [PMTask] {
         var seen = Set<Int>()
         return filter { seen.insert($0.id).inserted }
+    }
+}
+
+/// The menu bar item itself: the icon, and how many things need you next to it.
+struct MenuBarLabel: View {
+    @Environment(AppSession.self) private var session
+
+    var body: some View {
+        let count = AttentionSummary(overview: session.overview, pullRequests: session.pullRequests).count
+        HStack(spacing: 3) {
+            Image(Lucide.asset("list-todo"))
+            if count > 0 { Text("\(count)").monospacedDigit() }
+        }
     }
 }
 #endif

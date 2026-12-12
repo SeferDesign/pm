@@ -26,6 +26,24 @@ struct NewTaskLinkTests {
         #expect(NewTaskLink.text(in: url)?.count == NewTaskLink.maxLength)
     }
 
+    @Test func aProjectInTheLinkSaysToMakeTheTaskThere() throws {
+        let url = try #require(NewTaskLink.url(text: "Look & see", addingTo: 12))
+        #expect(NewTaskLink.project(in: url) == 12)
+        #expect(NewTaskLink.text(in: url) == "Look & see")
+        #expect(NewTaskLink.project(in: try #require(NewTaskLink.url(text: "Look"))) == nil)
+        #expect(NewTaskLink.project(in: try #require(URL(string: "seferpm://tasks?project=3"))) == nil)
+    }
+
+    @Test func sharedTextBecomesATitleAndADescription() {
+        #expect(NewTaskLink.split("Fix the footer").title == "Fix the footer")
+        #expect(NewTaskLink.split("Fix the footer").body == nil)
+        let page = NewTaskLink.split("A page title\n\nhttps://example.com/a")
+        #expect(page.title == "A page title" && page.body == "https://example.com/a")
+        #expect(NewTaskLink.split("  \n ").title == "")
+        let long = NewTaskLink.split(String(repeating: "word ", count: 80), titleLimit: 50)
+        #expect(long.title.count <= 51 && long.title.hasSuffix("…") && long.body?.count == 399)
+    }
+
     @Test func onlyNewTaskLinksAreRead() throws {
         #expect(NewTaskLink.text(in: try #require(URL(string: "seferpm://new-task"))) == "")
         #expect(NewTaskLink.text(in: try #require(URL(string: "seferpm://tasks"))) == nil)
