@@ -106,6 +106,8 @@ final class AppRouter {
     var selectedTaskID: Int?
     /// A plan to show when the Plan page opens (from the launcher).
     var planRequest: PlanRequest?
+    /// Bumped by ⌘T (Go → Jump to Today): the Plan page and Upcoming's calendar go back to today, whatever day or month they show.
+    var todayRequests = 0
     /// The New task form, asked for from the launcher on iPhone and iPad (the Mac opens its own window).
     var showNewTask = false
     /// The Launcher, opened from the search item in the toolbar on iPhone and the search field in the iPad's sidebar.
@@ -172,6 +174,8 @@ final class AppRouter {
         showNewTask = true
         #endif
     }
+
+    func jumpToToday() { todayRequests += 1 }
 
     func openPlan(kind: String, date: String) {
         planRequest = PlanRequest(kind: kind, date: date)

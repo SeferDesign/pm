@@ -38,6 +38,11 @@ nonisolated struct CalendarEvents: Decodable, Sendable {
     var problems: [String]?
 }
 
+/// `GET /calendar/completed`: the tasks finished on each day, by the day in your planning time zone.
+nonisolated struct CompletedTasks: Decodable, Sendable {
+    var days: [String: [PMTask]]
+}
+
 /// An event listed under one of its days.
 nonisolated struct EventEntry: Identifiable, Hashable, Sendable {
     var event: CalendarEvent

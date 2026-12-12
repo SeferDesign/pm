@@ -119,6 +119,23 @@ export async function calendarEvents(deps, { from, to }) {
   return { events: list, problems, zone };
 }
 
+/**
+ * The tasks finished on each day from `from` to `to` (inclusive, "YYYY-MM-DD", the day in your planning time zone), for the days that
+ * are past on the Upcoming calendar: { days: { "2026-12-10": [task, …] } }, the latest first. Tasks closed as not planned and pull
+ * requests are not counted: this is what you got done.
+ */
+export async function completedTasks(deps, { from, to }) {
+  const zone = planningZone(await loadPlanning(deps.store, deps.userId));
+  const found = await deps.store.listTasks({ state: 'done', finishedSince: instantAt(from, 0, zone).toISOString(), limit: 2000 });
+  const days = {};
+  for (const task of found) {
+    if (task.kind === 'pr' || task.outcome === 'not_planned' || !task.completed_at) continue;
+    const day = dayOf(Date.parse(task.completed_at), zone);
+    if (day >= from && day <= to) (days[day] ||= []).push(task);
+  }
+  return { days, zone };
+}
+
 // ----------------------------------------------------------------------------------------------------------- context
 
 /** The days a plan covers: just the day, or the working days of its week from today on. */

@@ -6,6 +6,8 @@ import SwiftUI
 struct UpcomingCalendar: View {
     var tasks: [PMTask]
     var events: [CalendarEvent] = []
+    /// Tasks finished on each past day, by day.
+    var completed: [String: [PMTask]] = [:]
     var month: String
     @Binding var selected: String
     var show: UpcomingScreen.Show = .all
@@ -31,7 +33,7 @@ struct UpcomingCalendar: View {
                         Divider().overlay(Theme.divider)
                         HStack(spacing: 0) {
                             ForEach(week, id: \.self) { day in
-                                cell(day, tasks: byDay[day] ?? [], events: eventsByDay[day] ?? [], today: today)
+                                cell(day, tasks: byDay[day] ?? [], events: eventsByDay[day] ?? [], done: day < today ? completed[day]?.count ?? 0 : 0, today: today)
                                 if day != week.last { Divider().overlay(Theme.divider) }
                             }
                         }
@@ -44,6 +46,10 @@ struct UpcomingCalendar: View {
                 TaskSections(sections: [TaskSection(title: Day.label(selected) + (selected == today ? " (today)" : ""), tasks: byDay[selected] ?? [], tint: selected < today ? Theme.danger : Theme.secondary,
                                                     events: eventsByDay[selected] ?? [])],
                              empty: "Nothing is scheduled for \(Day.short(selected)).")
+                // What was finished on a past day, under a heading of its own.
+                if selected < today, let done = completed[selected], !done.isEmpty {
+                    TaskSections(sections: [TaskSection(title: "Completed", tasks: done, tint: Theme.success)])
+                }
             }
         }
     }
@@ -55,14 +61,16 @@ struct UpcomingCalendar: View {
         return days
     }
 
-    private func cell(_ day: String, tasks list: [PMTask], events eventList: [EventEntry], today: String) -> some View {
+    private func cell(_ day: String, tasks list: [PMTask], events eventList: [EventEntry], done: Int, today: String) -> some View {
         let inMonth = day.hasPrefix(month)
+        // A past day is a little greyed (less than a day of another month).
+        let past = day < today
         let count = list.count + eventList.count
         return Button { selected = day } label: {
             VStack(alignment: .leading, spacing: 3) {
                 Text("\(Int(day.suffix(2)) ?? 0)")
                     .font(Theme.small).monospacedDigit()
-                    .foregroundStyle(day == today ? Theme.onAccent : inMonth ? Theme.primary : Theme.tertiary)
+                    .foregroundStyle(day == today ? Theme.onAccent : !inMonth ? Theme.tertiary : past ? Theme.secondary : Theme.primary)
                     .frame(minWidth: 20, minHeight: 20)
                     .background(Circle().fill(day == today ? Theme.accent : .clear))
                 if wide {
@@ -80,20 +88,28 @@ struct UpcomingCalendar: View {
                         }
                     }
                     if count > 2 { Text("+\(count - 2) more").font(Theme.tiny).foregroundStyle(Theme.secondary) }
-                } else if count > 0 {
+                    if done > 0 {
+                        HStack(spacing: 3) {
+                            Lucide("check", size: 10)
+                            Text("\(done) \(done == 1 ? "task" : "tasks") completed").font(Theme.tiny).lineLimit(1)
+                        }
+                        .foregroundStyle(Theme.success)
+                    }
+                } else if count > 0 || done > 0 {
                     HStack(spacing: 2) {
                         ForEach(eventList.prefix(4)) { Circle().stroke($0.event.colorValue, lineWidth: 1.2).frame(width: 5, height: 5) }
                         ForEach(list.prefix(max(0, 4 - eventList.count))) { Circle().fill($0.clientColorValue).frame(width: 5, height: 5) }
+                        if done > 0 { HStack(spacing: 1) { Lucide("check", size: 8); Text("\(done)").font(Theme.tiny) }.foregroundStyle(Theme.success) }
                     }
                 }
                 Spacer(minLength: 0)
             }
             .padding(4)
             .frame(maxWidth: .infinity, minHeight: wide ? 84 : 50, alignment: .topLeading)
-            .background(day == selected ? Theme.selected : inMonth ? .clear : Theme.hover)
+            .background(day == selected ? Theme.selected : !inMonth ? Theme.hover : past ? Theme.hover.opacity(0.4) : .clear)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("\(Day.label(day)), \(count) \(show == .tasks ? (count == 1 ? "task" : "tasks") : show == .events ? (count == 1 ? "event" : "events") : (count == 1 ? "item" : "items"))")
+        .accessibilityLabel("\(Day.label(day)), \(count) \(show == .tasks ? (count == 1 ? "task" : "tasks") : show == .events ? (count == 1 ? "event" : "events") : (count == 1 ? "item" : "items"))\(done > 0 ? ", \(done) completed" : "")")
     }
 }

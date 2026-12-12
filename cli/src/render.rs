@@ -258,8 +258,9 @@ pub(crate) fn month_range(month: &str) -> Option<(String, String)> {
 }
 
 /// A month ("2026-12") as a calendar of the scheduled tasks and events (a day's count under its number; weeks start on Monday), then each
-/// day's events and tasks.
-pub(crate) fn calendar_text(tasks: &[Value], events: &[Value], month: &str, today: &str) -> Result<String, String> {
+/// day's events and tasks. `completed` is the tasks finished on each past day (`{ "2026-12-10": [task, …] }`): a day that has some
+/// says how many, and lists them, apart from what was scheduled.
+pub(crate) fn calendar_text(tasks: &[Value], events: &[Value], completed: &Value, month: &str, today: &str) -> Result<String, String> {
     const NAMES: [&str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
     let bad = || format!("\"{month}\" is not a month: use YYYY-MM, like {}.", today.get(..7).unwrap_or("2026-12"));
     let (year, number) = month.split_once('-').and_then(|(year, number)| Some((year.parse::<i64>().ok()?, number.parse::<usize>().ok()?))).ok_or_else(bad)?;
@@ -284,11 +285,18 @@ pub(crate) fn calendar_text(tasks: &[Value], events: &[Value], month: &str, toda
             }
         }
     }
+    let now = day_number(today).unwrap_or(0);
+    for (day, list) in completed.as_object().into_iter().flatten() {
+        let Some(found) = day_number(day).filter(|found| (first..end).contains(found) && *found < now) else { continue };
+        let Some(list) = list.as_array().filter(|list| !list.is_empty()) else { continue };
+        let entries = days.entry(found).or_default();
+        entries.push((2, format!("Completed  {} {}", list.len(), if list.len() == 1 { "task" } else { "tasks" })));
+        entries.extend(list.iter().map(|task| (3, format!("  {}", task_line(task)))));
+    }
     for list in days.values_mut() {
         list.sort_by_key(|entry| entry.0);
     }
     let mut lines = vec![format!("{} {year}", NAMES[number - 1]), " Mon  Tue  Wed  Thu  Fri  Sat  Sun".to_string()];
-    let now = day_number(today).unwrap_or(0);
     let mut start = first - weekday(first);
     while start < end {
         let (mut numbers, mut counts) = (String::new(), String::new());
@@ -296,7 +304,8 @@ pub(crate) fn calendar_text(tasks: &[Value], events: &[Value], month: &str, toda
             if (first..end).contains(&found) {
                 let date = found - first + 1;
                 numbers.push_str(&if found == now { format!("[{date:>2}]") } else { format!(" {date:>2} ") });
-                counts.push_str(&days.get(&found).map(|list| format!("{:>3} ", list.len())).unwrap_or_else(|| "    ".to_string()));
+                // The count is of what was scheduled (events and tasks), not of what was finished.
+                counts.push_str(&days.get(&found).map(|list| list.iter().filter(|entry| entry.0 < 2).count()).filter(|count| *count > 0).map(|count| format!("{count:>3} ")).unwrap_or_else(|| "    ".to_string()));
             } else {
                 numbers.push_str("    ");
                 counts.push_str("    ");
@@ -314,7 +323,7 @@ pub(crate) fn calendar_text(tasks: &[Value], events: &[Value], month: &str, toda
     }
     for (found, list) in &days {
         lines.push(String::new());
-        lines.push(format!("{} {}{}", ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][weekday(*found) as usize], day_string(*found), if *found == now { " (today)" } else if *found < now { " (overdue)" } else { "" }));
+        lines.push(format!("{} {}{}", ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][weekday(*found) as usize], day_string(*found), if *found == now { " (today)" } else if *found < now && list.iter().any(|entry| entry.0 == 1) { " (overdue)" } else { "" }));
         lines.extend(list.iter().map(|(_, line)| format!("  {line}")));
     }
     Ok(lines.join("\n"))

@@ -220,6 +220,8 @@ struct UpcomingScreen: View {
     nonisolated struct Content: Sendable {
         var tasks: [PMTask] = []
         var events: [CalendarEvent] = []
+        /// Tasks finished on each past day of the calendar, by day.
+        var completed: [String: [PMTask]] = [:]
         var problems: [String] = []
     }
 
@@ -227,6 +229,7 @@ struct UpcomingScreen: View {
     @State private var show = Show.all
     @State private var month = String(Day.today().prefix(7))
     @State private var selected = Day.today()
+    @Environment(AppRouter.self) private var router
 
     var body: some View {
         let show = show, style = style
@@ -254,11 +257,11 @@ struct UpcomingScreen: View {
                 }
             }
             Divider().overlay(Theme.divider)
-            Loaded(load: { session in try await Self.load(session, show: show, from: from, to: to) }) { content, _ in
+            Loaded(load: { session in try await Self.load(session, show: show, style: style, from: from, to: to) }) { content, _ in
                 VStack(spacing: 0) {
                     ForEach(content.problems, id: \.self) { Text($0).font(Theme.small).foregroundStyle(Theme.danger).padding(.horizontal, 20).padding(.top, 8).frame(maxWidth: .infinity, alignment: .leading) }
                     if style == .calendar {
-                        UpcomingCalendar(tasks: content.tasks, events: content.events, month: month, selected: $selected, show: show)
+                        UpcomingCalendar(tasks: content.tasks, events: content.events, completed: content.completed, month: month, selected: $selected, show: show)
                     } else {
                         ScrollView { TaskSections(sections: Self.buckets(content.tasks, events: content.events), empty: show.nothing) }
                     }
@@ -267,10 +270,15 @@ struct UpcomingScreen: View {
             // Another filter, or another month (which needs other events), reads the page again.
             .id("\(show.rawValue)-\(style.rawValue)-\(style == .calendar ? month : "")")
         }
+        // ⌘T: on the calendar, back to this month with today chosen.
+        .onChange(of: router.todayRequests) {
+            guard style == .calendar else { return }
+            month = String(Day.today().prefix(7)); selected = Day.today()
+        }
     }
 
     /// The tasks with a day and the events in the days asked for. A server that does not know events yet still gives the tasks.
-    static func load(_ session: AppSession, show: Show, from: String, to: String) async throws -> Content {
+    static func load(_ session: AppSession, show: Show, style: Style, from: String, to: String) async throws -> Content {
         var content = Content()
         if show != .events { content.tasks = try await session.get("/tasks", query: ["scheduled": "true", "limit": "500"]) }
         if show != .tasks {
@@ -281,6 +289,16 @@ struct UpcomingScreen: View {
             } catch {
                 if show == .events { throw error }
                 content.problems = ["Events could not be read: \(error.localizedDescription)"]
+            }
+        }
+        // The calendar's past days say how many tasks were finished on them (and list them when chosen).
+        let yesterday = Day.adding(-1, to: Day.today())
+        if style == .calendar, show != .events, from <= yesterday {
+            do {
+                let found: CompletedTasks = try await session.get("/calendar/completed", query: ["from": from, "to": min(to, yesterday)])
+                content.completed = found.days
+            } catch {
+                content.problems.append("Finished tasks could not be read: \(error.localizedDescription)")
             }
         }
         return content

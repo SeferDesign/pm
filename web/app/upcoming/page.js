@@ -19,15 +19,23 @@ export default async function UpcomingPage({ searchParams }) {
   // Events are read from the calendars you count (Plan → Planning settings): the days the calendar shows, or 45 days back and 90 ahead for the list.
   const weeks = monthWeeks(month);
   const range = view === 'calendar' ? { from: weeks[0][0], to: weeks.at(-1)[6] } : { from: addDays(now, -EVENT_DAYS_BACK), to: addDays(now, EVENT_DAYS_AHEAD) };
-  const [tasksResult, eventsResult, links] = await Promise.all([
+  const yesterday = addDays(now, -1);
+  const wantsCompleted = view === 'calendar' && show !== 'events' && range.from <= yesterday;
+  // The calendar's past days say how many tasks were finished on them (not for Events only).
+  const [tasksResult, eventsResult, completedResult, links] = await Promise.all([
     show === 'events' ? { data: [] } : getApiData('/tasks?scheduled=true&limit=500'),
     show === 'tasks' ? { data: { events: [], problems: [] } } : getApiData(`/calendar/events${query(range)}`),
+    wantsCompleted ? getApiData(`/calendar/completed${query({ from: range.from, to: yesterday < range.to ? yesterday : range.to })}`) : { data: { days: {} } },
     getLinks()
   ]);
   if (tasksResult.error) return <Notice>{tasksResult.error}</Notice>;
   const tasks = tasksResult.data;
   const events = eventsResult.data?.events || [];
-  const problems = eventsResult.error ? [`Events could not be read: ${eventsResult.error}`] : eventsResult.data?.problems || [];
+  const completed = completedResult.data?.days || {};
+  const problems = [
+    ...(eventsResult.error ? [`Events could not be read: ${eventsResult.error}`] : eventsResult.data?.problems || []),
+    ...(completedResult.error ? [`Finished tasks could not be read: ${completedResult.error}`] : [])
+  ];
   const buckets = bucketTasks(tasks, now);
   // Events that are over are not overdue: they go in their own "Earlier" section, last, the latest first.
   const eventBuckets = bucketTasks(events, now, (event) => listedDay(event, now));
@@ -40,7 +48,7 @@ export default async function UpcomingPage({ searchParams }) {
       <PageHeading title="Upcoming" description="Open tasks with a day (the one you planned them for, else their due date) and events on the calendars you use for planning." />
       <UpcomingNav view={view} month={month} today={now} show={show} />
       {problems.map((problem) => <p key={problem} className="text-sm text-danger">{problem}</p>)}
-      {view === 'calendar' ? <UpcomingCalendar key={`${month}-${show}`} month={month} today={now} tasks={tasks} events={events} links={links} show={show} /> : null}
+      {view === 'calendar' ? <UpcomingCalendar key={`${month}-${show}`} month={month} today={now} tasks={tasks} events={events} completed={completed} links={links} show={show} /> : null}
       {view === 'list' && empty ? <p className="text-sm text-muted-foreground">{nothing}</p> : null}
       {view === 'list' ? Object.keys(buckets).filter((name) => buckets[name].length || eventBuckets[name].length).map((name) => (
         <section key={name} className="grid gap-3">

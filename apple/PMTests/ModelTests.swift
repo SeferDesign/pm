@@ -21,6 +21,12 @@ struct ModelTests {
         #expect(release.free == nil)
     }
 
+    @Test func completedTasksDecodeByDay() throws {
+        let found = try decoder.decode(CompletedTasks.self, from: Data(#"{"days":{"2026-12-10":[{"id":3,"title":"Shipped","source":"github","state":"done","focus":false,"completed_at":"2026-12-10T04:00:00.000Z"}]},"zone":"UTC"}"#.utf8))
+        #expect(found.days["2026-12-10"]?.map(\.title) == ["Shipped"])
+        #expect(found.days["2026-12-11"] == nil)
+    }
+
     @Test func upcomingListsEventsBeforeTheTasksOfTheSameDay() {
         let task = PMTask(id: 1, title: "Write", source: "github", state: "open", dueDate: nil, plannedFor: "2026-12-10", focus: false)
         let event = CalendarEvent(key: "a@1", title: "Standup", allDay: false, free: false, days: ["2026-12-10"], location: nil, startLocal: "2026-12-10T09:30", endLocal: "2026-12-10T09:45", calendar: "Work", color: nil, videoUrl: nil)

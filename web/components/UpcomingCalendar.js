@@ -2,7 +2,8 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { clientColor, formatDate } from '../lib/format.js';
+import { Check } from 'lucide-react';
+import { clientColor, formatDate, plural } from '../lib/format.js';
 import { eventsByDay, monthWeeks, tasksByDay } from '../lib/schedule.js';
 import { cn } from '../lib/utils.js';
 import EventList from './EventList.js';
@@ -17,9 +18,10 @@ const longDay = (day) => new Intl.DateTimeFormat('en-US', { weekday: 'long', mon
  * A month of scheduled tasks and calendar events (what `show` lets through), a day to a cell (the day you planned a task for, else its
  * due date), weeks starting on Monday. A wide screen lists the first few in each cell; a narrow one shows a dot for each, events in their
  * calendar's color and tasks in their client's. Choosing a day lists that day's events and tasks below, with everything the list view
- * lets you do to them.
+ * lets you do to them. A day that is past is a little greyed, and says how many tasks were finished on it (`completed`, by day) in a
+ * treatment of its own; choosing it lists those tasks too.
  */
-export default function UpcomingCalendar({ month, today, tasks, events = [], links, show = 'all' }) {
+export default function UpcomingCalendar({ month, today, tasks, events = [], completed = {}, links, show = 'all' }) {
   const taskDays = tasksByDay(tasks);
   const eventDays = eventsByDay(events);
   // A day's entries: its events (first, as an agenda reads), then its tasks.
@@ -32,6 +34,7 @@ export default function UpcomingCalendar({ month, today, tasks, events = [], lin
   const [selected, setSelected] = useState(today.startsWith(month) ? today : firstBusy || `${month}-01`);
   const chosenTasks = taskDays[selected] || [];
   const chosenEvents = eventDays[selected] || [];
+  const chosenDone = selected < today ? completed[selected] || [] : [];
   const empty = !weeks.flat().some((day) => day.startsWith(month) && byDay[day]);
   const noun = { all: ['item', 'items'], tasks: ['task', 'tasks'], events: ['event', 'events'] }[show];
 
@@ -47,14 +50,15 @@ export default function UpcomingCalendar({ month, today, tasks, events = [], lin
               const list = byDay[day] || [];
               const inMonth = day.startsWith(month);
               const overdue = day < today;
+              const done = overdue ? completed[day]?.length || 0 : 0;
               return (
                 <div key={day} data-day={day} onClick={() => setSelected(day)}
-                  className={cn('min-h-16 cursor-pointer border-r border-border p-1 last:border-r-0 md:min-h-28', !inMonth && 'bg-muted/30', day === selected && 'bg-accent/60')}>
+                  className={cn('min-h-16 cursor-pointer border-r border-border p-1 last:border-r-0 md:min-h-28', !inMonth && 'bg-muted/30', inMonth && overdue && 'bg-muted/15', day === selected && 'bg-accent/60')}>
                   <button type="button" onClick={() => setSelected(day)} aria-pressed={day === selected} aria-label={`${longDay(day)}, ${list.length} ${noun[list.length === 1 ? 0 : 1]}`}
-                    className={cn('flex size-6 items-center justify-center rounded-full text-xs', !inMonth && 'text-muted-foreground/60', day === today && 'bg-primary font-semibold text-primary-foreground')}>
+                    className={cn('flex size-6 items-center justify-center rounded-full text-xs', !inMonth && 'text-muted-foreground/60', inMonth && overdue && 'text-muted-foreground', day === today && 'bg-primary font-semibold text-primary-foreground')}>
                     {Number(day.slice(8))}
                   </button>
-                  <div className="mt-1 hidden gap-0.5 md:grid">
+                  <div className={cn('mt-1 hidden gap-0.5 md:grid', overdue && 'opacity-75')}>
                     {list.slice(0, CHIPS).map((entry) => entry.event ? (
                       <span key={`event-${entry.event.key}`} title={entry.event.title} data-event={entry.event.key}
                         className="block truncate rounded-sm border-l-2 border-dashed bg-muted/50 px-1.5 py-0.5 text-xs leading-tight text-muted-foreground"
@@ -70,6 +74,13 @@ export default function UpcomingCalendar({ month, today, tasks, events = [], lin
                     ))}
                     {list.length > CHIPS ? <span className="px-1.5 text-xs text-muted-foreground">+{list.length - CHIPS} more</span> : null}
                   </div>
+                  {done ? (
+                    <div data-completed={done} title={`${plural(done, 'task')} completed`} className="mt-1 flex items-center gap-1 px-1 text-xs font-medium text-success">
+                      <Check className="size-3 shrink-0" aria-hidden="true" />
+                      <span className="hidden md:inline">{plural(done, 'task')} completed</span>
+                      <span className="md:hidden">{done}</span>
+                    </div>
+                  ) : null}
                   {list.length ? (
                     <div className="mt-1 flex flex-wrap gap-0.5 px-0.5 md:hidden" aria-hidden="true">
                       {list.slice(0, 4).map((entry) => entry.event
@@ -92,6 +103,15 @@ export default function UpcomingCalendar({ month, today, tasks, events = [], lin
         <EventList events={chosenEvents} day={selected} />
         {chosenEvents.length && !chosenTasks.length ? null : <TaskList tasks={chosenTasks} links={links} empty={`Nothing is scheduled for ${formatDate(selected)}.`} />}
       </section>
+      {chosenDone.length ? (
+        <section className="grid gap-3">
+          <div className="section-heading">
+            <h2 className="text-success">Completed</h2>
+            <span className="section-note">{chosenDone.length}</span>
+          </div>
+          <TaskList tasks={chosenDone} links={links} />
+        </section>
+      ) : null}
     </div>
   );
 }

@@ -48,3 +48,22 @@ test('GET /calendar/events lists the events of the calendars that count, by the 
   assert.equal((await get('/calendar/events?from=2030-05-01&to=2030-09-13')).statusCode, 200);
   assert.equal((await inject(app, { method: 'GET', url: '/v1/calendar/events?from=2030-06-12&to=2030-06-14' })).statusCode, 401);
 });
+
+test('GET /calendar/completed lists the tasks finished on each day, not the ones closed as not planned or pull requests', async () => {
+  const store = new MemoryStore();
+  const app = createApp({ store, apiAccessToken: 't', settings: {}, sync: async () => ({}) });
+  const get = (url) => inject(app, { method: 'GET', url: `/v1${url}`, headers: { authorization: 'Bearer t' } });
+  const client = await store.createClient({ slug: 'acme', name: 'Acme' });
+  const make = (title, extra) => store.upsertTask({ client_id: client.id, source: 'github', scope: 'github:acme/site', external_id: `acme/site#${title}`, title, state: 'done', status: 'closed', kind: 'issue', seen_at: 'a', ...extra });
+  await make('a', { completed_at: '2030-06-12T09:00:00.000Z' });
+  await make('b', { completed_at: '2030-06-12T15:00:00.000Z' });
+  await make('c', { completed_at: '2030-06-13T01:00:00.000Z' });
+  await make('d', { completed_at: '2030-06-12T10:00:00.000Z', outcome: 'not_planned' });
+  await make('e', { completed_at: '2030-06-12T10:00:00.000Z', kind: 'pr' });
+  await make('f', { completed_at: '2030-06-01T10:00:00.000Z' });
+  await make('g', { state: 'open', status: 'open', completed_at: null });
+  const found = (await get('/calendar/completed?from=2030-06-10&to=2030-06-14')).json();
+  assert.deepEqual(Object.fromEntries(Object.entries(found.days).map(([day, tasks]) => [day, tasks.map((task) => task.title).sort()])), { '2030-06-12': ['a', 'b'], '2030-06-13': ['c'] });
+  assert.equal((await get('/calendar/completed?from=2030-06-10')).statusCode, 400);
+  assert.equal((await inject(app, { method: 'GET', url: '/v1/calendar/completed?from=2030-06-10&to=2030-06-14' })).statusCode, 401);
+});

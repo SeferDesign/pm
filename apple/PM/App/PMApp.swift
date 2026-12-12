@@ -46,6 +46,9 @@ struct PMApp: App {
                 ForEach(Array(Route.allCases.prefix(8).enumerated()), id: \.element) { index, route in
                     Button(route.title) { router.show(route) }.keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: .command)
                 }
+                Divider()
+                // On the Plan page and Upcoming's calendar: back to today, from any day, week or month.
+                Button("Jump to Today") { router.jumpToToday() }.keyboardShortcut("t", modifiers: .command)
             }
         }
 

@@ -95,6 +95,15 @@ still going on today is today's); the calendar reads the days its month grid sho
 filter in the address (`?show=events`), `pm upcoming --show all|tasks|events` does the same, and the Mac, iPhone and iPad apps have it beside
 List | Calendar.
 
+## Finished tasks on the Upcoming calendar
+
+`GET /calendar/completed?from=YYYY-MM-DD&to=YYYY-MM-DD` (the same range rules as `/calendar/events`) lists the tasks finished on each day,
+by the day in your planning time zone: `days` (`{ "2026-12-10": [task, …] }`, the latest first) and `zone`. Tasks closed as not planned and
+pull requests are not counted: it is what you got done. The Upcoming calendar uses it for its past days (before today): such a day is a
+little greyed (less than a day of another month) and, if tasks were finished on it, says "3 tasks completed" in its own colour; choosing the
+day lists them under **Completed**, apart from what was scheduled. It is not shown under the **Events** filter. `pm upcoming --calendar`
+says it too, under each past day (`completed` in its `--json`).
+
 ## Meetings to record
 
 `GET /calendar/meetings` (query `ahead` and `behind`, in minutes: default 180 and 15) lists the events on the calendars that count that have a
