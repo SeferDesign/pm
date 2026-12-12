@@ -122,6 +122,17 @@ struct LogicTests {
     }
 }
 
+@Suite struct AgentLinkTests {
+    let web = "https://app.t3.codes/threads/6f9a20c1-env/83c88ff9-thread"
+
+    @Test func aThreadsWebLinkBecomesTheDesktopAppsLink() {
+        #expect(AgentLinks.appURL(web)?.absoluteString == "t3code://threads/6f9a20c1-env/83c88ff9-thread")
+        #expect(AgentLinks.appURL(web + "/?x=1")?.absoluteString == "t3code://threads/6f9a20c1-env/83c88ff9-thread")
+        #expect(AgentLinks.appURL("https://app.t3.codes/settings") == nil)
+        #expect(AgentLinks.appURL("https://app.t3.codes/threads/only-one") == nil)
+    }
+}
+
 @Suite struct CompletedMomentTests {
     @Test func aMomentIsReadWithOrWithoutFractionalSeconds() {
         #expect(ISO8601DateFormatter.moment("2026-12-10T03:04:05.000Z") == ISO8601DateFormatter.moment("2026-12-10T03:04:05Z"))

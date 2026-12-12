@@ -37,3 +37,37 @@ nonisolated enum SourceLinks {
         #endif
     }
 }
+
+/// Where "Open" on a started agent goes. T3 Code gives a thread a web link (https://app.t3.codes/threads/<environment>/<thread>);
+/// the Mac's desktop app answers to the same path under t3code://, as the web app's `appLink` does. An iPhone or iPad has no such
+/// app, so it keeps the web link.
+nonisolated enum AgentLinks {
+    /// "t3code://threads/<environment>/<thread>" for a thread's web link; nil if the link is not a thread's.
+    static func appURL(_ link: String) -> URL? {
+        guard let rest = link.components(separatedBy: "/threads/").dropFirst().first else { return nil }
+        let path = rest.split(whereSeparator: { $0 == "?" || $0 == "#" }).first.map(String.init) ?? ""
+        let parts = path.split(separator: "/").map(String.init)
+        guard parts.count == 2 else { return nil }
+        return URL(string: "t3code://threads/\(parts[0])/\(parts[1])")
+    }
+
+    /// What Open should open for a thread's link on this device.
+    static func destination(for link: String) -> URL? {
+        #if os(macOS)
+        return appURL(link) ?? URL(string: link)
+        #else
+        return URL(string: link)
+        #endif
+    }
+
+    /// Opens the thread, in the T3 Code app on the Mac.
+    @MainActor
+    static func open(_ link: String) {
+        guard let url = destination(for: link) else { return }
+        #if os(macOS)
+        NSWorkspace.shared.open(url)
+        #else
+        UIApplication.shared.open(url)
+        #endif
+    }
+}
