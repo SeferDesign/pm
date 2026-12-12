@@ -268,8 +268,9 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
             <Button type="button" variant="ghost" size="icon" className="size-8" aria-label="More actions"><MoreHorizontal aria-hidden="true" /></Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            <DropdownMenuItem disabled={!canLaunch} onSelect={() => launch({ taskId: current.id, repos, hasThread, onStarted: started })}><Rocket /> Open or start an agent</DropdownMenuItem>
-            <DropdownMenuItem disabled={!canLaunch} onSelect={() => launch({ taskId: current.id, newThread: true, repos, onStarted: started })}><Rocket /> Start a new agent</DropdownMenuItem>
+            {/* With an agent already on the task, the first opens its thread and the second starts another; without one they are the same. */}
+            <DropdownMenuItem disabled={!canLaunch} onSelect={() => launch({ taskId: current.id, repos, hasThread, onStarted: started })}><Rocket /> {hasThread ? 'Open the agent' : 'Start an agent'}</DropdownMenuItem>
+            {hasThread ? <DropdownMenuItem disabled={!canLaunch} onSelect={() => launch({ taskId: current.id, newThread: true, repos, onStarted: started })}><Rocket /> Start a new agent</DropdownMenuItem> : null}
             <DropdownMenuItem disabled={!canLaunch} onSelect={() => setEditing(true)}><Rocket /> Edit the prompt, then start…</DropdownMenuItem>
             <DropdownMenuItem disabled={!canLaunch} onSelect={() => launch({ taskId: current.id, action: 'rex', repos })}><SquareTerminal /> Open in Rex</DropdownMenuItem>
             <DropdownMenuItem disabled={!canLaunch} onSelect={() => launch({ taskId: current.id, action: 'editor', repos })}><Code /> Open repository in editor</DropdownMenuItem>

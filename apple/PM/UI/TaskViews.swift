@@ -3,6 +3,7 @@ import SwiftUI
 /// What you can do to a task from a list: change it at its source, star it, plan it, start an agent on it.
 struct TaskMenu: View {
     @Environment(AppSession.self) private var session
+    @Environment(AppRouter.self) private var router
     var task: PMTask
     /// The task's own page, which has buttons for starting, finishing, focusing, the agent, the due date and the pull request: its
     /// More menu leaves those out rather than say them twice.
@@ -15,6 +16,10 @@ struct TaskMenu: View {
     }
 
     @ViewBuilder private var content: some View {
+        if !onPage {
+            Button("Open", icon: "panel-right") { router.select(task) }
+            Divider()
+        }
         if task.isDone {
             if !onPage || task.kind == "pr" { Button("Reopen", icon: "rotate-ccw") { Task { await session.update(task, status: "open") } } }
         } else {
@@ -37,8 +42,11 @@ struct TaskMenu: View {
         }
         if task.canMoveProject { MoveToProjectMenu(task: task) }
         Divider()
-        if !onPage { Button("Start Agent", icon: "rocket") { Task { await session.launch(task: task) } } }
-        Button("Start a new agent", icon: "rocket") { Task { await session.launch(task: task, newThread: true) } }
+        // A task with an agent already has a thread: the first button opens it, the second starts another. Without one they would
+        // be the same thing, so there is one.
+        let hasThread = task.threadStatus != nil
+        if !onPage { Button(hasThread ? "Open agent" : "Start agent", icon: "rocket") { Task { await session.launch(task: task) } } }
+        if hasThread { Button("Start a new agent", icon: "rocket") { Task { await session.launch(task: task, newThread: true) } } }
         if !toolButtons {
             Button("Open in Rex", icon: "square-terminal") { Task { await session.launch(task: task, action: "rex") } }
             Button("Open in editor", icon: "code-xml") { Task { await session.launch(task: task, action: "editor") } }
