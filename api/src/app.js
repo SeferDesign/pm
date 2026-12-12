@@ -535,8 +535,14 @@ export function createApp({
     const repo = await makeRepo(plan);
     let followed = null;
     if (project) {
-      const repos = project.github_repos || [];
-      followed = await store.updateProject(project.id, { github_repos: [...repos, repo.full_name] });
+      try {
+        // The project may have changed while GitHub was answering: add to what it has now, once.
+        const repos = (await findProject(project.id)).github_repos || [];
+        followed = await store.updateProject(project.id, { github_repos: repos.includes(repo.full_name) ? repos : [...repos, repo.full_name] });
+      } catch (error) {
+        // The repository exists whatever happens here, so say where it is rather than lose it.
+        fail(isDatabaseUnavailable(error) ? 503 : error.status || 500, `${error.message} (${repoLabel(repo)} ${repo.url} was made; add it to the project's repositories in its settings)`);
+      }
       sync({ sources: ['github'] }).catch(() => {});
     }
     res.status(201).json({ repo, project: followed, message: `Made ${repoLabel(repo)}${followed ? ` and added it to ${followed.name}` : ''}` });
