@@ -29,6 +29,16 @@ struct ModelTests {
         #expect(found.clients[0].slipped.map(\.title) == ["Late one"])
     }
 
+    @Test func aTaskSomeoneElseAssignedIsNewUntilYouSeeIt() throws {
+        let json = { (extra: String) in Data(#"{"id":4,"title":"Fix login","source":"github","state":"open","focus":false,"assigned_by":"Dana","assigned_at":"2026-12-10T04:00:00.000Z"\#(extra)}"#.utf8) }
+        let fresh = try decoder.decode(PMTask.self, from: json(""))
+        #expect(fresh.isNewlyAssigned && fresh.assignedText.hasPrefix("Assigned by Dana") && fresh.assignedLabel == "Assigned by Dana")
+        let seen = try decoder.decode(PMTask.self, from: json(#","assigned_ack_at":"2026-12-10T05:00:00.000Z""#))
+        #expect(!seen.isNewlyAssigned && seen.assignedLabel == "Assigned by Dana")
+        let unknown = try decoder.decode(PMTask.self, from: Data(#"{"id":5,"title":"Quiet","source":"clickup","state":"open","focus":false,"assigned_at":"2026-12-10T04:00:00.000Z"}"#.utf8))
+        #expect(unknown.isNewlyAssigned && unknown.assignedText.hasPrefix("Assigned to you") && unknown.assignedLabel == "Assigned to you")
+    }
+
     @Test func completedTasksDecodeByDay() throws {
         let found = try decoder.decode(CompletedTasks.self, from: Data(#"{"days":{"2026-12-10":[{"id":3,"title":"Shipped","source":"github","state":"done","focus":false,"completed_at":"2026-12-10T04:00:00.000Z"}]},"zone":"UTC"}"#.utf8))
         #expect(found.days["2026-12-10"]?.map(\.title) == ["Shipped"])
@@ -369,7 +379,6 @@ struct ModelTests {
         #expect(!tasks.isEmpty)
         let _: [Project] = try await client.get("/projects")
         let _: [Client] = try await client.get("/clients")
-        let _: Changes = try await client.get("/changes")
         let _: [SyncRun] = try await client.get("/sync")
         let _: Accounts = try await client.get("/accounts")
         let _: SearchResults = try await client.get("/search", query: ["q": "the"])

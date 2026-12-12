@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { Bell, Bot, CalendarCheck, CalendarClock, CalendarDays, ChevronDown, ClipboardCheck, ChevronsUpDown, FolderKanban, Handshake, House, KeyRound, ListTodo, LogOut, NotebookPen, RefreshCw, Rocket, UserRound, Users } from 'lucide-react';
+import { Bot, CalendarCheck, CalendarClock, CalendarDays, ChevronDown, ClipboardCheck, ChevronsUpDown, FolderKanban, Handshake, House, KeyRound, ListTodo, LogOut, NotebookPen, RefreshCw, Rocket, UserRound, Users } from 'lucide-react';
 import {
   Sidebar,
   SidebarContent,
@@ -34,11 +34,9 @@ import BrandIcon from './BrandIcon.js';
 const overview = [
   { href: '/', label: 'Today', icon: CalendarCheck, iconColor: 'text-sky-600 dark:text-sky-400' },
   { href: '/in-progress', label: 'In Progress', icon: House, iconColor: 'text-muted-foreground' },
-  { href: '/changes', label: 'Changes', icon: Bell, iconColor: 'text-amber-600 dark:text-amber-400' },
   { href: '/plan', label: 'Plan', icon: CalendarClock, iconColor: 'text-emerald-600 dark:text-emerald-400' },
   { href: '/upcoming', label: 'Upcoming', icon: CalendarDays, iconColor: 'text-rose-600 dark:text-rose-400' },
-  { href: '/review', label: 'Review', icon: ClipboardCheck, iconColor: 'text-orange-600 dark:text-orange-400' },
-  { href: '/agents', label: 'Agents', icon: Bot, iconColor: 'text-indigo-600 dark:text-indigo-400' }
+  { href: '/review', label: 'Review', icon: ClipboardCheck, iconColor: 'text-orange-600 dark:text-orange-400' }
 ];
 
 const data = [
@@ -56,7 +54,8 @@ const workflows = [
 const system = [
   { href: '/sources', label: 'Sources', icon: RefreshCw, iconColor: 'text-info' },
   { href: '/linear', label: 'Linear', icon: BrandIcon, iconProps: { source: 'linear' } },
-  { href: '/accounts', label: 'Accounts', icon: KeyRound, iconColor: 'text-muted-foreground' }
+  { href: '/accounts', label: 'Accounts', icon: KeyRound, iconColor: 'text-muted-foreground' },
+  { href: '/agents', label: 'Agents', icon: Bot, iconColor: 'text-muted-foreground' }
 ];
 
 function NavItem({ pathname, item }) {

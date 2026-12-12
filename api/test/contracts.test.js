@@ -108,7 +108,6 @@ const endpoints = [
   ['project', '/v1/projects/1'],
   ['clients', '/v1/clients'],
   ['client', '/v1/clients/acme'],
-  ['changes', '/v1/changes'],
   ['sync', '/v1/sync'],
   ['accounts', '/v1/accounts'],
   ['search', '/v1/search?q=dns'],

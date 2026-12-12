@@ -50,9 +50,7 @@ struct ContractTests {
         #expect(client.client.slug == "acme" && client.projects.map(\.slug) == ["site"])
     }
 
-    @Test func changesSearchSyncAccountsAndThePulseDecode() throws {
-        let changes: Changes = try contract("changes")
-        #expect(!changes.events.isEmpty)
+    @Test func searchSyncAccountsAndThePulseDecode() throws {
         let found: SearchResults = try contract("search")
         #expect(found.tasks.map(\.title) == ["Move DNS"])
         let runs: [SyncRun] = try contract("sync")

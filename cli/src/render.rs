@@ -38,6 +38,11 @@ pub(crate) fn task_line(task: &Value) -> String {
         "idle" => dates.push_str(", agent open"),
         _ => {}
     }
+    // Someone else put it on your list.
+    if !str_of(task, "assigned_at").is_empty() && str_of(task, "state") != "done" {
+        let by = str_of(task, "assigned_by");
+        dates.push_str(&if by.is_empty() { ", assigned to you".to_string() } else { format!(", assigned by {by}") });
+    }
     // When a finished task ended, and how.
     if str_of(task, "state") == "done" {
         let day: String = str_of(task, "completed_at").chars().take(10).collect();
@@ -334,19 +339,34 @@ pub(crate) fn calendar_text(tasks: &[Value], events: &[Value], completed: &Value
     Ok(lines.join("\n"))
 }
 
-pub(crate) fn change_verb(kind: &str) -> &str {
-    match kind {
-        "new" => "new",
-        "started" => "started",
-        "finished" => "finished",
-        "reopened" => "reopened",
-        "cleared" => "left your list",
-        other => other,
+/// Keeps the tasks that someone else assigned to you and you have not seen. A server that does not know the question answers every task,
+/// so the answer is checked here too.
+pub(crate) fn only_assigned(list: Vec<Value>) -> Vec<Value> {
+    list.into_iter().filter(|task| !str_of(task, "assigned_at").is_empty() && str_of(task, "assigned_ack_at").is_empty()).collect()
+}
+
+/// Tasks someone else assigned to you, each with who and when (the source may not say who).
+pub(crate) fn assigned_text(list: &[Value]) -> String {
+    if list.is_empty() {
+        return "Nothing new has been assigned to you.".into();
     }
+    let lines: Vec<String> = list.iter().map(|task| format!("  {}\n      {}", task_line(task), assigned_note(task))).collect();
+    format!("Assigned to you ({}), `pm assigned --seen` says you have seen them\n{}", list.len(), lines.join("\n"))
+}
+
+/// "Assigned by Dana, 2 hours ago", or "Assigned to you" when the source does not say who.
+pub(crate) fn assigned_note(task: &Value) -> String {
+    let by = str_of(task, "assigned_by");
+    let at = str_of(task, "assigned_at");
+    let when = if at.is_empty() { String::new() } else { format!(", {}", crate::clock::ago(at)) };
+    if by.is_empty() { format!("Assigned to you{when}") } else { format!("Assigned by {by}{when}") }
 }
 
 pub(crate) fn task_details(task: &Value) -> String {
     let mut lines = vec![task_line(task)];
+    if !str_of(task, "assigned_at").is_empty() && str_of(task, "assigned_ack_at").is_empty() {
+        lines.push(assigned_note(task));
+    }
     let parent = str_of(task, "parent_title");
     if !parent.is_empty() {
         let id = num(task, "parent_id");
@@ -461,4 +481,25 @@ pub(crate) fn run_stats_text(stats: &Value) -> String {
         }
     }
     lines.join("\n")
+}
+
+#[cfg(test)]
+mod assigned_tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn a_new_assignment_says_who_when_the_source_does_and_stays_quiet_about_it_when_not() {
+        let by = json!({ "id": 4, "title": "Fix login", "state": "open", "assigned_by": "Dana", "assigned_at": "2026-12-10T04:00:00.000Z" });
+        let unknown = json!({ "id": 5, "title": "Quiet", "state": "open", "assigned_at": "2026-12-10T04:00:00.000Z" });
+        assert!(assigned_note(&by).starts_with("Assigned by Dana"));
+        assert!(assigned_note(&unknown).starts_with("Assigned to you"));
+        let text = assigned_text(&[by, unknown]);
+        assert!(text.starts_with("Assigned to you (2)") && text.contains("Fix login") && text.contains("Quiet"));
+        assert_eq!(assigned_text(&[]), "Nothing new has been assigned to you.");
+        // A server that ignores the question answers every task; an acknowledged one is not new either.
+        let plain = json!({ "id": 6, "title": "Plain", "state": "open" });
+        let seen = json!({ "id": 7, "title": "Seen", "assigned_at": "2026-12-10T04:00:00.000Z", "assigned_ack_at": "2026-12-10T05:00:00.000Z" });
+        assert!(only_assigned(vec![plain, seen]).is_empty());
+    }
 }

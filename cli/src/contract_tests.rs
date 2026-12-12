@@ -64,7 +64,6 @@ fn the_answers_the_cli_reads_for_counts_and_search_have_their_fields() {
         assert!(search[list].is_array(), "search has no {list} list");
     }
     assert!(contract("pulse")["version"].is_string());
-    assert!(contract("changes")["events"].is_array());
 }
 
 #[test]

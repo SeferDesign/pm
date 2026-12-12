@@ -13,6 +13,7 @@ import PullRequestStanding from '../../../components/PullRequestStanding.js';
 import TaskDescription from '../../../components/TaskDescription.js';
 import TaskLaunchButtons from '../../../components/TaskLaunchButtons.js';
 import AgentRuns from '../../../components/AgentRuns.js';
+import AssignedToYou from '../../../components/AssignedToYou.js';
 import TaskList, { TaskRow } from '../../../components/TaskList.js';
 
 export const metadata = { title: 'Task' };
@@ -27,6 +28,7 @@ export default async function TaskPage({ params }) {
       <PageHeading title={task.title}>
         <TaskLaunchButtons task={task} />
       </PageHeading>
+      <AssignedToYou tasks={task.assigned_at && !task.assigned_ack_at && task.state !== 'done' ? [task] : []} heading={false} />
       <ul className="task-list"><TaskRow key={`${task.id}-${task.updated_at}`} task={task} links={links} detail /></ul>
       {task.kind === 'pr' ? <PullRequestActions task={task} /> : null}
       <dl className="fact-list">

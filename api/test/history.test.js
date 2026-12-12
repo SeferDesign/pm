@@ -54,7 +54,7 @@ test('finished tasks can be listed by when they finished', async () => {
   assert.deepEqual([old.length, recent.length], [0, 1]);
 });
 
-test('planning a task is pm\'s own, survives syncs, and the changes feed counts what is new since you looked', async () => {
+test('planning a task is pm\'s own and survives syncs', async () => {
   const store = new MemoryStore();
   const client = await store.createClient({ slug: 'acme', name: 'Acme' });
   await store.createProject({ client_id: client.id, slug: 'app', name: 'App', linear_targets: [{ kind: 'team', id: 'ENG' }], assigned_only: false });
@@ -69,11 +69,6 @@ test('planning a task is pm\'s own, survives syncs, and the changes feed counts 
 
   const scheduled = (await inject(app, { url: '/v1/tasks?scheduled=true', headers: auth })).json();
   assert.deepEqual(scheduled.map((task) => task.external_id), ['ENG-1']);
-
-  const changes = (await inject(app, { url: '/v1/changes', headers: auth })).json();
-  assert.deepEqual([changes.unseen, changes.events.map((event) => event.title)], [1, ['ENG-2']]);
-  await inject(app, { method: 'POST', url: '/v1/changes/seen', headers: auth });
-  assert.equal((await inject(app, { url: '/v1/changes', headers: auth })).json().unseen, 0);
 });
 
 test('a client\'s week reads as an update: what finished, what is under way, what is coming up', async () => {

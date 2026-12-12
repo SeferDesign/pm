@@ -69,20 +69,6 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
     if (!q || q.length < 2) return res.json({ tasks: [], projects: [], clients: [], notes: [] });
     return res.json(await searchIndex.search(q));
   }));
-  // ---------------------------------------------------------------------------------------------------------- changes
-  //
-  // What changed at GitHub, ClickUp and Linear between syncs: new tasks, started, finished, reopened, cleared (closed or
-  // no longer yours). `unseen` counts those since you last looked; POST /changes/seen says you have.
-
-  v1.get('/changes', route(async (req, res) => {
-    const seenAt = await store.getSetting('changes_seen_at');
-    const events = (await store.listEvents({ limit: req.query.limit })).map((event) => ({ ...event, unseen: !seenAt || event.created_at > seenAt }));
-    res.json({ events, unseen: events.filter((event) => event.unseen).length, seen_at: seenAt });
-  }));
-  v1.post('/changes/seen', route(async (req, res) => {
-    await store.setSetting('changes_seen_at', new Date().toISOString());
-    res.json({ unseen: 0 });
-  }));
   // ------------------------------------------------------------------------------------------------------------ sync
 
   v1.get('/sync', route(async (req, res) => res.json(await store.listSyncRuns())));

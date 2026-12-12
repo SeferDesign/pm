@@ -122,6 +122,13 @@ export class MemoryStore {
     if (!quiet) this.event(added, 'new', task.status);
     return { id: added.id, created: true, previous: null };
   }
+  async markAssigned(id, { by = null, at = null }) {
+    Object.assign(this.tasks.find((task) => task.id === id), { assigned_by: by, assigned_at: at ? new Date(at).toISOString() : this.clock(), assigned_ack_at: null });
+  }
+  async acknowledgeAssignment(id) {
+    const task = this.tasks.find((item) => item.id === id);
+    if (task?.assigned_at) task.assigned_ack_at = this.clock();
+  }
   async scopeSize(scope) {
     return this.tasks.filter((task) => task.scope === scope).length;
   }
@@ -137,9 +144,6 @@ export class MemoryStore {
   async listEvents({ since } = {}) {
     return [...this.events].reverse().filter((event) => !since || event.created_at > since);
   }
-  async countEvents({ since } = {}) {
-    return (await this.listEvents({ since })).length;
-  }
   async pruneEvents() {
     return 0;
   }
@@ -151,13 +155,14 @@ export class MemoryStore {
   async deleteStaleScopes(source, liveScopes) {
     this.tasks = this.tasks.filter((task) => task.source !== source || liveScopes.includes(task.scope));
   }
-  async listTasks({ projectId, clientId, state = 'open', scheduled, finishedSince, kind, linkedPullRequests = false, agents = false, q } = {}) {
+  async listTasks({ projectId, clientId, state = 'open', scheduled, finishedSince, kind, linkedPullRequests = false, agents = false, assigned = false, q } = {}) {
     const decorated = this.tasks.map((task) => this.decorate(task));
     return decorated.filter((task) => (!projectId || task.project_id === projectId) && (!clientId || task.client_id === clientId)
       && (state === 'all' || (state === 'open' ? task.state !== 'done' : task.state === state))
       && (!q || [task.title, task.external_id, task.section].some((value) => String(value || '').toLowerCase().includes(String(q).toLowerCase())))
       && (!kind || task.kind === kind)
       && (!agents || ['needs_you', 'working'].includes(task.thread_status))
+      && (!assigned || (task.assigned_at && !task.assigned_ack_at && task.state !== 'done'))
       && (!scheduled || (task.state !== 'done' && (task.planned_for || task.due_date)))
       && (!finishedSince || (task.state === 'done' && task.completed_at && task.completed_at >= finishedSince))
       && (linkedPullRequests || !(task.kind === 'pr' && task.closes_key && decorated.some((other) => other.external_key === task.closes_key && other.state !== 'done'))));

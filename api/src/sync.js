@@ -10,6 +10,8 @@ import { fetchJiraIssues } from './sources/jira.js';
 import { sqlTime } from './db/store.js';
 import { linkPullRequests } from './links.js';
 import { observeTask } from './notifications/observe.js';
+import { isOwnPullRequest } from './notifications/detect.js';
+import { arrivedOnYourList, findAssigner } from './assignments.js';
 import { watchRateLimits } from './sync-health.js';
 import { credentialsFor, identify, loadCredentials, readWithCredentials } from './accounts.js';
 
@@ -175,7 +177,15 @@ async function runSyncNow(store, { sources = sourceNames, projectIds = null, set
   const credentials = remote.length ? await loadCredentials(store, settings, { fetch }) : { github: [], clickup: [], linear: [], jira: [] };
   // The GitHub accounts' logins tell which pull requests are yours; what a change to a task means is recorded as a notification.
   const logins = credentials.github.map((credential) => credential.user?.login).filter(Boolean);
-  const observe = (change) => observeTask(store, { ...change, logins });
+  // A task that has just come to you is noted with who assigned it (unless that was you), and the notification names them.
+  const observe = async (change) => {
+    let assignment = null;
+    if (arrivedOnYourList(change) && !isOwnPullRequest(change.task, logins)) {
+      assignment = (await findAssigner(change.task, change.project, credentials, { fetch })) || { by: null, at: null, self: false };
+      if (!assignment.self) await store.markAssigned(change.change.id, assignment);
+    }
+    return observeTask(store, { ...change, logins, assignment });
+  };
   const jobs = {
     markdown: () => syncMarkdown(store, { notesRoot: settings.notesRoot }),
     github: () => syncRemote(store, 'github', {

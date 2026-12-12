@@ -9,11 +9,12 @@ export const tasksMethods = {
    * without doing it) or all. A pull request that names an open task is shown with that task instead of on its
    * own, unless `linkedPullRequests` asks for them.
    */
-  async listTasks({ clientId, projectId, source, state = 'open', focus, q, scheduled, finishedSince, kind, linkedPullRequests = false, agents = false, limit = 500 } = {}) {
+  async listTasks({ clientId, projectId, source, state = 'open', focus, q, scheduled, finishedSince, kind, linkedPullRequests = false, agents = false, assigned = false, limit = 500 } = {}) {
     const where = ['c.archived = FALSE', "(p.id IS NULL OR p.status <> 'done')"];
     const values = [];
     if (!linkedPullRequests) where.push(hideLinkedPullRequests);
     if (agents) where.push("EXISTS (SELECT 1 FROM task_threads th WHERE th.task_id = t.id AND th.status IN ('needs_you', 'working'))");
+    if (assigned) where.push("t.assigned_at IS NOT NULL AND t.assigned_ack_at IS NULL AND t.state IN ('open', 'active')");
     if (scheduled) where.push("t.state IN ('open', 'active') AND (t.planned_for IS NOT NULL OR t.due_date IS NOT NULL)");
     if (finishedSince) { where.push("t.state = 'done' AND t.completed_at >= ?"); values.push(sqlTime(new Date(finishedSince))); }
     if (clientId) { where.push('t.client_id = ?'); values.push(clientId); }
@@ -133,6 +134,16 @@ export const tasksMethods = {
   async recordEvent({ task_id = null, row, kind, detail = null }) {
     await this.pool.query('INSERT INTO task_events (task_id, client_id, project_id, source, kind, title, detail) VALUES (?, ?, ?, ?, ?, ?, ?)',
       [task_id, row.client_id, row.project_id ?? null, row.source, kind, String(row.title).slice(0, 1024), detail ? String(detail).slice(0, 255) : null]);
+  },
+
+  /** Notes that someone else put a task on your list (`by` is null when the source does not say who). Seen again later, it counts as news again. */
+  async markAssigned(id, { by = null, at = null }) {
+    await this.pool.query('UPDATE tasks SET assigned_by = ?, assigned_at = ?, assigned_ack_at = NULL WHERE id = ?', [by ? String(by).slice(0, 255) : null, sqlTime(at ? new Date(at) : new Date()), id]);
+  },
+
+  /** You have seen who assigned it: it stops being listed as new. */
+  async acknowledgeAssignment(id) {
+    await this.pool.query('UPDATE tasks SET assigned_ack_at = UTC_TIMESTAMP() WHERE id = ? AND assigned_at IS NOT NULL', [id]);
   },
 
   /** How many tasks a scope has, so a project's first sync can be told apart from later ones. */

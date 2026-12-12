@@ -103,11 +103,34 @@ pub(crate) fn run(command: Cmd, out: &Out) -> Result<()> {
             out.done(format!("{message}: {}", task_line(&task)), json!({ "task": task }));
             Ok(())
         }
+        Cmd::Assigned { seen, ids } => {
+            if !ids.is_empty() && !seen {
+                return Err(anyhow::anyhow!("Task ids go with --seen: `pm assigned --seen 12 14`"));
+            }
+            let found = api.get("/tasks?assigned=true&limit=50")?;
+            let list = only_assigned(found.as_array().cloned().unwrap_or_default());
+            let text = assigned_text(&list);
+            if seen {
+                let chosen: Vec<&Value> = list.iter().filter(|task| ids.is_empty() || ids.contains(&(num(task, "id") as u64))).collect();
+                for task in &chosen {
+                    api.patch(&format!("/tasks/{}", num(task, "id")), &json!({ "assignment_seen": true }))?;
+                }
+                out.done(format!("{text}
+
+Marked {} seen.", chosen.len()), json!({ "tasks": list, "seen": chosen.len() }));
+            } else {
+                out.done(text, json!({ "tasks": list }));
+            }
+            Ok(())
+        }
         Cmd::Today => {
             let tasks = api.get("/tasks?scheduled=true&limit=500")?;
             let list: Vec<Value> = tasks.as_array().cloned().unwrap_or_default().into_iter().filter(|task| is_due_soon(task, &today())).collect();
             let text = if list.is_empty() { "Nothing is overdue, or planned or due today or tomorrow. `pm upcoming` shows what is further out.".to_string() } else { upcoming_text(&list, &[], &today()) };
-            out.done(text, json!({ "tasks": list }));
+            // What someone else put on your list comes first, as on the Today page (an older server has none).
+            let assigned = only_assigned(api.get("/tasks?assigned=true&limit=50").ok().and_then(|found| found.as_array().cloned()).unwrap_or_default());
+            let text = if assigned.is_empty() { text } else { format!("{}\n\n{text}", assigned_text(&assigned)) };
+            out.done(text, json!({ "tasks": list, "assigned": assigned }));
             Ok(())
         }
         Cmd::Next { start } => {
@@ -180,18 +203,6 @@ pub(crate) fn run(command: Cmd, out: &Out) -> Result<()> {
             };
             let text = if list.is_empty() && events.is_empty() { nothing.to_string() } else { upcoming_text(&list, &events, &now) };
             out.done(text, json!({ "tasks": tasks, "events": events }));
-            Ok(())
-        }
-        Cmd::Changes { keep } => {
-            let changes = api.get("/changes?limit=100")?;
-            let lines: Vec<String> = changes["events"].as_array().cloned().unwrap_or_default().iter().map(|event| format!(
-                "{} {:<14} {}  ({}{})", if event["unseen"].as_bool() == Some(true) { "*" } else { " " }, change_verb(str_of(event, "kind")), str_of(event, "title"),
-                str_of(event, "source"), Some(str_of(event, "client_name")).filter(|name| !name.is_empty()).map(|name| format!(", {name}")).unwrap_or_default())).collect();
-            let text = if lines.is_empty() { "Nothing has changed yet.".to_string() } else { format!("{}\n(* = new since you last looked)", lines.join("\n")) };
-            if !keep && num(&changes, "unseen") > 0 {
-                api.post("/changes/seen", &json!({}))?;
-            }
-            out.done(text, json!({ "changes": changes }));
             Ok(())
         }
         Cmd::Runs { task, days } => {

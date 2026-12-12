@@ -130,7 +130,5 @@
     "host": null
   },
   "agents": [],
-  "changes": {
-    "unseen": 2
-  }
+  "assigned": []
 }

@@ -5,8 +5,8 @@
 import { bucketTasks } from './schedule.js';
 
 export const pages = [
-  ['Today', '/'], ['In Progress', '/in-progress'], ['Changes', '/changes'], ['Plan', '/plan'], ['Upcoming', '/upcoming'], ['Review', '/review'], ['Agents', '/agents'], ['Tasks', '/tasks'], ['Projects', '/projects'],
-  ['Clients', '/clients'], ['Notes', '/notes'], ['Sources', '/sources'], ['Linear', '/linear'], ['Workflows', '/workflows'], ['Onboarding', '/workflows/onboarding'], ['Meeting', '/workflows/meeting'], ['Accounts', '/accounts']
+  ['Today', '/'], ['In Progress', '/in-progress'], ['Plan', '/plan'], ['Upcoming', '/upcoming'], ['Review', '/review'], ['Tasks', '/tasks'], ['Projects', '/projects'],
+  ['Clients', '/clients'], ['Notes', '/notes'], ['Sources', '/sources'], ['Linear', '/linear'], ['Workflows', '/workflows'], ['Onboarding', '/workflows/onboarding'], ['Meeting', '/workflows/meeting'], ['Accounts', '/accounts'], ['Agents', '/agents']
 ];
 
 // Commands are found by what they do as well as by name (`calendar` finds Plan my day), as in the launcher.

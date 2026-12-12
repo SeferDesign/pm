@@ -275,6 +275,7 @@ struct TaskRow: View {
                 FlowLayout(spacing: 6) {
                     if showClient, let client = task.clientName { ClientChip(name: client, color: task.clientColorValue) }
                     if showProject, let project = task.projectName { ProjectChip(name: project) }
+                    if let label = task.assignedLabel { Chip(label, icon: "user-round", tint: Theme.accent).help(task.assignedText) }
                     if let plan = task.plannedFor, !task.isDone { Chip(Day.relative(plan), icon: "calendar") }
                     if let due = task.dueText { Chip(due, icon: "flag", tint: task.isOverdue ? Theme.danger : Theme.secondary) }
                     ForEach(task.prStatus?.problemTexts ?? [], id: \.self) { Chip($0, icon: "triangle-alert", tint: Theme.danger) }
@@ -300,6 +301,7 @@ struct TaskRow: View {
             if let plan = task.plannedFor, !task.isDone { Chip(Day.relative(plan), icon: "calendar") }
             if let due = task.dueText { Chip(due, icon: "flag", tint: task.isOverdue ? Theme.danger : Theme.secondary) }
             if let problem = task.prStatus?.problemTexts.first { Chip(problem, icon: "triangle-alert", tint: Theme.danger) }
+            if let label = task.assignedLabel { Chip(label, icon: "user-round", tint: Theme.accent).help(task.assignedText) }
             if showClient, let client = task.clientName { ClientChip(name: client, color: task.clientColorValue) }
             if showProject, let project = task.projectName { ProjectChip(name: project) }
         }

@@ -180,6 +180,35 @@ struct TaskSection: Identifiable {
     var id: String { title }
 }
 
+/// Tasks someone else put on your list that you have not yet said you have seen: who assigned each, and a button to say so.
+struct AssignedSection: View {
+    @Environment(AppSession.self) private var session
+    @Environment(AppRouter.self) private var router
+
+    var body: some View {
+        let tasks = session.overview?.assigned ?? []
+        if !tasks.isEmpty {
+            VStack(spacing: 0) {
+                GroupHeader(title: "Assigned to you", count: tasks.count, tint: Theme.accent, icon: "user-round")
+                ForEach(tasks) { task in
+                    HStack(spacing: 10) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(task.title).font(Theme.body).lineLimit(2).foregroundStyle(Theme.primary)
+                            Text(([task.assignedText, task.clientName, task.projectName].compactMap { $0 }).joined(separator: " · ")).font(Theme.small).foregroundStyle(Theme.secondary).lineLimit(1)
+                        }
+                        Spacer(minLength: 8)
+                        Button { Task { await session.markAssignmentSeen(task) } } label: { Label("Got it", icon: "check") }.buttonStyle(.quiet)
+                    }
+                    .padding(.horizontal, 14).padding(.vertical, 8)
+                    .contentShape(Rectangle())
+                    .onTapGesture { router.select(task) }
+                    Divider().overlay(Theme.divider)
+                }
+            }
+        }
+    }
+}
+
 struct TaskSections: View {
     @Environment(AppRouter.self) private var router
     var sections: [TaskSection]
@@ -319,6 +348,16 @@ private struct TaskDetailBody: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
+                if task.isNewlyAssigned {
+                    HStack(spacing: 8) {
+                        Lucide("user-round", size: 14).foregroundStyle(Theme.accent)
+                        Text(task.assignedText).font(Theme.small.weight(.medium)).foregroundStyle(Theme.primary)
+                        Spacer(minLength: 8)
+                        Button { Task { await session.markAssignmentSeen(task) } } label: { Label("Got it", icon: "check") }.buttonStyle(.quiet)
+                    }
+                    .padding(10)
+                    .background(Theme.raised, in: RoundedRectangle(cornerRadius: 6))
+                }
                 HStack(spacing: 8) {
                     StatusIcon(state: task.shownState, size: 16)
                     Text(task.status.map { $0.capitalized } ?? StatusIcon.name(task.shownState)).font(Theme.small).foregroundStyle(Theme.secondary)
@@ -512,6 +551,7 @@ private struct FlowChips: View {
                     ProjectChip(name: project)
                 }
             }
+            if let label = task.assignedLabel { Chip(label, icon: "user-round", tint: Theme.accent).help(task.assignedText) }
             DueChip(task: task)
             if let plan = task.plannedFor { Chip("Planned \(Day.relative(plan))", icon: "calendar") }
             if let blockers = task.blockedBy, !blockers.isEmpty { Chip("Blocked by \(blockers.map(\.id).joined(separator: ", "))", icon: "ban", tint: Theme.danger) }

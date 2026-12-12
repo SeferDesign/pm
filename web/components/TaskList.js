@@ -3,10 +3,10 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Calendar, CalendarClock, CalendarPlus, Check, Circle, CircleCheck, CircleDot, CircleX, Clipboard, Code, FolderInput, Link2, MoreHorizontal, Ban, Repeat, Rocket, RotateCcw, Star, SquareTerminal, Trash2 } from 'lucide-react';
+import { Calendar, CalendarClock, CalendarPlus, Check, Circle, CircleCheck, CircleDot, CircleX, Clipboard, Code, FolderInput, Link2, MoreHorizontal, Ban, Repeat, Rocket, RotateCcw, Star, SquareTerminal, Trash2, UserRound } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
-import { appLink, canChangeDueDate, canDeleteTask, canMoveProject, deleteWarning, formatDate, linkTarget, shownState, sourceLabels, sourceUrl, stateLabels, taskDates, today } from '../lib/format.js';
+import { appLink, assignedLabel, canChangeDueDate, canDeleteTask, canMoveProject, deleteWarning, formatDate, linkTarget, shownState, sourceLabels, sourceUrl, stateLabels, taskDates, timeAgo, today } from '../lib/format.js';
 import { copyPrompt, copyTaskUrl, launch } from '../lib/launch.js';
 import { addDays, nextMonday } from '../lib/schedule.js';
 import PullRequestStanding from './PullRequestStanding.js';
@@ -236,6 +236,11 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
           <div className="task-meta">
             {showClient && current.client_slug ? <ClientPill slug={current.client_slug} name={current.client_name} task={current} /> : null}
             {showProject && current.project_id ? <ProjectPill id={current.project_id} name={current.project_name} /> : null}
+            {assignedLabel(current) ? (
+              <Badge variant="outline" className="gap-1 px-1.5 py-0 text-[11px] font-normal text-info" title={`${assignedLabel(current)}${current.assigned_at ? `, ${timeAgo(current.assigned_at)}` : ''}`}>
+                <UserRound className="size-3" aria-hidden="true" />{assignedLabel(current)}
+              </Badge>
+            ) : null}
             {detail ? null : <SourceBadge task={current} />}
             {!depth && current.parent_title ? (
               current.parent_id
