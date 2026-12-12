@@ -80,7 +80,8 @@ enum CTWork: Equatable {
 /// What to record and where its note goes, chosen before recording (prefilled from the page the button is on).
 struct CTRecordRequest: Identifiable, Equatable {
     let id = UUID()
-    var title: String = "Meeting"
+    static let defaultTitle = "Meeting"
+    var title: String = Self.defaultTitle
     var task: Int?
     var project: Int?
     var client: String?

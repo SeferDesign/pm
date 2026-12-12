@@ -91,7 +91,7 @@ private struct ClientOnboarding: View {
                         .keyboardShortcut(.defaultAction)
                 }
             }
-            .formStyle(.grouped)
+            .pageForm()
         }
         .task { await loadSources() }
         .task(id: needsTeam) { await loadTeams() }
@@ -196,7 +196,7 @@ private struct ProjectOnboarding: View {
                     .keyboardShortcut(.defaultAction)
             }
         }
-        .formStyle(.grouped)
+        .pageForm()
         .task { await load() }
         .task(id: client) { await loadTeams() }
         .onChange(of: offered?.map(\.key)) { _, keys in

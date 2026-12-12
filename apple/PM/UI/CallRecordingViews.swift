@@ -86,7 +86,8 @@ struct RecordMeetingView: View {
         projects = await loadedProjects ?? []
         let clientName = request.client.flatMap { slug in clients.first { $0.slug == slug }?.name }
             ?? request.project.flatMap { id in projects.first { $0.id == id }?.clientName }
-        if let clientName, title == request.title { title = "Meeting with \(clientName)" }
+        // A title you already typed (on the Meeting workflow) is kept.
+        if let clientName, request.title == CTRecordRequest.defaultTitle { title = "Meeting with \(clientName)" }
     }
 
     private func start() {

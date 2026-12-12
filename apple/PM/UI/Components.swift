@@ -306,6 +306,17 @@ struct GroupHeader: View {
     }
 }
 
+extension View {
+    /// A form that is a whole page sits on the page's own background: on the Mac a grouped form paints a different colour of its own.
+    func pageForm() -> some View {
+        #if os(macOS)
+        formStyle(.grouped).scrollContentBackground(.hidden)
+        #else
+        formStyle(.grouped)
+        #endif
+    }
+}
+
 /// The page title row.
 struct PageTitle<Actions: View>: View {
     var title: String
