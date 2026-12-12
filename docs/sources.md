@@ -229,8 +229,10 @@ deleted task stay, untied. There is no undo. The MCP server does not offer it: a
   `pm client edit <client> --clickup-workspace "<id or part of the name>"`. A client can be tied to one workspace; the Apple
   apps show it on the client's page.
 - **A pm project to ClickUp lists**: pick them under *ClickUp lists, folders and spaces* in the project's settings. Once the
-  client is tied to a workspace, that workspace's spaces, folders and lists are listed first, marked *In <workspace>*. Your ClickUp Personal List, and any other lists or folders shared with you that sit
-  outside the spaces you can open, are offered too, under *Personal and shared with you* (`pm lists` shows them as well).
+  client is tied to a workspace, that workspace's spaces, folders and lists are listed first, marked *In <workspace>*. Your ClickUp Personal List, and lists and folders shared with you, that
+  sit outside the spaces you can open are offered too, under *Personal and shared with you*. ClickUp lists a Personal List
+  nowhere, so pm finds it from a task assigned to you; with none yet, paste its link (right-click it in ClickUp's sidebar,
+  *Copy link*) and press Add. `pm lists` shows them as well.
 
 - **Seeing what is tied**: the **Linear** page (sidebar, on the web, Mac, iPhone and iPad) lists every project and initiative your
   connected Linear accounts can see, finished ones too. A project says which pm projects follow it (or, when none do, which

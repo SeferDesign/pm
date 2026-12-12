@@ -5,7 +5,7 @@ export const clickupKinds = ['list', 'folder', 'space'];
 
 /**
  * A list, folder or space to follow: "list:901234", "space:9012", a bare id (a list), or a ClickUp URL
- * (".../v/li/901234", ".../v/f/9012", ".../v/s/9012", or "?list=901234"). Returns { kind, id } or null.
+ * (".../v/li/901234", ".../v/l/6-901234-1", ".../v/f/9012", ".../v/s/9012", or "?list=901234"). Returns { kind, id } or null.
  */
 export function normalizeClickupTarget(value) {
   if (!value) return null;
@@ -14,7 +14,8 @@ export function normalizeClickupTarget(value) {
   if (/^\d+$/.test(text)) return { kind: 'list', id: text };
   const prefixed = text.match(/^(list|folder|space):\s*(\d+)$/i);
   if (prefixed) return { kind: prefixed[1].toLowerCase(), id: prefixed[2] };
-  const list = text.match(/\/li\/(\d+)/) || text.match(/[?&]list=(\d+)/);
+  // A list's own page, as ClickUp copies its link: ".../v/l/6-901234-1" (the Personal List's too).
+  const list = text.match(/\/li\/(\d+)/) || text.match(/[?&]list=(\d+)/) || text.match(/\/v\/l\/6-(\d+)/);
   if (list) return { kind: 'list', id: list[1] };
   const folder = text.match(/\/f\/(\d+)/);
   if (folder) return { kind: 'folder', id: folder[1] };

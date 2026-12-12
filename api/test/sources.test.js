@@ -41,6 +41,7 @@ test('ClickUp lists, folders and spaces can be given as ids or URLs, and closed 
     'Folder: 77': { kind: 'folder', id: '77' },
     'https://app.clickup.com/9011/v/li/901234567': { kind: 'list', id: '901234567' },
     'https://app.clickup.com/9011/v/l/6-901234567-1?list=55': { kind: 'list', id: '55' },
+    'https://app.clickup.com/9011/v/l/6-901417764352-1': { kind: 'list', id: '901417764352' },
     'https://app.clickup.com/9011/v/f/123/456': { kind: 'folder', id: '123' },
     'https://app.clickup.com/9011/v/s/90110': { kind: 'space', id: '90110' },
     'https://app.clickup.com/9011/v/o/s/90110': { kind: 'space', id: '90110' }
