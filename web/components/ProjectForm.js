@@ -96,7 +96,7 @@ function GithubReposField({ repos, onChange }) {
   };
   return (
     <div className="form-field form-field-wide">
-      <label className="form-label" htmlFor="project-github-repo">GitHub repositories</label>
+      <label className="form-label" htmlFor="project-github-repo">Repositories</label>
       {repos.length ? (
         <ul className="flex flex-wrap gap-2">
           {repos.map((repo, index) => (
@@ -164,8 +164,8 @@ function AccountSelect({ provider, label, accounts, value, onChange }) {
 function PathField({ id, value, onChange, placeholder, onChoose, chooseLabel = 'Choose…' }) {
   const [busy, setBusy] = useState(false);
   return (
-    <div className="flex gap-2">
-      <Input id={id} value={value} onChange={onChange} placeholder={placeholder} className="font-mono text-xs" />
+    <div className="flex flex-wrap gap-2">
+      <Input id={id} value={value} onChange={onChange} placeholder={placeholder} className="min-w-40 flex-1 font-mono text-xs" />
       <Button type="button" variant="outline" disabled={busy} onClick={async () => { setBusy(true); await onChoose(); setBusy(false); }}>
         <FolderOpen aria-hidden="true" /> {busy ? 'Waiting…' : chooseLabel}
       </Button>
@@ -196,6 +196,29 @@ function ReposField({ repos, onChange, projectName }) {
       ))}
       <div><Button type="button" variant="outline" size="sm" disabled={!rows.at(-1)?.trim()} onClick={() => onChange([...rows, ''])}><Plus aria-hidden="true" /> Add another folder</Button></div>
       <span className="form-help">The folders on your Mac. Needed to start agents, Rex tabs and the editor. With more than one, starting work asks which folder; the first is listed first.</span>
+    </div>
+  );
+}
+
+/** One titled card of the form, with a line saying what its fields are for. */
+function FormSection({ title, description, children }) {
+  return (
+    <section className="rounded-lg border border-border bg-card">
+      <header className="border-b border-border px-4 py-3 sm:px-5">
+        <h3 className="text-sm font-semibold">{title}</h3>
+        {description ? <p className="mt-0.5 text-sm text-muted-foreground">{description}</p> : null}
+      </header>
+      <div className="grid grid-cols-1 items-start gap-x-6 gap-y-5 p-4 sm:grid-cols-2 sm:p-5">{children}</div>
+    </section>
+  );
+}
+
+/** What a project reads from one source, under the source's own logo: its places and the account that reads them. */
+function SourceGroup({ source, name, children }) {
+  return (
+    <div className="form-field-wide col-span-full grid grid-cols-1 items-start gap-x-6 gap-y-5 border-t border-border pt-4 first:border-0 first:pt-0 sm:grid-cols-2">
+      <h4 className="col-span-full flex items-center gap-2 text-sm font-medium"><BrandIcon source={source} className="size-4" />{name}</h4>
+      {children}
     </div>
   );
 }
@@ -279,108 +302,127 @@ export default function ProjectForm({ project, clients, defaultClient, accounts 
   }
 
   return (
-    <form onSubmit={submit} className="record-form">
-      <h3 className="form-section first:mt-0 first:border-0 first:pt-0">Basics</h3>
-      {!project ? (
-        <div className="form-field">
-          <span className="form-label">Client</span>
-          <RichSelect aria-label="Client" value={values.client} onValueChange={pick('client')} placeholder="Choose…"
-            options={clients.map((client) => ({ value: client.slug, label: client.name, icon: <ColorDot color={client.color} /> }))} />
-        </div>
-      ) : null}
-      <label className="form-field">
-        <span className="form-label">Name</span>
-        <Input value={values.name} onChange={set('name')} required />
-      </label>
-      <div className="form-field">
-        <span className="form-label">Status</span>
-        <RichSelect aria-label="Status" value={values.status} onValueChange={pick('status')}
-          options={[
-            { value: 'active', label: 'Active', icon: <ColorDot color="#22c55e" /> },
-            { value: 'paused', label: 'Paused', icon: <ColorDot color="#f59e0b" /> },
-            { value: 'done', label: 'Done', icon: <ColorDot color="#94a3b8" /> }
-          ]} />
-      </div>
-      <label className="form-field form-field-wide">
-        <span className="form-label">Description</span>
-        <Textarea value={values.description} onChange={set('description')} rows={3} />
-      </label>
-      <h3 className="form-section">Code and agents</h3>
-      <ReposField repos={values.repos} projectName={values.name} onChange={(repos) => setValues((previous) => ({ ...previous, repos }))} />
-      <label className="form-field form-field-wide">
-        <span className="form-label">Standing instructions for agents</span>
-        <Textarea value={values.instructions} onChange={set('instructions')} rows={3} placeholder="Run the tests before finishing. Use pnpm." />
-        <span className="form-help">Added to every prompt for this project, after the client&apos;s own instructions.</span>
-      </label>
-      <div className="form-field">
-        <span className="form-label">Pull requests</span>
-        <RichSelect aria-label="Pull requests" value={values.auto_pr} onValueChange={pick('auto_pr')}
-          options={[
-            { value: 'client', label: `Client's setting (${clientAutoPr ? 'open one' : "don't open"})`, icon: <Users /> },
-            { value: 'true', label: 'Open one when an agent finishes', icon: <GitPullRequest /> },
-            { value: 'false', label: "Don't open one unless I ask", icon: <GitPullRequestClosed /> }
-          ]} />
-      </div>
-      <details className="form-field-wide col-span-full rounded-md border border-border px-3 py-2">
-        <summary className="cursor-pointer text-sm font-medium">More agent options</summary>
-        <div className="mt-3 grid grid-cols-1 gap-6 sm:grid-cols-2">
+    <form onSubmit={submit} className="grid w-full max-w-3xl gap-6">
+      <FormSection title="General" description="What the project is called and where it stands.">
+        {!project ? (
           <div className="form-field">
-            <span className="form-label">Agent app</span>
-            <RichSelect aria-label="Agent app" value={values.agent_app} onValueChange={pick('agent_app')}
-              options={agentAppOptions({ value: '', label: 'Default (chosen in Settings)', icon: <Users /> })} />
-            <span className="form-help">Where Start Agent runs for this project. Claude Code and Codex start in a Rex tab.</span>
+            <span className="form-label">Client</span>
+            <RichSelect aria-label="Client" value={values.client} onValueChange={pick('client')} placeholder="Choose…"
+              options={clients.map((client) => ({ value: client.slug, label: client.name, icon: <ColorDot color={client.color} /> }))} />
           </div>
-          <label className="form-field">
-            <span className="form-label">Base branch</span>
-            <Input value={values.base_branch} onChange={set('base_branch')} placeholder="origin's default" />
-          </label>
+        ) : null}
         <label className="form-field">
-          <span className="form-label">Agent provider</span>
-          <Input value={values.agent_provider} onChange={set('agent_provider')} placeholder="T3's default" />
+          <span className="form-label">Name</span>
+          <Input value={values.name} onChange={set('name')} required />
         </label>
-        <label className="form-field">
-          <span className="form-label">Agent model</span>
-          <Input value={values.agent_model} onChange={set('agent_model')} placeholder="claude-opus-5-5" />
-          <span className="form-help">For T3 Code, which needs both: the provider instance id (see `t3 thread start --help`) and a model slug.</span>
-        </label>
+        <div className="form-field">
+          <span className="form-label">Status</span>
+          <RichSelect aria-label="Status" value={values.status} onValueChange={pick('status')}
+            options={[
+              { value: 'active', label: 'Active', icon: <ColorDot color="#22c55e" /> },
+              { value: 'paused', label: 'Paused', icon: <ColorDot color="#f59e0b" /> },
+              { value: 'done', label: 'Done', icon: <ColorDot color="#94a3b8" /> }
+            ]} />
         </div>
-      </details>
-      <h3 className="form-section">Where its tasks come from</h3>
-      <GithubReposField repos={values.github_repos} onChange={(repos) => setValues((previous) => ({ ...previous, github_repos: repos }))} />
-      <AccountSelect provider="github" label="GitHub" accounts={accounts} value={values.github_account_id} onChange={pick('github_account_id')} />
-      <TargetsField key={`clickup-${workspace?.id || 'none'}`} provider="clickup" tie={clickupTie} label="ClickUp lists, folders and spaces" placeholder="Search spaces, folders and lists, or paste a ClickUp URL"
-        help={`Pick from your connected ClickUp accounts, or paste a URL or id and press Add. A folder or space includes every list in it.${workspace ? ` Places in ${workspace.name || 'the client’s workspace'} are listed first.` : ' Tie the client to a ClickUp workspace (in its settings) to see its places first.'}`}
-        targets={values.clickup_targets} onChange={(targets) => setValues((previous) => ({ ...previous, clickup_targets: targets }))} />
-      <AccountSelect provider="clickup" label="ClickUp" accounts={accounts} value={values.clickup_account_id} onChange={pick('clickup_account_id')} />
-      <TargetsField key={`linear-${initiative?.id || 'none'}`} provider="linear" tie={linearTie} label="Linear teams and projects" placeholder="Search teams and projects, or paste a Linear URL"
-        help={`Pick from your connected Linear accounts, or type a team key (ENG) or paste a team or project URL and press Add.${initiative ? ` Projects in ${initiative.name || 'the client’s initiative'} are listed first.` : ' Tie the client to a Linear initiative (in its settings) to see its projects first.'}`}
-        targets={values.linear_targets} onChange={(targets) => setValues((previous) => ({ ...previous, linear_targets: targets }))} />
-      <AccountSelect provider="linear" label="Linear" accounts={accounts} value={values.linear_account_id} onChange={pick('linear_account_id')} />
-      <TargetsField provider="jira" label="Jira projects" placeholder="Search Jira projects, or type a key (WEB) or paste a link"
-        help="Pick from your connected Jira accounts, or type a project key or paste a link to the project or one of its issues and press Add."
-        targets={values.jira_targets} onChange={(targets) => setValues((previous) => ({ ...previous, jira_targets: targets }))} />
-      <AccountSelect provider="jira" label="Jira" accounts={accounts} value={values.jira_account_id} onChange={pick('jira_account_id')} />
-      <fieldset className="form-field form-field-wide">
-        <legend className="form-label mb-2">GitHub, ClickUp, Linear and Jira issues to pull</legend>
-        <label className="flex items-center gap-2 text-sm">
-          <input type="radio" name="assigned_only" checked={values.assigned_only} onChange={() => setValues((previous) => ({ ...previous, assigned_only: true }))} />
-          Only those assigned to me (the connected account reading the project)
+        <label className="form-field form-field-wide">
+          <span className="form-label">Description</span>
+          <Textarea value={values.description} onChange={set('description')} rows={3} />
         </label>
-        <label className="flex items-center gap-2 text-sm">
-          <input type="radio" name="assigned_only" checked={!values.assigned_only} onChange={() => setValues((previous) => ({ ...previous, assigned_only: false }))} />
-          All open issues and tasks
+      </FormSection>
+
+      <FormSection title="Code and agents" description="Where agents work on this project, and how they start and finish.">
+        <ReposField repos={values.repos} projectName={values.name} onChange={(repos) => setValues((previous) => ({ ...previous, repos }))} />
+        <div className="form-field">
+          <span className="form-label">Agent app</span>
+          <RichSelect aria-label="Agent app" value={values.agent_app} onValueChange={pick('agent_app')}
+            options={agentAppOptions({ value: '', label: 'Default (chosen in Settings)', icon: <Users /> })} />
+          <span className="form-help">Where Start Agent runs. Claude Code and Codex start in a Rex tab.</span>
+        </div>
+        <div className="form-field">
+          <span className="form-label">Pull requests</span>
+          <RichSelect aria-label="Pull requests" value={values.auto_pr} onValueChange={pick('auto_pr')}
+            options={[
+              { value: 'client', label: `Client's setting (${clientAutoPr ? 'open one' : "don't open"})`, icon: <Users /> },
+              { value: 'true', label: 'Open one when an agent finishes', icon: <GitPullRequest /> },
+              { value: 'false', label: "Don't open one unless I ask", icon: <GitPullRequestClosed /> }
+            ]} />
+        </div>
+        <label className="form-field form-field-wide">
+          <span className="form-label">Standing instructions for agents</span>
+          <Textarea value={values.instructions} onChange={set('instructions')} rows={3} placeholder="Run the tests before finishing. Use pnpm." />
+          <span className="form-help">Added to every prompt for this project, after the client&apos;s own instructions.</span>
         </label>
-      </fieldset>
-      <div className="form-field form-field-wide">
-        <label className="form-label" htmlFor="project-notes-file">Notes document or folder</label>
-        <NotesPathField id="project-notes-file" value={values.notes_file} onChange={(path) => setValues((previous) => ({ ...previous, notes_file: path }))}
-          notesRoot={notesRoot} who={values.name || 'this project'} placeholder="Left empty, the client's notes are used" />
-        <span className="form-help">Relative to your notes folder{notesRoot ? ` (${notesRoot})` : ''}. Left empty, the project shows its client&apos;s notes.</span>
-      </div>
+        <details className="form-field-wide col-span-full rounded-md border border-border px-3 py-2">
+          <summary className="cursor-pointer text-sm font-medium">More agent options</summary>
+          <div className="mt-3 grid grid-cols-1 gap-6 sm:grid-cols-2">
+            <label className="form-field">
+              <span className="form-label">Base branch</span>
+              <Input value={values.base_branch} onChange={set('base_branch')} placeholder="origin's default" />
+            </label>
+            <span aria-hidden="true" className="hidden sm:block" />
+            <label className="form-field">
+              <span className="form-label">T3 Code provider</span>
+              <Input value={values.agent_provider} onChange={set('agent_provider')} placeholder="T3's default" />
+            </label>
+            <label className="form-field">
+              <span className="form-label">T3 Code model</span>
+              <Input value={values.agent_model} onChange={set('agent_model')} placeholder="claude-opus-5-5" />
+            </label>
+            <span className="form-help sm:col-span-2">For T3 Code, which needs both: the provider instance id (see `t3 thread start --help`) and a model slug. Leave both empty to use T3&apos;s default.</span>
+          </div>
+        </details>
+      </FormSection>
+
+      <FormSection title="Task sources" description="The places this project reads its tasks from. Leave a source empty to skip it.">
+        <SourceGroup source="github" name="GitHub">
+          <GithubReposField repos={values.github_repos} onChange={(repos) => setValues((previous) => ({ ...previous, github_repos: repos }))} />
+          <AccountSelect provider="github" label="GitHub" accounts={accounts} value={values.github_account_id} onChange={pick('github_account_id')} />
+        </SourceGroup>
+        <SourceGroup source="clickup" name="ClickUp">
+          <TargetsField key={`clickup-${workspace?.id || 'none'}`} provider="clickup" tie={clickupTie} label="Lists, folders and spaces" placeholder="Search spaces, folders and lists, or paste a ClickUp URL"
+            help={`Pick from your connected ClickUp accounts, or paste a URL or id and press Add. A folder or space includes every list in it.${workspace ? ` Places in ${workspace.name || 'the client’s workspace'} are listed first.` : ' Tie the client to a ClickUp workspace (in its settings) to see its places first.'}`}
+            targets={values.clickup_targets} onChange={(targets) => setValues((previous) => ({ ...previous, clickup_targets: targets }))} />
+          <AccountSelect provider="clickup" label="ClickUp" accounts={accounts} value={values.clickup_account_id} onChange={pick('clickup_account_id')} />
+        </SourceGroup>
+        <SourceGroup source="linear" name="Linear">
+          <TargetsField key={`linear-${initiative?.id || 'none'}`} provider="linear" tie={linearTie} label="Teams and projects" placeholder="Search teams and projects, or paste a Linear URL"
+            help={`Pick from your connected Linear accounts, or type a team key (ENG) or paste a team or project URL and press Add.${initiative ? ` Projects in ${initiative.name || 'the client’s initiative'} are listed first.` : ' Tie the client to a Linear initiative (in its settings) to see its projects first.'}`}
+            targets={values.linear_targets} onChange={(targets) => setValues((previous) => ({ ...previous, linear_targets: targets }))} />
+          <AccountSelect provider="linear" label="Linear" accounts={accounts} value={values.linear_account_id} onChange={pick('linear_account_id')} />
+        </SourceGroup>
+        <SourceGroup source="jira" name="Jira">
+          <TargetsField provider="jira" label="Projects" placeholder="Search Jira projects, or type a key (WEB) or paste a link"
+            help="Pick from your connected Jira accounts, or type a project key or paste a link to the project or one of its issues and press Add."
+            targets={values.jira_targets} onChange={(targets) => setValues((previous) => ({ ...previous, jira_targets: targets }))} />
+          <AccountSelect provider="jira" label="Jira" accounts={accounts} value={values.jira_account_id} onChange={pick('jira_account_id')} />
+        </SourceGroup>
+        <fieldset className="form-field form-field-wide border-t border-border pt-4">
+          <legend className="form-label mb-2">Which issues and tasks to pull</legend>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="radio" name="assigned_only" checked={values.assigned_only} onChange={() => setValues((previous) => ({ ...previous, assigned_only: true }))} />
+            Only those assigned to me (the connected account reading the project)
+          </label>
+          <label className="flex items-center gap-2 text-sm">
+            <input type="radio" name="assigned_only" checked={!values.assigned_only} onChange={() => setValues((previous) => ({ ...previous, assigned_only: false }))} />
+            All open issues and tasks
+          </label>
+          <span className="form-help">Applies to GitHub, ClickUp, Linear and Jira alike.</span>
+        </fieldset>
+      </FormSection>
+
+      <FormSection title="Notes" description="Documents that belong to this project.">
+        <div className="form-field form-field-wide">
+          <label className="form-label" htmlFor="project-notes-file">Notes document or folder</label>
+          <NotesPathField id="project-notes-file" value={values.notes_file} onChange={(path) => setValues((previous) => ({ ...previous, notes_file: path }))}
+            notesRoot={notesRoot} who={values.name || 'this project'} placeholder="Left empty, the client's notes are used" />
+          <span className="form-help">Relative to your notes folder{notesRoot ? ` (${notesRoot})` : ''}. Left empty, the project shows its client&apos;s notes.</span>
+        </div>
+      </FormSection>
+
       {error ? <p className="form-error text-sm text-danger">{error}</p> : null}
-      <div className="form-actions">
+      <div className="sticky bottom-0 z-10 -mx-1 flex flex-wrap items-center gap-2 border-t border-border bg-background/95 px-1 py-3 backdrop-blur">
         <Button type="submit" disabled={busy}>{busy ? 'Saving…' : project ? 'Save' : 'Add project'}</Button>
-        {project ? <Button type="button" variant="ghost" className="text-danger" onClick={remove}>Remove project</Button> : null}
+        {project ? <Button type="button" variant="ghost" className="ml-auto text-danger" onClick={remove}>Remove project</Button> : null}
       </div>
     </form>
   );

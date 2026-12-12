@@ -192,6 +192,11 @@ nonisolated struct Project: Codable, Hashable, Identifiable, Sendable {
     var linearTargets: [SourceTarget]?
     /// Jira projects it follows, `[{kind: "project", id: "WEB"}]`.
     var jiraTargets: [SourceTarget]?
+    /// The connected account that reads each source's places; nil is any account that can see them.
+    var githubAccountId: Int?
+    var clickupAccountId: Int?
+    var linearAccountId: Int?
+    var jiraAccountId: Int?
 
     /// Whether a task can be moved here: the project follows a Linear project or team.
     var followsLinear: Bool { !(linearTargets ?? []).isEmpty }
@@ -403,6 +408,7 @@ nonisolated struct Account: Codable, Hashable, Identifiable, Sendable {
     var provider: String
     var login: String
     var name: String?
+    var avatarUrl: String?
     var createdAt: String?
 }
 
@@ -481,6 +487,39 @@ extension Project {
     var canCreateTasks: Bool {
         !(githubRepo ?? "").isEmpty || !(githubRepos ?? []).isEmpty || !(clickupTargets ?? []).isEmpty || !(linearTargets ?? []).isEmpty
     }
+}
+
+/// A GitHub repository one of the connected accounts can see, from GET /accounts/github/repos.
+nonisolated struct GithubRepo: Decodable, Hashable, Sendable {
+    var fullName: String
+    var description: String?
+    var `private`: Bool?
+    /// The login of the account that sees it.
+    var account: String?
+}
+
+nonisolated struct GithubRepos: Decodable, Sendable {
+    var repos: [GithubRepo]
+    var problems: [String]?
+}
+
+/// A ClickUp space, folder or list, a Linear team or project, or a Jira project a connected account can see, from
+/// GET /accounts/{clickup,linear,jira}/locations.
+nonisolated struct SourceLocation: Decodable, Hashable, Sendable {
+    var kind: String
+    var id: String
+    var name: String
+    /// Where it sits: "Workspace › Space › Folder".
+    var path: String?
+    var account: String?
+
+    /// What a project's `*_targets` takes for it: a ClickUp list is its bare id, anything else is `kind:id`.
+    var reference: String { kind == "list" ? id : "\(kind):\(id)" }
+}
+
+nonisolated struct SourceLocations: Decodable, Sendable {
+    var locations: [SourceLocation]
+    var problems: [String]?
 }
 
 /// A Linear team (or project) one of the connected accounts can see, from GET /accounts/linear/locations.
