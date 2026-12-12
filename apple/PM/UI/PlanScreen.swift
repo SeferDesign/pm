@@ -60,6 +60,7 @@ struct PlanScreen: View {
             .refreshable { await load() }
         }
         .task(id: "\(kind)-\(start)-\(session.revision)") { await load() }
+        .onChange(of: router.todayRequests) { date = Day.today() }
         .task(id: plan?.isDrafting == true) { await pollWhileDrafting() }
         .onAppear {
             if let request = router.planRequest {

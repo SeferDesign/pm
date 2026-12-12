@@ -167,7 +167,7 @@ fn run(command: Cmd, out: &Out) -> Result<()> {
         Cmd::Today => {
             let tasks = api.get("/tasks?scheduled=true&limit=500")?;
             let list: Vec<Value> = tasks.as_array().cloned().unwrap_or_default().into_iter().filter(|task| is_due_soon(task, &today())).collect();
-            let text = if list.is_empty() { "Nothing is overdue, or planned or due today or tomorrow. `pm upcoming` shows what is further out.".to_string() } else { upcoming_text(&list, &today()) };
+            let text = if list.is_empty() { "Nothing is overdue, or planned or due today or tomorrow. `pm upcoming` shows what is further out.".to_string() } else { upcoming_text(&list, &[], &today()) };
             out.done(text, json!({ "tasks": list }));
             Ok(())
         }
@@ -197,18 +197,50 @@ fn run(command: Cmd, out: &Out) -> Result<()> {
             out.done(text, json!({ "pull_requests": list, "waiting": list.len(), "needs_attention": attention }));
             Ok(())
         }
-                Cmd::Upcoming { calendar } => {
-            let tasks = api.get("/tasks?scheduled=true&limit=500")?;
+        Cmd::Upcoming { calendar, show } => {
+            let tasks = if show == UpcomingShow::Events { json!([]) } else { api.get("/tasks?scheduled=true&limit=500")? };
             let list = tasks.as_array().cloned().unwrap_or_default();
-            if let Some(month) = calendar {
-                let now = today();
-                let month = if month.is_empty() { now[..7].to_string() } else { month };
-                let text = calendar_text(&list, &month, &now).map_err(|message| anyhow::anyhow!(message))?;
-                out.done(text, json!({ "month": month, "tasks": tasks }));
+            let now = today();
+            // Events come from the calendars you use for planning: the month asked for, or 45 days back and 90 ahead. A server too old to know them
+            // still lists tasks.
+            let month = calendar.map(|month| if month.is_empty() { now[..7].to_string() } else { month });
+            let range = match &month {
+                Some(month) => month_range(month),
+                None => day_number(&now).map(|number| (day_string(number - 45), day_string(number + 90))),
+            };
+            let mut events: Vec<Value> = Vec::new();
+            if show != UpcomingShow::Tasks {
+                if let Some((from, to)) = range {
+                    match api.get(&format!("/calendar/events?from={from}&to={to}")) {
+                        Ok(found) => events = found["events"].as_array().cloned().unwrap_or_default(),
+                        Err(error) if show == UpcomingShow::Events => return Err(error),
+                        Err(error) => eprintln!("Events could not be read: {error}"),
+                    }
+                }
+            }
+            if let Some(month) = month {
+                // The past days of the month say how many tasks were finished on them (a server that does not know this still shows the month).
+                let mut completed = json!({});
+                let yesterday = day_number(&now).map(|number| day_string(number - 1)).unwrap_or_default();
+                if show != UpcomingShow::Events {
+                    if let Some((from, to)) = month_range(&month).filter(|(from, _)| *from <= yesterday) {
+                        match api.get(&format!("/calendar/completed?from={from}&to={}", if to < yesterday { to } else { yesterday.clone() })) {
+                            Ok(found) => completed = found["days"].clone(),
+                            Err(error) => eprintln!("Finished tasks could not be read: {error}"),
+                        }
+                    }
+                }
+                let text = calendar_text(&list, &events, &completed, &month, &now).map_err(|message| anyhow::anyhow!(message))?;
+                out.done(text, json!({ "month": month, "tasks": tasks, "events": events, "completed": completed }));
                 return Ok(());
             }
-            let text = if list.is_empty() { "Nothing is scheduled. Plan a task with `pm plan <id> today`.".to_string() } else { upcoming_text(&list, &today()) };
-            out.done(text, json!({ "tasks": tasks }));
+            let nothing = match show {
+                UpcomingShow::Tasks => "No tasks are scheduled. Plan a task with `pm plan <id> today`.",
+                UpcomingShow::Events => "No events in the last 45 or next 90 days on the calendars you use.",
+                UpcomingShow::All => "Nothing is scheduled. Plan a task with `pm plan <id> today`.",
+            };
+            let text = if list.is_empty() && events.is_empty() { nothing.to_string() } else { upcoming_text(&list, &events, &now) };
+            out.done(text, json!({ "tasks": tasks, "events": events }));
             Ok(())
         }
         Cmd::Changes { keep } => {
@@ -678,9 +710,43 @@ mod tests {
             json!({ "id": 2, "title": "Planned over due", "state": "open", "due_date": "2026-12-01", "planned_for": "2026-12-10", "source": "clickup" }),
             json!({ "id": 3, "title": "Next week", "state": "open", "due_date": "2026-12-15", "source": "clickup" }),
         ];
-        let text = upcoming_text(&tasks, "2026-12-09");
+        let text = upcoming_text(&tasks, &[], "2026-12-09");
         let order: Vec<&str> = text.lines().filter(|line| !line.starts_with(' ')).collect();
         assert_eq!(order, vec!["Overdue", "Tomorrow", "Next week"]);
+    }
+
+    #[test]
+    fn upcoming_and_the_calendar_list_events_before_the_tasks_of_their_day() {
+        let tasks = vec![json!({ "id": 1, "title": "Write", "state": "open", "planned_for": "2026-12-10", "source": "clickup" })];
+        let events = vec![
+            json!({ "title": "Standup", "calendar": "Work", "all_day": false, "days": ["2026-12-10"], "start_local": "2026-12-10T09:30", "end_local": "2026-12-10T09:45" }),
+            json!({ "title": "Offsite", "calendar": "Personal", "all_day": true, "days": ["2026-12-10", "2026-12-11"], "start_local": "2026-12-10", "end_local": "2026-12-11" }),
+        ];
+        let text = upcoming_text(&tasks, &events, "2026-12-09");
+        let lines: Vec<&str> = text.lines().collect();
+        assert_eq!(lines[0], "Tomorrow");
+        assert!(lines[1].contains("Event  ") && lines[1].contains("Standup") && lines[1].contains("(Work)"), "{text}");
+        assert!(lines[2].contains("all day, through 2026-12-11") && lines[2].contains("Offsite"), "{text}");
+        assert!(lines[3].contains("Write"), "{text}");
+        // Events alone, and a multi-day event under each of its days in the calendar.
+        assert_eq!(upcoming_text(&[], &events, "2026-12-09").lines().count(), 3);
+        // An event that is over is under Earlier, last, and is not overdue; one still going on today is today's.
+        let past = json!({ "title": "Gone", "calendar": "Work", "all_day": false, "days": ["2026-12-01"], "start_local": "2026-12-01T09:00", "end_local": "2026-12-01T10:00" });
+        let going = json!({ "title": "Going", "calendar": "Work", "all_day": true, "days": ["2026-12-08", "2026-12-09"], "start_local": "2026-12-08", "end_local": "2026-12-09" });
+        let text = upcoming_text(&[], &[past, going], "2026-12-09");
+        let order: Vec<&str> = text.lines().filter(|line| !line.starts_with(' ')).collect();
+        assert_eq!(order, vec!["Today", "Earlier"], "{text}");
+        assert!(text.contains("2026-12-09  Event") && text.contains("2026-12-01  Event"), "{text}");
+        let month = calendar_text(&tasks, &events, &json!({}), "2026-12", "2026-12-09").unwrap();
+        assert_eq!(month.matches("Offsite").count(), 2, "{month}");
+        // A past day with finished tasks says how many and lists them; it is not overdue, and its count is of what was scheduled.
+        let done = json!({ "2026-12-07": [{ "id": 9, "title": "Shipped", "state": "done", "source": "github" }, { "id": 10, "title": "Fixed", "state": "done", "source": "github" }], "2026-12-20": [{ "id": 11, "title": "Future", "state": "done", "source": "github" }] });
+        let month = calendar_text(&tasks, &events, &done, "2026-12", "2026-12-09").unwrap();
+        assert!(month.contains("Mon 2026-12-07\n  Completed  2 tasks\n") && month.contains("Shipped") && month.contains("Fixed"), "{month}");
+        assert!(!month.contains("Mon 2026-12-07 (overdue)") && !month.contains("Future"), "{month}");
+        assert_eq!(month_range("2026-12"), Some(("2026-12-01".to_string(), "2026-12-31".to_string())));
+        assert_eq!(month_range("2027-02").unwrap().1, "2027-02-28");
+        assert_eq!(month_range("december"), None);
     }
 
     #[test]
@@ -691,7 +757,7 @@ mod tests {
             json!({ "id": 3, "title": "Also the 10th", "state": "open", "due_date": "2026-12-10", "source": "clickup" }),
             json!({ "id": 4, "title": "Next month", "state": "open", "due_date": "2027-01-04", "source": "clickup" }),
         ];
-        let text = calendar_text(&tasks, "2026-12", "2026-12-09").unwrap();
+        let text = calendar_text(&tasks, &[], &json!({}), "2026-12", "2026-12-09").unwrap();
         let lines: Vec<&str> = text.lines().collect();
         assert_eq!(lines[0], "December 2026");
         // 1 December 2026 is a Tuesday: the first week starts under Tue, and the 9th (today) is bracketed.
@@ -699,9 +765,9 @@ mod tests {
         assert!(lines[3].trim_start().starts_with('1'));
         assert!(lines[4].contains("[ 9]"));
         assert!(text.contains("Thu 2026-12-10\n") && text.contains("Also the 10th") && !text.contains("Next month"));
-        assert!(calendar_text(&tasks, "2027-01", "2026-12-09").unwrap().contains("Mon 2027-01-04"));
-        assert!(calendar_text(&tasks, "december", "2026-12-09").is_err());
-        assert!(calendar_text(&tasks, "2026-13", "2026-12-09").is_err());
+        assert!(calendar_text(&tasks, &[], &json!({}), "2027-01", "2026-12-09").unwrap().contains("Mon 2027-01-04"));
+        assert!(calendar_text(&tasks, &[], &json!({}), "december", "2026-12-09").is_err());
+        assert!(calendar_text(&tasks, &[], &json!({}), "2026-13", "2026-12-09").is_err());
     }
 
     #[test]

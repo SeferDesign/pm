@@ -422,7 +422,9 @@ it and copies the prompt to your clipboard to paste, rather than starting a seco
 
 - **Plan** a task for a day from its row (the calendar button) or with `pm plan <id> today|tomorrow|monday|+N|<date>|none`.
   The day is pm's own: nothing changes at the source. **Upcoming** lists everything with a planned or due day (the
-  planned day wins): overdue, today, tomorrow, the rest of the week, next week, later.
+  planned day wins): overdue, today, tomorrow, the rest of the week, next week, later. It also lists the **events** on the calendars
+  you use for planning (see [planning](planning.md#events-in-upcoming)); a filter beside List | Calendar shows **All** (the default),
+  only **Tasks** or only **Events**, in the list and in the calendar, on the web, in `pm upcoming --show` and in the Apple apps.
 - **Changes** lists what changed at GitHub, ClickUp and Linear between syncs: new tasks on your list, tasks started,
   finished or reopened, and tasks that left your list. A project's first read is not news. Opening Changes marks them
   seen; the dashboard says how many are new, and `pm changes` does the same.

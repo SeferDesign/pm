@@ -210,20 +210,41 @@ private struct TaskQuery: View {
 
 struct UpcomingScreen: View {
     enum Style: String { case list, calendar }
+    /// What to show: everything (the default), only tasks, or only the events on the calendars you use for planning.
+    enum Show: String, CaseIterable { case all = "All", tasks = "Tasks", events = "Events" }
+
+    /// How far back and ahead (days) the list looks for events.
+    static let eventDaysBack = 45
+    static let eventDaysAhead = 90
+
+    nonisolated struct Content: Sendable {
+        var tasks: [PMTask] = []
+        var events: [CalendarEvent] = []
+        /// Tasks finished on each past day of the calendar, by day.
+        var completed: [String: [PMTask]] = [:]
+        var problems: [String] = []
+    }
 
     @State private var style = Style.list
+    @State private var show = Show.all
     @State private var month = String(Day.today().prefix(7))
     @State private var selected = Day.today()
+    @Environment(AppRouter.self) private var router
 
     var body: some View {
+        let show = show, style = style
+        // Events are read for the days the page shows: the calendar's grid, or 45 days back and 90 ahead for the list.
+        let weeks = Day.monthWeeks(month)
+        let from = style == .calendar ? weeks.first?.first ?? Day.today() : Day.adding(-Self.eventDaysBack, to: Day.today())
+        let to = style == .calendar ? weeks.last?.last ?? Day.today() : Day.adding(Self.eventDaysAhead, to: Day.today())
         VStack(spacing: 0) {
             PageTitle(title: "Upcoming", subtitle: style == .calendar ? Day.monthLabel(month) : nil) {
                 HStack(spacing: 8) {
-                    Picker("", selection: $style) {
-                        Text("List").tag(Style.list)
-                        Text("Calendar").tag(Style.calendar)
+                    IconSegments(selection: $style, options: [.init(value: .list, title: "List", icon: "list"), .init(value: .calendar, title: "Calendar", icon: "calendar-days")])
+                    Picker("Show", selection: $show) {
+                        ForEach(Show.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                     }
-                    .pickerStyle(.segmented).labelsHidden().frame(width: 150)
+                    .pickerStyle(.segmented).labelsHidden().frame(width: 190)
                     if style == .calendar {
                         Button { step(-1) } label: { Lucide("chevron-left") }.buttonStyle(.quiet).accessibilityLabel("Previous month")
                         Button("Today") { month = String(Day.today().prefix(7)); selected = Day.today() }.buttonStyle(.quiet)
@@ -232,14 +253,51 @@ struct UpcomingScreen: View {
                 }
             }
             Divider().overlay(Theme.divider)
-            Loaded(load: { session in try await session.get("/tasks", query: ["scheduled": "true", "limit": "500"]) as [PMTask] }) { tasks, _ in
-                if style == .calendar {
-                    UpcomingCalendar(tasks: tasks, month: month, selected: $selected)
-                } else {
-                    ScrollView { TaskSections(sections: Self.buckets(tasks), empty: "Nothing is scheduled. Plan a task from its menu, or give it a due date at its source.") }
+            Loaded(load: { session in try await Self.load(session, show: show, style: style, from: from, to: to) }) { content, _ in
+                VStack(spacing: 0) {
+                    ForEach(content.problems, id: \.self) { Text($0).font(Theme.small).foregroundStyle(Theme.danger).padding(.horizontal, 20).padding(.top, 8).frame(maxWidth: .infinity, alignment: .leading) }
+                    if style == .calendar {
+                        UpcomingCalendar(tasks: content.tasks, events: content.events, completed: content.completed, month: month, selected: $selected, show: show)
+                    } else {
+                        ScrollView { TaskSections(sections: Self.buckets(content.tasks, events: content.events), empty: show.nothing) }
+                    }
                 }
             }
+            // Another filter, or another month (which needs other events), reads the page again.
+            .id("\(show.rawValue)-\(style.rawValue)-\(style == .calendar ? month : "")")
         }
+        // ⌘T: on the calendar, back to this month with today chosen.
+        .onChange(of: router.todayRequests) {
+            guard style == .calendar else { return }
+            month = String(Day.today().prefix(7)); selected = Day.today()
+        }
+    }
+
+    /// The tasks with a day and the events in the days asked for. A server that does not know events yet still gives the tasks.
+    static func load(_ session: AppSession, show: Show, style: Style, from: String, to: String) async throws -> Content {
+        var content = Content()
+        if show != .events { content.tasks = try await session.get("/tasks", query: ["scheduled": "true", "limit": "500"]) }
+        if show != .tasks {
+            do {
+                let found: CalendarEvents = try await session.get("/calendar/events", query: ["from": from, "to": to])
+                content.events = found.events
+                content.problems = found.problems ?? []
+            } catch {
+                if show == .events { throw error }
+                content.problems = ["Events could not be read: \(error.localizedDescription)"]
+            }
+        }
+        // The calendar's past days say how many tasks were finished on them (and list them when chosen).
+        let yesterday = Day.adding(-1, to: Day.today())
+        if style == .calendar, show != .events, from <= yesterday {
+            do {
+                let found: CompletedTasks = try await session.get("/calendar/completed", query: ["from": from, "to": min(to, yesterday)])
+                content.completed = found.days
+            } catch {
+                content.problems.append("Finished tasks could not be read: \(error.localizedDescription)")
+            }
+        }
+        return content
     }
 
     /// Another month, with its first day (or today, in the current month) chosen.
@@ -248,19 +306,39 @@ struct UpcomingScreen: View {
         selected = Day.today().hasPrefix(month) ? Day.today() : "\(month)-01"
     }
 
-    /// Overdue, today, tomorrow, the rest of this week, next week, later (weeks start on Monday).
-    static func buckets(_ tasks: [PMTask], today: String = Day.today()) -> [TaskSection] {
+    /// Overdue, today, tomorrow, the rest of this week, next week, later (weeks start on Monday), then Earlier. Each event is under the first of
+    /// its days that is not past (one still going on today is today's); one that is over is not overdue, it goes under Earlier, the latest first.
+    static func buckets(_ tasks: [PMTask], events: [CalendarEvent] = [], today: String = Day.today()) -> [TaskSection] {
         let tomorrow = Day.adding(1, to: today)
         let endOfWeek = Day.adding(6, to: Day.monday(of: today))
         let endOfNextWeek = Day.adding(7, to: endOfWeek)
+        func name(_ day: String) -> String {
+            day < today ? "Overdue" : day == today ? "Today" : day == tomorrow ? "Tomorrow" : day <= endOfWeek ? "Later this week" : day <= endOfNextWeek ? "Next week" : "Later"
+        }
         var lists: [String: [PMTask]] = [:]
         for task in tasks {
             guard let day = task.scheduledDay else { continue }
-            let name = day < today ? "Overdue" : day == today ? "Today" : day == tomorrow ? "Tomorrow" : day <= endOfWeek ? "Later this week" : day <= endOfNextWeek ? "Next week" : "Later"
-            lists[name, default: []].append(task)
+            lists[name(day), default: []].append(task)
         }
-        return ["Overdue", "Today", "Tomorrow", "Later this week", "Next week", "Later"].map { name in
-            TaskSection(title: name, tasks: (lists[name] ?? []).sorted { ($0.scheduledDay ?? "") < ($1.scheduledDay ?? "") }, tint: name == "Overdue" ? Theme.danger : Theme.secondary)
+        var eventLists: [String: [EventEntry]] = [:]
+        for event in events {
+            guard let day = event.days.first(where: { $0 >= today }) ?? event.days.first else { continue }
+            eventLists[day < today ? "Earlier" : name(day), default: []].append(EventEntry(event: event, day: day))
+        }
+        return ["Overdue", "Today", "Tomorrow", "Later this week", "Next week", "Later", "Earlier"].map { name in
+            TaskSection(title: name, tasks: (lists[name] ?? []).sorted { ($0.scheduledDay ?? "") < ($1.scheduledDay ?? "") }, tint: name == "Overdue" ? Theme.danger : Theme.secondary,
+                        events: (eventLists[name] ?? []).sorted { name == "Earlier" ? $0.day > $1.day : $0.day < $1.day })
+        }
+    }
+}
+
+extension UpcomingScreen.Show {
+    /// What the list says when there is nothing to show.
+    var nothing: String {
+        switch self {
+        case .all: "Nothing is scheduled. Plan a task from its menu, or give it a due date at its source."
+        case .tasks: "No tasks are scheduled. Plan a task from its menu, or give it a due date at its source."
+        case .events: "No events in the last \(UpcomingScreen.eventDaysBack) or next \(UpcomingScreen.eventDaysAhead) days on the calendars you use."
         }
     }
 }
