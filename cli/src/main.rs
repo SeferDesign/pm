@@ -195,9 +195,16 @@ fn run(command: Cmd, out: &Out) -> Result<()> {
             out.done(text, json!({ "pull_requests": list, "waiting": list.len(), "needs_attention": attention }));
             Ok(())
         }
-        Cmd::Upcoming => {
+                Cmd::Upcoming { calendar } => {
             let tasks = api.get("/tasks?scheduled=true&limit=500")?;
             let list = tasks.as_array().cloned().unwrap_or_default();
+            if let Some(month) = calendar {
+                let now = today();
+                let month = if month.is_empty() { now[..7].to_string() } else { month };
+                let text = calendar_text(&list, &month, &now).map_err(|message| anyhow::anyhow!(message))?;
+                out.done(text, json!({ "month": month, "tasks": tasks }));
+                return Ok(());
+            }
             let text = if list.is_empty() { "Nothing is scheduled. Plan a task with `pm plan <id> today`.".to_string() } else { upcoming_text(&list, &today()) };
             out.done(text, json!({ "tasks": tasks }));
             Ok(())
@@ -671,6 +678,27 @@ mod tests {
         let text = upcoming_text(&tasks, "2026-12-09");
         let order: Vec<&str> = text.lines().filter(|line| !line.starts_with(' ')).collect();
         assert_eq!(order, vec!["Overdue", "Tomorrow", "Next week"]);
+    }
+
+    #[test]
+    fn calendar_counts_a_months_tasks_by_day() {
+        let tasks = vec![
+            json!({ "id": 1, "title": "Late", "state": "open", "due_date": "2026-12-01", "source": "clickup" }),
+            json!({ "id": 2, "title": "Planned over due", "state": "open", "due_date": "2026-12-01", "planned_for": "2026-12-10", "source": "clickup" }),
+            json!({ "id": 3, "title": "Also the 10th", "state": "open", "due_date": "2026-12-10", "source": "clickup" }),
+            json!({ "id": 4, "title": "Next month", "state": "open", "due_date": "2027-01-04", "source": "clickup" }),
+        ];
+        let text = calendar_text(&tasks, "2026-12", "2026-12-09").unwrap();
+        let lines: Vec<&str> = text.lines().collect();
+        assert_eq!(lines[0], "December 2026");
+        // 1 December 2026 is a Tuesday: the first week starts under Tue, and the 9th (today) is bracketed.
+        assert_eq!(lines[2].trim_start(), "1    2    3    4    5    6");
+        assert!(lines[3].trim_start().starts_with('1'));
+        assert!(lines[4].contains("[ 9]"));
+        assert!(text.contains("Thu 2026-12-10\n") && text.contains("Also the 10th") && !text.contains("Next month"));
+        assert!(calendar_text(&tasks, "2027-01", "2026-12-09").unwrap().contains("Mon 2027-01-04"));
+        assert!(calendar_text(&tasks, "december", "2026-12-09").is_err());
+        assert!(calendar_text(&tasks, "2026-13", "2026-12-09").is_err());
     }
 
     #[test]

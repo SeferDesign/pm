@@ -209,14 +209,43 @@ private struct TaskQuery: View {
 // MARK: Upcoming
 
 struct UpcomingScreen: View {
+    enum Style: String { case list, calendar }
+
+    @State private var style = Style.list
+    @State private var month = String(Day.today().prefix(7))
+    @State private var selected = Day.today()
+
     var body: some View {
         VStack(spacing: 0) {
-            PageTitle("Upcoming")
+            PageTitle(title: "Upcoming", subtitle: style == .calendar ? Day.monthLabel(month) : nil) {
+                HStack(spacing: 8) {
+                    Picker("", selection: $style) {
+                        Text("List").tag(Style.list)
+                        Text("Calendar").tag(Style.calendar)
+                    }
+                    .pickerStyle(.segmented).labelsHidden().frame(width: 150)
+                    if style == .calendar {
+                        Button { step(-1) } label: { Lucide("chevron-left") }.buttonStyle(.quiet).accessibilityLabel("Previous month")
+                        Button("Today") { month = String(Day.today().prefix(7)); selected = Day.today() }.buttonStyle(.quiet)
+                        Button { step(1) } label: { Lucide("chevron-right") }.buttonStyle(.quiet).accessibilityLabel("Next month")
+                    }
+                }
+            }
             Divider().overlay(Theme.divider)
             Loaded(load: { session in try await session.get("/tasks", query: ["scheduled": "true", "limit": "500"]) as [PMTask] }) { tasks, _ in
-                ScrollView { TaskSections(sections: Self.buckets(tasks), empty: "Nothing is scheduled. Plan a task from its menu, or give it a due date at its source.") }
+                if style == .calendar {
+                    UpcomingCalendar(tasks: tasks, month: month, selected: $selected)
+                } else {
+                    ScrollView { TaskSections(sections: Self.buckets(tasks), empty: "Nothing is scheduled. Plan a task from its menu, or give it a due date at its source.") }
+                }
             }
         }
+    }
+
+    /// Another month, with its first day (or today, in the current month) chosen.
+    private func step(_ count: Int) {
+        month = Day.addingMonths(count, to: month)
+        selected = Day.today().hasPrefix(month) ? Day.today() : "\(month)-01"
     }
 
     /// Overdue, today, tomorrow, the rest of this week, next week, later (weeks start on Monday).

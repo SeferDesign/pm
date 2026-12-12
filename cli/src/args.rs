@@ -89,7 +89,11 @@ pub(crate) enum Cmd {
     /// Open pull requests and where each stands, those that need attention first (failing checks, changes requested, open comments, a merge conflict).
     Prs,
     /// Open tasks with a day (planned, else due): overdue, today, tomorrow, this week, later.
-    Upcoming,
+    Upcoming {
+        /// Show a month as a calendar instead of the list: this month, or YYYY-MM.
+        #[arg(long, value_name = "MONTH", num_args = 0..=1, default_missing_value = "")]
+        calendar: Option<String>,
+    },
     /// What changed at GitHub, ClickUp, Linear and Jira since you last looked (then marks it seen, unless --keep).
     Changes {
         /// Leave it marked as unseen.

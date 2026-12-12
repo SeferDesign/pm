@@ -208,6 +208,57 @@ pub(crate) fn upcoming_text(tasks: &[Value], today: &str) -> String {
     lines.join("\n")
 }
 
+/// A month ("2026-12") as a calendar of the scheduled tasks (a day's count under its number; weeks start on Monday), then each day's tasks.
+pub(crate) fn calendar_text(tasks: &[Value], month: &str, today: &str) -> Result<String, String> {
+    const NAMES: [&str; 12] = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+    let bad = || format!("\"{month}\" is not a month: use YYYY-MM, like {}.", today.get(..7).unwrap_or("2026-12"));
+    let (year, number) = month.split_once('-').and_then(|(year, number)| Some((year.parse::<i64>().ok()?, number.parse::<usize>().ok()?))).ok_or_else(bad)?;
+    if !(1..=12).contains(&number) || month.len() != 7 {
+        return Err(bad());
+    }
+    let first = day_number(&format!("{year:04}-{number:02}-01")).ok_or_else(bad)?;
+    let (next_year, next_number) = if number == 12 { (year + 1, 1) } else { (year, number + 1) };
+    let end = day_number(&format!("{next_year:04}-{next_number:02}-01")).ok_or_else(bad)?;
+    let mut days: std::collections::BTreeMap<i64, Vec<&Value>> = std::collections::BTreeMap::new();
+    for task in tasks {
+        let day = Some(str_of(task, "planned_for")).filter(|day| !day.is_empty()).unwrap_or(str_of(task, "due_date"));
+        if let Some(found) = day_number(day.get(..10).unwrap_or(day)).filter(|found| (first..end).contains(found)) {
+            days.entry(found).or_default().push(task);
+        }
+    }
+    let mut lines = vec![format!("{} {year}", NAMES[number - 1]), " Mon  Tue  Wed  Thu  Fri  Sat  Sun".to_string()];
+    let now = day_number(today).unwrap_or(0);
+    let mut start = first - weekday(first);
+    while start < end {
+        let (mut numbers, mut counts) = (String::new(), String::new());
+        for found in start..start + 7 {
+            if (first..end).contains(&found) {
+                let date = found - first + 1;
+                numbers.push_str(&if found == now { format!("[{date:>2}]") } else { format!(" {date:>2} ") });
+                counts.push_str(&days.get(&found).map(|list| format!("{:>3} ", list.len())).unwrap_or_else(|| "    ".to_string()));
+            } else {
+                numbers.push_str("    ");
+                counts.push_str("    ");
+            }
+            numbers.push(' ');
+            counts.push(' ');
+        }
+        lines.push(numbers.trim_end().to_string());
+        lines.push(counts.trim_end().to_string());
+        start += 7;
+    }
+    if days.is_empty() {
+        lines.push(String::new());
+        lines.push("Nothing is scheduled this month.".to_string());
+    }
+    for (found, list) in &days {
+        lines.push(String::new());
+        lines.push(format!("{} {}{}", ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][weekday(*found) as usize], day_string(*found), if *found == now { " (today)" } else if *found < now { " (overdue)" } else { "" }));
+        lines.extend(list.iter().map(|task| format!("  {}", task_line(task))));
+    }
+    Ok(lines.join("\n"))
+}
+
 pub(crate) fn change_verb(kind: &str) -> &str {
     match kind {
         "new" => "new",

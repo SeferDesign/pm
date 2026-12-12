@@ -76,6 +76,34 @@ nonisolated enum Day {
         return shortFormatter.string(from: date)
     }
 
+    /// The month `count` months from `month` ("2026-12"), as "YYYY-MM".
+    static func addingMonths(_ count: Int, to month: String) -> String {
+        let parts = month.split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 2 else { return month }
+        let total = parts[0] * 12 + parts[1] - 1 + count
+        return String(format: "%04d-%02d", total / 12, total % 12 + 1)
+    }
+
+    /// Every day a month's calendar shows, as whole weeks of seven starting on Monday (the first and last may spill into the next month).
+    static func monthWeeks(_ month: String) -> [[String]] {
+        let last = adding(-1, to: "\(addingMonths(1, to: month))-01")
+        var weeks: [[String]] = []
+        var start = monday(of: "\(month)-01")
+        while start <= last {
+            weeks.append((0..<7).map { adding($0, to: start) })
+            start = adding(7, to: start)
+        }
+        return weeks
+    }
+
+    private static let monthFormatter = formatter("LLLL yyyy")
+
+    /// "December 2026".
+    static func monthLabel(_ month: String) -> String {
+        guard let date = date("\(month)-01") else { return month }
+        return monthFormatter.string(from: date)
+    }
+
     /// "Today", "Tomorrow", "Yesterday", else "Dec 9".
     static func relative(_ day: String, today: String = Day.today()) -> String {
         switch day {
