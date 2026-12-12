@@ -231,7 +231,10 @@ struct TaskDetailView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            // On the Mac the Close button is in the window's toolbar.
+            #if !os(macOS)
             if beside && !pushed { closeBar }
+            #endif
             Loaded(load: { [id] session in try await session.get("/tasks/\(id)") as TaskDetail }, syncScope: { $0.task.projectId.map { ["project": String($0)] } }) { detail, _ in
                 TaskDetailBody(detail: detail, asPage: pushed)
             }
@@ -241,6 +244,14 @@ struct TaskDetailView: View {
         .background(Theme.canvas)
         #if os(macOS)
         .onExitCommand { if pushed, !router.path.isEmpty { router.path.removeLast() } }
+        .toolbar {
+            if !pushed {
+                ToolbarItem(placement: .primaryAction) {
+                    Button { router.selectedTaskID = nil } label: { Label("Close", icon: "x").labelStyle(.titleAndIcon) }
+                        .keyboardShortcut(.cancelAction).help("Close the task (Esc)")
+                }
+            }
+        }
         #endif
     }
 }

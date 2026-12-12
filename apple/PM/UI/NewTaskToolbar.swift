@@ -48,7 +48,7 @@ extension View {
 
 #if os(macOS)
 /// The window toolbar on the Mac, on every page: Settings and Sync at the leading end (beside the Back button, when there is one) and
-/// New task at the trailing end.
+/// Search (the launcher) and New task at the trailing end.
 private struct MacNewTaskToolbar: ViewModifier {
     var relatedTasksToggle = false
     @Environment(AppRouter.self) private var router
@@ -72,6 +72,12 @@ private struct MacNewTaskToolbar: ViewModifier {
             }
             // The spacer pushes New task to the trailing end.
             ToolbarSpacer(.flexible, placement: .automatic)
+            ToolbarItem(placement: .automatic) {
+                Button { LauncherPanel.shared.toggle() } label: { Lucide("search", size: 16) }
+                    .help("Search, plan and run commands (\(ShortcutSettings.shared.shortcut(.launcherInApp)?.display ?? "no shortcut"))")
+                    .accessibilityLabel("Search")
+            }
+            ToolbarSpacer(.fixed, placement: .automatic)
             ToolbarItem(placement: .automatic) {
                 Button { router.startNewTask() } label: { Lucide("plus-bold", size: 16) }
                     .help("New task (\(ShortcutSettings.shared.shortcut(.newTaskInApp)?.display ?? "no shortcut"))")

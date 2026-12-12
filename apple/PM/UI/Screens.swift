@@ -438,7 +438,10 @@ struct ProjectsScreen: View {
         PageStack(stacked: stacked) {
             VStack(spacing: 0) {
                 PageTitle(title: "Projects") {
+                    // On the Mac New project is in the window's toolbar.
+                    #if !os(macOS)
                     Button { creating = true } label: { Label("New project", icon: "plus") }.buttonStyle(.quiet)
+                    #endif
                 }
                 Divider().overlay(Theme.divider)
                 HStack(spacing: 10) {
@@ -478,6 +481,13 @@ struct ProjectsScreen: View {
             .taskPane()
             .newTaskToolbar()
             .launcherToolbar()
+            #if os(macOS)
+            .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    Button { creating = true } label: { Label("New project", icon: "plus").labelStyle(.titleAndIcon) }.help("New project")
+                }
+            }
+            #endif
         }
         .sheet(isPresented: $creating) {
             ProjectFormView { project in router.open(.project("\(project.clientSlug ?? "")/\(project.slug)")) }.environment(Shared.session)
@@ -494,21 +504,29 @@ struct ProjectDetailScreen: View {
     /// Which of the project's tasks to list: the open ones, or the finished ones (either way, or only how they ended).
     @State private var state = "open"
 
+    /// Which of the project's tasks to list.
+    private var projectStatePicker: some View {
+        RichMenuPicker(selection: $state, options: [
+            .init("open", "Open", mark: .symbol("circle")),
+            .init("done", "Closed", mark: .symbol("circle-check", Theme.success)),
+            .init("completed", "Completed", mark: .symbol("circle-check", Theme.success)),
+            .init("not_planned", "Not planned", mark: .symbol("circle-x", Theme.secondary)),
+            .init("all", "All", mark: .symbol("layers"))
+        ]).fixedSize()
+    }
+
     var body: some View {
         Loaded(load: { [ref, state] session in try await session.get("/projects/\(APIClient.segment(ref))", query: ["state": state]) as ProjectDetail }, syncScope: { ["project": String($0.project.id)] }) { detail, _ in
             VStack(spacing: 0) {
                 PageTitle(title: detail.project.name, subtitle: [detail.project.clientName, (detail.project.githubRepos ?? []).isEmpty ? detail.project.githubRepo : (detail.project.githubRepos ?? []).joined(separator: ", "), (detail.project.repos ?? []).isEmpty ? detail.project.repoPath : (detail.project.repos ?? []).joined(separator: ", ")].compactMap { $0 }.joined(separator: " · ")) {
+                    // On the Mac these are in the window's toolbar.
+                    #if !os(macOS)
                     HStack(spacing: 8) {
-                        RichMenuPicker(selection: $state, options: [
-                            .init("open", "Open", mark: .symbol("circle")),
-                            .init("done", "Closed", mark: .symbol("circle-check", Theme.success)),
-                            .init("completed", "Completed", mark: .symbol("circle-check", Theme.success)),
-                            .init("not_planned", "Not planned", mark: .symbol("circle-x", Theme.secondary)),
-                            .init("all", "All", mark: .symbol("layers"))
-                        ]).fixedSize()
+                        projectStatePicker
                         Button { editing = detail.project } label: { Label("Edit", icon: "pencil") }.buttonStyle(.quiet)
                         Button(role: .destructive) { deleting = detail.project } label: { Label("Delete", icon: "trash-2") }.buttonStyle(.quiet)
                     }
+                    #endif
                 }
                 Divider().overlay(Theme.divider)
                 ScrollView {
@@ -523,6 +541,18 @@ struct ProjectDetailScreen: View {
                     }
                 }
             }
+            #if os(macOS)
+            .toolbar {
+                ToolbarItemGroup(placement: .primaryAction) {
+                    projectStatePicker
+                    Button { editing = detail.project } label: { Label("Edit", icon: "pencil").labelStyle(.titleAndIcon) }.help("Edit the project")
+                    Menu {
+                        Button("Delete", icon: "trash-2", role: .destructive) { deleting = detail.project }
+                    } label: { Lucide("ellipsis", size: 16) }
+                    .menuIcons().help("More").accessibilityLabel("More")
+                }
+            }
+            #endif
         }
         .id(state)
         .newTaskToolbar()
@@ -603,10 +633,13 @@ struct ClientDetailScreen: View {
         Loaded(load: { [slug] session in try await session.get("/clients/\(slug)") as ClientDetail }, syncScope: { _ in ["client": slug] }) { detail, _ in
             VStack(spacing: 0) {
                 PageTitle(title: detail.client.name, subtitle: ["\(detail.projects.count) projects", detail.client.linearInitiative?.name.map { "Linear: \($0)" }, detail.client.clickupWorkspace?.name.map { "ClickUp: \($0)" }].compactMap { $0 }.joined(separator: " · ")) {
+                    // On the Mac these are in the window's toolbar.
+                    #if !os(macOS)
                     HStack(spacing: 8) {
                         Button { editing = detail.client } label: { Label("Edit", icon: "pencil") }.buttonStyle(.quiet)
                         Button { Task { await copySummary() } } label: { Label("Copy the week's summary", icon: "clipboard") }.buttonStyle(.quiet)
                     }
+                    #endif
                 }
                 Divider().overlay(Theme.divider)
                 ScrollView {
@@ -621,6 +654,14 @@ struct ClientDetailScreen: View {
                     }
                 }
             }
+            #if os(macOS)
+            .toolbar {
+                ToolbarItemGroup(placement: .primaryAction) {
+                    Button { editing = detail.client } label: { Label("Edit", icon: "pencil").labelStyle(.titleAndIcon) }.help("Edit the client")
+                    Button { Task { await copySummary() } } label: { Label("Copy the week's summary", icon: "clipboard").labelStyle(.titleAndIcon) }
+                }
+            }
+            #endif
         }
         .newTaskToolbar()
         .sheet(item: $editing) { client in ClientFormView(client: client).environment(session) }

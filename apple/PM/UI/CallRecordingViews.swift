@@ -7,17 +7,19 @@ struct RecordMeetingButton: View {
     var task: Int? = nil
     var project: Int? = nil
     var client: String? = nil
+    /// In the window's toolbar, which draws the button itself.
+    var inToolbar = false
     @State private var model = CallTranscription.shared
 
     var body: some View {
-        Button {
+        let button = Button {
             model.recordRequest = CTRecordRequest(task: task, project: project, client: client)
         } label: {
-            Label(model.recorder.isRecording ? "Recording…" : "Record meeting", icon: "mic")
+            Label(model.recorder.isRecording ? "Recording…" : "Record meeting", icon: "mic").labelStyle(.titleAndIcon)
         }
-        .buttonStyle(.quiet)
         .disabled(model.recorder.isRecording)
         .help(model.isReady ? "Record a call and transcribe it into a note" : "Set up recording in Settings → Call Transcription first")
+        if inToolbar { button } else { button.buttonStyle(.quiet) }
     }
 }
 
