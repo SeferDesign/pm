@@ -103,9 +103,11 @@ Each recording gets its own folder in the notes, inside the folders its client a
 
 - **Notes.md**, yours: it starts with the meeting's heading, *Attendees*, *Notes* and *Action items*, and pm never writes to it.
   It opens as soon as you start recording, with the transcript beside it, so you can jot things down during the call.
-- **Transcript.md**, pm's: it fills in as the call goes. PM splits the recording into chunks of about five minutes (cut at the first
-  quiet moment after five minutes, and by eight) and transcribes each one in the background while you talk. When you stop, only the
-  last few minutes are left, so the transcript is finished well under a minute after an hour-long call.
+- **Transcript.md**, pm's: it fills in as the call goes. PM splits the recording into chunks of about a minute and a half (cut at the first
+  quiet moment after 90 seconds, and by 150) and transcribes each one in the background while you talk. On this Mac a minute and a half of
+  call takes about 12 seconds to transcribe, so the transcript trails the conversation by roughly two minutes, and when you stop only the
+  last chunk is left: the transcript is finished within about 15 seconds, even after an hour-long call. The transcript beside your notes
+  scrolls to follow the new text, unless you have scrolled up to read.
 
 ```
 Acme Co/Site rebuild/Meeting with Acme Co 2026-12-11/

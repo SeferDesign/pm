@@ -166,7 +166,7 @@ nonisolated enum CTTranscript {
             text += "*Recorded \(started.formatted(clock))–\(ended.formatted(clock)) · \(speakers) \(speakers == 1 ? "speaker" : "speakers")*\n\n"
             if lines.isEmpty { text += "*No speech was recognised in this recording.*\n" }
         } else {
-            text += "*Recording since \(started.formatted(clock)) · the transcript so far, added every few minutes*\n\n"
+            text += "*Recording since \(started.formatted(clock)) · the transcript so far, added every minute or two*\n\n"
         }
         for line in lines {
             let at = started.addingTimeInterval(wallOffset(line.start, pauses: pauses))

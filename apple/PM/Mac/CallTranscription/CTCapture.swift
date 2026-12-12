@@ -468,7 +468,7 @@ final class CTRecorder {
     private var mic: CTMicCapture?
     private var tap: CTSystemAudioTap?
     private var meter: Timer?
-    /// When set, the recording is split into chunks of about five minutes, each handed over as soon as it is closed.
+    /// When set, the recording is split into chunks of about a minute and a half, each handed over as soon as it is closed.
     private var onChunk: ((Chunk) -> Void)?
     private var chunkIndex = 0
     private var folder: URL?
@@ -485,8 +485,8 @@ final class CTRecorder {
     }
 
     /// A chunk is closed at the first quiet moment after `chunkLength` seconds, and by `maxChunkLength` whatever is happening.
-    nonisolated static let chunkLength = 300.0
-    nonisolated static let maxChunkLength = 480.0
+    nonisolated static let chunkLength = 90.0
+    nonisolated static let maxChunkLength = 150.0
 
     nonisolated static func chunkName(_ track: String, _ index: Int) -> String { String(format: "%@-%03d.wav", track, index) }
 

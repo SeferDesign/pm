@@ -127,13 +127,24 @@ private struct Representable: NSViewRepresentable {
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         context.coordinator.parent = self
         guard let textView = scroll.documentView as? NSTextView, textView.string != text else { return }
-        // A new chunk of transcript arrives: keep what is selected, and follow the end only if that is where the reader already is.
+        // A new chunk of transcript arrives: keep what is selected, and follow the end if the reader is at it (or has nothing yet).
         let selected = textView.selectedRange()
-        let atEnd = scroll.verticalScroller.map { $0.doubleValue > 0.98 || !scroll.hasVerticalScroller } ?? true
+        let visible = scroll.contentView.bounds
+        let atEnd = textView.string.isEmpty || textView.frame.height <= visible.height + 1 || visible.maxY >= textView.frame.maxY - 48
         textView.string = text
         if let storage = textView.textStorage { MarkdownHighlighter.apply(to: storage) }
         if readOnly, NSMaxRange(selected) <= (text as NSString).length { textView.setSelectedRange(selected) }
-        if followEnd, atEnd { textView.scrollToEndOfDocument(nil) }
+        if followEnd, atEnd { Self.scrollToEnd(textView) }
+    }
+
+    /// The new text has to be laid out before its end is known, and its height settles a moment after: scroll now and once more.
+    private static func scrollToEnd(_ textView: NSTextView) {
+        func scroll() {
+            if let container = textView.textContainer { textView.layoutManager?.ensureLayout(for: container) }
+            textView.scrollRangeToVisible(NSRange(location: (textView.string as NSString).length, length: 0))
+        }
+        scroll()
+        DispatchQueue.main.async { scroll() }
     }
 
     final class Coordinator: NSObject, NSTextViewDelegate {

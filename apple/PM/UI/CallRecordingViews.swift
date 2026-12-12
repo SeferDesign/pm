@@ -341,7 +341,9 @@ struct MeetingTranscriptPane: View {
     @State private var text = ""
     @State private var failed: String?
 
+    /// Still recording (the heading says so), or the last chunks are still being transcribed.
     private var live: Bool { text.contains("\n*Recording since ") }
+    private var filling: Bool { live || model.jobs.values.contains { $0.noteID == noteID && $0.stage != .done && $0.stage != .failed } }
     private var toConfirm: Int { (model.suggestions[noteID] ?? []).filter { text.contains("**\($0.label)** (") }.count }
     /// The transcript without its heading (the notes beside it have the same one).
     private var body_: String { text.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false).dropFirst().joined() }
@@ -371,7 +373,7 @@ struct MeetingTranscriptPane: View {
             // One text view, so a highlight can run across paragraphs. New lines arrive at the bottom while recording: it follows them
             // (unless you have scrolled up to read).
             MarkdownTextEditor(text: .constant(body_), selection: $selection, selectionAction: (title: "Make tasks with AI", run: makeTasks),
-                               readOnly: true, followEnd: live)
+                               readOnly: true, followEnd: filling)
         }
         .background(Theme.canvas)
         .task(id: model.noteUpdates) { await load() }

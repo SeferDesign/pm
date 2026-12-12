@@ -159,7 +159,7 @@ nonisolated enum CTAI {
 extension CallTranscription {
     // MARK: Recording
 
-    /// Starts recording a meeting whose note goes where `request` says. The note is made straight away and fills in every few minutes.
+    /// Starts recording a meeting whose note goes where `request` says. The note is made straight away and fills in every minute or two.
     func startMeeting(_ request: CTRecordRequest) throws {
         guard isReady, !recorder.isRecording else { return }
         let started = Date()
@@ -192,7 +192,7 @@ extension CallTranscription {
         save(job)
     }
 
-    /// Stops recording. Only the last few minutes are left to transcribe, so the note is finished shortly after.
+    /// Stops recording. Only the last chunk (up to 2.5 minutes) is left to transcribe, so the note is finished within seconds.
     func stopMeeting() {
         guard let id = current?.id, var job = jobs[id] else { return }
         if recorder.isPaused { resumeMeeting(); job = jobs[id] ?? job }
