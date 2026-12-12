@@ -57,13 +57,14 @@ export const tools = [
   },
   {
     name: 'list_tasks', access: 'read', annotations: read, title: 'List tasks',
-    description: 'List tasks from every source (GitHub, ClickUp, Linear, Jira), most important first. Each has its title, state (open, active or done), source, client, project, due and planned days, estimate, whether it is starred, and its pull request standing if it has one. Filter by client, project, source, state, starred, planned or due (scheduled), or text.',
+    description: 'List tasks from every source (GitHub, ClickUp, Linear, Jira), most important first. Each has its title, state (open, active or done) and, for a done one, its outcome (completed or not_planned), source, client, project, due and planned days, estimate, whether it is starred, and its pull request standing if it has one. Filter by client, project, source, state, starred, planned or due (scheduled), or text.',
     input: {
       client: ref('client').optional(), project: ref('project').optional(),
       source: z.enum(['github', 'clickup', 'linear', 'jira']).optional(),
-      state: z.enum(['open', 'active', 'done', 'all']).default('open'),
+      state: z.enum(['open', 'active', 'done', 'completed', 'not_planned', 'all']).default('open').describe('done is every finished task; completed and not_planned (closed without doing it) split it'),
       focus: z.boolean().optional().describe('Only starred tasks'),
       scheduled: z.boolean().optional().describe('Only tasks planned for a day or with a due date'),
+      kind: z.enum(['pr', 'issue', 'task']).optional().describe('Only pull requests (pr), issues or plain tasks; pr lists every open pull request, including those shown with their task'),
       q: z.string().optional().describe('Words in the title, id or section'),
       limit: z.number().int().min(1).max(500).default(50)
     },

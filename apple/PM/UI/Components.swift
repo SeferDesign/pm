@@ -29,7 +29,7 @@ struct StatusIcon: View {
         switch state {
         case "active": "In progress"
         case "done": "Done"
-        case "dropped": "Dropped"
+        case "dropped": "Not planned"
         default: "Open"
         }
     }
@@ -249,7 +249,7 @@ struct TaskRow: View {
     /// On the phone a task is two lines: its title (which may wrap), then what it belongs to and when.
     private var phoneBody: some View {
         HStack(alignment: .top, spacing: 10) {
-            StatusIcon(state: task.state).padding(.top, 2)
+            StatusIcon(state: task.shownState).padding(.top, 2)
             VStack(alignment: .leading, spacing: 5) {
                 Text(task.title).font(Theme.body).foregroundStyle(task.isDone ? Theme.secondary : Theme.primary).strikethrough(task.isDone)
                     .lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
@@ -274,7 +274,7 @@ struct TaskRow: View {
         HStack(spacing: 10) {
             ZStack { PriorityIcon(priority: task.priority) }.frame(width: 14, height: 14)
             Lucide(task.sourceIcon, size: 11).foregroundStyle(Theme.tertiary).frame(width: 12).help(task.sourceName)
-            StatusIcon(state: task.state)
+            StatusIcon(state: task.shownState)
             Text(task.title).font(Theme.body).foregroundStyle(task.isDone ? Theme.secondary : Theme.primary).strikethrough(task.isDone).lineLimit(1)
             Spacer(minLength: 8)
             if task.focus { Lucide("star-filled", size: 10).foregroundStyle(Theme.inProgress).accessibilityLabel("Focus") }

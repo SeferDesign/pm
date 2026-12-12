@@ -95,6 +95,18 @@ struct ModelTests {
         #expect(hooks.webhooks[0].stateText == "live, 1 event so far")
     }
 
+    @Test func aFinishedTaskSaysHowItEnded() throws {
+        func task(_ extra: String) throws -> PMTask { try decoder.decode(PMTask.self, from: Data(#"{"id":1,"title":"x","source":"linear","focus":false\#(extra)}"#.utf8)) }
+        let completed = try task(#","state":"done","outcome":"completed","completed_at":"2026-12-10T09:00:00Z""#)
+        #expect(completed.isDone && !completed.isNotPlanned && completed.shownState == "done")
+        #expect(completed.doneText.hasPrefix("Done"))
+        let dropped = try task(#","state":"done","outcome":"not_planned","completed_at":"2026-12-10T09:00:00Z""#)
+        #expect(dropped.isDone && dropped.isNotPlanned && dropped.shownState == "dropped")
+        #expect(dropped.doneText.hasPrefix("Not planned"))
+        let open = try task(#","state":"open","outcome":null"#)
+        #expect(!open.isDone && !open.isNotPlanned && open.shownState == "open")
+    }
+
     @Test func aJiraTaskAndAccountDecode() throws {
         let task = try decoder.decode(PMTask.self, from: Data(#"{"id":5,"title":"Fix login","source":"jira","state":"active","focus":false,"external_id":"WEB-12"}"#.utf8))
         #expect(task.sourceName == "Jira")

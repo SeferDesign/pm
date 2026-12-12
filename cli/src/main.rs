@@ -169,7 +169,33 @@ fn run(command: Cmd, out: &Out) -> Result<()> {
             out.done(text, json!({ "tasks": list }));
             Ok(())
         }
-        Cmd::Upcoming { calendar } => {
+        Cmd::Next { start } => {
+            let tasks = api.get("/tasks?scheduled=true&limit=500")?;
+            let list = tasks.as_array().cloned().unwrap_or_default();
+            let Some(task) = next_task(&list, &today()) else {
+                out.done("Nothing is waiting: no task that is overdue, or planned or due today or tomorrow is free to start.", json!({ "task": null }));
+                return Ok(());
+            };
+            if start {
+                return run(Cmd::Launch(LaunchArgs { id: num(task, "id") as u64, ..LaunchArgs::default() }), out);
+            }
+            out.done(task_line(task), json!({ "task": task }));
+            Ok(())
+        }
+        Cmd::Prs => {
+            let tasks = api.get("/tasks?kind=pr&limit=200")?;
+            // An older server ignores `kind`, so keep only the pull requests here too.
+            let mut list: Vec<Value> = tasks.as_array().cloned().unwrap_or_default().into_iter().filter(|task| str_of(task, "kind") == "pr").collect();
+            list.sort_by_key(|task| !pr_needs_attention(task));
+            let attention = list.iter().filter(|task| pr_needs_attention(task)).count();
+            let text = if list.is_empty() { "No open pull requests.".to_string() } else {
+                let lines = list.iter().map(|task| format!("{}{}", if pr_needs_attention(task) { "! " } else { "  " }, task_line(task))).collect::<Vec<_>>();
+                format!("{}\n({} open, {attention} need attention, marked !)", lines.join("\n"), list.len())
+            };
+            out.done(text, json!({ "pull_requests": list, "waiting": list.len(), "needs_attention": attention }));
+            Ok(())
+        }
+                Cmd::Upcoming { calendar } => {
             let tasks = api.get("/tasks?scheduled=true&limit=500")?;
             let list = tasks.as_array().cloned().unwrap_or_default();
             if let Some(month) = calendar {
@@ -676,6 +702,31 @@ mod tests {
     }
 
     #[test]
+    fn the_next_task_is_the_earliest_one_nothing_is_working_on() {
+        let tasks = vec![
+            json!({ "id": 1, "state": "open", "due_date": "2026-12-01", "kind": "pr" }),
+            json!({ "id": 2, "state": "open", "due_date": "2026-12-02", "thread_status": "working" }),
+            json!({ "id": 3, "state": "open", "due_date": "2026-12-12", "planned_for": "2026-12-10" }),
+            json!({ "id": 4, "state": "open", "due_date": "2026-12-11" }),
+            json!({ "id": 5, "state": "done", "due_date": "2026-12-01" }),
+            json!({ "id": 6, "state": "open", "due_date": "2027-01-01" }),
+        ];
+        assert_eq!(next_task(&tasks, "2026-12-10").map(|task| num(task, "id")), Some(3));
+        assert!(next_task(&tasks[..2], "2026-12-10").is_none());
+        assert!(next_task(&[], "2026-12-10").is_none());
+    }
+
+    #[test]
+    fn a_pull_request_needs_attention_when_something_is_wrong_with_it() {
+        assert!(pr_needs_attention(&json!({ "pr_status": { "checks": "failing" } })));
+        assert!(pr_needs_attention(&json!({ "pr_status": { "review": "changes_requested" } })));
+        assert!(pr_needs_attention(&json!({ "pr_status": { "threads": 2 } })));
+        assert!(pr_needs_attention(&json!({ "pr_status": { "mergeable": "conflicting" } })));
+        assert!(!pr_needs_attention(&json!({ "pr_status": { "checks": "passing", "review": "approved", "threads": 0 } })));
+        assert!(!pr_needs_attention(&json!({ "pr_status": null })));
+    }
+
+    #[test]
     fn planning_opens_on_tomorrow_from_2pm() {
         assert_eq!(default_plan_day("2026-12-11", 9), "2026-12-11");
         assert_eq!(default_plan_day("2026-12-11", 13), "2026-12-11");
@@ -723,6 +774,16 @@ mod tests {
         assert_eq!(task_dates(&created, "2026-12-08"), vec!["created 2026-11-01", "due 2026-12-01"]);
         let loose = json!({ "id": 3, "state": "open", "title": "Call", "client_slug": "acme", "source": "github" });
         assert_eq!(task_line(&loose), "    3 [ ]  Call  (acme, github)");
+    }
+
+    #[test]
+    fn a_finished_task_says_how_it_ended() {
+        let done = json!({ "id": 4, "state": "done", "outcome": "completed", "completed_at": "2026-12-10T09:00:00Z", "title": "Ship", "source": "github", "client_slug": "acme" });
+        assert_eq!(task_line(&done), "    4 [x]  Ship  (acme, github, done 2026-12-10)");
+        let dropped = json!({ "id": 5, "state": "done", "outcome": "not_planned", "completed_at": "2026-12-11T09:00:00Z", "title": "Idea", "source": "linear", "client_slug": "acme" });
+        assert_eq!(task_line(&dropped), "    5 [-]  Idea  (acme, linear, not planned 2026-12-11)");
+        let unknown = json!({ "id": 6, "state": "done", "title": "Old", "source": "clickup", "client_slug": "acme" });
+        assert_eq!(task_line(&unknown), "    6 [x]  Old  (acme, clickup, done)");
     }
 
     #[test]

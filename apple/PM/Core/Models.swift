@@ -26,6 +26,8 @@ nonisolated struct PMTask: Codable, Hashable, Identifiable, Sendable {
     var updatedAt: String?
     /// When it was finished, as a moment (ISO 8601).
     var completedAt: String?
+    /// How a finished task ended: "completed" or "not_planned" (closed without doing it); nil while it is not finished.
+    var outcome: String?
     var focus: Bool
     var clientId: Int?
     var clientSlug: String?
@@ -56,14 +58,20 @@ nonisolated struct PMTask: Codable, Hashable, Identifiable, Sendable {
         var id: Int
         var title: String
         var state: String
+        var outcome: String?
         var source: String
     }
 
     var isDone: Bool { state == "done" || state == "dropped" }
-    /// "Done · Dec 10": the state, with the day it was finished when pm knows it.
+    /// Finished by closing it without doing it (GitHub's "not planned", Linear's canceled).
+    var isNotPlanned: Bool { state == "dropped" || (state == "done" && outcome == "not_planned") }
+    /// What the icon and label show: `dropped` for a task closed without doing it, else its state.
+    var shownState: String { isNotPlanned ? "dropped" : state }
+    /// "Done · Dec 10" or "Not planned · Dec 10": how it ended, with the day when pm knows it.
     var doneText: String {
-        guard let completedAt, let moment = ISO8601DateFormatter.moment(completedAt) else { return "Done" }
-        return "Done · \(Day.short(Day.string(moment)))"
+        let word = isNotPlanned ? "Not planned" : "Done"
+        guard let completedAt, let moment = ISO8601DateFormatter.moment(completedAt) else { return word }
+        return "\(word) · \(Day.short(Day.string(moment)))"
     }
     var isActive: Bool { state == "active" }
     /// The last time the task changed.

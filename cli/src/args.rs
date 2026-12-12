@@ -80,6 +80,14 @@ pub(crate) enum Cmd {
     },
     /// What needs working on now: open tasks that are overdue or planned or due today or tomorrow.
     Today,
+    /// The task to work on next: the earliest of what `pm today` lists that is not a pull request and has no agent on it. `--start` starts an agent on it, as `pm launch` does.
+    Next {
+        /// Start an agent on it (in the project's app, else the one chosen in Settings).
+        #[arg(long)]
+        start: bool,
+    },
+    /// Open pull requests and where each stands, those that need attention first (failing checks, changes requested, open comments, a merge conflict).
+    Prs,
     /// Open tasks with a day (planned, else due): overdue, today, tomorrow, this week, later.
     Upcoming {
         /// Show a month as a calendar instead of the list: this month, or YYYY-MM.
@@ -366,7 +374,7 @@ pub(crate) struct ListArgs {
     /// markdown, github, clickup, linear or jira.
     #[arg(long)]
     pub(crate) source: Option<String>,
-    /// open (default), active, done or all.
+    /// open (default), active, done (closed either way), completed, not_planned (closed without doing it) or all.
     #[arg(long)]
     pub(crate) state: Option<String>,
     /// Only starred tasks.
@@ -379,7 +387,7 @@ pub(crate) struct ListArgs {
     pub(crate) limit: u32,
 }
 
-#[derive(Args)]
+#[derive(Args, Default)]
 pub(crate) struct LaunchArgs {
     pub(crate) id: u64,
     /// Start an agent in a new worktree, in the project's app, else the one chosen in Settings (the default).

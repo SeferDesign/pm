@@ -5,14 +5,14 @@ import Link from 'next/link';
 import { Circle, CircleCheck, CircleDot, CircleX, FolderKanban, Users } from 'lucide-react';
 import { apiFetch } from '../lib/client-api.js';
 import { looksLikeSourceLink, pmLink } from '../lib/task-links.js';
-import { clientColor, sourceLabels } from '../lib/format.js';
+import { clientColor, shownState, sourceLabels } from '../lib/format.js';
 import BrandIcon from './BrandIcon.js';
 
 const states = {
   open: { Icon: Circle, color: 'text-muted-foreground', label: 'Open' },
   active: { Icon: CircleDot, color: 'text-info', label: 'In progress' },
   done: { Icon: CircleCheck, color: 'text-success', label: 'Done' },
-  dropped: { Icon: CircleX, color: 'text-muted-foreground', label: 'Dropped' }
+  dropped: { Icon: CircleX, color: 'text-muted-foreground', label: 'Not planned' }
 };
 
 // A note can name the same task many times, and the preview is redrawn as you type: ask once, and again after half a minute.
@@ -21,7 +21,7 @@ const keepFor = 30_000;
 
 // What a chip shows of what it links to, by the page it is: a task's state and title, a client's name in its colour, a project's name.
 const shown = {
-  task: (data) => ({ kind: 'task', title: data.title, state: data.state, source: data.source }),
+  task: (data) => ({ kind: 'task', title: data.title, state: shownState(data), source: data.source }),
   client: (data) => ({ kind: 'client', title: data.name, color: clientColor(data) }),
   project: (data) => ({ kind: 'project', title: data.name, detail: data.client_name })
 };

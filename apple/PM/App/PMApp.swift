@@ -49,13 +49,14 @@ struct PMApp: App {
             }
         }
 
-        MenuBarExtra("pm", image: Lucide.asset("list-todo"), isInserted: $menuBarIcon) {
+        MenuBarExtra(isInserted: $menuBarIcon) {
             MenuBarTasks().environment(session).environment(router)
-            Button("Open Launcher") { LauncherPanel.shared.toggle() }
+            Button("Start Next Task") { Task { await session.startNextTask() } }
+                .disabled(NextTask.pick(session.todayTasks) == nil)
+            Button("Plan My Day") { router.openPlan(kind: "day", date: Day.today()); MainWindow.show() }
+            Button("Search…") { LauncherPanel.shared.toggle() }
             Button("New Task…") { NewTaskPanel.shared.show() }
             Button("Open pm") { MainWindow.show() }
-            Divider()
-            Button("Plan my day") { router.openPlan(kind: "day", date: Day.today()); MainWindow.show() }
             Divider()
             if CallTranscription.shared.recorder.isRecording {
                 Button(CallTranscription.shared.recorder.isPaused ? "Resume recording" : "Pause recording") {
@@ -72,6 +73,8 @@ struct PMApp: App {
             Divider()
             SettingsLink { Text("Settings…") }
             Button("Quit pm") { NSApp.terminate(nil) }.keyboardShortcut("q")
+        } label: {
+            MenuBarLabel().environment(session)
         }
 
         Settings {

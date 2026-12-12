@@ -101,3 +101,17 @@ test('a client\'s week reads as an update: what finished, what is under way, wha
     '## Coming up', '', '- Later (Site) (due Dec 12)', ''
   ].join('\n'));
 });
+
+test('pull requests can be listed on their own', async () => {
+  const store = new MemoryStore();
+  const client = await store.createClient({ slug: 'acme', name: 'Acme' });
+  const base = { client_id: client.id, project_id: null, source: 'github', scope: 'github:acme/app', seen_at: 'a', state: 'open', status: 'open' };
+  await store.upsertTask({ ...base, external_id: 'acme/app#1', title: 'An issue', kind: 'issue', external_key: 'issue-1' }, { quiet: true });
+  await store.upsertTask({ ...base, external_id: 'acme/app#2', title: 'Fixes it', kind: 'pr' }, { quiet: true });
+  await store.upsertTask({ ...base, external_id: 'acme/app#3', title: 'Stands alone', kind: 'pr' }, { quiet: true });
+  const app = createApp({ store, apiAccessToken: 't', settings: {} });
+  const titles = async (query) => (await inject(app, { url: `/v1/tasks${query}`, headers: auth })).json().map((task) => task.title).sort();
+  assert.deepEqual(await titles('?kind=pr'), ['Fixes it', 'Stands alone']);
+  assert.deepEqual(await titles('?kind=issue'), ['An issue']);
+  assert.equal((await titles('?kind=nonsense')).length, 3);
+});

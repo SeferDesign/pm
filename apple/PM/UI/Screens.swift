@@ -159,7 +159,9 @@ struct TasksScreen: View {
                     TextField("Filter", text: $query).textFieldStyle(.roundedBorder).frame(minWidth: 140, maxWidth: 160)
                     RichMenuPicker(selection: $state, options: [
                         .init("open", "Open", mark: .symbol("circle")), .init("active", "In progress", mark: .symbol("circle-dot", Theme.accent)),
-                        .init("done", "Done", mark: .symbol("circle-check", Theme.success)), .init("all", "All", mark: .symbol("layers"))
+                        .init("done", "Closed", mark: .symbol("circle-check", Theme.success)),
+                        .init("completed", "Completed", mark: .symbol("circle-check", Theme.success)),
+                        .init("not_planned", "Not planned", mark: .symbol("circle-x", Theme.secondary)), .init("all", "All", mark: .symbol("layers"))
                     ]).fixedSize()
                     RichMenuPicker(selection: $source, options: [
                         .init("all", "Every source", mark: .symbol("layers")), .init("github", "GitHub", mark: .source("github")),
@@ -329,12 +331,21 @@ struct ProjectDetailScreen: View {
     @Environment(AppRouter.self) private var router
     @State private var editing: Project?
     @State private var deleting: Project?
+    /// Which of the project's tasks to list: the open ones, or the finished ones (either way, or only how they ended).
+    @State private var state = "open"
 
     var body: some View {
-        Loaded(load: { [ref] session in try await session.get("/projects/\(APIClient.segment(ref))") as ProjectDetail }, syncScope: { ["project": String($0.project.id)] }) { detail, _ in
+        Loaded(load: { [ref, state] session in try await session.get("/projects/\(APIClient.segment(ref))", query: ["state": state]) as ProjectDetail }, syncScope: { ["project": String($0.project.id)] }) { detail, _ in
             VStack(spacing: 0) {
                 PageTitle(title: detail.project.name, subtitle: [detail.project.clientName, (detail.project.githubRepos ?? []).isEmpty ? detail.project.githubRepo : (detail.project.githubRepos ?? []).joined(separator: ", "), (detail.project.repos ?? []).isEmpty ? detail.project.repoPath : (detail.project.repos ?? []).joined(separator: ", ")].compactMap { $0 }.joined(separator: " · ")) {
                     HStack(spacing: 8) {
+                        RichMenuPicker(selection: $state, options: [
+                            .init("open", "Open", mark: .symbol("circle")),
+                            .init("done", "Closed", mark: .symbol("circle-check", Theme.success)),
+                            .init("completed", "Completed", mark: .symbol("circle-check", Theme.success)),
+                            .init("not_planned", "Not planned", mark: .symbol("circle-x", Theme.secondary)),
+                            .init("all", "All", mark: .symbol("layers"))
+                        ]).fixedSize()
                         Button { editing = detail.project } label: { Label("Edit", icon: "pencil") }.buttonStyle(.quiet)
                         Button(role: .destructive) { deleting = detail.project } label: { Label("Delete", icon: "trash-2") }.buttonStyle(.quiet)
                     }
@@ -342,15 +353,18 @@ struct ProjectDetailScreen: View {
                 Divider().overlay(Theme.divider)
                 ScrollView {
                     VStack(spacing: 0) {
-                        TaskSections(sections: [
+                        TaskSections(sections: state == "open" ? [
                             TaskSection(title: "In progress", tasks: detail.tasks.filter(\.isActive), icon: "circle-dot"),
                             TaskSection(title: "Open", tasks: detail.tasks.filter { !$0.isActive && !$0.isDone }, icon: "circle-dashed")
-                        ], showClient: false, showProject: false, empty: "No open tasks.")
+                        ] : [
+                            TaskSection(title: state == "completed" ? "Completed" : state == "not_planned" ? "Not planned" : state == "done" ? "Closed" : "All", tasks: detail.tasks)
+                        ], showClient: false, showProject: false, empty: state == "open" ? "No open tasks." : "No tasks.")
                         NotesSection(projectId: detail.project.id)
                     }
                 }
             }
         }
+        .id(state)
         .newTaskToolbar()
         .sheet(item: $editing) { project in
             ProjectFormView(editing: project) { saved in

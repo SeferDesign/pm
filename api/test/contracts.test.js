@@ -124,6 +124,19 @@ for (const [name, url] of endpoints) {
   });
 }
 
+test('finished tasks can be listed by how they ended, the latest first', { skip }, async (t) => {
+  const { app, store } = await seeded(await mysqlStore(t));
+  const finished = (external_id, status) => ({ client_id: 1, source: 'linear', scope: 'linear:site', external_id, title: external_id, state: 'done', status, kind: 'issue', seen_at: '2026-12-01 00:00:00' });
+  await store.upsertTask(finished('SDC-8', 'Done'));
+  await store.upsertTask(finished('SDC-9', 'Canceled'));
+  await store.upsertTask(finished('SDC-10', 'not_planned'));
+  const ids = async (state) => (await inject(app, { url: `/v1/tasks?state=${state}`, headers: auth })).json().map((task) => `${task.external_id}:${task.outcome}`);
+  assert.deepEqual(await ids('done'), ['SDC-10:not_planned', 'SDC-9:not_planned', 'SDC-8:completed']);
+  assert.deepEqual(await ids('completed'), ['SDC-8:completed']);
+  assert.deepEqual(await ids('not_planned'), ['SDC-10:not_planned', 'SDC-9:not_planned']);
+  assert.ok((await ids('open')).every((entry) => entry.endsWith(':null')), 'a task that is not finished has no outcome');
+});
+
 test('every contract file belongs to an endpoint above', { skip }, async () => {
   if (update) return;
   const files = (await fs.readdir(folder)).filter((file) => file.endsWith('.json')).map((file) => file.replace(/\.json$/, ''));

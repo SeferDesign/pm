@@ -25,6 +25,57 @@ struct IntentTests {
     }
 }
 
+struct NextTaskTests {
+    private func task(_ id: Int, due: String? = nil, planned: String? = nil, state: String = "open", kind: String = "issue", thread: String? = nil,
+                      checks: String? = nil, review: String? = nil, threads: Int = 0, mergeable: String? = nil) throws -> PMTask {
+        func quoted(_ value: String?) -> String { value.map { "\"\($0)\"" } ?? "null" }
+        let status = kind == "pr" ? #","pr_status":{"checks":\#(quoted(checks)),"review":\#(quoted(review)),"mergeable":\#(quoted(mergeable)),"threads":\#(threads)}"# : ""
+        let json = #"{"id":\#(id),"title":"T\#(id)","source":"github","state":"\#(state)","kind":"\#(kind)","focus":false,"due_date":\#(quoted(due)),"planned_for":\#(quoted(planned)),"thread_status":\#(quoted(thread)),"project_name":"Site"\#(status)}"#
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        return try decoder.decode(PMTask.self, from: Data(json.utf8))
+    }
+
+    @Test func theNextTaskIsTheEarliestOneNothingIsWorkingOn() throws {
+        let tasks = [try task(1, due: "2026-12-01", kind: "pr"), try task(2, due: "2026-12-02", thread: "working"), try task(3, due: "2026-12-12", planned: "2026-12-10"),
+                     try task(4, due: "2026-12-11"), try task(5, due: "2026-12-01", state: "done"), try task(6, due: "2027-01-01"), try task(7, due: "2026-12-03", thread: "needs_you")]
+        #expect(NextTask.pick(tasks, today: "2026-12-10")?.id == 3)
+        #expect(NextTask.pick(Array(tasks.prefix(2)), today: "2026-12-10") == nil)
+        #expect(NextTask.pick([], today: "2026-12-10") == nil)
+    }
+
+    @Test func aPullRequestNeedsAttentionWhenSomethingIsWrongWithIt() throws {
+        #expect(PullRequestList.needsAttention(try task(1, kind: "pr", checks: "failing")))
+        #expect(PullRequestList.needsAttention(try task(1, kind: "pr", review: "changes_requested")))
+        #expect(PullRequestList.needsAttention(try task(1, kind: "pr", threads: 2)))
+        #expect(PullRequestList.needsAttention(try task(1, kind: "pr", mergeable: "conflicting")))
+        #expect(!PullRequestList.needsAttention(try task(1, kind: "pr", checks: "passing", review: "approved")))
+        #expect(!PullRequestList.needsAttention(try task(1)))
+        #expect(PullRequestList.problem(try task(1, kind: "pr", checks: "failing", threads: 2)) == "CI failing, 2 open comments")
+    }
+
+    @Test func openPullRequestsListTheOnesThatNeedAttentionFirstAndLeaveOtherTasksOut() throws {
+        let found = [try task(1, kind: "pr", checks: "passing"), try task(2), try task(3, kind: "pr", checks: "failing"), try task(4, state: "done", kind: "pr")]
+        #expect(PullRequestList.open(found).map(\.id) == [3, 1])
+        #expect(PullRequestsWaitingIntent.sentence([]) == "No pull requests are open.")
+        #expect(PullRequestsWaitingIntent.sentence(PullRequestList.open(found)) == "2 pull requests are open; 1 needs attention.")
+        #expect(PullRequestsWaitingIntent.sentence([found[0]]) == "1 pull request is open; none need anything.")
+    }
+
+    @Test func theMenuBarCountsWhatNeedsYou() throws {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let json = #"{"counts":{"open":3,"active":2,"focus":1},"projects":[],"focus":[],"active":[],"agents":[{"id":1,"title":"A","source":"linear","state":"active","focus":false,"thread_status":"needs_you"},{"id":2,"title":"B","source":"linear","state":"active","focus":false,"thread_status":"working"}],"sync":[],"agent":{"online":true}}"#
+        let overview = try decoder.decode(Overview.self, from: Data(json.utf8))
+        let summary = AttentionSummary(overview: overview, pullRequests: [try task(3, kind: "pr", checks: "failing"), try task(4, kind: "pr")])
+        #expect(summary == AttentionSummary(waitingAgents: 1, runningAgents: 1, pullRequestsNeedingAttention: 1, pullRequestsOpen: 2))
+        #expect(summary.count == 2)
+        #expect(summary.text == "2 need you · 1 agent running")
+        #expect(AttentionSummary(overview: nil, pullRequests: []).text == nil)
+        #expect(NextTask.current(overview: overview, today: [])?.task.id == 2)
+    }
+}
+
 #if os(macOS)
 struct MenuBarTasksTests {
     private func overview(_ json: String) throws -> Overview {
@@ -62,6 +113,29 @@ struct WidgetSnapshotTests {
         #expect(snapshot.overdueCount == 1)
         #expect(snapshot.items[0].overdue && !snapshot.items[1].overdue)
         #expect(snapshot.items[1].agentWaiting)
+    }
+
+    @Test func theSnapshotCarriesTodaysPlanAndTheOpenPullRequests() throws {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let pull = { (id: Int, checks: String) in
+            try decoder.decode(PMTask.self, from: Data(#"{"id":\#(id),"title":"PR\#(id)","source":"github","state":"active","kind":"pr","focus":false,"project_name":"Site","pr_status":{"checks":"\#(checks)"}}"#.utf8))
+        }
+        let block = try decoder.decode(PlanBlock.self, from: Data(#"{"id":"b1","title":"Site work","start_local":"2026-12-12T09:30","end_local":"2026-12-12T11:00","minutes":90,"on_calendar":false}"#.utf8))
+        let snapshot = WidgetSnapshot.make(from: [], plan: [block], pullRequests: [try pull(1, "passing"), try pull(2, "failing")], now: Date(timeIntervalSince1970: 0), today: "2026-12-12")
+        #expect(snapshot.pullRequests?.waiting == 2 && snapshot.pullRequests?.needAttention == 1)
+        #expect(snapshot.pullRequests?.items.map(\.id) == [2, 1])
+        #expect(snapshot.pullRequests?.items.first?.problem == "CI failing")
+        #expect(snapshot.upcomingPlan(now: "2026-12-12T10:00").map(\.title) == ["Site work"])
+        #expect(snapshot.upcomingPlan(now: "2026-12-12T11:00").isEmpty)
+    }
+
+    @Test func aSnapshotAnOlderAppWroteStillReads() throws {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let old = #"{"updatedAt":"2026-12-12T08:00:00Z","overdueCount":1,"items":[]}"#
+        let snapshot = try decoder.decode(WidgetSnapshot.self, from: Data(old.utf8))
+        #expect(snapshot.plan == nil && snapshot.pullRequests == nil && snapshot.overdueCount == 1)
     }
 
     @Test func aSnapshotSurvivesBeingSavedAndRead() throws {

@@ -3,10 +3,10 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Calendar, CalendarClock, CalendarPlus, Check, Circle, CircleCheck, CircleDot, Clipboard, Code, FolderInput, Link2, MoreHorizontal, Repeat, Rocket, RotateCcw, Star, SquareTerminal, Trash2 } from 'lucide-react';
+import { Calendar, CalendarClock, CalendarPlus, Check, Circle, CircleCheck, CircleDot, CircleX, Clipboard, Code, FolderInput, Link2, MoreHorizontal, Repeat, Rocket, RotateCcw, Star, SquareTerminal, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
-import { appLink, canChangeDueDate, canDeleteTask, canMoveProject, deleteWarning, formatDate, linkTarget, sourceLabels, sourceUrl, taskDates, today } from '../lib/format.js';
+import { appLink, canChangeDueDate, canDeleteTask, canMoveProject, deleteWarning, formatDate, linkTarget, shownState, sourceLabels, sourceUrl, stateLabels, taskDates, today } from '../lib/format.js';
 import { copyPrompt, copyTaskUrl, launch } from '../lib/launch.js';
 import { addDays, nextMonday } from '../lib/schedule.js';
 import PullRequestStanding from './PullRequestStanding.js';
@@ -31,11 +31,12 @@ export function SourceBadge({ task }) {
  * The circle cycles open → in progress → done. GitHub, ClickUp and Linear tasks change at the source (starting one also assigns it to you). Pull requests only show their state.
  */
 function StateButton({ task, onChange }) {
-  const Icon = task.state === 'done' ? CircleCheck : task.state === 'active' ? CircleDot : Circle;
-  const color = task.state === 'done' ? 'text-success' : task.state === 'active' ? 'text-info' : 'text-muted-foreground';
+  const shown = shownState(task);
+  const Icon = { done: CircleCheck, dropped: CircleX, active: CircleDot }[shown] || Circle;
+  const color = shown === 'done' ? 'text-success' : shown === 'active' ? 'text-info' : 'text-muted-foreground';
   const next = task.state === 'open' ? 'in_progress' : task.state === 'active' ? 'done' : 'open';
   if (task.kind === 'pr') {
-    return <Icon className={`size-4 shrink-0 ${color}`} aria-label={task.state === 'active' ? 'In progress' : task.state} />;
+    return <Icon className={`size-4 shrink-0 ${color}`} aria-label={stateLabels[shown] || shown} />;
   }
   return (
     <button type="button" className="shrink-0 rounded-full" onClick={() => onChange({ status: next })}
@@ -155,10 +156,12 @@ export function DoneButton({ task, onChange }) {
       </Button>
     );
   }
+  const notPlanned = shownState(task) === 'dropped';
+  const Icon = notPlanned ? CircleX : CircleCheck;
   return (
     <>
-      <span role="status" className="inline-flex h-8 items-center gap-1.5 rounded-md bg-success px-3 text-sm font-medium text-background">
-        <CircleCheck className="size-4" aria-hidden="true" />Done{task.completed_at ? ` · ${shortDay(task.completed_at)}` : ''}
+      <span role="status" className={`inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-sm font-medium ${notPlanned ? 'bg-muted text-muted-foreground' : 'bg-success text-background'}`}>
+        <Icon className="size-4" aria-hidden="true" />{notPlanned ? 'Not planned' : 'Done'}{task.completed_at ? ` · ${shortDay(task.completed_at)}` : ''}
       </span>
       {task.kind === 'pr' ? null : <Button type="button" variant="ghost" size="sm" onClick={() => onChange({ status: 'open' })}><RotateCcw aria-hidden="true" /> Reopen</Button>}
     </>
@@ -171,7 +174,7 @@ export function useTaskChange(task) {
   const [current, setCurrent] = useState(task);
 
   async function change(body, { undoable = true } = {}) {
-    const before = { open: 'open', active: 'in_progress', done: 'done' }[current.state];
+    const before = { open: 'open', active: 'in_progress', done: 'done', dropped: 'dropped' }[shownState(current)];
     try {
       const updated = await apiFetch(`/tasks/${current.id}`, { method: 'PATCH', body });
       // A server that does not know a field leaves it alone and answers as if nothing was asked.

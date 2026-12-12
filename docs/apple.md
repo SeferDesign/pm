@@ -302,27 +302,52 @@ The app offers App Intents on the Mac, iPhone and iPad, so Siri, Spotlight and t
 - **What's next** says how many tasks are overdue, or planned or due today and tomorrow, and names the first five. It also hands the
   tasks to a shortcut as a list.
 - **Add a task** makes a task in a project (a title, and a due day if you like), at the project's own source, like the New Task window.
-- **Start a task** starts the AI agent on a task through `pm agent` on your Mac, like the launcher.
+- **Start the next task** starts the AI agent on the next task: the earliest of what is overdue, or planned or due today and
+  tomorrow that is not a pull request and has no agent working on it or waiting for you (`pm next --start` does the same).
+- **Plan a task for today** plans a task for today, tomorrow or next Monday (`pm plan <id> today`). pm keeps the plan; nothing
+  changes at the task's source.
+- **Pull requests waiting** says how many pull requests are open and how many need something done (`pm prs`).
+- **Start a task** starts the AI agent on a task you choose, through `pm agent` on your Mac, like the launcher.
 - **Open a task** and **Open a project** open them in the app.
 
-Tasks and projects are chosen by name (Shortcuts searches pm as you type). They use the sign-in the app already has.
+Tasks and projects are chosen by name (Shortcuts searches pm as you type). They use the sign-in the app already has. Every one of
+them is also an API call and a `pm` command, so a script can do the same: `pm today`, `pm next`, `pm plan`, `pm new`, `pm prs`.
 
-The Mac's menu bar menu lists the agents waiting for you and what is in progress or starred (five of each), above the launcher and
-New Task. A click opens the task in the app.
+## Menu bar (Mac)
 
-## Today widget (iPhone and iPad)
+The menu bar item shows a number next to its icon when something needs you: an agent waiting for you, or a pull request with failing
+checks, changes requested, open comments or a merge conflict. Its menu starts with **Now** (the task an agent or you are on) or
+**Next** (the one to start), then how many need you and how many agents are running, then the agents waiting and what is in progress
+or starred (five of each). Below are **Start Next Task**, **Plan My Day**, **Search…** (the launcher), **New Task…** and **Open pm**.
+A click on a task opens it in the app. The numbers are read every minute, also while the window is closed.
 
-*PM → Today* is a Home Screen and Lock Screen widget (small, medium, and the rectangular Lock Screen one) listing what is overdue, or
-planned or due today and tomorrow. A tap on a task opens it in the app. It is the `PMWidget` extension.
+## Widgets (iPhone and iPad)
 
-A widget has no sign-in of its own, so the app writes the list into a container the app and the widget share (the App Group
-`group.com.seferdesign.pm`) each time it reads the server, and asks the widget to redraw. The widget is therefore as fresh as the
-last time the app ran, and says when that was. Until the app has run once it says to open it.
+*PM → Today* and *PM → Pull requests* are Home Screen and Lock Screen widgets. A tap on a task opens it in the app.
+
+- **Today** (small, medium and the rectangular Lock Screen one): the next block of today's plan, and the first tasks of what is
+  overdue, or planned or due today and tomorrow.
+- **Pull requests** (small, medium, and the circular, rectangular and inline Lock Screen ones): how many pull requests are open and
+  how many need something done; the medium one lists the first three.
+
+A widget has no sign-in of its own, so the app writes what they show (today's tasks and plan, the open pull requests) into a
+container the app and the widgets share (the App Group `group.com.seferdesign.pm`) each time it reads the server, and asks the
+widgets to redraw. The widgets are therefore as fresh as the last time the app ran (it reads every minute while open), and say so.
+Until the app has run once they say to open it.
 
 - The App Group has to exist on your Apple Developer account. `make install-iphone` and `make beta` build with
-  `-allowProvisioningUpdates`, which registers it the first time. The simulator needs nothing.
+  `-allowProvisioningUpdates`, which registers it the first time, for the app and for both extensions. The simulator needs nothing.
 - There is no Mac widget yet: the Mac app is not sandboxed and a widget extension on the Mac must be, so sharing a container between
-  them needs signing set up for it that ad hoc builds (`make run`, the tests) cannot do. The Mac has the menu bar menu instead.
+  them needs signing set up for it that ad hoc builds (`make run`, the tests) cannot do. The Mac has the menu bar item instead.
+
+## Quick capture
+
+- **iPhone and iPad:** *New task in PM* in the share sheet lists your projects (the one you used last first). One tap on a project
+  opens pm and makes the task there at once: the first line of what you shared is its title, the rest its description, and a banner
+  offers **Open**. **Edit first…** opens the New task form with the text in it instead. The projects are the ones the app last read,
+  so before pm has run once the share sheet opens the form.
+- **Mac:** the global shortcut for New task (⌃⌥N by default, changeable in Settings → Keyboard Shortcuts) opens the form over any
+  app, with the text you had selected in the description, on the project you used last, and **⏎** makes the task.
 
 ## Links into the app
 

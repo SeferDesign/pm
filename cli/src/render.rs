@@ -16,8 +16,11 @@ pub(crate) fn num(value: &Value, field: &str) -> i64 {
 
 /// "  12 [/]* Move DNS  (acme/site, clickup)"
 pub(crate) fn task_line(task: &Value) -> String {
+    // A finished task closed without doing it (GitHub's "not planned", Linear's canceled) is [-], not [x].
+    let not_planned = str_of(task, "state") == "done" && str_of(task, "outcome") == "not_planned";
     let mark = match str_of(task, "state") {
         "active" => "[/]",
+        "done" if not_planned => "[-]",
         "done" => "[x]",
         _ => "[ ]",
     };
@@ -34,6 +37,11 @@ pub(crate) fn task_line(task: &Value) -> String {
         "working" => dates.push_str(", agent working"),
         "idle" => dates.push_str(", agent open"),
         _ => {}
+    }
+    // When a finished task ended, and how.
+    if str_of(task, "state") == "done" {
+        let day: String = str_of(task, "completed_at").chars().take(10).collect();
+        dates.push_str(&format!(", {}{}", if not_planned { "not planned" } else { "done" }, if day.is_empty() { String::new() } else { format!(" {day}") }));
     }
     if task["recurring"].as_bool() == Some(true) {
         dates.push_str(", recurring");
@@ -154,6 +162,26 @@ pub(crate) fn is_due_soon(task: &Value, today: &str) -> bool {
         (Some(number), Some(now)) => number <= now + 1,
         _ => false,
     }
+}
+
+/// The task to start next: of what `pm today` lists (overdue, or planned or due today or tomorrow), the one with the earliest day
+/// that is not finished, not a pull request and has no agent working on it or waiting for you. Ties keep the list's order.
+pub(crate) fn next_task<'a>(tasks: &'a [Value], today: &str) -> Option<&'a Value> {
+    let day = |task: &'a Value| -> &'a str {
+        let day = Some(str_of(task, "planned_for")).filter(|day| !day.is_empty()).unwrap_or(str_of(task, "due_date"));
+        day.get(..10).unwrap_or(day)
+    };
+    tasks.iter()
+        .filter(|task| is_due_soon(task, today) && !matches!(str_of(task, "state"), "done" | "dropped") && str_of(task, "kind") != "pr"
+            && !matches!(str_of(task, "thread_status"), "working" | "needs_you"))
+        .min_by_key(|task| day(task))
+}
+
+/// A pull request that wants something done: failing checks, changes requested, open review comments or a merge conflict.
+pub(crate) fn pr_needs_attention(task: &Value) -> bool {
+    let status = &task["pr_status"];
+    str_of(status, "checks") == "failing" || str_of(status, "review") == "changes_requested"
+        || status["threads"].as_i64().unwrap_or(0) > 0 || str_of(status, "mergeable") == "conflicting"
 }
 
 /// Scheduled tasks under Overdue, Today, Tomorrow, Later this week, Next week and Later, as the web app groups them.

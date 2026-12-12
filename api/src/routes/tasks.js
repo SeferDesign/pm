@@ -3,6 +3,7 @@ import { bodyWriters, deleters, dueWriters, linearTargetOf, moveWriters, stateFo
 import { providerLabels } from '../accounts.js';
 import { pullRequestDetails, rerunFailedChecks } from '../pulls.js';
 import { sqlTime } from '../db/store.js';
+import { keptStatus } from '../outcome.js';
 import { taskForLink } from '../task-links.js';
 import { taskSourceNames } from '../sync.js';
 import { presentRun, statistics } from '../agent-runs.js';
@@ -22,7 +23,8 @@ export function tasksRoutes({ credentialsNow, fetch, findClient, findProject, fi
       focus: req.query.focus === 'true',
       scheduled: req.query.scheduled === 'true',
       finishedSince: text(req.query.finished_since),
-      linkedPullRequests: req.query.linked_prs === 'true',
+      linkedPullRequests: req.query.linked_prs === 'true' || req.query.kind === 'pr',
+      kind: ['pr', 'issue', 'task'].includes(req.query.kind) ? req.query.kind : undefined,
       q: text(req.query.q),
       limit: req.query.limit
     }));
@@ -100,7 +102,7 @@ export function tasksRoutes({ credentialsNow, fetch, findClient, findProject, fi
       // GitHub, ClickUp, Linear and Jira: changed at the source.
       const write = writers[task.source] || fail(409, `pm can't change ${task.source} tasks`);
       const result = await atSource((token, credential) => write(task, body.status, { token, credential, fetch }));
-      await store.updateTask(task.id, { status: String(result.status).slice(0, 64), state: stateForStatus[body.status] });
+      await store.updateTask(task.id, { status: keptStatus(body.status, result.status), state: stateForStatus[body.status] });
       message = result.message;
       sync({ sources: [task.source] }).catch(() => {});
     }
