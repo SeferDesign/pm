@@ -128,7 +128,11 @@ export function notesRoutes({ agentStatus, findClient, findProject, findTask, se
     const task = req.query.task ? await findTask(req.query.task) : null;
     const notes = await store.listPmNotes({ includeDeleted: req.query.deleted === 'true', clientId: client?.id, projectId: project?.id, taskId: task?.id });
     const context = await noteContext(notes);
-    res.json(notes.map((note) => presentNote(note, { ...context, content: req.query.content === 'true' })));
+    // `q` keeps the notes whose title, text, client or project has the words (case does not matter); the text is not sent unless asked for.
+    const needle = text(req.query.q)?.toLowerCase();
+    const shown = notes.map((note) => presentNote(note, { ...context, content: true }));
+    const found = needle ? shown.filter((note) => [note.title, note.content, note.client?.name, note.project?.name].some((field) => field?.toLowerCase().includes(needle))) : shown;
+    res.json(req.query.content === 'true' ? found : found.map(({ content, ...note }) => note));
   }));
   v1.get('/notes/pm/:id', route(async (req, res) => res.json(await showNote(await findNote(req.params.id)))));
   // The projects (not finished) and open tasks of the note's client, for the side of the note; only the project's when the note is tied to one.

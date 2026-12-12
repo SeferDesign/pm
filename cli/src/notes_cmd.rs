@@ -21,8 +21,8 @@ pub(crate) fn note_lines(content: &str, range: &str) -> Result<String> {
 
 pub(crate) fn note_command(command: NoteSub, api: &Api, out: &Out) -> Result<()> {
     match command {
-        NoteSub::Ls { project, client, task } => {
-            let path = format!("/notes/pm{}", api::query(&[("project", project.map(|reference| project_id(api, &reference)).transpose()?.map(|id| id.to_string())), ("client", client), ("task", task.map(|id| id.to_string()))]));
+        NoteSub::Ls { project, client, task, q } => {
+            let path = format!("/notes/pm{}", api::query(&[("project", project.map(|reference| project_id(api, &reference)).transpose()?.map(|id| id.to_string())), ("client", client), ("task", task.map(|id| id.to_string())), ("q", q)]));
             let notes = api.get(&path)?;
             let lines: Vec<String> = notes.as_array().cloned().unwrap_or_default().iter().map(|note| format!(
                 "{:>5}  {:<40} {:<28} {:<16} {}", num(note, "id"), str_of(note, "title"), note_tie(note), clock::ago(str_of(note, "updated_at")), str_of(note, "path"))).collect();

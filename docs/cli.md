@@ -118,7 +118,7 @@ A project can be named by id, slug, or `client/slug`.
 | `pm go <project\|@client> [github\|clickup\|linear\|jira\|notes]` | Open a project's (or client's) repository, ClickUp, Linear or Jira places, or notes; with no kind, list the links. |
 | `pm notes <project\|@client> [--list]` | Open its notes (a document in the notes app, a folder in Finder), or list the files. A project without notes uses its client's. |
 | `pm notes --unlinked` | Notes in the notes folder that no client has yet. |
-| `pm note ls [--task <id> \| --project <p> \| --client <c>]` | Notes, newest first, with what each is tied to. A project's or client's include its tasks' notes. |
+| `pm note ls [--task <id> \| --project <p> \| --client <c>] [-q <text>]` | Notes, newest first, with what each is tied to. A project's or client's include its tasks' notes. `-q` keeps notes whose title, text, client or project has the text. |
 | `pm note new <title> [--task <id> \| --project <p> \| --client <c>] [--content <markdown>]` | Start a note tied to a task, project or client (or standalone). |
 | `pm note tie <id> --task <id> \| --project <p> \| --client <c> \| --none` | Change what a note is tied to; its file in `~/.pm/notes` moves to match. |
 | `pm note outline <id>` | The projects (not finished) and open tasks beside a note: its client's, or just its project's. |

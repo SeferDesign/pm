@@ -159,6 +159,9 @@ struct NotesScreen: View {
     /// False inside the iPhone's More stack, which pushes the notes itself.
     var stacked = true
     @State private var creating = false
+    @State private var search = ""
+    /// What the list was last asked for: `search` once typing has paused, so each key does not reload the list.
+    @State private var searched = ""
 
     var body: some View {
         PageStack(stacked: stacked) {
@@ -173,10 +176,13 @@ struct NotesScreen: View {
                 }
                 Divider().overlay(Theme.divider)
                 NotesSyncBar()
-                Loaded(load: { session in try await session.get("/notes/pm") as [PMNote] }) { notes, reload in
+                SearchField(prompt: "Search titles, text, clients and projects", text: $search)
+                    .padding(.horizontal, 14).padding(.vertical, 8)
+                Divider().overlay(Theme.divider)
+                Loaded(load: { [searched] session in try await session.get("/notes/pm", query: searched.isEmpty ? [:] : ["q": searched]) as [PMNote] }) { notes, reload in
                     ScrollView {
                         LazyVStack(spacing: 0) {
-                            if notes.isEmpty { EmptyNote(text: "No notes yet. Make one here, or add a markdown file to ~/.pm/notes on your Mac.") }
+                            if notes.isEmpty { EmptyNote(text: searched.isEmpty ? "No notes yet. Make one here, or add a markdown file to ~/.pm/notes on your Mac." : "No notes match.") }
                             ForEach(notes) { note in
                                 NavigationLink(value: AppRouter.Destination.note(note.id)) { NoteRow(note: note) }.buttonStyle(.plain)
                                 Divider().overlay(Theme.divider)
@@ -185,6 +191,13 @@ struct NotesScreen: View {
                     }
                     .refreshable { await reload() }
                 }
+                .id(searched)
+            }
+            .task(id: search) {
+                let wanted = search.trimmingCharacters(in: .whitespaces)
+                if wanted == searched { return }
+                try? await Task.sleep(for: .milliseconds(300))
+                if !Task.isCancelled { searched = wanted }
             }
             .newTaskToolbar()
             .launcherToolbar()
