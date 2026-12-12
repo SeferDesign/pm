@@ -120,6 +120,7 @@ struct PhoneRoot: View {
                     .padding(16)
                 }
             }
+            .refreshable { await session.loadOverview() }
         }
     }
 

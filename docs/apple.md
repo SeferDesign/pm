@@ -13,6 +13,12 @@ tells the server that someone is looking, so for as long as the app is open the 
 (`SYNC_VIEWING_MINUTES`) instead of every 10, and `pm agent` keeps your notes and T3 threads closer in step (see [the CLI](cli.md)).
 In the background the app only refreshes the sidebar's counts every minute.
 
+On the iPhone and iPad, pulling a page down reads it again (SwiftUI's own pull to refresh) along with the sidebar's counts and the
+agent status: every page that loads from the server (Today, In Progress, Tasks, Upcoming, Projects, Clients, a project's, client's or
+task's page, Changes, Sources, Accounts, Notes), Plan, and **More** (counts and agent status). On **Linear** it asks Linear again, as
+the Refresh button does. A pull that fails says so in a banner; the page stays as it was. The Mac has no pull gesture, so it relies on
+the pulse above and the Sync button. The web app and `pm` have no equivalent, so nothing changes there.
+
 ## Two modes
 
 On the Mac, **Settings** (⌘,) is laid out like System Settings: a sidebar of **General** (open pm at login, show pm in the menu bar), Account (sign-in), Tasks, **Notes** (the notes folder on this Mac, saved to `~/.pm/config.json` as `pm config --notes` does, which `pm agent` picks up within a minute; and the app notes files open in), Planning (calendars), Agents, **Call Transcription** (see below), Keyboard Shortcuts, Connection (API address and token) and About. It opens on the topic you were last on. The iPhone and iPad show the same sections (without the Mac-only ones) on one page.

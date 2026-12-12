@@ -57,6 +57,7 @@ struct PlanScreen: View {
                     ProgressView().controlSize(.small).frame(maxWidth: .infinity).padding(40)
                 }
             }
+            .refreshable { await load() }
         }
         .task(id: "\(kind)-\(start)-\(session.revision)") { await load() }
         .task(id: plan?.isDrafting == true) { await pollWhileDrafting() }
