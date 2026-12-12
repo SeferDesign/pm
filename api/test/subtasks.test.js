@@ -66,3 +66,16 @@ test('Linear: an issue made by a recurring template is marked recurring, with th
   const plain = mapIssue({ identifier: 'ENG-4', title: 'One-off', state: { type: 'unstarted' }, recurringIssueTemplate: null });
   assert.deepEqual([plain.recurring, plain.recurring_label], [false, null]);
 });
+
+test('Linear: an issue says which open issues block it', () => {
+  const blocked = mapIssue({
+    identifier: 'ENG-5', title: 'Ship it', state: { type: 'unstarted' },
+    inverseRelations: { nodes: [
+      { type: 'blocks', issue: { identifier: 'ENG-1', title: 'Build it', state: { type: 'started' } } },
+      { type: 'blocks', issue: { identifier: 'ENG-2', title: 'Already done', state: { type: 'completed' } } },
+      { type: 'related', issue: { identifier: 'ENG-3', title: 'Nearby', state: { type: 'started' } } }
+    ] }
+  });
+  assert.deepEqual(blocked.blocked_by, [{ id: 'ENG-1', title: 'Build it' }]);
+  assert.deepEqual(mapIssue({ identifier: 'ENG-6', title: 'Free', state: { type: 'unstarted' } }).blocked_by, []);
+});

@@ -18,7 +18,7 @@ once it is 2pm or later (in your planning time zone on the web, on this Mac or p
    a lunch event, or a break named lunch, keeps nothing extra clear; if meetings leave no 30 minutes in the window,
    nothing can be kept.
 2. **Candidates.** Open tasks are ranked: overdue and missed plans first, then tasks planned or due in the range, tasks
-   in progress, focus tasks, and a bonus for priority. Done tasks and pull requests are left out. What is planned
+   in progress, focus tasks, and a bonus for priority. A task blocked by another that is still open (Linear's *blocked by*) ranks lower, and is left out unless it would score well anyway. Done tasks and pull requests are left out. What is planned
    depends on **Plan by** (below): by **project** (the default) the tasks of one project become a single item, named
    "Client - project", and a block is time on that project; by **task**, each task is its own item and block.
    A task with no estimate and no subtasks is one block of 60 minutes by default. In a gap between 30 and 90 minutes long it takes the whole
@@ -47,6 +47,13 @@ Meetings and blocks that overlap in time are drawn side by side. On a phone ever
 
 Plans are checked on the way in: a block outside your free time, overlapping another, or for an unknown task is dropped,
 whether it came from the AI or from an edit.
+
+## Reviewing the week
+
+**Review** (web and Mac, iPhone and iPad; `pm review`; the `get_weekly_review` MCP tool) looks back across every client at once, before you plan
+the next week: what got **done**, what **slipped** (planned or due before today and still open), what is **in progress** and what is
+**coming up**, grouped by client, for the last 7, 14 or 30 days, with the same thing as Markdown to copy into an update. A client's own
+page has the same for one client under *Summary*. In the Mac launcher it is *Weekly review*, under Agenda.
 
 ## The rules in force
 

@@ -9,6 +9,7 @@ function CardHeader({ className, ...props }) {
 }
 
 function CardTitle({ className, ...props }) {
+  // eslint-disable-next-line jsx-a11y/heading-has-content -- the content is passed in as children
   return <h3 data-slot="card-title" className={cn('text-lg font-semibold leading-none', className)} {...props} />;
 }
 

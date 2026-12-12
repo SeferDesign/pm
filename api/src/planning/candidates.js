@@ -54,6 +54,13 @@ export function rankCandidates(tasks, { days, today }) {
       why.push('starred');
     }
     if (!score) continue;
+    // Waiting on something else that is still open: it can't be worked yet, so it ranks below what can (a late one still shows).
+    const blockers = Array.isArray(task.blocked_by) ? task.blocked_by : [];
+    if (blockers.length) {
+      score -= 100;
+      why.push(`blocked by ${blockers.map((blocker) => blocker.id).join(', ')}`);
+      if (score <= 0) continue;
+    }
     score += priorityBonus(task.priority);
     if (priorityBonus(task.priority) >= 20) why.push(`${String(task.priority).toLowerCase()} priority`);
     const estimate = task.estimate_minutes ?? task.source_estimate_minutes ?? null;

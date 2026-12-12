@@ -78,13 +78,18 @@ export function mapIssue(issue) {
     parent_title: issue.parent?.title || null,
     // Made by a recurring template: Linear opens the next one when this one is done or due.
     recurring: Boolean(issue.recurringIssueTemplate),
-    recurring_label: issue.recurringIssueTemplate?.name || null
+    recurring_label: issue.recurringIssueTemplate?.name || null,
+    // What it waits on: the issues that block it and are still open.
+    blocked_by: (issue.inverseRelations?.nodes || [])
+      .filter((relation) => relation.type === 'blocks' && relation.issue && !['completed', 'canceled'].includes(relation.issue.state?.type))
+      .map((relation) => ({ id: relation.issue.identifier, title: relation.issue.title }))
   };
 }
 
 export const issueFields = `id identifier title description url priority priorityLabel dueDate createdAt updatedAt startedAt
   state { name type } labels { nodes { name } } assignee { name displayName } team { key name } project { name }
-  parent { identifier title } recurringIssueTemplate { name }`;
+  parent { identifier title } recurringIssueTemplate { name }
+  inverseRelations(first: 10) { nodes { type issue { identifier title state { type } } } }`;
 
 /** A filter for the open issues of these teams and projects, optionally only those assigned to one user. */
 export function issueFilter(targets, { assignee = null } = {}) {

@@ -1,16 +1,41 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { paletteCommands } from '../lib/palette-commands.js';
+import { attentionLists, paletteCommands } from '../lib/palette-commands.js';
 
-test('New task is offered as soon as the palette opens, without the pages', () => {
+test('New task and the commands are offered as soon as the palette opens, without the pages', () => {
   const found = paletteCommands('');
   assert.deepEqual(found.Create.map((item) => item.label), ['New task']);
+  assert.deepEqual(found.Commands.map((item) => item.label), ['Sync all sources', 'Plan my day', 'Weekly review', 'Notes', 'Settings']);
   assert.deepEqual(found['Go to'], []);
+});
+
+test('a command is found by what it does', () => {
+  assert.deepEqual(paletteCommands('calendar').Commands.map((item) => item.label), ['Plan my day']);
+  assert.deepEqual(paletteCommands('refresh').Commands.map((item) => item.action), ['sync']);
 });
 
 test('typing finds the action and the pages by name', () => {
   assert.deepEqual(paletteCommands('new').Create.map((item) => item.label), ['New task']);
   assert.deepEqual(paletteCommands('github').Create.map((item) => item.label), ['New task']);
   assert.deepEqual(paletteCommands('NOTE')['Go to'].map((item) => item.href), ['/notes']);
-  assert.deepEqual(paletteCommands('zzz'), { Create: [], 'Go to': [] });
+  assert.deepEqual(paletteCommands('zzz'), { Create: [], Commands: [], 'Go to': [] });
+});
+
+test('before you type, what needs you is listed once, most urgent first', () => {
+  const task = (id, extra = {}) => ({ id, title: `Task ${id}`, client_name: 'Acme', project_name: 'Site', ...extra });
+  const lists = attentionLists({
+    overview: {
+      agents: [task(1, { thread_status: 'needs_you' }), task(2, { thread_status: 'working' })],
+      focus: [task(1), task(3)],
+      active: [task(3), task(4), task(5)]
+    },
+    scheduled: [task(6, { due_date: '2026-12-11' }), task(7, { due_date: '2026-12-12' }), task(8, { due_date: '2026-12-20' })],
+    today: '2026-12-12'
+  });
+  assert.deepEqual(lists.map(([title, items]) => [title, items.map((item) => item.key)]), [
+    ['Needs you', ['n1']], ['Focus', ['f3']], ['Due or planned', ['d6', 'd7']], ['In progress', ['a4', 'a5']]
+  ]);
+  assert.equal(lists[0][1][0].href, '/tasks/1');
+  assert.equal(lists[0][1][0].hint, 'Acme · Site');
+  assert.deepEqual(attentionLists({ overview: {}, scheduled: [], today: '2026-12-12' }), []);
 });

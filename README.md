@@ -108,14 +108,14 @@ Around that:
   task shows its pull request. Edit a prompt before starting (and give a client or project standing instructions and a
   model).
 - Every project and client page has quick links to its repository, ClickUp and Linear places and notes; ⌘K searches
-  everything (from an index the server keeps in memory and makes again after each sync or change, so it answers as you type) and offers *New task* and the pages; Biz (optional) can bring its clients in.
+  everything (from an index the server keeps in memory and makes again after each sync or change, so it answers as you type) and offers *New task*, commands (*Sync all sources*, *Plan my day*) and the pages. Before you type it lists what needs you (agents waiting, focus, due or planned, in progress), as the Mac launcher does, and the arrow keys and Enter drive it; Biz (optional) can bring its clients in.
 
 ## Planning
 
 **Plan** looks at your Google calendars and your late, in-progress and upcoming tasks and proposes the day's or week's
 agenda. Approve it in one click or edit first; booking creates the calendar events. The AI (Claude) proposes through your
 subscription (`claude -p`, run by `pm agent`), with pm's own rules as the backup. Work hours, breaks and block sizes are
-settings. See [docs/planning.md](docs/planning.md) for setup.
+settings. **Review** looks back across every client (done, slipped, in progress, coming up), on the web, in the apps and with `pm review`. See [docs/planning.md](docs/planning.md) for setup.
 
 ## Mac app
 

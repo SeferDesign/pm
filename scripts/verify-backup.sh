@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Proves the newest production backup can actually be restored: downloads it, loads it into a throwaway MySQL
-# container, and checks that the key tables exist and hold data. Exits non-zero (loudly) if anything is off.
+# container, and checks that the dump is whole, that every table the app defines exists, that the key tables hold data, and
+# (when Node and the repo's dependencies are installed) that the app's own schema migrations run on the restored data.
+# Exits non-zero (loudly) if anything is off.
 #
 # Needs AWS credentials that can read the backup bucket and the stack's deploy parameter (the weekly
 # "Verify backup" workflow assumes a read-only role for this), plus Docker, jq and gzip.
@@ -10,6 +12,8 @@
 #   BACKUP_BUCKET      bucket to read; default: looked up from the stack's /<stack>/deploy SSM parameter
 #   STACK_NAME         default pm-prod
 #   MAX_BACKUP_AGE_HOURS  default 36
+#   POPULATED_TABLES   space-separated tables that must hold a row; default: users clients tasks
+#   MIGRATE_CHECK      0 skips running the schema migrations on the restored database
 #   DUMP_FILE          verify this local .sql.gz instead of downloading (for testing this script)
 set -euo pipefail
 
@@ -17,9 +21,11 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 mysql_version="${MYSQL_VERSION:-$(sed -n 's/^MYSQL_VERSION=//p' "$REPO_ROOT/build.env")}"
 max_age_hours="${MAX_BACKUP_AGE_HOURS:-36}"
 database="pm_production"
-required_tables=(users clients projects tasks accounts settings)
+# Every table the app creates (api/src/db/schema.js), plus the one that records its migrations: a restore that lost one is not
+# one to trust.
+read -r -a required_tables <<<"$(sed -n 's/.*CREATE TABLE IF NOT EXISTS \([a-z_]*\).*/\1/p' "$REPO_ROOT/api/src/db/schema.js" | sort -u | tr '\n' ' ') schema_migrations"
 # Tables that must contain at least one row in any real deployment.
-populated_tables=(users)
+read -r -a populated_tables <<<"${POPULATED_TABLES:-users clients tasks}"
 
 work_dir="$(mktemp -d)"
 container="pm-verify-backup-$$"
@@ -56,9 +62,12 @@ else
 fi
 
 gzip -t "$dump" || fail "the backup is not a valid gzip file"
+# mysqldump ends with this line only when it ran to the end; a dump cut short still loads but is missing its last tables.
+ending="$(gzip -dc "$dump" | tail -c 1024)"
+[[ "$ending" == *"-- Dump completed"* ]] || fail "the dump has no completion marker, so it was cut short"
 
 root_password="$(openssl rand -hex 16)"
-docker run -d --name "$container" -e MYSQL_ROOT_PASSWORD="$root_password" "mysql:$mysql_version" \
+docker run -d --name "$container" -p 127.0.0.1::3306 -e MYSQL_ROOT_PASSWORD="$root_password" "mysql:$mysql_version" \
 	--innodb-buffer-pool-size=64M --performance-schema=OFF >/dev/null
 
 # The image's init server has networking disabled, so a TCP ping only succeeds once the real server is up.
@@ -89,4 +98,26 @@ for table in "${populated_tables[@]}"; do
 done
 (( ${#empty[@]} == 0 )) || fail "tables restored empty: ${empty[*]}"
 
-echo "Backup verified: restored and the key tables contain data."
+summary="$(run_sql -e "SELECT table_name, table_rows FROM information_schema.tables WHERE table_schema = '$database' ORDER BY table_name")"
+if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+	{
+		echo "### Restored backup"
+		echo
+		echo "| table | rows (estimate) |"
+		echo "| --- | --- |"
+		awk -F'\t' '{ printf "| %s | %s |\n", $1, $2 }' <<<"$summary"
+	} >>"$GITHUB_STEP_SUMMARY"
+fi
+
+# The restored data must also work with this commit's code: its migrations run on it without an error. Skipped where Node
+# and the dependencies are not installed.
+if [[ "${MIGRATE_CHECK:-1}" != 0 && -d "$REPO_ROOT/node_modules/mysql2" ]] && command -v node >/dev/null; then
+	port="$(docker port "$container" 3306/tcp | head -1 | sed 's/.*://')"
+	echo "Running the app's schema migrations on the restored database"
+	DATABASE_URL="mysql://root:$root_password@127.0.0.1:$port/$database?allowPublicKeyRetrieval=true" \
+		node "$REPO_ROOT/api/src/db/setup.js" || fail "the app's schema migrations failed on the restored database"
+	newest="$(run_sql -e "SELECT MAX(version) FROM \`$database\`.schema_migrations")"
+	echo "  schema at migration $newest"
+fi
+
+echo "Backup verified: restored whole, every table is there, the key tables contain data and the schema migrates."

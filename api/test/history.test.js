@@ -115,3 +115,31 @@ test('pull requests can be listed on their own', async () => {
   assert.deepEqual(await titles('?kind=issue'), ['An issue']);
   assert.equal((await titles('?kind=nonsense')).length, 3);
 });
+
+test('the weekly review gathers every client: done, slipped, in progress and coming up', async () => {
+  const { weeklyReview } = await import('../src/review.js');
+  const store = new MemoryStore();
+  const acme = await store.createClient({ slug: 'acme', name: 'Acme Co' });
+  const zed = await store.createClient({ slug: 'zed', name: 'Zed' });
+  await store.createProject({ client_id: acme.id, slug: 'site', name: 'Site' });
+  store.clock = () => '2026-12-08T10:00:00Z';
+  const base = { source: 'linear', scope: 's', seen_at: 'zzz', status: 'x', project_id: null };
+  await store.upsertTask({ ...base, client_id: acme.id, external_id: 'A-1', title: 'Shipped it', state: 'open', seen_at: 'a' });
+  await store.upsertTask({ ...base, client_id: acme.id, external_id: 'A-1', title: 'Shipped it', state: 'done', seen_at: 'a' });
+  await store.upsertTask({ ...base, client_id: acme.id, external_id: 'A-2', title: 'Late one', state: 'open', due_date: '2026-12-10' });
+  await store.upsertTask({ ...base, client_id: zed.id, external_id: 'Z-1', title: 'Working', state: 'active' });
+  await store.upsertTask({ ...base, client_id: zed.id, external_id: 'Z-2', title: 'Next week', state: 'open', due_date: '2026-12-14' });
+  await store.upsertTask({ ...base, client_id: zed.id, external_id: 'Z-3', title: 'Far off', state: 'open', due_date: '2027-03-01' });
+  const review = await weeklyReview(store, { today: '2026-12-12' });
+  assert.deepEqual(review.totals, { finished: 1, slipped: 1, active: 1, upcoming: 1 });
+  assert.deepEqual(review.clients.map((client) => client.name), ['Acme Co', 'Zed']);
+  assert.deepEqual(review.clients[0].slipped.map((task) => task.title), ['Late one']);
+  assert.equal(review.markdown, [
+    '# Weekly review: Dec 5 to Dec 12', '', '1 done, 1 slipped, 1 in progress, 1 coming up by Dec 19.', '',
+    '## Acme Co', '', '### Done', '', '- Shipped it', '', '### Slipped', '', '- Late one (due Dec 10)', '',
+    '## Zed', '', '### In progress', '', '- Working', '', '### Coming up', '', '- Next week (due Dec 14)', ''
+  ].join('\n'));
+  const app = createApp({ store, apiAccessToken: 't', settings: {} });
+  const answer = (await inject(app, { url: '/v1/review?days=7&today=2026-12-12', headers: auth })).json();
+  assert.deepEqual(answer.totals, review.totals);
+});

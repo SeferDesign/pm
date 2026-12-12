@@ -37,6 +37,10 @@
 - Every item of a menu (a dropdown, a right-click or context menu) has an icon: Lucide's on the web (`<Icon />` inside the item), `Button("Title", icon: "name")` in the Apple app, with `.menuIcons()` on the menu's content (a macOS menu shows only titles without it) and `Label("Open in X", source:)` for a source's own logo. Keep the two in step.
 - Any color field uses `ColorPicker` (`web/components/ColorPicker.js`): swatches, none, any color and a hex field. Never a bare text box for a color.
 
+## Accessibility
+- `npm run lint` checks the web markup with `jsx-a11y`: every control has a name (icon-only buttons need `aria-label`), every input a label (wrap it in a `<label>`, or add a `controlComponents` entry in `eslint.config.js` for a new field component), and anything clickable can be reached and used with the keyboard. Fix a finding rather than disabling it.
+- Motion respects `prefers-reduced-motion` (`web/app/globals.css`); don't add animation that needs to move to be understood. The Apple app gets the same from SwiftUI: give icon-only buttons an `.accessibilityLabel`.
+
 ## The launcher
 - Consider the launcher (`apple/PM/UI/LauncherView.swift`: the ⌃⌥Space window on the Mac, a sheet on iPhone and iPad) in every new feature. Ask whether it deserves a command (an action people will want without opening a page), a search result, or a line in its empty state (something that needs attention now, such as *Up next* or *Needs you*), and add it, or say in the PR why not.
 - Keep it fast: build lines from what `AppSession` already keeps fresh rather than asking the server again, read anything new together with what is already read, and never block the first frame on the network. `docs/apple.md` lists what it shows.

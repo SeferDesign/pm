@@ -30,6 +30,7 @@ export default async function TaskPage({ params }) {
       <ul className="task-list"><TaskRow key={`${task.id}-${task.updated_at}`} task={task} links={links} detail /></ul>
       {task.kind === 'pr' ? <PullRequestActions task={task} /> : null}
       <dl className="fact-list">
+        {task.blocked_by?.length ? <><dt>Blocked by</dt><dd>{task.blocked_by.map((blocker) => `${blocker.id} ${blocker.title}`).join('; ')}</dd></> : null}
         {task.recurring ? <><dt>Repeats</dt><dd>{task.recurring_label || 'On a schedule'}</dd></> : null}
         {task.parent_title ? <><dt>Part of</dt><dd>{task.parent_id ? <Link href={`/tasks/${task.parent_id}`} className="hover:underline">{task.parent_title}</Link> : task.parent_title}</dd></> : null}
         <dt>Client</dt><dd><Link href={`/clients/${task.client_slug}`} className="hover:underline">{task.client_name}</Link></dd>

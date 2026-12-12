@@ -3,8 +3,8 @@
 import { useState } from 'react';
 import { Eye, PencilLine } from 'lucide-react';
 import { cn } from '../lib/utils.js';
-import Markdown from './Markdown.js';
-import MarkdownEditor from './MarkdownEditor.js';
+import Markdown from './LazyMarkdown.js';
+import MarkdownEditor from './LazyMarkdownEditor.js';
 
 /**
  * The Markdown editor as a form field: a Write / Preview switch over the same editor the notes use, full width, in a box

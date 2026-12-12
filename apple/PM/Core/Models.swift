@@ -3,6 +3,12 @@ import Foundation
 // What the pm API returns. Every field the screens do not need is left out, and anything that may be missing is optional,
 // so a newer API never breaks an older app. Keys arrive as snake_case and are converted when decoding.
 
+/// A task that another waits on, as its source names it.
+nonisolated struct Blocker: Codable, Hashable, Sendable {
+    var id: String
+    var title: String
+}
+
 nonisolated struct PMTask: Codable, Hashable, Identifiable, Sendable {
     let id: Int
     var title: String
@@ -42,6 +48,8 @@ nonisolated struct PMTask: Codable, Hashable, Identifiable, Sendable {
     var openPr: Bool?
     var subtaskCount: Int?
     var recurring: Bool?
+    /// The open tasks it waits on (a Linear issue's "blocked by").
+    var blockedBy: [Blocker]?
     var prStatus: PRStatus?
     var recurringLabel: String?
     var prCount: Int?
@@ -287,6 +295,31 @@ nonisolated struct ClientDetail: Decodable, Sendable {
 }
 
 nonisolated struct ClientSummary: Decodable, Sendable {
+    var markdown: String
+}
+
+/// GET /review: every client's last week, grouped by client, with the same text the web app and `pm review` copy.
+nonisolated struct WeeklyReview: Decodable, Sendable {
+    struct Totals: Decodable, Sendable {
+        var finished: Int
+        var slipped: Int
+        var active: Int
+        var upcoming: Int
+    }
+
+    struct ClientReview: Decodable, Identifiable, Sendable {
+        var slug: String
+        var name: String
+        var color: String?
+        var finished: [PMTask]
+        var slipped: [PMTask]
+        var active: [PMTask]
+        var upcoming: [PMTask]
+        var id: String { slug }
+    }
+
+    var totals: Totals
+    var clients: [ClientReview]
     var markdown: String
 }
 

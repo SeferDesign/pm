@@ -46,6 +46,10 @@ pub(crate) fn task_line(task: &Value) -> String {
     if task["recurring"].as_bool() == Some(true) {
         dates.push_str(", recurring");
     }
+    let blockers: Vec<&str> = task["blocked_by"].as_array().map(|list| list.iter().filter_map(|blocker| blocker["id"].as_str()).collect()).unwrap_or_default();
+    if !blockers.is_empty() {
+        dates.push_str(&format!(", blocked by {}", blockers.join(", ")));
+    }
     if num(task, "pr_count") > 0 {
         dates.push_str(", PR open");
     }

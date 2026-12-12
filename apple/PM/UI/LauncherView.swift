@@ -168,6 +168,7 @@ final class LauncherModel {
         }
         list.append(line("plan-week", "Agenda", "Plan my week", "Monday to Friday, around your meetings", icon: "calendar", keywords: "agenda schedule", .planWeek))
         list.append(line("plan-tomorrow", "Agenda", "Plan tomorrow", icon: "sunrise", keywords: "agenda schedule", .planTomorrow))
+        list.append(line("weekly-review", "Agenda", "Weekly review", "Done, slipped and coming up, across clients", icon: "clipboard-check", keywords: "agenda summary week slipped last done", .goTo(.review)))
         list.append(line("sync", "Commands", "Sync all sources", icon: "refresh-cw", keywords: "refresh update github clickup linear jira", .sync))
         #if os(macOS)
         list.append(line("record", "Commands", "Record a meeting", "Transcribe the call on this Mac", icon: "mic", keywords: "call transcript notes", .recordMeeting))

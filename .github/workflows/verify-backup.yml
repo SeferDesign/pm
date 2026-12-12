@@ -1,6 +1,7 @@
 name: Verify backup
 
-# Restores the newest production database backup into a throwaway MySQL container and checks it holds data.
+# Restores the newest production database backup into a throwaway MySQL container, checks it is whole and holds data, and
+# runs the app's schema migrations on it.
 # A failure here means the backups cannot be trusted; GitHub emails the failed run.
 on:
   schedule:
@@ -17,6 +18,9 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
+
+      # Node and the API's dependencies, so the script can run the app's schema migrations on the restored database.
+      - uses: ./.github/actions/setup
 
       # A read-only role that can read the backup bucket and the stack's deploy parameter (see cdk/lib/pm-stack.ts).
       - uses: aws-actions/configure-aws-credentials@v6

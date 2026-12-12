@@ -23,6 +23,10 @@ export default async function TasksPage({ searchParams }) {
   const filters = { client: params.client, source: params.source, state: params.state || 'open', focus: params.focus, q: params.q, limit: 500 };
   const [tasks, clients, links] = await Promise.all([getApiData(`/tasks${query(filters)}`), getApiData('/clients'), getLinks()]);
   if (tasks.error) return <Notice>{tasks.error}</Notice>;
+  const filtered = Boolean(params.q || params.client || params.source || params.focus || (params.state && params.state !== 'open'));
+  const empty = filtered
+    ? 'No tasks match these filters. Clear them to see every open task.'
+    : <>No open tasks yet. Connect GitHub, ClickUp, Linear or Jira under <Link href="/accounts" className="underline underline-offset-4">Accounts</Link> and pm brings in the ones assigned to you, or add one here.</>;
 
   return (
     <>
@@ -41,7 +45,7 @@ export default async function TasksPage({ searchParams }) {
         <Button type="submit" variant="outline" size="sm">Filter</Button>
         <Link href="/tasks" className="text-sm text-muted-foreground hover:underline">Clear</Link>
       </form>
-      <TaskList tasks={tasks.data} links={links} empty="No tasks match." />
+      <TaskList tasks={tasks.data} links={links} empty={empty} />
     </>
   );
 }

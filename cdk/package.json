@@ -4,8 +4,12 @@
   "private": true,
   "scripts": {
     "build": "tsc --noEmit",
+    "clean": "rm -rf cdk.out",
+    "presynth": "npm run clean",
     "synth": "cdk synth",
+    "prediff": "npm run clean",
     "diff": "cdk diff",
+    "predeploy": "npm run clean",
     "deploy": "cdk deploy --require-approval never",
     "cdk": "cdk"
   },

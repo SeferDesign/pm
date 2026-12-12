@@ -44,6 +44,12 @@ export const tools = [
     request: ({ client, days }) => ({ path: `/clients/${encodeURIComponent(client)}/summary`, query: { days } })
   },
   {
+    name: 'get_weekly_review', access: 'read', annotations: read, title: 'Review the week across clients',
+    description: 'Every client\'s last week at once: what was finished, what slipped (planned or due earlier and still open), what is in progress and what is coming up, with text ready to read or send.',
+    input: { days: z.number().int().min(1).max(90).default(7).describe('How many days back (and ahead) to look'), today: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().describe('Your current day, YYYY-MM-DD; defaults to the server\'s') },
+    request: ({ days, today }) => ({ path: '/review', query: { days, today } })
+  },
+  {
     name: 'list_projects', access: 'read', annotations: read, title: 'List projects',
     description: 'List projects with their client, status, repository and open task counts. Defaults to active ones.',
     input: { status: z.enum(['active', 'paused', 'done', 'all']).default('active') },

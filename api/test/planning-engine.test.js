@@ -31,6 +31,17 @@ test('late, in-progress, planned and due-soon tasks are offered, most pressing f
   assert.ok(week.find((item) => item.title === 'due Friday').score >= 70);
 });
 
+test('a task blocked by an open one ranks lower, and drops out unless it would score well anyway', () => {
+  id = 0;
+  const blocked = [{ id: 'ENG-1', title: 'Build it' }];
+  const ranked = rankCandidates([
+    task({ title: 'free', state: 'active' }), task({ title: 'blocked and started', state: 'active', blocked_by: blocked }),
+    task({ title: 'blocked and starred', focus: true, blocked_by: blocked }), task({ title: 'blocked and overdue', due_date: '2026-12-07', blocked_by: blocked })
+  ], { days: ['2026-12-09'], today: '2026-12-09' });
+  assert.deepEqual(ranked.map((item) => item.title), ['free', 'blocked and overdue']);
+  assert.match(ranked[1].why.at(-1), /blocked by ENG-1/);
+});
+
 test('the rule-based plan puts the most pressing work in the earliest free time and splits what does not fit', () => {
   id = 0;
   const settings = normalizePlanning({ breaks: [{ label: 'Lunch', start: '12:00', end: '12:30' }] });
