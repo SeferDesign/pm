@@ -1,0 +1,51 @@
+import Foundation
+
+/// One entry of `GET /calendar/events`: an event on a calendar you use for planning, with the days it falls on in the range asked for.
+/// Upcoming shows these beside tasks. pm only reads them: nothing here changes the calendar.
+nonisolated struct CalendarEvent: Codable, Hashable, Identifiable, Sendable {
+    /// Names the event (and its start), the same across reads.
+    var key: String
+    var title: String
+    var allDay: Bool
+    var free: Bool?
+    /// The days it falls on within the range asked for, "YYYY-MM-DD".
+    var days: [String]
+    var location: String?
+    /// Local time in the planning zone, "2026-12-09T09:30"; for an all-day event the first and the last day.
+    var startLocal: String
+    var endLocal: String
+    var calendar: String?
+    var color: String?
+    var videoUrl: String?
+
+    var id: String { key }
+
+    /// When it is on `day`: "9:30 AM – 9:45 AM", "From 11 PM", "Until 2 AM" or "All day".
+    func when(on day: String, locale: Locale = .autoupdatingCurrent) -> String {
+        let startDay = Clock.day(startLocal), endDay = Clock.day(endLocal)
+        if allDay { return endDay > startDay ? "All day, through \(Day.short(endDay))" : "All day" }
+        switch (startDay == day, endDay == day) {
+        case (true, true): return "\(Clock.label(startLocal, locale: locale)) – \(Clock.label(endLocal, locale: locale))"
+        case (true, false): return "From \(Clock.label(startLocal, locale: locale))"
+        case (false, true): return "Until \(Clock.label(endLocal, locale: locale))"
+        default: return "All day"
+        }
+    }
+}
+
+nonisolated struct CalendarEvents: Decodable, Sendable {
+    var events: [CalendarEvent]
+    var problems: [String]?
+}
+
+/// `GET /calendar/completed`: the tasks finished on each day, by the day in your planning time zone.
+nonisolated struct CompletedTasks: Decodable, Sendable {
+    var days: [String: [PMTask]]
+}
+
+/// An event listed under one of its days.
+nonisolated struct EventEntry: Identifiable, Hashable, Sendable {
+    var event: CalendarEvent
+    var day: String
+    var id: String { "\(event.key)-\(day)" }
+}

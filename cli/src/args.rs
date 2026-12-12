@@ -88,11 +88,14 @@ pub(crate) enum Cmd {
     },
     /// Open pull requests and where each stands, those that need attention first (failing checks, changes requested, open comments, a merge conflict).
     Prs,
-    /// Open tasks with a day (planned, else due): overdue, today, tomorrow, this week, later.
+    /// Open tasks with a day (planned, else due) and calendar events: overdue, today, tomorrow, this week, later.
     Upcoming {
         /// Show a month as a calendar instead of the list: this month, or YYYY-MM.
         #[arg(long, value_name = "MONTH", num_args = 0..=1, default_missing_value = "")]
         calendar: Option<String>,
+        /// What to show: `all` (tasks and the events on the calendars you use for planning, the default), `tasks` or `events`.
+        #[arg(long, value_enum, default_value_t = UpcomingShow::All)]
+        show: UpcomingShow,
     },
     /// What changed at GitHub, ClickUp, Linear and Jira since you last looked (then marks it seen, unless --keep).
     Changes {
@@ -1055,4 +1058,14 @@ pub(crate) enum AgentSub {
     Install,
     /// Stop and remove the background agent.
     Uninstall,
+}
+
+/// What `pm upcoming` lists.
+#[derive(clap::ValueEnum, Clone, Copy, Debug, PartialEq, Default)]
+pub(crate) enum UpcomingShow {
+    /// Tasks and events.
+    #[default]
+    All,
+    Tasks,
+    Events,
 }
