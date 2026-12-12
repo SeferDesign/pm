@@ -131,3 +131,21 @@ test('sync health: a failing project is named, its last good time kept, and the 
   assert.equal(readRateLimit('linear', new Headers({ 'x-ratelimit-requests-remaining': '5', 'x-ratelimit-requests-reset': '1900000000000' })).resets_at, new Date(1900000000000).toISOString());
   assert.equal(readRateLimit('github', new Headers()), null);
 });
+
+test('a source that has more than pm reads fails, so the tasks past the limit are not taken for closed ones', async () => {
+  const full = async (url) => {
+    if (url.endsWith('/graphql')) return { ok: true, json: async () => ({ data: { repository: {} } }) };
+    const page = Number(new URL(url).searchParams.get('page'));
+    return { ok: true, json: async () => Array.from({ length: 100 }, (_, index) => ({ number: page * 1000 + index, title: 't', state: 'open' })) };
+  };
+  await assert.rejects(fetchRepoIssues('o/r', { token: 'x', fetch: full, maxPages: 3 }), /GitHub o\/r has more than 300 open items/);
+  // A last page that is short means everything was read, even when the limit was nearly reached.
+  const exact = async (url) => {
+    if (url.endsWith('/graphql')) return { ok: true, json: async () => ({ data: { repository: {} } }) };
+    const page = Number(new URL(url).searchParams.get('page'));
+    return { ok: true, json: async () => Array.from({ length: page < 3 ? 100 : 40 }, (_, index) => ({ number: page * 1000 + index, title: 't', state: 'open' })) };
+  };
+  assert.equal((await fetchRepoIssues('o/r', { token: 'x', fetch: exact, maxPages: 3 })).length, 240);
+  const clickup = async () => ({ ok: true, json: async () => ({ tasks: [{ id: '1', name: 'a', status: { status: 'open', type: 'open' } }], last_page: false }) });
+  await assert.rejects(fetchListTasks('9', { token: 'x', fetch: clickup, maxPages: 2 }), /ClickUp list 9 has more than 200 open items/);
+});

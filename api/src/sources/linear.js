@@ -1,3 +1,5 @@
+import { tooMany } from './limits.js';
+
 // Linear: the open issues of the teams and projects a pm project follows, read through Linear's GraphQL API. Changes
 // (start, done) live in writes.js.
 const endpoint = 'https://api.linear.app/graphql';
@@ -126,14 +128,16 @@ export async function fetchLinearIssues(targets, { token, fetch = globalThis.fet
   }
   const issues = new Map();
   let after = null;
+  let complete = false;
   for (let page = 0; page < maxPages; page += 1) {
     const data = await linearQuery(`query($filter: IssueFilter, $after: String) {
         issues(filter: $filter, first: 100, after: $after) { nodes { ${issueFields} } pageInfo { hasNextPage endCursor } }
       }`, { filter: issueFilter(targets, { assignee: assignedToMe ? found.viewer.id : null }), after }, { token, fetch, what: 'Linear issues' });
     for (const issue of data.issues.nodes) issues.set(issue.id, mapIssue(issue));
-    if (!data.issues.pageInfo.hasNextPage) break;
+    if (!data.issues.pageInfo.hasNextPage) { complete = true; break; }
     after = data.issues.pageInfo.endCursor;
   }
+  if (!complete) throw tooMany('Linear', maxPages * 100);
   return {
     targets: targets.map((target) => ({ kind: target.kind, id: target.id, name: names.get(`${target.kind}:${target.id}`) || null, url: urls.get(`${target.kind}:${target.id}`) || null })),
     tasks: [...issues.values()]

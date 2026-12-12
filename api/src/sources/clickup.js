@@ -1,3 +1,5 @@
+import { tooMany } from './limits.js';
+
 // ClickUp: the open tasks in a project's lists, read with an OAuth or personal token. Changes live in writes.js.
 const api = 'https://api.clickup.com/api/v2';
 
@@ -58,6 +60,7 @@ export function mapTask(task) {
 export async function fetchListTasks(listId, { token, fetch = globalThis.fetch, maxPages = 10, assignee = null } = {}) {
   if (!token) throw new Error('No ClickUp token is set (CLICKUP_API_TOKEN)');
   const tasks = [];
+  let complete = false;
   for (let page = 0; page < maxPages; page += 1) {
     const query = new URLSearchParams({ page: String(page), subtasks: 'true', include_markdown_description: 'true' });
     if (assignee) query.append('assignees[]', String(assignee));
@@ -71,8 +74,9 @@ export async function fetchListTasks(listId, { token, fetch = globalThis.fetch, 
     }
     const body = await response.json();
     tasks.push(...(body.tasks || []).map(mapTask));
-    if (body.last_page !== false || !(body.tasks || []).length) break;
+    if (body.last_page !== false || !(body.tasks || []).length) { complete = true; break; }
   }
+  if (!complete) throw tooMany(`ClickUp list ${listId}`, maxPages * 100);
   return tasks.filter((task) => task.state !== 'done');
 }
 

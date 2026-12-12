@@ -1,3 +1,5 @@
+import { tooMany } from './limits.js';
+
 // Jira Cloud as a task source. A Jira account is a site (acme.atlassian.net), an email and an API token (made at
 // id.atlassian.com/manage-profile/security/api-tokens); pm keeps the three together, encrypted, as the account's token. A
 // project follows Jira projects by key ("WEB"), and its open issues become tasks.
@@ -127,14 +129,16 @@ export async function fetchJiraIssues(targets, { token, fetch = globalThis.fetch
   const jql = `project in (${keys.map((key) => `"${key}"`).join(', ')}) AND statusCategory != Done${assignedToMe ? ' AND assignee = currentUser()' : ''} ORDER BY updated DESC`;
   const tasks = [];
   let next = null;
+  let complete = false;
   for (let page = 0; page < maxPages; page += 1) {
     const params = new URLSearchParams({ jql, maxResults: String(maxResults), fields: issueFields.join(',') });
     if (next) params.set('nextPageToken', next);
     const found = await jiraRequest(token, `/search/jql?${params}`, { fetch, what: 'Jira' });
     tasks.push(...(found.issues || []).map((issue) => mapIssue(issue, site)));
     next = found.nextPageToken;
-    if (!next || found.isLast) break;
+    if (!next || found.isLast) { complete = true; break; }
   }
+  if (!complete) throw tooMany('Jira', maxPages * maxResults);
   return {
     targets: targets.map((target) => ({ ...target, name: names.get(target.id) || target.name, url: `https://${site}/browse/${target.id}` })),
     tasks

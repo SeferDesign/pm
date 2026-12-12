@@ -1,4 +1,5 @@
 import { addPullRequestStatus } from '../pulls.js';
+import { tooMany } from './limits.js';
 
 // GitHub: a project's open issues and pull requests, read with a token. Changes (start, done) live in writes.js.
 const repoPattern = /^[\w.-]+\/[\w.-]+$/;
@@ -36,9 +37,10 @@ export function mapIssue(repo, issue) {
 }
 
 /** Open issues and pull requests; with `assignee` (a login), only those assigned to that person. */
-export async function fetchRepoIssues(repo, { token, fetch = globalThis.fetch, maxPages = 5, assignee = null } = {}) {
+export async function fetchRepoIssues(repo, { token, fetch = globalThis.fetch, maxPages = 10, assignee = null } = {}) {
   if (!token) throw new Error('No GitHub token is set (GITHUB_TOKEN)');
   const tasks = [];
+  let complete = false;
   for (let page = 1; page <= maxPages; page += 1) {
     const query = new URLSearchParams({ state: 'open', per_page: '100', page: String(page), ...(assignee && { assignee }) });
     const response = await fetch(`https://api.github.com/repos/${repo}/issues?${query}`, {
@@ -56,8 +58,9 @@ export async function fetchRepoIssues(repo, { token, fetch = globalThis.fetch, m
     }
     const issues = await response.json();
     tasks.push(...issues.map((issue) => mapIssue(repo, issue)));
-    if (issues.length < 100) break;
+    if (issues.length < 100) { complete = true; break; }
   }
+  if (!complete) throw tooMany(`GitHub ${repo}`, maxPages * 100);
   await addParents(repo, tasks, { token, fetch });
   await addPullRequestStatus(repo, tasks, { token, fetch });
   return tasks;

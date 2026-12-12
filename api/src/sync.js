@@ -153,12 +153,20 @@ export function runSync(store, options = {}) {
   return tracked;
 }
 
+/** `sync github: 41 tasks, 7 requests, 2.4 s` for each source read, when SYNC_TIMING=1: the numbers to look at before making a sync cheaper. */
+function logTiming(source, { partial, count, requests, began, failed = false }) {
+  if (process.env.SYNC_TIMING !== '1') return;
+  console.info(`sync ${source}${partial ? ' (some projects)' : ''}: ${count} tasks, ${requests} requests, ${((performance.now() - began) / 1000).toFixed(1)} s${failed ? ', failed' : ''}`);
+}
+
 async function runSyncNow(store, { sources = sourceNames, projectIds = null, settings = syncSettings(), fetch: baseFetch = globalThis.fetch, now = new Date() } = {}) {
   const results = {};
   const partial = Array.isArray(projectIds);
   // The API allowance each source reports while it is read, noted for the sources page.
   const rates = new Map();
-  const fetch = watchRateLimits(baseFetch, rates);
+  // How many requests each source took this sync, for the timing line (SYNC_TIMING=1).
+  const requests = new Map();
+  const fetch = watchRateLimits(baseFetch, rates, requests);
   const remote = (sources.some((source) => source !== 'markdown') ? await store.projectsWithRemoteSources() : []).filter((project) => !partial || projectIds.includes(project.id));
   const credentials = remote.length ? await loadCredentials(store, settings, { fetch }) : { github: [], clickup: [], linear: [], jira: [] };
   const jobs = {
@@ -228,11 +236,15 @@ async function runSyncNow(store, { sources = sourceNames, projectIds = null, set
   for (const source of sources) {
     if (!jobs[source]) continue;
     if (!partial) await store.syncStarted(source);
+    const began = performance.now();
+    requests.delete(source);
     try {
       const { count, message } = await jobs[source]();
+      logTiming(source, { partial, count, requests: requests.get(source) || 0, began });
       if (!partial) await store.syncFinished(source, { ok: true, count, message, rate: rates.get(source) });
       results[source] = { ok: true, count, message };
     } catch (error) {
+      logTiming(source, { partial, count: error.count || 0, requests: requests.get(source) || 0, began, failed: true });
       if (!partial) await store.syncFinished(source, { ok: false, count: error.count || 0, message: error.message, rate: rates.get(source) });
       results[source] = { ok: false, count: error.count || 0, message: error.message };
     }
