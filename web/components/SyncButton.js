@@ -25,6 +25,13 @@ export default function SyncButton({ source, label = 'Sync', variant = 'outline'
     const timer = setInterval(load, 60_000);
     return () => clearInterval(timer);
   }, [watching, load, pathname]);
+  // Re-read each minute so "5 minutes ago" keeps moving between loads.
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (!watching) return undefined;
+    const timer = setInterval(() => tick((n) => n + 1), 60_000);
+    return () => clearInterval(timer);
+  }, [watching]);
   const lastSync = runs?.map((run) => run.finished_at).filter(Boolean).sort().at(-1);
   const failing = runs?.filter((run) => run.finished_at && !run.ok) ?? [];
 
@@ -42,14 +49,15 @@ export default function SyncButton({ source, label = 'Sync', variant = 'outline'
     : 'Sync all sources';
 
   if (variant === 'sidebar') {
+    // Like the Mac sidebar: a small, quiet "Last synced 5 minutes ago" line that a click also starts a sync from.
+    const text = busy ? 'Syncing…' : !runs ? label : lastSync ? `Last synced ${timeAgo(lastSync)}` : 'Not synced yet';
     return (
-      <SidebarMenuButton type="button" tooltip={busy ? 'Syncing…' : status} onClick={sync} disabled={busy} aria-busy={busy}>
-        <span className="relative">
-          <RefreshCw className={busy ? 'animate-spin text-info' : undefined} aria-hidden="true" />
-          {failing.length && !busy ? <span className="absolute -right-0.5 -top-0.5 size-2 rounded-full bg-amber-500 ring-2 ring-sidebar" aria-hidden="true" /> : null}
+      <SidebarMenuButton type="button" size="sm" tooltip={busy ? 'Syncing…' : status} onClick={sync} disabled={busy} aria-busy={busy} aria-label={busy ? 'Syncing' : status} className="text-muted-foreground">
+        <span className="relative flex size-4 shrink-0 items-center justify-center">
+          <RefreshCw className={busy ? 'size-3 animate-spin text-info' : 'size-3'} aria-hidden="true" />
+          {failing.length && !busy ? <span className="absolute -right-0.5 -top-0.5 size-1.5 rounded-full bg-amber-500" aria-hidden="true" /> : null}
         </span>
-        <span>{busy ? 'Syncing…' : label}</span>
-        {runs ? <span className="sr-only">{status}</span> : null}
+        <span>{text}</span>
       </SidebarMenuButton>
     );
   }
