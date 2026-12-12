@@ -105,6 +105,7 @@ Around that:
   what changed at the sources since you looked, and copy a client's week as an update.
 - **Agents** is a reference page, so it sits last under System (web, Mac, iPad and the iPhone's More).
 - Each sidebar section (Overview, Data, Workflows, System) folds away when you click its name, in the web app and the Mac and iPad apps. It is saved per person at the server (`GET`/`PATCH /v1/preferences`), so every browser and device of yours agrees.
+- Each subheading over a list of tasks (Overdue, Today and the rest on Today and Upcoming; Agents, Focus and In progress; the groups of the weekly review) folds its list away when you click it; its count stays. The web app remembers which you folded in that browser. The Mac, iPhone and iPad apps fold the same headings, for as long as the page is open. The `pm` command line prints plain text, so it has nothing to fold.
 - The **Agents** section of the dashboard shows the T3 threads pm started that are working or waiting for you, and a
   task shows its pull request. Edit a prompt before starting (and give a client or project standing instructions and a
   model).

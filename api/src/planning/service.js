@@ -94,6 +94,12 @@ export async function upcomingMeetings(deps, { now = Date.now(), ahead = 180, be
   return { meetings, problems };
 }
 
+/** A location that is itself a link (a ClickUp or Notion page, say, which is not a video service) is still something to open: the link, or null. */
+const linkOf = (location) => {
+  const text = String(location || '').trim();
+  return /^https?:\/\/[^\s<>"']+$/.test(text) ? text : null;
+};
+
 /**
  * The events on the calendars you count, for the days `from` to `to` (inclusive, "YYYY-MM-DD", in your planning time zone), for the
  * Upcoming page. Each lists the `days` it falls on within the range (a multi-day or all-day event more than one). Declined events and the
@@ -113,7 +119,7 @@ export async function calendarEvents(deps, { from, to }) {
       key: event.key, title: event.title, all_day: event.all_day, free: Boolean(event.free), days, location: event.location,
       start: new Date(event.start).toISOString(), end: new Date(event.end).toISOString(),
       start_local: event.all_day ? first : formatLocal(event.start, zone), end_local: event.all_day ? last : formatLocal(event.end, zone),
-      calendar: event.calendar_name, color: event.color || null, video_url: event.video?.url || null
+      calendar: event.calendar_name, color: event.color || null, video_url: event.video?.url || linkOf(event.location)
     };
   }).filter((event) => event.days.length);
   return { events: list, problems, zone };

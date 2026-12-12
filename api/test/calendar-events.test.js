@@ -18,6 +18,7 @@ test('GET /calendar/events lists the events of the calendars that count, by the 
   const make = (id, title, start, end, extra = {}) => ({ id, ical_uid: id, title, start: Date.parse(start), end: Date.parse(end), all_day: false, busy: true, free: false, calendar_id: 'work', calendar_name: 'Work', color: '#0b8043', pm: false, declined: false, video: null, attendees: [], description: null, location: null, ...extra });
   const events = [
     make('sync', 'Acme sync', '2030-06-12T15:00:00Z', '2030-06-12T15:30:00Z', { video: { url: 'https://meet.google.com/x', provider: 'Google Meet' } }),
+    make('page', 'Planning', '2030-06-12T13:00:00Z', '2030-06-12T14:00:00Z', { location: 'https://app.clickup.com/9000/v/dc/abc' }),
     make('holiday', 'Offsite', '2030-06-13T00:00:00Z', '2030-06-15T00:00:00Z', { all_day: true, busy: false }),
     make('night', 'Release', '2030-06-12T23:00:00Z', '2030-06-13T02:00:00Z'),
     make('declined', 'Skipped', '2030-06-12T16:00:00Z', '2030-06-12T17:00:00Z', { declined: true }),
@@ -31,13 +32,15 @@ test('GET /calendar/events lists the events of the calendars that count, by the 
 
   const found = (await get('/calendar/events?from=2030-06-12&to=2030-06-14')).json();
   assert.deepEqual(found.events.map((event) => [event.title, event.days]), [
-    ['Acme sync', ['2030-06-12']], ['Heads down', ['2030-06-12']], ['Release', ['2030-06-12', '2030-06-13']], ['Offsite', ['2030-06-13', '2030-06-14']]
+    ['Planning', ['2030-06-12']], ['Acme sync', ['2030-06-12']], ['Heads down', ['2030-06-12']], ['Release', ['2030-06-12', '2030-06-13']], ['Offsite', ['2030-06-13', '2030-06-14']]
   ]);
-  const sync = found.events[0];
+  // A location that is a link but not a video service is still opened by Join; a place is not a link.
+  assert.equal(found.events[0].video_url, 'https://app.clickup.com/9000/v/dc/abc');
+  const sync = found.events[1];
   assert.deepEqual([sync.video_url, sync.calendar, sync.color, sync.all_day], ['https://meet.google.com/x', 'Work', '#0b8043', false]);
   assert.match(sync.start_local, /^2030-06-12T\d\d:\d\d$/);
-  assert.deepEqual([found.events[3].all_day, found.events[3].start_local, found.events[3].end_local], [true, '2030-06-13', '2030-06-14']);
-  assert.equal(found.events[1].free, true);
+  assert.deepEqual([found.events[4].all_day, found.events[4].start_local, found.events[4].end_local], [true, '2030-06-13', '2030-06-14']);
+  assert.equal(found.events[2].free, true);
 
   // Days outside the range are left out of an event's days, and an event wholly outside it is not listed.
   assert.deepEqual((await get('/calendar/events?from=2030-06-14&to=2030-06-14')).json().events.map((event) => [event.title, event.days]), [['Offsite', ['2030-06-14']]]);

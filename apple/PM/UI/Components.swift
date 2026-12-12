@@ -349,9 +349,24 @@ struct GroupHeader: View {
     var count: Int?
     var tint: Color = Theme.secondary
     var icon: String?
+    /// When given, the header is a button that folds its group away (and back), with a chevron to say so.
+    var collapsed: Binding<Bool>?
 
     var body: some View {
+        if let collapsed {
+            Button { collapsed.wrappedValue.toggle() } label: { row(folded: collapsed.wrappedValue) }
+                .buttonStyle(.plain)
+                .accessibilityLabel(title)
+                .accessibilityValue(collapsed.wrappedValue ? "Collapsed" : "Expanded")
+                .accessibilityHint("Shows or hides the list")
+        } else {
+            row(folded: nil)
+        }
+    }
+
+    private func row(folded: Bool?) -> some View {
         HStack(spacing: 8) {
+            if let folded { Lucide("chevron-down", size: 12).foregroundStyle(Theme.tertiary).rotationEffect(.degrees(folded ? -90 : 0)) }
             if let icon { Lucide(icon, size: 12).foregroundStyle(tint) }
             Text(title).font(Theme.heading).foregroundStyle(tint == Theme.secondary ? Theme.primary : tint)
             if let count { Text("\(count)").font(Theme.small).foregroundStyle(Theme.secondary) }
@@ -360,6 +375,7 @@ struct GroupHeader: View {
         .padding(.horizontal, 14)
         .frame(height: 34)
         .background(Theme.raised)
+        .contentShape(Rectangle())
     }
 }
 

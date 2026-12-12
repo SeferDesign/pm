@@ -4,6 +4,7 @@ import { today } from '../lib/format.js';
 import { bucketLabels, bucketTasks } from '../lib/schedule.js';
 import Notice from '../components/Notice.js';
 import NewTaskDialog from '../components/NewTaskDialog.js';
+import CollapsibleSection from '../components/CollapsibleSection.js';
 import PageHeading from '../components/PageHeading.js';
 import TaskList from '../components/TaskList.js';
 
@@ -23,13 +24,9 @@ export default async function TodayPage() {
       </PageHeading>
       {empty ? <p className="text-sm text-muted-foreground">Nothing is overdue, or planned or due today or tomorrow. See <Link href="/upcoming" className="underline underline-offset-4">Upcoming</Link> for what is further out, or <Link href="/plan" className="underline underline-offset-4">plan the day</Link>.</p> : null}
       {sections.filter((name) => buckets[name].length).map((name) => (
-        <section key={name} className="grid gap-3">
-          <div className="section-heading">
-            <h2 className={name === 'overdue' ? 'text-danger' : undefined}>{bucketLabels[name]}</h2>
-            <span className="section-note">{buckets[name].length}</span>
-          </div>
+        <CollapsibleSection key={name} id={`today.${name}`} title={bucketLabels[name]} titleClassName={name === 'overdue' ? 'text-danger' : undefined} note={buckets[name].length}>
           <TaskList tasks={buckets[name]} links={links} />
-        </section>
+        </CollapsibleSection>
       ))}
     </>
   );

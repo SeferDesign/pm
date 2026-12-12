@@ -1,0 +1,50 @@
+'use client';
+
+import { useEffect, useId, useState } from 'react';
+import { ChevronDown } from 'lucide-react';
+import { cn } from '../lib/utils.js';
+
+const prefix = 'pm.collapsed.';
+
+function read(id) {
+  try { return window.localStorage.getItem(prefix + id) === '1'; } catch { return false; }
+}
+
+function write(id, collapsed) {
+  try {
+    if (collapsed) window.localStorage.setItem(prefix + id, '1');
+    else window.localStorage.removeItem(prefix + id);
+  } catch { /* storage is off: it just does not remember */ }
+}
+
+/**
+ * A list's subheading ("Overdue", "Today") that folds its list away: click the heading, or press Enter or Space on it.
+ * `id` names it for this browser, which remembers whether it was folded. `note` (a count, a hint) stays visible when folded.
+ * `level` is 'h2' for a page's sections, or 'h3' for one within another section.
+ */
+export default function CollapsibleSection({ id, title, note, titleClassName, level = 'h2', className, children }) {
+  const body = useId();
+  const [collapsed, setCollapsed] = useState(false);
+  useEffect(() => { setCollapsed(read(id)); }, [id]);
+  const toggle = () => {
+    setCollapsed(!collapsed);
+    write(id, !collapsed);
+  };
+  const Heading = level;
+  const small = level === 'h3';
+  return (
+    <section className={cn(small ? 'grid gap-2' : 'grid gap-3', className)}>
+      <div className={small ? 'flex items-center gap-2' : 'section-heading'}>
+        <Heading className={cn(small && 'text-sm font-medium', titleClassName)}>
+          <button type="button" onClick={toggle} aria-expanded={!collapsed} aria-controls={body}
+            className="group -mx-1 inline-flex items-center gap-1.5 rounded-md px-1 text-left hover:opacity-80 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring">
+            <ChevronDown aria-hidden="true" className={cn('size-4 shrink-0 text-muted-foreground transition-transform motion-reduce:transition-none', collapsed && '-rotate-90')} />
+            {title}
+          </button>
+        </Heading>
+        {note ? <span className={small ? 'text-sm font-normal text-muted-foreground' : 'section-note'}>{note}</span> : null}
+      </div>
+      <div id={body} className={cn(collapsed ? 'hidden' : 'grid', small ? 'gap-2' : 'gap-3')}>{children}</div>
+    </section>
+  );
+}

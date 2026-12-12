@@ -251,7 +251,6 @@ struct UpcomingScreen: View {
     enum Show: String, CaseIterable { case all = "All", tasks = "Tasks", events = "Events" }
 
     /// How far back and ahead (days) the list looks for events.
-    static let eventDaysBack = 45
     static let eventDaysAhead = 90
 
     nonisolated struct Content: Sendable {
@@ -270,9 +269,9 @@ struct UpcomingScreen: View {
 
     var body: some View {
         let show = show, style = style
-        // Events are read for the days the page shows: the calendar's grid, or 45 days back and 90 ahead for the list.
+        // Events are read for the days the page shows: the calendar's grid, or today and the 90 days ahead for the list.
         let weeks = Day.monthWeeks(month)
-        let from = style == .calendar ? weeks.first?.first ?? Day.today() : Day.adding(-Self.eventDaysBack, to: Day.today())
+        let from = style == .calendar ? weeks.first?.first ?? Day.today() : Day.today()
         let to = style == .calendar ? weeks.last?.last ?? Day.today() : Day.adding(Self.eventDaysAhead, to: Day.today())
         VStack(spacing: 0) {
             PageTitle(title: "Upcoming", subtitle: style == .calendar ? Day.monthLabel(month) : nil) {
@@ -362,8 +361,8 @@ struct UpcomingScreen: View {
         selected = Day.today().hasPrefix(month) ? Day.today() : "\(month)-01"
     }
 
-    /// Overdue, today, tomorrow, the rest of this week, next week, later (weeks start on Monday), then Earlier. Each event is under the first of
-    /// its days that is not past (one still going on today is today's); one that is over is not overdue, it goes under Earlier, the latest first.
+    /// Overdue, today, tomorrow, the rest of this week, next week, later (weeks start on Monday), Each event is under the first of
+    /// its days that is not past (one still going on today is today's); one that is over is not overdue, and is not listed.
     static func buckets(_ tasks: [PMTask], events: [CalendarEvent] = [], today: String = Day.today()) -> [TaskSection] {
         let tomorrow = Day.adding(1, to: today)
         let endOfWeek = Day.adding(6, to: Day.monday(of: today))
@@ -378,12 +377,12 @@ struct UpcomingScreen: View {
         }
         var eventLists: [String: [EventEntry]] = [:]
         for event in events {
-            guard let day = event.days.first(where: { $0 >= today }) ?? event.days.first else { continue }
-            eventLists[day < today ? "Earlier" : name(day), default: []].append(EventEntry(event: event, day: day))
+            guard let day = event.days.first(where: { $0 >= today }) else { continue }
+            eventLists[name(day), default: []].append(EventEntry(event: event, day: day))
         }
-        return ["Overdue", "Today", "Tomorrow", "Later this week", "Next week", "Later", "Earlier"].map { name in
+        return ["Overdue", "Today", "Tomorrow", "Later this week", "Next week", "Later"].map { name in
             TaskSection(title: name, tasks: (lists[name] ?? []).sorted { ($0.scheduledDay ?? "") < ($1.scheduledDay ?? "") }, tint: name == "Overdue" ? Theme.danger : Theme.secondary,
-                        events: (eventLists[name] ?? []).sorted { name == "Earlier" ? $0.day > $1.day : $0.day < $1.day })
+                        events: (eventLists[name] ?? []).sorted { $0.day < $1.day })
         }
     }
 }
@@ -394,7 +393,7 @@ extension UpcomingScreen.Show {
         switch self {
         case .all: "Nothing is scheduled. Plan a task from its menu, or give it a due date at its source."
         case .tasks: "No tasks are scheduled. Plan a task from its menu, or give it a due date at its source."
-        case .events: "No events in the last \(UpcomingScreen.eventDaysBack) or next \(UpcomingScreen.eventDaysAhead) days on the calendars you use."
+        case .events: "No events in the next \(UpcomingScreen.eventDaysAhead) days on the calendars you use."
         }
     }
 }

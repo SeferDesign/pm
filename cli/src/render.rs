@@ -220,12 +220,12 @@ fn event_days(event: &Value) -> Vec<&str> {
 }
 
 /// Scheduled tasks and calendar events under Overdue, Today, Tomorrow, Later this week, Next week and Later, as the web app groups them
-/// (events before the tasks of the same day, each under the first of its days that is not past). Events that are over are not overdue:
-/// they are last, under Earlier, the latest first.
+/// (events before the tasks of the same day, each under the first of its days that is not past). An event that is over is not overdue:
+/// it is not listed.
 pub(crate) fn upcoming_text(tasks: &[Value], events: &[Value], today: &str) -> String {
     let now = day_number(today).unwrap_or(0);
     let end_of_week = now + 6 - weekday(now);
-    let groups = ["Overdue", "Today", "Tomorrow", "Later this week", "Next week", "Later", "Earlier"];
+    let groups = ["Overdue", "Today", "Tomorrow", "Later this week", "Next week", "Later"];
     // (day, 0 for an event and 1 for a task so events come first, the line)
     let mut buckets: Vec<Vec<(String, u8, String)>> = vec![Vec::new(); groups.len()];
     let bucket_of = |number: i64| if number < now { 0 } else if number == now { 1 } else if number == now + 1 { 2 } else if number <= end_of_week { 3 } else if number <= end_of_week + 7 { 4 } else { 5 };
@@ -236,10 +236,10 @@ pub(crate) fn upcoming_text(tasks: &[Value], events: &[Value], today: &str) -> S
     }
     for event in events {
         let days = event_days(event);
-        // One still going on today is today's; one that is over goes under Earlier.
-        let Some(day) = days.iter().find(|day| **day >= today).or(days.first()).copied() else { continue };
+        // One still going on today is today's; one that is over is not listed.
+        let Some(day) = days.iter().find(|day| **day >= today).copied() else { continue };
         let Some(number) = day_number(day) else { continue };
-        buckets[if number < now { 6 } else { bucket_of(number) }].push((day.to_string(), 0, event_line(event, day)));
+        buckets[bucket_of(number)].push((day.to_string(), 0, event_line(event, day)));
     }
     let mut lines = Vec::new();
     for (name, mut list) in groups.iter().zip(buckets) {
@@ -247,9 +247,6 @@ pub(crate) fn upcoming_text(tasks: &[Value], events: &[Value], today: &str) -> S
             continue;
         }
         list.sort_by(|left, right| (&left.0, left.1).cmp(&(&right.0, right.1)));
-        if *name == "Earlier" {
-            list.reverse();
-        }
         lines.push((*name).to_string());
         lines.extend(list.iter().map(|(day, _, line)| format!("  {day}  {line}")));
     }
