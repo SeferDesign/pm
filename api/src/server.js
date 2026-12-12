@@ -2,6 +2,9 @@ import { createApp } from './app.js';
 import { initializeSchema } from './db/schema.js';
 import { MySqlStore } from './db/store.js';
 import { startSyncWorker } from './jobs/sync-worker.js';
+import { startNotificationWorker } from './jobs/notification-worker.js';
+import { createNotifier } from './notifications/service.js';
+import { pulse } from './pulse.js';
 import { closePool, getPool } from './db/pool.js';
 import { seedUser } from './db/seed-user.js';
 import { installProcessGuards, serveWithShutdown } from './server-lifecycle.js';
@@ -20,12 +23,14 @@ await initializeSchema();
 if (process.env.BUILD_ENV === 'local' && !await seedUser(getPool())) console.log('No user was made: set SEED_USER_EMAIL in .env to sign in locally.');
 const store = new MySqlStore();
 const stopSync = startSyncWorker(store);
-const app = createApp({ store });
+const notifier = createNotifier({ store, pulse, appUrl: process.env.PUBLIC_APP_URL });
+const stopNotifications = startNotificationWorker(notifier);
+const app = createApp({ store, notifier });
 const PORT = process.env.PORT || 3000;
 
 const server = serveWithShutdown(app, PORT, {
   onListening: () => console.log(`API listening on http://localhost:${PORT}`),
-  cleanup: async () => { stopSync(); await closePool(); }
+  cleanup: async () => { stopSync(); stopNotifications(); await closePool(); }
 });
 process.removeAllListeners('unhandledRejection');
 installProcessGuards(server);

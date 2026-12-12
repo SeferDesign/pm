@@ -5,6 +5,7 @@ import { notPlannedPattern, outcomeOf } from '../outcome.js';
 import { usersMethods } from './store/users.js';
 import { credentialsMethods } from './store/credentials.js';
 import { oauthMethods } from './store/oauth.js';
+import { notificationsMethods } from './store/notifications.js';
 
 export const projectStatuses = ['active', 'paused', 'done'];
 /** The apps an agent can be started in. `t3` is the default, and the only one pm follows afterwards (threads, status). */
@@ -405,7 +406,7 @@ export class MySqlStore {
     return presentTask(row);
   }
 
-  /** Inserts or refreshes one task from a source. Local fields (focus) are never touched by a sync. */
+  /** Inserts or refreshes one task from a source. Local fields (focus) are never touched by a sync. Says what it was before: `{ id, created, previous }`. */
   async upsertTask(task, { quiet = false } = {}) {
     const row = {
       client_id: task.client_id,
@@ -446,7 +447,7 @@ export class MySqlStore {
     // Update first and insert only new tasks: INSERT ... ON DUPLICATE KEY UPDATE would use up an id on every sync, and
     // task ids are what people type (`pm done 12`), so they should stay small and steady.
     const { external_key: key, ...changes } = row;
-    const [[old]] = await this.pool.query('SELECT id, state, status FROM tasks WHERE external_key = ?', [key]);
+    const [[old]] = await this.pool.query('SELECT id, state, status, vanished, pr_checks, pr_review, pr_threads FROM tasks WHERE external_key = ?', [key]);
     if (old) {
       // Seen again, so it is back on the list; and a change of state is noted when it came from outside pm.
       changes.vanished = false;
@@ -457,13 +458,14 @@ export class MySqlStore {
         const kind = old.state === row.state ? 'status' : row.state === 'done' ? 'finished' : row.state === 'active' ? 'started' : 'reopened';
         await this.recordEvent({ task_id: old.id, row, kind, detail: old.state === row.state ? `${old.status} → ${row.status}` : row.status });
       }
-      return;
+      return { id: Number(old.id), created: false, previous: { state: old.state, status: old.status, vanished: Boolean(old.vanished), pr_checks: old.pr_checks ?? null, pr_review: old.pr_review ?? null, pr_threads: old.pr_threads ?? null } };
     }
     const columns = Object.keys(row);
     const updates = columns.filter((column) => column !== 'external_key').map((column) => `${column} = VALUES(${column})`).join(', ');
     // Still an upsert, in case two syncs race to add the same task.
     const [inserted] = await this.pool.query(`INSERT INTO tasks (${columns.join(', ')}) VALUES (?) ON DUPLICATE KEY UPDATE ${updates}`, [Object.values(row)]);
     if (!quiet) await this.recordEvent({ task_id: inserted.insertId || null, row, kind: 'new', detail: row.status });
+    return { id: Number(inserted.insertId) || null, created: true, previous: null };
   }
 
   async recordEvent({ task_id = null, row, kind, detail = null }) {
@@ -925,7 +927,7 @@ export class MySqlStore {
 
 // Accounts (sign-in, sessions, API keys, passkeys, OAuth) live in ./store, one module each, and are attached to the class
 // so callers keep using one flat store API.
-for (const methods of [usersMethods, credentialsMethods, oauthMethods]) {
+for (const methods of [usersMethods, credentialsMethods, oauthMethods, notificationsMethods]) {
   for (const [name, method] of Object.entries(methods)) {
     if (Object.hasOwn(MySqlStore.prototype, name)) throw new Error(`Duplicate store method: ${name}`);
     Object.defineProperty(MySqlStore.prototype, name, { value: method, writable: true, configurable: true });

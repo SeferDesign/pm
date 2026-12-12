@@ -77,12 +77,16 @@ async function seeded(store) {
   await store.finishLaunch(failed.id, { ok: false, message: 'pm agent could not start it' });
   await store.pruneLaunches();
   await store.saveAccount({ provider: 'github', external_id: '501', login: 'octo', name: 'Octo Cat', avatar_url: 'https://example.com/octo.png', scopes: 'repo', token_encrypted: 'x' });
+  // Notifications: one for everyone, and a person to hold their choices.
+  await store.recordNotification({ kind: 'review_requested', key: 'review:acme/site#12:octo', title: 'Review requested: Add search', body: 'acme/site#12 by sam', url: 'https://github.com/acme/site/pull/12', client_id: 1, project_id: project.id });
+  await store.pool.query("INSERT INTO users (email, encrypted_password) VALUES ('me@example.com', 'x')");
+  await store.createApiKey(1, { label: 'contract', key: 'contract-user-key' });
   return { app, store };
 }
 
 /** Compares what `url` answers with contracts/<name>.json, or writes that file when asked to. */
-async function contract(app, name, url) {
-  const response = await inject(app, { url, headers: auth });
+async function contract(app, name, url, headers = auth) {
+  const response = await inject(app, { url, headers });
   assert.equal(response.statusCode, 200, `${url} answered ${response.statusCode}: ${response.body}`);
   const actual = steady(response.json());
   const file = path.join(folder, `${name}.json`);
@@ -110,17 +114,20 @@ const endpoints = [
   ['search', '/v1/search?q=dns'],
   ['pulse', '/v1/pulse'],
   ['runs', '/v1/tasks/1/runs'],
-  ['agent-runs', '/v1/agent-runs']
+  ['agent-runs', '/v1/agent-runs'],
+  ['notifications', '/v1/notifications'],
+  // Choices are a person's own, so this one is asked for with a person's key rather than the shared token.
+  ['notification-settings', '/v1/notifications/settings', { authorization: 'Bearer contract-user-key' }]
 ];
 
 // MySQL is what production runs on, and the in-memory store the other tests use answers some of these differently (the
 // overview's counts, for one), so the files are made from MySQL only. CI has one; locally `npm run contracts` starts a
 // throwaway one in Docker (never the stack's own).
 const skip = !serverUrl && 'TEST_DATABASE_URL is not set (npm run contracts starts a throwaway MySQL)';
-for (const [name, url] of endpoints) {
+for (const [name, url, headers] of endpoints) {
   test(`the ${name} answer is the one the clients are tested against`, { skip }, async (t) => {
     const { app } = await seeded(await mysqlStore(t));
-    await contract(app, name, url);
+    await contract(app, name, url, headers);
   });
 }
 

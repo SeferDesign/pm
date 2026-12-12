@@ -1,0 +1,128 @@
+// What is worth telling someone. These are plain functions from what pm knows to the notifications to record, so every client
+// shows the same ones and a test can say exactly what is notable. Recording (and not recording twice) is the store's job.
+
+const clip = (text, length) => (String(text).length > length ? `${String(text).slice(0, length - 1)}…` : String(text));
+const taskUrl = (id) => (id ? `/tasks/${id}` : null);
+const dayLabel = (day) => new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(new Date(`${day}T12:00:00Z`));
+const plural = (count, one, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
+/** "Client · Project" for the end of a notification's text. */
+const whereOf = (row) => [row.client_name, row.project_name].filter(Boolean).join(' · ');
+
+/** A pull request's lowercase logins: who wrote it and who it is assigned to. */
+const peopleOf = (task) => [task.author, ...(task.assignees || [])].filter(Boolean).map((login) => String(login).toLowerCase());
+
+/**
+ * What a sync's change to one task means. `change` is what the store says it was before ({ id, created, previous }), `project`
+ * the project it was read for, and `logins` the GitHub logins of the connected accounts (a pull request is yours when you wrote
+ * it or it is assigned to you).
+ */
+export function taskNotifications({ task, change, project = {}, logins = [] }) {
+  if (!change?.id) return [];
+  const mine = new Set(logins.map((login) => String(login).toLowerCase()));
+  const own = task.kind === 'pr' && peopleOf(task).some((login) => mine.has(login));
+  const found = [];
+  const ref = task.external_id;
+  const base = { task_id: change.id, client_id: task.client_id ?? project.client_id ?? null, project_id: task.project_id ?? project.id ?? null, url: taskUrl(change.id) };
+  const previous = change.previous;
+  if (own && previous) {
+    if (previous.pr_checks && previous.pr_checks !== task.pr_checks && ['failing', 'passing'].includes(task.pr_checks)) {
+      found.push({ ...base, kind: 'pr_update', title: task.pr_checks === 'failing' ? `Checks failing on ${ref}` : `Checks passed on ${ref}`, body: task.title });
+    }
+    if (previous.pr_review !== task.pr_review && ['approved', 'changes_requested'].includes(task.pr_review)) {
+      found.push({ ...base, kind: 'pr_update', title: task.pr_review === 'approved' ? `${ref} was approved` : `Changes requested on ${ref}`, body: task.title });
+    }
+    const threads = Number(task.pr_threads ?? 0);
+    if (previous.pr_threads !== null && previous.pr_threads !== undefined && threads > Number(previous.pr_threads)) {
+      found.push({ ...base, kind: 'pr_update', title: `${plural(threads - Number(previous.pr_threads), 'new review comment')} on ${ref}`, body: task.title });
+    }
+  }
+  // A task that is new to your list in a project that reads only what is assigned to you, or that came back after leaving it
+  // (reassigned to you). Your own pull requests are not "assigned".
+  if ((change.created || previous?.vanished) && project.assigned_only && task.state !== 'done' && !own) {
+    found.push({ ...base, kind: 'assigned', title: `Assigned to you: ${clip(task.title, 160)}`, body: [project.client_name, project.name].filter(Boolean).join(' · ') || null });
+  }
+  return found;
+}
+
+/** The day a task slipped past: its due date when that has gone by, else the day it was planned for, else null. */
+export function overdueSince(task, today) {
+  if (task.state === 'done' || task.vanished) return null;
+  if (task.due_date && task.due_date < today) return { day: task.due_date, why: 'due' };
+  if (task.planned_for && task.planned_for < today) return { day: task.planned_for, why: 'planned' };
+  return null;
+}
+
+/**
+ * The overdue tasks (open, and past the day they were due or planned for) among `tasks`. A task counts when you planned it, or
+ * when it comes from a project that reads only what is assigned to you: on a project that reads everything, a late task is
+ * nobody's in particular.
+ */
+export function overdueTasks(tasks, today, { assignedOnly = new Set() } = {}) {
+  return tasks.map((task) => ({ task, late: overdueSince(task, today) }))
+    .filter(({ task, late }) => late && (task.planned_for || !task.project_id || assignedOnly.has(task.project_id)))
+    .sort((a, b) => a.late.day.localeCompare(b.late.day) || a.task.id - b.task.id);
+}
+
+/** The notification for one overdue task. Once per task per date: planning it again for another day announces it again. */
+export function overdueNotification({ task, late }) {
+  return {
+    kind: 'overdue', key: `overdue:${task.id}:${late.day}`, task_id: task.id, client_id: task.client_id ?? null, project_id: task.project_id ?? null, url: taskUrl(task.id),
+    title: `Overdue: ${clip(task.title, 170)}`, body: [whereOf(task), `${late.why === 'due' ? 'was due' : 'was planned for'} ${dayLabel(late.day)}`].filter(Boolean).join(' · ')
+  };
+}
+
+/** Many at once (the first look, or a long weekend away) are one notification, not a flood. */
+export function overdueSummary(items, today) {
+  const names = items.slice(0, 3).map(({ task }) => task.title).join('; ');
+  return {
+    kind: 'overdue', key: `overdue-batch:${today}:${items.length}`, url: '/upcoming',
+    title: `${plural(items.length, 'task is', 'tasks are')} overdue`, body: `${names}${items.length > 3 ? `; and ${items.length - 3} more` : ''}`
+  };
+}
+
+/** A pull request someone asked you to review, as the GitHub search returned it, with the project that follows its repository. */
+export function reviewRequestNotification(request, project = null) {
+  return {
+    kind: 'review_requested', key: `review:${request.repo}#${request.number}:${String(request.reviewer).toLowerCase()}`.slice(0, 190),
+    client_id: project?.client_id ?? null, project_id: project?.id ?? null, url: request.url,
+    title: `Review requested: ${clip(request.title, 170)}`, body: `${request.repo}#${request.number}${request.author ? ` by ${request.author}` : ''}`
+  };
+}
+
+/** What an agent's thread did since pm last looked, as `pm agent` reports it, or null when nothing needs saying. */
+export function agentNotification({ task, previous, report }) {
+  const waiting = report.status === 'needs_you';
+  const finished = previous?.status === 'working' && ['idle', 'settled'].includes(report.status);
+  if (!waiting && !finished) return null;
+  if (waiting && previous?.status === 'needs_you') return null;
+  const opened = report.pr_url && report.pr_url !== previous?.pr_url ? ` Opened ${report.pr_url}` : '';
+  return {
+    kind: 'agent', task_id: task.id, client_id: task.client_id ?? null, project_id: task.project_id ?? null, url: taskUrl(task.id),
+    title: waiting ? `Agent is waiting on you: ${clip(task.title, 150)}` : `Agent finished: ${clip(task.title, 160)}`,
+    body: waiting ? `${plural(report.pending_requests || 1, 'request')} for you in ${report.title || 'its thread'}.` : `${report.title || 'The thread'} is done.${opened}`.trim()
+  };
+}
+
+/** An agent that could not be started (the launch failed). */
+export function launchFailedNotification({ launch, task = null }) {
+  return {
+    kind: 'agent', task_id: task?.id ?? launch.task_id ?? null, client_id: task?.client_id ?? null, project_id: task?.project_id ?? launch.project_id ?? null, url: taskUrl(task?.id ?? launch.task_id),
+    title: `Agent could not start: ${clip(task?.title || launch.title || 'a task', 150)}`, body: launch.message || null
+  };
+}
+
+/** A source that has failed `streak` syncs running. Once per streak. */
+export function sourceFailingNotification({ source, label, streak, message, since }) {
+  return {
+    kind: 'source', key: `source:${source}:${since}`, url: '/sources',
+    title: `${label} has failed ${streak} syncs in a row`, body: clip(message || 'No reason was given', 400)
+  };
+}
+
+/** A connected account whose token no longer works. Once each time it breaks. */
+export function accountBrokenNotification({ account, label, since }) {
+  return {
+    kind: 'source', key: `account:${account.id}:${since}`, url: '/accounts',
+    title: `${label} ${account.login} needs connecting again`, body: clip(account.status_message || 'Its token was refused', 400)
+  };
+}

@@ -1,0 +1,62 @@
+{
+  "channel": "neither",
+  "events": {
+    "review_requested": true,
+    "pr_update": true,
+    "overdue": true,
+    "assigned": false,
+    "agent": true,
+    "source": true
+  },
+  "digest": false,
+  "digest_time": "08:00",
+  "quiet_hours": true,
+  "quiet_start": "21:00",
+  "quiet_end": "07:00",
+  "channels": [
+    "neither",
+    "push",
+    "email",
+    "both"
+  ],
+  "event_types": [
+    {
+      "key": "review_requested",
+      "label": "Review requested",
+      "description": "A pull request where you were asked to review"
+    },
+    {
+      "key": "pr_update",
+      "label": "Your pull requests",
+      "description": "Checks pass or fail, a review comes in, new review comments"
+    },
+    {
+      "key": "overdue",
+      "label": "Overdue",
+      "description": "A task you planned, or that was due, is now overdue"
+    },
+    {
+      "key": "assigned",
+      "label": "Assigned to you",
+      "description": "A task newly assigned to you at its source"
+    },
+    {
+      "key": "agent",
+      "label": "Agents",
+      "description": "An agent pm started finished, or is waiting on you"
+    },
+    {
+      "key": "source",
+      "label": "Sources failing",
+      "description": "A source keeps failing to sync, such as an expired token"
+    }
+  ],
+  "email": "me@example.com",
+  "timezone": "UTC",
+  "devices": [],
+  "email_available": false,
+  "push_available": false,
+  "agent_online": false,
+  "delivery_error": null,
+  "last_digest_on": null
+}

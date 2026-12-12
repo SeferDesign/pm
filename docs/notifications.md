@@ -1,0 +1,87 @@
+# Notifications and the daily digest
+
+pm tells you instead of waiting for you to open it. The **server** decides what is notable and records each thing once, so the
+web app, the `pm` command and the Apple apps all show the same list; each person then chooses how they hear about it.
+
+## What is notable
+
+| Event type (`kind`) | When |
+| --- | --- |
+| `review_requested` | Someone asked you to review a pull request in a repository a project follows. pm asks GitHub's search for each connected account about every five minutes (a review request assigns nothing, so the sync does not see it). |
+| `pr_update` | Your own pull request (you wrote it, or it is assigned to you): its checks pass or fail, a review approves it or asks for changes, or new review comments are opened. Seen as the sync reads it. |
+| `overdue` | An open task is past the day it was due, or past the day you planned it for. A task counts when you planned it, or when it comes from a project that reads only what is assigned to you. Once per task per date (planning it for another day, which then passes, tells you again). |
+| `assigned` | A task is new to your list in a project that reads only what is assigned to you, or came back to it (reassigned to you). Off by default. |
+| `agent` | An agent pm started finished, or is waiting on you (from `pm agent`'s view of its T3 thread), or its launch failed to start. |
+| `source` | A source failed three syncs in a row (an expired token, say), or a connected account needs connecting again. Once per streak. |
+
+The first time pm looks for a kind of notification, what is already there (the tasks that are already overdue, the review
+requests already waiting) is kept without announcing it, and more than five new at once are recorded quietly with one
+notification that sums them up. A project's first read is never "new".
+
+Notifications are kept for 60 days. The tasks, sources and connected accounts they come from are shared by everyone who signs in
+to a pm, so everyone sees the same events; only the choices below differ.
+
+## Choosing how you hear
+
+Each person picks, in **Settings → Notifications** (web and Mac/iPhone/iPad), `pm notify` (CLI) or `PATCH /v1/notifications/settings`:
+
+| Setting | |
+| --- | --- |
+| `channel` | `push`, `email`, `both` or `neither`. **`neither` until you choose**: nothing is sent, and turning a channel on does not send the past. |
+| `events` | Which of the event types above are on. All but `assigned` are on once a channel is chosen. |
+| `digest`, `digest_time` | The morning digest, off by default, at `08:00` (in your planning time zone; sent up to six hours late if pm was down or it was quiet hours). |
+| `quiet_hours`, `quiet_start`, `quiet_end` | `21:00` to `07:00` by default. Notifications wait until quiet hours end (and are dropped if they are then a day old). |
+
+**Push** goes to every iPhone and iPad signed in as you (APNs), and, on a Mac, `pm agent` collects what is due and shows it as a
+macOS notification (it asks `POST /v1/notifications/local/claim` every few seconds, so a Mac needs `pm agent install` and no
+credential). **Email** goes to your account's address through the same SMTP/SES setup as the password reset. Several
+notifications that are due together arrive as one message; a digest and a test are always their own.
+
+The web app can also show browser notifications while it is open (Settings → Notifications → "Show them in this browser"); that
+is the browser's own permission and is not one of the channels.
+
+## The daily digest
+
+One message at your digest time, to the same channels, with:
+
+- **Today**: the tasks you planned for today (or due today with no plan).
+- **Overdue**: as above.
+- **Pull requests waiting on you**: review requests, and your own pull requests with failing checks, changes requested or open comments.
+- **Overnight**: what [changed](sources.md) at the sources in the last 18 hours (the Changes feed: new, started, finished, reopened, cleared).
+
+A morning with nothing in it sends nothing. `pm notify digest` shows what it would say now, and `pm notify digest --send` sends it.
+
+## Setting up push
+
+Email works wherever password-reset email does. Push to iPhone and iPad needs an **APNs authentication key** from your Apple
+developer account (Certificates, Identifiers & Profiles → Keys → Apple Push Notifications service). Give the server four values
+(`.env` locally, the cloud secrets in production, see [operations.md](operations.md#secrets)):
+
+| Name | |
+| --- | --- |
+| `APNS_KEY` | The `.p8` file's text, on one line with `\n` for the line breaks. |
+| `APNS_KEY_ID` | The key's id. |
+| `APNS_TEAM_ID` | Your developer team id. |
+| `APNS_TOPIC` | The app's bundle id. |
+
+Each device says which APNs it belongs to when it registers (a development build uses Apple's sandbox, TestFlight and the App Store
+production), so one server serves both. A token APNs says is no longer any good is forgotten. `GET /v1/notifications/settings`
+says whether email and push are set up (`email_available`, `push_available`) and the last delivery problem (`delivery_error`);
+`pm notify test` sends a test to the channels you chose and says what happened to each.
+
+The server looks for what is new every minute (`NOTIFY_INTERVAL_SECONDS`; `0` turns notifications off).
+
+## API
+
+All under `/v1`, for a signed-in person (a personal API key, an OAuth token or a session; the shared development token has no
+person to hold choices).
+
+| | |
+| --- | --- |
+| `GET /notifications?after=<id>&limit=` | The inbox (what you have switched on, newest first) with `unseen`, `seen_id` and `latest_id`. |
+| `POST /notifications/seen` | Everything so far is seen. |
+| `GET`, `PATCH /notifications/settings` | Your choices, with the lists a screen needs (`channels`, `event_types`, `email`, `timezone`, `devices`, `email_available`, `push_available`, `agent_online`, `delivery_error`). |
+| `POST /notifications/test` | Send a test to your channels. |
+| `GET`, `POST /notifications/digest` | Preview the digest, or send it now. |
+| `POST /notifications/devices`, `DELETE /notifications/devices/<token>` | Register or forget an iPhone or iPad: `{ token, environment: "sandbox" \| "production", label }`. |
+| `POST /notifications/local/claim` | For `pm agent`: the push notifications due for this Mac, once each. |

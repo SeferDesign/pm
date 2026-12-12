@@ -195,6 +195,7 @@ other API tests use, because the two differ in places.
 - [docs/accounts.md](docs/accounts.md): connecting GitHub, ClickUp, Linear, Google and Biz accounts.
 - [docs/planning.md](docs/planning.md): planning a day or week from your calendars and tasks, with AI, and the Google setup.
 - [docs/authentication.md](docs/authentication.md): users, sign-in, sessions, API keys, and how the `pm` command and Mac app sign in.
+- [docs/notifications.md](docs/notifications.md): what pm tells you (review requests, your pull requests, overdue, agents, failing sources), push and email, and the daily digest.
 - [docs/operations.md](docs/operations.md): the cloud pm on AWS: first-time setup, secrets, backups, releases.
 - [docs/mcp-server.md](docs/mcp-server.md): pm as an MCP server, so an AI can read and change your work.
 - [docs/rex.md](docs/rex.md): how pm uses Rex.
