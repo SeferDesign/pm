@@ -162,7 +162,8 @@ private struct Sidebar: View {
     @Environment(AppSession.self) private var session
     @Environment(AppRouter.self) private var router
 
-    private let workspace: [Route] = [.today, .inProgress, .plan, .upcoming, .tasks, .notes, .projects, .clients, .changes]
+    private let overview: [Route] = [.today, .inProgress, .changes, .plan, .upcoming]
+    private let data: [Route] = [.tasks, .projects, .clients, .notes]
     private let workflows: [Route] = [.onboarding, .meeting]
     private let system: [Route] = [.sources, .linear, .accounts]
 
@@ -173,11 +174,13 @@ private struct Sidebar: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Workspace").font(Theme.small.weight(.medium)).foregroundStyle(Theme.tertiary).padding(.horizontal, 14).padding(.vertical, 6)
-                    ForEach(workspace) { item(for: $0) }
-                    Text("Workflows").font(Theme.small.weight(.medium)).foregroundStyle(Theme.tertiary).padding(.horizontal, 14).padding(.top, 14).padding(.bottom, 6)
+                    sectionTitle("Overview", first: true)
+                    ForEach(overview) { item(for: $0) }
+                    sectionTitle("Data")
+                    ForEach(data) { item(for: $0) }
+                    sectionTitle("Workflows")
                     ForEach(workflows) { item(for: $0) }
-                    Text("Settings").font(Theme.small.weight(.medium)).foregroundStyle(Theme.tertiary).padding(.horizontal, 14).padding(.top, 14).padding(.bottom, 6)
+                    sectionTitle("System")
                     ForEach(system) { item(for: $0) }
                 }
                 .padding(.horizontal, 8)
@@ -202,6 +205,10 @@ private struct Sidebar: View {
         .focusable(false)
         .focusEffectDisabled()
         #endif
+    }
+
+    private func sectionTitle(_ title: String, first: Bool = false) -> some View {
+        Text(title).font(Theme.small.weight(.medium)).foregroundStyle(Theme.tertiary).padding(.horizontal, 14).padding(.top, first ? 6 : 14).padding(.bottom, 6)
     }
 
     private func item(for route: Route) -> some View {

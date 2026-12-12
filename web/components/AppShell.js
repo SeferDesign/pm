@@ -28,12 +28,15 @@ import SearchPalette from './SearchPalette.js';
 import SyncButton from './SyncButton.js';
 import BrandIcon from './BrandIcon.js';
 
-const workspace = [
+const overview = [
   { href: '/', label: 'Today', icon: CalendarCheck, iconColor: 'text-sky-600 dark:text-sky-400' },
   { href: '/in-progress', label: 'In Progress', icon: House, iconColor: 'text-muted-foreground' },
   { href: '/changes', label: 'Changes', icon: Bell, iconColor: 'text-amber-600 dark:text-amber-400' },
   { href: '/plan', label: 'Plan', icon: CalendarClock, iconColor: 'text-emerald-600 dark:text-emerald-400' },
-  { href: '/upcoming', label: 'Upcoming', icon: CalendarDays, iconColor: 'text-rose-600 dark:text-rose-400' },
+  { href: '/upcoming', label: 'Upcoming', icon: CalendarDays, iconColor: 'text-rose-600 dark:text-rose-400' }
+];
+
+const data = [
   { href: '/tasks', label: 'Tasks', icon: ListTodo, iconColor: 'text-blue-600 dark:text-blue-400' },
   { href: '/projects', label: 'Projects', icon: FolderKanban, iconColor: 'text-violet-600 dark:text-violet-400' },
   { href: '/clients', label: 'Clients', icon: Users, iconColor: 'text-teal-600 dark:text-teal-400' },
@@ -139,7 +142,8 @@ export default function AppShell({ children, version, notes, user, brand }) {
         </SidebarHeader>
         <SidebarContent>
           <nav aria-label="Main navigation">
-            <NavGroup pathname={pathname} label="Workspace" items={workspace} />
+            <NavGroup pathname={pathname} label="Overview" items={overview} />
+            <NavGroup pathname={pathname} label="Data" items={data} />
             <NavGroup pathname={pathname} label="Workflows" items={workflows} />
             <NavGroup pathname={pathname} label="System" items={system} />
           </nav>
