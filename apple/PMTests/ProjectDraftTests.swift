@@ -20,14 +20,16 @@ struct ProjectDraftTests {
         #expect(!draft.isValid(creating: false))
     }
 
-    @Test func theBodyTrimsBlanksToNullAndSplitsTargetsIntoLines() throws {
+    @Test func theBodyTrimsBlanksToNullAndSendsEachPlaceByItsReference() throws {
         var draft = ProjectDraft(clientId: 7)
         draft.name = " Site Redesign "
-        draft.repos = "/Users/me/site\n  /Users/me/api \n\n"
-        draft.githubRepos = "acme/site\n acme/api "
-        draft.clickup = "901\n  space:123 \n\nhttps://app.clickup.com/1/v/li/2\n"
-        draft.linear = "team:ENG"
-        draft.jira = "WEB\n project:API \n"
+        draft.repos = ["/Users/me/site", "  /Users/me/api ", ""]
+        draft.githubRepos = ["acme/site", " acme/api "]
+        draft.clickup = [ProjectPlace(reference: "901", title: "Backlog"), ProjectPlace(reference: "  space:123 "), ProjectPlace(reference: "https://app.clickup.com/1/v/li/2")]
+        draft.linear = [ProjectPlace(reference: "team:ENG")]
+        draft.jira = [ProjectPlace(reference: "WEB"), ProjectPlace(reference: " project:API ")]
+        draft.githubAccountId = 3
+        draft.jiraAccountId = nil
         draft.pullRequest = .yes
         draft.assignedOnly = false
         let body = try json(draft.body(creating: true))
@@ -40,6 +42,9 @@ struct ProjectDraftTests {
         #expect(body["jira_targets"] as? [String] == ["WEB", "project:API"])
         #expect(body["auto_pr"] as? Bool == true)
         #expect(body["assigned_only"] as? Bool == false)
+        // The account that reads each source goes back too: an id, or null for any account.
+        #expect(body["github_account_id"] as? Int == 3)
+        #expect(body["jira_account_id"] is NSNull)
         // Blank fields are sent as null, so clearing one on screen clears it on the server.
         #expect(body["description"] is NSNull)
         #expect(body["base_branch"] is NSNull)
@@ -70,8 +75,8 @@ struct ProjectDraftTests {
         let draft = ProjectDraft(project)
         #expect(draft.clientId == 4)
         #expect(draft.status == "paused")
-        #expect(draft.repos == "/p\n/q")
-        #expect(draft.githubRepos == "acme/site\nacme/api")
+        #expect(draft.repos == ["/p", "/q"])
+        #expect(draft.githubRepos == ["acme/site", "acme/api"])
         #expect(draft.pullRequest == .client)
         #expect(!draft.assignedOnly)
         // The app the project's agents start in goes back as it came; empty follows Settings (sent as null).
@@ -81,10 +86,15 @@ struct ProjectDraftTests {
         following.agentApp = ""
         #expect(try json(following.body(creating: false))["agent_app"] is NSNull)
         // A target with an address is sent back as that address; a list is its bare id; anything else is kind:id.
-        #expect(draft.clickup == "https://app.clickup.com/1/v/o/s/9014\n77\nfolder:88")
-        #expect(draft.linear == "team:ENG\nproject:42")
+        #expect(draft.clickup.map(\.reference) == ["https://app.clickup.com/1/v/o/s/9014", "77", "folder:88"])
+        // A place shows under its name, or its id when it has none.
+        #expect(draft.clickup.map(\.title) == ["Space", "Backlog", "88"])
+        // A space saved as a link is the same place as the picker's `space:9014`.
+        #expect(draft.clickup.first?.identity == "space:9014" && draft.clickup[1].identity == "list:77")
+        #expect(PlaceChoice(SourceLocation(kind: "space", id: "9014", name: "Space", path: nil, account: nil), accounts: false).identity == draft.clickup[0].identity)
+        #expect(draft.linear.map(\.reference) == ["team:ENG", "project:42"])
         // A Jira project goes back as its key, not its link: the API reads a link only when it is to an issue.
-        #expect(draft.jira == "project:WEB")
+        #expect(draft.jira.map(\.reference) == ["project:WEB"])
         #expect(try json(draft.body(creating: false))["jira_targets"] as? [String] == ["project:WEB"])
         #expect(try json(draft.body(creating: false))["slug"] as? String == "meal-plans")
     }
@@ -98,12 +108,30 @@ struct ProjectDraftTests {
         #expect(body["name"] as? String == "Website")
         #expect(body["client_id"] as? Int == 3)
         #expect(body["linear_targets"] as? [String] == ["project:aaa111"])
-        #expect(body["linear_account"] as? Int == 4)
-        // Editing a project leaves the account it already has alone.
-        #expect(try json(draft.body(creating: false))["linear_account"] == nil)
+        #expect(draft.linear.first?.title == "Website")
+        #expect(body["linear_account_id"] as? Int == 4)
         // No suggested client: the form asks for one.
         var unsure = project
         unsure.suggestedClient = nil
         #expect(!ProjectDraft(following: unsure).isValid(creating: true))
+    }
+
+    @Test func theAccountsAndTheListsTheFormPicksFromDecode() throws {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let project = try decoder.decode(Project.self, from: Data(#"{"id":1,"slug":"a","name":"A","github_account_id":5,"clickup_account_id":null,"linear_account_id":6}"#.utf8))
+        let draft = ProjectDraft(project)
+        #expect(draft.githubAccountId == 5 && draft.clickupAccountId == nil && draft.linearAccountId == 6)
+        #expect(try json(draft.body(creating: false))["linear_account_id"] as? Int == 6)
+
+        let repos = try decoder.decode(GithubRepos.self, from: Data(#"{"repos":[{"full_name":"acme/site","description":null,"private":true,"pushed_at":"2026-12-01","account_id":5,"account":"rob"}],"problems":[]}"#.utf8))
+        #expect(repos.repos.first?.fullName == "acme/site" && repos.repos.first?.private == true)
+        #expect(PlaceChoice(repos.repos[0], accounts: true).detail == "rob")
+
+        let found = try decoder.decode(SourceLocations.self, from: Data(#"{"locations":[{"kind":"list","id":"901","name":"Backlog","path":"Acme › Web","workspace":"1","account":"rob"},{"kind":"space","id":"7","name":"Web","path":"Acme"},{"kind":"team","id":"ENG","name":"Eng","path":"Acme › ENG"}],"problems":["x"]}"#.utf8))
+        // A ClickUp list is its bare id; anything else is kind:id, as the API reads them back.
+        #expect(found.locations.map(\.reference) == ["901", "space:7", "team:ENG"])
+        #expect(PlaceChoice(found.locations[0], accounts: false).detail == "Acme › Web")
+        #expect(PlaceChoice(found.locations[0], accounts: false).kind == "List")
     }
 }
