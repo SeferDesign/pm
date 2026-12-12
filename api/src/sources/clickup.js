@@ -1,3 +1,5 @@
+import { mapLimit, tooMany } from './limits.js';
+
 // ClickUp: the open tasks in a project's lists, read with an OAuth or personal token. Changes live in writes.js.
 const api = 'https://api.clickup.com/api/v2';
 
@@ -58,6 +60,7 @@ export function mapTask(task) {
 export async function fetchListTasks(listId, { token, fetch = globalThis.fetch, maxPages = 10, assignee = null } = {}) {
   if (!token) throw new Error('No ClickUp token is set (CLICKUP_API_TOKEN)');
   const tasks = [];
+  let complete = false;
   for (let page = 0; page < maxPages; page += 1) {
     const query = new URLSearchParams({ page: String(page), subtasks: 'true', include_markdown_description: 'true' });
     if (assignee) query.append('assignees[]', String(assignee));
@@ -71,8 +74,9 @@ export async function fetchListTasks(listId, { token, fetch = globalThis.fetch, 
     }
     const body = await response.json();
     tasks.push(...(body.tasks || []).map(mapTask));
-    if (body.last_page !== false || !(body.tasks || []).length) break;
+    if (body.last_page !== false || !(body.tasks || []).length) { complete = true; break; }
   }
+  if (!complete) throw tooMany(`ClickUp list ${listId}`, maxPages * 100);
   return tasks.filter((task) => task.state !== 'done');
 }
 
@@ -110,8 +114,19 @@ export function clickupUrl(target, teamId) {
   return `https://app.clickup.com/${teamId}/${path}`;
 }
 
+const listReads = 4;
+// A space stays in its workspace, so once found it is not asked for again on every sync.
+const teamsOfSpaces = new Map();
+
 /** The workspace (team) a space belongs to: the only one the token sees, or the one whose spaces include it. */
 async function teamOfSpace(spaceId, { token, fetch }) {
+  if (teamsOfSpaces.has(String(spaceId))) return teamsOfSpaces.get(String(spaceId));
+  const found = await findTeamOfSpace(spaceId, { token, fetch });
+  if (found) teamsOfSpaces.set(String(spaceId), found);
+  return found;
+}
+
+async function findTeamOfSpace(spaceId, { token, fetch }) {
   const { teams = [] } = await getJson(`${api}/team`, token, fetch, 'workspaces').catch(() => ({}));
   if (teams.length === 1) return String(teams[0].id);
   for (const team of teams) {
@@ -138,8 +153,11 @@ export async function fetchTargetTasks(targets, { token, fetch = globalThis.fetc
     for (const list of resolved.lists) lists.set(list.id, list);
   }
   const tasks = new Map();
-  for (const list of lists.values()) {
-    for (const task of await fetchListTasks(list.id, { token, fetch, assignee })) {
+  // A few lists at a time (ClickUp allows 100 requests a minute); the tasks are put together in the lists' order, so a task in
+  // two lists is filed under the first, as when they were read one after the other.
+  const read = await mapLimit([...lists.values()], listReads, async (list) => ({ list, found: await fetchListTasks(list.id, { token, fetch, assignee }) }));
+  for (const { list, found } of read) {
+    for (const task of found) {
       if (!tasks.has(task.external_id)) tasks.set(task.external_id, { ...task, section: task.section || list.name });
     }
   }

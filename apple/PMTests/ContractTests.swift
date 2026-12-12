@@ -1,0 +1,80 @@
+import Foundation
+import Testing
+@testable import PM
+
+/// Decodes the API's real answers, saved in `contracts/` at the repository root (made by `npm run contracts:update`, which the API's
+/// own tests check against the server). When the API changes what it says, those files change, and a model that no longer fits fails here.
+struct ContractTests {
+    private static let folder = URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        .appendingPathComponent("contracts")
+
+    fileprivate func contract<T: Decodable>(_ name: String, as type: T.Type = T.self) throws -> T {
+        let data = try Data(contentsOf: Self.folder.appendingPathComponent("\(name).json"))
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        do { return try decoder.decode(T.self, from: data) } catch { throw ContractError(name: name, underlying: error) }
+    }
+
+    private struct ContractError: Error, CustomStringConvertible {
+        let name: String
+        let underlying: Error
+        var description: String { "contracts/\(name).json no longer decodes: \(underlying)" }
+    }
+
+    @Test func theOverviewDecodes() throws {
+        let overview: Overview = try contract("overview")
+        #expect(overview.counts.open == 2)
+        #expect(overview.projects.map(\.name) == ["Site"])
+        #expect(overview.focus.map(\.title) == ["Move DNS"])
+    }
+
+    @Test func tasksDecodeInTheListAndAsOne() throws {
+        let tasks: [PMTask] = try contract("tasks")
+        #expect(Set(tasks.map(\.title)) == ["Move DNS", "Hero image"])
+        let move = try #require(tasks.first { $0.externalId == "acme/site#7" })
+        #expect(move.dueDate == "2026-12-20" && move.source == "github" && move.focus)
+        let detail: TaskDetail = try contract("task")
+        #expect(detail.task.id == move.id)
+        #expect(detail.task.body == "Point the records at the new host.")
+    }
+
+    @Test func projectsAndClientsDecode() throws {
+        let projects: [Project] = try contract("projects")
+        #expect(projects.map(\.slug) == ["site"])
+        let project: ProjectDetail = try contract("project")
+        #expect(project.project.name == "Site")
+        let clients: [Client] = try contract("clients")
+        #expect(clients.map(\.slug) == ["acme"])
+        let client: ClientDetail = try contract("client")
+        #expect(client.client.slug == "acme" && client.projects.map(\.slug) == ["site"])
+    }
+
+    @Test func changesSearchSyncAccountsAndThePulseDecode() throws {
+        let changes: Changes = try contract("changes")
+        #expect(!changes.events.isEmpty)
+        let found: SearchResults = try contract("search")
+        #expect(found.tasks.map(\.title) == ["Move DNS"])
+        let runs: [SyncRun] = try contract("sync")
+        #expect(runs.map(\.source) == ["markdown"])
+        let accounts: Accounts = try contract("accounts")
+        #expect(accounts.accounts.map(\.login) == ["octo"])
+        let pulse: Pulse = try contract("pulse")
+        #expect(!pulse.version.isEmpty)
+    }
+}
+
+extension ContractTests {
+    @Test func agentRunsDecode() throws {
+        let runs: [AgentRun] = try contract("runs")
+        #expect(runs.map(\.outcome) == ["failed", "merged"])
+        let merged = try #require(runs.first { $0.outcome == "merged" })
+        #expect(merged.who == "T3 Code · gpt-5.5" && merged.thread?.prUrl == "https://github.com/acme/site/pull/9")
+        #expect(runs[0].outcomeText == "Did not start" && runs[0].who == "Claude Code")
+        let stats: AgentRunStats = try contract("agent-runs")
+        #expect(stats.runs == 2 && stats.merged == 1 && stats.recent.count == 2)
+        #expect(stats.byApp.map(\.id).sorted() == ["claude", "t3"])
+        #expect(stats.summary == "2 runs, 1 ended in a merged pull request (50% of the 2 that were followed).")
+        #expect(stats.byModel.first { $0.model == "gpt-5.5" }?.mergedText == "1 of 1 merged")
+    }
+}

@@ -113,6 +113,7 @@ private struct Detail: View {
         case .inProgress: InProgressScreen()
         case .plan: PlanScreen()
         case .upcoming: UpcomingScreen()
+        case .agentRuns: AgentRunsScreen()
         case .tasks: TasksScreen()
         case .notes: NotesScreen()
         case .changes: ChangesScreen()
@@ -162,7 +163,7 @@ private struct Sidebar: View {
     @Environment(AppSession.self) private var session
     @Environment(AppRouter.self) private var router
 
-    private let overview: [Route] = [.today, .inProgress, .changes, .plan, .upcoming]
+    private let overview: [Route] = [.today, .inProgress, .changes, .plan, .upcoming, .agentRuns]
     private let data: [Route] = [.tasks, .projects, .clients, .notes]
     private let workflows: [Route] = [.onboarding, .meeting]
     private let system: [Route] = [.sources, .linear, .accounts]

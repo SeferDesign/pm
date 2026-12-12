@@ -1,0 +1,310 @@
+//! Task, project and date lines as the terminal prints them.
+
+use super::*;
+
+pub(crate) fn str_of<'a>(value: &'a Value, field: &str) -> &'a str {
+    value.get(field).and_then(Value::as_str).unwrap_or("")
+}
+
+pub(crate) fn or_dash<'a>(value: &'a Value, field: &str) -> &'a str {
+    Some(str_of(value, field)).filter(|text| !text.is_empty()).unwrap_or("-")
+}
+
+pub(crate) fn num(value: &Value, field: &str) -> i64 {
+    value.get(field).and_then(|number| number.as_i64().or_else(|| number.as_str().and_then(|text| text.parse().ok()))).unwrap_or(0)
+}
+
+/// "  12 [/]* Move DNS  (acme/site, clickup)"
+pub(crate) fn task_line(task: &Value) -> String {
+    let mark = match str_of(task, "state") {
+        "active" => "[/]",
+        "done" => "[x]",
+        _ => "[ ]",
+    };
+    let star = if task["focus"].as_bool() == Some(true) { "*" } else { " " };
+    let place = match (task.get("client_slug").and_then(Value::as_str), task.get("project_slug").and_then(Value::as_str)) {
+        (Some(client), Some(project)) => format!("{client}/{project}"),
+        (Some(client), None) => client.to_string(),
+        _ => String::new(),
+    };
+    let mut dates: String = task_dates(task, &today()).iter().map(|date| format!(", {date}")).collect();
+    // What the agent is doing, and whether a pull request is open.
+    match str_of(task, "thread_status") {
+        "needs_you" => dates.push_str(", AGENT NEEDS YOU"),
+        "working" => dates.push_str(", agent working"),
+        "idle" => dates.push_str(", agent open"),
+        _ => {}
+    }
+    if task["recurring"].as_bool() == Some(true) {
+        dates.push_str(", recurring");
+    }
+    if num(task, "pr_count") > 0 {
+        dates.push_str(", PR open");
+    }
+    dates.push_str(&pr_standing(&task["pr_status"]));
+    if let Some(planned) = Some(str_of(task, "planned_for")).filter(|day| !day.is_empty()) {
+        dates.push_str(&format!(", planned {planned}"));
+    }
+    format!("{:>5} {mark}{star} {}  ({place}, {}{dates})", num(task, "id"), str_of(task, "title"), str_of(task, "source"))
+}
+
+/// Today as YYYY-MM-DD on this Mac.
+pub(crate) fn today() -> String {
+    std::process::Command::new("date").arg("+%F").output().ok()
+        .map(|output| String::from_utf8_lossy(&output.stdout).trim().to_string()).unwrap_or_default()
+}
+
+/// The dates the web app shows: the start date ("starts" ahead, "started" since) or else the created date, and the
+/// due date ("overdue" once past, unless done).
+pub(crate) fn task_dates(task: &Value, today: &str) -> Vec<String> {
+    let day = |field: &str| Some(str_of(task, field)).filter(|value| !value.is_empty()).map(|value| value.chars().take(10).collect::<String>());
+    let mut dates = Vec::new();
+    if let Some(start) = day("start_date") {
+        dates.push(format!("{} {start}", if start.as_str() > today { "starts" } else { "started" }));
+    } else if let Some(created) = day("source_created_at") {
+        dates.push(format!("created {created}"));
+    }
+    if let Some(due) = day("due_date") {
+        let overdue = str_of(task, "state") != "done" && !today.is_empty() && due.as_str() < today;
+        dates.push(format!("{} {due}", if overdue { "OVERDUE" } else { "due" }));
+    }
+    dates
+}
+
+pub(crate) fn project_line(project: &Value) -> String {
+    let counts = if project.get("open_count").is_some() {
+        format!("  {} open, {} in progress", num(project, "open_count"), num(project, "active_count"))
+    } else {
+        String::new()
+    };
+    format!("{:>4} {}/{}  {}{counts}", num(project, "id"), str_of(project, "client_slug"), str_of(project, "slug"), str_of(project, "name"))
+}
+
+/// Task lines with each subtask under its parent when the parent is listed too (`  ↳`); a subtask whose parent isn't
+/// listed says what it's part of.
+pub(crate) fn nested_lines(tasks: &[Value]) -> Vec<String> {
+    let ids: std::collections::HashSet<i64> = tasks.iter().map(|task| num(task, "id")).collect();
+    let parent_of = |task: &Value| Some(num(task, "parent_id")).filter(|id| *id != 0 && ids.contains(id));
+    let mut lines = Vec::new();
+    let mut placed = std::collections::HashSet::new();
+    fn place(task: &Value, depth: usize, tasks: &[Value], parent_of: &dyn Fn(&Value) -> Option<i64>, placed: &mut std::collections::HashSet<i64>, lines: &mut Vec<String>) {
+        if !placed.insert(num(task, "id")) {
+            return;
+        }
+        let line = task_line(task);
+        lines.push(if depth == 0 {
+            match str_of(task, "parent_title") {
+                "" => line,
+                parent => format!("{line}  [part of {parent}]"),
+            }
+        } else {
+            format!("{}↳ {}", "  ".repeat(depth), line.trim_start())
+        });
+        for child in tasks.iter().filter(|child| parent_of(child) == Some(num(task, "id"))) {
+            place(child, depth + 1, tasks, parent_of, placed, lines);
+        }
+    }
+    for task in tasks.iter().filter(|task| parent_of(task).is_none()) {
+        place(task, 0, tasks, &parent_of, &mut placed, &mut lines);
+    }
+    for task in tasks {
+        place(task, 0, tasks, &parent_of, &mut placed, &mut lines);
+    }
+    lines
+}
+
+
+/// Days since 1970-01-01 for a "YYYY-MM-DD" date (proleptic Gregorian), so days can be added and compared.
+pub(crate) fn day_number(day: &str) -> Option<i64> {
+    let mut parts = day.split('-').map(|part| part.parse::<i64>().ok());
+    let (year, month, date) = (parts.next()??, parts.next()??, parts.next()??);
+    if parts.next().is_some() || !(1..=12).contains(&month) || !(1..=31).contains(&date) {
+        return None;
+    }
+    let year = if month <= 2 { year - 1 } else { year };
+    let era = year.div_euclid(400);
+    let year_of_era = year - era * 400;
+    let day_of_year = (153 * (if month > 2 { month - 3 } else { month + 9 }) + 2) / 5 + date - 1;
+    let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
+    Some(era * 146_097 + day_of_era - 719_468)
+}
+
+pub(crate) fn day_string(number: i64) -> String {
+    let z = number + 719_468;
+    let era = z.div_euclid(146_097);
+    let day_of_era = z - era * 146_097;
+    let year_of_era = (day_of_era - day_of_era / 1_460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
+    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let mp = (5 * day_of_year + 2) / 153;
+    let date = day_of_year - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = year_of_era + era * 400 + i64::from(month <= 2);
+    format!("{year:04}-{month:02}-{date:02}")
+}
+
+/// 0 for Monday … 6 for Sunday.
+pub(crate) fn weekday(number: i64) -> i64 {
+    (number + 3).rem_euclid(7)
+}
+
+/// A task whose day (planned, else due) is tomorrow or earlier: what `pm today` lists.
+pub(crate) fn is_due_soon(task: &Value, today: &str) -> bool {
+    let day = Some(str_of(task, "planned_for")).filter(|day| !day.is_empty()).unwrap_or(str_of(task, "due_date"));
+    match (day_number(day.get(..10).unwrap_or(day)), day_number(today)) {
+        (Some(number), Some(now)) => number <= now + 1,
+        _ => false,
+    }
+}
+
+/// Scheduled tasks under Overdue, Today, Tomorrow, Later this week, Next week and Later, as the web app groups them.
+pub(crate) fn upcoming_text(tasks: &[Value], today: &str) -> String {
+    let now = day_number(today).unwrap_or(0);
+    let end_of_week = now + 6 - weekday(now);
+    let groups = ["Overdue", "Today", "Tomorrow", "Later this week", "Next week", "Later"];
+    let mut buckets: Vec<Vec<(String, &Value)>> = vec![Vec::new(); groups.len()];
+    for task in tasks {
+        let day = Some(str_of(task, "planned_for")).filter(|day| !day.is_empty()).unwrap_or(str_of(task, "due_date"));
+        let Some(number) = day_number(day.get(..10).unwrap_or(day)) else { continue };
+        let bucket = if number < now { 0 } else if number == now { 1 } else if number == now + 1 { 2 } else if number <= end_of_week { 3 } else if number <= end_of_week + 7 { 4 } else { 5 };
+        buckets[bucket].push((day.get(..10).unwrap_or(day).to_string(), task));
+    }
+    let mut lines = Vec::new();
+    for (name, mut list) in groups.iter().zip(buckets) {
+        if list.is_empty() {
+            continue;
+        }
+        list.sort_by(|left, right| left.0.cmp(&right.0));
+        lines.push((*name).to_string());
+        lines.extend(list.iter().map(|(day, task)| format!("  {day}  {}", task_line(task))));
+    }
+    lines.join("\n")
+}
+
+pub(crate) fn change_verb(kind: &str) -> &str {
+    match kind {
+        "new" => "new",
+        "started" => "started",
+        "finished" => "finished",
+        "reopened" => "reopened",
+        "cleared" => "left your list",
+        other => other,
+    }
+}
+
+pub(crate) fn task_details(task: &Value) -> String {
+    let mut lines = vec![task_line(task)];
+    let parent = str_of(task, "parent_title");
+    if !parent.is_empty() {
+        let id = num(task, "parent_id");
+        lines.push(format!("Part of  {parent}{}", if id != 0 { format!(" (task {id})") } else { String::new() }));
+    }
+    for (label, field) in [("Status", "status"), ("Section", "section"), ("Created", "source_created_at"), ("Start", "start_date"), ("Due", "due_date"), ("URL", "url"), ("File", "file"), ("Branch", "branch")] {
+        let value = str_of(task, field);
+        if !value.is_empty() {
+            lines.push(format!("{label:<8} {value}"));
+        }
+    }
+    let repos = launch::repo_choices(None, Some(task));
+    if !repos.is_empty() {
+        lines.push(format!("{:<8} {}", if repos.len() > 1 { "Repos" } else { "Repo" }, repos.join(", ")));
+    }
+    let body = str_of(task, "body");
+    if !body.is_empty() {
+        lines.push(String::new());
+        lines.push(body.to_string());
+    }
+    if let Some(pulls) = task["pull_requests"].as_array().filter(|list| !list.is_empty()) {
+        lines.push(String::new());
+        lines.push("Pull requests".into());
+        lines.extend(pulls.iter().map(|pull| format!("  {}  {}", str_of(pull, "external_id"), str_of(pull, "title"))));
+    }
+    if let Some(threads) = task["thread_states"].as_array().filter(|list| !list.is_empty()) {
+        lines.push(String::new());
+        lines.push("Agents in T3 Code".into());
+        lines.extend(threads.iter().map(|thread| format!("  {}  {}", str_of(thread, "status"), Some(str_of(thread, "title")).filter(|title| !title.is_empty()).unwrap_or(str_of(thread, "thread_id")))));
+    }
+    if let Some(subtasks) = task["subtasks"].as_array().filter(|list| !list.is_empty()) {
+        lines.push(String::new());
+        lines.push("Subtasks".into());
+        lines.extend(subtasks.iter().map(task_line));
+    }
+    lines.join("\n")
+}
+
+/// "T3 Code", "Codex": how an agent app is named.
+pub(crate) fn app_label(app: &str) -> &str {
+    match app {
+        "t3" => "T3 Code",
+        "claude" => "Claude Code",
+        "codex" => "Codex",
+        other => other,
+    }
+}
+
+/// What a run came to, in words.
+pub(crate) fn outcome_label(outcome: &str) -> &str {
+    match outcome {
+        "merged" => "pull request merged",
+        "pr_open" => "pull request open",
+        "closed" => "pull request closed",
+        "no_pr" => "finished with no pull request",
+        "working" => "working",
+        "needs_you" => "needs you",
+        "open" => "thread open",
+        "failed" => "did not start",
+        "starting" => "starting",
+        _ => "not followed",
+    }
+}
+
+fn kind_label(kind: &str) -> &str {
+    match kind {
+        "reopened" => "reopened a thread",
+        "new_thread" => "new thread",
+        "fix_ci" => "fix failing checks",
+        "address_review" => "answer the review",
+        _ => "started",
+    }
+}
+
+/// A task's agent runs, newest first: when, which app and model, what kind, and how it ended.
+pub(crate) fn task_runs_text(runs: &Value) -> String {
+    let list = runs.as_array().cloned().unwrap_or_default();
+    if list.is_empty() {
+        return "No agent has been started on this task.".to_string();
+    }
+    list.iter().map(|run| {
+        let model = Some(str_of(run, "model")).filter(|model| !model.is_empty()).map(|model| format!(" · {model}")).unwrap_or_default();
+        let pull = run["thread"]["pr_url"].as_str().map(|url| format!("  {url}")).unwrap_or_default();
+        format!("{}  {}{model}  {}, {}{pull}", str_of(run, "started_at").get(..10).unwrap_or(""), app_label(str_of(run, "app")), kind_label(str_of(run, "kind")), outcome_label(str_of(run, "outcome")))
+    }).collect::<Vec<_>>().join("\n")
+}
+
+/// How agents did: the totals, then runs by app, by model and by kind.
+pub(crate) fn run_stats_text(stats: &Value) -> String {
+    let days = num(stats, "days");
+    if num(stats, "runs") == 0 {
+        return format!("No agent has been started in the last {days} days.");
+    }
+    let followed = num(stats, "followed");
+    let share = if followed > 0 { format!(" ({}% of the {followed} that were followed)", num(stats, "merged") * 100 / followed) } else { String::new() };
+    let mut lines = vec![format!("Last {days} days: {} runs, {} ended in a merged pull request{share}.", num(stats, "runs"), num(stats, "merged"))];
+    for (title, key) in [("By app", "by_app"), ("By model", "by_model"), ("By kind", "by_kind")] {
+        let rows = stats[key].as_array().cloned().unwrap_or_default();
+        if rows.is_empty() {
+            continue;
+        }
+        lines.push(String::new());
+        lines.push(title.to_string());
+        for row in rows {
+            let name = match key {
+                "by_app" => app_label(str_of(&row, "app")).to_string(),
+                "by_model" => format!("{} · {}", app_label(str_of(&row, "app")), Some(str_of(&row, "model")).filter(|model| !model.is_empty()).unwrap_or("default model")),
+                _ => kind_label(str_of(&row, "kind")).to_string(),
+            };
+            let followed = num(&row, "runs") - num(&row, "unknown") - num(&row, "starting");
+            lines.push(format!("  {name:<28} {:>3} runs, {} merged of {followed} followed, {} did not start", num(&row, "runs"), num(&row, "merged"), num(&row, "failed")));
+        }
+    }
+    lines.join("\n")
+}

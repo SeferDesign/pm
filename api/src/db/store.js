@@ -679,14 +679,28 @@ export class MySqlStore {
   }
 
   /**
-   * Launches are a queue, not a history: finished ones go after 30 days. The exception is a T3 thread that was started
-   * (its link is how pm finds the thread for a task again), kept for a year.
+   * Launches are a queue, not a history: finished ones go after 30 days. The exceptions are the agents' (T3 Code, Claude Code
+   * and Codex), which are the history of what was tried on a task and how it went, and a T3 thread's link is how pm finds the
+   * thread for a task again: those are kept for a year.
    */
   async pruneLaunches() {
     const [result] = await this.pool.query(`DELETE FROM launches WHERE status IN ('done', 'failed', 'expired') AND (
-      (finished_at < UTC_TIMESTAMP() - INTERVAL 30 DAY AND NOT (action = 't3' AND status = 'done' AND result_url IS NOT NULL))
+      (finished_at < UTC_TIMESTAMP() - INTERVAL 30 DAY AND action NOT IN ('t3', 'claude', 'codex'))
       OR finished_at < UTC_TIMESTAMP() - INTERVAL 365 DAY)`);
     return result.affectedRows;
+  }
+
+  /** Agent launches (newest first), each with the thread it started when pm follows one: a task's, or every task's in the last `days`. */
+  async listAgentRuns({ taskId = null, days = null, limit = 500 } = {}) {
+    const where = ["l.action IN ('t3', 'claude', 'codex')"];
+    const values = [];
+    if (taskId !== null) { where.push('l.task_id = ?'); values.push(Number(taskId)); }
+    if (days !== null) { where.push('l.created_at > UTC_TIMESTAMP() - INTERVAL ? DAY'); values.push(Number(days)); }
+    const rows = await this.query(`SELECT l.id, l.task_id, l.project_id, l.action, l.title, l.status, l.message, l.result_url, l.options, l.created_at, l.finished_at,
+        t.title AS task_title, th.status AS thread_row_status, th.pr_url, th.pr_state, th.checked_at AS thread_checked_at
+      FROM launches l LEFT JOIN tasks t ON t.id = l.task_id LEFT JOIN task_threads th ON th.task_id = l.task_id AND th.link = l.result_url
+      WHERE ${where.join(' AND ')} ORDER BY l.id DESC LIMIT ?`, [...values, Number(limit)]);
+    return rows.map((row) => ({ ...row, options: row.options ? json(row.options) : null, created_at: isoTime(row.created_at), finished_at: isoTime(row.finished_at), thread_checked_at: isoTime(row.thread_checked_at) }));
   }
 
   /** Hands the oldest queued launch to one agent. The conditional update makes sure two agents never get the same one. */

@@ -29,6 +29,8 @@
     "test:workspaces": "npm test --workspaces --if-present",
     "test:scripts": "node --test \"scripts/*.test.mjs\"",
     "test:cdk": "python3 -m unittest discover -s cdk/test",
+    "contracts": "bash ./scripts/contracts.sh check",
+    "contracts:update": "bash ./scripts/contracts.sh update",
     "mcp": "npm --workspace @seferpm/mcp start"
   },
   "devDependencies": {

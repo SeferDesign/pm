@@ -84,11 +84,11 @@ test('ClickUp locations still list the spaces when the token cannot read what is
   assert.deepEqual(problems, []);
 });
 
-test('finished launches are pruned after 30 days, except T3 threads that were started', async () => {
+test('finished launches are pruned after 30 days, except the agents\' (kept for a year as the history of a task)', async () => {
   const { MySqlStore } = await import('../src/db/store.js');
   const queries = [];
   const store = new MySqlStore({ query: async (sql) => { queries.push(sql); return [{ affectedRows: 3 }]; } });
   assert.equal(await store.pruneLaunches(), 3);
-  assert.match(queries[0], /INTERVAL 30 DAY AND NOT \(action = 't3' AND status = 'done' AND result_url IS NOT NULL\)/);
+  assert.match(queries[0], /INTERVAL 30 DAY AND action NOT IN \('t3', 'claude', 'codex'\)/);
   assert.match(queries[0], /INTERVAL 365 DAY/);
 });

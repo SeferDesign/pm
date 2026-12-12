@@ -1,0 +1,147 @@
+// What the routes check and read from request bodies: validation helpers, shared constants and the error they throw.
+import { agentApps, projectStatuses } from '../db/store.js';
+import { linearColor, normalizeLinearTarget } from '../sources/linear.js';
+import { normalizeClickupTarget } from '../sources/clickup.js';
+import { normalizeJiraTarget } from '../sources/jira.js';
+import { normalizeRepo } from '../sources/github.js';
+import { slugify } from '../sources/markdown.js';
+import { validOwner, validRepoName } from '../github-repos.js';
+
+// Apps that can open a notes file from a link. Obsidian finds the vault that holds the file on its own.
+export const notesApps = ['obsidian', 'zed', 'vscode', 'cursor'];
+export const defaultNotesApp = 'obsidian';
+// Where ClickUp and Linear task links open: the desktop app (clickup:// or linear://) or the browser.
+export const clickupLinkTargets = ['app', 'web'];
+export const defaultClickupLinks = 'app';
+export const defaultLinearLinks = 'app';
+export const colorPattern = /^#[0-9a-f]{6}$/i;
+// The agent checks in every few seconds while it waits; a minute of silence means it is not running.
+export const agentOnlineSeconds = 60;
+
+/** A pick as the web app sees it: the chosen path once there is one. */
+export const presentPick = (launch) => ({ id: launch.id, status: launch.status, path: launch.status === 'done' ? launch.result_url : null, message: launch.message || null });
+
+export class HttpError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
+export const fail = (status, message) => { throw new HttpError(status, message); };
+export const text = (value) => (typeof value === 'string' && value.trim() ? value.trim() : null);
+// Express 5 passes rejected promises to the error handler, so handlers can simply throw.
+export const route = (handler) => handler;
+
+export function clientInput(body, { creating }) {
+  const input = {};
+  if (body.name !== undefined) input.name = text(body.name) || fail(400, 'A client needs a name');
+  if (body.slug !== undefined || creating) input.slug = slugify(body.slug || body.name) || fail(400, 'A client needs a name');
+  if (body.color !== undefined) input.color = body.color ? (colorPattern.test(body.color) ? body.color : fail(400, 'Color must look like #3a7bd5')) : null;
+  if (body.notes_folder !== undefined) input.notes_folder = notesPathInput(body.notes_folder);
+  if (body.instructions !== undefined) input.instructions = text(body.instructions);
+  if (body.archived !== undefined) input.archived = Boolean(body.archived);
+  if (body.linear_initiative !== undefined) input.linear_initiative = tieInput(body.linear_initiative, 'linear_initiative');
+  if (body.clickup_workspace !== undefined) input.clickup_workspace = tieInput(body.clickup_workspace, 'clickup_workspace');
+  if (body.biz_client_id !== undefined) input.biz_client_id = text(String(body.biz_client_id ?? ''));
+  if (body.auto_pr !== undefined) input.auto_pr = body.auto_pr === true || body.auto_pr === 'true';
+  if (creating && !input.name) fail(400, 'A client needs a name');
+  return input;
+}
+
+/** What a client is tied to at a source (a Linear initiative, a ClickUp workspace): { id, name, url } as the picker gives it (a Linear initiative also its color), or empty to untie. */
+export function tieInput(value, field) {
+  if (value === null || value === '') return null;
+  const id = value && typeof value === 'object' ? text(String(value.id ?? '')) : null;
+  if (!id) fail(400, `${field} needs an id (pick one from your connected accounts)`);
+  const color = field === 'linear_initiative' ? linearColor(value.color) : null;
+  return { id, name: text(value.name) || null, url: text(value.url) || null, ...(color && { color }) };
+}
+
+/** A notes document or folder, relative to the notes folder, with no way out of it. */
+export function notesPathInput(value) {
+  const clean = text(value)?.replace(/^\/+/, '').replace(/\/+$/, '');
+  if (!clean) return null;
+  if (clean.split('/').includes('..')) fail(400, 'A notes path has to stay inside the notes folder');
+  return clean;
+}
+
+export function targetsInput(value, normalize, label, expected) {
+  const values = (Array.isArray(value) ? value : [value]).filter((item) => item !== null && item !== '');
+  const targets = [];
+  for (const item of values) {
+    const target = normalize(item) || fail(400, `${label} "${typeof item === 'object' ? JSON.stringify(item) : item}" is not ${expected}`);
+    if (!targets.some((known) => known.kind === target.kind && known.id === target.id)) targets.push(target);
+  }
+  return targets;
+}
+
+/** A list of folders: trimmed, without blanks or repeats. */
+export function reposInput(values) {
+  if (!Array.isArray(values)) fail(400, 'repos must be a list of folders');
+  const repos = [];
+  for (const value of values) {
+    const path = text(value);
+    if (path && !repos.includes(path)) repos.push(path);
+  }
+  if (repos.length > 20) fail(400, 'A project can have at most 20 folders');
+  return repos;
+}
+
+/**
+ * A repository to make, from a request: a name (the project's, when the caller has one and none is given), who owns it (a login:
+ * an organization, or the account's own when empty), a description, and private unless `private` is false.
+ */
+export function newRepoInput(body, { fallbackName = null } = {}) {
+  const name = text(body.name) || fallbackName || fail(400, 'A repository needs a name');
+  if (!validRepoName(name)) fail(400, 'A repository name can use letters, numbers, dots, hyphens and underscores');
+  const owner = text(body.owner);
+  if (owner && !validOwner(owner)) fail(400, 'The owner must be a GitHub user or organization name');
+  if (body.private !== undefined && typeof body.private !== 'boolean') fail(400, 'private must be true or false');
+  return { name, owner, description: text(body.description), isPrivate: body.private ?? true };
+}
+
+export function projectInput(body, { creating }) {
+  const input = {};
+  if (body.name !== undefined) input.name = text(body.name) || fail(400, 'A project needs a name');
+  if (body.slug !== undefined || creating) input.slug = slugify(body.slug || body.name) || fail(400, 'A project needs a name');
+  if (body.status !== undefined) input.status = projectStatuses.includes(body.status) ? body.status : fail(400, `Status must be one of ${projectStatuses.join(', ')}`);
+  for (const field of ['description', 'base_branch', 'instructions', 'agent_provider', 'agent_model']) {
+    if (body[field] !== undefined) input[field] = text(body[field]);
+  }
+  // The app this project's agents start in; empty follows the account's choice in Settings.
+  if (body.agent_app !== undefined) {
+    input.agent_app = text(body.agent_app);
+    if (input.agent_app && !agentApps.includes(input.agent_app)) fail(400, `agent_app must be one of ${agentApps.join(', ')}, or empty`);
+  }
+  // The project's folders on the Mac. `repos` replaces the whole list; `repo_path` (one folder, or "" for none) is the
+  // short way to set a project that has just one.
+  if (body.repos !== undefined) input.repos = reposInput(body.repos);
+  else if (body.repo_path !== undefined) input.repos = reposInput(text(body.repo_path) ? [body.repo_path] : []);
+  if (body.notes_file !== undefined) input.notes_file = notesPathInput(body.notes_file);
+  // Open a pull request when the work is done: true, false, or null / "client" to follow the client (the default).
+  if (body.auto_pr !== undefined) {
+    input.auto_pr = body.auto_pr === null || body.auto_pr === '' || body.auto_pr === 'client' ? null : body.auto_pr === true || body.auto_pr === 'true';
+  }
+  // On (the default): only GitHub, ClickUp and Linear issues assigned to the account that reads the project.
+  if (body.assigned_only !== undefined) input.assigned_only = body.assigned_only === true || body.assigned_only === 'true';
+  // GitHub repositories: `github_repos` replaces the whole list; `github_repo` (one, or "" for none) is the short way.
+  if (body.github_repos !== undefined || body.github_repo !== undefined) {
+    const given = body.github_repos !== undefined ? body.github_repos : text(body.github_repo) ? [body.github_repo] : [];
+    if (!Array.isArray(given)) fail(400, 'github_repos must be a list of owner/name');
+    input.github_repos = [];
+    for (const value of given.filter((item) => text(item))) {
+      const repo = normalizeRepo(value) || fail(400, 'GitHub repository must look like owner/name');
+      if (!input.github_repos.some((known) => known.toLowerCase() === repo.toLowerCase())) input.github_repos.push(repo);
+    }
+    if (input.github_repos.length > 20) fail(400, 'A project can follow at most 20 GitHub repositories');
+  }
+  // Each replaces the whole set. ClickUp: lists, folders and spaces (ids, "space:123", or URLs). Linear: teams and
+  // projects ("team:ENG", a team key, "project:<id>", or URLs).
+  if (body.clickup_targets !== undefined) input.clickup_targets = targetsInput(body.clickup_targets, normalizeClickupTarget, 'ClickUp', 'a list, folder or space id or URL');
+  if (body.linear_targets !== undefined) input.linear_targets = targetsInput(body.linear_targets, normalizeLinearTarget, 'Linear', 'a team key, team or project URL, or project:<id>');
+  // Jira projects, by key ("WEB") or a link to the project or one of its issues.
+  if (body.jira_targets !== undefined) input.jira_targets = targetsInput(body.jira_targets, normalizeJiraTarget, 'Jira', 'a project key such as WEB, or a link to the project or one of its issues');
+  if (creating && !input.name) fail(400, 'A project needs a name');
+  return input;
+}

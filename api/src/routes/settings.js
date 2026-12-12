@@ -1,0 +1,54 @@
+import { agentApps, defaultAgentApp } from '../db/store.js';
+import { bizEnvironments } from '../biz.js';
+import { clickupLinkTargets, defaultClickupLinks, defaultLinearLinks, defaultNotesApp, fail, notesApps, route } from './inputs.js';
+
+export function settingsRoutes({ oauth, store, useBiz, v1 }) {
+  // -------------------------------------------------------------------------------------------------------- settings
+
+  const readSettings = async () => ({
+    notes_app: (await store.getSetting('notes_app')) || defaultNotesApp,
+    notes_apps: notesApps,
+    agent_app: (await store.getSetting('agent_app')) || defaultAgentApp,
+    agent_apps: agentApps,
+    biz_environment: (await useBiz()).environment,
+    biz_environments: oauth.biz.environment === 'custom' ? ['custom'] : Object.keys(bizEnvironments()),
+    clickup_links: (await store.getSetting('clickup_links')) || defaultClickupLinks,
+    clickup_link_targets: clickupLinkTargets,
+    linear_links: (await store.getSetting('linear_links')) || defaultLinearLinks
+  });
+  v1.get('/settings', route(async (req, res) => res.json(await readSettings())));
+  v1.patch('/settings', route(async (req, res) => {
+    if (req.body?.notes_app !== undefined) {
+      if (!notesApps.includes(req.body.notes_app)) fail(400, `notes_app must be one of ${notesApps.join(', ')}`);
+      await store.setSetting('notes_app', req.body.notes_app);
+    }
+    if (req.body?.agent_app !== undefined) {
+      if (!agentApps.includes(req.body.agent_app)) fail(400, `agent_app must be one of ${agentApps.join(', ')}`);
+      await store.setSetting('agent_app', req.body.agent_app);
+    }
+    // Which Biz to connect to. Accounts and ties made against the other one mean nothing here, so switching asks first
+    // (`force`) and clears them.
+    if (req.body?.biz_environment !== undefined) {
+      if (!Object.hasOwn(bizEnvironments(), req.body.biz_environment)) fail(400, `biz_environment must be one of ${Object.keys(bizEnvironments()).join(', ')}`);
+      if ((await useBiz()).environment === 'custom') fail(409, 'BIZ_WEB_URL and BIZ_INTERNAL_URL are set in .env, so that Biz is used. Remove them to choose here');
+      const current = oauth.biz.environment;
+      if (req.body.biz_environment !== current) {
+        const connected = await store.listAccounts({ provider: 'biz' });
+        const tied = (await store.listClients({ includeArchived: true })).filter((client) => client.biz_client_id).length;
+        if ((connected.length || tied) && req.body.force !== true) {
+          fail(409, `Switching to ${req.body.biz_environment} Biz disconnects your Biz account${tied ? ` and unties ${tied} ${tied === 1 ? 'client' : 'clients'}` : ''}, since ids differ between them. Confirm to go ahead`);
+        }
+        for (const account of connected) await store.deleteAccount(account.id);
+        await store.clearBizTies();
+        await store.setSetting('biz_oauth_client', '');
+      }
+      await store.setSetting('biz_environment', req.body.biz_environment);
+    }
+    for (const name of ['clickup_links', 'linear_links']) {
+      if (req.body?.[name] === undefined) continue;
+      if (!clickupLinkTargets.includes(req.body[name])) fail(400, `${name} must be one of ${clickupLinkTargets.join(', ')}`);
+      await store.setSetting(name, req.body[name]);
+    }
+    res.json(await readSettings());
+  }));
+}

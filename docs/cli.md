@@ -101,6 +101,8 @@ A project can be named by id, slug, or `client/slug`.
 | `pm today` | What needs working on now: open tasks that are overdue or planned or due today or tomorrow (the Today page). |
 | `pm upcoming` | Open tasks with a day (planned, else due), grouped: overdue, today, tomorrow, this week, next week, later. |
 | `pm changes [--keep]` | What changed at GitHub, ClickUp, Linear and Jira since you last looked, then marks it seen. |
+| `pm runs [--days N]` | How agents did over the last N days (90 by default): runs by app, model and kind, and how many ended in a merged pull request. Only T3 Code threads are followed after they start, so runs in other apps count as not followed. |
+| `pm runs <task>` | The agent runs made on a task: when, the app and model, and how each ended, with the pull request. |
 | `pm summary <client> [--days N] [--copy]` | The client's week as an update: done, in progress, coming up. |
 | `pm agenda [day\|week] [date]` | Plan a day or week from your calendars and tasks (the AI proposes, the rules back it up). `--by project\|task`, `--show`, `-i "<change>"`, `--id <plan> --book\|--unbook\|--discard`, `--id <plan> --ignore "<event title>"` (or `--unignore`) to free a calendar event's time for this plan, and `--id <plan> --rerun` to plan again from scratch with the same request and settings, `--no-ai`, `--book`. See [planning](planning.md). |
 | `pm calendars` | Your Google calendars and which are used or ignored for planning (your own choice: nobody else's changes); `pm calendars sync`, `pm calendars use <id…>`, `pm calendars ignore <id…>`, `pm calendars target [id]` (the existing calendar planned events are added to). |

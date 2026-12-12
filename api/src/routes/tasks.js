@@ -1,0 +1,178 @@
+import { assigneesFor, createTask, destinationsFor, dueDateInput, scopeFor } from '../create.js';
+import { bodyWriters, deleters, dueWriters, linearTargetOf, moveWriters, stateForStatus, taskStatuses, writers } from '../writes.js';
+import { providerLabels } from '../accounts.js';
+import { pullRequestDetails, rerunFailedChecks } from '../pulls.js';
+import { sqlTime } from '../db/store.js';
+import { taskForLink } from '../task-links.js';
+import { taskSourceNames } from '../sync.js';
+import { presentRun, statistics } from '../agent-runs.js';
+import { fail, route, text } from './inputs.js';
+
+export function tasksRoutes({ credentialsNow, fetch, findClient, findProject, findTask, followUpFor, pullRequestOf, readPullRequest, store, sync, taskForLaunch, v1, writeAtSource }) {
+  // ----------------------------------------------------------------------------------------------------------- tasks
+
+  v1.get('/tasks', route(async (req, res) => {
+    const client = req.query.client ? await findClient(req.query.client) : null;
+    const project = req.query.project && req.query.project !== 'none' ? await findProject(req.query.project) : null;
+    res.json(await store.listTasks({
+      clientId: client?.id,
+      projectId: req.query.project === 'none' ? 'none' : project?.id,
+      source: taskSourceNames.includes(req.query.source) ? req.query.source : undefined,
+      state: req.query.state || 'open',
+      focus: req.query.focus === 'true',
+      scheduled: req.query.scheduled === 'true',
+      finishedSince: text(req.query.finished_since),
+      linkedPullRequests: req.query.linked_prs === 'true',
+      q: text(req.query.q),
+      limit: req.query.limit
+    }));
+  }));
+  // The task pm holds for a link to an issue at its source (`?url=https://github.com/acme/site/issues/7`): what a chip shows.
+  v1.get('/tasks/lookup', route(async (req, res) => {
+    res.json((await taskForLink(store, text(req.query.url))) || fail(404, 'pm has no task for that link'));
+  }));
+  // What was tried on a task with an agent and how each run ended (a pull request merged, closed, still open, or none), newest first.
+  v1.get('/tasks/:id/runs', route(async (req, res) => {
+    const task = await findTask(req.params.id);
+    res.json((await store.listAgentRuns({ taskId: task.id })).map(presentRun));
+  }));
+
+  // How agents did over the last `days` (90 by default, 365 at most): runs by app, by model and by kind (a fresh start, a new thread,
+  // a CI fix, a review answer), how many ended in a merged pull request, and the latest runs.
+  v1.get('/agent-runs', route(async (req, res) => {
+    const days = Math.min(Math.max(Math.trunc(Number(req.query.days)) || 90, 1), 365);
+    // Opening a thread that was already there is not another try.
+    const runs = (await store.listAgentRuns({ days })).map((run) => presentRun(run)).filter((run) => run.kind !== 'reopened');
+    res.json({ ...statistics(runs, { days }), recent: runs.slice(0, 30) });
+  }));
+
+  v1.get('/tasks/:id', route(async (req, res) => {
+    const task = await findTask(req.params.id);
+    // Also the pull requests that name this task, and what the agent last saw of its threads.
+    res.json({ ...await taskForLaunch(task), pull_requests: await store.listLinkedPullRequests(task), thread_states: await store.listThreads(task.id) });
+  }));
+  /** Reads a pull request live, with the account that reads its project. */
+  // Where a task's pull request stands, live: its checks, the review threads still open, and what was asked for.
+  v1.get('/tasks/:id/pull-request', route(async (req, res) => {
+    const pull = await pullRequestOf(await findTask(req.params.id));
+    res.json(await readPullRequest(pull, ({ repo, number, token }) => pullRequestDetails(repo, number, { token, fetch })));
+  }));
+  /** The prompt that sends an agent back to the task's pull request: to fix its checks (fix_ci) or answer its review (address_review). */
+  // The follow-up prompt as text, to copy.
+  v1.get('/tasks/:id/pull-request/prompt', route(async (req, res) => res.json({ kind: req.query.kind, prompt: await followUpFor(await findTask(req.params.id), req.query.kind) })));
+  // Runs the pull request's failed checks again.
+  v1.post('/tasks/:id/pull-request/rerun', route(async (req, res) => {
+    const pull = await pullRequestOf(await findTask(req.params.id));
+    const suites = await readPullRequest(pull, async ({ repo, number, token }) => rerunFailedChecks(await pullRequestDetails(repo, number, { token, fetch }), { token, fetch }));
+    if (suites) sync({ sources: ['github'], projectIds: pull.project_id ? [pull.project_id] : null }).catch(() => {});
+    res.json({ rerun: suites, message: suites ? `Asked GitHub to run ${suites === 1 ? 'the failed checks' : `${suites} failed check suites`} again` : 'No check is failing, so nothing was run again' });
+  }));
+  // Deletes a task at its source (Linear, ClickUp, Jira) and from pm. GitHub cannot delete issues through its API, so there the issue is
+  // closed as not planned instead. Pull requests are left alone. Nothing can be undone from here: the clients ask first.
+  v1.delete('/tasks/:id', route(async (req, res) => {
+    const task = await findTask(req.params.id);
+    if (task.kind === 'pr') fail(409, 'Pull requests are closed or merged on GitHub, not deleted');
+    const atSource = (write) => writeAtSource(task, write);
+    if (task.source === 'github') {
+      const result = await atSource((token, credential) => writers.github(task, 'dropped', { token, credential, fetch }));
+      await store.updateTask(task.id, { status: String(result.status).slice(0, 64), state: stateForStatus.dropped });
+      sync({ sources: ['github'] }).catch(() => {});
+      return res.json({ id: task.id, deleted: false, dropped: true, message: `GitHub cannot delete issues, so ${task.external_id} was closed as not planned` });
+    }
+    const remove = deleters[task.source] || fail(409, `pm can't delete ${providerLabels[task.source] || task.source} tasks`);
+    const result = await atSource((token, credential) => remove(task, { token, credential, fetch }));
+    await store.deleteTask(task.id);
+    res.json({ id: task.id, deleted: true, dropped: false, message: result.message });
+  }));
+  v1.patch('/tasks/:id', route(async (req, res) => {
+    const task = await findTask(req.params.id);
+    const body = req.body || {};
+    if (body.focus !== undefined) await store.updateTask(task.id, { focus: Boolean(body.focus) });
+    // A day pm keeps for the task, to plan around; it never changes at the source.
+    if (body.planned_for !== undefined) {
+      if (body.planned_for !== null && !/^\d{4}-\d{2}-\d{2}$/.test(body.planned_for)) fail(400, 'planned_for must be a day like 2026-12-31, or null to clear it');
+      await store.updateTask(task.id, { planned_for: body.planned_for });
+    }
+    const atSource = (write) => writeAtSource(task, write);
+    let message = null;
+    if (body.status !== undefined) {
+      if (!taskStatuses.includes(body.status)) fail(400, `status must be one of ${taskStatuses.join(', ')}`);
+      // GitHub, ClickUp, Linear and Jira: changed at the source.
+      const write = writers[task.source] || fail(409, `pm can't change ${task.source} tasks`);
+      const result = await atSource((token, credential) => write(task, body.status, { token, credential, fetch }));
+      await store.updateTask(task.id, { status: String(result.status).slice(0, 64), state: stateForStatus[body.status] });
+      message = result.message;
+      sync({ sources: [task.source] }).catch(() => {});
+    }
+    // The due date (YYYY-MM-DD, or null to clear it) is the source's, so it is changed there: ClickUp, Linear and Jira.
+    if (body.due_date !== undefined) {
+      const due = dueDateInput(body.due_date);
+      if (due.error) fail(400, due.error);
+      if (task.source === 'github') fail(409, 'GitHub issues have no due date of their own (a milestone has one). Set it on the milestone at GitHub');
+      const write = dueWriters[task.source] || fail(409, `pm can't change the due date of ${task.source} tasks`);
+      if (task.kind === 'pr') fail(409, 'Pull requests have no due date');
+      await atSource((token, credential) => write(task, due.day, { token, credential, fetch }));
+      await store.updateTask(task.id, { due_date: due.day });
+      message = due.day ? `Due ${task.external_id} on ${due.day}` : `Cleared the due date of ${task.external_id}`;
+      sync({ sources: [task.source] }).catch(() => {});
+    }
+    // The description, as Markdown, is the source's too: GitHub, ClickUp and Linear (Jira keeps its own document format).
+    if (body.body !== undefined) {
+      if (body.body !== null && typeof body.body !== 'string') fail(400, 'body must be the description as text, or null to clear it');
+      const text = (body.body ?? '').replace(/\r\n/g, '\n');
+      if (text.length > 100_000) fail(400, 'Keep the description under 100,000 characters');
+      const write = bodyWriters[task.source] || fail(409, `pm can't change the description of ${providerLabels[task.source] || task.source} tasks`);
+      await atSource((token, credential) => write(task, text, { token, credential, fetch }));
+      await store.updateTask(task.id, { body: text.trim() ? text : null });
+      message = `Changed the description of ${task.external_id}`;
+      sync({ sources: [task.source] }).catch(() => {});
+    }
+    // Moving to another project changes where the task is at its source, so the next sync keeps it there (Linear only).
+    const projectRef = body.project_id ?? body.project;
+    if (projectRef !== undefined) {
+      const target = await findProject(projectRef ?? fail(400, 'Choose the project to move the task to'));
+      if (target.id === task.project_id) fail(409, `${task.external_id} is already in ${target.name}`);
+      if (task.kind === 'pr') fail(409, 'Pull requests stay where they are');
+      const move = moveWriters[task.source] || fail(409, `pm can only move Linear tasks to another project. ${providerLabels[task.source] || task.source} tasks stay where they were made`);
+      const place = linearTargetOf(target) || fail(409, `${target.name} does not follow a Linear project or team yet. Connect one in the project's settings`);
+      const result = await atSource((token, credential) => move(task, place, { token, credential, fetch }));
+      await store.moveTask(task.id, { client_id: target.client_id, project_id: target.id, scope: `${task.source}:project:${target.id}`, ...result });
+      message = `Moved ${result.external_id} to ${target.name}`;
+      sync({ sources: [task.source] }).catch(() => {});
+    }
+    const updated = await store.getTask(task.id);
+    res.json(updated ? { ...updated, ...(message && { message }) } : { ...task, deleted: true });
+  }));
+  // Where a project's new tasks can go (its repository, ClickUp lists, Linear teams and projects), the first being the default,
+  // and `assignees`: who "me" is at each of those sources (the login of the account that makes the task).
+  v1.get('/projects/:ref/destinations', route(async (req, res) => {
+    const project = await findProject(req.params.ref);
+    const credentials = await credentialsNow();
+    const found = await destinationsFor(project, credentials, { fetch });
+    res.json({ ...found, assignees: await assigneesFor(project, found.destinations, credentials, { fetch }) });
+  }));
+  // Makes a task at its source: { project, title, body?, due_date?, destination?: { source, kind, id }, assign_to_me? (default true) }.
+  // Without a destination, the project's first is used (Linear, then ClickUp, then GitHub). due_date (YYYY-MM-DD) is for ClickUp and Linear. The new task is added to pm straight away.
+  v1.post('/tasks', route(async (req, res) => {
+    const body = req.body || {};
+    const title = String(body.title ?? '').trim();
+    if (!title) fail(400, 'A task needs a title');
+    if (title.length > 500) fail(400, 'Keep the title under 500 characters');
+    const due = dueDateInput(body.due_date);
+    if (due.error) fail(400, due.error);
+    const project = await findProject(body.project_id ?? body.project ?? fail(400, 'Choose a project'));
+    const credentials = await credentialsNow();
+    const { destinations, problems } = await destinationsFor(project, credentials, { fetch });
+    if (!destinations.length) fail(409, problems[0] || `${project.name} is not connected to GitHub, ClickUp or Linear yet. Connect one in the project's settings${project.jira_targets?.length ? ' (pm reads Jira issues but cannot make them)' : ''}`);
+    const wanted = body.destination;
+    const destination = wanted
+      ? destinations.find((item) => item.source === wanted.source && item.kind === wanted.kind && String(item.id) === String(wanted.id)) || fail(400, 'That is not one of this project\'s destinations')
+      : destinations[0];
+    if (due.day && destination.source === 'github') fail(400, 'GitHub issues have no due date. Leave it empty, or make the task in ClickUp or Linear');
+    const created = await createTask(project, destination, { title, body: String(body.body ?? '').trim() || null, assignToMe: body.assign_to_me !== false, dueDate: due.day }, credentials, { fetch })
+      .catch((error) => fail([400, 409].includes(error.status) ? error.status : 502, error.message));
+    await store.upsertTask({ ...created, client_id: project.client_id, project_id: project.id, source: destination.source, scope: scopeFor(project, destination), seen_at: sqlTime() }, { quiet: true });
+    sync({ sources: [destination.source] }).catch(() => {});
+    res.status(201).json({ ...await store.getTaskByExternalId(destination.source, created.external_id), message: `Created ${created.external_id} in ${destination.label.replace(/^[^·]+· /, '')}` });
+  }));
+}

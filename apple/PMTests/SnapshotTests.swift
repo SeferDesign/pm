@@ -65,6 +65,17 @@ struct SnapshotTests {
     }
     #endif
 
+    @MainActor @Test func drawsTheAgentRunsPage() throws {
+        let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appending(path: "contracts")
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let stats = try decoder.decode(AgentRunStats.self, from: Data(contentsOf: folder.appending(path: "agent-runs.json")))
+        for dark in [true, false] {
+            render(AgentRunStatsContent(stats: stats), name: "agent-runs", dark: dark, size: CGSize(width: 900, height: 760))
+            render(AgentRunStatsContent(stats: stats), name: "agent-runs-phone", dark: dark, size: CGSize(width: 390, height: 900))
+        }
+    }
+
     @MainActor @Test func drawsTheBannerForProgressSuccessAndFailure() {
         let shown: [(String, Banner.Kind, String)] = [("progress", .progress, "Planning again"), ("success", .success, "Added 3 events to your calendar"), ("failure", .failure, "Could not plan")]
         for dark in [true, false] {

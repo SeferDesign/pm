@@ -227,6 +227,17 @@ export class MemoryStore {
       else this.threads.push({ id: this.threads.length + 1, ...report });
     }
   }
+  async listAgentRuns({ taskId = null, days = null } = {}) {
+    const cutoff = days === null ? null : Date.now() - days * 86_400_000;
+    return this.launches
+      .filter((launch) => ['t3', 'claude', 'codex'].includes(launch.action) && (taskId === null || launch.task_id === Number(taskId)) && (cutoff === null || !launch.created_at || Date.parse(launch.created_at) > cutoff))
+      .map((launch) => {
+        const thread = this.threads.find((item) => item.task_id === launch.task_id && item.link === launch.result_url);
+        return { ...launch, created_at: launch.created_at ?? '2026-12-01T00:00:00.000Z', finished_at: launch.finished_at ?? null, task_title: this.tasks.find((task) => task.id === launch.task_id)?.title ?? null,
+          thread_row_status: thread?.status ?? null, pr_url: thread?.pr_url ?? null, pr_state: thread?.pr_state ?? null, thread_checked_at: null };
+      })
+      .reverse();
+  }
   async listThreads(taskId) {
     return this.threads.filter((thread) => thread.task_id === taskId);
   }
