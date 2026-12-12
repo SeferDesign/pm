@@ -1499,6 +1499,16 @@ export function createApp({
   v1.post('/sync', route(async (req, res) => {
     const requested = [req.body?.source, req.query.source].find(Boolean);
     if (requested && !sourceNames.includes(requested)) fail(400, `Source must be one of ${sourceNames.join(', ')}`);
+    // `project` (id or slug) or `client` (slug) reads only that project's, or that client's projects', tasks from their sources
+    // (what a pull to refresh on that page does); notes folders are not read, since they hold no tasks.
+    const scope = [req.body?.project ?? req.query.project, req.body?.client ?? req.query.client];
+    if (scope[0] || scope[1]) {
+      const projectIds = scope[0]
+        ? [(await findProject(scope[0])).id]
+        : (await store.listProjects({ clientId: (await findClient(scope[1])).id, status: 'all' })).map((project) => project.id);
+      const remote = sourceNames.filter((name) => name !== 'markdown');
+      return res.json(await sync({ sources: requested ? [requested] : remote, projectIds }));
+    }
     res.json(await sync({ sources: requested ? [requested] : sourceNames }));
   }));
 

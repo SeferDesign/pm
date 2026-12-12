@@ -485,10 +485,15 @@ struct EmptyNote: View {
     }
 }
 
-/// A screen's loading, error and loaded states.
+/// A screen's loading, error and loaded states. Whatever scrolls inside the loaded content can be pulled down to read it again
+/// (SwiftUI's own pull to refresh on iPhone and iPad, which the Mac does not draw); a screen with a better refresh of its own puts
+/// its own `.refreshable` closer to the scroll view. A page about one project or client gives `syncScope` (`["project": …]` or
+/// `["client": …]`), and a pull then also reads that project's or client's tasks from their sources before loading, so the page
+/// is as fresh as the source, not just as fresh as the last sync.
 struct Loaded<Value: Sendable, Content: View>: View {
     @Environment(AppSession.self) private var session
     var load: @Sendable (AppSession) async throws -> Value
+    var syncScope: ((Value) -> [String: String]?)?
     @ViewBuilder var content: (Value, @escaping () async -> Void) -> Content
     @State private var value: Value?
     @State private var failure: String?
@@ -496,7 +501,7 @@ struct Loaded<Value: Sendable, Content: View>: View {
     var body: some View {
         Group {
             if let value {
-                content(value, reload)
+                content(value, reload).refreshable { await pull() }
             } else if let failure {
                 VStack(alignment: .leading, spacing: 8) {
                     Label("Could not load this page", icon: "triangle-alert").font(Theme.heading).foregroundStyle(Theme.danger)
@@ -513,12 +518,27 @@ struct Loaded<Value: Sendable, Content: View>: View {
     }
 
     private func reload() async {
+        await reload(announce: false)
+    }
+
+    /// Reads the screen again, and the counts and agent status the sidebar and More show. A failure while something is already on
+    /// screen leaves it there, but a pull says so: it was asked for.
+    private func pull() async {
+        async let overview: Void = session.loadOverview()
+        if let scope = value.flatMap({ syncScope?($0) }), let problem = await session.syncScope(scope) {
+            session.show(.failure, "Could not sync: \(problem)")
+        }
+        await reload(announce: true)
+        await overview
+    }
+
+    private func reload(announce: Bool) async {
         do {
             value = try await load(session)
             failure = nil
         } catch is CancellationError {
         } catch {
-            if value == nil { failure = error.localizedDescription }
+            if value == nil { failure = error.localizedDescription } else if announce { session.show(.failure, "Could not refresh: \(error.localizedDescription)") }
         }
     }
 }

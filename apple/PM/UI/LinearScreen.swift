@@ -32,6 +32,8 @@ struct LinearScreen: View {
                     Spacer()
                 }
             }
+            // Pulling down does what Refresh does: asks Linear again, rather than reading pm's last copy.
+            .refreshable { await refresh(reload) }
         }
         .sheet(item: $creating) { project in
             ProjectFormView(seed: ProjectDraft(following: project)) { saved in

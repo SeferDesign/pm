@@ -302,7 +302,7 @@ struct ProjectDetailScreen: View {
     @State private var deleting: Project?
 
     var body: some View {
-        Loaded(load: { [ref] session in try await session.get("/projects/\(APIClient.segment(ref))") as ProjectDetail }) { detail, _ in
+        Loaded(load: { [ref] session in try await session.get("/projects/\(APIClient.segment(ref))") as ProjectDetail }, syncScope: { ["project": String($0.project.id)] }) { detail, _ in
             VStack(spacing: 0) {
                 PageTitle(title: detail.project.name, subtitle: [detail.project.clientName, (detail.project.githubRepos ?? []).isEmpty ? detail.project.githubRepo : (detail.project.githubRepos ?? []).joined(separator: ", "), (detail.project.repos ?? []).isEmpty ? detail.project.repoPath : (detail.project.repos ?? []).joined(separator: ", ")].compactMap { $0 }.joined(separator: " · ")) {
                     HStack(spacing: 8) {
@@ -397,7 +397,7 @@ struct ClientDetailScreen: View {
     @State private var editing: Client?
 
     var body: some View {
-        Loaded(load: { [slug] session in try await session.get("/clients/\(slug)") as ClientDetail }) { detail, _ in
+        Loaded(load: { [slug] session in try await session.get("/clients/\(slug)") as ClientDetail }, syncScope: { _ in ["client": slug] }) { detail, _ in
             VStack(spacing: 0) {
                 PageTitle(title: detail.client.name, subtitle: ["\(detail.projects.count) projects", detail.client.linearInitiative?.name.map { "Linear: \($0)" }, detail.client.clickupWorkspace?.name.map { "ClickUp: \($0)" }].compactMap { $0 }.joined(separator: " · ")) {
                     HStack(spacing: 8) {

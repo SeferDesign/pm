@@ -37,6 +37,12 @@ nonisolated struct RerunResult: Decodable, Sendable {
     var message: String
 }
 
+/// How one source went in a sync (`POST /sync`).
+nonisolated struct SyncOutcome: Decodable, Sendable {
+    var ok: Bool
+    var message: String?
+}
+
 nonisolated struct FollowUpPrompt: Decodable, Sendable {
     var prompt: String
 }
@@ -411,6 +417,18 @@ final class AppSession {
         let url = "\(web)\(path)"
         Pasteboard.copy(url)
         show(.success, "Copied the task's URL")
+    }
+
+    /// Reads one project's, or one client's projects', tasks from their sources again (what a pull to refresh on that page does),
+    /// not every source. `scope` is `["project": id or slug]` or `["client": slug]`. Returns what went wrong, if anything: a source
+    /// that could not be read does not fail the request, it says so in its own result.
+    func syncScope(_ scope: [String: String]) async -> String? {
+        do {
+            let results: [String: SyncOutcome] = try await client().send("POST", "/sync", body: scope)
+            return results.sorted { $0.key < $1.key }.compactMap { $0.value.ok ? nil : "\($0.key.capitalized): \($0.value.message ?? "could not be read")" }.first
+        } catch {
+            return error.localizedDescription
+        }
     }
 
     func sync() async {

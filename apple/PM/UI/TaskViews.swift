@@ -205,7 +205,7 @@ struct TaskDetailView: View {
     var body: some View {
         VStack(spacing: 0) {
             if beside && !pushed { closeBar }
-            Loaded(load: { [id] session in try await session.get("/tasks/\(id)") as TaskDetail }) { detail, _ in
+            Loaded(load: { [id] session in try await session.get("/tasks/\(id)") as TaskDetail }, syncScope: { $0.task.projectId.map { ["project": String($0)] } }) { detail, _ in
                 TaskDetailBody(detail: detail, asPage: pushed)
             }
             .id(id)
