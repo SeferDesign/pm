@@ -130,6 +130,80 @@ struct LogicTests {
     }
 }
 
+@Suite struct TaskLinkTests {
+    let web = ["https://pm.example.com"]
+
+    @Test func aLinkToATaskNamesTheTask() {
+        #expect(TaskLink.pmTarget(of: "https://pm.example.com/tasks/51", webURLs: web) == .task(51))
+        #expect(TaskLink.pmTarget(of: "https://pm.example.com/tasks/51/", webURLs: web) == .task(51))
+        #expect(TaskLink.pmTarget(of: "seferpm://task/51", webURLs: []) == .task(51))
+    }
+
+    @Test func anyOfTheAddressesPmIsKnownByCounts() {
+        let both = ["http://localhost:9102", "https://pm.example.com"]
+        #expect(TaskLink.pmTarget(of: "https://pm.example.com/tasks/51", webURLs: both) == .task(51))
+        #expect(TaskLink.pmTarget(of: "http://localhost:9102/tasks/7", webURLs: both) == .task(7))
+        #expect(TaskLink.pmTarget(of: "https://elsewhere.example.com/tasks/51", webURLs: both) == nil)
+    }
+
+    @Test func otherLinksAreNotTaskLinks() {
+        #expect(TaskLink.pmTarget(of: "https://other.example.com/tasks/51", webURLs: web) == nil)
+        #expect(TaskLink.pmTarget(of: "https://pm.example.com/tasks/51/edit", webURLs: web) == nil)
+        #expect(TaskLink.pmTarget(of: "https://pm.example.com/boards/51", webURLs: web) == nil)
+        #expect(TaskLink.pmTarget(of: "https://pm.example.com/tasks/51", webURLs: []) == nil)
+        #expect(TaskLink.pmTarget(of: "http://pm.example.com:9102/tasks/51", webURLs: web) == nil)
+    }
+
+    @Test func aLineOfOnlyTaskLinksBecomesChips() {
+        #expect(TaskLink.onlyTasks(in: "[https://pm.example.com/tasks/51](<https://pm.example.com/tasks/51>)", webURLs: web) == [.task(51)])
+        #expect(TaskLink.onlyTasks(in: "https://pm.example.com/tasks/51 https://pm.example.com/tasks/52", webURLs: web) == [.task(51), .task(52)])
+        #expect(TaskLink.onlyTasks(in: "See https://pm.example.com/tasks/51", webURLs: web) == nil)
+        #expect(TaskLink.onlyTasks(in: "[the ticket](https://example.com/412)", webURLs: web) == nil)
+    }
+
+    @Test func aPastedLinkToAnIssueAtItsSourceBecomesAChip() {
+        let github = "https://github.com/acme/site/issues/7"
+        #expect(TaskLink.onlyTasks(in: github, webURLs: web) == [.source(github)])
+        #expect(TaskLink.onlyTasks(in: "[\(github)](<\(github)>)", webURLs: web) == [.source(github)])
+        #expect(TaskLink.onlyTasks(in: "https://linear.app/acme/issue/SDC-71/chips https://pm.example.com/tasks/3", webURLs: web) == [.source("https://linear.app/acme/issue/SDC-71/chips"), .task(3)])
+        // Words the writer chose, other pages of those sites, and other sites stay links; and a source link in text is not rewritten.
+        #expect(TaskLink.onlyTasks(in: "[the issue](\(github))", webURLs: web) == nil)
+        #expect(TaskLink.onlyTasks(in: "https://github.com/acme/site", webURLs: web) == nil)
+        #expect(TaskLink.onlyTasks(in: "https://example.com/docs", webURLs: web) == nil)
+        #expect(TaskLink.opening(in: "See \(github) now", webURLs: web, infos: [:]) == "See \(github) now")
+        for link in ["https://app.clickup.com/t/86bd8kfy4", "https://acme.atlassian.net/browse/WEB-3", "https://github.com/acme/site/pull/9"] {
+            #expect(TaskLink.looksLikeSourceLink(link), "\(link)")
+        }
+    }
+
+    @Test func aLinkToAClientOrAProjectNamesIt() {
+        #expect(TaskLink.pmTarget(of: "https://pm.example.com/clients/acme-co", webURLs: web) == .client("acme-co"))
+        #expect(TaskLink.pmTarget(of: "https://pm.example.com/projects/7", webURLs: web) == .project(7))
+        #expect(TaskLink.pmTarget(of: "seferpm://client/acme-co", webURLs: []) == .client("acme-co"))
+        #expect(TaskLink.pmTarget(of: "https://pm.example.com/clients/new", webURLs: web) == nil)
+        #expect(TaskLink.pmTarget(of: "https://pm.example.com/clients/acme/edit", webURLs: web) == nil)
+        #expect(TaskLink.pmTarget(of: "https://other.example.com/clients/acme", webURLs: web) == nil)
+        #expect(TaskLink.onlyTasks(in: "https://pm.example.com/clients/acme https://pm.example.com/projects/7", webURLs: web) == [.client("acme"), .project(7)])
+        #expect(TaskLink.Target.project(7).webPath == "/projects/7")
+    }
+
+    @Test func aLinkInTextOpensItInTheApp() {
+        let infos: [TaskLink.Target: TaskChipInfo] = [
+            .task(51): TaskChipInfo(id: 51, title: "Fix [the] redirect"),
+            .project(7): TaskChipInfo(kind: .project, id: 7, title: "Site", route: "acme/site"),
+            .client("acme"): TaskChipInfo(kind: .client, id: 2, title: "Acme", route: "acme")
+        ]
+        #expect(TaskLink.opening(in: "See https://pm.example.com/tasks/51 now", webURLs: web, infos: infos) == "See [Fix \\[the\\] redirect](seferpm://task/51) now")
+        #expect(TaskLink.opening(in: "See [the fix](https://pm.example.com/tasks/51)", webURLs: web, infos: [:]) == "See [the fix](seferpm://task/51)")
+        #expect(TaskLink.opening(in: "https://pm.example.com/tasks/9", webURLs: web, infos: [:]) == "[Open](seferpm://task/9)")
+        #expect(TaskLink.opening(in: "https://pm.example.com/tasks/9", webURLs: web, infos: [:], except: [.task(9)]) == "https://pm.example.com/tasks/9")
+        #expect(TaskLink.opening(in: "[docs](https://example.com/tasks/9)", webURLs: web, infos: [:]) == "[docs](https://example.com/tasks/9)")
+        #expect(TaskLink.opening(in: "https://pm.example.com/projects/7", webURLs: web, infos: infos) == "[Site](seferpm://project/acme/site)")
+        // A project cannot be opened before it is read (its client and slug are not in the link).
+        #expect(TaskLink.opening(in: "https://pm.example.com/projects/7", webURLs: web, infos: [:]) == "https://pm.example.com/projects/7")
+    }
+}
+
 @Suite struct MarkdownTests {
     @Test func blocks() {
         let blocks = MarkdownParser.blocks("""

@@ -130,11 +130,99 @@ private struct ChecklistBox: View {
     }
 }
 
+/// A link shown as a chip, the whole chip a button. A pm task: its state as a circle and its title; a client: its name in its color; a
+/// project: its name. Each opens in the app. An issue at its source opens where it was linked (in its app when it is installed) and
+/// carries its source's logo.
+struct TaskChip: View {
+    var info: TaskChipInfo?
+    var target: TaskLink.Target
+    @Environment(\.openURL) private var openURL
+
+    private var placeholder: String {
+        switch target {
+        case .task(let id): "Task \(id)"
+        case .client(let slug): slug
+        case .project(let id): "Project \(id)"
+        case .source: "Loading…"
+        }
+    }
+
+    private func open() {
+        switch target {
+        case .task(let id): Shared.router.openTask(id)
+        case .client(let slug): Shared.router.open(.client(slug))
+        case .project: if let route = info?.route { Shared.router.open(.project(route)) }
+        case .source(let address):
+            guard let url = URL(string: address) else { return }
+            openURL(SourceLinks.destination(for: url, source: info?.source ?? ""))
+        }
+    }
+
+    @ViewBuilder private var mark: some View {
+        switch info?.kind ?? kindOfTarget {
+        case .client: Lucide("users", size: 13).foregroundStyle(Color(hex: info?.color) ?? Theme.tertiary)
+        case .project: Lucide("folder-kanban", size: 13).foregroundStyle(Theme.secondary)
+        case .task: StatusIcon(state: info?.state ?? "open", size: 14)
+        }
+    }
+
+    private var kindOfTarget: TaskChipInfo.Kind {
+        switch target {
+        case .client: .client
+        case .project: .project
+        default: .task
+        }
+    }
+
+    var body: some View {
+        Button(action: open) {
+            HStack(spacing: 6) {
+                mark
+                Text(info?.title ?? placeholder).font(Theme.body).foregroundStyle(Theme.primary).lineLimit(1)
+                if let source = info?.source { SourceLogo(source: source, size: 12).opacity(0.75) }
+            }
+            .padding(.horizontal, 9).padding(.vertical, 4)
+            .background(Theme.raised, in: Capsule())
+            .overlay(Capsule().strokeBorder(Theme.divider))
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+        .accessibilityHint(info?.source == nil ? "Opens it" : "Opens the issue")
+        .contextMenu {
+            Button("Open") { open() }
+            if let info, info.source != nil { Button("Open in pm") { Shared.router.openTask(info.id) } }
+            Button("Copy URL") { copyURL() }
+            if let title = info?.title { Button("Copy title") { Pasteboard.copy(title) } }
+        }
+    }
+
+    private var label: String {
+        guard let info else { return placeholder }
+        switch info.kind {
+        case .task: return "\(info.title), \(StatusIcon.name(info.state))"
+        case .client: return "\(info.title), client"
+        case .project: return "\(info.title), project"
+        }
+    }
+
+    /// A pm page's address on the web app, or the link an issue at its source was written with.
+    private func copyURL() {
+        if let path = target.webPath { Task { await Shared.session.copyURL(path: path) } } else if case .source(let address) = target { Pasteboard.copy(address) }
+    }
+}
+
 /// Markdown from another system, shown formatted in the app's type.
 struct MarkdownView: View {
     var source: String
     /// With this, a checklist item's box can be ticked: it is given the item's line of the source.
     var onToggle: ((Int) -> Void)?
+    /// A pasted link to one of pm's own tasks, clients or projects (`https://pm.example.com/tasks/51`) or to an issue at its source that
+    /// pm holds (GitHub, Linear, ClickUp, Jira) alone on its line shows as a chip; a pm link in a line of text opens it in the app.
+    /// Links to anything that cannot be read stay as they were written.
+    var taskChips = true
+
+    @State private var loader = TaskChipLoader()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -144,6 +232,30 @@ struct MarkdownView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .environment(\.openURL, OpenURLAction { url in
+            guard taskChips, url.scheme == AppLink.scheme else { return .systemAction }
+            Shared.router.handle(url)
+            return .handled
+        })
+        .task(id: taskChips) { if taskChips { await loader.loadWebURL() } }
+        .task(id: taskTargets) { if taskChips { await loader.load(taskTargets) } }
+    }
+
+    /// Every task the text links to (once the web app's address is known), so they are read together as the text changes.
+    private var taskTargets: [TaskLink.Target] {
+        guard taskChips, let web = loader.webURLs else { return [] }
+        return TaskLink.links(in: source, webURLs: web).map(\.target)
+    }
+
+    /// A line made only of links to tasks the server can read: the tasks, to show as chips. Anything else is text.
+    private func chips(in text: String) -> [TaskLink.Target]? {
+        guard taskChips, let web = loader.webURLs, let targets = TaskLink.onlyTasks(in: text, webURLs: web),
+              targets.allSatisfy({ !loader.missing.contains($0) }) else { return nil }
+        return targets
+    }
+
+    private func chipRow(_ targets: [TaskLink.Target]) -> some View {
+        FlowLayout(spacing: 6) { ForEach(Array(targets.enumerated()), id: \.offset) { _, target in TaskChip(info: loader.tasks[target], target: target) } }
     }
 
     @ViewBuilder
@@ -152,11 +264,15 @@ struct MarkdownView: View {
         case .heading(let level, let text):
             Text(inline(text)).font(level == 1 ? Theme.heading : .system(size: level == 2 ? 14 : 13, weight: .semibold)).padding(.top, 4)
         case .paragraph(let text):
-            Text(inline(text)).font(Theme.body).foregroundStyle(Theme.primary).fixedSize(horizontal: false, vertical: true)
+            if let targets = chips(in: text) { chipRow(targets) } else {
+                Text(inline(text)).font(Theme.body).foregroundStyle(Theme.primary).fixedSize(horizontal: false, vertical: true)
+            }
         case .item(let marker, let text, let indent):
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(marker).font(Theme.body).foregroundStyle(Theme.secondary).frame(minWidth: 16, alignment: .trailing)
-                Text(inline(text)).font(Theme.body).foregroundStyle(Theme.primary).fixedSize(horizontal: false, vertical: true)
+                if let targets = chips(in: text) { chipRow(targets) } else {
+                    Text(inline(text)).font(Theme.body).foregroundStyle(Theme.primary).fixedSize(horizontal: false, vertical: true)
+                }
             }
             .padding(.leading, CGFloat(indent) * 14)
         case .task(let checked, let text, let indent, let line):
@@ -198,6 +314,7 @@ struct MarkdownView: View {
     }
 
     private func inline(_ text: String) -> AttributedString {
-        (try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnly))) ?? AttributedString(text)
+        let text = taskChips && loader.webURLs != nil ? TaskLink.opening(in: text, webURLs: loader.webURLs ?? [], infos: loader.tasks, except: loader.missing) : text
+        return (try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnly))) ?? AttributedString(text)
     }
 }

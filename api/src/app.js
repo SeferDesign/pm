@@ -30,6 +30,7 @@ import { createOAuthRouters, oauthPublicCors, scopeAllowsMethod } from './routin
 import { createOriginProtection, createRateLimiters } from './routing/security.js';
 import { createMcpHttpHandler } from '@seferpm/mcp/src/http.js';
 import { appVersion } from './version.js';
+import { taskForLink } from './task-links.js';
 import { authorizeUrl, completeSignIn, createState, credentialsFor, encryptToken, loadCredentials, oauthReady, oauthSettings, providerLabels, providers, readState, readWithCredentials, redirectUri, tokenProviders } from './accounts.js';
 
 // Apps that can open a notes file from a link. Obsidian finds the vault that holds the file on its own.
@@ -166,6 +167,8 @@ export function createApp({
   sendResetEmail,
   webAuthn,
   publicAppUrl = process.env.PUBLIC_APP_URL,
+  // Other addresses the same pm is known by (PM_WEB_URLS, comma separated), such as the cloud one when this is the local stack, so links to it still read as pm's own.
+  otherWebUrls = process.env.PM_WEB_URLS,
   publicApiUrl = process.env.PUBLIC_API_URL,
   buildEnv = process.env.BUILD_ENV,
   rateLimits = {},
@@ -321,7 +324,9 @@ export function createApp({
     // Where the notes live on your Mac, for links that open a file: the folder mounted into the local stack, else the one
     // `pm agent` last pushed from.
     const notesHost = process.env.NOTES_DIR_HOST || (settings.notesFromAgent ? await store.getSetting('notes_root_host') : null) || (settings.notesFromAgent ? null : settings.notesRoot);
-    res.json({ ok: true, mcp_url: publicApiUrl ? `${publicApiUrl.replace(/\/+$/, '')}/v1/mcp` : null, notes_root: settings.notesRoot ? notesHost : null, notes_from_agent: Boolean(settings.notesFromAgent),
+    // `web_url` is where the web app is, and `web_urls` every address it is known by, so a client can tell a link to one of pm's own pages (a task in a note) from any other.
+    const webUrls = [publicAppUrl, ...String(otherWebUrls || '').split(',')].map((url) => { try { return new URL(String(url).trim()).origin; } catch { return null; } }).filter((url, index, all) => url && all.indexOf(url) === index);
+    res.json({ ok: true, web_url: publicAppUrl ? publicAppUrl.replace(/\/+$/, '') : null, web_urls: webUrls, mcp_url: publicApiUrl ? `${publicApiUrl.replace(/\/+$/, '')}/v1/mcp` : null, notes_root: settings.notesRoot ? notesHost : null, notes_from_agent: Boolean(settings.notesFromAgent),
       notes_app: (await store.getSetting('notes_app')) || defaultNotesApp,
       agent_app: (await store.getSetting('agent_app')) || defaultAgentApp,
       clickup_links: (await store.getSetting('clickup_links')) || defaultClickupLinks,
@@ -624,6 +629,8 @@ export function createApp({
 
   v1.get('/clients/:ref', route(async (req, res) => {
     const client = await findClient(req.params.ref);
+    // `?brief=true`: the client alone, without its projects and tasks (what a chip in a note shows).
+    if (req.query.brief === 'true') return res.json(client);
     const [projects, tasks] = await Promise.all([
       store.listProjects({ clientId: client.id, status: 'all' }),
       store.listTasks({ clientId: client.id, projectId: 'none' })
@@ -750,6 +757,7 @@ export function createApp({
 
   v1.get('/projects/:ref', route(async (req, res) => {
     const project = await findProject(req.params.ref);
+    if (req.query.brief === 'true') return res.json(project);
     const tasks = await store.listTasks({ projectId: project.id, state: req.query.state || 'open' });
     res.json({ ...project, tasks });
   }));
@@ -1092,6 +1100,11 @@ export function createApp({
     const agentApp = project?.agent_app || (await store.getSetting('agent_app')) || defaultAgentApp;
     return { ...task, subtasks, ...promptFor({ ...task, subtasks }), threads: await store.launchResults(task.id, 't3'), agent_app: agentApps.includes(agentApp) ? agentApp : defaultAgentApp };
   };
+
+  // The task pm holds for a link to an issue at its source (`?url=https://github.com/acme/site/issues/7`): what a chip shows.
+  v1.get('/tasks/lookup', route(async (req, res) => {
+    res.json((await taskForLink(store, text(req.query.url))) || fail(404, 'pm has no task for that link'));
+  }));
 
   v1.get('/tasks/:id', route(async (req, res) => {
     const task = await findTask(req.params.id);

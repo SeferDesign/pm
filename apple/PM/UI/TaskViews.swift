@@ -40,6 +40,7 @@ struct TaskMenu: View {
             Button("Open in editor") { Task { await session.launch(task: task, action: "editor") } }
             Button("Copy as prompt") { Task { await session.copyPrompt(task) } }
         }
+        Button("Copy URL") { Task { await session.copyURL(path: "/tasks/\(task.id)") } }
         if let pr = task.prStatus, !onPage {
             Divider()
             PullRequestMenuItems(task: task, status: pr)

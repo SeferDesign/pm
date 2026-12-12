@@ -183,6 +183,50 @@ test('a project with several folders needs a launch to choose one', async () => 
   assert.equal((await inject(app, { method: 'PATCH', url: '/v1/projects/1', headers: auth, payload: { repos: 'nope' } })).statusCode, 400);
 });
 
+test('a link to an issue at its source finds the task pm holds for it', async () => {
+  const { app, store } = await setup();
+  const find = async (link) => inject(app, { url: `/v1/tasks/lookup?url=${encodeURIComponent(link)}`, headers: auth });
+  const found = await find('https://github.com/acme/site/issues/7');
+  assert.equal(found.statusCode, 200);
+  assert.deepEqual({ title: found.json().title, state: found.json().state, source: found.json().source }, { title: 'Move DNS', state: 'open', source: 'github' });
+  assert.equal((await find('https://github.com/acme/site/pull/7/files')).statusCode, 200);
+  assert.equal((await find('https://github.com/acme/site/issues/8')).statusCode, 404);
+  assert.equal((await find('https://example.com/acme/site/issues/7')).statusCode, 404);
+  assert.equal((await find('not a link')).statusCode, 404);
+  assert.equal((await inject(app, { url: '/v1/tasks/lookup', headers: auth })).statusCode, 404);
+  // Jira keys repeat from site to site: the link has to be on the task's own site.
+  await store.upsertTask({ client_id: 1, source: 'jira', scope: 'jira:WEB', external_id: 'WEB-3', title: 'Fix footer', state: 'active', status: 'In Progress', kind: 'issue', url: 'https://acme.atlassian.net/browse/WEB-3', seen_at: 'a' });
+  assert.equal((await find('https://acme.atlassian.net/browse/WEB-3')).json().title, 'Fix footer');
+  assert.equal((await find('https://other.atlassian.net/browse/WEB-3')).statusCode, 404);
+  await store.upsertTask({ client_id: 1, source: 'linear', scope: 'linear:team', external_id: 'SDC-71', title: 'Chips', state: 'active', status: 'In Progress', kind: 'issue', url: 'https://linear.app/acme/issue/SDC-71/chips', seen_at: 'a' });
+  assert.equal((await find('https://linear.app/acme/issue/SDC-71/rich-chips')).json().title, 'Chips');
+  await store.upsertTask({ client_id: 1, source: 'clickup', scope: 'clickup:1', external_id: '86bd8kfy4', title: 'Launch', state: 'open', status: 'open', kind: 'task', url: 'https://app.clickup.com/t/86bd8kfy4', seen_at: 'a' });
+  assert.equal((await find('https://app.clickup.com/t/86bd8kfy4')).json().title, 'Launch');
+});
+
+test('a client or a project can be read alone, for a chip', async () => {
+  const { app } = await setup();
+  const client = (await inject(app, { url: '/v1/clients/acme?brief=true', headers: auth })).json();
+  assert.equal(client.slug, 'acme');
+  assert.equal('tasks' in client, false);
+  assert.equal('tasks' in (await inject(app, { url: '/v1/clients/acme', headers: auth })).json(), true);
+  const project = (await inject(app, { url: '/v1/projects/1?brief=true', headers: auth })).json();
+  assert.deepEqual([project.name, project.client_slug, 'tasks' in project], ['Site', 'acme', false]);
+  assert.equal((await inject(app, { url: '/v1/clients/nobody?brief=true', headers: auth })).statusCode, 404);
+});
+
+test('the session says where the web app is, so a client can recognise a link to one of its pages', async () => {
+  const store = new MemoryStore();
+  const settings = {};
+  const at = (publicAppUrl, otherWebUrls) => createApp({ store, apiAccessToken: token, settings, sync: async () => ({}), publicAppUrl, otherWebUrls });
+  assert.equal((await inject(at('https://pm.example.test/'), { url: '/v1/session', headers: auth })).json().web_url, 'https://pm.example.test');
+  assert.equal((await inject(at(undefined), { url: '/v1/session', headers: auth })).json().web_url, null);
+  // Other addresses it is known by count too (the cloud one, from the local stack); a bad one is left out, and none repeats.
+  const both = (await inject(at('http://localhost:9102', 'https://pm.example.com/, nonsense, http://localhost:9102'), { url: '/v1/session', headers: auth })).json();
+  assert.deepEqual(both.web_urls, ['http://localhost:9102', 'https://pm.example.com']);
+  assert.deepEqual((await inject(at(undefined), { url: '/v1/session', headers: auth })).json().web_urls, []);
+});
+
 test('the app that opens notes files is a shared setting, Obsidian unless changed', async () => {
   // A live Biz is only offered when .env names one.
   Object.assign(process.env, { BIZ_LIVE_WEB_URL: 'https://biz.example.test', BIZ_LIVE_API_URL: 'https://api.biz.example.test' });

@@ -122,3 +122,14 @@ export async function copyPrompt(taskId) {
     toast.error('Could not copy the prompt', { description: error.message });
   }
 }
+
+/** The address of the task's page in pm (what a note turns into a chip), on the clipboard. */
+export async function copyTaskUrl(taskId) {
+  const url = `${window.location.origin}/tasks/${taskId}`;
+  try {
+    await navigator.clipboard.writeText(url);
+    toast.success('Copied the task\'s URL', { description: url });
+  } catch (error) {
+    toast.error('Could not copy the URL', { description: error.message });
+  }
+}

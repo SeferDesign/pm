@@ -379,6 +379,33 @@ final class AppSession {
         }
     }
 
+    /// Where the web app is (`web_url` and `web_urls` in GET /session), read once.
+    private var webAddress: SessionWebAddress?
+
+    private func readWebAddress() async -> SessionWebAddress? {
+        if webAddress == nil { webAddress = try? await get("/session") }
+        return webAddress
+    }
+
+    func webURL() async -> String? { await readWebAddress()?.webUrl }
+
+    /// Every address the web app is known by (its own, and any the server was told of), for telling pm's links from others.
+    func webURLs() async -> [String] {
+        guard let found = await readWebAddress() else { return [] }
+        return found.webUrls ?? found.webUrl.map { [$0] } ?? []
+    }
+
+    /// The address of a page of the web app (a task, client or project: what a note turns into a chip), on the clipboard.
+    func copyURL(path: String) async {
+        guard let web = await webURL() else {
+            show(.failure, "pm does not know the web app's address. Set PUBLIC_APP_URL on the server")
+            return
+        }
+        let url = "\(web)\(path)"
+        Pasteboard.copy(url)
+        show(.success, "Copied the task's URL")
+    }
+
     func sync() async {
         guard !isSyncing else { return }
         isSyncing = true

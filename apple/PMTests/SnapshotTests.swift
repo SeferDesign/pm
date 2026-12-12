@@ -123,6 +123,22 @@ struct SnapshotTests {
         }
     }
 
+    @MainActor @Test func drawsTaskChips() {
+        let tasks = [("active", "Rich chips for pm tasks in notes"), ("done", "Delete a task, at its source"), ("open", "A very long title that runs on for far more than a single line of a phone's width allows")]
+        for dark in [true, false] {
+            render(VStack(alignment: .leading, spacing: 8) {
+                ForEach(Array(tasks.enumerated()), id: \.offset) { index, task in
+                    TaskChip(info: TaskChipInfo(id: 50 + index, title: task.1, state: task.0, source: index == 1 ? "linear" : nil), target: .task(50 + index))
+                }
+                TaskChip(info: TaskChipInfo(id: 8, title: "Fix the footer", state: "active", source: "github"), target: .source("https://github.com/acme/site/issues/8"))
+                TaskChip(info: TaskChipInfo(id: 9, title: "Write the launch email", state: "open", source: "clickup"), target: .source("https://app.clickup.com/t/9"))
+                TaskChip(info: TaskChipInfo(kind: .client, id: 2, title: "Acme Co", color: "#419f95", route: "acme"), target: .client("acme"))
+                TaskChip(info: TaskChipInfo(kind: .project, id: 7, title: "Marketing site", route: "acme/site", detail: "Acme Co"), target: .project(7))
+                TaskChip(info: nil, target: .task(99))
+            }.frame(maxWidth: .infinity, alignment: .leading).padding(16), name: "task-chips", dark: dark, size: CGSize(width: 390, height: 340))
+        }
+    }
+
     @MainActor @Test func drawsTaskLists() {
         for dark in [true, false] {
             render(VStack(spacing: 0) {

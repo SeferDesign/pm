@@ -51,6 +51,14 @@ nonisolated struct PMTask: Codable, Hashable, Identifiable, Sendable {
     /// What a change made at the source said ("Moved ENG-5 to Site"); only on the answer to a change.
     var message: String?
 
+    /// GET /tasks/lookup: the task pm holds for a link to an issue at its source, as much as a chip shows.
+    nonisolated struct Lookup: Decodable, Sendable {
+        var id: Int
+        var title: String
+        var state: String
+        var source: String
+    }
+
     var isDone: Bool { state == "done" || state == "dropped" }
     /// "Done · Dec 10": the state, with the day it was finished when pm knows it.
     var doneText: String {
