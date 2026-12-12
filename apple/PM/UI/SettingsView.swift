@@ -68,7 +68,7 @@ private struct MacSettings: View {
             case .planning: "Planning"
             case .agents: "Agents"
             case .callTranscription: "Call Transcription"
-            case .shortcuts: "Keyboard shortcuts"
+            case .shortcuts: "Keyboard Shortcuts"
             case .connection: "Connection"
             case .about: "About"
             }

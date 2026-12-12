@@ -28,20 +28,26 @@ struct RecordMeetingView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var model = CallTranscription.shared
     @State private var title = ""
-    @State private var place = ""
+    /// The client's slug ("" for standalone), then optionally one of its projects (0 for none).
+    @State private var client = ""
+    @State private var project = 0
     @State private var clients: [Client] = []
     @State private var projects: [Project] = []
     @State private var error: String?
 
-    private var places: [RichMenuPicker<String>.Option] {
-        var options: [RichMenuPicker<String>.Option] = [.init("", "Standalone", mark: .symbol("inbox"))]
-        for client in clients.sorted(by: { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }) {
-            options.append(.init("c:\(client.slug)", client.name, mark: .color(Color(hex: client.color))))
-            for project in projects.filter({ $0.clientSlug == client.slug }).sorted(by: { $0.name < $1.name }) {
-                options.append(.init("p:\(project.id)", "\(client.name) · \(project.name)", mark: .color(Color(hex: client.color))))
-            }
-        }
-        return options
+    private var clientOptions: [RichMenuPicker<String>.Option] {
+        [.init("", "Standalone", mark: .symbol("inbox"))]
+            + clients.filter { $0.archived != true }.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+                .map { .init($0.slug, $0.name, mark: .color(Color(hex: $0.color))) }
+    }
+
+    private var clientProjects: [Project] {
+        projects.filter { $0.clientSlug == client }.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+
+    private var projectOptions: [RichMenuPicker<Int>.Option] {
+        let color = Color(hex: clients.first { $0.slug == client }?.color)
+        return [.init(0, "No project", mark: .symbol("inbox"))] + clientProjects.map { .init($0.id, $0.name, mark: .color(color)) }
     }
 
     var body: some View {
@@ -50,7 +56,10 @@ struct RecordMeetingView: View {
                 if model.isReady {
                     TextField("Title", text: $title)
                     if !request.fixed {
-                        LabeledContent("Note for") { RichMenuPicker(selection: $place, options: places) }
+                        LabeledContent("Client") { RichMenuPicker(selection: $client, options: clientOptions) }
+                        if !client.isEmpty, !clientProjects.isEmpty {
+                            LabeledContent("Project") { RichMenuPicker(selection: $project, options: projectOptions) }
+                        }
                     }
                     if model.showsReminder {
                         Label("Tell everyone on the call that you are recording. Recording laws vary by place, and some need everyone's consent.", icon: "info")
@@ -77,6 +86,14 @@ struct RecordMeetingView: View {
         }
         .frame(width: 440)
         .task { await prefill() }
+        // A new client: its projects are offered from scratch, and an untouched title follows it.
+        .onChange(of: client) { old, new in
+            project = 0
+            let name = { (slug: String) in clients.first { $0.slug == slug }?.name }
+            if title == request.title || name(old).map({ title == "Meeting with \($0)" }) == true {
+                title = name(new).map { "Meeting with \($0)" } ?? request.title
+            }
+        }
     }
 
     /// "Meeting with Example Co" from the page's client or project.
@@ -95,8 +112,7 @@ struct RecordMeetingView: View {
         var chosen = request
         chosen.title = title
         if !request.fixed {
-            if place.hasPrefix("p:") { chosen.project = Int(place.dropFirst(2)) }
-            if place.hasPrefix("c:") { chosen.client = String(place.dropFirst(2)) }
+            if project != 0 { chosen.project = project } else if !client.isEmpty { chosen.client = client }
         }
         do {
             try model.startMeeting(chosen)
