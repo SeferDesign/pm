@@ -179,7 +179,7 @@ final class LauncherModel {
         #if os(macOS)
         list.append(line("record", "Commands", "Record a meeting", "Transcribe the call on this Mac", icon: "mic", keywords: "call transcript notes", .recordMeeting))
         #endif
-        list.append(line("settings", "Commands", "Settings", icon: "settings", keywords: "preferences options shortcuts account", .openSettings))
+        list.append(line("settings", "Commands", "Settings", icon: "settings", keywords: "preferences options shortcuts account permissions accessibility microphone", .openSettings))
         #if os(macOS)
         list.append(line("open", "Commands", "Open pm", "The full app", icon: "app-window", .openApp))
         #endif

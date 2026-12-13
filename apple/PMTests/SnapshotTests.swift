@@ -48,6 +48,15 @@ struct SnapshotTests {
     }
     #endif
 
+    @Test @MainActor func permissionsSettings() async {
+        let form = Form { PermissionsSection() }.formStyle(.grouped)
+        #if os(macOS)
+        for dark in [false, true] { await renderInWindow(form, name: "permissions", dark: dark, size: CGSize(width: 560, height: 420)) }
+        #else
+        for dark in [false, true] { render(form, name: "permissions-phone", dark: dark, size: CGSize(width: 390, height: 300)) }
+        #endif
+    }
+
     @Test @MainActor func toastCard() {
         let card = BannerCard(kind: .success, text: "Created Fix checkout redirect", action: BannerAction(label: "Open") {}, dismiss: {}).padding(24)
         for dark in [false, true] { render(card, name: "toast", dark: dark, size: CGSize(width: 420, height: 100)) }

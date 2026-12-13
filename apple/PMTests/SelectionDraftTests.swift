@@ -52,3 +52,18 @@ struct ToastPanelTests {
     }
 }
 #endif
+
+struct PermissionListTests {
+    @Test func everyDeviceListsNotificationsFirstAndOnlyTheMacHasTheRest() {
+        #expect(AppPermission.available.first == .notifications)
+        #if os(macOS)
+        #expect(Set(AppPermission.available) == Set(AppPermission.allCases))
+        #else
+        #expect(AppPermission.available == [.notifications])
+        #endif
+    }
+
+    @Test func everyPermissionSaysWhatItIsFor() {
+        for permission in AppPermission.allCases { #expect(!permission.title.isEmpty && permission.detail.hasSuffix(".")) }
+    }
+}

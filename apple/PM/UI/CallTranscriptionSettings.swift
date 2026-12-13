@@ -171,26 +171,6 @@ private struct PermissionRow: View {
     }
 }
 
-private struct StatusText: View {
-    var text: String
-    var icon: String
-    var color: Color
-
-    init(_ text: String, icon: String, color: Color) {
-        self.text = text
-        self.icon = icon
-        self.color = color
-    }
-
-    var body: some View {
-        HStack(spacing: 4) {
-            Lucide(icon, size: 13)
-            Text(text)
-        }
-        .font(Theme.small).foregroundStyle(color)
-    }
-}
-
 /// One component's status (Not installed / Installing 42% / Installed / Failed) and the one button that moves it on.
 private struct ComponentRow: View {
     var component: CTComponent
