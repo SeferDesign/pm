@@ -8,7 +8,7 @@
 //! - **Cost** is an estimate: tokens times the model's list price from the rates T3 Code keeps (`~/.t3/userdata/usage-model-rates.json`,
 //!   LiteLLM's price table). A model with no price there has tokens and no cost.
 //! - **Limits**: T3 Code's provider logs hold the `rate_limit_event`s the Claude SDK reports (the five-hour and seven-day windows);
-//!   the latest is sent with the totals. Codex writes no limits pm can read, and no Codex sessions exist on this Mac to read usage from.
+//!   the latest is sent with the totals. Only Claude Code is read: Codex keeps no sessions or limits on this Mac that pm could use.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
@@ -294,17 +294,15 @@ fn window_text(name: &str, window: &Value) -> Option<String> {
 
 /// The limits as the API presents them: what is known, how old, or why not.
 pub(crate) fn limits_text(limits: &Value) -> String {
-    let mut lines = Vec::new();
-    for (provider, label) in [("claude", "Claude"), ("codex", "Codex")] {
-        let item = &limits[provider];
-        if item["available"].as_bool() == Some(true) {
-            let windows: Vec<String> = [window_text("5-hour", &item["five_hour"]), window_text("weekly", &item["seven_day"])].into_iter().flatten().collect();
-            lines.push(format!("{label} limits: {} (read {} min ago)", windows.join(", "), num(item, "age_minutes")));
-        } else if let Some(reason) = item["reason"].as_str() {
-            lines.push(format!("{label}: {reason}"));
-        }
+    let item = &limits["claude"];
+    if item["available"].as_bool() == Some(true) {
+        let windows: Vec<String> = [window_text("5-hour", &item["five_hour"]), window_text("weekly", &item["seven_day"])].into_iter().flatten().collect();
+        format!("Claude limits: {} (read {} min ago)", windows.join(", "), num(item, "age_minutes"))
+    } else if let Some(reason) = item["reason"].as_str() {
+        format!("Claude: {reason}")
+    } else {
+        String::new()
     }
-    lines.join("\n")
 }
 
 /// Usage as `GET /usage`, `/tasks/:id/usage` or `/clients/:ref/usage` says it, as text.
@@ -432,13 +430,14 @@ mod tests {
             "by": "day", "totals": { "cost_usd": 12.4, "total_tokens": 18_200_000, "unpriced_tokens": 0, "input_tokens": 100_000, "output_tokens": 2_000_000, "cache_read_tokens": 16_000_000, "cache_creation_tokens": 100_000 },
             "series": [{ "period": "2026-12-11", "cost_usd": 2.1, "total_tokens": 3_200_000, "unpriced_tokens": 0 }],
             "by_model": [{ "model": "claude-sonnet-5-5", "cost_usd": 12.4, "total_tokens": 18_200_000, "unpriced_tokens": 0 }],
-            "limits": { "claude": { "available": true, "age_minutes": 7, "five_hour": { "percent": 32, "resets_at": "2026-12-12T20:30:00.000Z" }, "seven_day": { "percent": null } }, "codex": { "available": false, "reason": "Limit not available: x" } }
+            "limits": { "claude": { "available": true, "age_minutes": 7, "five_hour": { "percent": 32, "resets_at": "2026-12-12T20:30:00.000Z" }, "seven_day": { "percent": null } } }
         });
         let text = usage_text(&usage);
         assert!(text.starts_with("Estimated cost  $12.40  18.2M tokens (100k in, 2.0M out, 16.1M cached)"), "{text}");
         assert!(text.contains("2026-12-11     $2.10     3.2M tokens") && text.contains("claude-sonnet-5-5"), "{text}");
         assert!(text.contains("Claude limits: 5-hour 32% (resets 2026-12-12 20:30), weekly: reset since the last reading (read 7 min ago)"), "{text}");
-        assert!(text.contains("Codex: Limit not available: x") && text.contains("Cost is an estimate"), "{text}");
+        assert!(text.contains("Cost is an estimate"), "{text}");
+        assert_eq!(limits_text(&json!({ "claude": { "available": false, "reason": "Limit not available: x" } })), "Claude: Limit not available: x");
         assert_eq!(cost_text(&json!({ "cost_usd": 0, "total_tokens": 10, "unpriced_tokens": 10 })), "unknown");
         assert_eq!(cost_text(&json!({ "cost_usd": 0.004, "total_tokens": 10, "unpriced_tokens": 0 })), "<$0.01");
     }

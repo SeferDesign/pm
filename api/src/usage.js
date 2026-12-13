@@ -4,7 +4,8 @@
 import { branchFor } from './launch.js';
 import { mondayOf } from './planning/time.js';
 
-export const providers = ['claude', 'codex'];
+// Usage is read from Claude Code's logs only (Codex keeps nothing on the Mac that pm could read).
+export const providers = ['claude'];
 const tokenFields = ['input_tokens', 'output_tokens', 'cache_read_tokens', 'cache_creation_tokens'];
 
 export const emptyTotals = () => ({ input_tokens: 0, output_tokens: 0, cache_read_tokens: 0, cache_creation_tokens: 0, total_tokens: 0, messages: 0, sessions: 0, cost_usd: 0, unpriced_tokens: 0 });
@@ -104,7 +105,6 @@ export function presentLimits(saved, now = Date.now()) {
   return {
     claude: claude && (claude.five_hour || claude.seven_day)
       ? { available: true, as_of: claude.as_of, age_minutes: Math.max(Math.round((now - Date.parse(claude.as_of)) / 60_000), 0), five_hour: window(claude.five_hour), seven_day: window(claude.seven_day), source: claude.source || null }
-      : unavailable('Limit not available: no reading of the Claude limits has been found on the Mac yet (they appear after Claude runs in T3 Code)'),
-    codex: unavailable('Limit not available: Codex does not write its limits anywhere pm can read')
+      : unavailable('Limit not available: no reading of the Claude limits has been found on the Mac yet (they appear after Claude runs in T3 Code)')
   };
 }

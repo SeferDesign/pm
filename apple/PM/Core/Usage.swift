@@ -76,7 +76,6 @@ nonisolated struct ProviderLimits: Decodable, Hashable, Sendable {
 
 nonisolated struct UsageLimits: Decodable, Hashable, Sendable {
     var claude: ProviderLimits
-    var codex: ProviderLimits
 
     /// The highest percentage among Claude's windows, for a warning when one is nearly used up.
     var claudeHighest: Int? { [claude.fiveHour?.percent, claude.sevenDay?.percent].compactMap { $0 }.max() }

@@ -25,7 +25,7 @@ test('a reading of the limits is shown with its age, and a window that reset sin
   const none = presentLimits({}, now);
   assert.equal(none.claude.available, false);
   assert.match(none.claude.reason, /^Limit not available/);
-  assert.match(none.codex.reason, /^Limit not available/);
+  assert.equal(none.codex, undefined);
 });
 
 async function setup() {

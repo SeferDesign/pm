@@ -100,7 +100,6 @@ struct LimitsView: View {
             } else {
                 Text(limits.claude.reason ?? "Limit not available").font(Theme.small).foregroundStyle(Theme.secondary)
             }
-            Text(limits.codex.reason ?? "Limit not available").font(Theme.small).foregroundStyle(Theme.secondary)
         }
         .padding(14).frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.raised, in: RoundedRectangle(cornerRadius: 8))
