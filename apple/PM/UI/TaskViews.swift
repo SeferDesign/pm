@@ -15,62 +15,65 @@ struct TaskMenu: View {
         content.menuIcons()
     }
 
+    /// One `Section` per group of related items. SwiftUI puts the divider between sections that have something in them, so a
+    /// group that is empty for this task leaves no stray divider; the web menu does the same with `DropdownMenuGroups`.
     @ViewBuilder private var content: some View {
         if !onPage {
-            Button("Open", icon: "panel-right") { router.select(task) }
-            Divider()
+            Section { Button("Open", icon: "panel-right") { router.select(task) } }
         }
-        if task.isDone {
-            if !onPage || task.kind == "pr" { Button("Reopen", icon: "rotate-ccw") { Task { await session.update(task, status: "open") } } }
-        } else {
-            if !onPage {
-                if !task.isActive { Button("Start", icon: "circle-dot") { Task { await session.update(task, status: "in_progress") } } }
-                Button("Mark done", icon: "check") { Task { await session.update(task, status: "done") } }
+        Section {
+            if task.isDone {
+                if !onPage || task.kind == "pr" { Button("Reopen", icon: "rotate-ccw") { Task { await session.update(task, status: "open") } } }
+            } else {
+                if !onPage {
+                    if !task.isActive { Button("Start", icon: "circle-dot") { Task { await session.update(task, status: "in_progress") } } }
+                    Button("Mark done", icon: "check") { Task { await session.update(task, status: "done") } }
+                }
+                // Closed at GitHub as not planned; cancelled in ClickUp, Linear and Jira.
+                Button("Close as not planned", icon: "circle-x") { Task { await session.update(task, status: "dropped") } }
             }
-            // Closed at GitHub as not planned; cancelled in ClickUp, Linear and Jira.
-            Button("Close as not planned", icon: "circle-x") { Task { await session.update(task, status: "dropped") } }
+            if !task.isDone && task.kind != "pr" {
+                // With someone else, or being checked. Both go to the source's own status where it has one, else only pm marks the task.
+                if task.isWaiting || task.isInReview { Button("Back to work", icon: "circle-dot") { Task { await session.update(task, status: "in_progress") } } }
+                Button(task.isWaiting ? "Change who it's waiting on…" : "Waiting…", icon: "hourglass") { session.waitingTask = task }
+                if !task.isInReview { Button("In review", icon: "eye") { Task { await session.update(task, status: "in_review") } } }
+            }
         }
-        if !task.isDone && task.kind != "pr" {
-            // With someone else, or being checked. Both go to the source's own status where it has one, else only pm marks the task.
-            if task.isWaiting || task.isInReview { Button("Back to work", icon: "circle-dot") { Task { await session.update(task, status: "in_progress") } } }
-            Button(task.isWaiting ? "Change who it's waiting on…" : "Waiting…", icon: "hourglass") { session.waitingTask = task }
-            if !task.isInReview { Button("In review", icon: "eye") { Task { await session.update(task, status: "in_review") } } }
+        Section {
+            if !onPage { Button(task.focus ? "Remove from focus" : "Add to focus", icon: "target") { Task { await session.update(task, focus: !task.focus) } } }
+            Menu {
+                Button("Today", icon: "calendar-check") { Task { await session.update(task, plannedFor: .some(Day.today())) } }
+                Button("Tomorrow", icon: "sunrise") { Task { await session.update(task, plannedFor: .some(Day.adding(1, to: Day.today()))) } }
+                Button("Next Monday", icon: "calendar-days") { Task { await session.update(task, plannedFor: .some(Day.adding(7, to: Day.monday(of: Day.today())))) } }
+                if task.plannedFor != nil { Button("Clear", icon: "x") { Task { await session.update(task, plannedFor: .some(nil)) } } }
+            } label: { Label("Plan for", menuIcon: "calendar-plus") }
+            if task.canChangeDueDate && !onPage {
+                Menu { DueDateMenuItems(task: task) } label: { Label("Due date", menuIcon: "calendar-clock") }
+            }
+            if task.canMoveProject { MoveToProjectMenu(task: task) }
         }
-        if !onPage { Button(task.focus ? "Remove from focus" : "Add to focus", icon: "target") { Task { await session.update(task, focus: !task.focus) } } }
-        Menu {
-            Button("Today", icon: "calendar-check") { Task { await session.update(task, plannedFor: .some(Day.today())) } }
-            Button("Tomorrow", icon: "sunrise") { Task { await session.update(task, plannedFor: .some(Day.adding(1, to: Day.today()))) } }
-            Button("Next Monday", icon: "calendar-days") { Task { await session.update(task, plannedFor: .some(Day.adding(7, to: Day.monday(of: Day.today())))) } }
-            if task.plannedFor != nil { Button("Clear", icon: "x") { Task { await session.update(task, plannedFor: .some(nil)) } } }
-        } label: { Label("Plan for", menuIcon: "calendar-plus") }
-        if task.canChangeDueDate && !onPage {
-            Menu { DueDateMenuItems(task: task) } label: { Label("Due date", menuIcon: "calendar-clock") }
-        }
-        if task.canMoveProject { MoveToProjectMenu(task: task) }
-        Divider()
         // A task with an agent already has a thread: the first button opens it, the second starts another. Without one they would
         // be the same thing, so there is one.
         let hasThread = task.threadStatus != nil
-        if !onPage { Button(hasThread ? "Open agent" : "Start agent", icon: "rocket") { Task { await session.launch(task: task) } } }
-        if hasThread { Button("Start a new agent", icon: "rocket") { Task { await session.launch(task: task, newThread: true) } } }
-        if !toolButtons {
-            Button("Open in Rex", icon: "square-terminal") { Task { await session.launch(task: task, action: "rex") } }
-            Button("Open in editor", icon: "code-xml") { Task { await session.launch(task: task, action: "editor") } }
-            Button("Copy as prompt", icon: "clipboard") { Task { await session.copyPrompt(task) } }
+        Section {
+            if !onPage { Button(hasThread ? "Open agent" : "Start agent", icon: "rocket") { Task { await session.launch(task: task) } } }
+            if hasThread { Button("Start a new agent", icon: "rocket") { Task { await session.launch(task: task, newThread: true) } } }
+            if !toolButtons {
+                Button("Open in Rex", icon: "square-terminal") { Task { await session.launch(task: task, action: "rex") } }
+                Button("Open in editor", icon: "code-xml") { Task { await session.launch(task: task, action: "editor") } }
+                Button("Copy as prompt", icon: "clipboard") { Task { await session.copyPrompt(task) } }
+            }
+            Button("Copy URL", icon: "link-2") { Task { await session.copyURL(path: "/tasks/\(task.id)") } }
         }
-        Button("Copy URL", icon: "link-2") { Task { await session.copyURL(path: "/tasks/\(task.id)") } }
         if let pr = task.prStatus, !onPage {
-            Divider()
-            PullRequestMenuItems(task: task, status: pr)
+            Section { PullRequestMenuItems(task: task, status: pr) }
         }
         if let url = task.url.flatMap(URL.init(string:)) {
-            Divider()
-            Link(destination: SourceLinks.destination(for: url, source: task.source)) { Label("Open in \(task.sourceName)", source: task.source) }
+            Section { Link(destination: SourceLinks.destination(for: url, source: task.source)) { Label("Open in \(task.sourceName)", source: task.source) } }
         }
         // (A GitHub issue cannot be deleted, only closed as not planned, which is already above.)
         if task.canDelete && task.source != "github" {
-            Divider()
-            Button("Delete task…", icon: "trash-2", role: .destructive) { session.deleteRequest = task }
+            Section { Button("Delete task…", icon: "trash-2", role: .destructive) { session.deleteRequest = task } }
         }
     }
 }
