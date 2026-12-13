@@ -129,6 +129,11 @@
 }
 
 @layer base {
+  /* Keep the page from shifting sideways when a short page gains a scrollbar. */
+  html {
+    scrollbar-gutter: stable;
+  }
+
   * {
     @apply border-border outline-ring/50;
   }
