@@ -81,6 +81,15 @@ nonisolated struct UsageLimits: Decodable, Hashable, Sendable {
     var claudeHighest: Int? { [claude.fiveHour?.percent, claude.sevenDay?.percent].compactMap { $0 }.max() }
 }
 
+/// How the last read of the logs on the Mac went, with a warning for anything that makes the numbers too low or too old.
+nonisolated struct UsageReading: Decodable, Hashable, Sendable {
+    var available: Bool
+    var ageMinutes: Int?
+    var files: Int?
+    var messages: Int?
+    var warnings: [String]
+}
+
 /// `GET /usage`: the account's usage for the last days, with the limits.
 nonisolated struct UsageSummary: Decodable, Sendable {
     var from: String
@@ -93,6 +102,7 @@ nonisolated struct UsageSummary: Decodable, Sendable {
     var topTasks: [UsageGroup]
     var notTiedToATask: UsageTotals
     var limits: UsageLimits?
+    var reading: UsageReading?
 }
 
 /// `GET /tasks/:id/usage` and `GET /clients/:ref/usage`.

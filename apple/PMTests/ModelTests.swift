@@ -31,7 +31,7 @@ struct ModelTests {
 
     @Test func usageDecodesWithItsLimitsAndSaysHowMuchItCostAsAnEstimate() throws {
         let totals = ##""input_tokens":1200,"output_tokens":90000,"cache_read_tokens":4000000,"cache_creation_tokens":300000,"total_tokens":4391200,"messages":40,"sessions":1,"cost_usd":1.8,"unpriced_tokens":0"##
-        let json = ##"{"from":"2026-11-14","to":"2026-12-12","days":30,"estimated":true,"cost_label":"Estimated cost","by":"day","totals":{\##(totals)},"series":[{"period":"2026-12-11",\##(totals)}],"by_model":[{"model":"claude-sonnet-5-5","provider":"claude",\##(totals)}],"by_client":[{"client_id":1,"client_name":"Acme Co","client_slug":"acme",\##(totals)}],"top_tasks":[{"task_id":4,"title":"Fix the footer","client_name":"Acme Co","project_name":"Site",\##(totals)}],"not_tied_to_a_task":{"input_tokens":0,"output_tokens":0,"cache_read_tokens":0,"cache_creation_tokens":0,"total_tokens":0,"messages":0,"sessions":0,"cost_usd":0,"unpriced_tokens":0},"limits":{"claude":{"available":true,"as_of":"2026-12-12T20:00:00.000Z","age_minutes":4,"five_hour":{"percent":32,"resets_at":"2026-12-12T23:00:00.000Z","reset_since":false},"seven_day":{"percent":null,"resets_at":"2026-12-11T23:00:00.000Z","reset_since":true},"source":"T3 Code provider log"}}}"##
+        let json = ##"{"from":"2026-11-14","to":"2026-12-12","days":30,"estimated":true,"cost_label":"Estimated cost","by":"day","totals":{\##(totals)},"series":[{"period":"2026-12-11",\##(totals)}],"by_model":[{"model":"claude-sonnet-5-5","provider":"claude",\##(totals)}],"by_client":[{"client_id":1,"client_name":"Acme Co","client_slug":"acme",\##(totals)}],"top_tasks":[{"task_id":4,"title":"Fix the footer","client_name":"Acme Co","project_name":"Site",\##(totals)}],"not_tied_to_a_task":{"input_tokens":0,"output_tokens":0,"cache_read_tokens":0,"cache_creation_tokens":0,"total_tokens":0,"messages":0,"sessions":0,"cost_usd":0,"unpriced_tokens":0},"limits":{"claude":{"available":true,"as_of":"2026-12-12T20:00:00.000Z","age_minutes":4,"five_hour":{"percent":32,"resets_at":"2026-12-12T23:00:00.000Z","reset_since":false},"seven_day":{"percent":null,"resets_at":"2026-12-11T23:00:00.000Z","reset_since":true},"source":"T3 Code provider log"}},"reading":{"available":true,"age_minutes":4,"files":12,"messages":340,"skipped_lines":2,"warnings":["2 lines of Claude Code's logs could not be read"]}}"##
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
         let usage = try decoder.decode(UsageSummary.self, from: Data(json.utf8))
@@ -40,6 +40,7 @@ struct ModelTests {
         #expect(usage.topTasks.first?.taskId == 4 && usage.topTasks.first?.totals.costUsd == 1.8)
         #expect(usage.limits?.claude.fiveHour?.percent == 32 && usage.limits?.claude.sevenDay?.percent == nil && usage.limits?.claudeHighest == 32)
         #expect(Usage.windowText("Weekly", usage.limits?.claude.sevenDay) == "Weekly: reset since the last reading")
+        #expect(usage.reading?.files == 12 && usage.reading?.warnings.count == 1)
         // Tokens with no price are not guessed at: a total made only of them has an unknown cost.
         var unpriced = usage.totals
         unpriced.unpricedTokens = unpriced.totalTokens

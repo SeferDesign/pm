@@ -30,6 +30,7 @@ struct UsageContent: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
+            if let reading = summary.reading, reading.available { ReadingView(reading: reading) }
             if let limits = summary.limits { LimitsView(limits: limits) }
             VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -83,6 +84,21 @@ struct UsageGroupRow: View {
         }
         .padding(.vertical, 6)
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// How the last read of the logs went: a warning for anything that makes the numbers too low or too old, then when it was and what it found.
+struct ReadingView: View {
+    var reading: UsageReading
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(reading.warnings, id: \.self) { warning in
+                Label(warning, icon: "triangle-alert").font(Theme.small).foregroundStyle(Theme.inProgress)
+            }
+            Text("Read \(reading.ageMinutes ?? 0) min ago: \(reading.files ?? 0) log files, \(reading.messages ?? 0) messages.")
+                .font(Theme.small).foregroundStyle(Theme.secondary)
+        }
     }
 }
 

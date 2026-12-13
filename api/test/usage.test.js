@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import inject from 'light-my-request';
 import { createApp } from '../src/app.js';
 import { branchFor } from '../src/launch.js';
-import { presentLimits, periodKey, totalsOf } from '../src/usage.js';
+import { presentLimits, presentReading, periodKey, totalsOf } from '../src/usage.js';
 import { addDays, dayOf } from '../src/planning/time.js';
 import { MemoryStore } from '../test-support/memory-store.js';
 
@@ -86,4 +86,40 @@ test('the limits reading kept is the newest one, and a bad request is turned awa
     assert.equal((await call('POST', '/usage', { host: 'mac', provider: 'claude', from: today, to: today, rows: [], ...bad })).statusCode, 400, JSON.stringify(bad));
   }
   assert.equal((await call('GET', '/usage?by=year')).statusCode, 400);
+});
+
+test('a task renamed after an agent started on it keeps its usage, under the branch the run kept', async () => {
+  const { store, call, first } = await setup();
+  const today = dayOf(Date.now(), 'UTC');
+  const oldBranch = branchFor(first);
+  // The run that started before the rename kept the branch it was started on.
+  await store.createLaunch({ taskId: first.id, projectId: 1, action: 'claude', title: first.title, options: { branch: oldBranch } });
+  await store.updateTask(first.id, { title: 'Fix the footer, properly' });
+  assert.notEqual(branchFor(await store.getTask(first.id)), oldBranch);
+  await call('POST', '/usage', { host: 'mac', provider: 'claude', from: today, to: today, rows: [row(today, { branch: oldBranch, cost_usd: 2 })] });
+  assert.equal((await call('GET', `/tasks/${first.id}/usage`)).json().totals.cost_usd, 2);
+  assert.deepEqual((await call('GET', '/usage?days=7')).json().top_tasks.map((item) => [item.title, item.cost_usd]), [['Fix the footer, properly', 2]]);
+  assert.equal((await call('GET', '/clients/acme/usage')).json().totals.cost_usd, 2);
+  // The agent that claims the run is handed that branch, not one worked out from the new title.
+  let claimed;
+  do claimed = (await call('POST', '/launches/claim', { host: 'mac' })).json(); while (claimed.launch && !claimed.launch.options?.branch);
+  assert.deepEqual([claimed.launch.task_id, claimed.task.branch], [first.id, oldBranch]);
+});
+
+test('how the last reading of the logs went is kept and says what is wrong with it', async () => {
+  const { call } = await setup();
+  const today = dayOf(Date.now(), 'UTC');
+  assert.deepEqual((await call('GET', '/usage')).json().reading, { available: false, warnings: [] });
+  const send = (reading) => call('POST', '/usage', { host: 'mac', provider: 'claude', from: today, to: today, rows: [], reading });
+  await send({ files: 12, messages: 340, skipped_lines: 0, rates_found: true, limits_found: true });
+  const good = (await call('GET', '/usage')).json().reading;
+  assert.deepEqual([good.available, good.files, good.messages, good.skipped_lines, good.warnings], [true, 12, 340, 0, []]);
+  await send({ files: 12, messages: 340, skipped_lines: 3, rates_found: false });
+  const bad = (await call('GET', '/usage')).json().reading;
+  assert.equal(bad.warnings.length, 2);
+  assert.match(bad.warnings[0], /^3 lines of Claude Code's logs could not be read/);
+  assert.match(bad.warnings[1], /price list/);
+  // Nothing sent for hours says the agent may not be running.
+  const stale = presentReading({ as_of: new Date(Date.now() - 5 * 3600_000).toISOString(), files: 1, messages: 1, skipped_lines: 0 });
+  assert.match(stale.warnings[0], /5 hours.*pm agent/);
 });

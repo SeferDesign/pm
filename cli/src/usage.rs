@@ -66,6 +66,10 @@ impl Rates {
         Rates(rates)
     }
 
+    pub(crate) fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
     /// The rate for a model as the logs name it: as is, or without a trailing date ("claude-x-5-20261201").
     pub(crate) fn rate(&self, model: &str) -> Option<&Rate> {
         self.0.get(model).or_else(|| {
@@ -95,26 +99,45 @@ fn local_day(timestamp: &str) -> Option<String> {
     Some(DateTime::parse_from_rfc3339(timestamp).ok()?.with_timezone(&Local).format("%Y-%m-%d").to_string())
 }
 
+/// What one line of a Claude Code log is: usage, nothing to count, or a line that looks like usage but cannot be understood (which
+/// a log format that changed shows up as, and which `pm agent` reports instead of quietly undercounting).
+pub(crate) enum Line {
+    Usage(Message),
+    Nothing,
+    Unreadable,
+}
+
 /// The usage in one line of a Claude Code log, if it is an assistant message that has any.
+#[cfg(test)]
 pub(crate) fn parse_claude_line(line: &str) -> Option<Message> {
-    if !line.contains("\"usage\"") || !line.contains("\"assistant\"") {
-        return None;
+    match read_claude_line(line) {
+        Line::Usage(message) => Some(message),
+        _ => None,
     }
-    let value: Value = serde_json::from_str(line).ok()?;
+}
+
+pub(crate) fn read_claude_line(line: &str) -> Line {
+    if !line.contains("\"usage\"") || !line.contains("\"assistant\"") {
+        return Line::Nothing;
+    }
+    let Ok(value) = serde_json::from_str::<Value>(line) else { return Line::Unreadable };
     if value["type"] != "assistant" {
-        return None;
+        return Line::Nothing;
     }
     let message = &value["message"];
-    let usage = message.get("usage")?;
-    let model = message["model"].as_str().filter(|model| !model.is_empty() && !model.starts_with('<'))?;
+    let Some(usage) = message.get("usage").filter(|usage| usage.is_object()) else { return Line::Nothing };
+    // A message with no model, or one of Claude Code's own placeholders ("<synthetic>"), used nothing.
+    let Some(model) = message["model"].as_str().filter(|model| !model.is_empty() && !model.starts_with('<')) else { return Line::Nothing };
     let count = |name: &str| usage[name].as_u64().unwrap_or(0);
     let creation = count("cache_creation_input_tokens");
     // Cache writes are priced by how long they are kept; when the log says, the hour-long ones are counted separately.
     let hour = usage["cache_creation"]["ephemeral_1h_input_tokens"].as_u64().unwrap_or(0).min(creation);
-    let id = message["id"].as_str().or_else(|| value["requestId"].as_str()).or_else(|| value["uuid"].as_str())?;
-    Some(Message {
+    let id = message["id"].as_str().or_else(|| value["requestId"].as_str()).or_else(|| value["uuid"].as_str());
+    let day = value["timestamp"].as_str().and_then(local_day);
+    let (Some(id), Some(day)) = (id, day) else { return Line::Unreadable };
+    Line::Usage(Message {
         id: id.to_string(),
-        day: local_day(value["timestamp"].as_str()?)?,
+        day,
         model: model.to_string(),
         branch: value["gitBranch"].as_str().unwrap_or("").to_string(),
         session: value["sessionId"].as_str().unwrap_or("").to_string(),
@@ -128,7 +151,14 @@ pub(crate) fn parse_claude_line(line: &str) -> Option<Message> {
 
 /// What a file contributed the last time it was read, so an unchanged file is not read again.
 #[derive(Default)]
-pub(crate) struct Cache(HashMap<PathBuf, (u64, SystemTime, Vec<Message>)>);
+pub(crate) struct Cache(HashMap<PathBuf, (u64, SystemTime, Vec<Message>, u64)>);
+
+/// What a read of the logs found: the messages, how many files they came from, and how many lines looked like usage but could not be read.
+pub(crate) struct Reading {
+    pub messages: Vec<Message>,
+    pub files: usize,
+    pub skipped_lines: u64,
+}
 
 fn jsonl_files(dir: &Path, since: SystemTime, found: &mut Vec<(PathBuf, u64, SystemTime)>) {
     let Ok(entries) = fs::read_dir(dir) else { return };
@@ -144,7 +174,7 @@ fn jsonl_files(dir: &Path, since: SystemTime, found: &mut Vec<(PathBuf, u64, Sys
 }
 
 /// Every Claude Code assistant message under `root` modified in the last `days`, each once.
-pub(crate) fn read_claude(root: &Path, days: i64, cache: &mut Cache) -> Vec<Message> {
+pub(crate) fn read_claude(root: &Path, days: i64, cache: &mut Cache) -> Reading {
     let since = SystemTime::now() - Duration::from_secs(days.max(1) as u64 * 86_400);
     let mut files = Vec::new();
     jsonl_files(root, since, &mut files);
@@ -152,12 +182,22 @@ pub(crate) fn read_claude(root: &Path, days: i64, cache: &mut Cache) -> Vec<Mess
     cache.0.retain(|path, _| live.contains(path));
     let mut seen = HashSet::new();
     let mut messages = Vec::new();
+    let mut skipped_lines = 0;
+    let file_count = files.len();
     for (path, length, modified) in files {
-        let fresh = cache.0.get(&path).is_some_and(|(cached_length, cached_modified, _)| *cached_length == length && *cached_modified == modified);
+        let fresh = cache.0.get(&path).is_some_and(|(cached_length, cached_modified, _, _)| *cached_length == length && *cached_modified == modified);
         if !fresh {
             let mut parsed: HashMap<String, Message> = HashMap::new();
-            if let Ok(text) = fs::read_to_string(&path) {
-                for message in text.lines().filter_map(parse_claude_line) {
+            let mut skipped = 0;
+            // A file that cannot be read at all counts as one line that was skipped, so it is not mistaken for an empty one.
+            match fs::read_to_string(&path) {
+                Err(_) => skipped += 1,
+                Ok(text) => for line in text.lines() {
+                    let message = match read_claude_line(line) {
+                        Line::Usage(message) => message,
+                        Line::Nothing => continue,
+                        Line::Unreadable => { skipped += 1; continue }
+                    };
                     // A message logged more than once (one line per content block) keeps its largest counts.
                     match parsed.get_mut(&message.id) {
                         Some(known) => {
@@ -169,17 +209,19 @@ pub(crate) fn read_claude(root: &Path, days: i64, cache: &mut Cache) -> Vec<Mess
                         }
                         None => { parsed.insert(message.id.clone(), message); }
                     }
-                }
+                },
             }
-            cache.0.insert(path.clone(), (length, modified, parsed.into_values().collect()));
+            cache.0.insert(path.clone(), (length, modified, parsed.into_values().collect(), skipped));
         }
-        for message in &cache.0[&path].2 {
+        let (_, _, found, skipped) = &cache.0[&path];
+        skipped_lines += skipped;
+        for message in found {
             if seen.insert(message.id.clone()) {
                 messages.push(message.clone());
             }
         }
     }
-    messages
+    Reading { messages, files: file_count, skipped_lines }
 }
 
 /// Messages as daily totals per model and branch, with the cost where the model has a price: the rows `POST /usage` takes.
@@ -246,13 +288,17 @@ pub(crate) fn read_claude_limits(dir: &Path) -> Option<Value> {
 /// Reads the logs and sends the last `LOOKBACK_DAYS` days of usage (and the latest limits reading) to pm. Returns how many daily rows.
 pub(crate) fn sync(api: &Api, cache: &mut Cache) -> Result<usize> {
     let rates = Rates::load();
-    let messages = read_claude(&home().join(".claude/projects"), LOOKBACK_DAYS, cache);
+    let reading = read_claude(&home().join(".claude/projects"), LOOKBACK_DAYS, cache);
+    let messages = &reading.messages;
     let now = Local::now();
     let from = (now - chrono::Duration::days(LOOKBACK_DAYS - 1)).format("%Y-%m-%d").to_string();
     let to = now.format("%Y-%m-%d").to_string();
-    let rows = daily_rows(&messages, &rates, &from);
+    let rows = daily_rows(messages, &rates, &from);
     let limits = read_claude_limits(&home().join(".t3/userdata/logs/provider"));
-    let mut body = json!({ "host": crate::agent::hostname(), "provider": "claude", "from": from, "to": to, "rows": rows });
+    let mut body = json!({
+        "host": crate::agent::hostname(), "provider": "claude", "from": from, "to": to, "rows": rows,
+        "reading": { "files": reading.files, "messages": messages.len(), "skipped_lines": reading.skipped_lines, "rates_found": !rates.is_empty(), "limits_found": limits.is_some() },
+    });
     if let Some(limits) = limits {
         body["limits"] = json!({ "claude": limits });
     }
@@ -345,9 +391,23 @@ pub(crate) fn usage_text(usage: &Value) -> String {
         lines.push(String::new());
         lines.push(limits_text(&usage["limits"]));
     }
+    if let Some(reading) = reading_text(&usage["reading"]) {
+        lines.push(String::new());
+        lines.push(reading);
+    }
     lines.push(String::new());
     lines.push("Cost is an estimate: tokens at the model's list price.".to_string());
     lines.join("\n")
+}
+
+/// How the last read of the logs went, and anything wrong with it: "Read 4 min ago: 128 files, 41,200 messages", then a line for each warning.
+pub(crate) fn reading_text(reading: &Value) -> Option<String> {
+    if reading["available"].as_bool() != Some(true) {
+        return None;
+    }
+    let mut lines = vec![format!("Logs read {} min ago: {} files, {} messages", num(reading, "age_minutes"), num(reading, "files"), num(reading, "messages"))];
+    lines.extend(reading["warnings"].as_array().into_iter().flatten().filter_map(Value::as_str).map(|warning| format!("Warning: {warning}")));
+    Some(lines.join("\n"))
 }
 
 #[cfg(test)]
@@ -387,8 +447,9 @@ mod tests {
         // The same message in another file (a resumed session) is not counted again.
         fs::write(project.join("b.jsonl"), line("m1", 50, "sdc-1-fix", "claude-sonnet-5-5")).unwrap();
         let mut cache = Cache::default();
-        let messages = read_claude(&root, 3650, &mut cache);
-        assert_eq!(messages.len(), 2, "{messages:?}");
+        let reading = read_claude(&root, 3650, &mut cache);
+        let messages = reading.messages;
+        assert_eq!((messages.len(), reading.files, reading.skipped_lines), (2, 2, 0), "{messages:?}");
         let rows = daily_rows(&messages, &rates(), "2000-01-01");
         let priced = rows.iter().find(|row| row["model"] == "claude-sonnet-5-5").unwrap();
         assert_eq!((priced["input_tokens"].as_u64(), priced["output_tokens"].as_u64(), priced["cache_read_tokens"].as_u64(), priced["cache_creation_tokens"].as_u64()), (Some(10), Some(50), Some(1000), Some(300)));
@@ -398,7 +459,25 @@ mod tests {
         let unpriced = rows.iter().find(|row| row["model"] == "claude-unpriced-9").unwrap();
         assert!(unpriced["cost_usd"].is_null(), "a model with no price has no cost, not a guess");
         // A second read of unchanged files uses the cache and says the same.
-        assert_eq!(read_claude(&root, 3650, &mut cache).len(), 2);
+        assert_eq!(read_claude(&root, 3650, &mut cache).messages.len(), 2);
+        fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn lines_that_look_like_usage_but_cannot_be_read_are_counted_not_dropped_silently() {
+        assert!(matches!(read_claude_line("not json with \"usage\" and \"assistant\""), Line::Unreadable));
+        // Usage with no id or no time (a log format that changed) is unreadable; a user line and a placeholder model are simply nothing.
+        assert!(matches!(read_claude_line(r#"{"type":"assistant","message":{"model":"claude-sonnet-5-5","usage":{"input_tokens":1}}}"#), Line::Unreadable));
+        assert!(matches!(read_claude_line(&line("m2", 1, "b", "<synthetic>")), Line::Nothing));
+        assert!(matches!(read_claude_line(r#"{"type":"user","message":{"content":"the \"usage\" of \"assistant\""}}"#), Line::Nothing));
+        let root = std::env::temp_dir().join(format!("pm-usage-skip-{}", std::process::id()));
+        fs::create_dir_all(&root).unwrap();
+        fs::write(root.join("a.jsonl"), [line("m1", 5, "b", "claude-sonnet-5-5"), "{broken \"usage\" \"assistant\"".to_string()].join("\n")).unwrap();
+        let mut cache = Cache::default();
+        let reading = read_claude(&root, 3650, &mut cache);
+        assert_eq!((reading.messages.len(), reading.skipped_lines), (1, 1));
+        // The count is kept with the cached file, so a read that finds it unchanged still reports it.
+        assert_eq!(read_claude(&root, 3650, &mut cache).skipped_lines, 1);
         fs::remove_dir_all(&root).ok();
     }
 
@@ -438,6 +517,9 @@ mod tests {
         assert!(text.contains("Claude limits: 5-hour 32% (resets 2026-12-12 20:30), weekly: reset since the last reading (read 7 min ago)"), "{text}");
         assert!(text.contains("Cost is an estimate"), "{text}");
         assert_eq!(limits_text(&json!({ "claude": { "available": false, "reason": "Limit not available: x" } })), "Claude: Limit not available: x");
+        assert_eq!(reading_text(&json!({ "available": false, "warnings": [] })), None);
+        let reading = json!({ "available": true, "age_minutes": 4, "files": 12, "messages": 340, "warnings": ["3 lines of Claude Code's logs could not be read"] });
+        assert_eq!(reading_text(&reading).unwrap(), "Logs read 4 min ago: 12 files, 340 messages\nWarning: 3 lines of Claude Code's logs could not be read");
         assert_eq!(cost_text(&json!({ "cost_usd": 0, "total_tokens": 10, "unpriced_tokens": 10 })), "unknown");
         assert_eq!(cost_text(&json!({ "cost_usd": 0.004, "total_tokens": 10, "unpriced_tokens": 0 })), "<$0.01");
     }
