@@ -80,7 +80,7 @@ export class PmStack extends Stack {
     });
 
     const platform = isArm ? ecrAssets.Platform.LINUX_ARM64 : ecrAssets.Platform.LINUX_AMD64;
-    // GitHub Actions only: the local docker driver can't export gha caches. Cache options don't affect asset hashes.
+    // GitHub Actions only: a local Docker without the containerd image store can't export gha caches. Cache options don't affect asset hashes.
     const ciCache = process.env.GITHUB_ACTIONS === 'true';
     const image = (target: string) =>
       new ecrAssets.DockerImageAsset(this, `${target}Image`, {

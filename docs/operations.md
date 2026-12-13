@@ -60,10 +60,11 @@ How the pipeline stays fast:
   detects it (`.github/actions/changes`) and skips its install and checks. The `check` status is still reported.
 - **The image build context** is only what the Dockerfile copies (`.dockerignore` lists it), so a change to anything else
   does not change the image hash and cannot trigger a redeploy. A new `COPY` in the Dockerfile needs a matching line there.
-- **Layers and caches:** the Docker layers (`type=gha` cache, one scope per image), the npm and Next.js build caches
-  (`buildkit-mounts`), npm's download cache and ESLint's cache are all restored between runs.
+- **Layers and caches:** the Docker layers (`type=gha` cache, one scope per image; the runner's own Docker exports it, so no
+  separate buildx builder is started), npm's download cache, ESLint's cache and CDK's lookup answers (`cdk.context.json`) are
+  restored between runs.
 - **The deploy** builds the api and web images at once, audits dependencies in the same job instead of waiting for another
-  runner, and skips the CDK app's type-check, which CI has already done.
+  runner, skips the CDK app's type-check (CI has already done it) and updates the stack without a change set.
 
 ## Secrets
 

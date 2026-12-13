@@ -71,29 +71,19 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "Deploying $version" >> "$GITHUB_STEP_SUMMARY"
 
-      # default-load keeps CDK's plain `docker build` + `docker push` flow working with the container builder.
-      - uses: docker/setup-buildx-action@v4
-        id: buildx
-        with:
-          driver-opts: default-load=true
-
-      # Exposes the cache service credentials BuildKit needs for `type=gha` layer caching (see cdk/lib/pm-stack.ts).
+      # Exposes the cache service credentials BuildKit needs for `type=gha` layer caching (see cdk/lib/pm-stack.ts). The
+      # runner's Docker uses the containerd image store, whose own builder exports to that cache, so there is no
+      # docker/setup-buildx-action here: CDK's builds ran on the default builder anyway (its log says `building with
+      # "default" instance using docker driver`), and the extra builder cost 9 seconds to start. For the same reason there
+      # is no buildkit-cache-dance, whose npm and Next.js cache held 627 bytes. The Docker layer cache does that job.
       - uses: crazy-max/ghaction-github-runtime@v4
 
-      # Persists the Dockerfile's RUN --mount=type=cache dirs (npm, Next.js), which the layer cache does not cover.
+      # CDK looks up the availability zones once and keeps the answer in cdk.context.json. Without it every deploy
+      # synthesizes the app twice, the second time with the answer. The key changes with the stack's code.
       - uses: actions/cache@v6
         with:
-          path: buildkit-mounts
-          key: buildkit-mounts-${{ hashFiles('Dockerfile', 'package-lock.json') }}-${{ github.sha }}
-          restore-keys: |
-            buildkit-mounts-${{ hashFiles('Dockerfile', 'package-lock.json') }}-
-            buildkit-mounts-
-
-      - uses: reproducible-containers/buildkit-cache-dance@v3
-        with:
-          builder: ${{ steps.buildx.outputs.name }}
-          dockerfile: Dockerfile
-          cache-dir: buildkit-mounts
+          path: cdk/cdk.context.json
+          key: cdk-context-${{ hashFiles('cdk/bin/**', 'cdk/lib/**') }}
 
       - uses: aws-actions/configure-aws-credentials@v6
         with:
