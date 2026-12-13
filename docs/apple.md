@@ -92,7 +92,7 @@ changed on both sides is marked **Conflict copy**, with a note on what to do abo
 (*Saving…*, *Saved*, *Not saved: …*). The iPhone and iPad have no folder of their own: their notes live in pm and reach the Mac
 through the agent.
 
-Which Google calendars to plan around or ignore, and which existing calendar planned events are added to, are set in the app's Settings (⌘,); like every planning setting they are yours alone (the app is signed in as you). Not in the app yet (use the web app): creating and editing clients, connecting accounts, the other planning settings, source settings and quick links.
+Settings (⌘,) → Planning has **Plan ahead** (plan the next working day on chosen weekdays at a time, and next week on one weekday at a time, made by the server, see [planning](planning.md#planning-ahead-automatically); a plan it made says *Planned automatically*), and which Google calendars to plan around or ignore, and which existing calendar planned events are added to; like every planning setting they are yours alone (the app is signed in as you). Not in the app yet (use the web app): creating and editing clients, connecting accounts, the other planning settings (hours, breaks, block sizes), source settings and quick links.
 
 ## Call Transcription (Mac)
 

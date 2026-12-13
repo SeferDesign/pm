@@ -3,6 +3,7 @@ import { initializeSchema } from './db/schema.js';
 import { MySqlStore } from './db/store.js';
 import { startSyncWorker } from './jobs/sync-worker.js';
 import { startNotificationWorker } from './jobs/notification-worker.js';
+import { startAutoPlanWorker } from './jobs/auto-plan-worker.js';
 import { createNotifier } from './notifications/service.js';
 import { pulse } from './pulse.js';
 import { createLatestRelease } from './release.js';
@@ -27,11 +28,12 @@ const stopSync = startSyncWorker(store);
 const notifier = createNotifier({ store, pulse, appUrl: process.env.PUBLIC_APP_URL });
 const stopNotifications = startNotificationWorker(notifier);
 const app = createApp({ store, notifier, latestRelease: createLatestRelease() });
+const stopAutoPlan = startAutoPlanWorker(app.autoPlanner);
 const PORT = process.env.PORT || 3000;
 
 const server = serveWithShutdown(app, PORT, {
   onListening: () => console.log(`API listening on http://localhost:${PORT}`),
-  cleanup: async () => { stopSync(); stopNotifications(); await closePool(); }
+  cleanup: async () => { stopSync(); stopNotifications(); stopAutoPlan(); await closePool(); }
 });
 process.removeAllListeners('unhandledRejection');
 installProcessGuards(server);

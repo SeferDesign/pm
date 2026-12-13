@@ -7,10 +7,10 @@ const MINUTE = 60_000;
 
 /**
  * Blocks for the days given: [{ day, slots: [{ start, end }] }]. Every block is { task_id, title, start, end, reason }
- * with start and end in ms. A task bigger than one block is split; one that does not fit is returned as deferred.
+ * with start and end in ms (a day may say how many minutes are `used` already, which count against the day's most). A task bigger than one block is split; one that does not fit is returned as deferred.
  */
 export function proposeBlocks({ days, candidates, settings, zone = 'UTC' }) {
-  const free = days.map((item) => ({ day: item.day, slots: item.slots.map((slot) => ({ ...slot })), used: 0 }));
+  const free = days.map((item) => ({ day: item.day, slots: item.slots.map((slot) => ({ ...slot })), used: item.used || 0 }));
   const blocks = [];
   const deferred = [];
   const minBlock = settings.min_block_minutes;

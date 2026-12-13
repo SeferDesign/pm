@@ -20,6 +20,7 @@ export class MemoryStore {
     this.notifications = [];
     this.notificationSettings = new Map();
     this.pushDevices = [];
+    this.autoPlanRuns = [];
     this.syncRuns = new Map();
     // Users, sessions, API keys, passkeys and OAuth.
     Object.assign(this, createAccountsMemory());
@@ -289,7 +290,7 @@ export class MemoryStore {
     return calendar ?? null;
   }
   async createPlan(plan) {
-    const created = { id: this.plans.length + 1, plan_by: 'task', status: 'proposed', source: 'rules', summary: null, note: null, instruction: null, blocks: [], deferred: [], ignored_events: [], request: null, revision: 1, locked_at: null, ...plan };
+    const created = { id: this.plans.length + 1, plan_by: 'task', origin: null, considered: null, status: 'proposed', source: 'rules', summary: null, note: null, instruction: null, blocks: [], deferred: [], ignored_events: [], request: null, revision: 1, locked_at: null, ...plan };
     this.plans.push(created);
     return created;
   }
@@ -301,6 +302,17 @@ export class MemoryStore {
   }
   async listPlans({ from, to, kind, status, userId } = {}) {
     return [...this.plans].reverse().filter((plan) => (!userId || !plan.user_id || plan.user_id === userId) && (!from || plan.end_date >= from) && (!to || plan.start_date <= to) && (!kind || plan.kind === kind) && (!status || plan.status === status));
+  }
+  async claimAutoPlan(userId, kind, runDay) {
+    if (this.autoPlanRuns.some((run) => run.user_id === Number(userId) && run.kind === kind && run.run_day === runDay)) return false;
+    this.autoPlanRuns.push({ user_id: Number(userId), kind, run_day: runDay, plan_id: null, outcome: null, pending: false });
+    return true;
+  }
+  async finishAutoPlan(userId, kind, runDay, { plan_id = null, outcome = null, pending = false } = {}) {
+    Object.assign(this.autoPlanRuns.find((run) => run.user_id === Number(userId) && run.kind === kind && run.run_day === runDay), { plan_id, outcome, pending });
+  }
+  async listPendingAutoPlans() {
+    return this.autoPlanRuns.filter((run) => run.pending).map(({ user_id, kind, run_day, plan_id }) => ({ user_id, kind, run_day, plan_id }));
   }
   async deletePlan(id) {
     const before = this.plans.length;

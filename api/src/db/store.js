@@ -11,6 +11,7 @@ import { projectsMethods } from './store/projects.js';
 import { tasksMethods } from './store/tasks.js';
 import { calendarsMethods } from './store/calendars.js';
 import { plansMethods } from './store/plans.js';
+import { autoPlansMethods } from './store/auto-plans.js';
 import { launchesMethods } from './store/launches.js';
 import { pmNotesMethods } from './store/pm-notes.js';
 import { syncSettingsMethods } from './store/sync-settings.js';
@@ -32,7 +33,7 @@ export class MySqlStore {
 }
 
 const modules = [
-  clientsMethods, projectsMethods, tasksMethods, calendarsMethods, plansMethods, launchesMethods, pmNotesMethods, syncSettingsMethods,
+  clientsMethods, projectsMethods, tasksMethods, calendarsMethods, plansMethods, autoPlansMethods, launchesMethods, pmNotesMethods, syncSettingsMethods,
   accountsMethods, usersMethods, credentialsMethods, oauthMethods, notificationsMethods, usageMethods, imagesMethods
 ];
 for (const methods of modules) {

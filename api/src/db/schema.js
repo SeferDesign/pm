@@ -524,9 +524,27 @@ export const migrations = [
   [72, 'ALTER TABLE projects DROP COLUMN notes_file'],
   [73, "DELETE FROM sync_runs WHERE source = 'markdown'"],
   [74, "DELETE FROM settings WHERE name IN ('notes_app', 'notes_root_host')"],
+  // Planning ahead on a schedule: a plan says it was made automatically (origin 'auto'), and what it had weighed (the ids of the
+  // candidates), so a later automatic run adds only what is new since, instead of putting back what you took out by hand.
+  [75, "ALTER TABLE plans ADD COLUMN origin VARCHAR(8) NULL AFTER plan_by, ADD COLUMN considered JSON NULL AFTER deferred"],
+  // Each automatic run, once per person, kind and day it ran (the unique key is the claim, so two servers do not both plan). `pending`
+  // holds a run whose plan is waiting for the AI: the person is told when it settles.
+  [76, `CREATE TABLE IF NOT EXISTS auto_plan_runs (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL,
+    kind VARCHAR(8) NOT NULL,
+    run_day DATE NOT NULL,
+    plan_id BIGINT UNSIGNED NULL,
+    outcome VARCHAR(12) NULL,
+    pending BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT auto_plan_runs_user_fk FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+    UNIQUE INDEX auto_plan_runs_unique (user_id, kind, run_day)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`],
   // Pictures pasted or dropped into a note or a description (images.js): the compressed bytes, found by a random token that is
-  // also the address, so the picture shows wherever the Markdown does (the web, the apps, the Mac copy of a note).
-  [75, `CREATE TABLE IF NOT EXISTS images (
+  // also the address, so the picture shows wherever the Markdown does (the web, the apps, the Mac copy of a note). Only the local
+  // stack and the tests keep them here; the cloud keeps them in the CDN bucket.
+  [77, `CREATE TABLE IF NOT EXISTS images (
     token CHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL PRIMARY KEY,
     content_type VARCHAR(32) NOT NULL,
     bytes INT UNSIGNED NOT NULL,

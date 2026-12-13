@@ -12,6 +12,7 @@ web app, the `pm` command and the Apple apps all show the same list; each person
 | `overdue` | An open task is past the day it was due, or past the day you planned it for. A waiting task is never late; its follow-up day tells you instead ("Follow up: …", once, under this same switch). A task counts when you planned it, or when it comes from a project that reads only what is assigned to you. Once per task per date (planning it for another day, which then passes, tells you again). |
 | `assigned` | A task is new to your list in a project that reads only what is assigned to you, or came back to it (reassigned to you), and someone else assigned it: the title says who when the source does (see [assigned to you](sources.md#when-someone-else-assigns-a-task-to-you)). Off by default; the Today page lists these whatever you choose here. |
 | `agent` | An agent pm started finished, or is waiting on you (from `pm agent`'s view of its T3 thread), or its launch failed to start. |
+| `plan` | A plan pm made for you on a schedule is ready (once the AI has answered, when it is on), a plan you already had for that day or week was adjusted (what changed is listed), or one could not be made. See [planning ahead](planning.md#planning-ahead-automatically). On by default once a channel is chosen. |
 | `source` | A source failed three syncs in a row (an expired token, say), or a connected account needs connecting again. Once per streak. |
 
 The first time pm looks for a kind of notification, what is already there (the tasks that are already overdue, the review

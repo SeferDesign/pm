@@ -261,7 +261,7 @@ struct NotificationsSection: View {
     }
 }
 
-private extension View {
+extension View {
     /// A typed-in time field on the Mac; the compact picker on iPhone and iPad.
     @ViewBuilder func notificationTimeStyle() -> some View {
         #if os(macOS)

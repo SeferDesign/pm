@@ -232,6 +232,17 @@ export async function buildContext(deps, { kind, date, by = null, now = Date.now
 
 // ------------------------------------------------------------------------------------------------------------ plans
 
+// A plan waiting for the AI for longer than this gives up and keeps the rule-based one.
+export const draftingTimeoutMs = 3 * 60_000;
+
+/** A plan that has waited too long for the AI is settled as the rule-based plan, so nobody waits forever. */
+export async function settleDrafting(store, plan) {
+  if (plan.status === 'drafting' && Date.now() - Date.parse(`${plan.updated_at || plan.created_at || new Date().toISOString()}`.replace(' ', 'T').replace(/Z?$/, 'Z')) > draftingTimeoutMs) {
+    return store.updatePlan(plan.id, { status: 'proposed', request: null, note: 'The AI did not answer in time, so this is the rule-based plan.' });
+  }
+  return plan;
+}
+
 /** A task as a plan by `by` sees it: its own title, or "Client - project" with the task listed under it. */
 const unitOf = (task, by) => (by === 'project'
   ? { title: projectLabel({ client: task.client_name, project: task.project_name }), tasks: [{ id: task.id, title: task.title, url: task.url || null }] }
@@ -250,7 +261,7 @@ function summaryOf(blocks, deferred, days) {
  * A new plan for a day or a week. The rule-based plan is made at once, so there is always something to look at; when Claude
  * is wanted and the agent is running it is asked for a better one, and the plan stays "drafting" until that comes back.
  */
-export async function createPlan(deps, { kind, date, by = null, instruction = null, claude = true, device = false, now = Date.now() }) {
+export async function createPlan(deps, { kind, date, by = null, instruction = null, claude = true, device = false, origin = null, now = Date.now() }) {
   const { store } = deps;
   const context = await buildContext(deps, { kind, date, by, now });
   // Nothing is planned in the past: a day before today, or a week that is over (a week that has begun is planned from today on).
@@ -258,7 +269,7 @@ export async function createPlan(deps, { kind, date, by = null, instruction = nu
   if (!context.days.length) fail(409, kind === 'week' ? 'There are no working days left in that week' : 'That is not a day pm can plan');
   const drafted = await draftPlan(deps, context, { instruction, claude, device, now });
   const days = context.days.map((item) => item.day);
-  const plan = await store.createPlan({ user_id: deps.userId ?? null, kind, plan_by: context.by, start_date: days[0], end_date: days.at(-1), instruction, ...drafted });
+  const plan = await store.createPlan({ user_id: deps.userId ?? null, kind, plan_by: context.by, origin, start_date: days[0], end_date: days.at(-1), instruction, ...drafted });
   if (drafted.status === 'drafting' && !device) await store.createLaunch({ action: 'plan', title: `Plan ${plan.start_date}`, options: { plan_id: plan.id } });
   return plan;
 }
@@ -283,7 +294,7 @@ async function draftPlan(deps, context, { instruction, claude, device = false, n
       note = 'pm agent is not running on your Mac, so this is the rule-based plan. Start it with `pm agent install` to have AI plan.';
     }
   }
-  return { status, source: 'rules', summary: summaryOf(ready, deferred, context.days), note, blocks: ready, deferred, request };
+  return { status, source: 'rules', summary: summaryOf(ready, deferred, context.days), note, blocks: ready, deferred, considered: context.candidates.map((task) => task.id), request };
 }
 
 /**
@@ -341,7 +352,7 @@ export async function applyProposal(deps, plan, { output, error }) {
   const notes = [...parsed.dropped, ...problems.map((item) => `a block for task ${item.block.task_id} was dropped: ${item.reason}`)];
   return settled({
     source: plan.request?.via === 'device' ? 'device' : 'claude', blocks: withIds(valid.map((block) => ({ ...block, tasks: context.candidates.find((task) => task.id === block.task_id)?.tasks, id: undefined }))), deferred: parsed.deferred,
-    summary: parsed.summary || summaryOf(valid, parsed.deferred, context.days), note: notes.length ? `The AI's plan was adjusted: ${notes.slice(0, 3).join('; ')}.` : null,
+    considered: context.candidates.map((task) => task.id), summary: parsed.summary || summaryOf(valid, parsed.deferred, context.days), note: notes.length ? `The AI's plan was adjusted: ${notes.slice(0, 3).join('; ')}.` : null,
     revision: plan.revision + 1
   });
 }
@@ -367,7 +378,7 @@ export async function revisePlan(deps, plan, instruction, { device = false, now 
  * Saves blocks you edited by hand. They have to be possible (free time, no overlaps); otherwise nothing is saved. Blocks
  * that were already on the calendar and are now gone are kept, marked removed, until the next booking deletes their events.
  */
-export async function editBlocks(deps, plan, edited, { now = Date.now() } = {}) {
+export async function editBlocks(deps, plan, edited, { now = Date.now(), extra = {} } = {}) {
   const { store } = deps;
   const context = await buildContext(deps, { kind: plan.kind, date: plan.start_date, by: plan.plan_by, now, ignored: plan.ignored_events });
   const known = new Map(plan.blocks.filter((block) => !block.removed).map((block) => [block.id, block]));
@@ -394,19 +405,15 @@ export async function editBlocks(deps, plan, edited, { now = Date.now() } = {}) 
   return store.updatePlan(plan.id, {
     blocks: [...blocks, ...orphans, ...leftover.filter((block) => !orphans.some((orphan) => orphan.id === block.id))],
     status: plan.status === 'locked' ? 'proposed' : plan.status, source: plan.source === 'claude' ? 'claude' : plan.source,
-    summary: summaryOf(blocks, plan.deferred, context.days), revision: plan.revision + 1
+    summary: summaryOf(blocks, extra.deferred ?? plan.deferred, context.days), revision: plan.revision + 1, ...extra
   });
 }
 
-/** Adds one task to a plan, in the first free time it fits (or `minutes` long). */
-export async function addTaskToPlan(deps, plan, taskId, { minutes = null, now = Date.now() } = {}) {
-  const context = await buildContext(deps, { kind: plan.kind, date: plan.start_date, by: plan.plan_by, now, ignored: plan.ignored_events });
-  const task = await deps.store.getTask(taskId);
-  if (!task || task.state === 'done') fail(400, 'That task cannot be planned');
-  const live = plan.blocks.filter((block) => !block.removed);
-  // Free time that the plan's own blocks have not used.
-  const slots = context.days.map((day) => ({
+/** Free time a plan's own blocks have not used, by day, with the minutes the blocks already take (they count against the day's most). */
+function leftoverSlots(context, live) {
+  return context.days.map((day) => ({
     day: day.day,
+    used: Math.round(live.filter((block) => dayOf(block.start, context.zone) === day.day).reduce((sum, block) => sum + (block.end - block.start), 0) / MINUTE),
     slots: day.slots.flatMap((slot) => {
       const inside = live.filter((block) => block.start < slot.end && block.end > slot.start).sort((a, b) => a.start - b.start);
       const pieces = [];
@@ -419,6 +426,15 @@ export async function addTaskToPlan(deps, plan, taskId, { minutes = null, now = 
       return pieces.filter((piece) => piece.end - piece.start >= context.settings.min_block_minutes * MINUTE);
     })
   }));
+}
+
+/** Adds one task to a plan, in the first free time it fits (or `minutes` long). */
+export async function addTaskToPlan(deps, plan, taskId, { minutes = null, now = Date.now() } = {}) {
+  const context = await buildContext(deps, { kind: plan.kind, date: plan.start_date, by: plan.plan_by, now, ignored: plan.ignored_events });
+  const task = await deps.store.getTask(taskId);
+  if (!task || task.state === 'done') fail(400, 'That task cannot be planned');
+  const live = plan.blocks.filter((block) => !block.removed);
+  const slots = leftoverSlots(context, live);
   const wanted = minutes || task.estimate_minutes || task.source_estimate_minutes || context.settings.default_task_minutes;
   const { blocks } = proposeBlocks({
     days: slots, settings: { ...context.settings, max_focus_minutes: 1440 },
@@ -426,6 +442,83 @@ export async function addTaskToPlan(deps, plan, taskId, { minutes = null, now = 
   });
   if (!blocks.length) fail(409, 'There is no free time left for that');
   return editBlocks(deps, plan, [...live, ...blocks.map((block) => ({ ...block, id: null }))], { now });
+}
+
+
+/** "09:00", or "Tue 09:00" in a week: a time as plain text, which each client then writes the way its reader does. */
+const stamp = (ms, zone, week) => `${week ? `${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][weekdayOf(dayOf(ms, zone))]} ` : ''}${formatLocal(ms, zone).slice(11)}`;
+
+/**
+ * Brings a plan that already exists up to date, for planning ahead: what still works stays where it is (booked or not), what no longer
+ * works goes (the task is done, waiting or blocked, or a meeting now sits on its time), and what is new since the plan was made
+ * (tasks it never weighed) or no longer fits is placed in the time that is left. It never starts over, so nothing you moved or
+ * took out by hand comes back. Returns `{ plan, changes }`, `changes` being null when nothing needed to change. A booked plan whose
+ * blocks change is a proposal again (as after any edit): its events stay on the calendar until it is booked again.
+ */
+export async function adjustPlan(deps, plan, { now = Date.now() } = {}) {
+  const context = await buildContext(deps, { kind: plan.kind, date: plan.start_date, by: plan.plan_by, now, ignored: plan.ignored_events });
+  if (plan.end_date < context.today) fail(409, 'That plan is for days before today, so it cannot be adjusted');
+  const wanted = new Map(context.candidates.map((task) => [task.id, task]));
+  // Planned by project, a block is named after the project's best task; when that one is finished the project's next best is its name.
+  const leadOf = new Map(context.candidates.flatMap((task) => (task.tasks || []).map((item) => [item.id, task.id])));
+  const renamed = new Set();
+  const live = plan.blocks.filter((block) => !block.removed).map((block) => {
+    const lead = wanted.has(block.task_id) ? null : (block.tasks || []).map((item) => leadOf.get(item.id)).find(Boolean);
+    if (lead) renamed.add(lead);
+    return lead ? { ...block, task_id: lead } : block;
+  });
+  const { valid, problems } = validateBlocks(live, { slotsByDay: context.days, taskIds: new Set(wanted.keys()), minMinutes: 5 });
+  const weighed = new Set([...(plan.considered ?? [...live.map((block) => block.task_id), ...plan.deferred.map((item) => item.task_id)]), ...renamed]);
+  const kept = new Set(valid.map((block) => block.task_id));
+  // What is lost: blocks that no longer work. Still wanted ones are placed again; the rest are gone.
+  const lost = problems.map((item) => item.block);
+  const gone = lost.filter((block) => !wanted.has(block.task_id));
+  const displaced = [...new Set(lost.filter((block) => wanted.has(block.task_id)).map((block) => block.task_id))].map((id) => {
+    const minutes = Math.round(lost.filter((block) => block.task_id === id).reduce((sum, block) => sum + (block.end - block.start), 0) / MINUTE);
+    return { ...wanted.get(id), estimate: minutes, estimated: false, flexible: false };
+  });
+  const fresh = context.candidates.filter((task) => !weighed.has(task.id) && !kept.has(task.id) && !displaced.some((item) => item.id === task.id));
+  const { blocks: placed, deferred: unplaced } = proposeBlocks({
+    days: leftoverSlots(context, valid), candidates: [...displaced, ...fresh], settings: context.settings, zone: context.zone
+  });
+  const week = plan.kind === 'week';
+  const placedFor = (id) => placed.filter((block) => block.task_id === id);
+  const changes = {
+    added: fresh.filter((task) => placedFor(task.id).length).map((task) => ({ title: task.title, start: placedFor(task.id)[0].start })),
+    moved: displaced.filter((task) => placedFor(task.id).length).map((task) => ({ title: task.title, start: placedFor(task.id)[0].start })),
+    removed: [
+      ...gone.map((block) => ({ title: block.title, reason: 'it is done, waiting or no longer needs planning' })),
+      ...displaced.filter((task) => !placedFor(task.id).length).map((task) => ({ title: task.title, reason: 'it no longer fits (a meeting or a change to your free time)' }))
+    ],
+    unplaced: fresh.filter((task) => !placedFor(task.id).length).map((task) => ({ title: task.title }))
+  };
+  const none = !Object.values(changes).some((list) => list.length);
+  if (none) return { plan, changes: null };
+  const deferred = [
+    ...plan.deferred.filter((item) => wanted.has(item.task_id) && !placedFor(item.task_id).length),
+    ...unplaced.filter((item) => !displaced.some((task) => task.id === item.task_id) || !placedFor(item.task_id).length).map((item) => ({ task_id: item.task_id, reason: item.reason }))
+  ].filter((item, index, all) => all.findIndex((other) => other.task_id === item.task_id) === index);
+  const note = adjustmentNote(changes, { zone: context.zone, week });
+  const updated = await editBlocks(deps, plan, [...valid, ...placed.map((block) => ({ ...block, id: null }))], {
+    now, extra: { deferred, considered: context.candidates.map((task) => task.id), note }
+  });
+  return { plan: updated, changes: { ...changes, zone: context.zone, week } };
+}
+
+/** What changed in a plan as lines of text: `at(ms)` writes a time. */
+export function describeAdjustments(changes, at) {
+  return [
+    ...changes.added.map((item) => `Added ${item.title} at ${at(item.start)}`),
+    ...changes.moved.map((item) => `Moved ${item.title} to ${at(item.start)}`),
+    ...changes.removed.map((item) => `Removed ${item.title} (${item.reason})`),
+    ...changes.unplaced.map((item) => `${item.title} did not fit`)
+  ];
+}
+
+/** The note kept on a plan that was adjusted: one short line (it is read on the plan itself), cut to fit what a plan's note can hold. */
+function adjustmentNote(changes, { zone, week }) {
+  const text = `Adjusted automatically: ${describeAdjustments(changes, (ms) => stamp(ms, zone, week)).join('; ')}.`;
+  return text.length > 480 ? `${text.slice(0, 479)}…` : text;
 }
 
 // -------------------------------------------------------------------------------------------------------------- lock
@@ -545,7 +638,7 @@ export async function describePlan(deps, plan, { now = Date.now() } = {}) {
   const context = await buildContext(deps, { kind: plan.kind, date: plan.start_date, by: plan.plan_by, now, ignored: plan.ignored_events });
   const live = plan.blocks.filter((block) => !block.removed);
   return {
-    id: plan.id, kind: plan.kind, by: plan.plan_by || 'task', start_date: plan.start_date, end_date: plan.end_date, status: plan.status, source: plan.source, summary: localizeTimes(plan.summary, deps.locale),
+    id: plan.id, kind: plan.kind, by: plan.plan_by || 'task', origin: plan.origin || null, start_date: plan.start_date, end_date: plan.end_date, status: plan.status, source: plan.source, summary: localizeTimes(plan.summary, deps.locale),
     note: localizeTimes(plan.note, deps.locale), device_request: plan.status === 'drafting' && plan.request?.via === 'device' ? { system: plan.request.system, prompt: plan.request.prompt } : null, instruction: plan.instruction, revision: plan.revision, locked_at: plan.locked_at, zone: context.zone,
     settings: { work_start: context.settings.work_start, work_end: context.settings.work_end },
     rules: describeRules(context.settings, deps.locale),

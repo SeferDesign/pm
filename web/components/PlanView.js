@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { LoaderCircle, CalendarPlus, CalendarX, Plus, Sparkles, Trash2, Undo2, X, RotateCw } from 'lucide-react';
+import { LoaderCircle, CalendarClock, CalendarPlus, CalendarX, Plus, Sparkles, Trash2, Undo2, X, RotateCw } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { useClock, useLocalized } from './LocaleProvider.js';
@@ -91,6 +91,7 @@ export default function PlanView({ initial, past = false }) {
       <div className="flex flex-wrap items-center gap-3">
         <Badge variant={locked ? 'default' : 'outline'}>{drafting ? <LoaderCircle className="animate-spin" aria-hidden="true" /> : null}{statusText[plan.status]}</Badge>
         {plan.source === 'claude' || plan.source === 'device' ? <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><Sparkles className="size-3.5" aria-hidden="true" /> By AI ({plan.source === 'device' ? 'Apple FM' : 'Claude'})</span> : plan.source === 'rules' ? <span className="text-xs text-muted-foreground">By rules</span> : null}
+        {plan.origin === 'auto' ? <span className="inline-flex items-center gap-1 text-xs text-muted-foreground"><CalendarClock className="size-3.5" aria-hidden="true" /> Planned automatically</span> : null}
         <div className="flex flex-wrap items-center gap-2 max-sm:w-full sm:ml-auto">
           {locked ? (
             <Button variant="outline" size="sm" disabled={busy} onClick={() => run('unlock', () => apiFetch(`/plans/${plan.id}/unlock`, { method: 'POST' }), 'Removed from your calendar')}><CalendarX aria-hidden="true" /> Unbook</Button>

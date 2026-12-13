@@ -23,6 +23,12 @@ export const usersMethods = {
     return rows[0];
   },
 
+  /** Everyone who can sign in, for what runs for each person (planning ahead). */
+  async listUsers() {
+    const [rows] = await this.pool.execute('SELECT id, email FROM users ORDER BY id');
+    return rows;
+  },
+
   async getUserProfile(id) {
     const [rows] = await this.pool.execute(
       `SELECT id, email, COALESCE(first_name, '') AS first_name, COALESCE(last_name, '') AS last_name
