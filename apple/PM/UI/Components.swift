@@ -670,3 +670,55 @@ struct FlowLayout: Layout {
         return (CGSize(width: maxX, height: y + rowHeight), origins)
     }
 }
+
+/// Days and weeks that hold more planned work than the working day does ("Thursday has 9h planned in a 6h day, and 3 tasks are due that
+/// week."), each with one button that pushes the lowest-ranked work to the next day with room.
+struct CapacityBanner: View {
+    var warnings: [CapacityWarning]
+    @Environment(AppSession.self) private var session
+    @State private var busy = false
+
+    var body: some View {
+        if !warnings.isEmpty {
+            VStack(spacing: 0) {
+                ForEach(warnings) { warning in
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Lucide("triangle-alert", size: 14).foregroundStyle(Theme.inProgress)
+                            Text(warning.message).font(Theme.body).foregroundStyle(Theme.primary).fixedSize(horizontal: false, vertical: true)
+                        }
+                        if warning.canMove {
+                            Button(warning.action, icon: "calendar-arrow-down") {
+                                busy = true
+                                Task { await session.relieve(warning); busy = false }
+                            }
+                            .buttonStyle(.quiet).disabled(busy)
+                        } else {
+                            Text(warning.suggestion).font(Theme.small).foregroundStyle(Theme.secondary).padding(.leading, 22)
+                        }
+                    }
+                    .padding(.horizontal, 20).padding(.vertical, 10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Theme.inProgress.opacity(0.10))
+                    .accessibilityElement(children: .contain)
+                    Divider().overlay(Theme.divider)
+                }
+            }
+        }
+    }
+}
+
+/// The overbooked days and weeks between two days, read when the screen appears and whenever anything changes, shown as the banner. `keep`
+/// narrows them to what the screen is about (one day of the planner).
+struct CapacityBannerLoader: View {
+    var from: String
+    var to: String
+    var keep: (@Sendable (CapacityWarning) -> Bool)?
+    @Environment(AppSession.self) private var session
+    @State private var warnings: [CapacityWarning] = []
+
+    var body: some View {
+        CapacityBanner(warnings: warnings.filter { keep?($0) ?? true })
+            .task(id: "\(session.revision)-\(from)-\(to)") { warnings = await session.capacityWarnings(from: from, to: to) }
+    }
+}

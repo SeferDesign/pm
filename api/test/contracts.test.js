@@ -32,6 +32,8 @@ function steady(value, key = '') {
   if (value && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([name, item]) => [name, steady(item, name)]));
   if (typeof value === 'string' && isoTime.test(value)) return '2026-01-01T00:00:00.000Z';
   if (typeof value === 'string' && sqlTime.test(value)) return '2026-01-01 00:00:00';
+  // The day it is now, in answers that say so.
+  if (key === 'today' && /^\d{4}-\d{2}-\d{2}$/.test(value)) return '2026-01-01';
   if (key === 'version' && typeof value === 'string' && /^[0-9a-f]+\.\d+$/.test(value)) return 'run.0';
   return value;
 }
@@ -143,8 +145,25 @@ test('finished tasks can be listed by how they ended, the latest first', { skip 
   assert.ok((await ids('open')).every((entry) => entry.endsWith(':null')), 'a task that is not finished has no outcome');
 });
 
+// Overbooking is asked about days far enough ahead that it does not depend on the day the test runs: a Thursday with 8 hours planned in a 6-hour day.
+test('the capacity answer is the one the clients are tested against', { skip }, async (t) => {
+  const { app, store } = await seeded(await mysqlStore(t));
+  const base = { client_id: 1, project_id: 1, source: 'linear', scope: 'linear:site', kind: 'issue', state: 'open', status: 'Todo', seen_at: '2026-12-01 00:00:00' };
+  // A task's own planned day is pm's, so it is set after the sync made the task.
+  const plan = async (task, day) => store.updateTask((await store.upsertTask({ ...base, ...task })).id, { planned_for: day });
+  await plan({ external_id: 'SDC-20', title: 'Write the launch copy', source_estimate_minutes: 300 }, '2030-06-13');
+  await plan({ external_id: 'SDC-21', title: 'Review the footer' }, '2030-06-13');
+  await plan({ external_id: 'SDC-22', title: 'Send the invoice', due_date: '2030-06-14' }, '2030-06-13');
+  await plan({ external_id: 'SDC-23', title: 'Update the sitemap', due_date: '2030-06-14' }, null);
+  const actual = await contract(app, 'capacity', '/v1/capacity?from=2030-06-10&to=2030-06-16');
+  assert.equal(actual.warnings.length, 1);
+  assert.match(actual.warnings[0].message, /^Jun 13 has 7h planned in a 6h day, and 2 tasks are due that week\.$/);
+});
+
+const contractNames = [...endpoints.map(([name]) => name), 'capacity'];
+
 test('every contract file belongs to an endpoint above', { skip }, async () => {
   if (update) return;
   const files = (await fs.readdir(folder)).filter((file) => file.endsWith('.json')).map((file) => file.replace(/\.json$/, ''));
-  assert.deepEqual(files.sort(), endpoints.map(([name]) => name).sort());
+  assert.deepEqual(files.sort(), contractNames.sort());
 });

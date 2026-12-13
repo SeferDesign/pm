@@ -86,8 +86,14 @@ pub(crate) enum Cmd {
         /// With --seen: only these tasks.
         ids: Vec<u64>,
     },
-    /// What needs working on now: open tasks that are overdue or planned or due today or tomorrow.
+    /// What needs working on now: open tasks that are overdue or planned or due today or tomorrow, with a warning for any day or week booked with more than the working day holds.
     Today,
+    /// Days and weeks with more planned than the working day holds. `--fix` pushes the lowest-ranked work to the next day with room (it changes the day pm keeps for a task, never anything at its source).
+    Capacity {
+        /// Push the lowest-ranked work off each overbooked day or week.
+        #[arg(long)]
+        fix: bool,
+    },
     /// The task to work on next: the earliest of what `pm today` lists that is not a pull request and has no agent on it. `--start` starts an agent on it, as `pm launch` does.
     Next {
         /// Start an agent on it (in the project's app, else the one chosen in Settings).

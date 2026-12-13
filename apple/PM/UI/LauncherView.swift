@@ -17,6 +17,8 @@ struct LauncherItem: Identifiable, Hashable {
         /// The Tasks page, showing what is waiting on someone else.
         case waitingOnOthers
         case goTo(Route)
+        /// Push the lowest-ranked work off an overbooked day or week to the next day with room.
+        case relieve(CapacityWarning)
         /// Mac only: records the call you are on.
         case recordMeeting
     }
@@ -240,6 +242,11 @@ final class LauncherModel {
             var list: [LauncherItem] = []
             let meetings = upNext.prefix(2)
             list += meetings.map { eventItem($0, section: "Up next") }
+            // Days booked past what the working day holds, with the one-step fix.
+            list += session.overbooked.prefix(2).map { warning in
+                LauncherItem(id: "overbooked-\(warning.id)", section: "Overbooked", title: warning.message, subtitle: warning.suggestion, icon: warning.canMove ? "calendar-arrow-down" : "triangle-alert",
+                             tint: Theme.inProgress, kind: .command(.relieve(warning)))
+            }
             list += commands
             if let plan = todaysPlan, !plan.isDrafting {
                 list += plan.blocks.sorted { $0.startLocal < $1.startLocal }.prefix(5).map { block in
@@ -329,6 +336,7 @@ final class LauncherModel {
             switch command {
             case .newTask: close(); presentNewTask(); return
             case .goTo(let route): router.show(route)
+            case .relieve(let warning): router.openPlan(kind: warning.kind == "week" ? "week" : "day", date: warning.day)
             case .waitingOnOthers: router.tasksState = "waiting"; router.show(.tasks)
             case .planWeek: router.openPlan(kind: "week", date: Day.today())
             case .planTomorrow: router.openPlan(kind: "day", date: Day.adding(1, to: Day.today()))
@@ -411,6 +419,9 @@ final class LauncherModel {
             } catch {
                 message = error.localizedDescription
             }
+        case .relieve(let warning):
+            close()
+            await session.relieve(warning)
         case .sync:
             close()
             await session.sync()

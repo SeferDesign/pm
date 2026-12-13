@@ -1,0 +1,130 @@
+{
+  "today": "2026-01-01",
+  "from": "2030-06-10",
+  "to": "2030-06-16",
+  "days": [
+    {
+      "day": "2030-06-10",
+      "weekday": 1,
+      "working": true,
+      "capacity_minutes": 360,
+      "planned_minutes": 0,
+      "over_minutes": 0,
+      "overbooked": false,
+      "task_count": 0,
+      "due_that_week": 2
+    },
+    {
+      "day": "2030-06-11",
+      "weekday": 2,
+      "working": true,
+      "capacity_minutes": 360,
+      "planned_minutes": 0,
+      "over_minutes": 0,
+      "overbooked": false,
+      "task_count": 0,
+      "due_that_week": 2
+    },
+    {
+      "day": "2030-06-12",
+      "weekday": 3,
+      "working": true,
+      "capacity_minutes": 360,
+      "planned_minutes": 0,
+      "over_minutes": 0,
+      "overbooked": false,
+      "task_count": 0,
+      "due_that_week": 2
+    },
+    {
+      "day": "2030-06-13",
+      "weekday": 4,
+      "working": true,
+      "capacity_minutes": 360,
+      "planned_minutes": 420,
+      "over_minutes": 60,
+      "overbooked": true,
+      "task_count": 3,
+      "due_that_week": 2,
+      "moves": [
+        {
+          "task_id": 4,
+          "title": "Review the footer",
+          "minutes": 60,
+          "from": "2030-06-13",
+          "to": "2030-06-14"
+        }
+      ],
+      "over_after_moves_minutes": 0,
+      "message": "Jun 13 has 7h planned in a 6h day, and 2 tasks are due that week.",
+      "suggestion": "Push 1 task (1h) to Jun 14."
+    },
+    {
+      "day": "2030-06-14",
+      "weekday": 5,
+      "working": true,
+      "capacity_minutes": 360,
+      "planned_minutes": 60,
+      "over_minutes": 0,
+      "overbooked": false,
+      "task_count": 1,
+      "due_that_week": 2
+    },
+    {
+      "day": "2030-06-15",
+      "weekday": 6,
+      "working": false,
+      "capacity_minutes": 0,
+      "planned_minutes": 0,
+      "over_minutes": 0,
+      "overbooked": false,
+      "task_count": 0,
+      "due_that_week": 2
+    },
+    {
+      "day": "2030-06-16",
+      "weekday": 0,
+      "working": false,
+      "capacity_minutes": 0,
+      "planned_minutes": 0,
+      "over_minutes": 0,
+      "overbooked": false,
+      "task_count": 0,
+      "due_that_week": 2
+    }
+  ],
+  "weeks": [
+    {
+      "start": "2030-06-10",
+      "end": "2030-06-16",
+      "capacity_minutes": 1800,
+      "planned_minutes": 480,
+      "over_minutes": 0,
+      "overbooked": false,
+      "task_count": 4,
+      "due_in_week": 2
+    }
+  ],
+  "warnings": [
+    {
+      "kind": "day",
+      "day": "2030-06-13",
+      "week_start": "2030-06-10",
+      "message": "Jun 13 has 7h planned in a 6h day, and 2 tasks are due that week.",
+      "suggestion": "Push 1 task (1h) to Jun 14.",
+      "planned_minutes": 420,
+      "capacity_minutes": 360,
+      "over_minutes": 60,
+      "due_that_week": 2,
+      "moves": [
+        {
+          "task_id": 4,
+          "title": "Review the footer",
+          "minutes": 60,
+          "from": "2030-06-13",
+          "to": "2030-06-14"
+        }
+      ]
+    }
+  ]
+}

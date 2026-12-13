@@ -79,7 +79,11 @@ pub(crate) fn run(command: Cmd, out: &Out) -> Result<()> {
         Cmd::Plan { id, when } => {
             let day = plan_day(&when, &today())?;
             let task = api.patch(&format!("/tasks/{id}"), &json!({ "planned_for": day }))?;
-            out.done(match &day { Some(day) => format!("Planned for {day}: {}", task_line(&task)), None => format!("Cleared the plan: {}", task_line(&task)) }, json!({ "task": task }));
+            let text = match &day { Some(day) => format!("Planned for {day}: {}", task_line(&task)), None => format!("Cleared the plan: {}", task_line(&task)) };
+            // Planning a day past what it holds says so, and what to do about it.
+            let warnings = day.as_deref().map(|day| capacity_warnings(&api, day, day)).unwrap_or_default();
+            let text = if warnings.is_empty() { text } else { format!("{text}\n{}", capacity_text(&warnings)) };
+            out.done(text, json!({ "task": task, "capacity_warnings": warnings }));
             Ok(())
         }
         Cmd::Due { id, when } => {
@@ -132,9 +136,14 @@ Marked {} seen.", chosen.len()), json!({ "tasks": list, "seen": chosen.len() }))
             let tasks = api.get("/tasks?scheduled=true&limit=500")?;
             let list: Vec<Value> = tasks.as_array().cloned().unwrap_or_default().into_iter().filter(|task| is_due_soon(task, &today())).collect();
             let text = if list.is_empty() { "Nothing is overdue, or planned or due today or tomorrow. `pm upcoming` shows what is further out.".to_string() } else { upcoming_text(&list, &[], &today()) };
-            out.done(text, json!({ "tasks": list }));
+            // Days and weeks booked past what the working day holds (a server too old to know says nothing).
+            let now = today();
+            let warnings = capacity_warnings(&api, &now, &day_number(&now).map(|number| day_string(number + 1)).unwrap_or_else(|| now.clone()));
+            let text = if warnings.is_empty() { text } else { format!("{}\n\n{text}", capacity_text(&warnings)) };
+            out.done(text, json!({ "tasks": list, "capacity_warnings": warnings }));
             Ok(())
         }
+        Cmd::Capacity { fix } => capacity(&api, fix, out),
         Cmd::Next { start } => {
             let tasks = api.get("/tasks?scheduled=true&limit=500")?;
             let list = tasks.as_array().cloned().unwrap_or_default();
@@ -204,7 +213,9 @@ Marked {} seen.", chosen.len()), json!({ "tasks": list, "seen": chosen.len() }))
                 UpcomingShow::All => "Nothing is scheduled. Plan a task with `pm plan <id> today`.",
             };
             let text = if list.is_empty() && events.is_empty() { nothing.to_string() } else { upcoming_text(&list, &events, &now) };
-            out.done(text, json!({ "tasks": tasks, "events": events }));
+            let warnings = if show == UpcomingShow::Events { Vec::new() } else { capacity_warnings(&api, &now, &day_number(&now).map(|number| day_string(number + 27)).unwrap_or_else(|| now.clone())) };
+            let text = if warnings.is_empty() { text } else { format!("{}\n\n{text}", capacity_text(&warnings)) };
+            out.done(text, json!({ "tasks": tasks, "events": events, "capacity_warnings": warnings }));
             Ok(())
         }
         Cmd::Runs { task, days } => {

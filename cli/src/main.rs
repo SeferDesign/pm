@@ -5,6 +5,7 @@ mod accounts_cmd;
 mod agent;
 mod api;
 mod args;
+mod capacity_cmd;
 mod clock;
 mod config;
 #[cfg(test)]
@@ -35,6 +36,7 @@ use serde_json::{Value, json};
 use crate::accounts_cmd::*;
 use crate::api::{Api, encode, query};
 use crate::args::*;
+use crate::capacity_cmd::*;
 use crate::config::Config;
 use crate::launch::Action;
 use crate::login::*;

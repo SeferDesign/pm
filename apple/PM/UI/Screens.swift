@@ -52,7 +52,10 @@ struct TodayScreen: View {
             return Content(scheduled: scheduled, waiting: waiting.filter(\.isWaiting))
         }) { content, _ in
             let sections = Self.sections(content.scheduled) + Self.waitingSections(content.waiting)
-            ScrollView { wrap(TaskSections(sections: sections, empty: "Nothing is overdue, or planned or due today or tomorrow. See Upcoming for what is further out.")) }
+            VStack(spacing: 0) {
+                CapacityBannerLoader(from: Day.today(), to: Day.adding(1, to: Day.today()))
+                ScrollView { wrap(TaskSections(sections: sections, empty: "Nothing is overdue, or planned or due today or tomorrow. See Upcoming for what is further out.")) }
+            }
         }
     }
 
@@ -327,6 +330,7 @@ struct UpcomingScreen: View {
                 #endif
             }
             Divider().overlay(Theme.divider)
+            if show != .events { CapacityBannerLoader(from: Day.today(), to: Day.adding(27, to: Day.today())) }
             Loaded(load: { session in try await Self.load(session, show: show, style: style, from: from, to: to) }) { content, _ in
                 VStack(spacing: 0) {
                     ForEach(content.problems, id: \.self) { Text($0).font(Theme.small).foregroundStyle(Theme.danger).padding(.horizontal, 20).padding(.top, 8).frame(maxWidth: .infinity, alignment: .leading) }

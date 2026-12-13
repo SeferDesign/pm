@@ -97,6 +97,8 @@ final class AppSession {
     /// The tasks waiting on someone else, with their follow-up days, kept for the launcher's follow-up line.
     var waitingTasks: [PMTask] = []
     var todayPlan: [PlanBlock] = []
+    /// The overbooked days and weeks coming up, read with the rest for the launcher and anything else that wants to say so without asking again.
+    var overbooked: [CapacityWarning] = []
     /// The server turned the app away: sign in (Settings, or the sign-in page that replaces the window).
     private(set) var needsSignIn = false
     /// Who is signed in, when the server said.

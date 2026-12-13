@@ -126,6 +126,12 @@ export const tools = [
     request: (args) => ({ path: '/plans', query: args })
   },
   {
+    name: 'get_capacity', access: 'read', annotations: read, title: 'Check for overbooked days and weeks',
+    description: 'Whether any day or week has more planned work than the working day holds (planned time is each task\'s estimate, else the usual 60 minutes, counted on the day it is planned for or due; a late task counts today). Each warning says the hours, how many tasks are due that week and which lowest-ranked tasks would move to which day (relieve_capacity does it). Defaults to today and the next 4 weeks.',
+    input: { from: day('The first day').optional(), to: day('The last day (at most 90 days after from)').optional() },
+    request: (args) => ({ path: '/capacity', query: args })
+  },
+  {
     name: 'get_plan', access: 'read', annotations: read, title: 'Get a plan',
     description: 'One plan in full: each block with its start and end (local times), the task or project and why, what did not fit, the calendar around it, and the rules it followed.',
     input: { id: id('plan') },
@@ -182,6 +188,12 @@ export const tools = [
     description: 'Read the sources again now (all, or one) instead of waiting for the timer or a webhook.',
     input: { source: z.enum(['markdown', 'github', 'clickup', 'linear', 'jira']).optional() },
     request: ({ source }) => ({ method: 'POST', path: '/sync', body: source ? { source } : {} })
+  },
+  {
+    name: 'relieve_capacity', access: 'write', annotations: additive, title: 'Push work off an overbooked day or week',
+    description: 'Move the lowest-ranked work off an overbooked day (day) or week (week: any day in it) to the next day with room, by changing the day pm keeps for each task. Nothing at a source changes, and nothing late or due that day moves. Check get_capacity first to see what would move.',
+    input: { day: day('The overbooked day').optional(), week: day('Any day in the overbooked week').optional() },
+    request: (body) => ({ method: 'POST', path: '/capacity/relieve', body })
   },
   {
     name: 'create_plan', access: 'write', annotations: additive, title: 'Plan a day or week',

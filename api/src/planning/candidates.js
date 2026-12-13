@@ -17,7 +17,7 @@ const daysBetween = (from, to) => Math.round((new Date(`${to}T12:00:00Z`) - new 
  * The tasks worth planning for `days` (sorted days of the range), best first, each with a score and the reasons for it.
  * `today` is the day it is now (a task late "today" is late even when you plan next week).
  */
-export function rankCandidates(tasks, { days, today }) {
+export function rankCandidates(tasks, { days, today, limit = 40 }) {
   const first = days[0];
   const last = days.at(-1);
   const soon = addDays(last, 2);
@@ -80,7 +80,7 @@ export function rankCandidates(tasks, { days, today }) {
       flexible: estimate === null && !Number(task.subtask_count || 0), score, why
     });
   }
-  return found.sort((a, b) => b.score - a.score || String(a.due || '9').localeCompare(String(b.due || '9')) || a.id - b.id).slice(0, 40);
+  return found.sort((a, b) => b.score - a.score || String(a.due || '9').localeCompare(String(b.due || '9')) || a.id - b.id).slice(0, limit);
 }
 
 /** "Client - project": what a block is called on the calendar when you plan by project. */

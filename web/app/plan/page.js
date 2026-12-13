@@ -3,6 +3,7 @@ import { getApiData, query } from '../../lib/api.js';
 import { today } from '../../lib/format.js';
 import { planningDay } from '../../lib/plan.js';
 import { addDays, mondayOf } from '../../lib/schedule.js';
+import CapacityBanner from '../../components/CapacityBanner.js';
 import Notice from '../../components/Notice.js';
 import PageHeading from '../../components/PageHeading.js';
 import PlanNav from '../../components/PlanNav.js';
@@ -38,6 +39,7 @@ export default async function PlanPage({ searchParams }) {
           Plans assume you are free all day and cannot create events. <Link href="/accounts" className="underline">Connect Google</Link>.
         </Notice>
       ) : null}
+      {past ? null : <CapacityBanner from={start} to={kind === 'week' ? addDays(start, 6) : start} {...(kind === 'week' ? { week: start } : { day: start })} />}
       {plan ? <PlanView key={`${plan.data.id}-${plan.data.revision}-${plan.data.status}`} initial={plan.data} past={plan.data.end_date < now} /> : <PlanStart kind={kind} date={start} past={past} claudeEnabled={settings.data?.use_claude !== false} defaultBy={settings.data?.plan_by || 'project'} />}
     </>
   );
