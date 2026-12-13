@@ -21,6 +21,9 @@ if [[ ! -d "$DESTINATION_DIR" ]]; then
 fi
 
 release_version_settings
+# Incremental Swift compilation keeps -O but uses every core and only rebuilds what changed (about 4s after an edit, against
+# 35s for whole-module). It gives up some cross-file inlining, which a local install does not need; `make beta` keeps whole-module.
+SPEED=(SWIFT_COMPILATION_MODE=incremental)
 SIGNING=(CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO)
 if grep -qs '^DEVELOPMENT_TEAM *= *[A-Z0-9]' "$APPLE_DIR/PM/LocalSigning.xcconfig"; then
   SIGNING=(-allowProvisioningUpdates)
@@ -33,6 +36,7 @@ run_quiet "Building PM (Release)" xcodebuild \
   -destination 'generic/platform=macOS' \
   -derivedDataPath "$APPLE_DIR/build/release" \
   ${SIGNING[@]+"${SIGNING[@]}"} \
+  "${SPEED[@]}" \
   ${VERSION_SETTINGS[@]+"${VERSION_SETTINGS[@]}"} \
   build
 
