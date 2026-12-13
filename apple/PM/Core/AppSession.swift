@@ -109,6 +109,8 @@ final class AppSession {
     private(set) var needsSignIn = false
     /// Whether this build is in step with the server, from the pulse (see `UpdateStatus`).
     private(set) var updateStatus = UpdateStatus.current
+    /// Whether this build is the newest release (from the pulse; `.unknown` for a development build or a server that does not say).
+    private(set) var buildStatus = BuildStatus.unknown
     /// Who is signed in, when the server said.
     private(set) var email: String? = UserDefaults.standard.string(forKey: "signedInEmail")
     var banner: Banner?
@@ -195,6 +197,7 @@ final class AppSession {
             banner = Banner(kind: pulse.updateStatus == .required ? .failure : .progress, text: message)
         }
         updateStatus = pulse.updateStatus
+        buildStatus = BuildStatus.of(running: BuildStatus.running, latest: pulse.latestRelease)
         if moved { didChangeData() }
     }
 

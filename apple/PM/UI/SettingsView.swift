@@ -258,7 +258,13 @@ private struct AboutSection: View {
 
     var body: some View {
         SettingsSection("About") {
-            LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "PMVersion") as? String ?? "dev")
+            LabeledContent("Version", value: BuildStatus.running)
+            if let release = session.buildStatus.latest {
+                LabeledContent("Latest release") {
+                    if let link = release.link { Link(release.version, destination: link) } else { Text(release.version) }
+                }
+                Label("This build is out of date. Install \(release.version) from the release page.", icon: "triangle-alert").font(Theme.small).foregroundStyle(Theme.inProgress)
+            }
             if let message = session.updateStatus.message {
                 Label(message, icon: "triangle-alert").font(Theme.small).foregroundStyle(session.updateStatus == .required ? Theme.danger : Theme.inProgress)
             }

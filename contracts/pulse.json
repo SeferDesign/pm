@@ -3,5 +3,6 @@
   "viewing": false,
   "synced_at": null,
   "api_level": 1,
-  "min_client_level": 1
+  "min_client_level": 1,
+  "latest_release": null
 }

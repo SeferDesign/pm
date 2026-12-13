@@ -60,7 +60,7 @@ struct ContractTests {
         #expect(accounts.accounts.map(\.login) == ["octo"])
         let pulse: Pulse = try contract("pulse")
         #expect(!pulse.version.isEmpty)
-        #expect(pulse.updateStatus == .current)
+        #expect(pulse.updateStatus == .current && pulse.latestRelease == nil)
     }
 
     @Test func thisBuildIsInStepWithTheServerLevelsTheContractsWereMadeAt() throws {

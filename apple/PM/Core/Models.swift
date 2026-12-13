@@ -521,6 +521,8 @@ nonisolated struct Pulse: Decodable, Sendable {
     /// How far the server is ahead of the clients, and the oldest it still serves (see `UpdateStatus`).
     var apiLevel: Int?
     var minClientLevel: Int?
+    /// The newest release on GitHub, when the server knows its repository and has read it.
+    var latestRelease: LatestRelease?
 
     var updateStatus: UpdateStatus { UpdateStatus.of(apiLevel: apiLevel, minClientLevel: minClientLevel) }
 

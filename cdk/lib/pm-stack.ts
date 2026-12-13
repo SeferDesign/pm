@@ -176,6 +176,7 @@ export class PmStack extends Stack {
         secretsParameter: secretsParameterName,
         sesSmtpUser: sesSmtpUser.userName,
         hostedZoneName: props.hostedZoneName,
+        githubRepository: props.githubRepository ?? '',
         dataVolumeId: dataVolume.volumeId,
       }),
     });

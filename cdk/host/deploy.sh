@@ -101,6 +101,7 @@ jq -r \
 	--argjson secrets "$secrets" \
 	--arg region "$region" \
 	--arg zone "$(cfg hostedZoneName)" \
+	--arg repository "$(cfg githubRepository)" \
 	--arg app_url "https://$app_domain" \
 	--arg api_url "https://$api_domain" \
 	--arg timezone "$timezone" '
@@ -124,6 +125,8 @@ jq -r \
 		SYNC_FALLBACK_MINUTES: (.SYNC_FALLBACK_MINUTES // "60"),
 		SYNC_VIEWING_MINUTES: (.SYNC_VIEWING_MINUTES // "2")
 	}
+	# Where the releases are, so the apps can say when they are behind the newest one (api/src/release.js).
+	+ (if $repository != "" and $repository != "null" then { GITHUB_REPOSITORY: $repository } else {} end)
 	# Sign-in apps and the sources pm reads. Each is set once with `npm run cloud -- secret:set <KEY>`; blank turns that source off.
 	+ ([ "GITHUB_CLIENT_ID", "GITHUB_CLIENT_SECRET", "CLICKUP_CLIENT_ID", "CLICKUP_CLIENT_SECRET", "LINEAR_CLIENT_ID", "LINEAR_CLIENT_SECRET",
 	     "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "BIZ_LIVE_WEB_URL", "BIZ_LIVE_API_URL", "GITHUB_TOKEN", "CLICKUP_API_TOKEN", "CLICKUP_TEAM_ID", "LINEAR_API_KEY",
