@@ -54,12 +54,6 @@ export function presentClient(row) {
     ...('clickup_workspace' in row && { clickup_workspace: row.clickup_workspace ? json(row.clickup_workspace) : null }),
     ...('rhythm' in row && { rhythm: row.rhythm ? json(row.rhythm) : null }),
     ...('retainer_hours' in row && { retainer_hours: row.retainer_hours === null || row.retainer_hours === undefined ? null : Number(row.retainer_hours) }),
-    ...('clickup_targets' in row && { clickup_targets: json(row.clickup_targets) }),
-    ...('linear_targets' in row && { linear_targets: json(row.linear_targets) }),
-    ...('jira_targets' in row && { jira_targets: json(row.jira_targets) }),
-    ...('assigned_only' in row && { assigned_only: Boolean(row.assigned_only) }),
-    ...('auto_pr' in row && { auto_pr: row.auto_pr === null ? null : Boolean(row.auto_pr) }),
-    ...('client_auto_pr' in row && { client_auto_pr: Boolean(row.client_auto_pr) }),
     created_at: isoTime(row.created_at),
     updated_at: isoTime(row.updated_at),
     ...(row.open_count !== undefined && { open_count: Number(row.open_count), active_count: Number(row.active_count), project_count: Number(row.project_count) })
@@ -79,6 +73,8 @@ export function presentProject(row) {
     ...('linear_targets' in row && { linear_targets: json(row.linear_targets) }),
     ...('jira_targets' in row && { jira_targets: json(row.jira_targets) }),
     ...('assigned_only' in row && { assigned_only: Boolean(row.assigned_only) }),
+    ...('auto_pr' in row && { auto_pr: row.auto_pr === null ? null : Boolean(row.auto_pr) }),
+    ...('client_auto_pr' in row && { client_auto_pr: Boolean(row.client_auto_pr) }),
     created_at: isoTime(row.created_at),
     updated_at: isoTime(row.updated_at),
     ...(row.open_count !== undefined && { open_count: Number(row.open_count), active_count: Number(row.active_count) })
