@@ -7,7 +7,7 @@ import ApplicationServices
 /// Accessibility permission it finds nothing, and the form simply opens empty.
 @MainActor
 enum SelectedText {
-    private static let askedKey = "selectedText.askedForAccess"
+    private static var askedThisLaunch = false
 
     static var hasAccess: Bool { AXIsProcessTrusted() }
 
@@ -23,10 +23,11 @@ enum SelectedText {
         return await viaCopy()
     }
 
-    /// macOS shows its own prompt, and only the first time, so using the shortcut never turns into nagging.
+    /// macOS shows its own prompt, which is also what lists pm under Accessibility, so it is asked once a launch: a rebuilt or
+    /// re-signed pm is a new app to macOS and has to be allowed again, but the shortcut never turns into nagging.
     private static func askForAccessOnce() {
-        guard !UserDefaults.standard.bool(forKey: askedKey) else { return }
-        UserDefaults.standard.set(true, forKey: askedKey)
+        guard !askedThisLaunch else { return }
+        askedThisLaunch = true
         _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
     }
 
