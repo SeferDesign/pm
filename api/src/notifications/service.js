@@ -69,7 +69,7 @@ export function createNotifier({
       const streak = state.failing[run.source] ||= { count: 0, since: run.finished_at };
       streak.count += 1;
       if (streak.count === failingStreak) {
-        const label = providerLabels[run.source] || (run.source === 'markdown' ? 'Notes' : run.source);
+        const label = providerLabels[run.source] || run.source;
         if (await store.recordNotification(sourceFailingNotification({ source: run.source, label, streak: streak.count, message: run.message, since: streak.since }))) recorded += 1;
       }
     }

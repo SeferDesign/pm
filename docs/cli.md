@@ -10,7 +10,7 @@ enter on any device, for a terminal with none; `--password` trades your email an
 `--token <key>` saves a key you already have). A browser sign-in renews itself; each computer shows under **Account settings →
 API keys → Connected apps** on the web, where it can be disconnected. `pm logout` ends it. See
 [authentication.md](authentication.md). Settings live in `~/.pm/` (or `$PM_HOME`), readable only by you; `PM_URL`,
-`PM_TOKEN`, `PM_NOTES_DIR` and `PM_EDITOR` override them.
+`PM_TOKEN` and `PM_EDITOR` override them.
 
 Every command takes `--json` and then prints exactly one object: `{"ok": true, ...}`, or
 `{"ok": false, "error": "...", "code": "..."}` with exit status 1. Codes: `unauthorized`, `offline`, `invalid_input`,
@@ -34,8 +34,8 @@ Every command takes `--json` and then prints exactly one object: `{"ok": true, .
 | `pm delete <id> [--yes]` | Delete a task at its source: Linear, ClickUp and Jira remove it (and from pm, for good); GitHub cannot delete issues, so it closes it as not planned. It asks first on a terminal; with no terminal it needs `--yes`. Pull requests are refused. |
 | `pm focus <id> [--off]` | Star a task. |
 | `pm webhooks [source] [--new-secret] [--secret <secret>] [--create]` | Live updates: where each source sends webhooks and whether it is working. `--new-secret` makes a signing secret (shown once; GitHub and Jira only, Linear and ClickUp use their own), `--secret` saves the one Linear gives you (or the one you gave Jira's webhook), `--create` (ClickUp or Linear) makes the webhooks at the source (Linear needs a workspace admin). See [sources.md](sources.md#live-updates-webhooks). |
-| `pm sync [source]` | Refresh every source, or one (`markdown` links notes folders to clients and makes no tasks). |
-| `pm status` | API, notes folder, sources, agent and counts. |
+| `pm sync [source]` | Refresh every source, or one (`github`, `clickup`, `linear` or `jira`). |
+| `pm status` | API, sources, agent and counts. |
 
 ## Launching
 
@@ -52,11 +52,10 @@ Every command takes `--json` and then prints exactly one object: `{"ok": true, .
 | `pm launch <id> --fix-ci` | Send an agent back to the task's pull request to fix its failing checks. pm writes the prompt from what GitHub says is failing and asks for the pull request's own branch. If T3 already has a thread for the task, it switches to it and copies the prompt to the clipboard to paste. |
 | `pm launch <id> --address-review` | The same, to answer the pull request's open review comments and requested changes. |
 | `pm open <project>` | The project's repository in the editor. |
-| `pm settings [--notes-app obsidian\|zed\|vscode\|cursor] [--agent-app t3\|claude\|codex] [--clickup-links app\|web] [--linear-links app\|web] [--biz-environment live\|local [--yes]] [--stale-days N]` | How many days without activity make a task stale, the app notes files open in, the app Start Agent uses, and whether the web app's ClickUp and Linear links open their desktop apps or the browser, and which Biz (live or local) pm connects to. Shared with the web app (Sources page). |
+| `pm settings [--agent-app t3\|claude\|codex] [--clickup-links app\|web] [--linear-links app\|web] [--biz-environment live\|local [--yes]] [--stale-days N]` | How many days without activity make a task stale, the app Start Agent uses, and whether the web app's ClickUp and Linear links open their desktop apps or the browser, and which Biz (live or local) pm connects to. Shared with the web app (Sources page). |
 | `pm rex <project>` | The project's Rex session. |
 | `pm login [--url <url>] [--device\|--password\|--token <key>]`, `pm logout` | Sign in to an API and sign out. See above. |
-| `pm config --editor <command>`, `pm config --notes <folder>` | The editor command (default: zed, else code, else cursor), and your notes folder on this Mac, which `pm agent` sends to a pm that cannot read it (the cloud one). |
-| `pm push-notes` | Send the notes folder now. `pm agent` does it by itself when the notes change. |
+| `pm config --editor <command>` | The editor command (default: zed, else code, else cursor). |
 
 ## Clients and projects
 
@@ -65,9 +64,8 @@ A project can be named by id, slug, or `client/slug`.
 | Command | |
 | --- | --- |
 | `pm clients` | Clients with project and task counts. |
-| `pm client add <name> [--color #hex] [--folder <notes folder>]` | |
+| `pm client add <name> [--color #hex]` | |
 | `pm client edit <client> [--name] [--color] [--folder] [--archive true\|false]` | A client tied to a Linear initiative follows that initiative's color until you set `--color`; `--color ""` goes back to Linear's |
-| `pm client edit <client> --choose-notes\|--choose-notes-folder\|--notes <path>` | The client's notes document or folder (also on `pm project edit`; "" gives a project its client's). |
 | `pm client edit <client> --linear-initiative "<id or name>"` | Tie the client to a Linear initiative (`none` unties it). Its projects are then offered first when you pick Linear projects for the client's projects. |
 | `pm client edit <client> --clickup-workspace "<id or name>"` | Tie the client to a ClickUp workspace (`none` unties it). Its spaces, folders and lists are then offered first when you pick ClickUp lists for the client's projects. |
 | `pm client edit <client> --instructions "..."` | Standing instructions for every agent prompt for this client (`pm project edit --instructions` adds the project's). |
@@ -80,10 +78,10 @@ A project can be named by id, slug, or `client/slug`.
 | `pm project edit <project> --auto-pr on\|off\|client` | Override the client's pull request setting for one project, or follow the client again. |
 | `pm projects [--client <slug>] [--status active\|paused\|done\|all] [-q <text>]` | Active ones unless you say; `-q` keeps projects whose name, client or description has the text. |
 | `pm project show <project>` | |
-| `pm project add <client> <name> [--repo <folder>]... [--github owner/name]... [--clickup <url\|id>]... [--github-account <id\|login>] [--clickup-account <id\|login>] [--base <branch>] [--notes <file>]` | `--clickup` takes a list, folder or space (URL, list id, or `space:<id>` / `folder:<id>`) and can repeat. |
+| `pm project add <client> <name> [--repo <folder>]... [--github owner/name]... [--clickup <url\|id>]... [--github-account <id\|login>] [--clickup-account <id\|login>] [--base <branch>]` | `--clickup` takes a list, folder or space (URL, list id, or `space:<id>` / `folder:<id>`) and can repeat. |
 | `pm project edit <project> [same options] [--name] [--status]` | `--clickup` replaces the whole set. Pass `""` to clear GitHub or ClickUp, or to unpin an account (any connected account then). |
 | `pm project edit <project> --assigned mine\|all` | Pull only the GitHub issues and ClickUp tasks assigned to the account reading the project (`mine`, the default for every project), or all open ones. Also on `pm project add`. |
-| `pm project edit <project> --choose-repo --choose-notes` | Choose a repository folder (added to the project's folders) or the notes file in a Finder dialog. |
+| `pm project edit <project> --choose-repo` | Choose a repository folder (added to the project's folders) in a Finder dialog. |
 | `pm project edit <project> --add-repo <folder> --remove-repo <folder or name>` | A project can have several repository folders on this Mac (a project that combines repos). `--repo` (repeatable) replaces the whole set; `--add-repo` and `--remove-repo` change one, and both repeat. |
 | `pm repos [text] [--refresh]` | GitHub repositories your accounts can see (to use with `--github`). |
 | `pm project edit <project> --add-github owner/name --remove-github owner/name` | A project can follow several GitHub repositories (a project that combines repos), each read for its issues and pull requests. `--github` (repeatable) replaces the whole set; these two change one, and both repeat. |
@@ -93,7 +91,7 @@ A project can be named by id, slug, or `client/slug`.
 | `pm project edit <project> --linear <team\|url>... --linear-account <id\|login>` | Linear teams and projects to follow (replaces the set), and the account that reads them. `--add-linear` / `--remove-linear` add or drop one. |
 | `pm project edit <project> --jira <key\|url>... --jira-account <id\|email>` | Jira projects to follow (replaces the set; keys such as `WEB`, or a link to the project or one of its issues), and the account that reads them. `--add-jira` / `--remove-jira` add or drop one. |
 | `pm project edit <project> --add-clickup <url\|id> --remove-clickup <id>` | Add or drop one list, folder or space, keeping the rest. Both repeat. |
-| `pm project rm <project>` | Removes it from pm; the notes file stays. |
+| `pm project rm <project>` | Removes it from pm. |
 
 ## Planning and history
 
@@ -123,10 +121,8 @@ A project can be named by id, slug, or `client/slug`.
 
 | Command | |
 | --- | --- |
-| `pm search <text>` | Tasks, projects, clients and notes files by name. |
-| `pm go <project\|@client> [github\|clickup\|linear\|jira\|notes]` | Open a project's (or client's) repository, ClickUp, Linear or Jira places, or notes; with no kind, list the links. |
-| `pm notes <project\|@client> [--list]` | Open its notes (a document in the notes app, a folder in Finder), or list the files. A project without notes uses its client's. |
-| `pm notes --unlinked` | Notes in the notes folder that no client has yet. |
+| `pm search <text>` | Tasks, projects and clients by name. |
+| `pm go <project\|@client> [github\|clickup\|linear\|jira]` | Open a project's (or client's) repository, ClickUp, Linear or Jira places; with no kind, list the links. |
 | `pm note ls [--task <id> \| --project <p> \| --client <c>] [-q <text>]` | Notes, newest first, with what each is tied to. A project's or client's include its tasks' notes. `-q` keeps notes whose title, text, client or project has the text. |
 | `pm note new <title> [--task <id> \| --project <p> \| --client <c>] [--content <markdown>]` | Start a note tied to a task, project or client (or standalone). |
 | `pm note tie <id> --task <id> \| --project <p> \| --client <c> \| --none` | Change what a note is tied to; its file in `~/.pm/notes` moves to match. |
@@ -173,7 +169,7 @@ The web app's launch buttons queue a launch; `pm agent` runs them on your Mac.
 
 | Command | |
 | --- | --- |
-| `pm agent` | Poll every two seconds and run launches, until Ctrl-C. Also shows the Finder dialogs behind the web app's **Choose…** buttons. While the Mac or iPhone app is open on screen (pm tells the agent in each poll) it keeps the Mac's side closer in step: `~/.pm/notes/` every 5 seconds instead of 15, the notes folder sent every 15 instead of 60, and T3 threads checked every 10 instead of 30. |
+| `pm agent` | Poll every two seconds and run launches, until Ctrl-C. Also shows the Finder dialogs behind the web app's **Choose…** buttons. While the Mac or iPhone app is open on screen (pm tells the agent in each poll) it keeps the Mac's side closer in step: `~/.pm/notes/` every 5 seconds instead of 15, and T3 threads checked every 10 instead of 30. |
 | `pm agent --once` | Run at most one queued launch. |
 | `pm agent install` | Run it in the background and at login (launchd job `com.seferdesign.pm-agent`, with your current PATH). Log: `~/.pm/agent.log`. Run it again after reinstalling pm or changing PATH. |
 | `pm agent uninstall` | Stop and remove it. |

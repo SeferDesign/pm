@@ -11,14 +11,13 @@ import { agentAppOptions } from './agentApps.js';
 import BrandIcon from './BrandIcon.js';
 import Combobox from './Combobox.js';
 import NewRepoDialog from './NewGithubRepo.js';
-import NotesPathField from './NotesPathField.js';
 import RichSelect, { ColorDot } from './RichSelect.js';
 import { Button } from './ui/button.js';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from './ui/dropdown-menu.js';
 import { Input } from './ui/input.js';
 import { Textarea } from './ui/textarea.js';
 
-const fields = ['name', 'status', 'description', 'repos', 'base_branch', 'instructions', 'agent_provider', 'agent_model', 'agent_app', 'auto_pr', 'github_repos', 'github_account_id', 'clickup_targets', 'clickup_account_id', 'linear_targets', 'linear_account_id', 'jira_targets', 'jira_account_id', 'assigned_only', 'notes_file'];
+const fields = ['name', 'status', 'description', 'repos', 'base_branch', 'instructions', 'agent_provider', 'agent_model', 'agent_app', 'auto_pr', 'github_repos', 'github_account_id', 'clickup_targets', 'clickup_account_id', 'linear_targets', 'linear_account_id', 'jira_targets', 'jira_account_id', 'assigned_only'];
 
 const kindLabels = { list: 'List', folder: 'Folder', space: 'Space', team: 'Team', project: 'Project' };
 
@@ -257,7 +256,7 @@ function AddSource({ sources, onAdd }) {
 }
 
 /** Creates a project (starting with `initial`'s values, if any), or edits one when `project` is given. */
-export default function ProjectForm({ project, clients, defaultClient, accounts = [], notesRoot = null, initial = null }) {
+export default function ProjectForm({ project, clients, defaultClient, accounts = [], initial = null }) {
   const router = useRouter();
   const [values, setValues] = useState(() => ({
     client: project?.client_id ? String(project.client_id) : defaultClient || '',
@@ -332,7 +331,7 @@ export default function ProjectForm({ project, clients, defaultClient, accounts 
   }
 
   async function remove() {
-    if (!window.confirm(`Remove ${project.name} from pm? Its notes stay where they are.`)) return;
+    if (!window.confirm(`Remove ${project.name} from pm?`)) return;
     try {
       await apiFetch(`/projects/${project.id}`, { method: 'DELETE' });
       router.push('/projects');
@@ -465,15 +464,6 @@ export default function ProjectForm({ project, clients, defaultClient, accounts 
             <span className="form-help">Applies to {shownSources.map((source) => source.name).join(', ').replace(/, ([^,]*)$/, ' and $1')}.</span>
           </fieldset>
         ) : null}
-      </FormSection>
-
-      <FormSection title="Notes" description="Documents that belong to this project.">
-        <div className="form-field form-field-wide">
-          <label className="form-label" htmlFor="project-notes-file">Notes document or folder</label>
-          <NotesPathField id="project-notes-file" value={values.notes_file} onChange={(path) => setValues((previous) => ({ ...previous, notes_file: path }))}
-            notesRoot={notesRoot} who={values.name || 'this project'} placeholder="Left empty, the client's notes are used" />
-          <span className="form-help">Relative to your notes folder{notesRoot ? ` (${notesRoot})` : ''}. Left empty, the project shows its client&apos;s notes.</span>
-        </div>
       </FormSection>
 
       {error ? <p className="form-error text-sm text-danger">{error}</p> : null}

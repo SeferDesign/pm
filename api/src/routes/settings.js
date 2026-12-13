@@ -1,6 +1,6 @@
 import { agentApps, defaultAgentApp } from '../db/store.js';
 import { bizEnvironments } from '../biz.js';
-import { clickupLinkTargets, defaultClickupLinks, defaultLinearLinks, defaultNotesApp, fail, notesApps, route } from './inputs.js';
+import { clickupLinkTargets, defaultClickupLinks, defaultLinearLinks, fail, route } from './inputs.js';
 
 /** How many days without activity make an open task stale (30 until it is changed). */
 export const defaultStaleDays = 30;
@@ -19,8 +19,6 @@ export function settingsRoutes({ oauth, store, useBiz, v1 }) {
   // -------------------------------------------------------------------------------------------------------- settings
 
   const readSettings = async () => ({
-    notes_app: (await store.getSetting('notes_app')) || defaultNotesApp,
-    notes_apps: notesApps,
     agent_app: (await store.getSetting('agent_app')) || defaultAgentApp,
     agent_apps: agentApps,
     biz_environment: (await useBiz()).environment,
@@ -50,10 +48,6 @@ export function settingsRoutes({ oauth, store, useBiz, v1 }) {
   }));
   v1.get('/settings', route(async (req, res) => res.json(await readSettings())));
   v1.patch('/settings', route(async (req, res) => {
-    if (req.body?.notes_app !== undefined) {
-      if (!notesApps.includes(req.body.notes_app)) fail(400, `notes_app must be one of ${notesApps.join(', ')}`);
-      await store.setSetting('notes_app', req.body.notes_app);
-    }
     if (req.body?.agent_app !== undefined) {
       if (!agentApps.includes(req.body.agent_app)) fail(400, `agent_app must be one of ${agentApps.join(', ')}`);
       await store.setSetting('agent_app', req.body.agent_app);

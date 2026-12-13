@@ -21,7 +21,7 @@ the pulse above and the Sync button. The web app and `pm` have no equivalent, so
 
 ## Two modes
 
-On the Mac, **Settings** (⌘,) is laid out like System Settings: a sidebar of **General** (open pm at login, show pm in the menu bar), Account (sign-in), Tasks, **Notes** (the notes folder on this Mac, saved to `~/.pm/config.json` as `pm config --notes` does, which `pm agent` picks up within a minute; and the app notes files open in), Planning (calendars), Agents, **Call Transcription** (see below), Keyboard Shortcuts, Connection (API address and token) and About. It opens on the topic you were last on. The iPhone and iPad show the same topics (without the Mac-only ones: General, Call Transcription and Keyboard Shortcuts) as a list; tap one to open its page.
+On the Mac, **Settings** (⌘,) is laid out like System Settings: a sidebar of **General** (open pm at login, show pm in the menu bar), Account (sign-in), Tasks, Planning (calendars), Agents, **Call Transcription** (see below), Keyboard Shortcuts, Connection (API address and token) and About. It opens on the topic you were last on. The iPhone and iPad show the same topics (without the Mac-only ones: General, Call Transcription and Keyboard Shortcuts) as a list; tap one to open its page.
 
 **The launcher** (Raycast-style): press **⌃⌥Space** from any app. Type to search tasks, projects and clients, or use what is
 already listed. The shortcuts below can be changed (or turned off) in **Settings → Keyboard Shortcuts** (split into *From any app* and *In pm*; inside pm, **⌘N** is New task, **⇧⌘N** New recording (Mac, Call Transcription), **⌘K** the launcher and **⌘R** Sync, all in the File menu; **⌘T**, *Go → Jump to Today*, takes the Plan page, or Upcoming's calendar, back to today from whichever day, week or month it shows): click one and press the keys you want (hold Control, Option or Command). A shortcut another app or the system already uses is refused.
@@ -59,7 +59,7 @@ folders on your Mac (one row each, with **Choose…** to browse on the Mac; type
 and the T3 Code provider and model. *Task sources*: only the sources the project already reads from (any with a place followed or an account chosen), each under its logo with a **Remove** button, and an **Add a source** menu for the rest (the web form is the same); only-my-tasks shows once there is one. Each source has the
 places it follows shown as chips and **Choose…** / **Add more…** opening a searchable list of what your connected accounts can see (tap
 a row to follow it or stop following it; type anything the list lacks, such as a team key `ENG`, a Jira project key `WEB` or a link, and add it as it is; **Refresh** reloads the list) and
-an **Account** menu to pin the source to one connected account (any, by default). *Notes*: the notes path (on the Mac, **Document…** and **Folder…** open a Finder panel in the notes folder). **Settings** also has the app Start Agent uses (T3 Code, Claude Code or Codex).
+an **Account** menu to pin the source to one connected account (any, by default). **Settings** also has the app Start Agent uses (T3 Code, Claude Code or Codex).
 
 **Notes**: the **Notes** page (in the sidebar; under **More** on iPhone) lists the notes you write in pm, newest first, and a
 client's, project's or task's page lists its own (a task's notes show on its project and client too), each with **New note**.

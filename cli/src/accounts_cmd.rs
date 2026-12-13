@@ -52,12 +52,11 @@ pub(crate) fn status(api: &Api, out: &Out) -> Result<()> {
     let hooks = api.get("/webhooks").map(|listing| listing["webhooks"].as_array().cloned().unwrap_or_default()).unwrap_or_default();
     let agent = &overview["agent"];
     let counts = &overview["counts"];
-    let sources = ["markdown", "github", "clickup", "linear", "jira"].iter().map(|source| {
+    let sources = ["github", "clickup", "linear", "jira"].iter().map(|source| {
         let run = overview["sync"].as_array().and_then(|runs| runs.iter().find(|run| run["source"] == *source));
         let set_up = session["sources"][source].as_bool() == Some(true);
         let state = match run {
             _ if !set_up => "not set up".to_string(),
-            Some(run) if run["ok"].as_bool() == Some(true) && *source == "markdown" => format!("ok, synced {}", clock::ago(str_of(run, "finished_at"))),
             Some(run) if run["ok"].as_bool() == Some(true) => format!("ok, {} tasks, synced {}", num(run, "item_count"), clock::ago(str_of(run, "finished_at"))),
             Some(run) => format!("problem: {}", str_of(run, "message")),
             None => "not synced yet".into(),
@@ -79,9 +78,8 @@ pub(crate) fn status(api: &Api, out: &Out) -> Result<()> {
         lines.join("\n")
     }).collect::<Vec<_>>().join("\n");
     let text = format!(
-        "API     {}\nNotes   {}\nSources\n{sources}\nAgent   {}\nTasks   {} open, {} in progress, {} focus",
+        "API     {}\nSources\n{sources}\nAgent   {}\nTasks   {} open, {} in progress, {} focus",
         api.site(),
-        session["notes_root"].as_str().unwrap_or("not set"),
         if agent["online"].as_bool() == Some(true) { format!("running on {}", str_of(agent, "host")) } else { "not running (pm agent install)".into() },
         num(counts, "open"), num(counts, "active"), num(counts, "focus"),
     );

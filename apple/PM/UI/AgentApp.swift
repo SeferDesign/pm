@@ -53,17 +53,7 @@ struct AgentAppSection: View {
     }
 }
 
-nonisolated struct NotesAppSetting: Codable, Sendable {
-    var notesApp: String
-}
-
 /// How many days without activity make an open task stale (`GET` and `PATCH /settings`).
 nonisolated struct StaleSetting: Codable, Sendable {
     var staleDays: Int
-}
-
-/// What `GET /settings` says about the app notes files open in.
-nonisolated struct NotesAppChoices: Decodable, Sendable {
-    var notesApp: String
-    var notesApps: [String]
 }

@@ -28,11 +28,6 @@ export const clientsMethods = {
     return presentClient(row);
   },
 
-  async getClientByFolder(folder) {
-    const [row] = await this.query('SELECT * FROM clients WHERE notes_folder = ? OR (notes_folder IS NULL AND slug = ?) LIMIT 1', [folder, folder]);
-    return presentClient(row);
-  },
-
   async createClient(input) {
     const fields = clientRow(input);
     const [result] = await this.pool.query('INSERT INTO clients SET ?', [fields]);

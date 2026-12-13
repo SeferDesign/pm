@@ -39,10 +39,10 @@ fn quick_links_follow_the_link_settings_and_skip_places_without_an_address() {
         "clickup_targets": [{ "kind": "space", "id": "9", "name": "Client", "url": "https://app.clickup.com/7/v/o/s/9" }, { "kind": "list", "id": "3" }],
         "linear_targets": [{ "kind": "team", "id": "ENG", "name": "Engineering", "url": "https://linear.app/acme/team/ENG/active" }]
     });
-    let session = json!({ "notes_root": "/n", "notes_app": "obsidian", "clickup_links": "app", "linear_links": "web" });
-    let found = quick_links(&[project], &["Acme/Site.md".to_string()], &session);
+    let session = json!({ "clickup_links": "app", "linear_links": "web" });
+    let found = quick_links(&[project], &session);
     let urls: Vec<&str> = found.iter().map(|(_, _, url)| url.as_str()).collect();
-    assert_eq!(urls, vec!["https://github.com/acme/site", "https://github.com/acme/api", "clickup://app.clickup.com/7/v/o/s/9", "https://linear.app/acme/team/ENG/active", "obsidian://open?path=%2Fn%2FAcme%2FSite.md"]);
+    assert_eq!(urls, vec!["https://github.com/acme/site", "https://github.com/acme/api", "clickup://app.clickup.com/7/v/o/s/9", "https://linear.app/acme/team/ENG/active"]);
 }
 
 #[test]
@@ -273,16 +273,13 @@ fn launch_takes_one_action_and_project_edits_keep_only_given_fields() {
 }
 
 #[test]
-fn a_chosen_notes_file_must_be_inside_the_notes_folder() {
-    assert_eq!(notes_relative("/Users/me/notes/clients/", "/Users/me/notes/clients/acme/site.md").unwrap(), "acme/site.md");
-    assert!(notes_relative("/Users/me/notes/clients", "/Users/me/Desktop/site.md").is_err());
-    assert_eq!(notes_url("obsidian", "/Users/me/notes/", "acme/site plan.md", Some(4)), "obsidian://open?path=%2FUsers%2Fme%2Fnotes%2Facme%2Fsite%20plan.md");
-    assert_eq!(notes_url("zed", "/Users/me/notes", "acme/site plan.md", Some(4)), "zed://file/Users/me/notes/acme/site%20plan.md:4");
-    assert!(Cli::try_parse_from(["pm", "notes"]).is_err());
-    // Notes make no tasks, so there is no notes task to open and no `pm add`.
-    assert!(Cli::try_parse_from(["pm", "notes", "--task", "3"]).is_err());
+fn the_legacy_notes_commands_are_gone() {
+    for args in [vec!["pm", "notes", "site"], vec!["pm", "push-notes"], vec!["pm", "config", "--notes", "/n"], vec!["pm", "client", "add", "Acme", "--notes", "x"],
+        vec!["pm", "client", "edit", "acme", "--choose-notes"], vec!["pm", "project", "edit", "x", "--choose-notes"], vec!["pm", "project", "add", "acme", "Site", "--notes", "x"],
+        vec!["pm", "settings", "--notes-app", "zed"]] {
+        assert!(Cli::try_parse_from(args.clone()).is_err(), "{args:?} should not parse");
+    }
     assert!(Cli::try_parse_from(["pm", "add", "site", "Move DNS"]).is_err());
-    assert!(Cli::try_parse_from(["pm", "notes", "--unlinked"]).is_ok());
     assert!(matches(Some("SITE"), &["acme/site"]) && matches(None, &["x"]) && !matches(Some("blog"), &["acme/site", "Acme › Clients"]));
     assert!(Cli::try_parse_from(["pm", "project", "edit", "x", "--choose-repo", "--repo", "/a"]).is_err());
 }
@@ -359,7 +356,7 @@ fn jira_connects_with_a_token_and_projects_follow_jira_keys() {
         assert!(Cli::try_parse_from(["pm", "accounts", command, "3"]).is_ok());
     }
     assert!(Cli::try_parse_from(["pm", "disconnect", "3"]).is_ok());
-    let shown = quick_links(&[json!({ "jira_targets": [{ "kind": "project", "id": "WEB", "name": "Website", "url": "https://acme.atlassian.net/browse/WEB" }] })], &[], &json!({}));
+    let shown = quick_links(&[json!({ "jira_targets": [{ "kind": "project", "id": "WEB", "name": "Website", "url": "https://acme.atlassian.net/browse/WEB" }] })], &json!({}));
     assert_eq!(shown, vec![("jira".to_string(), "Website".to_string(), "https://acme.atlassian.net/browse/WEB".to_string())]);
 }
 

@@ -70,7 +70,6 @@ nonisolated struct ProjectDraft: Equatable, Sendable {
     var clickupAccountId: Int?
     var linearAccountId: Int?
     var jiraAccountId: Int?
-    var notesFile = ""
     var instructions = ""
     var pullRequest = PullRequest.client
     var assignedOnly = true
@@ -99,7 +98,6 @@ nonisolated struct ProjectDraft: Equatable, Sendable {
         clickupAccountId = project.clickupAccountId
         linearAccountId = project.linearAccountId
         jiraAccountId = project.jiraAccountId
-        notesFile = project.notesFile ?? ""
         instructions = project.instructions ?? ""
         pullRequest = project.autoPr == nil ? .client : project.autoPr == true ? .yes : .no
         assignedOnly = project.assignedOnly ?? true
@@ -172,7 +170,6 @@ nonisolated struct ProjectDraft: Equatable, Sendable {
             "clickup_account_id": account(clickupAccountId),
             "linear_account_id": account(linearAccountId),
             "jira_account_id": account(jiraAccountId),
-            "notes_file": text(notesFile),
             "instructions": text(instructions),
             "auto_pr": pullRequest == .client ? .null : .bool(pullRequest == .yes),
             "assigned_only": .bool(assignedOnly),

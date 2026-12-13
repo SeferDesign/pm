@@ -22,7 +22,6 @@ import {
   SidebarTrigger,
   useSidebar
 } from './ui/sidebar.js';
-import { notesFileUrl } from '../lib/format.js';
 import { apiFetch } from '../lib/client-api.js';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from './ui/dropdown-menu.js';
 import { BrandLockup, BrandProvider } from './Brand.js';
@@ -148,7 +147,7 @@ function AccountMenu({ user, version }) {
   );
 }
 
-export default function AppShell({ children, version, notes, user, brand, foldedSections = [] }) {
+export default function AppShell({ children, version, user, brand, foldedSections = [] }) {
   const pathname = usePathname();
   // Which sections are folded away: saved with the person, so every browser and app of theirs shows the same.
   const [folded, setFolded] = useState(foldedSections);
@@ -193,7 +192,7 @@ export default function AppShell({ children, version, notes, user, brand, folded
         <header className="flex h-16 shrink-0 items-center gap-2 px-4 transition-[height] ease-linear group-has-data-[collapsible=icon]/sidebar-wrapper:h-12">
           <SidebarTrigger />
           <div className="ml-auto flex items-center gap-2">
-            <SearchPalette notesUrl={notes ? (file) => notesFileUrl(notes, file) : undefined} />
+            <SearchPalette />
           </div>
         </header>
         <div id="content" tabIndex={-1} className="flex min-w-0 flex-1 flex-col gap-6 p-4 pt-0 outline-none md:p-6 md:pt-0">{children}</div>

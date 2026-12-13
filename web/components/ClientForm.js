@@ -7,7 +7,6 @@ import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { Button } from './ui/button.js';
 import ColorPicker from './ColorPicker.js';
-import NotesPathField from './NotesPathField.js';
 import RhythmField from './RhythmField.js';
 import RichSelect from './RichSelect.js';
 import TieField from './TieField.js';
@@ -15,9 +14,9 @@ import { Input } from './ui/input.js';
 import { Textarea } from './ui/textarea.js';
 
 /** Creates a client, or edits one when `client` is given. */
-export default function ClientForm({ client, notesRoot = null, initial = {} }) {
+export default function ClientForm({ client, initial = {} }) {
   const router = useRouter();
-  const [values, setValues] = useState({ name: client?.name || initial.name || '', color: client?.own_color || '', notes_folder: client?.notes_folder || initial.notes_folder || '', linear_initiative: client?.linear_initiative || initial.linear_initiative || null, clickup_workspace: client?.clickup_workspace || null, auto_pr: Boolean(client?.auto_pr), instructions: client?.instructions || '', rhythm: client?.rhythm || [], retainer_hours: client?.retainer_hours ?? '', retainer_period: client?.retainer_period || 'monthly', ...(client?.biz_client_id ? { biz_client_id: client.biz_client_id } : {}), archived: Boolean(client?.archived) });
+  const [values, setValues] = useState({ name: client?.name || initial.name || '', color: client?.own_color || '', linear_initiative: client?.linear_initiative || initial.linear_initiative || null, clickup_workspace: client?.clickup_workspace || null, auto_pr: Boolean(client?.auto_pr), instructions: client?.instructions || '', rhythm: client?.rhythm || [], retainer_hours: client?.retainer_hours ?? '', retainer_period: client?.retainer_period || 'monthly', ...(client?.biz_client_id ? { biz_client_id: client.biz_client_id } : {}), archived: Boolean(client?.archived) });
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const linearColor = values.linear_initiative?.color || null;
@@ -54,12 +53,6 @@ export default function ClientForm({ client, notesRoot = null, initial = {} }) {
           Marks the client&apos;s tasks and projects across pm.
           {linearColor ? ` ${values.color ? "Yours, instead of the color of its Linear initiative. Choose No color to follow Linear again." : "No color: it follows the color of its Linear initiative. Pick one to use your own."}` : ''}
         </span>
-      </div>
-      <div className="form-field form-field-wide">
-        <label className="form-label" htmlFor="client-notes">Notes document or folder</label>
-        <NotesPathField id="client-notes" value={values.notes_folder} onChange={(path) => setValues((previous) => ({ ...previous, notes_folder: path }))}
-          notesRoot={notesRoot} who={values.name || 'this client'} placeholder="A document (Globex.md) or a folder" />
-        <span className="form-help">Relative to your notes folder. A document or a folder of documents, shown on the client&apos;s Notes tab. pm only reads them; it never makes tasks from them. Projects without notes of their own show this.</span>
       </div>
       <TieField label="Linear initiative" placeholder="Search your Linear initiatives" endpoint="/accounts/linear/initiatives" listKey="initiatives"
         value={values.linear_initiative} onChange={(tie) => setValues((previous) => ({ ...previous, linear_initiative: tie }))}

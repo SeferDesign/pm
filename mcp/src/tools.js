@@ -32,7 +32,7 @@ export const tools = [
   },
   {
     name: 'get_client', access: 'read', annotations: read, title: 'Get a client',
-    description: 'One client with its projects, notes folder, standing instructions and the Linear initiative or ClickUp workspace it is tied to.',
+    description: 'One client with its projects, standing instructions and the Linear initiative or ClickUp workspace it is tied to.',
     input: { client: ref('client') },
     request: ({ client }) => ({ path: `/clients/${encodeURIComponent(client)}` })
   },
@@ -98,7 +98,7 @@ export const tools = [
   },
   {
     name: 'search', access: 'read', annotations: read, title: 'Search',
-    description: 'Search tasks, projects, clients and notes files by words.',
+    description: 'Search tasks, projects and clients by words.',
     input: { q: z.string().min(2).describe('What to look for (at least 2 characters)') },
     request: (args) => ({ path: '/search', query: args })
   },
@@ -213,7 +213,7 @@ export const tools = [
   {
     name: 'sync', access: 'write', annotations: additive, title: 'Sync now',
     description: 'Read the sources again now (all, or one) instead of waiting for the timer or a webhook.',
-    input: { source: z.enum(['markdown', 'github', 'clickup', 'linear', 'jira']).optional() },
+    input: { source: z.enum(['github', 'clickup', 'linear', 'jira']).optional() },
     request: ({ source }) => ({ method: 'POST', path: '/sync', body: source ? { source } : {} })
   },
   {

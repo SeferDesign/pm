@@ -22,8 +22,6 @@ pub(crate) enum Cmd {
     Login(LoginArgs),
     /// Sign out: end this computer's sign-in on the server and forget it here.
     Logout,
-    /// Send your notes folder to a pm that cannot read it (the cloud one). `pm agent` does this by itself when notes change.
-    PushNotes,
     /// Change saved settings.
     Config(ConfigArgs),
     /// Show the API, the sources that are set up, the agent, and task counts.
@@ -249,36 +247,20 @@ pub(crate) enum Cmd {
     },
     /// Show or change how planning works: your working hours, breaks, block lengths, AI.
     Planning(PlanningArgs),
-    /// Find tasks, projects, clients and notes files by name.
+    /// Find tasks, projects and clients by name.
     Search {
         #[arg(required = true, num_args = 1..)]
         text: Vec<String>,
     },
-    /// Open a project's or client's GitHub repository, ClickUp, Linear or Jira places, or notes: `pm go site clickup`.
+    /// Open a project's or client's GitHub repository, ClickUp, Linear or Jira places: `pm go site clickup`.
     Go {
         /// Project id, slug or client/slug, or @client for a client's places.
         project: String,
-        /// github, clickup, linear, jira or notes. Without one, every link is listed.
+        /// github, clickup, linear or jira. Without one, every link is listed.
         kind: Option<String>,
-    },
-    /// Open a project's or client's notes (a document in the notes app, a folder in Finder), or list them. A project
-    /// without notes of its own uses its client's. Notes are for reading: pm makes no tasks from them.
-    Notes {
-        /// Project id, slug or client/slug, or @client for a client.
-        #[arg(required_unless_present = "unlinked", conflicts_with = "unlinked")]
-        project: Option<String>,
-        /// List the notes files instead of opening them.
-        #[arg(long)]
-        list: bool,
-        /// List the documents and folders in the notes folder that no client has yet.
-        #[arg(long)]
-        unlinked: bool,
     },
     /// Show or change settings shared with the web app.
     Settings {
-        /// The app notes files open in: obsidian, zed, vscode or cursor.
-        #[arg(long)]
-        notes_app: Option<String>,
         /// The app agents start in: t3 (T3 Code), claude (Claude Code) or codex.
         #[arg(long, value_parser = ["t3", "claude", "codex"])]
         agent_app: Option<String>,
@@ -326,7 +308,7 @@ pub(crate) enum Cmd {
     },
     /// Show, add or change a project.
     Project(ProjectCmd),
-    /// Refresh GitHub, ClickUp, Linear and Jira tasks and link new notes folders to clients, or just one (markdown, github, clickup, linear, jira).
+    /// Refresh GitHub, ClickUp, Linear and Jira tasks, or just one (github, clickup, linear, jira).
     Sync { source: Option<String> },
     /// Live updates: where GitHub, ClickUp, Linear and Jira send webhooks and whether each is working. `pm webhooks github --new-secret`
     /// makes a signing secret (shown once); `--secret` sets the one Linear gives you; `--create` makes the webhook at ClickUp or Linear.
@@ -437,9 +419,6 @@ pub(crate) struct ConfigArgs {
     /// The editor command for `pm open` and editor launches, such as zed or "code -n".
     #[arg(long)]
     pub(crate) editor: Option<String>,
-    /// Your notes folder on this Mac, which `pm agent` sends to a pm that cannot read it (the cloud one). "" forgets it.
-    #[arg(long)]
-    pub(crate) notes: Option<String>,
 }
 
 #[derive(Args)]
@@ -448,7 +427,7 @@ pub(crate) struct ListArgs {
     pub(crate) client: Option<String>,
     #[arg(long)]
     pub(crate) project: Option<String>,
-    /// markdown, github, clickup, linear or jira.
+    /// github, clickup, linear or jira.
     #[arg(long)]
     pub(crate) source: Option<String>,
     /// open (default), active, waiting, in_review, done (closed either way), completed, not_planned (closed without doing it) or all.
@@ -943,9 +922,6 @@ pub(crate) enum ClientSub {
         name: String,
         #[arg(long)]
         color: Option<String>,
-        /// Its notes document or folder, relative to the notes folder.
-        #[arg(long, alias = "folder")]
-        notes: Option<String>,
         /// Have agents open a pull request when they finish (`--auto-pr true`); off unless set.
         #[arg(long)]
         auto_pr: Option<bool>,
@@ -969,15 +945,6 @@ pub(crate) enum ClientSub {
         /// A "#rrggbb" color of your own. A client tied to a Linear initiative follows its color until you set one; "" goes back to following it.
         #[arg(long)]
         color: Option<String>,
-        /// Its notes document or folder, relative to the notes folder ("" to clear).
-        #[arg(long, alias = "folder")]
-        notes: Option<String>,
-        /// Choose its notes document in a Finder dialog.
-        #[arg(long, conflicts_with_all = ["notes", "choose_notes_folder"])]
-        choose_notes: bool,
-        /// Choose its notes folder in a Finder dialog.
-        #[arg(long, conflicts_with = "notes")]
-        choose_notes_folder: bool,
         /// Standing instructions for agents working for this client, added to every prompt ("" clears them).
         #[arg(long)]
         instructions: Option<String>,
@@ -1066,9 +1033,6 @@ pub(crate) struct ProjectFields {
     /// Branch new worktrees start from (defaults to origin's default branch).
     #[arg(long)]
     pub(crate) base: Option<String>,
-    /// Notes document or folder, relative to the notes folder ("" to use the client's).
-    #[arg(long)]
-    pub(crate) notes: Option<String>,
     #[arg(long)]
     pub(crate) description: Option<String>,
 }
@@ -1084,7 +1048,7 @@ pub(crate) enum ProjectSub {
         #[command(flatten)]
         fields: ProjectFields,
     },
-    /// Remove a project from pm (its notes file stays).
+    /// Remove a project from pm.
     Rm { project: String },
     /// Change a project.
     Edit {
@@ -1127,12 +1091,6 @@ pub(crate) enum ProjectSub {
         /// Choose a repository folder in a Finder dialog and add it to the project's folders (--repo replaces them).
         #[arg(long, conflicts_with = "repo")]
         choose_repo: bool,
-        /// Choose the notes document in a Finder dialog (it has to be inside the notes folder).
-        #[arg(long, conflicts_with = "notes")]
-        choose_notes: bool,
-        /// Choose the notes folder in a Finder dialog.
-        #[arg(long, conflicts_with_all = ["notes", "choose_notes"])]
-        choose_notes_folder: bool,
         #[command(flatten)]
         fields: ProjectFields,
     },

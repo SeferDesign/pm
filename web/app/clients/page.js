@@ -11,12 +11,11 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '.
 export const metadata = { title: 'Clients' };
 
 export default async function ClientsPage() {
-  const [{ data, error }, unlinked, biz] = await Promise.all([getApiData('/clients'), getApiData('/notes/unlinked'), getApiData('/biz/clients')]);
+  const [{ data, error }, biz] = await Promise.all([getApiData('/clients'), getApiData('/biz/clients')]);
   if (error) return <Notice>{error}</Notice>;
-  const waiting = unlinked.data || [];
   return (
     <>
-      <PageHeading title="Clients" description="A client has a notes document or folder, a project can have its own, and one without falls back to its client's.">
+      <PageHeading title="Clients" description="Each client has its projects, retainer and notes.">
         <Button asChild size="sm"><Link href="/clients/new"><Plus aria-hidden="true" /> Add client</Link></Button>
       </PageHeading>
       <Table>
@@ -40,27 +39,6 @@ export default async function ClientsPage() {
       </Table>
       {biz.data?.connected ? <BizClients biz={biz.data} unlinked={data.filter((client) => !client.biz_client_id)} /> : null}
       {biz.error && biz.status !== 404 ? <p className="text-sm text-muted-foreground">Biz: {biz.error}</p> : null}
-      {waiting.length ? (
-        <section className="grid gap-3">
-          <div className="section-heading">
-            <h2>Notes not linked to a client yet</h2>
-            <span className="section-note">In your notes folder, but no client uses them. Create a client from one, or choose it in an existing client&apos;s settings.</span>
-          </div>
-          <ul className="task-list">
-            {waiting.map((item) => (
-              <li key={item.path} className="task-row">
-                <div className="min-w-0 flex-1">
-                  <span className="task-title">{item.name}</span>
-                  <div className="task-meta"><span className="font-mono">{item.path}</span><span>{item.kind === 'dir' ? 'folder' : 'document'}</span></div>
-                </div>
-                <div className="task-actions">
-                  <Button asChild variant="outline" size="sm"><Link href={`/clients/new?name=${encodeURIComponent(item.name)}&notes=${encodeURIComponent(item.path)}`}><Plus aria-hidden="true" /> Create client</Link></Button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
     </>
   );
 }

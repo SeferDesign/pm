@@ -128,16 +128,6 @@ struct ProjectFormView: View {
                     removeButton("jira")
                 } header: { sourceHeader("jira", "Jira") }
             }
-
-            Section {
-                #if os(macOS)
-                NotesPathField(path: $draft.notesFile)
-                #else
-                TextField("Notes document or folder", text: $draft.notesFile).autocorrectionDisabled().textInputAutocapitalizationNever()
-                #endif
-            } header: { Text("Notes") } footer: {
-                Text("Relative to your notes folder. Left empty, the project shows its client's notes.")
-            }
             #if !os(macOS)
             if let error { Section { Text(error).font(Theme.small).foregroundStyle(Theme.danger) } }
             #endif

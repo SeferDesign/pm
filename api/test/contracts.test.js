@@ -6,7 +6,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
-import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import inject from 'light-my-request';
@@ -54,12 +53,12 @@ async function mysqlStore(t) {
 }
 
 async function seeded(store) {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'pm-contract-'));
-  await fs.mkdir(path.join(root, 'acme'));
-  await fs.writeFile(path.join(root, 'acme', 'site.md'), '# Site\n');
-  const settings = { notesRoot: root };
+  const settings = {};
   const app = createApp({ store, apiAccessToken: token, settings, sync: (options) => runSync(store, { settings, ...options }) });
-  await runSync(store, { sources: ['markdown'], settings });
+  await store.createClient({ slug: 'acme', name: 'Acme' });
+  // One finished read of a source, for the sync status.
+  await store.syncStarted('github');
+  await store.syncFinished('github', { ok: true, count: 0, message: '0 projects' });
   const project = await store.createProject({ client_id: 1, slug: 'site', name: 'Site', github_repo: 'acme/site' });
   await store.upsertTask({
     client_id: 1, project_id: project.id, source: 'github', scope: 'github:acme/site', external_id: 'acme/site#7',

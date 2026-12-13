@@ -312,6 +312,15 @@ struct UpcomingScreen: View {
     @State private var selected = Day.today()
     @Environment(AppRouter.self) private var router
 
+    /// List or Calendar: the same native segmented control as the Show filter beside it, so the two look alike on every platform.
+    private var viewPicker: some View {
+        Picker("View", selection: $style) {
+            Text("List").tag(Style.list)
+            Text("Calendar").tag(Style.calendar)
+        }
+        .pickerStyle(.segmented).labelsHidden().frame(width: 150)
+    }
+
     var body: some View {
         let show = show, style = style
         // Events are read for the days the page shows: the calendar's grid, or today and the 90 days ahead for the list.
@@ -323,7 +332,7 @@ struct UpcomingScreen: View {
                 // On the Mac these are in the window's toolbar; the iPhone and iPad keep them in the title row.
                 #if !os(macOS)
                 HStack(spacing: 8) {
-                    IconSegments(selection: $style, options: [.init(value: .list, title: "List", icon: "list"), .init(value: .calendar, title: "Calendar", icon: "calendar-days")])
+                    viewPicker
                     Picker("Show", selection: $show) {
                         ForEach(Show.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                     }
@@ -354,12 +363,7 @@ struct UpcomingScreen: View {
         #if os(macOS)
         .toolbar {
             ToolbarItemGroup(placement: .principal) {
-                // The toolbar draws its own capsule round a control, so this is a native segmented control (like the filter beside it), not IconSegments.
-                Picker("View", selection: $style) {
-                    Text("List").tag(Style.list)
-                    Text("Calendar").tag(Style.calendar)
-                }
-                .pickerStyle(.segmented).labelsHidden().frame(width: 150)
+                viewPicker
                 Picker("Show", selection: $show) {
                     ForEach(Show.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }
