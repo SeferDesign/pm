@@ -10,6 +10,8 @@ nonisolated enum MarkdownBlock: Equatable, Sendable {
     /// A checklist item: `line` is its (1-based) line of the source, so ticking it can change that line.
     case task(checked: Bool, text: String, indent: Int, line: Int)
     case table([String])
+    /// A picture on a line of its own (`![alt](address)`, or the address of one): a thumbnail that opens in a lightbox.
+    case image(alt: String, url: String)
     case rule
 }
 
@@ -64,6 +66,9 @@ nonisolated enum MarkdownParser {
             } else if let item = listItem(line, number: index + 1) {
                 flush()
                 blocks.append(nested(item, levels: &levels))
+            } else if let picture = MarkdownImage.parse(trimmed) {
+                flush()
+                blocks.append(.image(alt: picture.alt, url: picture.url))
             } else {
                 if !quote.isEmpty || !table.isEmpty { flush() }
                 paragraph.append(trimmed)
@@ -237,6 +242,85 @@ struct TaskChip: View {
     }
 }
 
+/// A picture in Markdown as a thumbnail; tapping it opens the whole picture in a lightbox. One that will not load (behind another
+/// system's sign-in, say) shows as a link to where it is.
+private struct MarkdownImageThumb: View {
+    var alt: String
+    var address: String
+    @State private var open = false
+
+    private var url: URL? { URL(string: address) }
+    private var label: String { alt.isEmpty || alt == "image" ? "Picture" : alt }
+
+    var body: some View {
+        if let url {
+            Button { open = true } label: {
+                AsyncImage(url: url) { phase in
+                    switch phase {
+                    case .success(let image):
+                        image.resizable().scaledToFit().frame(maxWidth: 280, maxHeight: 180)
+                            .clipShape(RoundedRectangle(cornerRadius: 6))
+                            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.divider))
+                    case .failure:
+                        Label(alt.isEmpty ? address : alt, icon: "external-link").font(Theme.body).foregroundStyle(Theme.accent).lineLimit(1)
+                    default:
+                        ProgressView().controlSize(.small).frame(width: 120, height: 80)
+                    }
+                }
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(label), show larger")
+            .accessibilityAddTraits(.isImage)
+            #if os(macOS)
+            .sheet(isPresented: $open) { ImageLightbox(url: url, title: label) }
+            #else
+            .fullScreenCover(isPresented: $open) { ImageLightbox(url: url, title: label) }
+            #endif
+        }
+    }
+}
+
+/// The whole picture over everything else; pinch to zoom, tap outside it or Close to go back.
+struct ImageLightbox: View {
+    var url: URL
+    var title: String
+    @Environment(\.dismiss) private var dismiss
+    @State private var scale: CGFloat = 1
+    @GestureState private var pinch: CGFloat = 1
+
+    var body: some View {
+        ZStack {
+            Color.black.opacity(0.92).ignoresSafeArea().onTapGesture { dismiss() }
+            AsyncImage(url: url) { phase in
+                switch phase {
+                case .success(let image):
+                    image.resizable().scaledToFit().scaleEffect(max(1, scale * pinch))
+                        .gesture(MagnifyGesture().updating($pinch) { value, state, _ in state = value.magnification }.onEnded { scale = max(1, scale * $0.magnification) })
+                        .padding(16)
+                case .failure: Text("This picture could not be loaded").foregroundStyle(.white)
+                default: ProgressView().tint(.white)
+                }
+            }
+            VStack {
+                HStack {
+                    Spacer()
+                    Link(destination: url) { Lucide("external-link", size: 16).padding(10) }.accessibilityLabel("Open the original")
+                    Button { dismiss() } label: { Lucide("x", size: 16).padding(10) }.buttonStyle(.plain).accessibilityLabel("Close")
+                        .keyboardShortcut(.cancelAction)
+                }
+                .foregroundStyle(.white)
+                Spacer()
+            }
+            .padding(6)
+        }
+        #if os(macOS)
+        .frame(minWidth: 640, idealWidth: 960, minHeight: 440, idealHeight: 680)
+        #endif
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(title)
+    }
+}
+
 /// Markdown from another system, shown formatted in the app's type.
 struct MarkdownView: View {
     var source: String
@@ -333,6 +417,8 @@ struct MarkdownView: View {
                 .font(.system(size: 11, design: .monospaced)).foregroundStyle(Theme.primary)
                 .padding(8).frame(maxWidth: .infinity, alignment: .leading)
                 .background(Theme.raised, in: RoundedRectangle(cornerRadius: 6))
+        case .image(let alt, let url):
+            MarkdownImageThumb(alt: alt, address: url)
         case .rule:
             Divider().overlay(Theme.divider)
         }

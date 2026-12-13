@@ -324,6 +324,15 @@ export class MemoryStore {
     return this.getLaunch(id);
   }
 
+  async createImage({ token, content_type, data }) {
+    this.images ||= new Map();
+    this.images.set(token, { content_type, data });
+    return { token, content_type, bytes: data.length };
+  }
+  async getImage(token) {
+    return this.images?.get(token) ?? null;
+  }
+
   async listPmNotes({ includeDeleted = false, clientId, projectId, taskId } = {}) {
     this.pmNotes ||= [];
     const wanted = (value, against) => value === undefined || value === null || against === Number(value);

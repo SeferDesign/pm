@@ -523,7 +523,16 @@ export const migrations = [
   [71, 'ALTER TABLE clients DROP COLUMN notes_folder'],
   [72, 'ALTER TABLE projects DROP COLUMN notes_file'],
   [73, "DELETE FROM sync_runs WHERE source = 'markdown'"],
-  [74, "DELETE FROM settings WHERE name IN ('notes_app', 'notes_root_host')"]
+  [74, "DELETE FROM settings WHERE name IN ('notes_app', 'notes_root_host')"],
+  // Pictures pasted or dropped into a note or a description (images.js): the compressed bytes, found by a random token that is
+  // also the address, so the picture shows wherever the Markdown does (the web, the apps, the Mac copy of a note).
+  [75, `CREATE TABLE IF NOT EXISTS images (
+    token CHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL PRIMARY KEY,
+    content_type VARCHAR(32) NOT NULL,
+    bytes INT UNSIGNED NOT NULL,
+    data MEDIUMBLOB NOT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`]
 ];
 
 // A lock keeps two starting API containers (a blue/green rollout) from running the same migration at once.

@@ -16,6 +16,7 @@ import { pmNotesMethods } from './store/pm-notes.js';
 import { syncSettingsMethods } from './store/sync-settings.js';
 import { accountsMethods } from './store/accounts.js';
 import { usageMethods } from './store/usage.js';
+import { imagesMethods } from './store/images.js';
 
 export { projectStatuses, agentApps, defaultAgentApp, launchActions, sqlTime, threadIdOf, externalKey, clientColors, prStatus, presentTask } from './store/shared.js';
 
@@ -32,7 +33,7 @@ export class MySqlStore {
 
 const modules = [
   clientsMethods, projectsMethods, tasksMethods, calendarsMethods, plansMethods, launchesMethods, pmNotesMethods, syncSettingsMethods,
-  accountsMethods, usersMethods, credentialsMethods, oauthMethods, notificationsMethods, usageMethods
+  accountsMethods, usersMethods, credentialsMethods, oauthMethods, notificationsMethods, usageMethods, imagesMethods
 ];
 for (const methods of modules) {
   for (const [name, method] of Object.entries(methods)) {

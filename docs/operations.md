@@ -102,6 +102,13 @@ rotates them. You set the rest with `npm run cloud -- secret:set <KEY>` (it asks
 `TOKEN_ENCRYPTION_KEY` encrypts the connected accounts' tokens in the database. Losing it means reconnecting them, so it is
 kept in the same parameter as the other secrets and backed up with the AWS account like them.
 
+## Pictures pasted into notes
+
+A picture pasted into a note or a description is shrunk by the web or Apple app, then kept by the API in the `images` table (up to 5 MB each; PNG, JPEG, WebP or GIF, found by their bytes, never SVG)
+and written into the Markdown as `<PUBLIC_API_URL>/v1/images/<32 hex>.<ext>`. That address is the only secret, as with other trackers' attachments: `GET /v1/images/...` needs no sign-in, so the picture shows in
+the web app, the apps and the Mac copy of a note (it is the one `GET` under `/v1` that is open). Pictures are in the nightly database backup. Nothing deletes them: a picture removed from a note stays until
+you clear the table.
+
 ## Backups, alarms and the data volume
 
 All as for Biz: a nightly gzipped `mysqldump` to the backup bucket (08:00 UTC, kept 30 days), daily EBS snapshots of the data

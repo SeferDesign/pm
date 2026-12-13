@@ -1,0 +1,72 @@
+import CoreGraphics
+import Foundation
+import ImageIO
+import Testing
+import UniformTypeIdentifiers
+@testable import PM
+
+struct ImageTests {
+    private func picture(_ width: Int, _ height: Int, alpha: Bool = false) -> Data {
+        let space = CGColorSpaceCreateDeviceRGB()
+        let info = alpha ? CGImageAlphaInfo.premultipliedLast.rawValue : CGImageAlphaInfo.noneSkipLast.rawValue
+        let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: info)!
+        context.setFillColor(CGColor(red: 0.9, green: 0.2, blue: 0.4, alpha: alpha ? 0.5 : 1))
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        let data = NSMutableData()
+        let destination = CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil)!
+        CGImageDestinationAddImage(destination, context.makeImage()!, nil)
+        CGImageDestinationFinalize(destination)
+        return data as Data
+    }
+
+    private func size(_ data: Data) -> (Int, Int, String)? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil), let type = CGImageSourceGetType(source) as String?,
+              let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any] else { return nil }
+        return (properties[kCGImagePropertyPixelWidth] as? Int ?? 0, properties[kCGImagePropertyPixelHeight] as? Int ?? 0, type)
+    }
+
+    @Test func aBigPictureIsScaledDownToFit() throws {
+        let original = picture(3200, 1600)
+        let small = try #require(ImageUpload.shrink(original))
+        let (width, height, type) = try #require(size(small))
+        #expect(width == 1600 && height == 800)
+        #expect(type == UTType.jpeg.identifier)
+        #expect(small.count < original.count)
+    }
+
+    @Test func aPictureWithTransparencyStaysAPNG() throws {
+        let small = try #require(ImageUpload.shrink(picture(2400, 1200, alpha: true)))
+        #expect(size(small)?.2 == UTType.png.identifier)
+    }
+
+    @Test func aSmallPictureIsNotMadeLargerOrBigger() throws {
+        let original = picture(200, 100)
+        let kept = try #require(ImageUpload.shrink(original))
+        let (width, height, _) = try #require(size(kept))
+        #expect(width == 200 && height == 100)
+        #expect(kept.count <= original.count)
+    }
+
+    @Test func somethingThatIsNotAPictureIsRefused() {
+        #expect(ImageUpload.shrink(Data("hello".utf8)) == nil)
+    }
+
+    @Test func aPictureOnItsOwnLineIsRecognised() {
+        #expect(MarkdownImage.parse("![mockup](https://example.com/a/b.png)") == .init(alt: "mockup", url: "https://example.com/a/b.png"))
+        #expect(MarkdownImage.parse("![](https://example.com/a.webp \"A title\")") == .init(alt: "", url: "https://example.com/a.webp"))
+        #expect(MarkdownImage.parse("  https://example.com/a.JPG?size=2  ") == .init(alt: "", url: "https://example.com/a.JPG?size=2"))
+        for no in ["https://example.com/", "https://example.com/a.png.html", "![x](javascript:alert(1))", "![x](/local.png)", "see https://example.com/a.png", "[a](https://example.com/a.png)"] {
+            #expect(MarkdownImage.parse(no) == nil, "\(no)")
+        }
+    }
+
+    @Test func picturesBecomeTheirOwnBlocks() {
+        let blocks = MarkdownParser.blocks("Look:\n![shot](https://example.com/a.png)\nhttps://example.com/b.gif\n\n- ![in a list](https://example.com/c.png)")
+        #expect(blocks == [
+            .paragraph("Look:"),
+            .image(alt: "shot", url: "https://example.com/a.png"),
+            .image(alt: "", url: "https://example.com/b.gif"),
+            .item(marker: "•", text: "![in a list](https://example.com/c.png)", indent: 0)
+        ])
+    }
+}

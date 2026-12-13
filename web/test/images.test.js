@@ -1,0 +1,24 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { fitWithin, imageFilesOf, isImageUrl } from '../lib/images.js';
+
+test('an address is a picture when it is a web address that ends like one', () => {
+  for (const yes of ['https://example.com/a.png', 'http://example.com/a/b.JPG?size=2', 'https://example.com/a.webp#top', 'https://api.example.com/v1/images/0123456789abcdef0123456789abcdef.png']) assert.equal(isImageUrl(yes), true, yes);
+  for (const no of ['https://example.com/', 'https://example.com/a.png.html', 'javascript:alert(1)//a.png', 'data:image/png;base64,AAAA', '/a.png', 'mailto:a@example.com', '', undefined]) assert.equal(isImageUrl(no), false, String(no));
+});
+
+test('a picture is scaled down to fit and never up', () => {
+  assert.deepEqual(fitWithin(3200, 1600), { width: 1600, height: 800 });
+  assert.deepEqual(fitWithin(800, 3200), { width: 400, height: 1600 });
+  assert.deepEqual(fitWithin(500, 300), { width: 500, height: 300 });
+  assert.deepEqual(fitWithin(10000, 1), { width: 1600, height: 1 });
+});
+
+test('only the pictures in what was pasted are taken', () => {
+  const png = { type: 'image/png' };
+  const text = { type: 'text/plain' };
+  assert.deepEqual(imageFilesOf({ files: [png, text, { type: 'image/jpeg' }] }), [png, { type: 'image/jpeg' }]);
+  assert.deepEqual(imageFilesOf({ files: [], items: [{ kind: 'string' }, { kind: 'file', getAsFile: () => png }] }), [png]);
+  assert.deepEqual(imageFilesOf({ files: [text] }), []);
+  assert.deepEqual(imageFilesOf(null), []);
+});

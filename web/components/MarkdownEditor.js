@@ -7,7 +7,9 @@ import { HighlightStyle, syntaxHighlighting } from '@codemirror/language';
 import { EditorState, Prec } from '@codemirror/state';
 import { EditorView, keymap, placeholder as placeholderText } from '@codemirror/view';
 import { tags } from '@lezer/highlight';
+import { toast } from 'sonner';
 import { checklistEnter } from '../lib/checklist-enter.js';
+import { imageFilesOf, imageMarkdown, uploadImage, uploadingMarkdown } from '../lib/images.js';
 
 // Markdown source, lightly styled so it reads like the document it will be: headings larger, emphasis shown, code in
 // monospace, the markup itself muted. The text is never rewritten, so a file from Obsidian comes back exactly as it went.
@@ -57,10 +59,57 @@ function enterInChecklist(view) {
   return true;
 }
 
+let uploads = 0;
+
+// Pictures pasted or dropped: each is written as a placeholder at once, then swapped for its address when it is kept (or taken
+// away again, with the reason, when it cannot be). The text keeps working while they upload.
+function insertImages(view, files, at = view.state.selection.main) {
+  const markers = files.map(() => uploadingMarkdown(++uploads));
+  const lineStart = view.state.doc.lineAt(at.from).from === at.from;
+  const insert = `${lineStart ? '' : '\n'}${markers.join('\n')}\n`;
+  view.dispatch({ changes: { from: at.from, to: at.to, insert }, selection: { anchor: at.from + insert.length }, scrollIntoView: true, userEvent: 'input.paste' });
+  files.forEach(async (file, index) => {
+    let replacement = '';
+    try {
+      replacement = imageMarkdown(await uploadImage(file));
+    } catch (error) {
+      toast.error('Could not add the picture', { description: error.message });
+    }
+    // The editor may have been closed meanwhile, and the person may have deleted the placeholder.
+    if (!view.dom.isConnected) return;
+    const doc = view.state.doc;
+    const found = doc.toString().indexOf(markers[index]);
+    if (found < 0) return;
+    let end = found + markers[index].length;
+    // A placeholder with nothing to put in its place takes its line with it.
+    if (!replacement && doc.sliceString(end, end + 1) === '\n') end += 1;
+    view.dispatch({ changes: { from: found, to: end, insert: replacement }, userEvent: 'input' });
+  });
+}
+
+const pictures = EditorView.domEventHandlers({
+  paste(event, view) {
+    const files = imageFilesOf(event.clipboardData);
+    if (!files.length) return false;
+    event.preventDefault();
+    insertImages(view, files);
+    return true;
+  },
+  drop(event, view) {
+    const files = imageFilesOf(event.dataTransfer);
+    if (!files.length) return false;
+    event.preventDefault();
+    const at = view.posAtCoords({ x: event.clientX, y: event.clientY }) ?? view.state.selection.main.head;
+    insertImages(view, files, { from: at, to: at });
+    return true;
+  }
+});
+
 /**
  * A Markdown editor (CodeMirror 6). `onChange(text)` on every edit; `onSelection(text)` with the highlighted text ('' for
  * none). The initial `value` is read once; give the component a new `key` to load other text. `minHeight` (a CSS length)
- * keeps a short text from collapsing the box, and the whole box takes the click.
+ * keeps a short text from collapsing the box, and the whole box takes the click. A picture pasted or dropped in is shrunk, kept
+ * by pm and written into the text as `![image](address)`.
  */
 export default function MarkdownEditor({ value, onChange, onSelection, placeholder = 'Start writing…', className = '', ariaLabel = 'Note', minHeight = null }) {
   const host = useRef(null);
@@ -76,6 +125,7 @@ export default function MarkdownEditor({ value, onChange, onSelection, placehold
           minimalSetup,
           Prec.highest(keymap.of([{ key: 'Enter', run: enterInChecklist }])),
           markdown(),
+          pictures,
           syntaxHighlighting(markdownStyle),
           EditorView.lineWrapping,
           placeholderText(placeholder),
