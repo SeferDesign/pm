@@ -339,6 +339,7 @@ struct UpcomingScreen: View {
             }
             if style == .calendar {
                 HStack(spacing: 8) {
+                    Spacer(minLength: 0)
                     Button { step(-1) } label: { Lucide("chevron-left") }.buttonStyle(.quiet).accessibilityLabel("Previous month")
                     Button("Today") { month = String(Day.today().prefix(7)); selected = Day.today() }.buttonStyle(.quiet)
                     Button { step(1) } label: { Lucide("chevron-right") }.buttonStyle(.quiet).accessibilityLabel("Next month")
