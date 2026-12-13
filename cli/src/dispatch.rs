@@ -539,14 +539,15 @@ Marked {} seen.", chosen.len()), json!({ "tasks": list, "seen": chosen.len() }))
         }
         Cmd::Note(NoteCmd { command }) => note_command(command, &api, out),
         Cmd::Meeting(args) => meeting(&api, args, out),
-        Cmd::Client(ClientCmd { command: ClientSub::Add { name, color, notes, auto_pr, rhythm } }) => {
+        Cmd::Client(ClientCmd { command: ClientSub::Add { name, color, notes, auto_pr, rhythm, retainer_hours, retainer_period } }) => {
             let mut body = json!({ "name": name, "color": color, "notes_folder": notes, "auto_pr": auto_pr.unwrap_or(false) });
             if let Some(rhythm) = rhythm { body["rhythm"] = parse_rhythm(&rhythm)?; }
+            retainer_fields(&mut body, retainer_hours, retainer_period);
             let client = api.post("/clients", &body)?;
             out.done(format!("Added client {} ({})", str_of(&client, "name"), str_of(&client, "slug")), json!({ "client": client }));
             Ok(())
         }
-        Cmd::Client(ClientCmd { command: ClientSub::Edit { client, name, color, notes, choose_notes, choose_notes_folder, instructions, auto_pr, rhythm, archive, linear_initiative, clickup_workspace } }) => {
+        Cmd::Client(ClientCmd { command: ClientSub::Edit { client, name, color, notes, choose_notes, choose_notes_folder, instructions, auto_pr, rhythm, retainer_hours, retainer_period, archive, linear_initiative, clickup_workspace } }) => {
             let mut body = json!({});
             if let Some(name) = name { body["name"] = json!(name); }
             if let Some(color) = color { body["color"] = json!(color); }
@@ -559,11 +560,17 @@ Marked {} seen.", chosen.len()), json!({ "tasks": list, "seen": chosen.len() }))
             if let Some(auto_pr) = auto_pr { body["auto_pr"] = json!(auto_pr); }
             if let Some(instructions) = instructions { body["instructions"] = json!(instructions); }
             if let Some(rhythm) = rhythm { body["rhythm"] = parse_rhythm(&rhythm)?; }
+            retainer_fields(&mut body, retainer_hours, retainer_period);
             if let Some(wanted) = linear_initiative { body["linear_initiative"] = pick_tie(&api, "/accounts/linear/initiatives", "initiatives", "Linear initiative", &wanted)?; }
             if let Some(wanted) = clickup_workspace { body["clickup_workspace"] = pick_tie(&api, "/accounts/clickup/workspaces", "workspaces", "ClickUp workspace", &wanted)?; }
             let client = api.patch(&format!("/clients/{}", encode(&client)), &body)?;
             let rhythm = rhythm_text(&client["rhythm"]);
             out.done(format!("Saved client {} ({}){}", str_of(&client, "name"), str_of(&client, "slug"), if rhythm.is_empty() { String::new() } else { format!(", planned on {rhythm}") }), json!({ "client": client }));
+            Ok(())
+        }
+        Cmd::Client(ClientCmd { command: ClientSub::Retainer { client } }) => {
+            let retainer = api.get(&format!("/clients/{}/retainer", encode(&client)))?;
+            out.done(retainer_text(&retainer), json!({ "retainer": retainer }));
             Ok(())
         }
         Cmd::Projects { client, status, q } => {

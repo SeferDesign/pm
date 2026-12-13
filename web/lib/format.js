@@ -165,3 +165,12 @@ export function rhythmText(rhythm) {
   const phrases = rhythm.map((item) => `${weekdayNames[item.day]}${item.part ? ` ${item.part}s` : 's'}`);
   return phrases.length > 1 ? `${phrases.slice(0, -1).join(', ')} and ${phrases.at(-1)}` : phrases[0];
 }
+
+/** Minutes as "8h", "6h 30m" or "45m". */
+export function durationText(minutes) {
+  const total = Math.max(Math.round(minutes), 0);
+  const hours = Math.floor(total / 60);
+  const rest = total % 60;
+  if (!hours) return `${rest}m`;
+  return rest ? `${hours}h ${rest}m` : `${hours}h`;
+}

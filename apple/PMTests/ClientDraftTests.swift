@@ -71,4 +71,24 @@ struct ClientDraftTests {
         #expect(cleared["rhythm"] is NSNull)
         #expect(ClientDraft.describe(nil) == "")
     }
+
+    @Test func aRetainerIsTypedAsHoursAndSentAsANumberOrNull() throws {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let found = try decoder.decode(Client.self, from: Data(#"{"id":1,"slug":"acme","name":"Acme","retainer_hours":12.5,"retainer_period":"weekly"}"#.utf8))
+        var draft = ClientDraft(found)
+        #expect(draft.retainerHours == "12.5" && draft.retainerPeriod == "weekly")
+        draft.retainerHours = "20"
+        draft.retainerPeriod = "quarterly"
+        var body = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(draft.body())) as? [String: Any])
+        #expect(body["retainer_hours"] as? Double == 20 && body["retainer_period"] as? String == "quarterly")
+        draft.retainerHours = ""
+        #expect(draft.isValid())
+        body = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(draft.body())) as? [String: Any])
+        #expect(body["retainer_hours"] is NSNull)
+        draft.retainerHours = "lots"
+        #expect(!draft.isValid())
+        draft.retainerHours = "7,5"
+        #expect(draft.retainerHoursValue == 7.5)
+    }
 }

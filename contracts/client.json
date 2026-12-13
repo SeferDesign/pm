@@ -10,6 +10,8 @@
   "instructions": null,
   "auto_pr": false,
   "rhythm": null,
+  "retainer_hours": null,
+  "retainer_period": "monthly",
   "archived": false,
   "created_at": "2026-01-01T00:00:00.000Z",
   "updated_at": "2026-01-01T00:00:00.000Z",

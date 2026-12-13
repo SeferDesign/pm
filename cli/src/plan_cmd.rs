@@ -291,3 +291,33 @@ pub(crate) fn rhythm_text(rhythm: &Value) -> String {
         None => String::new(),
     }
 }
+
+/// `--retainer-hours` and `--retainer-period` into a client's request body (0 hours clears the retainer).
+pub(crate) fn retainer_fields(body: &mut Value, hours: Option<f64>, period: Option<String>) {
+    if let Some(hours) = hours { body["retainer_hours"] = if hours > 0.0 { json!(hours) } else { Value::Null }; }
+    if let Some(period) = period { body["retainer_period"] = json!(period); }
+}
+
+/// "8h", "6h 30m", "45m" from minutes.
+pub(crate) fn duration_text(minutes: i64) -> String {
+    let (hours, rest) = (minutes.max(0) / 60, minutes.max(0) % 60);
+    match (hours, rest) { (0, rest) => format!("{rest}m"), (hours, 0) => format!("{hours}h"), (hours, rest) => format!("{hours}h {rest}m") }
+}
+
+/// A client's retainer as `GET /clients/:ref/retainer` says it.
+pub(crate) fn retainer_text(retainer: &Value) -> String {
+    if retainer["configured"].as_bool() != Some(true) {
+        return "No retainer is set. `pm client edit <client> --retainer-hours 20 --retainer-period monthly` sets one.".to_string();
+    }
+    let period = str_of(retainer, "period");
+    let header = format!("Retainer: {}h a {}", retainer["hours"].as_f64().unwrap_or(0.0), match period { "weekly" => "week", "quarterly" => "quarter", _ => "month" });
+    if retainer["available"].as_bool() != Some(true) {
+        return format!("{header}\n{}.", str_of(retainer, "reason"));
+    }
+    format!(
+        "{header} ({} to {})\n{}\nUsed      {} of {} ({}%), {}% of the period gone (about {} expected)\nProjected {}  (billable {})\nTime logged in Biz and not yet on an invoice.",
+        str_of(retainer, "period_start"), str_of(retainer, "period_end"), str_of(retainer, "message"),
+        duration_text(num(retainer, "used_minutes")), duration_text(num(retainer, "retainer_minutes")), num(retainer, "percent"), num(retainer, "elapsed_percent"),
+        duration_text(num(retainer, "expected_minutes")), duration_text(num(retainer, "projected_minutes")), duration_text(num(retainer, "billable_minutes")),
+    )
+}

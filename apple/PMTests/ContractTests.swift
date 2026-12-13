@@ -105,3 +105,23 @@ extension ContractTests {
         #expect(warning.action == "Push 1 task (1h) to Jun 14")
     }
 }
+
+extension ContractTests {
+    @Test func aRetainerBizCannotReadDecodes() throws {
+        let retainer: Retainer = try contract("retainer")
+        #expect(retainer.configured && !retainer.available && retainer.reason == "Tie this client to a Biz client to read its time")
+        #expect(retainer.hours == 20 && retainer.periodName == "month")
+    }
+
+    @Test func aRetainerBizAnsweredForDecodesAndSaysHowItStands() throws {
+        let json = ##"{"configured":true,"available":true,"hours":20,"period":"weekly","period_start":"2026-12-07","period_end":"2026-12-13","used_minutes":1080,"retainer_minutes":1200,"billable_minutes":960,"percent":90,"elapsed_percent":60,"expected_minutes":720,"projected_minutes":1800,"pace":"ahead","over":false,"message":"x"}"##
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let retainer = try decoder.decode(Retainer.self, from: Data(json.utf8))
+        #expect(retainer.available && retainer.paceLabel == "Ahead of pace" && retainer.periodName == "week")
+        #expect(Retainer.duration(retainer.usedMinutes ?? 0) == "18h" && Retainer.duration(390) == "6h 30m" && Retainer.duration(45) == "45m")
+        let clients: [Client] = try contract("clients")
+        #expect(clients[0].retainerHours == nil && clients[0].retainerPeriod == "monthly")
+    }
+}
+

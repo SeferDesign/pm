@@ -126,3 +126,22 @@ export async function listBizClients(token, { oauth, fetch = globalThis.fetch })
   const list = Array.isArray(body) ? body : body?.items || [];
   return list.filter((client) => !client.archived).map((client) => ({ id: String(client.id), name: client.name, email: client.email || null }));
 }
+
+/**
+ * The time logged for a Biz client between two days that is not yet archived on an invoice (the open time): `{ minutes, entries,
+ * billable_minutes }`. Biz answers a paged list with the totals of everything that matches, so one entry is asked for and only the
+ * totals are read.
+ */
+export async function listBizOpenTime(token, { clientId, from, to }, { oauth, fetch = globalThis.fetch }) {
+  const ask = async (extra) => {
+    const query = new URLSearchParams({ client_id: String(clientId), from, to, archived: 'false', page: '1', page_size: '1', ...extra });
+    const response = await fetch(`${oauth.biz.apiUrl}/v1/time-entries?${query}`, { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' }, signal: AbortSignal.timeout(20_000) })
+      .catch((error) => { throw new Error(`Biz time: can't reach Biz (${error.cause?.code || error.message}). Is Biz running?`); });
+    const body = await response.json().catch(() => null);
+    if (!response.ok) throw Object.assign(new Error(`Biz time: ${body?.error || `HTTP ${response.status}`}`), { status: response.status });
+    if (!Number.isFinite(Number(body?.total_minutes))) throw new Error('Biz time: Biz did not say how many minutes (is it older than pm expects?)');
+    return body;
+  };
+  const [all, billable] = await Promise.all([ask({}), ask({ billable: 'true' })]);
+  return { minutes: Number(all.total_minutes), entries: Number(all.total ?? 0), billable_minutes: Number(billable.total_minutes) };
+}

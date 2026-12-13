@@ -496,7 +496,9 @@ export const migrations = [
   // who it waits on, since when, and the day to follow up.
   [67, "ALTER TABLE tasks ADD COLUMN hold VARCHAR(16) NULL AFTER assigned_ack_at, ADD COLUMN hold_status VARCHAR(64) NULL AFTER hold, ADD COLUMN hold_note VARCHAR(255) NULL AFTER hold_status, ADD COLUMN hold_since DATETIME NULL AFTER hold_note, ADD COLUMN follow_up_on DATE NULL AFTER hold_since"],
   // A client's rhythm: the weekdays (and halves of the day) its work is planned on, [{ day, part? }].
-  [68, 'ALTER TABLE clients ADD COLUMN rhythm JSON NULL AFTER auto_pr']
+  [68, 'ALTER TABLE clients ADD COLUMN rhythm JSON NULL AFTER auto_pr'],
+  // A client's retainer: hours a period (weekly, monthly or quarterly), read against the time logged for it in Biz.
+  [69, "ALTER TABLE clients ADD COLUMN retainer_hours DECIMAL(7,2) NULL AFTER rhythm, ADD COLUMN retainer_period VARCHAR(12) NOT NULL DEFAULT 'monthly' AFTER retainer_hours"]
 ];
 
 // A lock keeps two starting API containers (a blue/green rollout) from running the same migration at once.

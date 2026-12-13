@@ -105,3 +105,12 @@ fn an_overbooked_day_prints_its_message_and_what_would_move() {
         assert!(warnings[0].get(field).is_some(), "a capacity warning has no {field}");
     }
 }
+
+#[test]
+fn a_retainer_biz_cannot_read_says_why() {
+    let text = retainer_text(&contract("retainer"));
+    assert!(text.starts_with("Retainer: 20h a month"), "{text}");
+    assert!(text.contains("Tie this client to a Biz client to read its time"), "{text}");
+    let client = items(&contract("clients"))[0].clone();
+    assert!(client.get("retainer_hours").is_some() && client.get("retainer_period").is_some());
+}

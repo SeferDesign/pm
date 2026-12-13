@@ -40,7 +40,7 @@ export class MemoryStore {
     return this.clients.find((client) => client.notes_folder === folder || (!client.notes_folder && client.slug === folder)) ?? null;
   }
   async createClient(input) {
-    const client = { id: this.clients.length + 1, color: null, notes_folder: null, archived: false, ...input };
+    const client = { id: this.clients.length + 1, color: null, notes_folder: null, archived: false, rhythm: null, retainer_hours: null, retainer_period: 'monthly', ...input };
     this.clients.push(client);
     return client;
   }
