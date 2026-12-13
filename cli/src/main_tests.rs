@@ -421,6 +421,18 @@ fn a_github_repository_is_private_and_named_like_the_project_unless_asked() {
 }
 
 #[test]
+fn stale_takes_a_number_of_days_or_the_setting() {
+    let stale = |arguments: &[&str]| match Cli::try_parse_from(arguments).expect("parses").command {
+        Cmd::Ls(args) => args.stale,
+        _ => panic!("not ls"),
+    };
+    assert_eq!(stale(&["pm", "ls", "--stale"]), Some("true".to_string()));
+    assert_eq!(stale(&["pm", "ls", "--stale", "60"]), Some("60".to_string()));
+    assert_eq!(stale(&["pm", "ls"]), None);
+    assert!(Cli::try_parse_from(["pm", "settings", "--stale-days", "0"]).is_err());
+}
+
+#[test]
 fn a_waiting_task_counts_for_its_follow_up_day_and_says_who_it_waits_on() {
     let waiting = json!({ "id": 7, "title": "Logo feedback", "state": "open", "source": "clickup", "hold": "waiting", "hold_note": "Dana", "follow_up_on": "2026-12-18", "due_date": "2026-12-01", "planned_for": "2026-12-02" });
     assert_eq!(scheduled_day(&waiting), "2026-12-18");

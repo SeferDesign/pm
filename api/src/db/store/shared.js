@@ -214,6 +214,15 @@ export const taskSelect = `SELECT t.*, c.slug AS client_slug, c.name AS client_n
 export const taskOrder = `ORDER BY FIELD(t.state, 'active', 'open', 'done'), t.focus DESC, t.due_date IS NULL, t.due_date,
   COALESCE(t.source_updated_at, t.created_at) DESC, t.id DESC`;
 
+/** When a task last saw activity at its source: its last update there, else when it was made there, else when pm first saw it. */
+export const taskActivitySql = 'COALESCE(t.source_updated_at, t.source_created_at, t.created_at)';
+/** Whole days since a presented task last saw activity at its source (0 when that is not known). */
+export function idleDays(task, now = Date.now()) {
+  const at = task.source_updated_at ?? task.source_created_at ?? task.created_at;
+  const time = at ? Date.parse(String(at).includes('T') ? String(at) : `${String(at).replace(' ', 'T')}Z`) : NaN;
+  return Number.isFinite(time) ? Math.max(Math.floor((now - time) / 86_400_000), 0) : 0;
+}
+
 // Finished tasks, the latest first: what you want to see when you look back.
 export const finishedOrder = 'ORDER BY COALESCE(t.completed_at, t.source_updated_at, t.created_at) DESC, t.id DESC';
 

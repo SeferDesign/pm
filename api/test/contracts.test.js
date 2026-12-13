@@ -162,6 +162,24 @@ test('the capacity answer is the one the clients are tested against', { skip }, 
 
 const contractNames = [...endpoints.map(([name]) => name), 'capacity'];
 
+test('stale tasks are found in the database too: old, not starred, planned, started or given an agent lately, the stalest first', { skip }, async (t) => {
+  const { app, store } = await seeded(await mysqlStore(t));
+  const daysAgo = (days) => new Date(Date.now() - days * 86_400_000).toISOString();
+  const add = async (external_id, extra = {}) => (await store.upsertTask({ client_id: 1, source: 'linear', scope: 'linear:site', external_id, title: external_id, state: 'open', status: 'Todo', kind: 'issue', seen_at: '2026-12-01 00:00:00', ...extra })).id;
+  const old = await add('OLD', { source_updated_at: daysAgo(90) });
+  await add('OLDER', { source_updated_at: daysAgo(200) });
+  await add('FRESH', { source_updated_at: daysAgo(3) });
+  await store.updateTask(await add('STARRED', { source_updated_at: daysAgo(120) }), { focus: true });
+  await store.updateTask(await add('PLANNED', { source_updated_at: daysAgo(120) }), { planned_for: new Date(Date.now() + 86_400_000).toISOString().slice(0, 10) });
+  const started = await add('STARTED', { source_updated_at: daysAgo(120) });
+  await store.recordEvent({ task_id: started, row: { client_id: 1, source: 'linear', title: 'STARTED' }, kind: 'started' });
+  const asked = async (query) => (await inject(app, { url: `/v1/tasks?${query}`, headers: auth })).json();
+  assert.deepEqual((await asked('stale=30')).map((task) => [task.external_id, task.idle_days]), [['OLDER', 200], ['OLD', 90]]);
+  assert.deepEqual((await asked('stale=true')).map((task) => task.external_id), ['OLDER', 'OLD']);
+  await store.saveThreads([{ task_id: old, thread_id: 'abc2', link: 'https://t3.example.com/thread/abc2', status: 'idle' }]);
+  assert.deepEqual((await asked('stale=30')).map((task) => task.external_id), ['OLDER']);
+});
+
 test('every contract file belongs to an endpoint above', { skip }, async () => {
   if (update) return;
   const files = (await fs.readdir(folder)).filter((file) => file.endsWith('.json')).map((file) => file.replace(/\.json$/, ''));

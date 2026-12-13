@@ -272,6 +272,9 @@ pub(crate) enum Cmd {
         /// Which Biz to connect to: live or local. Switching disconnects your Biz account and unties its clients.
         #[arg(long, value_parser = ["live", "local"])]
         biz_environment: Option<String>,
+        /// How many days without activity make an open task stale (`pm ls --stale`): 1 to 3650, 30 by default.
+        #[arg(long, value_name = "DAYS", value_parser = clap::value_parser!(u32).range(1..=3650))]
+        stale_days: Option<u32>,
         /// Go ahead with a switch that disconnects your Biz account.
         #[arg(long, requires = "biz_environment")]
         yes: bool,
@@ -435,6 +438,9 @@ pub(crate) struct ListArgs {
     /// Only starred tasks.
     #[arg(long)]
     pub(crate) focus: bool,
+    /// Only stale tasks: open ones with no activity for N days (default: the stale setting, 30), the stalest first. A task you starred, planned, started or put an agent on lately is not stale.
+    #[arg(long, value_name = "DAYS", num_args = 0..=1, default_missing_value = "true")]
+    pub(crate) stale: Option<String>,
     /// Search titles.
     #[arg(long, short)]
     pub(crate) q: Option<String>,

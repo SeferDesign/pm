@@ -1,6 +1,6 @@
 import { clearedHold } from '../../holds.js';
 import { notPlannedPattern } from '../../outcome.js';
-import { sqlTime, externalKey, presentTask, taskSelect, taskOrder, finishedOrder, hideLinkedPullRequests } from './shared.js';
+import { sqlTime, externalKey, presentTask, taskSelect, taskOrder, finishedOrder, hideLinkedPullRequests, taskActivitySql, idleDays } from './shared.js';
 
 // Tasks: part of the flat MySqlStore API (see ../store.js).
 export const tasksMethods = {
@@ -8,9 +8,11 @@ export const tasksMethods = {
    * Tasks, filtered. `scheduled` keeps open tasks that have a planned or due date; `finishedSince` (an ISO time) keeps
    * tasks that finished then or later. `state` is open, active, done (finished either way), completed, not_planned (closed
    * without doing it) or all. A pull request that names an open task is shown with that task instead of on its
-   * own, unless `linkedPullRequests` asks for them.
+   * own, unless `linkedPullRequests` asks for them. `stale` (a number of days) keeps open tasks with no activity for that long, the
+   * stalest first: the source last touched them (else when it made them, else when pm first saw them) before then, and you have not
+   * since starred, planned, started or put an agent on them.
    */
-  async listTasks({ clientId, projectId, source, state = 'open', focus, q, scheduled, finishedSince, kind, linkedPullRequests = false, agents = false, assigned = false, limit = 500 } = {}) {
+  async listTasks({ clientId, projectId, source, state = 'open', focus, q, scheduled, finishedSince, kind, linkedPullRequests = false, agents = false, assigned = false, stale = null, limit = 500 } = {}) {
     const where = ['c.archived = FALSE', "(p.id IS NULL OR p.status <> 'done')"];
     const values = [];
     if (!linkedPullRequests) where.push(hideLinkedPullRequests);
@@ -30,6 +32,13 @@ export const tasksMethods = {
       values.push(notPlannedPattern);
     } else if (state && state !== 'all') { where.push('t.state = ?'); values.push(state); }
     if (focus) where.push('t.focus = TRUE');
+    if (stale) {
+      const cutoff = new Date(Date.now() - Number(stale) * 86_400_000);
+      where.push("t.state IN ('open', 'active')", 't.focus = FALSE', `${taskActivitySql} < ?`, '(t.planned_for IS NULL OR t.planned_for < ?)',
+        "NOT EXISTS (SELECT 1 FROM task_events ev WHERE ev.task_id = t.id AND ev.kind = 'started' AND ev.created_at >= ?)",
+        'NOT EXISTS (SELECT 1 FROM task_threads th WHERE th.task_id = t.id AND th.created_at >= ?)');
+      values.push(sqlTime(cutoff), sqlTime(cutoff).slice(0, 10), sqlTime(cutoff), sqlTime(cutoff));
+    }
     if (q) {
       where.push('(t.title LIKE ? OR t.external_id LIKE ? OR t.section LIKE ?)');
       const like = `%${String(q).replace(/[\\%_]/g, '\\$&')}%`;
@@ -37,8 +46,8 @@ export const tasksMethods = {
     }
     values.push(Math.min(Number(limit) || 500, 2000));
     const finished = ['done', 'completed', 'not_planned'].includes(state);
-    const rows = await this.query(`${taskSelect} WHERE ${where.join(' AND ')} ${finished ? finishedOrder : taskOrder} LIMIT ?`, values);
-    return rows.map(presentTask);
+    const rows = await this.query(`${taskSelect} WHERE ${where.join(' AND ')} ${finished ? finishedOrder : stale ? `ORDER BY ${taskActivitySql}, t.id` : taskOrder} LIMIT ?`, values);
+    return rows.map(presentTask).map((task) => (stale ? { ...task, idle_days: idleDays(task) } : task));
   },
 
   /** What search matches tasks on (id, title, external id, section), every task listTasks would show, in its order. Cheap to read. */

@@ -2,6 +2,13 @@ import { agentApps, defaultAgentApp } from '../db/store.js';
 import { bizEnvironments } from '../biz.js';
 import { clickupLinkTargets, defaultClickupLinks, defaultLinearLinks, defaultNotesApp, fail, notesApps, route } from './inputs.js';
 
+/** How many days without activity make an open task stale (30 until it is changed). */
+export const defaultStaleDays = 30;
+export async function staleDaysSetting(store) {
+  const days = Number(await store.getSetting('stale_days'));
+  return Number.isInteger(days) && days >= 1 && days <= 3650 ? days : defaultStaleDays;
+}
+
 /** The sidebar's sections, as the web app and the Apple apps name them. */
 export const sidebarSections = ['overview', 'data', 'workflows', 'system'];
 
@@ -20,7 +27,8 @@ export function settingsRoutes({ oauth, store, useBiz, v1 }) {
     biz_environments: oauth.biz.environment === 'custom' ? ['custom'] : Object.keys(bizEnvironments()),
     clickup_links: (await store.getSetting('clickup_links')) || defaultClickupLinks,
     clickup_link_targets: clickupLinkTargets,
-    linear_links: (await store.getSetting('linear_links')) || defaultLinearLinks
+    linear_links: (await store.getSetting('linear_links')) || defaultLinearLinks,
+    stale_days: await staleDaysSetting(store)
   });
   const readPreferences = async (req) => {
     let saved = {};
@@ -67,6 +75,11 @@ export function settingsRoutes({ oauth, store, useBiz, v1 }) {
         await store.setSetting('biz_oauth_client', '');
       }
       await store.setSetting('biz_environment', req.body.biz_environment);
+    }
+    if (req.body?.stale_days !== undefined) {
+      const days = Number(req.body.stale_days);
+      if (!Number.isInteger(days) || days < 1 || days > 3650) fail(400, 'stale_days must be a whole number of days from 1 to 3650');
+      await store.setSetting('stale_days', String(days));
     }
     for (const name of ['clickup_links', 'linear_links']) {
       if (req.body?.[name] === undefined) continue;

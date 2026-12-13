@@ -164,6 +164,19 @@ subtask whose parent isn't listed (done, or not assigned to you) says "Part of â
 title for that. A task's page lists its subtasks, done ones too, and the prompt for an agent includes them, so a thread
 started on a parent sees the whole piece of work. `pm ls` nests them the same way, and `pm show` lists them.
 
+## Stale tasks
+
+The **Stale** filter (the Tasks page's *Stale only*, the hourglass on the Apple Tasks page, `pm ls --stale [DAYS]`, `list_tasks` with `stale`)
+lists open tasks that nothing has happened to for a while, the stalest first, each saying *No activity for 90 days*. **How long** is the
+**Stale after** setting (shared; 30 days by default; the Tasks page, Settings â†’ Tasks in the Apple apps, `pm settings --stale-days N`),
+unless you give a number of days.
+
+- **Activity** is the task's last update at its source (`updated_at` for GitHub and Jira, `date_updated` for ClickUp, `updatedAt` for Linear), else when it was made there, else
+  when pm first saw it. Any comment, status or field change at the source counts.
+- **Not stale, whatever its age:** a task you have **starred** (it is on your focus list on purpose), one **planned** for the last N days or for any day
+  ahead, one **started** (an *started* event) in the last N days, and one that has had an **agent thread** begun on it in the last N days.
+  pm keeps no time for a star, so a starred task is never stale while it stays starred.
+
 ## Dates
 
 Every task shows its **start date** if it has one ("Starts" or "Started"), otherwise its **created date**, and its

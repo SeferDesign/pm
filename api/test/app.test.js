@@ -233,7 +233,7 @@ test('the app that opens notes files is a shared setting, Obsidian unless change
   const { app } = await setup();
   assert.equal((await inject(app, { url: '/v1/session', headers: auth })).json().notes_app, 'obsidian');
   const changed = await inject(app, { method: 'PATCH', url: '/v1/settings', headers: auth, payload: { notes_app: 'zed' } });
-  assert.deepEqual(changed.json(), { notes_app: 'zed', notes_apps: ['obsidian', 'zed', 'vscode', 'cursor'], agent_app: 't3', agent_apps: ['t3', 'claude', 'codex'], clickup_links: 'app', clickup_link_targets: ['app', 'web'], linear_links: 'app', biz_environment: 'live', biz_environments: ['live', 'local'] });
+  assert.deepEqual(changed.json(), { notes_app: 'zed', notes_apps: ['obsidian', 'zed', 'vscode', 'cursor'], agent_app: 't3', agent_apps: ['t3', 'claude', 'codex'], clickup_links: 'app', clickup_link_targets: ['app', 'web'], linear_links: 'app', stale_days: 30, biz_environment: 'live', biz_environments: ['live', 'local'] });
   assert.equal((await inject(app, { method: 'PATCH', url: '/v1/settings', headers: auth, payload: { linear_links: 'web' } })).json().linear_links, 'web');
   assert.equal((await inject(app, { method: 'PATCH', url: '/v1/settings', headers: auth, payload: { clickup_links: 'web' } })).json().clickup_links, 'web');
   assert.equal((await inject(app, { url: '/v1/session', headers: auth })).json().clickup_links, 'web');

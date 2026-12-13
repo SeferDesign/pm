@@ -29,6 +29,15 @@ struct ModelTests {
         #expect(found.clients[0].slipped.map(\.title) == ["Late one"])
     }
 
+    @Test func aStaleTaskSaysHowLongItHasBeenQuiet() throws {
+        let quiet = try decoder.decode(PMTask.self, from: Data(#"{"id":6,"title":"Old","source":"linear","state":"open","focus":false,"idle_days":90}"#.utf8))
+        #expect(quiet.idleText == "No activity for 90 days")
+        let other = try decoder.decode(PMTask.self, from: Data(#"{"id":7,"title":"Fresh","source":"linear","state":"open","focus":false}"#.utf8))
+        #expect(other.idleText == nil)
+        let settings = try decoder.decode(StaleSetting.self, from: Data(#"{"stale_days":45,"notes_app":"zed"}"#.utf8))
+        #expect(settings.staleDays == 45)
+    }
+
     @Test func aWaitingTaskCarriesWhoItWaitsOnAndWhenToFollowUp() throws {
         let json = ##"{"id":9,"title":"Logo feedback","source":"linear","state":"active","focus":false,"due_date":"2026-12-01","planned_for":"2026-12-02","hold":"waiting","hold_note":"Dana","hold_since":"2026-12-09T10:00:00.000Z","follow_up_on":"2026-12-18"}"##
         let waiting = try decoder.decode(PMTask.self, from: Data(json.utf8))
