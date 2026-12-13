@@ -39,7 +39,7 @@ once it is 2pm or later (in your planning time zone on the web, on this Mac or p
    (To ignore a whole calendar, use Accounts → Google Calendar.)
    **Nothing is planned in the past**: a day before today, or a week that is over, cannot be planned (the API answers 409, and the apps and web page disable the buttons and say why). A plan already made for such days stays to look at, but cannot be re-run or revised. A week that has begun is planned from today on.
 6. **Booking** creates one calendar event per block on the existing calendar you chose (Accounts → Google Calendar → "Add planned events to", or Planning settings; by default your main calendar). pm never creates a calendar of its own. Each event is titled after the block: "Client - project" in a plan by project (its
-   description is just a link to that project in pm, so the detail stays in one place), the task's title in a plan by task, with its reason and link. **Unbook** removes them; **Discard** removes the plan and its
+   description is just two links to that project in pm (`App:` opens it in the Mac, iPhone or iPad app, through pm's `/open` page so that it is an `https` link a calendar will make clickable, [see](apple.md#links-into-the-app); `Web:` in the browser; each is an HTML anchor on its own line, which Google Calendar shows as a link), so the detail stays in one place), the task's title in a plan by task, with its reason and link. **Unbook** removes them; **Discard** removes the plan and its
    events. The events pm creates are marked, and never count as busy time in later plans.
 
 Meetings and blocks that overlap in time are drawn side by side. On a phone every day is full width, with its hour labels, and
@@ -254,7 +254,7 @@ choice on the calendar itself (on, except for read-only ones such as holidays).
 | AI proposes plans / model | on / the default model |
 | Your preferences | blank (told to the AI each time) |
 | Event title prefix | blank |
-| pm address for event links | blank: the address you book the plan from, else `http://localhost:9102` |
+| pm address for event links | blank: the address you book the plan from if it is a real domain, else pm's public address (`PUBLIC_APP_URL`, `PM_WEB_URLS`), else `http://localhost:9102` |
 | Time zone | the server's |
 | Calendars to use or ignore (in Planning settings, not Accounts), and the calendar planned events are added to | all calendars except read-only ones such as holidays; events go on the main calendar of the first account |
 

@@ -4,7 +4,7 @@ import inject from 'light-my-request';
 import { createApp } from '../src/app.js';
 import { encryptToken } from '../src/accounts.js';
 import * as realGoogle from '../src/google.js';
-import { clearEventCache } from '../src/planning/service.js';
+import { appBase, clearEventCache } from '../src/planning/service.js';
 import { instantAt, toMinutes } from '../src/planning/time.js';
 import { MemoryStore } from '../test-support/memory-store.js';
 
@@ -344,7 +344,7 @@ test('planning is by project unless you say otherwise: blocks are called "Client
   const event = written.created.find((item) => item.body.summary === 'Acme Co - Site');
   assert.ok(event, written.created.map((item) => item.body.summary).join(', '));
   // Planned by project, the description is only a link to the project in pm, not a list of its tasks.
-  assert.equal(event.body.description, 'https://pm.example.ts.net:8443/projects/1');
+  assert.equal(event.body.description, 'App: <a href="https://pm.example.ts.net:8443/open/project/acme/site?to=%2Fprojects%2F1">https://pm.example.ts.net:8443/open/project/acme/site?to=%2Fprojects%2F1</a><br>Web: <a href="https://pm.example.ts.net:8443/projects/1">https://pm.example.ts.net:8443/projects/1</a>');
   // Every task in a project block now has its day; no estimate is invented for a task from a block of several.
   assert.equal((await store.getTask(2)).planned_for, DAY);
   assert.equal((await store.getTask(2)).estimate_minutes ?? null, null);
@@ -450,4 +450,17 @@ test('the wrap-up leaves out waiting tasks: they are with someone else until the
   await store.updateTask(footer.id, { hold: 'waiting', hold_status: footer.status, hold_note: 'Dana', follow_up_on: '2030-06-20' });
   const wrap = (await call('GET', `/wrapup?day=${DAY}`)).json();
   assert.deepEqual(wrap.unfinished.map((task) => task.title), ['Write the launch copy']);
+});
+
+test('event links point at a public address, never localhost, when one is known', () => {
+  const env = { PUBLIC_APP_URL: 'https://pm.example.com/', PM_WEB_URLS: 'https://other.example.com' };
+  assert.equal(appBase({ app_url: 'https://mine.example.com' }, 'https://x.example.com', env), 'https://mine.example.com');
+  // Booked from the local stack, or from an app that sends no address: the real domain.
+  assert.equal(appBase({ app_url: '' }, 'http://localhost:9102', env), 'https://pm.example.com');
+  assert.equal(appBase({ app_url: '' }, undefined, env), 'https://pm.example.com');
+  assert.equal(appBase({ app_url: '' }, 'https://x.example.com', env), 'https://x.example.com');
+  assert.equal(appBase({ app_url: '' }, 'http://localhost:9102', { PUBLIC_APP_URL: 'https://pm.loc:9543', PM_WEB_URLS: 'https://other.example.com' }), 'https://other.example.com');
+  // Nothing public known: the address in use, else the local stack.
+  assert.equal(appBase({ app_url: '' }, 'http://localhost:9102', {}), 'http://localhost:9102');
+  assert.equal(appBase({ app_url: '' }, undefined, {}), 'http://localhost:9102');
 });

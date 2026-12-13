@@ -546,9 +546,13 @@ async function targetCalendar(deps, settings) {
   return { calendar: main, token: tokenFor(main.account_id) };
 }
 
-/** Planned by project, an event is only a link to the project in pm: the detail lives there. Otherwise, the task and why. */
-function eventDescription(task, block, listed = [], { link, locale } = {}) {
-  if (link) return link;
+/** Planned by project, an event is only two links to the project in pm (in the app, and on the web): the detail lives there. Otherwise, the task and why. */
+function eventDescription(task, block, listed = [], { links, locale } = {}) {
+  // Google Calendar reads a few HTML tags in a description, so each link is an anchor and a line break separates them.
+  if (links) {
+    const anchor = (url) => { const safe = url.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); return `<a href="${safe}">${safe}</a>`; };
+    return [links.app ? `App: ${anchor(links.app)}` : null, `Web: ${anchor(links.web)}`].filter(Boolean).join('<br>');
+  }
   return [
     [task?.client_name, task?.project_name].filter(Boolean).join(' · '), block.reason ? `Why now: ${localizeTimes(block.reason, locale)}` : null,
     listed.length ? `Tasks:\n${listed.map((item) => `- ${item.title}${item.url ? ` ${item.url}` : ''}`).join('\n')}` : task?.url ? `Task: ${task.url}` : null,
@@ -556,8 +560,35 @@ function eventDescription(task, block, listed = [], { link, locale } = {}) {
   ].filter(Boolean).join('\n');
 }
 
-/** Where pm's web app is: the setting, else the address the plan is booked from, else the local stack. */
-export const appBase = (settings, origin) => settings.app_url || (/^https?:\/\/[^\s/]+$/.test(origin || '') ? origin : 'http://localhost:9102');
+/** A project's page in pm: on the web by its id, and one that opens the Apple app (null when its slugs are unknown). */
+async function projectLinks(store, task, base) {
+  const project = await store.getProject(task.project_id).catch(() => null);
+  const clientSlug = project?.client_slug || task.client_slug;
+  const web = `/projects/${task.project_id}`;
+  // The app's link goes through pm's own /open page, since calendars only make https addresses clickable: it opens the app, and the web page when there is none.
+  const app = project?.slug && clientSlug ? `${base}/open/project/${[clientSlug, project.slug].map(encodeURIComponent).join('/')}?to=${encodeURIComponent(web)}` : null;
+  return { web: `${base}${web}`, app };
+}
+
+/** Whether an address can be opened from a calendar on another device: not localhost, not a bare or .loc/.local name. */
+const reachable = (address) => {
+  try {
+    const { hostname } = new URL(address);
+    return hostname.includes('.') && !/\.(loc|local|localhost|internal)$/.test(hostname) && !/^(127\.|10\.|192\.168\.)/.test(hostname);
+  } catch { return false; }
+};
+
+/**
+ * Where pm's web app is, for links in calendar events: the setting, else the first address a calendar can reach (the one you book
+ * from, then PUBLIC_APP_URL, then PM_WEB_URLS), so booking from the local stack or an app that sends no address still links to the
+ * real domain, else whatever address is known, else the local stack.
+ */
+export const appBase = (settings, origin, env = process.env) => {
+  const own = /^https?:\/\/[^\s/]+$/.test(origin || '') ? [origin] : [];
+  const known = [env.PUBLIC_APP_URL, ...String(env.PM_WEB_URLS || '').split(',')].map((item) => String(item || '').trim().replace(/\/+$/, '')).filter(Boolean);
+  const all = [...own, ...known];
+  return settings.app_url || all.find(reachable) || all[0] || 'http://localhost:9102';
+};
 
 /** Writes the plan to the calendar: one event per block, updating the ones already there and deleting the ones you removed. */
 export async function lockPlan(deps, plan, { origin } = {}) {
@@ -575,7 +606,7 @@ export async function lockPlan(deps, plan, { origin } = {}) {
   const done = [];
   for (const block of live) {
     const task = await store.getTask(block.task_id);
-    const body = google.eventBody(block, { plan, timeZone: zone, description: eventDescription(task, block, block.tasks || [], { link: plan.plan_by === 'project' && task?.project_id ? `${appBase(settings, origin)}/projects/${task.project_id}` : null, locale: deps.locale }), prefix: settings.event_prefix });
+    const body = google.eventBody(block, { plan, timeZone: zone, description: eventDescription(task, block, block.tasks || [], { links: plan.plan_by === 'project' && task?.project_id ? await projectLinks(store, task, appBase(settings, origin)) : null, locale: deps.locale }), prefix: settings.event_prefix });
     let event = block.event;
     if (event && event.account_id === calendar.account_id && event.calendar_id === calendar.google_id) {
       try {
