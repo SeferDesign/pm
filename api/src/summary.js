@@ -1,5 +1,7 @@
 // A client's week as text you can paste into an update: what got done, what is under way, what is coming up.
 
+import { scheduledDay } from './holds.js';
+
 const day = (value) => String(value).slice(0, 10);
 const label = (value) => new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(new Date(`${day(value)}T12:00:00Z`));
 
@@ -31,8 +33,8 @@ export async function clientSummary(store, client, { days = 7, now = new Date() 
     store.listTasks({ clientId: client.id, scheduled: true, limit: 500 })
   ]);
   const finished = finishedAll.filter((task) => !task.vanished);
-  const upcoming = scheduled.filter((task) => task.state !== 'active' && day(task.planned_for || task.due_date) <= day(until.toISOString()))
-    .sort((left, right) => day(left.planned_for || left.due_date).localeCompare(day(right.planned_for || right.due_date)));
+  const upcoming = scheduled.filter((task) => task.state !== 'active' && scheduledDay(task) && day(scheduledDay(task)) <= day(until.toISOString()))
+    .sort((left, right) => day(scheduledDay(left)).localeCompare(day(scheduledDay(right))));
   const markdown = summaryMarkdown({ client, since: since.toISOString(), until: now.toISOString(), finished, active, upcoming });
   return { client: { slug: client.slug, name: client.name }, since: since.toISOString(), until: now.toISOString(), finished, active, upcoming, markdown };
 }

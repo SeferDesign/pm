@@ -1,5 +1,6 @@
 // An in-memory stand-in for MySqlStore with just enough behavior for the sync and route tests.
 import { externalKey, prStatus } from '../src/db/store.js';
+import { clearedHold, holdOf } from '../src/holds.js';
 import { createAccountsMemory } from './memory-accounts.js';
 
 export class MemoryStore {
@@ -94,7 +95,8 @@ export class MemoryStore {
       subtask_count: subtasks.filter((item) => item.state !== 'done').length, pr_count: prs.length, pr_url: prs.at(-1)?.url ?? null,
       thread_status: threads[0]?.status ?? null, thread_link: threads[0]?.link ?? null,
       pr_status: prStatus({ ...task, pr_count: prs.length, lpr_pr_checks: prs.at(-1)?.pr_checks, lpr_pr_review: prs.at(-1)?.pr_review, lpr_pr_mergeable: prs.at(-1)?.pr_mergeable, lpr_pr_threads: prs.at(-1)?.pr_threads, lpr_pr_head_ref: prs.at(-1)?.pr_head_ref }),
-      planned_for: task.planned_for ?? null, completed_at: task.completed_at ?? null, vanished: Boolean(task.vanished)
+      planned_for: task.planned_for ?? null, completed_at: task.completed_at ?? null, vanished: Boolean(task.vanished),
+      hold: holdOf(task), hold_note: task.hold_note ?? null, hold_since: task.hold_since ?? null, follow_up_on: task.follow_up_on ?? null
     };
   }
   async listSubtasks(task) {
@@ -109,6 +111,7 @@ export class MemoryStore {
       const was = { state: existing.state, status: existing.status };
       const previous = { state: existing.state, status: existing.status, vanished: Boolean(existing.vanished), pr_checks: existing.pr_checks ?? null, pr_review: existing.pr_review ?? null, pr_threads: existing.pr_threads ?? null };
       Object.assign(existing, task, { vanished: false });
+      if (existing.hold && String(task.status) !== existing.hold_status) Object.assign(existing, clearedHold);
       if (task.state === 'done' && was.state !== 'done') existing.completed_at = this.clock();
       if (task.state !== 'done' && was.state === 'done') existing.completed_at = null;
       if (was.state !== task.state || was.status !== task.status) {
@@ -163,7 +166,7 @@ export class MemoryStore {
       && (!kind || task.kind === kind)
       && (!agents || ['needs_you', 'working'].includes(task.thread_status))
       && (!assigned || (task.assigned_at && !task.assigned_ack_at && task.state !== 'done'))
-      && (!scheduled || (task.state !== 'done' && (task.planned_for || task.due_date)))
+      && (!scheduled || (task.state !== 'done' && (task.planned_for || task.due_date || task.follow_up_on)))
       && (!finishedSince || (task.state === 'done' && task.completed_at && task.completed_at >= finishedSince))
       && (linkedPullRequests || !(task.kind === 'pr' && task.closes_key && decorated.some((other) => other.external_key === task.closes_key && other.state !== 'done'))));
   }

@@ -34,6 +34,7 @@ struct ContractTests {
         #expect(Set(tasks.map(\.title)) == ["Move DNS", "Hero image"])
         let move = try #require(tasks.first { $0.externalId == "acme/site#7" })
         #expect(move.dueDate == "2026-12-20" && move.source == "github" && move.focus)
+        #expect(move.hold == nil && move.followUpOn == nil && !move.isWaiting)
         let detail: TaskDetail = try contract("task")
         #expect(detail.task.id == move.id)
         #expect(detail.task.body == "Point the records at the new host.")

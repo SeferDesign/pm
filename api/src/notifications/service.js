@@ -8,7 +8,7 @@ import { syncSettings } from '../sync.js';
 import { buildDigest } from './digest.js';
 import { createDelivery } from './deliver.js';
 import { createApnsSender } from './apns.js';
-import { accountBrokenNotification, overdueNotification, overdueSummary, overdueTasks, reviewRequestNotification, sourceFailingNotification } from './detect.js';
+import { accountBrokenNotification, followUpNotification, followUpTasks, overdueNotification, overdueSummary, overdueTasks, reviewRequestNotification, sourceFailingNotification } from './detect.js';
 import { fetchReviewRequests } from './reviews.js';
 
 // A source has to fail this many syncs in a row before it is worth a message; a blip is not.
@@ -97,6 +97,12 @@ export function createNotifier({
     return announce(state, 'overdue', late.map(overdueNotification), { summary: (fresh) => overdueSummary(fresh.map((item) => byKey.get(item.key)), today) });
   }
 
+  async function scanFollowUps(state) {
+    const today = dayOf(now(), planningZone(await loadPlanning(store).catch(() => ({}))));
+    const due = followUpTasks(await store.listTasks({ scheduled: true, limit: 2000 }), today);
+    return announce(state, 'follow_up', due.map(followUpNotification));
+  }
+
   async function scanReviewRequests(state, { force = false } = {}) {
     if (!force && now().getTime() - state.reviews_checked_at < reviewCheckMs) return 0;
     const projects = await store.listProjects({ status: 'all' });
@@ -147,7 +153,7 @@ export function createNotifier({
     async tick() {
       const state = await readState();
       let recorded = 0;
-      for (const [name, run] of [['sources', scanSources], ['accounts', scanAccounts], ['overdue', scanOverdue], ['reviews', scanReviewRequests], ['digest', createDigests]]) {
+      for (const [name, run] of [['sources', scanSources], ['accounts', scanAccounts], ['overdue', scanOverdue], ['follow_up', scanFollowUps], ['reviews', scanReviewRequests], ['digest', createDigests]]) {
         try {
           recorded += await run(state);
         } catch (error) {

@@ -13,10 +13,13 @@ export const metadata = { title: 'Today' };
 const sections = ['overdue', 'today', 'tomorrow'];
 
 export default async function TodayPage() {
-  const [{ data, error }, links] = await Promise.all([getApiData('/tasks?scheduled=true&limit=500'), getLinks()]);
+  const [{ data, error }, waiting, links] = await Promise.all([getApiData('/tasks?scheduled=true&limit=500'), getApiData('/tasks?hold=waiting&limit=500'), getLinks()]);
   if (error) return <Notice>{error}</Notice>;
-  const buckets = bucketTasks(data, today());
-  const empty = sections.every((name) => !buckets[name].length);
+  // Waiting tasks have their own section, with the follow-ups that are due first; they are not also late or due today.
+  const now = today();
+  const held = (waiting.data || []).filter((task) => task.hold === 'waiting').sort((left, right) => Number(!(left.follow_up_on && left.follow_up_on <= now)) - Number(!(right.follow_up_on && right.follow_up_on <= now)) || String(left.follow_up_on || '9').localeCompare(String(right.follow_up_on || '9')));
+  const buckets = bucketTasks(data.filter((task) => task.hold !== 'waiting'), now);
+  const empty = sections.every((name) => !buckets[name].length) && !held.length;
   return (
     <>
       <PageHeading title="Today" description="What needs your attention now: overdue tasks and the ones planned for or due today and tomorrow.">
@@ -28,6 +31,11 @@ export default async function TodayPage() {
           <TaskList tasks={buckets[name]} links={links} />
         </CollapsibleSection>
       ))}
+      {held.length ? (
+        <CollapsibleSection id="today.waiting" title="Waiting" note={held.length}>
+          <TaskList tasks={held} links={links} />
+        </CollapsibleSection>
+      ) : null}
     </>
   );
 }

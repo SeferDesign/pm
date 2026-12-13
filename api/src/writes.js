@@ -6,8 +6,12 @@ import { clickupAuthorization } from './sources/clickup.js';
 import { linearQuery } from './sources/linear.js';
 import { identify } from './accounts.js';
 import { jiraRequest } from './sources/jira.js';
+import { holdKinds, statusFits } from './holds.js';
 
-export const taskStatuses = ['open', 'in_progress', 'done', 'dropped'];
+export const taskStatuses = ['open', 'in_progress', 'done', 'dropped', ...holdKinds];
+const holdWords = { in_review: 'in review', waiting: 'waiting' };
+/** What a writer answers for a hold the source has no fitting status for: nothing changes there, and pm marks the task itself. */
+const pmOnly = (task, status, why) => ({ pmOnly: true, status: task.status, message: `Marked ${task.external_id} ${holdWords[status]} in pm only (${why})` });
 /** pm's own state for a status, so the row updates straight away; the next sync brings the source's own wording. */
 export const stateForStatus = { open: 'open', in_progress: 'active', done: 'done', dropped: 'done' };
 
@@ -32,6 +36,7 @@ async function githubChange(task, status, { token, credential, fetch }) {
   const headers = { Accept: 'application/vnd.github+json', Authorization: `Bearer ${token}`, 'User-Agent': 'seferpm', 'X-GitHub-Api-Version': '2022-11-28' };
   const url = `https://api.github.com/repos/${repo}/issues/${number}`;
   const what = `GitHub ${task.external_id}`;
+  if (holdKinds.includes(status)) return pmOnly(task, status, 'GitHub issues have no statuses');
   if (status === 'in_progress') {
     const { login } = await identify('github', credential, fetch);
     await send(`${url}/assignees`, { method: 'POST', headers, body: { assignees: [login] }, fetch, what });
@@ -56,6 +61,7 @@ async function githubChange(task, status, { token, credential, fetch }) {
  * has no closed status.
  */
 export function clickupStatusFor(statuses, status) {
+  if (holdKinds.includes(status)) return statuses.find((item) => !['open', 'closed', 'done'].includes(item.type) && statusFits(item.status, status))?.status || null;
   const ordered = [...statuses].sort((left, right) => Number(left.orderindex) - Number(right.orderindex));
   const ofType = (type) => ordered.find((item) => item.type === type);
   const choice = {
@@ -74,6 +80,7 @@ async function clickupChange(task, status, { token, credential, fetch }) {
   const current = await send(`${api}/task/${task.external_id}`, { headers, fetch, what });
   const list = await send(`${api}/list/${current.list.id}`, { headers, fetch, what });
   const target = clickupStatusFor(list.statuses || [], status);
+  if (!target && holdKinds.includes(status)) return pmOnly({ ...task, status: current.status?.status ?? task.status }, status, `${list.name} has no ${holdWords[status]} status`);
   if (!target) throw Object.assign(new Error(`${list.name} has no ${status === 'in_progress' ? 'in-progress' : status} status in ClickUp`), { status: 409, final: true });
   const body = { status: target };
   if (status === 'in_progress') body.assignees = { add: [Number((await identify('clickup', credential, fetch)).id)] };
@@ -85,6 +92,7 @@ async function clickupChange(task, status, { token, credential, fetch }) {
 
 /** The team's workflow state for a pm status: the first (by position) of the matching type. */
 export function linearStateFor(states, status) {
+  if (holdKinds.includes(status)) return [...states].filter((state) => ['started', 'unstarted'].includes(state.type) && statusFits(state.name, status)).sort((left, right) => left.position - right.position)[0] || null;
   const type = { open: 'unstarted', in_progress: 'started', done: 'completed', dropped: 'canceled' }[status];
   return [...states].filter((state) => state.type === type).sort((left, right) => left.position - right.position)[0] || null;
 }
@@ -97,6 +105,7 @@ async function linearChange(task, status, { token, fetch }) {
     }`, { id: task.external_id }, { token, fetch, what });
   if (!found.issue) throw Object.assign(new Error(`${what}: not found`), { status: 404 });
   const state = linearStateFor(found.issue.team.states.nodes, status);
+  if (!state && holdKinds.includes(status)) return pmOnly(task, status, `${found.issue.team.name} has no ${holdWords[status]} state`);
   if (!state) throw Object.assign(new Error(`${found.issue.team.name} has no ${status} state in Linear`), { status: 409, final: true });
   const input = { stateId: state.id, ...(status === 'in_progress' && { assigneeId: found.viewer.id }) };
   const result = await linearQuery(`mutation($id: String!, $input: IssueUpdateInput!) { issueUpdate(id: $id, input: $input) { success } }`,
@@ -117,6 +126,7 @@ async function linearChange(task, status, { token, fetch }) {
  * named like a rejection ("Won't do", "Cancelled").
  */
 export function jiraTransitionFor(transitions, status) {
+  if (holdKinds.includes(status)) return transitions.find((item) => item.to?.statusCategory?.key !== 'done' && statusFits(item.to?.name || item.name, status)) || null;
   const category = { open: 'new', in_progress: 'indeterminate', done: 'done', dropped: 'done' }[status];
   const matching = transitions.filter((item) => item.to?.statusCategory?.key === category);
   if (status === 'dropped') return matching.find((item) => /won'?t|cancel|reject|declin|invalid|duplicate/i.test(item.to?.name || item.name)) || matching[0] || null;
@@ -129,6 +139,7 @@ async function jiraChange(task, status, { token, credential, fetch }) {
   const path = `/issue/${encodeURIComponent(task.external_id)}`;
   const { transitions = [] } = await jiraRequest(token, `${path}/transitions`, { fetch, what });
   const transition = jiraTransitionFor(transitions, status);
+  if (!transition && holdKinds.includes(status)) return pmOnly(task, status, `its Jira workflow has no ${holdWords[status]} status to move it to from here`);
   if (!transition) throw Object.assign(new Error(`${what} cannot move to ${status === 'in_progress' ? 'in progress' : status} from where it is in its Jira workflow`), { status: 409, final: true });
   await jiraRequest(token, `${path}/transitions`, { method: 'POST', body: { transition: { id: transition.id } }, fetch, what });
   if (status === 'in_progress') {

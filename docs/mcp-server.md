@@ -28,19 +28,19 @@ do, so it lists every tool and the API refuses what the key is not allowed.
 Each tool has typed inputs, a description written for a model, and annotations saying whether it only reads or changes things, so a
 client can let the read tools run without asking and ask before the others.
 
-**Read** (`GET` only): `get_overview`, `list_clients`, `get_client`, `get_client_summary`, `get_weekly_review`, `list_projects`, `get_project`, `list_tasks`,
+**Read** (`GET` only): `get_overview`, `list_clients`, `get_client`, `get_client_summary`, `get_weekly_review`, `get_day_wrapup`, `list_projects`, `get_project`, `list_tasks`,
 `get_task`, `search`, `get_pull_request`, `get_pull_request_followup_prompt`, `get_sync_status`, `get_linear_ties`, `list_plans`, `get_plan`.
 
 **Write** (need the `write` scope):
 
 | To | Tools |
 | --- | --- |
-| Change a task | `update_task` (star it, plan it for a day, change its due date or description, move a Linear task to another project, or start, finish, reopen or drop it at its source) |
+| Change a task | `update_task` (star it, plan it for a day, change its due date or description, move a Linear task to another project, start, finish, reopen or drop it at its source, or mark it in review or waiting with who and a follow-up day) |
 | Make a task | `create_task` (at Linear, ClickUp or GitHub; pm cannot make Jira issues) |
 | Put an agent on it | `start_task_thread` (an agent on your Mac, in the app you chose: T3 Code, Claude Code or Codex, or with `followup` back onto the task's pull request to fix CI or answer its review) |
 | Pull requests | `rerun_pull_request_checks` |
 | Sources | `sync` |
-| Plan your time | `create_plan`, `revise_plan`, `lock_plan` (books events on your calendar), `unlock_plan` |
+| Plan your time | `create_plan`, `revise_plan`, `lock_plan` (books events on your calendar), `unlock_plan`, `carry_over_tasks` (plan what is left over from today for the next working day; only pm's own day changes) |
 
 Tools that reach outside pm (a task at its source, GitHub, your calendar, a thread on your Mac) are flagged as open-world, so a
 client asks before running them. `lock_plan` creates events other people on the calendar may see: an AI should only book a plan

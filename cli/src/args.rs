@@ -133,6 +133,21 @@ pub(crate) enum Cmd {
         #[arg(long)]
         copy: bool,
     },
+    /// Wrap up the day: what got done and what is still open from today's plan or due dates. --carry plans what is left for the next working day.
+    Wrapup {
+        /// Plan what is still open for the next working day (or --to): only the day pm keeps, nothing at the source or on your calendar.
+        #[arg(long)]
+        carry: bool,
+        /// With --carry, the day to plan them for (YYYY-MM-DD) instead of the next working day.
+        #[arg(long)]
+        to: Option<String>,
+        /// With --carry, leave these tasks where they are (repeat for several).
+        #[arg(long = "skip", value_name = "ID")]
+        skip: Vec<i64>,
+        /// Copy the wrap-up to the clipboard instead of printing it.
+        #[arg(long)]
+        copy: bool,
+    },
     /// Make a task at GitHub, ClickUp or Linear, in the project's repository, list or team, assigned to you (not Jira: pm cannot make Jira issues).
     New(NewArgs),
     /// Onboard a client: make it in pm with an optional first project, and when the work is managed in Linear (internal), its initiative and project there too. --github-repo also makes a GitHub repository for the project.
@@ -143,6 +158,18 @@ pub(crate) enum Cmd {
     NewRepo(NewRepoArgs),
     /// Start a task: in GitHub, ClickUp, Linear or Jira, assign it to you (and move it to a working status).
     Start { id: u64 },
+    /// Mark a task as waiting (on the client, say): it leaves Today and your plans until the follow-up day. In ClickUp, Linear or Jira it moves to a matching status if the list or team has one; otherwise only pm remembers.
+    Wait {
+        id: u64,
+        /// Who it is waiting on.
+        #[arg(long = "on")]
+        on: Option<String>,
+        /// The day to follow up: today, tomorrow, monday, +N (days), a date like 2026-12-31, or none.
+        #[arg(long)]
+        until: Option<String>,
+    },
+    /// Mark a task as in review: in ClickUp, Linear or Jira it moves to a matching review status if there is one; otherwise only pm remembers.
+    InReview { id: u64 },
     /// Finish a task: close it in GitHub, or move it to its done status in ClickUp, Linear or Jira.
     Done { id: u64 },
     /// Open a task again: reopen it in GitHub, or move it back to its open status in ClickUp, Linear or Jira.
@@ -396,7 +423,7 @@ pub(crate) struct ListArgs {
     /// markdown, github, clickup, linear or jira.
     #[arg(long)]
     pub(crate) source: Option<String>,
-    /// open (default), active, done (closed either way), completed, not_planned (closed without doing it) or all.
+    /// open (default), active, waiting, in_review, done (closed either way), completed, not_planned (closed without doing it) or all.
     #[arg(long)]
     pub(crate) state: Option<String>,
     /// Only starred tasks.

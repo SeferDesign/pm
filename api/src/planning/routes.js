@@ -2,6 +2,7 @@
 import { Router } from 'express';
 import { addDays, dayOf, isDay, localeOf, mondayOf, parseLocal } from './time.js';
 import { describeRules } from './rule-list.js';
+import { carryOver, dayWrapup } from './wrapup.js';
 import { calendarsFor, loadPlanning, planningZone, savePlanning } from './settings.js';
 import { addTaskToPlan, applyProposal, createPlan, describePlan, editBlocks, ignoreEvents, rerunPlan, lockPlan, revisePlan, syncCalendars, unlockPlan, clearEventCache, upcomingMeetings, calendarEvents, completedTasks } from './service.js';
 
@@ -82,6 +83,20 @@ export function planningRoutes({ store, credentialsNow, fetch, google, agentStat
   router.get('/calendar/meetings', async (req, res) => {
     const within = (value, fallback, max) => (Number.isFinite(Number(value)) && Number(value) > 0 ? Math.min(Number(value), max) : fallback);
     res.json(await upcomingMeetings(await deps(req), { ahead: within(req.query.ahead, 180, 1440), behind: within(req.query.behind, 15, 120) }));
+  });
+
+  // Wrapping up a day (today unless `day`): what got done, what is still open from its plan or due dates, and the next working day to carry it to.
+  router.get('/wrapup', async (req, res) => {
+    if (req.query.day !== undefined && !isDay(req.query.day)) fail(400, 'day must look like 2026-12-09');
+    res.json(await dayWrapup(await deps(req), { day: req.query.day || null }));
+  });
+
+  // Plans the tasks for the next working day (or `to`): only the day pm keeps for them, nothing at their source or on your calendar.
+  router.post('/wrapup/carry', async (req, res) => {
+    const ids = req.body?.task_ids;
+    if (!Array.isArray(ids) || !ids.length || !ids.every((id) => Number.isInteger(id))) fail(400, 'task_ids is required: a list of task ids');
+    if (req.body.to !== undefined && req.body.to !== null && !isDay(req.body.to)) fail(400, 'to must look like 2026-12-09');
+    res.json(await carryOver(await deps(req), { taskIds: ids, to: req.body.to || null }));
   });
 
   router.get('/plans', async (req, res) => {
