@@ -133,6 +133,21 @@ pub(crate) enum Cmd {
         #[arg(long)]
         copy: bool,
     },
+    /// Wrap up the day: what got done and what is still open from today's plan or due dates. --carry plans what is left for the next working day.
+    Wrapup {
+        /// Plan what is still open for the next working day (or --to): only the day pm keeps, nothing at the source or on your calendar.
+        #[arg(long)]
+        carry: bool,
+        /// With --carry, the day to plan them for (YYYY-MM-DD) instead of the next working day.
+        #[arg(long)]
+        to: Option<String>,
+        /// With --carry, leave these tasks where they are (repeat for several).
+        #[arg(long = "skip", value_name = "ID")]
+        skip: Vec<i64>,
+        /// Copy the wrap-up to the clipboard instead of printing it.
+        #[arg(long)]
+        copy: bool,
+    },
     /// Make a task at GitHub, ClickUp or Linear, in the project's repository, list or team, assigned to you (not Jira: pm cannot make Jira issues).
     New(NewArgs),
     /// Onboard a client: make it in pm with an optional first project, and when the work is managed in Linear (internal), its initiative and project there too. --github-repo also makes a GitHub repository for the project.

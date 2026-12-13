@@ -66,6 +66,14 @@ struct ModelTests {
         #expect(try json(AppSession.changeBody(status: "in_review")).keys.sorted() == ["status"])
     }
 
+    @Test func theWrapupDecodesWhatIsLeftOverAndWhy() throws {
+        let task = ##"{"id":3,"title":"Late one","source":"linear","state":"open","focus":false,"planned_for":"2026-12-12","client_name":"Acme Co","reason":"planned"}"##
+        let found = try decoder.decode(DayWrapup.self, from: Data(##"{"day":"2026-12-12","next_day":"2026-12-14","done":[],"unfinished":[\##(task)],"next_plan":{"id":5,"status":"proposed"},"markdown":"# Wrap-up"}"##.utf8))
+        #expect(found.nextDay == "2026-12-14" && found.nextPlan?.id == 5)
+        #expect(found.unfinished.map(\.id) == [3])
+        #expect(found.unfinished[0].task.title == "Late one" && found.unfinished[0].reasonText == "Planned today")
+    }
+
     @Test func aTaskSomeoneElseAssignedIsNewUntilYouSeeIt() throws {
         let json = { (extra: String) in Data(#"{"id":4,"title":"Fix login","source":"github","state":"open","focus":false,"assigned_by":"Dana","assigned_at":"2026-12-10T04:00:00.000Z"\#(extra)}"#.utf8) }
         let fresh = try decoder.decode(PMTask.self, from: json(""))

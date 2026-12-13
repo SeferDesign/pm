@@ -242,6 +242,30 @@ Marked {} seen.", chosen.len()), json!({ "tasks": list, "seen": chosen.len() }))
             }
             Ok(())
         }
+        Cmd::Wrapup { carry, to, skip, copy } => {
+            let wrapup = api.get("/wrapup")?;
+            let markdown = str_of(&wrapup, "markdown").to_string();
+            if carry {
+                let ids: Vec<i64> = wrapup["unfinished"].as_array().map(|tasks| tasks.iter().filter_map(|task| task["id"].as_i64()).filter(|id| !skip.contains(id)).collect()).unwrap_or_default();
+                if ids.is_empty() {
+                    out.done("Nothing to carry over.", json!({ "wrapup": wrapup, "moved": 0 }));
+                    return Ok(());
+                }
+                let mut body = json!({ "task_ids": ids });
+                if let Some(day) = &to {
+                    body["to"] = json!(day);
+                }
+                let result = api.post("/wrapup/carry", &body)?;
+                let moved = result["moved"].as_i64().unwrap_or(0);
+                out.done(&format!("Planned {moved} task{} for {}.", if moved == 1 { "" } else { "s" }, str_of(&result, "to")), json!({ "wrapup": wrapup, "carried": result }));
+            } else if copy {
+                launch::copy_text(&markdown)?;
+                out.done("Copied the wrap-up.", json!({ "wrapup": wrapup }));
+            } else {
+                out.done(markdown.trim_end(), json!({ "wrapup": wrapup }));
+            }
+            Ok(())
+        }
         Cmd::New(args) => new_task(&api, args, out),
         Cmd::Onboard(args) => onboard(&api, args, out),
         Cmd::OnboardProject(args) => onboard_project(&api, args, out),

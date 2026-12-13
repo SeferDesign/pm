@@ -117,7 +117,7 @@ Around that:
 **Plan** looks at your Google calendars and your late, in-progress and upcoming tasks and proposes the day's or week's
 agenda. Approve it in one click or edit first; booking creates the calendar events. The AI (Claude) proposes through your
 subscription (`claude -p`, run by `pm agent`), with pm's own rules as the backup. Work hours, breaks and block sizes are
-settings. **Review** looks back across every client (done, slipped, in progress, coming up), on the web, in the apps and with `pm review`. See [docs/planning.md](docs/planning.md) for setup.
+settings. **Wrap up** closes the day: what got done and what is left over, which you carry to the next working day in one click (web, apps, `pm wrapup`). **Review** looks back across every client (done, slipped, in progress, coming up), on the web, in the apps and with `pm review`. See [docs/planning.md](docs/planning.md) for setup.
 
 ## Mac app
 

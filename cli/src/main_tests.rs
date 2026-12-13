@@ -436,3 +436,13 @@ fn a_waiting_task_counts_for_its_follow_up_day_and_says_who_it_waits_on() {
     assert!(Cli::try_parse_from(["pm", "in-review", "7"]).is_ok());
     assert!(Cli::try_parse_from(["pm", "ls", "--state", "waiting"]).is_ok());
 }
+
+#[test]
+fn wrapup_can_carry_what_is_left_and_skip_some() {
+    assert!(Cli::try_parse_from(["pm", "wrapup"]).is_ok());
+    assert!(Cli::try_parse_from(["pm", "wrapup", "--carry", "--skip", "3", "--skip", "4", "--to", "2026-12-14"]).is_ok());
+    match Cli::try_parse_from(["pm", "wrapup", "--carry", "--skip", "3", "--skip", "4"]).unwrap().command {
+        Cmd::Wrapup { carry, skip, .. } => assert!(carry && skip == vec![3, 4]),
+        _ => panic!("not the wrap-up command"),
+    }
+}
