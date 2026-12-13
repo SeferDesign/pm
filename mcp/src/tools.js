@@ -149,6 +149,15 @@ export const tools = [
     request: ({ id: taskId, ...body }) => ({ method: 'PATCH', path: `/tasks/${taskId}`, body })
   },
   {
+    name: 'update_client', access: 'write', annotations: additive, title: 'Change a client\'s planning settings',
+    description: 'Change how a client is planned. rhythm lists the weekdays (day: 0 is Sunday to 6 Saturday) and, if wanted, only the morning or afternoon that the client\'s work is planned on, such as Tuesdays and Thursday mornings: [{"day":2},{"day":4,"part":"morning"}]. The day and week planners group the client\'s tasks into those slots and avoid other days unless something is late, due before the next one, or planned for another day. null (or an empty list) clears it: any day. Only pm\'s own setting changes; nothing at a source.',
+    input: {
+      client: ref('client'),
+      rhythm: z.array(z.object({ day: z.number().int().min(0).max(6), part: z.enum(['morning', 'afternoon']).optional() })).nullable().optional().describe('The weekdays (and halves of the day) the client\'s work is planned on; null to clear')
+    },
+    request: ({ client, ...body }) => ({ method: 'PATCH', path: `/clients/${encodeURIComponent(client)}`, body })
+  },
+  {
     name: 'create_task', access: 'write', annotations: external, title: 'Create a task',
     description: 'Make an issue or task at the project\'s source (Linear first, then ClickUp, then GitHub; pm cannot make Jira issues), assigned to the person unless assign_to_me is false. It appears in pm straight away. GitHub issues have no due date.',
     input: {

@@ -48,6 +48,21 @@ Meetings and blocks that overlap in time are drawn side by side. On a phone ever
 Plans are checked on the way in: a block outside your free time, overlapping another, or for an unknown task is dropped,
 whether it came from the AI or from an edit.
 
+## Client rhythm
+
+A client can have a **rhythm**: the weekdays (and, if you like, only the mornings or afternoons) its work is planned on, such as *Tuesdays and Thursday
+mornings*. Set it in the client's form (**Planned on**, web and Apple apps), with `pm client edit <client> --rhythm "tue,thu:morning"` (`none` clears it) or
+with the MCP server's `update_client`. With none, a client's work can go on any day.
+
+- **The quick plan** puts a client's tasks only in its days, and only in the morning (before noon) or afternoon where it says so, so the
+  client gets whole slots instead of scraps spread over the week. A day plan for a day outside the rhythm leaves that client out.
+- **It gives way** to what cannot wait: a task that is already **late**, one **due** before the client's next rhythm day (when no rhythm day comes before its due
+  date in the range), and a task **you planned** for another day, which stays on the day you chose.
+- **The AI** is told each client's rhythm beside its tasks (`rhythm: Tuesdays and Thursday mornings`) and asked to put that client's work only
+  there and group it, with the same exceptions. Its plan is not rejected for ignoring the rhythm (it is still checked against your free time),
+  so say in the plan's instruction if it should be strict. The quick plan is always the baseline.
+- A task you add to a plan by hand goes where there is room: the rhythm is for what the planner chooses.
+
 ## Overbooking
 
 pm warns when a day (or a week) has more planned in it than the working day holds, for example *Thursday has 9h planned in a 6h day, and

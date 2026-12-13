@@ -52,4 +52,23 @@ struct ClientDraftTests {
         draft.name = "  "
         #expect(!draft.isValid())
     }
+
+    @Test func aRhythmIsEditedAsWeekdaysAndSentAsTheAPIKeepsIt() throws {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let found = try decoder.decode(Client.self, from: Data(#"{"id":1,"slug":"acme","name":"Acme","rhythm":[{"day":2},{"day":4,"part":"morning"}]}"#.utf8))
+        var draft = ClientDraft(found)
+        #expect(draft.rhythm == [2: "", 4: "morning"])
+        #expect(ClientDraft.describe(found.rhythm) == "Tuesdays and Thursday mornings")
+        draft.rhythm[5] = "afternoon"
+        draft.rhythm[2] = nil
+        let body = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(draft.body())) as? [String: Any])
+        let sent = try #require(body["rhythm"] as? [[String: Any]])
+        #expect(sent.map { $0["day"] as? Int } == [4, 5] && sent.map { $0["part"] as? String } == ["morning", "afternoon"])
+        // No days chosen sends null, which clears it.
+        draft.rhythm = [:]
+        let cleared = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(draft.body())) as? [String: Any])
+        #expect(cleared["rhythm"] is NSNull)
+        #expect(ClientDraft.describe(nil) == "")
+    }
 }

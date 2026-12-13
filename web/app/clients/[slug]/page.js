@@ -6,7 +6,7 @@ import NewNoteButton from '../../../components/NewNoteButton.js';
 import NotesList from '../../../components/NotesList.js';
 import { NotesSection } from '../../../components/PmNotesList.js';
 import QuickLinks from '../../../components/QuickLinks.js';
-import { notesFileUrl, plural } from '../../../lib/format.js';
+import { notesFileUrl, plural, rhythmText } from '../../../lib/format.js';
 import { quickLinks } from '../../../lib/quicklinks.js';
 import SummaryPanel from '../../../components/SummaryPanel.js';
 import Notice from '../../../components/Notice.js';
@@ -25,7 +25,7 @@ export default async function ClientPage({ params, searchParams }) {
   if (error) return <Notice>{error}</Notice>;
   return (
     <>
-      <PageHeading title={client.name} description={`${plural(client.projects.length, 'project')}${client.linear_initiative ? ` · Linear: ${client.linear_initiative.name || client.linear_initiative.id}` : ''}${client.clickup_workspace ? ` · ClickUp: ${client.clickup_workspace.name || client.clickup_workspace.id}` : ''}`}>
+      <PageHeading title={client.name} description={`${plural(client.projects.length, 'project')}${client.linear_initiative ? ` · Linear: ${client.linear_initiative.name || client.linear_initiative.id}` : ''}${client.clickup_workspace ? ` · ClickUp: ${client.clickup_workspace.name || client.clickup_workspace.id}` : ''}${client.rhythm?.length ? ` · Planned on ${rhythmText(client.rhythm)}` : ''}`}>
         <NewTaskDialog client={{ slug: client.slug }} />
         <Button asChild size="sm" variant="outline"><Link href={`/projects/new?client=${client.slug}`}><Plus aria-hidden="true" /> Add project</Link></Button>
       </PageHeading>

@@ -491,7 +491,9 @@ export const migrations = [
   // The open tasks a source says must be done first, as [{ id, title }] (a Linear issue's "blocked by" relations).
   [65, 'ALTER TABLE tasks ADD COLUMN blocked_by JSON NULL AFTER recurring_label'],
   // A task someone else put on your list: who (null when the source does not say), when, and when you said you had seen it.
-  [66, 'ALTER TABLE tasks ADD COLUMN assigned_by VARCHAR(255) NULL AFTER blocked_by, ADD COLUMN assigned_at DATETIME NULL AFTER assigned_by, ADD COLUMN assigned_ack_at DATETIME NULL AFTER assigned_at']
+  [66, 'ALTER TABLE tasks ADD COLUMN assigned_by VARCHAR(255) NULL AFTER blocked_by, ADD COLUMN assigned_at DATETIME NULL AFTER assigned_by, ADD COLUMN assigned_ack_at DATETIME NULL AFTER assigned_at'],
+  // A client's rhythm: the weekdays (and halves of the day) its work is planned on, [{ day, part? }].
+  [67, 'ALTER TABLE clients ADD COLUMN rhythm JSON NULL AFTER auto_pr']
 ];
 
 // A lock keeps two starting API containers (a blue/green rollout) from running the same migration at once.

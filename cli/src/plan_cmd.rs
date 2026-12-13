@@ -254,3 +254,40 @@ pub(crate) fn task_due_days(specs: &[String], count: usize, today: &str) -> Resu
     }
     Ok(days)
 }
+
+const WEEKDAYS: [&str; 7] = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+
+/// "tue,thu:morning,fri:pm" -> [{ day: 2 }, { day: 4, part: "morning" }, { day: 5, part: "afternoon" }]; "none" (or "") clears it (null).
+pub(crate) fn parse_rhythm(text: &str) -> Result<Value> {
+    let text = text.trim().to_lowercase();
+    if text.is_empty() || matches!(text.as_str(), "none" | "any" | "clear") {
+        return Ok(Value::Null);
+    }
+    let mut list = Vec::new();
+    for item in text.split(',').map(str::trim).filter(|item| !item.is_empty()) {
+        let (day, part) = item.split_once(':').map(|(day, part)| (day.trim(), Some(part.trim()))).unwrap_or((item, None));
+        let number = WEEKDAYS.iter().position(|name| day.len() >= 3 && name.starts_with(day)).ok_or_else(|| coded("invalid_input", format!("\"{day}\" is not a weekday: use mon, tue, wed, thu, fri, sat or sun")))?;
+        let part = match part {
+            None | Some("") | Some("all") | Some("day") => None,
+            Some("morning") | Some("am") | Some("mornings") => Some("morning"),
+            Some("afternoon") | Some("pm") | Some("afternoons") => Some("afternoon"),
+            Some(other) => return Err(coded("invalid_input", format!("\"{other}\" is not a part of the day: use morning or afternoon"))),
+        };
+        list.push(match part { Some(part) => json!({ "day": number, "part": part }), None => json!({ "day": number }) });
+    }
+    Ok(Value::Array(list))
+}
+
+/// A client's rhythm in words: "Tuesdays and Thursday mornings". Empty for none.
+pub(crate) fn rhythm_text(rhythm: &Value) -> String {
+    let phrases: Vec<String> = rhythm.as_array().map(|list| list.iter().filter_map(|item| {
+        let name = WEEKDAYS.get(item["day"].as_u64()? as usize)?;
+        let name = format!("{}{}", name[..1].to_uppercase(), &name[1..]);
+        Some(match item["part"].as_str() { Some(part) => format!("{name} {part}s"), None => format!("{name}s") })
+    }).collect()).unwrap_or_default();
+    match phrases.split_last() {
+        Some((last, rest)) if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
+        Some((only, _)) => only.clone(),
+        None => String::new(),
+    }
+}

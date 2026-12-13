@@ -7,6 +7,7 @@ nonisolated enum JSONValue: Encodable, Sendable {
     case bool(Bool)
     case int(Int)
     case array([JSONValue])
+    case object([String: JSONValue])
     case null
 
     func encode(to encoder: Encoder) throws {
@@ -16,6 +17,7 @@ nonisolated enum JSONValue: Encodable, Sendable {
         case .bool(let value): try container.encode(value)
         case .int(let value): try container.encode(value)
         case .array(let values): try container.encode(values)
+        case .object(let values): try container.encode(values)
         case .null: try container.encodeNil()
         }
     }

@@ -98,7 +98,7 @@ export function groupByProject(candidates, { defaultMinutes, maxMinutes }) {
       id: lead.id, title: projectLabel(lead), client: lead.client, project: lead.project, client_id: lead.client_id, project_id: lead.project_id,
       state: tasks.some((task) => task.state === 'active') ? 'active' : lead.state,
       due: earliest(tasks.map((task) => task.due)), planned: earliest(tasks.map((task) => task.planned)), priority: lead.priority,
-      source: lead.source, url: null,
+      source: lead.source, url: null, rhythm: lead.rhythm ?? null,
       estimate: Math.min(minutes, maxMinutes), estimated: tasks.every((task) => task.estimated),
       flexible: tasks.length === 1 && tasks[0].flexible,
       score: Math.max(...tasks.map((task) => task.score)) + Math.min((tasks.length - 1) * 2, 10),

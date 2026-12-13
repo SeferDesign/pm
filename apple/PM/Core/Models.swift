@@ -296,6 +296,14 @@ nonisolated struct Client: Codable, Hashable, Identifiable, Sendable {
     var linearInitiative: SourceTarget?
     /// The ClickUp workspace it is tied to.
     var clickupWorkspace: SourceTarget?
+    /// The weekdays (and halves of the day) its work is planned on; none means any day.
+    var rhythm: [RhythmDay]?
+}
+
+/// One weekday of a client's rhythm: 0 is Sunday, 6 Saturday; `part` is `morning` or `afternoon`, or nil for the whole day.
+nonisolated struct RhythmDay: Codable, Hashable, Sendable {
+    var day: Int
+    var part: String?
 }
 
 nonisolated struct ClientDetail: Decodable, Sendable {

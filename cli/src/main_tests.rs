@@ -431,3 +431,12 @@ fn stale_takes_a_number_of_days_or_the_setting() {
     assert_eq!(stale(&["pm", "ls"]), None);
     assert!(Cli::try_parse_from(["pm", "settings", "--stale-days", "0"]).is_err());
 }
+
+#[test]
+fn a_rhythm_is_read_from_weekdays_and_said_in_words() {
+    assert_eq!(parse_rhythm("tue, thu:morning,Fri:pm").unwrap(), json!([{ "day": 2 }, { "day": 4, "part": "morning" }, { "day": 5, "part": "afternoon" }]));
+    assert_eq!(parse_rhythm("none").unwrap(), Value::Null);
+    assert!(parse_rhythm("funday").is_err() && parse_rhythm("tue:evening").is_err());
+    assert_eq!(rhythm_text(&json!([{ "day": 2 }, { "day": 4, "part": "morning" }])), "Tuesdays and Thursday mornings");
+    assert_eq!(rhythm_text(&Value::Null), "");
+}

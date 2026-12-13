@@ -903,6 +903,9 @@ pub(crate) enum ClientSub {
         /// Have agents open a pull request when they finish (`--auto-pr true`); off unless set.
         #[arg(long)]
         auto_pr: Option<bool>,
+        /// The weekdays its work is planned on, such as "tue,thu" or "tue:morning,thu:afternoon" (any day if left out).
+        #[arg(long)]
+        rhythm: Option<String>,
     },
     /// Change a client.
     Edit {
@@ -927,6 +930,9 @@ pub(crate) enum ClientSub {
         /// Have agents open a pull request when they finish: true or false. Projects follow this unless they set their own.
         #[arg(long)]
         auto_pr: Option<bool>,
+        /// The weekdays (and, if wanted, only the mornings or afternoons) its work is planned on, such as "tue,thu" or "tue:morning,thu:afternoon"; the day and week planners group its tasks there. "none" clears it: any day.
+        #[arg(long)]
+        rhythm: Option<String>,
         /// `--archive true` hides it everywhere; `--archive false` shows it again.
         #[arg(long)]
         archive: Option<bool>,

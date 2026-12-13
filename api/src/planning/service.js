@@ -178,7 +178,9 @@ export async function buildContext(deps, { kind, date, by = null, now = Date.now
   const slots = freeSlotsByDay(dayList, settings, events.filter((event) => event.busy), zone, { now, hasLunch });
   const days = slots.map(({ day, slots: free, lunch }) => ({ day, slots: free, lunch, events: eventsOn(day) }));
   const tasks = await store.listTasks({ state: 'open', limit: 2000 });
-  const ranked = rankCandidates(tasks, { days: dayList, today });
+  // A client's rhythm (the weekdays its work is planned on) goes with each of its tasks.
+  const rhythms = new Map((await store.listClients({ includeArchived: true })).filter((client) => client.rhythm?.length).map((client) => [client.id, client.rhythm]));
+  const ranked = rankCandidates(tasks, { days: dayList, today }).map((task) => ({ ...task, rhythm: rhythms.get(task.client_id) ?? null }));
   const candidates = unit === 'project' ? groupByProject(ranked, { defaultMinutes: settings.default_task_minutes, maxMinutes: settings.max_block_minutes * 2 }) : ranked;
   return { settings, zone, days, candidates, problems, today, now, by: unit };
 }
@@ -222,7 +224,7 @@ export async function createPlan(deps, { kind, date, by = null, instruction = nu
  * and so needs no agent. A device request is kept on the plan (`via: 'device'`) for that app to take.
  */
 async function draftPlan(deps, context, { instruction, claude, device = false, now }) {
-  const { blocks, deferred } = proposeBlocks({ days: context.days, candidates: context.candidates, settings: context.settings });
+  const { blocks, deferred } = proposeBlocks({ days: context.days, candidates: context.candidates, settings: context.settings, zone: context.zone });
   const ready = withIds(blocks);
   let note = null;
   let request = null;

@@ -7,6 +7,7 @@ import { apiFetch } from '../lib/client-api.js';
 import { Button } from './ui/button.js';
 import ColorPicker from './ColorPicker.js';
 import NotesPathField from './NotesPathField.js';
+import RhythmField from './RhythmField.js';
 import TieField from './TieField.js';
 import { Input } from './ui/input.js';
 import { Textarea } from './ui/textarea.js';
@@ -14,7 +15,7 @@ import { Textarea } from './ui/textarea.js';
 /** Creates a client, or edits one when `client` is given. */
 export default function ClientForm({ client, notesRoot = null, initial = {} }) {
   const router = useRouter();
-  const [values, setValues] = useState({ name: client?.name || initial.name || '', color: client?.own_color || '', notes_folder: client?.notes_folder || initial.notes_folder || '', linear_initiative: client?.linear_initiative || initial.linear_initiative || null, clickup_workspace: client?.clickup_workspace || null, auto_pr: Boolean(client?.auto_pr), instructions: client?.instructions || '', ...(client?.biz_client_id ? { biz_client_id: client.biz_client_id } : {}), archived: Boolean(client?.archived) });
+  const [values, setValues] = useState({ name: client?.name || initial.name || '', color: client?.own_color || '', notes_folder: client?.notes_folder || initial.notes_folder || '', linear_initiative: client?.linear_initiative || initial.linear_initiative || null, clickup_workspace: client?.clickup_workspace || null, auto_pr: Boolean(client?.auto_pr), instructions: client?.instructions || '', rhythm: client?.rhythm || [], ...(client?.biz_client_id ? { biz_client_id: client.biz_client_id } : {}), archived: Boolean(client?.archived) });
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const linearColor = values.linear_initiative?.color || null;
@@ -78,6 +79,11 @@ export default function ClientForm({ client, notesRoot = null, initial = {} }) {
         <Textarea value={values.instructions} onChange={set('instructions')} rows={3} placeholder="Our branches go through review. Never touch the staging database." />
         <span className="form-help">Added to every prompt for this client&apos;s projects and tasks.</span>
       </label>
+      <div className="form-field form-field-wide">
+        <span className="form-label">Planned on</span>
+        <RhythmField value={values.rhythm} onChange={(rhythm) => setValues((previous) => ({ ...previous, rhythm }))} />
+        <span className="form-help">The weekdays (and, if you like, only the mornings or afternoons) this client&apos;s work is planned on, such as Tuesdays and Thursdays. The day and week planners group its tasks there and keep to them, unless something is late, due before the next such day, or you planned it for another day. None chosen: any day.</span>
+      </div>
       <label className="form-field form-field-wide flex-row items-center gap-2">
         <input type="checkbox" checked={values.auto_pr} onChange={set('auto_pr')} />
         <span className="form-label">Open a pull request when an agent finishes a task</span>
