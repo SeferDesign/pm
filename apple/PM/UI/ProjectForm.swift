@@ -34,7 +34,7 @@ struct ProjectFormView: View {
                 if let error { Text(error).font(Theme.small).foregroundStyle(Theme.danger).lineLimit(2) }
                 Spacer()
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.quiet)
-                Button(saving ? "Saving…" : creating ? "Create project" : "Save") { Task { await save() } }
+                Button(saving ? "Saving…" : creating ? "Add project" : "Save") { Task { await save() } }
                     .keyboardShortcut(.defaultAction).buttonStyle(.prominent).disabled(saving || !draft.isValid(creating: creating))
             }
             .padding(12)
@@ -43,7 +43,7 @@ struct ProjectFormView: View {
         #else
         NavigationStack {
             form
-                .navigationTitle(creating ? "New project" : "Edit project").navigationBarTitleDisplayMode(.inline)
+                .navigationTitle(creating ? "Add project" : "Edit project").navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                     ToolbarItem(placement: .confirmationAction) {

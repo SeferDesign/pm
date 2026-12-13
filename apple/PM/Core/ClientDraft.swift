@@ -45,6 +45,9 @@ nonisolated struct ClientDraft: Equatable, Sendable {
     var retainerHours = ""
     var retainerPeriod = "monthly"
 
+    /// A new client: no color, any day, no retainer.
+    init() {}
+
     init(_ client: Client) {
         retainerHours = client.retainerHours.map { $0.rounded() == $0 ? String(Int($0)) : String($0) } ?? ""
         retainerPeriod = client.retainerPeriod ?? "monthly"
@@ -77,7 +80,7 @@ nonisolated struct ClientDraft: Equatable, Sendable {
         return !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && (hours.isEmpty || retainerHoursValue != nil)
     }
 
-    /// The body for PATCH /clients/:slug.
+    /// The body for POST /clients and PATCH /clients/:slug.
     func body() -> [String: JSONValue] {
         let days: [JSONValue] = rhythm.keys.sorted().map { day in
             rhythm[day, default: ""].isEmpty ? .object(["day": .int(day)]) : .object(["day": .int(day), "part": .string(rhythm[day, default: ""])])

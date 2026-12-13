@@ -48,21 +48,17 @@ struct MeetingScreen: View {
                         Button(saving ? "Starting…" : "Start meeting note") { Task { await start() } }
                             .buttonStyle(.prominent).disabled(saving || client.isEmpty)
                             .keyboardShortcut(.defaultAction)
+                        #if os(macOS)
+                        Button { record() } label: { Label("Record meeting", icon: "mic") }
+                            .buttonStyle(.quiet)
+                            .disabled(client.isEmpty || CallTranscription.shared.recorder.isRecording)
+                            .help(CallTranscription.shared.isReady ? "Record the call and transcribe it into a note beside your own" : "Set up recording in Settings → Call Transcription first")
+                        #endif
                     }
                 }
             }
             .pageForm()
         }
-        #if os(macOS)
-        // Record meeting is in the window's toolbar.
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Button { record() } label: { Label("Record meeting", icon: "mic").labelStyle(.titleAndIcon) }
-                    .disabled(client.isEmpty || CallTranscription.shared.recorder.isRecording)
-                    .help(CallTranscription.shared.isReady ? "Record the call and transcribe it into a note beside your own" : "Set up recording in Settings → Call Transcription first")
-            }
-        }
-        #endif
         .task {
             async let loadedClients = try? session.get("/clients") as [Client]
             async let loadedProjects = try? session.get("/projects") as [Project]

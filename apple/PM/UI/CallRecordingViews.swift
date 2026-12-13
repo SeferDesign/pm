@@ -7,8 +7,6 @@ struct RecordMeetingButton: View {
     var task: Int? = nil
     var project: Int? = nil
     var client: String? = nil
-    /// In the window's toolbar, which draws the button itself.
-    var inToolbar = false
     @State private var model = CallTranscription.shared
 
     var body: some View {
@@ -19,7 +17,7 @@ struct RecordMeetingButton: View {
         }
         .disabled(model.recorder.isRecording)
         .help(model.isReady ? "Record a call and transcribe it into a note" : "Set up recording in Settings → Call Transcription first")
-        if inToolbar { button } else { button.buttonStyle(.quiet) }
+        button.buttonStyle(.quiet)
     }
 }
 
