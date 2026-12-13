@@ -35,12 +35,12 @@ export interface PmStackProps extends StackProps {
   appDomainName: string;
   apiDomainName: string;
   /**
-   * Where pasted pictures are served from (such as `images.pm.example.com`): a CloudFront distribution in front of a private bucket.
+   * Where the CDN is (such as `cdn.pm.example.com`): a CloudFront distribution in front of a private bucket that holds pasted pictures.
    * Needs the hosted zone (to prove the certificate and point the name here) and the stack in us-east-1, where CloudFront takes its
    * certificates. Without it the pictures are served from the distribution's own address (`d1234.cloudfront.net`), which is what
    * every note then says, so choose a name before pasting pictures you want to keep.
    */
-  imagesDomainName?: string;
+  cdnDomainName?: string;
   hostedZoneId?: string;
   hostedZoneName: string;
   acmeEmail: string;
@@ -94,48 +94,49 @@ export class PmStack extends Stack {
       ? route53.HostedZone.fromHostedZoneAttributes(this, 'Zone', { hostedZoneId: props.hostedZoneId, zoneName: props.hostedZoneName })
       : undefined;
 
-    // Pictures pasted into notes and descriptions (api/src/images.js): a private bucket that only CloudFront reads, and the API
-    // (through a user that can only add objects) writes. Never expired or deleted: a note may still show a picture years on.
-    const imagesBucket = new s3.Bucket(this, 'Images', {
+    // The CDN: a private bucket that only CloudFront reads, for what pm serves to the public by address. Today that is the pictures pasted
+    // into notes and descriptions, under images/ (api/src/images.js); the API writes with a user that can only add objects there.
+    // Never expired or deleted: a note may still show a picture years on.
+    const cdnBucket = new s3.Bucket(this, 'Cdn', {
       blockPublicAccess: s3.BlockPublicAccess.BLOCK_ALL,
       encryption: s3.BucketEncryption.S3_MANAGED,
       enforceSSL: true,
       objectOwnership: s3.ObjectOwnership.BUCKET_OWNER_ENFORCED,
       removalPolicy: RemovalPolicy.RETAIN,
     });
-    let imagesCertificate: acm.ICertificate | undefined;
-    if (props.imagesDomainName) {
-      if (this.region !== 'us-east-1') throw new Error('IMAGES_DOMAIN_NAME needs the stack in us-east-1: CloudFront only takes certificates from there.');
-      if (!zone) throw new Error('IMAGES_DOMAIN_NAME needs HOSTED_ZONE_ID, to validate its certificate and point the name at CloudFront.');
-      imagesCertificate = new acm.Certificate(this, 'ImagesCertificate', {
-        domainName: props.imagesDomainName,
+    let cdnCertificate: acm.ICertificate | undefined;
+    if (props.cdnDomainName) {
+      if (this.region !== 'us-east-1') throw new Error('CDN_DOMAIN_NAME needs the stack in us-east-1: CloudFront only takes certificates from there.');
+      if (!zone) throw new Error('CDN_DOMAIN_NAME needs HOSTED_ZONE_ID, to validate its certificate and point the name at CloudFront.');
+      cdnCertificate = new acm.Certificate(this, 'CdnCertificate', {
+        domainName: props.cdnDomainName,
         validation: acm.CertificateValidation.fromDns(zone),
       });
     }
-    const imagesCdn = new cloudfront.Distribution(this, 'ImagesCdn', {
-      comment: `${this.stackName} pasted pictures`,
+    const cdnDistribution = new cloudfront.Distribution(this, 'CdnDistribution', {
+      comment: `${this.stackName} CDN`,
       defaultBehavior: {
-        origin: origins.S3BucketOrigin.withOriginAccessControl(imagesBucket),
+        origin: origins.S3BucketOrigin.withOriginAccessControl(cdnBucket),
         viewerProtocolPolicy: cloudfront.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
         allowedMethods: cloudfront.AllowedMethods.ALLOW_GET_HEAD,
-        // The pictures never change at their address (their names are random), so the CDN and browsers may keep them.
+        // What is kept here never changes at its address (the names are random), so the CDN and browsers may keep it.
         cachePolicy: cloudfront.CachePolicy.CACHING_OPTIMIZED,
         responseHeadersPolicy: cloudfront.ResponseHeadersPolicy.SECURITY_HEADERS,
         compress: true,
       },
-      ...(props.imagesDomainName && { domainNames: [props.imagesDomainName], certificate: imagesCertificate }),
+      ...(props.cdnDomainName && { domainNames: [props.cdnDomainName], certificate: cdnCertificate }),
       httpVersion: cloudfront.HttpVersion.HTTP2_AND_3,
       priceClass: cloudfront.PriceClass.PRICE_CLASS_100,
     });
-    const imagesUrl = props.imagesDomainName ? `https://${props.imagesDomainName}` : `https://${imagesCdn.distributionDomainName}`;
+    const cdnUrl = props.cdnDomainName ? `https://${props.cdnDomainName}` : `https://${cdnDistribution.distributionDomainName}`;
     // Long-lived keys, as for SES: the host makes one once (host/deploy.sh) and gives it to the API, which runs in a container that
-    // cannot reach the host's own role. The user can add objects to this bucket and nothing else.
-    const imagesUser = new iam.User(this, 'ImagesUser');
-    imagesBucket.grantPut(imagesUser);
-    if (zone && props.imagesDomainName) {
-      const target = route53.RecordTarget.fromAlias(new route53Targets.CloudFrontTarget(imagesCdn));
-      new route53.ARecord(this, 'ImagesRecord', { zone, recordName: props.imagesDomainName, target });
-      new route53.AaaaRecord(this, 'ImagesRecordIpv6', { zone, recordName: props.imagesDomainName, target });
+    // cannot reach the host's own role. The user can add objects under images/ and nothing else.
+    const cdnUser = new iam.User(this, 'CdnUser');
+    cdnBucket.grantPut(cdnUser, 'images/*');
+    if (zone && props.cdnDomainName) {
+      const target = route53.RecordTarget.fromAlias(new route53Targets.CloudFrontTarget(cdnDistribution));
+      new route53.ARecord(this, 'CdnRecord', { zone, recordName: props.cdnDomainName, target });
+      new route53.AaaaRecord(this, 'CdnRecordIpv6', { zone, recordName: props.cdnDomainName, target });
     }
 
     const platform = isArm ? ecrAssets.Platform.LINUX_ARM64 : ecrAssets.Platform.LINUX_AMD64;
@@ -234,9 +235,9 @@ export class PmStack extends Stack {
         backupBucket: backupBucket.bucketName,
         secretsParameter: secretsParameterName,
         sesSmtpUser: sesSmtpUser.userName,
-        imagesBucket: imagesBucket.bucketName,
-        imagesUrl,
-        imagesUser: imagesUser.userName,
+        cdnBucket: cdnBucket.bucketName,
+        cdnUrl,
+        cdnUser: cdnUser.userName,
         hostedZoneName: props.hostedZoneName,
         githubRepository: props.githubRepository ?? '',
         dataVolumeId: dataVolume.volumeId,
@@ -260,7 +261,7 @@ export class PmStack extends Stack {
         resources: [`arn:${this.partition}:ssm:${this.region}:${this.account}:parameter${secretsParameterName}`],
       }),
     );
-    role.addToPolicy(new iam.PolicyStatement({ actions: ['iam:CreateAccessKey'], resources: [sesSmtpUser.userArn, imagesUser.userArn] }));
+    role.addToPolicy(new iam.PolicyStatement({ actions: ['iam:CreateAccessKey'], resources: [sesSmtpUser.userArn, cdnUser.userArn] }));
     // The host reports disk usage and backup age (see host/report-metrics.sh) so alarms can watch them.
     role.addToPolicy(
       new iam.PolicyStatement({
@@ -572,8 +573,8 @@ export class PmStack extends Stack {
     new CfnOutput(this, 'AppUrl', { value: `https://${props.appDomainName}` });
     new CfnOutput(this, 'ApiUrl', { value: `https://${props.apiDomainName}` });
     new CfnOutput(this, 'BackupBucketName', { value: backupBucket.bucketName });
-    new CfnOutput(this, 'ImagesBucketName', { value: imagesBucket.bucketName });
-    new CfnOutput(this, 'ImagesUrl', { value: imagesUrl });
+    new CfnOutput(this, 'CdnBucketName', { value: cdnBucket.bucketName });
+    new CfnOutput(this, 'CdnUrl', { value: cdnUrl });
     new CfnOutput(this, 'SecretsParameterName', { value: secretsParameterName });
     new CfnOutput(this, 'LogGroupName', { value: logGroup.logGroupName });
   }

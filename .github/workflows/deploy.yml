@@ -103,7 +103,7 @@ jobs:
           # Where and for whom this deploys: repository variables (Settings > Secrets and variables > Actions > Variables).
           APP_DOMAIN_NAME: ${{ vars.APP_DOMAIN_NAME }}
           API_DOMAIN_NAME: ${{ vars.API_DOMAIN_NAME }}
-          IMAGES_DOMAIN_NAME: ${{ vars.IMAGES_DOMAIN_NAME }}
+          CDN_DOMAIN_NAME: ${{ vars.CDN_DOMAIN_NAME }}
           HOSTED_ZONE_ID: ${{ vars.HOSTED_ZONE_ID }}
           HOSTED_ZONE_NAME: ${{ vars.HOSTED_ZONE_NAME }}
           ACME_EMAIL: ${{ vars.ACME_EMAIL }}
