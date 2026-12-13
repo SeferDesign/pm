@@ -96,6 +96,22 @@ nonisolated struct APIClient: Sendable {
     }
 
     private func request<T: Decodable & Sendable>(_ method: String, _ path: String, query: [String: String], body: Data?) async throws -> T {
+        let (data, status) = try await raw(method, path, query: query, body: body)
+        if status == 204 || data.isEmpty { return try Self.decoder.decode(T.self, from: Data("{}".utf8)) }
+        do {
+            return try Self.decoder.decode(T.self, from: data)
+        } catch {
+            throw APIError.server(status, "Could not read the API's answer (\(error.localizedDescription)).")
+        }
+    }
+
+    /// A GET whose answer is bytes, not JSON (a picture): signed in, renewed and tried again like any other call.
+    func bytes(_ path: String, query: [String: String] = [:]) async throws -> Data {
+        try await raw("GET", path, query: query, body: nil).0
+    }
+
+    /// The answer's bytes and status once it is a success.
+    private func raw(_ method: String, _ path: String, query: [String: String], body: Data?) async throws -> (Data, Int) {
         guard let url = Self.requestURL(base: baseURL, path: path, query: query) else { throw APIError.badResponse }
         var bearer = try await credentials.bearer()
         var retried = false
@@ -140,12 +156,7 @@ nonisolated struct APIClient: Sendable {
                 let message = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["error"] as? String
                 throw APIError.server(http.statusCode, message ?? "The API returned \(http.statusCode).")
             }
-            if http.statusCode == 204 || data.isEmpty { return try Self.decoder.decode(T.self, from: Data("{}".utf8)) }
-            do {
-                return try Self.decoder.decode(T.self, from: data)
-            } catch {
-                throw APIError.server(http.statusCode, "Could not read the API's answer (\(error.localizedDescription)).")
-            }
+            return (data, http.statusCode)
         }
     }
 }

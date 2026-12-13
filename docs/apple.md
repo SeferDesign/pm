@@ -80,6 +80,9 @@ you review what it suggests (untick, edit, give any a due date, switch **Somewhe
 Markdown (`![alt](address)`, or just the address of one) shows as a thumbnail; tap it to see the whole picture, pinch to zoom, and **Open the original** from there. One that cannot be loaded (behind another
 system's sign-in) shows as a link. The web app does the same, and also takes pictures dropped into the editor.
 
+A picture that lives in **Linear's own storage** (`https://uploads.linear.app/...`, what Linear makes of a picture pasted into an issue there, or re-hosts from an address) is private to Linear, so the apps
+do not ask Linear for it themselves: pm reads it with your connected Linear account (`GET /linear-images?url=`) and hands it on. The text keeps Linear's address; only the drawing goes through pm. Without a connected Linear account it shows as a link.
+
 A note tied to a client also shows that client's open projects and tasks beside it (folded above it on iPhone; in the Mac's own right-hand sidebar, which the **panel button** at the end of the toolbar shows and hides, and which remembers which), or just its project's when it is tied to a project. Tap a task to open it (on the Mac it opens in that sidebar, with **Close** back to the list); **New task** there makes one without leaving the note, and it joins the list. On the Mac, **right-click** a task there for the same actions as on any task row: start, mark done, close as not planned, focus, plan for a day, due date, move to a project, start an agent, open in Rex or the editor, copy as prompt, and open at its source.
 
 **Search**: the search box on the Notes page (web, Mac, iPhone and iPad) keeps the notes whose title, text, client or project has what you typed.

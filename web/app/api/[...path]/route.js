@@ -32,7 +32,14 @@ async function forward(request, context) {
       body: hasBody ? await request.text() : undefined,
       cache: 'no-store'
     });
-    const headers = new Headers({ 'Content-Type': response.headers.get('content-type') || 'application/json', 'Cache-Control': 'no-store' });
+    const type = response.headers.get('content-type') || 'application/json';
+    // A picture (Linear's, read for you by the API) is passed on as the bytes it is, and may be kept by your browser for the day the API says.
+    if (response.ok && type.startsWith('image/')) {
+      const picture = new Headers({ 'Content-Type': type, 'Cache-Control': response.headers.get('cache-control') || 'private, max-age=3600' });
+      for (const name of ['content-security-policy', 'content-disposition']) if (response.headers.has(name)) picture.set(name, response.headers.get(name));
+      return new Response(await response.arrayBuffer(), { status: 200, headers: picture });
+    }
+    const headers = new Headers({ 'Content-Type': type, 'Cache-Control': 'no-store' });
     for (const cookie of response.headers.getSetCookie()) headers.append('Set-Cookie', cookie);
     return new Response(response.status === 204 ? null : await response.text(), { status: response.status, headers });
   } catch {

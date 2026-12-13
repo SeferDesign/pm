@@ -1,7 +1,10 @@
 import { decodeImage, imageLimits, newImageToken, parseImageFileName, sniffImage } from '../images.js';
+import { readWithCredentials } from '../accounts.js';
+import { fetchLinearImage, linearUploadUrl } from '../linear-images.js';
+import { linearAuthorization } from '../sources/linear.js';
 import { fail } from './inputs.js';
 
-export function imagesRoutes({ images, publicApiUrl, v1 }) {
+export function imagesRoutes({ credentialsNow, fetch, images, publicApiUrl, v1 }) {
   // POST { data } (the picture, base64; the clients have shrunk it) keeps it and answers with its address, to put in the Markdown.
   // The address is the only secret (a 128-bit token), as with the attachments of any issue tracker, so it needs no sign-in to open:
   // a page, a note on the Mac or another app shows the picture as it is. In the cloud that address is the CDN's; GET /images/<file> is
@@ -20,6 +23,21 @@ export function imagesRoutes({ images, publicApiUrl, v1 }) {
     const image = await images.get(name.token);
     if (!image) fail(404, 'Picture not found');
     res.set({ 'Content-Type': image.content_type, 'Cache-Control': 'public, max-age=31536000, immutable' });
+    res.send(image.data);
+  });
+
+  // A picture in Linear's own storage (uploads.linear.app), read with the connected Linear account's token, for the signed-in person.
+  // The address stays as Linear wrote it in the text; the clients ask for it through here when they show it (signed in, so a web <img>
+  // goes through the web app's /api with the session cookie, and the apps with their token).
+  v1.get('/linear-images', async (req, res) => {
+    const url = linearUploadUrl(req.query.url) || fail(400, 'Only pictures kept by Linear (uploads.linear.app) can be shown this way');
+    const { linear } = await credentialsNow();
+    if (!linear.length) fail(404, 'Connect Linear under Accounts to see its pictures');
+    const image = await readWithCredentials(linear, (token) => fetchLinearImage(url, linearAuthorization(token), { fetch }), { what: 'This picture' })
+      // Refused by every account, or not there: 404. Linear unreachable: 502.
+      .catch((error) => fail(error.status ?? (['TypeError', 'TimeoutError', 'AbortError'].includes(error.name) ? 502 : 404), error.message));
+    // Whatever Linear holds is shown as a picture and nothing else: a script inside an SVG opened on its own cannot run.
+    res.set({ 'Content-Type': image.type, 'Cache-Control': 'private, max-age=86400', 'Content-Security-Policy': "sandbox; default-src 'none'; style-src 'unsafe-inline'", 'Content-Disposition': 'inline' });
     res.send(image.data);
   });
 }

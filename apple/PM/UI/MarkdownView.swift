@@ -255,15 +255,15 @@ private struct MarkdownImageThumb: View {
     var body: some View {
         if let url {
             Button { open = true } label: {
-                AsyncImage(url: url) { phase in
+                RemotePicture(address: address) { phase in
                     switch phase {
-                    case .success(let image):
+                    case .loaded(let image):
                         image.resizable().scaledToFit().frame(maxWidth: 280, maxHeight: 180)
                             .clipShape(RoundedRectangle(cornerRadius: 6))
                             .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.divider))
-                    case .failure:
+                    case .failed:
                         Label(alt.isEmpty ? address : alt, icon: "external-link").font(Theme.body).foregroundStyle(Theme.accent).lineLimit(1)
-                    default:
+                    case .loading:
                         ProgressView().controlSize(.small).frame(width: 120, height: 80)
                     }
                 }
@@ -291,14 +291,14 @@ struct ImageLightbox: View {
     var body: some View {
         ZStack {
             Color.black.opacity(0.92).ignoresSafeArea().onTapGesture { dismiss() }
-            AsyncImage(url: url) { phase in
+            RemotePicture(address: url.absoluteString) { phase in
                 switch phase {
-                case .success(let image):
+                case .loaded(let image):
                     image.resizable().scaledToFit().scaleEffect(max(1, scale * pinch))
                         .gesture(MagnifyGesture().updating($pinch) { value, state, _ in state = value.magnification }.onEnded { scale = max(1, scale * $0.magnification) })
                         .padding(16)
-                case .failure: Text("This picture could not be loaded").foregroundStyle(.white)
-                default: ProgressView().tint(.white)
+                case .failed: Text("This picture could not be loaded").foregroundStyle(.white)
+                case .loading: ProgressView().tint(.white)
                 }
             }
             VStack {

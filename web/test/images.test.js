@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fitWithin, imageFilesOf, isImageUrl } from '../lib/images.js';
+import { displaySrc, fitWithin, imageFilesOf, isImageUrl } from '../lib/images.js';
 
 test('an address is a picture when it is a web address that ends like one', () => {
   for (const yes of ['https://example.com/a.png', 'http://example.com/a/b.JPG?size=2', 'https://example.com/a.webp#top', 'https://api.example.com/v1/images/0123456789abcdef0123456789abcdef.png']) assert.equal(isImageUrl(yes), true, yes);
@@ -21,4 +21,10 @@ test('only the pictures in what was pasted are taken', () => {
   assert.deepEqual(imageFilesOf({ files: [], items: [{ kind: 'string' }, { kind: 'file', getAsFile: () => png }] }), [png]);
   assert.deepEqual(imageFilesOf({ files: [text] }), []);
   assert.deepEqual(imageFilesOf(null), []);
+});
+
+test('Linear\'s pictures are drawn through the API, and nothing else is changed', () => {
+  const linear = 'https://uploads.linear.app/ws/file/pic?x=1&y=2';
+  assert.equal(displaySrc(linear), `/api/linear-images?url=${encodeURIComponent(linear)}`);
+  for (const same of ['https://example.com/a.png', 'http://uploads.linear.app/a/b', 'https://uploads.linear.app.evil.example/a', 'https://evil.example/?u=uploads.linear.app', 'nonsense', '']) assert.equal(displaySrc(same), same, same);
 });
