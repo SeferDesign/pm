@@ -39,7 +39,19 @@ final class NewTaskPanel: NSPanel {
             reading = false
             let draft = SelectionDraft.make(from: selected ?? "")
             show(details: draft.details, title: draft.title, writeTitle: draft.needsTitle)
+            warnAboutAccess()
         }
+    }
+
+    private static var warnedAboutAccess = false
+
+    /// Without Accessibility the form opens empty and nothing says why (macOS asks only once, and a rebuilt pm has to be allowed
+    /// again), so say it, once a launch, with the way to the switch.
+    private func warnAboutAccess() {
+        guard !SelectedText.hasAccess, !Self.warnedAboutAccess else { return }
+        Self.warnedAboutAccess = true
+        ToastPanel.shared.show(.failure, "pm can’t read your selection until it is allowed in Accessibility. Turn pm on there (remove and add it again if it is already listed).",
+                               action: BannerAction(label: "Open Settings") { NSWorkspace.shared.open(SelectedText.settingsURL) })
     }
 
     private var reading = false

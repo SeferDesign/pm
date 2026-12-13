@@ -9,6 +9,11 @@ import ApplicationServices
 enum SelectedText {
     private static let askedKey = "selectedText.askedForAccess"
 
+    static var hasAccess: Bool { AXIsProcessTrusted() }
+
+    /// Where macOS keeps the Accessibility switch pm needs.
+    static let settingsURL = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!
+
     static func read() async -> String? {
         guard AXIsProcessTrusted() else {
             askForAccessOnce()

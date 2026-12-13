@@ -377,7 +377,7 @@ struct BannerCard: View {
         HStack(spacing: 8) {
             Lucide(kind == .failure ? "triangle-alert" : kind == .success ? "circle-check" : "hourglass")
                 .foregroundStyle(kind == .failure ? Theme.danger : kind == .success ? Theme.success : Theme.inProgress)
-            Text(text).font(Theme.body).lineLimit(3)
+            Text(text).font(Theme.body).lineLimit(3).fixedSize(horizontal: false, vertical: true)
             if let action {
                 Button(action.label) { dismiss(); action.perform() }.buttonStyle(.quiet)
             }
