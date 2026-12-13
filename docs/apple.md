@@ -1,7 +1,7 @@
 # The Apple app
 
 A native SwiftUI app for the Mac, iPhone and iPad, in `apple/` (one Xcode project, one target, like the Biz app). It talks to the
-same API as the web app and the `pm` command. On the Mac it has two modes (below); iPhone and iPad are described under
+same API as the web app. On the Mac it has two modes (below); iPhone and iPad are described under
 [iPhone and iPad](#iphone-and-ipad).
 
 ## Staying up to date
@@ -42,7 +42,7 @@ already listed. The shortcuts below can be changed (or turned off) in **Settings
 Keys: **↩** acts (a task starts an agent, a command runs, a project opens), **⌘↩** opens it in the main window, **⌘P**
 copies a task as a prompt, **↑/↓** move, **esc** closes. Typing a page's name (*Tasks*, *Notes*, *Clients*…) lists it under **Go to**. pm lives in the menu bar when its window is closed, so the shortcut keeps working.
 
-**Assigned to you**: a task someone else put on your list is flagged at the top of its page with who assigned it and a **Got it** button, and listed in the launcher, until you say you have seen it. Every task someone else assigned also carries a small *Assigned by Dana* pill on its row and on its own page for as long as it is open (the same on the web), and `pm`'s task lines end with *assigned by Dana*. Like the web app and `pm assigned`, the Apple apps read this from the overview, and a source that cannot say who (ClickUp without its webhook) shows *Assigned to you*.
+**Assigned to you**: a task someone else put on your list is flagged at the top of its page with who assigned it and a **Got it** button, and listed in the launcher, until you say you have seen it. Every task someone else assigned also carries a small *Assigned by Dana* pill on its row and on its own page for as long as it is open (the same on the web), and the web app's task lines say the same. Like the web app, the Apple apps read this from the overview, and a source that cannot say who (ClickUp without its webhook) shows *Assigned to you*.
 
 **Settings → Permissions** lists what pm needs from the device, one permission per row with its status (*Allowed*, *Not allowed*, or *Not asked yet*) and a button: **Allow** shows the system's own prompt when it has not been asked, and **Open Settings** goes to the right switch in System Settings once it has been refused (or, for Accessibility, after the prompt). The rows are re-read every moment the page is open, so turning one on in System Settings shows here when you come back. The Mac lists **Notifications**, **Accessibility** (reading the selection for New task), **Microphone** and **System audio** (Call Transcription); the iPhone and iPad list **Notifications**. A rebuilt or re-signed pm counts as a new app to macOS and has to be allowed again.
 
@@ -86,8 +86,7 @@ changed on both sides is marked **Conflict copy**, with a note on what to do abo
 (*Saving…*, *Saved*, *Not saved: …*). The iPhone and iPad have no folder of their own: their notes live in pm and reach the Mac
 through the agent.
 
-Which Google calendars to plan around or ignore, and which existing calendar planned events are added to, are set in the app's Settings (⌘,); like every planning setting they are yours alone (the app is signed in as you). Not in the app yet (use the web app or
-`pm`): creating and editing clients, connecting accounts, the other planning settings, source settings and quick links.
+Which Google calendars to plan around or ignore, and which existing calendar planned events are added to, are set in the app's Settings (⌘,); like every planning setting they are yours alone (the app is signed in as you). Not in the app yet (use the web app): creating and editing clients, connecting accounts, the other planning settings, source settings and quick links.
 
 ## Call Transcription (Mac)
 
@@ -299,7 +298,7 @@ the sign-in in UserDefaults instead, because the Keychain would ask for your log
 
 A task's **Open in Linear** / **Open in ClickUp** menu item opens the Linear or ClickUp app when it is installed (the Mac or iOS app answers
 to `linear://` and `clickup://`, which load the same page as the https link) and the browser when it isn't. The app does not read the web
-app's "Open … links in" setting, so a Browser choice there only applies to the web app and `pm`.
+app's "Open … links in" setting, so a Browser choice there only applies to the web app.
 
 ## Opening a started agent
 
@@ -308,7 +307,7 @@ When **Start Agent** (or **Start a new agent**) starts or reopens a T3 Code thre
 ## Notifications
 
 *Settings → Notifications* (a topic of Settings on the Mac, the iPhone and the iPad) holds
-your choices, which are the same ones the web app and `pm notify` change ([notifications.md](notifications.md)): **how** you are
+your choices, which are the same ones the web app changes ([notifications.md](notifications.md)): **how** you are
 told (push, email, both or neither; nothing is sent until you choose), **what** (review requests, your pull requests, overdue
 tasks, assignments, agents, failing sources), the **daily digest** and its time, and **quiet hours**. *Send a test* sends to the
 channels you chose and says what happened to each, *Preview* and *Send now* show or send the morning digest, and **Recent** lists
@@ -341,15 +340,15 @@ The app offers App Intents on the Mac, iPhone and iPad, so Siri, Spotlight and t
   tasks to a shortcut as a list.
 - **Add a task** makes a task in a project (a title, and a due day if you like), at the project's own source, like the New Task window.
 - **Start the next task** starts the AI agent on the next task: the earliest of what is overdue, or planned or due today and
-  tomorrow that is not a pull request and has no agent working on it or waiting for you (`pm next --start` does the same).
-- **Plan a task for today** plans a task for today, tomorrow or next Monday (`pm plan <id> today`). pm keeps the plan; nothing
+  tomorrow that is not a pull request and has no agent working on it or waiting for you.
+- **Plan a task for today** plans a task for today, tomorrow or next Monday. pm keeps the plan; nothing
   changes at the task's source.
-- **Pull requests waiting** says how many pull requests are open and how many need something done (`pm prs`).
+- **Pull requests waiting** says how many pull requests are open and how many need something done.
 - **Start a task** starts the AI agent on a task you choose, through `pm agent` on your Mac, like the launcher.
 - **Open a task** and **Open a project** open them in the app.
 
 Tasks and projects are chosen by name (Shortcuts searches pm as you type). They use the sign-in the app already has. Every one of
-them is also an API call and a `pm` command, so a script can do the same: `pm today`, `pm next`, `pm plan`, `pm new`, `pm prs`.
+them is also an API call, so a script can do the same.
 
 ## Menu bar (Mac)
 

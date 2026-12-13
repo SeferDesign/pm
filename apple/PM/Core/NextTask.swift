@@ -1,7 +1,6 @@
 import Foundation
 
-/// Which task to start next, which pull requests want attention, and what the menu bar counts. The same rules as `pm next` and
-/// `pm prs`, so Siri, a shortcut, the menu bar and the terminal agree.
+/// Which task to start next, which pull requests want attention, and what the menu bar counts. One set of rules, so Siri, a shortcut and the menu bar agree.
 enum NextTask {
     /// Of what Today lists (overdue, then planned or due today, then tomorrow), the earliest that is not finished, not a pull request,
     /// and has no agent working on it or waiting for you. Ties keep the list's order.

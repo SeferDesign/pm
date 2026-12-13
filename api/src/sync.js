@@ -13,7 +13,7 @@ import { arrivedOnYourList, findAssigner } from './assignments.js';
 import { watchRateLimits } from './sync-health.js';
 import { credentialsFor, identify, loadCredentials, readWithCredentials } from './accounts.js';
 
-// What `pm sync` can refresh: where tasks come from.
+// What a sync can refresh: where tasks come from.
 export const sourceNames = ['github', 'clickup', 'linear', 'jira'];
 
 /**

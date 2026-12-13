@@ -17,7 +17,13 @@
 - Aim for about 50 tool calls on a typical task. This is a guide, not a cap: multi-file work (a schema migration plus UI, a refactor) legitimately needs more, so spend what the task needs and avoid wasted calls rather than cutting corners to fit.
 
 ## Keep every client in step
-- When a feature is added or changed, apply it to every client that exposes it: the web app, the `pm` CLI and the Apple app in `apple/` (Mac, iPhone and iPad), plus their docs. If a client can't or shouldn't get it, say which one and why in the PR.
+- When a feature is added or changed, apply it to every client that exposes it: the web app and the Apple app in `apple/` (Mac, iPhone and iPad), plus their docs. If a client can't or shouldn't get it, say which one and why in the PR. The `pm` CLI is the exception: see the next section.
+
+## The CLI is thin
+- The `pm` CLI is not a full client. It is a conduit for `pm agent` (which runs launches, notes and usage on this Mac) and a quick way to see and change tasks, clients and projects, for people and for AI agents. Don't add a CLI command or flag for a new feature by default: skip it, and say in the PR that the CLI is skipped on purpose.
+- It keeps: sign-in and config, `status`, `agent`, listing/showing/searching tasks, clients and projects, quick CRUD on them (make, edit, start, finish, drop, delete), and the notes commands that serve the agent's sync.
+- It does not get: planning, anything calendar related, connecting or configuring sources and accounts (webhooks, Linear ties, onboarding), notifications, usage and reports, or working on a task (starting an agent, opening the editor or Rex, prompts, pull request follow-ups). Those live in the web and Apple apps.
+- `main_tests.rs` (`the_command_line_keeps_to_core_commands`) lists every command, so adding one is a deliberate edit there. Change `docs/cli.md` with it.
 
 ## Cloud and accounts
 - Nothing specific to the owner (names, emails, domains, AWS account or zone ids, the GitHub repo, Biz or Tailscale addresses, branding) goes in tracked files: it comes from `.env` (documented in `.env.sample`), the cloud secrets, or GitHub variables. Tests and docs use `example.com` and made-up names. Bundle and launchd identifiers (`com.seferdesign.*`) are the one exception.

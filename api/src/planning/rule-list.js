@@ -1,5 +1,5 @@
 // The rules a plan follows, in plain words, worked out from the planning settings so the list is always the one in force.
-// Shown on the plan, in the planning settings, in `pm planning` and in the Apple app.
+// Shown on the plan, in the planning settings, and in the Apple app.
 import { clockLabel } from './time.js';
 
 const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];

@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The weekly review: every client's week in one place, what got done, what slipped, what is under way and what is coming up.
-/// The same answer as the web app's Review page and `pm review`.
+/// The same answer as the web app's Review page.
 struct ReviewScreen: View {
     @Environment(AppSession.self) private var session
     @State private var days = 7

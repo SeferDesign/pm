@@ -36,7 +36,7 @@ export default function WebhookHelp({ url, intervalMinutes, fallbackMinutes }) {
             </details>
           ))}
         </div>
-        <p className="text-muted-foreground">From a terminal: <code>pm webhooks</code> lists each source&apos;s status, and <code>pm webhooks github --new-secret</code> makes a secret, and <code>pm webhooks linear --secret &lt;secret&gt;</code> saves Linear&apos;s. The same steps are in <code>docs/sources.md</code> in the repository.</p>
+        <p className="text-muted-foreground">The same steps are in <code>docs/sources.md</code> in the repository.</p>
       </CardContent>
     </Card>
   );

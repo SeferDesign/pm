@@ -313,7 +313,7 @@ nonisolated struct Client: Codable, Hashable, Identifiable, Sendable {
     var projectCount: Int?
     var openCount: Int?
     var activeCount: Int?
-    /// The Linear initiative it is tied to (set on the web app or with `pm client edit --linear-initiative`).
+    /// The Linear initiative it is tied to (set on the web app).
     var linearInitiative: SourceTarget?
     /// The ClickUp workspace it is tied to.
     var clickupWorkspace: SourceTarget?
@@ -349,7 +349,7 @@ nonisolated struct ClientSummary: Decodable, Sendable {
     var markdown: String
 }
 
-/// GET /review: every client's last week, grouped by client, with the same text the web app and `pm review` copy.
+/// GET /review: every client's last week, grouped by client, with the same text the web app copies.
 nonisolated struct WeeklyReview: Decodable, Sendable {
     struct Totals: Decodable, Sendable {
         var finished: Int

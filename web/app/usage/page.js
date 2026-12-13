@@ -74,7 +74,7 @@ export default async function UsagePage({ searchParams }) {
               <div key={item.period} className="min-w-1 flex-1 rounded-t bg-primary/70" style={{ height: `${Math.max((item.cost_usd / peak) * 100, 2)}%` }} title={`${label[by](item.period)}: ${costText(item)}, ${tokensText(item.total_tokens)} tokens`} />
             ))}
           </div>
-        ) : <p className="text-sm text-muted-foreground">Nothing has been used in this time, or `pm agent` has not read the logs yet (it does every few minutes; `pm usage --sync` does it now).</p>}
+        ) : <p className="text-sm text-muted-foreground">Nothing has been used in this time, or `pm agent` has not read the logs yet (it does every few minutes).</p>}
       </section>
       <Table title={groupings[by]} rows={[...data.series].reverse()} name={(row) => label[by](row.period)} />
       <Table title="By model" rows={data.by_model} name={(row) => row.model} />

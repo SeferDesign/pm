@@ -4,12 +4,12 @@ pm looks at your Google calendars and your late, in-progress and upcoming tasks,
 week. You approve it in one click, or edit it first. **Booking** a plan creates the calendar events; nothing reaches
 your calendar before that.
 
-Open **Plan** in the web app, or run `pm agenda` (see below). With no day chosen, the planner opens on today, or on tomorrow
-once it is 2pm or later (in your planning time zone on the web, on this Mac or phone in the apps and `pm`); *Today* goes back.
+Open **Plan** in the web app. With no day chosen, the planner opens on today, or on tomorrow
+once it is 2pm or later (in your planning time zone on the web, on this Mac or phone in the apps); *Today* goes back.
 
 ## How a plan is made
 
-1. **Free time.** Every calendar you use (Plan → Planning settings → Calendars, or `pm calendars`) is read for the days in question.
+1. **Free time.** Every calendar you use (Plan → Planning settings → Calendars) is read for the days in question.
    Declined, cancelled and "free" (transparent) events and all-day events don't block time; out-of-office does. Events
    marked **Free** still show on the day as a dashed outline over the plan, and work can be booked over them.
    What is left of your work day, minus breaks, lunch and a buffer around meetings, is the free time.
@@ -51,7 +51,7 @@ whether it came from the AI or from an edit.
 ## Client rhythm
 
 A client can have a **rhythm**: the weekdays (and, if you like, only the mornings or afternoons) its work is planned on, such as *Tuesdays and Thursday
-mornings*. Set it in the client's form (**Planned on**, web and Apple apps), with `pm client edit <client> --rhythm "tue,thu:morning"` (`none` clears it) or
+mornings*. Set it in the client's form (**Planned on**, web and Apple apps), or
 with the MCP server's `update_client`. With none, a client's work can go on any day.
 
 - **It is a suggestion, not a rule.** **The quick plan** puts a client's tasks in its days first, and in the morning (before noon) or afternoon
@@ -69,8 +69,8 @@ with the MCP server's `update_client`. With none, a client's work can go on any 
 
 pm warns when a day (or a week) has more planned in it than the working day holds, for example *Thursday has 9h planned in a 6h day, and
 3 tasks are due that week.* The warning shows at the top of **Today**, **Plan** (for the day or week on screen) and **Upcoming**
-(the next four weeks) on the web and in the Apple apps, under `pm today`, `pm upcoming` and `pm plan <id> <day>`, in `pm capacity`, in the MCP
-server (`get_capacity`) and as an **Overbooked** line in the launcher's empty state. One button (the Apple launcher line, `pm capacity --fix`,
+(the next four weeks) on the web and in the Apple apps, in the MCP
+server (`get_capacity`) and as an **Overbooked** line in the launcher's empty state. One button (the Apple launcher line,
 `relieve_capacity`) **pushes the lowest-ranked work to the next day with room**.
 
 - **What is planned.** Every open task with a day: the one you planned it for, else its due date (as Upcoming lists it). A late task counts
@@ -90,10 +90,10 @@ server (`get_capacity`) and as an **Overbooked** line in the launcher's empty st
 
 ## Wrapping up the day
 
-**Wrap up** (web and Mac, iPhone and iPad; `pm wrapup`; the `get_day_wrapup` MCP tool; in the Mac launcher *Wrap up my day*, under Agenda) closes the day. It lists what got **done** today
+**Wrap up** (web and Mac, iPhone and iPad; the `get_day_wrapup` MCP tool; in the Mac launcher *Wrap up my day*, under Agenda) closes the day. It lists what got **done** today
 (by the day in your planning time zone) and what is **still open**: tasks planned for today (**Planned today**), due today with no plan (**Due today**) and anything planned or due
 earlier that is still open (**From earlier**). Every open task is ticked; **Carry** plans the ticked ones for the next working day (from your work days setting, so a Friday carries to Monday)
-and **Plan** opens that day's plan, to book what is left of it. `pm wrapup --carry` does the same from a terminal (`--skip <id>` leaves a task, `--to` picks another day).
+and **Plan** opens that day's plan, to book what is left of it.
 
 Carrying only changes the day pm keeps for a task (`planned_for`). Nothing changes at the task's source, and the events a booked plan put on your calendar stay as the record of the day.
 Nothing is planned in the past: a day before today is refused (409).
@@ -104,7 +104,7 @@ Nothing is planned in the past: a day before today is refused (409).
 
 ## Reviewing the week
 
-**Review** (web and Mac, iPhone and iPad; `pm review`; the `get_weekly_review` MCP tool) looks back across every client at once, before you plan
+**Review** (web and Mac, iPhone and iPad; the `get_weekly_review` MCP tool) looks back across every client at once, before you plan
 the next week: what got **done**, what **slipped** (planned or due before today and still open), what is **in progress** and what is
 **coming up**, grouped by client, for the last 7, 14 or 30 days, with the same thing as Markdown to copy into an update. A client's own
 page has the same for one client under *Summary*. In the Mac launcher it is *Weekly review*, under Agenda.
@@ -113,7 +113,7 @@ page has the same for one client under *Summary*. In the Mac launcher it is *Wee
 
 The rules a plan follows are listed in the app, worked out from your settings so the list is always the one in use:
 **Rules this plan follows** on the Plan page, at the top of Planning settings, in the Mac and iPhone Plan page, and under
-`pm planning` (and as `rules` in the JSON of a plan or of the settings). They cover work days and hours, breaks, meetings and
+(and as `rules` in the JSON of a plan or of the settings). They cover work days and hours, breaks, meetings and
 buffers, free events, lunch, block sizes, how tasks are ranked, due dates, how a plan is checked, the AI and booking.
 
 ## The AI, and your subscription
@@ -131,8 +131,8 @@ Code's non-interactive mode) with the request and takes back structured JSON. Th
 In the Mac, iPhone and iPad apps the AI can be the model that comes with Apple Intelligence, running on the device itself, so the
 plan needs neither `pm agent` nor your Claude subscription, and **nothing leaves the device** (the app sends only the answer to pm).
 This is automatic: when you make a plan, re-run it or ask the AI to revise it in an Apple app and the device has the model
-(Apple Intelligence on and ready), the app answers the request itself and the plan says "By AI (Apple FM)" (a plan from Claude says "By AI (Claude)"; `pm agenda` shows "AI (Apple FM)" or "AI (Claude)"). Plans made on the
-web or with `pm agenda` keep using Claude through `pm agent`; they cannot use the device's model.
+(Apple Intelligence on and ready), the app answers the request itself and the plan says "By AI (Apple FM)" (a plan from Claude says "By AI (Claude)"). Plans made on the
+web keep using Claude through `pm agent`; they cannot use the device's model.
 
 - The model is small. pm checks its answer exactly as it checks Claude's, so a block that does not fit your free time is dropped,
   and if none fit you keep the rule-based plan with a note. Re-run, or ask for a change, to try again.
@@ -154,7 +154,7 @@ out; events marked Free are kept. pm only reads them.
 Upcoming has a filter, **All** (the default: tasks and events), **Tasks** or **Events**, for both the list and the calendar. The list looks
 from today to 90 days ahead for events (an event that is over is not listed, and is not "overdue"; one
 still going on today is today's); the calendar reads the days its month grid shows. The web app keeps the
-filter in the address (`?show=events`), `pm upcoming --show all|tasks|events` does the same, and the Mac, iPhone and iPad apps have it beside
+filter in the address (`?show=events`), and the Mac, iPhone and iPad apps have it beside
 List | Calendar.
 
 ## Finished tasks on the Upcoming calendar
@@ -163,7 +163,7 @@ List | Calendar.
 by the day in your planning time zone: `days` (`{ "2026-12-10": [task, …] }`, the latest first) and `zone`. Tasks closed as not planned and
 pull requests are not counted: it is what you got done. The Upcoming calendar uses it for its past days (before today): such a day is a
 little greyed (less than a day of another month) and, if tasks were finished on it, says "3 tasks completed" in its own colour; choosing the
-day lists them under **Completed**, apart from what was scheduled. It is not shown under the **Events** filter. `pm upcoming --calendar`
+day lists them under **Completed**, apart from what was scheduled. It is not shown under the **Events** filter.
 says it too, under each past day (`completed` in its `--json`).
 
 ## Meetings to record
@@ -184,7 +184,7 @@ your terminal (`LC_ALL`, `LC_TIME` or `LANG`; set `PM_CLOCK=12` or `PM_CLOCK=24`
 
 ## Settings
 
-**Plan → Planning settings** (or `pm planning`). None of it is built in, and **every person who signs in has their own**: work
+**Plan → Planning settings**. None of it is built in, and **every person who signs in has their own**: work
 hours and days, breaks and lunch, block sizes, plan by, whether the AI plans and which model, your preferences (the instructions
 told to the AI), the time zone, the event prefix, which calendars are used and which one planned events are added to. Changing yours
 changes nobody else's, and a plan is made, shown and booked with the settings of the person it was made for (a plan made before this
@@ -201,7 +201,7 @@ choice on the calendar itself (on, except for read-only ones such as holidays).
 | Work days | Monday to Friday |
 | Breaks | none (for example `12pm-12:45pm`) |
 | Lunch | 30 minutes kept clear when no event says lunch, in a window of 10am to 2pm (0 turns it off) |
-| Plan by | project ("Client - project" events); or task. Pick the other when you make a plan, or change the default here (`pm planning --by task`) |
+| Plan by | project ("Client - project" events); or task. Pick the other when you make a plan, or change the default here |
 | Gap between blocks and around meetings | 10 minutes |
 | A task with no estimate and no subtasks | 60 minutes, stretched to as much as 90 or squeezed to as little as 30 to fit the gap it goes in |
 | Shortest / longest block | 25 / 120 minutes |
@@ -239,23 +239,9 @@ Google only signs people in through an app registered with it, so create one. Th
    ```
 
    `GOOGLE_REDIRECT_URI` is optional (default `http://localhost:9102/connect/google/callback`).
-6. `npm run restart`, then **Accounts → Connect Google account** (or `pm connect google`). Connect each Google account
+6. `npm run restart`, then **Accounts → Connect Google account** . Connect each Google account
    whose calendars should count. Your calendars are read as soon as it is connected.
 7. For AI plans: `npm run cli:install` (to get the newest `pm`), then `pm agent install`.
-
-## Command line
-
-| Command | |
-| --- | --- |
-| `pm agenda [day\|week] [date]` | Makes a plan and shows it (for today, or tomorrow from 2pm, unless you give a date). Waits for the AI's plan unless `--no-ai`. |
-| `pm agenda --show` | Shows the newest plan for the day or week instead of making one. |
-| `pm agenda --by task` | Plans by task instead of by project for this plan (the default is the **Plan by** setting). |
-| `pm agenda -i "keep the afternoon clear"` | Makes a plan with your instruction (with `--id <plan>`, asks the AI to change that plan). |
-| `pm agenda --id <plan> --book` / `--unbook` / `--discard` | Books the plan onto your calendar, takes it off, or removes it. `--book` also works when making a plan (`--lock` and `--unlock` still work as older names). |
-| `pm calendars` | Your Google calendars: `use` (planned around) or `ignore` (never read), and the calendar planned events are added to. `pm calendars sync` re-reads the list; `pm calendars use <id…>` and `pm calendars ignore <id…>` change it; `pm calendars target <id>` picks the calendar for planned events (no id: the main one). |
-| `pm planning` | Shows the settings; flags such as `--work-start 8:30am --work-end 4:30pm --workdays 1,2,3,4,5 --break "Lunch 12pm-12:30pm" --by project --ai on` change them. |
-
-Every command takes `--json`.
 
 ## Troubleshooting
 

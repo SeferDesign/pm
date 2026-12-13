@@ -5,7 +5,7 @@ client's GitHub account, and two ClickUp workspaces' logins.
 
 ## Which account reads a project
 
-- A project **pinned** to an account (project settings, or `pm project edit <project> --github-account <login>`) is
+- A project **pinned** to an account (project settings) is
   read with that account only.
 - Otherwise pm tries each connected account, oldest first, then the fallback token (`GITHUB_TOKEN` / `gh auth token`,
   `CLICKUP_API_TOKEN`), and uses the first one that can see the repository or the lists. An account that gets "not found" or
@@ -19,8 +19,7 @@ Pin a project when more than one account can see it and you care which one reads
 
 ## Connect, reconnect, disable and delete
 
-Each connected account on **Accounts** shows its status and has four actions (`pm accounts` lists the same, and
-`pm accounts check|reconnect|enable|disable|delete <id>` does them):
+Each connected account on **Accounts** shows its status and has four actions:
 
 - **Status**: *Connected* (the last test of its token worked), *Needs reconnecting* (the provider refuses the token, or pm
   cannot read it, with the reason underneath), *Disabled*, or *Not checked yet*. Connecting an account tests it, and **Check**
@@ -71,7 +70,7 @@ callbacks go to the web app, which hands the code to the API.
 5. **Google Calendar** (for planning): see [planning.md](planning.md#one-time-setup-google). Google accepts only
    `localhost` and real domains as callbacks, so its callback is `http://localhost:9102/connect/google/callback` (and
    your Tailscale address), never `pm.loc`; the sign-in page picks the right one for the address you use.
-6. `npm run restart`, then **Accounts → Connect** in the web app, or `pm connect github`.
+6. `npm run restart`, then **Accounts → Connect** in the web app.
 
 For the cloud pm, register the same apps again (or add a second callback) with the address
 `https://pm.example.com/connect/<provider>/callback` and set their ids and secrets as cloud secrets; see
@@ -83,7 +82,7 @@ Connect.
 
 ## Jira
 
-Jira has no app to register. Under **Accounts → Jira** (or `pm connect jira --site acme.atlassian.net --email you@example.com`), give the
+Jira has no app to register. Under **Accounts → Jira**, give the
 site, the email you sign in to Atlassian with and an API token (id.atlassian.com → Security → API tokens → Create API token). pm asks
 Jira who the token belongs to, and keeps the three together, encrypted, like every other token. Use a token from an account that can see
 the projects you want; to read as someone else, connect their token as another account. Pinning a project to an account works as it does
@@ -92,24 +91,22 @@ for the other sources.
 ## Biz (optional)
 
 Connect Biz (your time-tracking and invoicing app) to bring its clients into pm, or tie the pm clients you have to
-theirs. On **Accounts → Biz → Connect**, or `pm connect biz`. There is nothing to register: pm signs itself up with
+theirs. On **Accounts → Biz → Connect**. There is nothing to register: pm signs itself up with
 Biz's own OAuth server the first time and asks only to read; you approve it on Biz's page.
 
 **Which Biz:** the live one (named by `BIZ_LIVE_WEB_URL` and `BIZ_LIVE_API_URL` in `.env`; without them there is only the local one) unless you choose the local one (`biz.loc`, which has to be running)
-in the "Connect to" menu on that card, or with `pm settings --biz-environment live|local`. Biz's client ids differ
+in the "Connect to" menu on that card. Biz's client ids differ
 between the two, so switching asks first and then disconnects your Biz account and unties the pm clients you had tied;
 connect again afterwards. pm registers itself separately with each.
 
 Then the **Clients** page lists Biz's clients. *Create client* makes a pm client with the same name; a pm client that
-already has that name is offered to be tied instead (`pm biz import` does all of them, `pm biz link <biz id> <client>`
-one). Tying records Biz's client id on the pm client, nothing else, and nothing is ever written to Biz. Biz's access
+already has that name is offered to be tied instead. Tying records Biz's client id on the pm client, nothing else, and nothing is ever written to Biz. Biz's access
 tokens last an hour and renew themselves.
 
 ### Retainers and the time logged in Biz
 
 A client can have a **retainer**: `retainer_hours` it pays for each `retainer_period` (`monthly` by default; `weekly` and `quarterly` too). Set it
-in the client's form (web and the Apple Edit sheet: **Retainer**), with `pm client edit <client> --retainer-hours 20 --retainer-period monthly`
-(`0` clears it), or with the MCP server's `update_client`. With the client **tied to a Biz client**, its page (and `pm client retainer <client>`,
+in the client's form (web and the Apple Edit sheet: **Retainer**), (`0` clears it), or with the MCP server's `update_client`. With the client **tied to a Biz client**, its page (and
 `get_client_retainer`) reads Biz for the period so far and says how it stands:
 
 - **Hours used** is the client's **unarchived** time in Biz dated in the current period: the entries not yet closed out on an invoice

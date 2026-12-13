@@ -23,7 +23,7 @@ to a pm, so everyone sees the same events; only the choices below differ.
 
 ## Choosing how you hear
 
-Each person picks, in **Settings → Notifications** (web and Mac/iPhone/iPad), `pm notify` (CLI) or `PATCH /v1/notifications/settings`:
+Each person picks, in **Settings → Notifications** (web and Mac/iPhone/iPad) or `PATCH /v1/notifications/settings`:
 
 | Setting | |
 | --- | --- |
@@ -54,7 +54,7 @@ One message at your digest time, to the same channels, with:
 - **Pull requests waiting on you**: review requests, and your own pull requests with failing checks, changes requested or open comments.
 - **Overnight**: what [changed](sources.md) at the sources in the last 18 hours (new, started, finished, reopened, cleared).
 
-A morning with nothing in it sends nothing. `pm notify digest` shows what it would say now, and `pm notify digest --send` sends it.
+A morning with nothing in it sends nothing.
 
 ## Setting up push
 
@@ -72,7 +72,6 @@ developer account (Certificates, Identifiers & Profiles → Keys → Apple Push 
 Each device says which APNs it belongs to when it registers (a development build uses Apple's sandbox, TestFlight and the App Store
 production), so one server serves both. A token APNs says is no longer any good is forgotten. `GET /v1/notifications/settings`
 says whether email and push are set up (`email_available`, `push_available`) and the last delivery problem (`delivery_error`);
-`pm notify test` sends a test to the channels you chose and says what happened to each.
 
 The server looks for what is new every minute (`NOTIFY_INTERVAL_SECONDS`; `0` turns notifications off).
 

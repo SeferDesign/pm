@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Editing a client: its name, the color that marks its tasks and projects across pm, the weekdays its work is planned on and its retainer. The rest of a client (notes, ties to Linear
-/// and ClickUp, instructions) is edited on the web or with `pm client edit`.
+/// and ClickUp, instructions) is edited on the web.
 struct ClientFormView: View {
     @Environment(AppSession.self) private var session
     @Environment(\.dismiss) private var dismiss

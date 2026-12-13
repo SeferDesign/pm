@@ -1,23 +1,6 @@
-//! `pm note` and `pm meeting`: notes written in pm.
+//! `pm note`: notes written in pm.
 
 use super::*;
-
-/// The lines `from-to` (1-based, inclusive) of a text, or one line `n`.
-pub(crate) fn note_lines(content: &str, range: &str) -> Result<String> {
-    let bad = || coded("invalid_input", format!("--lines takes a line or a range like 12-20, not {range}"));
-    let (from, to) = match range.split_once('-') {
-        Some((from, to)) => (from.trim().parse::<usize>().map_err(|_| bad())?, to.trim().parse::<usize>().map_err(|_| bad())?),
-        None => { let line = range.trim().parse::<usize>().map_err(|_| bad())?; (line, line) }
-    };
-    if from == 0 || to < from {
-        return Err(bad());
-    }
-    let picked: Vec<&str> = content.lines().skip(from - 1).take(to - from + 1).collect();
-    if picked.is_empty() {
-        return Err(coded("invalid_input", format!("the note has no line {from}")));
-    }
-    Ok(picked.join("\n"))
-}
 
 pub(crate) fn note_command(command: NoteSub, api: &Api, out: &Out) -> Result<()> {
     match command {
@@ -35,21 +18,9 @@ pub(crate) fn note_command(command: NoteSub, api: &Api, out: &Out) -> Result<()>
             out.done(format!("Started note {}, {} ({})", num(&note, "id"), note_tie(&note), str_of(&note, "path")), json!({ "note": note }));
             Ok(())
         }
-        NoteSub::Tie { id, task, project, client, none } => {
-            let project = project.map(|reference| project_id(api, &reference)).transpose()?;
-            let body = if none { json!({ "task": null, "project": null, "client": null }) } else { json!({ "task": task, "project": project, "client": client }) };
-            let note = api.put(&format!("/notes/pm/{id}"), &body)?;
-            out.done(format!("Note {} is now {} ({})", num(&note, "id"), note_tie(&note), str_of(&note, "path")), json!({ "note": note }));
-            Ok(())
-        }
         NoteSub::Show { id } => {
             let note = api.get(&format!("/notes/pm/{id}"))?;
             out.done(str_of(&note, "content"), json!({ "note": note }));
-            Ok(())
-        }
-        NoteSub::Outline { id } => {
-            let outline = api.get(&format!("/notes/pm/{id}/outline"))?;
-            out.done(outline_text(&outline), json!({ "outline": outline }));
             Ok(())
         }
         NoteSub::Rm { id } => {
@@ -82,89 +53,10 @@ pub(crate) fn note_command(command: NoteSub, api: &Api, out: &Out) -> Result<()>
             out.done(text, json!({ "sync": state }));
             Ok(())
         }
-        NoteSub::Tasks { id, text, lines, create, project, due } => {
-            let note = api.get(&format!("/notes/pm/{id}"))?;
-            let selection = match (text, lines) {
-                (Some(text), _) => text,
-                (None, Some(range)) => note_lines(str_of(&note, "content"), &range)?,
-                (None, None) => str_of(&note, "content").to_string(),
-            };
-            let asked = api.post(&format!("/notes/pm/{id}/tasks"), &json!({ "selection": selection }))?;
-            let launch = num(&asked, "id");
-            out.say("Asking AI (through pm agent)…");
-            let started = std::time::Instant::now();
-            let answer = loop {
-                let answer = api.get(&format!("/notes/pm/suggestions/{launch}"))?;
-                match str_of(&answer, "status") {
-                    "done" => break answer,
-                    "failed" | "expired" => return Err(anyhow::anyhow!("{}", str_of(&answer, "message"))),
-                    _ if started.elapsed() > std::time::Duration::from_secs(300) => return Err(anyhow::anyhow!("AI did not answer within five minutes")),
-                    _ => std::thread::sleep(std::time::Duration::from_secs(2)),
-                }
-            };
-            let tasks = answer["tasks"].as_array().cloned().unwrap_or_default();
-            if tasks.is_empty() {
-                out.done("AI found no tasks in that passage.", json!({ "tasks": tasks }));
-                return Ok(());
-            }
-            if !create {
-                let list: Vec<String> = tasks.iter().enumerate().map(|(index, task)| {
-                    let body = str_of(task, "body");
-                    format!("{}. {}{}", index + 1, str_of(task, "title"), if body.is_empty() { String::new() } else { format!("\n   {}", body.replace('\n', "\n   ")) })
-                }).collect();
-                out.done(format!("{}\n\nAdd --create to make them.", list.join("\n")), json!({ "tasks": tasks }));
-                return Ok(());
-            }
-            let target = match project {
-                Some(reference) => project_id(api, &reference)?,
-                None => answer["project"]["id"].as_i64().or_else(|| note["project"]["id"].as_i64())
-                    .ok_or_else(|| coded("invalid_input", "the note is not in a project's folder: say which with --project"))?,
-            };
-            let days = task_due_days(&due, tasks.len(), &today())?;
-            let mut made = Vec::new();
-            for (task, day) in tasks.iter().zip(days) {
-                let mut body = json!({ "project": target, "title": str_of(task, "title"), "body": str_of(task, "body") });
-                if let Some(day) = day { body["due_date"] = json!(day); }
-                let created = api.post("/tasks", &body)?;
-                out.say(str_of(&created, "message"));
-                made.push(created);
-            }
-            out.done(format!("Created {} task{}", made.len(), if made.len() == 1 { "" } else { "s" }), json!({ "created": made }));
-            Ok(())
-        }
     }
 }
 
 /// What a note is tied to, in a few words: "task SDC-19", "project Site rebuild", "client Acme Co", "standalone".
-/// What sits beside a note, as a tree: its client (or project), the projects and their open tasks.
-pub(crate) fn outline_text(outline: &Value) -> String {
-    if outline["client"].is_null() {
-        return "This note is not tied to a client, so there are no projects or tasks to show.".into();
-    }
-    let task_line = |task: &Value, indent: &str| format!("{indent}{:<12} {}{}", str_of(task, "external_id"), str_of(task, "title"),
-        if str_of(task, "due_date").is_empty() { String::new() } else { format!("  (due {})", str_of(task, "due_date")) });
-    let mut lines = vec![if outline["project"].is_null() { str_of(&outline["client"], "name").to_string() } else { format!("{} · {}", str_of(&outline["client"], "name"), str_of(&outline["project"], "name")) }];
-    for project in outline["projects"].as_array().cloned().unwrap_or_default() {
-        lines.push(format!("  {} ({})", str_of(&project, "name"), str_of(&project, "status")));
-        let tasks = project["tasks"].as_array().cloned().unwrap_or_default();
-        if tasks.is_empty() { lines.push("    No open tasks".into()); }
-        lines.extend(tasks.iter().map(|task| task_line(task, "    ")));
-    }
-    let loose = outline["tasks"].as_array().cloned().unwrap_or_default();
-    if !loose.is_empty() {
-        lines.push("  No project".into());
-        lines.extend(loose.iter().map(|task| task_line(task, "    ")));
-    }
-    lines.join("\n")
-}
-
-pub(crate) fn meeting(api: &Api, args: MeetingArgs, out: &Out) -> Result<()> {
-    let project = args.project.map(|reference| project_id(api, &reference)).transpose()?;
-    let note = api.post("/workflows/meeting", &json!({ "client": args.client, "project": project, "title": args.title, "date": args.date }))?;
-    out.done(format!("Started note {}, {} ({})", num(&note, "id"), note_tie(&note), str_of(&note, "path")), json!({ "note": note }));
-    Ok(())
-}
-
 pub(crate) fn note_tie(note: &Value) -> String {
     match str_of(note, "tie") {
         "task" => format!("task {}", str_of(&note["task"], "external_id")),

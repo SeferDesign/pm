@@ -12,19 +12,19 @@ case an event was missed. While the Mac or iPhone app is open on screen the time
 
 Webhooks are optional: if you cannot set one up (no admin rights on a repository or workspace), the timed sync is enough.
 
-The **Sources** page has a **How to set up live updates** section with these steps for each source (and warns when pm is at an address the sources cannot reach, such as the local stack). Set one up on the **Sources** page (**Set up live updates**) or with `pm webhooks <source> --new-secret` (GitHub and Jira; for Linear and ClickUp use **Create in Linear** / **Create in ClickUp**, see below). pm shows the URL to send
+The **Sources** page has a **How to set up live updates** section with these steps for each source (and warns when pm is at an address the sources cannot reach, such as the local stack). Set one up on the **Sources** page (**Set up live updates**; GitHub and Jira make a secret there, and for Linear and ClickUp use **Create in Linear** / **Create in ClickUp**, see below). pm shows the URL to send
 webhooks to (your API address plus `/v1/webhooks/<source>`, so the cloud pm needs to be reachable from the internet; the local
 stack is not) and a signing secret, once (for ClickUp and Linear, the secret pm keeps when it makes the webhook for you). pm believes a webhook only when it is signed with that secret.
 
 | Source | Where | What to choose |
 | --- | --- | --- |
 | GitHub | The repository (or organisation): Settings → Webhooks → Add webhook | Payload URL as shown, content type `application/json`, pm's secret, and the events Issues, Pull requests, Pull request reviews, Issue comments, Check runs and Statuses. One webhook per repository, or one for the organisation. |
-| Linear | Settings → API → Webhooks → New webhook (a workspace admin) | **Create in Linear** (or `pm webhooks linear --create`): pm adds the webhook through Linear's API, for every public team (Issues, Comments, Projects), with a secret it chooses, and finds it again rather than making a second. It happens by itself when you connect a Linear account on a pm with a public address, and needs a workspace admin: the Linear sign-in asks for Linear's `admin` access for this (an account connected before that was added needs **Reconnect** under Accounts). If Linear still refuses, add the webhook yourself with the URL as shown and Issues and Comments, then give pm the signing secret Linear shows (the box on the Sources page, or `pm webhooks linear --secret <secret>`). |
-| ClickUp | None: ClickUp has no screen for webhooks | **Create in ClickUp** (or `pm webhooks clickup --create`): pm makes one in each workspace your connected accounts can see, and keeps the secrets ClickUp returns. |
+| Linear | Settings → API → Webhooks → New webhook (a workspace admin) | **Create in Linear**: pm adds the webhook through Linear's API, for every public team (Issues, Comments, Projects), with a secret it chooses, and finds it again rather than making a second. It happens by itself when you connect a Linear account on a pm with a public address, and needs a workspace admin: the Linear sign-in asks for Linear's `admin` access for this (an account connected before that was added needs **Reconnect** under Accounts). If Linear still refuses, add the webhook yourself with the URL as shown and Issues and Comments, then give pm the signing secret Linear shows (the box on the Sources page, or `pm webhooks linear --secret <secret>`). |
+| ClickUp | None: ClickUp has no screen for webhooks | **Create in ClickUp**: pm makes one in each workspace your connected accounts can see, and keeps the secrets ClickUp returns. |
 
 A webhook never carries a task into pm by itself: it says that something changed, and pm reads the source again (only the
 repository it names, for GitHub; every project of the source for Linear and ClickUp). Events about other things are
-acknowledged and ignored. `pm webhooks` and the Sources page say whether each is live and when it last fired; `pm status` shows the same.
+acknowledged and ignored. The Sources page says whether each is live and when it last fired.
 
 A source that fails keeps its previous tasks and shows the problem on the **Sources** page; the others still refresh.
 Tasks that leave a GitHub, ClickUp or Linear list (closed, or no longer assigned to you) are kept as done for 30 days,
@@ -47,7 +47,7 @@ run failed:
 A **note** is something pm keeps itself, like a task: Markdown, tied to a **client**, a **project**, a **task**, or nothing
 (**standalone**). A task's note is also its project's and its client's, so it shows on all three pages. Write them on the
 **Notes** page, with **New note** on a client's, project's or task's page (web, Mac, iPhone and iPad), or with `pm note`.
-Change what a note is tied to with **Tied to** in the editor (or `pm note tie`); tying one to a task is done from that
+Change what a note is tied to with **Tied to** in the editor; tying one to a task is done from that
 task's page.
 
 pm's database holds the notes, so you can write them anywhere, the cloud pm included, without your Mac being on. The web
@@ -90,25 +90,22 @@ seconds; `pm note sync` does it now). The files follow the ties:
 A note tied to a client shows, beside it (folded above it on a phone), that client's projects that are not finished, each with its
 open tasks (and the tasks that have no project). A note tied to a project, or to a task in one, shows only that project. Click a
 task to open it; **New task** makes one for that client or project without leaving the note, and it appears in the list (web, Mac,
-iPhone and iPad; `pm note outline <id>` in the terminal). A note with no client has no list.
+iPhone and iPad). A note with no client has no list.
 
 ### The Meeting workflow
 
-**Meeting**, under **Workflows** in the sidebar (web, Mac, iPhone and iPad; `pm meeting <client> [--project <p>] [--title …] [--date …]`
-in the terminal), asks for a client and, optionally, one of its projects, then starts a note for the meeting (an agenda, notes and action items to
+**Meeting**, under **Workflows** in the sidebar (web, Mac, iPhone and iPad), asks for a client and, optionally, one of its projects, then starts a note for the meeting (an agenda, notes and action items to
 fill in, titled "Meeting <date>" unless you name it) tied to them, and opens it.
 
 ### Tasks from a note
 
-Highlight text in a note and choose **Make tasks with AI** (web and Apple; `pm note tasks <id> --lines 12-20` or `--text "…"` in the
-terminal). With nothing highlighted it reads the whole note (up to 100,000 characters, so a long meeting note works without highlighting anything); highlight text to use just that.
+Highlight text in a note and choose **Make tasks with AI** (web and Apple). With nothing highlighted it reads the whole note (up to 100,000 characters, so a long meeting note works without highlighting anything); highlight text to use just that.
 Either way AI looks for every piece of work in the text, wherever it is mentioned, and lists the same work once. A section called **Action items**, **Next steps**,
 **To-do** or **Follow-ups** is taken as the note-taker's own list: when something there is also mentioned elsewhere, the section's item wins (its wording, with any extra detail
 from the other mention), and those tasks come first. It skips work the text says is done (such as a ticked `- [x]` item). The proposed descriptions are Markdown, edited with the same Write / Preview editor as a new task's. AI, run by `pm agent` on your Mac the same way it proposes plans (`claude -p`, no tools), suggests one task per
 piece of work in the passage, with a description only when the passage has detail the task needs. You untick, edit, and
-give any a due date (ClickUp and Linear; GitHub issues have none), send any to a different project or place with its **Make this one somewhere else** switch (the rest go where you choose at the top; the terminal makes them all in one project), choose the project (the note's, by default) and where it goes, then pm creates the ones you keep at GitHub, ClickUp or
-Linear, exactly as **New task** does. Nothing is created until you say so (`pm note tasks … --create` in the terminal, where
-`--due tomorrow` dates all the tasks and `--due 2=2026-12-31` just the second one, as numbered in the list).
+give any a due date (ClickUp and Linear; GitHub issues have none), send any to a different project or place with its **Make this one somewhere else** switch (the rest go where you choose at the top), choose the project (the note's, by default) and where it goes, then pm creates the ones you keep at GitHub, ClickUp or
+Linear, exactly as **New task** does. Nothing is created until you say so.
 The agent has to be running; without it pm says so.
 
 ## Recurring tasks
@@ -136,7 +133,7 @@ started on a parent sees the whole piece of work. `pm ls` nests them the same wa
 
 The **Stale** filter (the Tasks page's *Stale only*, the hourglass on the Apple Tasks page, `pm ls --stale [DAYS]`, `list_tasks` with `stale`)
 lists open tasks that nothing has happened to for a while, the stalest first, each saying *No activity for 90 days*. **How long** is the
-**Stale after** setting (shared; 30 days by default; the Tasks page, Settings → Tasks in the Apple apps, `pm settings --stale-days N`),
+**Stale after** setting (shared; 30 days by default; the Tasks page, Settings → Tasks in the Apple apps),
 unless you give a number of days.
 
 - **Activity** is the task's last update at its source (`updated_at` for GitHub and Jira, `date_updated` for ClickUp, `updatedAt` for Linear), else when it was made there, else
@@ -160,7 +157,7 @@ date is a button with a calendar: click it to change or remove it.
 
 **Edit a description** with **Edit** (the pencil) on a task's own page or pane, or with `pm describe <id>`. It is Markdown, saved
 at the source (GitHub, ClickUp and Linear; Jira keeps descriptions in a format pm cannot write). In the rendered description, checkboxes (`- [ ]`) can be ticked: that edits and saves the description, changing only that line. The same goes for the preview of a pm note: ticking a box edits the note, which saves like any other edit. Anywhere pm shows Markdown (a note's preview, a task's description, a new task's preview), a pasted link to one of pm's own tasks (`https://pm.example.com/tasks/51`, as a bare address or `[address](address)`) shows as a **chip**: a circle for the task's state (open, in progress, done, not planned) and its title, the whole chip a link. A link to a client (`/clients/acme`) is a chip with its name in the client's color, and a link to a project (`/projects/7`) one with its name. On the web it opens the page in pm; in the Apple apps it opens it in the app, and a pm link inside a line of text opens in the app too. Only a link's address counts, not its words (Linear rewrites them to the issue's name), so `[any words](…/tasks/51)` is a chip too; a link to another site, and a task you cannot read, stay ordinary links. A link counts as pm's when it is on the address you are using or one the server knows (`web_url` and `web_urls` in `GET /v1/session`: `PUBLIC_APP_URL`, plus any in `PM_WEB_URLS`, comma separated, in `.env`). An Apple app whose server does not say (one without this feature) guesses: the API's host without its leading `api.`, or the API's own host. A server on a bare address (127.0.0.1) has nothing to guess from, so it needs `PUBLIC_APP_URL`. Set `PM_WEB_URLS` to the cloud address on the local stack and links to your cloud pm chip there too; the tasks are read from the stack you are on, so ids only match when it holds the same tasks. The same goes for a pasted link to an issue at its source that pm holds (GitHub `…/issues/7` or `…/pull/7`, Linear `…/issue/ABC-1`, ClickUp `…/t/<id>`, Jira `…/browse/KEY-1`): the chip shows the state, the title and the source's mark, and opens where the link went (`GET /v1/tasks/lookup?url=` finds the task, and `?brief=true` on `GET /v1/clients/:ref` and `/v1/projects/:ref` reads a client or project alone; a link to something pm does not sync stays a link). Right-clicking such a chip in the apps also offers Open in pm. `pm` prints the text as written. **Copy URL** in a task's More menu (the apps and the web) and `pm url <id>` give the address to paste; right-clicking a chip in the apps also copies its URL or title. A server that has not been updated to take descriptions ignores the change; the apps notice that and say so instead of ticking the box. **Move a task to another
-project** from its **More** menu (Move to another project…), or `pm move <id> <client/project>`. A project is where the source
+project** from its **More** menu (Move to another project…),. A project is where the source
 puts a task, so for a Linear issue pm moves it in Linear too, into the target project's Linear project (or team: the issue then
 changes team and identifier, ENG-5 becoming WEB-12). The target has to follow a Linear project or team; GitHub, ClickUp and Jira
 tasks stay where they were made. If another pm project follows the whole team the issue was in, the next sync can file it under
@@ -200,7 +197,7 @@ deleted task stay, untied. There is no undo. The MCP server does not offer it: a
 
 Besides open, in progress and done, a task can be **In review** (someone is checking the work) or **Waiting** (the next move is someone else's: with the client, say).
 Mark one from a task's More menu (**Mark as waiting…**, **Mark as in review**, and **Back to work** to end the mark; the web app, the Mac, iPhone and iPad apps and their right-click
-menus), or with `pm wait <id> [--on <who>] [--until <day>]` and `pm in-review <id>`. A waiting task can say who it waits on and a **follow-up day**.
+menus), or with `pm in-review <id>`. A waiting task can say who it waits on and a **follow-up day**.
 
 pm maps each to the source's own status where it has a fitting one, and otherwise only marks the task in pm (nothing at the source changes, and the message says so):
 
@@ -223,33 +220,30 @@ tells you once ("Follow up: …", under the **Overdue** notifications switch). T
 ## Tying clients and projects to Linear
 
 - **A pm client to a Linear initiative**: on the client's settings (web), pick a **Linear initiative** from what your connected
-  Linear accounts can see, or `pm client edit <client> --linear-initiative "<id or part of the name>"` (`none` unties it).
-  The Mac, iPhone and iPad apps show the tie on the client's page; set it on the web or with the CLI. pm only reads
+  Linear accounts can see.
+  The Mac, iPhone and iPad apps show the tie on the client's page; set it on the web. pm only reads
   initiatives.
 - **Its color**: a client tied to an initiative shows that initiative's Linear color, everywhere a client's color is used (the
-  web, CLI, Mac, iPhone and iPad), until you pick a color of your own on the client's settings (or `pm client edit <client>
+  web, Mac, iPhone and iPad), until you pick a color of your own on the client's settings (or `pm client edit <client>
   --color "#3a7bd5"`). Choosing *No color* (or `--color ""`) goes back to following Linear. The color is re-read from Linear on
   every sync, so a change there shows up. pm shows the color only, not the initiative's icon.
-- **A pm project to Linear projects**: pick them under *Linear teams and projects* in the project's settings (or
-  `pm project edit <project> --add-linear <team key or project URL>`). Once the client is tied to an initiative, that
+- **A pm project to Linear projects**: pick them under *Linear teams and projects* in the project's settings. Once the client is tied to an initiative, that
   initiative's projects are listed first, marked *In <initiative>*. A project can follow several Linear projects and teams;
   its tasks are read from all of them, and new tasks can be made in any of them.
-- **A pm client to a ClickUp workspace**: the same on the client's settings (**ClickUp workspace**), or
-  `pm client edit <client> --clickup-workspace "<id or part of the name>"`. A client can be tied to one workspace; the Apple
+- **A pm client to a ClickUp workspace**: the same on the client's settings (**ClickUp workspace**). A client can be tied to one workspace; the Apple
   apps show it on the client's page.
 - **A pm project to ClickUp lists**: pick them under *ClickUp lists, folders and spaces* in the project's settings. Once the
   client is tied to a workspace, that workspace's spaces, folders and lists are listed first, marked *In <workspace>*. Your ClickUp Personal List, and lists and folders shared with you, that
   sit outside the spaces you can open are offered too, under *Personal and shared with you*. ClickUp lists a Personal List
   nowhere, so pm finds it from a task assigned to you; with none yet, paste its link (right-click it in ClickUp's sidebar,
-  *Copy link*) and press Add. `pm lists` shows them as well.
+  *Copy link*) and press Add.
 
 - **Seeing what is tied**: the **Linear** page (sidebar, on the web, Mac, iPhone and iPad) lists every project and initiative your
   connected Linear accounts can see, finished ones too. A project says which pm projects follow it (or, when none do, which
   read it through its team); an initiative says which pm client it is tied to. *Not in pm yet* shows only the ones that are not.
   A Linear project that nothing follows has **Create project**, which opens the new-project form already following it (named like
   it, read by the account that sees it, and in the client its initiative is tied to when there is one); an initiative that no
-  client is tied to has **Create client**, which makes a client tied to it. `pm linear-ties` prints the same list, and
-  `pm linear-ties project <id or name> [--client <client>]` and `pm linear-ties client <id or name>` make them. The list is kept
+  client is tied to has **Create client**, which makes a client tied to it. The list is kept
   for five minutes; **Refresh** asks Linear again.
 
 Initiatives are a Linear feature of some plans; with one that has none, the picker says so and nothing else changes. Ties are
@@ -263,7 +257,7 @@ onboarding: **a client** or **a project**.
 
 ### A client
 
-`pm onboard "<client>" --management internal|external [-p "<project>"] [--team ENG]` sets up a new client in one step. You give
+Onboarding a client sets it up in one step. You give
 the client's name, say whether the work is managed **internally** or **externally**, and can name a first project.
 
 | | Linear | pm |
@@ -287,12 +281,11 @@ name and the GitHub account are checked before anything else is made; GitHub is 
 a name that is taken stops everything before a client exists (and, when Linear was done first, the error says what was made there;
 running onboarding again picks that up). For a client the repository is for the first project, so it needs one.
 
-`pm onboard "Acme" --management internal -p "Website" --team WEB --github-repo --github-owner acme-co` makes the repository
-`acme-co/website`; `--github-repo=name` picks another name and `--public` makes it public. `pm onboard-project` takes the same flags.
+The repository is named like the project, in your account or the organization you choose, and private unless you make it public.
 
 ### A project
 
-`pm onboard-project <client> "<project>" [--team ENG] [--github-repo]` adds a project to a client that is **already a Linear initiative**:
+Onboarding a project adds a project to a client that is **already a Linear initiative**:
 only clients tied to an initiative are offered (tie one on its page, or onboard it as an internal client). You pick the
 client and give the project's name (and the Linear team, chosen for you when the initiative's Linear account has one). pm
 makes the project in Linear, in that team and inside the client's initiative, then makes a pm project of the same name that
@@ -325,14 +318,14 @@ field is switched off there and the API refuses one.
 
 By default a project pulls only the GitHub issues and pull requests, ClickUp tasks and Linear issues, **assigned to the
 account that reads it** (see [accounts.md](accounts.md) for which one that is). Switch a project to **all** open issues and tasks in
-its settings, or with `pm project edit <project> --assigned all` (`--assigned mine` switches back). Pull requests count
+its settings (and back to **mine** there). Pull requests count
 only when they are assigned to you, not just opened by you.
 
 ### When someone else assigns a task to you
 
 In a project that reads only what is assigned to you, a task that is new to your list (or that came back to it) is noted as
 **assigned to you** with who assigned it, unless that was you. It is flagged on the task's page until you say you have seen it (**Got it**), marked on the task's own line and page by a small pill (*Assigned by Dana*, or *Assigned to you* when the source does not say who) for as long as the task is open, shown first in the launcher, listed by
-`pm assigned`, and offered to the MCP tools as `list_tasks` with `assigned`. A project's first read is
+and offered to the MCP tools as `list_tasks` with `assigned`. A project's first read is
 not news, and neither is a task you assigned to yourself.
 
 What each source can say about who assigned it:
@@ -357,9 +350,7 @@ pm can also make the repository. In a project's settings, **New repository** (ne
 iPad apps) asks who owns it, the name (the project's, to start with) and whether it is private, makes it at GitHub, and adds it to
 the form; save the project to follow it. It is also part of [onboarding](#a-github-repository-for-the-project).
 
-`pm new-repo <name> [--owner <org>] [--public] [-d "<description>"] [-p <client/project>]` does the same from the terminal: the
-repository is made in your own account unless `--owner` names an organization you belong to (`pm new-repo --owners` lists the choices),
-**private** unless `--public`, and empty; `-p` makes that project follow it. The API is `POST /v1/github/repos`
+The repository is made in your own account unless you choose an organization you belong to, **private** unless you say otherwise, and empty. The API is `POST /v1/github/repos`
 (`{ name, owner?, private?, description?, account?, project? }`) and `GET /v1/accounts/github/owners`.
 
 With more than one GitHub account connected, `account` (the id or login) picks the one that makes it; otherwise each is tried in turn.
@@ -371,13 +362,12 @@ repositories in the organization) is what pm shows.
 
 A project follows any number of ClickUp **lists**, **folders** and **spaces**. A folder or space stands for every list
 in it, including lists added later; archived lists are left out. Add them by pasting their ClickUp URL (`.../v/li/<id>`,
-`.../v/f/<id>`, `.../v/s/<id>`), a list id, or `space:<id>` / `folder:<id>`, in the project's settings or with
-`pm project edit <project> --add-clickup <url>`.
+`.../v/f/<id>`, `.../v/s/<id>`), a list id, or `space:<id>` / `folder:<id>`, in the project's settings.
 
 pm reads the open tasks (not closed) of all of them, each task once even when it sits in several lists, and uses the
 task's list as its section. Tasks in a custom ("working") status count as in progress. 
 Links to ClickUp tasks open in the ClickUp desktop app (`clickup://app.clickup.com/t/<id>`), or in the browser if you
-choose that on the Sources page or with `pm settings --clickup-links web`; choose the browser on a Mac without the app.
+choose that on the Sources page ; choose the browser on a Mac without the app.
 Which account reads them: see [accounts.md](accounts.md).
 
 A project's ClickUp tasks refresh together: if one of its lists or spaces can't be read, the project keeps its previous
@@ -386,14 +376,13 @@ ClickUp tasks and the Sources page says which one failed.
 ## Linear
 
 A project follows any number of Linear **teams** and **projects**. Add them in the project's settings (the picker lists
-what your connected Linear accounts can see), by team key (`ENG`) or URL, or with
-`pm project edit <project> --add-linear team:ENG`. `pm linear` lists them with their ids.
+what your connected Linear accounts can see), by team key (`ENG`) or URL.
 
 pm reads the open issues (not completed or canceled) of all of them, each once, with the issue's Linear project (or
 team) as its section. Issues in a started state count as in progress; "Started" is when an issue entered that state,
 since Linear issues have no planned start date. Branches are named after the identifier (`eng-123-fix-login`) and the
 prompt asks for `ENG-123` in commits and pull requests, so Linear's GitHub integration links the work. Links to Linear issues open in the Linear desktop app (`linear://linear.app/<workspace>/issue/<id>`), or in the browser
-if you choose that on the Sources page or with `pm settings --linear-links web`. Which account reads them: see [accounts.md](accounts.md).
+if you choose that on the Sources page Which account reads them: see [accounts.md](accounts.md).
 
 An issue made by a recurring template is marked **Recurring** (Linear opens the next one itself), and one that other open issues block
 says **Blocked by ENG-12** (its first ten *blocked by* relations; one that is done or canceled no longer counts). Blocked issues rank lower
@@ -402,8 +391,7 @@ when a day or week is planned. The other sources do not report either yet.
 ## Jira
 
 A project follows any number of Jira **projects** (by key). Add them in the project's settings (the picker lists what your
-connected Jira accounts can see), by key (`WEB`) or a link to the project or one of its issues, or with
-`pm project edit <project> --jira WEB`.
+connected Jira accounts can see), by key (`WEB`) or a link to the project or one of its issues.
 
 pm reads the open issues (anything whose status category is not Done) of all of them, with the Jira project as the section.
 A status in the "In Progress" category counts as in progress, a status in "To Do" as open. The issue's original time estimate is
@@ -411,7 +399,7 @@ used as its estimate for planning, an issue's parent (a subtask's parent, or an 
 are shown as Markdown. Branches are named after the key (`web-12-fix-login`) and the prompt asks for `WEB-12` in commits and pull requests, so
 Jira's GitHub integration links the work, and a pull request that names the key is tied to the issue.
 
-Jira connects with a **site, an email and an API token** (Accounts → Jira, or `pm connect jira`), not a sign-in page: make the
+Jira connects with a **site, an email and an API token** (Accounts → Jira), not a sign-in page: make the
 token at id.atlassian.com → Security → API tokens. Jira Cloud is supported; pm reads and moves issues with the token and never
 makes them. Changing an issue's status follows the project's own workflow: pm picks the transition that leads to the right status
 category, and says when the issue's workflow has no such step from where it is. **Making tasks** (New task, `pm new`, onboarding)
@@ -433,28 +421,27 @@ pm reads each open GitHub pull request's standing at every sync (and when a webh
 how many **review comments are still open**. A task that has a pull request shows it too. Lists show only what needs attention
 (failing checks, changes requested, open comments, a merge conflict); the task page shows all of it.
 
-When something is wrong the task page offers what to do about it, in the web app, the Mac and iPhone apps and `pm`:
+When something is wrong the task page offers what to do about it, in the web app and the Mac and iPhone apps:
 
-| Action | Web / Mac / iPhone | `pm` | What happens |
-| --- | --- | --- | --- |
-| Re-run failed checks | **Re-run failed checks** | `pm pr <id> --rerun` | Asks GitHub to run the failed check suites again (with the account that reads the project; it needs write access to the repository). |
-| Fix CI with an agent | **Fix CI with an agent** | `pm launch <id> --fix-ci` | An agent (in the app you chose) whose prompt names each failing check and its link, and says to check out the pull request's own branch, fix the cause and push to it. |
-| Address review comments | **Address review comments** | `pm launch <id> --address-review` | The same, with every open review comment (file, line, who, what they said) and any "changes requested" review text. |
-| Copy the prompt | **Copy** beside either | `pm pr <id>` shows it | Copies that prompt to paste into any agent. |
+| Action | Web / Mac / iPhone | What happens |
+| --- | --- | --- |
+| Re-run failed checks | **Re-run failed checks** | Asks GitHub to run the failed check suites again (with the account that reads the project; it needs write access to the repository). |
+| Fix CI with an agent | **Fix CI with an agent** | An agent (in the app you chose) whose prompt names each failing check and its link, and says to check out the pull request's own branch, fix the cause and push to it. |
+| Address review comments | **Address review comments** | The same, with every open review comment (file, line, who, what they said) and any "changes requested" review text. |
+| Copy the prompt | **Copy** beside either | Copies that prompt to paste into any agent. |
 
 The prompts are made when you press the button, from what GitHub says at that moment. They tell the agent to push to the same
 branch, not to open a new pull request, and not to merge or resolve threads. If a T3 Code thread for the task is still open, pm switches to
 it and copies the prompt to your clipboard to paste, rather than starting a second one; **New agent** starts a fresh one.
-`pm pr <id>` lists the failing checks and open comments in the terminal.
 
 ## Planning, and what changed
 
-- **Plan** a task for a day from its row (the calendar button) or with `pm plan <id> today|tomorrow|monday|+N|<date>|none`.
+- **Plan** a task for a day from its row (the calendar button).
   The day is pm's own: nothing changes at the source. **Upcoming** lists everything with a planned or due day (the
   planned day wins): overdue, today, tomorrow, the rest of the week, next week, later. It also lists the **events** on the calendars
   you use for planning (see [planning](planning.md#events-in-upcoming)); a filter beside List | Calendar shows **All** (the default),
-  only **Tasks** or only **Events**, in the list and in the calendar, on the web, in `pm upcoming --show` and in the Apple apps.
-- A client's **Summary** tab (or `pm summary <client> --days 7`) writes the week as an update you can paste: done, in
+  only **Tasks** or only **Events**, in the list and in the calendar, on the web, and in the Apple apps.
+- A client's **Summary** tab writes the week as an update you can paste: done, in
   progress, coming up. "Done" counts tasks finished through pm or seen to finish at the source, not ones that just left
   your list.
 

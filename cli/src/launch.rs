@@ -46,9 +46,6 @@ impl Action {
     }
 }
 
-/// The apps an agent can start in, as the API lists them.
-pub const AGENT_APPS: [&str; 3] = ["t3", "claude", "codex"];
-
 impl Action {
     /// The command for an agent that runs in a terminal (the app's name), if this is one.
     fn terminal_command(self) -> Option<&'static str> {
@@ -70,13 +67,6 @@ impl Action {
             Self::Copy => "the clipboard",
         }
     }
-}
-
-/// The app an agent starts in: the one asked for, else the project's, else the one chosen in Settings, else T3.
-pub fn agent_app(asked: Option<&str>, project: Option<&Value>, setting: Option<&str>) -> Action {
-    [asked, project.and_then(|project| text(project, "agent_app")), setting].into_iter().flatten()
-        .find(|name| AGENT_APPS.contains(name)).and_then(Action::parse)
-        .unwrap_or(Action::T3)
 }
 
 /// What a launch did, for people and for the Launches page.
@@ -368,18 +358,6 @@ mod tests {
         assert_eq!(Action::parse("rex"), Some(Action::Rex));
         assert_eq!(Action::parse("claude"), Some(Action::Claude));
         assert_eq!(Action::parse("codex"), Some(Action::Codex));
-    }
-
-    #[test]
-    fn an_agent_starts_in_the_asked_app_then_the_projects_then_the_settings() {
-        let project = json!({ "agent_app": "codex" });
-        assert_eq!(agent_app(None, None, None), Action::T3);
-        assert_eq!(agent_app(None, Some(&project), Some("claude")), Action::Codex);
-        assert_eq!(agent_app(Some("claude"), Some(&project), None), Action::Claude);
-        assert_eq!(agent_app(None, Some(&json!({ "agent_app": "" })), Some("claude")), Action::Claude);
-        // Only agent apps count: a setting of rex or editor is ignored.
-        assert_eq!(agent_app(Some("rex"), None, Some("editor")), Action::T3);
-        assert_eq!(Action::Claude.app_name(), "Claude Code");
     }
 
     #[test]

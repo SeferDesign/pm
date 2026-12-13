@@ -1,7 +1,7 @@
 # Agent usage
 
 pm shows what AI agents used and what it cost: on a **task**, on a **client**'s page, and **account-wide** on the **Usage** page (web, Mac,
-iPhone and iPad; `pm usage`; the `get_usage` MCP tool), by day, week or month, with Claude's usage limits where they can be read.
+iPhone and iPad; the `get_usage` MCP tool), by day, week or month, with Claude's usage limits where they can be read.
 
 **The cost is an estimate.** It is the tokens an agent used times the model's *list price*, labelled "estimated cost" everywhere. It is not
 what a subscription charges you, and a model with no price shows its tokens with no cost (and says how many tokens the cost leaves out). pm
@@ -10,7 +10,7 @@ never invents a price.
 ## Where the numbers come from
 
 Everything is read from this Mac by `pm agent` (never by the server) every ten minutes (every two while an app is open), and sent as per-day totals for
-each model and branch. `pm usage --sync` does it now.
+each model and branch.
 
 | | Source | What it gives |
 | --- | --- | --- |
@@ -31,7 +31,7 @@ scans the same Claude Code logs; pm's totals for a window match T3's to the toke
 
 ## Did the last read go well?
 
-Every read sends how it went with the totals, and the Usage page (web, Mac, iPhone and iPad; `pm usage`) shows it under the heading: when the
+Every read sends how it went with the totals, and the Usage page (web, Mac, iPhone and iPad) shows it under the heading: when the
 logs were read and how many files and messages were found, with a warning when
 
 - some lines of Claude Code's logs looked like usage but could not be understood (a log format that changed), so usage may be missing;

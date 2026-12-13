@@ -20,7 +20,7 @@ nonisolated struct AgentAppSetting: Codable, Sendable {
     var agentApp: String
 }
 
-/// Which app Start Agent uses unless a project says otherwise. Shared with the web app and `pm settings --agent-app`.
+/// Which app Start Agent uses unless a project says otherwise. Shared with the web app.
 struct AgentAppSection: View {
     @Environment(AppSession.self) private var session
     @State private var app = "t3"
