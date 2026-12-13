@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { CircleCheck, CircleX } from 'lucide-react';
-import { browserApiBaseUrl } from '../lib/client-api.js';
+import { apiFetch } from '../lib/client-api.js';
 import { scopeDetails } from './OAuthConsent.js';
 import { Alert, AlertDescription } from './ui/alert.js';
 import { Button } from './ui/button.js';
@@ -23,14 +23,7 @@ export default function DeviceConsent({ userCode, client, availableScopes, selec
     setBusy(approve ? 'approve' : 'deny');
     setError('');
     try {
-      const response = await fetch(`${browserApiBaseUrl}/auth/oauth/device`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ user_code: userCode, approve, granted_scopes: granted })
-      });
-      const body = await response.json().catch(() => null);
-      if (!response.ok) throw new Error(body?.error || `Request failed (${response.status})`);
+      await apiFetch('/auth/oauth/device', { method: 'POST', body: { user_code: userCode, approve, granted_scopes: granted } });
       setOutcome(approve ? 'approved' : 'denied');
     } catch (cause) {
       setError(cause.message);

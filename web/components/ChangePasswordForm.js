@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { toast } from 'sonner';
-import { browserApiBaseUrl } from '../lib/client-api.js';
+import { apiFetch } from '../lib/client-api.js';
 import { Alert, AlertDescription } from './ui/alert.js';
 import { Button } from './ui/button.js';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card.js';
@@ -28,14 +28,7 @@ export default function ChangePasswordForm() {
     }
 
     try {
-      const response = await fetch(`${browserApiBaseUrl}/auth/password`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ current_password: currentPassword, new_password: newPassword })
-      });
-      const result = await response.json().catch(() => null);
-      if (!response.ok) throw new Error(result?.error || 'Could not update password.');
+      const result = await apiFetch('/auth/password', { method: 'POST', body: { current_password: currentPassword, new_password: newPassword }, signIn: false });
       formElement.reset();
       toast.success(result.message || 'Password updated.');
     } catch (cause) {

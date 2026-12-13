@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { Save } from 'lucide-react';
 import { toast } from 'sonner';
-import { browserApiBaseUrl } from '../lib/client-api.js';
+import { apiFetch } from '../lib/client-api.js';
 import { Alert, AlertDescription } from './ui/alert.js';
 import { Button } from './ui/button.js';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card.js';
@@ -22,17 +22,7 @@ export default function AccountProfileForm({ initialUser }) {
     setError('');
 
     try {
-      const response = await fetch(`${browserApiBaseUrl}/auth/profile`, {
-        method: 'PATCH',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          first_name: firstName,
-          last_name: lastName
-        })
-      });
-      const result = await response.json().catch(() => null);
-      if (!response.ok) throw new Error(result?.error || 'Could not update profile.');
+      const result = await apiFetch('/auth/profile', { method: 'PATCH', body: { first_name: firstName, last_name: lastName } });
 
       setFirstName(result.user?.first_name || '');
       setLastName(result.user?.last_name || '');

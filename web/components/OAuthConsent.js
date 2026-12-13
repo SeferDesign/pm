@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { Eye, Pencil } from 'lucide-react';
-import { browserApiBaseUrl } from '../lib/client-api.js';
+import { apiFetch } from '../lib/client-api.js';
 import { Alert, AlertDescription } from './ui/alert.js';
 import { Button } from './ui/button.js';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from './ui/card.js';
@@ -26,14 +26,7 @@ export default function OAuthConsent({ request, client, destination, availableSc
     setBusy(approve ? 'approve' : 'deny');
     setError('');
     try {
-      const response = await fetch(`${browserApiBaseUrl}/auth/oauth/authorization`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ...request, approve, granted_scopes: granted })
-      });
-      const body = await response.json().catch(() => null);
-      if (!response.ok) throw new Error(body?.error || `Request failed (${response.status})`);
+      const body = await apiFetch('/auth/oauth/authorization', { method: 'POST', body: { ...request, approve, granted_scopes: granted } });
       // Leave the page for the app's own address; if it is a desktop app, the tab stays open behind it.
       window.location.assign(body.redirect_to);
     } catch (cause) {

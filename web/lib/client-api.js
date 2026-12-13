@@ -4,9 +4,10 @@
 export const browserApiBaseUrl = '/api';
 
 /**
- * A call to the API from the browser. Throws with the API's error message; a signed-out answer sends you to sign in.
+ * A call to the API from the browser. Throws with the API's error message; a signed-out answer sends you to sign in, unless
+ * `signIn` is false (a wrong current password also answers 401, and the password recovery pages have no one signed in).
  */
-export async function apiFetch(path, { method = 'GET', body } = {}) {
+export async function apiFetch(path, { method = 'GET', body, signIn = true } = {}) {
   const response = await fetch(`${browserApiBaseUrl}${path.startsWith('/') ? path : `/${path}`}`, {
     method,
     credentials: 'same-origin',
@@ -14,7 +15,7 @@ export async function apiFetch(path, { method = 'GET', body } = {}) {
     body: body ? JSON.stringify(body) : undefined
   });
   const data = response.status === 204 ? null : await response.json().catch(() => null);
-  if (response.status === 401 && typeof window !== 'undefined' && !window.location.pathname.startsWith('/login')) {
+  if (signIn && response.status === 401 && typeof window !== 'undefined' && !window.location.pathname.startsWith('/login')) {
     window.location.assign(`/login?next=${encodeURIComponent(`${window.location.pathname}${window.location.search}`)}`);
   }
   if (!response.ok) {

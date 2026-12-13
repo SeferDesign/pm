@@ -168,7 +168,7 @@ function PathField({ id, value, onChange, placeholder, onChoose, chooseLabel = '
   return (
     <div className="flex flex-wrap gap-2">
       <Input id={id} value={value} onChange={onChange} placeholder={placeholder} className="min-w-40 flex-1 font-mono text-xs" />
-      <Button type="button" variant="outline" disabled={busy} onClick={async () => { setBusy(true); await onChoose(); setBusy(false); }}>
+      <Button type="button" variant="outline" disabled={busy} onClick={async () => { setBusy(true); try { await onChoose(); } finally { setBusy(false); } }}>
         <FolderOpen aria-hidden="true" /> {busy ? 'Waiting…' : chooseLabel}
       </Button>
     </div>
