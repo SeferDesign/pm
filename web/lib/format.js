@@ -1,7 +1,7 @@
 export const emptyValue = '—';
 
 // Where tasks come from: every source the Sources page shows.
-export const sourceLabels = { github: 'GitHub', clickup: 'ClickUp', linear: 'Linear', jira: 'Jira' };
+export const sourceLabels = { github: 'GitHub', clickup: 'ClickUp', linear: 'Linear', jira: 'Jira', bitbucket: 'Bitbucket' };
 /** How a task is shown: its state, except that a finished task closed without doing it is `dropped` ("Not planned"). */
 export const shownState = (task) => (task?.state === 'done' && task.outcome === 'not_planned' ? 'dropped' : task?.state);
 export const stateLabels = { open: 'Open', active: 'In progress', done: 'Done', dropped: 'Not planned' };
@@ -50,6 +50,9 @@ export function formatDate(value) {
 
 /** Today as "YYYY-MM-DD" in your timezone. */
 export const today = () => todayFormat().format(new Date());
+
+/** Whether pm can start, finish, reopen or close the task at its source. Bitbucket tasks (pull requests and issues) are read only. */
+export const canChangeStatus = (task) => task.source !== 'bitbucket';
 
 /** Whether pm can change the task's due date at its source: ClickUp, Linear and Jira tasks (GitHub issues have none of their own). */
 export const canChangeDueDate = (task) => ['clickup', 'linear', 'jira'].includes(task.source) && task.kind !== 'pr';

@@ -128,6 +128,15 @@ struct ProjectFormView: View {
                     removeButton("jira")
                 } header: { sourceHeader("jira", "Jira") }
             }
+            if shown.contains("bitbucket") {
+                Section {
+                    GithubReposField(source: "bitbucket", repos: $draft.bitbucketRepos)
+                    AccountPicker(provider: "bitbucket", label: "Bitbucket", accounts: accounts, selection: $draft.bitbucketAccountId)
+                    removeButton("bitbucket")
+                } header: { sourceHeader("bitbucket", "Bitbucket") } footer: {
+                    Text("pm reads the open pull requests and issues of each repository (a repository with its issue tracker off has only pull requests). It never writes to Bitbucket.")
+                }
+            }
             #if !os(macOS)
             if let error { Section { Text(error).font(Theme.small).foregroundStyle(Theme.danger) } }
             #endif

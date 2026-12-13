@@ -213,9 +213,12 @@ struct PlacesField: View {
     }
 }
 
-/// The GitHub repositories a project follows, as chips, picked from what the connected accounts can see or typed as owner/name.
+/// The GitHub or Bitbucket repositories a project follows, as chips, picked from what the connected accounts can see or typed as
+/// owner/name (workspace/repo at Bitbucket). Only GitHub can make a new one from here.
 struct GithubReposField: View {
     @Environment(AppSession.self) private var session
+    /// "github" or "bitbucket".
+    var source = "github"
     @Binding var repos: [String]
     /// The project's name, which a new repository is named after.
     var projectName = ""
@@ -228,15 +231,17 @@ struct GithubReposField: View {
             if !repos.isEmpty {
                 FlowLayout(spacing: 6) {
                     ForEach(repos, id: \.self) { repo in
-                        PickedChip(title: repo, detail: nil, onRemove: { repos.removeAll { $0 == repo } }) { SourceLogo(source: "github", size: 12) }
+                        PickedChip(title: repo, detail: nil, onRemove: { repos.removeAll { $0 == repo } }) { SourceLogo(source: source, size: 12) }
                     }
                 }
             }
             HStack(spacing: 12) {
                 Button { picking = true } label: { Label(repos.isEmpty ? "Choose…" : "Add more…", icon: "plus") }
                     .buttonStyle(.quiet).labelStyle(.titleAndIcon)
-                Button { making = true } label: { Label("New repository…", icon: "plus") }
-                    .buttonStyle(.quiet).labelStyle(.titleAndIcon)
+                if source == "github" {
+                    Button { making = true } label: { Label("New repository…", icon: "plus") }
+                        .buttonStyle(.quiet).labelStyle(.titleAndIcon)
+                }
             }
         }
         .padding(.vertical, 2)
@@ -246,8 +251,8 @@ struct GithubReposField: View {
             }
         }
         .sheet(isPresented: $picking) {
-            PlacePickerSheet(title: "GitHub repositories", source: "github", prompt: "Search your repositories, or type owner/name", load: { refresh in
-                let found: GithubRepos = try await session.get("/accounts/github/repos", query: refresh ? ["refresh": "true"] : [:])
+            PlacePickerSheet(title: "\(TaskSource.name(source)) repositories", source: source, prompt: "Search your repositories, or type \(source == "github" ? "owner/name" : "workspace/repo")", load: { refresh in
+                let found: GithubRepos = try await session.get("/accounts/\(source)/repos", query: refresh ? ["refresh": "true"] : [:])
                 return PlaceList(choices: found.repos.map { PlaceChoice($0, accounts: true) }, problems: found.problems ?? [])
             }, isFollowed: { choice in repos.contains { $0.caseInsensitiveCompare(choice.reference) == .orderedSame } }, toggle: { choice in
                 if let index = repos.firstIndex(where: { $0.caseInsensitiveCompare(choice.reference) == .orderedSame }) { repos.remove(at: index) } else { repos.append(choice.reference) }

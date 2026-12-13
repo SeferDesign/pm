@@ -30,6 +30,9 @@ struct LogicTests {
         for source in ["github", "clickup", "linear", "jira"] { #expect(task(source).canDelete) }
         #expect(!task("linear", kind: "pr").canDelete)
         #expect(!task("markdown").canDelete)
+        // pm only reads Bitbucket: nothing there can be changed, deleted or closed from pm.
+        #expect(!task("bitbucket").canDelete && !task("bitbucket", kind: "issue").canChangeStatus && !task("bitbucket", kind: "pr").canChangeDueDate && !task("bitbucket").canEditBody)
+        #expect(task("github").canChangeStatus && task("jira").canChangeStatus)
         #expect(task("linear").deleteWarning == "Delete ENG-5 \u{201C}Fix\u{201D} in Linear? It is removed there as well as from pm, and that cannot be undone.")
         #expect(task("jira").deleteWarning.contains("in Jira?"))
         #expect(task("github").deleteWarning == "GitHub cannot delete issues, so ENG-5 \u{201C}Fix\u{201D} will be closed as not planned instead.")

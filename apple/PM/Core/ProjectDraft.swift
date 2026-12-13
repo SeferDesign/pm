@@ -65,11 +65,14 @@ nonisolated struct ProjectDraft: Equatable, Sendable {
     var clickup: [ProjectPlace] = []
     var linear: [ProjectPlace] = []
     var jira: [ProjectPlace] = []
+    /// The Bitbucket repositories (workspace/repo) it follows.
+    var bitbucketRepos: [String] = []
     /// The connected account that reads each source's places: nil is any account that can see them.
     var githubAccountId: Int?
     var clickupAccountId: Int?
     var linearAccountId: Int?
     var jiraAccountId: Int?
+    var bitbucketAccountId: Int?
     var instructions = ""
     var pullRequest = PullRequest.client
     var assignedOnly = true
@@ -94,10 +97,12 @@ nonisolated struct ProjectDraft: Equatable, Sendable {
         clickup = (project.clickupTargets ?? []).compactMap { ProjectPlace($0, reference: $0.reference) }
         linear = (project.linearTargets ?? []).compactMap { ProjectPlace($0, reference: $0.reference) }
         jira = (project.jiraTargets ?? []).compactMap { ProjectPlace($0, reference: $0.jiraReference) }
+        bitbucketRepos = project.bitbucketRepos ?? []
         githubAccountId = project.githubAccountId
         clickupAccountId = project.clickupAccountId
         linearAccountId = project.linearAccountId
         jiraAccountId = project.jiraAccountId
+        bitbucketAccountId = project.bitbucketAccountId
         instructions = project.instructions ?? ""
         pullRequest = project.autoPr == nil ? .client : project.autoPr == true ? .yes : .no
         assignedOnly = project.assignedOnly ?? true
@@ -130,13 +135,14 @@ nonisolated struct ProjectDraft: Equatable, Sendable {
 
     private func account(_ id: Int?) -> JSONValue { id.map(JSONValue.int) ?? .null }
 
-    /// Whether the project reads from a source ("github", "clickup", "linear", "jira"): it follows a place there, or an account is chosen.
+    /// Whether the project reads from a source ("github", "clickup", "linear", "jira", "bitbucket"): it follows a place there, or an account is chosen.
     func reads(from source: String) -> Bool {
         switch source {
         case "github": !githubRepos.isEmpty || githubAccountId != nil
         case "clickup": !clickup.isEmpty || clickupAccountId != nil
         case "linear": !linear.isEmpty || linearAccountId != nil
         case "jira": !jira.isEmpty || jiraAccountId != nil
+        case "bitbucket": !bitbucketRepos.isEmpty || bitbucketAccountId != nil
         default: false
         }
     }
@@ -148,6 +154,7 @@ nonisolated struct ProjectDraft: Equatable, Sendable {
         case "clickup": clickup = []; clickupAccountId = nil
         case "linear": linear = []; linearAccountId = nil
         case "jira": jira = []; jiraAccountId = nil
+        case "bitbucket": bitbucketRepos = []; bitbucketAccountId = nil
         default: break
         }
     }
@@ -166,10 +173,12 @@ nonisolated struct ProjectDraft: Equatable, Sendable {
             "clickup_targets": strings(clickup.map(\.reference)),
             "linear_targets": strings(linear.map(\.reference)),
             "jira_targets": strings(jira.map(\.reference)),
+            "bitbucket_repos": strings(bitbucketRepos),
             "github_account_id": account(githubAccountId),
             "clickup_account_id": account(clickupAccountId),
             "linear_account_id": account(linearAccountId),
             "jira_account_id": account(jiraAccountId),
+            "bitbucket_account_id": account(bitbucketAccountId),
             "instructions": text(instructions),
             "auto_pr": pullRequest == .client ? .null : .bool(pullRequest == .yes),
             "assigned_only": .bool(assignedOnly),
@@ -184,9 +193,9 @@ nonisolated struct ProjectDraft: Equatable, Sendable {
 
 /// The sources a project can read its tasks from, in the order the form lists them.
 nonisolated enum TaskSource {
-    static let all = ["github", "clickup", "linear", "jira"]
+    static let all = ["github", "clickup", "linear", "jira", "bitbucket"]
 
     static func name(_ source: String) -> String {
-        ["github": "GitHub", "clickup": "ClickUp", "linear": "Linear", "jira": "Jira"][source] ?? source.capitalized
+        ["github": "GitHub", "clickup": "ClickUp", "linear": "Linear", "jira": "Jira", "bitbucket": "Bitbucket"][source] ?? source.capitalized
     }
 }

@@ -19,12 +19,14 @@ export function statusFields(node) {
   };
 }
 
-async function graphql(query, variables, { token, fetch }) {
+/** `errors` (optional) collects what GitHub said went wrong with part of an answer that still came back with data. */
+async function graphql(query, variables, { token, fetch, errors = null }) {
   const response = await fetch(`${endpoint}/graphql`, {
     method: 'POST', headers: { ...headersFor(token), 'Content-Type': 'application/json' }, body: JSON.stringify({ query, variables }), signal: AbortSignal.timeout(20_000)
   });
   const body = await response.json().catch(() => null);
   if (!response.ok || body?.errors?.length && !body?.data) throw Object.assign(new Error(`GitHub: ${body?.errors?.[0]?.message || body?.message || `HTTP ${response.status}`}`), { status: response.status });
+  if (body.errors?.length) errors?.push(...body.errors);
   return body.data;
 }
 
@@ -34,21 +36,26 @@ const statusSelection = `isDraft headRefName reviewDecision mergeable
 
 /**
  * Each open pull request's checks, review decision, mergeability and unresolved review threads, 40 a request. A nicety: trouble
- * leaves the pull requests without it rather than failing the sync.
+ * leaves the pull requests without it rather than failing the sync. Resolves to a sentence saying why when GitHub refused some of
+ * it (a token without the permission is the usual cause), else null, so the Sources page can say so instead of showing nothing.
  */
 export async function addPullRequestStatus(repo, tasks, { token, fetch = globalThis.fetch }) {
   const [owner, name] = repo.split('/');
   const pulls = tasks.filter((task) => task.kind === 'pr');
+  const errors = [];
   for (let start = 0; start < pulls.length; start += 40) {
     const batch = pulls.slice(start, start + 40);
     const fields = batch.map((task) => `p${task.number}: pullRequest(number: ${Number(task.number)}) { ${statusSelection} }`).join('\n');
     try {
-      const data = await graphql(`query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { ${fields} } }`, { owner, name }, { token, fetch });
+      const data = await graphql(`query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { ${fields} } }`, { owner, name }, { token, fetch, errors });
       for (const task of batch) Object.assign(task, statusFields(data?.repository?.[`p${task.number}`]));
-    } catch {
+    } catch (error) {
       // Leave this batch without status.
+      errors.push({ message: error.message.replace(/^GitHub: /, '') });
     }
   }
+  if (!errors.length) return null;
+  return `Checks and reviews of its pull requests could not be read (${[...new Set(errors.map((error) => error.message))][0]}). The token needs read access to Pull requests, Commit statuses and Checks (a classic token, the repo scope).`;
 }
 
 /**

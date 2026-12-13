@@ -37,7 +37,7 @@ client can let the read tools run without asking and ask before the others.
 | --- | --- |
 | Change a task | `update_task` (focus it, plan it for a day, change its due date or description, move a Linear task to another project, start, finish, reopen or drop it at its source, or mark it in review or waiting with who and a follow-up day) |
 | Plan a client's work | `update_client` (the weekdays, and halves of the day, a client's work is planned on, and its retainer hours and period) |
-| Make a task | `create_task` (at Linear, ClickUp or GitHub; pm cannot make Jira issues) |
+| Make a task | `create_task` (at Linear, ClickUp or GitHub; pm cannot make Jira or Bitbucket issues) |
 | Put an agent on it | `start_task_thread` (an agent on your Mac, in the app you chose: T3 Code, Claude Code or Codex, or with `followup` back onto the task's pull request to fix CI or answer its review) |
 | Pull requests | `rerun_pull_request_checks` |
 | Sources | `sync` |
@@ -63,5 +63,5 @@ Untick **Write** on the consent page, or make a **Read only** key, to give an AI
   sign-in discovery documents; without `PUBLIC_APP_URL`, OAuth sign-in is off and keys still work.
 - The endpoint is stateless: each request makes its own server and calls the API on `localhost` with the caller's own credential,
   so nothing the AI can do is more than that credential can.
-- What an AI reads can include your task descriptions and notes from GitHub, ClickUp, Linear and Jira: treat a read connection as
+- What an AI reads can include your task descriptions and notes from GitHub, ClickUp, Linear, Jira and Bitbucket: treat a read connection as
   giving that AI that material.

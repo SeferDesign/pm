@@ -28,8 +28,10 @@ struct ProjectDraftTests {
         draft.clickup = [ProjectPlace(reference: "901", title: "Backlog"), ProjectPlace(reference: "  space:123 "), ProjectPlace(reference: "https://app.clickup.com/1/v/li/2")]
         draft.linear = [ProjectPlace(reference: "team:ENG")]
         draft.jira = [ProjectPlace(reference: "WEB"), ProjectPlace(reference: " project:API ")]
+        draft.bitbucketRepos = ["acme/site", " acme/api "]
         draft.githubAccountId = 3
         draft.jiraAccountId = nil
+        draft.bitbucketAccountId = 5
         draft.pullRequest = .yes
         draft.assignedOnly = false
         let body = try json(draft.body(creating: true))
@@ -40,6 +42,8 @@ struct ProjectDraftTests {
         #expect(body["clickup_targets"] as? [String] == ["901", "space:123", "https://app.clickup.com/1/v/li/2"])
         #expect(body["linear_targets"] as? [String] == ["team:ENG"])
         #expect(body["jira_targets"] as? [String] == ["WEB", "project:API"])
+        #expect(body["bitbucket_repos"] as? [String] == ["acme/site", "acme/api"])
+        #expect(body["bitbucket_account_id"] as? Int == 5)
         #expect(body["auto_pr"] as? Bool == true)
         #expect(body["assigned_only"] as? Bool == false)
         // The account that reads each source goes back too: an id, or null for any account.
@@ -66,7 +70,8 @@ struct ProjectDraftTests {
          "github_repo":"acme/site","github_repos":["acme/site","acme/api"],"base_branch":"develop","instructions":"Be careful","agent_provider":"claudeAgent","agent_model":"m","agent_app":"codex","auto_pr":null,"assigned_only":false,
          "clickup_targets":[{"id":"9014","kind":"space","url":"https://app.clickup.com/1/v/o/s/9014","name":"Space"},{"id":"77","kind":"list","name":"Backlog"},{"id":"88","kind":"folder"}],
          "linear_targets":[{"id":"ENG","kind":"team","name":"Eng"},{"id":42,"kind":"project"}],
-         "jira_targets":[{"id":"WEB","kind":"project","name":"Website","url":"https://acme.atlassian.net/browse/WEB"}]}
+         "jira_targets":[{"id":"WEB","kind":"project","name":"Website","url":"https://acme.atlassian.net/browse/WEB"}],
+         "bitbucket_repos":["acme/site"],"bitbucket_account_id":6}
         """##.utf8)
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
@@ -94,6 +99,12 @@ struct ProjectDraftTests {
         #expect(draft.linear.map(\.reference) == ["team:ENG", "project:42"])
         // A Jira project goes back as its key, not its link: the API reads a link only when it is to an issue.
         #expect(draft.jira.map(\.reference) == ["project:WEB"])
+        // Bitbucket repositories and their account come back and go back as they were; removing the source empties both.
+        #expect(draft.bitbucketRepos == ["acme/site"] && draft.bitbucketAccountId == 6 && draft.reads(from: "bitbucket"))
+        #expect(try json(draft.body(creating: false))["bitbucket_repos"] as? [String] == ["acme/site"])
+        var removed = draft
+        removed.clear("bitbucket")
+        #expect(!removed.reads(from: "bitbucket") && removed.bitbucketAccountId == nil)
         #expect(try json(draft.body(creating: false))["jira_targets"] as? [String] == ["project:WEB"])
         #expect(try json(draft.body(creating: false))["slug"] as? String == "meal-plans")
     }

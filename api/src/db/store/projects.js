@@ -65,6 +65,6 @@ export const projectsMethods = {
   /** Projects with a GitHub repository, ClickUp lists or Linear teams to read. */
   async projectsWithRemoteSources() {
     return (await this.query(`SELECT p.* FROM projects p JOIN clients c ON c.id = p.client_id
-      WHERE c.archived = FALSE AND p.status <> 'done' AND (JSON_LENGTH(p.github_repos) > 0 OR JSON_LENGTH(p.clickup_targets) > 0 OR JSON_LENGTH(p.linear_targets) > 0 OR JSON_LENGTH(p.jira_targets) > 0)`)).map(presentProject);
+      WHERE c.archived = FALSE AND p.status <> 'done' AND (JSON_LENGTH(p.github_repos) > 0 OR JSON_LENGTH(p.clickup_targets) > 0 OR JSON_LENGTH(p.linear_targets) > 0 OR JSON_LENGTH(p.jira_targets) > 0 OR JSON_LENGTH(p.bitbucket_repos) > 0)`)).map(presentProject);
   },
 };

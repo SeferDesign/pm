@@ -1,12 +1,12 @@
 # Sources
 
-pm reads tasks from four sources (GitHub, ClickUp, Linear and Jira) and keeps a copy in its database. Notes are not a task
+pm reads tasks from five sources (GitHub, ClickUp, Linear, Jira and Bitbucket) and keeps a copy in its database. Notes are not a task
 source: pm keeps them itself (see [Notes written in pm](#notes-written-in-pm)).
 
 Tasks stay current two ways. **Live updates (webhooks)** are the main one: a source tells pm when something changes and pm reads
 just that source again, within seconds. The **timed sync** is the backup: every `SYNC_INTERVAL_MINUTES` (default 10) it reads every
 source that is not sending webhooks, and a source that sent one in the last week only every `SYNC_FALLBACK_MINUTES` (default 60), in
-case an event was missed. While the Mac or iPhone app is open on screen the timed sync speeds up: sources without webhooks are read every `SYNC_VIEWING_MINUTES` (default 2), and the app shows what changed within a few seconds (see [The Apple app](apple.md#staying-up-to-date)). You can also sync any time: **Sync** at the bottom of the sidebar in the web and Mac apps (it spins and says "Syncing…" while it runs), or `pm sync [markdown|github|clickup|linear]`.
+case an event was missed. While the Mac or iPhone app is open on screen the timed sync speeds up: sources without webhooks are read every `SYNC_VIEWING_MINUTES` (default 2), and the app shows what changed within a few seconds (see [The Apple app](apple.md#staying-up-to-date)). You can also sync any time: **Sync** at the bottom of the sidebar in the web and Mac apps (it spins and says "Syncing…" while it runs), or `pm sync [github|clickup|linear|jira|bitbucket]`.
 
 ## Live updates (webhooks)
 
@@ -183,7 +183,7 @@ that reads the project:
 | Linear | the team's first started state, assigned to you | the first completed state | the first unstarted state | the first canceled state |
 | Jira | the workflow transition to an in-progress status, assigned to you | the transition to a done status | the transition to a to-do status | a done transition named like "Won't do" or "Cancelled", else the done one |
 
-Pull requests are left alone: merge or close them on GitHub. Undo puts the status back but leaves an assignment in place.
+Pull requests are left alone: merge or close them on GitHub. **Bitbucket tasks are read only**: the status circle, Mark done, Reopen, Close as not planned, Waiting and In review, due dates, descriptions and Delete are not offered for them (the API answers 409 "pm only reads Bitbucket tasks"); change them at Bitbucket and the next sync brings the change in. Undo puts the status back but leaves an assignment in place.
 Linear accounts connected before pm could change issues only allow reading; connect them again under Accounts.
 
 **Delete** removes a task at its source for good, and from pm: **Delete task…** in a task's More menu on the web, the Mac, iPhone and
@@ -351,6 +351,17 @@ A project that reads everything, not just what is assigned to you, does not do t
 Attach a repository to a project (`owner/name` or its URL). pm reads its open issues and pull requests; open pull
 requests count as in progress. Which account reads it: see [accounts.md](accounts.md).
 
+With **Only tasks assigned to me** (the default) a project reads the issues and pull requests assigned to the account that reads it, **and
+the open pull requests that account wrote or has been asked to review** (a pull request you review is yours without being assigned to you;
+GitHub's `/pulls` lists them, so there is one more read per repository). A review request drops off once you have reviewed, so the pull
+request leaves your list then. The pull requests you wrote also tell you when their checks or review change (as notifications).
+
+**When the token cannot read a pull request's checks or review.** Pull requests are still listed, but their checks, review and threads come
+from GitHub's GraphQL API, which a token without the right permissions refuses. pm keeps the pull requests without them and says so on the
+**Sources** page, under the project, in amber ("Checks and reviews of its pull requests could not be read (…)"; it goes away at the next sync that
+can read them). A classic token needs `repo`; a fine-grained one needs read access to Pull requests, Commit statuses and Checks (plus
+Issues for the issues). Re-running checks needs Checks *write* access.
+
 ### Making a repository
 
 pm can also make the repository. In a project's settings, **New repository** (next to Add, in the web app and the Mac, iPhone and
@@ -414,6 +425,37 @@ does not cover Jira yet.
 
 Webhooks are optional here too: Jira's admin WebHooks (Settings → System → WebHooks, with a secret) make Jira refresh within seconds.
 Which account reads a project: see [accounts.md](accounts.md).
+
+## Bitbucket
+
+A project follows any number of Bitbucket **repositories** (`workspace/repo`). Add them in the project's settings (the picker lists the
+repositories your connected Bitbucket accounts are a member of), or type `workspace/repo` or paste a link to the repository or one of its
+pull requests. Up to 20 per project, each read on its own, so one that fails keeps its earlier tasks and says why on the Sources page.
+
+pm reads, for each repository:
+
+- the **open pull requests** (`state=OPEN`) as tasks of kind *pr*, in progress, with the branch, the review standing (approved when every
+  reviewer approved, changes requested when anyone asked for changes) and the build status (the pull request's build statuses: any failed
+  is *failing*, any running is *pending*, otherwise *passing*; nothing shown when the token cannot read them). Their ids are `workspace/repo!4`.
+- the **open issues** (states new, open and on hold) as tasks of kind *issue*, with the issue's priority (blocker is Urgent, critical High,
+  major Medium, trivial and minor Low) and its kind and component as labels. Their ids are `workspace/repo#4`.
+
+Bitbucket's issue tracker is optional per repository, and Atlassian is retiring it. A repository with it switched off answers 404 on its issues,
+and pm skips them without a word: its pull requests still sync. A repository that does not exist, or that the token cannot see, is a 404 on
+the pull requests as well, so another connected account gets a turn.
+
+With **Only tasks assigned to me** (the default) a project reads the pull requests you wrote or are asked to review, and the issues assigned to
+you, by the account that reads the project; turn it off for everything open. Which account reads a project: pin it in the project's settings,
+or any connected account that can see the repository is tried in turn.
+
+**Read only.** pm does not start, finish, reopen, close, delete or edit a Bitbucket pull request or issue, set its due date or description, make
+one, or follow a pull request's checks and review comments with an agent (that is GitHub's), and it never writes to Bitbucket. Branches are
+named `pm-<id>-<title>` (Bitbucket has no key convention to follow). **Webhooks are not supported**: the timed sync keeps Bitbucket current.
+A Bitbucket pull request that names a ClickUp, Linear or Jira task (`ENG-12`) is tied to it like any other pull request; one that names a
+Bitbucket issue (`#4`) is not, since Bitbucket's own pull request and issue numbers are separate.
+
+The token needs `read:user`, `read:repository`, `read:pullrequest` and `read:issue` (see [accounts.md](accounts.md#bitbucket)); with one
+missing the repository's sync fails and says which.
 
 ## Pull requests
 

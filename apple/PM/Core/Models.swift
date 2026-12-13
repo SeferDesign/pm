@@ -134,6 +134,8 @@ nonisolated struct PMTask: Codable, Hashable, Identifiable, Sendable {
     }
     /// The day this task is for: the one planned for it, else its due date. A waiting task's is its follow-up day (none when it has none).
     var scheduledDay: String? { isWaiting ? followUpOn : plannedFor ?? dueDate }
+    /// pm can start, finish, reopen and close a task at its source everywhere but Bitbucket, which it only reads.
+    var canChangeStatus: Bool { source != "bitbucket" }
     /// pm can change the due date at its source for ClickUp, Linear and Jira; GitHub issues have none of their own.
     var canChangeDueDate: Bool { ["clickup", "linear", "jira"].contains(source) }
     /// pm can change the description at GitHub, ClickUp and Linear (Jira keeps its own document format).
@@ -248,11 +250,14 @@ nonisolated struct Project: Codable, Hashable, Identifiable, Sendable {
     var linearTargets: [SourceTarget]?
     /// Jira projects it follows, `[{kind: "project", id: "WEB"}]`.
     var jiraTargets: [SourceTarget]?
+    /// Bitbucket repositories it follows (`workspace/repo`).
+    var bitbucketRepos: [String]?
     /// The connected account that reads each source's places; nil is any account that can see them.
     var githubAccountId: Int?
     var clickupAccountId: Int?
     var linearAccountId: Int?
     var jiraAccountId: Int?
+    var bitbucketAccountId: Int?
 
     /// Whether a task can be moved here: the project follows a Linear project or team.
     var followsLinear: Bool { !(linearTargets ?? []).isEmpty }
@@ -659,7 +664,7 @@ extension Project {
     }
 }
 
-/// A GitHub repository one of the connected accounts can see, from GET /accounts/github/repos.
+/// A GitHub or Bitbucket repository one of the connected accounts can see, from GET /accounts/{github,bitbucket}/repos.
 nonisolated struct GithubRepo: Decodable, Hashable, Sendable {
     var fullName: String
     var description: String?

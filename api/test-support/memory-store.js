@@ -74,7 +74,7 @@ export class MemoryStore {
       .map((project) => ({ ...project, client_slug: clients.get(project.client_id)?.slug ?? null, client_name: clients.get(project.client_id)?.name ?? null }));
   }
   async projectsWithRemoteSources() {
-    return this.projects.filter((project) => project.status !== 'done' && (project.github_repos?.length || project.clickup_targets?.length || project.linear_targets?.length || project.jira_targets?.length));
+    return this.projects.filter((project) => project.status !== 'done' && (project.github_repos?.length || project.clickup_targets?.length || project.linear_targets?.length || project.jira_targets?.length || project.bitbucket_repos?.length));
   }
 
   decorate(task) {
@@ -403,7 +403,10 @@ export class MemoryStore {
     for (const [scope, item] of this.syncScopes || []) if (item.source === source && !liveScopes.includes(scope)) this.syncScopes.delete(scope);
   }
   async listSyncRuns() {
-    return [...this.syncRuns.values()].map((run) => ({ ...run, problems: [...(this.syncScopes?.values() || [])].filter((item) => item.source === run.source && !item.ok) }));
+    const scopes = [...(this.syncScopes?.values() || [])];
+    return [...this.syncRuns.values()].map((run) => ({ ...run,
+      problems: scopes.filter((item) => item.source === run.source && !item.ok),
+      notes: scopes.filter((item) => item.source === run.source && item.ok && item.message) }));
   }
   async listAccounts({ provider, withTokens = false } = {}) {
     return this.accounts.filter((account) => !provider || account.provider === provider)

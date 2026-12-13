@@ -16,7 +16,7 @@ In the background the app only refreshes the sidebar's counts every minute.
 On the iPhone and iPad, pulling a page down reads it again (SwiftUI's own pull to refresh) along with the sidebar's counts and the
 agent status: every page that loads from the server (Today, In Progress, Tasks, Upcoming, Projects, Clients, a project's, client's or
 task's page, Sources, Accounts, Notes), Plan, and **More** (counts and agent status). On **Linear** it asks Linear again, as
-the Refresh button does. On a **project's**, a **client's** or a **task's** page it also reads that project's (or that client's projects', or the task's project's) tasks from GitHub, ClickUp, Linear or Jira first (`POST /v1/sync` with `project` or `client`), so the page is as fresh as the source and not just the last sync; the other pages only read pm again, and the Sync button still reads everything. A pull that fails says so in a banner; the page stays as it was. The Mac has no pull gesture, so it relies on
+the Refresh button does. On a **project's**, a **client's** or a **task's** page it also reads that project's (or that client's projects', or the task's project's) tasks from GitHub, ClickUp, Linear, Jira or Bitbucket first (`POST /v1/sync` with `project` or `client`), so the page is as fresh as the source and not just the last sync; the other pages only read pm again, and the Sync button still reads everything. A pull that fails says so in a banner; the page stays as it was. The Mac has no pull gesture, so it relies on
 the pulse above and the Sync button. The web app and `pm` have no equivalent, so nothing changes there.
 
 ## Two modes
@@ -62,7 +62,7 @@ form is laid out in the same sections as the web one's **Settings** tab. *Genera
 folders on your Mac (one row each, with **Choose…** to browse on the Mac; typed on iPhone and iPad), agent app, pull request behaviour, standing instructions for the AI, base branch,
 and the T3 Code provider and model. *Task sources*: only the sources the project already reads from (any with a place followed or an account chosen), each under its logo with a **Remove** button, and an **Add a source** menu for the rest (the web form is the same); only-my-tasks shows once there is one. Each source has the
 places it follows shown as chips and **Choose…** / **Add more…** opening a searchable list of what your connected accounts can see (tap
-a row to follow it or stop following it; type anything the list lacks, such as a team key `ENG`, a Jira project key `WEB` or a link, and add it as it is; **Refresh** reloads the list) and
+a row to follow it or stop following it; type anything the list lacks, such as a team key `ENG`, a Jira project key `WEB` or a link, and add it as it is; for Bitbucket the list is repositories (`workspace/repo`), and the task's menus offer no start, finish or close for a Bitbucket task, since pm only reads it; **Refresh** reloads the list) and
 an **Account** menu to pin the source to one connected account (any, by default). **Settings** also has the app Start Agent uses (T3 Code, Claude Code or Codex).
 
 **Notes**: the **Notes** page (in the sidebar; under **More** on iPhone) lists the notes you write in pm, newest first, and a
