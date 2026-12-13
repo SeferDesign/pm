@@ -70,3 +70,51 @@ struct ImageTests {
         ])
     }
 }
+
+#if os(macOS)
+import AppKit
+
+@MainActor
+struct ImagePasteTests {
+    private func board(_ fill: (NSPasteboard) -> Void) -> NSPasteboard {
+        let board = NSPasteboard(name: NSPasteboard.Name("pm.tests.\(UUID().uuidString)"))
+        board.clearContents()
+        fill(board)
+        return board
+    }
+
+    private let png = Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==")!
+
+    @Test func aPictureAloneOrWithItsAddressIsAPicture() {
+        #expect(ImagePaste.prefersImage(overText: nil))
+        #expect(ImagePaste.prefersImage(overText: "  \n"))
+        #expect(ImagePaste.prefersImage(overText: "https://example.com/a.png"))
+        #expect(!ImagePaste.prefersImage(overText: "42"))
+        #expect(!ImagePaste.prefersImage(overText: "Look at https://example.com/a.png"))
+    }
+
+    @Test func aScreenshotOnItsOwnPastes() {
+        let shot = board { $0.setData(png, forType: .png) }
+        #expect(PasteTextView.hasImage(shot))
+        #expect(PasteTextView.pastedImage(from: shot) == png)
+    }
+
+    @Test func aPictureCopiedInABrowserWithItsAddressPastes() {
+        let copied = board { $0.setData(png, forType: .png); $0.setString("https://example.com/a.png", forType: .string) }
+        #expect(PasteTextView.pastedImage(from: copied) == png)
+    }
+
+    @Test func textWithAPictureOfItselfPastesAsText() {
+        let cell = board { $0.setData(png, forType: .png); $0.setString("Total\t12", forType: .string) }
+        #expect(!PasteTextView.hasImage(cell))
+        #expect(PasteTextView.pastedImage(from: cell) == nil)
+    }
+
+    @Test func theEditorSaysItCanReadAPictureAndOnlyThenKeepsPasteOn() {
+        let view = PasteTextView()
+        #expect(!view.readablePasteboardTypes.contains(.png))
+        view.onImage = { _ in }
+        #expect(view.readablePasteboardTypes.contains(.png) && view.readablePasteboardTypes.contains(.tiff))
+    }
+}
+#endif
