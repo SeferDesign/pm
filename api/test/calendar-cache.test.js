@@ -1,6 +1,6 @@
 // Reading the calendars quickly: every calendar at once, a window of days kept per calendar, and one trip to Google for requests
 // that ask at the same moment.
-import { test } from 'node:test';
+import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import inject from 'light-my-request';
 import { createApp } from '../src/app.js';
@@ -80,4 +80,24 @@ test('the list of plans says when each task is planned for, without reading the 
   assert.ok(listing[0].task_times[2] < listing[0].task_times[1], 'a task is at its earliest block');
   assert.match(listing[0].task_times[1], /^2030-06-12T\d\d:\d\d$/);
   assert.equal(calls.length, 0, 'the calendars were not read');
+});
+
+test('a page that only shows events gets what was read at once, even after it is no longer fresh, and the next read is fresh', async (context) => {
+  context.after(() => mock.timers.reset());
+  mock.timers.enable({ apis: ['Date'], now: Date.parse('2030-06-12T12:00:00Z') });
+  const { calls, get } = await setup();
+  await get('/calendar/events?from=2030-06-12&to=2030-06-12');
+  assert.equal(calls.length, 2);
+  // Ten minutes on, it is past the two minutes it is fresh: the answer is still immediate, and Google is asked again behind it.
+  mock.timers.tick(10 * 60_000);
+  const events = await get('/calendar/events?from=2030-06-12&to=2030-06-12');
+  assert.equal(events.json().events.length, 2);
+  assert.equal(calls.length, 4, 'read again in the background');
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  await get('/calendar/events?from=2030-06-12&to=2030-06-12');
+  assert.equal(calls.length, 4, 'and the read that followed is what the next page gets');
+  // Past an hour it is too old to show: the page waits for Google.
+  mock.timers.tick(60 * 60_000);
+  await get('/calendar/events?from=2030-06-12&to=2030-06-12');
+  assert.equal(calls.length, 6);
 });

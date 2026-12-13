@@ -72,6 +72,21 @@ test('events are read page by page for the range, in order', async () => {
   assert.match(urls[0], /timeMin=2030-06-12T00%3A00%3A00\.000Z/);
 });
 
+test('only the fields pm reads are asked for, and if Google refuses the list everything is read instead', async () => {
+  const urls = [];
+  const fetch = async (url) => {
+    urls.push(url);
+    if (new URL(url).searchParams.has('fields')) return { ok: false, status: 400, json: async () => ({ error: { message: 'Invalid field selection' } }) };
+    return ok({ items: [{ id: 'e1', start: { dateTime: '2030-06-12T14:00:00Z' }, end: { dateTime: '2030-06-12T15:00:00Z' } }] });
+  };
+  const events = await listEvents('tok', { google_id: 'a', name: 'Work' }, { from: Date.parse('2030-06-12T00:00:00Z'), to: Date.parse('2030-06-13T00:00:00Z'), fetch });
+  assert.deepEqual(events.map((event) => event.id), ['e1']);
+  assert.equal(urls.length, 2);
+  const fields = new URL(urls[0]).searchParams.get('fields');
+  for (const name of ['iCalUID', 'summary', 'transparency', 'attendees(self', 'extendedProperties/private', 'conferenceData(entryPoints', 'hangoutLink', 'nextPageToken']) assert.ok(fields.includes(name), name);
+  assert.equal(new URL(urls[1]).searchParams.has('fields'), false);
+});
+
 test('a block becomes an event that pm can find again', () => {
   const body = eventBody({ id: 'b3', task_id: 9, title: 'Fix the footer', start: Date.parse('2030-06-12T14:00:00Z'), end: Date.parse('2030-06-12T15:00:00Z') }, { plan: { id: 4 }, timeZone: 'America/Chicago', description: 'why', prefix: '▶ ' });
   assert.deepEqual([body.summary, body.start.dateTime, body.start.timeZone, body.reminders.useDefault], ['▶ Fix the footer', '2030-06-12T14:00:00.000Z', 'America/Chicago', false]);

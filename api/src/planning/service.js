@@ -17,6 +17,8 @@ const DAY = 24 * 60 * MINUTE;
 const eventCache = new Map();
 const inflight = new Map();
 const CACHE_MS = 120_000;
+// How long what was read can still be shown at once (while it is read again) by a page that only displays events.
+const STALE_MS = 30 * MINUTE;
 const WINDOW_BEHIND = 3 * DAY;
 const WINDOW_AHEAD = 11 * DAY;
 let generation = 0;
@@ -28,27 +30,38 @@ export function clearEventCache() {
   inflight.clear();
 }
 
-/**
- * One calendar's events overlapping `from` to `to` (ms): from what is kept when that covers the range and is fresh, from the read
- * already under way when one covers it (so two requests for the same days share one trip to Google), else from Google, for the
- * wider window. A failed read is reported, not kept.
- */
-async function calendarEventsIn({ google, credential, calendar, fetch }, { from, to }) {
+/** Starts reading a calendar's window from Google (or joins the read under way when it covers the range). */
+function readCalendar({ google, credential, calendar, fetch }, { from, to }) {
   const id = calendar.id;
-  const covers = (entry) => entry.from <= from && entry.to >= to;
-  const kept = eventCache.get(id);
-  if (kept && kept.expires > Date.now() && covers(kept)) return kept.events;
   const under = inflight.get(id);
-  if (under && covers(under)) return under.promise;
+  if (under && under.from <= from && under.to >= to) return under.promise;
   const window = { from: from - WINDOW_BEHIND, to: Math.max(to + 3 * DAY, from + WINDOW_AHEAD) };
   const started = generation;
   const promise = (async () => {
     const events = await google.listEvents(credential.token, calendar, { ...window, fetch });
-    if (started === generation) eventCache.set(id, { ...window, events, expires: Date.now() + CACHE_MS });
+    if (started === generation) eventCache.set(id, { ...window, events, expires: Date.now() + CACHE_MS, stale: Date.now() + STALE_MS });
     return events;
   })().finally(() => { if (inflight.get(id)?.promise === promise) inflight.delete(id); });
   inflight.set(id, { ...window, promise });
   return promise;
+}
+
+/**
+ * One calendar's events overlapping `from` to `to` (ms): from what is kept when that covers the range and is fresh, from the read
+ * already under way when one covers it (so two requests for the same days share one trip to Google), else from Google, for the
+ * wider window. With `staleOk` (a page that only shows them), what is kept and no longer fresh is still answered at once, and read
+ * again in the background for the next time. A failed read is reported, not kept.
+ */
+async function calendarEventsIn(read, { from, to }, { staleOk = false } = {}) {
+  const kept = eventCache.get(read.calendar.id);
+  if (kept && kept.from <= from && kept.to >= to) {
+    if (kept.expires > Date.now()) return kept.events;
+    if (staleOk && kept.stale > Date.now()) {
+      readCalendar(read, { from, to }).catch(() => {});
+      return kept.events;
+    }
+  }
+  return readCalendar(read, { from, to });
 }
 
 const fail = (status, message) => { throw Object.assign(new Error(message), { status }); };
@@ -81,7 +94,7 @@ export const eventKey = (event) => `${event.ical_uid}@${event.start}`;
  * Every event on the calendars counted as busy, between two instants (ms), once each (the same invitation on two of your
  * calendars is one event). Calendars that fail to load are reported, not fatal.
  */
-export async function gatherEvents(deps, { from, to, settings = null }) {
+export async function gatherEvents(deps, { from, to, settings = null, staleOk = false }) {
   const { store, credentials, fetch } = deps;
   const google = deps.google || realGoogle;
   // The calendars this person counts (their own choice, else the shared one on the calendar).
@@ -93,7 +106,7 @@ export async function gatherEvents(deps, { from, to, settings = null }) {
     const credential = googleCredentials(credentials).find((item) => item.accountId === calendar.account_id);
     if (!credential) return { calendar, problem: `${calendar.account_login || 'A Google account'} is not connected right now, so ${calendar.name} is not counted` };
     try {
-      return { calendar, events: (await calendarEventsIn({ google, credential, calendar, fetch }, { from, to })).filter((event) => event.end > from && event.start < to) };
+      return { calendar, events: (await calendarEventsIn({ google, credential, calendar, fetch }, { from, to }, { staleOk })).filter((event) => event.end > from && event.start < to) };
     } catch (error) {
       return { calendar, problem: `${calendar.name}: ${error.message}` };
     }
@@ -140,7 +153,7 @@ const linkOf = (location) => {
 export async function calendarEvents(deps, { from, to }) {
   const settings = await loadPlanning(deps.store, deps.userId);
   const zone = planningZone(settings);
-  const { events, problems } = await gatherEvents(deps, { from: instantAt(from, 0, zone).getTime(), to: instantAt(addDays(to, 1), 0, zone).getTime(), settings });
+  const { events, problems } = await gatherEvents(deps, { from: instantAt(from, 0, zone).getTime(), to: instantAt(addDays(to, 1), 0, zone).getTime(), settings, staleOk: true });
   const list = events.filter((event) => !event.declined && !event.pm).map((event) => {
     // An all-day event is a date (its end is the day after the last one), not a moment, so it reads the same in every zone.
     const first = event.all_day ? new Date(event.start).toISOString().slice(0, 10) : dayOf(event.start, zone);

@@ -26,30 +26,15 @@ async function plannedTimes(day) {
   return newest?.task_times || {};
 }
 
-export default async function TodayPage({ searchParams }) {
-  const params = await searchParams;
-  const now = today();
-  const day = dayOf(params.day) || now;
+/**
+ * The list under the heading: the day's tasks and, once they have been read, its calendar events among them. `calendar` is the
+ * pending read of the events and plan times (`{ events, problems, times }`); without it (`loading`) the tasks are listed alone, as the
+ * page's first paint, and this is drawn again with the events when they arrive.
+ */
+async function Listing({ day, now, open, held, finished, links, calendar = null, loading = false }) {
+  const { events, problems, times } = calendar ? await calendar : { events: [], problems: [], times: {} };
   const isToday = day === now;
   const tomorrow = addDays(now, 1);
-  // Today also lists tomorrow; any other day is that day alone. Events come from the calendars you count (Plan → Planning settings).
-  const range = { from: day, to: isToday ? tomorrow : day };
-  const [{ data, error }, waiting, eventsResult, completedResult, times, links] = await Promise.all([
-    getApiData('/tasks?scheduled=true&limit=500'),
-    isToday ? getApiData('/tasks?hold=waiting&limit=500') : { data: [] },
-    getApiData(`/calendar/events${query(range)}`),
-    day < now ? getApiData(`/calendar/completed${query({ from: day, to: day })}`) : { data: { days: {} } },
-    plannedTimes(day),
-    getLinks()
-  ]);
-  if (error) return <Notice>{error}</Notice>;
-  // Waiting tasks have their own section, with the follow-ups that are due first; they are not also late or due today.
-  const held = (waiting.data || []).filter((task) => task.hold === 'waiting').sort((left, right) => Number(!(left.follow_up_on && left.follow_up_on <= now)) - Number(!(right.follow_up_on && right.follow_up_on <= now)) || String(left.follow_up_on || '9').localeCompare(String(right.follow_up_on || '9')));
-  // Oldest day first, so what has been late longest comes first.
-  const open = data.filter((task) => task.hold !== 'waiting').sort((left, right) => String(scheduledDay(left) || '9').localeCompare(String(scheduledDay(right) || '9')));
-  const events = eventsResult.data?.events || [];
-  const finished = completedResult.data?.days?.[day] || [];
-  const problems = eventsResult.error ? [`Events could not be read: ${eventsResult.error}`] : eventsResult.data?.problems || [];
   const agenda = (forDay, tasks) => dayAgenda({ day: forDay, today: now, tasks, events: events.filter((event) => event.days.includes(forDay)), times });
   const onDay = (forDay) => open.filter((task) => scheduledDay(task) === forDay);
 
@@ -59,14 +44,10 @@ export default async function TodayPage({ searchParams }) {
     { name: 'today', title: bucketLabels.today, rows: agenda(now, onDay(now)), day: now },
     { name: 'tomorrow', title: bucketLabels.tomorrow, rows: agenda(tomorrow, onDay(tomorrow)), day: tomorrow }
   ] : [{ name: 'day', title: day === addDays(now, -1) ? 'Yesterday' : day === tomorrow ? bucketLabels.tomorrow : dayLabel(day), rows: agenda(day, onDay(day)), day }];
-  const empty = sections.every((section) => !section.rows.length) && !held.length && !finished.length;
+  const empty = !loading && sections.every((section) => !section.rows.length) && !held.length && !finished.length;
   return (
     <>
-      <PageHeading title="Today" description={isToday ? 'What needs your attention now: overdue tasks and the ones planned for or due today and tomorrow, among your calendar events.' : `Tasks and events for ${dayLabel(day)}. Go back to Today to see what needs you now.`}>
-        <NewTaskDialog />
-      </PageHeading>
-      <DayNav day={day} today={now} />
-      <Suspense><CapacityBanner from={day} to={isToday ? tomorrow : day} /></Suspense>
+      {loading ? <p className="text-sm text-muted-foreground" role="status">Reading your calendar…</p> : null}
       {problems.map((problem) => <p key={problem} className="text-sm text-danger">{problem}</p>)}
       {empty ? (
         <p className="text-sm text-muted-foreground">
@@ -89,6 +70,46 @@ export default async function TodayPage({ searchParams }) {
           <TaskList tasks={held} links={links} />
         </CollapsibleSection>
       ) : null}
+    </>
+  );
+}
+
+export default async function TodayPage({ searchParams }) {
+  const params = await searchParams;
+  const now = today();
+  const day = dayOf(params.day) || now;
+  const isToday = day === now;
+  // Today also lists tomorrow; any other day is that day alone. Events come from the calendars you count (Plan → Planning settings).
+  // They are read at Google, which is the slow part: the read starts at once but the page does not wait for it. The tasks are shown
+  // as soon as they are here, and the events arrive among them (see `Listing`).
+  const calendar = Promise.all([getApiData(`/calendar/events${query({ from: day, to: isToday ? addDays(now, 1) : day })}`), plannedTimes(day)]).then(([found, times]) => ({
+    events: found.data?.events || [],
+    problems: found.error ? [`Events could not be read: ${found.error}`] : found.data?.problems || [],
+    times
+  }));
+  const [{ data, error }, waiting, completedResult, links] = await Promise.all([
+    getApiData('/tasks?scheduled=true&limit=500'),
+    isToday ? getApiData('/tasks?hold=waiting&limit=500') : { data: [] },
+    day < now ? getApiData(`/calendar/completed${query({ from: day, to: day })}`) : { data: { days: {} } },
+    getLinks()
+  ]);
+  if (error) return <Notice>{error}</Notice>;
+  // Waiting tasks have their own section, with the follow-ups that are due first; they are not also late or due today.
+  const held = (waiting.data || []).filter((task) => task.hold === 'waiting').sort((left, right) => Number(!(left.follow_up_on && left.follow_up_on <= now)) - Number(!(right.follow_up_on && right.follow_up_on <= now)) || String(left.follow_up_on || '9').localeCompare(String(right.follow_up_on || '9')));
+  // Oldest day first, so what has been late longest comes first.
+  const open = data.filter((task) => task.hold !== 'waiting').sort((left, right) => String(scheduledDay(left) || '9').localeCompare(String(scheduledDay(right) || '9')));
+  const finished = completedResult.data?.days?.[day] || [];
+  const listing = { day, now, open, held, finished, links };
+  return (
+    <>
+      <PageHeading title="Today" description={isToday ? 'What needs your attention now: overdue tasks and the ones planned for or due today and tomorrow, among your calendar events.' : `Tasks and events for ${dayLabel(day)}. Go back to Today to see what needs you now.`}>
+        <NewTaskDialog />
+      </PageHeading>
+      <DayNav day={day} today={now} />
+      <Suspense><CapacityBanner from={day} to={isToday ? addDays(now, 1) : day} /></Suspense>
+      <Suspense fallback={<Listing {...listing} loading />}>
+        <Listing {...listing} calendar={calendar} />
+      </Suspense>
     </>
   );
 }

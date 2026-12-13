@@ -152,10 +152,14 @@ could not be read) and `zone`. Declined events and the ones pm booked itself (th
 out; events marked Free are kept. pm only reads them.
 
 **Speed.** Everything that reads the calendars (this list, a plan, the meetings to record) shares one cache. Each calendar is read from
-Google at once with the others, and for a window of days around what was asked (at least a fortnight: three days back, eleven ahead), so
-stepping from day to day on Today, or opening a plan for the same day, does not go back to Google; requests that come at the same moment
-share one read. What was read is kept for two minutes, and forgotten at once after a calendar sync, a change of which calendars count, or
-booking or unbooking a plan; an event added at Google can therefore take up to two minutes to show. `GET /plans` also gives each plan's
+Google at once with the others, asking only for the fields pm uses (if Google refuses the list, for everything), and for a window of days
+around what was asked (at least a fortnight: three days back, eleven ahead), so stepping from day to day on Today, or opening a plan for
+the same day, does not go back to Google; requests that come at the same moment share one read. What was read is kept fresh for two
+minutes, and forgotten at once after a calendar sync, a change of which calendars count, or booking or unbooking a plan. Pages that only
+*show* events (this list: Today and Upcoming) are answered at once from what was read up to 30 minutes ago, even when it is no longer fresh,
+and it is read again behind the answer: the next visit is current, and an event added at Google shows up on the visit after the one that
+asked. Making or revising a plan always reads fresh. The web Today page does not wait for the events: it shows the tasks first
+("Reading your calendar…") and the events arrive among them. `GET /plans` also gives each plan's
 `task_times` (task id to the time it is planned for, `2026-12-14T09:30`), which is what Today needs, without reading the whole plan.
 
 Upcoming has a filter, **All** (the default: tasks and events), **Tasks** or **Events**, for both the list and the calendar. The list looks
