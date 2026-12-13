@@ -270,7 +270,7 @@ final class AppSession {
                 show(.failure, problem)
                 return nil
             }
-            // A move or a new description says what it did; the quick changes (done, star, a day) speak for themselves.
+            // A move or a new description says what it did; the quick changes (done, focus, a day) speak for themselves.
             // Marking a task waiting or in review says where it went (the source's own status, or pm only).
             if let message = updated.message, project != nil || body != .none || Self.holdStatuses.contains(status ?? "") { show(.success, message) }
             return updated

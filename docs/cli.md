@@ -32,7 +32,7 @@ Every command takes `--json` and then prints exactly one object: `{"ok": true, .
 | `pm in-review <id>` | Mark a task as in review: a matching review status at the source where there is one, else only pm remembers. |
 | `pm start\|done\|reopen\|drop <id>` (`drop` closes as not planned) | Change a task at its source: in GitHub, ClickUp, Linear and Jira, start assigns it to you and moves it to a working status, done closes or completes it, drop (close as not planned) cancels it. See docs/sources.md. |
 | `pm delete <id> [--yes]` | Delete a task at its source: Linear, ClickUp and Jira remove it (and from pm, for good); GitHub cannot delete issues, so it closes it as not planned. It asks first on a terminal; with no terminal it needs `--yes`. Pull requests are refused. |
-| `pm focus <id> [--off]` | Star a task. |
+| `pm focus <id> [--off]` | Add a task to Focus. |
 | `pm webhooks [source] [--new-secret] [--secret <secret>] [--create]` | Live updates: where each source sends webhooks and whether it is working. `--new-secret` makes a signing secret (shown once; GitHub and Jira only, Linear and ClickUp use their own), `--secret` saves the one Linear gives you (or the one you gave Jira's webhook), `--create` (ClickUp or Linear) makes the webhooks at the source (Linear needs a workspace admin). See [sources.md](sources.md#live-updates-webhooks). |
 | `pm sync [source]` | Refresh every source, or one (`github`, `clickup`, `linear` or `jira`). |
 | `pm status` | API, sources, agent and counts. |

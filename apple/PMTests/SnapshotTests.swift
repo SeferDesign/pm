@@ -127,7 +127,7 @@ struct SnapshotTests {
 
     @MainActor @Test func drawsTheColorFieldAndTheLucideIcons() {
         let names = ["calendar-check", "house", "bell", "calendar-clock", "calendar-days", "list-todo", "folder-kanban", "users", "notebook-pen", "refresh-cw", "link-2", "rocket", "key-round",
-                     "star-filled", "star", "flag", "circle-dot", "circle-dashed", "circle-check", "circle-x", "triangle-alert", "sparkles", "plus", "pencil", "trash-2", "search", "settings", "x", "check", "chevron-right"]
+                     "target", "flag", "circle-dot", "circle-dashed", "circle-check", "circle-x", "triangle-alert", "sparkles", "plus", "pencil", "trash-2", "search", "settings", "x", "check", "chevron-right"]
         for dark in [true, false] {
             render(VStack(alignment: .leading, spacing: 18) {
                 ColorFieldDemo(hex: "#3b82f6")
@@ -200,7 +200,7 @@ struct SnapshotTests {
     @MainActor @Test func drawsTaskLists() {
         for dark in [true, false] {
             render(VStack(spacing: 0) {
-                GroupHeader(title: "Focus", count: 1, tint: Theme.inProgress, icon: "star-filled")
+                GroupHeader(title: "Focus", count: 1, tint: Theme.inProgress, icon: "target")
                 TaskRow(task: tasks[0], isSelected: true)
                 GroupHeader(title: "In progress", count: 1, icon: "circle-dot")
                 TaskRow(task: tasks[1])

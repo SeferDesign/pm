@@ -69,8 +69,8 @@ export default async function OverviewPage() {
         </CollapsibleSection>
       ) : null}
 
-      <CollapsibleSection id="in-progress.focus" title="Focus" note="Star a task to pin it here.">
-        <TaskList tasks={focus} links={links} empty="No focus tasks. Star the ones you want in front of you." />
+      <CollapsibleSection id="in-progress.focus" title="Focus" note="Focus a task to pin it here.">
+        <TaskList tasks={focus} links={links} empty="No focus tasks. Focus the ones you want in front of you." />
       </CollapsibleSection>
 
       <CollapsibleSection id="in-progress.active" title="In progress" note="Open pull requests, and ClickUp, Linear and Jira tasks in a working status.">
