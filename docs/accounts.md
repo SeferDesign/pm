@@ -1,7 +1,9 @@
 # Accounts
 
 pm reads GitHub, ClickUp and Linear with accounts you connect through OAuth, and Jira with a site, an email and an API token, as many of each as you like: say a personal and a
-client's GitHub account, and two ClickUp workspaces' logins.
+client's GitHub account, and two ClickUp workspaces' logins. GitHub can also be connected with a personal access token, and
+Bitbucket with an API token, for organisations and workspaces you are a member of but do not control (see [GitHub personal access
+tokens](#github-personal-access-tokens) and [Bitbucket](#bitbucket)).
 
 ## Which account reads a project
 
@@ -26,7 +28,7 @@ Each connected account on **Accounts** shows its status and has four actions:
   tests it again by asking the provider who the token belongs to, renewing the token first if it is about to expire. A sync that
   finds a token it cannot renew marks the account *Needs reconnecting* by itself. A provider that cannot be reached says
   nothing about the account, so a check then reports that and leaves the status as it was.
-- **Reconnect**: sign in again (Jira: give a new API token; its site and email are kept). The provider sends back the same person,
+- **Reconnect**: sign in again (Jira, Bitbucket and a GitHub token account: give a new token; the site and email, or the account's name, are kept). The provider sends back the same person,
   so the account keeps its id and its pinned projects, gets the new token, and is switched on if it was off. Sign in as the same
   account: signing in as another person connects that one as a second account instead.
 - **Disable / Enable**: a disabled account is kept but pm stops using it: no sync, pinned project, pull request check or
@@ -88,6 +90,42 @@ Jira who the token belongs to, and keeps the three together, encrypted, like eve
 the projects you want; to read as someone else, connect their token as another account. Pinning a project to an account works as it does
 for the other sources.
 
+## GitHub personal access tokens
+
+Some organisations switch on OAuth app restrictions, and an owner has to approve pm's app before it can read their repositories. When
+you are only a member (say a client's organisation) you cannot do that, and GitHub sign-in shows nothing of theirs. A personal access
+token is not an OAuth app, so those restrictions do not apply to it: it can read what the token was given and you can already see.
+
+Under **Accounts → GitHub → Or connect with a personal access token**, paste a token and, if you like, a name for it ("Acme Corp").
+pm asks GitHub who the token belongs to, and keeps it, encrypted, like every other token. At github.com → Settings → Developer
+settings → Personal access tokens there are two kinds:
+
+- **Fine-grained** (tighter): pick the organisation as the **resource owner** (a fine-grained token covers one owner, so make one per
+  organisation), its repositories, and **Read** access to Metadata, Issues, Pull requests, Commit statuses and Checks, plus **Write**
+  access to Issues and Pull requests if you want to start, finish or close them from pm. It only works when the organisation has
+  allowed fine-grained tokens. If the organisation is not offered as resource owner, or none of its repositories are listed under
+  **Select repositories**, either the organisation has not allowed them (and you cannot change that) or you are an *outside
+  collaborator* on its repositories, which fine-grained tokens cannot reach. Use a classic token then.
+- **Tokens (classic)**: with the `repo` scope (and `read:org` for organisation membership). It sees every repository you can, outside
+  collaborator ones included, so use it when a fine-grained token cannot be made. An organisation can also forbid classic tokens, or, with
+  SAML single sign-on, need **Configure SSO → Authorize** beside the token on GitHub.
+
+Some organisations make members' tokens wait for an owner's approval; a token that is waiting reads nothing until it is approved.
+
+Each token is its own account (**Token** beside its id), even when the same person owns several, so connecting a second token never
+replaces the first. It works everywhere an OAuth account does: a project can be pinned to it, and the repositories it can see are offered
+when you choose a project's repositories. **Reconnect** gives that account a new token (it must belong to the same GitHub user); GitHub
+tokens expire, so **Check** will say when one stops working. A token never renews itself.
+
+## Bitbucket
+
+pm cannot yet read tasks from Bitbucket. You can already connect a Bitbucket account, so a workspace you belong to but do not own is
+reachable once pm can follow its repositories: **Accounts → Bitbucket**, with the email of your Atlassian account and an API token with
+scopes (id.atlassian.com → Security → API tokens → **Create API token with scopes**, choose Bitbucket, and give it `read:user:bitbucket`,
+`read:workspace:bitbucket` and `read:repository:bitbucket`). Bitbucket's app passwords are gone; only these tokens work. pm checks them with
+Bitbucket, keeps both, encrypted, and the account can be checked, reconnected, disabled and deleted like the others.
+`GET /v1/accounts/bitbucket/repos` lists the repositories the connected accounts can see.
+
 ## Biz (optional)
 
 Connect Biz (your time-tracking and invoicing app) to bring its clients into pm, or tie the pm clients you have to
@@ -141,7 +179,8 @@ kept in the macOS Keychain as "pm token encryption key"; set it in `.env` to ove
 accounts stop working until you connect them again (the Sources page says so). Tokens never leave the API: the
 accounts list shows only the login, name and picture.
 
-ClickUp tokens do not expire. GitHub's can: an OAuth app (or GitHub App) with **Expire user authorization tokens** on
+ClickUp tokens do not expire. A personal access token (GitHub, Bitbucket, Jira) lasts as long as you set at the provider and is never
+renewed by pm. GitHub's OAuth tokens can: an OAuth app (or GitHub App) with **Expire user authorization tokens** on
 gives an access token for 8 hours and a refresh token for 6 months, and pm keeps both. Linear's last a day with a refresh
 token for 30 days. For all of these, pm renews the access token (encrypted the same way) before it runs out, and again
 straight away if the provider turns a token down early, so a sync, a write or a pull request check never stops halfway.

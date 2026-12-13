@@ -15,12 +15,14 @@
       "checked_at": "2026-01-01T00:00:00.000Z",
       "created_at": "2026-01-01T00:00:00.000Z",
       "updated_at": "2026-01-01T00:00:00.000Z",
-      "disabled": false
+      "disabled": false,
+      "token": false
     }
   ],
   "providers": {
     "github": {
       "oauth": false,
+      "token_option": true,
       "redirect_uri": "https://pm.loc:9543/connect/github/callback",
       "environment_token": false
     },
@@ -38,6 +40,12 @@
       "oauth": false,
       "token_connect": true,
       "redirect_uri": "https://pm.loc:9543/connect/jira/callback",
+      "environment_token": false
+    },
+    "bitbucket": {
+      "oauth": false,
+      "token_connect": true,
+      "redirect_uri": "https://pm.loc:9543/connect/bitbucket/callback",
       "environment_token": false
     },
     "google": {

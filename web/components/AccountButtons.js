@@ -8,10 +8,11 @@ import { accountState } from '../lib/accounts.js';
 import { apiFetch } from '../lib/client-api.js';
 import BrandIcon from './BrandIcon.js';
 import JiraConnectForm from './JiraConnectForm.js';
+import TokenConnectForm from './TokenConnectForm.js';
 import { Badge } from './ui/badge.js';
 import { Button } from './ui/button.js';
 
-const labels = { github: 'GitHub', clickup: 'ClickUp', linear: 'Linear', jira: 'Jira', google: 'Google', biz: 'Biz' };
+const labels = { github: 'GitHub', clickup: 'ClickUp', linear: 'Linear', jira: 'Jira', bitbucket: 'Bitbucket', google: 'Google', biz: 'Biz' };
 
 /** Sends the browser to the provider's sign-in page; it sends it back to /connect/<provider>/callback. False if it could not start. */
 async function startSignIn(provider, returnTo = '/accounts') {
@@ -53,7 +54,7 @@ export function AccountStatus({ account }) {
 
 /**
  * What can be done to a connected account: check that it still works, reconnect it (sign in again; for Jira, give a new API
- * token), switch it off and on (switching on tests it first, and starts the reconnect when it no longer works), or delete it.
+ * token; likewise for a GitHub token account and Bitbucket), switch it off and on (switching on tests it first, and starts the reconnect when it no longer works), or delete it.
  */
 export function AccountActions({ account }) {
   const router = useRouter();
@@ -61,9 +62,9 @@ export function AccountActions({ account }) {
   const [tokenForm, setTokenForm] = useState(false);
   const label = `${labels[account.provider]} ${account.login}`;
 
-  /** Sign in again as this account: the provider's page, or for Jira a form for a new token. */
+  /** Sign in again as this account: the provider's page, or for an account that holds a token, a form for a new one. */
   async function reconnect() {
-    if (account.provider === 'jira') return setTokenForm(true);
+    if (account.token) return setTokenForm(true);
     setBusy('reconnect');
     if (!(await startSignIn(account.provider))) setBusy(null);
   }
@@ -99,7 +100,7 @@ export function AccountActions({ account }) {
       return router.refresh();
     }
     // It no longer works: it stays off, and signing in again turns it back on.
-    toast.error(`${label} no longer works`, { description: account.provider === 'jira' ? 'Give a new API token to reconnect it.' : 'Sign in again to reconnect it.' });
+    toast.error(`${label} no longer works`, { description: account.token ? 'Give a new token to reconnect it.' : 'Sign in again to reconnect it.' });
     router.refresh();
     return reconnect();
   });
@@ -130,7 +131,9 @@ export function AccountActions({ account }) {
           <Trash2 aria-hidden="true" />
         </Button>
       </div>
-      {tokenForm ? <JiraConnectForm account={account} onClose={() => setTokenForm(false)} /> : null}
+      {tokenForm ? (account.provider === 'jira'
+        ? <JiraConnectForm account={account} onClose={() => setTokenForm(false)} />
+        : <TokenConnectForm provider={account.provider} account={account} onClose={() => setTokenForm(false)} />) : null}
     </div>
   );
 }

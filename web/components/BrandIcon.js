@@ -27,8 +27,24 @@ const brands = {
   }
 };
 
+/** Bitbucket's own logo (SVG Repo's "Bitbucket"): a white tile with a blue bucket, whose lower corner has a gradient. */
+function Bitbucket({ className, title }) {
+  return (
+    <svg viewBox="0 0 512 512" className={cn('size-4 shrink-0', className)} role={title ? 'img' : undefined} aria-hidden={title ? undefined : 'true'} aria-label={title}>
+      <rect width="512" height="512" rx="15%" fill="#fff" />
+      <path fill="#2684ff" d="M422 130a10 10 0 00-9.9-11.7H100.5a10 10 0 00-10 11.7L136 409a10 10 0 009.9 8.4h221c5 0 9.2-3.5 10 -8.4L422 130zM291 316.8h-69.3l-18.7-98h104.8z" />
+      <path fill="url(#bitbucket-gradient)" d="M59.632 25.2H40.94l-3.1 18.3h-13v18.9H52c1 0 1.7-.7 1.8-1.6l5.8-35.6z" transform="translate(89.8 85) scale(5.3285)" />
+      <linearGradient id="bitbucket-gradient" x2="1" gradientTransform="rotate(141 22.239 22.239) scale(31.4)" gradientUnits="userSpaceOnUse">
+        <stop offset="0" stopColor="#0052cc" />
+        <stop offset="1" stopColor="#2684ff" />
+      </linearGradient>
+    </svg>
+  );
+}
+
 /** A source's logo (a plain file icon for any other). Decorative unless given a `title`. */
 export default function BrandIcon({ source, className, title }) {
+  if (source === 'bitbucket') return <Bitbucket className={className} title={title} />;
   const brand = brands[source];
   if (source === 'google') return <CalendarDays className={cn('size-4 shrink-0', className)} aria-hidden={title ? undefined : 'true'} aria-label={title} />;
   if (source === 'biz') return <BriefcaseBusiness className={cn('size-4 shrink-0', className)} aria-hidden={title ? undefined : 'true'} aria-label={title} />;
