@@ -25,8 +25,13 @@ enum PicturePhase {
 
 /// Reads and remembers pictures for the thumbnails and the lightbox.
 @MainActor
-private enum PictureLoader {
+enum PictureLoader {
     private static let cache = NSCache<NSString, PlatformImage>()
+
+    /// Puts a picture in the memory cache as if it had been read from `address` (the tests draw pictures without a network).
+    static func remember(_ data: Data, for address: String) {
+        if let loaded = PlatformImage(data: data) { cache.setObject(loaded, forKey: address as NSString) }
+    }
 
     static func picture(_ address: String) async -> Image? {
         if let hit = cache.object(forKey: address as NSString) { return image(hit) }

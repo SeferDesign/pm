@@ -258,9 +258,11 @@ private struct MarkdownImageThumb: View {
                 RemotePicture(address: address) { phase in
                     switch phase {
                     case .loaded(let image):
-                        image.resizable().scaledToFit().frame(maxWidth: 280, maxHeight: 180)
+                        // The border goes on the picture itself (sized to fit), so it hugs the picture and not the box it is allowed to fill.
+                        image.resizable().scaledToFit()
                             .clipShape(RoundedRectangle(cornerRadius: 6))
                             .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.divider))
+                            .frame(maxWidth: 280, maxHeight: 180, alignment: .leading)
                     case .failed:
                         Label(alt.isEmpty ? address : alt, icon: "external-link").font(Theme.body).foregroundStyle(Theme.accent).lineLimit(1)
                     case .loading:
