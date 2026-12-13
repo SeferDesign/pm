@@ -218,6 +218,15 @@
     @apply flex min-w-0 flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:gap-4;
   }
 
+  /* On Today, a task that is late has a red edge and tint; an important one (focus, urgent, high priority) an amber one. */
+  .task-row[data-urgency='overdue'] {
+    @apply bg-danger-soft/60 shadow-[inset_3px_0_0_var(--danger)];
+  }
+
+  .task-row[data-urgency='important'] {
+    @apply bg-warning-soft/60 shadow-[inset_3px_0_0_var(--warning)];
+  }
+
   .task-title {
     @apply min-w-0 text-sm font-medium leading-snug;
     overflow-wrap: anywhere;

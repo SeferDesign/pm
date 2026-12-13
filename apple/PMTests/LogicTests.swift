@@ -105,6 +105,58 @@ struct LogicTests {
         #expect(sections.flatMap { $0.tasks.map(\.id) } == [1, 2, 3])
     }
 
+    @Test func importantAndOverdueTasksAreMarked() {
+        func task(_ id: Int, due: String? = nil, planned: String? = nil, priority: String? = nil, focus: Bool = false, state: String = "open", hold: String? = nil) -> PMTask {
+            PMTask(id: id, title: "T\(id)", source: "linear", state: state, priority: priority, dueDate: due, plannedFor: planned, focus: focus, hold: hold)
+        }
+        let today = "2026-12-14"
+        #expect(task(1, due: "2026-12-10").urgency(today: today) == .overdue)
+        #expect(task(2, planned: "2026-12-13", focus: true).urgency(today: today) == .overdue)
+        #expect(task(3, due: "2026-12-10", hold: "waiting").urgency(today: today) == nil)
+        #expect(task(4, due: "2026-12-10", state: "done").urgency(today: today) == nil)
+        #expect(task(5, due: today, priority: "Urgent").urgency(today: today) == .important)
+        #expect(task(6, due: today).urgency(today: today) == nil)
+        #expect(task(7, priority: "High").importanceLabel == "High priority")
+        #expect(task(8, priority: "Urgent", focus: true).importanceLabel == "Focus")
+        #expect(task(9, priority: "Low").isImportant == false)
+    }
+
+    @Test func aDayListsAllDayEventsThenUntimedTasksThenTheClock() {
+        let day = "2026-12-14"
+        func task(_ id: Int, due: String? = nil, focus: Bool = false) -> PMTask {
+            PMTask(id: id, title: "T\(id)", source: "linear", state: "open", dueDate: due, focus: focus)
+        }
+        func event(_ key: String, _ start: String, _ end: String, allDay: Bool = false) -> CalendarEvent {
+            CalendarEvent(key: key, title: key, allDay: allDay, free: false, days: [day], location: nil, startLocal: "\(day)T\(start)", endLocal: "\(day)T\(end)", calendar: nil, color: nil, videoUrl: nil)
+        }
+        let entries = DayAgenda.entries(day: day, today: day,
+            tasks: [task(1), task(2, focus: true), task(3, due: "2026-12-01"), task(4), task(5)],
+            events: [event("lunch", "12:00", "13:00"), event("standup", "09:00", "09:15"), event("offsite", "00:00", "23:59", allDay: true)],
+            times: [4: "\(day)T10:00", 5: "\(day)T12:00"])
+        let names = entries.map { entry -> String in
+            switch entry {
+            case .event(let event): event.event.title
+            case .task(let task, _): "task\(task.id)"
+            }
+        }
+        #expect(names == ["offsite", "task3", "task2", "task1", "standup", "task4", "lunch", "task5"])
+    }
+
+    @Test func aPlanGivesEachOfItsTasksTheTimeOfItsEarliestBlock() throws {
+        let json = """
+        {"id":1,"kind":"day","start_date":"2026-12-14","end_date":"2026-12-14","status":"proposed","settings":{"work_start":"08:30","work_end":"16:30"},
+         "blocks":[{"id":"a","task_id":1,"title":"A","start_local":"2026-12-14T14:00","end_local":"2026-12-14T15:00","minutes":60,"on_calendar":false},
+                   {"id":"b","task_id":2,"title":"B","start_local":"2026-12-14T09:30","end_local":"2026-12-14T10:30","minutes":60,"on_calendar":false,"tasks":[{"id":2,"title":"B"},{"id":3,"title":"C"}]},
+                   {"id":"c","task_id":1,"title":"A","start_local":"2026-12-14T10:00","end_local":"2026-12-14T11:00","minutes":60,"on_calendar":false}],
+         "deferred":[],"days":[],"candidates":[],"problems":[]}
+        """
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let plan = try decoder.decode(Plan.self, from: Data(json.utf8))
+        #expect(DayAgenda.plannedTimes(plan) == [1: "2026-12-14T10:00", 2: "2026-12-14T09:30", 3: "2026-12-14T09:30"])
+        #expect(DayAgenda.plannedTimes(nil).isEmpty)
+    }
+
     @Test func aWaitingTaskLeavesTodayAndTheNextTaskPickAndComesBackAsAFollowUp() {
         func task(_ id: Int, due: String?, follow: String? = nil, hold: String? = nil) -> PMTask {
             PMTask(id: id, title: "T\(id)", source: "github", state: "open", dueDate: due, focus: false, hold: hold, followUpOn: follow)

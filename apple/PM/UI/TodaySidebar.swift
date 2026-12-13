@@ -8,47 +8,33 @@ nonisolated struct TodayAgenda: Sendable {
     var problem: String?
 }
 
-/// The Today page's sidebar: the day's calendar events and plan, and the button that plans the day (or plans it again). On the iPhone
-/// it is the top of the page instead of a column beside it.
+/// The Today page's sidebar: the day's plan and the button that plans the day (or plans it again). The events are in the page's
+/// list, among the tasks. On the iPhone it is the top of the page instead of a column beside it.
 struct TodaySidebar: View {
     @Environment(AppSession.self) private var session
     @Environment(AppRouter.self) private var router
+    /// The day shown (today, unless the page was moved to another).
+    var day: String
+    var agenda: TodayAgenda
     /// True on the iPhone, where it sits at the top of the page's own scroll view instead of being a column with one of its own.
     var inline = false
     @State private var busy = false
 
     var body: some View {
-        Loaded(load: { session in try await Self.load(session) }) { agenda, _ in
-            TodayAgendaView(agenda: agenda, inline: inline, busy: busy, open: open, replan: { plan in Task { await replan(plan) } })
-        }
-        .background(inline ? Color.clear : Theme.sidebar)
+        TodayAgendaView(agenda: agenda, day: day, showEvents: false, inline: inline, busy: busy, open: open, replan: { plan in Task { await replan(plan) } })
+            .background(inline ? Color.clear : Theme.sidebar)
     }
 
-    /// The events on today's calendars (the ones you use for planning) and the newest plan for today that is not discarded.
-    static func load(_ session: AppSession) async throws -> TodayAgenda {
-        let today = Day.today()
-        var agenda = TodayAgenda()
-        async let found: Result<CalendarEvents, Error> = {
-            do { return .success(try await session.get("/calendar/events", query: ["from": today, "to": today])) } catch { return .failure(error) }
-        }()
-        let listing: [PlanListing] = try await session.get("/plans", query: ["date": today, "kind": "day"])
-        if let newest = listing.filter({ $0.status != "discarded" }).max(by: { $0.id < $1.id }) {
-            agenda.plan = try await session.get("/plans/\(newest.id)") as Plan
-        }
-        switch await found {
-        case .success(let result):
-            // All-day events first, then by start; one that is over stays in the list.
-            agenda.events = result.events.sorted { ($0.allDay ? 0 : 1, $0.startLocal) < ($1.allDay ? 0 : 1, $1.startLocal) }
-            agenda.problem = result.problems?.first
-        case .failure(let error):
-            agenda.problem = "Events could not be read: \(error.localizedDescription)"
-        }
-        return agenda
+    /// The newest plan for a day that is not discarded, if it has one.
+    static func plan(_ session: AppSession, day: String) async throws -> Plan? {
+        let listing: [PlanListing] = try await session.get("/plans", query: ["date": day, "kind": "day"])
+        guard let newest = listing.filter({ $0.status != "discarded" }).max(by: { $0.id < $1.id }) else { return nil }
+        return try await session.get("/plans/\(newest.id)") as Plan
     }
 
-    private func open() { router.openPlan(kind: "day", date: Day.today()) }
+    private func open() { router.openPlan(kind: "day", date: day) }
 
-    /// Plans today again (a booked plan has to be unbooked on the Plan page first), then shows the plan as it is made.
+    /// Plans the day again (a booked plan has to be unbooked on the Plan page first), then shows the plan as it is made.
     private func replan(_ plan: Plan) async {
         busy = true
         defer { busy = false }
@@ -68,6 +54,10 @@ struct TodaySidebar: View {
 struct TodayAgendaView: View {
     @Environment(AppRouter.self) private var router
     var agenda: TodayAgenda
+    /// The day it is for (today, unless the page was moved).
+    var day = Day.today()
+    /// Whether to list the day's events here (the page lists them among its tasks, so it does not).
+    var showEvents = true
     var inline = false
     var busy = false
     var open: () -> Void
@@ -77,7 +67,7 @@ struct TodayAgendaView: View {
         let content = VStack(alignment: .leading, spacing: 0) {
             planBar(agenda.plan)
             Divider().overlay(Theme.divider)
-            events
+            if showEvents { events }
             if let plan = agenda.plan, !plan.isDrafting, !plan.blocks.isEmpty { blocks(plan) }
         }
         if inline {
@@ -92,7 +82,7 @@ struct TodayAgendaView: View {
     @ViewBuilder private func planBar(_ plan: Plan?) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(Day.label(Day.today())).font(Theme.heading)
+                Text(Day.label(day)).font(Theme.heading)
                 Text(status(plan)).font(Theme.small).foregroundStyle(Theme.secondary)
             }
             FlowLayout(spacing: 8) {
@@ -131,7 +121,7 @@ struct TodayAgendaView: View {
             Text("Nothing on your calendars today.").font(Theme.small).foregroundStyle(Theme.secondary).padding(.horizontal, 14).padding(.vertical, 10)
         }
         ForEach(agenda.events) { event in
-            EventRow(entry: EventEntry(event: event, day: Day.today()))
+            EventRow(entry: EventEntry(event: event, day: day))
             Divider().overlay(Theme.divider)
         }
     }
