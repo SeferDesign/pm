@@ -46,6 +46,8 @@ export function createApp({
   publicApiUrl = process.env.PUBLIC_API_URL,
   buildEnv = process.env.BUILD_ENV,
   rateLimits = {},
+  // Counts failed password sign-ins for each account (see routing/security.js); the default is made by the auth router.
+  loginThrottle,
   webhookDebounceMs = 2000,
   // Where the MCP endpoint makes its API calls: this same server, with the caller's own credential.
   mcpApiUrl = `http://127.0.0.1:${process.env.PORT || 3000}/v1`,
@@ -152,7 +154,7 @@ export function createApp({
   app.use('/v1/mcp', createMcpHttpHandler({ apiUrl: mcpApiUrl, resourceMetadataUrl: appOAuth.resourceMetadataUrl, scopesOf: (req) => req.authScopes }));
   app.use('/v1/oauth', appOAuth.protocol);
   app.use('/v1/auth/oauth', appOAuth.account);
-  app.use('/v1/auth', createAuthRouter(store, { otpSecretEncryptionKey, sessionCookieDomain, sendResetEmail, publicAppUrl, webAuthn }));
+  app.use('/v1/auth', createAuthRouter(store, { otpSecretEncryptionKey, sessionCookieDomain, sendResetEmail, publicAppUrl, webAuthn, loginThrottle }));
 
   const v1 = express.Router();
   app.use('/v1', v1);

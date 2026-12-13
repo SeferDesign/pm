@@ -1,6 +1,7 @@
 // The browser's way to the API. The browser only ever talks to this web server: it carries your session cookie to the API as
 // a bearer token, relays the cookie the API sets when you sign in, and refuses requests that did not come from this site.
 import { apiBaseUrl, sessionCookieName } from '../../../lib/api.js';
+import { clientAddress } from '../../../lib/client-ip.js';
 import { isSameOriginRequest } from '../../../lib/request-origin.js';
 
 async function forward(request, context) {
@@ -13,6 +14,8 @@ async function forward(request, context) {
   const host = request.headers.get('x-forwarded-host') || request.headers.get('host');
   const protocol = request.headers.get('x-forwarded-proto')?.split(',')[0].trim() || request.nextUrl.protocol.slice(0, -1);
   const origin = request.headers.get('origin') || (host ? `${protocol}://${host}` : null);
+  // The API sees this server as the caller, so without the visitor's address every sign-in attempt on the web would share one rate limit.
+  const address = clientAddress(request.headers);
   try {
     const response = await fetch(`${apiBaseUrl}/v1/${path.map(encodeURIComponent).join('/')}${request.nextUrl.search}`, {
       method,
@@ -20,6 +23,7 @@ async function forward(request, context) {
         ...(token && { Authorization: `Bearer ${token}` }),
         // So the API sets a Secure cookie when you are on https, and so links it builds point back at this site.
         'X-Forwarded-Proto': protocol,
+        ...(address && { 'X-Forwarded-For': address }),
         ...(origin && { Origin: origin }),
         'User-Agent': request.headers.get('user-agent') || '',
         ...(request.headers.get('accept-language') && { 'Accept-Language': request.headers.get('accept-language') }),

@@ -18,6 +18,7 @@ import {
   validOtpTimestep,
   verifyAndConsumeOtp
 } from '../auth/session.js';
+import { createLoginThrottle } from './security.js';
 import { hasText, parseId } from './validation.js';
 import { normalizeScope } from './oauth/routes.js';
 
@@ -62,7 +63,8 @@ export function createAuthRouter(store, {
   sessionCookieDomain,
   sendResetEmail = sendPasswordResetEmail,
   publicAppUrl,
-  webAuthn = {}
+  webAuthn = {},
+  loginThrottle = createLoginThrottle()
 } = {}) {
   const router = Router();
   const webAuthnApi = {
@@ -159,6 +161,11 @@ export function createAuthRouter(store, {
       return res.status(401).json(invalidCredentials);
     }
 
+    const wait = loginThrottle.retryAfter(email);
+    if (wait) {
+      res.set('Retry-After', String(wait));
+      return res.status(429).json({ error: 'Too many failed sign-in attempts for this account. Please try again later.' });
+    }
     const user = await store.getUserByEmail(email);
     let passwordMatches = false;
     if (user?.encrypted_password) {
@@ -169,9 +176,11 @@ export function createAuthRouter(store, {
       }
     }
     if (!passwordMatches || !(await verifyAndConsumeOtp(user, req.body.otp_attempt, store, otpSecretEncryptionKey))) {
+      loginThrottle.fail(email);
       return res.status(401).json(invalidCredentials);
     }
 
+    loginThrottle.clear(email);
     return establishSession(req, res, user);
   });
 

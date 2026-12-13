@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import bcrypt from 'bcryptjs';
+import { createLoginThrottle } from '../src/routing/security.js';
 import { createSessionToken, hashSessionToken, SESSION_TTL_SECONDS } from '../src/auth/session.js';
 import { MemoryStore } from '../test-support/memory-store.js';
 import { anonymous, request, createTestApp } from '../test-support/helpers.js';
@@ -98,3 +100,31 @@ test('all API endpoints are exposed under /v1', async () => {
   assert.equal((await request(app).get('/tasks')).status, 404);
 });
 
+
+test('an account that has had too many failed sign-ins is refused from every address until the window passes, and a good sign-in clears the count', async () => {
+  let clock = Date.now();
+  const store = new MemoryStore();
+  store.users.push({ id: 5, email: 'owner@example.test', encrypted_password: await bcrypt.hash('example123', 4), otp_required_for_login: false });
+  const loginThrottle = createLoginThrottle({ limit: 3, windowMs: 60_000, now: () => clock });
+  const app = createTestApp({ store, loginThrottle, trustProxy: 'loopback', rateLimits: { auth: { limit: 1000 } } });
+  const attempt = (password, ip, email = 'owner@example.test') => anonymous(app).post('/v1/auth/login').set('X-Forwarded-For', ip).send({ email, password });
+  assert.equal((await attempt('wrong', '192.0.2.1')).status, 401);
+  assert.equal((await attempt('wrong', '192.0.2.2')).status, 401);
+  // A good sign-in in between starts the count again.
+  assert.equal((await attempt('example123', '192.0.2.3')).status, 200);
+  for (const ip of ['192.0.2.4', '192.0.2.5', '192.0.2.6']) assert.equal((await attempt('wrong', ip)).status, 401);
+  // Now even the right password is refused, from an address that has never failed, and the answer says when to try again.
+  const refused = await attempt('example123', '192.0.2.7');
+  assert.equal(refused.status, 429);
+  assert.ok(Number(refused.headers['retry-after']) > 0);
+  // Other accounts are not affected, and the account can sign in again once the window has passed.
+  assert.equal((await attempt('wrong', '192.0.2.7', 'someone@example.test')).status, 401);
+  clock += 61_000;
+  assert.equal((await attempt('example123', '192.0.2.7')).status, 200);
+});
+
+test('the failed-sign-in throttle forgets the oldest account when it is full', () => {
+  const throttle = createLoginThrottle({ limit: 1, maxAccounts: 2 });
+  for (const email of ['a', 'b', 'c']) throttle.fail(email);
+  assert.deepEqual(['a', 'b', 'c'].map((email) => throttle.retryAfter(email) > 0), [false, true, true]);
+});

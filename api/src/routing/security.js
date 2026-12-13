@@ -57,3 +57,38 @@ export function createOriginProtection(allowedOrigins) {
     return next();
   };
 }
+
+/**
+ * Counts failed password sign-ins for each account, whatever address they come from, so many addresses cannot be used to guess one
+ * password (the per-address limit above does not stop that). After `limit` failures in `windowMs` the account is refused until the
+ * window has passed; a sign-in that works clears it. Held in memory, so each server process counts for itself, and it forgets
+ * on restart: it slows guessing, it does not replace a strong password. Unknown addresses are counted the same, so the answer
+ * does not say whether an account exists.
+ */
+export function createLoginThrottle({ limit = 10, windowMs = 15 * 60_000, maxAccounts = 10_000, now = Date.now } = {}) {
+  const failures = new Map();
+  const live = (key) => {
+    const entry = failures.get(key);
+    if (entry && entry.resetAt <= now()) failures.delete(key);
+    return failures.get(key);
+  };
+  return {
+    /** Seconds until this account may try again, or 0 when it may. */
+    retryAfter(key) {
+      const entry = live(key);
+      return entry && entry.count >= limit ? Math.max(Math.ceil((entry.resetAt - now()) / 1000), 1) : 0;
+    },
+    fail(key) {
+      const entry = live(key);
+      if (entry) {
+        entry.count += 1;
+        return;
+      }
+      if (failures.size >= maxAccounts) failures.delete(failures.keys().next().value);
+      failures.set(key, { count: 1, resetAt: now() + windowMs });
+    },
+    clear(key) {
+      failures.delete(key);
+    }
+  };
+}
