@@ -3,11 +3,12 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Calendar, CalendarClock, CalendarPlus, Check, Circle, CircleCheck, CircleDot, CircleX, Clipboard, Code, FolderInput, Link2, MoreHorizontal, Ban, Repeat, Rocket, RotateCcw, Target, SquareTerminal, Trash2, UserRound, Eye, Hourglass, Play } from 'lucide-react';
+import { Calendar, CalendarClock, CalendarPlus, Check, Circle, CircleCheck, CircleDot, CircleX, Clipboard, Code, FolderInput, Link2, MoreHorizontal, Ban, Repeat, Rocket, RotateCcw, Target, SquareTerminal, Trash2, UserRound, Eye, Flag, Hourglass, Play } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { appLink, assignedLabel, canChangeDueDate, canDeleteTask, canMoveProject, deleteWarning, formatDate, heldFor, linkTarget, shownState, sourceLabels, sourceUrl, stateLabels, taskDates, timeAgo, today } from '../lib/format.js';
 import { copyPrompt, copyTaskUrl, launch } from '../lib/launch.js';
+import { importance, urgencyOf } from '../lib/agenda.js';
 import { addDays, nextMonday } from '../lib/schedule.js';
 import PullRequestStanding from './PullRequestStanding.js';
 import BrandIcon from './BrandIcon.js';
@@ -17,6 +18,7 @@ import MoveDialog from './MoveDialog.js';
 import WaitingDialog from './WaitingDialog.js';
 import { Badge } from './ui/badge.js';
 import { Button } from './ui/button.js';
+import { useClock } from './LocaleProvider.js';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroups, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from './ui/dropdown-menu.js';
 
 export function SourceBadge({ task }) {
@@ -262,9 +264,15 @@ export function useTaskChange(task) {
   return { current, change, started, remove };
 }
 
-/** `depth` indents a subtask under its parent; a subtask shown on its own says what it is part of instead. `detail` is the task's own page: Done and the due date are buttons there. */
-export function TaskRow({ task, links, showClient = true, showProject = true, depth = 0, detail = false }) {
+/**
+ * `depth` indents a subtask under its parent; a subtask shown on its own says what it is part of instead. `detail` is the task's own page: Done and the due date are buttons there.
+ * `highlight` marks what needs attention (late in red, important in amber: Focus, Urgent or High priority), and `at` is the time of day it is planned for ("2026-12-14T09:30"): Today's list uses both.
+ */
+export function TaskRow({ task, links, showClient = true, showProject = true, depth = 0, detail = false, highlight = false, at = null }) {
   const { current, change, started, remove } = useTaskChange(task);
+  const clock = useClock();
+  const urgency = highlight ? urgencyOf(current, today()) : null;
+  const reason = urgency === 'important' ? importance(current) : null;
   const [editing, setEditing] = useState(false);
   const [moving, setMoving] = useState(false);
   const [waiting, setWaiting] = useState(false);
@@ -273,7 +281,7 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
   const hasThread = Boolean(current.thread_status);
 
   return (
-    <li className="task-row" style={depth ? { paddingLeft: `${1 + depth * 1.75}rem` } : undefined}>
+    <li className="task-row" data-urgency={urgency || undefined} style={depth ? { paddingLeft: `${1 + depth * 1.75}rem` } : undefined}>
       <div className="flex min-w-0 flex-1 items-start gap-3">
         <div className="pt-0.5"><StateButton task={current} onChange={change} /></div>
         <div className="min-w-0">
@@ -281,6 +289,9 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
             {current.title}
           </Link>
           <div className="task-meta">
+            {at ? <span className="font-medium text-foreground">{clock(at)}</span> : null}
+            {urgency === 'overdue' && !taskDates(current).some((date) => date.kind === 'overdue') ? <Badge variant="danger" className="px-1.5 py-0 text-[11px]">Overdue</Badge> : null}
+            {reason ? <Badge variant="warning" className="gap-1 px-1.5 py-0 text-[11px]">{current.focus ? <Target aria-hidden="true" /> : <Flag aria-hidden="true" />}{reason}</Badge> : null}
             {showClient && current.client_slug ? <ClientPill slug={current.client_slug} name={current.client_name} task={current} /> : null}
             {showProject && current.project_id ? <ProjectPill id={current.project_id} name={current.project_name} /> : null}
             {assignedLabel(current) ? (
@@ -377,12 +388,12 @@ export function nestTasks(tasks) {
   return rows;
 }
 
-export default function TaskList({ tasks, links, showClient, showProject, empty = 'Nothing here.' }) {
+export default function TaskList({ tasks, links, showClient, showProject, highlight = false, empty = 'Nothing here.' }) {
   if (!tasks?.length) return <p className="rounded-lg border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">{empty}</p>;
   return (
     <ul className="task-list">
       {nestTasks(tasks).map(({ task, depth }) => (
-        <TaskRow key={`${task.id}-${task.updated_at}`} task={task} links={links} showClient={showClient} showProject={showProject} depth={depth} />
+        <TaskRow key={`${task.id}-${task.updated_at}`} task={task} links={links} showClient={showClient} showProject={showProject} depth={depth} highlight={highlight} />
       ))}
     </ul>
   );

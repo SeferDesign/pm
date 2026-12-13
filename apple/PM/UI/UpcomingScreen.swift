@@ -46,6 +46,7 @@ struct UpcomingScreen: View {
         HStack(spacing: 8) {
             Button { step(-1) } label: { Lucide("chevron-left") }.buttonStyle(.quiet).help("Previous month").accessibilityLabel("Previous month")
             Button("Today") { month = String(Day.today().prefix(7)); selected = Day.today() }.buttonStyle(.quiet)
+                .disabled(month == String(Day.today().prefix(7)) && selected == Day.today())
             Button { step(1) } label: { Lucide("chevron-right") }.buttonStyle(.quiet).help("Next month").accessibilityLabel("Next month")
         }
     }

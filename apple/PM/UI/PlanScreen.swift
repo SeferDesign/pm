@@ -28,6 +28,8 @@ struct PlanScreen: View {
     @State private var loaded = false
     @State private var failure: String?
 
+    /// Whether the day (or, in Week, the week) on screen is the one that has today in it: Today has nowhere to go.
+    private var onToday: Bool { kind == "week" ? Day.monday(of: date) == Day.monday(of: Day.today()) : date == Day.today() }
     private var start: String { kind == "week" ? Day.monday(of: date) : date }
     /// Nothing is planned in the past: a day before today, or a week that is over (one that has begun is planned from today on).
     private var past: Bool { (kind == "week" ? Day.adding(6, to: start) : start) < Day.today() }
@@ -40,7 +42,7 @@ struct PlanScreen: View {
                 HStack(spacing: 8) {
                     kindPicker
                     Button { step(-1) } label: { Lucide("chevron-left") }.buttonStyle(.quiet)
-                    Button("Today") { date = Day.today() }.buttonStyle(.quiet)
+                    Button("Today") { date = Day.today() }.buttonStyle(.quiet).disabled(onToday)
                     Button { step(1) } label: { Lucide("chevron-right") }.buttonStyle(.quiet)
                 }
                 #endif
@@ -76,7 +78,7 @@ struct PlanScreen: View {
             ToolbarItemGroup(placement: .principal) {
                 kindPicker
                 Button { step(-1) } label: { Lucide("chevron-left", size: 16) }.help(kind == "week" ? "Previous week" : "Previous day").accessibilityLabel("Previous")
-                Button("Today") { date = Day.today() }
+                Button("Today") { date = Day.today() }.disabled(onToday)
                 Button { step(1) } label: { Lucide("chevron-right", size: 16) }.help(kind == "week" ? "Next week" : "Next day").accessibilityLabel("Next")
             }
         }

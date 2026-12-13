@@ -273,6 +273,10 @@ struct TaskRow: View {
     var showClient = true
     var showProject = true
     var isSelected = false
+    /// On Today: what needs attention is marked (late in red, important in amber: Focus, Urgent or High priority).
+    var highlight = false
+    /// The time of day the task is planned for ("2026-12-14T09:30"), when the day's plan has one: Today shows it, among the events.
+    var at: String?
     @State private var hovering = false
     /// How wide the row is, which (not the device) decides its layout: a regular-width iPad or a Mac window can still give a list a
     /// narrow column (beside the sidebar and an open task, or Split View), where one line would squeeze the title away.
@@ -293,6 +297,16 @@ struct TaskRow: View {
         #endif
     }
 
+    private var urgency: TaskUrgency? { highlight ? task.urgency() : nil }
+    private var urgencyTint: Color? { urgency == .overdue ? Theme.danger : urgency == .important ? Theme.inProgress : nil }
+
+    /// The planned time, and why the task stands out. A late task already says so in its due chip; the chip is for one planned for a day that has passed.
+    @ViewBuilder private var markers: some View {
+        if let at { Chip(Clock.label(at), icon: "clock", tint: Theme.primary) }
+        if urgency == .overdue, !task.isOverdue { Chip("Overdue", icon: "flag", tint: Theme.danger) }
+        if urgency == .important, let label = task.importanceLabel { Chip(label, icon: task.focus ? "target" : "flag", tint: Theme.inProgress) }
+    }
+
     var body: some View {
         Group { if isNarrow { phoneBody } else { wideBody } }
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
@@ -306,6 +320,7 @@ struct TaskRow: View {
                 Text(task.title).font(Theme.body).foregroundStyle(task.isDone ? Theme.secondary : Theme.primary).strikethrough(task.isDone)
                     .lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
                 FlowLayout(spacing: 6) {
+                    markers
                     if showClient, let client = task.clientName { ClientChip(name: client, color: task.clientColorValue) }
                     if showProject, let project = task.projectName { ProjectChip(name: project) }
                     if let label = task.assignedLabel { Chip(label, icon: "user-round", tint: Theme.accent).help(task.assignedText) }
@@ -321,6 +336,7 @@ struct TaskRow: View {
         }
         .padding(.horizontal, 14).padding(.vertical, 10)
         .background(isSelected ? Theme.selected : .clear)
+        .modifier(MarkedRow(tint: urgencyTint))
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }
@@ -332,7 +348,8 @@ struct TaskRow: View {
             StatusIcon(state: task.shownState)
             Text(task.title).font(Theme.body).foregroundStyle(task.isDone ? Theme.secondary : Theme.primary).strikethrough(task.isDone).lineLimit(1)
             Spacer(minLength: 8)
-            if task.focus { Lucide("target", size: 10).foregroundStyle(Theme.inProgress).accessibilityLabel("Focus") }
+            if task.focus, urgency != .important { Lucide("target", size: 10).foregroundStyle(Theme.inProgress).accessibilityLabel("Focus") }
+            markers
             HoldChip(task: task)
             if let plan = task.plannedFor, !task.isDone, !task.isWaiting { Chip(Day.relative(plan), icon: "calendar") }
             if let due = task.dueText { Chip(due, icon: "flag", tint: task.isOverdue ? Theme.danger : Theme.secondary) }
@@ -345,9 +362,21 @@ struct TaskRow: View {
         .padding(.horizontal, 14)
         .frame(height: 38)
         .background(isSelected ? Theme.selected : hovering ? Theme.hover : .clear)
+        .modifier(MarkedRow(tint: urgencyTint))
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// A red or amber wash and edge on a task that needs attention (nothing when `tint` is nil).
+private struct MarkedRow: ViewModifier {
+    var tint: Color?
+
+    func body(content: Content) -> some View {
+        content
+            .background(tint.map { $0.opacity(0.08) } ?? .clear)
+            .overlay(alignment: .leading) { if let tint { Rectangle().fill(tint).frame(width: 3) } }
     }
 }
 

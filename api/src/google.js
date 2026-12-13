@@ -190,13 +190,23 @@ export function normalizeEvent(event, calendar) {
   };
 }
 
+// Only what pm reads of an event (see `normalizeEvent` and `videoCallOf`): Google sends a good deal more, and the answer is smaller and quicker without it.
+const eventFields = 'nextPageToken,items(id,iCalUID,status,summary,start,end,transparency,eventType,location,description,hangoutLink,attendees(self,resource,responseStatus,email,displayName),extendedProperties/private,conferenceData(entryPoints(entryPointType,uri),conferenceSolution/name))';
+
 export async function listEvents(token, calendar, { from, to, fetch }) {
   const events = [];
   let pageToken;
+  let fields = eventFields;
   for (let page = 0; page < 6; page += 1) {
-    const result = await call(`/calendars/${encodeURIComponent(calendar.google_id)}/events`, {
+    const ask = () => call(`/calendars/${encodeURIComponent(calendar.google_id)}/events`, {
       token, fetch, what: `Google calendar ${calendar.name}`,
-      query: { timeMin: new Date(from).toISOString(), timeMax: new Date(to).toISOString(), singleEvents: 'true', orderBy: 'startTime', maxResults: '250', ...(pageToken && { pageToken }) }
+      query: { timeMin: new Date(from).toISOString(), timeMax: new Date(to).toISOString(), singleEvents: 'true', orderBy: 'startTime', maxResults: '250', ...(fields && { fields }), ...(pageToken && { pageToken }) }
+    });
+    // Should Google refuse the field list, read everything instead of nothing.
+    const result = await ask().catch((error) => {
+      if (!fields || error.status !== 400) throw error;
+      fields = null;
+      return ask();
     });
     events.push(...(result.items || []).map((event) => normalizeEvent(event, calendar)).filter(Boolean));
     pageToken = result.nextPageToken;

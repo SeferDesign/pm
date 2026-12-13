@@ -1,6 +1,6 @@
 // The planning API: settings, the calendars that count, and plans (propose, edit, ask Claude to change, book, unbook).
 import { Router } from 'express';
-import { addDays, dayOf, isDay, localeOf, mondayOf, parseLocal } from './time.js';
+import { addDays, dayOf, formatLocal, isDay, localeOf, mondayOf, parseLocal } from './time.js';
 import { describeRules } from './rule-list.js';
 import { carryOver, dayWrapup } from './wrapup.js';
 import { calendarsFor, loadPlanning, planningZone, savePlanning } from './settings.js';
@@ -128,10 +128,20 @@ export function planningRoutes({ store, credentialsNow, fetch, google, agentStat
 
   router.get('/plans', async (req, res) => {
     const date = isDay(req.query.date) ? req.query.date : null;
-    const plans = await store.listPlans({ from: date, to: date, kind: ['day', 'week'].includes(req.query.kind) ? req.query.kind : undefined, userId: userOf(req) });
+    const userId = userOf(req);
+    const plans = await store.listPlans({ from: date, to: date, kind: ['day', 'week'].includes(req.query.kind) ? req.query.kind : undefined, userId });
+    const zone = planningZone(await loadPlanning(store, userId));
     res.json(await Promise.all(plans.map(async (plan) => {
       const settled = await settle(plan);
-      return { id: settled.id, kind: settled.kind, start_date: settled.start_date, end_date: settled.end_date, by: settled.plan_by || 'task', status: settled.status, source: settled.source, summary: settled.summary, blocks: settled.blocks.filter((block) => !block.removed).length };
+      const live = settled.blocks.filter((block) => !block.removed);
+      // When each task is planned for ("2026-12-10T09:30", the earliest block that holds it): enough for a day's list to show the time
+      // without reading the whole plan (which reads the calendars and ranks every open task).
+      const taskTimes = {};
+      for (const block of live) {
+        const start = formatLocal(block.start, zone);
+        for (const id of new Set([block.task_id, ...(block.tasks || []).map((task) => task.id)].filter(Boolean))) if (!taskTimes[id] || start < taskTimes[id]) taskTimes[id] = start;
+      }
+      return { id: settled.id, kind: settled.kind, start_date: settled.start_date, end_date: settled.end_date, by: settled.plan_by || 'task', status: settled.status, source: settled.source, summary: settled.summary, blocks: live.length, task_times: taskTimes };
     })));
   });
 

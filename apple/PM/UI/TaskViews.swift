@@ -186,7 +186,11 @@ struct TaskSection: Identifiable {
     var icon: String?
     /// Calendar events under the same header (Upcoming), listed before the tasks.
     var events: [EventEntry] = []
+    /// A day's events and tasks as one list (Today), in this order; with it, `tasks` and `events` are not listed again. Late and
+    /// important tasks are marked, and a task planned for a time shows it.
+    var entries: [AgendaEntry]?
     var id: String { title }
+    var count: Int { entries?.count ?? tasks.count + events.count }
 }
 
 struct TaskSections: View {
@@ -199,7 +203,7 @@ struct TaskSections: View {
     @State private var folded: Set<String> = []
 
     var body: some View {
-        let visible = sections.filter { !$0.tasks.isEmpty || !$0.events.isEmpty }
+        let visible = sections.filter { $0.count > 0 }
         if visible.isEmpty {
             EmptyNote(text: empty)
         } else {
@@ -207,6 +211,19 @@ struct TaskSections: View {
                 ForEach(visible) { section in
                     Section {
                         if !folded.contains(section.id) {
+                            if let entries = section.entries {
+                                ForEach(entries) { entry in
+                                    switch entry {
+                                    case .event(let event):
+                                        EventRow(entry: event)
+                                    case .task(let task, let at):
+                                        TaskRow(task: task, showClient: showClient, showProject: showProject, isSelected: router.selectedTaskID == task.id, highlight: true, at: at)
+                                            .onTapGesture { router.select(task) }
+                                            .contextMenu { TaskMenu(task: task) }
+                                    }
+                                    Divider().overlay(Theme.divider)
+                                }
+                            }
                             ForEach(section.events) { entry in
                                 EventRow(entry: entry)
                                 Divider().overlay(Theme.divider)
@@ -219,7 +236,7 @@ struct TaskSections: View {
                             }
                         }
                     } header: {
-                        GroupHeader(title: section.title, count: section.tasks.count + section.events.count, tint: section.tint, icon: section.icon,
+                        GroupHeader(title: section.title, count: section.count, tint: section.tint, icon: section.icon,
                                     collapsed: Binding(get: { folded.contains(section.id) }, set: { if $0 { folded.insert(section.id) } else { folded.remove(section.id) } }))
                     }
                 }

@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { CalendarDays, ChevronLeft, ChevronRight, List } from 'lucide-react';
 import { addMonths, monthOf, showOptions } from '../lib/schedule.js';
 import { cn } from '../lib/utils.js';
-import { buttonVariants } from './ui/button.js';
+import { Button, buttonVariants } from './ui/button.js';
 
 export const monthLabel = (month) => new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${month}-01T12:00:00Z`));
 
@@ -37,7 +37,9 @@ export default function UpcomingNav({ view, month, today, show = 'all' }) {
           <Link href={href('calendar', addMonths(month, -1), show)} aria-label="Previous month" className={buttonVariants({ variant: 'ghost', size: 'icon' })}><ChevronLeft /></Link>
           <span className="min-w-36 text-center text-sm font-medium">{monthLabel(month)}</span>
           <Link href={href('calendar', addMonths(month, 1), show)} aria-label="Next month" className={buttonVariants({ variant: 'ghost', size: 'icon' })}><ChevronRight /></Link>
-          {month !== thisMonth ? <Link href={href('calendar', thisMonth, show)} className={buttonVariants({ variant: 'outline', size: 'sm' })}>Today</Link> : null}
+          {month === thisMonth
+            ? <Button type="button" variant="outline" size="sm" disabled>Today</Button>
+            : <Link href={href('calendar', thisMonth, show)} className={buttonVariants({ variant: 'outline', size: 'sm' })}>Today</Link>}
         </>
       ) : null}
     </div>

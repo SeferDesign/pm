@@ -3,7 +3,7 @@ import { ChevronLeft, ChevronRight, Settings } from 'lucide-react';
 import { dayLabel, following, previous } from '../lib/plan.js';
 import { mondayOf } from '../lib/schedule.js';
 import { cn } from '../lib/utils.js';
-import { buttonVariants } from './ui/button.js';
+import { Button, buttonVariants } from './ui/button.js';
 
 const href = (kind, date) => `/plan?kind=${kind}&date=${date}`;
 
@@ -21,7 +21,9 @@ export default function PlanNav({ kind, date, today }) {
       <Link href={href(kind, previous(date, kind))} aria-label={`Previous ${kind}`} className={buttonVariants({ variant: 'ghost', size: 'icon' })}><ChevronLeft /></Link>
       <span className="min-w-32 text-center text-sm font-medium">{label}</span>
       <Link href={href(kind, following(date, kind))} aria-label={`Next ${kind}`} className={buttonVariants({ variant: 'ghost', size: 'icon' })}><ChevronRight /></Link>
-      {date !== today ? <Link href={href(kind, today)} className={buttonVariants({ variant: 'outline', size: 'sm' })}>Today</Link> : null}
+      {(kind === 'week' ? mondayOf(date) === mondayOf(today) : date === today)
+        ? <Button type="button" variant="outline" size="sm" disabled>Today</Button>
+        : <Link href={href(kind, today)} className={buttonVariants({ variant: 'outline', size: 'sm' })}>Today</Link>}
       <Link href="/plan/settings" className={cn(buttonVariants({ variant: 'ghost', size: 'sm' }), 'ml-auto')}><Settings aria-hidden="true" /> Settings</Link>
     </div>
   );

@@ -5,7 +5,8 @@ import SwiftUI
 
 // MARK: Today
 
-/// What needs working on now: overdue, planned or due today, and tomorrow, with the day's events and plan beside it (above it on the iPhone).
+/// What needs working on now: overdue, planned or due today, and tomorrow, with the day's calendar events among the tasks and the plan
+/// beside it (above it on the iPhone). Any other day can be looked at with the arrows; the page always opens on today.
 struct TodayScreen: View {
     #if !os(macOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -13,43 +14,113 @@ struct TodayScreen: View {
     #else
     private var phone: Bool { false }
     #endif
+    @Environment(AppRouter.self) private var router
+    /// The day shown. Never remembered: coming back to the page (or ⌘T) is today again.
+    @State private var day = Day.today()
+
+    /// The previous and next day, and back to today: with the day's name, under the title on a narrow screen.
+    private var dayButtons: some View {
+        HStack(spacing: 8) {
+            Button { day = Day.adding(-1, to: day) } label: { Lucide("chevron-left") }.buttonStyle(.quiet).help("Previous day").accessibilityLabel("Previous day")
+            Button("Today") { day = Day.today() }.buttonStyle(.quiet).disabled(day == Day.today())
+            Button { day = Day.adding(1, to: day) } label: { Lucide("chevron-right") }.buttonStyle(.quiet).help("Next day").accessibilityLabel("Next day")
+        }
+    }
 
     var body: some View {
         VStack(spacing: 0) {
             // New task and Sync are toolbar items, not buttons on the page.
-            PageTitle("Today").syncToolbar()
+            PageTitle(title: "Today", subtitle: day == Day.today() ? nil : Day.label(day)) { dayButtons }.syncToolbar()
             Divider().overlay(Theme.divider)
+            Loaded(load: { [day] session in try await Self.load(session, day: day) }) { content, _ in
+                page(content)
+            }
+            // Another day is read again (its events, plan and tasks).
+            .id(day)
+        }
+        .onChange(of: router.todayRequests) { day = Day.today() }
+        .onDisappear { day = Day.today() }
+    }
+
+    /// What the page lists: the tasks with a day, the ones waiting on someone else (an older server has no waiting filter, and answers
+    /// with none), the day's events and plan, and (for a day that is past) what was finished on it.
+    struct Content: Sendable {
+        var day: String
+        var scheduled: [PMTask]
+        var waiting: [PMTask]
+        var events: [CalendarEvent] = []
+        var plan: Plan?
+        var completed: [PMTask] = []
+        /// Why the events could not be read, when they could not.
+        var problem: String?
+    }
+
+    /// Everything the page shows, read at once (the tasks, the day's events, its plan and what was finished) rather than one after another.
+    static func load(_ session: AppSession, day: String) async throws -> Content {
+        let today = Day.today()
+        async let scheduled: [PMTask] = session.get("/tasks", query: ["scheduled": "true", "limit": "500"])
+        async let waiting: [PMTask] = day == today ? ((try? await session.get("/tasks", query: ["hold": "waiting", "limit": "200"])) ?? []) : []
+        // Today also lists tomorrow; any other day is that day alone.
+        async let events: Result<CalendarEvents, Error> = {
+            do { return .success(try await session.get("/calendar/events", query: ["from": day, "to": day == today ? Day.adding(1, to: today) : day])) } catch { return .failure(error) }
+        }()
+        async let plan: Plan? = try? await TodaySidebar.plan(session, day: day)
+        async let completed: CompletedTasks? = day < today ? (try? await session.get("/calendar/completed", query: ["from": day, "to": day])) : nil
+        var content = Content(day: day, scheduled: try await scheduled, waiting: await waiting.filter(\.isWaiting))
+        switch await events {
+        case .success(let found):
+            content.events = found.events
+            content.problem = found.problems?.first
+        case .failure(let error):
+            content.problem = "Events could not be read: \(error.localizedDescription)"
+        }
+        content.plan = await plan
+        content.completed = await completed?.days[day] ?? []
+        return content
+    }
+
+    @ViewBuilder private func page(_ content: Content) -> some View {
+        let sections = Self.agendaSections(content) + Self.waitingSections(content.waiting)
+        let list = TaskSections(sections: sections, empty: content.day == Day.today()
+            ? "Nothing is overdue, or planned or due today or tomorrow. See Upcoming for what is further out."
+            : "Nothing is planned, due or on your calendar for \(Day.label(content.day)).")
+        let sidebar = TodaySidebar(day: content.day, agenda: TodayAgenda(events: content.events, plan: content.plan, problem: content.problem), inline: phone)
+        // A day that is over is not planned any more: no plan beside it.
+        let planned = content.day >= Day.today()
+        VStack(spacing: 0) {
+            CapacityBannerLoader(from: content.day, to: content.day == Day.today() ? Day.adding(1, to: content.day) : content.day)
             if phone {
-                // One column: the day's events and plan, then the tasks.
-                tasks(in: { content in VStack(alignment: .leading, spacing: 0) { TodaySidebar(inline: true); Divider().overlay(Theme.divider); content } })
+                // One column: the day's plan, then the tasks and events.
+                ScrollView { VStack(alignment: .leading, spacing: 0) { if planned { sidebar; Divider().overlay(Theme.divider) }; list } }
             } else {
                 HStack(spacing: 0) {
-                    tasks(in: { $0 })
-                    Divider().overlay(Theme.divider)
-                    TodaySidebar().frame(width: 320)
+                    ScrollView { list }
+                    if planned {
+                        Divider().overlay(Theme.divider)
+                        sidebar.frame(width: 320)
+                    }
                 }
             }
         }
     }
 
-    /// What the page lists: the tasks with a day, and the ones waiting on someone else (an older server has no waiting filter, and answers with none).
-    struct Content: Sendable {
-        var scheduled: [PMTask]
-        var waiting: [PMTask]
-    }
-
-    private func tasks<Wrapper: View>(in wrap: @escaping (TaskSections) -> Wrapper) -> some View {
-        Loaded(load: { session in
-            let scheduled: [PMTask] = try await session.get("/tasks", query: ["scheduled": "true", "limit": "500"])
-            let waiting: [PMTask] = (try? await session.get("/tasks", query: ["hold": "waiting", "limit": "200"])) ?? []
-            return Content(scheduled: scheduled, waiting: waiting.filter(\.isWaiting))
-        }) { content, _ in
-            let sections = Self.sections(content.scheduled) + Self.waitingSections(content.waiting)
-            VStack(spacing: 0) {
-                CapacityBannerLoader(from: Day.today(), to: Day.adding(1, to: Day.today()))
-                ScrollView { wrap(TaskSections(sections: sections, empty: "Nothing is overdue, or planned or due today or tomorrow. See Upcoming for what is further out.")) }
-            }
+    /// Today: Overdue, Today and Tomorrow, each with its events among its tasks. Another day: that day alone, and what was finished on it.
+    static func agendaSections(_ content: Content, today: String = Day.today()) -> [TaskSection] {
+        let open = content.scheduled.filter { !$0.isWaiting }.sorted { ($0.scheduledDay ?? "9") < ($1.scheduledDay ?? "9") }
+        let times = DayAgenda.plannedTimes(content.plan)
+        func entries(_ day: String, _ tasks: [PMTask]) -> [AgendaEntry] {
+            DayAgenda.entries(day: day, today: today, tasks: tasks, events: content.events.filter { $0.days.contains(day) }, times: times)
         }
+        func section(_ title: String, _ day: String, tint: Color = Theme.secondary) -> TaskSection {
+            TaskSection(title: title, tasks: [], tint: tint, entries: entries(day, open.filter { $0.scheduledDay == day }))
+        }
+        if content.day == today {
+            let late = open.filter { ($0.scheduledDay ?? today) < today }
+            return [TaskSection(title: "Overdue", tasks: [], tint: Theme.danger, entries: DayAgenda.entries(day: today, today: today, tasks: late, events: [])),
+                    section("Today", today), section("Tomorrow", Day.adding(1, to: today))]
+        }
+        return [section(Day.relative(content.day, today: today) == Day.short(content.day) ? Day.label(content.day) : Day.relative(content.day, today: today), content.day),
+                TaskSection(title: "Completed", tasks: content.completed, tint: Theme.success, icon: "circle-check")]
     }
 
     /// The Overdue, Today and Tomorrow sections of the upcoming buckets. A waiting task is not worked on, so it is listed under Waiting instead.

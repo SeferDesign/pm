@@ -279,6 +279,33 @@ struct SnapshotTests {
         }
     }
 
+    /// The Today page's list: events among the tasks, with late and important tasks marked.
+    @MainActor @Test func drawsTheTodayList() async throws {
+        let today = Day.today()
+        func task(_ id: Int, _ title: String, due: String? = nil, planned: String? = nil, priority: String? = nil, focus: Bool = false) -> PMTask {
+            PMTask(id: id, title: title, source: "linear", state: "open", priority: priority, dueDate: due, plannedFor: planned, focus: focus, clientName: "Acme Co", projectName: "Marketing site")
+        }
+        func event(_ key: String, _ title: String, _ start: String, _ end: String, allDay: Bool = false) -> CalendarEvent {
+            CalendarEvent(key: key, title: title, allDay: allDay, free: false, days: [today], location: nil, startLocal: "\(today)T\(start)", endLocal: "\(today)T\(end)", calendar: "Work", color: "#019eff", videoUrl: nil)
+        }
+        let late = [task(1, "Fix checkout redirect loop", due: Day.adding(-3, to: today)), task(2, "Send revised quote", planned: Day.adding(-1, to: today))]
+        let todays = [task(3, "Update DNS records", due: today), task(4, "Review pull request", planned: today, focus: true), task(5, "Write launch announcement", planned: today, priority: "Urgent")]
+        let events = [event("a", "Company offsite", "00:00", "23:59", allDay: true), event("b", "Team standup", "09:00", "09:15"), event("c", "Acme weekly sync", "11:30", "12:00"), event("d", "Sprint retro", "16:00", "17:00")]
+        let times = [4: "\(today)T10:00", 5: "\(today)T14:30"]
+        let sections = [
+            TaskSection(title: "Overdue", tasks: [], tint: Theme.danger, entries: DayAgenda.entries(day: today, today: today, tasks: late, events: [])),
+            TaskSection(title: "Today", tasks: [], entries: DayAgenda.entries(day: today, today: today, tasks: todays, events: events, times: times))
+        ]
+        for dark in [true, false] {
+            #if os(macOS)
+            await renderInWindow(ScrollView { TaskSections(sections: sections) }, name: "today-list", dark: dark, size: CGSize(width: 900, height: 620))
+            await renderInWindow(ScrollView { TaskSections(sections: sections) }, name: "today-list-phone", dark: dark, size: CGSize(width: 390, height: 900))
+            #else
+            render(ScrollView { TaskSections(sections: sections) }, name: "today-list-ios", dark: dark, size: CGSize(width: 390, height: 900))
+            #endif
+        }
+    }
+
     #if os(macOS)
     @MainActor @Test func drawsTheShortcutSettings() {
         for dark in [true, false] {
