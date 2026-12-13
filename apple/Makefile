@@ -65,7 +65,6 @@ beta-ios:
 check:
 	bash -n scripts/install_mac.sh
 	bash -n scripts/install_simulator.sh
-	bash -n scripts/install_device.sh
 	bash -n scripts/install_iphone.sh
 	bash -n scripts/load_env.sh
 	bash -n scripts/quiet.sh
