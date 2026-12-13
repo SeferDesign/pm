@@ -23,8 +23,9 @@ async function isValidSession(token) {
 export async function proxy(request) {
   const { pathname } = request.nextUrl;
   // Signing in and recovering a password need no session. The /api routes check the session themselves, and the OAuth
-  // provider callbacks only carry a code (the API is called with the session cookie there).
-  if (['/healthz', '/login', '/forgot-password', '/reset-password'].includes(pathname) || pathname.startsWith('/api/')) {
+  // provider callbacks only carry a code (the API is called with the session cookie there). /open/ passes a phone on to the app, which
+  // needs no session, and shows nothing private.
+  if (['/healthz', '/login', '/forgot-password', '/reset-password'].includes(pathname) || pathname.startsWith('/api/') || pathname.startsWith('/open/')) {
     return NextResponse.next();
   }
 

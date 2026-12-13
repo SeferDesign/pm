@@ -400,6 +400,8 @@ Until the app has run once they say to open it.
 `seferpm://tasks`, `seferpm://plan`, `seferpm://plan/week`, `seferpm://task/12`, `seferpm://project/<client>/<project>`, `seferpm://client/<client>`, and the
 name of any page (`seferpm://upcoming`).
 
+A calendar or chat app often makes only `https` addresses clickable, so pm's web app answers `/open/<the same path>` (`https://pm.example.com/open/project/acme/site?to=/projects/1`): it opens the app, and goes to the web page named by `to` (a path on pm's own site) when the app does not take over. It needs no sign-in. Booked plans use it for their `App:` link.
+
 ## How it is built
 
 `apple/PM.xcodeproj` uses synchronised folders, so a new Swift file in `PM/` is part of the app with no project edits.

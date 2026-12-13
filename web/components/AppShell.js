@@ -111,7 +111,7 @@ function SidebarBrand({ brand }) {
 }
 
 // Pages shown without the app around them: signing in, recovering a password, and approving an app.
-const barePaths = ['/login', '/forgot-password', '/reset-password', '/oauth'];
+const barePaths = ['/login', '/forgot-password', '/reset-password', '/oauth', '/open'];
 
 function AccountMenu({ user, version }) {
   const router = useRouter();
