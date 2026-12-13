@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The Meeting workflow, the same page as the web app's: choose a client and (optionally) one of its projects, and pm starts a note for
+/// New Meeting, the same page as the web app's: choose a client and (optionally) one of its projects, and pm starts a note for
 /// the meeting, tied to them, with room for an agenda, the notes and action items, and opens it. On the Mac the meeting can also be
 /// recorded instead (Call Transcription): a folder with your own Notes.md beside a live Transcript.md.
 struct MeetingScreen: View {
@@ -20,7 +20,7 @@ struct MeetingScreen: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            PageTitle("Meeting")
+            PageTitle("New Meeting")
             Divider().overlay(Theme.divider)
             Form {
                 Section {

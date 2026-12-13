@@ -88,4 +88,10 @@ export function eventsByDay(events) {
 export const EVENT_DAYS_AHEAD = 90;
 
 /** The day an event is listed under: the first of its days that is not past (one still going on today is today's), else its first. */
+/**
+ * Whether a timed event has already ended, on the day it is listed under: only on today itself (`now` is local text, "2026-12-14T09:30").
+ * An all-day event lasts the whole day, and one that runs past midnight is not over until its end.
+ */
+export const eventEnded = (event, day, now) => Boolean(now) && !event.all_day && day === now.slice(0, 10) && event.end_local <= now;
+
 export const listedDay = (event, today) => event.days.find((day) => day >= today) ?? event.days[0];

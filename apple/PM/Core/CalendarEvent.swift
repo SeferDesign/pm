@@ -20,6 +20,12 @@ nonisolated struct CalendarEvent: Codable, Hashable, Identifiable, Sendable {
 
     var id: String { key }
 
+    /// Whether it has already ended, on the day it is listed under: only on today itself (`now` is local text, "2026-12-14T09:30").
+    /// An all-day event lasts the whole day, and one that runs past midnight is not over until its end.
+    func hasEnded(on day: String, now: String) -> Bool {
+        !allDay && day == String(now.prefix(10)) && endLocal <= now
+    }
+
     /// When it is on `day`: "9:30 AM – 9:45 AM", "From 11 PM", "Until 2 AM" or "All day".
     func when(on day: String, locale: Locale = .autoupdatingCurrent) -> String {
         let startDay = Clock.day(startLocal), endDay = Clock.day(endLocal)

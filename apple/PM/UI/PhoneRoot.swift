@@ -15,7 +15,7 @@ struct PhoneRoot: View {
 
     enum PhoneTab: Hashable { case home, plan, tasks, more, newTask }
 
-    private static let moreRoutes: [Route] = [.inProgress, .notes, .projects, .upcoming, .review, .wrapup, .clients, .onboarding, .meeting, .sources, .linear, .accounts, .agentRuns, .usage]
+    private static let moreRoutes: [Route] = [.inProgress, .upcoming, .wrapup, .review, .notes, .projects, .clients, .agentRuns, .usage, .connections]
 
     var body: some View {
         TabView(selection: $tab) {
@@ -155,9 +155,8 @@ struct PhoneRoot: View {
         case .clients: ClientsScreen(stacked: false)
         case .onboarding: OnboardingScreen()
         case .meeting: MeetingScreen()
-        case .sources: SourcesScreen()
+        case .connections: ConnectionsScreen()
         case .linear: LinearScreen()
-        case .accounts: AccountsScreen()
         default: EmptyView()
         }
     }

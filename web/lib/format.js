@@ -51,6 +51,11 @@ export function formatDate(value) {
 /** Today as "YYYY-MM-DD" in your timezone. */
 export const today = () => todayFormat().format(new Date());
 
+const nowFormat = once(() => new Intl.DateTimeFormat('sv-SE', { timeZone: zone(), year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }));
+
+/** The moment as local text in your timezone, "2026-12-14T09:30", the way events give their times (so the two compare as text). */
+export const nowLocal = (now = new Date()) => nowFormat().format(now).replace(' ', 'T');
+
 /** Whether pm can start, finish, reopen or close the task at its source. Bitbucket tasks (pull requests and issues) are read only. */
 export const canChangeStatus = (task) => task.source !== 'bitbucket';
 

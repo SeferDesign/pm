@@ -1,15 +1,14 @@
 import Link from 'next/link';
 import { Link2, Plus, RefreshCw } from 'lucide-react';
-import { getApiData, getLinks } from '../../lib/api.js';
-import { clientColor, linkTarget, plural, sourceUrl } from '../../lib/format.js';
-import { newClientHref, newProjectHref } from '../../lib/linear.js';
-import BrandIcon from '../../components/BrandIcon.js';
-import Notice from '../../components/Notice.js';
-import PageHeading from '../../components/PageHeading.js';
-import { Badge } from '../../components/ui/badge.js';
-import { Button } from '../../components/ui/button.js';
+import { getApiData, getLinks } from '../../../lib/api.js';
+import { clientColor, linkTarget, plural, sourceUrl } from '../../../lib/format.js';
+import { newClientHref, newProjectHref } from '../../../lib/linear.js';
+import BrandIcon from '../../../components/BrandIcon.js';
+import Notice from '../../../components/Notice.js';
+import { Badge } from '../../../components/ui/badge.js';
+import { Button } from '../../../components/ui/button.js';
 
-export const metadata = { title: 'Linear' };
+export const metadata = { title: 'Connections: Linear' };
 
 const finished = (project) => ['completed', 'canceled'].includes(project.status_type);
 
@@ -57,14 +56,18 @@ export default async function LinearPage({ searchParams }) {
   const tied = data.initiatives.filter((initiative) => initiative.client).length;
   return (
     <>
-      <PageHeading title="Linear" description="Every project and initiative your connected Linear accounts can see, and whether pm follows it. Creating a project or client here starts it tied to the Linear one.">
-        <Button asChild size="sm" variant="outline"><Link href={`/linear?${new URLSearchParams({ ...(show && { show }), refresh: 'true' })}`}><RefreshCw aria-hidden="true" /> Refresh</Link></Button>
-      </PageHeading>
-      {!data.connected ? <Notice title="No Linear account connected">Connect one under Accounts to see its projects and initiatives here.</Notice> : (
+      <div className="section-heading">
+        <div className="grid gap-1">
+          <h2>Linear</h2>
+          <p className="page-description">Every project and initiative your connected Linear accounts can see, and whether pm follows it. Creating a project or client here starts it tied to the Linear one.</p>
+        </div>
+        <Button asChild size="sm" variant="outline"><Link href={`/connections/linear?${new URLSearchParams({ ...(show && { show }), refresh: 'true' })}`}><RefreshCw aria-hidden="true" /> Refresh</Link></Button>
+      </div>
+      {!data.connected ? <Notice title="No Linear account connected">Connect one under Connections, Accounts to see its projects and initiatives here.</Notice> : (
         <>
           <nav className="filter-row text-sm" aria-label="Show">
-            <Link href="/linear" className={waiting ? 'text-muted-foreground hover:text-foreground' : 'font-semibold'}>All</Link>
-            <Link href="/linear?show=waiting" className={waiting ? 'font-semibold' : 'text-muted-foreground hover:text-foreground'}>Not in pm yet</Link>
+            <Link href="/connections/linear" className={waiting ? 'text-muted-foreground hover:text-foreground' : 'font-semibold'}>All</Link>
+            <Link href="/connections/linear?show=waiting" className={waiting ? 'font-semibold' : 'text-muted-foreground hover:text-foreground'}>Not in pm yet</Link>
           </nav>
           {data.problems.length ? <ul className="grid gap-1 text-sm text-danger">{data.problems.map((problem) => <li key={problem}>{problem}</li>)}</ul> : null}
           <section className="grid gap-3">

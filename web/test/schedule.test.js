@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addDays, addMonths, bucketTasks, monthWeeks, nextMonday, scheduledDay, tasksByDay } from '../lib/schedule.js';
+import { addDays, addMonths, bucketTasks, eventEnded, monthWeeks, nextMonday, scheduledDay, tasksByDay } from '../lib/schedule.js';
 
 test('days add and roll over months, and the next Monday is always ahead', () => {
   assert.equal(addDays('2026-12-30', 3), '2027-01-02');
@@ -51,4 +51,16 @@ test('a waiting task is scheduled for its follow-up day, and for none when it ha
   assert.equal(scheduledDay({ hold: 'in_review', planned_for: '2026-12-10' }), '2026-12-10');
   const buckets = bucketTasks([{ id: 1, ...waiting }, { id: 2, hold: 'waiting', follow_up_on: '2026-12-12' }], '2026-12-12');
   assert.deepEqual([buckets.today.map((task) => task.id), buckets.overdue.length], [[2], 0]);
+});
+
+test('an event is over only on today, once its end has passed', () => {
+  const meeting = { all_day: false, start_local: '2026-12-14T09:00', end_local: '2026-12-14T09:30' };
+  const now = '2026-12-14T09:30';
+  assert.equal(eventEnded(meeting, '2026-12-14', '2026-12-14T09:29'), false);
+  assert.equal(eventEnded(meeting, '2026-12-14', now), true);
+  assert.equal(eventEnded(meeting, '2026-12-14', null), false); // before the browser knows the time
+  assert.equal(eventEnded(meeting, '2026-12-15', now), false); // tomorrow's list is not today
+  assert.equal(eventEnded({ ...meeting, all_day: true }, '2026-12-14', '2026-12-14T23:59'), false);
+  // From 11 PM into tomorrow: listed under today, but not over until it ends.
+  assert.equal(eventEnded({ all_day: false, start_local: '2026-12-14T23:00', end_local: '2026-12-15T01:00' }, '2026-12-14', '2026-12-14T23:30'), false);
 });

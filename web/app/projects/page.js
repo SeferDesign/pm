@@ -21,7 +21,7 @@ export default async function ProjectsPage({ searchParams }) {
   return (
     <>
       <PageHeading title="Projects" description="A project gathers a client's GitHub repositories, ClickUp lists and other task sources, plus the folder where its code lives.">
-        <Button asChild size="sm"><Link href="/projects/new"><Plus aria-hidden="true" /> Add project</Link></Button>
+        <Button asChild size="sm"><Link href="/projects/new"><Plus aria-hidden="true" /> Add Project</Link></Button>
       </PageHeading>
       <form className="filter-row" action="/projects">
         <Input name="q" defaultValue={params.q || ''} placeholder="Search…" className="w-56" aria-label="Search" />

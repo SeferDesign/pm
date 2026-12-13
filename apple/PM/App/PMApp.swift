@@ -31,51 +31,62 @@ struct PMApp: App {
         .commands {
             // New task takes File's ⌘N from New Window (the one window is the app; a seferpm:// link goes to it).
             CommandGroup(replacing: .newItem) {
-                menuButton("New Task…", .newTaskInApp) { Shared.router.startNewTask() }
-                // Call Transcription: the Record sheet (set up in Settings first; nothing while a recording is going).
-                menuButton("New Recording…", .recordInApp) {
-                    guard !CallTranscription.shared.recorder.isRecording else { return }
-                    CallTranscription.shared.recordRequest = CTRecordRequest()
-                    MainWindow.show()
-                }
-                menuButton("Open Launcher", .launcherInApp) { LauncherPanel.shared.toggle() }
-                Divider()
-                menuButton("Sync", .syncInApp) { Task { await Shared.session.sync() } }
+                Group {
+                    menuButton("New Task…", .newTaskInApp, icon: "circle-plus") { Shared.router.startNewTask() }
+                    // Call Transcription: the Record sheet (set up in Settings first; nothing while a recording is going).
+                    menuButton("New Recording…", .recordInApp, icon: "mic") {
+                        guard !CallTranscription.shared.recorder.isRecording else { return }
+                        CallTranscription.shared.recordRequest = CTRecordRequest()
+                        MainWindow.show()
+                    }
+                    menuButton("Open Launcher", .launcherInApp, icon: "search") { LauncherPanel.shared.toggle() }
+                    Divider()
+                    menuButton("Sync", .syncInApp, icon: "refresh-cw") { Task { await Shared.session.sync() } }
+                }.menuIcons()
             }
             CommandMenu("Go") {
-                ForEach(Array(Route.allCases.prefix(8).enumerated()), id: \.element) { index, route in
-                    Button(route.title) { router.show(route) }.keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: .command)
-                }
-                Divider()
-                // On the Plan page and Upcoming's calendar: back to today, from any day, week or month.
-                Button("Jump to Today") { router.jumpToToday() }.keyboardShortcut("t", modifiers: .command)
+                Group {
+                    ForEach(Array(Route.sidebarOrder.prefix(9).enumerated()), id: \.element) { index, route in
+                        Button(route.title, icon: route.icon) { router.show(route) }.keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: .command)
+                    }
+                    Divider()
+                    // On the Plan page and Upcoming's calendar: back to today, from any day, week or month.
+                    Button("Jump to Today", icon: "calendar-check") { router.jumpToToday() }.keyboardShortcut("t", modifiers: .command)
+                }.menuIcons()
             }
         }
 
         MenuBarExtra(isInserted: $menuBarIcon) {
-            MenuBarTasks().environment(session).environment(router)
-            Button("Start Next Task") { Task { await session.startNextTask() } }
-                .disabled(NextTask.pick(session.todayTasks) == nil)
-            Button("Plan My Day") { router.openPlan(kind: "day", date: Day.today()); MainWindow.show() }
-            Button("Search…") { LauncherPanel.shared.toggle() }
-            Button("New Task…") { NewTaskPanel.shared.show() }
-            Button("Open pm") { MainWindow.show() }
-            Divider()
-            if CallTranscription.shared.recorder.isRecording {
-                Button(CallTranscription.shared.recorder.isPaused ? "Resume recording" : "Pause recording") {
-                    if CallTranscription.shared.recorder.isPaused { CallTranscription.shared.resumeMeeting() } else { CallTranscription.shared.pauseMeeting() }
+            // Every item has an icon (a menu shows only the titles unless it is told to draw them too).
+            Group {
+                MenuBarTasks().environment(session).environment(router)
+                Button("Start Next Task", icon: "rocket") { Task { await session.startNextTask() } }
+                    .disabled(NextTask.pick(session.todayTasks) == nil)
+                Button("Plan My Day", icon: "calendar-clock") { router.openPlan(kind: "day", date: Day.today()); MainWindow.show() }
+                Button("Search…", icon: "search") { LauncherPanel.shared.toggle() }
+                Button("New Task…", icon: "circle-plus") { NewTaskPanel.shared.show() }
+                Button("Open pm", icon: "app-window") { MainWindow.show() }
+                Divider()
+                if CallTranscription.shared.recorder.isRecording {
+                    if CallTranscription.shared.recorder.isPaused {
+                        Button("Resume Recording", icon: "circle-dot") { CallTranscription.shared.resumeMeeting() }
+                    } else {
+                        Button("Pause Recording", icon: "circle-pause") { CallTranscription.shared.pauseMeeting() }
+                    }
+                    // Red while it is going: a recording is the one thing here you would not want to forget.
+                    Button("Stop Recording", icon: "circle-x", tint: Theme.danger) { CallTranscription.shared.stopMeeting() }
+                } else {
+                    Button("Start Recording a Meeting…", icon: "mic") {
+                        CallTranscription.shared.recordRequest = CTRecordRequest()
+                        MainWindow.show()
+                    }
                 }
-                Button("Stop recording") { CallTranscription.shared.stopMeeting() }
-            } else {
-                Button("Start recording a meeting…") {
-                    CallTranscription.shared.recordRequest = CTRecordRequest()
-                    MainWindow.show()
-                }
+                Button("Sync", icon: "refresh-cw") { Task { await session.sync() } }
+                Divider()
+                SettingsLink { Label("Settings…", menuIcon: "settings") }
+                Button("Quit pm", icon: "power") { NSApp.terminate(nil) }.keyboardShortcut("q")
             }
-            Button("Sync") { Task { await session.sync() } }
-            Divider()
-            SettingsLink { Text("Settings…") }
-            Button("Quit pm") { NSApp.terminate(nil) }.keyboardShortcut("q")
+            .menuIcons()
         } label: {
             MenuBarLabel().environment(session)
         }
@@ -86,12 +97,12 @@ struct PMApp: App {
     }
 
     /// A menu item that shows the shortcut you chose (a global shortcut itself is `HotKey`'s).
-    @ViewBuilder private func menuButton(_ title: String, _ action: ShortcutAction, run: @escaping () -> Void) -> some View {
+    @ViewBuilder private func menuButton(_ title: String, _ action: ShortcutAction, icon: String, run: @escaping () -> Void) -> some View {
         let shortcut = shortcuts.shortcut(action)
         if let shortcut, let key = shortcut.menuKey {
-            Button(title, action: run).keyboardShortcut(KeyEquivalent(key), modifiers: Self.eventModifiers(shortcut))
+            Button(title, icon: icon, action: run).keyboardShortcut(KeyEquivalent(key), modifiers: Self.eventModifiers(shortcut))
         } else {
-            Button(title, action: run)
+            Button(title, icon: icon, action: run)
         }
     }
 

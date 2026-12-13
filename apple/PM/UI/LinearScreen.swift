@@ -28,7 +28,7 @@ struct LinearScreen: View {
                     Divider().overlay(Theme.divider)
                     list(overview)
                 } else {
-                    EmptyNote(text: "No Linear account is connected. Connect one on the web app's Accounts page.")
+                    EmptyNote(text: "No Linear account is connected. Connect one in the web app, under Connections, Accounts.")
                     Spacer()
                 }
             }

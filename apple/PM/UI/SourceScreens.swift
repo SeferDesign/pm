@@ -1,49 +1,74 @@
 import SwiftUI
 
-// The pages of the web app for the sources and the accounts connected to them.
+// The web app's Connections page: the sources tasks come from, and the accounts connected to them, as two tabs.
 
-// MARK: Sources, accounts
+// MARK: Connections
+
+struct ConnectionsScreen: View {
+    @Environment(AppSession.self) private var session
+    @Environment(AppRouter.self) private var router
+
+    var body: some View {
+        @Bindable var router = router
+        VStack(spacing: 0) {
+            PageTitle(title: "Connections") {
+                if router.connectionsTab == .sources {
+                    Button { Task { await session.sync() } } label: { Label("Sync now", icon: "refresh-cw") }.buttonStyle(.quiet)
+                }
+            }
+            Picker("Show", selection: $router.connectionsTab) {
+                ForEach(ConnectionsTab.allCases) { Text($0.title).tag($0) }
+            }
+            .pickerStyle(.segmented).labelsHidden()
+            .padding(.horizontal, 20).padding(.bottom, 12)
+            Divider().overlay(Theme.divider)
+            switch router.connectionsTab {
+            case .sources: SourcesScreen()
+            case .accounts: AccountsScreen()
+            }
+        }
+    }
+}
 
 struct SourcesScreen: View {
     @Environment(AppSession.self) private var session
+    @Environment(AppRouter.self) private var router
 
     var body: some View {
         Loaded(load: { session in
             SourcesData(runs: try await session.get("/sync") as [SyncRun], webhooks: (try? await session.get("/webhooks") as WebhookList)?.webhooks ?? [])
         }) { data, _ in
             let runs = data.runs
-            VStack(spacing: 0) {
-                PageTitle(title: "Sources") {
-                    Button { Task { await session.sync() } } label: { Label("Sync now", icon: "refresh-cw") }.buttonStyle(.quiet)
-                }
-                Divider().overlay(Theme.divider)
-                ScrollView {
-                    LazyVStack(spacing: 0) {
-                        ForEach(runs) { run in
-                            VStack(alignment: .leading, spacing: 4) {
-                                HStack {
-                                    Lucide(run.ok ? "circle-check" : "triangle-alert").foregroundStyle(run.ok ? Theme.success : Theme.danger)
-                                    Text(run.source.capitalized).font(Theme.body.weight(.medium))
-                                    Spacer()
-                                    Text("\(run.itemCount ?? 0) items").font(Theme.small).foregroundStyle(Theme.secondary)
-                                }
-                                if let problems = run.problems, !problems.isEmpty {
-                                    ForEach(problems, id: \.scope) { problem in
-                                        Text("\(problem.name ?? problem.scope): \(problem.message ?? "failed")").font(Theme.small).foregroundStyle(Theme.danger).textSelection(.enabled)
-                                    }
-                                } else if let message = run.message, !message.isEmpty {
-                                    Text(message).font(Theme.small).foregroundStyle(run.ok ? Theme.secondary : Theme.danger).textSelection(.enabled)
-                                }
-                                if let hook = data.webhooks.first(where: { $0.source == run.source }) {
-                                    Text("Live updates: \(hook.stateText)").font(Theme.small).foregroundStyle(hook.live ? Theme.success : Theme.secondary)
-                                }
-                                if let allowance = run.allowanceText {
-                                    Text("API allowance: \(allowance)").font(Theme.small).foregroundStyle(Theme.secondary)
-                                }
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    ForEach(runs) { run in
+                        VStack(alignment: .leading, spacing: 4) {
+                            HStack {
+                                Lucide(run.ok ? "circle-check" : "triangle-alert").foregroundStyle(run.ok ? Theme.success : Theme.danger)
+                                Text(run.source.capitalized).font(Theme.body.weight(.medium))
+                                Spacer()
+                                Text("\(run.itemCount ?? 0) items").font(Theme.small).foregroundStyle(Theme.secondary)
                             }
-                            .padding(14)
-                            Divider().overlay(Theme.divider)
+                            if let problems = run.problems, !problems.isEmpty {
+                                ForEach(problems, id: \.scope) { problem in
+                                    Text("\(problem.name ?? problem.scope): \(problem.message ?? "failed")").font(Theme.small).foregroundStyle(Theme.danger).textSelection(.enabled)
+                                }
+                            } else if let message = run.message, !message.isEmpty {
+                                Text(message).font(Theme.small).foregroundStyle(run.ok ? Theme.secondary : Theme.danger).textSelection(.enabled)
+                            }
+                            if let hook = data.webhooks.first(where: { $0.source == run.source }) {
+                                Text("Live updates: \(hook.stateText)").font(Theme.small).foregroundStyle(hook.live ? Theme.success : Theme.secondary)
+                            }
+                            if let allowance = run.allowanceText {
+                                Text("API allowance: \(allowance)").font(Theme.small).foregroundStyle(Theme.secondary)
+                            }
+                            // Linear's projects and initiatives, and whether pm follows them, are a page of their own.
+                            if run.source == "linear" {
+                                Button { router.push(.linear) } label: { Label("Projects and Initiatives", icon: "link-2") }.buttonStyle(.quiet)
+                            }
                         }
+                        .padding(14)
+                        Divider().overlay(Theme.divider)
                     }
                 }
             }
@@ -59,16 +84,12 @@ struct AccountsScreen: View {
 
     var body: some View {
         Loaded(load: { session in try await session.get("/accounts") as Accounts }) { accounts, reload in
-            VStack(spacing: 0) {
-                PageTitle("Accounts")
-                Divider().overlay(Theme.divider)
-                ScrollView {
-                    if accounts.accounts.isEmpty { EmptyNote(text: "No accounts connected. Connect one on the web app's Accounts page.") }
-                    LazyVStack(spacing: 0) {
-                        ForEach(accounts.accounts) { account in
-                            row(account, reload: reload)
-                            Divider().overlay(Theme.divider)
-                        }
+            ScrollView {
+                if accounts.accounts.isEmpty { EmptyNote(text: "No accounts connected. Connect one in the web app, under Connections, Accounts.") }
+                LazyVStack(spacing: 0) {
+                    ForEach(accounts.accounts) { account in
+                        row(account, reload: reload)
+                        Divider().overlay(Theme.divider)
                     }
                 }
             }
@@ -146,7 +167,7 @@ struct AccountsScreen: View {
                 if result.working == true {
                     session.show(.success, "Enabled \(account.login)")
                 } else {
-                    session.show(.failure, "\(account.login) no longer works. Reconnect it on the web app's Accounts page.")
+                    session.show(.failure, "\(account.login) no longer works. Reconnect it in the web app, under Connections, Accounts.")
                     await reload()
                     await reconnect()
                     return
@@ -161,7 +182,7 @@ struct AccountsScreen: View {
 
     /// Signing in to an account happens in the browser: the provider sends it back to the web app, not to this one.
     private func reconnect() async {
-        guard let web = await session.webURL(), let url = URL(string: "\(web)/accounts") else {
+        guard let web = await session.webURL(), let url = URL(string: "\(web)/connections/accounts") else {
             session.show(.failure, "pm does not know the web app's address. Set PUBLIC_APP_URL on the server")
             return
         }

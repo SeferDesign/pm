@@ -157,33 +157,35 @@ final class LauncherModel {
         let session = Shared.session
         let planned = todaysPlan.map { !$0.isDrafting } ?? false
         var list: [LauncherItem] = []
-        list.append(line("new-task", "Create", "New task", "At GitHub, ClickUp or Linear", icon: "circle-plus", tint: Theme.accent, trailing: newTaskShortcut, keywords: "add create issue", .newTask))
+        list.append(line("new-task", "Create", "New Task", "At GitHub, ClickUp or Linear", icon: "circle-plus", tint: Theme.accent, trailing: newTaskShortcut, keywords: "add create issue", .newTask))
+        list.append(line("new-meeting", "Create", "New Meeting", "A note for the meeting, tied to the client or project", icon: "handshake", keywords: "add create note agenda call", .goTo(.meeting)))
+        list.append(line("onboard-client", "Create", "Onboard Client", "Set up a new client or project, in Linear too", icon: "rocket", keywords: "add create new project onboarding", .goTo(.onboarding)))
         if let next = NextTask.pick(session.todayTasks) {
-            list.append(line("start-next", "Create", "Start next task", next.title, icon: "sparkles", tint: Theme.accent, keywords: "agent work begin go", .startNext))
+            list.append(line("start-next", "Create", "Start Next Task", next.title, icon: "sparkles", tint: Theme.accent, keywords: "agent work begin go", .startNext))
         }
         if let plan = todaysPlan, !plan.isDrafting {
-            list.append(line("review", "Agenda", plan.isLocked ? "Open today's plan" : "Review today's plan",
+            list.append(line("review", "Agenda", plan.isLocked ? "Open Today's Plan" : "Review Today's Plan",
                                 "\(Clock.duration(plan.blocks.reduce(0) { $0 + $1.minutes })) across \(plan.blocks.count) \(plan.blocks.count == 1 ? "block" : "blocks")\(plan.isLocked ? ", on your calendar" : "")",
                                 icon: "calendar-clock", tint: Theme.accent, keywords: "agenda schedule", .reviewDay))
             if !plan.isLocked && !plan.blocks.isEmpty {
-                list.append(line("lock", "Agenda", "Approve & book today's plan", "Adds the blocks to your calendar", icon: "calendar-plus", tint: Theme.success, keywords: "confirm schedule", .lockDay))
+                list.append(line("lock", "Agenda", "Approve & Book Today's Plan", "Adds the blocks to your calendar", icon: "calendar-plus", tint: Theme.success, keywords: "confirm schedule", .lockDay))
             }
             if !plan.isLocked {
-                list.append(line("replan", "Agenda", "Plan my day again", "From scratch, with the same request", icon: "rotate-cw", keywords: "re-plan redo rerun", .replanDay))
+                list.append(line("replan", "Agenda", "Plan My Day Again", "From scratch, with the same request", icon: "rotate-cw", keywords: "re-plan redo rerun", .replanDay))
             }
         }
         if !planned {
-            list.append(line("plan-day", "Agenda", todaysPlan?.isDrafting == true ? "AI is planning today…" : "Plan my day", "From your calendars and tasks, with AI",
+            list.append(line("plan-day", "Agenda", todaysPlan?.isDrafting == true ? "AI is planning today…" : "Plan My Day", "From your calendars and tasks, with AI",
                                 icon: "sparkles", tint: Theme.accent, keywords: "agenda schedule today", .planDay))
         }
-        list.append(line("plan-week", "Agenda", "Plan my week", "Monday to Friday, around your meetings", icon: "calendar", keywords: "agenda schedule", .planWeek))
-        list.append(line("plan-tomorrow", "Agenda", "Plan tomorrow", icon: "sunrise", keywords: "agenda schedule", .planTomorrow))
-        list.append(line("waiting", "Agenda", "Waiting on others", "Tasks with the client or someone else, and when to follow up", icon: "hourglass", keywords: "agenda client waiting follow up review blocked", .waitingOnOthers))
-        list.append(line("wrapup", "Agenda", "Wrap up my day", "What got done, and carry the rest to tomorrow", icon: "sunset", keywords: "agenda end evening close carry over tomorrow shutdown", .goTo(.wrapup)))
-        list.append(line("weekly-review", "Agenda", "Weekly review", "Done, slipped and coming up, across clients", icon: "clipboard-check", keywords: "agenda summary week slipped last done", .goTo(.review)))
-        list.append(line("sync", "Commands", "Sync all sources", icon: "refresh-cw", keywords: "refresh update github clickup linear jira bitbucket", .sync))
+        list.append(line("plan-week", "Agenda", "Plan My Week", "Monday to Friday, around your meetings", icon: "calendar", keywords: "agenda schedule", .planWeek))
+        list.append(line("plan-tomorrow", "Agenda", "Plan Tomorrow", icon: "sunrise", keywords: "agenda schedule", .planTomorrow))
+        list.append(line("waiting", "Agenda", "Waiting on Others", "Tasks with the client or someone else, and when to follow up", icon: "hourglass", keywords: "agenda client waiting follow up review blocked", .waitingOnOthers))
+        list.append(line("wrapup", "Agenda", "End of Day", "What got done, and carry the rest to tomorrow", icon: "sunset", keywords: "agenda wrap up end evening close carry over tomorrow shutdown", .goTo(.wrapup)))
+        list.append(line("weekly-review", "Agenda", "Weekly Review", "Done, slipped and coming up, across clients", icon: "clipboard-check", keywords: "agenda summary week slipped last done", .goTo(.review)))
+        list.append(line("sync", "Commands", "Sync All Sources", icon: "refresh-cw", keywords: "refresh update github clickup linear jira bitbucket", .sync))
         #if os(macOS)
-        list.append(line("record", "Commands", "Record a meeting", "Transcribe the call on this Mac", icon: "mic", keywords: "call transcript notes", .recordMeeting))
+        list.append(line("record", "Commands", "Record a Meeting", "Transcribe the call on this Mac", icon: "mic", keywords: "call transcript notes", .recordMeeting))
         #endif
         list.append(line("settings", "Commands", "Settings", icon: "settings", keywords: "preferences options shortcuts account permissions accessibility microphone", .openSettings))
         #if os(macOS)
@@ -194,7 +196,8 @@ final class LauncherModel {
 
     /// The pages of the app, for typing a name and going there. Not listed until you type.
     private var pages: [LauncherItem] {
-        Route.allCases.map { route in
+        // New Meeting and Onboard Client are Create commands above.
+        (Route.sidebarOrder + [.linear]).map { route in
             LauncherItem(id: "page-\(route.rawValue)", section: "Go to", title: route.title, subtitle: "Open the page", icon: route.icon, kind: .command(.goTo(route)))
         }
     }

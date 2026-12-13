@@ -123,7 +123,7 @@ Technically: `PATCH /planning/settings` takes `auto_day`, `auto_day_days` (0 is 
 
 ## Wrapping up the day
 
-**Wrap up** (web and Mac, iPhone and iPad; the `get_day_wrapup` MCP tool; in the Mac launcher *Wrap up my day*, under Agenda) closes the day. It lists what got **done** today
+**End of Day** (web and Mac, iPhone and iPad; the `get_day_wrapup` MCP tool; in the Mac launcher *End of Day*, under Agenda) closes the day. It lists what got **done** today
 (by the day in your planning time zone) and what is **still open**: tasks planned for today (**Planned today**), due today with no plan (**Due today**) and anything planned or due
 earlier that is still open (**From earlier**). Every open task is ticked; **Carry** plans the ticked ones for the next working day (from your work days setting, so a Friday carries to Monday)
 and **Plan** opens that day's plan, to book what is left of it.
@@ -137,10 +137,10 @@ Nothing is planned in the past: a day before today is refused (409).
 
 ## Reviewing the week
 
-**Review** (web and Mac, iPhone and iPad; the `get_weekly_review` MCP tool) looks back across every client at once, before you plan
+**Weekly Review** (web and Mac, iPhone and iPad; the `get_weekly_review` MCP tool) looks back across every client at once, before you plan
 the next week: what got **done**, what **slipped** (planned or due before today and still open), what is **in progress** and what is
 **coming up**, grouped by client, for the last 7, 14 or 30 days, with the same thing as Markdown to copy into an update. A client's own
-page has the same for one client under *Summary*. In the Mac launcher it is *Weekly review*, under Agenda.
+page has the same for one client under *Summary*. In the Mac launcher it is *Weekly Review*, under Agenda.
 
 ## The rules in force
 

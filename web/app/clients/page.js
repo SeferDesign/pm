@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { Plus } from 'lucide-react';
+import { Plus, Rocket } from 'lucide-react';
 import { getApiData } from '../../lib/api.js';
 import { clientColor, plural } from '../../lib/format.js';
 import BizClients from '../../components/BizClients.js';
@@ -16,7 +16,8 @@ export default async function ClientsPage() {
   return (
     <>
       <PageHeading title="Clients" description="Each client has its projects, retainer and notes.">
-        <Button asChild size="sm"><Link href="/clients/new"><Plus aria-hidden="true" /> Add client</Link></Button>
+        <Button asChild size="sm" variant="outline"><Link href="/workflows/onboarding"><Rocket aria-hidden="true" /> Onboard Client</Link></Button>
+        <Button asChild size="sm"><Link href="/clients/new"><Plus aria-hidden="true" /> Add Client</Link></Button>
       </PageHeading>
       <Table>
         <TableHeader>

@@ -6,10 +6,25 @@ nonisolated enum AppLink {
     static let scheme = "seferpm"
 }
 
-enum Route: String, CaseIterable, Hashable, Identifiable {
-    case today, inProgress, plan, upcoming, review, wrapup, agentRuns, usage, tasks, notes, projects, clients, onboarding, meeting, sources, linear, accounts
+/// The two tabs of the Connections page.
+enum ConnectionsTab: String, CaseIterable, Identifiable {
+    case sources, accounts
 
     var id: String { rawValue }
+    var title: String { self == .sources ? "Sources" : "Accounts" }
+}
+
+enum Route: String, CaseIterable, Hashable, Identifiable {
+    case today, inProgress, plan, upcoming, review, wrapup, agentRuns, usage, tasks, notes, projects, clients, onboarding, meeting, connections, linear
+
+    var id: String { rawValue }
+
+    /// The sidebar's sections, in the order shown. The Go menu's ⌘1–⌘9 follow the same order.
+    static let work: [Route] = [.today, .upcoming, .inProgress]
+    static let routine: [Route] = [.plan, .wrapup, .review]
+    static let library: [Route] = [.tasks, .projects, .clients, .notes]
+    static let system: [Route] = [.agentRuns, .usage, .connections]
+    static let sidebarOrder: [Route] = work + routine + library + system
 
     var title: String {
         switch self {
@@ -17,26 +32,25 @@ enum Route: String, CaseIterable, Hashable, Identifiable {
         case .inProgress: "In Progress"
         case .plan: "Plan"
         case .upcoming: "Upcoming"
-        case .review: "Review"
-        case .wrapup: "Wrap up"
-        case .agentRuns: "Agents"
+        case .review: "Weekly Review"
+        case .wrapup: "End of Day"
+        case .agentRuns: "Agent Runs"
         case .usage: "Usage"
         case .tasks: "Tasks"
         case .notes: "Notes"
         case .projects: "Projects"
         case .clients: "Clients"
-        case .onboarding: "Onboarding"
-        case .meeting: "Meeting"
-        case .sources: "Sources"
+        case .onboarding: "Onboard Client"
+        case .meeting: "New Meeting"
+        case .connections: "Connections"
         case .linear: "Linear"
-        case .accounts: "Accounts"
         }
     }
 
     var icon: String {
         switch self {
         case .today: "calendar-check"
-        case .inProgress: "house"
+        case .inProgress: "circle-dot"
         case .plan: "calendar-clock"
         case .upcoming: "calendar-days"
         case .review: "clipboard-check"
@@ -49,9 +63,19 @@ enum Route: String, CaseIterable, Hashable, Identifiable {
         case .clients: "users"
         case .onboarding: "rocket"
         case .meeting: "handshake"
-        case .sources: "refresh-cw"
+        case .connections: "plug"
         case .linear: "link-2"
-        case .accounts: "key-round"
+        }
+    }
+
+    /// The sidebar item that stays selected on a page the sidebar does not list: Onboard Client belongs to Clients, New Meeting to Notes
+    /// and Linear to Connections.
+    var sidebarItem: Route {
+        switch self {
+        case .onboarding: .clients
+        case .meeting: .notes
+        case .linear: .connections
+        default: self
         }
     }
 
@@ -107,6 +131,8 @@ final class AppRouter {
         }
     }
     var path: [Destination] = []
+    /// The tab the Connections page shows (`seferpm://sources` and `seferpm://accounts` choose one).
+    var connectionsTab = ConnectionsTab.sources
     var selectedTaskID: Int?
     /// A plan to show when the Plan page opens (from the launcher).
     var planRequest: PlanRequest?
@@ -146,6 +172,11 @@ final class AppRouter {
 
     func show(_ route: Route) {
         self.route = route
+    }
+
+    /// Pushes a page the sidebar does not list (Onboard Client, New Meeting, Linear) onto the page it was opened from, so Back returns to it.
+    func push(_ route: Route) {
+        path.append(.route(route))
     }
 
     func open(_ destination: Destination) {
@@ -188,7 +219,7 @@ final class AppRouter {
         route = .plan
     }
 
-    /// seferpm://new-task?text=… (the Share extension's; with &project=12 it makes the task there at once), seferpm://tasks, seferpm://plan/week, seferpm://task/12, seferpm://project/acme/site, seferpm://client/acme, seferpm://note/4.
+    /// seferpm://new-task?text=… (the Share extension's; with &project=12 it makes the task there at once), seferpm://tasks, seferpm://plan/week, seferpm://task/12, seferpm://project/acme/site, seferpm://client/acme, seferpm://note/4, seferpm://sources, seferpm://accounts, seferpm://linear.
     func handle(_ url: URL) {
         guard url.scheme == AppLink.scheme else { return }
         if let text = NewTaskLink.text(in: url) {
@@ -206,6 +237,8 @@ final class AppRouter {
         case ("project", _?): open(.project(parts.dropFirst().joined(separator: "/")))
         case ("client", let slug?): open(.client(slug))
         case ("note", let id?): if let id = Int(id) { open(.note(id)) }
+        case ("sources", _): connectionsTab = .sources; show(.connections)
+        case ("accounts", _): connectionsTab = .accounts; show(.connections)
         case (let name?, _): if let route = Route.allCases.first(where: { $0.rawValue.lowercased() == name.lowercased() || $0.title.lowercased() == name.lowercased() }) { show(route) }
         default: break
         }

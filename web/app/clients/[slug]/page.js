@@ -29,7 +29,7 @@ export default async function ClientPage({ params, searchParams }) {
     <>
       <PageHeading title={client.name} description={`${plural(client.projects.length, 'project')}${client.linear_initiative ? ` · Linear: ${client.linear_initiative.name || client.linear_initiative.id}` : ''}${client.clickup_workspace ? ` · ClickUp: ${client.clickup_workspace.name || client.clickup_workspace.id}` : ''}${client.rhythm?.length ? ` · Planned on ${rhythmText(client.rhythm)}` : ''}`}>
         <NewTaskDialog client={{ slug: client.slug }} />
-        <Button asChild size="sm" variant="outline"><Link href={`/projects/new?client=${client.slug}`}><Plus aria-hidden="true" /> Add project</Link></Button>
+        <Button asChild size="sm" variant="outline"><Link href={`/projects/new?client=${client.slug}`}><Plus aria-hidden="true" /> Add Project</Link></Button>
       </PageHeading>
       <QuickLinks items={quickLinks(client.projects.filter((project) => project.status === 'active'), links, { prefix: client.projects.length > 1 })} />
       <Tabs defaultValue={['work', 'summary', 'notes', 'settings'].includes(tab) ? tab : 'work'}>

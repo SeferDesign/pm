@@ -1,5 +1,5 @@
 // Where GitHub and ClickUp send the browser back after you sign in. The code goes to the API (which holds the app's
-// client secret), then you land back on Accounts, or wherever the sign-in started.
+// client secret), then you land back on Connections, or wherever the sign-in started.
 import { apiBaseUrl, sessionCookieName } from '../../../../lib/api.js';
 
 const back = (path, params) => new Response(null, { status: 303, headers: { Location: `${path}?${new URLSearchParams(params)}`, 'Cache-Control': 'no-store' } });
@@ -7,7 +7,7 @@ const back = (path, params) => new Response(null, { status: 303, headers: { Loca
 export async function GET(request, context) {
   const { provider } = await context.params;
   const search = request.nextUrl.searchParams;
-  if (search.get('error')) return back('/accounts', { error: search.get('error_description') || search.get('error') });
+  if (search.get('error')) return back('/connections/accounts', { error: search.get('error_description') || search.get('error') });
   try {
     const response = await fetch(`${apiBaseUrl}/v1/accounts/${encodeURIComponent(provider)}/callback`, {
       method: 'POST',
@@ -16,9 +16,9 @@ export async function GET(request, context) {
       cache: 'no-store'
     });
     const body = await response.json().catch(() => null);
-    if (!response.ok) return back('/accounts', { error: body?.error || `Sign-in failed (${response.status})` });
-    return back(body.return_to || '/accounts', { connected: `${provider}:${body.account.login}` });
+    if (!response.ok) return back('/connections/accounts', { error: body?.error || `Sign-in failed (${response.status})` });
+    return back(body.return_to || '/connections/accounts', { connected: `${provider}:${body.account.login}` });
   } catch {
-    return back('/accounts', { error: 'The API is not reachable. Check that the API service is running.' });
+    return back('/connections/accounts', { error: 'The API is not reachable. Check that the API service is running.' });
   }
 }

@@ -5,25 +5,30 @@
 import { bucketTasks } from './schedule.js';
 
 export const pages = [
-  ['Today', '/'], ['In Progress', '/in-progress'], ['Plan', '/plan'], ['Upcoming', '/upcoming'], ['Review', '/review'], ['Wrap up', '/wrapup'], ['Tasks', '/tasks'], ['Projects', '/projects'],
-  ['Clients', '/clients'], ['Notes', '/notes'], ['Sources', '/sources'], ['Linear', '/linear'], ['Workflows', '/workflows'], ['Onboarding', '/workflows/onboarding'], ['Meeting', '/workflows/meeting'], ['Accounts', '/accounts'], ['Agents', '/agents'], ['Usage', '/usage']
+  ['Today', '/'], ['Upcoming', '/upcoming'], ['In Progress', '/in-progress'], ['Plan', '/plan'], ['End of Day', '/wrapup'], ['Weekly Review', '/review'], ['Tasks', '/tasks'], ['Projects', '/projects'],
+  ['Clients', '/clients'], ['Notes', '/notes'], ['Agent Runs', '/agents'], ['Usage', '/usage'],
+  ['Connections: Sources', '/connections/sources'], ['Connections: Accounts', '/connections/accounts'], ['Connections: Linear', '/connections/linear']
 ];
 
 // Commands are found by what they do as well as by name (`calendar` finds Plan my day), as in the launcher.
 const commands = [
-  { key: 'sync', label: 'Sync all sources', hint: 'GitHub, ClickUp, Linear, Jira, Bitbucket', action: 'sync', words: 'refresh update pull fetch' },
-  { key: 'plan-day', label: 'Plan my day', hint: 'From your calendar and tasks', href: '/plan', words: 'agenda calendar schedule today' },
-  { key: 'waiting', label: 'Waiting on others', hint: 'Tasks with the client or someone else', href: '/tasks?state=waiting', words: 'client follow up with hold blocked' },
-  { key: 'wrapup', label: 'Wrap up my day', hint: 'What got done, and carry the rest to tomorrow', href: '/wrapup', words: 'end evening close carry over tomorrow shutdown done' },
-  { key: 'review', label: 'Weekly review', hint: 'What got done and what slipped', href: '/review', words: 'week summary slipped done last' },
+  { key: 'sync', label: 'Sync All Sources', hint: 'GitHub, ClickUp, Linear, Jira, Bitbucket', action: 'sync', words: 'refresh update pull fetch' },
+  { key: 'plan-day', label: 'Plan My Day', hint: 'From your calendar and tasks', href: '/plan', words: 'agenda calendar schedule today' },
+  { key: 'waiting', label: 'Waiting on Others', hint: 'Tasks with the client or someone else', href: '/tasks?state=waiting', words: 'client follow up with hold blocked' },
+  { key: 'wrapup', label: 'End of Day', hint: 'What got done, and carry the rest to tomorrow', href: '/wrapup', words: 'end evening close carry over tomorrow shutdown done' },
+  { key: 'review', label: 'Weekly Review', hint: 'What got done and what slipped', href: '/review', words: 'week summary slipped done last' },
   { key: 'new-note', label: 'Notes', hint: 'Write or open a note', href: '/notes', words: 'new note write meeting' },
   { key: 'settings', label: 'Settings', hint: 'Your account and preferences', href: '/settings/account', words: 'preferences account password security api keys notifications' }
 ];
 
-/** "New task" and the commands are listed as soon as the palette opens; the pages only match what you type. */
+/** "New Task" and the commands are listed as soon as the palette opens; the pages only match what you type. */
 export function paletteCommands(query) {
   const text = String(query || '').trim().toLowerCase();
-  const create = [{ key: 'new-task', label: 'New task', hint: 'At GitHub, ClickUp or Linear', action: 'new-task' }];
+  const create = [
+    { key: 'new-task', label: 'New Task', hint: 'At GitHub, ClickUp or Linear', action: 'new-task' },
+    { key: 'new-meeting', label: 'New Meeting', hint: 'Start a note for a meeting', href: '/workflows/meeting', words: 'agenda call notes' },
+    { key: 'onboard-client', label: 'Onboard Client', hint: 'Set up a new client or project', href: '/workflows/onboarding', words: 'onboarding setup' }
+  ];
   const goTo = pages.map(([label, href]) => ({ key: `page${href}`, label, hint: '', href }));
   if (!text) return { Create: create, Commands: commands, 'Go to': [] };
   const match = (item) => `${item.label} ${item.hint} ${item.words || ''}`.toLowerCase().includes(text);

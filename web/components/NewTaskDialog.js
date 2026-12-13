@@ -26,7 +26,7 @@ function lastChoice() {
  * those are chosen for you (the project's, if you are on one); elsewhere it starts from the last pair you used. It is
  * assigned to you unless you say otherwise, and goes to the project's first destination unless you pick another.
  */
-export default function NewTaskDialog({ client = null, project = null, size = 'sm', variant = 'outline', label = 'New task', open: controlledOpen, onOpenChange }) {
+export default function NewTaskDialog({ client = null, project = null, size = 'sm', variant = 'outline', label = 'New Task', open: controlledOpen, onOpenChange }) {
   const router = useRouter();
   const fixedClient = client?.slug || null;
   const fixedProject = project?.id ?? null;
@@ -141,7 +141,7 @@ export default function NewTaskDialog({ client = null, project = null, size = 's
       {controlled ? null : <Button type="button" variant={variant} size={size} onClick={() => setOpen(true)}><Plus aria-hidden="true" /> {label}</Button>}
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-w-4xl">
-          <DialogTitle>New task</DialogTitle>
+          <DialogTitle>New Task</DialogTitle>
           <DialogDescription>Created at GitHub, ClickUp or Linear, wherever the project follows its tasks.</DialogDescription>
           <form className="grid gap-3" onSubmit={create}>
             <div className="grid gap-3 sm:grid-cols-2">

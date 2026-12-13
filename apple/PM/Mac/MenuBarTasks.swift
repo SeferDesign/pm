@@ -10,23 +10,23 @@ struct MenuBarTasks: View {
     var body: some View {
         let current = NextTask.current(overview: session.overview, today: session.todayTasks)
         if let current {
-            Button("\(current.started ? "Now" : "Next"): \(Self.label(current.task))") { open(current.task) }
+            Button("\(current.started ? "Now" : "Next"): \(Self.label(current.task))", icon: current.started ? "circle-dot" : "target", tint: current.started ? Theme.inProgress : Theme.accent) { open(current.task) }
         }
         let summary = AttentionSummary(overview: session.overview, pullRequests: session.pullRequests).text
         if let summary { Text(summary) }
         if current != nil || summary != nil { Divider() }
         let (waiting, next) = Self.lists(session.overview, excluding: current?.task.id)
         if !waiting.isEmpty {
-            Section("Agents waiting for you") { ForEach(waiting) { row($0) } }
+            Section("Agents waiting for you") { ForEach(waiting) { row($0, icon: "circle-alert", tint: Theme.inProgress) } }
         }
         if !next.isEmpty {
-            Section("In progress") { ForEach(next) { row($0) } }
+            Section("In progress") { ForEach(next) { row($0, icon: "circle-dot", tint: Theme.accent) } }
         }
         if !waiting.isEmpty || !next.isEmpty { Divider() }
     }
 
-    private func row(_ task: PMTask) -> some View {
-        Button(Self.label(task)) { open(task) }
+    private func row(_ task: PMTask, icon: String, tint: Color) -> some View {
+        Button(Self.label(task), icon: icon, tint: tint) { open(task) }
     }
 
     private func open(_ task: PMTask) {

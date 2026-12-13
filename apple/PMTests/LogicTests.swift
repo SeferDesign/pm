@@ -429,4 +429,17 @@ struct LogicTests {
         #expect(withQuery.absoluteString == "http://127.0.0.1:9101/v1/plans?date=2026-12-09&kind=day")
         #expect(APIClient.requestURL(base: base, path: "overview")?.absoluteString == "http://127.0.0.1:9101/v1/overview")
     }
+
+    @Test func anEventIsOverOnlyTodayOnceItsEndHasPassed() {
+        func event(allDay: Bool = false, start: String = "2026-12-14T09:00", end: String = "2026-12-14T09:30") -> CalendarEvent {
+            CalendarEvent(key: "e", title: "e", allDay: allDay, free: false, days: ["2026-12-14"], location: nil, startLocal: start, endLocal: end, calendar: nil, color: nil, videoUrl: nil)
+        }
+        #expect(!event().hasEnded(on: "2026-12-14", now: "2026-12-14T09:29"))
+        #expect(event().hasEnded(on: "2026-12-14", now: "2026-12-14T09:30"))
+        #expect(!event().hasEnded(on: "2026-12-15", now: "2026-12-14T09:30"))
+        #expect(!event(allDay: true).hasEnded(on: "2026-12-14", now: "2026-12-14T23:59"))
+        #expect(!event(start: "2026-12-14T23:00", end: "2026-12-15T01:00").hasEnded(on: "2026-12-14", now: "2026-12-14T23:30"))
+        let date = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 14, hour: 9, minute: 5))!
+        #expect(Day.nowLocal(now: date) == "2026-12-14T09:05")
+    }
 }

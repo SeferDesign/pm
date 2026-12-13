@@ -322,7 +322,7 @@ private struct CalendarsSection: View {
     var body: some View {
         SettingsSection("Calendars to plan around") {
             if calendars.isEmpty {
-                Text(message ?? "No calendars yet. Connect a Google account on the Accounts page.").font(Theme.small).foregroundStyle(Theme.secondary)
+                Text(message ?? "No calendars yet. Connect a Google account in the web app, under Connections, Accounts.").font(Theme.small).foregroundStyle(Theme.secondary)
             }
             ForEach(calendars) { calendar in
                 Toggle(isOn: binding(calendar)) {

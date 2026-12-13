@@ -170,6 +170,7 @@ struct NotesScreen: View {
                     #if os(macOS)
                     RecordMeetingButton()
                     #endif
+                    Button { router.push(.meeting) } label: { Label("New Meeting", icon: "handshake") }.buttonStyle(.quiet)
                     Button { creating = true } label: { Label("New note", icon: "plus") }.buttonStyle(.quiet)
                 }
                 Divider().overlay(Theme.divider)

@@ -2,21 +2,21 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { attentionLists, paletteCommands } from '../lib/palette-commands.js';
 
-test('New task and the commands are offered as soon as the palette opens, without the pages', () => {
+test('New Task and the commands are offered as soon as the palette opens, without the pages', () => {
   const found = paletteCommands('');
-  assert.deepEqual(found.Create.map((item) => item.label), ['New task']);
-  assert.deepEqual(found.Commands.map((item) => item.label), ['Sync all sources', 'Plan my day', 'Waiting on others', 'Wrap up my day', 'Weekly review', 'Notes', 'Settings']);
+  assert.deepEqual(found.Create.map((item) => item.label), ['New Task', 'New Meeting', 'Onboard Client']);
+  assert.deepEqual(found.Commands.map((item) => item.label), ['Sync All Sources', 'Plan My Day', 'Waiting on Others', 'End of Day', 'Weekly Review', 'Notes', 'Settings']);
   assert.deepEqual(found['Go to'], []);
 });
 
 test('a command is found by what it does', () => {
-  assert.deepEqual(paletteCommands('calendar').Commands.map((item) => item.label), ['Plan my day']);
+  assert.deepEqual(paletteCommands('calendar').Commands.map((item) => item.label), ['Plan My Day']);
   assert.deepEqual(paletteCommands('refresh').Commands.map((item) => item.action), ['sync']);
 });
 
 test('typing finds the action and the pages by name', () => {
-  assert.deepEqual(paletteCommands('new').Create.map((item) => item.label), ['New task']);
-  assert.deepEqual(paletteCommands('github').Create.map((item) => item.label), ['New task']);
+  assert.deepEqual(paletteCommands('new').Create.map((item) => item.label), ['New Task', 'New Meeting', 'Onboard Client']);
+  assert.deepEqual(paletteCommands('github').Create.map((item) => item.label), ['New Task']);
   assert.deepEqual(paletteCommands('NOTE')['Go to'].map((item) => item.href), ['/notes']);
   assert.deepEqual(paletteCommands('zzz'), { Create: [], Commands: [], 'Go to': [] });
 });
