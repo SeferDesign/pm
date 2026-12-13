@@ -22,6 +22,7 @@ import { settingsRoutes } from './routes/settings.js';
 import { accountsRoutes } from './routes/accounts.js';
 import { clientsRoutes } from './routes/clients.js';
 import { projectsRoutes } from './routes/projects.js';
+import { imageStorageFromEnv } from './images.js';
 import { imagesRoutes } from './routes/images.js';
 import { notesRoutes } from './routes/notes.js';
 import { notificationsRoutes } from './routes/notifications.js';
@@ -61,6 +62,8 @@ export function createApp({
   // Finds what is worth telling and sends it (notifications/); the server also runs it on a timer.
   notifier = createNotifier({ store, fetch, settings, oauth, pulse, appUrl: publicAppUrl }),
   google = undefined,
+  // Where pasted pictures are kept (images.js): S3 and CloudFront in the cloud, the database otherwise.
+  images = imageStorageFromEnv(store),
   // The newest release on GitHub, for clients that say when they are behind it (release.js). Only the running server reads it.
   latestRelease = { current: () => null },
   corsAllowedOrigins = (process.env.CORS_ALLOWED_ORIGINS || '').split(',').map((value) => value.trim()).filter(Boolean),
@@ -307,7 +310,7 @@ export function createApp({
   clientsRoutes({ credentialsNow, fetch, findClient, makeRepo, oauth, prepareRepo, repoLabel, store, sync, useBiz, v1 });
   projectsRoutes({ accountInput, findClient, findProject, store, sync, v1 });
   notificationsRoutes({ agentStatus, notifier, store, v1 });
-  imagesRoutes({ publicApiUrl, store, v1 });
+  imagesRoutes({ images, publicApiUrl, v1 });
   notesRoutes({ agentStatus, findClient, findProject, findTask, store, v1 });
   usageRoutes({ findClient, findTask, store, v1 });
   tasksRoutes({ credentialsNow, fetch, findClient, findProject, findTask, followUpFor, pullRequestOf, readPullRequest, store, sync, taskForLaunch, v1, writeAtSource });

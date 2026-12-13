@@ -1,5 +1,9 @@
 // Pictures pasted into notes and descriptions. The clients shrink them first (a few hundred kB); the server keeps what it is given,
 // as long as it really is a picture of a kind a browser shows safely (no SVG, which can carry script), and hands back an address.
+//
+// Where they are kept: in the cloud, an S3 bucket behind CloudFront (IMAGES_BUCKET and IMAGES_PUBLIC_URL, set by the host from the
+// stack), so the picture is served from the CDN and never touches the API or the database. Anywhere else (the local stack, the tests)
+// they go in the `images` table and are served by `GET /v1/images/...`.
 import { randomBytes } from 'node:crypto';
 
 export const imageLimits = { bytes: 5 * 1024 * 1024 };
@@ -34,4 +38,47 @@ export function decodeImage(data) {
   const payload = data.replace(/^data:[^,]*,/, '');
   if (!payload || !/^[A-Za-z0-9+/\s]+=*\s*$/.test(payload)) return null;
   return Buffer.from(payload, 'base64');
+}
+
+/** Keeps pictures in the database and serves them from the API: `put` answers with the picture's address under `apiUrl`. */
+export function databaseImages(store) {
+  return {
+    kind: 'database',
+    async put({ token, ext, type, bytes }, { apiUrl }) {
+      await store.createImage({ token, content_type: type, data: bytes });
+      return `${apiUrl}/v1/images/${imageFileName(token, ext)}`;
+    },
+    get: (token) => store.getImage(token)
+  };
+}
+
+/**
+ * Keeps pictures in an S3 bucket that CloudFront serves at `publicUrl` (the bucket is private; only the distribution reads it).
+ * The key is the file name, so a picture's address is `<publicUrl>/<token>.<ext>`. Credentials come from the host's role.
+ * `send` is the S3 client's (made from the environment when not given).
+ */
+export function s3Images({ bucket, publicUrl, send, region = process.env.AWS_REGION }) {
+  if (!bucket || !publicUrl) throw new Error('Pictures in S3 need IMAGES_BUCKET and IMAGES_PUBLIC_URL');
+  const base = publicUrl.replace(/\/+$/, '');
+  let client;
+  const sender = send || (async (command) => {
+    if (!client) client = new (await import('@aws-sdk/client-s3')).S3Client({ region });
+    return client.send(command);
+  });
+  return {
+    kind: 's3',
+    async put({ token, ext, type, bytes }) {
+      const { PutObjectCommand } = await import('@aws-sdk/client-s3');
+      // A picture never changes at its address, so it can be cached for good everywhere.
+      await sender(new PutObjectCommand({ Bucket: bucket, Key: imageFileName(token, ext), Body: bytes, ContentType: type, CacheControl: 'public, max-age=31536000, immutable' }));
+      return `${base}/${imageFileName(token, ext)}`;
+    },
+    // Served by the CDN, not by the API.
+    get: async () => null
+  };
+}
+
+/** Where pictures go: S3 when IMAGES_BUCKET is set, else the database. */
+export function imageStorageFromEnv(store, env = process.env) {
+  return env.IMAGES_BUCKET ? s3Images({ bucket: env.IMAGES_BUCKET, publicUrl: env.IMAGES_PUBLIC_URL }) : databaseImages(store);
 }

@@ -84,7 +84,7 @@ How the pipeline stays fast:
 ## Secrets
 
 Secrets live in one SecureString parameter, `/pm-prod/secrets`. The host generates what it can the first time
-(`API_ACCESS_TOKEN`, `OTP_SECRET_ENCRYPTION_KEY`, `TOKEN_ENCRYPTION_KEY`, MySQL passwords, the SES SMTP login) and never
+(`API_ACCESS_TOKEN`, `OTP_SECRET_ENCRYPTION_KEY`, `TOKEN_ENCRYPTION_KEY`, MySQL passwords, the SES SMTP login, the key for the pictures bucket) and never
 rotates them. You set the rest with `npm run cloud -- secret:set <KEY>` (it asks for the value), or `npm run cloud -- secret:copy <KEY>...` to copy values you already keep in `.env`, and apply them with `npm run cloud -- redeploy`:
 
 | Key | What |
@@ -104,10 +104,18 @@ kept in the same parameter as the other secrets and backed up with the AWS accou
 
 ## Pictures pasted into notes
 
-A picture pasted into a note or a description is shrunk by the web or Apple app, then kept by the API in the `images` table (up to 5 MB each; PNG, JPEG, WebP or GIF, found by their bytes, never SVG)
-and written into the Markdown as `<PUBLIC_API_URL>/v1/images/<32 hex>.<ext>`. That address is the only secret, as with other trackers' attachments: `GET /v1/images/...` needs no sign-in, so the picture shows in
-the web app, the apps and the Mac copy of a note (it is the one `GET` under `/v1` that is open). Pictures are in the nightly database backup. Nothing deletes them: a picture removed from a note stays until
-you clear the table.
+A picture pasted into a note or a description is shrunk by the web or Apple app, then kept by the API in a private S3 bucket (`ImagesBucketName`) that only CloudFront reads, and
+written into the Markdown as `<IMAGES_DOMAIN_NAME>/<32 hex>.<ext>`. Up to 5 MB each; PNG, JPEG, WebP or GIF, found by their bytes, never SVG. The address is the only secret (a 128-bit
+token), as with other trackers' attachments, so the picture shows in the web app, the apps and the Mac copy of a note without signing in. CloudFront caches them for good.
+
+- **Name it first.** Set `IMAGES_DOMAIN_NAME` (such as `images.pm.example.com`, in `.env` and as a GitHub variable) before you paste pictures you want to keep: every note carries the address it was written with. The stack
+  then makes the certificate (it needs `HOSTED_ZONE_ID`, and the stack in us-east-1, where CloudFront takes certificates) and the DNS records. Without it, pictures are served from the distribution's own
+  `d1234.cloudfront.net` address (`ImagesUrl` in the stack's outputs).
+- **Access.** The API writes with its own IAM user (`ImagesUser`: it can add objects to that bucket and nothing else); the host makes its key on the first deploy and keeps it in the secrets parameter like the SES one,
+  because the API runs in a container that cannot use the host's role.
+- **Keeping them.** The bucket is retained with the stack and nothing expires or deletes its objects: a picture removed from a note stays. Pictures are not in the nightly database backup; S3 holds them durably, and
+  turning on versioning or replication is a deliberate choice if you want more.
+- **Local stack and tests** have no bucket, so there pictures go in the `images` table and are served by `GET /v1/images/<file>` (the one open `GET` under `/v1`).
 
 ## Backups, alarms and the data volume
 

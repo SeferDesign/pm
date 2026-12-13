@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import inject from 'light-my-request';
 import { createApp } from '../src/app.js';
-import { decodeImage, parseImageFileName, sniffImage } from '../src/images.js';
+import { decodeImage, imageStorageFromEnv, parseImageFileName, s3Images, sniffImage } from '../src/images.js';
 import { MemoryStore } from '../test-support/memory-store.js';
 
 const auth = { authorization: 'Bearer t' };
@@ -57,4 +57,34 @@ test('only signed-in people can add pictures, and only real ones', async () => {
   assert.equal(svg.statusCode, 415);
   const huge = await call('POST', '/v1/images', { data: Buffer.concat([png, Buffer.alloc(5 * 1024 * 1024)]).toString('base64') });
   assert.equal(huge.statusCode, 413);
+});
+
+test('in the cloud a picture goes to the bucket and its address is the CDN\'s', async () => {
+  const sent = [];
+  const images = s3Images({ bucket: 'pm-images', publicUrl: 'https://images.example.com/', send: async (command) => { sent.push(command.input); } });
+  const { call } = setup({ images });
+  const saved = await call('POST', '/v1/images', { data: png.toString('base64') });
+  assert.equal(saved.statusCode, 201);
+  const { url } = saved.json();
+  assert.match(url, /^https:\/\/images\.example\.com\/[0-9a-f]{32}\.png$/);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].Bucket, 'pm-images');
+  assert.equal(sent[0].Key, new URL(url).pathname.slice(1));
+  assert.equal(sent[0].ContentType, 'image/png');
+  assert.match(sent[0].CacheControl, /immutable/);
+  assert.equal(Buffer.from(sent[0].Body).equals(png), true);
+  // The API does not serve what the CDN does.
+  assert.equal((await call('GET', `/v1/images/${new URL(url).pathname.slice(1)}`, undefined, {})).statusCode, 404);
+});
+
+test('a failed upload to the bucket is not reported as kept', async () => {
+  const images = s3Images({ bucket: 'pm-images', publicUrl: 'https://images.example.com', send: async () => { throw new Error('denied'); } });
+  const { call } = setup({ images });
+  assert.equal((await call('POST', '/v1/images', { data: png.toString('base64') })).statusCode, 500);
+});
+
+test('the bucket is chosen by the environment, and needs its address', () => {
+  assert.equal(imageStorageFromEnv(new MemoryStore(), {}).kind, 'database');
+  assert.equal(imageStorageFromEnv(new MemoryStore(), { IMAGES_BUCKET: 'b', IMAGES_PUBLIC_URL: 'https://i.example.com' }).kind, 's3');
+  assert.throws(() => imageStorageFromEnv(new MemoryStore(), { IMAGES_BUCKET: 'b' }), /IMAGES_PUBLIC_URL/);
 });
