@@ -6,7 +6,8 @@ import { LoaderCircle, CalendarPlus, CalendarX, Plus, Sparkles, Trash2, Undo2, X
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { useClock, useLocalized } from './LocaleProvider.js';
-import { applyEdits, dayLabel, dayOfLocal, duration } from '../lib/plan.js';
+import { durationText } from '../lib/format.js';
+import { applyEdits, dayLabel, dayOfLocal } from '../lib/plan.js';
 import DayTimeline from './DayTimeline.js';
 import PlanRules from './PlanRules.js';
 import BrandIcon from './BrandIcon.js';
@@ -134,7 +135,7 @@ export default function PlanView({ initial, past = false }) {
           const dayBlocks = byDay(blocks, day.day);
           return (
             <section key={day.day} className="grid content-start gap-3 rounded-lg border border-border bg-card p-3">
-              <div className="section-heading"><h2>{dayLabel(day.day)}</h2><span className="section-note">{duration(dayBlocks.reduce((sum, block) => sum + block.minutes, 0))} planned</span></div>
+              <div className="section-heading"><h2>{dayLabel(day.day)}</h2><span className="section-note">{durationText(dayBlocks.reduce((sum, block) => sum + block.minutes, 0))} planned</span></div>
               {day.events.some((event) => event.ignored) ? (
                 <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                   <span>Ignored</span>
@@ -173,7 +174,7 @@ export default function PlanView({ initial, past = false }) {
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 {plan.kind === 'week' ? <span className="text-xs text-muted-foreground">{dayLabel(dayOfLocal(block.start_local))}</span> : null}
-                {locked ? <span className="text-muted-foreground">{clock12(block.start_local)}–{clock12(block.end_local)} · {duration(block.minutes)}</span> : (
+                {locked ? <span className="text-muted-foreground">{clock12(block.start_local)}–{clock12(block.end_local)} · {durationText(block.minutes)}</span> : (
                   <>
                     <Input type="time" step={300} className="h-9 w-32 text-sm" aria-label={`Start of ${block.title}`} value={block.start_local.slice(11, 16)} onChange={(event) => event.target.value && edit(block.id, { start: event.target.value })} />
                     <Input type="number" min={5} max={480} step={5} className="h-9 w-20 text-sm" aria-label={`Minutes for ${block.title}`} value={block.minutes} onChange={(event) => Number(event.target.value) > 0 && edit(block.id, { minutes: Number(event.target.value) })} />

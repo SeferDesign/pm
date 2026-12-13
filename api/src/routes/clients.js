@@ -5,12 +5,12 @@ import { listBizOpenTime } from '../biz.js';
 import { dayOf } from '../planning/time.js';
 import { loadPlanning, planningZone } from '../planning/settings.js';
 import { defaultRetainerPeriod, periodOf, retainerPace } from '../retainer.js';
-import { clientInput, fail, projectInput, route, text } from './inputs.js';
+import { clientInput, fail, projectInput, text } from './inputs.js';
 
 export function clientsRoutes({ credentialsNow, fetch, findClient, makeRepo, oauth, prepareRepo, repoLabel, store, sync, useBiz, v1 }) {
   // --------------------------------------------------------------------------------------------------------- clients
 
-  v1.get('/clients', route(async (req, res) => res.json(await store.listClients({ includeArchived: req.query.archived === 'true' }))));
+  v1.get('/clients', async (req, res) => res.json(await store.listClients({ includeArchived: req.query.archived === 'true' })));
   /** A Linear initiative picked without its color (the CLI, the Mac and iPhone apps) gets Linear's, so the client can follow it. Best effort. */
   async function withInitiativeColor(input) {
     const tie = input.linear_initiative;
@@ -20,12 +20,12 @@ export function clientsRoutes({ credentialsNow, fetch, findClient, makeRepo, oau
     const color = initiatives.find((initiative) => initiative.id === tie.id)?.color;
     return color ? { ...input, linear_initiative: { ...tie, color } } : input;
   }
-  v1.post('/clients', route(async (req, res) => {
+  v1.post('/clients', async (req, res) => {
     const input = await withInitiativeColor(clientInput(req.body || {}, { creating: true }));
     if (await store.getClient(input.slug)) fail(409, `A client called ${input.slug} already exists`);
     res.status(201).json(await store.createClient(input));
-  }));
-  v1.get('/clients/:ref', route(async (req, res) => {
+  });
+  v1.get('/clients/:ref', async (req, res) => {
     const client = await findClient(req.params.ref);
     // `?brief=true`: the client alone, without its projects and tasks (what a chip in a note shows).
     if (req.query.brief === 'true') return res.json(client);
@@ -34,12 +34,12 @@ export function clientsRoutes({ credentialsNow, fetch, findClient, makeRepo, oau
       store.listTasks({ clientId: client.id, projectId: 'none' })
     ]);
     res.json({ ...client, projects, tasks });
-  }));
+  });
   // How a client's retainer stands this period: the unarchived time logged for the client in Biz (read-only; nothing is written to Biz), as hours
   // used, the share of the retainer, and whether that is ahead of, on or behind how far through the period it is, with where it ends at that
   // pace. `configured` is false until the client has retainer hours; `available` is false, with a `reason`, when Biz cannot say (not tied to a
   // Biz client, Biz not connected, or Biz not answering).
-  v1.get('/clients/:ref/retainer', route(async (req, res) => {
+  v1.get('/clients/:ref/retainer', async (req, res) => {
     const client = await findClient(req.params.ref);
     const period = client.retainer_period || defaultRetainerPeriod;
     const base = { client: client.slug, hours: client.retainer_hours ?? null, period };
@@ -62,8 +62,8 @@ export function clientsRoutes({ credentialsNow, fetch, findClient, makeRepo, oau
       ...base, configured: true, available: true, biz_client_id: client.biz_client_id, entries: time.entries, billable_minutes: time.billable_minutes,
       ...retainerPace({ retainerHours: client.retainer_hours, period, usedMinutes: time.minutes, today, workdays: settings.workdays.length ? settings.workdays : [1, 2, 3, 4, 5] })
     });
-  }));
-  v1.patch('/clients/:ref', route(async (req, res) => {
+  });
+  v1.patch('/clients/:ref', async (req, res) => {
     const client = await findClient(req.params.ref);
     const input = await withInitiativeColor(clientInput(req.body || {}, { creating: false }));
     if (input.slug && input.slug !== client.slug && await store.getClient(input.slug)) fail(409, `A client called ${input.slug} already exists`);
@@ -72,7 +72,7 @@ export function clientsRoutes({ credentialsNow, fetch, findClient, makeRepo, oau
       if (other && other.id !== client.id) fail(409, `That Biz client is already tied to ${other.name}`);
     }
     res.json(await store.updateClient(client.id, input));
-  }));
+  });
   /** Picks the connected Linear accounts to try, all of them or the one asked for (`linear_account`). */
   async function linearCandidates(body, only = null) {
     const wanted = body.linear_account ?? body.linear_account_id;
@@ -127,7 +127,7 @@ export function clientsRoutes({ credentialsNow, fetch, findClient, makeRepo, oau
   // project is made in Linear, in the team linear_team and inside that initiative, and the pm project follows it.
   // Either kind can also take `new_github_repo` { name?, owner?, private?, description?, account? }: an empty GitHub repository (private
   // unless private is false; named like the project when name is left out) made for the project, which then follows it.
-  v1.post('/onboarding', route(async (req, res) => {
+  v1.post('/onboarding', async (req, res) => {
     const body = req.body || {};
     const kind = body.kind === undefined ? 'client' : onboardingKinds.includes(body.kind) ? body.kind : fail(400, `Kind must be one of ${onboardingKinds.join(', ')}`);
     if (kind === 'project') return onboardProject(body, res);
@@ -175,5 +175,5 @@ export function clientsRoutes({ credentialsNow, fetch, findClient, makeRepo, oau
       client, project, linear: linear && { initiative: linear.initiative, project: linear.project, reused: linear.reused }, github: repo && { repo },
       message: `Added ${client.name}${project ? ` with ${project.name}` : ''}${parts.length ? `; at Linear ${parts.join(' and ')}` : ''}${repo ? `; at GitHub made ${repoLabel(repo)}` : ''}`
     });
-  }));
+  });
 }

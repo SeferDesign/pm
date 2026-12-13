@@ -2,7 +2,7 @@ import { addDays, dayOf, isDay } from '../planning/time.js';
 import { loadPlanning, planningZone } from '../planning/settings.js';
 import { branchFor } from '../launch.js';
 import { presentLimits, providers, summarizeUsage, tasksByBranch, usageOf } from '../usage.js';
-import { fail, route, text } from './inputs.js';
+import { fail, text } from './inputs.js';
 
 const periods = { day: 30, week: 84, month: 365 };
 const intField = (value, name) => (Number.isFinite(Number(value)) && Number(value) >= 0 && Number(value) < 1e15 ? Math.round(Number(value)) : fail(400, `${name} must be a count`));
@@ -21,7 +21,7 @@ export function usageRoutes({ findClient, findTask, store, v1 }) {
     return store.tasksByIds(ids);
   }
 
-  v1.post('/usage', route(async (req, res) => {
+  v1.post('/usage', async (req, res) => {
     const body = req.body || {};
     const host = text(body.host)?.slice(0, 64) || fail(400, 'host is required: the name of the Mac the usage was read on');
     const provider = providers.includes(body.provider) ? body.provider : fail(400, `provider must be one of ${providers.join(', ')}`);
@@ -49,10 +49,10 @@ export function usageRoutes({ findClient, findTask, store, v1 }) {
       }
     }
     res.status(201).json({ rows: rows.length, from: body.from, to: body.to });
-  }));
+  });
 
   // Account-wide usage for the last `days` (30 by day, 84 by week, 365 by month), grouped `by` day, week or month.
-  v1.get('/usage', route(async (req, res) => {
+  v1.get('/usage', async (req, res) => {
     const by = req.query.by === undefined ? 'day' : Object.hasOwn(periods, req.query.by) ? req.query.by : fail(400, 'by must be day, week or month');
     const days = req.query.days === undefined ? periods[by] : Math.trunc(Number(req.query.days));
     if (!(days >= 1 && days <= 400)) fail(400, 'days must be from 1 to 400');
@@ -60,21 +60,21 @@ export function usageRoutes({ findClient, findTask, store, v1 }) {
     const from = addDays(to, -(days - 1));
     const [rows, tasks, saved] = await Promise.all([store.listUsage({ from, to }), agentTasks(), store.getSetting('agent_limits')]);
     res.json({ from, to, days, ...summarizeUsage({ rows, by, tasks }), limits: presentLimits(JSON.parse(saved || '{}')) });
-  }));
+  });
 
   // Where the account's limits stand (Claude's five-hour and weekly windows), as the last reading from the Mac says. Says so when there is none.
-  v1.get('/usage/limits', route(async (req, res) => res.json(presentLimits(JSON.parse((await store.getSetting('agent_limits')) || '{}')))));
+  v1.get('/usage/limits', async (req, res) => res.json(presentLimits(JSON.parse((await store.getSetting('agent_limits')) || '{}'))));
 
   // One task's usage (everything run on its branch), all time: totals, by day and by model.
-  v1.get('/tasks/:id/usage', route(async (req, res) => {
+  v1.get('/tasks/:id/usage', async (req, res) => {
     const task = await findTask(req.params.id);
     const to = await todayFor(req);
     const branch = branchFor(task);
     res.json({ task_id: task.id, branch, ...usageOf((await store.listUsage({ from: addDays(to, -400), to })).filter((row) => row.branch === branch)) });
-  }));
+  });
 
   // A client's usage over the last `days` (90 by default): the usage of every task of its that an agent ran on.
-  v1.get('/clients/:ref/usage', route(async (req, res) => {
+  v1.get('/clients/:ref/usage', async (req, res) => {
     const client = await findClient(req.params.ref);
     const days = req.query.days === undefined ? 90 : Math.trunc(Number(req.query.days));
     if (!(days >= 1 && days <= 400)) fail(400, 'days must be from 1 to 400');
@@ -84,5 +84,5 @@ export function usageRoutes({ findClient, findTask, store, v1 }) {
     const rows = (await store.listUsage({ from, to })).filter((row) => row.branch && branches.has(row.branch));
     const summary = summarizeUsage({ rows, by: 'day', tasks: [...branches.values()] });
     res.json({ client: client.slug, from, to, days, ...usageOf(rows), top_tasks: summary.top_tasks });
-  }));
+  });
 }

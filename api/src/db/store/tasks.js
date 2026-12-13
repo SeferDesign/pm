@@ -177,10 +177,4 @@ export const tasksMethods = {
     const [purged] = await this.pool.query("DELETE FROM tasks WHERE scope = ? AND state = 'done' AND seen_at < UTC_TIMESTAMP() - INTERVAL 30 DAY", [scope]);
     return gone.length + purged.affectedRows;
   },
-
-  /** Removes a scope's tasks that the latest read of it did not see: closed, deleted, or moved elsewhere. */
-  async deleteStaleTasks(scope, seenBefore) {
-    const [result] = await this.pool.query('DELETE FROM tasks WHERE scope = ? AND seen_at < ?', [scope, seenBefore]);
-    return result.affectedRows;
-  },
 };

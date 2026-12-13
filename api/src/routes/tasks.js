@@ -8,7 +8,7 @@ import { clearedHold, holdKinds, holdOf } from '../holds.js';
 import { taskForLink } from '../task-links.js';
 import { refreshOf, sourceNames } from '../sync.js';
 import { presentRun, statistics } from '../agent-runs.js';
-import { fail, route, text } from './inputs.js';
+import { fail, text } from './inputs.js';
 import { staleDaysSetting } from './settings.js';
 
 /** Who a task waits on: text up to 255 characters, null (or blank) for nobody; `keep` when it was not given. */
@@ -34,7 +34,7 @@ export function tasksRoutes({ credentialsNow, fetch, findClient, findProject, fi
     const days = Number(value);
     return Number.isInteger(days) && days >= 1 && days <= 3650 ? days : fail(400, 'stale must be true, or a number of days from 1 to 3650');
   };
-  v1.get('/tasks', route(async (req, res) => {
+  v1.get('/tasks', async (req, res) => {
     const client = req.query.client ? await findClient(req.query.client) : null;
     const project = req.query.project && req.query.project !== 'none' ? await findProject(req.query.project) : null;
     const found = await store.listTasks({
@@ -54,50 +54,50 @@ export function tasksRoutes({ credentialsNow, fetch, findClient, findProject, fi
     });
     // `hold=waiting` or `in_review`: tasks that are one (pm's mark, or what their source's status says).
     res.json(holdKinds.includes(req.query.hold) ? found.filter((task) => task.hold === req.query.hold) : found);
-  }));
+  });
   // The task pm holds for a link to an issue at its source (`?url=https://github.com/acme/site/issues/7`): what a chip shows.
-  v1.get('/tasks/lookup', route(async (req, res) => {
+  v1.get('/tasks/lookup', async (req, res) => {
     res.json((await taskForLink(store, text(req.query.url))) || fail(404, 'pm has no task for that link'));
-  }));
+  });
   // What was tried on a task with an agent and how each run ended (a pull request merged, closed, still open, or none), newest first.
-  v1.get('/tasks/:id/runs', route(async (req, res) => {
+  v1.get('/tasks/:id/runs', async (req, res) => {
     const task = await findTask(req.params.id);
     res.json((await store.listAgentRuns({ taskId: task.id })).map(presentRun));
-  }));
+  });
 
   // How agents did over the last `days` (90 by default, 365 at most): runs by app, by model and by kind (a fresh start, a new thread,
   // a CI fix, a review answer), how many ended in a merged pull request, and the latest runs.
-  v1.get('/agent-runs', route(async (req, res) => {
+  v1.get('/agent-runs', async (req, res) => {
     const days = Math.min(Math.max(Math.trunc(Number(req.query.days)) || 90, 1), 365);
     // Opening a thread that was already there is not another try.
     const runs = (await store.listAgentRuns({ days })).map((run) => presentRun(run)).filter((run) => run.kind !== 'reopened');
     res.json({ ...statistics(runs, { days }), recent: runs.slice(0, 30) });
-  }));
+  });
 
-  v1.get('/tasks/:id', route(async (req, res) => {
+  v1.get('/tasks/:id', async (req, res) => {
     const task = await findTask(req.params.id);
     // Also the pull requests that name this task, and what the agent last saw of its threads.
     res.json({ ...await taskForLaunch(task), pull_requests: await store.listLinkedPullRequests(task), thread_states: await store.listThreads(task.id) });
-  }));
+  });
   /** Reads a pull request live, with the account that reads its project. */
   // Where a task's pull request stands, live: its checks, the review threads still open, and what was asked for.
-  v1.get('/tasks/:id/pull-request', route(async (req, res) => {
+  v1.get('/tasks/:id/pull-request', async (req, res) => {
     const pull = await pullRequestOf(await findTask(req.params.id));
     res.json(await readPullRequest(pull, ({ repo, number, token }) => pullRequestDetails(repo, number, { token, fetch })));
-  }));
+  });
   /** The prompt that sends an agent back to the task's pull request: to fix its checks (fix_ci) or answer its review (address_review). */
   // The follow-up prompt as text, to copy.
-  v1.get('/tasks/:id/pull-request/prompt', route(async (req, res) => res.json({ kind: req.query.kind, prompt: await followUpFor(await findTask(req.params.id), req.query.kind) })));
+  v1.get('/tasks/:id/pull-request/prompt', async (req, res) => res.json({ kind: req.query.kind, prompt: await followUpFor(await findTask(req.params.id), req.query.kind) }));
   // Runs the pull request's failed checks again.
-  v1.post('/tasks/:id/pull-request/rerun', route(async (req, res) => {
+  v1.post('/tasks/:id/pull-request/rerun', async (req, res) => {
     const pull = await pullRequestOf(await findTask(req.params.id));
     const suites = await readPullRequest(pull, async ({ repo, number, token }) => rerunFailedChecks(await pullRequestDetails(repo, number, { token, fetch }), { token, fetch }));
     if (suites) sync({ sources: ['github'], projectIds: pull.project_id ? [pull.project_id] : null }).catch(() => {});
     res.json({ rerun: suites, message: suites ? `Asked GitHub to run ${suites === 1 ? 'the failed checks' : `${suites} failed check suites`} again` : 'No check is failing, so nothing was run again' });
-  }));
+  });
   // Deletes a task at its source (Linear, ClickUp, Jira) and from pm. GitHub cannot delete issues through its API, so there the issue is
   // closed as not planned instead. Pull requests are left alone. Nothing can be undone from here: the clients ask first.
-  v1.delete('/tasks/:id', route(async (req, res) => {
+  v1.delete('/tasks/:id', async (req, res) => {
     const task = await findTask(req.params.id);
     if (task.kind === 'pr') fail(409, 'Pull requests are closed or merged on GitHub, not deleted');
     const atSource = (write) => writeAtSource(task, write);
@@ -111,8 +111,8 @@ export function tasksRoutes({ credentialsNow, fetch, findClient, findProject, fi
     const result = await atSource((token, credential) => remove(task, { token, credential, fetch }));
     await store.deleteTask(task.id);
     res.json({ id: task.id, deleted: true, dropped: false, message: result.message });
-  }));
-  v1.patch('/tasks/:id', route(async (req, res) => {
+  });
+  v1.patch('/tasks/:id', async (req, res) => {
     const task = await findTask(req.params.id);
     const body = req.body || {};
     if (body.focus !== undefined) await store.updateTask(task.id, { focus: Boolean(body.focus) });
@@ -190,18 +190,18 @@ export function tasksRoutes({ credentialsNow, fetch, findClient, findProject, fi
     }
     const updated = await store.getTask(task.id);
     res.json(updated ? { ...updated, ...(message && { message }) } : { ...task, deleted: true });
-  }));
+  });
   // Where a project's new tasks can go (its repository, ClickUp lists, Linear teams and projects), the first being the default,
   // and `assignees`: who "me" is at each of those sources (the login of the account that makes the task).
-  v1.get('/projects/:ref/destinations', route(async (req, res) => {
+  v1.get('/projects/:ref/destinations', async (req, res) => {
     const project = await findProject(req.params.ref);
     const credentials = await credentialsNow();
     const found = await destinationsFor(project, credentials, { fetch });
     res.json({ ...found, assignees: await assigneesFor(project, found.destinations, credentials, { fetch }) });
-  }));
+  });
   // Makes a task at its source: { project, title, body?, due_date?, destination?: { source, kind, id }, assign_to_me? (default true) }.
   // Without a destination, the project's first is used (Linear, then ClickUp, then GitHub). due_date (YYYY-MM-DD) is for ClickUp and Linear. The new task is added to pm straight away.
-  v1.post('/tasks', route(async (req, res) => {
+  v1.post('/tasks', async (req, res) => {
     const body = req.body || {};
     const title = String(body.title ?? '').trim();
     if (!title) fail(400, 'A task needs a title');
@@ -222,5 +222,5 @@ export function tasksRoutes({ credentialsNow, fetch, findClient, findProject, fi
     await store.upsertTask({ ...created, client_id: project.client_id, project_id: project.id, source: destination.source, scope: scopeFor(project, destination), seen_at: sqlTime() }, { quiet: true });
     sync({ sources: [destination.source], projectIds: [project.id] }).catch(() => {});
     res.status(201).json({ ...await store.getTaskByExternalId(destination.source, created.external_id), message: `Created ${created.external_id} in ${destination.label.replace(/^[^·]+· /, '')}` });
-  }));
+  });
 }

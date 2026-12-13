@@ -34,7 +34,6 @@ export default [
       'jsx-a11y/no-autofocus': ['error', { ignoreNonDOM: true }],
       // Marks components used only in JSX as used, so no-unused-vars stays accurate.
       'react/jsx-uses-vars': 'error',
-      'react/jsx-uses-react': 'error',
       'react-hooks/rules-of-hooks': 'error',
       'react-hooks/exhaustive-deps': 'warn'
     }

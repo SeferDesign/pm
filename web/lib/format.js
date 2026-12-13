@@ -1,9 +1,7 @@
 export const emptyValue = '—';
 
 // Where tasks come from: every source the Sources page shows.
-export const taskSourceLabels = { github: 'GitHub', clickup: 'ClickUp', linear: 'Linear', jira: 'Jira' };
-export const sourceLabels = taskSourceLabels;
-export const statusLabels = { open: 'Open', in_progress: 'In progress', done: 'Done', dropped: 'Dropped' };
+export const sourceLabels = { github: 'GitHub', clickup: 'ClickUp', linear: 'Linear', jira: 'Jira' };
 /** How a task is shown: its state, except that a finished task closed without doing it is `dropped` ("Not planned"). */
 export const shownState = (task) => (task?.state === 'done' && task.outcome === 'not_planned' ? 'dropped' : task?.state);
 export const stateLabels = { open: 'Open', active: 'In progress', done: 'Done', dropped: 'Not planned' };

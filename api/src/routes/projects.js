@@ -1,16 +1,16 @@
 import { clientSummary } from '../summary.js';
 import { weeklyReview } from '../review.js';
 import { sourceNames } from '../sync.js';
-import { fail, projectInput, route, text } from './inputs.js';
+import { fail, projectInput, text } from './inputs.js';
 
 export function projectsRoutes({ accountInput, findClient, findProject, store, sync, v1 }) {
   // -------------------------------------------------------------------------------------------------------- projects
 
-  v1.get('/projects', route(async (req, res) => {
+  v1.get('/projects', async (req, res) => {
     const client = req.query.client ? await findClient(req.query.client) : null;
     res.json(await store.listProjects({ clientId: client?.id, status: req.query.status || 'active', q: text(req.query.q) }));
-  }));
-  v1.post('/projects', route(async (req, res) => {
+  });
+  v1.post('/projects', async (req, res) => {
     const body = req.body || {};
     const client = await findClient(body.client_id ?? body.client ?? fail(400, 'A project needs a client'));
     const input = { ...projectInput(body, { creating: true }), ...await accountInput(body) };
@@ -18,14 +18,14 @@ export function projectsRoutes({ accountInput, findClient, findProject, store, s
     const project = await store.createProject({ ...input, client_id: client.id });
     if (project.github_repos?.length || project.clickup_targets?.length || project.linear_targets?.length || project.jira_targets?.length) await sync({ sources: sourceNames, projectIds: [project.id] }).catch(() => {});
     res.status(201).json(project);
-  }));
-  v1.get('/projects/:ref', route(async (req, res) => {
+  });
+  v1.get('/projects/:ref', async (req, res) => {
     const project = await findProject(req.params.ref);
     if (req.query.brief === 'true') return res.json(project);
     const tasks = await store.listTasks({ projectId: project.id, state: req.query.state || 'open' });
     res.json({ ...project, tasks });
-  }));
-  v1.patch('/projects/:ref', route(async (req, res) => {
+  });
+  v1.patch('/projects/:ref', async (req, res) => {
     const project = await findProject(req.params.ref);
     const input = { ...projectInput(req.body || {}, { creating: false }), ...await accountInput(req.body || {}) };
     if (input.slug && input.slug !== project.slug && await store.findProject(project.client_id, input.slug)) fail(409, `That client already has a project called ${input.slug}`);
@@ -33,21 +33,21 @@ export function projectsRoutes({ accountInput, findClient, findProject, store, s
     const remoteFields = ['github_repos', 'clickup_targets', 'linear_targets', 'jira_targets', 'github_account_id', 'clickup_account_id', 'linear_account_id', 'jira_account_id', 'assigned_only'];
     if (remoteFields.some((field) => input[field] !== undefined)) await sync({ sources: ['github', 'clickup', 'linear', 'jira'] }).catch(() => {});
     res.json(updated);
-  }));
-  v1.delete('/projects/:ref', route(async (req, res) => {
+  });
+  v1.delete('/projects/:ref', async (req, res) => {
     const project = await findProject(req.params.ref);
     await store.deleteProject(project.id);
     res.status(204).end();
-  }));
+  });
   // The client's week as text: done, in progress, coming up. `days` is how far back (and ahead) to look.
-  v1.get('/clients/:ref/summary', route(async (req, res) => {
+  v1.get('/clients/:ref/summary', async (req, res) => {
     const client = await findClient(req.params.ref);
     res.json(await clientSummary(store, client, { days: Math.min(Math.max(Number(req.query.days) || 7, 1), 90) }));
-  }));
+  });
   // Every client's week at once: done, slipped, in progress, coming up. `days` is how far back (and ahead) to look; `today` is the
   // caller's day (YYYY-MM-DD), so "slipped" follows the person's time zone, not the server's.
-  v1.get('/review', route(async (req, res) => {
+  v1.get('/review', async (req, res) => {
     const today = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.today || '')) ? String(req.query.today) : null;
     res.json(await weeklyReview(store, { days: Math.min(Math.max(Number(req.query.days) || 7, 1), 90), today }));
-  }));
+  });
 }
