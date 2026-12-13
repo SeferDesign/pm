@@ -1,0 +1,238 @@
+//! Starting and following T3 Code threads: the thread's branch and base, finding one that is already open, and reading its state back.
+
+use super::*;
+
+/// The branch a new worktree starts from: the project's base branch, else origin's default branch, else HEAD.
+pub fn base_branch(repo: &Path, configured: Option<&str>) -> String {
+    if let Some(base) = configured.map(str::trim).filter(|base| !base.is_empty()) {
+        return if base.contains('/') { base.to_string() } else { format!("origin/{base}") };
+    }
+    let git = |args: &[&str]| run_command("git", args, Some(repo), None).ok().filter(|ran| ran.ok).map(|ran| ran.stdout.trim().to_string());
+    git(&["symbolic-ref", "--short", "refs/remotes/origin/HEAD"]).filter(|name| !name.is_empty())
+        .or_else(|| git(&["rev-parse", "--abbrev-ref", "HEAD"]).filter(|name| !name.is_empty() && name != "HEAD"))
+        .unwrap_or_else(|| "HEAD".into())
+}
+
+/// The id in `t3 thread start --json` output, whichever name it goes by.
+pub fn thread_id(output: &str) -> Option<String> {
+    let value: Value = serde_json::from_str(output.trim()).ok()?;
+    ["threadId", "thread_id", "id"].iter().find_map(|field| value.get(field).and_then(Value::as_str).map(String::from))
+        .or_else(|| value.get("thread").and_then(|thread| thread.get("id")).and_then(Value::as_str).map(String::from))
+}
+
+/// `repo` is the folder chosen; without one, `all` (the project's folders) are searched for a thread already open, since
+/// starting a new one needs a choice.
+pub(super) fn start_t3(repo: Option<&Path>, all: &[PathBuf], choices: &[String], project: Option<&Value>, task: &Value, extras: &Extras) -> Result<Outcome> {
+    let t3 = which("t3").ok_or_else(|| coded("launch_failed", "the t3 command is not on PATH. Install T3 Code's CLI"))?;
+    let prompt = extras.prompt.as_deref().or_else(|| text(task, "prompt")).context("the task has no prompt")?;
+    let branch = text(task, "branch").context("the task has no branch")?;
+    let open = if extras.new_thread { None } else if let Some(repo) = repo { find_open_thread(&t3, repo, task) } else { all.iter().find_map(|repo| find_open_thread(&t3, repo, task)) };
+    if let Some(open) = open {
+        // A prompt of its own (a follow-up on the pull request) cannot be sent into a thread that is already running, so it is copied.
+        let copied = extras.prompt.is_some() && copy_to_clipboard(prompt).is_ok();
+        let shown = show_in_t3(Some(&open.link));
+        return Ok(Outcome { message: reused_thread_message(&open, shown, extras.prompt.is_some(), copied), url: Some(open.link) });
+    }
+    let Some(repo) = repo else { bail!(choose_repo_error(choices)) };
+    let base = base_branch(repo, project.and_then(|project| text(project, "base_branch")));
+    let title = text(task, "title").unwrap_or(branch);
+    let repo_text = repo.to_string_lossy();
+    let choice = agent_choice(project, extras);
+    let mut args = vec!["thread", "start", "--title", title, "--worktree", &base, "--branch", branch, "--json"];
+    if let Some((provider, model)) = &choice {
+        args.extend(["--provider", provider, "--model", model]);
+    }
+    args.extend([&*repo_text, "-"]);
+    let mut ran = run_command(&t3, &args, Some(repo), Some(prompt))?;
+    // A folder T3 has not seen yet: add it as a project and try once more.
+    if !ran.ok && format!("{}{}", ran.stderr, ran.stdout).to_lowercase().contains("project") {
+        let added = run_command(&t3, &["project", "add", &repo_text], Some(repo), None)?;
+        if added.ok {
+            ran = run_command(&t3, &args, Some(repo), Some(prompt))?;
+        }
+    }
+    if !ran.ok {
+        bail!(coded("launch_failed", format!("t3 thread start failed: {}", first_line(&ran.stderr).unwrap_or(first_line(&ran.stdout).unwrap_or("no output")))));
+    }
+    let id = thread_id(&ran.stdout);
+    // Switch the T3 Code app to the new thread, and bring it to the front.
+    let link = thread_link(&ran.stdout).or_else(|| id.as_deref().and_then(|id| find_thread_link(&t3, repo, id)));
+    let shown = show_in_t3(link.as_deref());
+    Ok(Outcome {
+        message: format!(
+            "Started a T3 thread on {branch} from {base}{}",
+            if shown { "" } else { "; open it from T3 Code's sidebar" },
+        ),
+        url: link,
+    })
+}
+
+/// T3 Code's desktop app, by bundle id (the same for its beta build).
+pub(super) const T3_APP_ID: &str = "com.t3tools.t3code";
+
+/// Shows T3 Code in front of everything else, on the thread when there is a link to it. The thread's web link, rewritten as a
+/// t3code:// link, opens it in the desktop app (starting the app if it is not running); then the app itself is asked to come
+/// forward, because a link handed over from a background process (`pm agent`) can leave the window behind the others.
+/// Reports whether the app was opened.
+pub fn show_in_t3(link: Option<&str>) -> bool {
+    let thread = link.and_then(t3_app_link).map(|app_link| run_command("open", &[&app_link], None, None).map(|ran| ran.ok).unwrap_or(false)).unwrap_or(false);
+    let app = run_command("open", &["-b", T3_APP_ID], None, None).map(|ran| ran.ok).unwrap_or(false);
+    thread || app
+}
+
+/// What a launch says when it switched to a thread already working on the task. With a prompt of its own, it says the prompt was
+/// copied (or could not be), since the thread cannot be given it.
+pub fn reused_thread_message(open: &OpenThread, shown: bool, had_prompt: bool, copied: bool) -> String {
+    format!(
+        "Opened the T3 thread already working on this ({}{}){}{}",
+        open.title, if open.branch.is_empty() { String::new() } else { format!(", {}", open.branch) },
+        if shown { "" } else { "; open it from T3 Code's sidebar" },
+        match (had_prompt, copied) {
+            (true, true) => ". Prompt copied: paste it into the thread",
+            (true, false) => ". The prompt could not be copied; run `pm launch <id> --fix-ci` (or --address-review) again, or use `pm prompt`",
+            _ => "",
+        },
+    )
+}
+
+pub struct OpenThread {
+    pub link: String,
+    pub title: String,
+    pub branch: String,
+}
+
+/// The thread id at the end of a T3 thread link. Ids can carry a colon, which links write as %3A.
+pub fn thread_id_of_link(link: &str) -> Option<String> {
+    link.split(['?', '#']).next()?.trim_end_matches('/').rsplit('/').next().filter(|id| !id.is_empty()).map(percent_decode)
+}
+
+/// "mcp%3Aabc" -> "mcp:abc". Anything that is not a valid escape is left as it is.
+pub(super) fn percent_decode(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut index = 0;
+    while index < bytes.len() {
+        let escaped = bytes.get(index + 1..index + 3).filter(|_| bytes[index] == b'%')
+            .and_then(|hex| std::str::from_utf8(hex).ok()).and_then(|hex| u8::from_str_radix(hex, 16).ok());
+        match escaped {
+            Some(byte) => { out.push(byte); index += 3; }
+            None => { out.push(bytes[index]); index += 1; }
+        }
+    }
+    String::from_utf8(out).unwrap_or_else(|_| text.to_string())
+}
+
+/// The project's threads worth checking for a task: ones pm started for it before, and ones with the task's title
+/// (pm names threads after their task). Settled and archived threads are done with, so they are left out.
+pub fn thread_candidates(listing: &Value, known: &[String], title: &str) -> Vec<String> {
+    listing.as_array().map(|threads| threads.iter()
+        .filter(|thread| thread["settled"].as_bool() != Some(true) && thread["archived"].as_bool() != Some(true))
+        .filter_map(|thread| {
+            let id = thread.get("threadId").and_then(Value::as_str)?;
+            let matches = known.iter().any(|known| known == id) || thread.get("title").and_then(Value::as_str) == Some(title);
+            matches.then(|| id.to_string())
+        })
+        .take(5).collect()).unwrap_or_default()
+}
+
+/// A thread from `t3 thread show --json` that is still open and belongs to the task: one pm started for it, or one on
+/// the task's branch.
+pub fn open_thread(shown: &Value, known: &[String], branch: &str) -> Option<OpenThread> {
+    let thread = shown.get("thread")?;
+    if thread["settled"].as_bool() == Some(true) || thread["archived"].as_bool() == Some(true) {
+        return None;
+    }
+    let id = thread.get("threadId").and_then(Value::as_str)?;
+    let on_branch = thread.get("branch").and_then(Value::as_str) == Some(branch);
+    if !on_branch && !known.iter().any(|known| known == id) {
+        return None;
+    }
+    Some(OpenThread {
+        link: thread.get("link").and_then(Value::as_str)?.to_string(),
+        title: thread.get("title").and_then(Value::as_str).unwrap_or("").to_string(),
+        branch: thread.get("branch").and_then(Value::as_str).unwrap_or("").to_string(),
+    })
+}
+
+/// An open T3 thread already working on this task, if there is one. Any trouble asking T3 just means "none".
+pub(super) fn find_open_thread(t3: &Path, repo: &Path, task: &Value) -> Option<OpenThread> {
+    let known: Vec<String> = task["threads"].as_array().map(|links| links.iter().filter_map(Value::as_str).filter_map(thread_id_of_link).collect()).unwrap_or_default();
+    let title = text(task, "title").unwrap_or("");
+    let branch = text(task, "branch").unwrap_or("");
+    let repo_text = repo.to_string_lossy();
+    let listed = run_command(t3, &["thread", "list", "--json", "--project", &repo_text], Some(repo), None).ok().filter(|ran| ran.ok)?;
+    let listing: Value = serde_json::from_str(listed.stdout.trim()).ok()?;
+    thread_candidates(&listing, &known, title).iter().find_map(|id| {
+        let shown = run_command(t3, &["thread", "show", id, "--json", "--messages", "0"], Some(repo), None).ok().filter(|ran| ran.ok)?;
+        open_thread(&serde_json::from_str(shown.stdout.trim()).ok()?, &known, branch)
+    })
+}
+
+/// What `t3 thread show` made of a thread.
+pub enum Snapshot {
+    Found(Value),
+    /// T3 says there is no such thread (deleted), so there is nothing more to watch.
+    Missing,
+    /// T3 could not be asked (not running, not installed): try again later.
+    Unavailable,
+}
+
+pub fn thread_snapshot(thread_id: &str) -> Snapshot {
+    let Some(t3) = which("t3") else { return Snapshot::Unavailable };
+    let Ok(ran) = run_command(&t3, &["thread", "show", thread_id, "--json", "--messages", "0"], None, None) else { return Snapshot::Unavailable };
+    match serde_json::from_str::<Value>(ran.stdout.trim()) {
+        Ok(value) if value.get("thread").is_some_and(|thread| !thread.is_null()) => Snapshot::Found(value),
+        Ok(_) => Snapshot::Missing,
+        Err(_) if { let said = format!("{}{}", ran.stdout, ran.stderr).to_lowercase(); said.contains("not found") || said.contains("no longer available") } => Snapshot::Missing,
+        Err(_) => Snapshot::Unavailable,
+    }
+}
+
+/// What pm keeps of a thread, from `t3 thread show --json`: working, needs_you (a question or approval is waiting),
+/// idle, or settled (done with, or archived), and its pull request if it has one.
+pub fn thread_report(task_id: i64, thread_id: &str, link: &str, shown: &Value) -> Value {
+    let thread = shown.get("thread").unwrap_or(shown);
+    let pending = thread.get("pendingRequestCount").and_then(Value::as_i64).unwrap_or(0);
+    let state = |flag: &str| thread.get(flag).and_then(Value::as_bool) == Some(true);
+    let status = if state("settled") || state("archived") { "settled" } else if pending > 0 { "needs_you" } else if thread.get("status").and_then(Value::as_str) == Some("running") { "working" } else { "idle" };
+    let pr = thread.get("linkedPullRequest").filter(|pr| !pr.is_null())
+        .or_else(|| thread.get("pullRequests").and_then(Value::as_array).and_then(|list| list.first()));
+    let pick = |names: &[&str]| pr.and_then(|pr| names.iter().find_map(|name| pr.get(*name).and_then(Value::as_str))).map(String::from);
+    json!({
+        "task_id": task_id, "thread_id": thread_id, "link": thread.get("link").and_then(Value::as_str).unwrap_or(link),
+        "title": thread.get("title"), "status": status, "pending_requests": pending,
+        "pr_url": pick(&["url", "htmlUrl", "html_url"]), "pr_state": pick(&["state", "status"]),
+    })
+}
+
+/// The thread's web link in `t3 thread start --json` output, if it has one.
+pub fn thread_link(output: &str) -> Option<String> {
+    let value: Value = serde_json::from_str(output.trim()).ok()?;
+    value.get("link").or_else(|| value.pointer("/thread/link")).and_then(Value::as_str).map(String::from)
+}
+
+/// The thread's web link from `t3 thread list --json`, for when `start` does not print one.
+pub(super) fn find_thread_link(t3: &Path, repo: &Path, id: &str) -> Option<String> {
+    let repo_text = repo.to_string_lossy();
+    let listed = run_command(t3, &["thread", "list", "--json", "--project", &repo_text], Some(repo), None).ok().filter(|ran| ran.ok)?;
+    let threads: Value = serde_json::from_str(listed.stdout.trim()).ok()?;
+    threads.as_array()?.iter()
+        .find(|thread| thread.get("threadId").and_then(Value::as_str) == Some(id))
+        .and_then(|thread| thread.get("link")).and_then(Value::as_str).map(String::from)
+}
+
+/// "https://app.t3.codes/threads/<environment>/<thread>" -> "t3code://threads/<environment>/<thread>", the link the
+/// desktop app answers by showing that thread.
+pub fn t3_app_link(link: &str) -> Option<String> {
+    let rest = link.split_once("/threads/")?.1;
+    let mut parts = rest.split(['?', '#']).next()?.trim_end_matches('/').split('/');
+    let (environment, thread) = (parts.next()?, parts.next()?);
+    if environment.is_empty() || thread.is_empty() || parts.next().is_some() {
+        return None;
+    }
+    Some(format!("t3code://threads/{environment}/{thread}"))
+}
+
+pub(super) fn first_line(text: &str) -> Option<&str> {
+    text.lines().map(str::trim).find(|line| !line.is_empty())
+}
