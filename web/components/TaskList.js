@@ -187,6 +187,29 @@ export function DoneButton({ task, onChange }) {
   );
 }
 
+/**
+ * What an edit will most likely do to the task, shown at once while the API (and, for GitHub, ClickUp, Linear and Jira, the source)
+ * answers, which can take seconds. The answer replaces it; a refusal takes it back. A change the source may refuse in other ways
+ * (moving to another project) shows nothing early.
+ */
+function expected(body) {
+  const fields = {};
+  if (body.focus !== undefined) fields.focus = body.focus;
+  if (body.planned_for !== undefined) fields.planned_for = body.planned_for;
+  if (body.due_date !== undefined) fields.due_date = body.due_date;
+  if (body.waiting_on !== undefined) fields.hold_note = body.waiting_on;
+  if (body.follow_up_on !== undefined) fields.follow_up_on = body.follow_up_on;
+  const status = {
+    open: { state: 'open', outcome: null, hold: null },
+    in_progress: { state: 'active', hold: null },
+    done: { state: 'done', hold: null },
+    dropped: { state: 'done', outcome: 'not_planned', hold: null },
+    waiting: { hold: 'waiting' },
+    in_review: { hold: 'in_review' }
+  }[body.status];
+  return { ...status, ...fields };
+}
+
 /** A task you can change: what it is now, and `change` to send an edit to the API (and say what it did, with Undo for a status). */
 export function useTaskChange(task) {
   const router = useRouter();
@@ -194,6 +217,9 @@ export function useTaskChange(task) {
 
   async function change(body, { undoable = true } = {}) {
     const before = { open: 'open', active: 'in_progress', done: 'done', dropped: 'dropped' }[shownState(current)];
+    const early = expected(body);
+    const undo = Object.fromEntries(Object.keys(early).map((field) => [field, current[field]]));
+    setCurrent((previous) => ({ ...previous, ...early }));
     try {
       const updated = await apiFetch(`/tasks/${current.id}`, { method: 'PATCH', body });
       // A server that does not know a field leaves it alone and answers as if nothing was asked.
@@ -209,6 +235,7 @@ export function useTaskChange(task) {
       router.refresh();
       return true;
     } catch (error) {
+      setCurrent((previous) => ({ ...previous, ...undo }));
       toast.error('Could not update the task', { description: error.message });
       return false;
     }

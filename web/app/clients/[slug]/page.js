@@ -1,3 +1,4 @@
+import { Suspense } from 'react';
 import Link from 'next/link';
 import { Plus } from 'lucide-react';
 import { getApiData, getLinks } from '../../../lib/api.js';
@@ -40,7 +41,7 @@ export default async function ClientPage({ params, searchParams }) {
         </TabsList>
         <TabsContent value="work" className="grid gap-6 pt-2">
           <RetainerPanel client={client} />
-          <ClientUsagePanel client={client} />
+          <Suspense><ClientUsagePanel client={client} /></Suspense>
           <section className="grid gap-3">
             <h2 className="text-lg font-semibold">Projects</h2>
             {client.projects.length ? <div className="project-grid">{client.projects.map((project) => <ProjectCard key={project.id} project={project} links={links} />)}</div> : <p className="text-sm text-muted-foreground">No projects.</p>}
