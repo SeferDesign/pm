@@ -168,7 +168,7 @@ export default function AppShell({ children, version, user, brand, foldedSection
     {/* The first stop for the keyboard: jumps past the sidebar to the page. */}
     <a href="#content" className="sr-only z-50 rounded-md bg-background px-3 py-2 text-sm font-medium shadow-md ring-2 ring-ring focus:not-sr-only focus:fixed focus:left-2 focus:top-2">Skip to content</a>
     <SidebarProvider>
-      <Sidebar collapsible="icon">
+      <Sidebar>
         <SidebarHeader>
           <SidebarBrand brand={brand} />
         </SidebarHeader>

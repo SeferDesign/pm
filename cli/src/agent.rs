@@ -11,7 +11,6 @@ use serde_json::{Value, json};
 
 use crate::api::Api;
 use crate::launch::{self, Action};
-use crate::notes;
 use crate::pm_notes;
 use crate::out::Out;
 
@@ -65,7 +64,7 @@ pub fn step(api: &Api, host: &str, editor: Option<&str>, out: &Out, viewing: &Ce
         return Ok(true);
     } else if name == "notes-sync" {
         // "Sync now" from the web app or an Apple app: the same sync the agent does every 15 seconds, and its result goes back.
-        pm_notes::sync_folder(api, &notes::today(), true)
+        pm_notes::sync_folder(api, &pm_notes::today(), true)
             .map(|report| launch::Outcome { message: report.summary(), url: None })
     } else if name == "plan" {
         // Claude plans the day or week: it is given the facts and answers in a fixed shape, and pm checks the answer.
@@ -167,7 +166,7 @@ pub fn run(api: &Api, editor: Option<&str>, once: bool, out: &Out) -> Result<()>
         // Notes written in pm and `~/.pm/notes/` are kept in step, both ways.
         if last_own_notes.elapsed() >= every(viewing.get(), 15, 5) {
             last_own_notes = Instant::now();
-            match pm_notes::sync_folder(api, &notes::today(), false) {
+            match pm_notes::sync_folder(api, &pm_notes::today(), false) {
                 Ok(report) => {
                     own_notes_error.clear();
                     if report.changed() {

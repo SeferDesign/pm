@@ -1,4 +1,4 @@
-# Shared build definitions, extended by docker-compose.local.yml (and a cloud file, when pm gets one).
+# Shared build definitions, extended by docker-compose.local.yml.
 services:
   api-build-base:
     build:

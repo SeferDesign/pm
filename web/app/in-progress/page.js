@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { getApiData, getLinks, requestLocale } from '../../lib/api.js';
-import { plural, sourceLabels, timeAgo, today } from '../../lib/format.js';
-import { clock, dayLabel, duration } from '../../lib/plan.js';
+import { durationText, plural, sourceLabels, timeAgo, today } from '../../lib/format.js';
+import { clock, dayLabel } from '../../lib/plan.js';
 import CollapsibleSection from '../../components/CollapsibleSection.js';
 import Notice from '../../components/Notice.js';
 import NewTaskDialog from '../../components/NewTaskDialog.js';
@@ -46,7 +46,7 @@ export default async function OverviewPage() {
         <section className="grid gap-2 rounded-lg border border-border bg-card px-4 py-3">
           <div className="flex items-center gap-2">
             <h2 className="text-sm font-medium">{todaysPlan.status === 'locked' ? 'Today is planned' : 'Today\u2019s plan is waiting for you'}</h2>
-            <span className="text-xs text-muted-foreground">{duration(todaysPlan.blocks.reduce((sum, block) => sum + block.minutes, 0))} across {plural(todaysPlan.blocks.length, 'block')}</span>
+            <span className="text-xs text-muted-foreground">{durationText(todaysPlan.blocks.reduce((sum, block) => sum + block.minutes, 0))} across {plural(todaysPlan.blocks.length, 'block')}</span>
             <Link href="/plan" className="ml-auto text-sm underline-offset-4 hover:underline">{todaysPlan.status === 'locked' ? 'Open' : 'Review and book'}</Link>
           </div>
           <ul className="grid gap-0.5 text-sm text-muted-foreground">

@@ -1,9 +1,7 @@
 export const emptyValue = '—';
 
 // Where tasks come from: every source the Sources page shows.
-export const taskSourceLabels = { github: 'GitHub', clickup: 'ClickUp', linear: 'Linear', jira: 'Jira' };
-export const sourceLabels = taskSourceLabels;
-export const statusLabels = { open: 'Open', in_progress: 'In progress', done: 'Done', dropped: 'Dropped' };
+export const sourceLabels = { github: 'GitHub', clickup: 'ClickUp', linear: 'Linear', jira: 'Jira' };
 /** How a task is shown: its state, except that a finished task closed without doing it is `dropped` ("Not planned"). */
 export const shownState = (task) => (task?.state === 'done' && task.outcome === 'not_planned' ? 'dropped' : task?.state);
 export const stateLabels = { open: 'Open', active: 'In progress', done: 'Done', dropped: 'Not planned' };
@@ -32,6 +30,14 @@ export function rateLimitText(run, now = Date.now()) {
 /** True when a source is nearly out of API allowance (under a tenth, or under 50 requests). */
 export const rateLimitLow = (run) => run?.rate_remaining !== null && run?.rate_remaining !== undefined && (run.rate_remaining < 50 || (run.rate_limit && run.rate_remaining / run.rate_limit < 0.1));
 
+// Making an Intl formatter is the costly part of formatting, and a list formats several dates per row: make each one once.
+const once = (make) => { let value; return () => (value ??= make()); };
+const zone = () => process.env.NEXT_PUBLIC_TIMEZONE || undefined;
+const longDate = (timeZone) => new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone });
+const dayFormat = once(() => longDate('UTC'));
+const momentFormat = once(() => longDate(zone()));
+const todayFormat = once(() => new Intl.DateTimeFormat('en-CA', { timeZone: zone() }));
+
 /** "Dec 8, 2026". A plain day ("2026-12-08") is shown as is; a moment is shown as its day in your timezone. */
 export function formatDate(value) {
   if (!value) return emptyValue;
@@ -39,17 +45,12 @@ export function formatDate(value) {
   const moment = text.length > 10;
   const date = new Date(moment ? text : `${text}T12:00:00Z`);
   if (Number.isNaN(date.getTime())) return emptyValue;
-  const timeZone = moment ? process.env.NEXT_PUBLIC_TIMEZONE || undefined : 'UTC';
-  return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone }).format(date);
+  return (moment ? momentFormat() : dayFormat()).format(date);
 }
 
 /** Today as "YYYY-MM-DD" in your timezone. */
-export const today = () => new Date().toLocaleDateString('en-CA', { timeZone: process.env.NEXT_PUBLIC_TIMEZONE || undefined });
+export const today = () => todayFormat().format(new Date());
 
-/**
- * A task's dates as shown everywhere: its start date ("Starts" ahead, "Started" since) or else its created date, and
- * its due date ("Overdue" once past, unless done).
- */
 /** Whether pm can change the task's due date at its source: ClickUp, Linear and Jira tasks (GitHub issues have none of their own). */
 export const canChangeDueDate = (task) => ['clickup', 'linear', 'jira'].includes(task.source) && task.kind !== 'pr';
 
@@ -74,19 +75,24 @@ export function assignedLabel(task) {
   return task.assigned_by ? `Assigned by ${task.assigned_by}` : 'Assigned to you';
 }
 
+/**
+ * A task's dates as shown everywhere: its start date ("Starts" ahead, "Started" since) or else its created date, and
+ * its due date ("Overdue" once past, unless done).
+ */
 export function taskDates(task) {
   const dates = [];
-  if (task.start_date) dates.push({ kind: 'start', text: `${task.start_date > today() ? 'Starts' : 'Started'} ${formatDate(task.start_date)}` });
+  const now = today();
+  if (task.start_date) dates.push({ kind: 'start', text: `${task.start_date > now ? 'Starts' : 'Started'} ${formatDate(task.start_date)}` });
   else if (task.source_created_at) dates.push({ kind: 'created', text: `Created ${formatDate(task.source_created_at)}` });
   // A waiting task is with someone else: its dates are not late.
   const waiting = task.hold === 'waiting';
   if (task.due_date) {
-    const overdue = task.state !== 'done' && !waiting && task.due_date < today();
+    const overdue = task.state !== 'done' && !waiting && task.due_date < now;
     dates.push({ kind: overdue ? 'overdue' : 'due', text: `${overdue ? 'Overdue' : 'Due'} ${formatDate(task.due_date)}` });
   }
   // The day you planned it for (pm's own); one that has passed without the task being done is flagged.
   if (task.planned_for) {
-    const missed = task.state !== 'done' && !waiting && task.planned_for < today();
+    const missed = task.state !== 'done' && !waiting && task.planned_for < now;
     dates.push({ kind: missed ? 'missed' : 'planned', text: `Planned ${formatDate(task.planned_for)}` });
   }
   // Listed as stale: how long since anything happened to it.

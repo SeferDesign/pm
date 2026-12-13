@@ -61,9 +61,6 @@ export function dayLabel(day) {
   return `${weekdays[date.getUTCDay()]}, ${months[date.getUTCMonth()]} ${date.getUTCDate()}`;
 }
 
-/** How long a block is, as "45m" or "1h 30m". */
-export const duration = (minutes) => `${minutes >= 60 ? `${Math.floor(minutes / 60)}h` : ''}${minutes % 60 ? `${minutes >= 60 ? ' ' : ''}${minutes % 60}m` : ''}` || '0m';
-
 /** The blocks on the screen as the edits (new start time and length by block id) leave them. */
 export function applyEdits(blocks, edits) {
   return blocks.filter((block) => !edits[block.id]?.removed).map((block) => {

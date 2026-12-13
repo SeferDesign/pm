@@ -1,5 +1,5 @@
 // What time you have: the working day, minus fixed breaks, minus everything on your calendars (with room around it).
-import { addDays, instantAt, minutesOf, toMinutes, weekdayOf } from './time.js';
+import { addDays, instantAt, toMinutes, weekdayOf } from './time.js';
 
 const QUARTER = 15 * 60_000;
 
@@ -92,6 +92,3 @@ export function freeSlotsByDay(days, settings, busy, timeZone, { hasLunch = () =
 }
 
 export const slotMinutes = (slot) => Math.round((slot.end - slot.start) / 60_000);
-
-/** Minutes into the day, for drawing. */
-export const minutesInDay = (instant, timeZone) => minutesOf(instant, timeZone);

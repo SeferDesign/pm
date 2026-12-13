@@ -29,8 +29,6 @@ export class HttpError extends Error {
 
 export const fail = (status, message) => { throw new HttpError(status, message); };
 export const text = (value) => (typeof value === 'string' && value.trim() ? value.trim() : null);
-// Express 5 passes rejected promises to the error handler, so handlers can simply throw.
-export const route = (handler) => handler;
 
 export function clientInput(body, { creating }) {
   const input = {};

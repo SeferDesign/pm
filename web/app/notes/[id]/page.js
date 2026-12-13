@@ -9,10 +9,9 @@ export const metadata = { title: 'Note' };
 
 export default async function NotePage({ params }) {
   const { id } = await params;
-  const { data: note, error } = await getApiData(`/notes/pm/${encodeURIComponent(id)}`);
+  const path = `/notes/pm/${encodeURIComponent(id)}`;
+  const [{ data: note, error }, { data: outline }] = await Promise.all([getApiData(path), getApiData(`${path}/outline`)]);
   if (error) return <Notice>{error}</Notice>;
-  // Older servers have no outline: the note just goes without its sidebar.
-  const { data: outline } = await getApiData(`/notes/pm/${encodeURIComponent(id)}/outline`);
   return (
     <>
       <PageHeading title={note.title} description={(

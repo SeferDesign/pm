@@ -5,14 +5,14 @@ import { isDatabaseUnavailable } from '../db/pool.js';
 import { jiraCredential, jiraRequest, normalizeSite } from '../sources/jira.js';
 import { listClickupLocations, listClickupWorkspaces, listGithubOwners, listGithubRepos, listJiraLocations, listLinearInitiatives, listLinearLocations, listLinearProjects } from '../directory.js';
 import { syncCalendars } from '../planning/service.js';
-import { fail, route, text } from './inputs.js';
+import { fail, text } from './inputs.js';
 
 export function accountsRoutes({ agentStatus, credentialsNow, fetch, findProject, makeRepo, oauth, prepareRepo, repoLabel, settings, store, sync, useBiz, v1, webhooks }) {
   // -------------------------------------------------------------------------------------------------------- accounts
 
   const findProvider = (name) => (providers.includes(name) ? name : fail(404, `Accounts are for ${providers.join(', ')}`));
   const environmentTokens = { github: settings.githubToken, clickup: settings.clickupToken, linear: settings.linearToken, jira: null, google: null, biz: null };
-  v1.get('/accounts', route(async (req, res) => {
+  v1.get('/accounts', async (req, res) => {
     await useBiz();
     const status = (provider) => ({
       ...(provider === 'biz' && { environment: oauth.biz.environment, environments: oauth.biz.environment === 'custom' ? ['custom'] : Object.keys(bizEnvironments()), web_url: oauth.biz.webUrl }),
@@ -23,9 +23,9 @@ export function accountsRoutes({ agentStatus, credentialsNow, fetch, findProject
       environment_token: Boolean(environmentTokens[provider])
     });
     res.json({ accounts: await store.listAccounts(), providers: Object.fromEntries(providers.map((provider) => [provider, status(provider)])) });
-  }));
+  });
   // Starts a sign-in: returns the provider's page to send the browser to.
-  v1.post('/accounts/:provider/authorize', route(async (req, res) => {
+  v1.post('/accounts/:provider/authorize', async (req, res) => {
     const provider = findProvider(req.params.provider);
     if (tokenProviders.includes(provider)) fail(400, `${providerLabels[provider]} connects with an API token: send site, email and token to /accounts/${provider}/token`);
     if (provider === 'biz') await useBiz();
@@ -50,10 +50,10 @@ export function accountsRoutes({ agentStatus, credentialsNow, fetch, findProject
     }
     const state = createState(provider, oauth.tokenKey, { returnTo: text(req.body?.return_to) });
     return res.json({ url: authorizeUrl(provider, oauth, state), redirect_uri: redirectUri(oauth, provider) });
-  }));
+  });
   // Finishes a sign-in with the code the provider sent back to the web app.
   // Jira: connects a site with an email and an API token (made at id.atlassian.com/manage-profile/security/api-tokens).
-  v1.post('/accounts/jira/token', route(async (req, res) => {
+  v1.post('/accounts/jira/token', async (req, res) => {
     if (!oauth.tokenKey) fail(409, 'Set TOKEN_ENCRYPTION_KEY first: account tokens are kept encrypted');
     const site = normalizeSite(req.body?.site) || fail(400, 'Say which Jira site, such as acme.atlassian.net');
     const email = text(req.body?.email) || fail(400, 'Jira needs the email address of the account');
@@ -67,8 +67,8 @@ export function accountsRoutes({ agentStatus, credentialsNow, fetch, findProject
     });
     sync({ sources: ['jira'] }).catch(() => {});
     res.status(201).json({ account: saved });
-  }));
-  v1.post('/accounts/:provider/callback', route(async (req, res) => {
+  });
+  v1.post('/accounts/:provider/callback', async (req, res) => {
     const provider = findProvider(req.params.provider);
     if (tokenProviders.includes(provider)) fail(400, `${providerLabels[provider]} has no sign-in page: connect it with an API token`);
     if (provider === 'biz') await useBiz();
@@ -98,21 +98,21 @@ export function accountsRoutes({ agentStatus, credentialsNow, fetch, findProject
     // A newly connected Linear workspace gets its live-updates webhook straight away (when this pm is reachable from the internet).
     if (provider === 'linear') webhooks.autoCreateLinear({ loadCredentials: credentialsNow }).catch(() => {});
     res.status(201).json({ account: saved, return_to: returnTo });
-  }));
+  });
   // What the connected accounts (and fallback tokens) can see, for the project form's pickers.
-  v1.get('/accounts/github/repos', route(async (req, res) => {
+  v1.get('/accounts/github/repos', async (req, res) => {
     const credentials = await credentialsNow();
     res.json(await listGithubRepos(credentials.github, { fetch, refresh: req.query.refresh === 'true' }));
-  }));
+  });
   // Where the connected GitHub accounts can make a repository: each one's own account, then its organizations.
-  v1.get('/accounts/github/owners', route(async (req, res) => {
+  v1.get('/accounts/github/owners', async (req, res) => {
     const credentials = await credentialsNow();
     res.json(await listGithubOwners(credentials.github, { fetch, refresh: req.query.refresh === 'true' }));
-  }));
+  });
   // Makes a GitHub repository: { name, owner?, private?, description?, account?, project? }. Empty, and private unless `private` is
   // false. `owner` is an organization (or the account's own login; left out, the account's own). `account` (an id or login) says
   // which connected GitHub account makes it; otherwise each is tried. `project` (an id or slug) also makes that project follow it.
-  v1.post('/github/repos', route(async (req, res) => {
+  v1.post('/github/repos', async (req, res) => {
     const body = req.body || {};
     const project = body.project !== undefined && body.project !== null && body.project !== '' ? await findProject(body.project) : null;
     const plan = await prepareRepo(body);
@@ -130,34 +130,34 @@ export function accountsRoutes({ agentStatus, credentialsNow, fetch, findProject
       sync({ sources: ['github'] }).catch(() => {});
     }
     res.status(201).json({ repo, project: followed, message: `Made ${repoLabel(repo)}${followed ? ` and added it to ${followed.name}` : ''}` });
-  }));
-  v1.get('/accounts/clickup/locations', route(async (req, res) => {
+  });
+  v1.get('/accounts/clickup/locations', async (req, res) => {
     const credentials = await credentialsNow();
     res.json(await listClickupLocations(credentials.clickup, { fetch, refresh: req.query.refresh === 'true' }));
-  }));
+  });
   // The ClickUp workspaces a client can be tied to.
-  v1.get('/accounts/clickup/workspaces', route(async (req, res) => {
+  v1.get('/accounts/clickup/workspaces', async (req, res) => {
     const credentials = await credentialsNow();
     res.json(await listClickupWorkspaces(credentials.clickup, { fetch, refresh: req.query.refresh === 'true' }));
-  }));
-  v1.get('/accounts/linear/locations', route(async (req, res) => {
+  });
+  v1.get('/accounts/linear/locations', async (req, res) => {
     const credentials = await credentialsNow();
     res.json(await listLinearLocations(credentials.linear, { fetch, refresh: req.query.refresh === 'true' }));
-  }));
+  });
   // The Jira projects the connected accounts can see.
-  v1.get('/accounts/jira/locations', route(async (req, res) => {
+  v1.get('/accounts/jira/locations', async (req, res) => {
     const credentials = await credentialsNow();
     res.json(await listJiraLocations(credentials.jira, { fetch, refresh: req.query.refresh === 'true' }));
-  }));
+  });
   // The Linear initiatives a client can be tied to, each with the short ids of its projects (so a project picker can put those first).
-  v1.get('/accounts/linear/initiatives', route(async (req, res) => {
+  v1.get('/accounts/linear/initiatives', async (req, res) => {
     const credentials = await credentialsNow();
     res.json(await listLinearInitiatives(credentials.linear, { fetch, refresh: req.query.refresh === 'true' }));
-  }));
+  });
   // Which Linear projects and initiatives pm is tied to: every project and initiative the connected Linear accounts can
   // see, with the pm projects that follow each project (or its team), the pm client tied to each initiative, and, for a
   // project not followed yet, the client its initiative is tied to (so a new pm project can start with it).
-  v1.get('/linear/overview', route(async (req, res) => {
+  v1.get('/linear/overview', async (req, res) => {
     const credentials = await credentialsNow();
     const refresh = req.query.refresh === 'true';
     if (!credentials.linear.length) return res.json({ connected: false, projects: [], initiatives: [], problems: [] });
@@ -183,13 +183,13 @@ export function accountsRoutes({ agentStatus, credentialsNow, fetch, findProject
       account_id: initiative.account_id, account: initiative.account, client: clientMention(tiedClients.get(initiative.id))
     }));
     res.json({ connected: true, projects, initiatives, problems: [...found.problems, ...foundInitiatives.problems] });
-  }));
-  v1.delete('/accounts/:id', route(async (req, res) => {
+  });
+  v1.delete('/accounts/:id', async (req, res) => {
     const account = (await store.getAccount(req.params.id)) || fail(404, 'Account not found');
     await store.deleteAccount(account.id);
     sync({ sources: [account.provider] }).catch(() => {});
     res.status(204).end();
-  }));
+  });
   /** Tests the account's token with its provider and remembers whether it works. */
   async function testAccount(account) {
     if (!oauth.tokenKey) fail(409, 'Set TOKEN_ENCRYPTION_KEY first: account tokens are kept encrypted');
@@ -198,21 +198,21 @@ export function accountsRoutes({ agentStatus, credentialsNow, fetch, findProject
   }
   const foundAccount = async (id) => (await store.getAccount(id)) || fail(404, 'Account not found');
   // Is the connection still good? Asks the provider, and shows the answer under Accounts.
-  v1.post('/accounts/:id/check', route(async (req, res) => {
+  v1.post('/accounts/:id/check', async (req, res) => {
     const account = await foundAccount(req.params.id);
     const result = await testAccount(account);
     res.json({ account: await store.getAccount(account.id), ...result });
-  }));
+  });
   // Switches an account off: pm keeps it but stops reading and writing with it, until it is enabled again.
-  v1.post('/accounts/:id/disable', route(async (req, res) => {
+  v1.post('/accounts/:id/disable', async (req, res) => {
     const account = await foundAccount(req.params.id);
     await store.setAccountDisabled(account.id, true);
     sync({ sources: [account.provider] }).catch(() => {});
     res.json({ account: await store.getAccount(account.id) });
-  }));
+  });
   // Switches it back on, but only if it still works. When it does not, it stays off and says so (`working: false`): the client
   // goes on to the reconnect flow (the provider's sign-in, or a new API token for Jira).
-  v1.post('/accounts/:id/enable', route(async (req, res) => {
+  v1.post('/accounts/:id/enable', async (req, res) => {
     const account = await foundAccount(req.params.id);
     const result = await testAccount(account);
     if (result.status === 'unreachable') fail(502, result.message);
@@ -222,17 +222,17 @@ export function accountsRoutes({ agentStatus, credentialsNow, fetch, findProject
       sync({ sources: [account.provider] }).catch(() => {});
     }
     res.json({ account: await store.getAccount(account.id), working, ...result });
-  }));
+  });
   /** Turns `github_account` / `clickup_account` (an id or login, or empty for "any account") into account ids. */
   // Who is signed in, for clients that need the person's name (the Mac app labels your side of a recorded call with it). The shared
   // access token belongs to no one, so it gets no user.
-  v1.get('/me', route(async (req, res) => {
+  v1.get('/me', async (req, res) => {
     const user = req.authUserId ? await store.getUserProfile(req.authUserId) : null;
     if (!user) return res.json({ user: null });
     const name = [user.first_name, user.last_name].map((part) => String(part ?? '').trim()).filter(Boolean).join(' ');
     res.json({ user: { id: user.id, email: user.email, first_name: user.first_name || '', last_name: user.last_name || '', name } });
-  }));
-  v1.get('/overview', route(async (req, res) => {
+  });
+  v1.get('/overview', async (req, res) => {
     const [counts, projects, focus, active, sync, agent, agents, assigned] = await Promise.all([
       store.taskCounts(),
       store.listProjects({ status: 'active' }),
@@ -244,5 +244,5 @@ export function accountsRoutes({ agentStatus, credentialsNow, fetch, findProject
       store.listTasks({ assigned: true, limit: 50 })
     ]);
     res.json({ counts, projects, focus, active, sync, agent, agents, assigned });
-  }));
+  });
 }

@@ -5,10 +5,10 @@ import { useRouter } from 'next/navigation';
 import { Plus, UserRound, UserRoundX } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
-import { today } from '../lib/format.js';
+import { sourceLabels, today } from '../lib/format.js';
 import BrandIcon from './BrandIcon.js';
 import RichSelect, { ColorDot } from './RichSelect.js';
-import { destinationKey as keyOf, destinationParts, sourceNames, supportsDueDate } from '../lib/destinations.js';
+import { destinationKey as keyOf, destinationParts, supportsDueDate } from '../lib/destinations.js';
 import { Button } from './ui/button.js';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog.js';
 import { Input } from './ui/input.js';
@@ -162,12 +162,12 @@ export default function NewTaskDialog({ client = null, project = null, size = 's
                 <RichSelect aria-label="Create in" value={destination} onValueChange={setDestination}
                   options={destinations.map((item) => {
                     const { text, kind } = destinationParts(item);
-                    return { value: keyOf(item), label: text, description: kind, icon: <BrandIcon source={item.source} title={sourceNames[item.source]} /> };
+                    return { value: keyOf(item), label: text, description: kind, icon: <BrandIcon source={item.source} title={sourceLabels[item.source]} /> };
                   })} />
               </div>
             ) : destinations?.length === 1 ? (
               <p className="flex items-center gap-2 text-xs text-muted-foreground">
-                <BrandIcon source={destinations[0].source} title={sourceNames[destinations[0].source]} className="size-3.5" /> Created in {destinationParts(destinations[0]).text}
+                <BrandIcon source={destinations[0].source} title={sourceLabels[destinations[0].source]} className="size-3.5" /> Created in {destinationParts(destinations[0]).text}
               </p>
             ) : null}
             <label className="grid gap-1 text-sm">

@@ -76,9 +76,10 @@ export default function SearchPalette() {
 
   // The first match is the one ↩ acts on until you move; a new search or a new list starts over at the top.
   useEffect(() => { setActive(0); }, [query, results]);
+  const currentKey = current?.key;
   useEffect(() => {
-    if (open && current) document.getElementById(optionId(current))?.scrollIntoView({ block: 'nearest' });
-  });
+    if (open && currentKey) document.getElementById(`${listId}-${currentKey}`)?.scrollIntoView({ block: 'nearest' });
+  }, [open, currentKey, listId]);
 
   async function go(item) {
     if (!item) return;

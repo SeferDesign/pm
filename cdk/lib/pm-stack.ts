@@ -93,7 +93,6 @@ export class PmStack extends Stack {
           TZ: buildEnv.TZ,
           BUILD_ENV: 'prod',
           APP_VERSION: process.env.APP_VERSION || 'dev',
-          ...(target === 'web-production' && { NEXT_PUBLIC_API_URL: `https://${props.apiDomainName}` }),
         },
         ...(ciCache && {
           cacheFrom: [{ type: 'gha', params: { scope: target } }],

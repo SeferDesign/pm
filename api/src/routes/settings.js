@@ -1,6 +1,6 @@
 import { agentApps, defaultAgentApp } from '../db/store.js';
 import { bizEnvironments } from '../biz.js';
-import { clickupLinkTargets, defaultClickupLinks, defaultLinearLinks, fail, route } from './inputs.js';
+import { clickupLinkTargets, defaultClickupLinks, defaultLinearLinks, fail } from './inputs.js';
 
 /** How many days without activity make an open task stale (30 until it is changed). */
 export const defaultStaleDays = 30;
@@ -37,17 +37,17 @@ export function settingsRoutes({ oauth, store, useBiz, v1 }) {
     }
     return { collapsed_sections: sidebarSections.filter((name) => (saved.collapsed_sections || []).includes(name)), sidebar_sections: sidebarSections };
   };
-  v1.get('/preferences', route(async (req, res) => res.json(await readPreferences(req))));
-  v1.patch('/preferences', route(async (req, res) => {
+  v1.get('/preferences', async (req, res) => res.json(await readPreferences(req)));
+  v1.patch('/preferences', async (req, res) => {
     const sections = req.body?.collapsed_sections;
     if (sections !== undefined) {
       if (!Array.isArray(sections) || sections.some((name) => !sidebarSections.includes(name))) fail(400, `collapsed_sections must be a list of ${sidebarSections.join(', ')}`);
       await store.setSetting(preferencesName(req.authUserId), JSON.stringify({ collapsed_sections: sidebarSections.filter((name) => sections.includes(name)) }));
     }
     res.json(await readPreferences(req));
-  }));
-  v1.get('/settings', route(async (req, res) => res.json(await readSettings())));
-  v1.patch('/settings', route(async (req, res) => {
+  });
+  v1.get('/settings', async (req, res) => res.json(await readSettings()));
+  v1.patch('/settings', async (req, res) => {
     if (req.body?.agent_app !== undefined) {
       if (!agentApps.includes(req.body.agent_app)) fail(400, `agent_app must be one of ${agentApps.join(', ')}`);
       await store.setSetting('agent_app', req.body.agent_app);
@@ -81,5 +81,5 @@ export function settingsRoutes({ oauth, store, useBiz, v1 }) {
       await store.setSetting(name, req.body[name]);
     }
     res.json(await readSettings());
-  }));
+  });
 }

@@ -40,14 +40,7 @@ export function createAuthenticationMiddleware(store, apiAccessToken) {
       req.authRateLimitKey = 'api_access_token';
       return next();
     }
-    const apiKey = typeof bearerToken === 'string' && bearerToken ? await store.touchApiKeyLastUsed?.(bearerToken) : undefined;
-    if (apiKey) {
-      req.authSource = 'api_key';
-      req.authScopes = apiKey.scope.split(' ');
-      req.authUserId = apiKey.user_id ?? null;
-      req.authRateLimitKey = `api_key:${createHash('sha256').update(bearerToken).digest('hex')}`;
-      return next();
-    }
+    // The CLI, the Apple app and the MCP server use OAuth tokens, so look for those first: an API key lookup would only miss.
     if (isOAuthAccessToken(bearerToken)) {
       const oauthToken = await store.getOAuthAccessToken(hashOAuthToken(bearerToken));
       if (oauthToken) {
@@ -58,6 +51,14 @@ export function createAuthenticationMiddleware(store, apiAccessToken) {
         req.authRateLimitKey = `oauth:${oauthToken.grant_id}`;
         return next();
       }
+    }
+    const apiKey = typeof bearerToken === 'string' && bearerToken ? await store.touchApiKeyLastUsed?.(bearerToken) : undefined;
+    if (apiKey) {
+      req.authSource = 'api_key';
+      req.authScopes = apiKey.scope.split(' ');
+      req.authUserId = apiKey.user_id ?? null;
+      req.authRateLimitKey = `api_key:${createHash('sha256').update(bearerToken).digest('hex')}`;
+      return next();
     }
     const sessionTokenHash = hashSessionToken(bearerToken || readCookie(req, sessionCookieName));
     if (sessionTokenHash) {

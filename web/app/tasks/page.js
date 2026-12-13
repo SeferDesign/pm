@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { getApiData, getLinks, query } from '../../lib/api.js';
 import { CircleCheck, CircleDot, CircleX, Circle, Eye, Hourglass, Layers, Users } from 'lucide-react';
-import { plural, taskSourceLabels } from '../../lib/format.js';
+import { plural, sourceLabels } from '../../lib/format.js';
 import BrandIcon from '../../components/BrandIcon.js';
 import FilterSelect from '../../components/FilterSelect.js';
 import Notice from '../../components/Notice.js';
@@ -46,7 +46,7 @@ export default async function TasksPage({ searchParams }) {
         <FilterSelect name="client" defaultValue={params.client || ''} className="w-48" aria-label="Client"
           options={[{ value: '', label: 'All clients', icon: <Users /> }, ...(clients.data || []).map((client) => ({ value: client.slug, label: client.name, icon: <ColorDot color={client.color} /> }))]} />
         <FilterSelect name="source" defaultValue={params.source || ''} className="w-40" aria-label="Source"
-          options={[{ value: '', label: 'All sources', icon: <Layers /> }, ...Object.entries(taskSourceLabels).map(([value, label]) => ({ value, label, icon: <BrandIcon source={value} /> }))]} />
+          options={[{ value: '', label: 'All sources', icon: <Layers /> }, ...Object.entries(sourceLabels).map(([value, label]) => ({ value, label, icon: <BrandIcon source={value} /> }))]} />
         <FilterSelect name="state" defaultValue={picked} className="w-48" aria-label="State"
           options={Object.entries(states).map(([value, label]) => ({ value, label, icon: stateIcons[value] }))} />
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="focus" value="true" defaultChecked={params.focus === 'true'} /> Focus only</label>

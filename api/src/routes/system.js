@@ -5,12 +5,13 @@ import { slugify } from '../sources/markdown.js';
 import { observeAgent, observeLaunchFailed } from '../notifications/observe.js';
 import { planningRoutes } from '../planning/routes.js';
 import { readWithCredentials } from '../accounts.js';
-import { sourceNames } from '../sync.js';
+import { refreshOf, sourceNames } from '../sync.js';
 import { clearedHold } from '../holds.js';
 import { stateForStatus, writers } from '../writes.js';
-import { fail, presentPick, route, text } from './inputs.js';
+import { fail, presentPick, text } from './inputs.js';
 
 export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, findProject, findTask, followUpFor, google, oauth, pulse, store, sync, taskForLaunch, v1, writeAtSource }) {
+  let agentHostWritten = null;
   // ------------------------------------------------------------------------------------------------------------- biz
   //
   // Optional: with a Biz account connected (Accounts), pm lists Biz's clients and ties pm clients to them. Linking only
@@ -33,10 +34,10 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
       })
     };
   }
-  v1.get('/biz/clients', route(async (req, res) => res.json(await bizClients())));
+  v1.get('/biz/clients', async (req, res) => res.json(await bizClients()));
   // Creates a pm client for each Biz client that has none (`ids` picks some), or links it to the pm client with the same
   // name when there is one.
-  v1.post('/biz/import', route(async (req, res) => {
+  v1.post('/biz/import', async (req, res) => {
     const { connected, clients } = await bizClients();
     if (!connected) fail(409, 'Connect Biz under Accounts first');
     const wanted = Array.isArray(req.body?.ids) ? new Set(req.body.ids.map(String)) : null;
@@ -55,7 +56,7 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
       created.push(await store.createClient({ slug, name: bizClient.name, biz_client_id: bizClient.id }));
     }
     res.json({ created, linked });
-  }));
+  });
   v1.use(planningRoutes({ store, credentialsNow, fetch, google, agentStatus }));
   // ---------------------------------------------------------------------------------------------------------- search
   //
@@ -64,21 +65,21 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
   // Searching reads an index kept in memory (search-index.js), made again after a sync or a write, not the database on every
   // keystroke.
   const searchIndex = createSearchIndex({ store, pulse });
-  v1.get('/search', route(async (req, res) => {
+  v1.get('/search', async (req, res) => {
     const q = text(req.query.q);
     if (!q || q.length < 2) return res.json({ tasks: [], projects: [], clients: [] });
     return res.json(await searchIndex.search(q));
-  }));
+  });
   // ------------------------------------------------------------------------------------------------------------ sync
 
-  v1.get('/sync', route(async (req, res) => res.json(await store.listSyncRuns())));
+  v1.get('/sync', async (req, res) => res.json(await store.listSyncRuns()));
   // What an app polls while it is open: `version` changes whenever something it shows did, so it reads again only then.
   // `?viewing=1` says it is on screen, which makes the timed sync (and `pm agent`) work faster while someone is looking.
-  v1.get('/pulse', route(async (req, res) => {
+  v1.get('/pulse', async (req, res) => {
     if (req.query.viewing === '1') pulse.view();
     res.json({ version: pulse.version(), viewing: pulse.viewing(), synced_at: pulse.syncedAt() });
-  }));
-  v1.post('/sync', route(async (req, res) => {
+  });
+  v1.post('/sync', async (req, res) => {
     const requested = [req.body?.source, req.query.source].find(Boolean);
     if (requested && !sourceNames.includes(requested)) fail(400, `Source must be one of ${sourceNames.join(', ')}`);
     // `project` (id or slug) or `client` (slug) reads only that project's, or that client's projects', tasks from their sources
@@ -91,7 +92,7 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
       return res.json(await sync({ sources: requested ? [requested] : sourceNames, projectIds }));
     }
     res.json(await sync({ sources: requested ? [requested] : sourceNames }));
-  }));
+  });
   // -------------------------------------------------------------------------------------------------------- launches
   //
   // The API runs in Docker, so it cannot start anything on your Mac. A launch is queued here and `pm agent`, running on
@@ -99,23 +100,30 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
 
   // `pm agent` checks on the T3 threads pm started (they live on the Mac) and reports what it sees: which are working,
   // which are waiting for you, which have a pull request.
-  v1.get('/threads/watch', route(async (req, res) => res.json(await store.threadsToWatch())));
-  v1.post('/threads/report', route(async (req, res) => {
+  v1.get('/threads/watch', async (req, res) => res.json(await store.threadsToWatch()));
+  v1.post('/threads/report', async (req, res) => {
     const reports = [];
     const before = new Map();
+    // A task can have several threads: read it, and what pm knew of its threads, once.
     const tasks = new Map();
+    const known = new Map();
     for (const item of Array.isArray(req.body?.threads) ? req.body.threads.slice(0, 100) : []) {
-      const task = item?.task_id && text(item.thread_id) ? await store.getTask(item.task_id) : null;
-      if (!task) continue;
+      if (!(item?.task_id && text(item.thread_id))) continue;
+      const taskId = Number(item.task_id);
+      if (!tasks.has(taskId)) {
+        const task = await store.getTask(item.task_id);
+        tasks.set(taskId, task);
+        if (task) known.set(taskId, await store.listThreads(taskId));
+      }
+      if (!tasks.get(taskId)) continue;
       const report = {
-        task_id: Number(item.task_id), thread_id: text(item.thread_id).slice(0, 64), link: text(item.link) || '', title: text(item.title),
+        task_id: taskId, thread_id: text(item.thread_id).slice(0, 64), link: text(item.link) || '', title: text(item.title),
         status: ['working', 'needs_you', 'idle', 'settled'].includes(item.status) ? item.status : 'idle',
         pending_requests: Math.max(0, Number(item.pending_requests) || 0), pr_url: text(item.pr_url), pr_state: text(item.pr_state)
       };
       reports.push(report);
-      tasks.set(report.task_id, task);
-      const known = (await store.listThreads(report.task_id)).find((thread) => thread.thread_id === report.thread_id);
-      before.set(`${report.task_id}:${report.thread_id}`, known ? { ...known } : null);
+      const was = known.get(taskId).find((thread) => thread.thread_id === report.thread_id);
+      before.set(`${report.task_id}:${report.thread_id}`, was ? { ...was } : null);
     }
     await store.saveThreads(reports);
     // A thread that finished, or is now waiting on you, is worth a notification (once: only a change from what pm last saw).
@@ -123,10 +131,10 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
       await observeAgent(store, { task: tasks.get(report.task_id), previous: before.get(`${report.task_id}:${report.thread_id}`), report }).catch(() => {});
     }
     res.json({ saved: reports.length });
-  }));
+  });
   // Whether `pm agent` is running on the Mac (it checks in whenever it polls for launches).
-  v1.get('/agent', route(async (req, res) => res.json(await agentStatus())));
-  v1.post('/launches', route(async (req, res) => {
+  v1.get('/agent', async (req, res) => res.json(await agentStatus()));
+  v1.post('/launches', async (req, res) => {
     const body = req.body || {};
     if (!launchActions.includes(body.action)) fail(400, `Action must be one of ${launchActions.join(', ')}`);
     const task = body.task_id ? await findTask(body.task_id) : null;
@@ -174,15 +182,15 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
           const result = await writeAtSource(task, (token, credential) => write(task, 'in_progress', { token, credential, fetch }));
           await store.updateTask(task.id, { status: String(result.status).slice(0, 64), state: stateForStatus.in_progress, ...clearedHold });
           started = result.message;
-          sync({ sources: [task.source] }).catch(() => {});
+          sync(refreshOf(task)).catch(() => {});
         } catch { /* the agent starts anyway */ }
       }
     }
     res.status(201).json({ launch, agent: await agentStatus(), ...(started && { message: started }) });
-  }));
+  });
   // A pick: asks `pm agent` to show a Finder dialog on the Mac, since a browser never tells a page the full path of a
   // folder or file you choose. The web app polls GET /picks/:id for the path.
-  v1.post('/picks', route(async (req, res) => {
+  v1.post('/picks', async (req, res) => {
     const kind = ['folder', 'file'].includes(req.body?.kind) ? req.body.kind : fail(400, 'kind must be folder or file');
     // Queued for later, a Finder dialog would pop up out of nowhere when the agent next starts, so don't queue one.
     const agent = await agentStatus();
@@ -190,17 +198,21 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
     const options = { kind, start: text(req.body?.start), extensions: Array.isArray(req.body?.extensions) ? req.body.extensions.map(String).slice(0, 10) : null };
     const pick = await store.createLaunch({ action: 'pick', title: text(req.body?.prompt) || `Choose a ${kind}`, options });
     res.status(201).json({ pick: presentPick(pick), agent });
-  }));
-  v1.get('/picks/:id', route(async (req, res) => {
+  });
+  v1.get('/picks/:id', async (req, res) => {
     const pick = await store.getLaunch(req.params.id);
     if (!pick || pick.action !== 'pick') fail(404, 'Pick not found');
     res.json(presentPick(pick));
-  }));
-  v1.get('/launches/:id', route(async (req, res) => res.json((await store.getLaunch(req.params.id)) || fail(404, 'Launch not found'))));
+  });
+  v1.get('/launches/:id', async (req, res) => res.json((await store.getLaunch(req.params.id)) || fail(404, 'Launch not found')));
   // The agent's poll: records that it is alive and hands it the next launch with everything needed to run it.
-  v1.post('/launches/claim', route(async (req, res) => {
-    await store.setSetting('agent_seen_at', new Date().toISOString());
-    if (text(req.body?.host)) await store.setSetting('agent_host', text(req.body.host).slice(0, 255));
+  v1.post('/launches/claim', async (req, res) => {
+    const host = text(req.body?.host)?.slice(0, 255);
+    // The agent polls every few seconds and its Mac rarely changes: write the host only when it does.
+    await Promise.all([
+      store.setSetting('agent_seen_at', new Date().toISOString()),
+      host && host !== agentHostWritten && store.setSetting('agent_host', host).then(() => { agentHostWritten = host; })
+    ]);
     const launch = await store.claimLaunch();
     // `viewing`: an app is open on someone's screen, so the agent keeps the Mac's side (notes, threads) closer in step.
     if (!launch) return res.json({ launch: null, viewing: pulse.viewing() });
@@ -211,8 +223,8 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
     // A question for AI (tasks from a note) carries its request; the answer comes back with the finish.
     const ai = launch.action === 'ai' ? launch.options?.request ?? null : null;
     return res.json({ launch, viewing: pulse.viewing(), task: task && await taskForLaunch(task), project, ...(plan?.request && { plan: { id: plan.id, ...plan.request } }), ...(ai && { ai }) });
-  }));
-  v1.post('/launches/:id/finish', route(async (req, res) => {
+  });
+  v1.post('/launches/:id/finish', async (req, res) => {
     const launch = (await store.getLaunch(req.params.id)) || fail(404, 'Launch not found');
     const output = req.body?.output !== undefined && launch.action === 'ai' ? req.body.output : null;
     const finished = await store.finishLaunch(launch.id, { ok: Boolean(req.body?.ok), message: req.body?.message, url: req.body?.url, output });
@@ -221,5 +233,5 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
       await observeLaunchFailed(store, { launch: finished, task: launch.task_id ? await store.getTask(launch.task_id) : null }).catch(() => {});
     }
     res.json(finished);
-  }));
+  });
 }

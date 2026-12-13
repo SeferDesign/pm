@@ -51,5 +51,15 @@ export async function proxy(request) {
 }
 
 export const config = {
-  matcher: ['/((?!_next/static|_next/image|images/|favicon.ico|robots.txt).*)']
+  matcher: [
+    {
+      source: '/((?!_next/static|_next/image|images/|favicon.ico|robots.txt).*)',
+      // A prefetch (the sidebar's links are all prefetched) asks nothing private of the API until the page is opened, and that
+      // request is checked: asking the API about the session for each of ~20 links on every page would cost far more than it guards.
+      missing: [
+        { type: 'header', key: 'next-router-prefetch' },
+        { type: 'header', key: 'purpose', value: 'prefetch' }
+      ]
+    }
+  ]
 };

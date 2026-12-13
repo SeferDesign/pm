@@ -144,7 +144,6 @@ TZ=${timezone}
 NEXT_PUBLIC_TIMEZONE=${timezone}
 PORT=3000
 API_INTERNAL_URL=http://pm-caddy:8080
-NEXT_PUBLIC_API_URL=https://${api_domain}
 PUBLIC_APP_URL=https://${app_domain}
 NEXT_TELEMETRY_DISABLED=1
 EOF

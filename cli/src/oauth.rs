@@ -175,7 +175,7 @@ pub fn authorization_url(endpoints: &Endpoints, client_id: &str, redirect_uri: &
         ("state", state),
     ]
     .iter()
-    .map(|(name, value)| format!("{name}={}", percent_encode(value)))
+    .map(|(name, value)| format!("{name}={}", crate::api::encode(value)))
     .collect::<Vec<_>>()
     .join("&");
     let separator = if endpoints.authorization.contains('?') { '&' } else { '?' };
@@ -408,17 +408,6 @@ pub fn revoke(config: &Config) {
 
 // ---------------------------------------------------------------------------------------------------------- helpers
 
-pub fn percent_encode(text: &str) -> String {
-    let mut out = String::new();
-    for byte in text.bytes() {
-        match byte {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => out.push(byte as char),
-            _ => out.push_str(&format!("%{byte:02X}")),
-        }
-    }
-    out
-}
-
 pub fn percent_decode(text: &str) -> String {
     let bytes = text.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
@@ -499,7 +488,7 @@ mod tests {
 
     #[test]
     fn percent_encoding_round_trips() {
-        assert_eq!(percent_encode("read write&é~"), "read%20write%26%C3%A9~");
+        assert_eq!(crate::api::encode("read write&é~"), "read%20write%26%C3%A9~");
         assert_eq!(percent_decode("read%20write%26%C3%A9~+x%2"), "read write&é~ x%2");
     }
 

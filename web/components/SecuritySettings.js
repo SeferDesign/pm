@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { toast } from 'sonner';
-import { browserApiBaseUrl } from '../lib/client-api.js';
+import { apiFetch } from '../lib/client-api.js';
 import { startRegistration } from '@simplewebauthn/browser';
 import { KeyRound, Trash2 } from 'lucide-react';
 import { Button } from './ui/button.js';
@@ -11,26 +11,6 @@ import { Badge } from './ui/badge.js';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card.js';
 import { Alert, AlertDescription } from './ui/alert.js';
 import { Spinner } from './ui/spinner.js';
-
-async function postJson(path, body = {}) {
-  const response = await fetch(path, {
-    method: 'POST',
-    credentials: 'include',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body)
-  });
-  const result = await response.json().catch(() => null);
-  if (!response.ok) throw new Error(result?.error || `Request failed (${response.status})`);
-  return result;
-}
-
-async function deleteRequest(path) {
-  const response = await fetch(path, { method: 'DELETE', credentials: 'include' });
-  if (!response.ok) {
-    const result = await response.json().catch(() => null);
-    throw new Error(result?.error || `Request failed (${response.status})`);
-  }
-}
 
 export default function SecuritySettings({ initialSettings }) {
   const [settings, setSettings] = useState(initialSettings);
@@ -44,7 +24,7 @@ export default function SecuritySettings({ initialSettings }) {
     setBusy('setup');
     setError('');
     try {
-      setSetup(await postJson(`${browserApiBaseUrl}/auth/otp/setup`));
+      setSetup(await apiFetch('/auth/otp/setup', { method: 'POST', body: {} }));
     } catch (cause) {
       setError(cause.message);
     } finally {
@@ -57,7 +37,7 @@ export default function SecuritySettings({ initialSettings }) {
     setBusy('enable');
     setError('');
     try {
-      setSettings(await postJson(`${browserApiBaseUrl}/auth/otp/enable`, { otp_attempt: code }));
+      setSettings(await apiFetch('/auth/otp/enable', { method: 'POST', body: { otp_attempt: code } }));
       setSetup(null);
       setCode('');
       toast.success('Two-factor authentication is enabled.');
@@ -73,7 +53,7 @@ export default function SecuritySettings({ initialSettings }) {
     setBusy('disable');
     setError('');
     try {
-      setSettings(await postJson(`${browserApiBaseUrl}/auth/otp/disable`, { otp_attempt: code }));
+      setSettings(await apiFetch('/auth/otp/disable', { method: 'POST', body: { otp_attempt: code } }));
       setCode('');
       setSetup(null);
       toast.success('Two-factor authentication is disabled.');
@@ -88,13 +68,13 @@ export default function SecuritySettings({ initialSettings }) {
     setBusy('passkey');
     setError('');
     try {
-      const options = await postJson(`${browserApiBaseUrl}/auth/passkeys/registration/options`);
+      const options = await apiFetch('/auth/passkeys/registration/options', { method: 'POST', body: {} });
       const credential = await startRegistration({ optionsJSON: options.publicKey });
-      const created = await postJson(`${browserApiBaseUrl}/auth/passkeys/registration/verify`, {
+      const created = await apiFetch('/auth/passkeys/registration/verify', { method: 'POST', body: {
         challenge_id: options.challenge_id,
         credential,
         name: passkeyName.trim()
-      });
+      } });
       setSettings((current) => ({ ...current, passkeys: [...current.passkeys, created] }));
       setPasskeyName('');
       toast.success('Passkey added.');
@@ -109,7 +89,7 @@ export default function SecuritySettings({ initialSettings }) {
     setBusy(`remove:${id}`);
     setError('');
     try {
-      await deleteRequest(`${browserApiBaseUrl}/auth/passkeys/${id}`);
+      await apiFetch(`/auth/passkeys/${id}`, { method: 'DELETE' });
       setSettings((current) => ({ ...current, passkeys: current.passkeys.filter((passkey) => passkey.id !== id) }));
       toast.success('Passkey removed.');
     } catch (cause) {

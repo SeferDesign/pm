@@ -5,8 +5,6 @@ import { X } from 'lucide-react';
 import { cn } from '../../lib/utils.js';
 
 const Dialog = DialogPrimitive.Root;
-const DialogTrigger = DialogPrimitive.Trigger;
-const DialogClose = DialogPrimitive.Close;
 
 function DialogContent({ className, children, ...props }) {
   return (
@@ -28,4 +26,4 @@ function DialogContent({ className, children, ...props }) {
 const DialogTitle = ({ className, ...props }) => <DialogPrimitive.Title className={cn('text-lg font-semibold', className)} {...props} />;
 const DialogDescription = ({ className, ...props }) => <DialogPrimitive.Description className={cn('text-sm text-muted-foreground', className)} {...props} />;
 
-export { Dialog, DialogClose, DialogContent, DialogDescription, DialogTitle, DialogTrigger };
+export { Dialog, DialogContent, DialogDescription, DialogTitle };

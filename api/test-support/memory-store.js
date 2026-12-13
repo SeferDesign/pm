@@ -148,11 +148,6 @@ export class MemoryStore {
   async pruneEvents() {
     return 0;
   }
-  async deleteStaleTasks(scope, seenBefore) {
-    const before = this.tasks.length;
-    this.tasks = this.tasks.filter((task) => task.scope !== scope || task.seen_at >= seenBefore);
-    return before - this.tasks.length;
-  }
   async deleteStaleScopes(source, liveScopes) {
     this.tasks = this.tasks.filter((task) => task.source !== source || liveScopes.includes(task.scope));
   }

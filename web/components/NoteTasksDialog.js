@@ -5,8 +5,8 @@ import { useRouter } from 'next/navigation';
 import { Sparkles } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
-import { today } from '../lib/format.js';
-import { destinationKey as keyOf, destinationParts, sourceNames, supportsDueDate } from '../lib/destinations.js';
+import { sourceLabels, today } from '../lib/format.js';
+import { destinationKey as keyOf, destinationParts, supportsDueDate } from '../lib/destinations.js';
 import BrandIcon from './BrandIcon.js';
 import RichSelect, { ColorDot } from './RichSelect.js';
 import { Button } from './ui/button.js';
@@ -98,7 +98,7 @@ export default function NoteTasksDialog({ note, selection, onClose }) {
   const projectOptions = projects.map((item) => ({ value: String(item.id), label: item.name, description: item.client_name, icon: <ColorDot color={colorOf[item.client_slug]} /> }));
   const placeOption = (item) => {
     const { text, kind } = destinationParts(item);
-    return { value: keyOf(item), label: text, description: kind, icon: <BrandIcon source={item.source} title={sourceNames[item.source]} /> };
+    return { value: keyOf(item), label: text, description: kind, icon: <BrandIcon source={item.source} title={sourceLabels[item.source]} /> };
   };
   const kept = tasks.filter((task) => task.keep && task.title.trim());
   // Where a task goes: its own project and place when it has them, else the ones chosen at the top. `list` is null until loaded.
@@ -211,7 +211,7 @@ export default function NoteTasksDialog({ note, selection, onClose }) {
                             </div>
                           ) : placeOf(task).list?.length === 1 ? (
                             <p className="flex items-center gap-2 self-end pb-2 text-xs text-muted-foreground">
-                              <BrandIcon source={placeOf(task).list[0].source} title={sourceNames[placeOf(task).list[0].source]} className="size-3.5" /> Created in {destinationParts(placeOf(task).list[0]).text}
+                              <BrandIcon source={placeOf(task).list[0].source} title={sourceLabels[placeOf(task).list[0].source]} className="size-3.5" /> Created in {destinationParts(placeOf(task).list[0]).text}
                             </p>
                           ) : null}
                         </div>
@@ -234,7 +234,7 @@ export default function NoteTasksDialog({ note, selection, onClose }) {
                 </div>
               ) : destinations?.length === 1 ? (
                 <p className="flex items-center gap-2 self-end pb-2 text-xs text-muted-foreground">
-                  <BrandIcon source={destinations[0].source} title={sourceNames[destinations[0].source]} className="size-3.5" /> Created in {destinationParts(destinations[0]).text}
+                  <BrandIcon source={destinations[0].source} title={sourceLabels[destinations[0].source]} className="size-3.5" /> Created in {destinationParts(destinations[0]).text}
                 </p>
               ) : null}
             </div>

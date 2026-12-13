@@ -59,7 +59,7 @@ pub(crate) fn note_command(command: NoteSub, api: &Api, out: &Out) -> Result<()>
             Ok(())
         }
         NoteSub::Sync => {
-            let report = pm_notes::sync_folder(api, &notes::today(), true)?;
+            let report = pm_notes::sync_folder(api, &pm_notes::today(), true)?;
             out.done(format!("{} ({})", report.summary(), pm_notes::folder()?.display()), json!({ "folder": pm_notes::folder()?, "sent": report.sent, "received": report.received, "deleted_here": report.deleted_here, "deleted_there": report.deleted_there, "moved": report.moved, "conflicts": report.conflicts }));
             Ok(())
         }

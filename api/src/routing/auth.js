@@ -121,10 +121,10 @@ export function createAuthRouter(store, {
     return value.trim().slice(0, 255);
   }
 
-  function requireUser(req, res) {
-    if (req.authUser) return true;
-    res.status(401).json({ error: 'Unauthorized' });
-    return false;
+  // Middleware for what only a signed-in user may do.
+  function requireUser(req, res, next) {
+    if (req.authUser) return next();
+    return res.status(401).json({ error: 'Unauthorized' });
   }
 
   async function securitySettings(userId) {
@@ -230,8 +230,7 @@ export function createAuthRouter(store, {
     return establishSession(req, res, user);
   });
 
-  router.post('/passkeys/registration/options', async (req, res) => {
-    if (!requireUser(req, res)) return;
+  router.post('/passkeys/registration/options', requireUser, async (req, res) => {
     const rp = relyingParty;
     if (!rp) return res.status(503).json({ error: 'Passkey enrollment is not configured' });
     const user = await store.getUserProfile(req.authUser.id);
@@ -263,8 +262,7 @@ export function createAuthRouter(store, {
     return res.json({ challenge_id: challengeId, publicKey: options });
   });
 
-  router.post('/passkeys/registration/verify', async (req, res) => {
-    if (!requireUser(req, res)) return;
+  router.post('/passkeys/registration/verify', requireUser, async (req, res) => {
     const rp = relyingParty;
     const challengeId = req.body?.challenge_id;
     const response = req.body?.credential;
@@ -302,16 +300,14 @@ export function createAuthRouter(store, {
     }
   });
 
-  router.delete('/passkeys/:id', async (req, res) => {
-    if (!requireUser(req, res)) return;
+  router.delete('/passkeys/:id', requireUser, async (req, res) => {
     const id = parseId(req.params.id);
     if (!id) return res.status(400).json({ error: 'Passkey id must be a positive integer' });
     if (!await store.deletePasskey(req.authUser.id, id)) return res.status(404).json({ error: 'Passkey not found' });
     return res.sendStatus(204);
   });
 
-  router.post('/logout', async (req, res) => {
-    if (!requireUser(req, res)) return;
+  router.post('/logout', requireUser, async (req, res) => {
     await store.revokeUserSession(req.authUser.id, req.authSessionId);
     res.clearCookie('pm_session', cookieOptions(req, 0, sessionCookieDomain));
     return res.status(204).end();
@@ -350,22 +346,12 @@ export function createAuthRouter(store, {
     return res.json({ message: 'Password updated. You can now sign in.' });
   });
 
-  router.get('/session', async (req, res) => {
-    if (!requireUser(req, res)) return;
-    const user = await store.getUserProfile(req.authUser.id);
-    if (!user) return res.status(401).json({ error: 'Unauthorized' });
-    return res.json({
-      user: {
-        id: user.id,
-        email: user.email,
-        first_name: user.first_name || '',
-        last_name: user.last_name || ''
-      }
-    });
+  router.get('/session', requireUser, async (req, res) => {
+    // The signed-in user came with the session lookup that authenticated this request.
+    return res.json({ user: req.authUser });
   });
 
-  router.get('/sessions', async (req, res) => {
-    if (!requireUser(req, res)) return;
+  router.get('/sessions', requireUser, async (req, res) => {
     const sessions = await store.getUserSessions(req.authUser.id);
     return res.json(sessions.map((session) => ({
       ...session,
@@ -374,8 +360,7 @@ export function createAuthRouter(store, {
     })));
   });
 
-  router.delete('/sessions/:id', async (req, res) => {
-    if (!requireUser(req, res)) return;
+  router.delete('/sessions/:id', requireUser, async (req, res) => {
     const id = parseId(req.params.id);
     if (!id) return res.status(400).json({ error: 'Session id must be a positive integer' });
     if (!await store.revokeUserSession(req.authUser.id, id)) {
@@ -384,22 +369,11 @@ export function createAuthRouter(store, {
     return res.sendStatus(204);
   });
 
-  router.get('/profile', async (req, res) => {
-    if (!requireUser(req, res)) return;
-    const user = await store.getUserProfile(req.authUser.id);
-    if (!user) return res.status(404).json({ error: 'User not found' });
-    return res.json({
-      user: {
-        id: user.id,
-        email: user.email,
-        first_name: user.first_name || '',
-        last_name: user.last_name || ''
-      }
-    });
+  router.get('/profile', requireUser, async (req, res) => {
+    return res.json({ user: req.authUser });
   });
 
-  router.patch('/profile', async (req, res) => {
-    if (!requireUser(req, res)) return;
+  router.patch('/profile', requireUser, async (req, res) => {
     const firstName = normalizeProfileName(req.body?.first_name);
     const lastName = normalizeProfileName(req.body?.last_name);
     const user = await store.updateUserProfile(req.authUser.id, {
@@ -418,8 +392,7 @@ export function createAuthRouter(store, {
     });
   });
 
-  router.post('/password', async (req, res) => {
-    if (!requireUser(req, res)) return;
+  router.post('/password', requireUser, async (req, res) => {
     const currentPassword = typeof req.body?.current_password === 'string' ? req.body.current_password : '';
     const newPassword = typeof req.body?.new_password === 'string' ? req.body.new_password : '';
     if (newPassword.length < 8 || newPassword.length > 1024) {
@@ -440,20 +413,17 @@ export function createAuthRouter(store, {
     return res.json({ message: 'Password updated.' });
   });
 
-  router.get('/security', async (req, res) => {
-    if (!requireUser(req, res)) return;
+  router.get('/security', requireUser, async (req, res) => {
     const settings = await securitySettings(req.authUser.id);
     if (!settings) return res.status(404).json({ error: 'User not found' });
     return res.json(settings);
   });
 
-  router.get('/api-keys', async (req, res) => {
-    if (!requireUser(req, res)) return;
+  router.get('/api-keys', requireUser, async (req, res) => {
     return res.json(await store.getApiKeysByUser(req.authUser.id));
   });
 
-  router.post('/api-keys', async (req, res) => {
-    if (!requireUser(req, res)) return;
+  router.post('/api-keys', requireUser, async (req, res) => {
     const label = normalizeApiKeyLabel(req.body?.label);
     const key = normalizeApiKeyValue(req.body?.key);
     if (!hasText(label)) return res.status(400).json({ error: 'API key label is required' });
@@ -472,8 +442,7 @@ export function createAuthRouter(store, {
     }
   });
 
-  router.patch('/api-keys/:id', async (req, res) => {
-    if (!requireUser(req, res)) return;
+  router.patch('/api-keys/:id', requireUser, async (req, res) => {
     const id = parseId(req.params.id);
     if (!id) return res.status(400).json({ error: 'API key id must be a positive integer' });
     const updates = {};
@@ -502,16 +471,14 @@ export function createAuthRouter(store, {
     }
   });
 
-  router.delete('/api-keys/:id', async (req, res) => {
-    if (!requireUser(req, res)) return;
+  router.delete('/api-keys/:id', requireUser, async (req, res) => {
     const id = parseId(req.params.id);
     if (!id) return res.status(400).json({ error: 'API key id must be a positive integer' });
     if (!await store.deleteApiKey(req.authUser.id, id)) return res.status(404).json({ error: 'API key not found' });
     return res.sendStatus(204);
   });
 
-  router.post('/otp/setup', async (req, res) => {
-    if (!requireUser(req, res)) return;
+  router.post('/otp/setup', requireUser, async (req, res) => {
     if (!otpSecretEncryptionKey) return res.status(503).json({ error: 'OTP secret encryption is not configured' });
 
     const user = await store.getUserOtpSettings(req.authUser.id);
@@ -531,8 +498,7 @@ export function createAuthRouter(store, {
     });
   });
 
-  router.post('/otp/enable', async (req, res) => {
-    if (!requireUser(req, res)) return;
+  router.post('/otp/enable', requireUser, async (req, res) => {
     const user = await store.getUserOtpSettings(req.authUser.id);
     if (!user) return res.status(404).json({ error: 'User not found' });
     if (isOtpEnabled(user)) return res.json(await securitySettings(req.authUser.id));
@@ -548,8 +514,7 @@ export function createAuthRouter(store, {
     return res.json(await securitySettings(req.authUser.id));
   });
 
-  router.post('/otp/disable', async (req, res) => {
-    if (!requireUser(req, res)) return;
+  router.post('/otp/disable', requireUser, async (req, res) => {
     const user = await store.getUserOtpSettings(req.authUser.id);
     if (!user) return res.status(404).json({ error: 'User not found' });
     if (!isOtpEnabled(user)) return res.json(await securitySettings(req.authUser.id));

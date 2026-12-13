@@ -23,7 +23,7 @@ export default function MarkdownField({ value, onChange, ariaLabel, placeholder 
           </button>
         ))}
       </div>
-      <div className={cn('rounded-md border border-input bg-background px-3 shadow-xs transition-[color,box-shadow] focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50', mode === 'write' ? '' : 'hidden')}>
+      <div className={cn('rounded-md border border-input bg-background px-3 shadow-xs transition-[color,box-shadow] focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50', mode === 'write' ? '' : 'hidden')} style={{ minHeight }}>
         <MarkdownEditor value={value} onChange={onChange} ariaLabel={ariaLabel} placeholder={placeholder} minHeight={minHeight} />
       </div>
       {mode === 'preview' ? (

@@ -1,6 +1,7 @@
 //! Task, project and date lines as the terminal prints them.
 
 use super::*;
+use chrono::Datelike;
 
 pub(crate) fn str_of<'a>(value: &'a Value, field: &str) -> &'a str {
     value.get(field).and_then(Value::as_str).unwrap_or("")
@@ -82,8 +83,7 @@ pub(crate) fn task_line(task: &Value) -> String {
 
 /// Today as YYYY-MM-DD on this Mac.
 pub(crate) fn today() -> String {
-    std::process::Command::new("date").arg("+%F").output().ok()
-        .map(|output| String::from_utf8_lossy(&output.stdout).trim().to_string()).unwrap_or_default()
+    chrono::Local::now().format("%F").to_string()
 }
 
 /// The dates the web app shows: the start date ("starts" ahead, "started" since) or else the created date, and the
@@ -146,33 +146,21 @@ pub(crate) fn nested_lines(tasks: &[Value]) -> Vec<String> {
 }
 
 
-/// Days since 1970-01-01 for a "YYYY-MM-DD" date (proleptic Gregorian), so days can be added and compared.
+/// Days since 1970-01-01 for a "YYYY-MM-DD" date, so days can be added and compared.
 pub(crate) fn day_number(day: &str) -> Option<i64> {
-    let mut parts = day.split('-').map(|part| part.parse::<i64>().ok());
-    let (year, month, date) = (parts.next()??, parts.next()??, parts.next()??);
-    if parts.next().is_some() || !(1..=12).contains(&month) || !(1..=31).contains(&date) {
-        return None;
-    }
-    let year = if month <= 2 { year - 1 } else { year };
-    let era = year.div_euclid(400);
-    let year_of_era = year - era * 400;
-    let day_of_year = (153 * (if month > 2 { month - 3 } else { month + 9 }) + 2) / 5 + date - 1;
-    let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
-    Some(era * 146_097 + day_of_era - 719_468)
+    let date = chrono::NaiveDate::parse_from_str(day, "%Y-%m-%d").ok()?;
+    Some(i64::from(date.num_days_from_ce()) - UNIX_EPOCH_FROM_CE)
 }
 
 pub(crate) fn day_string(number: i64) -> String {
-    let z = number + 719_468;
-    let era = z.div_euclid(146_097);
-    let day_of_era = z - era * 146_097;
-    let year_of_era = (day_of_era - day_of_era / 1_460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
-    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
-    let mp = (5 * day_of_year + 2) / 153;
-    let date = day_of_year - (153 * mp + 2) / 5 + 1;
-    let month = if mp < 10 { mp + 3 } else { mp - 9 };
-    let year = year_of_era + era * 400 + i64::from(month <= 2);
-    format!("{year:04}-{month:02}-{date:02}")
+    i32::try_from(number + UNIX_EPOCH_FROM_CE).ok()
+        .and_then(chrono::NaiveDate::from_num_days_from_ce_opt)
+        .map(|date| date.format("%Y-%m-%d").to_string())
+        .unwrap_or_default()
 }
+
+/// Day 1 of the Common Era is 0001-01-01, so 1970-01-01 is this many days in.
+const UNIX_EPOCH_FROM_CE: i64 = 719_163;
 
 /// 0 for Monday … 6 for Sunday.
 pub(crate) fn weekday(number: i64) -> i64 {

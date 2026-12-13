@@ -15,7 +15,15 @@ import { credentialsFor, identify, loadCredentials, readWithCredentials } from '
 
 // What `pm sync` can refresh: where tasks come from.
 export const sourceNames = ['github', 'clickup', 'linear', 'jira'];
-export const taskSourceNames = sourceNames;
+
+/**
+ * What to refresh after a write to one task: its source, and only the project it is in (and any it moved to), since the write has
+ * already changed pm's own row. Reading the whole source would re-read every repository and list to confirm one task.
+ */
+export const refreshOf = (task, ...moreProjectIds) => ({
+  sources: [task.source],
+  projectIds: task.project_id ? [task.project_id, ...moreProjectIds] : null
+});
 
 export function syncSettings(env = process.env) {
   return {

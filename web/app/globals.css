@@ -33,8 +33,6 @@
   --color-info-soft: var(--info-soft);
   --color-danger: var(--danger);
   --color-danger-soft: var(--danger-soft);
-  --color-teal: var(--teal);
-  --color-mauve: var(--mauve);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
@@ -77,8 +75,6 @@
   --info-soft: #eef3f9;
   --danger: #a34e5a;
   --danger-soft: #faeef0;
-  --teal: #397b7a;
-  --mauve: #876483;
   --border: #e4e4e7;
   --input: #e4e4e7;
   --ring: #a1a1aa;
@@ -90,14 +86,6 @@
   --sidebar-accent-foreground: #18181b;
   --sidebar-border: #e4e4e7;
   --sidebar-ring: #a1a1aa;
-  --chart-revenue: #479b68;
-  --chart-expenses: #c95d61;
-  --chart-goal: #8b929b;
-  --chart-1: #d18b58;
-  --chart-2: #419f95;
-  --chart-3: #547fa8;
-  --chart-4: #c4a044;
-  --chart-5: #aa76ac;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -126,8 +114,6 @@
     --info-soft: #202d3e;
     --danger: #e0a0ab;
     --danger-soft: #382329;
-    --teal: #8bbfbc;
-    --mauve: #c2a2bd;
     --border: #3f3f46;
     --input: #3f3f46;
     --ring: #71717a;
@@ -139,18 +125,15 @@
     --sidebar-accent-foreground: #fafafa;
     --sidebar-border: #3f3f46;
     --sidebar-ring: #71717a;
-    --chart-revenue: #70bc8e;
-    --chart-expenses: #e18b90;
-    --chart-goal: #a1a1aa;
-    --chart-1: #dba071;
-    --chart-2: #6dbbb0;
-    --chart-3: #7da3cb;
-    --chart-4: #d5bb65;
-    --chart-5: #c390c5;
   }
 }
 
 @layer base {
+  /* Keep the page from shifting sideways when a short page gains a scrollbar. */
+  html {
+    scrollbar-gutter: stable;
+  }
+
   * {
     @apply border-border outline-ring/50;
   }

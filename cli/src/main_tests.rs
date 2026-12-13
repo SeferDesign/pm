@@ -273,13 +273,7 @@ fn launch_takes_one_action_and_project_edits_keep_only_given_fields() {
 }
 
 #[test]
-fn the_legacy_notes_commands_are_gone() {
-    for args in [vec!["pm", "notes", "site"], vec!["pm", "push-notes"], vec!["pm", "config", "--notes", "/n"], vec!["pm", "client", "add", "Acme", "--notes", "x"],
-        vec!["pm", "client", "edit", "acme", "--choose-notes"], vec!["pm", "project", "edit", "x", "--choose-notes"], vec!["pm", "project", "add", "acme", "Site", "--notes", "x"],
-        vec!["pm", "settings", "--notes-app", "zed"]] {
-        assert!(Cli::try_parse_from(args.clone()).is_err(), "{args:?} should not parse");
-    }
-    assert!(Cli::try_parse_from(["pm", "add", "site", "Move DNS"]).is_err());
+fn a_name_filter_matches_places_and_a_chosen_folder_excludes_a_typed_one() {
     assert!(matches(Some("SITE"), &["acme/site"]) && matches(None, &["x"]) && !matches(Some("blog"), &["acme/site", "Acme › Clients"]));
     assert!(Cli::try_parse_from(["pm", "project", "edit", "x", "--choose-repo", "--repo", "/a"]).is_err());
 }

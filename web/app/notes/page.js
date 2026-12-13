@@ -12,10 +12,8 @@ export const metadata = { title: 'Notes' };
 
 export default async function NotesPage({ searchParams }) {
   const params = await searchParams;
-  const { data, error } = await getApiData(`/notes/pm${query({ q: params.q })}`);
+  const [{ data, error }, { data: sync }] = await Promise.all([getApiData(`/notes/pm${query({ q: params.q })}`), getApiData('/notes/sync')]);
   if (error) return <Notice>{error}</Notice>;
-  // Older servers have no sync status: the page just goes without it.
-  const { data: sync } = await getApiData('/notes/sync');
   return (
     <>
       <PageHeading title="Notes" description="Notes you write in pm. pm agent keeps each one as a file in ~/.pm/notes on your Mac, and brings back what you change there.">

@@ -1,6 +1,6 @@
 import { callSummaryRequest, cleanPmNotePath, contentHash, fileNameFor, freePath, isConflictCopy, macSync, meetingNote, noteLimits, noteOutline, noteTasksLimit, noteTasksRequest, pathFor, placeNote, presentNote, readCallSummary, readNoteTasks, readSpeakerNames, readSyncReport, speakerLabels, speakerNamesRequest, taskKey, transcriptLimit } from '../pm-notes.js';
 import { loadPlanning } from '../planning/settings.js';
-import { HttpError, fail, route, text } from './inputs.js';
+import { HttpError, fail, text } from './inputs.js';
 
 export function notesRoutes({ agentStatus, findClient, findProject, findTask, store, v1 }) {
   // --------------------------------------------------------------------------------------------------------- pm notes
@@ -18,7 +18,7 @@ export function notesRoutes({ agentStatus, findClient, findProject, findTask, st
       synced: (await readNotesSync())?.synced ?? null,
       clients: await store.listClients({ includeArchived: true }),
       projects: await store.listProjects({ status: 'all' }),
-      tasks: (await Promise.all(taskIds.map((id) => store.getTask(id)))).filter(Boolean)
+      tasks: await store.tasksByIds(taskIds)
     };
   };
   const showNote = async (note, options = {}) => presentNote(note, { ...await noteContext([note]), ...options });
@@ -52,11 +52,11 @@ export function notesRoutes({ agentStatus, findClient, findProject, findTask, st
     return { task: null, project: null, client: null };
   };
   const tieColumns = ({ client, project, task }) => ({ client_id: client?.id ?? null, project_id: project?.id ?? null, task_id: task?.id ?? null });
-  const takenPaths = async (except = null) => new Set((await store.listPmNotes({ includeDeleted: false })).filter((note) => note.id !== except).map((note) => note.path.toLowerCase()));
+  const takenPaths = async (except = null) => new Set((await store.pmNoteVersions()).filter((note) => note.id !== except).map((note) => note.path.toLowerCase()));
   // The Mac copy of the notes. GET: the agent, the last sync, how many notes are waiting for the next one and how many are
   // conflict copies. POST: asks the agent to sync now (poll GET /launches/:id for the result). POST /report: the agent's
   // word on a sync it just did.
-  v1.get('/notes/sync', route(async (req, res) => {
+  v1.get('/notes/sync', async (req, res) => {
     const report = await readNotesSync();
     const notes = await store.pmNoteVersions();
     res.json({
@@ -66,13 +66,13 @@ export function notesRoutes({ agentStatus, findClient, findProject, findTask, st
       waiting: report?.synced ? notes.filter((note) => macSync(note, report.synced) === 'waiting').length : null,
       conflict_copies: notes.filter((note) => isConflictCopy(note.path)).length
     });
-  }));
-  v1.post('/notes/sync', route(async (req, res) => {
+  });
+  v1.post('/notes/sync', async (req, res) => {
     if (!(await agentStatus()).online) fail(409, 'The notes sync runs through pm agent on your Mac, and it is not running. Start it with `pm agent install`');
     const launch = await store.createLaunch({ action: 'notes-sync', title: 'Sync notes' });
     res.status(202).json({ id: launch.id, status: launch.status });
-  }));
-  v1.post('/notes/sync/report', route(async (req, res) => {
+  });
+  v1.post('/notes/sync/report', async (req, res) => {
     const report = readSyncReport(req.body);
     // A failed sync keeps what the last good one said about each file.
     if (!report.synced) report.synced = (await readNotesSync())?.synced ?? null;
@@ -81,8 +81,8 @@ export function notesRoutes({ agentStatus, findClient, findProject, findTask, st
     if (value.length > 60_000) value = JSON.stringify({ ...report, synced: null });
     await store.setSetting('notes_sync', value);
     res.json({ ok: true });
-  }));
-  v1.get('/notes/pm', route(async (req, res) => {
+  });
+  v1.get('/notes/pm', async (req, res) => {
     const client = req.query.client ? await findClient(req.query.client) : null;
     const project = req.query.project ? await findProject(req.query.project) : null;
     const task = req.query.task ? await findTask(req.query.task) : null;
@@ -93,20 +93,20 @@ export function notesRoutes({ agentStatus, findClient, findProject, findTask, st
     const shown = notes.map((note) => presentNote(note, { ...context, content: true }));
     const found = needle ? shown.filter((note) => [note.title, note.content, note.client?.name, note.project?.name].some((field) => field?.toLowerCase().includes(needle))) : shown;
     res.json(req.query.content === 'true' ? found : found.map(({ content, ...note }) => note));
-  }));
-  v1.get('/notes/pm/:id', route(async (req, res) => res.json(await showNote(await findNote(req.params.id)))));
+  });
+  v1.get('/notes/pm/:id', async (req, res) => res.json(await showNote(await findNote(req.params.id))));
   // The projects (not finished) and open tasks of the note's client, for the side of the note; only the project's when the note is tied to one.
-  v1.get('/notes/pm/:id/outline', route(async (req, res) => {
+  v1.get('/notes/pm/:id/outline', async (req, res) => {
     const note = await findNote(req.params.id);
     const client = note.client_id ? await store.getClient(note.client_id) : null;
     if (!client) return res.json(noteOutline(note));
     const projects = await store.listProjects({ clientId: client.id, status: 'all' });
     const tasks = await store.listTasks({ clientId: client.id, ...(note.project_id && { projectId: note.project_id }), state: 'open', limit: 2000 });
     res.json(noteOutline(note, { client, projects, tasks }));
-  }));
+  });
   // A new note tied to `task`, `project`, `client` or nothing, filed in its ties' folders and named from its title. With
   // `path` (a file you made on the Mac, sent by the agent) it goes there, tied by its folders unless ties are given.
-  v1.post('/notes/pm', route(async (req, res) => {
+  v1.post('/notes/pm', async (req, res) => {
     const body = req.body || {};
     const content = body.content === undefined ? null : noteContent(body.content);
     let notePath;
@@ -126,12 +126,12 @@ export function notesRoutes({ agentStatus, findClient, findProject, findTask, st
     const note = await store.createPmNote({ path: notePath, content: initial, hash: contentHash(initial), ...tieColumns(ties) });
     if (!note) await conflict(await store.getPmNoteByPath(notePath));
     res.status(201).json(await showNote(note));
-  }));
+  });
   // ------------------------------------------------------------------------------------------------------- workflows
   //
   // The Meeting workflow: a note for a client (and one of its projects), with an agenda, notes and action items to fill in.
   // `date` is the day it is for (YYYY-MM-DD, default today), `title` replaces "Meeting <date>".
-  v1.post('/workflows/meeting', route(async (req, res) => {
+  v1.post('/workflows/meeting', async (req, res) => {
     const body = req.body || {};
     const client = await findClient(body.client ?? fail(400, 'A meeting needs a client'));
     const project = body.project ? await findProject(body.project) : null;
@@ -143,9 +143,9 @@ export function notesRoutes({ agentStatus, findClient, findProject, findTask, st
     const note = await store.createPmNote({ path: notePath, content, hash: contentHash(content), ...tieColumns(ties) });
     if (!note) await conflict(await store.getPmNoteByPath(notePath));
     res.status(201).json(await showNote(note));
-  }));
+  });
   // Saves the text and/or reties the note (`task`, `project` or `client`; all null for standalone), which moves its file.
-  v1.put('/notes/pm/:id', route(async (req, res) => {
+  v1.put('/notes/pm/:id', async (req, res) => {
     const body = req.body || {};
     const current = await findNote(req.params.id);
     const changes = {};
@@ -172,15 +172,15 @@ export function notesRoutes({ agentStatus, findClient, findProject, findTask, st
       .catch((error) => (error.code === 'ER_DUP_ENTRY' ? fail(409, 'Another note already has that name') : Promise.reject(error)));
     if (!saved) await conflict(await store.getPmNote(current.id));
     res.json(await showNote(saved));
-  }));
-  v1.delete('/notes/pm/:id', route(async (req, res) => {
+  });
+  v1.delete('/notes/pm/:id', async (req, res) => {
     const current = await findNote(req.params.id);
     if (!await store.deletePmNote(current.id, req.query.base_version ?? null)) await conflict(await store.getPmNote(current.id));
     res.status(204).end();
-  }));
+  });
   // Highlighted text (or the whole note) → tasks: AI (run by `pm agent`, like plans) proposes them; you review them and create the ones you
   // want with POST /tasks. The answer is read with GET /notes/pm/suggestions/:launch.
-  v1.post('/notes/pm/:id/tasks', route(async (req, res) => {
+  v1.post('/notes/pm/:id/tasks', async (req, res) => {
     const note = await showNote(await findNote(req.params.id));
     // Nothing highlighted: the whole note.
     const highlighted = String(req.body?.selection ?? '').trim();
@@ -192,8 +192,8 @@ export function notesRoutes({ agentStatus, findClient, findProject, findTask, st
     const request = noteTasksRequest({ selection, note, project, model: planning.claude_model || null, whole: !highlighted });
     const launch = await store.createLaunch({ projectId: project?.id ?? null, action: 'ai', title: `Tasks from ${note.title}`, options: { purpose: 'note-tasks', note_id: note.id, request } });
     res.status(202).json({ id: launch.id, status: launch.status });
-  }));
-  v1.get('/notes/pm/suggestions/:launch', route(async (req, res) => {
+  });
+  v1.get('/notes/pm/suggestions/:launch', async (req, res) => {
     const launch = await store.getLaunch(req.params.launch);
     if (!launch || launch.action !== 'ai' || launch.options?.purpose !== 'note-tasks') fail(404, 'Suggestion not found');
     const project = launch.project_id ? await store.getProject(launch.project_id) : null;
@@ -202,7 +202,7 @@ export function notesRoutes({ agentStatus, findClient, findProject, findTask, st
       tasks: launch.status === 'done' ? readNoteTasks(launch.output) : [],
       message: launch.status === 'failed' ? launch.message : launch.status === 'expired' ? 'pm agent did not pick this up. Is it running?' : null
     });
-  }));
+  });
   // A call transcript (recorded and transcribed by the Mac app) → AI's Summary, Decisions and Action items, or its guess at who
   // Speaker 1, 2… are. Both run through `pm agent`, like tasks from a note, and are read with GET /notes/pm/ai/:launch.
   const askAboutTranscript = async (req, purpose, build, title) => {
@@ -214,19 +214,19 @@ export function notesRoutes({ agentStatus, findClient, findProject, findTask, st
     const extra = build(note, transcript, planning.claude_model || null);
     return store.createLaunch({ projectId: note.project?.id ?? null, action: 'ai', title: `${title} ${note.title}`, options: { purpose, note_id: note.id, ...extra } });
   };
-  v1.post('/notes/pm/:id/call-summary', route(async (req, res) => {
+  v1.post('/notes/pm/:id/call-summary', async (req, res) => {
     const launch = await askAboutTranscript(req, 'call-summary', (note, transcript, model) => ({ request: callSummaryRequest({ note, transcript, model }) }), 'Summary of');
     res.status(202).json({ id: launch.id, status: launch.status });
-  }));
-  v1.post('/notes/pm/:id/speaker-names', route(async (req, res) => {
+  });
+  v1.post('/notes/pm/:id/speaker-names', async (req, res) => {
     const launch = await askAboutTranscript(req, 'speaker-names', (note, transcript, model) => {
       const labels = speakerLabels(transcript);
       if (!labels.length) fail(400, 'This note has no Speaker 1, 2… to name');
       return { labels, request: speakerNamesRequest({ note, transcript, labels, model }) };
     }, 'Speaker names for');
     res.status(202).json({ id: launch.id, status: launch.status });
-  }));
-  v1.get('/notes/pm/ai/:launch', route(async (req, res) => {
+  });
+  v1.get('/notes/pm/ai/:launch', async (req, res) => {
     const launch = await store.getLaunch(req.params.launch);
     const purpose = launch?.options?.purpose;
     if (!launch || launch.action !== 'ai' || !['call-summary', 'speaker-names'].includes(purpose)) fail(404, 'Answer not found');
@@ -237,5 +237,5 @@ export function notesRoutes({ agentStatus, findClient, findProject, findTask, st
       speakers: done && purpose === 'speaker-names' ? readSpeakerNames(launch.output, launch.options.labels ?? []) : null,
       message: launch.status === 'failed' ? launch.message : launch.status === 'expired' ? 'pm agent did not pick this up. Is it running?' : null
     });
-  }));
+  });
 }

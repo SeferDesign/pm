@@ -111,17 +111,13 @@ nonisolated struct NotesSyncStatus: Decodable, Sendable {
 }
 
 nonisolated enum NoteTime {
-    static func parse(_ text: String) -> Date? {
-        let fractional = ISO8601DateFormatter()
-        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return fractional.date(from: text) ?? ISO8601DateFormatter().date(from: text)
-    }
+    static func parse(_ text: String) -> Date? { ISO8601DateFormatter.moment(text) }
 
-    static var relative: RelativeDateTimeFormatter {
+    nonisolated(unsafe) static let relative: RelativeDateTimeFormatter = {
         let formatter = RelativeDateTimeFormatter()
         formatter.unitsStyle = .abbreviated
         return formatter
-    }
+    }()
 }
 
 /// What POST /notes/pm takes: a title, and the task, project or client it is tied to (none of them: standalone).

@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { Copy, Eye, KeyRound, Pencil, Save, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
-import { browserApiBaseUrl } from '../lib/client-api.js';
+import { apiFetch } from '../lib/client-api.js';
 import { useLocale } from './LocaleProvider.js';
 
 const businessTimeZone = process.env.NEXT_PUBLIC_TIMEZONE;
@@ -40,30 +40,9 @@ function AccessSelect({ value, onChange, className = '', disabled = false, 'aria
 }
 
 function generateApiKeyValue() {
-  const bytes = new Uint8Array(24);
-  if (globalThis.crypto?.getRandomValues) {
-    globalThis.crypto.getRandomValues(bytes);
-  } else {
-    for (let index = 0; index < bytes.length; index += 1) {
-      bytes[index] = Math.floor(Math.random() * 256);
-    }
-  }
+  const bytes = crypto.getRandomValues(new Uint8Array(24));
   const suffix = Array.from(bytes, (value) => value.toString(16).padStart(2, '0')).join('');
   return `sbk_${suffix}`;
-}
-
-async function requestJson(path, options) {
-  const response = await fetch(path, {
-    credentials: 'include',
-    ...options,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(options?.headers || {})
-    }
-  });
-  const body = await response.json().catch(() => null);
-  if (!response.ok) throw new Error(body?.error || `Request failed (${response.status})`);
-  return body;
 }
 
 async function copyMcpUrl(url) {
@@ -98,10 +77,7 @@ export default function ApiKeysSettings({ initialKeys, initialGrants, mcpUrl = n
     setError('');
     setMessage('');
     try {
-      const created = await requestJson(`${browserApiBaseUrl}/auth/api-keys`, {
-        method: 'POST',
-        body: JSON.stringify({ label: newLabel, key: newKey, scope: newScope })
-      });
+      const created = await apiFetch('/auth/api-keys', { method: 'POST', body: { label: newLabel, key: newKey, scope: newScope } });
       setKeys((previous) => [created, ...previous]);
       setNewLabel('');
       setNewKey('');
@@ -119,10 +95,7 @@ export default function ApiKeysSettings({ initialKeys, initialGrants, mcpUrl = n
     setError('');
     setMessage('');
     try {
-      const updated = await requestJson(`${browserApiBaseUrl}/auth/api-keys/${id}`, {
-        method: 'PATCH',
-        body: JSON.stringify({ label, key, scope })
-      });
+      const updated = await apiFetch(`/auth/api-keys/${id}`, { method: 'PATCH', body: { label, key, scope } });
       setKeys((previous) => previous.map((entry) => (entry.id === id ? updated : entry)));
       toast.success('API key updated.');
     } catch (cause) {
@@ -137,11 +110,7 @@ export default function ApiKeysSettings({ initialKeys, initialGrants, mcpUrl = n
     setError('');
     setMessage('');
     try {
-      const response = await fetch(`${browserApiBaseUrl}/auth/api-keys/${id}`, { method: 'DELETE', credentials: 'include' });
-      if (!response.ok) {
-        const body = await response.json().catch(() => null);
-        throw new Error(body?.error || `Request failed (${response.status})`);
-      }
+      await apiFetch(`/auth/api-keys/${id}`, { method: 'DELETE' });
       setKeys((previous) => previous.filter((entry) => entry.id !== id));
       toast.success('API key deleted.');
     } catch (cause) {
@@ -155,11 +124,7 @@ export default function ApiKeysSettings({ initialKeys, initialGrants, mcpUrl = n
     setBusy(`disconnect:${id}`);
     setError('');
     try {
-      const response = await fetch(`${browserApiBaseUrl}/auth/oauth/grants/${id}`, { method: 'DELETE', credentials: 'include' });
-      if (!response.ok) {
-        const body = await response.json().catch(() => null);
-        throw new Error(body?.error || `Request failed (${response.status})`);
-      }
+      await apiFetch(`/auth/oauth/grants/${id}`, { method: 'DELETE' });
       setGrants((previous) => previous.filter((entry) => entry.id !== id));
       toast.success('App disconnected.');
     } catch (cause) {

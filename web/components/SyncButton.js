@@ -25,13 +25,6 @@ export default function SyncButton({ source, label = 'Sync', variant = 'outline'
     const timer = setInterval(load, 60_000);
     return () => clearInterval(timer);
   }, [watching, load, pathname]);
-  // Re-read each minute so "5 minutes ago" keeps moving between loads.
-  const [, tick] = useState(0);
-  useEffect(() => {
-    if (!watching) return undefined;
-    const timer = setInterval(() => tick((n) => n + 1), 60_000);
-    return () => clearInterval(timer);
-  }, [watching]);
   const lastSync = runs?.map((run) => run.finished_at).filter(Boolean).sort().at(-1);
   const failing = runs?.filter((run) => run.finished_at && !run.ok) ?? [];
 
