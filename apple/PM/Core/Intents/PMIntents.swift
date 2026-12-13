@@ -40,7 +40,7 @@ struct StartTaskIntent: AppIntent {
     }
 }
 
-/// Starts the AI agent on the next task: what `pm next --start` does.
+/// Starts the AI agent on the next task.
 struct StartNextTaskIntent: AppIntent {
     static let title: LocalizedStringResource = "Start the next task"
     static let description = IntentDescription("Starts the AI agent on the next task: the earliest that is overdue, or planned or due today or tomorrow and has no agent on it.")
@@ -70,7 +70,7 @@ enum PlanWhen: String, AppEnum {
     var words: String { self == .nextMonday ? "next Monday" : rawValue }
 }
 
-/// Plans a task for a day (today unless said): what `pm plan <id> today` does.
+/// Plans a task for a day (today unless said).
 struct PlanTaskIntent: AppIntent {
     static let title: LocalizedStringResource = "Plan a task for today"
     static let description = IntentDescription("Plans a task for a day, today unless you say another. pm keeps the plan; nothing changes at the task's source.")
@@ -90,7 +90,7 @@ struct PlanTaskIntent: AppIntent {
     }
 }
 
-/// How many pull requests are open and how many need something done: what `pm prs` says.
+/// How many pull requests are open and how many need something done.
 struct PullRequestsWaitingIntent: AppIntent {
     static let title: LocalizedStringResource = "Pull requests waiting"
     static let description = IntentDescription("How many pull requests are open, and how many need something done: failing checks, changes requested, open comments or a merge conflict.")

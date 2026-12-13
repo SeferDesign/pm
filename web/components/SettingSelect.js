@@ -6,7 +6,7 @@ import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import RichSelect from './RichSelect.js';
 
-/** One shared setting (`pm settings` changes the same ones), saved as soon as it changes. */
+/** One shared setting (the Apple apps change the same ones), saved as soon as it changes. */
 export default function SettingSelect({ name, label, value, options, icons = {} }) {
   const router = useRouter();
   const [current, setCurrent] = useState(value);

@@ -8,13 +8,13 @@ An internal hub for client work. It pulls every in-progress project and task int
 - **Linear**: open issues of the teams and projects you attach to projects.
 - **Jira**: open issues of the Jira projects you attach to projects.
 
-Connect as many GitHub, ClickUp, Linear and Jira accounts as you work in (the **Accounts** page, or `pm connect github`). Each project
+Connect as many GitHub, ClickUp, Linear and Jira accounts as you work in (the **Accounts** page). Each project
 reads with the account you pin it to, or with whichever connected account can see it. See [docs/accounts.md](docs/accounts.md).
 
 From any task you can start the work: an **agent** (in T3 Code, Claude Code or Codex) in a fresh worktree, a tab in the project's **Rex** session, the
 repository in your **editor**, or the task **copied as a prompt**.
 
-There are three clients, kept in step: the web app, the `pm` command line tool, and the Apple app in `apple/` (Mac, iPhone and iPad).
+There are three clients: the web app, the Apple app in `apple/` (Mac, iPhone and iPad), and the `pm` command line tool. The web and Apple apps are kept in step and do everything; `pm` is deliberately thin (see [docs/cli.md](docs/cli.md)): tasks, clients and projects, and the agent that connects your Mac.
 
 pm has users, like Biz, and runs in the cloud at **pm.example.com** ([docs/authentication.md](docs/authentication.md),
 [docs/operations.md](docs/operations.md)). Locally, set `SEED_USER_EMAIL` in `.env`, then sign in at http://localhost:9102 with it and `example123`; the local stack makes
@@ -37,7 +37,7 @@ Like Biz, the local stack runs in Docker. You need Docker and Homebrew (for `mkc
    npm start
    ```
 
-3. **Install the CLI and the agent** (the agent is what starts agents, Rex tabs and the editor on your Mac):
+3. **Install the CLI and the agent** (the agent is what starts agents, Rex tabs and the editor on your Mac, and keeps your notes and agent usage in step):
 
    ```bash
    npm run cli:install
@@ -87,10 +87,10 @@ on another Mac needs that key (`TOKEN_ENCRYPTION_KEY` in `.env`) or the accounts
 
 ## How work is organised
 
-- A **client** is who the work is for: add one in the web app, with `pm client add`, or from a Linear initiative.
+- A **client** is who the work is for: add one in the web app (or with `pm client add`), or from a Linear initiative.
 - A **project** belongs to a client. Add the GitHub
-  repositories (one is usual; a project that combines repos can follow several), ClickUp lists, folders or spaces, and the **repository folders** on your Mac (needed for launching; one is usual, and a project that combines several repos can have more) in the project's settings,
-  or with `pm project edit`. In the web app, the GitHub and ClickUp fields search what your connected accounts can see,
+  repositories (one is usual; a project that combines repos can follow several), ClickUp lists, folders or spaces, and the **repository folders** on your Mac (needed for launching; one is usual, and a project that combines several repos can have more) in the project's settings.
+  In the web app, the GitHub and ClickUp fields search what your connected accounts can see,
   and **Choose…** next to a repository folder opens a Finder dialog on your Mac (through `pm agent`,
   since browsers never hand a page a file's full path).
 - A **task** is open, in progress, or finished (completed, or closed as not planned: the Tasks page and `pm ls --state` list each). Focus tasks (the target icon) to keep them under **Focus** on the In Progress page. A task can also be **Waiting** (with the client; it leaves your schedule until its follow-up day) or **In review**, mapped to the source's own status where there is one (see [docs/sources.md](docs/sources.md#in-review-and-waiting)).
@@ -115,7 +115,7 @@ Around that:
 **Plan** looks at your Google calendars and your late, in-progress and upcoming tasks and proposes the day's or week's
 agenda. Approve it in one click or edit first; booking creates the calendar events. The AI (Claude) proposes through your
 subscription (`claude -p`, run by `pm agent`), with pm's own rules as the backup. Work hours, breaks and block sizes are
-settings. **Wrap up** closes the day: what got done and what is left over, which you carry to the next working day in one click (web, apps, `pm wrapup`). **Review** looks back across every client (done, slipped, in progress, coming up), on the web, in the apps and with `pm review`. See [docs/planning.md](docs/planning.md) for setup.
+settings. **Wrap up** closes the day: what got done and what is left over, which you carry to the next working day in one click (web and apps). **Review** looks back across every client (done, slipped, in progress, coming up), on the web and in the apps. See [docs/planning.md](docs/planning.md) for setup.
 
 ## Mac app
 
@@ -126,7 +126,7 @@ web app in a Linear-style window. `cd apple && make run`, or `make install-mac`.
 
 The API runs in Docker and cannot start apps on your Mac, so the web app **queues** a launch and `pm agent`, running on
 the Mac, picks it up within two seconds, runs it, and reports back (the web app shows the result as a message). Queued launches expire
-after 10 minutes. The CLI's `pm launch` runs directly, with no queue.
+after 10 minutes.
 
 | Action | What happens |
 | --- | --- |
@@ -136,8 +136,7 @@ after 10 minutes. The CLI's `pm launch` runs directly, with no queue.
 | Copy as prompt | Copies the task, written as a prompt, to the clipboard. |
 
 **Which app an agent starts in.** Start Agent uses the app you chose under **Sources → pm agent → Start agents in** (the Apple apps'
-Settings, or `pm settings --agent-app t3|claude|codex`), and a project can use another one (its settings, or
-`pm project edit <project> --agent-app codex`; `default` follows the setting again). `pm launch <id> --app claude` picks one for a
+Settings), and a project can use another one (its settings; `default` follows the setting again). The Start Agent menu picks one for a
 single launch.
 
 | App | What starts |
@@ -150,24 +149,20 @@ Claude Code and Codex need their command on PATH (run `pm agent install` again a
 prompt goes through a file (`~/.pm/worktrees/<repository>/.prompts/`). pm does not follow them afterwards, and a model or provider
 (T3 Code's) does not apply to them.
 
-A project with more than one repository folder asks which to use before it starts an agent, a Rex tab or the editor (`pm launch <id> --repo <name or path>`, `pm rex <project> --repo ...`; the web and Apple apps show a list). The one exception is switching to a T3 thread that is already open for the task: pm finds it in any of the folders.
+A project with more than one repository folder asks which to use before it starts an agent, a Rex tab or the editor (the web and Apple apps show a list). The one exception is switching to a T3 thread that is already open for the task: pm finds it in any of the folders.
 
-Agents don't push or open pull requests unless asked: the prompt says so. Turn that on for a client (its settings,
-or `pm client edit <client> --auto-pr true`) and its agents push the branch and open a pull request when they finish;
+Agents don't push or open pull requests unless asked: the prompt says so. Turn that on for a client (its settings) and its agents push the branch and open a pull request when they finish;
 a project can follow its client or set its own.
 
 ## Command line
 
 ```bash
-pm ls                      # open tasks, focus and in progress first
-pm launch 12               # start an agent for task 12 (--app t3|claude|codex, --rex, --editor, --copy)
+pm ls                      # open tasks
+pm show 12                 # one task
 pm new "Fix nav" -p acme/site # make an issue or task at the project's source, assigned to you
-pm onboard "Acme" --management internal -p "Website" --team WEB # a client, its Linear initiative and project, and the pm records tied to them
-pm onboard-project acme "Portal" --team WEB --github-repo # ... and a private GitHub repository for it, which the project follows
-pm new-repo my-site --owner acme -p acme/site # a private, empty GitHub repository, followed by a project (pm new-repo --owners lists where)
 pm done 12                 # finish task 12 at its source (GitHub, ClickUp or Linear)
-pm agenda                  # plan today from your calendars and tasks (pm agenda week; --book)
-pm project edit site --repo ~/sites/acme/site --github acme/site --clickup 901234 --clickup space:9012
+pm projects                # projects; pm clients lists clients
+pm project edit site --repo ~/sites/acme/site
 ```
 
 Everything is in [docs/cli.md](docs/cli.md). Every command takes `--json`.

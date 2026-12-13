@@ -287,7 +287,7 @@ struct PlanBody: View {
                             }
                             .font(Theme.small).foregroundStyle(Theme.secondary)
                         }
-                        Text("Change them in Planning settings on the web, or with `pm planning`.").font(Theme.tiny).foregroundStyle(Theme.tertiary)
+                        Text("Change them in Planning settings on the web.").font(Theme.tiny).foregroundStyle(Theme.tertiary)
                     }
                     .padding(.top, 6)
                 } label: {

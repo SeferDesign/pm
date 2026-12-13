@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Wrapping up the day: what got done, and what is still open from today's plan or due dates, each ticked to be planned for the next
-/// working day. The same answer as the web app's Wrap up page and `pm wrapup`. Carrying over only changes the day pm keeps for a
+/// working day. The same answer as the web app's Wrap up page. Carrying over only changes the day pm keeps for a
 /// task: nothing changes at its source or on your calendar.
 struct WrapupScreen: View {
     @Environment(AppSession.self) private var session

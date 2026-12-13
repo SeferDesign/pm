@@ -1,11 +1,9 @@
-//! `pm`: every client project and task in one place, from the terminal. It talks to the pm API (the local Docker stack
-//! by default) and starts work on this Mac. Run `pm --help`, or see docs/cli.md.
+//! `pm`: a thin command line for pm: see tasks, clients and projects, make quick changes to them, and run `pm agent` (the
+//! background agent on this Mac). It talks to the pm API (the local Docker stack by default). Run `pm --help`, or see docs/cli.md.
 
-mod accounts_cmd;
 mod agent;
 mod api;
 mod args;
-mod capacity_cmd;
 mod clock;
 mod config;
 #[cfg(test)]
@@ -16,13 +14,12 @@ mod login;
 #[cfg(test)]
 mod main_tests;
 mod notes_cmd;
-mod notify_cmd;
 mod oauth;
 mod out;
-mod plan_cmd;
 mod pm_notes;
 mod project_cmd;
 mod render;
+mod status_cmd;
 mod tasks_cmd;
 mod usage;
 
@@ -32,19 +29,15 @@ use anyhow::{Context, Result};
 use clap::{Args, Parser, Subcommand};
 use serde_json::{Value, json};
 
-use crate::accounts_cmd::*;
 use crate::api::{Api, encode, query};
 use crate::args::*;
-use crate::capacity_cmd::*;
 use crate::config::Config;
-use crate::launch::Action;
 use crate::login::*;
 use crate::notes_cmd::*;
-use crate::notify_cmd::*;
 use crate::out::{Out, coded};
-use crate::plan_cmd::*;
 use crate::project_cmd::*;
 use crate::render::*;
+use crate::status_cmd::*;
 use crate::tasks_cmd::*;
 use crate::dispatch::{project_id, run};
 
