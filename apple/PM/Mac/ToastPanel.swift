@@ -4,7 +4,7 @@ import SwiftUI
 
 /// A message shown over every app, for what pm did while another app was in front: the New task shortcut closes its window and
 /// hands the screen back, so without this nothing would say the task was made. It is the banner's card in a panel that floats at
-/// the top right of the screen, does not take the keyboard or bring pm forward (its button does that), and goes away by itself,
+/// the bottom centre of the screen, where the banner is, does not take the keyboard or bring pm forward (its button does that), and goes away by itself,
 /// though not while the pointer is on it.
 @MainActor
 final class ToastPanel: NSPanel {
@@ -44,7 +44,7 @@ final class ToastPanel: NSPanel {
         setContentSize(hosting.fittingSize)
         let screen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
         if let frame = screen?.visibleFrame {
-            setFrameOrigin(NSPoint(x: frame.maxX - self.frame.width + 12, y: frame.maxY - self.frame.height + 12))
+            setFrameOrigin(NSPoint(x: frame.midX - self.frame.width / 2, y: frame.minY + 8))
         }
         let fade = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         alphaValue = fade ? 0 : 1
