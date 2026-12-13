@@ -13,7 +13,7 @@ export default function PlanRules({ rules, settingsLink = true, defaultOpen = fa
       <ul className="mt-2 grid list-disc gap-1.5 pl-5 text-muted-foreground">
         {rules.map((rule) => <li key={rule.id}>{said(rule.text)}</li>)}
       </ul>
-      {settingsLink ? <p className="mt-2 text-xs text-muted-foreground">Change them in <Link href="/plan/settings" className="underline">Planning settings</Link>.</p> : null}
+      {settingsLink ? <p className="mt-2 text-xs text-muted-foreground">Change them in <Link href="/plan/settings" className="underline">Planning Settings</Link>.</p> : null}
     </details>
   );
 }

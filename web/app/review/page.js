@@ -9,7 +9,7 @@ import { ColorDot } from '../../components/RichSelect.js';
 import TaskList from '../../components/TaskList.js';
 import { cn } from '../../lib/utils.js';
 
-export const metadata = { title: 'Weekly review' };
+export const metadata = { title: 'Weekly Review' };
 
 const ranges = [[7, 'Last 7 days'], [14, 'Last 14 days'], [30, 'Last 30 days']];
 const sections = [['finished', 'Done'], ['slipped', 'Slipped'], ['active', 'In progress'], ['waiting', 'Waiting'], ['upcoming', 'Coming up']];
@@ -31,7 +31,7 @@ export default async function ReviewPage({ searchParams }) {
 
   return (
     <>
-      <PageHeading title="Weekly review" description={`Every client's week in one place: what got done, what slipped, what is under way and what is coming up. ${plural(data.clients.length, 'client')} with something to show.`}>
+      <PageHeading title="Weekly Review" description={`Every client's week in one place: what got done, what slipped, what is under way and what is coming up. ${plural(data.clients.length, 'client')} with something to show.`}>
         <CopyButton text={data.markdown} label="Copy as markdown" />
       </PageHeading>
       <nav aria-label="Range" className="flex flex-wrap gap-2 text-sm">

@@ -8,7 +8,7 @@ struct ReviewScreen: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            PageTitle(title: "Weekly review") {
+            PageTitle(title: "Weekly Review") {
                 HStack(spacing: 10) {
                     Picker("Period", selection: $days) {
                         Text("7 days").tag(7)

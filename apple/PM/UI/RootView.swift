@@ -124,9 +124,8 @@ private struct Detail: View {
         case .notes: NotesScreen()
         case .onboarding: OnboardingScreen()
         case .meeting: MeetingScreen()
-        case .sources: SourcesScreen()
+        case .connections: ConnectionsScreen()
         case .linear: LinearScreen()
-        case .accounts: AccountsScreen()
         case .projects, .clients: EmptyView()
         }
     }
@@ -168,10 +167,10 @@ private struct Sidebar: View {
     @Environment(AppSession.self) private var session
     @Environment(AppRouter.self) private var router
 
-    private let overview: [Route] = [.today, .inProgress, .plan, .upcoming, .review, .wrapup]
-    private let data: [Route] = [.tasks, .projects, .clients, .notes]
-    private let workflows: [Route] = [.onboarding, .meeting]
-    private let system: [Route] = [.sources, .linear, .accounts, .agentRuns, .usage]
+    private let work = Route.work
+    private let routine = Route.routine
+    private let library = Route.library
+    private let system = Route.system
     /// The sections folded away, saved with the person (at the server, so the web app and every device of theirs agree).
     @State private var folded: Set<String> = []
 
@@ -187,9 +186,9 @@ private struct Sidebar: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 2) {
-                    section("overview", "Overview", overview, first: true)
-                    section("data", "Data", data)
-                    section("workflows", "Workflows", workflows)
+                    section("work", "Work", work, first: true)
+                    section("routine", "Routine", routine)
+                    section("library", "Library", library)
                     section("system", "System", system)
                 }
                 .padding(.horizontal, 8)
@@ -252,17 +251,18 @@ private struct Sidebar: View {
     }
 
     private func item(for route: Route) -> some View {
-        Button { router.show(route) } label: {
+        let selected = router.route.sidebarItem == route
+        return Button { router.show(route) } label: {
             HStack(spacing: 10) {
-                Lucide(route.icon, size: 14 * Theme.scale).frame(width: 20).foregroundStyle(router.route == route ? Theme.primary : Theme.secondary)
-                Text(route.title).font(.system(size: 14 * Theme.scale)).foregroundStyle(router.route == route ? Theme.primary : Theme.secondary)
+                Lucide(route.icon, size: 14 * Theme.scale).frame(width: 20).foregroundStyle(selected ? Theme.primary : Theme.secondary)
+                Text(route.title).font(.system(size: 14 * Theme.scale)).foregroundStyle(selected ? Theme.primary : Theme.secondary)
                 Spacer()
             }
             .padding(.horizontal, 10).frame(height: 32)
             .contentShape(Rectangle())
         }
         // Selected is the darker fill; the others light up under the pointer.
-        .buttonStyle(SidebarItemStyle(selected: router.route == route))
+        .buttonStyle(SidebarItemStyle(selected: selected))
     }
 }
 
@@ -455,8 +455,22 @@ struct DestinationView: View {
         // On the Mac New task stays in the toolbar on these too (the iPad and iPhone have their own).
         case .note(let id): NoteEditorScreen(id: id).id(id).macNewTaskToolbar(relatedTasksToggle: true)
         case .task(let id): TaskDetailView(id: id, pushed: true).macNewTaskToolbar()
-        // Only the iPhone's More tab pushes these, and it shows them itself.
-        case .route: EmptyView()
+        // Pages the sidebar does not list, opened from a button on another page (Onboard Client, New Meeting, Linear).
+        case .route(let route): RoutePage(route: route)
+        }
+    }
+}
+
+/// A page of the app pushed onto a stack (`AppRouter.push`), with the stack's own Back button.
+struct RoutePage: View {
+    var route: Route
+
+    @ViewBuilder var body: some View {
+        switch route {
+        case .onboarding: OnboardingScreen()
+        case .meeting: MeetingScreen()
+        case .linear: LinearScreen()
+        default: EmptyView()
         }
     }
 }

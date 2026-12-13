@@ -100,10 +100,10 @@ See [docs/sources.md](docs/sources.md) for how each source maps to tasks.
 
 Around that:
 
-- **Today** is the page you land on: only what is overdue or planned or due today and tomorrow, with the day's calendar events among the tasks (all-day events first, then tasks with no time, the late and important ones first, then everything with a time by the clock: timed events, and tasks that have a block in the day's plan, which show it). A late task has a red edge and tint; an important one (in your focus, or Urgent or High priority at its source) an amber one, with a *Focus*, *Urgent* or *High priority* tag. The arrows above the list look at another day (a past day lists what was planned for it and still open, and what was finished on it; a future one lists what is planned, due or on the calendar); the day is only in the address (`/?day=2026-12-14`), never remembered, so opening Today (or **Today** beside the arrows) is always today. **Upcoming** (as a list, or as a month calendar; filter it to **All**, **Tasks** or **Events** from your calendars) and a client's **Summary** answer "what is going on now and next": plan a task for a day, see
+- **Today** is the page you land on: only what is overdue or planned or due today and tomorrow, with the day's calendar events among the tasks (all-day events first, then tasks with no time, the late and important ones first, then everything with a time by the clock: timed events, and tasks that have a block in the day's plan, which show it). On today itself an event that has already ended is greyed. A late task has a red edge and tint; an important one (in your focus, or Urgent or High priority at its source) an amber one, with a *Focus*, *Urgent* or *High priority* tag. The arrows above the list look at another day (a past day lists what was planned for it and still open, and what was finished on it; a future one lists what is planned, due or on the calendar); the day is only in the address (`/?day=2026-12-14`), never remembered, so opening Today (or **Today** beside the arrows) is always today. **Upcoming** (as a list, or as a month calendar; filter it to **All**, **Tasks** or **Events** from your calendars) and a client's **Summary** answer "what is going on now and next": plan a task for a day, see
   what changed at the sources since you looked, and copy a client's week as an update.
-- **Agents** is a reference page, so it sits last under System (web, Mac, iPad and the iPhone's More).
-- Each sidebar section (Overview, Data, Workflows, System) folds away when you click its name, in the web app and the Mac and iPad apps. It is saved per person at the server (`GET`/`PATCH /v1/preferences`), so every browser and device of yours agrees.
+- The sidebar has four sections: **Work** (Today, Upcoming, In Progress), **Routine** (Plan, End of Day, Weekly Review), **Library** (Tasks, Projects, Clients, Notes) and **System** (Agent Runs, Usage, Connections). **Connections** is one page with two tabs: **Sources** (how each source syncs, its webhooks, the Linear projects and initiatives, and the `pm agent`) and **Accounts**. **Agent Runs** is a reference page. Starting a meeting note (**New Meeting**, on Notes) and onboarding a client (**Onboard Client**, on Clients) are buttons there, and commands in ⌘K and the launcher. Page titles and menu items are in Capital Case.
+- Each sidebar section (Work, Routine, Library, System) folds away when you click its name, in the web app and the Mac and iPad apps. It is saved per person at the server (`GET`/`PATCH /v1/preferences`), so every browser and device of yours agrees.
 - Each subheading over a list of tasks (Overdue, Today and the rest on Today and Upcoming; Agents, Focus and In progress; the groups of the weekly review) folds its list away when you click it; its count stays. The web app remembers which you folded in that browser. The Mac, iPhone and iPad apps fold the same headings, for as long as the page is open. The `pm` command line prints plain text, so it has nothing to fold.
 - The **Agents** section of the dashboard shows the T3 threads pm started that are working or waiting for you, and a
   task shows its pull request. Edit a prompt before starting (and give a client or project standing instructions and a
@@ -116,7 +116,7 @@ Around that:
 **Plan** looks at your Google calendars and your late, in-progress and upcoming tasks and proposes the day's or week's
 agenda. Approve it in one click or edit first; booking creates the calendar events. The AI (Claude) proposes through your
 subscription (`claude -p`, run by `pm agent`), with pm's own rules as the backup. Work hours, breaks and block sizes are
-settings. **Wrap up** closes the day: what got done and what is left over, which you carry to the next working day in one click (web and apps). **Review** looks back across every client (done, slipped, in progress, coming up), on the web and in the apps. See [docs/planning.md](docs/planning.md) for setup.
+settings. **End of Day** closes the day: what got done and what is left over, which you carry to the next working day in one click (web and apps). **Weekly Review** looks back across every client (done, slipped, in progress, coming up), on the web and in the apps. See [docs/planning.md](docs/planning.md) for setup.
 
 ## Mac app
 
@@ -136,7 +136,7 @@ after 10 minutes.
 | Open in editor | Opens the repository folder in Zed (or `pm config --editor ...`). |
 | Copy as prompt | Copies the task, written as a prompt, to the clipboard. |
 
-**Which app an agent starts in.** Start Agent uses the app you chose under **Sources → pm agent → Start agents in** (the Apple apps'
+**Which app an agent starts in.** Start Agent uses the app you chose under **Connections → Sources → pm agent → Start agents in** (the Apple apps'
 Settings), and a project can use another one (its settings; `default` follows the setting again). The Start Agent menu picks one for a
 single launch.
 

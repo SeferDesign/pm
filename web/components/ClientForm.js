@@ -102,7 +102,7 @@ export default function ClientForm({ client, initial = {} }) {
       ) : null}
       {error ? <p className="form-error text-sm text-danger">{error}</p> : null}
       <div className="form-actions">
-        <Button type="submit" disabled={busy}>{busy ? 'Saving…' : client ? 'Save' : 'Add client'}</Button>
+        <Button type="submit" disabled={busy}>{busy ? 'Saving…' : client ? 'Save' : 'Add Client'}</Button>
       </div>
     </form>
   );

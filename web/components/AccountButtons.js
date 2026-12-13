@@ -15,7 +15,7 @@ import { Button } from './ui/button.js';
 const labels = { github: 'GitHub', clickup: 'ClickUp', linear: 'Linear', jira: 'Jira', bitbucket: 'Bitbucket', google: 'Google', biz: 'Biz' };
 
 /** Sends the browser to the provider's sign-in page; it sends it back to /connect/<provider>/callback. False if it could not start. */
-async function startSignIn(provider, returnTo = '/accounts') {
+async function startSignIn(provider, returnTo = '/connections/accounts') {
   try {
     const { url } = await apiFetch(`/accounts/${provider}/authorize`, { method: 'POST', body: { return_to: returnTo, origin: window.location.origin } });
     window.location.assign(url);
@@ -27,7 +27,7 @@ async function startSignIn(provider, returnTo = '/accounts') {
 }
 
 /** Sends the browser to GitHub or ClickUp to sign in; they send it back to /connect/<provider>/callback. */
-export function ConnectButton({ provider, disabled, returnTo = '/accounts' }) {
+export function ConnectButton({ provider, disabled, returnTo = '/connections/accounts' }) {
   const [busy, setBusy] = useState(false);
   async function connect() {
     setBusy(true);

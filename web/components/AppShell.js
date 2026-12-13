@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { Bot, CalendarCheck, CalendarClock, CalendarDays, ChevronDown, ClipboardCheck, ChevronsUpDown, FolderKanban, Gauge, Handshake, House, KeyRound, ListTodo, LogOut, NotebookPen, RefreshCw, Rocket, Sunset, UserRound, Users } from 'lucide-react';
+import { Bot, CalendarCheck, CalendarClock, CalendarDays, ChevronDown, ChevronsUpDown, CircleDot, ClipboardCheck, FolderKanban, Gauge, ListTodo, LogOut, NotebookPen, Plug, Sunset, UserRound, Users } from 'lucide-react';
 import {
   Sidebar,
   SidebarContent,
@@ -28,35 +28,31 @@ import { BrandLockup, BrandProvider } from './Brand.js';
 import SearchPalette from './SearchPalette.js';
 import BrowserNotifications from './BrowserNotifications.js';
 import SyncButton from './SyncButton.js';
-import BrandIcon from './BrandIcon.js';
 
-const overview = [
+const work = [
   { href: '/', label: 'Today', icon: CalendarCheck, iconColor: 'text-sky-600 dark:text-sky-400' },
-  { href: '/in-progress', label: 'In Progress', icon: House, iconColor: 'text-muted-foreground' },
-  { href: '/plan', label: 'Plan', icon: CalendarClock, iconColor: 'text-emerald-600 dark:text-emerald-400' },
   { href: '/upcoming', label: 'Upcoming', icon: CalendarDays, iconColor: 'text-rose-600 dark:text-rose-400' },
-  { href: '/review', label: 'Review', icon: ClipboardCheck, iconColor: 'text-orange-600 dark:text-orange-400' },
-  { href: '/wrapup', label: 'Wrap up', icon: Sunset, iconColor: 'text-fuchsia-600 dark:text-fuchsia-400' }
+  { href: '/in-progress', label: 'In Progress', icon: CircleDot, iconColor: 'text-amber-600 dark:text-amber-400' }
 ];
 
-const data = [
+// The day's rhythm: plan it in the morning, close it in the evening, look back over the week.
+const routine = [
+  { href: '/plan', label: 'Plan', icon: CalendarClock, iconColor: 'text-emerald-600 dark:text-emerald-400' },
+  { href: '/wrapup', label: 'End of Day', icon: Sunset, iconColor: 'text-fuchsia-600 dark:text-fuchsia-400' },
+  { href: '/review', label: 'Weekly Review', icon: ClipboardCheck, iconColor: 'text-orange-600 dark:text-orange-400' }
+];
+
+const library = [
   { href: '/tasks', label: 'Tasks', icon: ListTodo, iconColor: 'text-blue-600 dark:text-blue-400' },
   { href: '/projects', label: 'Projects', icon: FolderKanban, iconColor: 'text-violet-600 dark:text-violet-400' },
   { href: '/clients', label: 'Clients', icon: Users, iconColor: 'text-teal-600 dark:text-teal-400' },
   { href: '/notes', label: 'Notes', icon: NotebookPen, iconColor: 'text-yellow-600 dark:text-yellow-400' }
 ];
 
-const workflows = [
-  { href: '/workflows/onboarding', label: 'Onboarding', icon: Rocket, iconColor: 'text-orange-600 dark:text-orange-400' },
-  { href: '/workflows/meeting', label: 'Meeting', icon: Handshake, iconColor: 'text-teal-600 dark:text-teal-400' }
-];
-
 const system = [
-  { href: '/sources', label: 'Sources', icon: RefreshCw, iconColor: 'text-info' },
-  { href: '/linear', label: 'Linear', icon: BrandIcon, iconProps: { source: 'linear' } },
-  { href: '/accounts', label: 'Accounts', icon: KeyRound, iconColor: 'text-muted-foreground' },
-  { href: '/agents', label: 'Agents', icon: Bot, iconColor: 'text-muted-foreground' },
-  { href: '/usage', label: 'Usage', icon: Gauge, iconColor: 'text-muted-foreground' }
+  { href: '/agents', label: 'Agent Runs', icon: Bot, iconColor: 'text-muted-foreground' },
+  { href: '/usage', label: 'Usage', icon: Gauge, iconColor: 'text-muted-foreground' },
+  { href: '/connections', label: 'Connections', icon: Plug, iconColor: 'text-muted-foreground' }
 ];
 
 function NavItem({ pathname, item }) {
@@ -138,8 +134,8 @@ function AccountMenu({ user, version }) {
         </SidebarMenuButton>
       </DropdownMenuTrigger>
       <DropdownMenuContent side="top" align="start" className="min-w-56">
-        <DropdownMenuItem asChild><Link href="/settings/account"><UserRound aria-hidden="true" /> Account settings</Link></DropdownMenuItem>
-        <DropdownMenuItem onSelect={signOut}><LogOut aria-hidden="true" /> Sign out</DropdownMenuItem>
+        <DropdownMenuItem asChild><Link href="/settings/account"><UserRound aria-hidden="true" /> Account Settings</Link></DropdownMenuItem>
+        <DropdownMenuItem onSelect={signOut}><LogOut aria-hidden="true" /> Sign Out</DropdownMenuItem>
         <DropdownMenuSeparator />
         <div className="px-2 py-1.5 text-xs text-muted-foreground">Version {version}</div>
       </DropdownMenuContent>
@@ -174,9 +170,9 @@ export default function AppShell({ children, version, user, brand, foldedSection
         </SidebarHeader>
         <SidebarContent>
           <nav aria-label="Main navigation">
-            <NavGroup pathname={pathname} id="overview" label="Overview" items={overview} folded={folded.includes('overview')} onToggle={toggleSection} />
-            <NavGroup pathname={pathname} id="data" label="Data" items={data} folded={folded.includes('data')} onToggle={toggleSection} />
-            <NavGroup pathname={pathname} id="workflows" label="Workflows" items={workflows} folded={folded.includes('workflows')} onToggle={toggleSection} />
+            <NavGroup pathname={pathname} id="work" label="Work" items={work} folded={folded.includes('work')} onToggle={toggleSection} />
+            <NavGroup pathname={pathname} id="routine" label="Routine" items={routine} folded={folded.includes('routine')} onToggle={toggleSection} />
+            <NavGroup pathname={pathname} id="library" label="Library" items={library} folded={folded.includes('library')} onToggle={toggleSection} />
             <NavGroup pathname={pathname} id="system" label="System" items={system} folded={folded.includes('system')} onToggle={toggleSection} />
           </nav>
         </SidebarContent>

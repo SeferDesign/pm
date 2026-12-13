@@ -1,18 +1,17 @@
-import { getApiData } from '../../lib/api.js';
-import { timeAgo } from '../../lib/format.js';
-import { AccountActions, AccountStatus, ConnectButton } from '../../components/AccountButtons.js';
-import { accountState } from '../../lib/accounts.js';
-import JiraConnectForm from '../../components/JiraConnectForm.js';
-import TokenConnectForm from '../../components/TokenConnectForm.js';
-import BizEnvironment from '../../components/BizEnvironment.js';
+import { getApiData } from '../../../lib/api.js';
+import { timeAgo } from '../../../lib/format.js';
+import { AccountActions, AccountStatus, ConnectButton } from '../../../components/AccountButtons.js';
+import { accountState } from '../../../lib/accounts.js';
+import JiraConnectForm from '../../../components/JiraConnectForm.js';
+import TokenConnectForm from '../../../components/TokenConnectForm.js';
+import BizEnvironment from '../../../components/BizEnvironment.js';
 import Link from 'next/link';
-import BrandIcon from '../../components/BrandIcon.js';
-import Notice from '../../components/Notice.js';
-import PageHeading from '../../components/PageHeading.js';
-import { Badge } from '../../components/ui/badge.js';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card.js';
+import BrandIcon from '../../../components/BrandIcon.js';
+import Notice from '../../../components/Notice.js';
+import { Badge } from '../../../components/ui/badge.js';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../../components/ui/card.js';
 
-export const metadata = { title: 'Accounts' };
+export const metadata = { title: 'Connections: Accounts' };
 
 const about = {
   github: { label: 'GitHub', reads: 'open issues and pull requests', env: 'GITHUB_TOKEN (or `gh auth token`)', prefix: 'GITHUB' },
@@ -32,7 +31,7 @@ export default async function AccountsPage({ searchParams }) {
 
   return (
     <>
-      <PageHeading title="Accounts" description="Connect as many GitHub, ClickUp, Linear, Jira and Bitbucket accounts as you work in. A project reads its repository, lists or teams with the account you pick for it, or with whichever connected account can see it." />
+      <p className="page-description">Connect as many GitHub, ClickUp, Linear, Jira and Bitbucket accounts as you work in. A project reads its repository, lists or teams with the account you pick for it, or with whichever connected account can see it.</p>
       {signInError ? <Notice title="Sign-in did not finish">{signInError}</Notice> : null}
       {connected ? <p className="text-sm text-success">Connected {about[connectedProvider]?.label} {connectedLogin}. {connectedProvider === 'google' ? 'Choose which of its calendars to plan around in Planning settings.' : 'Its projects are syncing now.'}</p> : null}
       <div className="grid gap-4 lg:grid-cols-2 2xl:grid-cols-3">
@@ -73,7 +72,7 @@ export default async function AccountsPage({ searchParams }) {
                   </ul>
                 ) : <p className="text-muted-foreground">No {info.label} accounts connected.</p>}
                 {provider === 'google' && accounts.length ? (
-                  <p className="text-muted-foreground">Which calendars to plan around, and where planned events go, is each person&apos;s own choice: set it in <Link href="/plan/settings#calendars" className="underline">Planning settings</Link>.</p>
+                  <p className="text-muted-foreground">Which calendars to plan around, and where planned events go, is each person&apos;s own choice: set it in <Link href="/plan/settings#calendars" className="underline">Planning Settings</Link>.</p>
                 ) : null}
                 {provider === 'biz' ? <BizEnvironment environment={status.environment} environments={status.environments} webUrl={status.web_url} connected={accounts.length > 0} /> : null}
                 {provider === 'biz' && !accounts.length ? <p className="text-muted-foreground">pm registers itself with Biz the first time (local Biz has to be running); you approve it on Biz&apos;s own page.</p> : null}

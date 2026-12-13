@@ -19,7 +19,7 @@ export default async function UpcomingPage({ searchParams }) {
   const view = params.view === 'calendar' ? 'calendar' : 'list';
   const show = showOf(params.show);
   const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(params.month || '') ? params.month : monthOf(now);
-  // Events are read from the calendars you count (Plan → Planning settings): the days the calendar shows, or today and the 90 days ahead for the list.
+  // Events are read from the calendars you count (Plan → Planning Settings): the days the calendar shows, or today and the 90 days ahead for the list.
   const weeks = monthWeeks(month);
   const range = view === 'calendar' ? { from: weeks[0][0], to: weeks.at(-1)[6] } : { from: now, to: addDays(now, EVENT_DAYS_AHEAD) };
   const yesterday = addDays(now, -1);

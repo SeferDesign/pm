@@ -19,9 +19,9 @@ async function setup() {
 test('each person folds away their own sidebar sections', async () => {
   const { one, two } = await setup();
   assert.deepEqual((await one('GET', '/preferences')).json().collapsed_sections, []);
-  const saved = (await one('PATCH', '/preferences', { collapsed_sections: ['system', 'data', 'data'] })).json();
-  assert.deepEqual(saved.collapsed_sections, ['data', 'system']);
-  assert.deepEqual((await one('GET', '/preferences')).json().collapsed_sections, ['data', 'system']);
+  const saved = (await one('PATCH', '/preferences', { collapsed_sections: ['system', 'library', 'library'] })).json();
+  assert.deepEqual(saved.collapsed_sections, ['library', 'system']);
+  assert.deepEqual((await one('GET', '/preferences')).json().collapsed_sections, ['library', 'system']);
   assert.deepEqual((await two('GET', '/preferences')).json().collapsed_sections, []);
   assert.deepEqual((await one('PATCH', '/preferences', { collapsed_sections: [] })).json().collapsed_sections, []);
 });
@@ -29,5 +29,5 @@ test('each person folds away their own sidebar sections', async () => {
 test('only the sidebar sections can be folded away', async () => {
   const { one } = await setup();
   assert.equal((await one('PATCH', '/preferences', { collapsed_sections: ['nope'] })).statusCode, 400);
-  assert.equal((await one('PATCH', '/preferences', { collapsed_sections: 'data' })).statusCode, 400);
+  assert.equal((await one('PATCH', '/preferences', { collapsed_sections: 'library' })).statusCode, 400);
 });

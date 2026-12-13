@@ -6,7 +6,7 @@ import Notice from '../../components/Notice.js';
 import PageHeading from '../../components/PageHeading.js';
 import { kindLabels, mergedText } from '../../lib/agent-runs.js';
 
-export const metadata = { title: 'Agents' };
+export const metadata = { title: 'Agent Runs' };
 
 const windows = [[30, '30 days'], [90, '90 days'], [365, 'A year']];
 
@@ -52,7 +52,7 @@ export default async function AgentRunsPage({ searchParams }) {
   if (error) return <Notice>{error}</Notice>;
   return (
     <>
-      <PageHeading title="Agents" description="What was tried with an agent, and how it ended. Only T3 Code threads are followed after they start, so runs in other apps count as not followed.">
+      <PageHeading title="Agent Runs" description="What was tried with an agent, and how it ended. Only T3 Code threads are followed after they start, so runs in other apps count as not followed.">
         <div className="flex gap-1 text-sm">
           {windows.map(([value, label]) => (
             <Link key={value} href={`/agents?days=${value}`} className={value === days ? 'font-medium text-foreground' : 'text-muted-foreground hover:text-foreground'}>{label}</Link>

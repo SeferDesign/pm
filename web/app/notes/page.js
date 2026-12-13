@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { Handshake } from 'lucide-react';
 import { getApiData, query } from '../../lib/api.js';
 import NewNoteButton from '../../components/NewNoteButton.js';
 import NotesSyncStatus from '../../components/NotesSyncStatus.js';
@@ -17,6 +18,7 @@ export default async function NotesPage({ searchParams }) {
   return (
     <>
       <PageHeading title="Notes" description="Notes you write in pm. pm agent keeps each one as a file in ~/.pm/notes on your Mac, and brings back what you change there.">
+        <Button asChild size="sm" variant="outline"><Link href="/workflows/meeting"><Handshake aria-hidden="true" /> New Meeting</Link></Button>
         <NewNoteButton />
       </PageHeading>
       {sync ? <NotesSyncStatus initial={sync} /> : null}

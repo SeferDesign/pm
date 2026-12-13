@@ -10,7 +10,7 @@ export async function staleDaysSetting(store) {
 }
 
 /** The sidebar's sections, as the web app and the Apple apps name them. */
-export const sidebarSections = ['overview', 'data', 'workflows', 'system'];
+export const sidebarSections = ['work', 'routine', 'library', 'system'];
 
 // How each person has the apps set up (which sidebar sections are folded away): theirs alone, so one setting per person.
 const preferencesName = (userId) => (userId ? `preferences_user_${Number(userId)}` : 'preferences');

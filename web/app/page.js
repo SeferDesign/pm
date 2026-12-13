@@ -82,7 +82,7 @@ export default async function TodayPage({ searchParams }) {
   const now = today();
   const day = dayOf(params.day) || now;
   const isToday = day === now;
-  // Today also lists tomorrow; any other day is that day alone. Events come from the calendars you count (Plan → Planning settings).
+  // Today also lists tomorrow; any other day is that day alone. Events come from the calendars you count (Plan → Planning Settings).
   // They are read at Google, which is the slow part: the read starts at once but the page does not wait for it. The tasks are shown
   // as soon as they are here, and the events arrive among them (see `Listing`).
   const calendar = Promise.all([getApiData(`/calendar/events${query({ from: day, to: isToday ? addDays(now, 1) : day })}`), plannedTimes(day)]).then(([found, times]) => ({

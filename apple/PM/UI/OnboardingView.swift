@@ -16,7 +16,7 @@ struct OnboardingScreen: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            PageTitle("Onboarding")
+            PageTitle("Onboard Client")
             Divider().overlay(Theme.divider)
             Picker("Onboard", selection: $kind) { ForEach(Kind.allCases) { Text($0.label).tag($0) } }
                 .pickerStyle(.segmented)
@@ -89,7 +89,7 @@ private struct ClientOnboarding: View {
                 }
                 if !project.isEmpty { NewRepoSection(draft: repo, project: project, connected: githubConnected) }
                 if management == .internal && !linearConnected {
-                    Section { Text("No Linear account is connected. Connect one on the web app's Accounts page first.").font(Theme.small).foregroundStyle(Theme.danger) }
+                    Section { Text("No Linear account is connected. Connect one in the web app, under Connections, Accounts, first.").font(Theme.small).foregroundStyle(Theme.danger) }
                 }
                 Section {
                     if let error { Text(error).font(Theme.small).foregroundStyle(Theme.danger).textSelection(.enabled) }
@@ -201,7 +201,7 @@ private struct ProjectOnboarding: View {
             }
             NewRepoSection(draft: repo, project: name.trimmingCharacters(in: .whitespaces), connected: githubConnected)
             if !linearConnected {
-                Section { Text("No Linear account is connected. Connect one on the web app's Accounts page first.").font(Theme.small).foregroundStyle(Theme.danger) }
+                Section { Text("No Linear account is connected. Connect one in the web app, under Connections, Accounts, first.").font(Theme.small).foregroundStyle(Theme.danger) }
             }
             Section {
                 if let error { Text(error).font(Theme.small).foregroundStyle(Theme.danger).textSelection(.enabled) }

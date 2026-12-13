@@ -90,14 +90,14 @@ rotates them. You set the rest with `npm run cloud -- secret:set <KEY>` (it asks
 
 | Key | What |
 | --- | --- |
-| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | The GitHub OAuth app (Accounts page). |
+| `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET` | The GitHub OAuth app (Connections → Accounts). |
 | `CLICKUP_CLIENT_ID`, `CLICKUP_CLIENT_SECRET` | The ClickUp app. |
 | `LINEAR_CLIENT_ID`, `LINEAR_CLIENT_SECRET` | The Linear OAuth app. |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | The Google Cloud OAuth client (calendar planning). |
 | `GITHUB_TOKEN`, `CLICKUP_API_TOKEN`, `CLICKUP_TEAM_ID`, `LINEAR_API_KEY` | Optional personal tokens, tried after connected accounts. |
 | `SMTP_FROM`, `SYNC_INTERVAL_MINUTES`, `SYNC_FALLBACK_MINUTES` | Optional: the sender of reset emails (default `noreply@` your hosted zone), how often sources refresh (default 10), and how often a source that sends webhooks is refreshed as a backup (default 60). `SYNC_VIEWING_MINUTES` (default 2; 0 keeps the usual interval) is how often the sources without webhooks are refreshed while an app is open on someone's screen. `SYNC_TIMING=1` logs a line per source per sync (tasks read, requests made, seconds). |
 | `APNS_KEY`, `APNS_KEY_ID`, `APNS_TEAM_ID`, `APNS_TOPIC` | Optional: push notifications to iPhone and iPad ([notifications](notifications.md)). An APNs authentication key from your Apple developer account (the `.p8` file, with Apple Push Notifications service on), its key id, your team id and the app's bundle id. `secret:set` takes one line, so give `APNS_KEY` with `\n` for the line breaks (or copy it from `.env` with `secret:copy`). Without them email and the Mac still work; a push is reported as not set up. |
-| `BIZ_LIVE_WEB_URL`, `BIZ_LIVE_API_URL` | Optional: your Biz, for the Biz account on the Accounts page. |
+| `BIZ_LIVE_WEB_URL`, `BIZ_LIVE_API_URL` | Optional: your Biz, for the Biz account on Connections → Accounts. |
 | `BRAND_NAME`, `BRAND_LOGO` | Optional: a name and a logo path under `web/public` for the title and sidebar. |
 
 `TOKEN_ENCRYPTION_KEY` encrypts the connected accounts' tokens in the database. Losing it means reconnecting them, so it is

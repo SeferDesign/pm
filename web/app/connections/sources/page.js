@@ -1,18 +1,19 @@
-import { getApiData } from '../../lib/api.js';
-import { rateLimitLow, rateLimitText, sourceLabels, timeAgo } from '../../lib/format.js';
-import { Globe } from 'lucide-react';
-import BrandIcon from '../../components/BrandIcon.js';
-import Notice from '../../components/Notice.js';
-import { agentAppLabels, agentAppOptions } from '../../components/agentApps.js';
-import SettingSelect from '../../components/SettingSelect.js';
-import PageHeading from '../../components/PageHeading.js';
-import SyncButton from '../../components/SyncButton.js';
-import WebhookHelp from '../../components/WebhookHelp.js';
-import WebhookSetup from '../../components/WebhookSetup.js';
-import { Badge } from '../../components/ui/badge.js';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../components/ui/card.js';
+import { getApiData } from '../../../lib/api.js';
+import { rateLimitLow, rateLimitText, sourceLabels, timeAgo } from '../../../lib/format.js';
+import Link from 'next/link';
+import { Globe, Link2 } from 'lucide-react';
+import BrandIcon from '../../../components/BrandIcon.js';
+import Notice from '../../../components/Notice.js';
+import { agentAppLabels, agentAppOptions } from '../../../components/agentApps.js';
+import SettingSelect from '../../../components/SettingSelect.js';
+import SyncButton from '../../../components/SyncButton.js';
+import { Button } from '../../../components/ui/button.js';
+import WebhookHelp from '../../../components/WebhookHelp.js';
+import WebhookSetup from '../../../components/WebhookSetup.js';
+import { Badge } from '../../../components/ui/badge.js';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../../components/ui/card.js';
 
-export const metadata = { title: 'Sources' };
+export const metadata = { title: 'Connections: Sources' };
 
 const setup = {
   github: 'Connect a GitHub account under Accounts (or set GITHUB_TOKEN). Add a repository to a project to follow its issues and pull requests.',
@@ -30,7 +31,7 @@ export default async function SourcesPage() {
   const hooks = Object.fromEntries((webhookData.data?.webhooks || []).map((hook) => [hook.source, hook]));
   return (
     <>
-      <PageHeading title="Sources" description="Where tasks come from (GitHub, ClickUp, Linear, Jira and Bitbucket). Sources tell pm when something changes (live updates) and pm also refreshes them on a timer; sync now to refresh straight away." />
+      <p className="page-description">Where tasks come from (GitHub, ClickUp, Linear, Jira and Bitbucket). Sources tell pm when something changes (live updates) and pm also refreshes them on a timer; sync now to refresh straight away.</p>
       <div className="project-grid">
         {Object.entries(sourceLabels).map(([source, label]) => {
           const run = runs[source];
@@ -71,7 +72,10 @@ export default async function SourcesPage() {
                 {rateLimitText(run) ? <p className={rateLimitLow(run) ? 'text-warning' : 'text-muted-foreground'}>{rateLimitLow(run) ? 'Nearly out of API allowance: ' : 'API allowance: '}{rateLimitText(run)}</p> : null}
                 {!configured ? <p className="text-muted-foreground">{setup[source]}</p> : null}
                 {hooks[source] ? <WebhookSetup source={source} label={label} info={hooks[source]} intervalMinutes={webhookData.data.interval_minutes} fallbackMinutes={webhookData.data.fallback_minutes} /> : null}
-                <div><SyncButton source={source} label={`Sync ${label}`} /></div>
+                <div className="flex flex-wrap gap-2">
+                  <SyncButton source={source} label={`Sync ${label}`} />
+                  {source === 'linear' && configured ? <Button asChild size="sm" variant="outline"><Link href="/connections/linear"><Link2 aria-hidden="true" /> Projects and Initiatives</Link></Button> : null}
+                </div>
               </CardContent>
             </Card>
           );

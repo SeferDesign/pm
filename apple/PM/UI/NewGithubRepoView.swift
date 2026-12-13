@@ -40,7 +40,7 @@ final class NewRepoDraft {
             let found: GithubOwners = try await session.get("/accounts/github/owners")
             owners = found.owners
             if let first = found.owners.first, chosen == nil { owner = first.key }
-            if found.owners.isEmpty { problem = found.problems?.first ?? "No GitHub account is connected. Connect one on the web app's Accounts page first." }
+            if found.owners.isEmpty { problem = found.problems?.first ?? "No GitHub account is connected. Connect one in the web app, under Connections, Accounts, first." }
         } catch {
             problem = error.localizedDescription
         }
@@ -83,7 +83,7 @@ struct NewRepoSection: View {
             if draft.on && connected { NewRepoFields(draft: draft, project: project) }
         } footer: {
             if draft.on && !connected {
-                Text("No GitHub account is connected. Connect one on the web app's Accounts page first.").foregroundStyle(Theme.danger)
+                Text("No GitHub account is connected. Connect one in the web app, under Connections, Accounts, first.").foregroundStyle(Theme.danger)
             } else {
                 Text("The repository starts empty, and the project follows it as soon as it is made.")
             }

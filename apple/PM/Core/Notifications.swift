@@ -140,6 +140,8 @@ nonisolated enum PushToken {
 nonisolated enum NotificationLink: Equatable {
     case task(Int)
     case route(Route)
+    /// The Connections page on one of its tabs.
+    case connections(ConnectionsTab)
     case settings
     case external(URL)
 
@@ -152,6 +154,10 @@ nonisolated enum NotificationLink: Equatable {
         case nil: return .route(.today)
         case "tasks": return parts.dropFirst().first.flatMap(Int.init).map(task) ?? .route(.tasks)
         case "settings": return .settings
+        case "connections": return .connections(parts.dropFirst().first == "accounts" ? .accounts : .sources)
+        // The addresses before Sources and Accounts became tabs of Connections.
+        case "sources": return .connections(.sources)
+        case "accounts": return .connections(.accounts)
         case let name?: return Route.allCases.first { $0.rawValue.lowercased() == name.lowercased() }.map(route)
         }
     }

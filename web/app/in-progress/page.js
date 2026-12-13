@@ -36,7 +36,7 @@ export default async function OverviewPage() {
       </PageHeading>
       {failing.length ? (
         <Notice title="Some sources did not sync">
-          {failing.map((run) => `${sourceLabels[run.source] || run.source}: ${run.message}`).join(' ')} <Link href="/sources" className="underline">See Sources</Link>
+          {failing.map((run) => `${sourceLabels[run.source] || run.source}: ${run.message}`).join(' ')} <Link href="/connections/sources" className="underline">See Sources</Link>
         </Notice>
       ) : null}
       {!agent.online ? (

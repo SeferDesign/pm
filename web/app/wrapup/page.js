@@ -7,14 +7,14 @@ import Notice from '../../components/Notice.js';
 import PageHeading from '../../components/PageHeading.js';
 import WrapupCarry from '../../components/WrapupCarry.js';
 
-export const metadata = { title: 'Wrap up' };
+export const metadata = { title: 'End of Day' };
 
 export default async function WrapupPage() {
   const { data, error } = await getApiData('/wrapup');
   if (error) return <Notice>{error}</Notice>;
   return (
     <>
-      <PageHeading title="Wrap up" description={`${dayLabel(data.day)}: ${plural(data.done.length, 'task')} done, ${data.unfinished.length} still open. Carry what is left to ${dayLabel(data.next_day)}.`}>
+      <PageHeading title="End of Day" description={`${dayLabel(data.day)}: ${plural(data.done.length, 'task')} done, ${data.unfinished.length} still open. Carry what is left to ${dayLabel(data.next_day)}.`}>
         <CopyButton text={data.markdown} label="Copy as markdown" />
       </PageHeading>
       <section className="grid gap-2">

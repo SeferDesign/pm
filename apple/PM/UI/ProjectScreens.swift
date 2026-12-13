@@ -184,6 +184,7 @@ struct ClientsScreen: View {
         PageStack(stacked: stacked) {
             VStack(spacing: 0) {
                 PageTitle(title: "Clients") {
+                    Button { router.push(.onboarding) } label: { Label("Onboard Client", icon: "rocket") }.buttonStyle(.quiet)
                     Button { creating = true } label: { Label("Add client", icon: "plus") }.buttonStyle(.quiet)
                 }
                 Divider().overlay(Theme.divider)

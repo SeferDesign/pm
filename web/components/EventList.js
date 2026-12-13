@@ -1,8 +1,9 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import { CalendarDays, Video } from 'lucide-react';
-import { formatDate, linkTarget } from '../lib/format.js';
-import { listedDay } from '../lib/schedule.js';
+import { formatDate, linkTarget, nowLocal } from '../lib/format.js';
+import { eventEnded, listedDay } from '../lib/schedule.js';
 import { useClock } from './LocaleProvider.js';
 
 /** When an event is, on the day it is listed under: "9:00 AM – 9:30 AM", "From 11:00 PM", "Until 2:00 AM" or "All day". */
@@ -15,17 +16,30 @@ export function eventTime(event, day, clock) {
   return 'All day';
 }
 
+/** The time now as local text, kept current each minute; null until the page is in the browser (the server's clock is not yours). */
+function useNowLocal() {
+  const [now, setNow] = useState(null);
+  useEffect(() => {
+    setNow(nowLocal());
+    const timer = setInterval(() => setNow(nowLocal()), 30_000);
+    return () => clearInterval(timer);
+  }, []);
+  return now;
+}
+
 /** One calendar event, as a row in the same list as tasks (events are read from your calendar: pm shows them, it does not change them). */
 export function EventRow({ event, day }) {
   const clock = useClock();
+  // An event that has already happened today is shown quieter: greyed, and said to be over for a screen reader.
+  const ended = eventEnded(event, day, useNowLocal());
   return (
-    <li className="task-row" data-event={event.key}>
+    <li className="task-row" data-event={event.key} data-ended={ended || undefined}>
       <div className="flex min-w-0 flex-1 items-start gap-3">
-        <div className="pt-0.5"><CalendarDays className="size-4 shrink-0" style={{ color: event.color || undefined }} aria-label="Event" /></div>
+        <div className={`pt-0.5 ${ended ? 'opacity-50' : ''}`}><CalendarDays className="size-4 shrink-0" style={{ color: event.color || undefined }} aria-label="Event" /></div>
         <div className="min-w-0">
-          <span className="task-title">{event.title}</span>
+          <span className={`task-title ${ended ? 'text-muted-foreground' : ''}`}>{ended ? <span className="sr-only">Ended: </span> : null}{event.title}</span>
           <div className="task-meta">
-            <span className="text-foreground">{eventTime(event, day, clock)}</span>
+            <span className={ended ? undefined : 'text-foreground'}>{eventTime(event, day, clock)}</span>
             {event.calendar ? <span>{event.calendar}</span> : null}
             {event.location ? <span>{event.location}</span> : null}
             {event.free ? <span>Free</span> : null}

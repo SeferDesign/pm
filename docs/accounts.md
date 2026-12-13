@@ -11,7 +11,7 @@ tokens](#github-personal-access-tokens) and [Bitbucket](#bitbucket)).
   read with that account only.
 - Otherwise pm tries each connected account, oldest first, then the fallback token (`GITHUB_TOKEN` / `gh auth token`,
   `CLICKUP_API_TOKEN`), and uses the first one that can see the repository or the lists. An account that gets "not found" or
-  "forbidden" is skipped; any other error is reported on the Sources page.
+  "forbidden" is skipped; any other error is reported on the Sources tab.
 
 The account that reads a project is also who "assigned to me" means: with the project set to pull only your issues
 and tasks (the default), pm asks GitHub or ClickUp for those assigned to that account. For a fallback token, pm asks
@@ -192,7 +192,7 @@ Linear send you back to the callback registered in their apps (`https://pm.loc:9
 
 Tokens are encrypted (AES-256-GCM) in the database. The key, `TOKEN_ENCRYPTION_KEY`, is made on first `npm start` and
 kept in the macOS Keychain as "pm token encryption key"; set it in `.env` to override. If the key changes, connected
-accounts stop working until you connect them again (the Sources page says so). Tokens never leave the API: the
+accounts stop working until you connect them again (the Sources tab says so). Tokens never leave the API: the
 accounts list shows only the login, name and picture.
 
 ClickUp tokens do not expire. A personal access token (GitHub, Bitbucket, Jira) lasts as long as you set at the provider and is never
@@ -203,7 +203,7 @@ straight away if the provider turns a token down early, so a sync, a write or a 
 Every renewal starts a new refresh token, so as long as pm syncs now and then it never lapses; pm renews each account
 one at a time, so two syncs at once cannot spend the same refresh token. If a renewal fails because the provider is
 down, pm keeps using the token while it still works and tries again at the next sync; if the provider refuses the
-refresh token, the Sources page asks you to connect that account again. A GitHub account connected before pm kept refresh
+refresh token, the Sources tab asks you to connect that account again. A GitHub account connected before pm kept refresh
 tokens has none: connect it once more. A GitHub OAuth app with the expiry switched off gives a token that never
 expires, which is the simplest setup. Instead of an account you can also set `LINEAR_API_KEY` (a personal API key),
 tried after connected accounts like the other fallback tokens. Revoke one at the provider (GitHub: Settings → Applications;
