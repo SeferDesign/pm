@@ -5,6 +5,7 @@ import { fetchTargetTasks } from './sources/clickup.js';
 import { fetchLinearIssues } from './sources/linear.js';
 import { listLinearInitiatives } from './directory.js';
 import { fetchJiraIssues } from './sources/jira.js';
+import { fetchBitbucketRepo } from './sources/bitbucket.js';
 import { sqlTime } from './db/store.js';
 import { linkPullRequests } from './links.js';
 import { observeTask } from './notifications/observe.js';
@@ -14,7 +15,7 @@ import { watchRateLimits } from './sync-health.js';
 import { credentialsFor, identify, loadCredentials, readWithCredentials } from './accounts.js';
 
 // What a sync can refresh: where tasks come from.
-export const sourceNames = ['github', 'clickup', 'linear', 'jira'];
+export const sourceNames = ['github', 'clickup', 'linear', 'jira', 'bitbucket'];
 
 /**
  * What to refresh after a write to one task: its source, and only the project it is in (and any it moved to), since the write has
@@ -121,7 +122,7 @@ async function runSyncNow(store, { sources = sourceNames, projectIds = null, set
   const requests = new Map();
   const fetch = watchRateLimits(baseFetch, rates, requests);
   const remote = (await store.projectsWithRemoteSources()).filter((project) => !partial || projectIds.includes(project.id));
-  const credentials = remote.length ? await loadCredentials(store, settings, { fetch }) : { github: [], clickup: [], linear: [], jira: [] };
+  const credentials = remote.length ? await loadCredentials(store, settings, { fetch }) : { github: [], clickup: [], linear: [], jira: [], bitbucket: [] };
   // The GitHub accounts' logins tell which pull requests are yours; what a change to a task means is recorded as a notification.
   const logins = credentials.github.map((credential) => credential.user?.login).filter(Boolean);
   // A task that has just come to you is noted with who assigned it (unless that was you), and the notification names them.
@@ -171,6 +172,16 @@ async function runSyncNow(store, { sources = sourceNames, projectIds = null, set
         }
         return tasks;
       },
+      now, partial, observe
+    }),
+    bitbucket: () => syncRemote(store, 'bitbucket', {
+      // One read per repository, like GitHub: pull requests and issues together.
+      projects: remote.flatMap((project) => (project.bitbucket_repos || []).map((repo) => ({ ...project, bitbucket_repo: repo, name: project.bitbucket_repos.length > 1 ? `${project.name} (${repo})` : project.name }))),
+      scopeOf: (project) => `bitbucket:${project.bitbucket_repo}`,
+      read: (project) => readWithCredentials(credentialsFor(project, 'bitbucket', credentials),
+        async (token, credential) => fetchBitbucketRepo(project.bitbucket_repo, {
+          token, fetch, me: project.assigned_only ? await identify('bitbucket', credential, fetch) : null
+        }), { what: `Bitbucket ${project.bitbucket_repo}` }),
       now, partial, observe
     }),
     linear: async () => {

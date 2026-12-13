@@ -82,8 +82,12 @@ export function TargetsField({ provider, label, placeholder, help, targets, onCh
   );
 }
 
-/** The GitHub repositories a project follows: picked from what the connected accounts can see, or typed as owner/name. */
-export function GithubReposField({ repos, onChange, projectName }) {
+/**
+ * The repositories a project follows at GitHub or Bitbucket: picked from what the connected accounts can see, or typed as
+ * owner/name (workspace/repo at Bitbucket). Only GitHub can make a new one from here.
+ */
+export function GithubReposField({ repos, onChange, projectName, provider = 'github' }) {
+  const bitbucket = provider === 'bitbucket';
   const [draft, setDraft] = useState('');
   const has = (name) => repos.some((repo) => repo.toLowerCase() === name.toLowerCase());
   const add = (name) => {
@@ -93,12 +97,12 @@ export function GithubReposField({ repos, onChange, projectName }) {
   };
   return (
     <div className="form-field form-field-wide">
-      <label className="form-label" htmlFor="project-github-repo">Repositories</label>
+      <label className="form-label" htmlFor={`project-${provider}-repo`}>Repositories</label>
       {repos.length ? (
         <ul className="flex flex-wrap gap-2">
           {repos.map((repo, index) => (
             <li key={repo} className="inline-flex items-center gap-1 rounded-md border border-border bg-muted/40 py-0.5 pl-2 pr-1 text-sm">
-              <BrandIcon source="github" className="size-3.5" />{repo}
+              <BrandIcon source={provider} className="size-3.5" />{repo}
               <button type="button" className="rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground" aria-label={`Remove ${repo}`}
                 onClick={() => onChange(repos.filter((_, position) => position !== index))}>
                 <X className="size-3.5" aria-hidden="true" />
@@ -110,19 +114,19 @@ export function GithubReposField({ repos, onChange, projectName }) {
       <div className="flex gap-2">
         <div className="min-w-0 flex-1">
           <Combobox
-            id="project-github-repo"
+            id={`project-${provider}-repo`}
             value={draft}
             onValueChange={setDraft}
-            placeholder="Search your repositories, or owner/name"
+            placeholder={bitbucket ? 'Search your repositories, or workspace/repo' : 'Search your repositories, or owner/name'}
             load={async (refresh) => {
-              const { repos: found, problems } = await apiFetch(`/accounts/github/repos${refresh ? '?refresh=true' : ''}`);
+              const { repos: found, problems } = await apiFetch(`/accounts/${provider}/repos${refresh ? '?refresh=true' : ''}`);
               return { items: found, problems };
             }}
             matches={(repo, query) => !has(repo.full_name) && (!query || repo.full_name.toLowerCase().includes(query))}
             itemKey={(repo) => repo.full_name}
             renderItem={(repo) => (
               <div className="flex min-w-0 items-center gap-2">
-                <BrandIcon source="github" className="size-3.5" />
+                <BrandIcon source={provider} className="size-3.5" />
                 <span className="truncate">{repo.full_name}</span>
                 {repo.private ? <Lock className="size-3 shrink-0 text-muted-foreground" aria-label="Private" /> : null}
                 <span className="ml-auto shrink-0 text-xs text-muted-foreground">{repo.account}</span>
@@ -132,9 +136,13 @@ export function GithubReposField({ repos, onChange, projectName }) {
           />
         </div>
         <Button type="button" variant="outline" onClick={() => add(draft)} disabled={!draft.trim()}>Add</Button>
-        <NewRepoDialog projectName={projectName} onCreated={add} />
+        {bitbucket ? null : <NewRepoDialog projectName={projectName} onCreated={add} />}
       </div>
-      <span className="form-help">Pick one, type owner/name and press Add, or make a new one. A project that combines several repositories follows the issues and pull requests of each.</span>
+      <span className="form-help">
+        {bitbucket
+          ? 'Pick one, or type workspace/repo or paste a link and press Add. pm follows the open pull requests and issues of each (a repository with its issue tracker off just has pull requests).'
+          : 'Pick one, type owner/name and press Add, or make a new one. A project that combines several repositories follows the issues and pull requests of each.'}
+      </span>
     </div>
   );
 }
@@ -219,7 +227,8 @@ export const taskSources = [
   { key: 'github', name: 'GitHub', has: (values) => values.github_repos.length > 0 || Boolean(values.github_account_id), clear: { github_repos: [], github_account_id: '' } },
   { key: 'clickup', name: 'ClickUp', has: (values) => values.clickup_targets.length > 0 || Boolean(values.clickup_account_id), clear: { clickup_targets: [], clickup_account_id: '' } },
   { key: 'linear', name: 'Linear', has: (values) => values.linear_targets.length > 0 || Boolean(values.linear_account_id), clear: { linear_targets: [], linear_account_id: '' } },
-  { key: 'jira', name: 'Jira', has: (values) => values.jira_targets.length > 0 || Boolean(values.jira_account_id), clear: { jira_targets: [], jira_account_id: '' } }
+  { key: 'jira', name: 'Jira', has: (values) => values.jira_targets.length > 0 || Boolean(values.jira_account_id), clear: { jira_targets: [], jira_account_id: '' } },
+  { key: 'bitbucket', name: 'Bitbucket', has: (values) => values.bitbucket_repos.length > 0 || Boolean(values.bitbucket_account_id), clear: { bitbucket_repos: [], bitbucket_account_id: '' } }
 ];
 
 /** What a project reads from one source, under the source's own logo: its places and the account that reads them. */

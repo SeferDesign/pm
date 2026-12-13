@@ -110,7 +110,7 @@ struct Chip: View {
     }
 }
 
-/// A source's own logo: GitHub's mark follows the text color, ClickUp's, Linear's and Jira's keep their brand colors. Falls back to a
+/// A source's own logo: GitHub's mark follows the text color, ClickUp's, Linear's, Jira's and Bitbucket's keep their brand colors. Falls back to a
 /// plain icon for anything else (notes).
 struct SourceLogo: View {
     var source: String
@@ -122,6 +122,7 @@ struct SourceLogo: View {
         case "clickup": Image("LogoClickUp").resizable().scaledToFit().frame(width: size, height: size).accessibilityLabel("ClickUp")
         case "linear": Image("LogoLinear").resizable().scaledToFit().frame(width: size, height: size).accessibilityLabel("Linear")
         case "jira": Image("LogoJira").resizable().scaledToFit().frame(width: size, height: size).accessibilityLabel("Jira")
+        case "bitbucket": Image("LogoBitbucket").resizable().scaledToFit().frame(width: size, height: size).accessibilityLabel("Bitbucket")
         default: Lucide("file-text", size: size - 2).foregroundStyle(Theme.secondary)
         }
     }
@@ -132,7 +133,7 @@ struct SourceLogo: View {
 struct RichMenuPicker<Value: Hashable>: View {
     enum Mark {
         case none
-        /// "github", "clickup", "linear" or "jira".
+        /// "github", "clickup", "linear", "jira" or "bitbucket".
         case source(String)
         case color(Color?)
         case symbol(String, Color? = nil)
@@ -199,7 +200,7 @@ extension Label where Title == Text, Icon == Image {
     /// "Open in GitHub" and the like in a menu: the source's own logo (GitHub's follows the text color, the others keep their brand
     /// colors), or a plain icon for a source without one. A menu draws an image at its own size, so the logo is drawn at 16 pt first.
     init(_ title: String, source: String) {
-        let asset = ["github": "LogoGitHub", "clickup": "LogoClickUp", "linear": "LogoLinear", "jira": "LogoJira"][source]
+        let asset = ["github": "LogoGitHub", "clickup": "LogoClickUp", "linear": "LogoLinear", "jira": "LogoJira", "bitbucket": "LogoBitbucket"][source]
         guard let asset else { self.init(title, menuIcon: "file-text"); return }
         let side: CGFloat = 16
         #if os(macOS)
@@ -223,6 +224,7 @@ extension PMTask {
         case "clickup": "circle-check"
         case "linear": "layers"
         case "jira": "square-kanban"
+        case "bitbucket": "git-branch"
         default: "file-text"
         }
     }
@@ -233,6 +235,7 @@ extension PMTask {
         case "clickup": "ClickUp"
         case "linear": "Linear"
         case "jira": "Jira"
+        case "bitbucket": "Bitbucket"
         default: source.capitalized
         }
     }

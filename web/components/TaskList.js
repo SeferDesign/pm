@@ -6,7 +6,7 @@ import { useRouter } from 'next/navigation';
 import { Calendar, CalendarClock, CalendarPlus, Check, Circle, CircleCheck, CircleDot, CircleX, Clipboard, Code, FolderInput, Link2, MoreHorizontal, Ban, Repeat, Rocket, RotateCcw, Target, SquareTerminal, Trash2, UserRound, Eye, Flag, Hourglass, Play } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
-import { appLink, assignedLabel, canChangeDueDate, canDeleteTask, canMoveProject, deleteWarning, formatDate, heldFor, linkTarget, shownState, sourceLabels, sourceUrl, stateLabels, taskDates, timeAgo, today } from '../lib/format.js';
+import { appLink, assignedLabel, canChangeDueDate, canChangeStatus, canDeleteTask, canMoveProject, deleteWarning, formatDate, heldFor, linkTarget, shownState, sourceLabels, sourceUrl, stateLabels, taskDates, timeAgo, today } from '../lib/format.js';
 import { copyPrompt, copyTaskUrl, launch } from '../lib/launch.js';
 import { importance, urgencyOf } from '../lib/agenda.js';
 import { addDays, nextMonday } from '../lib/schedule.js';
@@ -40,7 +40,7 @@ function StateButton({ task, onChange }) {
   const color = held === 'waiting' ? 'text-warning' : shown === 'done' ? 'text-success' : shown === 'active' || held ? 'text-info' : 'text-muted-foreground';
   // Waiting goes back to work, in review goes to done; otherwise the circle cycles open, in progress, done.
   const next = held === 'waiting' ? 'in_progress' : held === 'in_review' ? 'done' : task.state === 'open' ? 'in_progress' : task.state === 'active' ? 'done' : 'open';
-  if (task.kind === 'pr') {
+  if (task.kind === 'pr' || !canChangeStatus(task)) {
     return <Icon className={`size-4 shrink-0 ${color}`} aria-label={stateLabels[shown] || shown} />;
   }
   return (
@@ -165,11 +165,11 @@ function shortDay(value) {
 /**
  * The action and the state apart. Not done: an outlined green button that says what it does ("Mark done"), filling in on hover.
  * Done: a solid green badge that says where things stand ("Done · Dec 10"), not a button, beside a quiet Reopen. Pull requests
- * are finished at GitHub, so they only show the badge.
+ * are finished at their source, so they only show the badge, and so does anything at Bitbucket, which pm only reads.
  */
 export function DoneButton({ task, onChange }) {
   if (task.state !== 'done') {
-    if (task.kind === 'pr') return null;
+    if (task.kind === 'pr' || !canChangeStatus(task)) return null;
     return (
       <Button type="button" variant="outline" size="sm" onClick={() => onChange({ status: 'done' })} title="Mark this task done"
         className="border-success/60 text-success hover:bg-success hover:text-background">
@@ -184,7 +184,7 @@ export function DoneButton({ task, onChange }) {
       <span role="status" className={`inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-sm font-medium ${notPlanned ? 'bg-muted text-muted-foreground' : 'bg-success text-background'}`}>
         <Icon className="size-4" aria-hidden="true" />{notPlanned ? 'Not planned' : 'Done'}{task.completed_at ? ` · ${shortDay(task.completed_at)}` : ''}
       </span>
-      {task.kind === 'pr' ? null : <Button type="button" variant="ghost" size="sm" onClick={() => onChange({ status: 'open' })}><RotateCcw aria-hidden="true" /> Reopen</Button>}
+      {task.kind === 'pr' || !canChangeStatus(task) ? null : <Button type="button" variant="ghost" size="sm" onClick={() => onChange({ status: 'open' })}><RotateCcw aria-hidden="true" /> Reopen</Button>}
     </>
   );
 }
@@ -345,7 +345,7 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
                 <DropdownMenuItem key="copy-url" onSelect={() => copyTaskUrl(current.id)}><Link2 /> Copy URL</DropdownMenuItem>,
               ],
               // Status: with someone else, or being checked.
-              current.kind !== 'pr' && current.state !== 'done' ? [
+              current.kind !== 'pr' && canChangeStatus(current) && current.state !== 'done' ? [
                 <DropdownMenuItem key="waiting" onSelect={() => setWaiting(true)}><Hourglass /> {current.hold === 'waiting' ? 'Waiting on…' : 'Mark as waiting…'}</DropdownMenuItem>,
                 current.hold === 'in_review' ? null : <DropdownMenuItem key="in-review" onSelect={() => change({ status: 'in_review' })}><Eye /> Mark as in review</DropdownMenuItem>,
                 current.hold ? <DropdownMenuItem key="back" onSelect={() => change({ status: 'in_progress' })}><Play /> Back to work</DropdownMenuItem> : null,

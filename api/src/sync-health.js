@@ -1,7 +1,7 @@
 // What a sync can tell you about how healthy it is: whether each project's read worked and when it last did, and how much of
 // each source's API allowance is left. Both are noted as the sync runs, by watching the requests it already makes.
 
-const sourceOfHost = [['api.github.com', 'github'], ['api.clickup.com', 'clickup'], ['api.linear.app', 'linear']];
+const sourceOfHost = [['api.github.com', 'github'], ['api.clickup.com', 'clickup'], ['api.linear.app', 'linear'], ['api.bitbucket.org', 'bitbucket']];
 // Each source names its rate-limit headers a little differently; the reset is seconds since 1970, except Linear's (ms).
 const rateHeaders = {
   github: { remaining: 'x-ratelimit-remaining', limit: 'x-ratelimit-limit', reset: 'x-ratelimit-reset', resetMs: false },

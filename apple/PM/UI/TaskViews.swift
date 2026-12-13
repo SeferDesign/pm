@@ -22,7 +22,9 @@ struct TaskMenu: View {
             Section { Button("Open", icon: "panel-right") { router.select(task) } }
         }
         Section {
-            if task.isDone {
+            if !task.canChangeStatus {
+                // pm only reads Bitbucket: nothing here changes the task at its source.
+            } else if task.isDone {
                 if !onPage || task.kind == "pr" { Button("Reopen", icon: "rotate-ccw") { Task { await session.update(task, status: "open") } } }
             } else {
                 if !onPage {
@@ -32,7 +34,7 @@ struct TaskMenu: View {
                 // Closed at GitHub as not planned; cancelled in ClickUp, Linear and Jira.
                 Button("Close as not planned", icon: "circle-x") { Task { await session.update(task, status: "dropped") } }
             }
-            if !task.isDone && task.kind != "pr" {
+            if !task.isDone && task.kind != "pr" && task.canChangeStatus {
                 // With someone else, or being checked. Both go to the source's own status where it has one, else only pm marks the task.
                 if task.isWaiting || task.isInReview { Button("Back to work", icon: "circle-dot") { Task { await session.update(task, status: "in_progress") } } }
                 Button(task.isWaiting ? "Change who it's waiting on…" : "Waiting…", icon: "hourglass") { session.waitingTask = task }
@@ -65,7 +67,7 @@ struct TaskMenu: View {
             }
             Button("Copy URL", icon: "link-2") { Task { await session.copyURL(path: "/tasks/\(task.id)") } }
         }
-        if let pr = task.prStatus, !onPage {
+        if let pr = task.prStatus, !onPage, task.source == "github" {
             Section { PullRequestMenuItems(task: task, status: pr) }
         }
         if let url = task.url.flatMap(URL.init(string:)) {
@@ -333,8 +335,8 @@ private struct TaskDetailBody: View {
     @ViewBuilder private var primaryButtons: some View {
         if task.isDone {
             DoneBadge(text: task.doneText, notPlanned: task.isNotPlanned)
-            if task.kind != "pr" { Button("Reopen") { Task { await session.update(task, status: "open") } }.buttonStyle(.quiet) }
-        } else {
+            if task.kind != "pr" && task.canChangeStatus { Button("Reopen") { Task { await session.update(task, status: "open") } }.buttonStyle(.quiet) }
+        } else if task.canChangeStatus {
             if !task.isActive { Button("Start") { Task { await session.update(task, status: "in_progress") } }.buttonStyle(.quiet) }
             Button { Task { await session.update(task, status: "done") } } label: { Label("Mark done", icon: "check") }.buttonStyle(.tinted(Theme.success))
         }
@@ -414,12 +416,15 @@ private struct TaskDetailBody: View {
                 if let pr = task.prStatus {
                     Divider().overlay(Theme.divider)
                     Text("Pull request").font(Theme.heading)
-                    FlowLayout(spacing: 6) {
-                        Button("Re-run failed checks") { Task { await session.rerunChecks(task) } }.buttonStyle(.quiet).disabled(!pr.checksFailing)
-                        Menu {
-                            PullRequestMenuItems(task: task, status: pr)
-                        } label: { Label("Follow up", icon: "redo-2") }
-                        .menuStyle(.button).buttonStyle(.quiet).fixedSize()
+                    // Following checks and review comments is GitHub's; a Bitbucket pull request is only shown.
+                    if task.source == "github" {
+                        FlowLayout(spacing: 6) {
+                            Button("Re-run failed checks") { Task { await session.rerunChecks(task) } }.buttonStyle(.quiet).disabled(!pr.checksFailing)
+                            Menu {
+                                PullRequestMenuItems(task: task, status: pr)
+                            } label: { Label("Follow up", icon: "redo-2") }
+                            .menuStyle(.button).buttonStyle(.quiet).fixedSize()
+                        }
                     }
                     if let branch = pr.headRef { Text(branch).font(Theme.mono).foregroundStyle(Theme.secondary).textSelection(.enabled) }
                 }

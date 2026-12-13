@@ -12,7 +12,7 @@ import { Input } from './ui/input.js';
 import { Textarea } from './ui/textarea.js';
 import { TargetsField, GithubReposField, AccountSelect, ReposField, FormSection, taskSources, SourceGroup, AddSource } from './ProjectFormFields.js';
 
-const fields = ['name', 'status', 'description', 'repos', 'base_branch', 'instructions', 'agent_provider', 'agent_model', 'agent_app', 'auto_pr', 'github_repos', 'github_account_id', 'clickup_targets', 'clickup_account_id', 'linear_targets', 'linear_account_id', 'jira_targets', 'jira_account_id', 'assigned_only'];
+const fields = ['name', 'status', 'description', 'repos', 'base_branch', 'instructions', 'agent_provider', 'agent_model', 'agent_app', 'auto_pr', 'github_repos', 'github_account_id', 'clickup_targets', 'clickup_account_id', 'linear_targets', 'linear_account_id', 'jira_targets', 'jira_account_id', 'bitbucket_repos', 'bitbucket_account_id', 'assigned_only'];
 
 
 
@@ -28,6 +28,7 @@ export default function ProjectForm({ project, clients, defaultClient, accounts 
     clickup_targets: project?.clickup_targets || [],
     linear_targets: project?.linear_targets || [],
     jira_targets: project?.jira_targets || [],
+    bitbucket_repos: project?.bitbucket_repos || [],
     auto_pr: project?.auto_pr === true ? 'true' : project?.auto_pr === false ? 'false' : 'client',
     assigned_only: project?.assigned_only ?? true,
     // A new project can start with values (the Linear project it follows, from the Linear page).
@@ -205,6 +206,12 @@ export default function ProjectForm({ project, clients, defaultClient, accounts 
                   help="Pick from your connected Jira accounts, or type a project key or paste a link to the project or one of its issues and press Add."
                   targets={values.jira_targets} onChange={(targets) => setValues((previous) => ({ ...previous, jira_targets: targets }))} />
                 <AccountSelect provider="jira" label="Jira" accounts={accounts} value={values.jira_account_id} onChange={pick('jira_account_id')} />
+              </>
+            ) : null}
+            {source.key === 'bitbucket' ? (
+              <>
+                <GithubReposField provider="bitbucket" repos={values.bitbucket_repos} onChange={(repos) => setValues((previous) => ({ ...previous, bitbucket_repos: repos }))} />
+                <AccountSelect provider="bitbucket" label="Bitbucket" accounts={accounts} value={values.bitbucket_account_id} onChange={pick('bitbucket_account_id')} />
               </>
             ) : null}
           </SourceGroup>

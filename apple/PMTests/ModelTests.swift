@@ -486,6 +486,14 @@ extension ModelTests {
         #expect(AppSession.changeBody().isEmpty)
     }
 
+    @Test func aBitbucketPullRequestAndIssueDecode() throws {
+        let pull = try decoder.decode(PMTask.self, from: Data(#"{"id":8,"title":"Fix login","source":"bitbucket","kind":"pr","state":"active","focus":false,"external_id":"acme/site!4","url":"https://bitbucket.org/acme/site/pull-requests/4"}"#.utf8))
+        #expect(pull.sourceName == "Bitbucket" && pull.sourceIcon == "git-branch")
+        #expect(!pull.canChangeStatus && !pull.canDelete)
+        let project = try decoder.decode(Project.self, from: Data(#"{"id":2,"slug":"site","name":"Site","bitbucket_repos":["acme/site"],"bitbucket_account_id":3}"#.utf8))
+        #expect(project.bitbucketRepos == ["acme/site"] && project.bitbucketAccountId == 3)
+    }
+
     @Test func aTaskSaysWhetherItsDescriptionCanBeEditedAndItCanBeMoved() throws {
         func task(_ source: String, _ kind: String) throws -> PMTask {
             try decoder.decode(PMTask.self, from: Data(#"{"id":1,"title":"x","source":"\#(source)","kind":"\#(kind)","state":"open","focus":false,"message":"Moved ENG-5 to Site"}"#.utf8))
