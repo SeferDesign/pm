@@ -103,9 +103,10 @@ jobs:
       # APP_VERSION reaches the image build through the CDK app (see cdk/lib/pm-stack.ts and the Dockerfile).
       # Two image builds at once (the default is one): the api image is light and the web image is the long one, so the
       # api build and push finish inside the web build. The CDK app is not type-checked again here (TS_NODE_TRANSPILE_ONLY):
-      # the CI lint job already does, on the pull request and on a manual run of this workflow.
+      # the CI lint job already does, on the pull request and on a manual run of this workflow. --method direct updates the
+      # stack without first creating and waiting for a change set (nothing reviews it: approval is already off).
       - name: Deploy
-        run: npm --prefix cdk run deploy -- --asset-parallelism --asset-build-concurrency 2
+        run: npm --prefix cdk run deploy -- --method direct --asset-parallelism --asset-build-concurrency 2
         env:
           TS_NODE_TRANSPILE_ONLY: 'true'
           APP_VERSION: ${{ steps.version.outputs.version }}
