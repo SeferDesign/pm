@@ -6,6 +6,7 @@ nonisolated enum JSONValue: Encodable, Sendable {
     case string(String)
     case bool(Bool)
     case int(Int)
+    case double(Double)
     case array([JSONValue])
     case object([String: JSONValue])
     case null
@@ -16,6 +17,7 @@ nonisolated enum JSONValue: Encodable, Sendable {
         case .string(let value): try container.encode(value)
         case .bool(let value): try container.encode(value)
         case .int(let value): try container.encode(value)
+        case .double(let value): try container.encode(value)
         case .array(let values): try container.encode(values)
         case .object(let values): try container.encode(values)
         case .null: try container.encodeNil()

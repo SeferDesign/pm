@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Editing a client: its name, the color that marks its tasks and projects across pm, and the weekdays its work is planned on. The rest of a client (notes, ties to Linear
+/// Editing a client: its name, the color that marks its tasks and projects across pm, the weekdays its work is planned on and its retainer. The rest of a client (notes, ties to Linear
 /// and ClickUp, instructions) is edited on the web or with `pm client edit`.
 struct ClientFormView: View {
     @Environment(AppSession.self) private var session
@@ -30,7 +30,7 @@ struct ClientFormView: View {
             }
             .padding(12)
         }
-        .frame(width: 460, height: 520)
+        .frame(width: 460, height: 600)
         #else
         NavigationStack {
             form
@@ -76,6 +76,23 @@ struct ClientFormView: View {
                 Text("Planned on")
             } footer: {
                 Text("The weekdays (and, if you like, only the mornings or afternoons) this client's work is planned on. The day and week planners group its tasks there, unless something is late, due before the next such day, or planned for another day. None chosen: any day.")
+            }
+            Section {
+                LabeledContent("Hours") {
+                    TextField("None", text: $draft.retainerHours).multilineTextAlignment(.trailing).frame(maxWidth: 120)
+                        #if !os(macOS)
+                        .keyboardType(.decimalPad)
+                        #endif
+                }
+                LabeledContent("Each") {
+                    RichMenuPicker(selection: $draft.retainerPeriod, options: [
+                        .init("weekly", "Week", mark: .symbol("calendar-days")), .init("monthly", "Month", mark: .symbol("calendar")), .init("quarterly", "Quarter", mark: .symbol("calendar-clock"))
+                    ])
+                }
+            } header: {
+                Text("Retainer")
+            } footer: {
+                Text("The hours this client pays for each period. With the client tied to Biz, its page shows the time logged there and not yet on an invoice against them. Leave the hours empty for none.")
             }
             #if !os(macOS)
             if let error { Section { Text(error).font(Theme.small).foregroundStyle(Theme.danger) } }

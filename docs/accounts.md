@@ -105,6 +105,25 @@ already has that name is offered to be tied instead (`pm biz import` does all of
 one). Tying records Biz's client id on the pm client, nothing else, and nothing is ever written to Biz. Biz's access
 tokens last an hour and renew themselves.
 
+### Retainers and the time logged in Biz
+
+A client can have a **retainer**: `retainer_hours` it pays for each `retainer_period` (`monthly` by default; `weekly` and `quarterly` too). Set it
+in the client's form (web and the Apple Edit sheet: **Retainer**), with `pm client edit <client> --retainer-hours 20 --retainer-period monthly`
+(`0` clears it), or with the MCP server's `update_client`. With the client **tied to a Biz client**, its page (and `pm client retainer <client>`,
+`get_client_retainer`) reads Biz for the period so far and says how it stands:
+
+- **Hours used** is the client's **unarchived** time in Biz dated in the current period: the entries not yet closed out on an invoice
+  (billable or not; the billable part is shown too). pm asks Biz's `GET /v1/time-entries?client_id=&from=&to=&archived=false`, a page of one, and reads
+  the totals Biz answers with; the read-only sign-in pm already has covers it, and nothing is ever written to Biz. The period is the calendar week
+  (Monday to Sunday), month or quarter in your planning time zone.
+- **Percent of the retainer** is hours used over retainer hours (it can pass 100%).
+- **Pace** compares that with how far through the period it is, counted in working days (the Planning settings' working days, today included): within 10
+  points of the retainer it is **on track**; further used than the period is gone, **ahead** (using the hours faster than the time passes);
+  less, **behind**. The **projected** total is hours used scaled up to the whole period, and it says how far over or under the retainer that
+  is. *Over the retainer* shows once the hours used pass the retainer.
+- When pm cannot ask (no retainer set, the client is not tied to a Biz client, Biz is not connected, or Biz does not answer) the page says why in
+  words instead of showing a number.
+
 To point pm at some other Biz, set both `BIZ_WEB_URL` (where you approve pm) and `BIZ_INTERNAL_URL` (its API, as the pm
 container reaches it) in `.env`; they win over the menu.
 

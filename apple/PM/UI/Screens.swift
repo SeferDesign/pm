@@ -685,6 +685,7 @@ struct ClientDetailScreen: View {
                 Divider().overlay(Theme.divider)
                 ScrollView {
                     VStack(spacing: 0) {
+                        if detail.client.retainerHours != nil { RetainerSection(client: detail.client) }
                         GroupHeader(title: "Projects", count: detail.projects.count, icon: "folder-kanban")
                         ForEach(detail.projects) { project in
                             NavigationLink(value: AppRouter.Destination.project("\(detail.client.slug)/\(project.slug)")) { ProjectRow(project: project) }.buttonStyle(.plain)
@@ -893,6 +894,47 @@ struct AccountsScreen: View {
             await reload()
         } catch {
             session.show(.failure, error.localizedDescription)
+        }
+    }
+}
+
+
+/// A client's retainer this period: the time logged for it in Biz and not yet on an invoice, as hours used, the share of the retainer and
+/// whether that is ahead of, on or behind how far through the period it is.
+private struct RetainerSection: View {
+    @Environment(AppSession.self) private var session
+    var client: Client
+    @State private var retainer: Retainer?
+
+    var body: some View {
+        VStack(spacing: 0) {
+            GroupHeader(title: "Retainer", icon: "gauge")
+            content.padding(.horizontal, 14).padding(.vertical, 10).frame(maxWidth: .infinity, alignment: .leading)
+            Divider().overlay(Theme.divider)
+        }
+        .task(id: "\(session.revision)-\(client.retainerHours ?? 0)-\(client.retainerPeriod ?? "")") {
+            retainer = try? await session.get("/clients/\(APIClient.segment(client.slug))/retainer") as Retainer
+        }
+    }
+
+    @ViewBuilder private var content: some View {
+        if let retainer, retainer.available, let used = retainer.usedMinutes, let total = retainer.retainerMinutes {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(Retainer.duration(used)).font(.system(size: 22, weight: .semibold)).monospacedDigit()
+                    Text("of \(Retainer.duration(total)) this \(retainer.periodName) (\(retainer.percent ?? 0)%)").font(Theme.small).foregroundStyle(Theme.secondary)
+                    Spacer()
+                    Chip(retainer.paceLabel, icon: retainer.over == true ? "triangle-alert" : retainer.pace == "ahead" ? "gauge" : "circle-check", tint: retainer.over == true ? Theme.danger : retainer.pace == "ahead" ? Theme.inProgress : Theme.secondary)
+                }
+                ProgressView(value: min(Double(used), Double(max(total, 1))), total: Double(max(total, 1))).tint(retainer.over == true ? Theme.danger : Theme.accent)
+                    .accessibilityLabel("\(retainer.percent ?? 0) percent of the retainer used, \(retainer.elapsedPercent ?? 0) percent of the \(retainer.periodName) gone")
+                Text("\(retainer.elapsedPercent ?? 0)% of the \(retainer.periodName) is gone, so about \(Retainer.duration(retainer.expectedMinutes ?? 0)) is where it should be. At this pace the \(retainer.periodName) ends at \(Retainer.duration(retainer.projectedMinutes ?? 0)). Time logged in Biz and not yet on an invoice.")
+                    .font(Theme.small).foregroundStyle(Theme.secondary)
+            }
+        } else if let retainer {
+            Text("\(client.retainerHours.map { String(format: "%g", $0) } ?? "")h a \(retainer.periodName). \(retainer.reason ?? "Biz could not say").").font(Theme.small).foregroundStyle(Theme.secondary)
+        } else {
+            ProgressView().controlSize(.small)
         }
     }
 }

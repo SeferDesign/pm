@@ -160,7 +160,15 @@ test('the capacity answer is the one the clients are tested against', { skip }, 
   assert.match(actual.warnings[0].message, /^Jun 13 has 7h planned in a 6h day, and 2 tasks are due that week\.$/);
 });
 
-const contractNames = [...endpoints.map(([name]) => name), 'capacity'];
+// A client with a retainer and no Biz tie: what every client reads when Biz cannot say.
+test('the retainer answer is the one the clients are tested against', { skip }, async (t) => {
+  const { app, store } = await seeded(await mysqlStore(t));
+  await store.updateClient(1, { retainer_hours: 20, retainer_period: 'monthly' });
+  const actual = await contract(app, 'retainer', '/v1/clients/acme/retainer');
+  assert.deepEqual([actual.configured, actual.available], [true, false]);
+});
+
+const contractNames = [...endpoints.map(([name]) => name), 'capacity', 'retainer'];
 
 test('stale tasks are found in the database too: old, not starred, planned, started or given an agent lately, the stalest first', { skip }, async (t) => {
   const { app, store } = await seeded(await mysqlStore(t));

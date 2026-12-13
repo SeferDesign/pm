@@ -41,8 +41,14 @@ nonisolated struct ClientDraft: Equatable, Sendable {
     var color = ""
     /// The weekdays its work is planned on, each for the whole day ("") or only the "morning" or "afternoon". Empty: any day.
     var rhythm: [Int: String] = [:]
+    /// The retainer's hours as typed ("" for none) and its period: weekly, monthly or quarterly.
+    var retainerHours = ""
+    var retainerPeriod = "monthly"
 
     init(_ client: Client) {
+        retainerHours = client.retainerHours.map { $0.rounded() == $0 ? String(Int($0)) : String($0) } ?? ""
+        retainerPeriod = client.retainerPeriod ?? "monthly"
+
         name = client.name
         color = HexColor.normalize(client.color) ?? ""
         rhythm = Dictionary(uniqueKeysWithValues: (client.rhythm ?? []).map { ($0.day, $0.part ?? "") })
@@ -59,14 +65,25 @@ nonisolated struct ClientDraft: Equatable, Sendable {
         return phrases.count > 1 ? phrases.dropLast().joined(separator: ", ") + " and " + last : last
     }
 
-    func isValid() -> Bool { !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    /// The retainer hours typed, or nil when the box is empty or not a positive number.
+    var retainerHoursValue: Double? {
+        let text = retainerHours.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")
+        guard let hours = Double(text), hours > 0 else { return nil }
+        return hours
+    }
+
+    func isValid() -> Bool {
+        let hours = retainerHours.trimmingCharacters(in: .whitespaces)
+        return !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && (hours.isEmpty || retainerHoursValue != nil)
+    }
 
     /// The body for PATCH /clients/:slug.
     func body() -> [String: JSONValue] {
         let days: [JSONValue] = rhythm.keys.sorted().map { day in
             rhythm[day, default: ""].isEmpty ? .object(["day": .int(day)]) : .object(["day": .int(day), "part": .string(rhythm[day, default: ""])])
         }
-        return ["name": .string(name.trimmingCharacters(in: .whitespacesAndNewlines)), "color": .string(HexColor.normalize(color) ?? ""), "rhythm": days.isEmpty ? .null : .array(days)]
+        return ["name": .string(name.trimmingCharacters(in: .whitespacesAndNewlines)), "color": .string(HexColor.normalize(color) ?? ""), "rhythm": days.isEmpty ? .null : .array(days),
+                "retainer_hours": retainerHoursValue.map { .double($0) } ?? .null, "retainer_period": .string(retainerPeriod)]
     }
 }
 

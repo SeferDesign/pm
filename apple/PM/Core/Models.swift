@@ -320,6 +320,9 @@ nonisolated struct Client: Codable, Hashable, Identifiable, Sendable {
     var clickupWorkspace: SourceTarget?
     /// The weekdays (and halves of the day) its work is planned on; none means any day.
     var rhythm: [RhythmDay]?
+    /// The hours it pays for each `retainerPeriod` (weekly, monthly or quarterly); nil for no retainer.
+    var retainerHours: Double?
+    var retainerPeriod: String?
 }
 
 /// One weekday of a client's rhythm: 0 is Sunday, 6 Saturday; `part` is `morning` or `afternoon`, or nil for the whole day.

@@ -299,7 +299,7 @@ export function createApp({
   };
   settingsRoutes({ oauth, store, useBiz, v1 });
   accountsRoutes({ agentStatus, credentialsNow, fetch, findProject, makeRepo, oauth, prepareRepo, repoLabel, settings, store, sync, useBiz, v1, webhooks });
-  clientsRoutes({ credentialsNow, fetch, findClient, makeRepo, prepareRepo, repoLabel, store, sync, v1 });
+  clientsRoutes({ credentialsNow, fetch, findClient, makeRepo, oauth, prepareRepo, repoLabel, store, sync, useBiz, v1 });
   projectsRoutes({ accountInput, findClient, findProject, store, sync, v1 });
   notificationsRoutes({ agentStatus, notifier, store, v1 });
   notesRoutes({ agentStatus, findClient, findProject, findTask, settings, store, sync, v1 });

@@ -933,7 +933,15 @@ pub(crate) enum ClientSub {
         /// The weekdays its work is planned on, such as "tue,thu" or "tue:morning,thu:afternoon" (any day if left out).
         #[arg(long)]
         rhythm: Option<String>,
+        /// The hours it pays for each period (see --retainer-period).
+        #[arg(long)]
+        retainer_hours: Option<f64>,
+        /// weekly, monthly (the default) or quarterly.
+        #[arg(long, value_parser = ["weekly", "monthly", "quarterly"])]
+        retainer_period: Option<String>,
     },
+    /// How a client's retainer stands this period: the time logged for it in Biz and not yet on an invoice, against the retainer hours, ahead of, on or behind pace.
+    Retainer { client: String },
     /// Change a client.
     Edit {
         client: String,
@@ -960,6 +968,12 @@ pub(crate) enum ClientSub {
         /// The weekdays (and, if wanted, only the mornings or afternoons) its work is planned on, such as "tue,thu" or "tue:morning,thu:afternoon"; the day and week planners group its tasks there. "none" clears it: any day.
         #[arg(long)]
         rhythm: Option<String>,
+        /// The hours it pays for each period; 0 clears the retainer. With the client tied to Biz, `pm client retainer` says how the time logged there stands against it.
+        #[arg(long)]
+        retainer_hours: Option<f64>,
+        /// weekly, monthly (the default) or quarterly.
+        #[arg(long, value_parser = ["weekly", "monthly", "quarterly"])]
+        retainer_period: Option<String>,
         /// `--archive true` hides it everywhere; `--archive false` shows it again.
         #[arg(long)]
         archive: Option<bool>,

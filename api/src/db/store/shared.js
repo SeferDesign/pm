@@ -8,7 +8,7 @@ export const agentApps = ['t3', 'claude', 'codex'];
 export const defaultAgentApp = 't3';
 /** `agent` is resolved to one of agentApps (the project's choice, else the account's) before it is queued. */
 export const launchActions = ['agent', ...agentApps, 'rex', 'editor'];
-export const clientFields = ['slug', 'name', 'color', 'notes_folder', 'biz_client_id', 'linear_initiative', 'clickup_workspace', 'instructions', 'auto_pr', 'rhythm', 'archived'];
+export const clientFields = ['slug', 'name', 'color', 'notes_folder', 'biz_client_id', 'linear_initiative', 'clickup_workspace', 'instructions', 'auto_pr', 'rhythm', 'retainer_hours', 'retainer_period', 'archived'];
 export const projectFields = ['client_id', 'slug', 'name', 'status', 'description', 'repos', 'base_branch', 'instructions', 'agent_provider', 'agent_model', 'agent_app', 'auto_pr', 'github_repos', 'github_account_id', 'clickup_targets', 'clickup_account_id', 'linear_targets', 'linear_account_id', 'jira_targets', 'jira_account_id', 'assigned_only', 'notes_file'];
 export const accountColumns = 'id, provider, external_id, login, name, avatar_url, scopes, token_expires_at, disabled_at, status, status_message, checked_at, created_at, updated_at';
 
@@ -53,6 +53,7 @@ export function presentClient(row) {
     ...('linear_initiative' in row && { linear_initiative: row.linear_initiative ? json(row.linear_initiative) : null }),
     ...('clickup_workspace' in row && { clickup_workspace: row.clickup_workspace ? json(row.clickup_workspace) : null }),
     ...('rhythm' in row && { rhythm: row.rhythm ? json(row.rhythm) : null }),
+    ...('retainer_hours' in row && { retainer_hours: row.retainer_hours === null || row.retainer_hours === undefined ? null : Number(row.retainer_hours) }),
     ...('clickup_targets' in row && { clickup_targets: json(row.clickup_targets) }),
     ...('linear_targets' in row && { linear_targets: json(row.linear_targets) }),
     ...('jira_targets' in row && { jira_targets: json(row.jira_targets) }),

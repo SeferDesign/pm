@@ -74,6 +74,8 @@ A project can be named by id, slug, or `client/slug`.
 | `pm project edit <project> --agent-provider <instance> --agent-model <slug>` | The model this project's T3 Code threads use. |
 | `pm project edit <project> --agent-app t3\|claude\|codex\|default` | The app this project's agents start in; `default` follows the setting. |
 | `pm client edit <client> --rhythm "tue,thu"` | The weekdays the client's work is planned on (`tue:morning,thu:afternoon` for halves of the day; `none` clears it: any day). `pm client add` takes it too. The day and week planners group the client's tasks there; see [planning](planning.md#client-rhythm). |
+| `pm client edit <client> --retainer-hours 20 --retainer-period weekly\|monthly\|quarterly` | The hours the client pays for each period (`--retainer-hours 0` clears it); `pm client add` takes them too. |
+| `pm client retainer <client>` | How the retainer stands this period: the client's unarchived time in Biz (the client has to be tied to a Biz client) as hours used, percent of the retainer and pace (ahead, on track or behind) with the total it is heading for. See [accounts](accounts.md#retainers-and-the-time-logged-in-biz). |
 | `pm client edit <client> --auto-pr true\|false` | Whether agents open a pull request when they finish a task (off unless turned on). Projects follow it unless they set their own. |
 | `pm project edit <project> --auto-pr on\|off\|client` | Override the client's pull request setting for one project, or follow the client again. |
 | `pm projects [--client <slug>] [--status active\|paused\|done\|all] [-q <text>]` | Active ones unless you say; `-q` keeps projects whose name, client or description has the text. |

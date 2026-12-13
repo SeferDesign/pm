@@ -37,6 +37,12 @@ export const tools = [
     request: ({ client }) => ({ path: `/clients/${encodeURIComponent(client)}` })
   },
   {
+    name: 'get_client_retainer', access: 'read', annotations: read, title: 'How a client\'s retainer stands',
+    description: 'The time logged for a client in Biz and not yet on an invoice this period (a week, month or quarter, as the client\'s retainer says), against its retainer hours: hours used, percent of the retainer, whether that is ahead of, on or behind how far through the period it is, and the total it is heading for at that pace. Biz is only read. Says why when it cannot (no retainer set, client not tied to Biz, Biz not connected).',
+    input: { client: ref('client') },
+    request: ({ client }) => ({ path: `/clients/${encodeURIComponent(client)}/retainer` })
+  },
+  {
     name: 'get_client_summary', access: 'read', annotations: read, title: 'Summarize a client\'s week',
     description: 'What was finished, what is in progress and what is coming up for one client, as text ready to send as an update.',
     input: { client: ref('client'), days: z.number().int().min(1).max(90).default(7).describe('How many days back (and ahead) to look') },
@@ -158,11 +164,13 @@ export const tools = [
     request: ({ id: taskId, ...body }) => ({ method: 'PATCH', path: `/tasks/${taskId}`, body })
   },
   {
-    name: 'update_client', access: 'write', annotations: additive, title: 'Change a client\'s planning settings',
-    description: 'Change how a client is planned. rhythm lists the weekdays (day: 0 is Sunday to 6 Saturday) and, if wanted, only the morning or afternoon that the client\'s work is planned on, such as Tuesdays and Thursday mornings: [{"day":2},{"day":4,"part":"morning"}]. The day and week planners group the client\'s tasks into those slots and avoid other days unless something is late, due before the next one, or planned for another day. null (or an empty list) clears it: any day. Only pm\'s own setting changes; nothing at a source.',
+    name: 'update_client', access: 'write', annotations: additive, title: 'Change a client\'s planning and retainer settings',
+    description: 'Change how a client is planned and what its retainer is (retainer_hours a retainer_period, which get_client_retainer reads against the time logged in Biz). Planning: rhythm lists the weekdays (day: 0 is Sunday to 6 Saturday) and, if wanted, only the morning or afternoon that the client\'s work is planned on, such as Tuesdays and Thursday mornings: [{"day":2},{"day":4,"part":"morning"}]. The day and week planners group the client\'s tasks into those slots and avoid other days unless something is late, due before the next one, or planned for another day. null (or an empty list) clears it: any day. Only pm\'s own setting changes; nothing at a source.',
     input: {
       client: ref('client'),
-      rhythm: z.array(z.object({ day: z.number().int().min(0).max(6), part: z.enum(['morning', 'afternoon']).optional() })).nullable().optional().describe('The weekdays (and halves of the day) the client\'s work is planned on; null to clear')
+      rhythm: z.array(z.object({ day: z.number().int().min(0).max(6), part: z.enum(['morning', 'afternoon']).optional() })).nullable().optional().describe('The weekdays (and halves of the day) the client\'s work is planned on; null to clear'),
+      retainer_hours: z.number().positive().max(10000).nullable().optional().describe('The hours the client pays for each retainer period; null to clear the retainer'),
+      retainer_period: z.enum(['weekly', 'monthly', 'quarterly']).optional().describe('How long a retainer period is (monthly unless set)')
     },
     request: ({ client, ...body }) => ({ method: 'PATCH', path: `/clients/${encodeURIComponent(client)}`, body })
   },
