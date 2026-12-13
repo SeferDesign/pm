@@ -122,6 +122,14 @@ final class PMPhoneDelegate: NSObject, UIApplicationDelegate, UNUserNotification
         return true
     }
 
+    /// Gives each scene `PMSceneDelegate`, and runs the Home Screen action pm was launched with (one chosen while it runs goes there).
+    func application(_ application: UIApplication, configurationForConnecting connectingSceneSession: UISceneSession, options: UIScene.ConnectionOptions) -> UISceneConfiguration {
+        if let item = options.shortcutItem { QuickAction.perform(item) }
+        let configuration = UISceneConfiguration(name: connectingSceneSession.configuration.name, sessionRole: connectingSceneSession.role)
+        configuration.delegateClass = PMSceneDelegate.self
+        return configuration
+    }
+
     func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
         Task { @MainActor in await PushRegistration.shared.received(deviceToken, session: Shared.session) }
     }
