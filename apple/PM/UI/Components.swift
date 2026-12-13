@@ -274,19 +274,31 @@ struct TaskRow: View {
     var showProject = true
     var isSelected = false
     @State private var hovering = false
+    /// How wide the row is, which (not the device) decides its layout: a regular-width iPad or a Mac window can still give a list a
+    /// narrow column (beside the sidebar and an open task, or Split View), where one line would squeeze the title away.
+    @State private var width: CGFloat?
     #if !os(macOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
     #endif
 
-    var body: some View {
+    /// Below this the chips no longer fit beside the title on one line.
+    private static let narrow: CGFloat = 560
+
+    private var isNarrow: Bool {
+        if let width { return width < Self.narrow }
         #if !os(macOS)
-        if sizeClass == .compact { phoneBody } else { wideBody }
+        return sizeClass == .compact
         #else
-        wideBody
+        return false
         #endif
     }
 
-    /// On the phone a task is two lines: its title (which may wrap), then what it belongs to and when.
+    var body: some View {
+        Group { if isNarrow { phoneBody } else { wideBody } }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+    }
+
+    /// In a narrow column (the iPhone, a narrow iPad pane) a task is two lines: its title (which may wrap), then what it belongs to and when.
     private var phoneBody: some View {
         HStack(alignment: .top, spacing: 10) {
             StatusIcon(state: task.shownState).padding(.top, 2)
