@@ -39,11 +39,12 @@ async function Listing({ day, now, open, held, finished, links, calendar = null,
   const onDay = (forDay) => open.filter((task) => scheduledDay(task) === forDay);
 
   // Today: what is late, then today and tomorrow with their events among the tasks. Another day: that day alone, and what was finished on it.
+  // The day itself has no heading (the day above the list says which it is), and tomorrow starts folded.
   const sections = isToday ? [
     { name: 'overdue', title: bucketLabels.overdue, rows: dayAgenda({ day: now, today: now, tasks: open.filter((task) => scheduledDay(task) && scheduledDay(task) < now) }), danger: true },
-    { name: 'today', title: bucketLabels.today, rows: agenda(now, onDay(now)), day: now },
-    { name: 'tomorrow', title: bucketLabels.tomorrow, rows: agenda(tomorrow, onDay(tomorrow)), day: tomorrow }
-  ] : [{ name: 'day', title: day === addDays(now, -1) ? 'Yesterday' : day === tomorrow ? bucketLabels.tomorrow : dayLabel(day), rows: agenda(day, onDay(day)), day }];
+    { name: 'today', rows: agenda(now, onDay(now)), day: now, bare: true },
+    { name: 'tomorrow', title: bucketLabels.tomorrow, rows: agenda(tomorrow, onDay(tomorrow)), day: tomorrow, folded: true }
+  ] : [{ name: 'day', rows: agenda(day, onDay(day)), day, bare: true }];
   const empty = !loading && sections.every((section) => !section.rows.length) && !held.length && !finished.length;
   return (
     <>
@@ -55,8 +56,10 @@ async function Listing({ day, now, open, held, finished, links, calendar = null,
           See <Link href="/upcoming" className="underline underline-offset-4">Upcoming</Link> for what is further out, or <Link href="/plan" className="underline underline-offset-4">plan the day</Link>.
         </p>
       ) : null}
-      {sections.filter((section) => section.rows.length).map((section) => (
-        <CollapsibleSection key={section.name} id={`today.${section.name}`} title={section.title} titleClassName={section.danger ? 'text-danger' : undefined} note={section.rows.length}>
+      {sections.filter((section) => section.rows.length).map((section) => section.bare ? (
+        <Agenda key={section.name} rows={section.rows} day={section.day || now} links={links} />
+      ) : (
+        <CollapsibleSection key={section.name} id={`today.${section.name}`} title={section.title} titleClassName={section.danger ? 'text-danger' : undefined} note={section.rows.length} defaultCollapsed={section.folded}>
           <Agenda rows={section.rows} day={section.day || now} links={links} />
         </CollapsibleSection>
       ))}
