@@ -89,6 +89,8 @@ export function taskDates(task) {
     const missed = task.state !== 'done' && !waiting && task.planned_for < today();
     dates.push({ kind: missed ? 'missed' : 'planned', text: `Planned ${formatDate(task.planned_for)}` });
   }
+  // Listed as stale: how long since anything happened to it.
+  if (task.idle_days != null) dates.push({ kind: 'idle', text: `No activity for ${plural(task.idle_days, 'day')}` });
   return dates;
 }
 
@@ -153,4 +155,40 @@ export function targetLabel(target) {
 export function appLink(url) {
   const match = String(url || '').match(/\/threads\/([^/?#]+)\/([^/?#]+)\/?(?:[?#].*)?$/);
   return match ? `t3code://threads/${match[1]}/${match[2]}` : url;
+}
+
+const weekdayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+/** A client's rhythm in words: "Tuesdays and Thursday mornings". Empty for none. */
+export function rhythmText(rhythm) {
+  if (!rhythm?.length) return '';
+  const phrases = rhythm.map((item) => `${weekdayNames[item.day]}${item.part ? ` ${item.part}s` : 's'}`);
+  return phrases.length > 1 ? `${phrases.slice(0, -1).join(', ')} and ${phrases.at(-1)}` : phrases[0];
+}
+
+/** Minutes as "8h", "6h 30m" or "45m". */
+export function durationText(minutes) {
+  const total = Math.max(Math.round(minutes), 0);
+  const hours = Math.floor(total / 60);
+  const rest = total % 60;
+  if (!hours) return `${rest}m`;
+  return rest ? `${hours}h ${rest}m` : `${hours}h`;
+}
+
+/** 1234 -> "1.2k", 3400000 -> "3.4M": a count of tokens. */
+export function tokensText(count) {
+  const value = Math.max(Number(count) || 0, 0);
+  if (value >= 1e9) return `${(value / 1e9).toFixed(1)}B`;
+  if (value >= 1e6) return `${(value / 1e6).toFixed(1)}M`;
+  if (value >= 1e3) return `${Math.round(value / 1e3)}k`;
+  return String(Math.round(value));
+}
+
+/** An estimated cost: "$12.40", "<$0.01", or "unknown" when none of the tokens had a price. */
+export function costText(totals) {
+  const tokens = totals?.total_tokens || 0;
+  if (tokens > 0 && totals.unpriced_tokens >= tokens) return 'unknown';
+  const cost = totals?.cost_usd || 0;
+  if (cost > 0 && cost < 0.01) return '<$0.01';
+  return `$${cost.toFixed(2)}`;
 }

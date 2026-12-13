@@ -39,11 +39,16 @@ pub(crate) fn run(command: Cmd, out: &Out) -> Result<()> {
             };
             let path = format!("/tasks{}", query(&[
                 ("client", args.client), ("project", args.project), ("source", args.source), ("state", state), ("hold", hold),
-                ("focus", args.focus.then(|| "true".into())), ("q", args.q), ("limit", Some(args.limit.to_string())),
+                ("focus", args.focus.then(|| "true".into())), ("stale", args.stale.clone()), ("q", args.q), ("limit", Some(args.limit.to_string())),
             ]));
             let tasks = api.get(&path)?;
             let list = tasks.as_array().cloned().unwrap_or_default();
-            let text = if list.is_empty() { "No tasks.".to_string() } else { nested_lines(&list).join("\n") };
+            let text = if list.is_empty() {
+                if args.stale.is_some() { "No stale tasks.".to_string() } else { "No tasks.".to_string() }
+            } else if args.stale.is_some() {
+                // The stalest first, each with how long it has been quiet (an older server ignores the filter and lists everything).
+                list.iter().map(|task| match task.get("idle_days").and_then(Value::as_u64) { Some(days) => format!("{}  quiet {days}d", task_line(task)), None => task_line(task) }).collect::<Vec<_>>().join("\n")
+            } else { nested_lines(&list).join("\n") };
             out.done(text, json!({ "tasks": tasks }));
             Ok(())
         }
@@ -216,6 +221,19 @@ Marked {} seen.", chosen.len()), json!({ "tasks": list, "seen": chosen.len() }))
             let warnings = if show == UpcomingShow::Events { Vec::new() } else { capacity_warnings(&api, &now, &day_number(&now).map(|number| day_string(number + 27)).unwrap_or_else(|| now.clone())) };
             let text = if warnings.is_empty() { text } else { format!("{}\n\n{text}", capacity_text(&warnings)) };
             out.done(text, json!({ "tasks": tasks, "events": events, "capacity_warnings": warnings }));
+            Ok(())
+        }
+        Cmd::Usage { task, client, by, days, sync } => {
+            if sync {
+                let rows = usage::sync(&api, &mut usage::Cache::default())?;
+                out.say(format!("Read the agent logs on this Mac and sent {rows} daily totals."));
+            }
+            let usage = match (task, client) {
+                (Some(id), _) => api.get(&format!("/tasks/{id}/usage"))?,
+                (None, Some(client)) => api.get(&format!("/clients/{}/usage{}", encode(&client), query(&[("days", days.map(|days| days.to_string()))])))?,
+                (None, None) => api.get(&format!("/usage{}", query(&[("by", Some(by)), ("days", days.map(|days| days.to_string()))])))?,
+            };
+            out.done(usage::usage_text(&usage), json!({ "usage": usage }));
             Ok(())
         }
         Cmd::Runs { task, days } => {
@@ -503,12 +521,13 @@ Marked {} seen.", chosen.len()), json!({ "tasks": list, "seen": chosen.len() }))
             }
             Ok(())
         }
-        Cmd::Settings { notes_app, agent_app, clickup_links, linear_links, biz_environment, yes } => {
+        Cmd::Settings { notes_app, agent_app, clickup_links, linear_links, biz_environment, stale_days, yes } => {
             let mut changes = json!({});
             if let Some(app) = notes_app { changes["notes_app"] = json!(app); }
             if let Some(app) = agent_app { changes["agent_app"] = json!(app); }
             if let Some(links) = clickup_links { changes["clickup_links"] = json!(links); }
             if let Some(links) = linear_links { changes["linear_links"] = json!(links); }
+            if let Some(days) = stale_days { changes["stale_days"] = json!(days); }
             if let Some(environment) = biz_environment {
                 changes["biz_environment"] = json!(environment);
                 changes["force"] = json!(yes);
@@ -516,8 +535,8 @@ Marked {} seen.", chosen.len()), json!({ "tasks": list, "seen": chosen.len() }))
             let settings = if changes.as_object().is_some_and(|map| map.is_empty()) { api.get("/settings")? } else { api.patch("/settings", &changes)? };
             let choices = settings["notes_apps"].as_array().map(|list| list.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(", ")).unwrap_or_default();
             out.done(format!(
-                "Notes app      {}  (one of {choices})\nAgent app      {}  (t3, claude or codex)\nClickUp links  {}  (app or web)\nLinear links   {}  (app or web)\nBiz            {}  (live or local)",
-                str_of(&settings, "notes_app"), Some(str_of(&settings, "agent_app")).filter(|app| !app.is_empty()).unwrap_or("t3"), str_of(&settings, "clickup_links"), str_of(&settings, "linear_links"), str_of(&settings, "biz_environment"),
+                "Notes app      {}  (one of {choices})\nAgent app      {}  (t3, claude or codex)\nClickUp links  {}  (app or web)\nLinear links   {}  (app or web)\nBiz            {}  (live or local)\nStale after    {} days  (`pm ls --stale`)",
+                str_of(&settings, "notes_app"), Some(str_of(&settings, "agent_app")).filter(|app| !app.is_empty()).unwrap_or("t3"), str_of(&settings, "clickup_links"), str_of(&settings, "linear_links"), str_of(&settings, "biz_environment"), settings["stale_days"].as_u64().unwrap_or(30),
             ), json!({ "settings": settings }));
             Ok(())
         }
@@ -533,12 +552,15 @@ Marked {} seen.", chosen.len()), json!({ "tasks": list, "seen": chosen.len() }))
         }
         Cmd::Note(NoteCmd { command }) => note_command(command, &api, out),
         Cmd::Meeting(args) => meeting(&api, args, out),
-        Cmd::Client(ClientCmd { command: ClientSub::Add { name, color, notes, auto_pr } }) => {
-            let client = api.post("/clients", &json!({ "name": name, "color": color, "notes_folder": notes, "auto_pr": auto_pr.unwrap_or(false) }))?;
+        Cmd::Client(ClientCmd { command: ClientSub::Add { name, color, notes, auto_pr, rhythm, retainer_hours, retainer_period } }) => {
+            let mut body = json!({ "name": name, "color": color, "notes_folder": notes, "auto_pr": auto_pr.unwrap_or(false) });
+            if let Some(rhythm) = rhythm { body["rhythm"] = parse_rhythm(&rhythm)?; }
+            retainer_fields(&mut body, retainer_hours, retainer_period);
+            let client = api.post("/clients", &body)?;
             out.done(format!("Added client {} ({})", str_of(&client, "name"), str_of(&client, "slug")), json!({ "client": client }));
             Ok(())
         }
-        Cmd::Client(ClientCmd { command: ClientSub::Edit { client, name, color, notes, choose_notes, choose_notes_folder, instructions, auto_pr, archive, linear_initiative, clickup_workspace } }) => {
+        Cmd::Client(ClientCmd { command: ClientSub::Edit { client, name, color, notes, choose_notes, choose_notes_folder, instructions, auto_pr, rhythm, retainer_hours, retainer_period, archive, linear_initiative, clickup_workspace } }) => {
             let mut body = json!({});
             if let Some(name) = name { body["name"] = json!(name); }
             if let Some(color) = color { body["color"] = json!(color); }
@@ -550,10 +572,18 @@ Marked {} seen.", chosen.len()), json!({ "tasks": list, "seen": chosen.len() }))
             if let Some(archive) = archive { body["archived"] = json!(archive); }
             if let Some(auto_pr) = auto_pr { body["auto_pr"] = json!(auto_pr); }
             if let Some(instructions) = instructions { body["instructions"] = json!(instructions); }
+            if let Some(rhythm) = rhythm { body["rhythm"] = parse_rhythm(&rhythm)?; }
+            retainer_fields(&mut body, retainer_hours, retainer_period);
             if let Some(wanted) = linear_initiative { body["linear_initiative"] = pick_tie(&api, "/accounts/linear/initiatives", "initiatives", "Linear initiative", &wanted)?; }
             if let Some(wanted) = clickup_workspace { body["clickup_workspace"] = pick_tie(&api, "/accounts/clickup/workspaces", "workspaces", "ClickUp workspace", &wanted)?; }
             let client = api.patch(&format!("/clients/{}", encode(&client)), &body)?;
-            out.done(format!("Saved client {} ({})", str_of(&client, "name"), str_of(&client, "slug")), json!({ "client": client }));
+            let rhythm = rhythm_text(&client["rhythm"]);
+            out.done(format!("Saved client {} ({}){}", str_of(&client, "name"), str_of(&client, "slug"), if rhythm.is_empty() { String::new() } else { format!(", planned on {rhythm}") }), json!({ "client": client }));
+            Ok(())
+        }
+        Cmd::Client(ClientCmd { command: ClientSub::Retainer { client } }) => {
+            let retainer = api.get(&format!("/clients/{}/retainer", encode(&client)))?;
+            out.done(retainer_text(&retainer), json!({ "retainer": retainer }));
             Ok(())
         }
         Cmd::Projects { client, status, q } => {

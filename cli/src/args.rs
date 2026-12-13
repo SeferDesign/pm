@@ -111,6 +111,25 @@ pub(crate) enum Cmd {
         #[arg(long, value_enum, default_value_t = UpcomingShow::All)]
         show: UpcomingShow,
     },
+    /// What agents used and what it cost (an estimate: tokens at the model's list price), for the account, one task or one client, with
+    /// Claude's usage limits where they can be read. `pm agent` reads the logs on this Mac every few minutes; `--sync` does it now.
+    Usage {
+        /// One task's usage (everything run on its branch), all time.
+        #[arg(long, conflicts_with_all = ["client", "by"])]
+        task: Option<u64>,
+        /// One client's usage over the last --days.
+        #[arg(long, conflicts_with = "by")]
+        client: Option<String>,
+        /// Group the account's usage by day, week or month.
+        #[arg(long, value_parser = ["day", "week", "month"], default_value = "day")]
+        by: String,
+        /// How many days back (1 to 400; 30 by day, 84 by week, 365 by month for the account, 90 for a client).
+        #[arg(long)]
+        days: Option<u32>,
+        /// Read the logs on this Mac and send them to pm first.
+        #[arg(long)]
+        sync: bool,
+    },
     /// How agents did: runs by app and model and how many ended in a merged pull request. With a task id, the runs made on that task.
     Runs {
         /// A task id: list the runs made on it instead.
@@ -272,6 +291,9 @@ pub(crate) enum Cmd {
         /// Which Biz to connect to: live or local. Switching disconnects your Biz account and unties its clients.
         #[arg(long, value_parser = ["live", "local"])]
         biz_environment: Option<String>,
+        /// How many days without activity make an open task stale (`pm ls --stale`): 1 to 3650, 30 by default.
+        #[arg(long, value_name = "DAYS", value_parser = clap::value_parser!(u32).range(1..=3650))]
+        stale_days: Option<u32>,
         /// Go ahead with a switch that disconnects your Biz account.
         #[arg(long, requires = "biz_environment")]
         yes: bool,
@@ -435,6 +457,9 @@ pub(crate) struct ListArgs {
     /// Only starred tasks.
     #[arg(long)]
     pub(crate) focus: bool,
+    /// Only stale tasks: open ones with no activity for N days (default: the stale setting, 30), the stalest first. A task you starred, planned, started or put an agent on lately is not stale.
+    #[arg(long, value_name = "DAYS", num_args = 0..=1, default_missing_value = "true")]
+    pub(crate) stale: Option<String>,
     /// Search titles.
     #[arg(long, short)]
     pub(crate) q: Option<String>,
@@ -924,7 +949,18 @@ pub(crate) enum ClientSub {
         /// Have agents open a pull request when they finish (`--auto-pr true`); off unless set.
         #[arg(long)]
         auto_pr: Option<bool>,
+        /// The weekdays its work is planned on, such as "tue,thu" or "tue:morning,thu:afternoon" (any day if left out).
+        #[arg(long)]
+        rhythm: Option<String>,
+        /// The hours it pays for each period (see --retainer-period).
+        #[arg(long)]
+        retainer_hours: Option<f64>,
+        /// weekly, monthly (the default) or quarterly.
+        #[arg(long, value_parser = ["weekly", "monthly", "quarterly"])]
+        retainer_period: Option<String>,
     },
+    /// How a client's retainer stands this period: the time logged for it in Biz and not yet on an invoice, against the retainer hours, ahead of, on or behind pace.
+    Retainer { client: String },
     /// Change a client.
     Edit {
         client: String,
@@ -948,6 +984,15 @@ pub(crate) enum ClientSub {
         /// Have agents open a pull request when they finish: true or false. Projects follow this unless they set their own.
         #[arg(long)]
         auto_pr: Option<bool>,
+        /// The weekdays (and, if wanted, only the mornings or afternoons) its work is planned on, such as "tue,thu" or "tue:morning,thu:afternoon"; the day and week planners group its tasks there. "none" clears it: any day.
+        #[arg(long)]
+        rhythm: Option<String>,
+        /// The hours it pays for each period; 0 clears the retainer. With the client tied to Biz, `pm client retainer` says how the time logged there stands against it.
+        #[arg(long)]
+        retainer_hours: Option<f64>,
+        /// weekly, monthly (the default) or quarterly.
+        #[arg(long, value_parser = ["weekly", "monthly", "quarterly"])]
+        retainer_period: Option<String>,
         /// `--archive true` hides it everywhere; `--archive false` shows it again.
         #[arg(long)]
         archive: Option<bool>,

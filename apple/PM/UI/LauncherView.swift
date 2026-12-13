@@ -247,6 +247,11 @@ final class LauncherModel {
                 LauncherItem(id: "overbooked-\(warning.id)", section: "Overbooked", title: warning.message, subtitle: warning.suggestion, icon: warning.canMove ? "calendar-arrow-down" : "triangle-alert",
                              tint: Theme.inProgress, kind: .command(.relieve(warning)))
             }
+            // Claude's five-hour or weekly limit nearly used up (from the last reading T3 Code logged).
+            if let limits = session.usageLimits, let percent = limits.claudeHighest, percent >= 80 {
+                let window = (limits.claude.fiveHour?.percent ?? 0) >= (limits.claude.sevenDay?.percent ?? 0) ? "5-hour" : "weekly"
+                list.append(LauncherItem(id: "usage-limit", section: "Usage", title: "Claude's \(window) limit is at \(percent)%", subtitle: "Open usage", icon: "gauge", tint: percent >= 90 ? Theme.danger : Theme.inProgress, kind: .command(.goTo(.usage))))
+            }
             list += commands
             if let plan = todaysPlan, !plan.isDrafting {
                 list += plan.blocks.sorted { $0.startLocal < $1.startLocal }.prefix(5).map { block in

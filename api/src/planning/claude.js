@@ -1,6 +1,7 @@
 // What Claude is asked, and how its answer is read. pm gives it the facts (your calendar, your free time, the tasks
 // worth planning) and the rules; it answers in a fixed shape; and whatever it says is checked against the free time
 // before anyone sees it, so a mistake costs a dropped block, never a double-booked meeting.
+import { describeRhythm } from './rhythm.js';
 import { formatLocal, parseLocal } from './time.js';
 
 export const planSchema = {
@@ -47,6 +48,7 @@ Rules:
 - Keep the total task time within the daily limit, leave some slack, and group tasks for the same client when it saves switching.
 - If something cannot fit, list it in "deferred" with a short reason. Never squeeze it in.
 - Follow the person's own preferences and any instruction for this plan exactly, as long as they do not break the rules above.
+- A task or project may name a client rhythm ("rhythm: Tuesdays and Thursday mornings"): the weekdays, and sometimes the half of the day, that client's work is planned on. Put that client's work only in those slots and group it there, so the client gets whole days instead of scraps. Leave the rhythm only for work that is already late, due before the next such slot, or planned by the person for another day, and say so in its reason.
 - Be brief: the reasons are shown beside each block. Leave times of day out of reasons (each block already shows its time, in the format its reader uses); if you must name a time in the summary, write it like 9:30pm.`;
 
 const projectRules = `
@@ -82,7 +84,8 @@ export function planningRequest({ days, candidates, settings, zone, now, instruc
   const projects = by === 'project';
   lines.push(projects ? '## Projects (id | Client - project | state | earliest due | planned | estimate | why it is here | tasks)' : '## Tasks (id | title | client / project | state | due | planned | estimate | why it is here)');
   for (const task of candidates) {
-    const common = `${task.state} | ${task.due || '-'} | ${task.planned || '-'} | ${task.estimate ? `${task.estimate} min` : 'none'} | ${task.why.join(', ')}`;
+    const rhythm = describeRhythm(task.rhythm);
+    const common = `${task.state} | ${task.due || '-'} | ${task.planned || '-'} | ${task.estimate ? `${task.estimate} min` : 'none'} | ${task.why.join(', ')}${rhythm ? ` | rhythm: ${rhythm}` : ''}`;
     lines.push(projects
       ? `- ${task.id} | ${task.title} | ${common} | tasks: ${(task.tasks || []).map((item) => item.title).join('; ')}`
       : `- ${task.id} | ${task.title} | ${[task.client, task.project].filter(Boolean).join(' / ') || 'no client'} | ${common}`);

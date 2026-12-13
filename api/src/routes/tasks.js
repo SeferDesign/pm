@@ -9,6 +9,7 @@ import { taskForLink } from '../task-links.js';
 import { taskSourceNames } from '../sync.js';
 import { presentRun, statistics } from '../agent-runs.js';
 import { fail, route, text } from './inputs.js';
+import { staleDaysSetting } from './settings.js';
 
 /** Who a task waits on: text up to 255 characters, null (or blank) for nobody; `keep` when it was not given. */
 const holdNote = (value, keep) => {
@@ -26,6 +27,13 @@ const followUp = (value, keep) => {
 export function tasksRoutes({ credentialsNow, fetch, findClient, findProject, findTask, followUpFor, pullRequestOf, readPullRequest, store, sync, taskForLaunch, v1, writeAtSource }) {
   // ----------------------------------------------------------------------------------------------------------- tasks
 
+  // `stale=true` is the stale setting's number of days; a number of days says its own.
+  const staleDays = async (value) => {
+    if (value === undefined || value === 'false') return null;
+    if (value === 'true' || value === '') return staleDaysSetting(store);
+    const days = Number(value);
+    return Number.isInteger(days) && days >= 1 && days <= 3650 ? days : fail(400, 'stale must be true, or a number of days from 1 to 3650');
+  };
   v1.get('/tasks', route(async (req, res) => {
     const client = req.query.client ? await findClient(req.query.client) : null;
     const project = req.query.project && req.query.project !== 'none' ? await findProject(req.query.project) : null;
@@ -37,6 +45,7 @@ export function tasksRoutes({ credentialsNow, fetch, findClient, findProject, fi
       focus: req.query.focus === 'true',
       scheduled: req.query.scheduled === 'true',
       assigned: req.query.assigned === 'true',
+      stale: await staleDays(req.query.stale),
       finishedSince: text(req.query.finished_since),
       linkedPullRequests: req.query.linked_prs === 'true' || req.query.kind === 'pr',
       kind: ['pr', 'issue', 'task'].includes(req.query.kind) ? req.query.kind : undefined,

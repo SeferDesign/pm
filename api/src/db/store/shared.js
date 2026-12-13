@@ -8,7 +8,7 @@ export const agentApps = ['t3', 'claude', 'codex'];
 export const defaultAgentApp = 't3';
 /** `agent` is resolved to one of agentApps (the project's choice, else the account's) before it is queued. */
 export const launchActions = ['agent', ...agentApps, 'rex', 'editor'];
-export const clientFields = ['slug', 'name', 'color', 'notes_folder', 'biz_client_id', 'linear_initiative', 'clickup_workspace', 'instructions', 'auto_pr', 'archived'];
+export const clientFields = ['slug', 'name', 'color', 'notes_folder', 'biz_client_id', 'linear_initiative', 'clickup_workspace', 'instructions', 'auto_pr', 'rhythm', 'retainer_hours', 'retainer_period', 'archived'];
 export const projectFields = ['client_id', 'slug', 'name', 'status', 'description', 'repos', 'base_branch', 'instructions', 'agent_provider', 'agent_model', 'agent_app', 'auto_pr', 'github_repos', 'github_account_id', 'clickup_targets', 'clickup_account_id', 'linear_targets', 'linear_account_id', 'jira_targets', 'jira_account_id', 'assigned_only', 'notes_file'];
 export const accountColumns = 'id, provider, external_id, login, name, avatar_url, scopes, token_expires_at, disabled_at, status, status_message, checked_at, created_at, updated_at';
 
@@ -52,6 +52,8 @@ export function presentClient(row) {
     ...('auto_pr' in row && { auto_pr: Boolean(row.auto_pr) }),
     ...('linear_initiative' in row && { linear_initiative: row.linear_initiative ? json(row.linear_initiative) : null }),
     ...('clickup_workspace' in row && { clickup_workspace: row.clickup_workspace ? json(row.clickup_workspace) : null }),
+    ...('rhythm' in row && { rhythm: row.rhythm ? json(row.rhythm) : null }),
+    ...('retainer_hours' in row && { retainer_hours: row.retainer_hours === null || row.retainer_hours === undefined ? null : Number(row.retainer_hours) }),
     ...('clickup_targets' in row && { clickup_targets: json(row.clickup_targets) }),
     ...('linear_targets' in row && { linear_targets: json(row.linear_targets) }),
     ...('jira_targets' in row && { jira_targets: json(row.jira_targets) }),
@@ -148,8 +150,8 @@ export function presentTask(row) {
 
 export function clientRow(input) {
   const fields = pick(input, clientFields);
-  for (const field of ['linear_initiative', 'clickup_workspace']) {
-    if (fields[field] !== undefined) fields[field] = fields[field] ? JSON.stringify(fields[field]) : null;
+  for (const field of ['linear_initiative', 'clickup_workspace', 'rhythm']) {
+    if (fields[field] !== undefined) fields[field] = fields[field]?.length !== 0 && fields[field] ? JSON.stringify(fields[field]) : null;
   }
   return fields;
 }
@@ -213,6 +215,15 @@ export const taskSelect = `SELECT t.*, c.slug AS client_slug, c.name AS client_n
 // Open tasks first by how far along they are, then focused ones, then those due soonest, then the newest.
 export const taskOrder = `ORDER BY FIELD(t.state, 'active', 'open', 'done'), t.focus DESC, t.due_date IS NULL, t.due_date,
   COALESCE(t.source_updated_at, t.created_at) DESC, t.id DESC`;
+
+/** When a task last saw activity at its source: its last update there, else when it was made there, else when pm first saw it. */
+export const taskActivitySql = 'COALESCE(t.source_updated_at, t.source_created_at, t.created_at)';
+/** Whole days since a presented task last saw activity at its source (0 when that is not known). */
+export function idleDays(task, now = Date.now()) {
+  const at = task.source_updated_at ?? task.source_created_at ?? task.created_at;
+  const time = at ? Date.parse(String(at).includes('T') ? String(at) : `${String(at).replace(' ', 'T')}Z`) : NaN;
+  return Number.isFinite(time) ? Math.max(Math.floor((now - time) / 86_400_000), 0) : 0;
+}
 
 // Finished tasks, the latest first: what you want to see when you look back.
 export const finishedOrder = 'ORDER BY COALESCE(t.completed_at, t.source_updated_at, t.created_at) DESC, t.id DESC';

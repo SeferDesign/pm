@@ -188,6 +188,7 @@ struct TasksScreen: View {
     @State private var state = "open"
     @State private var source = "all"
     @State private var focusOnly = false
+    @State private var staleOnly = false
     @State private var query = ""
 
     private var statePicker: some View {
@@ -224,12 +225,13 @@ struct TasksScreen: View {
                     TextField("Filter", text: $query).textFieldStyle(.roundedBorder).frame(minWidth: 140, maxWidth: 160)
                     statePicker
                     sourcePicker
-                    Toggle(isOn: $focusOnly) { Lucide("star") }.toggleStyle(.button).help("Focus tasks only")
+                    Toggle(isOn: $focusOnly) { Lucide("star") }.toggleStyle(.button).help("Focus tasks only").accessibilityLabel("Focus tasks only")
+                    Toggle(isOn: $staleOnly) { Lucide("hourglass") }.toggleStyle(.button).help("Stale tasks only: no activity for a while").accessibilityLabel("Stale tasks only")
                 }
                 #endif
             }
             Divider().overlay(Theme.divider)
-            TaskQuery(state: state, source: source, focusOnly: focusOnly, query: query)
+            TaskQuery(state: state, source: source, focusOnly: focusOnly, staleOnly: staleOnly, query: query)
         }
         .onAppear { takeRequestedState() }
         .onChange(of: router.tasksState) { takeRequestedState() }
@@ -241,6 +243,8 @@ struct TasksScreen: View {
                 sourcePicker
                 Toggle(isOn: $focusOnly) { Lucide(focusOnly ? "star-filled" : "star", size: 16) }.toggleStyle(.button)
                     .help("Focus tasks only").accessibilityLabel("Focus tasks only")
+                Toggle(isOn: $staleOnly) { Lucide("hourglass", size: 16) }.toggleStyle(.button)
+                    .help("Stale tasks only: no activity for a while").accessibilityLabel("Stale tasks only")
             }
         }
         #endif
@@ -251,26 +255,29 @@ private struct TaskQuery: View {
     var state: String
     var source: String
     var focusOnly: Bool
+    var staleOnly: Bool
     var query: String
 
     var body: some View {
-        Loaded(load: { [state, source, focusOnly, query] session in
+        Loaded(load: { [state, source, focusOnly, staleOnly, query] session in
             // Waiting and In review are marks on open tasks, not states of their own.
             let held = ["waiting", "in_review"].contains(state)
             var parameters = ["state": held ? "open" : state, "limit": "500"]
             if held { parameters["hold"] = state }
             if source != "all" { parameters["source"] = source }
             if focusOnly { parameters["focus"] = "true" }
+            if staleOnly { parameters["stale"] = "true" }
             if !query.trimmingCharacters(in: .whitespaces).isEmpty { parameters["q"] = query }
             let found: [PMTask] = try await session.get("/tasks", query: parameters)
             // A server that does not know the filter answers with every open task, and none of them carries the mark.
             return held ? found.filter { state == "waiting" ? $0.isWaiting : $0.isInReview } : found
         }) { tasks, _ in
             ScrollView {
-                TaskSections(sections: grouped(tasks), showClient: false, empty: "No tasks match.")
+                // Stale ones are listed stalest first, as the server sends them, not by client.
+                TaskSections(sections: staleOnly ? [TaskSection(title: "Stale", tasks: tasks, icon: "hourglass")] : grouped(tasks), showClient: staleOnly, empty: staleOnly ? "No stale tasks." : "No tasks match.")
             }
         }
-        .id("\(state)-\(source)-\(focusOnly)-\(query)")
+        .id("\(state)-\(source)-\(focusOnly)-\(staleOnly)-\(query)")
     }
 
     /// By client, the ones with something in progress first.
@@ -666,7 +673,7 @@ struct ClientDetailScreen: View {
     var body: some View {
         Loaded(load: { [slug] session in try await session.get("/clients/\(slug)") as ClientDetail }, syncScope: { _ in ["client": slug] }) { detail, _ in
             VStack(spacing: 0) {
-                PageTitle(title: detail.client.name, subtitle: ["\(detail.projects.count) projects", detail.client.linearInitiative?.name.map { "Linear: \($0)" }, detail.client.clickupWorkspace?.name.map { "ClickUp: \($0)" }].compactMap { $0 }.joined(separator: " · ")) {
+                PageTitle(title: detail.client.name, subtitle: ["\(detail.projects.count) projects", detail.client.linearInitiative?.name.map { "Linear: \($0)" }, detail.client.clickupWorkspace?.name.map { "ClickUp: \($0)" }, ClientDraft.describe(detail.client.rhythm).nilIfEmpty.map { "Planned on \($0)" }].compactMap { $0 }.joined(separator: " · ")) {
                     // On the Mac these are in the window's toolbar.
                     #if !os(macOS)
                     HStack(spacing: 8) {
@@ -678,6 +685,8 @@ struct ClientDetailScreen: View {
                 Divider().overlay(Theme.divider)
                 ScrollView {
                     VStack(spacing: 0) {
+                        if detail.client.retainerHours != nil { RetainerSection(client: detail.client) }
+                        ClientUsageSection(slug: detail.client.slug)
                         GroupHeader(title: "Projects", count: detail.projects.count, icon: "folder-kanban")
                         ForEach(detail.projects) { project in
                             NavigationLink(value: AppRouter.Destination.project("\(detail.client.slug)/\(project.slug)")) { ProjectRow(project: project) }.buttonStyle(.plain)
@@ -886,6 +895,47 @@ struct AccountsScreen: View {
             await reload()
         } catch {
             session.show(.failure, error.localizedDescription)
+        }
+    }
+}
+
+
+/// A client's retainer this period: the time logged for it in Biz and not yet on an invoice, as hours used, the share of the retainer and
+/// whether that is ahead of, on or behind how far through the period it is.
+private struct RetainerSection: View {
+    @Environment(AppSession.self) private var session
+    var client: Client
+    @State private var retainer: Retainer?
+
+    var body: some View {
+        VStack(spacing: 0) {
+            GroupHeader(title: "Retainer", icon: "gauge")
+            content.padding(.horizontal, 14).padding(.vertical, 10).frame(maxWidth: .infinity, alignment: .leading)
+            Divider().overlay(Theme.divider)
+        }
+        .task(id: "\(session.revision)-\(client.retainerHours ?? 0)-\(client.retainerPeriod ?? "")") {
+            retainer = try? await session.get("/clients/\(APIClient.segment(client.slug))/retainer") as Retainer
+        }
+    }
+
+    @ViewBuilder private var content: some View {
+        if let retainer, retainer.available, let used = retainer.usedMinutes, let total = retainer.retainerMinutes {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(Retainer.duration(used)).font(.system(size: 22, weight: .semibold)).monospacedDigit()
+                    Text("of \(Retainer.duration(total)) this \(retainer.periodName) (\(retainer.percent ?? 0)%)").font(Theme.small).foregroundStyle(Theme.secondary)
+                    Spacer()
+                    Chip(retainer.paceLabel, icon: retainer.over == true ? "triangle-alert" : retainer.pace == "ahead" ? "gauge" : "circle-check", tint: retainer.over == true ? Theme.danger : retainer.pace == "ahead" ? Theme.inProgress : Theme.secondary)
+                }
+                ProgressView(value: min(Double(used), Double(max(total, 1))), total: Double(max(total, 1))).tint(retainer.over == true ? Theme.danger : Theme.accent)
+                    .accessibilityLabel("\(retainer.percent ?? 0) percent of the retainer used, \(retainer.elapsedPercent ?? 0) percent of the \(retainer.periodName) gone")
+                Text("\(retainer.elapsedPercent ?? 0)% of the \(retainer.periodName) is gone, so about \(Retainer.duration(retainer.expectedMinutes ?? 0)) is where it should be. At this pace the \(retainer.periodName) ends at \(Retainer.duration(retainer.projectedMinutes ?? 0)). Time logged in Biz and not yet on an invoice.")
+                    .font(Theme.small).foregroundStyle(Theme.secondary)
+            }
+        } else if let retainer {
+            Text("\(client.retainerHours.map { String(format: "%g", $0) } ?? "")h a \(retainer.periodName). \(retainer.reason ?? "Biz could not say").").font(Theme.small).foregroundStyle(Theme.secondary)
+        } else {
+            ProgressView().controlSize(.small)
         }
     }
 }

@@ -160,7 +160,48 @@ test('the capacity answer is the one the clients are tested against', { skip }, 
   assert.match(actual.warnings[0].message, /^Jun 13 has 7h planned in a 6h day, and 2 tasks are due that week\.$/);
 });
 
-const contractNames = [...endpoints.map(([name]) => name), 'capacity'];
+// A client with a retainer and no Biz tie: what every client reads when Biz cannot say.
+test('the retainer answer is the one the clients are tested against', { skip }, async (t) => {
+  const { app, store } = await seeded(await mysqlStore(t));
+  await store.updateClient(1, { retainer_hours: 20, retainer_period: 'monthly' });
+  const actual = await contract(app, 'retainer', '/v1/clients/acme/retainer');
+  assert.deepEqual([actual.configured, actual.available], [true, false]);
+});
+
+test('agent usage is kept and replaced per day, model and branch in the database too', { skip }, async (t) => {
+  const { app, store } = await seeded(await mysqlStore(t));
+  const today = new Date().toISOString().slice(0, 10);
+  const day = (offset) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+  const row = (extra = {}) => ({ day: today, model: 'claude-sonnet-5-5', branch: '7-move-dns', input_tokens: 10, output_tokens: 20, cache_read_tokens: 3_000_000_000, cache_creation_tokens: 40, messages: 2, sessions: 1, cost_usd: 1.25, ...extra });
+  const send = (rows) => inject(app, { method: 'POST', url: '/v1/usage', headers: auth, payload: { host: 'mac', provider: 'claude', from: day(-5), to: today, rows } });
+  assert.equal((await send([row(), row({ day: day(-1), model: 'unknown-model', cost_usd: null })])).statusCode, 201);
+  assert.equal((await send([row(), row({ day: day(-1), model: 'unknown-model', cost_usd: null })])).statusCode, 201);
+  const task = (await inject(app, { url: '/v1/tasks/1/usage', headers: auth })).json();
+  assert.deepEqual([task.branch, task.totals.cache_read_tokens, task.totals.cost_usd, task.totals.unpriced_tokens > 0, task.by_day.length], ['7-move-dns', 6_000_000_000, 1.25, true, 2]);
+  assert.equal((await store.listUsage({ from: day(-5), to: today })).length, 2);
+  await send([]);
+  assert.equal((await store.listUsage({ from: day(-5), to: today })).length, 0);
+});
+
+const contractNames = [...endpoints.map(([name]) => name), 'capacity', 'retainer'];
+
+test('stale tasks are found in the database too: old, not starred, planned, started or given an agent lately, the stalest first', { skip }, async (t) => {
+  const { app, store } = await seeded(await mysqlStore(t));
+  const daysAgo = (days) => new Date(Date.now() - days * 86_400_000).toISOString();
+  const add = async (external_id, extra = {}) => (await store.upsertTask({ client_id: 1, source: 'linear', scope: 'linear:site', external_id, title: external_id, state: 'open', status: 'Todo', kind: 'issue', seen_at: '2026-12-01 00:00:00', ...extra })).id;
+  const old = await add('OLD', { source_updated_at: daysAgo(90) });
+  await add('OLDER', { source_updated_at: daysAgo(200) });
+  await add('FRESH', { source_updated_at: daysAgo(3) });
+  await store.updateTask(await add('STARRED', { source_updated_at: daysAgo(120) }), { focus: true });
+  await store.updateTask(await add('PLANNED', { source_updated_at: daysAgo(120) }), { planned_for: new Date(Date.now() + 86_400_000).toISOString().slice(0, 10) });
+  const started = await add('STARTED', { source_updated_at: daysAgo(120) });
+  await store.recordEvent({ task_id: started, row: { client_id: 1, source: 'linear', title: 'STARTED' }, kind: 'started' });
+  const asked = async (query) => (await inject(app, { url: `/v1/tasks?${query}`, headers: auth })).json();
+  assert.deepEqual((await asked('stale=30')).map((task) => [task.external_id, task.idle_days]), [['OLDER', 200], ['OLD', 90]]);
+  assert.deepEqual((await asked('stale=true')).map((task) => task.external_id), ['OLDER', 'OLD']);
+  await store.saveThreads([{ task_id: old, thread_id: 'abc2', link: 'https://t3.example.com/thread/abc2', status: 'idle' }]);
+  assert.deepEqual((await asked('stale=30')).map((task) => task.external_id), ['OLDER']);
+});
 
 test('every contract file belongs to an endpoint above', { skip }, async () => {
   if (update) return;

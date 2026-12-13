@@ -194,6 +194,7 @@ other API tests use, because the two differ in places.
 
 - [docs/cli.md](docs/cli.md): the `pm` command and the agent.
 - [docs/sources.md](docs/sources.md): GitHub, ClickUp and Linear and how they become tasks, how notes link to clients, plus planning and history.
+- [docs/usage.md](docs/usage.md): what agents used and cost, on a task, a client and for the account, and Claude's limits.
 - [docs/accounts.md](docs/accounts.md): connecting GitHub, ClickUp, Linear, Google and Biz accounts.
 - [docs/planning.md](docs/planning.md): planning a day or week from your calendars and tasks, with AI, and the Google setup.
 - [docs/authentication.md](docs/authentication.md): users, sign-in, sessions, API keys, and how the `pm` command and Mac app sign in.

@@ -37,6 +37,12 @@ export const tools = [
     request: ({ client }) => ({ path: `/clients/${encodeURIComponent(client)}` })
   },
   {
+    name: 'get_client_retainer', access: 'read', annotations: read, title: 'How a client\'s retainer stands',
+    description: 'The time logged for a client in Biz and not yet on an invoice this period (a week, month or quarter, as the client\'s retainer says), against its retainer hours: hours used, percent of the retainer, whether that is ahead of, on or behind how far through the period it is, and the total it is heading for at that pace. Biz is only read. Says why when it cannot (no retainer set, client not tied to Biz, Biz not connected).',
+    input: { client: ref('client') },
+    request: ({ client }) => ({ path: `/clients/${encodeURIComponent(client)}/retainer` })
+  },
+  {
     name: 'get_client_summary', access: 'read', annotations: read, title: 'Summarize a client\'s week',
     description: 'What was finished, what is in progress and what is coming up for one client, as text ready to send as an update.',
     input: { client: ref('client'), days: z.number().int().min(1).max(90).default(7).describe('How many days back (and ahead) to look') },
@@ -68,7 +74,7 @@ export const tools = [
   },
   {
     name: 'list_tasks', access: 'read', annotations: read, title: 'List tasks',
-    description: 'List tasks from every source (GitHub, ClickUp, Linear, Jira), most important first. Each has its title, state (open, active or done) and, for a done one, its outcome (completed or not_planned), source, client, project, due and planned days, estimate, whether it is starred, and its pull request standing if it has one. Filter by client, project, source, state, starred, planned or due (scheduled), or text.',
+    description: 'List tasks from every source (GitHub, ClickUp, Linear, Jira), most important first. Each has its title, state (open, active or done) and, for a done one, its outcome (completed or not_planned), source, client, project, due and planned days, estimate, whether it is starred, and its pull request standing if it has one. Filter by client, project, source, state, starred, planned or due (scheduled), stale, or text.',
     input: {
       client: ref('client').optional(), project: ref('project').optional(),
       source: z.enum(['github', 'clickup', 'linear', 'jira']).optional(),
@@ -77,6 +83,7 @@ export const tools = [
       hold: z.enum(['waiting', 'in_review']).optional().describe('Only tasks that are waiting (on the client or someone else) or in review'),
       scheduled: z.boolean().optional().describe('Only tasks planned for a day or with a due date'),
       assigned: z.boolean().optional().describe('Only tasks someone else assigned to the person that they have not marked as seen; each has assigned_by (null when the source does not say) and assigned_at'),
+      stale: z.union([z.boolean(), z.number().int().min(1).max(3650)]).optional().describe('Only stale tasks: open ones with no activity for this many days (true: the person\'s stale setting, 30 by default), the stalest first, each with idle_days. A task the person starred, planned, started or put an agent on lately is not stale'),
       kind: z.enum(['pr', 'issue', 'task']).optional().describe('Only pull requests (pr), issues or plain tasks; pr lists every open pull request, including those shown with their task'),
       q: z.string().optional().describe('Words in the title, id or section'),
       limit: z.number().int().min(1).max(500).default(50)
@@ -132,6 +139,15 @@ export const tools = [
     request: (args) => ({ path: '/capacity', query: args })
   },
   {
+    name: 'get_usage', access: 'read', annotations: read, title: 'What agents used and cost',
+    description: 'What AI agents used, read from the logs on the person\'s Mac by pm agent: tokens (input, output, cached) and an ESTIMATED cost (tokens at the model\'s list price; a model with no price has tokens and no cost). For the whole account over the last days, grouped by day, week or month, with the totals, by model, by client, the busiest tasks, what could not be tied to a task, and the account\'s usage limits where they can be read (Claude\'s five-hour and weekly windows with how old the reading is; otherwise "Limit not available", never a guess). With task: that task\'s usage (what ran on its branch). With client: that client\'s.',
+    input: {
+      task: id('task').optional().describe('One task\'s usage, all time'), client: ref('client').optional().describe('One client\'s usage over the last days (90 by default)'),
+      by: z.enum(['day', 'week', 'month']).default('day').describe('Group the account\'s usage by day, week or month'), days: z.number().int().min(1).max(400).optional().describe('How many days back (30 by day, 84 by week, 365 by month for the account)')
+    },
+    request: ({ task, client, by, days }) => (task ? { path: `/tasks/${task}/usage` } : client ? { path: `/clients/${encodeURIComponent(client)}/usage`, query: { days } } : { path: '/usage', query: { by, days } })
+  },
+  {
     name: 'get_plan', access: 'read', annotations: read, title: 'Get a plan',
     description: 'One plan in full: each block with its start and end (local times), the task or project and why, what did not fit, the calendar around it, and the rules it followed.',
     input: { id: id('plan') },
@@ -155,6 +171,17 @@ export const tools = [
       project: z.union([z.string().min(1), z.number().int()]).optional().describe('Move a Linear task to this project (slug or id, as listed by the list tools), in Linear too')
     },
     request: ({ id: taskId, ...body }) => ({ method: 'PATCH', path: `/tasks/${taskId}`, body })
+  },
+  {
+    name: 'update_client', access: 'write', annotations: additive, title: 'Change a client\'s planning and retainer settings',
+    description: 'Change how a client is planned and what its retainer is (retainer_hours a retainer_period, which get_client_retainer reads against the time logged in Biz). Planning: rhythm lists the weekdays (day: 0 is Sunday to 6 Saturday) and, if wanted, only the morning or afternoon that the client\'s work is planned on, such as Tuesdays and Thursday mornings: [{"day":2},{"day":4,"part":"morning"}]. The day and week planners group the client\'s tasks into those slots and avoid other days unless something is late, due before the next one, or planned for another day. null (or an empty list) clears it: any day. Only pm\'s own setting changes; nothing at a source.',
+    input: {
+      client: ref('client'),
+      rhythm: z.array(z.object({ day: z.number().int().min(0).max(6), part: z.enum(['morning', 'afternoon']).optional() })).nullable().optional().describe('The weekdays (and halves of the day) the client\'s work is planned on; null to clear'),
+      retainer_hours: z.number().positive().max(10000).nullable().optional().describe('The hours the client pays for each retainer period; null to clear the retainer'),
+      retainer_period: z.enum(['weekly', 'monthly', 'quarterly']).optional().describe('How long a retainer period is (monthly unless set)')
+    },
+    request: ({ client, ...body }) => ({ method: 'PATCH', path: `/clients/${encodeURIComponent(client)}`, body })
   },
   {
     name: 'carry_over_tasks', access: 'write', annotations: additive, title: 'Carry tasks over to another day',

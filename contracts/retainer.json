@@ -1,0 +1,8 @@
+{
+  "client": "acme",
+  "hours": 20,
+  "period": "monthly",
+  "configured": true,
+  "available": false,
+  "reason": "Tie this client to a Biz client to read its time"
+}

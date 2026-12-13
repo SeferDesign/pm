@@ -28,14 +28,15 @@ do, so it lists every tool and the API refuses what the key is not allowed.
 Each tool has typed inputs, a description written for a model, and annotations saying whether it only reads or changes things, so a
 client can let the read tools run without asking and ask before the others.
 
-**Read** (`GET` only): `get_overview`, `list_clients`, `get_client`, `get_client_summary`, `get_weekly_review`, `get_day_wrapup`, `list_projects`, `get_project`, `list_tasks`,
-`get_task`, `search`, `get_pull_request`, `get_pull_request_followup_prompt`, `get_sync_status`, `get_linear_ties`, `list_plans`, `get_plan`, `get_capacity`.
+**Read** (`GET` only): `get_overview`, `list_clients`, `get_client`, `get_client_summary`, `get_client_retainer`, `get_weekly_review`, `get_day_wrapup`, `list_projects`, `get_project`, `list_tasks`,
+`get_task`, `search`, `get_pull_request`, `get_pull_request_followup_prompt`, `get_sync_status`, `get_linear_ties`, `list_plans`, `get_plan`, `get_capacity`, `get_usage`.
 
 **Write** (need the `write` scope):
 
 | To | Tools |
 | --- | --- |
 | Change a task | `update_task` (star it, plan it for a day, change its due date or description, move a Linear task to another project, start, finish, reopen or drop it at its source, or mark it in review or waiting with who and a follow-up day) |
+| Plan a client's work | `update_client` (the weekdays, and halves of the day, a client's work is planned on, and its retainer hours and period) |
 | Make a task | `create_task` (at Linear, ClickUp or GitHub; pm cannot make Jira issues) |
 | Put an agent on it | `start_task_thread` (an agent on your Mac, in the app you chose: T3 Code, Claude Code or Codex, or with `followup` back onto the task's pull request to fix CI or answer its review) |
 | Pull requests | `rerun_pull_request_checks` |
@@ -47,7 +48,7 @@ client asks before running them. `lock_plan` creates events other people on the 
 you have approved. `start_task_thread` only works while `pm agent` is running on your Mac.
 
 **Not covered:** there are no delete tools, and nothing for accounts and their tokens, webhook secrets, users, API keys, planning
-settings, onboarding or project and client settings. Those are done in the web app (or the REST API directly). A job that comes up
+settings, onboarding or project settings, and only a client's planning settings (`update_client`). Those are done in the web app (or the REST API directly). A job that comes up
 often enough gets its own tool in `mcp/src/tools.js`.
 
 ## Tools follow the credential's scopes

@@ -421,6 +421,27 @@ fn a_github_repository_is_private_and_named_like_the_project_unless_asked() {
 }
 
 #[test]
+fn stale_takes_a_number_of_days_or_the_setting() {
+    let stale = |arguments: &[&str]| match Cli::try_parse_from(arguments).expect("parses").command {
+        Cmd::Ls(args) => args.stale,
+        _ => panic!("not ls"),
+    };
+    assert_eq!(stale(&["pm", "ls", "--stale"]), Some("true".to_string()));
+    assert_eq!(stale(&["pm", "ls", "--stale", "60"]), Some("60".to_string()));
+    assert_eq!(stale(&["pm", "ls"]), None);
+    assert!(Cli::try_parse_from(["pm", "settings", "--stale-days", "0"]).is_err());
+}
+
+#[test]
+fn a_rhythm_is_read_from_weekdays_and_said_in_words() {
+    assert_eq!(parse_rhythm("tue, thu:morning,Fri:pm").unwrap(), json!([{ "day": 2 }, { "day": 4, "part": "morning" }, { "day": 5, "part": "afternoon" }]));
+    assert_eq!(parse_rhythm("none").unwrap(), Value::Null);
+    assert!(parse_rhythm("funday").is_err() && parse_rhythm("tue:evening").is_err());
+    assert_eq!(rhythm_text(&json!([{ "day": 2 }, { "day": 4, "part": "morning" }])), "Tuesdays and Thursday mornings");
+    assert_eq!(rhythm_text(&Value::Null), "");
+}
+
+#[test]
 fn a_waiting_task_counts_for_its_follow_up_day_and_says_who_it_waits_on() {
     let waiting = json!({ "id": 7, "title": "Logo feedback", "state": "open", "source": "clickup", "hold": "waiting", "hold_note": "Dana", "follow_up_on": "2026-12-18", "due_date": "2026-12-01", "planned_for": "2026-12-02" });
     assert_eq!(scheduled_day(&waiting), "2026-12-18");
@@ -445,4 +466,24 @@ fn wrapup_can_carry_what_is_left_and_skip_some() {
         Cmd::Wrapup { carry, skip, .. } => assert!(carry && skip == vec![3, 4]),
         _ => panic!("not the wrap-up command"),
     }
+}
+
+#[test]
+fn a_retainer_says_hours_used_pace_and_where_it_ends() {
+    let found = json!({ "configured": true, "available": true, "hours": 20.0, "period": "weekly", "period_start": "2026-12-07", "period_end": "2026-12-13",
+        "used_minutes": 1080, "retainer_minutes": 1200, "billable_minutes": 960, "percent": 90, "elapsed_percent": 60, "expected_minutes": 720, "projected_minutes": 1800,
+        "pace": "ahead", "message": "Ahead of pace: 18h used of 20h (90%) with 60% of the week gone, heading for 30h, 10h over the 20h retainer." });
+    let text = retainer_text(&found);
+    assert!(text.starts_with("Retainer: 20h a week (2026-12-07 to 2026-12-13)\nAhead of pace: 18h used of 20h (90%)"), "{text}");
+    assert!(text.contains("Used      18h of 20h (90%), 60% of the period gone (about 12h expected)") && text.contains("Projected 30h  (billable 16h)"), "{text}");
+    assert!(retainer_text(&json!({ "configured": false })).starts_with("No retainer is set."));
+    let mut body = json!({});
+    retainer_fields(&mut body, Some(12.5), Some("quarterly".into()));
+    assert_eq!(body, json!({ "retainer_hours": 12.5, "retainer_period": "quarterly" }));
+    retainer_fields(&mut body, Some(0.0), None);
+    assert_eq!(body["retainer_hours"], Value::Null);
+    assert_eq!(duration_text(390), "6h 30m");
+    assert!(Cli::try_parse_from(["pm", "client", "retainer", "acme"]).is_ok());
+    assert!(Cli::try_parse_from(["pm", "client", "edit", "acme", "--retainer-hours", "20", "--retainer-period", "monthly"]).is_ok());
+    assert!(Cli::try_parse_from(["pm", "client", "edit", "acme", "--retainer-period", "daily"]).is_err());
 }

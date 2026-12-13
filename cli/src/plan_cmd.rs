@@ -254,3 +254,70 @@ pub(crate) fn task_due_days(specs: &[String], count: usize, today: &str) -> Resu
     }
     Ok(days)
 }
+
+const WEEKDAYS: [&str; 7] = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+
+/// "tue,thu:morning,fri:pm" -> [{ day: 2 }, { day: 4, part: "morning" }, { day: 5, part: "afternoon" }]; "none" (or "") clears it (null).
+pub(crate) fn parse_rhythm(text: &str) -> Result<Value> {
+    let text = text.trim().to_lowercase();
+    if text.is_empty() || matches!(text.as_str(), "none" | "any" | "clear") {
+        return Ok(Value::Null);
+    }
+    let mut list = Vec::new();
+    for item in text.split(',').map(str::trim).filter(|item| !item.is_empty()) {
+        let (day, part) = item.split_once(':').map(|(day, part)| (day.trim(), Some(part.trim()))).unwrap_or((item, None));
+        let number = WEEKDAYS.iter().position(|name| day.len() >= 3 && name.starts_with(day)).ok_or_else(|| coded("invalid_input", format!("\"{day}\" is not a weekday: use mon, tue, wed, thu, fri, sat or sun")))?;
+        let part = match part {
+            None | Some("") | Some("all") | Some("day") => None,
+            Some("morning") | Some("am") | Some("mornings") => Some("morning"),
+            Some("afternoon") | Some("pm") | Some("afternoons") => Some("afternoon"),
+            Some(other) => return Err(coded("invalid_input", format!("\"{other}\" is not a part of the day: use morning or afternoon"))),
+        };
+        list.push(match part { Some(part) => json!({ "day": number, "part": part }), None => json!({ "day": number }) });
+    }
+    Ok(Value::Array(list))
+}
+
+/// A client's rhythm in words: "Tuesdays and Thursday mornings". Empty for none.
+pub(crate) fn rhythm_text(rhythm: &Value) -> String {
+    let phrases: Vec<String> = rhythm.as_array().map(|list| list.iter().filter_map(|item| {
+        let name = WEEKDAYS.get(item["day"].as_u64()? as usize)?;
+        let name = format!("{}{}", name[..1].to_uppercase(), &name[1..]);
+        Some(match item["part"].as_str() { Some(part) => format!("{name} {part}s"), None => format!("{name}s") })
+    }).collect()).unwrap_or_default();
+    match phrases.split_last() {
+        Some((last, rest)) if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
+        Some((only, _)) => only.clone(),
+        None => String::new(),
+    }
+}
+
+/// `--retainer-hours` and `--retainer-period` into a client's request body (0 hours clears the retainer).
+pub(crate) fn retainer_fields(body: &mut Value, hours: Option<f64>, period: Option<String>) {
+    if let Some(hours) = hours { body["retainer_hours"] = if hours > 0.0 { json!(hours) } else { Value::Null }; }
+    if let Some(period) = period { body["retainer_period"] = json!(period); }
+}
+
+/// "8h", "6h 30m", "45m" from minutes.
+pub(crate) fn duration_text(minutes: i64) -> String {
+    let (hours, rest) = (minutes.max(0) / 60, minutes.max(0) % 60);
+    match (hours, rest) { (0, rest) => format!("{rest}m"), (hours, 0) => format!("{hours}h"), (hours, rest) => format!("{hours}h {rest}m") }
+}
+
+/// A client's retainer as `GET /clients/:ref/retainer` says it.
+pub(crate) fn retainer_text(retainer: &Value) -> String {
+    if retainer["configured"].as_bool() != Some(true) {
+        return "No retainer is set. `pm client edit <client> --retainer-hours 20 --retainer-period monthly` sets one.".to_string();
+    }
+    let period = str_of(retainer, "period");
+    let header = format!("Retainer: {}h a {}", retainer["hours"].as_f64().unwrap_or(0.0), match period { "weekly" => "week", "quarterly" => "quarter", _ => "month" });
+    if retainer["available"].as_bool() != Some(true) {
+        return format!("{header}\n{}.", str_of(retainer, "reason"));
+    }
+    format!(
+        "{header} ({} to {})\n{}\nUsed      {} of {} ({}%), {}% of the period gone (about {} expected)\nProjected {}  (billable {})\nTime logged in Biz and not yet on an invoice.",
+        str_of(retainer, "period_start"), str_of(retainer, "period_end"), str_of(retainer, "message"),
+        duration_text(num(retainer, "used_minutes")), duration_text(num(retainer, "retainer_minutes")), num(retainer, "percent"), num(retainer, "elapsed_percent"),
+        duration_text(num(retainer, "expected_minutes")), duration_text(num(retainer, "projected_minutes")), duration_text(num(retainer, "billable_minutes")),
+    )
+}

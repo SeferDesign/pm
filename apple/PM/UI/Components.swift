@@ -238,6 +238,9 @@ extension PMTask {
     }
 
     /// "Overdue", "Today", "Dec 12": the due date as a chip says it.
+    /// "No activity for 90 days", on the tasks the Stale filter lists.
+    var idleText: String? { idleDays.map { "No activity for \($0) \($0 == 1 ? "day" : "days")" } }
+
     var dueText: String? {
         guard let dueDate, !isDone else { return nil }
         // A waiting task is with someone else, so a day gone by is not "overdue".
@@ -297,6 +300,7 @@ struct TaskRow: View {
                     HoldChip(task: task)
                     if let plan = task.plannedFor, !task.isDone, !task.isWaiting { Chip(Day.relative(plan), icon: "calendar") }
                     if let due = task.dueText { Chip(due, icon: "flag", tint: task.isOverdue ? Theme.danger : Theme.secondary) }
+                    if let idle = task.idleText { Chip(idle, icon: "hourglass") }
                     ForEach(task.prStatus?.problemTexts ?? [], id: \.self) { Chip($0, icon: "triangle-alert", tint: Theme.danger) }
                     Lucide(task.sourceIcon, size: 12).foregroundStyle(Theme.tertiary)
                 }
@@ -320,6 +324,7 @@ struct TaskRow: View {
             HoldChip(task: task)
             if let plan = task.plannedFor, !task.isDone, !task.isWaiting { Chip(Day.relative(plan), icon: "calendar") }
             if let due = task.dueText { Chip(due, icon: "flag", tint: task.isOverdue ? Theme.danger : Theme.secondary) }
+            if let idle = task.idleText { Chip(idle, icon: "hourglass") }
             if let problem = task.prStatus?.problemTexts.first { Chip(problem, icon: "triangle-alert", tint: Theme.danger) }
             if let label = task.assignedLabel { Chip(label, icon: "user-round", tint: Theme.accent).help(task.assignedText) }
             if showClient, let client = task.clientName { ClientChip(name: client, color: task.clientColorValue) }

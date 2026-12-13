@@ -25,6 +25,7 @@ import { notesRoutes } from './routes/notes.js';
 import { notificationsRoutes } from './routes/notifications.js';
 import { createNotifier } from './notifications/service.js';
 import { tasksRoutes } from './routes/tasks.js';
+import { usageRoutes } from './routes/usage.js';
 import { systemRoutes } from './routes/system.js';
 
 import { HttpError, agentOnlineSeconds, defaultClickupLinks, defaultLinearLinks, defaultNotesApp, fail, newRepoInput, route, text } from './routes/inputs.js';
@@ -299,10 +300,11 @@ export function createApp({
   };
   settingsRoutes({ oauth, store, useBiz, v1 });
   accountsRoutes({ agentStatus, credentialsNow, fetch, findProject, makeRepo, oauth, prepareRepo, repoLabel, settings, store, sync, useBiz, v1, webhooks });
-  clientsRoutes({ credentialsNow, fetch, findClient, makeRepo, prepareRepo, repoLabel, store, sync, v1 });
+  clientsRoutes({ credentialsNow, fetch, findClient, makeRepo, oauth, prepareRepo, repoLabel, store, sync, useBiz, v1 });
   projectsRoutes({ accountInput, findClient, findProject, store, sync, v1 });
   notificationsRoutes({ agentStatus, notifier, store, v1 });
   notesRoutes({ agentStatus, findClient, findProject, findTask, settings, store, sync, v1 });
+  usageRoutes({ findClient, findTask, store, v1 });
   tasksRoutes({ credentialsNow, fetch, findClient, findProject, findTask, followUpFor, pullRequestOf, readPullRequest, store, sync, taskForLaunch, v1, writeAtSource });
   systemRoutes({ agentStatus, credentialsNow, fetch, findClient, findProject, findTask, followUpFor, google, oauth, pulse, settings, store, sync, taskForLaunch, v1, writeAtSource });
 

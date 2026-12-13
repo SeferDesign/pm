@@ -25,6 +25,7 @@ mod pm_notes;
 mod project_cmd;
 mod render;
 mod tasks_cmd;
+mod usage;
 
 // The command modules reach these through `use super::*`, as do dispatch.rs and the tests.
 use std::path::Path;

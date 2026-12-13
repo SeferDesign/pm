@@ -6,7 +6,9 @@ nonisolated enum JSONValue: Encodable, Sendable {
     case string(String)
     case bool(Bool)
     case int(Int)
+    case double(Double)
     case array([JSONValue])
+    case object([String: JSONValue])
     case null
 
     func encode(to encoder: Encoder) throws {
@@ -15,7 +17,9 @@ nonisolated enum JSONValue: Encodable, Sendable {
         case .string(let value): try container.encode(value)
         case .bool(let value): try container.encode(value)
         case .int(let value): try container.encode(value)
+        case .double(let value): try container.encode(value)
         case .array(let values): try container.encode(values)
+        case .object(let values): try container.encode(values)
         case .null: try container.encodeNil()
         }
     }
@@ -99,6 +103,8 @@ final class AppSession {
     var todayPlan: [PlanBlock] = []
     /// The overbooked days and weeks coming up, read with the rest for the launcher and anything else that wants to say so without asking again.
     var overbooked: [CapacityWarning] = []
+    /// Claude's usage limits as the last reading says, kept so the launcher can say when one is nearly used up.
+    var usageLimits: UsageLimits?
     /// The server turned the app away: sign in (Settings, or the sign-in page that replaces the window).
     private(set) var needsSignIn = false
     /// Who is signed in, when the server said.
