@@ -203,6 +203,32 @@ struct SnapshotTests {
         }
     }
 
+    #if os(macOS)
+    /// Pictures in Markdown as thumbnails, drawn in a real window so the pictures load as they do on screen. They are put in the cache first, so
+    /// there is no network: one at an ordinary address and one at Linear's, which pm reads for you (see PictureSource).
+    @MainActor @Test func drawsMarkdownPictures() async throws {
+        let space = CGColorSpaceCreateDeviceRGB()
+        func picture(_ width: Int, _ height: Int, hue: CGFloat) -> Data {
+            let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+            context.setFillColor(NSColor(hue: hue, saturation: 0.55, brightness: 0.9, alpha: 1).cgColor)
+            context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+            context.setFillColor(NSColor.white.withAlphaComponent(0.6).cgColor)
+            context.fill(CGRect(x: width / 8, y: height / 8, width: width / 3, height: height / 3))
+            return NSBitmapImageRep(cgImage: context.makeImage()!).representation(using: .png, properties: [:])!
+        }
+        let ordinary = "https://example.com/mockup.png"
+        let linear = "https://uploads.linear.app/ws/file/screenshot"
+        PictureLoader.remember(picture(1200, 700, hue: 0.58), for: ordinary)
+        PictureLoader.remember(picture(800, 800, hue: 0.08), for: linear)
+        #expect(await PictureLoader.picture(ordinary) != nil)
+        #expect(await PictureLoader.picture(linear) != nil)
+        let source = "Here is the mockup:\n\n![mockup](\(ordinary))\n\nAnd what Linear holds:\n![image](\(linear))\nhttps://example.com/gone.png\n\nText after."
+        for dark in [false, true] {
+            await renderInWindow(MarkdownView(source: source).padding(16), name: "markdown-pictures", dark: dark, size: CGSize(width: 520, height: 520))
+        }
+    }
+    #endif
+
     @MainActor @Test func drawsTaskChips() {
         let tasks = [("active", "Rich chips for pm tasks in notes"), ("done", "Delete a task, at its source"), ("open", "A very long title that runs on for far more than a single line of a phone's width allows")]
         for dark in [true, false] {

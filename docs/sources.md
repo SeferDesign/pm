@@ -108,6 +108,13 @@ give any a due date (ClickUp and Linear; GitHub issues have none), send any to a
 Linear, exactly as **New task** does. Nothing is created until you say so.
 The agent has to be running; without it pm says so.
 
+### Pictures in Linear descriptions
+
+Linear keeps the pictures of an issue private (`https://uploads.linear.app/...`, in the Markdown as `![image.png](...)`), and re-hosts a picture written into a description from another address, so a task's description
+can come back from Linear with a different address than the one pm wrote. pm shows them without changing the text: the web app and the Apple apps fetch each one through the API (`GET /v1/linear-images?url=`), which reads it with the
+connected Linear account's token (the same one the sync uses; it tries each connected Linear account until one can). Only `uploads.linear.app` over https is read, only pictures are passed on (an SVG is sent with a policy that stops its scripts), a
+picture over 15 MB is refused, and your browser keeps it for a day. With no Linear account connected the picture shows as a link.
+
 ## Recurring tasks
 
 A task a source repeats on a schedule says so: **Recurring** beside it in the web and Mac/iPhone apps, `recurring` in `pm ls`, and

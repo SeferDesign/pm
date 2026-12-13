@@ -311,7 +311,7 @@ export function createApp({
   clientsRoutes({ credentialsNow, fetch, findClient, makeRepo, oauth, prepareRepo, repoLabel, store, sync, useBiz, v1 });
   projectsRoutes({ accountInput, findClient, findProject, store, sync, v1 });
   notificationsRoutes({ agentStatus, notifier, store, v1 });
-  imagesRoutes({ images, publicApiUrl, v1 });
+  imagesRoutes({ credentialsNow, fetch, images, publicApiUrl, v1 });
   notesRoutes({ agentStatus, findClient, findProject, findTask, store, v1 });
   usageRoutes({ findClient, findTask, store, v1 });
   tasksRoutes({ credentialsNow, fetch, findClient, findProject, findTask, followUpFor, pullRequestOf, readPullRequest, store, sync, taskForLaunch, v1, writeAtSource });

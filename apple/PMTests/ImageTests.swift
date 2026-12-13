@@ -60,6 +60,14 @@ struct ImageTests {
         }
     }
 
+    @Test func onlyLinearsOwnStorageIsReadThroughPm() {
+        #expect(PictureSource.isLinearUpload("https://uploads.linear.app/ws/file/pic"))
+        for other in ["http://uploads.linear.app/a/b", "https://linear.app/a/b", "https://uploads.linear.app.evil.example/a", "https://user@uploads.linear.app/a",
+                      "https://uploads.linear.app:8443/a", "https://example.com/?u=uploads.linear.app", "nonsense"] {
+            #expect(!PictureSource.isLinearUpload(other), "\(other)")
+        }
+    }
+
     @Test func picturesBecomeTheirOwnBlocks() {
         let blocks = MarkdownParser.blocks("Look:\n![shot](https://example.com/a.png)\nhttps://example.com/b.gif\n\n- ![in a list](https://example.com/c.png)")
         #expect(blocks == [

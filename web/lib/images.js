@@ -1,5 +1,5 @@
 // Pictures in Markdown: shrunk in the browser, kept by the API (api/src/images.js) and written into the text as an address.
-import { apiFetch } from './client-api.js';
+import { apiFetch, browserApiBaseUrl } from './client-api.js';
 
 // The longest side a pasted picture keeps. A screenshot of a whole screen is readable at this size and a fraction of the bytes.
 export const longestSide = 1600;
@@ -15,6 +15,23 @@ export function isImageUrl(href) {
   } catch {
     return false;
   }
+}
+
+const linearUploads = 'uploads.linear.app';
+
+/**
+ * What to put in an <img> for this picture. Linear keeps the pictures of its issues private (an <img> at uploads.linear.app shows only
+ * where you are signed in to Linear, and not at all in the apps), so those go through the API, which reads them with your connected
+ * Linear account. The text keeps Linear's address; only what is drawn changes.
+ */
+export function displaySrc(src) {
+  try {
+    const url = new URL(src);
+    if (url.protocol === 'https:' && url.hostname === linearUploads) return `${browserApiBaseUrl}/linear-images?url=${encodeURIComponent(src)}`;
+  } catch {
+    // not an address: shown as it is
+  }
+  return src;
 }
 
 /** The size to draw a picture at so neither side passes `limit`: never larger than it is. */
