@@ -121,8 +121,8 @@ tokens expire, so **Check** will say when one stops working. A token never renew
 
 pm cannot yet read tasks from Bitbucket. You can already connect a Bitbucket account, so a workspace you belong to but do not own is
 reachable once pm can follow its repositories: **Accounts → Bitbucket**, with the email of your Atlassian account and an API token with
-scopes (id.atlassian.com → Security → API tokens → **Create API token with scopes**, choose Bitbucket, and give it `read:user:bitbucket`,
-`read:workspace:bitbucket` and `read:repository:bitbucket`). Bitbucket's app passwords are gone; only these tokens work. pm checks them with
+scopes (id.atlassian.com → Security → API tokens → **Create API token with scopes**, choose Bitbucket, and give it `read:user:bitbucket`
+and `read:repository:bitbucket`). Bitbucket's app passwords are gone; only these tokens work. pm checks them with
 Bitbucket, keeps both, encrypted, and the account can be checked, reconnected, disabled and deleted like the others.
 `GET /v1/accounts/bitbucket/repos` lists the repositories the connected accounts can see.
 
