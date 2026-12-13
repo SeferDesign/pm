@@ -7,10 +7,18 @@ import { bizSettings, refreshBizToken } from './biz.js';
 import { googleSettings, refreshGoogleToken } from './google.js';
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 
-export const providers = ['github', 'clickup', 'linear', 'jira', 'google', 'biz'];
-export const providerLabels = { github: 'GitHub', clickup: 'ClickUp', linear: 'Linear', jira: 'Jira', google: 'Google', biz: 'Biz' };
-// Jira has no app to register: an account is a site, an email and an API token, pasted in (see sources/jira.js).
-export const tokenProviders = ['jira'];
+export const providers = ['github', 'clickup', 'linear', 'jira', 'bitbucket', 'google', 'biz'];
+export const providerLabels = { github: 'GitHub', clickup: 'ClickUp', linear: 'Linear', jira: 'Jira', bitbucket: 'Bitbucket', google: 'Google', biz: 'Biz' };
+// Jira and Bitbucket have no app to register: an account is an email and an API token (Jira also a site), pasted in (see
+// sources/jira.js and sources/bitbucket.js).
+export const tokenProviders = ['jira', 'bitbucket'];
+// GitHub can be connected either way. A personal access token is for repositories whose organisation does not let pm's OAuth
+// app in (and you cannot change that): it works for what the token was given. Its account is told apart by `token:` ahead of
+// the id, since one person can have several tokens, each for a different organisation (a fine-grained token covers one owner).
+const tokenIdPrefix = 'token:';
+export const githubTokenId = (token) => `${tokenIdPrefix}${createHash('sha256').update(String(token)).digest('hex').slice(0, 24)}`;
+/** Whether an account holds a pasted token (Jira, Bitbucket, a GitHub personal access token) rather than an OAuth sign-in. */
+export const isTokenAccount = (account) => tokenProviders.includes(account.provider) || String(account.external_id).startsWith(tokenIdPrefix);
 // Renew a Linear token this long before it expires, so a sync never starts with one about to lapse.
 const refreshMarginMs = 10 * 60 * 1000;
 const stateLifetimeMs = 15 * 60 * 1000;
@@ -200,7 +208,7 @@ export async function completeSignIn(provider, code, oauth, { fetch = globalThis
  * environment token (GITHUB_TOKEN / `gh auth token`, CLICKUP_API_TOKEN) if there is one.
  */
 export async function loadCredentials(store, { tokenKey, githubToken, clickupToken, linearToken: linearKey } = {}, { oauth = oauthSettings(), fetch = globalThis.fetch } = {}) {
-  const credentials = { github: [], clickup: [], linear: [], jira: [], google: [], biz: [] };
+  const credentials = { github: [], clickup: [], linear: [], jira: [], bitbucket: [], google: [], biz: [] };
   for (const account of await store.listAccounts({ withTokens: true })) {
     // A disabled account is kept but not used: no sync, pinned project or pull request check reads with it.
     if (account.disabled) continue;
@@ -299,6 +307,10 @@ export async function identify(provider, credential, fetch = globalThis.fetch) {
     const { jiraRequest } = await import('./sources/jira.js');
     const me = await jiraRequest(credential.token, '/myself', { fetch, what: `Jira ${credential.label}` });
     credential.user = { id: me.accountId, login: me.emailAddress || me.displayName };
+  } else if (provider === 'bitbucket') {
+    const { bitbucketRequest } = await import('./sources/bitbucket.js');
+    const me = await bitbucketRequest(credential.token, '/user', { fetch, what: `Bitbucket ${credential.label}` });
+    credential.user = { id: me.account_id || me.uuid, login: me.nickname || me.display_name };
   } else if (provider === 'linear') {
     const { data } = await readJson(await fetch('https://api.linear.app/graphql', {
       method: 'POST',

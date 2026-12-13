@@ -3,6 +3,7 @@ import { timeAgo } from '../../lib/format.js';
 import { AccountActions, AccountStatus, ConnectButton } from '../../components/AccountButtons.js';
 import { accountState } from '../../lib/accounts.js';
 import JiraConnectForm from '../../components/JiraConnectForm.js';
+import TokenConnectForm from '../../components/TokenConnectForm.js';
 import BizEnvironment from '../../components/BizEnvironment.js';
 import Link from 'next/link';
 import BrandIcon from '../../components/BrandIcon.js';
@@ -18,6 +19,7 @@ const about = {
   clickup: { label: 'ClickUp', reads: 'open tasks in the lists, folders and spaces you follow', env: 'CLICKUP_API_TOKEN', prefix: 'CLICKUP' },
   linear: { label: 'Linear', reads: 'open issues in the teams and projects you follow', env: 'LINEAR_API_KEY', prefix: 'LINEAR' },
   jira: { label: 'Jira', reads: 'open issues in the Jira projects you follow', env: null, prefix: 'JIRA' },
+  bitbucket: { label: 'Bitbucket', reads: 'the repositories you can see', env: null, prefix: 'BITBUCKET' },
   google: { label: 'Google Calendar', reads: 'your calendars, to plan around your meetings', env: null, prefix: 'GOOGLE' },
   biz: { label: 'Biz (optional)', reads: 'your clients, to create pm clients from them or tie yours to them', env: null, prefix: 'BIZ' }
 };
@@ -30,7 +32,7 @@ export default async function AccountsPage({ searchParams }) {
 
   return (
     <>
-      <PageHeading title="Accounts" description="Connect as many GitHub, ClickUp, Linear and Jira accounts as you work in. A project reads its repository, lists or teams with the account you pick for it, or with whichever connected account can see it." />
+      <PageHeading title="Accounts" description="Connect as many GitHub, ClickUp, Linear, Jira and Bitbucket accounts as you work in. A project reads its repository, lists or teams with the account you pick for it, or with whichever connected account can see it." />
       {signInError ? <Notice title="Sign-in did not finish">{signInError}</Notice> : null}
       {connected ? <p className="text-sm text-success">Connected {about[connectedProvider]?.label} {connectedLogin}. {connectedProvider === 'google' ? 'Choose which of its calendars to plan around in Planning settings.' : 'Its projects are syncing now.'}</p> : null}
       <div className="grid gap-4 lg:grid-cols-2 2xl:grid-cols-3">
@@ -45,6 +47,8 @@ export default async function AccountsPage({ searchParams }) {
                   ? `pm reads ${info.reads}. Nothing is ever written to Biz.`
                   : provider === 'google'
                     ? `pm reads ${info.reads}, and adds events only when you book a plan.`
+                  : provider === 'bitbucket'
+                    ? `pm reads ${info.reads}. Bitbucket tasks are not synced yet, so this only keeps the connection ready and checked.`
                   : `pm reads ${info.reads}, and changes them only when you start, finish, reopen or close one as not planned.`}</CardDescription>
               </CardHeader>
               <CardContent className="grid gap-4 px-4 text-sm">
@@ -55,7 +59,7 @@ export default async function AccountsPage({ searchParams }) {
                         <div className="flex items-center gap-3">
                           {account.avatar_url ? <img src={account.avatar_url} alt="" className="size-7 rounded-full" /> : <span className="size-7 rounded-full bg-muted" />}
                           <div className="min-w-0 flex-1">
-                            <div className="font-medium">{account.login} <span className="font-normal text-muted-foreground">#{account.id}</span></div>
+                            <div className="font-medium">{account.login} <span className="font-normal text-muted-foreground">#{account.id}</span>{account.token && provider === 'github' ? <Badge variant="outline" className="ml-2 align-middle">Token</Badge> : null}</div>
                             <div className="truncate text-xs text-muted-foreground">{account.name && account.name !== account.login ? `${account.name} · ` : ''}connected {timeAgo(account.created_at)}</div>
                           </div>
                           <AccountStatus account={account} />
@@ -77,7 +81,7 @@ export default async function AccountsPage({ searchParams }) {
                   <p className="text-muted-foreground"><Badge variant="outline">Fallback</Badge> {info.env} is set, and is tried after connected accounts.</p>
                 ) : null}
                 {status.token_connect ? (
-                  <JiraConnectForm />
+                  provider === 'jira' ? <JiraConnectForm /> : <TokenConnectForm provider={provider} />
                 ) : status.oauth ? (
                   <div><ConnectButton provider={provider} /></div>
                 ) : (
@@ -87,6 +91,12 @@ export default async function AccountsPage({ searchParams }) {
                     <p>Then set <code>{info.prefix}_CLIENT_ID</code> and <code>{info.prefix}_CLIENT_SECRET</code> in <code>.env</code> and run <code>npm run restart</code>. See docs/accounts.md.</p>
                   </div>
                 )}
+                {status.token_option ? (
+                  <details className="grid gap-2 rounded-md border border-border px-3 py-2" open={!status.oauth && !accounts.length}>
+                    <summary className="cursor-pointer font-medium">Or connect with a personal access token</summary>
+                    <div className="mt-2"><TokenConnectForm provider={provider} /></div>
+                  </details>
+                ) : null}
               </CardContent>
             </Card>
           );

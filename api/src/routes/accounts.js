@@ -1,9 +1,10 @@
-import { authorizeUrl, checkAccount, completeSignIn, createState, encryptToken, oauthReady, providerLabels, providers, readState, redirectUri, tokenProviders } from '../accounts.js';
+import { authorizeUrl, checkAccount, completeSignIn, createState, encryptToken, githubTokenId, isTokenAccount, oauthReady, providerLabels, providers, readState, redirectUri, tokenProviders } from '../accounts.js';
 import { bizAuthorizeUrl, bizEnvironments, bizRedirect, completeBizSignIn, createPkce, ensureBizClient } from '../biz.js';
 import { completeGoogleSignIn, defaultGoogleRedirect, googleAuthorizeUrl, googleRedirect } from '../google.js';
 import { isDatabaseUnavailable } from '../db/pool.js';
+import { bitbucketCredential, bitbucketRequest } from '../sources/bitbucket.js';
 import { jiraCredential, jiraRequest, normalizeSite } from '../sources/jira.js';
-import { listClickupLocations, listClickupWorkspaces, listGithubOwners, listGithubRepos, listJiraLocations, listLinearInitiatives, listLinearLocations, listLinearProjects } from '../directory.js';
+import { listBitbucketRepos, listClickupLocations, listClickupWorkspaces, listGithubOwners, listGithubRepos, listJiraLocations, listLinearInitiatives, listLinearLocations, listLinearProjects } from '../directory.js';
 import { syncCalendars } from '../planning/service.js';
 import { fail, text } from './inputs.js';
 
@@ -11,23 +12,24 @@ export function accountsRoutes({ agentStatus, credentialsNow, fetch, findProject
   // -------------------------------------------------------------------------------------------------------- accounts
 
   const findProvider = (name) => (providers.includes(name) ? name : fail(404, `Accounts are for ${providers.join(', ')}`));
-  const environmentTokens = { github: settings.githubToken, clickup: settings.clickupToken, linear: settings.linearToken, jira: null, google: null, biz: null };
+  const environmentTokens = { github: settings.githubToken, clickup: settings.clickupToken, linear: settings.linearToken, jira: null, bitbucket: null, google: null, biz: null };
   v1.get('/accounts', async (req, res) => {
     await useBiz();
     const status = (provider) => ({
       ...(provider === 'biz' && { environment: oauth.biz.environment, environments: oauth.biz.environment === 'custom' ? ['custom'] : Object.keys(bizEnvironments()), web_url: oauth.biz.webUrl }),
       oauth: oauthReady(oauth, provider),
-      // Jira connects with a site, an email and an API token pasted in, not a sign-in page.
+      // Jira and Bitbucket connect with an API token pasted in, not a sign-in page. GitHub also can (a personal access token).
       ...(tokenProviders.includes(provider) && { token_connect: true }),
+      ...(provider === 'github' && { token_option: true }),
       redirect_uri: provider === 'google' ? (oauth.google?.redirectUri || defaultGoogleRedirect) : redirectUri(oauth, provider),
       environment_token: Boolean(environmentTokens[provider])
     });
-    res.json({ accounts: await store.listAccounts(), providers: Object.fromEntries(providers.map((provider) => [provider, status(provider)])) });
+    res.json({ accounts: (await store.listAccounts()).map((account) => ({ ...account, token: isTokenAccount(account) })), providers: Object.fromEntries(providers.map((provider) => [provider, status(provider)])) });
   });
   // Starts a sign-in: returns the provider's page to send the browser to.
   v1.post('/accounts/:provider/authorize', async (req, res) => {
     const provider = findProvider(req.params.provider);
-    if (tokenProviders.includes(provider)) fail(400, `${providerLabels[provider]} connects with an API token: send site, email and token to /accounts/${provider}/token`);
+    if (tokenProviders.includes(provider)) fail(400, `${providerLabels[provider]} connects with an API token: send it to /accounts/${provider}/token`);
     if (provider === 'biz') await useBiz();
     if (!oauthReady(oauth, provider)) {
       const prefix = provider.toUpperCase();
@@ -67,6 +69,56 @@ export function accountsRoutes({ agentStatus, credentialsNow, fetch, findProject
     });
     sync({ sources: ['jira'] }).catch(() => {});
     res.status(201).json({ account: saved });
+  });
+  // Bitbucket: connects with the Atlassian email and an API token with scopes (Bitbucket's REST API takes them as Basic auth).
+  v1.post('/accounts/bitbucket/token', async (req, res) => {
+    if (!oauth.tokenKey) fail(409, 'Set TOKEN_ENCRYPTION_KEY first: account tokens are kept encrypted');
+    const email = text(req.body?.email) || fail(400, 'Bitbucket needs the email address of your Atlassian account');
+    const apiToken = text(req.body?.token) || fail(400, 'Bitbucket needs an API token');
+    const credential = bitbucketCredential({ email, token: apiToken });
+    const me = await bitbucketRequest(credential, '/user', { fetch, what: 'Bitbucket' })
+      .catch((error) => fail([401, 403].includes(error.status) ? 400 : 502,
+        error.status === 401 ? 'Bitbucket did not accept that email and API token (use an API token with scopes, with the Bitbucket app)'
+        : error.status === 403 ? `Bitbucket accepted the token but it may not read your profile (${error.message}); give it the read:user:bitbucket scope`
+        : error.message));
+    const saved = await store.saveAccount({
+      provider: 'bitbucket', external_id: String(me.account_id || me.uuid), login: email, name: me.display_name || me.nickname || email,
+      avatar_url: me.links?.avatar?.href || null, scopes: null,
+      token_encrypted: encryptToken(credential, oauth.tokenKey), refresh_token_encrypted: null, token_expires_at: null
+    });
+    res.status(201).json({ account: saved });
+  });
+  // GitHub, without the OAuth app: a personal access token, for repositories of an organisation that does not let pm's app in. Each
+  // token is its own account (a fine-grained token covers one owner, so one person may have several); `account` (an id) gives an
+  // existing token account a new token instead, and `name` says what it is for ("Acme Corp").
+  v1.post('/accounts/github/token', async (req, res) => {
+    if (!oauth.tokenKey) fail(409, 'Set TOKEN_ENCRYPTION_KEY first: account tokens are kept encrypted');
+    const token = text(req.body?.token) || fail(400, 'GitHub needs a personal access token');
+    const existing = req.body?.account ? await store.getAccount(req.body.account) : null;
+    if (req.body?.account && (!existing || existing.provider !== 'github' || !isTokenAccount(existing))) fail(404, 'That is not a GitHub token account');
+    const user = await fetch('https://api.github.com/user', {
+      headers: { Accept: 'application/vnd.github+json', Authorization: `Bearer ${token}`, 'User-Agent': 'seferpm' }, signal: AbortSignal.timeout(20_000)
+    }).then(async (response) => {
+      const body = await response.json().catch(() => null);
+      if (!response.ok) throw Object.assign(new Error(body?.message || `HTTP ${response.status}`), { status: response.status });
+      return body;
+    }).catch((error) => fail(error.status === 401 ? 400 : 502, error.status === 401 ? 'GitHub did not accept that token. Copy it again, and check it has not expired or been revoked' : `GitHub: ${error.message}`));
+    if (existing && existing.login !== user.login) fail(400, `That token belongs to ${user.login}, not ${existing.login}. Add it as a new account instead`);
+    const externalId = existing ? existing.external_id : githubTokenId(token);
+    // The same token again is the same account: it keeps the name it was given.
+    const known = existing || (await store.listAccounts({ provider: 'github' })).find((account) => account.external_id === externalId);
+    const saved = await store.saveAccount({
+      provider: 'github', external_id: externalId, login: user.login,
+      name: text(req.body?.name) || known?.name || user.name || user.login, avatar_url: user.avatar_url || null, scopes: null,
+      token_encrypted: encryptToken(token, oauth.tokenKey), refresh_token_encrypted: null, token_expires_at: null
+    });
+    sync({ sources: ['github'] }).catch(() => {});
+    res.status(201).json({ account: { ...saved, token: true } });
+  });
+  // What a connected Bitbucket account can see.
+  v1.get('/accounts/bitbucket/repos', async (req, res) => {
+    const credentials = await credentialsNow();
+    res.json(await listBitbucketRepos(credentials.bitbucket, { fetch, refresh: req.query.refresh === 'true' }));
   });
   v1.post('/accounts/:provider/callback', async (req, res) => {
     const provider = findProvider(req.params.provider);

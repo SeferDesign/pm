@@ -4,6 +4,7 @@
 import { clickupAuthorization } from './sources/clickup.js';
 import { linearColor, linearQuery } from './sources/linear.js';
 import { jiraRequest, parseJiraToken } from './sources/jira.js';
+import { bitbucketRequest } from './sources/bitbucket.js';
 
 const lifetimeMs = 5 * 60 * 1000;
 const cache = new Map();
@@ -64,6 +65,25 @@ export async function listGithubRepos(credentials, { fetch = globalThis.fetch, r
     return repos;
   };
   const { items, problems } = await gather(credentials, 'github', refresh, load, (repo) => repo.full_name.toLowerCase());
+  items.sort((left, right) => String(right.pushed_at).localeCompare(String(left.pushed_at)));
+  return { repos: items, problems };
+}
+
+/** The Bitbucket repositories each connected account is a member of (`token` is the account's sealed email and API token). */
+export async function listBitbucketRepos(credentials, { fetch = globalThis.fetch, refresh = false } = {}) {
+  const load = async (token) => {
+    const repos = [];
+    let next = `/repositories?${new URLSearchParams({ role: 'member', pagelen: '100', sort: '-updated_on' })}`;
+    for (let page = 1; next && page <= 10; page += 1) {
+      const batch = await bitbucketRequest(token, next, { fetch, what: 'Bitbucket repositories' });
+      repos.push(...(batch.values || []).map((repo) => ({
+        full_name: repo.full_name, description: repo.description || null, private: Boolean(repo.is_private), pushed_at: repo.updated_on || null
+      })));
+      next = batch.next || null;
+    }
+    return repos;
+  };
+  const { items, problems } = await gather(credentials, 'bitbucket', refresh, load, (repo) => repo.full_name.toLowerCase());
   items.sort((left, right) => String(right.pushed_at).localeCompare(String(left.pushed_at)));
   return { repos: items, problems };
 }
