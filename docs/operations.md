@@ -66,8 +66,9 @@ the level in `contracts/client-level.json`, `cli/src/api.rs` (`CLIENT_LEVEL`) an
 a test in the API, the CLI and the Apple app fails until all three agree.
 
 After step 2, every push to `main` that passes CI deploys automatically (`.github/workflows/deploy.yml`) and is released as
-`YYYY.MM.NNN`. A push that changes only the Apple app (`apple/`), the CLI (`cli/`), `docs/` or Markdown files skips the
-deploy and the release, since the images never contain them; run the workflow by hand if you want one anyway.
+`YYYY.MM.NNN`. A push that changes only `docs/` or Markdown files skips both. A push that changes only the Apple app (`apple/`)
+or the CLI (`cli/`) skips the deploy, since the images never contain them, but is still released, so "latest release" moves
+with every client; run the workflow by hand if you want a deploy anyway.
 
 How the pipeline stays fast:
 
@@ -137,7 +138,7 @@ The API is built to survive a bad moment rather than drop work (`api/src/server-
 
 ## Releases
 
-Every deploy of `main` is a release numbered `YYYY.MM.NNN` (`scripts/next-version.mjs`), shown on `GET /v1/health`,
+Every deploy of `main`, and every push to `main` that changes only the Apple app or the CLI (released without a deploy), is a release numbered `YYYY.MM.NNN` (`scripts/next-version.mjs`), shown on `GET /v1/health`,
 `GET /healthz` and in the web app's account menu. A manual run of the Deploy workflow from another branch deploys as
 `dev-<commit>` and tags nothing. Unlike Biz there are no prebuilt `pm` or Mac app downloads yet.
 
