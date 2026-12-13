@@ -139,6 +139,15 @@ export const tools = [
     request: (args) => ({ path: '/capacity', query: args })
   },
   {
+    name: 'get_usage', access: 'read', annotations: read, title: 'What agents used and cost',
+    description: 'What AI agents used, read from the logs on the person\'s Mac by pm agent: tokens (input, output, cached) and an ESTIMATED cost (tokens at the model\'s list price; a model with no price has tokens and no cost). For the whole account over the last days, grouped by day, week or month, with the totals, by model, by client, the busiest tasks, what could not be tied to a task, and the account\'s usage limits where they can be read (Claude\'s five-hour and weekly windows with how old the reading is; otherwise "Limit not available", never a guess). With task: that task\'s usage (what ran on its branch). With client: that client\'s.',
+    input: {
+      task: id('task').optional().describe('One task\'s usage, all time'), client: ref('client').optional().describe('One client\'s usage over the last days (90 by default)'),
+      by: z.enum(['day', 'week', 'month']).default('day').describe('Group the account\'s usage by day, week or month'), days: z.number().int().min(1).max(400).optional().describe('How many days back (30 by day, 84 by week, 365 by month for the account)')
+    },
+    request: ({ task, client, by, days }) => (task ? { path: `/tasks/${task}/usage` } : client ? { path: `/clients/${encodeURIComponent(client)}/usage`, query: { days } } : { path: '/usage', query: { by, days } })
+  },
+  {
     name: 'get_plan', access: 'read', annotations: read, title: 'Get a plan',
     description: 'One plan in full: each block with its start and end (local times), the task or project and why, what did not fit, the calendar around it, and the rules it followed.',
     input: { id: id('plan') },

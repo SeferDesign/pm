@@ -119,6 +119,7 @@ private struct Detail: View {
         case .review: ReviewScreen()
         case .wrapup: WrapupScreen()
         case .agentRuns: AgentRunsScreen()
+        case .usage: UsageScreen()
         case .tasks: TasksScreen()
         case .notes: NotesScreen()
         case .onboarding: OnboardingScreen()
@@ -170,7 +171,7 @@ private struct Sidebar: View {
     private let overview: [Route] = [.today, .inProgress, .plan, .upcoming, .review, .wrapup]
     private let data: [Route] = [.tasks, .projects, .clients, .notes]
     private let workflows: [Route] = [.onboarding, .meeting]
-    private let system: [Route] = [.sources, .linear, .accounts, .agentRuns]
+    private let system: [Route] = [.sources, .linear, .accounts, .agentRuns, .usage]
     /// The sections folded away, saved with the person (at the server, so the web app and every device of theirs agree).
     @State private var folded: Set<String> = []
 

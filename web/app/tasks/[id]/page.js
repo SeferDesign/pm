@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { getApiData, getLinks } from '../../../lib/api.js';
 import NewNoteButton from '../../../components/NewNoteButton.js';
 import { NotesSection } from '../../../components/PmNotesList.js';
-import { appLink, emptyValue, formatDate, linkTarget, shownState, sourceLabels, sourceUrl, stateLabels, taskDates, timeAgo } from '../../../lib/format.js';
+import { appLink, costText, emptyValue, formatDate, linkTarget, plural, shownState, sourceLabels, sourceUrl, stateLabels, taskDates, timeAgo, tokensText } from '../../../lib/format.js';
 import CopyButton from '../../../components/CopyButton.js';
 import BrandIcon from '../../../components/BrandIcon.js';
 import { Badge } from '../../../components/ui/badge.js';
@@ -20,7 +20,7 @@ export const metadata = { title: 'Task' };
 
 export default async function TaskPage({ params }) {
   const { id } = await params;
-  const [{ data: task, error }, links, notes, runs] = await Promise.all([getApiData(`/tasks/${id}`), getLinks(), getApiData(`/notes/pm?task=${encodeURIComponent(id)}`), getApiData(`/tasks/${id}/runs`)]);
+  const [{ data: task, error }, links, notes, runs, usage] = await Promise.all([getApiData(`/tasks/${id}`), getLinks(), getApiData(`/notes/pm?task=${encodeURIComponent(id)}`), getApiData(`/tasks/${id}/runs`), getApiData(`/tasks/${id}/usage`)]);
   if (error) return <Notice>{error}</Notice>;
 
   return (
@@ -68,6 +68,15 @@ export default async function TaskPage({ params }) {
               </li>
             ))}
           </ul>
+        </section>
+      ) : null}
+      {usage.data?.totals.total_tokens ? (
+        <section className="grid gap-1" data-testid="task-usage">
+          <h2 className="text-lg font-semibold">Agent usage</h2>
+          <p className="text-sm">
+            <span className="font-medium tabular-nums">{costText(usage.data.totals)}</span> estimated cost · {tokensText(usage.data.totals.total_tokens)} tokens
+            <span className="text-muted-foreground"> ({tokensText(usage.data.totals.input_tokens)} in, {tokensText(usage.data.totals.output_tokens)} out, {tokensText(usage.data.totals.cache_read_tokens + usage.data.totals.cache_creation_tokens)} cached) on <code>{usage.data.branch}</code>, over {plural(usage.data.by_day.length, 'day')}.</span>
+          </p>
         </section>
       ) : null}
       {runs.data?.length ? (

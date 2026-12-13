@@ -184,6 +184,13 @@ export class MemoryStore {
     if (this.events.some((event) => event.task_id === task.id && event.kind === 'started' && Date.parse(event.created_at) >= cutoff)) return false;
     return !this.threads.some((thread) => thread.task_id === task.id && Date.parse(thread.created_at ?? 0) >= cutoff);
   }
+  async replaceUsage({ host, provider, from, to, rows }) {
+    this.usage = (this.usage ?? []).filter((row) => !(row.host === host && row.provider === provider && row.day >= from && row.day <= to));
+    this.usage.push(...rows.map((row) => ({ host, provider, branch: '', cost_usd: null, ...row })));
+  }
+  async listUsage({ from, to }) {
+    return (this.usage ?? []).filter((row) => row.day >= from && row.day <= to).sort((a, b) => a.day.localeCompare(b.day));
+  }
   async searchableTasks() {
     return this.listTasks({ state: 'all' });
   }

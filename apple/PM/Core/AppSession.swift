@@ -103,6 +103,8 @@ final class AppSession {
     var todayPlan: [PlanBlock] = []
     /// The overbooked days and weeks coming up, read with the rest for the launcher and anything else that wants to say so without asking again.
     var overbooked: [CapacityWarning] = []
+    /// Claude's usage limits as the last reading says, kept so the launcher can say when one is nearly used up.
+    var usageLimits: UsageLimits?
     /// The server turned the app away: sign in (Settings, or the sign-in page that replaces the window).
     private(set) var needsSignIn = false
     /// Who is signed in, when the server said.

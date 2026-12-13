@@ -168,6 +168,21 @@ test('the retainer answer is the one the clients are tested against', { skip }, 
   assert.deepEqual([actual.configured, actual.available], [true, false]);
 });
 
+test('agent usage is kept and replaced per day, model and branch in the database too', { skip }, async (t) => {
+  const { app, store } = await seeded(await mysqlStore(t));
+  const today = new Date().toISOString().slice(0, 10);
+  const day = (offset) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
+  const row = (extra = {}) => ({ day: today, model: 'claude-sonnet-5-5', branch: '7-move-dns', input_tokens: 10, output_tokens: 20, cache_read_tokens: 3_000_000_000, cache_creation_tokens: 40, messages: 2, sessions: 1, cost_usd: 1.25, ...extra });
+  const send = (rows) => inject(app, { method: 'POST', url: '/v1/usage', headers: auth, payload: { host: 'mac', provider: 'claude', from: day(-5), to: today, rows } });
+  assert.equal((await send([row(), row({ day: day(-1), model: 'unknown-model', cost_usd: null })])).statusCode, 201);
+  assert.equal((await send([row(), row({ day: day(-1), model: 'unknown-model', cost_usd: null })])).statusCode, 201);
+  const task = (await inject(app, { url: '/v1/tasks/1/usage', headers: auth })).json();
+  assert.deepEqual([task.branch, task.totals.cache_read_tokens, task.totals.cost_usd, task.totals.unpriced_tokens > 0, task.by_day.length], ['7-move-dns', 6_000_000_000, 1.25, true, 2]);
+  assert.equal((await store.listUsage({ from: day(-5), to: today })).length, 2);
+  await send([]);
+  assert.equal((await store.listUsage({ from: day(-5), to: today })).length, 0);
+});
+
 const contractNames = [...endpoints.map(([name]) => name), 'capacity', 'retainer'];
 
 test('stale tasks are found in the database too: old, not starred, planned, started or given an agent lately, the stalest first', { skip }, async (t) => {

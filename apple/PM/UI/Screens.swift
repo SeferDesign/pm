@@ -686,6 +686,7 @@ struct ClientDetailScreen: View {
                 ScrollView {
                     VStack(spacing: 0) {
                         if detail.client.retainerHours != nil { RetainerSection(client: detail.client) }
+                        ClientUsageSection(slug: detail.client.slug)
                         GroupHeader(title: "Projects", count: detail.projects.count, icon: "folder-kanban")
                         ForEach(detail.projects) { project in
                             NavigationLink(value: AppRouter.Destination.project("\(detail.client.slug)/\(project.slug)")) { ProjectRow(project: project) }.buttonStyle(.plain)

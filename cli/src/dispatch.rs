@@ -223,6 +223,19 @@ Marked {} seen.", chosen.len()), json!({ "tasks": list, "seen": chosen.len() }))
             out.done(text, json!({ "tasks": tasks, "events": events, "capacity_warnings": warnings }));
             Ok(())
         }
+        Cmd::Usage { task, client, by, days, sync } => {
+            if sync {
+                let rows = usage::sync(&api, &mut usage::Cache::default())?;
+                out.say(format!("Read the agent logs on this Mac and sent {rows} daily totals."));
+            }
+            let usage = match (task, client) {
+                (Some(id), _) => api.get(&format!("/tasks/{id}/usage"))?,
+                (None, Some(client)) => api.get(&format!("/clients/{}/usage{}", encode(&client), query(&[("days", days.map(|days| days.to_string()))])))?,
+                (None, None) => api.get(&format!("/usage{}", query(&[("by", Some(by)), ("days", days.map(|days| days.to_string()))])))?,
+            };
+            out.done(usage::usage_text(&usage), json!({ "usage": usage }));
+            Ok(())
+        }
         Cmd::Runs { task, days } => {
             match task {
                 Some(id) => {

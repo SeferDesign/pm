@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { Bot, CalendarCheck, CalendarClock, CalendarDays, ChevronDown, ClipboardCheck, ChevronsUpDown, FolderKanban, Handshake, House, KeyRound, ListTodo, LogOut, NotebookPen, RefreshCw, Rocket, Sunset, UserRound, Users } from 'lucide-react';
+import { Bot, CalendarCheck, CalendarClock, CalendarDays, ChevronDown, ClipboardCheck, ChevronsUpDown, FolderKanban, Gauge, Handshake, House, KeyRound, ListTodo, LogOut, NotebookPen, RefreshCw, Rocket, Sunset, UserRound, Users } from 'lucide-react';
 import {
   Sidebar,
   SidebarContent,
@@ -56,7 +56,8 @@ const system = [
   { href: '/sources', label: 'Sources', icon: RefreshCw, iconColor: 'text-info' },
   { href: '/linear', label: 'Linear', icon: BrandIcon, iconProps: { source: 'linear' } },
   { href: '/accounts', label: 'Accounts', icon: KeyRound, iconColor: 'text-muted-foreground' },
-  { href: '/agents', label: 'Agents', icon: Bot, iconColor: 'text-muted-foreground' }
+  { href: '/agents', label: 'Agents', icon: Bot, iconColor: 'text-muted-foreground' },
+  { href: '/usage', label: 'Usage', icon: Gauge, iconColor: 'text-muted-foreground' }
 ];
 
 function NavItem({ pathname, item }) {
