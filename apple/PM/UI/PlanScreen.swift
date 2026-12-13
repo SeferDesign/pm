@@ -318,39 +318,7 @@ struct PlanBody: View {
         }
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
-        #if os(macOS)
-        .toolbar { ToolbarItemGroup(placement: .primaryAction) { toolbarActions(current) } }
-        #endif
     }
-
-    #if os(macOS)
-    /// The plan's buttons in the window's toolbar: Approve & book as the main one, Save and Undo while there are edits, the rest in a menu.
-    @ViewBuilder private func toolbarActions(_ current: [PlanBlock]) -> some View {
-        if plan.isLocked {
-            Button("Unbook") { Task { await run("unlock") { try await session.client().send("POST", "/plans/\(plan.id)/unlock") } } }.disabled(busy != nil)
-        } else {
-            if dirty {
-                Button("Undo") { edits = [:] }.disabled(busy != nil)
-                Button("Save") { Task { await run("save") { try await save(current) } } }.disabled(busy != nil)
-            }
-            Button(busy == "lock" ? "Booking…" : dirty ? "Save & book" : "Approve & book") { Task { await lock(current) } }
-                .buttonStyle(.borderedProminent).tint(Theme.accent).keyboardShortcut(.return, modifiers: .command)
-                .disabled(plan.isDrafting || current.isEmpty || busy != nil)
-        }
-        Menu {
-            if !plan.isLocked {
-                Button("Re-run", icon: "rotate-cw") { Task { await rerun() } }
-                    .disabled(plan.isDrafting || past)
-                    .help("Plan again from scratch with the same request, counting ignored events as free. Replaces your edits.")
-            }
-            Button("Discard", icon: "trash-2") { Task { await discard() } }
-        } label: { Lucide("ellipsis", size: 16) }
-            .menuIcons()
-            .disabled(busy != nil)
-            .help("More")
-            .accessibilityLabel("More")
-    }
-    #endif
 
     // MARK: Header
 
@@ -371,10 +339,7 @@ struct PlanBody: View {
                 HStack(spacing: 10) {
                     status
                     Spacer()
-                    // On the Mac the actions are in the window's toolbar.
-                    #if !os(macOS)
                     actions(current, primaryFirst: false)
-                    #endif
                 }
             }
         }

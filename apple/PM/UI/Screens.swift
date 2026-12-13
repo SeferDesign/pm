@@ -503,10 +503,7 @@ struct ProjectsScreen: View {
         PageStack(stacked: stacked) {
             VStack(spacing: 0) {
                 PageTitle(title: "Projects") {
-                    // On the Mac New project is in the window's toolbar.
-                    #if !os(macOS)
-                    Button { creating = true } label: { Label("New project", icon: "plus") }.buttonStyle(.quiet)
-                    #endif
+                    Button { creating = true } label: { Label("Add project", icon: "plus") }.buttonStyle(.quiet)
                 }
                 Divider().overlay(Theme.divider)
                 HStack(spacing: 10) {
@@ -546,13 +543,6 @@ struct ProjectsScreen: View {
             .taskPane()
             .newTaskToolbar()
             .launcherToolbar()
-            #if os(macOS)
-            .toolbar {
-                ToolbarItem(placement: .primaryAction) {
-                    Button { creating = true } label: { Label("New project", icon: "plus").labelStyle(.titleAndIcon) }.help("New project")
-                }
-            }
-            #endif
         }
         .sheet(isPresented: $creating) {
             ProjectFormView { project in router.open(.project("\(project.clientSlug ?? "")/\(project.slug)")) }.environment(Shared.session)
@@ -654,11 +644,14 @@ struct ClientsScreen: View {
     @Environment(AppRouter.self) private var router
     /// False inside the iPhone's More stack, which pushes the clients itself.
     var stacked = true
+    @State private var creating = false
 
     var body: some View {
         PageStack(stacked: stacked) {
             VStack(spacing: 0) {
-                PageTitle("Clients")
+                PageTitle(title: "Clients") {
+                    Button { creating = true } label: { Label("Add client", icon: "plus") }.buttonStyle(.quiet)
+                }
                 Divider().overlay(Theme.divider)
                 Loaded(load: { session in try await session.get("/clients") as [Client] }) { clients, _ in
                     ScrollView {
@@ -684,6 +677,9 @@ struct ClientsScreen: View {
             .taskPane()
             .newTaskToolbar()
             .launcherToolbar()
+        }
+        .sheet(isPresented: $creating) {
+            ClientFormView { client in router.open(.client(client.slug)) }.environment(Shared.session)
         }
     }
 }

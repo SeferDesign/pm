@@ -167,10 +167,10 @@ struct NotesScreen: View {
         PageStack(stacked: stacked) {
             VStack(spacing: 0) {
                 PageTitle(title: "Notes") {
-                    // On the Mac Record meeting and New note are in the window's toolbar.
-                    #if !os(macOS)
-                    Button { creating = true } label: { Label("New note", icon: "plus") }.buttonStyle(.quiet)
+                    #if os(macOS)
+                    RecordMeetingButton()
                     #endif
+                    Button { creating = true } label: { Label("New note", icon: "plus") }.buttonStyle(.quiet)
                 }
                 Divider().overlay(Theme.divider)
                 NotesSyncBar()
@@ -199,14 +199,6 @@ struct NotesScreen: View {
             }
             .newTaskToolbar()
             .launcherToolbar()
-            #if os(macOS)
-            .toolbar {
-                ToolbarItemGroup(placement: .primaryAction) {
-                    RecordMeetingButton(inToolbar: true)
-                    Button { creating = true } label: { Label("New note", icon: "plus").labelStyle(.titleAndIcon) }.help("New note")
-                }
-            }
-            #endif
         }
         .sheet(isPresented: $creating) {
             NewNoteView(projectId: nil, clientSlug: nil) { note in router.path.append(.note(note.id)) }.environment(Shared.session)

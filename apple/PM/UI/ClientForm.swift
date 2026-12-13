@@ -5,16 +5,21 @@ import SwiftUI
 struct ClientFormView: View {
     @Environment(AppSession.self) private var session
     @Environment(\.dismiss) private var dismiss
-    var client: Client
+    /// nil adds a new client.
+    var client: Client?
+    var onSaved: (Client) -> Void = { _ in }
 
     @State private var draft: ClientDraft
     @State private var saving = false
     @State private var error: String?
 
-    init(client: Client) {
+    init(client: Client? = nil, onSaved: @escaping (Client) -> Void = { _ in }) {
         self.client = client
-        _draft = State(initialValue: ClientDraft(client))
+        self.onSaved = onSaved
+        _draft = State(initialValue: client.map(ClientDraft.init) ?? ClientDraft())
     }
+
+    private var creating: Bool { client == nil }
 
     var body: some View {
         #if os(macOS)
@@ -25,7 +30,7 @@ struct ClientFormView: View {
                 if let error { Text(error).font(Theme.small).foregroundStyle(Theme.danger).lineLimit(2) }
                 Spacer()
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.quiet)
-                Button(saving ? "Saving…" : "Save") { Task { await save() } }
+                Button(saving ? "Saving…" : creating ? "Add client" : "Save") { Task { await save() } }
                     .keyboardShortcut(.defaultAction).buttonStyle(.prominent).disabled(saving || !draft.isValid())
             }
             .padding(12)
@@ -34,7 +39,7 @@ struct ClientFormView: View {
         #else
         NavigationStack {
             form
-                .navigationTitle("Edit client").navigationBarTitleDisplayMode(.inline)
+                .navigationTitle(creating ? "Add client" : "Edit client").navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                     ToolbarItem(placement: .confirmationAction) { Button(saving ? "Saving…" : "Save") { Task { await save() } }.disabled(saving || !draft.isValid()) }
@@ -107,9 +112,15 @@ struct ClientFormView: View {
         error = nil
         defer { saving = false }
         do {
-            let _: Client = try await session.client().send("PATCH", "/clients/\(APIClient.segment(client.slug))", body: draft.body())
+            let saved: Client
+            if let client {
+                saved = try await session.client().send("PATCH", "/clients/\(APIClient.segment(client.slug))", body: draft.body())
+            } else {
+                saved = try await session.client().send("POST", "/clients", body: draft.body())
+            }
             session.didChangeData()
             dismiss()
+            if creating { onSaved(saved) }
         } catch {
             self.error = error.localizedDescription
         }
