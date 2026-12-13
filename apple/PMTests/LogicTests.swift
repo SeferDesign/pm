@@ -323,6 +323,40 @@ struct LogicTests {
         let blocks = MarkdownParser.blocks("Todo\n\n- [ ] a\n- [X] b")
         #expect(blocks == [.paragraph("Todo"), .task(checked: false, text: "a", indent: 0, line: 3), .task(checked: true, text: "b", indent: 0, line: 4)])
     }
+
+    @Test func nestingIsCountedInLevelsWhateverTheIndentIsWrittenWith() {
+        let twoSpaces = MarkdownParser.blocks("- a\n  - b\n    - c\n- d")
+        let fourSpaces = MarkdownParser.blocks("- a\n    - b\n        - c\n- d")
+        let tabs = MarkdownParser.blocks("- a\n\t- b\n\t\t- c\n- d")
+        for blocks in [twoSpaces, fourSpaces, tabs] {
+            #expect(blocks == [.item(marker: "•", text: "a", indent: 0), .item(marker: "•", text: "b", indent: 1),
+                               .item(marker: "•", text: "c", indent: 2), .item(marker: "•", text: "d", indent: 0)])
+        }
+    }
+
+    @Test func returnInAListItemStartsTheNextOne() {
+        #expect(ListContinuation.onEnter(line: "- [ ] one", column: 9) == .next("\n- [ ] "))
+        #expect(ListContinuation.onEnter(line: "- [x] done", column: 10) == .next("\n- [ ] "))
+        #expect(ListContinuation.onEnter(line: "    - [ ] nested", column: 16) == .next("\n    - [ ] "))
+        #expect(ListContinuation.onEnter(line: "- plain", column: 7) == .next("\n- "))
+        #expect(ListContinuation.onEnter(line: "2. second", column: 9) == .next("\n3. "))
+        #expect(ListContinuation.onEnter(line: "9) [x] ninth", column: 12) == .next("\n10) [ ] "))
+        #expect(ListContinuation.onEnter(line: "- [ ] one two", column: 9) == .next("\n- [ ] "))
+    }
+
+    @Test func returnOnAnEmptyItemEndsTheList() {
+        #expect(ListContinuation.onEnter(line: "- [ ] ", column: 6) == .end)
+        #expect(ListContinuation.onEnter(line: "  - [x]", column: 7) == .end)
+        #expect(ListContinuation.onEnter(line: "- ", column: 2) == .end)
+        #expect(ListContinuation.onEnter(line: "3. ", column: 3) == .end)
+    }
+
+    @Test func returnElsewhereIsLeftAlone() {
+        #expect(ListContinuation.onEnter(line: "Just text", column: 9) == nil)
+        #expect(ListContinuation.onEnter(line: "---", column: 3) == nil)
+        #expect(ListContinuation.onEnter(line: "- [ ] one", column: 3) == nil)
+        #expect(ListContinuation.onEnter(line: "", column: 0) == nil)
+    }
 }
 
 @Suite struct RequestURLTests {

@@ -354,7 +354,12 @@ struct UpcomingScreen: View {
         #if os(macOS)
         .toolbar {
             ToolbarItemGroup(placement: .principal) {
-                IconSegments(selection: $style, options: [.init(value: .list, title: "List", icon: "list"), .init(value: .calendar, title: "Calendar", icon: "calendar-days")])
+                // The toolbar draws its own capsule round a control, so this is a native segmented control (like the filter beside it), not IconSegments.
+                Picker("View", selection: $style) {
+                    Text("List").tag(Style.list)
+                    Text("Calendar").tag(Style.calendar)
+                }
+                .pickerStyle(.segmented).labelsHidden().frame(width: 150)
                 Picker("Show", selection: $show) {
                     ForEach(Show.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }

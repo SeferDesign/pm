@@ -4,9 +4,10 @@ import { useEffect, useRef } from 'react';
 import { minimalSetup } from 'codemirror';
 import { markdown } from '@codemirror/lang-markdown';
 import { HighlightStyle, syntaxHighlighting } from '@codemirror/language';
-import { EditorState } from '@codemirror/state';
-import { EditorView, placeholder as placeholderText } from '@codemirror/view';
+import { EditorState, Prec } from '@codemirror/state';
+import { EditorView, keymap, placeholder as placeholderText } from '@codemirror/view';
 import { tags } from '@lezer/highlight';
+import { checklistEnter } from '../lib/checklist-enter.js';
 
 // Markdown source, lightly styled so it reads like the document it will be: headings larger, emphasis shown, code in
 // monospace, the markup itself muted. The text is never rewritten, so a file from Obsidian comes back exactly as it went.
@@ -36,6 +37,26 @@ const theme = EditorView.theme({
   '.cm-placeholder': { color: 'var(--muted-foreground)' }
 });
 
+// Enter in a checklist item: the next item, or the end of the list on an empty one (lib/checklist-enter.js).
+function enterInChecklist(view) {
+  const range = view.state.selection.main;
+  if (!range.empty) return false;
+  const line = view.state.doc.lineAt(range.head);
+  const action = checklistEnter(line.text, range.head - line.from);
+  if (!action) return false;
+  if (action.kind === 'end') {
+    view.dispatch({ changes: { from: line.from, to: line.to, insert: '' }, selection: { anchor: line.from }, userEvent: 'input' });
+  } else {
+    view.dispatch({
+      changes: { from: range.head, insert: action.insert },
+      selection: { anchor: range.head + action.insert.length },
+      scrollIntoView: true,
+      userEvent: 'input'
+    });
+  }
+  return true;
+}
+
 /**
  * A Markdown editor (CodeMirror 6). `onChange(text)` on every edit; `onSelection(text)` with the highlighted text ('' for
  * none). The initial `value` is read once; give the component a new `key` to load other text. `minHeight` (a CSS length)
@@ -53,6 +74,7 @@ export default function MarkdownEditor({ value, onChange, onSelection, placehold
         doc: value,
         extensions: [
           minimalSetup,
+          Prec.highest(keymap.of([{ key: 'Enter', run: enterInChecklist }])),
           markdown(),
           syntaxHighlighting(markdownStyle),
           EditorView.lineWrapping,

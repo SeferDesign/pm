@@ -14,6 +14,7 @@ import NewRepoDialog from './NewGithubRepo.js';
 import NotesPathField from './NotesPathField.js';
 import RichSelect, { ColorDot } from './RichSelect.js';
 import { Button } from './ui/button.js';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from './ui/dropdown-menu.js';
 import { Input } from './ui/input.js';
 import { Textarea } from './ui/textarea.js';
 
@@ -215,13 +216,43 @@ function FormSection({ title, description, children }) {
   );
 }
 
+/**
+ * The task sources a project can read from. `has` says whether the project reads from one already (a place followed, or an
+ * account chosen); `clear` is what removing the source empties.
+ */
+const taskSources = [
+  { key: 'github', name: 'GitHub', has: (values) => values.github_repos.length > 0 || Boolean(values.github_account_id), clear: { github_repos: [], github_account_id: '' } },
+  { key: 'clickup', name: 'ClickUp', has: (values) => values.clickup_targets.length > 0 || Boolean(values.clickup_account_id), clear: { clickup_targets: [], clickup_account_id: '' } },
+  { key: 'linear', name: 'Linear', has: (values) => values.linear_targets.length > 0 || Boolean(values.linear_account_id), clear: { linear_targets: [], linear_account_id: '' } },
+  { key: 'jira', name: 'Jira', has: (values) => values.jira_targets.length > 0 || Boolean(values.jira_account_id), clear: { jira_targets: [], jira_account_id: '' } }
+];
+
 /** What a project reads from one source, under the source's own logo: its places and the account that reads them. */
-function SourceGroup({ source, name, children }) {
+function SourceGroup({ source, name, onRemove, children }) {
   return (
     <div className="form-field-wide col-span-full grid grid-cols-1 items-start gap-x-6 gap-y-5 border-t border-border pt-4 first:border-0 first:pt-0 sm:grid-cols-2">
-      <h4 className="col-span-full flex items-center gap-2 text-sm font-medium"><BrandIcon source={source} className="size-4" />{name}</h4>
+      <div className="col-span-full flex items-center justify-between gap-2">
+        <h4 className="flex items-center gap-2 text-sm font-medium"><BrandIcon source={source} className="size-4" />{name}</h4>
+        <Button type="button" variant="ghost" size="sm" className="text-muted-foreground" onClick={onRemove}><X aria-hidden="true" /> Remove<span className="sr-only"> {name}</span></Button>
+      </div>
       {children}
     </div>
+  );
+}
+
+/** Adds one of the sources the project does not read from yet. */
+function AddSource({ sources, onAdd }) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button type="button" variant="outline" size="sm"><Plus aria-hidden="true" /> Add a source</Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="min-w-44">
+        {sources.map((source) => (
+          <DropdownMenuItem key={source.key} onSelect={() => onAdd(source.key)}><BrandIcon source={source.key} className="size-4" />{source.name}</DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
@@ -246,6 +277,14 @@ export default function ProjectForm({ project, clients, defaultClient, accounts 
   const clientAutoPr = project ? Boolean(project.client_auto_pr) : Boolean(clients?.find((client) => client.slug === values.client)?.auto_pr);
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
+  // Sources added in this form that have nothing in them yet; the ones the project already reads from show without being added.
+  const [addedSources, setAddedSources] = useState([]);
+  const shownSources = taskSources.filter((source) => source.has(values) || addedSources.includes(source.key));
+  const hiddenSources = taskSources.filter((source) => !shownSources.includes(source));
+  const removeSource = (source) => {
+    setValues((previous) => ({ ...previous, ...source.clear }));
+    setAddedSources((previous) => previous.filter((key) => key !== source.key));
+  };
   // What the chosen client is tied to (a Linear initiative, a ClickUp workspace): from the clients we were given, else asked for.
   const clientSlug = project?.client_slug || values.client;
   const [fetchedClient, setFetchedClient] = useState(null);
@@ -375,41 +414,57 @@ export default function ProjectForm({ project, clients, defaultClient, accounts 
         </details>
       </FormSection>
 
-      <FormSection title="Task sources" description="The places this project reads its tasks from. Leave a source empty to skip it.">
-        <SourceGroup source="github" name="GitHub">
-          <GithubReposField projectName={values.name} repos={values.github_repos} onChange={(repos) => setValues((previous) => ({ ...previous, github_repos: repos }))} />
-          <AccountSelect provider="github" label="GitHub" accounts={accounts} value={values.github_account_id} onChange={pick('github_account_id')} />
-        </SourceGroup>
-        <SourceGroup source="clickup" name="ClickUp">
-          <TargetsField key={`clickup-${workspace?.id || 'none'}`} provider="clickup" tie={clickupTie} label="Lists, folders and spaces" placeholder="Search spaces, folders and lists, or paste a ClickUp URL"
-            help={`Pick from your connected ClickUp accounts, or paste a URL or id and press Add. A folder or space includes every list in it.${workspace ? ` Places in ${workspace.name || 'the client’s workspace'} are listed first.` : ' Tie the client to a ClickUp workspace (in its settings) to see its places first.'}`}
-            targets={values.clickup_targets} onChange={(targets) => setValues((previous) => ({ ...previous, clickup_targets: targets }))} />
-          <AccountSelect provider="clickup" label="ClickUp" accounts={accounts} value={values.clickup_account_id} onChange={pick('clickup_account_id')} />
-        </SourceGroup>
-        <SourceGroup source="linear" name="Linear">
-          <TargetsField key={`linear-${initiative?.id || 'none'}`} provider="linear" tie={linearTie} label="Teams and projects" placeholder="Search teams and projects, or paste a Linear URL"
-            help={`Pick from your connected Linear accounts, or type a team key (ENG) or paste a team or project URL and press Add.${initiative ? ` Projects in ${initiative.name || 'the client’s initiative'} are listed first.` : ' Tie the client to a Linear initiative (in its settings) to see its projects first.'}`}
-            targets={values.linear_targets} onChange={(targets) => setValues((previous) => ({ ...previous, linear_targets: targets }))} />
-          <AccountSelect provider="linear" label="Linear" accounts={accounts} value={values.linear_account_id} onChange={pick('linear_account_id')} />
-        </SourceGroup>
-        <SourceGroup source="jira" name="Jira">
-          <TargetsField provider="jira" label="Projects" placeholder="Search Jira projects, or type a key (WEB) or paste a link"
-            help="Pick from your connected Jira accounts, or type a project key or paste a link to the project or one of its issues and press Add."
-            targets={values.jira_targets} onChange={(targets) => setValues((previous) => ({ ...previous, jira_targets: targets }))} />
-          <AccountSelect provider="jira" label="Jira" accounts={accounts} value={values.jira_account_id} onChange={pick('jira_account_id')} />
-        </SourceGroup>
-        <fieldset className="form-field form-field-wide border-t border-border pt-4">
-          <legend className="form-label mb-2">Which issues and tasks to pull</legend>
-          <label className="flex items-center gap-2 text-sm">
-            <input type="radio" name="assigned_only" checked={values.assigned_only} onChange={() => setValues((previous) => ({ ...previous, assigned_only: true }))} />
-            Only those assigned to me (the connected account reading the project)
-          </label>
-          <label className="flex items-center gap-2 text-sm">
-            <input type="radio" name="assigned_only" checked={!values.assigned_only} onChange={() => setValues((previous) => ({ ...previous, assigned_only: false }))} />
-            All open issues and tasks
-          </label>
-          <span className="form-help">Applies to GitHub, ClickUp, Linear and Jira alike.</span>
-        </fieldset>
+      <FormSection title="Task sources" description="The places this project reads its tasks from. Add a source to start reading from it.">
+        {shownSources.map((source) => (
+          <SourceGroup key={source.key} source={source.key} name={source.name} onRemove={() => removeSource(source)}>
+            {source.key === 'github' ? (
+              <>
+                <GithubReposField projectName={values.name} repos={values.github_repos} onChange={(repos) => setValues((previous) => ({ ...previous, github_repos: repos }))} />
+                <AccountSelect provider="github" label="GitHub" accounts={accounts} value={values.github_account_id} onChange={pick('github_account_id')} />
+              </>
+            ) : null}
+            {source.key === 'clickup' ? (
+              <>
+                <TargetsField key={`clickup-${workspace?.id || 'none'}`} provider="clickup" tie={clickupTie} label="Lists, folders and spaces" placeholder="Search spaces, folders and lists, or paste a ClickUp URL"
+                  help={`Pick from your connected ClickUp accounts, or paste a URL or id and press Add. A folder or space includes every list in it.${workspace ? ` Places in ${workspace.name || 'the client’s workspace'} are listed first.` : ' Tie the client to a ClickUp workspace (in its settings) to see its places first.'}`}
+                  targets={values.clickup_targets} onChange={(targets) => setValues((previous) => ({ ...previous, clickup_targets: targets }))} />
+                <AccountSelect provider="clickup" label="ClickUp" accounts={accounts} value={values.clickup_account_id} onChange={pick('clickup_account_id')} />
+              </>
+            ) : null}
+            {source.key === 'linear' ? (
+              <>
+                <TargetsField key={`linear-${initiative?.id || 'none'}`} provider="linear" tie={linearTie} label="Teams and projects" placeholder="Search teams and projects, or paste a Linear URL"
+                  help={`Pick from your connected Linear accounts, or type a team key (ENG) or paste a team or project URL and press Add.${initiative ? ` Projects in ${initiative.name || 'the client’s initiative'} are listed first.` : ' Tie the client to a Linear initiative (in its settings) to see its projects first.'}`}
+                  targets={values.linear_targets} onChange={(targets) => setValues((previous) => ({ ...previous, linear_targets: targets }))} />
+                <AccountSelect provider="linear" label="Linear" accounts={accounts} value={values.linear_account_id} onChange={pick('linear_account_id')} />
+              </>
+            ) : null}
+            {source.key === 'jira' ? (
+              <>
+                <TargetsField provider="jira" label="Projects" placeholder="Search Jira projects, or type a key (WEB) or paste a link"
+                  help="Pick from your connected Jira accounts, or type a project key or paste a link to the project or one of its issues and press Add."
+                  targets={values.jira_targets} onChange={(targets) => setValues((previous) => ({ ...previous, jira_targets: targets }))} />
+                <AccountSelect provider="jira" label="Jira" accounts={accounts} value={values.jira_account_id} onChange={pick('jira_account_id')} />
+              </>
+            ) : null}
+          </SourceGroup>
+        ))}
+        {!shownSources.length ? <p className="form-field-wide col-span-full text-sm text-muted-foreground">No task sources yet: this project reads no tasks until you add one.</p> : null}
+        {hiddenSources.length ? <div className="form-field-wide col-span-full"><AddSource sources={hiddenSources} onAdd={(key) => setAddedSources((previous) => [...previous, key])} /></div> : null}
+        {shownSources.length ? (
+          <fieldset className="form-field form-field-wide border-t border-border pt-4">
+            <legend className="form-label mb-2">Which issues and tasks to pull</legend>
+            <label className="flex items-center gap-2 text-sm">
+              <input type="radio" name="assigned_only" checked={values.assigned_only} onChange={() => setValues((previous) => ({ ...previous, assigned_only: true }))} />
+              Only those assigned to me (the connected account reading the project)
+            </label>
+            <label className="flex items-center gap-2 text-sm">
+              <input type="radio" name="assigned_only" checked={!values.assigned_only} onChange={() => setValues((previous) => ({ ...previous, assigned_only: false }))} />
+              All open issues and tasks
+            </label>
+            <span className="form-help">Applies to {shownSources.map((source) => source.name).join(', ').replace(/, ([^,]*)$/, ' and $1')}.</span>
+          </fieldset>
+        ) : null}
       </FormSection>
 
       <FormSection title="Notes" description="Documents that belong to this project.">

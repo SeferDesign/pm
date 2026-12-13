@@ -84,7 +84,7 @@ export default function ClientForm({ client, notesRoot = null, initial = {} }) {
       <div className="form-field form-field-wide">
         <span className="form-label">Planned on</span>
         <RhythmField value={values.rhythm} onChange={(rhythm) => setValues((previous) => ({ ...previous, rhythm }))} />
-        <span className="form-help">The weekdays (and, if you like, only the mornings or afternoons) this client&apos;s work is planned on, such as Tuesdays and Thursdays. The day and week planners group its tasks there and keep to them, unless something is late, due before the next such day, or you planned it for another day. None chosen: any day.</span>
+        <span className="form-help">The weekdays (and, if you like, only the mornings or afternoons) this client&apos;s work is planned on, such as Tuesdays and Thursdays. The day and week planners suggest those days and group its tasks there, but use other days when those are full, and for anything late, due before the next such day, or planned by you for another day. None chosen: any day.</span>
       </div>
       <div className="form-field form-field-wide">
         <label className="form-label" htmlFor="client-retainer">Retainer</label>

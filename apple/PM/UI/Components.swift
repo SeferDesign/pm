@@ -354,7 +354,8 @@ struct IconSegments<Value: Hashable>: View {
                 let option = options[index]
                 let chosen = option.value == selection
                 Button { selection = option.value } label: {
-                    Label(option.title, icon: option.icon).font(Theme.small)
+                    // One line, never squeezed: when there is no room the control keeps its size and its row scrolls or moves.
+                    Label(option.title, icon: option.icon).font(Theme.small).lineLimit(1).fixedSize()
                         .padding(.horizontal, 10).padding(.vertical, 4)
                         .foregroundStyle(chosen ? Theme.primary : Theme.secondary)
                         .background(RoundedRectangle(cornerRadius: 6).fill(chosen ? Theme.selected : .clear))
@@ -366,6 +367,7 @@ struct IconSegments<Value: Hashable>: View {
         }
         .padding(2)
         .overlay(RoundedRectangle(cornerRadius: 8).stroke(Theme.divider))
+        .fixedSize()
     }
 }
 
@@ -518,6 +520,8 @@ struct QuietButtonStyle: ButtonStyle {
         var body: some View {
             let lit = hovering && enabled
             configuration.label
+                // A Label in a list or form row on iOS is drawn as its icon alone, which left buttons blank: always show both.
+                .labelStyle(.titleAndIcon)
                 .font(Theme.small.weight(.medium))
                 .lineLimit(1).fixedSize()
                 .foregroundStyle(prominent ? Theme.onAccent : Theme.primary)
@@ -553,6 +557,8 @@ struct TintedButtonStyle: ButtonStyle {
 
         var body: some View {
             configuration.label
+                // A Label in a list or form row on iOS is drawn as its icon alone, which left buttons blank: always show both.
+                .labelStyle(.titleAndIcon)
                 .font(Theme.small.weight(.medium))
                 .lineLimit(1).fixedSize()
                 .foregroundStyle(tint)
