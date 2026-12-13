@@ -197,6 +197,7 @@ Mac and run by hand.
 - [docs/sources.md](docs/sources.md): GitHub, ClickUp and Linear and how they become tasks, plus planning and history.
 - [docs/usage.md](docs/usage.md): what agents used and cost, on a task, a client and for the account, and Claude's limits.
 - [docs/accounts.md](docs/accounts.md): connecting GitHub, ClickUp, Linear, Google and Biz accounts.
+- [docs/1password.md](docs/1password.md): what pm does with 1Password and the ways it could go further (exploration, nothing built).
 - [docs/planning.md](docs/planning.md): planning a day or week from your calendars and tasks, with AI, and the Google setup.
 - [docs/authentication.md](docs/authentication.md): users, sign-in, sessions, API keys, and how the `pm` command and Mac app sign in.
 - [docs/notifications.md](docs/notifications.md): what pm tells you (review requests, your pull requests, overdue, agents, failing sources), push and email, and the daily digest.
