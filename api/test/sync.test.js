@@ -77,3 +77,23 @@ test('a project with several GitHub repositories reads each, and dropping one re
   await runSync(store, { sources: ['github'], settings, fetch, now: new Date('2026-12-08T10:10:00Z') });
   assert.deepEqual(store.tasks.map((task) => task.scope), ['github:acme/api']);
 });
+
+test('a repository whose pull request checks the token cannot read still syncs, and the sources page is told what is missing', async () => {
+  const store = new MemoryStore();
+  const client = await store.createClient({ slug: 'acme', name: 'Acme' });
+  await store.createProject({ client_id: client.id, slug: 'web', name: 'Web', github_repos: ['acme/web'], assigned_only: false });
+  const fetch = async (url) => {
+    if (url.endsWith('/graphql')) return { ok: true, status: 200, json: async () => ({ data: { repository: { p3: { reviewDecision: 'APPROVED', headRefName: 'fix' } } }, errors: [{ message: 'Resource not accessible by personal access token' }] }) };
+    return { ok: true, json: async () => [{ number: 3, title: 'Fix', state: 'open', pull_request: {} }] };
+  };
+  const results = await runSync(store, { sources: ['github'], settings: { githubToken: 'gh' }, fetch });
+  assert.equal(results.github.ok, true);
+  assert.equal(store.tasks[0].pr_review, 'approved');
+  const [run] = await store.listSyncRuns();
+  assert.deepEqual(run.problems, []);
+  assert.match(run.notes[0].message, /Checks and reviews of its pull requests could not be read \(Resource not accessible by personal access token\)/);
+  // Once the token can read them, the note goes.
+  const fine = async (url) => (url.endsWith('/graphql') ? { ok: true, status: 200, json: async () => ({ data: { repository: { p3: { reviewDecision: 'APPROVED' } } } }) } : fetch(url));
+  await runSync(store, { sources: ['github'], settings: { githubToken: 'gh' }, fetch: fine });
+  assert.deepEqual((await store.listSyncRuns())[0].notes, []);
+});

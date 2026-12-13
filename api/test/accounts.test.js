@@ -94,14 +94,15 @@ test('projects use their pinned account, or whichever connected account can read
   await store.createProject({ client_id: client.id, slug: 'b', name: 'B', github_repos: ['mine/b'], github_account_id: 1, assigned_only: false });
   const used = [];
   const fetch = async (url, { headers }) => {
-    used.push([url.split('/repos/')[1].split('/issues')[0], headers.Authorization, new URL(url).searchParams.get('assignee')]);
+    used.push([url.split('/repos/')[1].split(/\/(?:issues|pulls)/)[0], headers.Authorization, new URL(url).searchParams.get('assignee')]);
     // Only the personal account can see acme/a; mine/b is visible to nobody but is pinned to "work".
+    if (url.includes('acme/a/pulls') && headers.Authorization === 'Bearer tok-personal') return { ok: true, json: async () => [] };
     if (url.includes('acme/a') && headers.Authorization === 'Bearer tok-personal') return { ok: true, json: async () => [{ number: 1, title: 'Bug', state: 'open' }] };
     return { ok: false, status: 404, json: async () => ({ message: 'Not Found' }) };
   };
   const results = await runSync(store, { sources: ['github'], settings: { tokenKey: key }, fetch });
-  // Each account filters by its own login (no lookup needed); project b pulls everything.
-  assert.deepEqual(used, [['acme/a', 'Bearer tok-work', 'work'], ['acme/a', 'Bearer tok-personal', 'personal'], ['mine/b', 'Bearer tok-work', null]]);
+  // Each account filters by its own login (no lookup needed), and also reads the pull requests that login wrote or is asked to review; project b pulls everything.
+  assert.deepEqual(used, [['acme/a', 'Bearer tok-work', 'work'], ['acme/a', 'Bearer tok-personal', 'personal'], ['acme/a', 'Bearer tok-personal', null], ['mine/b', 'Bearer tok-work', null]]);
   assert.equal(store.tasks.length, 1);
   assert.equal(results.github.ok, false);
   assert.match(results.github.message, /work: GitHub mine\/b: Not Found/);

@@ -382,7 +382,10 @@ export class MemoryStore {
     for (const [scope, item] of this.syncScopes || []) if (item.source === source && !liveScopes.includes(scope)) this.syncScopes.delete(scope);
   }
   async listSyncRuns() {
-    return [...this.syncRuns.values()].map((run) => ({ ...run, problems: [...(this.syncScopes?.values() || [])].filter((item) => item.source === run.source && !item.ok) }));
+    const scopes = [...(this.syncScopes?.values() || [])];
+    return [...this.syncRuns.values()].map((run) => ({ ...run,
+      problems: scopes.filter((item) => item.source === run.source && !item.ok),
+      notes: scopes.filter((item) => item.source === run.source && item.ok && item.message) }));
   }
   async listAccounts({ provider, withTokens = false } = {}) {
     return this.accounts.filter((account) => !provider || account.provider === provider)

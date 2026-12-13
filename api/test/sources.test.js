@@ -173,3 +173,30 @@ test('ClickUp reads several lists at once, and a task in two of them is filed un
   assert.equal(tasks.find((task) => task.external_id === 'shared').section, 'List 1');
   assert.ok(most > 1 && most <= 4, `${most} lists were read at once`);
 });
+
+test('under "only mine", a GitHub pull request you wrote or were asked to review is yours without being assigned to you', async () => {
+  const calls = [];
+  const pull = (number, user, reviewers = []) => ({ number, title: `PR ${number}`, state: 'open', user: { login: user }, requested_reviewers: reviewers.map((login) => ({ login })), html_url: `u${number}` });
+  const fetch = async (url) => {
+    calls.push(String(url));
+    if (url.endsWith('/graphql')) return { ok: true, status: 200, json: async () => ({ data: { repository: {} } }) };
+    if (url.includes('/issues?')) return { ok: true, json: async () => [{ number: 5, title: 'Assigned to me', state: 'open', user: { login: 'sam' } }, { number: 6, title: 'PR assigned to me', state: 'open', pull_request: {}, user: { login: 'sam' } }] };
+    const page = Number(new URL(url).searchParams.get('page'));
+    return { ok: true, json: async () => (page === 1 ? [pull(6, 'sam'), pull(7, 'Rob'), pull(8, 'sam', ['rob']), pull(9, 'sam', ['dana'])] : []) };
+  };
+  const mine = await fetchRepoIssues('o/r', { token: 'x', fetch, assignee: 'rob' });
+  // The assigned issue and pull request, then the ones rob wrote (7) or is asked to review (8); 6 is not read twice, 9 is not his.
+  assert.deepEqual(mine.map((task) => task.external_id), ['o/r#5', 'o/r#6', 'o/r#7', 'o/r#8']);
+  assert.deepEqual(mine.filter((task) => task.kind === 'pr').map((task) => task.author), ['sam', 'Rob', 'sam']);
+  assert.equal(calls.some((url) => url.includes('/pulls?')), true);
+  // Everything is read when nothing is asked of "mine": no second read of the pull requests.
+  calls.length = 0;
+  await fetchRepoIssues('o/r', { token: 'x', fetch });
+  assert.equal(calls.some((url) => url.includes('/pulls?')), false);
+});
+
+test('a GitHub pull request read cut short by the page limit fails when looking for yours too', async () => {
+  const fetch = async (url) => (String(url).includes('/issues?') ? { ok: true, json: async () => [] }
+    : { ok: true, json: async () => Array.from({ length: 100 }, (_, index) => ({ number: index + 1, title: 't', state: 'open', user: { login: 'sam' } })) });
+  await assert.rejects(fetchRepoIssues('o/r', { token: 'x', fetch, assignee: 'rob', maxPages: 2 }), /more than 200 open items/);
+});

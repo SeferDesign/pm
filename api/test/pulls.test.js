@@ -46,6 +46,22 @@ test('the sync adds status to open pull requests only, and leaves them bare if G
   assert.equal(broken[0].pr_checks, undefined);
 });
 
+test('when GitHub will not give a pull request\'s checks, the sync says why instead of showing nothing', async () => {
+  const answer = (body, status = 200) => async () => ({ ok: status < 400, status, json: async () => body });
+  // Refused outright (a token without the permission).
+  const refused = [{ kind: 'pr', number: 9 }];
+  const note = await addPullRequestStatus('acme/site', refused, { token: 't', fetch: answer({ message: 'Resource not accessible by personal access token' }, 403) });
+  assert.match(note, /^Checks and reviews of its pull requests could not be read \(Resource not accessible by personal access token\)\. The token needs read access to Pull requests, Commit statuses and Checks/);
+  // Part of it refused: the pull request still has what GitHub did give.
+  const partial = [{ kind: 'pr', number: 9 }];
+  const partialNote = await addPullRequestStatus('acme/site', partial, { token: 't', fetch: answer({ data: { repository: { p9: { ...pullNode, commits: null } } }, errors: [{ type: 'FORBIDDEN', message: 'Resource not accessible by personal access token' }] }) });
+  assert.match(partialNote, /Resource not accessible/);
+  assert.equal(partial[0].pr_review, 'changes_requested');
+  // All good, or nothing to read: no note.
+  assert.equal(await addPullRequestStatus('acme/site', [{ kind: 'pr', number: 9 }], { token: 't', fetch: graphqlFetch([]) }), null);
+  assert.equal(await addPullRequestStatus('acme/site', [{ kind: 'issue', number: 1 }], { token: 't', fetch: answer({}, 500) }), null);
+});
+
 test('the details name each failing check and open thread, and only failing suites are re-run', async () => {
   const calls = [];
   const fetch = graphqlFetch(calls);
