@@ -26,6 +26,11 @@ use sha2::{Digest, Sha256};
 use crate::api::Api;
 use crate::out::code_of;
 
+/// Today's date in UTC, "2026-12-09" (names conflict copies of notes).
+pub fn today() -> String {
+    chrono::Utc::now().format("%F").to_string()
+}
+
 /// Where the notes are kept on this Mac: `~/.pm/notes` (under PM_HOME when that is set).
 pub fn folder() -> Result<PathBuf> {
     Ok(crate::config::home()?.join("notes"))

@@ -15,7 +15,6 @@ mod launch;
 mod login;
 #[cfg(test)]
 mod main_tests;
-mod notes;
 mod notes_cmd;
 mod notify_cmd;
 mod oauth;

@@ -214,9 +214,7 @@ pub(crate) fn default_plan_day(today: &str, hour: i64) -> String {
 }
 
 pub(crate) fn planning_day() -> String {
-    let hour = std::process::Command::new("date").arg("+%H").output().ok()
-        .and_then(|output| String::from_utf8_lossy(&output.stdout).trim().parse::<i64>().ok()).unwrap_or(0);
-    default_plan_day(&today(), hour)
+    default_plan_day(&today(), i64::from(chrono::Timelike::hour(&chrono::Local::now())))
 }
 
 /// The day to plan a task for, or to make it due: `None` clears it. `today` is "YYYY-MM-DD".
