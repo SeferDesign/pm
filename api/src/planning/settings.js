@@ -41,7 +41,15 @@ export const defaultPlanning = {
   calendar_use: {},
   event_prefix: '',
   // Where pm's web app is reached from your calendar (events link back to it). Empty: the address you book the plan from.
-  app_url: ''
+  app_url: '',
+  // Planning ahead on a schedule (see auto.js): on the weekdays in `auto_day_days` (0 is Sunday) at `auto_day_time`, plan the next
+  // working day; on `auto_week_day` at `auto_week_time`, plan next week. Off until you switch it on.
+  auto_day: false,
+  auto_day_days: [0, 1, 2, 3, 4],
+  auto_day_time: '17:00',
+  auto_week: false,
+  auto_week_day: 5,
+  auto_week_time: '15:00'
 };
 
 const fail = (message) => { throw Object.assign(new Error(message), { status: 400 }); };
@@ -95,6 +103,16 @@ export function normalizePlanning(input = {}, { strict = true } = {}) {
       fail(`${settings.timezone} is not a time zone`);
     }
   }
+  settings.auto_day = Boolean(merged.auto_day);
+  settings.auto_week = Boolean(merged.auto_week);
+  settings.auto_day_days = [...new Set((Array.isArray(merged.auto_day_days) ? merged.auto_day_days : []).map(Number))].filter((day) => Number.isInteger(day) && day >= 0 && day <= 6).sort();
+  if (strict && settings.auto_day && !settings.auto_day_days.length) fail('Pick at least one day to plan the next day on');
+  for (const [name, label] of [['auto_day_time', 'The time to plan the next day'], ['auto_week_time', 'The time to plan next week']]) {
+    if (toMinutes(merged[name]) === null) fail(`${label} needs a time like 5pm`);
+    settings[name] = canonicalTime(merged[name]);
+  }
+  settings.auto_week_day = Number(merged.auto_week_day);
+  if (!Number.isInteger(settings.auto_week_day) || settings.auto_week_day < 0 || settings.auto_week_day > 6) fail('Pick a day of the week to plan next week on');
   const target = merged.target_calendar;
   const use = merged.calendar_use && typeof merged.calendar_use === 'object' && !Array.isArray(merged.calendar_use) ? merged.calendar_use : {};
   settings.calendar_use = Object.fromEntries(Object.entries(use).filter(([id]) => /^\d+$/.test(id)).map(([id, value]) => [id, Boolean(value)]));

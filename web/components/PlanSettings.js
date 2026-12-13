@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
@@ -17,6 +18,8 @@ import { clock, parseClock } from '../lib/plan.js';
 const weekdayNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 // The API numbers days like JavaScript: 0 is Sunday, 1 is Monday.
 const weekdayNumbers = [1, 2, 3, 4, 5, 6, 0];
+// Plan ahead's weekdays, Monday first (the API's numbers: 0 is Sunday).
+const weekdayLong = { 1: 'Monday', 2: 'Tuesday', 3: 'Wednesday', 4: 'Thursday', 5: 'Friday', 6: 'Saturday', 0: 'Sunday' };
 const breakText = (breaks, locale) => breaks.map((item) => `${clock(item.start, locale)}-${clock(item.end, locale)}`).join(', ');
 
 /** "12pm-12:45pm" (or 12:00-12:45) for each break; the API reads either way of writing a time. */
@@ -38,6 +41,7 @@ export default function PlanSettings({ settings, calendars, target }) {
   const list = calendars;
   const set = (field) => (event) => setValues((previous) => ({ ...previous, [field]: event.target.type === 'checkbox' ? event.target.checked : event.target.value }));
   const number = (field) => (event) => setValues((previous) => ({ ...previous, [field]: event.target.value === '' ? '' : Number(event.target.value) }));
+  const toggleAutoDay = (day) => setValues((previous) => ({ ...previous, auto_day_days: previous.auto_day_days.includes(day) ? previous.auto_day_days.filter((item) => item !== day) : [...previous.auto_day_days, day].sort((a, b) => a - b) }));
   const toggleDay = (day) => setValues((previous) => ({ ...previous, workdays: previous.workdays.includes(day) ? previous.workdays.filter((item) => item !== day) : [...previous.workdays, day].sort((a, b) => a - b) }));
 
   async function submit(event) {
@@ -52,6 +56,7 @@ export default function PlanSettings({ settings, calendars, target }) {
           lunch_minutes: values.lunch_minutes, lunch_start: values.lunch_start, lunch_end: values.lunch_end,
           buffer_minutes: values.buffer_minutes, default_task_minutes: values.default_task_minutes, task_minutes_min: values.task_minutes_min, task_minutes_max: values.task_minutes_max, min_block_minutes: values.min_block_minutes,
           max_block_minutes: values.max_block_minutes, max_focus_minutes: values.max_focus_minutes, plan_by: values.plan_by, use_claude: values.use_claude,
+          auto_day: values.auto_day, auto_day_days: values.auto_day_days, auto_day_time: values.auto_day_time, auto_week: values.auto_week, auto_week_day: Number(values.auto_week_day), auto_week_time: values.auto_week_time,
           claude_model: values.model || null, preferences: values.preferences, event_prefix: values.event_prefix, app_url: values.app_url || '', timezone: values.timezone || null
         }
       });
@@ -117,6 +122,38 @@ export default function PlanSettings({ settings, calendars, target }) {
           {field('Most planned in a day (minutes)', <Input type="number" min={30} max={1440} value={values.max_focus_minutes} onChange={number('max_focus_minutes')} />, 'Keeps a day from being packed solid.')}
           {field('pm address for event links', <Input value={values.app_url || ''} onChange={set('app_url')} placeholder="https://your-mac.tailnet.ts.net:8443" />, 'Planned by project, an event’s description is a link to the project in pm. Blank uses the address you book the plan from.')}
           {field('Prefix for events', <Input value={values.event_prefix} onChange={set('event_prefix')} placeholder="pm: " />, 'Added to the title of events pm creates.')}
+        </div>
+      </section>
+
+      <section className="form-section" id="plan-ahead">
+        <h2>Plan ahead</h2>
+        <div className="record-form">
+          <span className="form-help form-field-wide">pm can make the plan for you on a schedule, as a proposal to review: nothing reaches your calendar until you book it. If the day or week already has a plan, it is adjusted (what is new is added, what no longer fits or is done is taken out) rather than replaced, and the changes are noted on the plan.</span>
+          <label className="form-field form-field-wide flex-row items-center gap-2">
+            <input type="checkbox" checked={values.auto_day} onChange={set('auto_day')} />
+            <span className="form-label">Plan the next working day automatically</span>
+          </label>
+          <div className="form-field form-field-wide">
+            <span className="form-label">Plan on</span>
+            <div className="flex flex-wrap gap-3">
+              {weekdayNumbers.map((day, index) => (
+                <label key={day} className="flex items-center gap-1.5 text-sm"><input type="checkbox" disabled={!values.auto_day} checked={values.auto_day_days.includes(day)} onChange={() => toggleAutoDay(day)} /> {weekdayNames[index]}</label>
+              ))}
+            </div>
+            <span className="form-help">The evening before is typical: Friday plans Monday.</span>
+          </div>
+          {field('Time of day', <Input type="time" aria-label="Time to plan the next day" value={values.auto_day_time} onChange={set('auto_day_time')} disabled={!values.auto_day} required />)}
+          <label className="form-field form-field-wide flex-row items-center gap-2">
+            <input type="checkbox" checked={values.auto_week} onChange={set('auto_week')} />
+            <span className="form-label">Plan next week automatically</span>
+          </label>
+          {field('Week planned on', (
+            <select className="form-select w-40" aria-label="Day to plan next week on" value={values.auto_week_day} onChange={set('auto_week_day')} disabled={!values.auto_week}>
+              {weekdayNumbers.map((day) => <option key={day} value={day}>{weekdayLong[day]}</option>)}
+            </select>
+          ))}
+          {field('Time of day', <Input type="time" aria-label="Time to plan next week" value={values.auto_week_time} onChange={set('auto_week_time')} disabled={!values.auto_week} required />, 'Next week starts on the next Monday.')}
+          <span className="form-help form-field-wide">To be told when a plan is ready (a notification, an email, or both), choose how in <Link href="/settings/account/notifications" className="underline underline-offset-4">Settings → Notifications</Link> and keep “Plans made ahead” on. The AI plans it when it is on and <code>pm agent</code> is running; otherwise the rules do.</span>
         </div>
       </section>
 

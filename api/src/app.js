@@ -25,6 +25,7 @@ import { projectsRoutes } from './routes/projects.js';
 import { notesRoutes } from './routes/notes.js';
 import { notificationsRoutes } from './routes/notifications.js';
 import { createNotifier } from './notifications/service.js';
+import { createAutoPlanner } from './planning/auto.js';
 import { tasksRoutes } from './routes/tasks.js';
 import { usageRoutes } from './routes/usage.js';
 import { systemRoutes } from './routes/system.js';
@@ -305,6 +306,12 @@ export function createApp({
   usageRoutes({ findClient, findTask, store, v1 });
   tasksRoutes({ credentialsNow, fetch, findClient, findProject, findTask, followUpFor, pullRequestOf, readPullRequest, store, sync, taskForLaunch, v1, writeAtSource });
   systemRoutes({ agentStatus, credentialsNow, fetch, findClient, findProject, findTask, followUpFor, google, latestRelease, oauth, pulse, store, sync, taskForLaunch, v1, writeAtSource });
+
+  // Plans the next day or week on the schedules people set (planning/auto.js); the server runs its `tick` on a timer.
+  app.autoPlanner = createAutoPlanner({
+    store,
+    buildDeps: async (userId) => ({ locale: 'en-US', userId, store, credentials: await credentialsNow(), fetch, google, agentOnline: async () => (await agentStatus()).online })
+  });
 
   app.use((req, res) => res.status(404).json({ error: 'Route not found', path: req.path }));
 

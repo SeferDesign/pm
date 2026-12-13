@@ -3,9 +3,9 @@ import { sqlTime, isoTime, threadIdOf, externalKey, clientColorSql, presentTask,
 // Plans: part of the flat MySqlStore API (see ../store.js).
 export const plansMethods = {
   async createPlan(plan) {
-    const [result] = await this.pool.query(`INSERT INTO plans (user_id, kind, plan_by, start_date, end_date, status, source, summary, note, instruction, blocks, deferred, request)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [plan.user_id ?? null, plan.kind, plan.plan_by || 'task', plan.start_date, plan.end_date, plan.status || 'proposed', plan.source || 'rules', plan.summary ?? null,
-      plan.note ?? null, plan.instruction ?? null, JSON.stringify(plan.blocks || []), JSON.stringify(plan.deferred || []), plan.request ? JSON.stringify(plan.request) : null]);
+    const [result] = await this.pool.query(`INSERT INTO plans (user_id, kind, plan_by, origin, start_date, end_date, status, source, summary, note, instruction, blocks, deferred, considered, request)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, [plan.user_id ?? null, plan.kind, plan.plan_by || 'task', plan.origin ?? null, plan.start_date, plan.end_date, plan.status || 'proposed', plan.source || 'rules', plan.summary ?? null,
+      plan.note ?? null, plan.instruction ?? null, JSON.stringify(plan.blocks || []), JSON.stringify(plan.deferred || []), plan.considered ? JSON.stringify(plan.considered) : null, plan.request ? JSON.stringify(plan.request) : null]);
     return this.getPlan(result.insertId);
   },
 
@@ -16,7 +16,7 @@ export const plansMethods = {
 
   async updatePlan(id, changes) {
     const fields = pick(changes, ['status', 'source', 'summary', 'note', 'instruction', 'revision', 'locked_at', 'request']);
-    for (const name of ['blocks', 'deferred', 'ignored_events']) if (changes[name] !== undefined) fields[name] = JSON.stringify(changes[name]);
+    for (const name of ['blocks', 'deferred', 'considered', 'ignored_events']) if (changes[name] !== undefined) fields[name] = JSON.stringify(changes[name]);
     if (fields.request !== undefined && fields.request !== null) fields.request = JSON.stringify(fields.request);
     if (Object.keys(fields).length) await this.pool.query('UPDATE plans SET ? WHERE id = ?', [fields, id]);
     return this.getPlan(id);

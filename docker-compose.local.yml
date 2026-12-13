@@ -87,6 +87,7 @@ services:
       APNS_TEAM_ID: ${APNS_TEAM_ID:-}
       APNS_TOPIC: ${APNS_TOPIC:-}
       NOTIFY_INTERVAL_SECONDS: ${NOTIFY_INTERVAL_SECONDS:-60}
+      AUTO_PLAN_INTERVAL_SECONDS: ${AUTO_PLAN_INTERVAL_SECONDS:-60}
       # Where the web app is reached from (sign-in links, passkeys, the pm command's browser sign-in): the direct port works
       # without the TLS proxy. Both addresses are allowed to call the API.
       PUBLIC_APP_URL: http://localhost:9102

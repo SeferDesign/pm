@@ -6,7 +6,8 @@
     "overdue": true,
     "assigned": false,
     "agent": true,
-    "source": true
+    "source": true,
+    "plan": true
   },
   "digest": false,
   "digest_time": "08:00",
@@ -49,6 +50,11 @@
       "key": "source",
       "label": "Sources failing",
       "description": "A source keeps failing to sync, such as an expired token"
+    },
+    {
+      "key": "plan",
+      "label": "Plans made ahead",
+      "description": "A plan pm made for you on a schedule is ready, or one you had was adjusted"
     }
   ],
   "email": "me@example.com",
