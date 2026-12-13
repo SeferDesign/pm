@@ -21,6 +21,19 @@ struct ModelTests {
         #expect(release.free == nil)
     }
 
+    @Test func planningAheadDecodesWithDefaultsAndKeepsWhatTheServerSays() throws {
+        // An older server says nothing about it: off, with the usual evenings and Friday afternoon.
+        let none = try decoder.decode(PlanAheadSettings.self, from: Data(##"{"work_start":"08:30"}"##.utf8))
+        #expect(!none.autoDay && !none.autoWeek && none.autoDayDays == [0, 1, 2, 3, 4] && none.autoDayTime == "17:00" && none.autoWeekDay == 5 && none.autoWeekTime == "15:00")
+        let set = try decoder.decode(PlanAheadSettings.self, from: Data(##"{"auto_day":true,"auto_day_days":[4,5],"auto_day_time":"18:30","auto_week":true,"auto_week_day":0,"auto_week_time":"09:00","work_start":"08:30"}"##.utf8))
+        #expect(set.autoDay && set.autoDayDays == [4, 5] && set.autoDayTime == "18:30" && set.autoWeek && set.autoWeekDay == 0 && set.autoWeekTime == "09:00")
+        // What is sent back uses the API's names.
+        let encoder = JSONEncoder()
+        encoder.keyEncodingStrategy = .convertToSnakeCase
+        let sent = try JSONSerialization.jsonObject(with: encoder.encode(set)) as? [String: Any]
+        #expect(sent?["auto_day_days"] as? [Int] == [4, 5] && sent?["auto_week_day"] as? Int == 0)
+    }
+
     @Test func theWeeklyReviewDecodesPerClient() throws {
         let task = ##"{"id":3,"title":"Late one","source":"linear","state":"open","focus":false,"due_date":"2026-12-10"}"##
         let found = try decoder.decode(WeeklyReview.self, from: Data(##"{"totals":{"finished":0,"slipped":1,"active":0,"upcoming":0},"clients":[{"slug":"acme","name":"Acme Co","color":"#336699","finished":[],"slipped":[\##(task)],"active":[],"upcoming":[]}],"markdown":"# Weekly review\n"}"##.utf8))

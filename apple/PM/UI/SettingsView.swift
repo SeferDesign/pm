@@ -70,7 +70,9 @@ private struct SettingsPaneForm: View {
             switch pane {
             case .account: AccountSection()
             case .tasks: TaskOpeningSection()
-            case .planning: CalendarsSection()
+            case .planning:
+                PlanAheadSection()
+                CalendarsSection()
             case .agents: AgentAppSection()
             case .notifications: NotificationsSection()
             case .permissions: PermissionsSection()
@@ -87,7 +89,7 @@ private struct SettingsPaneForm: View {
         }
         .formStyle(.grouped)
         // A topic with one section does not repeat its title above it; the shortcuts', Call Transcription's and Notifications' sections keep theirs.
-        .environment(\.showsSectionTitles, [.shortcuts, .callTranscription, .notifications].contains(pane))
+        .environment(\.showsSectionTitles, [.shortcuts, .callTranscription, .notifications, .planning].contains(pane))
         .navigationTitle(pane.title)
     }
 }

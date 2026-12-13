@@ -164,7 +164,7 @@ export function presentPlan(row) {
   if (!row) return null;
   return {
     ...row, start_date: String(row.start_date).slice(0, 10), end_date: String(row.end_date).slice(0, 10),
-    blocks: json(row.blocks), deferred: json(row.deferred), ignored_events: row.ignored_events ? json(row.ignored_events) : [], request: row.request ? json(row.request) : null,
+    blocks: json(row.blocks), deferred: json(row.deferred), considered: row.considered ? json(row.considered) : null, ignored_events: row.ignored_events ? json(row.ignored_events) : [], request: row.request ? json(row.request) : null,
     locked_at: isoTime(row.locked_at), created_at: isoTime(row.created_at), updated_at: isoTime(row.updated_at)
   };
 }

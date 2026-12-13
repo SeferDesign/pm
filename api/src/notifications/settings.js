@@ -11,13 +11,14 @@ export const eventTypes = [
   { key: 'overdue', label: 'Overdue', description: 'A task you planned, or that was due, is now overdue, or a follow-up you set is due' },
   { key: 'assigned', label: 'Assigned to you', description: 'A task newly assigned to you at its source' },
   { key: 'agent', label: 'Agents', description: 'An agent pm started finished, or is waiting on you' },
-  { key: 'source', label: 'Sources failing', description: 'A source keeps failing to sync, such as an expired token' }
+  { key: 'source', label: 'Sources failing', description: 'A source keeps failing to sync, such as an expired token' },
+  { key: 'plan', label: 'Plans made ahead', description: 'A plan pm made for you on a schedule is ready, or one you had was adjusted' }
 ];
 export const eventKeys = eventTypes.map((type) => type.key);
 
 export const defaultNotificationSettings = {
   channel: 'neither',
-  events: { review_requested: true, pr_update: true, overdue: true, assigned: false, agent: true, source: true },
+  events: { review_requested: true, pr_update: true, overdue: true, assigned: false, agent: true, source: true, plan: true },
   digest: false,
   digest_time: '08:00',
   quiet_hours: true,

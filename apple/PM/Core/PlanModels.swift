@@ -88,6 +88,8 @@ nonisolated struct Plan: Codable, Hashable, Identifiable, Sendable {
     var kind: String
     /// "project" (blocks are "Client - project") or "task".
     var by: String? = nil
+    /// "auto" for a plan pm made on a schedule (Settings → Planning → Plan ahead); nil for one you asked for.
+    var origin: String? = nil
     var startDate: String
     var endDate: String
     var status: String
@@ -125,6 +127,29 @@ nonisolated struct PlanningSettings: Codable, Hashable, Sendable {
     var planBy: String? = nil
     var useClaude: Bool
     var zone: String?
+}
+
+/// Planning ahead on a schedule (`GET`/`PATCH /planning/settings`, the `auto_*` fields): the next working day on the chosen weekdays at a time,
+/// and next week on one weekday at a time. Weekdays are the API's: 0 is Sunday. Times are "HH:MM".
+nonisolated struct PlanAheadSettings: Codable, Hashable, Sendable {
+    var autoDay = false
+    var autoDayDays = [0, 1, 2, 3, 4]
+    var autoDayTime = "17:00"
+    var autoWeek = false
+    var autoWeekDay = 5
+    var autoWeekTime = "15:00"
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        autoDay = try container.decodeIfPresent(Bool.self, forKey: .autoDay) ?? false
+        autoDayDays = try container.decodeIfPresent([Int].self, forKey: .autoDayDays) ?? [0, 1, 2, 3, 4]
+        autoDayTime = try container.decodeIfPresent(String.self, forKey: .autoDayTime) ?? "17:00"
+        autoWeek = try container.decodeIfPresent(Bool.self, forKey: .autoWeek) ?? false
+        autoWeekDay = try container.decodeIfPresent(Int.self, forKey: .autoWeekDay) ?? 5
+        autoWeekTime = try container.decodeIfPresent(String.self, forKey: .autoWeekTime) ?? "15:00"
+    }
 }
 
 nonisolated struct BlockEdit: Codable, Hashable, Sendable {

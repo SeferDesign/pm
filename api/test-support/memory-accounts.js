@@ -19,6 +19,9 @@ export function createAccountsMemory() {
     async getUserByEmail(email) {
       return users.find((user) => user.email.toLowerCase() === email.toLowerCase());
     },
+    async listUsers() {
+      return users.map((user) => ({ id: user.id, email: user.email }));
+    },
     async getPasswordResetUser(email) {
       const user = await this.getUserByEmail(email);
       return user ? { id: user.id, email: user.email } : undefined;

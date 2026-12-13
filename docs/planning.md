@@ -88,6 +88,39 @@ server (`get_capacity`) and as an **Overbooked** line in the launcher's empty st
 - **Where it is computed.** In the API, `GET /v1/capacity?from=&to=` and `POST /v1/capacity/relieve` (`{ day }` or `{ week }`), so every client says
   the same thing.
 
+## Planning ahead automatically
+
+pm can make the plan for you, so tomorrow or next week is waiting when you sit down. **Plan → Planning settings → Plan ahead** (web) and **Settings → Planning → Plan ahead**
+(Mac, iPhone and iPad) set it, for you alone:
+
+- **Plan the next working day** on the weekdays you pick, at a time you pick (by default Sunday to Thursday at 5pm, so the evening before). Friday plans Monday: the day planned is the
+  next one of your **work days**, never a Saturday you do not work.
+- **Plan next week** on one weekday at a time (by default Friday at 3pm). "Next week" is the week that starts on the next Monday, whichever day it runs on.
+
+Both are off until you switch them on. The plan is made like any other: **the rule-based plan at once, and the AI's when it is on and `pm agent` is running** (it is asked in the
+background, so nothing needs to be open). It is a **proposal to review**: nothing reaches your calendar until you approve and book it, and it says *Planned automatically* beside
+its status. The server makes it, so it happens with every app closed; a run that finds the server down is still made for up to six hours after its time. Each day or week is planned once per
+run day, and what is not possible (a week with no working days left) is skipped.
+
+**A day or week that already has a plan is adjusted, not replaced**, whether it was made by hand, by an earlier automatic run, or is booked already. The automatic run keeps every block that still works, and changes only what has to change:
+
+- a block whose task is done, waiting or no longer needs planning is **removed**;
+- a block that no longer fits (a meeting now sits on it, or your free time changed) is **moved** into the time that is left, or removed when there is none;
+- a task that is **new since the plan was made** (it was not among the tasks the plan weighed) is **added** where there is room, or listed under *did not fit*;
+- what you took out of a plan by hand is **not put back**, and nothing you moved is moved again. The AI is not asked again: **Re-run** or *ask the AI to revise* on the plan when you want that.
+
+What changed is written on the plan (*Adjusted automatically: Added Reply to the client at 9:50 AM; Moved Write the launch copy to 2 PM; Removed Fix the footer (it is done, waiting or no longer needs planning).*) and in the
+notification. When nothing changed, nothing is written and nobody is told. A **booked** plan whose blocks change goes back to *Proposed*, as it does when you edit it by hand: its events stay on your calendar until you book it again, and then
+the removed ones go.
+
+**Being told.** When a plan is ready (or adjusted, or could not be made) pm records a **Plans made ahead** notification (`kind: plan`), which reaches you as a push, an email or both, as you chose in
+Settings → Notifications (see [notifications](notifications.md)); it is on by default for everyone who chose a channel, and can be switched off there. For the AI's plan it is sent once
+the AI has answered, or after three minutes when it has not (the rule-based plan stays).
+
+Technically: `PATCH /planning/settings` takes `auto_day`, `auto_day_days` (0 is Sunday), `auto_day_time`, `auto_week`, `auto_week_day` and `auto_week_time`. The API server checks everyone once a minute
+(`AUTO_PLAN_INTERVAL_SECONDS`; `0` turns it off): `api/src/planning/auto.js`. Each run is recorded once per person, kind and day (`auto_plan_runs`), and a plan carries `origin: "auto"` and the ids of the tasks it weighed
+(`considered`), which is how a later run tells what is new. The `pm` command does not plan.
+
 ## Wrapping up the day
 
 **Wrap up** (web and Mac, iPhone and iPad; the `get_day_wrapup` MCP tool; in the Mac launcher *Wrap up my day*, under Agenda) closes the day. It lists what got **done** today
@@ -217,6 +250,7 @@ choice on the calendar itself (on, except for read-only ones such as holidays).
 | A task with no estimate and no subtasks | 60 minutes, stretched to as much as 90 or squeezed to as little as 30 to fit the gap it goes in |
 | Shortest / longest block | 25 / 120 minutes |
 | Most planned in a day | 360 minutes |
+| Plan ahead | off; when on, the next working day on Sunday to Thursday at 5pm, and next week on Friday at 3pm |
 | AI proposes plans / model | on / the default model |
 | Your preferences | blank (told to the AI each time) |
 | Event title prefix | blank |

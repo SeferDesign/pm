@@ -5,11 +5,9 @@ import { describeRules } from './rule-list.js';
 import { carryOver, dayWrapup } from './wrapup.js';
 import { calendarsFor, loadPlanning, planningZone, savePlanning } from './settings.js';
 import { capacityReport, capacityTasks, relieve } from './capacity.js';
-import { addTaskToPlan, applyProposal, createPlan, describePlan, editBlocks, ignoreEvents, rerunPlan, lockPlan, revisePlan, syncCalendars, unlockPlan, clearEventCache, upcomingMeetings, calendarEvents, completedTasks } from './service.js';
+import { addTaskToPlan, applyProposal, settleDrafting, createPlan, describePlan, editBlocks, ignoreEvents, rerunPlan, lockPlan, revisePlan, syncCalendars, unlockPlan, clearEventCache, upcomingMeetings, calendarEvents, completedTasks } from './service.js';
 
 const fail = (status, message) => { throw Object.assign(new Error(message), { status }); };
-// A plan waiting for Claude for longer than this gives up and keeps the rule-based one.
-const draftingTimeoutMs = 3 * 60_000;
 
 export function planningRoutes({ store, credentialsNow, fetch, google, agentStatus }) {
   const router = Router();
@@ -19,13 +17,7 @@ export function planningRoutes({ store, credentialsNow, fetch, google, agentStat
   const findPlan = async (id) => (await store.getPlan(id)) || fail(404, 'Plan not found');
   const present = (settings, req) => ({ ...settings, zone: planningZone(settings), personal: Boolean(userOf(req)), rules: describeRules(settings, localeOf(req.headers['accept-language'])) });
 
-  /** A plan that has waited too long for Claude is settled as the rule-based plan, so the screen never waits forever. */
-  async function settle(plan) {
-    if (plan.status === 'drafting' && Date.now() - Date.parse(`${plan.updated_at || plan.created_at || new Date().toISOString()}`.replace(' ', 'T').replace(/Z?$/, 'Z')) > draftingTimeoutMs) {
-      return store.updatePlan(plan.id, { status: 'proposed', request: null, note: 'The AI did not answer in time, so this is the rule-based plan.' });
-    }
-    return plan;
-  }
+  const settle = (plan) => settleDrafting(store, plan);
 
   router.get('/planning/settings', async (req, res) => {
     res.json(present(await loadPlanning(store, userOf(req)), req));
@@ -141,7 +133,7 @@ export function planningRoutes({ store, credentialsNow, fetch, google, agentStat
         const start = formatLocal(block.start, zone);
         for (const id of new Set([block.task_id, ...(block.tasks || []).map((task) => task.id)].filter(Boolean))) if (!taskTimes[id] || start < taskTimes[id]) taskTimes[id] = start;
       }
-      return { id: settled.id, kind: settled.kind, start_date: settled.start_date, end_date: settled.end_date, by: settled.plan_by || 'task', status: settled.status, source: settled.source, summary: settled.summary, blocks: live.length, task_times: taskTimes };
+      return { id: settled.id, kind: settled.kind, start_date: settled.start_date, end_date: settled.end_date, by: settled.plan_by || 'task', origin: settled.origin || null, status: settled.status, source: settled.source, summary: settled.summary, blocks: live.length, task_times: taskTimes };
     })));
   });
 
