@@ -57,7 +57,8 @@ async function syncRemote(store, source, { projects, read, scopeOf, now, partial
       // What left the list stays as done for a month, so "what did I finish" has an answer.
       await store.retireStaleTasks(scope, seenAt);
       count += tasks.length;
-      await store.syncScopeResult(scope, { source, projectId: project.id, name: project.name, ok: true, count: tasks.length });
+      // A read that worked but could not get everything (a note) is kept with the scope, so Sources can say what is missing.
+      await store.syncScopeResult(scope, { source, projectId: project.id, name: project.name, ok: true, count: tasks.length, message: tasks.note || null });
     } catch (error) {
       errors.push(`${project.name}: ${error.message}`);
       await store.syncScopeResult(scope, { source, projectId: project.id, name: project.name, ok: false, message: error.message }).catch(() => {});

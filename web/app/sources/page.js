@@ -61,6 +61,13 @@ export default async function SourcesPage() {
                     ))}
                   </ul>
                 ) : run?.message ? <p className={run.ok ? 'text-muted-foreground' : 'text-danger'}>{run.message}</p> : null}
+                {run?.notes?.length ? (
+                  <ul className="grid gap-1 text-warning">
+                    {run.notes.map((note) => (
+                      <li key={note.scope}><span className="font-medium">{note.name || note.scope}</span>: {note.message}</li>
+                    ))}
+                  </ul>
+                ) : null}
                 {rateLimitText(run) ? <p className={rateLimitLow(run) ? 'text-warning' : 'text-muted-foreground'}>{rateLimitLow(run) ? 'Nearly out of API allowance: ' : 'API allowance: '}{rateLimitText(run)}</p> : null}
                 {!configured ? <p className="text-muted-foreground">{setup[source]}</p> : null}
                 {hooks[source] ? <WebhookSetup source={source} label={label} info={hooks[source]} intervalMinutes={webhookData.data.interval_minutes} fallbackMinutes={webhookData.data.fallback_minutes} /> : null}

@@ -10,6 +10,7 @@
     "rate_remaining": null,
     "rate_limit": null,
     "rate_resets_at": null,
-    "problems": []
+    "problems": [],
+    "notes": []
   }
 ]

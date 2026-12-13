@@ -117,6 +117,9 @@ replaces the first. It works everywhere an OAuth account does: a project can be 
 when you choose a project's repositories. **Reconnect** gives that account a new token (it must belong to the same GitHub user); GitHub
 tokens expire, so **Check** will say when one stops working. A token never renews itself.
 
+A pull request's checks and review are read with the token too. A token that cannot read them still syncs its pull requests, and the
+**Sources** page names the project and what is missing: see [GitHub in sources.md](sources.md#github).
+
 ## Bitbucket
 
 **Accounts → Bitbucket**, with the email of your Atlassian account and an API token with scopes (id.atlassian.com → Security → API

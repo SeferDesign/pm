@@ -29,6 +29,8 @@ export function mapIssue(repo, issue) {
     url: issue.html_url,
     labels: (issue.labels || []).map((label) => (typeof label === 'string' ? label : label.name)).filter(Boolean),
     assignees: (issue.assignees || []).map((user) => user.login),
+    // Who wrote it: a pull request you wrote is yours, assigned to you or not.
+    author: issue.user?.login || null,
     due_date: issue.milestone?.due_on ? issue.milestone.due_on.slice(0, 10) : null,
     source_created_at: issue.created_at || null,
     source_updated_at: issue.updated_at || null,
@@ -36,22 +38,43 @@ export function mapIssue(repo, issue) {
   };
 }
 
-/** Open issues and pull requests; with `assignee` (a login), only those assigned to that person. */
+/**
+ * The open pull requests `login` wrote or has been asked to review, as tasks: a pull request is yours without being assigned to you.
+ * (Asked to review means a review request still waiting: it drops off the list once you have reviewed.)
+ */
+async function fetchOwnPulls(repo, login, { token, fetch, maxPages }) {
+  const mine = String(login).toLowerCase();
+  const tasks = [];
+  for (let page = 1; page <= maxPages; page += 1) {
+    const query = new URLSearchParams({ state: 'open', per_page: '100', page: String(page) });
+    const response = await fetch(`https://api.github.com/repos/${repo}/pulls?${query}`, { headers: headersFor(token), signal: AbortSignal.timeout(20_000) });
+    if (!response.ok) {
+      const body = await response.json().catch(() => null);
+      throw Object.assign(new Error(`GitHub ${repo}: ${body?.message || `HTTP ${response.status}`}`), { status: response.status });
+    }
+    const pulls = await response.json();
+    for (const pull of pulls) {
+      const involved = [pull.user?.login, ...(pull.requested_reviewers || []).map((user) => user.login)].some((name) => String(name).toLowerCase() === mine);
+      if (involved) tasks.push(mapIssue(repo, { ...pull, pull_request: {} }));
+    }
+    if (pulls.length < 100) return tasks;
+  }
+  throw tooMany(`GitHub ${repo}`, maxPages * 100);
+}
+
+const headersFor = (token) => ({ Accept: 'application/vnd.github+json', Authorization: `Bearer ${token}`, 'User-Agent': 'seferpm', 'X-GitHub-Api-Version': '2022-11-28' });
+
+/**
+ * Open issues and pull requests; with `assignee` (a login), those assigned to that person, plus the pull requests that person wrote or
+ * was asked to review. The array carries a `note` when something could not be read in full (see addPullRequestStatus).
+ */
 export async function fetchRepoIssues(repo, { token, fetch = globalThis.fetch, maxPages = 10, assignee = null } = {}) {
   if (!token) throw new Error('No GitHub token is set (GITHUB_TOKEN)');
   const tasks = [];
   let complete = false;
   for (let page = 1; page <= maxPages; page += 1) {
     const query = new URLSearchParams({ state: 'open', per_page: '100', page: String(page), ...(assignee && { assignee }) });
-    const response = await fetch(`https://api.github.com/repos/${repo}/issues?${query}`, {
-      headers: {
-        Accept: 'application/vnd.github+json',
-        Authorization: `Bearer ${token}`,
-        'User-Agent': 'seferpm',
-        'X-GitHub-Api-Version': '2022-11-28'
-      },
-      signal: AbortSignal.timeout(20_000)
-    });
+    const response = await fetch(`https://api.github.com/repos/${repo}/issues?${query}`, { headers: headersFor(token), signal: AbortSignal.timeout(20_000) });
     if (!response.ok) {
       const body = await response.json().catch(() => null);
       throw Object.assign(new Error(`GitHub ${repo}: ${body?.message || `HTTP ${response.status}`}`), { status: response.status });
@@ -61,8 +84,12 @@ export async function fetchRepoIssues(repo, { token, fetch = globalThis.fetch, m
     if (issues.length < 100) { complete = true; break; }
   }
   if (!complete) throw tooMany(`GitHub ${repo}`, maxPages * 100);
+  if (assignee) {
+    const known = new Set(tasks.map((task) => task.number));
+    tasks.push(...(await fetchOwnPulls(repo, assignee, { token, fetch, maxPages })).filter((task) => !known.has(task.number)));
+  }
   await addParents(repo, tasks, { token, fetch });
-  await addPullRequestStatus(repo, tasks, { token, fetch });
+  tasks.note = await addPullRequestStatus(repo, tasks, { token, fetch });
   return tasks;
 }
 

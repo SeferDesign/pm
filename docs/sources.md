@@ -344,6 +344,17 @@ A project that reads everything, not just what is assigned to you, does not do t
 Attach a repository to a project (`owner/name` or its URL). pm reads its open issues and pull requests; open pull
 requests count as in progress. Which account reads it: see [accounts.md](accounts.md).
 
+With **Only tasks assigned to me** (the default) a project reads the issues and pull requests assigned to the account that reads it, **and
+the open pull requests that account wrote or has been asked to review** (a pull request you review is yours without being assigned to you;
+GitHub's `/pulls` lists them, so there is one more read per repository). A review request drops off once you have reviewed, so the pull
+request leaves your list then. The pull requests you wrote also tell you when their checks or review change (as notifications).
+
+**When the token cannot read a pull request's checks or review.** Pull requests are still listed, but their checks, review and threads come
+from GitHub's GraphQL API, which a token without the right permissions refuses. pm keeps the pull requests without them and says so on the
+**Sources** page, under the project, in amber ("Checks and reviews of its pull requests could not be read (…)"; it goes away at the next sync that
+can read them). A classic token needs `repo`; a fine-grained one needs read access to Pull requests, Commit statuses and Checks (plus
+Issues for the issues). Re-running checks needs Checks *write* access.
+
 ### Making a repository
 
 pm can also make the repository. In a project's settings, **New repository** (next to Add, in the web app and the Mac, iPhone and
