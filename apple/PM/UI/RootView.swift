@@ -199,6 +199,7 @@ private struct Sidebar: View {
             CallRecordingPanel()
             #endif
             SyncStatusButton().padding(.horizontal, 8)
+            UpdateAvailableButton().padding(.horizontal, 8)
 
             HStack(spacing: 6) {
                 Circle().fill(session.overviewError != nil ? Theme.danger : session.agentOnline ? Theme.success : Theme.inProgress).frame(width: 7, height: 7)
@@ -304,6 +305,38 @@ private struct SidebarSearchField: View {
         .padding(.horizontal, 12).padding(.top, 12).padding(.bottom, 4)
         .help("Search and open the launcher (\(shortcut ?? "no shortcut"))")
         .accessibilityLabel("Search")
+    }
+}
+
+/// "Update available: 2026.12.092", when this build is older than the newest release; it opens that release on GitHub. Nothing for a
+/// build that is current, a development build, or a server that does not know where the releases are.
+struct UpdateAvailableButton: View {
+    @Environment(AppSession.self) private var session
+
+    var body: some View {
+        if let release = session.buildStatus.latest { UpdateAvailableLine(release: release) }
+    }
+}
+
+struct UpdateAvailableLine: View {
+    var release: LatestRelease
+
+    var body: some View {
+        if let link = release.link {
+            Button { Platform.open(link) } label: {
+                HStack(spacing: 6) {
+                    Lucide("download", size: 10 * Theme.scale).frame(width: 7 * Theme.scale)
+                    Text("Update available: \(release.version)").font(Theme.tiny)
+                    Spacer()
+                }
+                .foregroundStyle(Theme.inProgress)
+                .padding(.horizontal, 6).padding(.vertical, 4)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.hover)
+            .help("You have \(BuildStatus.running). Open \(release.version) on GitHub")
+            .accessibilityLabel("Update available, \(release.version). You have \(BuildStatus.running). Opens the release on GitHub")
+        }
     }
 }
 

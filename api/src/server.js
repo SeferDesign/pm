@@ -5,6 +5,7 @@ import { startSyncWorker } from './jobs/sync-worker.js';
 import { startNotificationWorker } from './jobs/notification-worker.js';
 import { createNotifier } from './notifications/service.js';
 import { pulse } from './pulse.js';
+import { createLatestRelease } from './release.js';
 import { closePool, getPool } from './db/pool.js';
 import { seedUser } from './db/seed-user.js';
 import { installProcessGuards, serveWithShutdown } from './server-lifecycle.js';
@@ -25,7 +26,7 @@ const store = new MySqlStore();
 const stopSync = startSyncWorker(store);
 const notifier = createNotifier({ store, pulse, appUrl: process.env.PUBLIC_APP_URL });
 const stopNotifications = startNotificationWorker(notifier);
-const app = createApp({ store, notifier });
+const app = createApp({ store, notifier, latestRelease: createLatestRelease() });
 const PORT = process.env.PORT || 3000;
 
 const server = serveWithShutdown(app, PORT, {

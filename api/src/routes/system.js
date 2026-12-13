@@ -12,7 +12,7 @@ import { apiLevel, minClientLevel } from '../client-level.js';
 import { branchFor } from '../launch.js';
 import { fail, presentPick, text } from './inputs.js';
 
-export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, findProject, findTask, followUpFor, google, oauth, pulse, store, sync, taskForLaunch, v1, writeAtSource }) {
+export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, findProject, findTask, followUpFor, google, latestRelease, oauth, pulse, store, sync, taskForLaunch, v1, writeAtSource }) {
   let agentHostWritten = null;
   // ------------------------------------------------------------------------------------------------------------- biz
   //
@@ -80,7 +80,8 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
   v1.get('/pulse', async (req, res) => {
     if (req.query.viewing === '1') pulse.view();
     // The levels ride along because the apps ask this every few seconds anyway (see client-level.js).
-    res.json({ version: pulse.version(), viewing: pulse.viewing(), synced_at: pulse.syncedAt(), api_level: apiLevel, min_client_level: minClientLevel });
+    // And the newest release, so a build that is behind it can say so (release.js).
+    res.json({ version: pulse.version(), viewing: pulse.viewing(), synced_at: pulse.syncedAt(), api_level: apiLevel, min_client_level: minClientLevel, latest_release: latestRelease.current() });
   });
   v1.post('/sync', async (req, res) => {
     const requested = [req.body?.source, req.query.source].find(Boolean);

@@ -60,6 +60,8 @@ export function createApp({
   // Finds what is worth telling and sends it (notifications/); the server also runs it on a timer.
   notifier = createNotifier({ store, fetch, settings, oauth, pulse, appUrl: publicAppUrl }),
   google = undefined,
+  // The newest release on GitHub, for clients that say when they are behind it (release.js). Only the running server reads it.
+  latestRelease = { current: () => null },
   corsAllowedOrigins = (process.env.CORS_ALLOWED_ORIGINS || '').split(',').map((value) => value.trim()).filter(Boolean),
   trustProxy = process.env.TRUST_PROXY === '1' ? 1 : false
 } = {}) {
@@ -302,7 +304,7 @@ export function createApp({
   notesRoutes({ agentStatus, findClient, findProject, findTask, store, v1 });
   usageRoutes({ findClient, findTask, store, v1 });
   tasksRoutes({ credentialsNow, fetch, findClient, findProject, findTask, followUpFor, pullRequestOf, readPullRequest, store, sync, taskForLaunch, v1, writeAtSource });
-  systemRoutes({ agentStatus, credentialsNow, fetch, findClient, findProject, findTask, followUpFor, google, oauth, pulse, store, sync, taskForLaunch, v1, writeAtSource });
+  systemRoutes({ agentStatus, credentialsNow, fetch, findClient, findProject, findTask, followUpFor, google, latestRelease, oauth, pulse, store, sync, taskForLaunch, v1, writeAtSource });
 
   app.use((req, res) => res.status(404).json({ error: 'Route not found', path: req.path }));
 

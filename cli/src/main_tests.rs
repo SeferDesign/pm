@@ -120,3 +120,19 @@ fn the_command_line_keeps_to_core_commands() {
         assert!(Cli::try_parse_from(["pm", gone]).is_err(), "{gone} is not a pm command");
     }
 }
+
+#[test]
+fn a_build_is_behind_only_when_a_newer_numbered_release_is_out() {
+    use crate::status_cmd::{Build, build_against};
+    assert_eq!(build_against("2026.12.090", Some("2026.12.092")), Build::Behind);
+    assert_eq!(build_against("2026.11.999", Some("2026.12.001")), Build::Behind);
+    assert_eq!(build_against("2026.12.092", Some("2026.12.092")), Build::Current);
+    assert_eq!(build_against("2026.12.093", Some("2026.12.092")), Build::Current);
+    assert_eq!(build_against("2027.01.001", Some("2026.12.092")), Build::Current);
+    // A development build, or a server that says nothing, has nothing to be compared with.
+    assert_eq!(build_against("dev", Some("2026.12.092")), Build::Unknown);
+    assert_eq!(build_against("dev-1a2b3c4", Some("2026.12.092")), Build::Unknown);
+    assert_eq!(build_against("2026.12.090", None), Build::Unknown);
+    assert_eq!(build_against("2026.12.090", Some("v2")), Build::Unknown);
+    assert_eq!(build_against("2026.12.090.1", Some("2026.12.092")), Build::Unknown);
+}

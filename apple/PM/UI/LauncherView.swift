@@ -21,6 +21,8 @@ struct LauncherItem: Identifiable, Hashable {
         case relieve(CapacityWarning)
         /// Mac only: records the call you are on.
         case recordMeeting
+        /// Opens the newest release on GitHub, when this build is behind it.
+        case openRelease
     }
 
     var id: String
@@ -261,6 +263,10 @@ final class LauncherModel {
                 let window = (limits.claude.fiveHour?.percent ?? 0) >= (limits.claude.sevenDay?.percent ?? 0) ? "5-hour" : "weekly"
                 list.append(LauncherItem(id: "usage-limit", section: "Usage", title: "Claude's \(window) limit is at \(percent)%", subtitle: "Open usage", icon: "gauge", tint: percent >= 90 ? Theme.danger : Theme.inProgress, kind: .command(.goTo(.usage))))
             }
+            if let release = session.buildStatus.latest {
+                list.append(LauncherItem(id: "update-available", section: "Update", title: "Update available: \(release.version)", subtitle: "You have \(BuildStatus.running). Open the release on GitHub",
+                                         icon: "download", tint: Theme.inProgress, kind: .command(.openRelease)))
+            }
             list += commands
             if let plan = todaysPlan, !plan.isDrafting {
                 list += plan.blocks.sorted { $0.startLocal < $1.startLocal }.prefix(5).map { block in
@@ -458,6 +464,9 @@ final class LauncherModel {
         case .openApp:
             close()
             MainWindow.show()
+        case .openRelease:
+            close()
+            if let link = session.buildStatus.latest?.link { Platform.open(link) }
         }
     }
 }

@@ -62,6 +62,28 @@ struct SnapshotTests {
         for dark in [false, true] { render(card, name: "toast", dark: dark, size: CGSize(width: 420, height: 100)) }
     }
 
+    /// The bottom of the sidebar (and of More on the iPhone) when this build is behind the newest release.
+    @MainActor @Test func drawsTheUpdateAvailableLine() {
+        let release = LatestRelease(version: "2026.12.092", url: "https://github.com/example/pm/releases/tag/2026.12.092", publishedAt: nil)
+        func footer(width: CGFloat) -> some View {
+            VStack(alignment: .leading, spacing: 0) {
+                SyncStatusButton().padding(.horizontal, 8)
+                UpdateAvailableLine(release: release).padding(.horizontal, 8)
+                HStack(spacing: 6) {
+                    Circle().fill(Theme.success).frame(width: 7, height: 7)
+                    Text("pm agent online").font(Theme.tiny).foregroundStyle(Theme.secondary)
+                    Spacer()
+                }
+                .padding(.horizontal, 14).padding(.vertical, 10)
+            }
+            .frame(width: width).background(Theme.sidebar)
+        }
+        for dark in [false, true] {
+            render(footer(width: 240), name: "update-available-sidebar", dark: dark, size: CGSize(width: 240, height: 90))
+            render(footer(width: 390), name: "update-available-phone", dark: dark, size: CGSize(width: 390, height: 90))
+        }
+    }
+
     private var tasks: [PMTask] {
         [
             PMTask(id: 1, title: "Review the deploy automations before Dana leaves", source: "clickup", state: "active", priority: "high", dueDate: "2026-12-08", focus: true, clientName: "Initech", clientColor: "#30443f", projectName: "Site Redesign"),
