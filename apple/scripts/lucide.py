@@ -5,7 +5,7 @@ The web app draws its icons with lucide-react; the Apple app draws the same ones
 image set called "lucide-<name>", drawn by `Icon("<name>")` (PM/UI/Icon.swift). To use another icon, add its name to ICONS and run
 `python3 scripts/lucide.py` from apple/. It downloads lucide-static (the same version as web/package.json's lucide-react) with npm.
 
-An entry "star-filled" is the "star" icon filled in, for the places a solid mark is wanted. An entry "plus-bold" is the "plus" icon drawn
+An entry "name-filled" is that icon filled in, for the places a solid mark is wanted. An entry "plus-bold" is the "plus" icon drawn
 with a heavier stroke (3), and "search-medium" the "search" icon with a stroke of 2.5 (Lucide has one weight, 2; its own strokeWidth
 option is how the web app would do the same). The iPhone's toolbar icons use medium, so their lines are as thick as the tab bar's.
 """
@@ -22,7 +22,7 @@ ICONS = """
 app-window badge-check bell calendar calendar-arrow-down calendar-check calendar-clock gauge calendar-days calendar-plus check chevron-left
 chevron-down chevron-right circle circle-alert circle-check circle-dashed circle-dot circle-pause circle-plus circle-x clipboard clipboard-check clock copy ellipsis eye flag folder
 folder-kanban git-branch git-merge handshake hourglass house inbox key-round layers link-2 list-todo message-square message-square-warning
-notebook-pen pencil plus redo-2 refresh-cw repeat rocket rotate-cw search settings sparkles square-kanban star star-filled sun moon sunrise sunset
+notebook-pen pencil plus redo-2 refresh-cw repeat rocket rotate-cw search settings sparkles square-kanban target sun moon sunrise sunset
 keyboard info plus-bold search-medium refresh-cw-medium trash-2 triangle-alert user-round user-round-x users x file-text panel-right ban bot square-terminal terminal code-xml
 list audio-lines external-link folder-input rotate-ccw mic download lock folder-open git-pull-request git-pull-request-closed power power-off shield-check
 """.split()

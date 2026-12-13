@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// What you can do to a task from a list: change it at its source, star it, plan it, start an agent on it.
+/// What you can do to a task from a list: change it at its source, focus it, plan it, start an agent on it.
 struct TaskMenu: View {
     @Environment(AppSession.self) private var session
     @Environment(AppRouter.self) private var router
@@ -36,7 +36,7 @@ struct TaskMenu: View {
             Button(task.isWaiting ? "Change who it's waiting on…" : "Waiting…", icon: "hourglass") { session.waitingTask = task }
             if !task.isInReview { Button("In review", icon: "eye") { Task { await session.update(task, status: "in_review") } } }
         }
-        if !onPage { Button(task.focus ? "Remove from focus" : "Add to focus", icon: task.focus ? "star-filled" : "star") { Task { await session.update(task, focus: !task.focus) } } }
+        if !onPage { Button(task.focus ? "Remove from focus" : "Add to focus", icon: "target") { Task { await session.update(task, focus: !task.focus) } } }
         Menu {
             Button("Today", icon: "calendar-check") { Task { await session.update(task, plannedFor: .some(Day.today())) } }
             Button("Tomorrow", icon: "sunrise") { Task { await session.update(task, plannedFor: .some(Day.adding(1, to: Day.today()))) } }
@@ -302,7 +302,7 @@ private struct TaskDetailBody: View {
             if !task.isActive { Button("Start") { Task { await session.update(task, status: "in_progress") } }.buttonStyle(.quiet) }
             Button { Task { await session.update(task, status: "done") } } label: { Label("Mark done", icon: "check") }.buttonStyle(.tinted(Theme.success))
         }
-        Button { Task { await session.update(task, focus: !task.focus) } } label: { Label(task.focus ? "Focused" : "Focus", icon: task.focus ? "star-filled" : "star") }.buttonStyle(.quiet)
+        Button { Task { await session.update(task, focus: !task.focus) } } label: { Label(task.focus ? "Focused" : "Focus", icon: "target") }.buttonStyle(.quiet)
     }
 
     /// Open the task in Rex or the editor, or copy it as a prompt: icons only, so they fit beside the main buttons.

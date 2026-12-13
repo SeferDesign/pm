@@ -81,7 +81,7 @@ server (`get_capacity`) and as an **Overbooked** line in the launcher's empty st
   holds what is left of its working days, so this week counts from today.
   The calendar is not read: it is about what you have asked of the day, not about meetings; the planner still fits blocks around those.
 - **A week** is warned about when it is over even though no single day is.
-- **What moves.** The lowest-ranked tasks planned for that day (ranked as the planner ranks them: starred, in progress, priority and so
+- **What moves.** The lowest-ranked tasks planned for that day (ranked as the planner ranks them: focus, in progress, priority and so
   on count for more), one at a time, each to the first working day after it with room for it, until the day fits. A task that is late, or is due
   before the day it would go to, stays. A week pushes work to the following weeks. Only the day pm keeps for the task changes (never a due
   date or anything at a source), so *Clear the plan* on the task undoes it.

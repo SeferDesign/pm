@@ -305,7 +305,7 @@ struct TaskRow: View {
                     Lucide(task.sourceIcon, size: 12).foregroundStyle(Theme.tertiary)
                 }
             }
-            if task.focus { Lucide("star-filled", size: 12).foregroundStyle(Theme.inProgress).padding(.top, 2).accessibilityLabel("Focus") }
+            if task.focus { Lucide("target", size: 12).foregroundStyle(Theme.inProgress).padding(.top, 2).accessibilityLabel("Focus") }
         }
         .padding(.horizontal, 14).padding(.vertical, 10)
         .background(isSelected ? Theme.selected : .clear)
@@ -320,7 +320,7 @@ struct TaskRow: View {
             StatusIcon(state: task.shownState)
             Text(task.title).font(Theme.body).foregroundStyle(task.isDone ? Theme.secondary : Theme.primary).strikethrough(task.isDone).lineLimit(1)
             Spacer(minLength: 8)
-            if task.focus { Lucide("star-filled", size: 10).foregroundStyle(Theme.inProgress).accessibilityLabel("Focus") }
+            if task.focus { Lucide("target", size: 10).foregroundStyle(Theme.inProgress).accessibilityLabel("Focus") }
             HoldChip(task: task)
             if let plan = task.plannedFor, !task.isDone, !task.isWaiting { Chip(Day.relative(plan), icon: "calendar") }
             if let due = task.dueText { Chip(due, icon: "flag", tint: task.isOverdue ? Theme.danger : Theme.secondary) }

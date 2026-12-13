@@ -316,7 +316,7 @@ Marked {} seen.", chosen.len()), json!({ "tasks": list, "seen": chosen.len() }))
         Cmd::Delete { id, yes } => delete_task(&api, id, yes, out),
         Cmd::Focus { id, off } => {
             let task = api.patch(&format!("/tasks/{id}"), &json!({ "focus": !off }))?;
-            out.done(format!("{} {}", if off { "Unstarred" } else { "Starred" }, str_of(&task, "title")), json!({ "task": task }));
+            out.done(format!("{} {}", if off { "Removed from focus" } else { "Focused" }, str_of(&task, "title")), json!({ "task": task }));
             Ok(())
         }
         Cmd::Launch(args) => {

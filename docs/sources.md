@@ -141,9 +141,9 @@ unless you give a number of days.
 
 - **Activity** is the task's last update at its source (`updated_at` for GitHub and Jira, `date_updated` for ClickUp, `updatedAt` for Linear), else when it was made there, else
   when pm first saw it. Any comment, status or field change at the source counts.
-- **Not stale, whatever its age:** a task you have **starred** (it is on your focus list on purpose), one **planned** for the last N days or for any day
+- **Not stale, whatever its age:** a task you have **focused** (it is on your focus list on purpose), one **planned** for the last N days or for any day
   ahead, one **started** (an *started* event) in the last N days, and one that has had an **agent thread** begun on it in the last N days.
-  pm keeps no time for a star, so a starred task is never stale while it stays starred.
+  pm keeps no time for a focus, so a focused task is never stale while it stays focused.
 
 ## Dates
 
