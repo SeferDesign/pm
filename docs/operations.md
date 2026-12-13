@@ -51,8 +51,20 @@ These need your AWS and GitHub accounts, so they are yours to do once. Everythin
    (they live in the database and are kept in `~/.pm/notes` on your Mac) and runs what pm starts there.
 
 After step 2, every push to `main` that passes CI deploys automatically (`.github/workflows/deploy.yml`) and is released as
-`YYYY.MM.NNN`. A push that changes only the Apple app (`apple/`) skips the deploy and the release, since the images never
-contain it; run the workflow by hand if you want one anyway.
+`YYYY.MM.NNN`. A push that changes only the Apple app (`apple/`), the CLI (`cli/`), `docs/` or Markdown files skips the
+deploy and the release, since the images never contain them; run the workflow by hand if you want one anyway.
+
+How the pipeline stays fast:
+
+- **Pull requests that change only those files** (`apple/`, `cli/`, `docs/`, Markdown) pass CI in seconds: each job
+  detects it (`.github/actions/changes`) and skips its install and checks. The `check` status is still reported.
+- **The image build context** is only what the Dockerfile copies (`.dockerignore` lists it), so a change to anything else
+  does not change the image hash and cannot trigger a redeploy. A new `COPY` in the Dockerfile needs a matching line there.
+- **Layers and caches:** the Docker layers (`type=gha` cache, one scope per image; the runner's own Docker exports it, so no
+  separate buildx builder is started), npm's download cache, ESLint's cache and CDK's lookup answers (`cdk.context.json`) are
+  restored between runs.
+- **The deploy** builds the api and web images at once, audits dependencies in the same job instead of waiting for another
+  runner, skips the CDK app's type-check (CI has already done it) and updates the stack without a change set.
 
 ## Secrets
 

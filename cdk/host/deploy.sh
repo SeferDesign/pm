@@ -151,13 +151,20 @@ EOF
 jq -r '{ BRAND_NAME: (.BRAND_NAME // ""), BRAND_LOGO: (.BRAND_LOGO // "") } | to_entries[] | select(.value != "") | "\(.key)=\(.value)"' <<<"$secrets" >>web.env
 
 aws ecr get-login-password | docker login --username AWS --password-stdin "${api_image%%/*}" >/dev/null
-for image in "$api_image" "$web_image" caddy:2-alpine; do
-	docker pull --quiet "$image" >/dev/null
-done
+# Pulled side by side: the images share their base layers, which Docker downloads once, and a failed pull stops the deploy.
+pull_images=("$api_image" "$web_image" caddy:2-alpine)
 # Keep the running database image stable during app releases; bump MYSQL_VERSION for a deliberate DB upgrade.
 if ! docker image inspect "$mysql_image" >/dev/null 2>&1; then
-	docker pull --quiet "$mysql_image" >/dev/null
+	pull_images+=("$mysql_image")
 fi
+pull_pids=()
+for image in "${pull_images[@]}"; do
+	docker pull --quiet "$image" >/dev/null &
+	pull_pids+=("$!")
+done
+for pull_pid in "${pull_pids[@]}"; do
+	wait "$pull_pid"
+done
 
 docker network inspect pm >/dev/null 2>&1 || docker network create pm >/dev/null
 
@@ -246,7 +253,7 @@ check_rollout_capacity() {
 
 wait_for_health() {
 	local container="$1" health_path="$2" attempt
-	for ((attempt = 0; attempt < 60; attempt += 1)); do
+	for ((attempt = 0; attempt < 120; attempt += 1)); do
 		if docker exec "$container" node -e \
 			'fetch(process.argv[1], { redirect: "manual" }).then((response) => process.exit(response.status === 200 ? 0 : 1)).catch(() => process.exit(1))' \
 			"http://127.0.0.1:3000${health_path}" >/dev/null 2>&1; then
@@ -255,7 +262,7 @@ wait_for_health() {
 		if [[ "$(docker container inspect --format '{{.State.Running}}' "$container" 2>/dev/null || true)" != true ]]; then
 			break
 		fi
-		sleep 2
+		sleep 1
 	done
 	echo "Health check failed for $container at ${health_path}; the active container is unchanged." >&2
 	return 1
@@ -263,13 +270,13 @@ wait_for_health() {
 
 wait_for_proxy_health() {
 	local container="$1" proxy_port="$2" health_path="$3" attempt
-	for ((attempt = 0; attempt < 30; attempt += 1)); do
+	for ((attempt = 0; attempt < 60; attempt += 1)); do
 		if docker exec "$container" node -e \
 			'fetch(process.argv[1], { redirect: "manual" }).then((response) => process.exit(response.status === 200 ? 0 : 1)).catch(() => process.exit(1))' \
 			"http://pm-caddy:${proxy_port}${health_path}" >/dev/null 2>&1; then
 			return 0
 		fi
-		sleep 2
+		sleep 1
 	done
 	echo "Caddy route health check failed for $container at ${health_path}; retaining the previous upstream." >&2
 	return 1

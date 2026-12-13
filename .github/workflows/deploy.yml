@@ -3,11 +3,14 @@ name: Deploy
 on:
   push:
     branches: [main, master]
-    # A push that changes only the Apple app (apple/) has nothing for the cloud: the images never contain it (see
-    # .dockerignore), so there is no deploy and no release. Any other file in the push deploys as usual, and a manual
-    # run (workflow_dispatch) always deploys.
+    # A push that changes only the Apple app (apple/), the CLI (cli/), the docs or Markdown files has nothing for the
+    # cloud: the images never contain them (see .dockerignore), so there is no deploy and no release. Any other file in
+    # the push deploys as usual, and a manual run (workflow_dispatch) always deploys.
     paths-ignore:
       - 'apple/**'
+      - 'cli/**'
+      - 'docs/**'
+      - '**/*.md'
   workflow_dispatch:
 
 permissions:
@@ -27,26 +30,8 @@ jobs:
     if: github.ref_name != github.event.repository.default_branch
     uses: ./.github/workflows/ci.yml
 
-  # Runs beside verify instead of after it.
-  audit:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v7
-
-      # Only the lockfiles are read, so nothing is installed.
-      - uses: ./.github/actions/setup
-        with:
-          root: 'false'
-
-      # Fails on known high or critical vulnerabilities in what ships to production.
-      - name: Audit dependencies
-        run: |
-          npm audit --omit=dev --audit-level=high
-          npm audit --omit=dev --audit-level=high --prefix cdk
-
   deploy:
-    needs: [verify, audit]
+    needs: [verify]
     # verify is skipped on the default branch, which would skip this job too; only a failure should stop it.
     if: ${{ !cancelled() && !failure() }}
     # Native arm64 so the t4g images build without QEMU emulation.
@@ -64,6 +49,13 @@ jobs:
           root: 'false'
           cdk: 'true'
 
+      # Fails on known high or critical vulnerabilities in what ships to production. Only the lockfiles are read. It is a
+      # step here rather than a job of its own, so the deploy does not wait for a second runner to start.
+      - name: Audit dependencies
+        run: |
+          npm audit --omit=dev --audit-level=high
+          npm audit --omit=dev --audit-level=high --prefix cdk
+
       # A deploy from the default branch is a release: YYYY.MM.NNN, where NNN counts this month's releases. The runs
       # of this workflow queue one at a time, so the number cannot be handed out twice. Anything else (a manual run on
       # a branch) is deployed as dev-<commit> and is not tagged.
@@ -79,29 +71,19 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "Deploying $version" >> "$GITHUB_STEP_SUMMARY"
 
-      # default-load keeps CDK's plain `docker build` + `docker push` flow working with the container builder.
-      - uses: docker/setup-buildx-action@v4
-        id: buildx
-        with:
-          driver-opts: default-load=true
-
-      # Exposes the cache service credentials BuildKit needs for `type=gha` layer caching (see cdk/lib/pm-stack.ts).
+      # Exposes the cache service credentials BuildKit needs for `type=gha` layer caching (see cdk/lib/pm-stack.ts). The
+      # runner's Docker uses the containerd image store, whose own builder exports to that cache, so there is no
+      # docker/setup-buildx-action here: CDK's builds ran on the default builder anyway (its log says `building with
+      # "default" instance using docker driver`), and the extra builder cost 9 seconds to start. For the same reason there
+      # is no buildkit-cache-dance, whose npm and Next.js cache held 627 bytes. The Docker layer cache does that job.
       - uses: crazy-max/ghaction-github-runtime@v4
 
-      # Persists the Dockerfile's RUN --mount=type=cache dirs (npm, Next.js), which the layer cache does not cover.
+      # CDK looks up the availability zones once and keeps the answer in cdk.context.json. Without it every deploy
+      # synthesizes the app twice, the second time with the answer. The key changes with the stack's code.
       - uses: actions/cache@v6
         with:
-          path: buildkit-mounts
-          key: buildkit-mounts-${{ hashFiles('Dockerfile', 'package-lock.json') }}-${{ github.sha }}
-          restore-keys: |
-            buildkit-mounts-${{ hashFiles('Dockerfile', 'package-lock.json') }}-
-            buildkit-mounts-
-
-      - uses: reproducible-containers/buildkit-cache-dance@v3
-        with:
-          builder: ${{ steps.buildx.outputs.name }}
-          dockerfile: Dockerfile
-          cache-dir: buildkit-mounts
+          path: cdk/cdk.context.json
+          key: cdk-context-${{ hashFiles('cdk/bin/**', 'cdk/lib/**') }}
 
       - uses: aws-actions/configure-aws-credentials@v6
         with:
@@ -109,9 +91,14 @@ jobs:
           aws-region: us-east-1
 
       # APP_VERSION reaches the image build through the CDK app (see cdk/lib/pm-stack.ts and the Dockerfile).
+      # Two image builds at once (the default is one): the api image is light and the web image is the long one, so the
+      # api build and push finish inside the web build. The CDK app is not type-checked again here (TS_NODE_TRANSPILE_ONLY):
+      # the CI lint job already does, on the pull request and on a manual run of this workflow. --method direct updates the
+      # stack without first creating and waiting for a change set (nothing reviews it: approval is already off).
       - name: Deploy
-        run: npm --prefix cdk run deploy
+        run: npm --prefix cdk run deploy -- --method direct --asset-parallelism --asset-build-concurrency 2
         env:
+          TS_NODE_TRANSPILE_ONLY: 'true'
           APP_VERSION: ${{ steps.version.outputs.version }}
           # Where and for whom this deploys: repository variables (Settings > Secrets and variables > Actions > Variables).
           APP_DOMAIN_NAME: ${{ vars.APP_DOMAIN_NAME }}

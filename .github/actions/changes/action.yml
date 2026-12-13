@@ -1,0 +1,25 @@
+name: Find out whether the change needs checking
+description: >-
+  Sets the output `code` to 'false' when a pull request changes only files that the lint and the tests never read (the
+  Apple app, the CLI, the docs and Markdown files), so a job can skip its setup and its checks and pass in seconds. It
+  is 'true' for anything else, including every run that is not a pull request. Needs the checkout to be at least two
+  commits deep (fetch-depth: 2): on a pull request, HEAD is GitHub's merge of the branch into its base, and its first
+  parent is the base, so the diff between them is exactly the pull request's changes.
+
+outputs:
+  code:
+    description: "'true' when something other than the ignored files changed."
+    value: ${{ steps.diff.outputs.code }}
+
+runs:
+  using: composite
+  steps:
+    - id: diff
+      shell: bash
+      run: |
+        code=true
+        if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]] && files="$(git diff --name-only HEAD^1 HEAD)" && [[ -n "$files" ]]; then
+          if ! grep -qvE '^(apple|cli|docs)/|\.md$' <<<"$files"; then code=false; fi
+        fi
+        echo "code=$code" >> "$GITHUB_OUTPUT"
+        echo "Needs checking: $code" >> "$GITHUB_STEP_SUMMARY"

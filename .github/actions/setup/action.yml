@@ -18,8 +18,9 @@ runs:
       shell: bash
       run: echo "node=$(sed -n 's/^NODE_VERSION_MAJOR=//p' build.env)" >> "$GITHUB_OUTPUT"
 
-    # Caches ~/.npm, so an install after a lockfile change only downloads what changed. The lockfiles are listed even when
-    # a job installs only one of them, so every job shares the same cache.
+    # Caches ~/.npm, so an install after a lockfile change only downloads what changed (--prefer-offline below uses what
+    # is cached without asking the registry whether it is stale). The lockfiles are listed even when a job installs only
+    # one of them, so every job shares the same cache.
     - uses: actions/setup-node@v7
       with:
         node-version: ${{ steps.versions.outputs.node }}
@@ -30,8 +31,8 @@ runs:
 
     - if: inputs.root == 'true'
       shell: bash
-      run: npm ci --no-audit --no-fund
+      run: npm ci --prefer-offline --no-audit --no-fund
 
     - if: inputs.cdk == 'true'
       shell: bash
-      run: npm ci --prefix cdk --no-audit --no-fund
+      run: npm ci --prefix cdk --prefer-offline --no-audit --no-fund
