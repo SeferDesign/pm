@@ -131,7 +131,7 @@ export function DueMenu({ task, onChange, withDate = false }) {
       <DropdownMenuTrigger asChild>
         {dated ? (
           <Button type="button" variant="ghost" size="sm" aria-label={`Due ${task.due_date}. Change the due date`} title="Change or remove the due date" className={overdue ? 'text-danger hover:text-danger' : undefined}>
-            <Calendar aria-hidden="true" />{formatDate(task.due_date)}
+            <Calendar aria-hidden="true" />Due {formatDate(task.due_date)}
           </Button>
         ) : (
           <Button type="button" variant="ghost" size="icon" className="size-8" aria-label="Change the due date" title={task.due_date ? `Due ${task.due_date}` : 'Set a due date'}>

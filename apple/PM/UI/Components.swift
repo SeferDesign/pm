@@ -237,15 +237,15 @@ extension PMTask {
         }
     }
 
-    /// "Overdue", "Today", "Dec 12": the due date as a chip says it.
+    /// "Due today", "Due Dec 12", "Overdue · Dec 1": the due date as a chip says it, so it is clear what the date is.
     /// "No activity for 90 days", on the tasks the Stale filter lists.
     var idleText: String? { idleDays.map { "No activity for \($0) \($0 == 1 ? "day" : "days")" } }
 
     var dueText: String? {
         guard let dueDate, !isDone else { return nil }
         // A waiting task is with someone else, so a day gone by is not "overdue".
-        if isWaiting && dueDate < Day.today() { return Day.short(dueDate) }
-        return dueDate < Day.today() ? "Overdue · \(Day.short(dueDate))" : Day.relative(dueDate)
+        if isWaiting && dueDate < Day.today() { return "Due \(Day.short(dueDate))" }
+        return dueDate < Day.today() ? "Overdue · \(Day.short(dueDate))" : "Due \(Day.relative(dueDate) == Day.short(dueDate) ? Day.short(dueDate) : Day.relative(dueDate).lowercased())"
     }
     var isOverdue: Bool { !isDone && !isWaiting && (dueDate ?? "9999") < Day.today() }
 }
