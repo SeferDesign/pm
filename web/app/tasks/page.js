@@ -8,6 +8,7 @@ import Notice from '../../components/Notice.js';
 import NewTaskDialog from '../../components/NewTaskDialog.js';
 import PageHeading from '../../components/PageHeading.js';
 import { ColorDot } from '../../components/RichSelect.js';
+import SettingSelect from '../../components/SettingSelect.js';
 import TaskList from '../../components/TaskList.js';
 import { Button } from '../../components/ui/button.js';
 import { Input } from '../../components/ui/input.js';
@@ -18,12 +19,16 @@ export const metadata = { title: 'Tasks' };
 const states = { open: 'Open', active: 'In progress', done: 'Closed', completed: 'Completed', not_planned: 'Not planned', all: 'All' };
 const stateIcons = { open: <Circle />, active: <CircleDot className="text-amber-500" />, done: <CircleCheck className="text-emerald-500" />, completed: <CircleCheck className="text-emerald-500" />, not_planned: <CircleX className="text-muted-foreground" />, all: <Layers /> };
 
+/** The choices for how long makes a task stale, with the current one in the list whatever it is. */
+const staleOptions = (current) => Object.fromEntries([...new Set([7, 14, 30, 60, 90, 180, 365, current])].sort((a, b) => a - b).map((days) => [String(days), days === 1 ? '1 day' : `${days} days`]));
+
 export default async function TasksPage({ searchParams }) {
   const params = await searchParams;
-  const filters = { client: params.client, source: params.source, state: params.state || 'open', focus: params.focus, q: params.q, limit: 500 };
-  const [tasks, clients, links] = await Promise.all([getApiData(`/tasks${query(filters)}`), getApiData('/clients'), getLinks()]);
+  const filters = { client: params.client, source: params.source, state: params.state || 'open', focus: params.focus, stale: params.stale, q: params.q, limit: 500 };
+  const [tasks, clients, links, settings] = await Promise.all([getApiData(`/tasks${query(filters)}`), getApiData('/clients'), getLinks(), getApiData('/settings')]);
+  const staleDays = settings.data?.stale_days ?? 30;
   if (tasks.error) return <Notice>{tasks.error}</Notice>;
-  const filtered = Boolean(params.q || params.client || params.source || params.focus || (params.state && params.state !== 'open'));
+  const filtered = Boolean(params.q || params.client || params.source || params.focus || params.stale || (params.state && params.state !== 'open'));
   const empty = filtered
     ? 'No tasks match these filters. Clear them to see every open task.'
     : <>No open tasks yet. Connect GitHub, ClickUp, Linear or Jira under <Link href="/accounts" className="underline underline-offset-4">Accounts</Link> and pm brings in the ones assigned to you, or add one here.</>;
@@ -42,9 +47,16 @@ export default async function TasksPage({ searchParams }) {
         <FilterSelect name="state" defaultValue={filters.state} className="w-48" aria-label="State"
           options={Object.entries(states).map(([value, label]) => ({ value, label, icon: stateIcons[value] }))} />
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="focus" value="true" defaultChecked={params.focus === 'true'} /> Focus only</label>
+        <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="stale" value="true" defaultChecked={params.stale === 'true'} /> Stale only</label>
         <Button type="submit" variant="outline" size="sm">Filter</Button>
         <Link href="/tasks" className="text-sm text-muted-foreground hover:underline">Clear</Link>
       </form>
+      {params.stale === 'true' ? (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
+          <SettingSelect name="stale_days" label="Stale after" value={String(staleDays)} options={staleOptions(staleDays)} />
+          <span>Open tasks nobody has touched for that long, the stalest first. A task you starred, planned, started or put an agent on lately is not stale.</span>
+        </div>
+      ) : null}
       <TaskList tasks={tasks.data} links={links} empty={empty} />
     </>
   );

@@ -87,6 +87,8 @@ export function taskDates(task) {
     const missed = task.state !== 'done' && task.planned_for < today();
     dates.push({ kind: missed ? 'missed' : 'planned', text: `Planned ${formatDate(task.planned_for)}` });
   }
+  // Listed as stale: how long since anything happened to it.
+  if (task.idle_days != null) dates.push({ kind: 'idle', text: `No activity for ${plural(task.idle_days, 'day')}` });
   return dates;
 }
 

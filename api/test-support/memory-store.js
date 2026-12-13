@@ -1,5 +1,6 @@
 // An in-memory stand-in for MySqlStore with just enough behavior for the sync and route tests.
 import { externalKey, prStatus } from '../src/db/store.js';
+import { idleDays } from '../src/db/store/shared.js';
 import { createAccountsMemory } from './memory-accounts.js';
 
 export class MemoryStore {
@@ -155,17 +156,30 @@ export class MemoryStore {
   async deleteStaleScopes(source, liveScopes) {
     this.tasks = this.tasks.filter((task) => task.source !== source || liveScopes.includes(task.scope));
   }
-  async listTasks({ projectId, clientId, state = 'open', scheduled, finishedSince, kind, linkedPullRequests = false, agents = false, assigned = false, q } = {}) {
+  async listTasks({ projectId, clientId, state = 'open', scheduled, finishedSince, kind, linkedPullRequests = false, agents = false, assigned = false, stale = null, q } = {}) {
     const decorated = this.tasks.map((task) => this.decorate(task));
-    return decorated.filter((task) => (!projectId || task.project_id === projectId) && (!clientId || task.client_id === clientId)
+    const found = decorated.filter((task) => (!projectId || task.project_id === projectId) && (!clientId || task.client_id === clientId)
       && (state === 'all' || (state === 'open' ? task.state !== 'done' : task.state === state))
       && (!q || [task.title, task.external_id, task.section].some((value) => String(value || '').toLowerCase().includes(String(q).toLowerCase())))
       && (!kind || task.kind === kind)
       && (!agents || ['needs_you', 'working'].includes(task.thread_status))
       && (!assigned || (task.assigned_at && !task.assigned_ack_at && task.state !== 'done'))
       && (!scheduled || (task.state !== 'done' && (task.planned_for || task.due_date)))
+      && (!stale || this.isStale(task, Number(stale)))
       && (!finishedSince || (task.state === 'done' && task.completed_at && task.completed_at >= finishedSince))
       && (linkedPullRequests || !(task.kind === 'pr' && task.closes_key && decorated.some((other) => other.external_key === task.closes_key && other.state !== 'done'))));
+    // The stalest first, each saying how long it has been (as the database's answer does).
+    if (!stale) return found;
+    return found.map((task) => ({ ...task, idle_days: idleDays(task) })).sort((a, b) => b.idle_days - a.idle_days || a.id - b.id);
+  }
+  /** Open, last touched at its source before `days` ago, and not starred, planned, started or given an agent since (as the database says it). */
+  isStale(task, days) {
+    const cutoff = Date.now() - days * 86_400_000;
+    const at = Date.parse(task.source_updated_at ?? task.source_created_at ?? task.created_at ?? '');
+    if (task.state === 'done' || task.focus || Number.isNaN(at) || at >= cutoff) return false;
+    if (task.planned_for && task.planned_for >= new Date(cutoff).toISOString().slice(0, 10)) return false;
+    if (this.events.some((event) => event.task_id === task.id && event.kind === 'started' && Date.parse(event.created_at) >= cutoff)) return false;
+    return !this.threads.some((thread) => thread.task_id === task.id && Date.parse(thread.created_at ?? 0) >= cutoff);
   }
   async searchableTasks() {
     return this.listTasks({ state: 'all' });

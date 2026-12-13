@@ -168,6 +168,7 @@ struct TasksScreen: View {
     @State private var state = "open"
     @State private var source = "all"
     @State private var focusOnly = false
+    @State private var staleOnly = false
     @State private var query = ""
 
     private var statePicker: some View {
@@ -196,12 +197,13 @@ struct TasksScreen: View {
                     TextField("Filter", text: $query).textFieldStyle(.roundedBorder).frame(minWidth: 140, maxWidth: 160)
                     statePicker
                     sourcePicker
-                    Toggle(isOn: $focusOnly) { Lucide("star") }.toggleStyle(.button).help("Focus tasks only")
+                    Toggle(isOn: $focusOnly) { Lucide("star") }.toggleStyle(.button).help("Focus tasks only").accessibilityLabel("Focus tasks only")
+                    Toggle(isOn: $staleOnly) { Lucide("hourglass") }.toggleStyle(.button).help("Stale tasks only: no activity for a while").accessibilityLabel("Stale tasks only")
                 }
                 #endif
             }
             Divider().overlay(Theme.divider)
-            TaskQuery(state: state, source: source, focusOnly: focusOnly, query: query)
+            TaskQuery(state: state, source: source, focusOnly: focusOnly, staleOnly: staleOnly, query: query)
         }
         #if os(macOS)
         .searchable(text: $query, placement: .toolbar, prompt: "Filter tasks")
@@ -211,6 +213,8 @@ struct TasksScreen: View {
                 sourcePicker
                 Toggle(isOn: $focusOnly) { Lucide(focusOnly ? "star-filled" : "star", size: 16) }.toggleStyle(.button)
                     .help("Focus tasks only").accessibilityLabel("Focus tasks only")
+                Toggle(isOn: $staleOnly) { Lucide("hourglass", size: 16) }.toggleStyle(.button)
+                    .help("Stale tasks only: no activity for a while").accessibilityLabel("Stale tasks only")
             }
         }
         #endif
@@ -221,21 +225,24 @@ private struct TaskQuery: View {
     var state: String
     var source: String
     var focusOnly: Bool
+    var staleOnly: Bool
     var query: String
 
     var body: some View {
-        Loaded(load: { [state, source, focusOnly, query] session in
+        Loaded(load: { [state, source, focusOnly, staleOnly, query] session in
             var parameters = ["state": state, "limit": "500"]
             if source != "all" { parameters["source"] = source }
             if focusOnly { parameters["focus"] = "true" }
+            if staleOnly { parameters["stale"] = "true" }
             if !query.trimmingCharacters(in: .whitespaces).isEmpty { parameters["q"] = query }
             return try await session.get("/tasks", query: parameters) as [PMTask]
         }) { tasks, _ in
             ScrollView {
-                TaskSections(sections: grouped(tasks), showClient: false, empty: "No tasks match.")
+                // Stale ones are listed stalest first, as the server sends them, not by client.
+                TaskSections(sections: staleOnly ? [TaskSection(title: "Stale", tasks: tasks, icon: "hourglass")] : grouped(tasks), showClient: staleOnly, empty: staleOnly ? "No stale tasks." : "No tasks match.")
             }
         }
-        .id("\(state)-\(source)-\(focusOnly)-\(query)")
+        .id("\(state)-\(source)-\(focusOnly)-\(staleOnly)-\(query)")
     }
 
     /// By client, the ones with something in progress first.

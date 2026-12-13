@@ -25,6 +25,8 @@ nonisolated struct PMTask: Codable, Hashable, Identifiable, Sendable {
     var estimateMinutes: Int?
     var dueDate: String?
     var plannedFor: String?
+    /// Whole days with no activity, on the tasks of the Stale filter.
+    var idleDays: Int?
     /// The day it was started, where its source says (Linear does).
     var startDate: String?
     /// When it last changed at its source, else when pm last changed it (ISO 8601).

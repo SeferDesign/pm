@@ -34,11 +34,16 @@ pub(crate) fn run(command: Cmd, out: &Out) -> Result<()> {
         Cmd::Ls(args) => {
             let path = format!("/tasks{}", query(&[
                 ("client", args.client), ("project", args.project), ("source", args.source), ("state", args.state),
-                ("focus", args.focus.then(|| "true".into())), ("q", args.q), ("limit", Some(args.limit.to_string())),
+                ("focus", args.focus.then(|| "true".into())), ("stale", args.stale.clone()), ("q", args.q), ("limit", Some(args.limit.to_string())),
             ]));
             let tasks = api.get(&path)?;
             let list = tasks.as_array().cloned().unwrap_or_default();
-            let text = if list.is_empty() { "No tasks.".to_string() } else { nested_lines(&list).join("\n") };
+            let text = if list.is_empty() {
+                if args.stale.is_some() { "No stale tasks.".to_string() } else { "No tasks.".to_string() }
+            } else if args.stale.is_some() {
+                // The stalest first, each with how long it has been quiet (an older server ignores the filter and lists everything).
+                list.iter().map(|task| match task.get("idle_days").and_then(Value::as_u64) { Some(days) => format!("{}  quiet {days}d", task_line(task)), None => task_line(task) }).collect::<Vec<_>>().join("\n")
+            } else { nested_lines(&list).join("\n") };
             out.done(text, json!({ "tasks": tasks }));
             Ok(())
         }
@@ -457,12 +462,13 @@ Marked {} seen.", chosen.len()), json!({ "tasks": list, "seen": chosen.len() }))
             }
             Ok(())
         }
-        Cmd::Settings { notes_app, agent_app, clickup_links, linear_links, biz_environment, yes } => {
+        Cmd::Settings { notes_app, agent_app, clickup_links, linear_links, biz_environment, stale_days, yes } => {
             let mut changes = json!({});
             if let Some(app) = notes_app { changes["notes_app"] = json!(app); }
             if let Some(app) = agent_app { changes["agent_app"] = json!(app); }
             if let Some(links) = clickup_links { changes["clickup_links"] = json!(links); }
             if let Some(links) = linear_links { changes["linear_links"] = json!(links); }
+            if let Some(days) = stale_days { changes["stale_days"] = json!(days); }
             if let Some(environment) = biz_environment {
                 changes["biz_environment"] = json!(environment);
                 changes["force"] = json!(yes);
@@ -470,8 +476,8 @@ Marked {} seen.", chosen.len()), json!({ "tasks": list, "seen": chosen.len() }))
             let settings = if changes.as_object().is_some_and(|map| map.is_empty()) { api.get("/settings")? } else { api.patch("/settings", &changes)? };
             let choices = settings["notes_apps"].as_array().map(|list| list.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(", ")).unwrap_or_default();
             out.done(format!(
-                "Notes app      {}  (one of {choices})\nAgent app      {}  (t3, claude or codex)\nClickUp links  {}  (app or web)\nLinear links   {}  (app or web)\nBiz            {}  (live or local)",
-                str_of(&settings, "notes_app"), Some(str_of(&settings, "agent_app")).filter(|app| !app.is_empty()).unwrap_or("t3"), str_of(&settings, "clickup_links"), str_of(&settings, "linear_links"), str_of(&settings, "biz_environment"),
+                "Notes app      {}  (one of {choices})\nAgent app      {}  (t3, claude or codex)\nClickUp links  {}  (app or web)\nLinear links   {}  (app or web)\nBiz            {}  (live or local)\nStale after    {} days  (`pm ls --stale`)",
+                str_of(&settings, "notes_app"), Some(str_of(&settings, "agent_app")).filter(|app| !app.is_empty()).unwrap_or("t3"), str_of(&settings, "clickup_links"), str_of(&settings, "linear_links"), str_of(&settings, "biz_environment"), settings["stale_days"].as_u64().unwrap_or(30),
             ), json!({ "settings": settings }));
             Ok(())
         }

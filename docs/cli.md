@@ -20,7 +20,7 @@ Every command takes `--json` and then prints exactly one object: `{"ok": true, .
 
 | Command | |
 | --- | --- |
-| `pm ls` | Open tasks, in progress and focus first. Filters: `--client`, `--project`, `--source github\|clickup\|linear\|jira`, `--state open\|active\|done\|completed\|not_planned\|all`, `--focus`, `-q <text>`. Finished tasks are listed latest first: `done` is every closed task, `completed` those that were done and `not_planned` those closed without doing them (`[-]`, "not planned <day>"; the others show `[x]` and "done <day>"). |
+| `pm ls` | Open tasks, in progress and focus first. Filters: `--client`, `--project`, `--source github\|clickup\|linear\|jira`, `--state open\|active\|done\|completed\|not_planned\|all`, `--focus`, `--stale [DAYS]` (see below), `-q <text>`. Finished tasks are listed latest first: `done` is every closed task, `completed` those that were done and `not_planned` those closed without doing them (`[-]`, "not planned <day>"; the others show `[x]` and "done <day>"). |
 | `pm show <id>` | One task with its details, branch and repository. |
 | `pm prompt <id> [--copy]` | The task written as a prompt for an agent. |
 | `pm url <id> [--copy]` | The address of the task's page in pm (`https://pm.example.com/tasks/51`). Pasted in a note on its own, it shows as a chip. |
@@ -50,7 +50,7 @@ Every command takes `--json` and then prints exactly one object: `{"ok": true, .
 | `pm launch <id> --fix-ci` | Send an agent back to the task's pull request to fix its failing checks. pm writes the prompt from what GitHub says is failing and asks for the pull request's own branch. If T3 already has a thread for the task, it switches to it and copies the prompt to the clipboard to paste. |
 | `pm launch <id> --address-review` | The same, to answer the pull request's open review comments and requested changes. |
 | `pm open <project>` | The project's repository in the editor. |
-| `pm settings [--notes-app obsidian\|zed\|vscode\|cursor] [--agent-app t3\|claude\|codex] [--clickup-links app\|web] [--linear-links app\|web] [--biz-environment live\|local [--yes]]` | The app notes files open in, the app Start Agent uses, and whether the web app's ClickUp and Linear links open their desktop apps or the browser, and which Biz (live or local) pm connects to. Shared with the web app (Sources page). |
+| `pm settings [--notes-app obsidian\|zed\|vscode\|cursor] [--agent-app t3\|claude\|codex] [--clickup-links app\|web] [--linear-links app\|web] [--biz-environment live\|local [--yes]] [--stale-days N]` | How many days without activity make a task stale, the app notes files open in, the app Start Agent uses, and whether the web app's ClickUp and Linear links open their desktop apps or the browser, and which Biz (live or local) pm connects to. Shared with the web app (Sources page). |
 | `pm rex <project>` | The project's Rex session. |
 | `pm login [--url <url>] [--device\|--password\|--token <key>]`, `pm logout` | Sign in to an API and sign out. See above. |
 | `pm config --editor <command>`, `pm config --notes <folder>` | The editor command (default: zed, else code, else cursor), and your notes folder on this Mac, which `pm agent` sends to a pm that cannot read it (the cloud one). |

@@ -419,3 +419,15 @@ fn a_github_repository_is_private_and_named_like_the_project_unless_asked() {
     assert!(Cli::try_parse_from(["pm", "new-repo"]).is_err());
     assert!(Cli::try_parse_from(["pm", "new-repo", "--owners", "--public"]).is_err());
 }
+
+#[test]
+fn stale_takes_a_number_of_days_or_the_setting() {
+    let stale = |arguments: &[&str]| match Cli::try_parse_from(arguments).expect("parses").command {
+        Cmd::Ls(args) => args.stale,
+        _ => panic!("not ls"),
+    };
+    assert_eq!(stale(&["pm", "ls", "--stale"]), Some("true".to_string()));
+    assert_eq!(stale(&["pm", "ls", "--stale", "60"]), Some("60".to_string()));
+    assert_eq!(stale(&["pm", "ls"]), None);
+    assert!(Cli::try_parse_from(["pm", "settings", "--stale-days", "0"]).is_err());
+}

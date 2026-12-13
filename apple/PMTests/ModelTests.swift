@@ -29,6 +29,15 @@ struct ModelTests {
         #expect(found.clients[0].slipped.map(\.title) == ["Late one"])
     }
 
+    @Test func aStaleTaskSaysHowLongItHasBeenQuiet() throws {
+        let quiet = try decoder.decode(PMTask.self, from: Data(#"{"id":6,"title":"Old","source":"linear","state":"open","focus":false,"idle_days":90}"#.utf8))
+        #expect(quiet.idleText == "No activity for 90 days")
+        let other = try decoder.decode(PMTask.self, from: Data(#"{"id":7,"title":"Fresh","source":"linear","state":"open","focus":false}"#.utf8))
+        #expect(other.idleText == nil)
+        let settings = try decoder.decode(StaleSetting.self, from: Data(#"{"stale_days":45,"notes_app":"zed"}"#.utf8))
+        #expect(settings.staleDays == 45)
+    }
+
     @Test func aTaskSomeoneElseAssignedIsNewUntilYouSeeIt() throws {
         let json = { (extra: String) in Data(#"{"id":4,"title":"Fix login","source":"github","state":"open","focus":false,"assigned_by":"Dana","assigned_at":"2026-12-10T04:00:00.000Z"\#(extra)}"#.utf8) }
         let fresh = try decoder.decode(PMTask.self, from: json(""))

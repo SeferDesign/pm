@@ -264,6 +264,9 @@ private struct AboutSection: View {
 /// Whether a task opens in a pane beside the list or as a page of its own.
 private struct TaskOpeningSection: View {
     @Environment(AppRouter.self) private var router
+    @Environment(AppSession.self) private var session
+    @State private var staleDays = 30
+    private static let staleChoices = [7, 14, 30, 60, 90, 180, 365]
 
     var body: some View {
         @Bindable var router = router
@@ -273,6 +276,25 @@ private struct TaskOpeningSection: View {
             }
             Text("In a sidebar: the task opens beside the list, which stays where it is. As a page: it fills the window, with Back (or Esc) to return to the list.")
                 .font(Theme.small).foregroundStyle(Theme.secondary)
+            LabeledContent("Stale after") {
+                RichMenuPicker(selection: Binding(get: { staleDays }, set: { value in Task { await chooseStale(value) } }),
+                               options: (Self.staleChoices + (Self.staleChoices.contains(staleDays) ? [] : [staleDays])).sorted().map { .init($0, "\($0) days", mark: .symbol("hourglass")) })
+            }
+            Text("An open task nobody has touched for this long is stale (the Tasks page's hourglass, `pm ls --stale`). One you starred, planned, started or put an agent on lately is not.")
+                .font(Theme.small).foregroundStyle(Theme.secondary)
+        }
+        .task { if let found: StaleSetting = try? await session.get("/settings") { staleDays = found.staleDays } }
+    }
+
+    private func chooseStale(_ days: Int) async {
+        let before = staleDays
+        staleDays = days
+        do {
+            let saved: StaleSetting = try await session.client().send("PATCH", "/settings", body: StaleSetting(staleDays: days))
+            staleDays = saved.staleDays
+        } catch {
+            staleDays = before
+            session.show(.failure, error.localizedDescription)
         }
     }
 }

@@ -62,7 +62,7 @@ export const tools = [
   },
   {
     name: 'list_tasks', access: 'read', annotations: read, title: 'List tasks',
-    description: 'List tasks from every source (GitHub, ClickUp, Linear, Jira), most important first. Each has its title, state (open, active or done) and, for a done one, its outcome (completed or not_planned), source, client, project, due and planned days, estimate, whether it is starred, and its pull request standing if it has one. Filter by client, project, source, state, starred, planned or due (scheduled), or text.',
+    description: 'List tasks from every source (GitHub, ClickUp, Linear, Jira), most important first. Each has its title, state (open, active or done) and, for a done one, its outcome (completed or not_planned), source, client, project, due and planned days, estimate, whether it is starred, and its pull request standing if it has one. Filter by client, project, source, state, starred, planned or due (scheduled), stale, or text.',
     input: {
       client: ref('client').optional(), project: ref('project').optional(),
       source: z.enum(['github', 'clickup', 'linear', 'jira']).optional(),
@@ -70,6 +70,7 @@ export const tools = [
       focus: z.boolean().optional().describe('Only starred tasks'),
       scheduled: z.boolean().optional().describe('Only tasks planned for a day or with a due date'),
       assigned: z.boolean().optional().describe('Only tasks someone else assigned to the person that they have not marked as seen; each has assigned_by (null when the source does not say) and assigned_at'),
+      stale: z.union([z.boolean(), z.number().int().min(1).max(3650)]).optional().describe('Only stale tasks: open ones with no activity for this many days (true: the person\'s stale setting, 30 by default), the stalest first, each with idle_days. A task the person starred, planned, started or put an agent on lately is not stale'),
       kind: z.enum(['pr', 'issue', 'task']).optional().describe('Only pull requests (pr), issues or plain tasks; pr lists every open pull request, including those shown with their task'),
       q: z.string().optional().describe('Words in the title, id or section'),
       limit: z.number().int().min(1).max(500).default(50)
