@@ -20,17 +20,6 @@ export function urgencyOf(task, today) {
   return isImportant(task) ? 'important' : null;
 }
 
-/** Task ids to the time they are planned for on a day ("2026-12-14T09:30"): from the day's plan, whose blocks may hold several tasks. */
-export function plannedTimes(plan) {
-  const times = {};
-  for (const block of plan?.blocks || []) {
-    for (const id of new Set([block.task_id, ...(block.tasks || []).map((task) => task.id)])) {
-      if (id && (!times[id] || block.start_local < times[id])) times[id] = block.start_local;
-    }
-  }
-  return times;
-}
-
 /**
  * One day as a single list: [{ kind: 'event', event } | { kind: 'task', task, at }]. All-day events come first, then the tasks with
  * no time (what is late or important first, the rest as given), then everything with a time by the clock: timed events, and tasks

@@ -1,7 +1,7 @@
 import { Suspense } from 'react';
 import Link from 'next/link';
 import { getApiData, getLinks, query } from '../lib/api.js';
-import { dayAgenda, plannedTimes } from '../lib/agenda.js';
+import { dayAgenda } from '../lib/agenda.js';
 import { today } from '../lib/format.js';
 import { dayLabel } from '../lib/plan.js';
 import { addDays, bucketLabels, scheduledDay } from '../lib/schedule.js';
@@ -19,11 +19,11 @@ export const metadata = { title: 'Today' };
 /** A day from the address (?day=2026-12-14), or null for anything that is not a real day. Today is the page with no day: it is never remembered. */
 const dayOf = (value) => (/^\d{4}-\d{2}-\d{2}$/.test(value || '') && addDays(value, 0) === value ? value : null);
 
-/** The day's plan, when it has one that is not discarded: where its tasks sit on the clock. */
-async function planOf(day) {
+/** Where the day's plan puts each task, by task id ("2026-12-14T09:30"), from its newest plan that is not discarded (none on an older server). */
+async function plannedTimes(day) {
   const { data: listing } = await getApiData(`/plans${query({ date: day, kind: 'day' })}`);
   const newest = (listing || []).filter((plan) => plan.status !== 'discarded').sort((left, right) => right.id - left.id)[0];
-  return newest ? (await getApiData(`/plans/${newest.id}`)).data : null;
+  return newest?.task_times || {};
 }
 
 export default async function TodayPage({ searchParams }) {
@@ -34,12 +34,12 @@ export default async function TodayPage({ searchParams }) {
   const tomorrow = addDays(now, 1);
   // Today also lists tomorrow; any other day is that day alone. Events come from the calendars you count (Plan → Planning settings).
   const range = { from: day, to: isToday ? tomorrow : day };
-  const [{ data, error }, waiting, eventsResult, completedResult, plan, links] = await Promise.all([
+  const [{ data, error }, waiting, eventsResult, completedResult, times, links] = await Promise.all([
     getApiData('/tasks?scheduled=true&limit=500'),
     isToday ? getApiData('/tasks?hold=waiting&limit=500') : { data: [] },
     getApiData(`/calendar/events${query(range)}`),
     day < now ? getApiData(`/calendar/completed${query({ from: day, to: day })}`) : { data: { days: {} } },
-    planOf(day),
+    plannedTimes(day),
     getLinks()
   ]);
   if (error) return <Notice>{error}</Notice>;
@@ -50,7 +50,6 @@ export default async function TodayPage({ searchParams }) {
   const events = eventsResult.data?.events || [];
   const finished = completedResult.data?.days?.[day] || [];
   const problems = eventsResult.error ? [`Events could not be read: ${eventsResult.error}`] : eventsResult.data?.problems || [];
-  const times = plannedTimes(plan);
   const agenda = (forDay, tasks) => dayAgenda({ day: forDay, today: now, tasks, events: events.filter((event) => event.days.includes(forDay)), times });
   const onDay = (forDay) => open.filter((task) => scheduledDay(task) === forDay);
 

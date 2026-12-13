@@ -151,6 +151,13 @@ planning zone; for an all-day event its first and last day), `location`, `calend
 could not be read) and `zone`. Declined events and the ones pm booked itself (those are the plan's tasks, already shown as tasks) are left
 out; events marked Free are kept. pm only reads them.
 
+**Speed.** Everything that reads the calendars (this list, a plan, the meetings to record) shares one cache. Each calendar is read from
+Google at once with the others, and for a window of days around what was asked (at least a fortnight: three days back, eleven ahead), so
+stepping from day to day on Today, or opening a plan for the same day, does not go back to Google; requests that come at the same moment
+share one read. What was read is kept for two minutes, and forgotten at once after a calendar sync, a change of which calendars count, or
+booking or unbooking a plan; an event added at Google can therefore take up to two minutes to show. `GET /plans` also gives each plan's
+`task_times` (task id to the time it is planned for, `2026-12-14T09:30`), which is what Today needs, without reading the whole plan.
+
 Upcoming has a filter, **All** (the default: tasks and events), **Tasks** or **Events**, for both the list and the calendar. The list looks
 from today to 90 days ahead for events (an event that is over is not listed, and is not "overdue"; one
 still going on today is today's); the calendar reads the days its month grid shows. The web app keeps the

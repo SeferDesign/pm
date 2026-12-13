@@ -11,10 +11,45 @@ import { addDays, dayOf, formatLocal, instantAt, localizeTimes, mondayOf, toMinu
 import { validateBlocks } from './validate.js';
 
 const MINUTE = 60_000;
+const DAY = 24 * 60 * MINUTE;
+// Each calendar's events are kept for a window of days around what was asked for (a fortnight at least: three days back, eleven
+// ahead), so stepping from day to day, and the plan and the events list asking for the same day, read Google once.
 const eventCache = new Map();
-const CACHE_MS = 60_000;
+const inflight = new Map();
+const CACHE_MS = 120_000;
+const WINDOW_BEHIND = 3 * DAY;
+const WINDOW_AHEAD = 11 * DAY;
+let generation = 0;
 
-export const clearEventCache = () => eventCache.clear();
+/** Forgets every calendar's events (after a sync, a change of which calendars count, or booking): the next read goes to Google. */
+export function clearEventCache() {
+  generation += 1;
+  eventCache.clear();
+  inflight.clear();
+}
+
+/**
+ * One calendar's events overlapping `from` to `to` (ms): from what is kept when that covers the range and is fresh, from the read
+ * already under way when one covers it (so two requests for the same days share one trip to Google), else from Google, for the
+ * wider window. A failed read is reported, not kept.
+ */
+async function calendarEventsIn({ google, credential, calendar, fetch }, { from, to }) {
+  const id = calendar.id;
+  const covers = (entry) => entry.from <= from && entry.to >= to;
+  const kept = eventCache.get(id);
+  if (kept && kept.expires > Date.now() && covers(kept)) return kept.events;
+  const under = inflight.get(id);
+  if (under && covers(under)) return under.promise;
+  const window = { from: from - WINDOW_BEHIND, to: Math.max(to + 3 * DAY, from + WINDOW_AHEAD) };
+  const started = generation;
+  const promise = (async () => {
+    const events = await google.listEvents(credential.token, calendar, { ...window, fetch });
+    if (started === generation) eventCache.set(id, { ...window, events, expires: Date.now() + CACHE_MS });
+    return events;
+  })().finally(() => { if (inflight.get(id)?.promise === promise) inflight.delete(id); });
+  inflight.set(id, { ...window, promise });
+  return promise;
+}
 
 const fail = (status, message) => { throw Object.assign(new Error(message), { status }); };
 
@@ -51,29 +86,26 @@ export async function gatherEvents(deps, { from, to, settings = null }) {
   const google = deps.google || realGoogle;
   // The calendars this person counts (their own choice, else the shared one on the calendar).
   const calendars = (await calendarsFor(store, settings || await loadPlanning(store, deps.userId))).filter((calendar) => calendar.include_busy);
-  const key = `${from}:${to}:${calendars.map((calendar) => `${calendar.id}${calendar.include_busy}`).join(',')}`;
-  const cached = eventCache.get(key);
-  if (cached && cached.expires > Date.now()) return cached.value;
   const problems = [];
   const seen = new Map();
-  for (const calendar of calendars) {
+  // Every calendar is read at once (Google answers each in a few hundred milliseconds, so one after another they add up).
+  const reads = await Promise.all(calendars.map(async (calendar) => {
     const credential = googleCredentials(credentials).find((item) => item.accountId === calendar.account_id);
-    if (!credential) {
-      problems.push(`${calendar.account_login || 'A Google account'} is not connected right now, so ${calendar.name} is not counted`);
-      continue;
-    }
+    if (!credential) return { calendar, problem: `${calendar.account_login || 'A Google account'} is not connected right now, so ${calendar.name} is not counted` };
     try {
-      for (const event of await google.listEvents(credential.token, calendar, { from, to, fetch })) {
-        const identity = eventKey(event);
-        if (!seen.has(identity) || (event.busy && !seen.get(identity).busy)) seen.set(identity, { ...event, key: identity, account_id: calendar.account_id });
-      }
+      return { calendar, events: (await calendarEventsIn({ google, credential, calendar, fetch }, { from, to })).filter((event) => event.end > from && event.start < to) };
     } catch (error) {
-      problems.push(`${calendar.name}: ${error.message}`);
+      return { calendar, problem: `${calendar.name}: ${error.message}` };
+    }
+  }));
+  for (const { calendar, events = [], problem } of reads) {
+    if (problem) problems.push(problem);
+    for (const event of events) {
+      const identity = eventKey(event);
+      if (!seen.has(identity) || (event.busy && !seen.get(identity).busy)) seen.set(identity, { ...event, key: identity, account_id: calendar.account_id });
     }
   }
-  const value = { events: [...seen.values()].sort((a, b) => a.start - b.start), problems };
-  eventCache.set(key, { value, expires: Date.now() + CACHE_MS });
-  return value;
+  return { events: [...seen.values()].sort((a, b) => a.start - b.start), problems };
 }
 
 /**

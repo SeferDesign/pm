@@ -55,23 +55,27 @@ struct TodayScreen: View {
         var problem: String?
     }
 
+    /// Everything the page shows, read at once (the tasks, the day's events, its plan and what was finished) rather than one after another.
     static func load(_ session: AppSession, day: String) async throws -> Content {
         let today = Day.today()
-        let scheduled: [PMTask] = try await session.get("/tasks", query: ["scheduled": "true", "limit": "500"])
-        let waiting: [PMTask] = day == today ? ((try? await session.get("/tasks", query: ["hold": "waiting", "limit": "200"])) ?? []) : []
-        var content = Content(day: day, scheduled: scheduled, waiting: waiting.filter(\.isWaiting))
+        async let scheduled: [PMTask] = session.get("/tasks", query: ["scheduled": "true", "limit": "500"])
+        async let waiting: [PMTask] = day == today ? ((try? await session.get("/tasks", query: ["hold": "waiting", "limit": "200"])) ?? []) : []
         // Today also lists tomorrow; any other day is that day alone.
-        do {
-            let found: CalendarEvents = try await session.get("/calendar/events", query: ["from": day, "to": day == today ? Day.adding(1, to: today) : day])
+        async let events: Result<CalendarEvents, Error> = {
+            do { return .success(try await session.get("/calendar/events", query: ["from": day, "to": day == today ? Day.adding(1, to: today) : day])) } catch { return .failure(error) }
+        }()
+        async let plan: Plan? = try? await TodaySidebar.plan(session, day: day)
+        async let completed: CompletedTasks? = day < today ? (try? await session.get("/calendar/completed", query: ["from": day, "to": day])) : nil
+        var content = Content(day: day, scheduled: try await scheduled, waiting: await waiting.filter(\.isWaiting))
+        switch await events {
+        case .success(let found):
             content.events = found.events
             content.problem = found.problems?.first
-        } catch {
+        case .failure(let error):
             content.problem = "Events could not be read: \(error.localizedDescription)"
         }
-        content.plan = try? await TodaySidebar.plan(session, day: day)
-        if day < today, let found: CompletedTasks = try? await session.get("/calendar/completed", query: ["from": day, "to": day]) {
-            content.completed = found.days[day] ?? []
-        }
+        content.plan = await plan
+        content.completed = await completed?.days[day] ?? []
         return content
     }
 

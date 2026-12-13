@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { dayAgenda, importance, isImportant, plannedTimes, urgencyOf } from '../lib/agenda.js';
+import { dayAgenda, importance, isImportant, urgencyOf } from '../lib/agenda.js';
 
 const task = (id, fields = {}) => ({ id, state: 'open', title: `Task ${id}`, ...fields });
 const event = (key, start, end, fields = {}) => ({ key, title: key, all_day: false, start_local: `2026-12-14T${start}`, end_local: `2026-12-14T${end}`, days: ['2026-12-14'], ...fields });
@@ -25,16 +25,6 @@ test('a task is overdue when its day has passed and it is still open and not wai
   assert.equal(urgencyOf(task(4, { due_date: '2026-12-10', state: 'done' }), now), null);
   assert.equal(urgencyOf(task(5, { due_date: '2026-12-14', priority: 'Urgent' }), now), 'important');
   assert.equal(urgencyOf(task(6, { due_date: '2026-12-14' }), now), null);
-});
-
-test('a plan gives each of its tasks the time of its earliest block', () => {
-  const plan = { blocks: [
-    { task_id: 1, tasks: [], start_local: '2026-12-14T14:00' },
-    { task_id: 2, tasks: [{ id: 2 }, { id: 3 }], start_local: '2026-12-14T09:30' },
-    { task_id: 1, tasks: [], start_local: '2026-12-14T10:00' }
-  ] };
-  assert.deepEqual(plannedTimes(plan), { 1: '2026-12-14T10:00', 2: '2026-12-14T09:30', 3: '2026-12-14T09:30' });
-  assert.deepEqual(plannedTimes(null), {});
 });
 
 test('a day lists all-day events, then tasks with no time (late and important first), then the timed events and planned tasks by the clock', () => {
