@@ -258,7 +258,7 @@ test('deleting: GitHub cannot delete issues, so it closes them as not planned; p
   const pull = await remove(server);
   assert.deepEqual([pull.statusCode, pull.json().error], [409, 'Pull requests are closed or merged on GitHub, not deleted']);
   store.tasks[0].kind = 'issue';
-  store.tasks[0].source = 'markdown';
+  store.tasks[0].source = 'manual';
   assert.equal((await remove(server)).statusCode, 409);
   assert.equal(store.tasks.length, 1);
 });

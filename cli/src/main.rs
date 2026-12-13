@@ -28,7 +28,6 @@ mod tasks_cmd;
 mod usage;
 
 // The command modules reach these through `use super::*`, as do dispatch.rs and the tests.
-use std::path::Path;
 
 use anyhow::{Context, Result};
 use clap::{Args, Parser, Subcommand};

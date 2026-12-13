@@ -47,11 +47,6 @@ load_local_env() {
 		source "$REPO_ROOT/.env"
 		set +a
 	fi
-
-	NOTES_DIR="${NOTES_DIR:-$HOME/notes/clients}"
-	NOTES_DIR="${NOTES_DIR/#\~/$HOME}"
-	mkdir -p "$NOTES_DIR"
-	export NOTES_DIR
 }
 
 # The tokens and the encryption key the API container starts with. Only commands that create containers (start, restart,
@@ -109,7 +104,7 @@ print_urls() (
 	else
 		printf '\nNo one can sign in yet: set SEED_USER_EMAIL in .env (see .env.sample), then npm run restart.\n'
 	fi
-	printf '\nNotes folder: %s\n\n' "${NOTES_DIR:-$HOME/notes/clients}"
+	printf '\n'
 )
 
 compose_local() {

@@ -31,6 +31,10 @@ struct LauncherItem: Identifiable, Hashable {
     var trailing: String?
     var icon: String
     var tint: Color = Theme.secondary
+    /// A task's state ("open", "active", "done", "dropped"): drawn with the same status icon as the task lists, instead of `icon`.
+    var state: String?
+    /// Tints `trailing` (a due date that is overdue is red).
+    var trailingTint: Color?
     var kind: Kind
     /// Other words that find a command ("calendar" finds "Plan my day"), matched when you type but not shown.
     var keywords = ""
@@ -204,10 +208,15 @@ final class LauncherModel {
 
     private func taskItem(_ task: PMTask, section: String) -> LauncherItem {
         let problem = task.kind == "pr" ? PullRequestList.problem(task) : nil
+        let assigned = section == "Assigned to you" ? task.assignedBy.map { "by \($0)" } : nil
+        // The date is at the right: when it is done, the day it was; otherwise the due date, red when it has gone by.
+        let date = task.isDone ? task.doneText : task.dueText
+        // Where it stands: who it waits on, or in review, else the status its source gives it (not once it is done: the date says so).
+        let hold: String? = task.isWaiting ? task.waitingText() : task.isInReview ? "In review" : task.isDone ? nil : task.status?.capitalized
         return LauncherItem(id: "task-\(section)-\(task.id)", section: section, title: task.title,
-                            subtitle: ([problem, section == "Assigned to you" ? task.assignedBy.map { "by \($0)" } : nil] + [task.clientName, task.projectName, task.isWaiting ? task.waitingText() : task.dueText]).compactMap { $0 }.joined(separator: " · "),
-                            icon: task.kind == "pr" ? "git-pull-request" : task.isWaiting ? "hourglass" : task.isActive ? "circle-dot" : "circle-dashed",
-                            tint: problem != nil || task.isOverdue ? Theme.danger : task.isActive ? Theme.inProgress : Theme.secondary, kind: .task(task))
+                            subtitle: [problem, assigned, task.clientName, task.projectName, hold].compactMap { $0 }.joined(separator: " · "),
+                            trailing: date, icon: task.sourceIcon, tint: problem != nil || task.isOverdue ? Theme.danger : Theme.secondary,
+                            state: task.shownState, trailingTint: task.isOverdue ? Theme.danger : nil, kind: .task(task))
     }
 
     private func eventItem(_ event: CalendarEvent, section: String) -> LauncherItem {
@@ -574,19 +583,24 @@ struct LauncherRow: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Lucide(item.icon, size: 14 * Theme.scale).foregroundStyle(item.tint).frame(width: 22)
+            if let state = item.state {
+                StatusIcon(state: state).frame(width: 22)
+            } else {
+                Lucide(item.icon, size: 14 * Theme.scale).foregroundStyle(item.tint).frame(width: 22)
+            }
             #if os(macOS)
             Text(item.title).font(Theme.body).foregroundStyle(Theme.primary).lineLimit(1)
             if let subtitle = item.subtitle, !subtitle.isEmpty { Text(subtitle).font(Theme.small).foregroundStyle(Theme.secondary).lineLimit(1) }
-            Spacer()
-            if let trailing = item.trailing { Text(trailing).font(Theme.small).foregroundStyle(Theme.tertiary) }
+            Spacer(minLength: 8)
+            if let trailing = item.trailing { Text(trailing).font(Theme.small).foregroundStyle(item.trailingTint ?? Theme.tertiary).lineLimit(1).fixedSize() }
             #else
-            // A phone has no room for both on one line: the title, then what it is.
+            // A phone has no room for both on one line: the title, then what it is; the date at the right.
             VStack(alignment: .leading, spacing: 1) {
                 Text(item.title).font(Theme.body).foregroundStyle(Theme.primary).lineLimit(1)
                 if let subtitle = item.subtitle, !subtitle.isEmpty { Text(subtitle).font(Theme.small).foregroundStyle(Theme.secondary).lineLimit(1) }
             }
-            Spacer()
+            Spacer(minLength: 6)
+            if item.state != nil, let trailing = item.trailing { Text(trailing).font(Theme.small).foregroundStyle(item.trailingTint ?? Theme.tertiary).lineLimit(1).fixedSize() }
             #endif
         }
         .padding(.horizontal, 10).frame(minHeight: Theme.scale > 1 ? 46 : 34)

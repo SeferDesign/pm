@@ -11,14 +11,8 @@ pub(crate) fn run(command: Cmd, out: &Out) -> Result<()> {
             if let Some(editor) = args.editor {
                 config.editor = Some(editor).filter(|editor| !editor.trim().is_empty());
             }
-            if let Some(notes) = args.notes {
-                config.notes = Some(notes.trim().to_string()).filter(|notes| !notes.is_empty());
-                if let Some(folder) = config.notes.as_deref().filter(|folder| !Path::new(folder).is_dir()) {
-                    out.say(format!("Note: {folder} is not a folder (saved anyway)"));
-                }
-            }
             let path = config::save(&config)?;
-            out.done(format!("Saved {}", path.display()), json!({ "editor": config.editor, "notes": config.notes }));
+            out.done(format!("Saved {}", path.display()), json!({ "editor": config.editor }));
             return Ok(());
         }
         Cmd::Agent(AgentArgs { command: Some(AgentSub::Install), .. }) => return agent::install(out),
@@ -29,7 +23,6 @@ pub(crate) fn run(command: Cmd, out: &Out) -> Result<()> {
     let editor = config.editor();
     match command {
         Cmd::Login(_) | Cmd::Logout | Cmd::Config(_) => unreachable!(),
-        Cmd::PushNotes => notes_push(&config, &api, out),
         Cmd::Status => status(&api, out),
         Cmd::Ls(args) => {
             // Waiting and in review are marks on open tasks.
@@ -441,27 +434,16 @@ Marked {} seen.", chosen.len()), json!({ "tasks": list, "seen": chosen.len() }))
             for client in found["clients"].as_array().cloned().unwrap_or_default() {
                 lines.push(format!("client   {}  {}", str_of(&client, "slug"), str_of(&client, "name")));
             }
-            for note in found["notes"].as_array().cloned().unwrap_or_default() {
-                lines.push(format!("note     {}", str_of(&note, "file")));
-            }
             out.done(if lines.is_empty() { "Nothing found.".to_string() } else { lines.join("\n") }, json!({ "results": found }));
             Ok(())
         }
         Cmd::Go { project, kind } => {
             let session = api.get("/session")?;
-            let (entities, notes_paths): (Vec<Value>, Vec<String>) = match project.strip_prefix('@') {
-                Some(client) => {
-                    let found = api.get(&format!("/clients/{}", encode(client)))?;
-                    let path = str_of(&found, "notes_folder").to_string();
-                    (found["projects"].as_array().cloned().unwrap_or_default(), vec![path])
-                }
-                None => {
-                    let found = api.get(&format!("/projects/{}", encode(&project)))?;
-                    let notes = api.get(&format!("/projects/{}/notes", encode(&project)))?;
-                    (vec![found], vec![str_of(&notes, "path").to_string()])
-                }
+            let entities: Vec<Value> = match project.strip_prefix('@') {
+                Some(client) => api.get(&format!("/clients/{}", encode(client)))?["projects"].as_array().cloned().unwrap_or_default(),
+                None => vec![api.get(&format!("/projects/{}", encode(&project)))?],
             };
-            let found = quick_links(&entities, &notes_paths, &session);
+            let found = quick_links(&entities, &session);
             let wanted: Vec<&(String, String, String)> = found.iter().filter(|(source, _, _)| kind.as_deref().is_none_or(|kind| kind == source)).collect();
             if wanted.is_empty() {
                 return Err(coded("not_found", format!("no {} links for {project}", kind.as_deref().unwrap_or("quick"))));
@@ -479,51 +461,8 @@ Marked {} seen.", chosen.len()), json!({ "tasks": list, "seen": chosen.len() }))
             out.done(wanted.iter().map(|(_, label, _)| format!("Opened {label}")).collect::<Vec<_>>().join("\n"), json!({ "opened": wanted.iter().map(|(_, _, url)| url).collect::<Vec<_>>() }));
             Ok(())
         }
-        Cmd::Notes { project, list, unlinked } => {
-            if unlinked {
-                let found = api.get("/notes/unlinked")?;
-                let lines: Vec<String> = found.as_array().cloned().unwrap_or_default().iter().map(|item| format!(
-                    "{:<40} {:<9} {}", str_of(item, "path"), if str_of(item, "kind") == "dir" { "folder" } else { "document" }, str_of(item, "modified"))).collect();
-                out.done(if lines.is_empty() { "Every note belongs to a client.".into() } else { lines.join("\n") }, json!({ "unlinked": found }));
-                return Ok(());
-            }
-            let session = api.get("/session")?;
-            let root = session["notes_root"].as_str().ok_or_else(|| coded("invalid_input", "no notes folder is set (NOTES_DIR)"))?;
-            let app = session["notes_app"].as_str().unwrap_or("obsidian");
-            let open = |url: &str| -> Result<()> {
-                let opened = std::process::Command::new("open").arg(url).status().map(|status| status.success()).unwrap_or(false);
-                if opened { Ok(()) } else { Err(coded("launch_failed", format!("could not open {url}"))) }
-            };
-            // A project, or "@client".
-            let reference = project.unwrap_or_default();
-            let notes = match reference.strip_prefix('@') {
-                Some(client) => api.get(&format!("/clients/{}/notes", encode(client)))?,
-                None => api.get(&format!("/projects/{}/notes", encode(&reference)))?,
-            };
-            let path = str_of(&notes, "path").to_string();
-            if path.is_empty() {
-                return Err(coded("invalid_input", "no notes document or folder yet. Set one with `pm client edit <client> --choose-notes`"));
-            }
-            let files = notes["files"].as_array().cloned().unwrap_or_default();
-            if list {
-                let lines: Vec<String> = files.iter().map(|file| format!("{:<44} {}  {}", str_of(file, "file"), str_of(file, "modified"), str_of(file, "title"))).collect();
-                out.done(format!("{path}{}\n{}", if notes["fallback"].as_bool() == Some(true) { " (the client's)" } else { "" }, lines.join("\n")), json!({ "notes": notes }));
-                return Ok(());
-            }
-            let full = format!("{}/{}", root.trim_end_matches('/'), path);
-            if str_of(&notes, "kind") == "dir" {
-                open(&full)?;
-                out.done(format!("Opened {path} in Finder"), json!({ "path": full }));
-            } else {
-                let url = notes_url(app, root, &path, None);
-                open(&url)?;
-                out.done(format!("Opened {path} in {app}"), json!({ "url": url, "file": path, "app": app }));
-            }
-            Ok(())
-        }
-        Cmd::Settings { notes_app, agent_app, clickup_links, linear_links, biz_environment, stale_days, yes } => {
+        Cmd::Settings { agent_app, clickup_links, linear_links, biz_environment, stale_days, yes } => {
             let mut changes = json!({});
-            if let Some(app) = notes_app { changes["notes_app"] = json!(app); }
             if let Some(app) = agent_app { changes["agent_app"] = json!(app); }
             if let Some(links) = clickup_links { changes["clickup_links"] = json!(links); }
             if let Some(links) = linear_links { changes["linear_links"] = json!(links); }
@@ -533,10 +472,9 @@ Marked {} seen.", chosen.len()), json!({ "tasks": list, "seen": chosen.len() }))
                 changes["force"] = json!(yes);
             }
             let settings = if changes.as_object().is_some_and(|map| map.is_empty()) { api.get("/settings")? } else { api.patch("/settings", &changes)? };
-            let choices = settings["notes_apps"].as_array().map(|list| list.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(", ")).unwrap_or_default();
             out.done(format!(
-                "Notes app      {}  (one of {choices})\nAgent app      {}  (t3, claude or codex)\nClickUp links  {}  (app or web)\nLinear links   {}  (app or web)\nBiz            {}  (live or local)\nStale after    {} days  (`pm ls --stale`)",
-                str_of(&settings, "notes_app"), Some(str_of(&settings, "agent_app")).filter(|app| !app.is_empty()).unwrap_or("t3"), str_of(&settings, "clickup_links"), str_of(&settings, "linear_links"), str_of(&settings, "biz_environment"), settings["stale_days"].as_u64().unwrap_or(30),
+                "Agent app      {}  (t3, claude or codex)\nClickUp links  {}  (app or web)\nLinear links   {}  (app or web)\nBiz            {}  (live or local)\nStale after    {} days  (`pm ls --stale`)",
+                Some(str_of(&settings, "agent_app")).filter(|app| !app.is_empty()).unwrap_or("t3"), str_of(&settings, "clickup_links"), str_of(&settings, "linear_links"), str_of(&settings, "biz_environment"), settings["stale_days"].as_u64().unwrap_or(30),
             ), json!({ "settings": settings }));
             Ok(())
         }
@@ -552,23 +490,18 @@ Marked {} seen.", chosen.len()), json!({ "tasks": list, "seen": chosen.len() }))
         }
         Cmd::Note(NoteCmd { command }) => note_command(command, &api, out),
         Cmd::Meeting(args) => meeting(&api, args, out),
-        Cmd::Client(ClientCmd { command: ClientSub::Add { name, color, notes, auto_pr, rhythm, retainer_hours, retainer_period } }) => {
-            let mut body = json!({ "name": name, "color": color, "notes_folder": notes, "auto_pr": auto_pr.unwrap_or(false) });
+        Cmd::Client(ClientCmd { command: ClientSub::Add { name, color, auto_pr, rhythm, retainer_hours, retainer_period } }) => {
+            let mut body = json!({ "name": name, "color": color, "auto_pr": auto_pr.unwrap_or(false) });
             if let Some(rhythm) = rhythm { body["rhythm"] = parse_rhythm(&rhythm)?; }
             retainer_fields(&mut body, retainer_hours, retainer_period);
             let client = api.post("/clients", &body)?;
             out.done(format!("Added client {} ({})", str_of(&client, "name"), str_of(&client, "slug")), json!({ "client": client }));
             Ok(())
         }
-        Cmd::Client(ClientCmd { command: ClientSub::Edit { client, name, color, notes, choose_notes, choose_notes_folder, instructions, auto_pr, rhythm, retainer_hours, retainer_period, archive, linear_initiative, clickup_workspace } }) => {
+        Cmd::Client(ClientCmd { command: ClientSub::Edit { client, name, color, instructions, auto_pr, rhythm, retainer_hours, retainer_period, archive, linear_initiative, clickup_workspace } }) => {
             let mut body = json!({});
             if let Some(name) = name { body["name"] = json!(name); }
             if let Some(color) = color { body["color"] = json!(color); }
-            if let Some(notes) = notes { body["notes_folder"] = json!(notes); }
-            if choose_notes || choose_notes_folder {
-                let label = str_of(&api.get(&format!("/clients/{}", encode(&client)))?, "name").to_string();
-                body["notes_folder"] = json!(choose_notes_path(&api, if choose_notes { "file" } else { "folder" }, &label)?);
-            }
             if let Some(archive) = archive { body["archived"] = json!(archive); }
             if let Some(auto_pr) = auto_pr { body["auto_pr"] = json!(auto_pr); }
             if let Some(instructions) = instructions { body["instructions"] = json!(instructions); }
@@ -603,7 +536,7 @@ Marked {} seen.", chosen.len()), json!({ "tasks": list, "seen": chosen.len() }))
             out.done(text, json!({ "results": results }));
             Ok(())
         }
-        Cmd::Agent(args) => agent::run(&api, &config, editor.as_deref(), args.once, out),
+        Cmd::Agent(args) => agent::run(&api, editor.as_deref(), args.once, out),
         Cmd::Notify { command } => notify(&api, command, out),
         Cmd::Webhooks { source, new_secret, secret, create } => webhooks(&api, source.as_deref(), new_secret, secret, create, out),
         Cmd::Accounts { command: Some(command) } => accounts_command(&api, command, out),

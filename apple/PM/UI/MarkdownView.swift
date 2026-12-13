@@ -24,6 +24,8 @@ nonisolated enum MarkdownParser {
         var table: [String] = []
         var code: [String]?
         var fence = ""
+        // The widths of the indents of the lists being nested (2 or 4 spaces, or a tab, each step in one level).
+        var levels: [Int] = []
 
         func flush() {
             if !paragraph.isEmpty { blocks.append(.paragraph(paragraph.joined(separator: " "))); paragraph = [] }
@@ -45,6 +47,7 @@ nonisolated enum MarkdownParser {
                 continue
             }
             if trimmed.isEmpty { flush(); continue }
+            if listItem(line, number: index + 1) == nil { levels = [] }
             if let level = headingLevel(trimmed) {
                 flush()
                 blocks.append(.heading(level: level, text: String(trimmed.drop(while: { $0 == "#" })).trimmingCharacters(in: .whitespaces)))
@@ -60,7 +63,7 @@ nonisolated enum MarkdownParser {
                 if !trimmed.allSatisfy({ "|-: ".contains($0) }) { table.append(trimmed) }
             } else if let item = listItem(line, number: index + 1) {
                 flush()
-                blocks.append(item)
+                blocks.append(nested(item, levels: &levels))
             } else {
                 if !quote.isEmpty || !table.isEmpty { flush() }
                 paragraph.append(trimmed)
@@ -71,6 +74,23 @@ nonisolated enum MarkdownParser {
         return blocks
     }
 
+    /// The item with `indent` as how deep it is nested (0 for the top level), however many spaces each step is written with.
+    private static func nested(_ item: MarkdownBlock, levels: inout [Int]) -> MarkdownBlock {
+        let width: Int, depth: Int
+        switch item {
+        case .item(_, _, let spaces), .task(_, _, let spaces, _): width = spaces
+        default: return item
+        }
+        while let last = levels.last, last > width { levels.removeLast() }
+        if levels.last != width { levels.append(width) }
+        depth = levels.count - 1
+        switch item {
+        case .item(let marker, let text, _): return .item(marker: marker, text: text, indent: depth)
+        case .task(let checked, let text, _, let line): return .task(checked: checked, text: text, indent: depth, line: line)
+        default: return item
+        }
+    }
+
     private static func headingLevel(_ line: String) -> Int? {
         let hashes = line.prefix(while: { $0 == "#" }).count
         guard (1...6).contains(hashes), line.dropFirst(hashes).first == " " else { return nil }
@@ -78,7 +98,7 @@ nonisolated enum MarkdownParser {
     }
 
     private static func listItem(_ line: String, number: Int) -> MarkdownBlock? {
-        let indent = line.prefix(while: { $0 == " " || $0 == "\t" }).reduce(0) { $0 + ($1 == "\t" ? 4 : 1) } / 2
+        let indent = line.prefix(while: { $0 == " " || $0 == "\t" }).reduce(0) { $0 + ($1 == "\t" ? 4 : 1) }
         let body = line.trimmingCharacters(in: .whitespaces)
         var marker: String?
         var rest = ""
@@ -279,7 +299,7 @@ struct MarkdownView: View {
                     Text(inline(text)).font(Theme.body).foregroundStyle(Theme.primary).fixedSize(horizontal: false, vertical: true)
                 }
             }
-            .padding(.leading, CGFloat(indent) * 14)
+            .padding(.leading, CGFloat(indent) * 28)
         case .task(let checked, let text, let indent, let line):
             HStack(alignment: .top, spacing: 6) {
                 if let onToggle {
@@ -296,7 +316,7 @@ struct MarkdownView: View {
                     .padding(.top, 2)
                     .textSelection(.enabled)
             }
-            .padding(.leading, CGFloat(indent) * 14)
+            .padding(.leading, CGFloat(indent) * 28)
         case .quote(let text):
             HStack(spacing: 8) {
                 Rectangle().fill(Theme.divider).frame(width: 2)

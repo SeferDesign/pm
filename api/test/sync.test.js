@@ -38,11 +38,6 @@ test('a failing repository keeps its tasks and is reported, while the others ref
   assert.deepEqual(store.tasks.filter((task) => task.source === 'github').map((task) => task.scope), ['github:acme/web']);
 });
 
-test('a source without its settings fails on its own', async () => {
-  const results = await runSync(new MemoryStore(), { sources: ['markdown'], settings: {} });
-  assert.deepEqual(results.markdown, { ok: false, count: 0, message: 'No notes folder is set (NOTES_DIR)' });
-});
-
 test('by default a project pulls only what is assigned to the account reading it; it can pull everything', async () => {
   const store = new MemoryStore();
   const client = await store.createClient({ slug: 'acme', name: 'Acme' });

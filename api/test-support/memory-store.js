@@ -36,11 +36,8 @@ export class MemoryStore {
   async getClientByBizId(bizClientId) {
     return this.clients.find((client) => client.biz_client_id === String(bizClientId)) ?? null;
   }
-  async getClientByFolder(folder) {
-    return this.clients.find((client) => client.notes_folder === folder || (!client.notes_folder && client.slug === folder)) ?? null;
-  }
   async createClient(input) {
-    const client = { id: this.clients.length + 1, color: null, notes_folder: null, archived: false, rhythm: null, retainer_hours: null, retainer_period: 'monthly', ...input };
+    const client = { id: this.clients.length + 1, color: null, archived: false, rhythm: null, retainer_hours: null, retainer_period: 'monthly', ...input };
     this.clients.push(client);
     return client;
   }
@@ -62,7 +59,7 @@ export class MemoryStore {
     return this.projects.find((project) => project.client_id === clientId && project.slug === slug) ?? null;
   }
   async createProject(input) {
-    const project = { id: this.projects.length + 1, status: 'active', repos: [], github_repos: [], clickup_targets: [], linear_targets: [], assigned_only: true, notes_file: null, ...input };
+    const project = { id: this.projects.length + 1, status: 'active', repos: [], github_repos: [], clickup_targets: [], linear_targets: [], assigned_only: true, ...input };
     this.projects.push(project);
     return this.getProject(project.id);
   }

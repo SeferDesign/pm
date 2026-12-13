@@ -1,7 +1,7 @@
 # Sources
 
-pm reads tasks from four sources (GitHub, ClickUp, Linear and Jira) and keeps a copy in its database. Your notes are not a task
-source: they are linked to clients and projects so you can see and open them from pm.
+pm reads tasks from four sources (GitHub, ClickUp, Linear and Jira) and keeps a copy in its database. Notes are not a task
+source: pm keeps them itself (see [Notes written in pm](#notes-written-in-pm)).
 
 Tasks stay current two ways. **Live updates (webhooks)** are the main one: a source tells pm when something changes and pm reads
 just that source again, within seconds. The **timed sync** is the backup: every `SYNC_INTERVAL_MINUTES` (default 10) it reads every
@@ -42,38 +42,6 @@ run failed:
 - **API allowance.** GitHub, ClickUp and Linear say how many requests you have left and when that resets; pm notes the lowest it
   saw during the sync and warns when it is nearly out.
 
-## Notes (markdown)
-
-The notes folder (`NOTES_DIR`) holds your notes. **pm only reads them**: it lists the files, shows them on a client's or
-project's **Notes** tab, finds them in ⌘K search and opens them in your notes app. It never turns a note into a task, never
-reads checkboxes, and never writes to a file. (Earlier versions did; the tasks they made are cleared on the next sync.
-Notes in your folder are untouched.)
-
-A **client** has a notes **document or folder**, and so can a **project**; a project without its own shows its client's.
-Set them in a client's or project's settings (the Finder buttons choose them) or with
-`pm client edit <client> --choose-notes` / `--choose-notes-folder`.
-
-```
-Acme Co/             a folder at the top becomes the client "Acme Co" on its own
-  README.md
-  site-rebuild.md
-  archive/           skipped, as are hidden folders
-Globex.md         a document: joins the client whose slug matches its name ("globex")
-```
-
-- Folders at the top of the notes folder become clients on their own (named from the folder). A **document** at the top
-  joins the client whose slug matches its name; other documents and folders are listed on the **Clients** page as "not
-  linked to a client yet", each with a button that creates a client from it. pm never creates a client from a document by
-  itself, so a vault with notes on people you do not work for stays tidy.
-- Files do not create projects. Add a project yourself and, if it has notes of its own, choose them in its settings.
-- A file's title is its front matter `title:`, else its first heading, else its file name.
-- If a configured notes path is missing (a disconnected drive, iCloud not synced), the Sources page says which path.
-- The **Notes** tab lists a path's files, newest first, opening them in the notes app.
-
-Notes-file links (on projects and `pm notes`) open in the app chosen on the **Sources** page or with
-`pm settings --notes-app`: Obsidian (the default), Zed, VS Code or Cursor. For Obsidian the notes folder has to be inside
-an Obsidian vault; Obsidian opens the vault that holds the file.
-
 ## Notes written in pm
 
 A **note** is something pm keeps itself, like a task: Markdown, tied to a **client**, a **project**, a **task**, or nothing
@@ -87,7 +55,7 @@ editor is CodeMirror (the source with light styling, plus a Preview) and the App
 light styling and `MarkdownView` for the preview; neither rewrites text you did not touch.
 
 `pm agent` keeps a copy as files in `~/.pm/notes/` on your Mac and brings back what you change there, both ways (every 15
-seconds; `pm note sync` does it now). Your notes folder is separate and untouched. The files follow the ties:
+seconds; `pm note sync` does it now). The files follow the ties:
 
 ```
 ~/.pm/notes/

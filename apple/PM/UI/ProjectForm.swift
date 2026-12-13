@@ -11,6 +11,8 @@ struct ProjectFormView: View {
     @State private var draft: ProjectDraft
     @State private var clients: [Client] = []
     @State private var accounts: [Account] = []
+    /// Sources added in this form that have nothing in them yet (the ones the project reads from already show without being added).
+    @State private var added: Set<String> = []
     @State private var saving = false
     @State private var error: String?
 
@@ -84,37 +86,47 @@ struct ProjectFormView: View {
             }
 
             Section {
-                Toggle("Only tasks assigned to me", isOn: $draft.assignedOnly)
+                if !shown.isEmpty { Toggle("Only tasks assigned to me", isOn: $draft.assignedOnly) }
+                if shown.isEmpty { Text("No task sources yet: this project reads no tasks until you add one.").font(Theme.small).foregroundStyle(Theme.secondary) }
+                if !hidden.isEmpty {
+                    Menu {
+                        ForEach(hidden, id: \.self) { source in
+                            Button { added.insert(source) } label: { Label(TaskSource.name(source), source: source) }
+                        }
+                    } label: { Label("Add a source", icon: "plus") }
+                }
             } header: { Text("Task sources") } footer: {
-                Text("Where this project reads its tasks from, below. Leave a source empty to skip it. The setting applies to all of them.")
+                Text(shown.isEmpty ? "Where this project reads its tasks from." : "Where this project reads its tasks from, below. The setting applies to all of them.")
             }
-            Section {
-                GithubReposField(repos: $draft.githubRepos, projectName: draft.name)
-                AccountPicker(provider: "github", label: "GitHub", accounts: accounts, selection: $draft.githubAccountId)
-            } header: { sourceHeader("github", "GitHub") }
-            Section {
-                PlacesField(source: "clickup", title: "Lists, folders and spaces", prompt: "Search ClickUp, or paste a link", places: $draft.clickup)
-                AccountPicker(provider: "clickup", label: "ClickUp", accounts: accounts, selection: $draft.clickupAccountId)
-            } header: { sourceHeader("clickup", "ClickUp") } footer: {
-                Text("A folder or space includes every list in it.")
+            if shown.contains("github") {
+                Section {
+                    GithubReposField(repos: $draft.githubRepos, projectName: draft.name)
+                    AccountPicker(provider: "github", label: "GitHub", accounts: accounts, selection: $draft.githubAccountId)
+                    removeButton("github")
+                } header: { sourceHeader("github", "GitHub") }
             }
-            Section {
-                PlacesField(source: "linear", title: "Teams and projects", prompt: "Search Linear, or type a team key (ENG)", places: $draft.linear)
-                AccountPicker(provider: "linear", label: "Linear", accounts: accounts, selection: $draft.linearAccountId)
-            } header: { sourceHeader("linear", "Linear") }
-            Section {
-                PlacesField(source: "jira", title: "Projects", prompt: "Search Jira, or type a project key (WEB)", places: $draft.jira)
-                AccountPicker(provider: "jira", label: "Jira", accounts: accounts, selection: $draft.jiraAccountId)
-            } header: { sourceHeader("jira", "Jira") }
-
-            Section {
-                #if os(macOS)
-                NotesPathField(path: $draft.notesFile)
-                #else
-                TextField("Notes document or folder", text: $draft.notesFile).autocorrectionDisabled().textInputAutocapitalizationNever()
-                #endif
-            } header: { Text("Notes") } footer: {
-                Text("Relative to your notes folder. Left empty, the project shows its client's notes.")
+            if shown.contains("clickup") {
+                Section {
+                    PlacesField(source: "clickup", title: "Lists, folders and spaces", prompt: "Search ClickUp, or paste a link", places: $draft.clickup)
+                    AccountPicker(provider: "clickup", label: "ClickUp", accounts: accounts, selection: $draft.clickupAccountId)
+                    removeButton("clickup")
+                } header: { sourceHeader("clickup", "ClickUp") } footer: {
+                    Text("A folder or space includes every list in it.")
+                }
+            }
+            if shown.contains("linear") {
+                Section {
+                    PlacesField(source: "linear", title: "Teams and projects", prompt: "Search Linear, or type a team key (ENG)", places: $draft.linear)
+                    AccountPicker(provider: "linear", label: "Linear", accounts: accounts, selection: $draft.linearAccountId)
+                    removeButton("linear")
+                } header: { sourceHeader("linear", "Linear") }
+            }
+            if shown.contains("jira") {
+                Section {
+                    PlacesField(source: "jira", title: "Projects", prompt: "Search Jira, or type a project key (WEB)", places: $draft.jira)
+                    AccountPicker(provider: "jira", label: "Jira", accounts: accounts, selection: $draft.jiraAccountId)
+                    removeButton("jira")
+                } header: { sourceHeader("jira", "Jira") }
             }
             #if !os(macOS)
             if let error { Section { Text(error).font(Theme.small).foregroundStyle(Theme.danger) } }
@@ -129,6 +141,15 @@ struct ProjectFormView: View {
     private func textField(_ placeholder: String, _ text: Binding<String>) -> some View {
         TextField("", text: text, prompt: Text(placeholder)).labelsHidden().multilineTextAlignment(.trailing)
             .autocorrectionDisabled().textInputAutocapitalizationNever()
+    }
+
+    /// The sources the project reads from: any with a place followed or an account chosen, and the ones added in this form.
+    private var shown: [String] { TaskSource.all.filter { draft.reads(from: $0) || added.contains($0) } }
+    private var hidden: [String] { TaskSource.all.filter { !shown.contains($0) } }
+
+    private func removeButton(_ source: String) -> some View {
+        Button(role: .destructive) { draft.clear(source); added.remove(source) } label: { Label("Remove \(TaskSource.name(source))", icon: "x") }
+            .buttonStyle(.plain).foregroundStyle(Theme.danger)
     }
 
     private func sourceHeader(_ source: String, _ name: String) -> some View {

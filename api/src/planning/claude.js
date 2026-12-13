@@ -48,7 +48,7 @@ Rules:
 - Keep the total task time within the daily limit, leave some slack, and group tasks for the same client when it saves switching.
 - If something cannot fit, list it in "deferred" with a short reason. Never squeeze it in.
 - Follow the person's own preferences and any instruction for this plan exactly, as long as they do not break the rules above.
-- A task or project may name a client rhythm ("rhythm: Tuesdays and Thursday mornings"): the weekdays, and sometimes the half of the day, that client's work is planned on. Put that client's work only in those slots and group it there, so the client gets whole days instead of scraps. Leave the rhythm only for work that is already late, due before the next such slot, or planned by the person for another day, and say so in its reason.
+- A task or project may name a client rhythm ("rhythm: Tuesdays and Thursday mornings"): the weekdays, and sometimes the half of the day, that client's work is planned on. It is a suggestion, not a rule: prefer those slots and group the client's work there, so the client gets whole days instead of scraps, but put work elsewhere when those slots are full or the other work leaves room, rather than leave it unplanned. Work that is already late, due before the next such slot, or planned by the person for another day goes where it has to; say in its reason when a task is off its client's rhythm.
 - Be brief: the reasons are shown beside each block. Leave times of day out of reasons (each block already shows its time, in the format its reader uses); if you must name a time in the summary, write it like 9:30pm.`;
 
 const projectRules = `

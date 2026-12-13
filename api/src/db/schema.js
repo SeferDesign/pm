@@ -517,7 +517,13 @@ export const migrations = [
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     UNIQUE INDEX agent_usage_unique (host, provider, day, model, branch),
     INDEX agent_usage_day_idx (day)
-  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`]
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`],
+  // The legacy notes system (a notes folder per client, a notes document or folder per project, read from a folder this server could
+  // see or that `pm agent` pushed) is gone: notes are written in pm (pm_notes). Its columns, its sync and its settings go with it.
+  [71, 'ALTER TABLE clients DROP COLUMN notes_folder'],
+  [72, 'ALTER TABLE projects DROP COLUMN notes_file'],
+  [73, "DELETE FROM sync_runs WHERE source = 'markdown'"],
+  [74, "DELETE FROM settings WHERE name IN ('notes_app', 'notes_root_host')"]
 ];
 
 // A lock keeps two starting API containers (a blue/green rollout) from running the same migration at once.

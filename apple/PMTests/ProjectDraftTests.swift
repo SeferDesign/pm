@@ -64,7 +64,6 @@ struct ProjectDraftTests {
         let data = Data(##"""
         {"id":1,"slug":"meal-plans","name":"Meal Plans","status":"paused","description":"d","repo_path":"/p","repos":["/p","/q"],"client_id":4,"client_slug":"acme","client_name":"Acme",
          "github_repo":"acme/site","github_repos":["acme/site","acme/api"],"base_branch":"develop","instructions":"Be careful","agent_provider":"claudeAgent","agent_model":"m","agent_app":"codex","auto_pr":null,"assigned_only":false,
-         "notes_file":"Acme/site.md",
          "clickup_targets":[{"id":"9014","kind":"space","url":"https://app.clickup.com/1/v/o/s/9014","name":"Space"},{"id":"77","kind":"list","name":"Backlog"},{"id":"88","kind":"folder"}],
          "linear_targets":[{"id":"ENG","kind":"team","name":"Eng"},{"id":42,"kind":"project"}],
          "jira_targets":[{"id":"WEB","kind":"project","name":"Website","url":"https://acme.atlassian.net/browse/WEB"}]}

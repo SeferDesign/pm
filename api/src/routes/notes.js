@@ -1,48 +1,8 @@
 import { callSummaryRequest, cleanPmNotePath, contentHash, fileNameFor, freePath, isConflictCopy, macSync, meetingNote, noteLimits, noteOutline, noteTasksLimit, noteTasksRequest, pathFor, placeNote, presentNote, readCallSummary, readNoteTasks, readSpeakerNames, readSyncReport, speakerLabels, speakerNamesRequest, taskKey, transcriptLimit } from '../pm-notes.js';
-import { findUnlinked, listNotesFiles, notesKind } from '../sources/markdown.js';
 import { loadPlanning } from '../planning/settings.js';
-import { replaceNotes } from '../notes-ingest.js';
 import { HttpError, fail, route, text } from './inputs.js';
 
-export function notesRoutes({ agentStatus, findClient, findProject, findTask, settings, store, sync, v1 }) {
-  // ---------------------------------------------------------------------------------------------------------- notes
-  //
-  // A client's or project's notes are a document or a folder in the notes folder. A project without its own uses its
-  // client's, and says so (`fallback`).
-
-  const notesFor = async (path, fallback) => {
-    if (!settings.notesRoot) return { path: null, kind: null, fallback, files: [] };
-    if (!path) return { path: null, kind: null, fallback, files: [] };
-    return { path, kind: await notesKind(settings.notesRoot, path), fallback, files: await listNotesFiles(settings.notesRoot, path) };
-  };
-  v1.get('/clients/:ref/notes', route(async (req, res) => {
-    const client = await findClient(req.params.ref);
-    res.json(await notesFor(client.notes_folder, false));
-  }));
-  v1.get('/projects/:ref/notes', route(async (req, res) => {
-    const project = await findProject(req.params.ref);
-    if (project.notes_file) return res.json(await notesFor(project.notes_file, false));
-    const client = await findClient(project.client_id);
-    return res.json(await notesFor(client.notes_folder, Boolean(client.notes_folder)));
-  }));
-  // `pm agent` sends the notes folder's markdown files when this pm cannot read it (the cloud one). The folder is replaced by
-  // what is sent, then the notes are linked to clients again.
-  v1.put('/notes/snapshot', route(async (req, res) => {
-    if (!settings.notesFromAgent || !settings.notesRoot) fail(409, 'This pm reads the notes folder directly, so nothing needs to be sent');
-    const files = Array.isArray(req.body?.files) ? req.body.files : fail(400, 'files is required');
-    const result = await replaceNotes(settings.notesRoot, files);
-    if (text(req.body.root)) await store.setSetting('notes_root_host', text(req.body.root).slice(0, 500));
-    const synced = await sync({ sources: ['markdown'] }).catch((error) => ({ error: error.message }));
-    res.json({ ...result, synced });
-  }));
-  // Documents and folders in the notes folder that no client has yet, to turn into clients or link to one.
-  v1.get('/notes/unlinked', route(async (req, res) => {
-    if (!settings.notesRoot) return res.json([]);
-    const claimed = new Set();
-    for (const client of await store.listClients({ includeArchived: true })) if (client.notes_folder) claimed.add(client.notes_folder);
-    for (const project of await store.listProjects({ status: 'all' })) if (project.notes_file) claimed.add(project.notes_file);
-    return res.json(await findUnlinked(settings.notesRoot, claimed));
-  }));
+export function notesRoutes({ agentStatus, findClient, findProject, findTask, store, v1 }) {
   // --------------------------------------------------------------------------------------------------------- pm notes
   //
   // Notes written in pm (pm-notes.js). `pm agent` mirrors them into `~/.pm/notes/` on your Mac and sends back

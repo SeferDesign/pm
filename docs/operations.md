@@ -47,13 +47,8 @@ These need your AWS and GitHub accounts, so they are yours to do once. Everythin
 
    Then **Accounts → Connect** on pm.example.com. Google's callback is `https://pm.example.com/connect/google/callback`
    (see [planning.md](planning.md)).
-6. **Notes.** The server cannot read your notes folder, so `pm agent` sends it:
-
-   ```bash
-   pm login --url https://api.pm.example.com
-   pm config --notes "<your notes folder>"
-   pm agent install        # then it sends the notes whenever they change; `pm push-notes` sends them now
-   ```
+6. **Sign the CLI in.** `pm login --url https://api.pm.example.com`, then `pm agent install`: the agent syncs the notes you write in pm
+   (they live in the database and are kept in `~/.pm/notes` on your Mac) and runs what pm starts there.
 
 After step 2, every push to `main` that passes CI deploys automatically (`.github/workflows/deploy.yml`) and is released as
 `YYYY.MM.NNN`. A push that changes only the Apple app (`apple/`) skips the deploy and the release, since the images never
@@ -95,9 +90,6 @@ npm run cloud -- logs [api|web|mysql|caddy]
 npm run cloud -- exec api sh
 npm run cloud -- db:tunnel            # forward localhost:13306 to MySQL
 ```
-
-The notes `pm agent` sends are kept on the data volume (`/opt/pm/data/notes`), so they are in the snapshots, but they are
-not in the database dumps. They are always one `pm push-notes` away, since your folder is the source.
 
 ## Staying up
 

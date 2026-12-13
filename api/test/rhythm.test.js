@@ -39,6 +39,21 @@ test('the rule-based plan keeps a client\'s work to its days, and to the half of
   assert.equal(daysOf(plan([candidate({ id: 9 })]).blocks)[0].slice(0, 10), '2026-12-07');
 });
 
+test('a rhythm is a suggestion: what does not fit on the client\'s days goes on the others, after everything that does', () => {
+  const rhythm = [{ day: 2 }];
+  // Four tasks of 4 hours each do not all fit on a Tuesday (a 6 hour day): the rest goes on Monday and Wednesday rather than staying unplanned.
+  const found = plan([1, 2, 3, 4].map((id) => candidate({ id, rhythm, estimate: 240 })));
+  assert.equal(found.deferred.length, 0, JSON.stringify(found.deferred));
+  const days = new Set(found.blocks.map((block) => formatLocal(block.start, tz).slice(0, 10)));
+  assert.ok(days.has('2026-12-08'), [...days].join());
+  assert.ok([...days].some((day) => day !== '2026-12-08'), [...days].join());
+  // The first task is on the client's day; the others only spill over after it is full.
+  assert.equal(daysOf(found.blocks.filter((block) => block.task_id === 1))[0].slice(0, 10), '2026-12-08');
+  // A day plan for a day outside the rhythm still plans that client's work, but only in what other work leaves free.
+  const wednesday = proposeBlocks({ days: freeSlotsByDay(['2026-12-09'], settings, [], tz), candidates: [candidate({ id: 1, rhythm, estimate: 120 })], settings, zone: tz });
+  assert.equal(wednesday.blocks.length, 1);
+});
+
 test('a rhythm gives way to work that is late, planned for another day, or due before its next day', () => {
   const rhythm = [{ day: 4 }];
   const first = (props) => daysOf(plan([candidate({ rhythm, ...props })]).blocks)[0].slice(0, 10);

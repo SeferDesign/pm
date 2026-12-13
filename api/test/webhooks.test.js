@@ -94,7 +94,7 @@ test('the timed sync backs off for a source that is live, and still covers the r
   await wait(3300);
   stop();
   // The first tick refreshes everything; the later ones skip GitHub, which is live.
-  assert.deepEqual(runs[0], ['markdown', 'github', 'clickup', 'linear', 'jira']);
+  assert.deepEqual(runs[0], ['github', 'clickup', 'linear', 'jira']);
   assert.ok(runs.length > 1 && runs.slice(1).every((sources) => !sources.includes('github') && sources.includes('linear')));
 });
 

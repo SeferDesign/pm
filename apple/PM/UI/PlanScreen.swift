@@ -170,7 +170,7 @@ struct PlanStart: View {
             }
             Section {
                 HStack(spacing: 8) {
-                    Button { Task { await make(claude: true) } } label: { Label(busy == "claude" ? "Planning…" : "Plan my \(kind) with AI", icon: "sparkles") }
+                    Button { Task { await make(claude: true) } } label: { Label(busy == "claude" ? "Planning…" : "Plan my \(kind) with AI", icon: "sparkles")}
                         .buttonStyle(.prominent).keyboardShortcut(.defaultAction)
                     Button(busy == "rules" ? "Planning…" : "Plan without AI") { Task { await make(claude: false) } }.buttonStyle(.quiet)
                 }

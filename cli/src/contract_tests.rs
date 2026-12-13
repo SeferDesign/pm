@@ -60,7 +60,7 @@ fn the_answers_the_cli_reads_for_counts_and_search_have_their_fields() {
         assert!(overview[list].is_array(), "overview has no {list} list");
     }
     let search = contract("search");
-    for list in ["tasks", "projects", "clients", "notes"] {
+    for list in ["tasks", "projects", "clients"] {
         assert!(search[list].is_array(), "search has no {list} list");
     }
     assert!(contract("pulse")["version"].is_string());

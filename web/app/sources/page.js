@@ -1,5 +1,5 @@
 import { getApiData } from '../../lib/api.js';
-import { notesAppLabels, rateLimitLow, rateLimitText, sourceLabels, timeAgo } from '../../lib/format.js';
+import { rateLimitLow, rateLimitText, sourceLabels, timeAgo } from '../../lib/format.js';
 import { Globe } from 'lucide-react';
 import BrandIcon from '../../components/BrandIcon.js';
 import Notice from '../../components/Notice.js';
@@ -15,7 +15,6 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../..
 export const metadata = { title: 'Sources' };
 
 const setup = {
-  markdown: 'Set NOTES_DIR in .env to the folder that holds one folder per client, then restart. Notes are for reading: pm lists them, links them to clients and projects, and opens them in your notes app. It never makes tasks from them.',
   github: 'Connect a GitHub account under Accounts (or set GITHUB_TOKEN). Add a repository to a project to follow its issues and pull requests.',
   clickup: 'Connect a ClickUp account under Accounts (or set CLICKUP_API_TOKEN). Add lists, folders or spaces to a project to follow their tasks.',
   linear: 'Connect a Linear account under Accounts (or set LINEAR_API_KEY). Add teams or projects to a project to follow their issues.',
@@ -30,7 +29,7 @@ export default async function SourcesPage() {
   const hooks = Object.fromEntries((webhookData.data?.webhooks || []).map((hook) => [hook.source, hook]));
   return (
     <>
-      <PageHeading title="Sources" description="Where tasks come from (GitHub, ClickUp, Linear and Jira), and the notes folder, which pm only reads. Sources tell pm when something changes (live updates) and pm also refreshes them on a timer; sync now to refresh straight away." />
+      <PageHeading title="Sources" description="Where tasks come from (GitHub, ClickUp, Linear and Jira). Sources tell pm when something changes (live updates) and pm also refreshes them on a timer; sync now to refresh straight away." />
       <div className="project-grid">
         {Object.entries(sourceLabels).map(([source, label]) => {
           const run = runs[source];
@@ -43,15 +42,11 @@ export default async function SourcesPage() {
                   <Badge variant={!configured ? 'warning' : run && !run.ok ? 'danger' : 'success'}>{!configured ? 'Not set up' : run && !run.ok ? 'Problem' : 'Ready'}</Badge>
                 </CardTitle>
                 <CardDescription>
-                  {run ? `Synced ${timeAgo(run.finished_at)}${source === 'markdown' ? '' : `, ${run.item_count ?? 0} tasks`}` : 'Not synced yet'}
+                  {run ? `Synced ${timeAgo(run.finished_at)}, ${run.item_count ?? 0} tasks` : 'Not synced yet'}
                   {run && !run.ok && run.last_ok_at ? `. Last worked ${timeAgo(run.last_ok_at)}` : ''}
                 </CardDescription>
               </CardHeader>
               <CardContent className="grid gap-3 px-4 text-sm">
-                {source === 'markdown' && session.data.notes_root ? <p className="font-mono text-xs">{session.data.notes_root}</p> : null}
-                {source === 'markdown' ? (
-                  <SettingSelect name="notes_app" label="Open notes files in" value={session.data.notes_app} options={notesAppLabels} />
-                ) : null}
                 {source === 'clickup' ? (
                   <SettingSelect name="clickup_links" label="Open ClickUp links in" value={session.data.clickup_links} options={{ app: 'ClickUp app', web: 'Browser' }} icons={{ app: <BrandIcon source="clickup" />, web: <Globe /> }} />
                 ) : null}

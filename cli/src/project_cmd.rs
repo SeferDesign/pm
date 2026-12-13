@@ -15,7 +15,7 @@ pub(crate) fn project(api: &Api, command: ProjectSub, out: &Out) -> Result<()> {
             let project = api.get(&format!("/projects/{}", encode(&project)))?;
             let tasks = project["tasks"].as_array().map(|list| list.iter().map(task_line).collect::<Vec<_>>().join("\n")).unwrap_or_default();
             let text = format!(
-                "{}\nClient   {}\nStatus   {}\nRepo     {}\nGitHub   {}{}\nClickUp  {}{}\nLinear   {}{}\nJira     {}{}\nPulls    {}\nPRs      {}\nAgent    {}\nNotes    {}\n\n{}",
+                "{}\nClient   {}\nStatus   {}\nRepo     {}\nGitHub   {}{}\nClickUp  {}{}\nLinear   {}{}\nJira     {}{}\nPulls    {}\nPRs      {}\nAgent    {}\n\n{}",
                 project_line(&project), str_of(&project, "client_name"), str_of(&project, "status"), repos_text(&project),
                 { let repos = github_repos_of(&project); if repos.is_empty() { "-".to_string() } else { repos.join(", ") } }, pinned(&project, "github_account_id"),
                 project["clickup_targets"].as_array().filter(|list| !list.is_empty())
@@ -30,7 +30,6 @@ pub(crate) fn project(api: &Api, command: ProjectSub, out: &Out) -> Result<()> {
                 if project["assigned_only"].as_bool() == Some(false) { "all open issues and tasks" } else { "issues and tasks assigned to me" },
                 pr_setting(&project),
                 agent_setting(&project),
-                or_dash(&project, "notes_file"),
                 if tasks.is_empty() { "No open tasks.".into() } else { tasks },
             );
             out.done(text, json!({ "project": project }));
@@ -47,9 +46,9 @@ pub(crate) fn project(api: &Api, command: ProjectSub, out: &Out) -> Result<()> {
             api.delete(&format!("/projects/{}", num(&found, "id")))?;
             out.done(format!("Removed {}", project_line(&found)), json!({ "removed": found["id"] }));
         }
-        ProjectSub::Edit { project, name, status, add_clickup, remove_clickup, add_linear, remove_linear, add_jira, remove_jira, add_github, remove_github, add_repo, remove_repo, choose_repo, choose_notes, choose_notes_folder, fields } => {
+        ProjectSub::Edit { project, name, status, add_clickup, remove_clickup, add_linear, remove_linear, add_jira, remove_jira, add_github, remove_github, add_repo, remove_repo, choose_repo, fields } => {
             let mut body = fields_json(&fields);
-            if choose_repo || !add_repo.is_empty() || !remove_repo.is_empty() || choose_notes || choose_notes_folder {
+            if choose_repo || !add_repo.is_empty() || !remove_repo.is_empty() {
                 let current = api.get(&format!("/projects/{}", encode(&project)))?;
                 let label = str_of(&current, "name").to_string();
                 if choose_repo || !add_repo.is_empty() || !remove_repo.is_empty() {
@@ -64,9 +63,6 @@ pub(crate) fn project(api: &Api, command: ProjectSub, out: &Out) -> Result<()> {
                         repos.push(launch::pick("folder", &format!("Choose a repository folder for {label}"), Some(start), &[])?);
                     }
                     body["repos"] = json!(repos);
-                }
-                if choose_notes || choose_notes_folder {
-                    body["notes_file"] = json!(choose_notes_path(api, if choose_notes { "file" } else { "folder" }, &label)?);
                 }
             }
             if !add_github.is_empty() || !remove_github.is_empty() {
@@ -100,7 +96,7 @@ pub(crate) fn project(api: &Api, command: ProjectSub, out: &Out) -> Result<()> {
             if let Some(name) = name { body["name"] = json!(name); }
             if let Some(status) = status { body["status"] = json!(status); }
             if body.as_object().is_some_and(|map| map.is_empty()) {
-                return Err(coded("invalid_input", "nothing to change. Pass --repo, --add-repo, --github, --add-github, --remove-github, --remove-repo, --instructions, --agent-provider, --agent-model, --auto-pr, --choose-repo, --choose-notes, --github, --clickup, --add-clickup, --remove-clickup, --linear, --add-linear, --remove-linear, --jira, --add-jira, --remove-jira, --assigned, --github-account, --clickup-account, --linear-account, --jira-account, --base, --notes, --name or --status"));
+                return Err(coded("invalid_input", "nothing to change. Pass --repo, --add-repo, --github, --add-github, --remove-github, --remove-repo, --instructions, --agent-provider, --agent-model, --auto-pr, --choose-repo, --github, --clickup, --add-clickup, --remove-clickup, --linear, --add-linear, --remove-linear, --jira, --add-jira, --remove-jira, --assigned, --github-account, --clickup-account, --linear-account, --jira-account, --base, --notes, --name or --status"));
             }
             let project = api.patch(&format!("/projects/{}", encode(&project)), &body)?;
             out.done(format!("Saved {}", project_line(&project)), json!({ "project": project }));
@@ -160,7 +156,7 @@ pub(crate) fn pinned(project: &Value, field: &str) -> String {
 pub(crate) fn fields_json(fields: &ProjectFields) -> Value {
     let mut body = json!({});
     for (name, value) in [
-        ("base_branch", &fields.base), ("notes_file", &fields.notes), ("description", &fields.description),
+        ("base_branch", &fields.base), ("description", &fields.description),
         ("instructions", &fields.instructions), ("agent_provider", &fields.agent_provider), ("agent_model", &fields.agent_model),
         ("github_account", &fields.github_account), ("clickup_account", &fields.clickup_account), ("linear_account", &fields.linear_account), ("jira_account", &fields.jira_account),
     ] {
@@ -211,9 +207,9 @@ pub(crate) fn edit_targets(current: &Value, add: &[String], remove: &[String]) -
     Ok(Value::Array(targets))
 }
 
-/// (source, label, url) for a project's or client's repository, ClickUp, Linear and Jira places and notes, the way the web
+/// (source, label, url) for a project's or client's repository, ClickUp, Linear and and Jira places, the way the web
 /// app's quick links are: ClickUp and Linear open their apps unless the browser is chosen.
-pub(crate) fn quick_links(entities: &[Value], notes_paths: &[String], session: &Value) -> Vec<(String, String, String)> {
+pub(crate) fn quick_links(entities: &[Value], session: &Value) -> Vec<(String, String, String)> {
     let app_scheme = |setting: &str, scheme: &str, url: &str| -> String {
         let rest = url.trim_start_matches("https://").trim_start_matches("http://");
         if session[setting].as_str().unwrap_or("app") == "app" { format!("{scheme}://{rest}") } else { url.to_string() }
@@ -244,11 +240,6 @@ pub(crate) fn quick_links(entities: &[Value], notes_paths: &[String], session: &
             let name = Some(str_of(&target, "name")).filter(|name| !name.is_empty()).map(String::from).unwrap_or_else(|| format!("project {}", str_of(&target, "id")));
             add("jira", name, str_of(&target, "url").to_string());
         }
-    }
-    let (root, app) = (session["notes_root"].as_str().unwrap_or(""), session["notes_app"].as_str().unwrap_or("obsidian"));
-    for path in notes_paths.iter().filter(|path| !path.is_empty() && !root.is_empty()) {
-        let url = if path.to_lowercase().ends_with(".md") { notes_url(app, root, path, None) } else { format!("{}/{}", root.trim_end_matches('/'), path) };
-        add("notes", path.rsplit('/').next().unwrap_or(path).trim_end_matches(".md").to_string(), url);
     }
     found
 }

@@ -1,4 +1,4 @@
-//! `pm note` and `pm meeting`, and how notes are found and linked.
+//! `pm note` and `pm meeting`: notes written in pm.
 
 use super::*;
 
@@ -172,45 +172,4 @@ pub(crate) fn note_tie(note: &Value) -> String {
         "client" => format!("client {}", str_of(&note["client"], "name")),
         _ => "standalone".into(),
     }
-}
-
-pub(crate) fn notes_push(config: &Config, api: &Api, out: &Out) -> Result<()> {
-    let folder = notes::folder(config).ok_or_else(|| coded("invalid_input", "no notes folder: run `pm config --notes <folder>` (or set PM_NOTES_DIR)"))?;
-    if !notes::wanted(api) {
-        return Err(coded("conflict", "this pm reads the notes folder directly, so there is nothing to send"));
-    }
-    let found = notes::collect(&folder);
-    let result = notes::push(api, &folder, &found)?;
-    out.done(
-        format!("Sent {} notes from {} ({} changed, {} removed)", num(&result, "files"), folder.display(), num(&result, "written"), num(&result, "removed")),
-        json!({ "result": result }),
-    );
-    Ok(())
-}
-
-/// The link that opens a notes file in the chosen app: Obsidian finds the vault holding the path; the editors take
-/// a file URL and jump to the line.
-pub(crate) fn notes_url(app: &str, root: &str, file: &str, line: Option<u64>) -> String {
-    let path = format!("{}/{}", root.trim_end_matches('/'), file);
-    if app == "obsidian" {
-        return format!("obsidian://open?path={}", api::encode(&path));
-    }
-    let escaped = path.split('/').map(api::encode).collect::<Vec<_>>().join("/");
-    format!("{app}://file{escaped}{}", line.map(|line| format!(":{line}")).unwrap_or_default())
-}
-
-/// A Finder dialog for a notes document or folder; returns its path inside the notes folder.
-pub(crate) fn choose_notes_path(api: &Api, kind: &str, who: &str) -> Result<String> {
-    let session = api.get("/session")?;
-    let root = session["notes_root"].as_str().ok_or_else(|| coded("invalid_input", "no notes folder is set (NOTES_DIR)"))?;
-    let extensions: Vec<String> = if kind == "file" { vec!["md".into(), "markdown".into()] } else { Vec::new() };
-    let chosen = launch::pick(kind, &format!("Choose the notes {} for {who}", if kind == "file" { "document" } else { "folder" }), Some(root), &extensions)?;
-    notes_relative(root, &chosen)
-}
-
-/// A chosen file's path inside the notes folder, which is how projects name their notes file.
-pub(crate) fn notes_relative(root: &str, chosen: &str) -> Result<String> {
-    let root = root.trim_end_matches('/');
-    chosen.strip_prefix(&format!("{root}/")).map(String::from)
-        .ok_or_else(|| coded("invalid_input", format!("{chosen} is not inside the notes folder {root}")))
 }

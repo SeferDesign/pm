@@ -10,7 +10,6 @@ use anyhow::{Context, Result};
 use serde_json::{Value, json};
 
 use crate::api::Api;
-use crate::config::Config;
 use crate::launch::{self, Action};
 use crate::notes;
 use crate::pm_notes;
@@ -131,9 +130,9 @@ pub fn watch_threads(api: &Api) -> Result<()> {
 }
 
 /// Polls every two seconds, forever (or once with `once`). A dropped connection is retried, not fatal. While an app is open the
-/// notes are kept in step every 5 seconds (not 15), the notes folder is sent every 15 (not 60) and threads are checked every
+/// notes are kept in step every 5 seconds (not 15) and threads are checked every
 /// 10 (not 30). The cloud keeps the sources themselves fresh (and more often while an app is open).
-pub fn run(api: &Api, config: &Config, editor: Option<&str>, once: bool, out: &Out) -> Result<()> {
+pub fn run(api: &Api, editor: Option<&str>, once: bool, out: &Out) -> Result<()> {
     let host = hostname();
     if once {
         let ran = step(api, &host, editor, out, &Cell::new(false))?;
@@ -143,8 +142,6 @@ pub fn run(api: &Api, config: &Config, editor: Option<&str>, once: bool, out: &O
     out.say(format!("pm agent on {host}, watching {} for launches. Ctrl-C stops it.", api.site()));
     let mut last_error = String::new();
     let mut last_threads = Instant::now() - Duration::from_secs(60);
-    let mut last_notes = Instant::now() - Duration::from_secs(3600);
-    let mut notes_sent = String::new();
     let mut last_own_notes = Instant::now() - Duration::from_secs(3600);
     let mut own_notes_error = String::new();
     let viewing = Cell::new(false);
@@ -186,16 +183,6 @@ pub fn run(api: &Api, config: &Config, editor: Option<&str>, once: bool, out: &O
                 }
             }
         }
-        // A pm that cannot read your notes folder (the cloud one) is sent it whenever it changes.
-        if last_notes.elapsed() >= every(viewing.get(), 60, 15) {
-            last_notes = Instant::now();
-            // Read the config again each time: the folder can be changed (in the Mac app's Settings, or `pm config --notes`) while the
-            // agent runs.
-            let fresh = crate::config::load().ok();
-            if let Err(error) = send_notes(api, fresh.as_ref().unwrap_or(config), &mut notes_sent) {
-                eprintln!("pm agent: could not send the notes: {error:#}");
-            }
-        }
         if last_threads.elapsed() >= every(viewing.get(), 30, 10) {
             last_threads = Instant::now();
             if let Err(error) = watch_threads(api) {
@@ -216,22 +203,6 @@ pub fn run(api: &Api, config: &Config, editor: Option<&str>, once: bool, out: &O
         }
         std::thread::sleep(Duration::from_secs(2));
     }
-}
-
-/// Sends the notes folder when the API wants it and something changed since the last time.
-fn send_notes(api: &Api, config: &Config, sent: &mut String) -> Result<()> {
-    let Some(folder) = notes::folder(config) else { return Ok(()) };
-    if !notes::wanted(api) {
-        return Ok(());
-    }
-    let found = notes::collect(&folder);
-    let fingerprint = notes::fingerprint(&found);
-    if &fingerprint == sent {
-        return Ok(());
-    }
-    notes::push(api, &folder, &found)?;
-    *sent = fingerprint;
-    Ok(())
 }
 
 fn escape(text: &str) -> String {

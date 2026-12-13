@@ -20,7 +20,7 @@ export default async function ProjectsPage({ searchParams }) {
   if (error) return <Notice>{error}</Notice>;
   return (
     <>
-      <PageHeading title="Projects" description="A project gathers a client's notes file, GitHub repository and ClickUp list, plus the folder where its code lives.">
+      <PageHeading title="Projects" description="A project gathers a client's GitHub repositories, ClickUp lists and other task sources, plus the folder where its code lives.">
         <Button asChild size="sm"><Link href="/projects/new"><Plus aria-hidden="true" /> Add project</Link></Button>
       </PageHeading>
       <form className="filter-row" action="/projects">

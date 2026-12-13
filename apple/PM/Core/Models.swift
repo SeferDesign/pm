@@ -244,7 +244,6 @@ nonisolated struct Project: Codable, Hashable, Identifiable, Sendable {
     /// Open a pull request when the work is done: true, false, or nil to follow the client.
     var autoPr: Bool?
     var assignedOnly: Bool?
-    var notesFile: String?
     var clickupTargets: [SourceTarget]?
     var linearTargets: [SourceTarget]?
     /// Jira projects it follows, `[{kind: "project", id: "WEB"}]`.
@@ -543,15 +542,7 @@ nonisolated struct SearchResults: Decodable, Sendable {
     var tasks: [PMTask]
     var projects: [Project]
     var clients: [Client]
-    var notes: [Note]
-
-    nonisolated struct Note: Codable, Hashable, Identifiable, Sendable {
-        var file: String
-        var title: String
-        var id: String { file }
-    }
-
-    static let empty = SearchResults(tasks: [], projects: [], clients: [], notes: [])
+    static let empty = SearchResults(tasks: [], projects: [], clients: [])
 }
 
 nonisolated struct Account: Codable, Hashable, Identifiable, Sendable {

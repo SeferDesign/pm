@@ -1,5 +1,5 @@
 // The links that take you straight to a project's or client's things: its repository, its ClickUp and Linear places,
-// and its notes. Built from what pm already knows, so there is nothing to keep up to date.
+// and Jira places. Built from what pm already knows, so there is nothing to keep up to date.
 
 const hostOf = (url) => String(url).replace(/^https?:\/\//, '');
 
@@ -15,10 +15,9 @@ const targetName = (target) => target.name || `${target.kind} ${target.id}`;
 
 /**
  * Quick links for one project (or, with several, a client's projects): `entities` are projects with `github_repos`,
- * `clickup_targets`, `linear_targets` and the notes path they use. `notesUrl(path)` gives a notes document's link in the
- * notes app, and `notesTab` is where a notes folder is shown instead.
+ * `clickup_targets`, `linear_targets` and `jira_targets`.
  */
-export function quickLinks(entities, links, { notesUrl, notesTab, prefix = false } = {}) {
+export function quickLinks(entities, links, { prefix = false } = {}) {
   const found = [];
   const seen = new Set();
   const add = (item) => {
@@ -38,12 +37,6 @@ export function quickLinks(entities, links, { notesUrl, notesTab, prefix = false
       add({ source: 'linear', label: label(targetName(target)), href, external: !href?.startsWith('linear://') });
     }
     for (const target of entity.jira_targets || []) add({ source: 'jira', label: label(targetName(target)), href: target.url, external: true });
-    const notes = entity.notes_path;
-    if (notes) {
-      const isDocument = /\.md$/i.test(notes);
-      const href = isDocument ? notesUrl?.(notes) : notesTab;
-      add({ source: 'markdown', label: label(notes.split('/').pop().replace(/\.md$/i, '')), href, external: false });
-    }
   }
   return found;
 }

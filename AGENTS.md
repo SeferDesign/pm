@@ -23,14 +23,14 @@
 - Nothing specific to the owner (names, emails, domains, AWS account or zone ids, the GitHub repo, Biz or Tailscale addresses, branding) goes in tracked files: it comes from `.env` (documented in `.env.sample`), the cloud secrets, or GitHub variables. Tests and docs use `example.com` and made-up names. Bundle and launchd identifiers (`com.seferdesign.*`) are the one exception.
 - pm has users (`api/src/routing/auth.js`, same design as Biz) and every `/v1` route needs a signed-in user or a credential. A new route needs no extra work, but a new *public* route must be added to `publicPosts` in `api/src/app.js` on purpose.
 - Infrastructure is `cdk/` (a port of Biz's), deployed by `.github/workflows/deploy.yml` on every push to `main`; `npm run cloud -- <command>` operates it (see `docs/operations.md`). Don't deploy from here unasked: it needs AWS credentials and changes production.
-- Anything that reads from this Mac (the notes folder, repos, T3) goes through `pm agent`, never the server. Notes are pushed by the agent (`api/src/notes-ingest.js`, `cli/src/notes.rs`).
+- Anything that reads from this Mac (repos, T3, the `~/.pm/notes` copies of your notes) goes through `pm agent`, never the server. Notes live in pm; the agent syncs them (`api/src/pm-notes.js`, `cli/src/pm_notes.rs`).
 - Production needs a secret for anything new that is not in `cdk/host/deploy.sh`'s list (and `docs/operations.md`).
 
 ## Wording
 - In anything the user reads (web, CLI, Mac app, docs, API messages), say "AI", not "Claude". Name Claude only where the specific system matters: connecting or setting it up (the Claude subscription, `claude -p`, Claude Code on PATH), model names, and T3 provider names. Code identifiers and API fields (`use_claude`, `source: 'claude'`) keep their names.
 
 ## Descriptions from other systems
-- Show a task's description (the `body` pulled from GitHub, ClickUp, Linear or a notes file) as Markdown: web `components/Markdown.js`, Mac `MarkdownView`. Never render raw HTML from it. The CLI prints the source text, which reads fine in a terminal.
+- Show a task's description (the `body` pulled from GitHub, ClickUp, Linear or a note) as Markdown: web `components/Markdown.js`, Mac `MarkdownView`. Never render raw HTML from it. The CLI prints the source text, which reads fine in a terminal.
 
 ## Dropdowns and colors
 - Don't add a plain `<select>` or `Picker` where the options have something to show: a source (GitHub, ClickUp, Linear logo), a client's color, an account's avatar, an icon. Use `RichSelect` (web, `web/components/RichSelect.js`; `FilterSelect` inside a GET form) and `RichMenuPicker` (Apple, `PM/UI/Components.swift`), with `BrandIcon` / `SourceLogo` for sources. A plain select is fine when there is nothing to add (a number of days).

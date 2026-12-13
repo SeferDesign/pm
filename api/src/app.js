@@ -28,9 +28,9 @@ import { tasksRoutes } from './routes/tasks.js';
 import { usageRoutes } from './routes/usage.js';
 import { systemRoutes } from './routes/system.js';
 
-import { HttpError, agentOnlineSeconds, defaultClickupLinks, defaultLinearLinks, defaultNotesApp, fail, newRepoInput, route, text } from './routes/inputs.js';
+import { HttpError, agentOnlineSeconds, defaultClickupLinks, defaultLinearLinks, fail, newRepoInput, route, text } from './routes/inputs.js';
 
-export { clickupLinkTargets, notesApps } from './routes/inputs.js';
+export { clickupLinkTargets } from './routes/inputs.js';
 
 export function createApp({
   store = new MySqlStore(),
@@ -200,18 +200,13 @@ export function createApp({
   v1.get('/session', route(async (req, res) => {
     const accounts = await store.listAccounts();
     const connected = (provider) => accounts.some((account) => account.provider === provider && !account.disabled);
-    // Where the notes live on your Mac, for links that open a file: the folder mounted into the local stack, else the one
-    // `pm agent` last pushed from.
-    const notesHost = process.env.NOTES_DIR_HOST || (settings.notesFromAgent ? await store.getSetting('notes_root_host') : null) || (settings.notesFromAgent ? null : settings.notesRoot);
     // `web_url` is where the web app is, and `web_urls` every address it is known by, so a client can tell a link to one of pm's own pages (a task in a note) from any other.
     const webUrls = [publicAppUrl, ...String(otherWebUrls || '').split(',')].map((url) => { try { return new URL(String(url).trim()).origin; } catch { return null; } }).filter((url, index, all) => url && all.indexOf(url) === index);
-    res.json({ ok: true, web_url: publicAppUrl ? publicAppUrl.replace(/\/+$/, '') : null, web_urls: webUrls, mcp_url: publicApiUrl ? `${publicApiUrl.replace(/\/+$/, '')}/v1/mcp` : null, notes_root: settings.notesRoot ? notesHost : null, notes_from_agent: Boolean(settings.notesFromAgent),
-      notes_app: (await store.getSetting('notes_app')) || defaultNotesApp,
+    res.json({ ok: true, web_url: publicAppUrl ? publicAppUrl.replace(/\/+$/, '') : null, web_urls: webUrls, mcp_url: publicApiUrl ? `${publicApiUrl.replace(/\/+$/, '')}/v1/mcp` : null,
       agent_app: (await store.getSetting('agent_app')) || defaultAgentApp,
       clickup_links: (await store.getSetting('clickup_links')) || defaultClickupLinks,
       linear_links: (await store.getSetting('linear_links')) || defaultLinearLinks,
       sources: {
-        markdown: Boolean(settings.notesRoot),
         github: Boolean(settings.githubToken) || connected('github'),
         clickup: Boolean(settings.clickupToken) || connected('clickup'),
         linear: Boolean(settings.linearToken) || connected('linear'),
@@ -303,10 +298,10 @@ export function createApp({
   clientsRoutes({ credentialsNow, fetch, findClient, makeRepo, oauth, prepareRepo, repoLabel, store, sync, useBiz, v1 });
   projectsRoutes({ accountInput, findClient, findProject, store, sync, v1 });
   notificationsRoutes({ agentStatus, notifier, store, v1 });
-  notesRoutes({ agentStatus, findClient, findProject, findTask, settings, store, sync, v1 });
+  notesRoutes({ agentStatus, findClient, findProject, findTask, store, v1 });
   usageRoutes({ findClient, findTask, store, v1 });
   tasksRoutes({ credentialsNow, fetch, findClient, findProject, findTask, followUpFor, pullRequestOf, readPullRequest, store, sync, taskForLaunch, v1, writeAtSource });
-  systemRoutes({ agentStatus, credentialsNow, fetch, findClient, findProject, findTask, followUpFor, google, oauth, pulse, settings, store, sync, taskForLaunch, v1, writeAtSource });
+  systemRoutes({ agentStatus, credentialsNow, fetch, findClient, findProject, findTask, followUpFor, google, oauth, pulse, store, sync, taskForLaunch, v1, writeAtSource });
 
   app.use((req, res) => res.status(404).json({ error: 'Route not found', path: req.path }));
 

@@ -1,8 +1,5 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import fs from 'node:fs/promises';
-import os from 'node:os';
-import path from 'node:path';
 import inject from 'light-my-request';
 import { createApp } from '../src/app.js';
 import { runSync } from '../src/sync.js';
@@ -12,16 +9,13 @@ const token = 'test-token';
 const auth = { authorization: `Bearer ${token}` };
 
 async function setup() {
-  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'pm-app-'));
-  await fs.mkdir(path.join(root, 'acme'));
-  await fs.writeFile(path.join(root, 'acme', 'site.md'), '# Site\n- [ ] Not a task\n');
   const store = new MemoryStore();
-  const settings = { notesRoot: root };
+  const settings = {};
   const app = createApp({ store, apiAccessToken: token, settings, sync: (options) => runSync(store, { settings, ...options }) });
-  await runSync(store, { sources: ['markdown'], settings });
+  await store.createClient({ slug: 'acme', name: 'Acme' });
   const project = await store.createProject({ client_id: 1, slug: 'site', name: 'Site' });
   await store.upsertTask({ client_id: 1, project_id: project.id, source: 'github', scope: 'github:acme/site', external_id: 'acme/site#7', title: 'Move DNS', state: 'open', status: 'open', kind: 'issue', seen_at: 'a' });
-  return { app, store, root };
+  return { app, store };
 }
 
 test('every /v1 route needs the access token; /health does not', async () => {
@@ -40,8 +34,8 @@ test('a task carries its branch and prompt', async () => {
   assert.match(task.prompt, /# Move DNS/);
 });
 
-test('a note is not a task, a task can only change at its source, and stars work for every task', async () => {
-  const { app, store, root } = await setup();
+test('a task can only change at its source, and stars work for every task', async () => {
+  const { app, store } = await setup();
   assert.deepEqual((await store.listTasks({ state: 'all' })).map((task) => task.title), ['Move DNS']);
   const noAccount = await inject(app, { method: 'PATCH', url: '/v1/tasks/1', headers: auth, payload: { status: 'done' } });
   assert.equal(noAccount.statusCode, 502);
@@ -49,15 +43,13 @@ test('a note is not a task, a task can only change at its source, and stars work
   assert.equal((await inject(app, { method: 'PATCH', url: '/v1/tasks/1', headers: auth, payload: { status: 'finished' } })).statusCode, 400);
   const focus = await inject(app, { method: 'PATCH', url: '/v1/tasks/1', headers: auth, payload: { focus: true } });
   assert.equal(focus.json().focus, true);
-  assert.equal(await fs.readFile(path.join(root, 'acme', 'site.md'), 'utf8'), '# Site\n- [ ] Not a task\n');
 });
 
 test('pm no longer adds tasks to notes', async () => {
-  const { app, root } = await setup();
+  const { app } = await setup();
   for (const url of ['/v1/projects/site/tasks', '/v1/clients/acme/tasks']) {
     assert.equal((await inject(app, { method: 'POST', url, headers: auth, payload: { title: 'Write redirects' } })).statusCode, 404);
   }
-  assert.equal(await fs.readFile(path.join(root, 'acme', 'site.md'), 'utf8'), '# Site\n- [ ] Not a task\n');
 });
 
 test('projects validate their GitHub repository and ClickUp list', async () => {
@@ -227,19 +219,19 @@ test('the session says where the web app is, so a client can recognise a link to
   assert.deepEqual((await inject(at(undefined), { url: '/v1/session', headers: auth })).json().web_urls, []);
 });
 
-test('the app that opens notes files is a shared setting, Obsidian unless changed', async () => {
+test('the app a task starts in, and how ClickUp and Linear links open, are shared settings', async () => {
   // A live Biz is only offered when .env names one.
   Object.assign(process.env, { BIZ_LIVE_WEB_URL: 'https://biz.example.test', BIZ_LIVE_API_URL: 'https://api.biz.example.test' });
   const { app } = await setup();
-  assert.equal((await inject(app, { url: '/v1/session', headers: auth })).json().notes_app, 'obsidian');
-  const changed = await inject(app, { method: 'PATCH', url: '/v1/settings', headers: auth, payload: { notes_app: 'zed' } });
-  assert.deepEqual(changed.json(), { notes_app: 'zed', notes_apps: ['obsidian', 'zed', 'vscode', 'cursor'], agent_app: 't3', agent_apps: ['t3', 'claude', 'codex'], clickup_links: 'app', clickup_link_targets: ['app', 'web'], linear_links: 'app', stale_days: 30, biz_environment: 'live', biz_environments: ['live', 'local'] });
+  assert.equal((await inject(app, { url: '/v1/session', headers: auth })).json().notes_app, undefined);
+  const changed = await inject(app, { method: 'PATCH', url: '/v1/settings', headers: auth, payload: { agent_app: 'claude' } });
+  assert.deepEqual(changed.json(), { agent_app: 'claude', agent_apps: ['t3', 'claude', 'codex'], clickup_links: 'app', clickup_link_targets: ['app', 'web'], linear_links: 'app', stale_days: 30, biz_environment: 'live', biz_environments: ['live', 'local'] });
   assert.equal((await inject(app, { method: 'PATCH', url: '/v1/settings', headers: auth, payload: { linear_links: 'web' } })).json().linear_links, 'web');
   assert.equal((await inject(app, { method: 'PATCH', url: '/v1/settings', headers: auth, payload: { clickup_links: 'web' } })).json().clickup_links, 'web');
   assert.equal((await inject(app, { url: '/v1/session', headers: auth })).json().clickup_links, 'web');
   assert.equal((await inject(app, { method: 'PATCH', url: '/v1/settings', headers: auth, payload: { clickup_links: 'phone' } })).statusCode, 400);
-  assert.equal((await inject(app, { url: '/v1/session', headers: auth })).json().notes_app, 'zed');
-  assert.equal((await inject(app, { method: 'PATCH', url: '/v1/settings', headers: auth, payload: { notes_app: 'word' } })).statusCode, 400);
+  assert.equal((await inject(app, { url: '/v1/session', headers: auth })).json().agent_app, 'claude');
+  assert.equal((await inject(app, { method: 'PATCH', url: '/v1/settings', headers: auth, payload: { agent_app: 'word' } })).statusCode, 400);
 });
 
 test('opening a pull request is off by default, can be turned on for a client, and a project can override it', async () => {

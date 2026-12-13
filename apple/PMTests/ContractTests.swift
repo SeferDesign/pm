@@ -55,7 +55,7 @@ struct ContractTests {
         let found: SearchResults = try contract("search")
         #expect(found.tasks.map(\.title) == ["Move DNS"])
         let runs: [SyncRun] = try contract("sync")
-        #expect(runs.map(\.source) == ["markdown"])
+        #expect(!runs.isEmpty)
         let accounts: Accounts = try contract("accounts")
         #expect(accounts.accounts.map(\.login) == ["octo"])
         let pulse: Pulse = try contract("pulse")

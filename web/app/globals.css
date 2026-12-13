@@ -301,7 +301,9 @@
   .markdown ol { @apply list-decimal; }
   .markdown li { @apply my-1; }
   .markdown li:has(> input[type='checkbox']) { @apply list-none -ml-5; }
-  .markdown li > :where(ul, ol) { @apply my-1; }
+  /* A nested list steps in well past its parent's text, and past a checkbox, which sits outside the list's own indent. */
+  .markdown li > :where(ul, ol) { @apply my-1 pl-9; }
+  .markdown li:has(> input[type='checkbox']) > :where(ul, ol) { @apply ml-5; }
   .markdown a { @apply text-primary underline underline-offset-2 hover:no-underline; }
   /* A link to a pm task in a note: the task's state and name in a pill (the whole pill is the link). */
   .markdown a.task-chip { @apply inline-flex max-w-full items-center gap-1.5 rounded-full border border-border bg-muted/50 px-2 py-0.5 align-middle text-[0.85em] leading-snug font-medium text-foreground no-underline hover:bg-muted; }

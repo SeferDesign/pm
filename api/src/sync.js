@@ -1,7 +1,5 @@
 // Reads every source and brings the tasks table up to date. Each source (and each repository or list within one) is
 // refreshed on its own: a failure keeps that part's previous tasks and is reported, and never wipes anything.
-import fs from 'node:fs/promises';
-import { clientFolders, findUnlinked, notesKind, slugify, titleize } from './sources/markdown.js';
 import { fetchRepoIssues } from './sources/github.js';
 import { fetchTargetTasks } from './sources/clickup.js';
 import { fetchLinearIssues } from './sources/linear.js';
@@ -15,76 +13,17 @@ import { arrivedOnYourList, findAssigner } from './assignments.js';
 import { watchRateLimits } from './sync-health.js';
 import { credentialsFor, identify, loadCredentials, readWithCredentials } from './accounts.js';
 
-// What `pm sync` can refresh. The notes only link clients to their folders; tasks come from the other three.
-export const sourceNames = ['markdown', 'github', 'clickup', 'linear', 'jira'];
-export const taskSourceNames = ['github', 'clickup', 'linear', 'jira'];
+// What `pm sync` can refresh: where tasks come from.
+export const sourceNames = ['github', 'clickup', 'linear', 'jira'];
+export const taskSourceNames = sourceNames;
 
 export function syncSettings(env = process.env) {
   return {
-    notesRoot: env.NOTES_ROOT || null,
-    // The notes folder is not readable from here: `pm agent` pushes its files (PUT /v1/notes/snapshot).
-    notesFromAgent: env.NOTES_FROM_AGENT === '1',
     githubToken: env.GITHUB_TOKEN || null,
     clickupToken: env.CLICKUP_API_TOKEN || null,
     linearToken: env.LINEAR_API_KEY || null,
     tokenKey: env.TOKEN_ENCRYPTION_KEY || null
   };
-}
-
-async function uniqueClientSlug(store, base) {
-  let slug = base || 'client';
-  for (let suffix = 2; await store.getClient(slug); suffix += 1) slug = `${base}-${suffix}`;
-  return slug;
-}
-
-/**
- * Connects the notes folder to clients; it never reads a note's contents and never makes a task. Folders at the top of
- * the notes folder become clients (when new); a document there only joins a client whose slug matches its name, and is
- * otherwise listed as "not linked yet". A client's or project's notes path that is not there is reported, and nothing
- * else changes. Tasks an earlier version read from notes are removed.
- */
-export async function syncMarkdown(store, { notesRoot }) {
-  if (!notesRoot) throw new Error('No notes folder is set (NOTES_DIR)');
-  const missing = [];
-
-  // 1. Folders at the top of the notes folder are clients (made when new).
-  const folders = await clientFolders(notesRoot);
-  for (const folder of folders) {
-    if (await store.getClientByFolder(folder)) continue;
-    const slug = await uniqueClientSlug(store, slugify(folder));
-    await store.createClient({ slug, name: titleize(folder), notes_folder: folder });
-  }
-
-  // 2. Clients with a notes path of their own: a document, or a folder elsewhere.
-  const claimed = new Set(folders);
-  for (const client of await store.listClients()) {
-    const target = client.notes_folder;
-    if (!target) continue;
-    claimed.add(target);
-    if (!folders.includes(target) && !await notesKind(notesRoot, target).catch(() => null)) missing.push(target);
-  }
-
-  // 3. A document at the top that is named like a client joins it.
-  for (const entry of await fs.readdir(notesRoot, { withFileTypes: true }).catch(() => [])) {
-    if (!entry.isFile() || !entry.name.toLowerCase().endsWith('.md') || entry.name.startsWith('.') || entry.name.startsWith('_') || claimed.has(entry.name)) continue;
-    const client = await store.getClient(slugify(entry.name.replace(/\.md$/i, '')));
-    if (!client || client.notes_folder) continue;
-    await store.updateClient(client.id, { notes_folder: entry.name });
-    claimed.add(entry.name);
-  }
-
-  // 4. Projects with their own document or folder.
-  for (const project of await store.listProjects({ status: 'all' })) {
-    if (!project.notes_file) continue;
-    claimed.add(project.notes_file);
-    if (!await notesKind(notesRoot, project.notes_file).catch(() => null)) missing.push(project.notes_file);
-  }
-
-  // Notes no longer make tasks: clear the ones an earlier version made.
-  await store.deleteStaleScopes('markdown', []);
-  if (missing.length) throw new Error(`Notes not found: ${[...new Set(missing)].join(', ')}`);
-  const unlinked = (await findUnlinked(notesRoot, claimed)).length;
-  return { count: 0, message: `${folders.length} client folders${unlinked ? `, ${unlinked} not linked to a client` : ''}` };
 }
 
 async function syncRemote(store, source, { projects, read, scopeOf, now, partial = false, observe = null }) {
@@ -173,7 +112,7 @@ async function runSyncNow(store, { sources = sourceNames, projectIds = null, set
   // How many requests each source took this sync, for the timing line (SYNC_TIMING=1).
   const requests = new Map();
   const fetch = watchRateLimits(baseFetch, rates, requests);
-  const remote = (sources.some((source) => source !== 'markdown') ? await store.projectsWithRemoteSources() : []).filter((project) => !partial || projectIds.includes(project.id));
+  const remote = (await store.projectsWithRemoteSources()).filter((project) => !partial || projectIds.includes(project.id));
   const credentials = remote.length ? await loadCredentials(store, settings, { fetch }) : { github: [], clickup: [], linear: [], jira: [] };
   // The GitHub accounts' logins tell which pull requests are yours; what a change to a task means is recorded as a notification.
   const logins = credentials.github.map((credential) => credential.user?.login).filter(Boolean);
@@ -187,7 +126,6 @@ async function runSyncNow(store, { sources = sourceNames, projectIds = null, set
     return observeTask(store, { ...change, logins, assignment });
   };
   const jobs = {
-    markdown: () => syncMarkdown(store, { notesRoot: settings.notesRoot }),
     github: () => syncRemote(store, 'github', {
       // One read per repository, filed under the project (its name says which repository when it has several).
       projects: remote.flatMap((project) => (project.github_repos || []).map((repo) => ({ ...project, github_repo: repo, name: project.github_repos.length > 1 ? `${project.name} (${repo})` : project.name }))),
