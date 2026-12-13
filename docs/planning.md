@@ -39,7 +39,7 @@ once it is 2pm or later (in your planning time zone on the web, on this Mac or p
    (To ignore a whole calendar, use Accounts → Google Calendar.)
    **Nothing is planned in the past**: a day before today, or a week that is over, cannot be planned (the API answers 409, and the apps and web page disable the buttons and say why). A plan already made for such days stays to look at, but cannot be re-run or revised. A week that has begun is planned from today on.
 6. **Booking** creates one calendar event per block on the existing calendar you chose (Accounts → Google Calendar → "Add planned events to", or Planning settings; by default your main calendar). pm never creates a calendar of its own. Each event is titled after the block: "Client - project" in a plan by project (its
-   description is just two links to that project in pm (`App:` opens it in the Mac, iPhone or iPad app, `Web:` in the browser), so the detail stays in one place), the task's title in a plan by task, with its reason and link. **Unbook** removes them; **Discard** removes the plan and its
+   description is just two links to that project in pm (`App:` opens it in the Mac, iPhone or iPad app, `Web:` in the browser; each is an HTML anchor on its own line, which Google Calendar shows as a link), so the detail stays in one place), the task's title in a plan by task, with its reason and link. **Unbook** removes them; **Discard** removes the plan and its
    events. The events pm creates are marked, and never count as busy time in later plans.
 
 Meetings and blocks that overlap in time are drawn side by side. On a phone every day is full width, with its hour labels, and

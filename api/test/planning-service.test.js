@@ -344,7 +344,7 @@ test('planning is by project unless you say otherwise: blocks are called "Client
   const event = written.created.find((item) => item.body.summary === 'Acme Co - Site');
   assert.ok(event, written.created.map((item) => item.body.summary).join(', '));
   // Planned by project, the description is only a link to the project in pm, not a list of its tasks.
-  assert.equal(event.body.description, 'App: seferpm://project/acme/site\nWeb: https://pm.example.ts.net:8443/projects/1');
+  assert.equal(event.body.description, 'App: <a href="seferpm://project/acme/site">seferpm://project/acme/site</a><br>Web: <a href="https://pm.example.ts.net:8443/projects/1">https://pm.example.ts.net:8443/projects/1</a>');
   // Every task in a project block now has its day; no estimate is invented for a task from a block of several.
   assert.equal((await store.getTask(2)).planned_for, DAY);
   assert.equal((await store.getTask(2)).estimate_minutes ?? null, null);

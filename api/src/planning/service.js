@@ -548,7 +548,11 @@ async function targetCalendar(deps, settings) {
 
 /** Planned by project, an event is only two links to the project in pm (in the app, and on the web): the detail lives there. Otherwise, the task and why. */
 function eventDescription(task, block, listed = [], { links, locale } = {}) {
-  if (links) return [links.app ? `App: ${links.app}` : null, `Web: ${links.web}`].filter(Boolean).join('\n');
+  // Google Calendar reads a few HTML tags in a description, so each link is an anchor and a line break separates them.
+  if (links) {
+    const anchor = (url) => { const safe = url.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); return `<a href="${safe}">${safe}</a>`; };
+    return [links.app ? `App: ${anchor(links.app)}` : null, `Web: ${anchor(links.web)}`].filter(Boolean).join('<br>');
+  }
   return [
     [task?.client_name, task?.project_name].filter(Boolean).join(' · '), block.reason ? `Why now: ${localizeTimes(block.reason, locale)}` : null,
     listed.length ? `Tasks:\n${listed.map((item) => `- ${item.title}${item.url ? ` ${item.url}` : ''}`).join('\n')}` : task?.url ? `Task: ${task.url}` : null,
