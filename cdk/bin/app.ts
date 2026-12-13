@@ -25,6 +25,7 @@ new PmStack(app, 'pm-prod', {
   },
   appDomainName: required('appDomainName', 'APP_DOMAIN_NAME'),
   apiDomainName: required('apiDomainName', 'API_DOMAIN_NAME'),
+  cdnDomainName: context('cdnDomainName', 'CDN_DOMAIN_NAME'),
   hostedZoneId: context('hostedZoneId', 'HOSTED_ZONE_ID'),
   hostedZoneName: required('hostedZoneName', 'HOSTED_ZONE_NAME'),
   acmeEmail: required('acmeEmail', 'ACME_EMAIL'),

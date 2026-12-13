@@ -31,7 +31,7 @@ export function createPulse({ now = () => Date.now() } = {}) {
 export const pulse = createPulse();
 
 // Requests that are not changes to what a client shows: the agent's own poll and reports, and the pulse itself.
-const quiet = new Set(['/launches/claim', '/pulse']);
+const quiet = new Set(['/launches/claim', '/pulse', '/images']);
 
 /** Whether a finished request changed something clients show. */
 export function changesData(method, path, statusCode) {

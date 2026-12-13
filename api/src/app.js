@@ -22,6 +22,8 @@ import { settingsRoutes } from './routes/settings.js';
 import { accountsRoutes } from './routes/accounts.js';
 import { clientsRoutes } from './routes/clients.js';
 import { projectsRoutes } from './routes/projects.js';
+import { imageStorageFromEnv } from './images.js';
+import { imagesRoutes } from './routes/images.js';
 import { notesRoutes } from './routes/notes.js';
 import { notificationsRoutes } from './routes/notifications.js';
 import { createNotifier } from './notifications/service.js';
@@ -61,6 +63,8 @@ export function createApp({
   // Finds what is worth telling and sends it (notifications/); the server also runs it on a timer.
   notifier = createNotifier({ store, fetch, settings, oauth, pulse, appUrl: publicAppUrl }),
   google = undefined,
+  // Where pasted pictures are kept (images.js): S3 and CloudFront in the cloud, the database otherwise.
+  images = imageStorageFromEnv(store),
   // The newest release on GitHub, for clients that say when they are behind it (release.js). Only the running server reads it.
   latestRelease = { current: () => null },
   corsAllowedOrigins = (process.env.CORS_ALLOWED_ORIGINS || '').split(',').map((value) => value.trim()).filter(Boolean),
@@ -86,7 +90,10 @@ export function createApp({
     return next();
   });
   // A webhook is signed over its exact bytes, so the raw body is kept for those.
-  app.use(express.json({ limit: '1mb', verify: (req, _res, buf) => { if (req.path.startsWith('/v1/webhooks/')) req.rawBody = buf; } }));
+  const readJson = express.json({ limit: '1mb', verify: (req, _res, buf) => { if (req.path.startsWith('/v1/webhooks/')) req.rawBody = buf; } });
+  // A picture (images.js) arrives as base64 in JSON: up to 5 MB of it, which is about 7 MB of text.
+  const readImageJson = express.json({ limit: '8mb' });
+  app.use((req, res, next) => (req.path === '/v1/images' ? readImageJson : readJson)(req, res, next));
 
   // Discovery, registration, token and revocation endpoints are open to any origin; see oauthPublicCors.
   app.use(oauthPublicCors);
@@ -135,6 +142,8 @@ export function createApp({
   app.use('/v1', (req, res, next) => {
     if (req.method === 'POST' && publicPosts.has(req.path)) return next();
     if (req.path === '/health') return next();
+    // A picture is found by its unguessable address, so a page or a note can show it without signing in (images.js).
+    if (req.method === 'GET' && /^\/images\/[0-9a-f]{32}\.[a-z]+$/.test(req.path)) return next();
     req.authenticationRequired = true;
     return authenticationMiddleware(req, res, next);
   });
@@ -302,6 +311,7 @@ export function createApp({
   clientsRoutes({ credentialsNow, fetch, findClient, makeRepo, oauth, prepareRepo, repoLabel, store, sync, useBiz, v1 });
   projectsRoutes({ accountInput, findClient, findProject, store, sync, v1 });
   notificationsRoutes({ agentStatus, notifier, store, v1 });
+  imagesRoutes({ images, publicApiUrl, v1 });
   notesRoutes({ agentStatus, findClient, findProject, findTask, store, v1 });
   usageRoutes({ findClient, findTask, store, v1 });
   tasksRoutes({ credentialsNow, fetch, findClient, findProject, findTask, followUpFor, pullRequestOf, readPullRequest, store, sync, taskForLaunch, v1, writeAtSource });

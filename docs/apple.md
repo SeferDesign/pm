@@ -75,6 +75,11 @@ Highlight text and choose **Make tasks with AI** (the toolbar button, or the tex
 you review what it suggests (untick, edit, give any a due date, switch **Somewhere else** on for any to choose its own project and place, choose the project) before the tasks are made at GitHub, ClickUp or Linear. See
 [Notes written in pm](sources.md) for how they sync with `~/.pm/notes` on your Mac.
 
+**Pictures in Markdown**: paste a picture into a note's or a description's text (a screenshot, or an image file copied in Finder; on iPhone and iPad the **Paste** in the text's menu) and it is shrunk
+(longest side 1600 pt, JPEG, or PNG when it has transparency), kept by pm and written into the text as `![image](address)`. A picture on a line of its own in any
+Markdown (`![alt](address)`, or just the address of one) shows as a thumbnail; tap it to see the whole picture, pinch to zoom, and **Open the original** from there. One that cannot be loaded (behind another
+system's sign-in) shows as a link. The web app does the same, and also takes pictures dropped into the editor.
+
 A note tied to a client also shows that client's open projects and tasks beside it (folded above it on iPhone; in the Mac's own right-hand sidebar, which the **panel button** at the end of the toolbar shows and hides, and which remembers which), or just its project's when it is tied to a project. Tap a task to open it (on the Mac it opens in that sidebar, with **Close** back to the list); **New task** there makes one without leaving the note, and it joins the list. On the Mac, **right-click** a task there for the same actions as on any task row: start, mark done, close as not planned, focus, plan for a day, due date, move to a project, start an agent, open in Rex or the editor, copy as prompt, and open at its source.
 
 **Search**: the search box on the Notes page (web, Mac, iPhone and iPad) keeps the notes whose title, text, client or project has what you typed.

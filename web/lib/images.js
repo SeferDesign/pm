@@ -1,0 +1,85 @@
+// Pictures in Markdown: shrunk in the browser, kept by the API (api/src/images.js) and written into the text as an address.
+import { apiFetch } from './client-api.js';
+
+// The longest side a pasted picture keeps. A screenshot of a whole screen is readable at this size and a fraction of the bytes.
+export const longestSide = 1600;
+const quality = 0.82;
+
+const imageAddress = /\.(?:png|jpe?g|gif|webp|avif|bmp|svg)$/i;
+
+/** Whether this address (as written in Markdown) is a picture we can show: a web address that ends like one, or one of pm's own. */
+export function isImageUrl(href) {
+  if (typeof href !== 'string' || !/^https?:\/\//i.test(href)) return false;
+  try {
+    return imageAddress.test(new URL(href).pathname);
+  } catch {
+    return false;
+  }
+}
+
+/** The size to draw a picture at so neither side passes `limit`: never larger than it is. */
+export function fitWithin(width, height, limit = longestSide) {
+  const scale = Math.min(1, limit / Math.max(width, height));
+  return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) };
+}
+
+/** The pictures in what was pasted or dropped (a clipboard's or drag's `items`/`files`), in order. */
+export function imageFilesOf(transfer) {
+  const files = transfer?.files?.length ? [...transfer.files] : [...(transfer?.items || [])].filter((item) => item.kind === 'file').map((item) => item.getAsFile());
+  return files.filter((file) => file && /^image\//.test(file.type));
+}
+
+/** The line a picture is written as while it uploads, and as when it has. */
+export const uploadingMarkdown = (number) => `![Uploading image ${number}…]()`;
+export const imageMarkdown = (url) => `![image](${url})`;
+
+const encode = (canvas, type) => new Promise((resolve) => canvas.toBlob(resolve, type, quality));
+
+/**
+ * The picture as a smaller one: scaled to `longestSide`, as WebP (JPEG where the browser cannot write WebP). A GIF is left alone
+ * (it may move), and so is any picture that is already smaller than what this would make.
+ */
+export async function shrinkImage(file) {
+  if (file.type === 'image/gif') return file;
+  let bitmap;
+  try {
+    bitmap = await createImageBitmap(file);
+  } catch {
+    throw new Error('This picture could not be read');
+  }
+  try {
+    const { width, height } = fitWithin(bitmap.width, bitmap.height);
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext('2d');
+    context.drawImage(bitmap, 0, 0, width, height);
+    let blob = await encode(canvas, 'image/webp');
+    if (blob?.type !== 'image/webp') {
+      // No WebP here (Safari): JPEG has no transparency, so what was clear goes white.
+      context.globalCompositeOperation = 'destination-over';
+      context.fillStyle = '#fff';
+      context.fillRect(0, 0, width, height);
+      blob = await encode(canvas, 'image/jpeg');
+    }
+    const resized = width !== bitmap.width || height !== bitmap.height;
+    const keepsOriginal = !resized && /^image\/(png|jpeg|webp)$/.test(file.type) && file.size <= (blob?.size ?? Infinity);
+    return keepsOriginal || !blob ? file : blob;
+  } finally {
+    bitmap.close?.();
+  }
+}
+
+const toBase64 = (blob) => new Promise((resolve, reject) => {
+  const reader = new FileReader();
+  reader.onload = () => resolve(String(reader.result).split(',')[1] || '');
+  reader.onerror = () => reject(new Error('This picture could not be read'));
+  reader.readAsDataURL(blob);
+});
+
+/** Shrinks the picture and has pm keep it; resolves to its address, for the Markdown. */
+export async function uploadImage(file) {
+  const small = await shrinkImage(file);
+  const saved = await apiFetch('/images', { method: 'POST', body: { data: await toBase64(small) } });
+  return saved.url;
+}

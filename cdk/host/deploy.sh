@@ -64,6 +64,16 @@ if [[ -z "$(jq -r '.AWS_SES_SMTP_USERNAME // ""' <<<"$secrets")" ]]; then
 	unset access_key
 fi
 
+# The API's own key for the CDN bucket (it can only add pictures), made once like the SES one.
+cdn_key_id=""
+cdn_key_secret=""
+if [[ -z "$(jq -r '.CDN_AWS_ACCESS_KEY_ID // ""' <<<"$secrets")" ]]; then
+	access_key="$(aws iam create-access-key --user-name "$(cfg cdnUser)" --query AccessKey --output json)"
+	cdn_key_id="$(jq -r .AccessKeyId <<<"$access_key")"
+	cdn_key_secret="$(jq -r .SecretAccessKey <<<"$access_key")"
+	unset access_key
+fi
+
 completed="$(jq -c \
 	--arg token "$(openssl rand -hex 32)" \
 	--arg otp "$(openssl rand -hex 32)" \
@@ -71,7 +81,9 @@ completed="$(jq -c \
 	--arg mysql "$(openssl rand -hex 24)" \
 	--arg root "$(openssl rand -hex 24)" \
 	--arg smtp_username "$smtp_username" \
-	--arg smtp_password "$smtp_password" '
+	--arg smtp_password "$smtp_password" \
+	--arg cdn_key_id "$cdn_key_id" \
+	--arg cdn_key_secret "$cdn_key_secret" '
 	.API_ACCESS_TOKEN //= $token
 	| .OTP_SECRET_ENCRYPTION_KEY //= $otp
 	| .MYSQL_PASSWORD //= $mysql
@@ -79,6 +91,9 @@ completed="$(jq -c \
 	| .TOKEN_ENCRYPTION_KEY //= $tokens
 	| if (.AWS_SES_SMTP_USERNAME // "") == "" then
 		.AWS_SES_SMTP_USERNAME = $smtp_username | .AWS_SES_SMTP_PASSWORD = $smtp_password
+	else . end
+	| if (.CDN_AWS_ACCESS_KEY_ID // "") == "" then
+		.CDN_AWS_ACCESS_KEY_ID = $cdn_key_id | .CDN_AWS_SECRET_ACCESS_KEY = $cdn_key_secret
 	else . end' <<<"$secrets")"
 if [[ "$completed" != "$(jq -c . <<<"$secrets")" ]]; then
 	value_file="$(mktemp)"
@@ -104,6 +119,8 @@ jq -r \
 	--arg repository "$(cfg githubRepository)" \
 	--arg app_url "https://$app_domain" \
 	--arg api_url "https://$api_domain" \
+	--arg cdn_bucket "$(cfg cdnBucket)" \
+	--arg cdn_url "$(cfg cdnUrl)" \
 	--arg timezone "$timezone" '
 	{
 		NODE_ENV: "production",
@@ -119,6 +136,12 @@ jq -r \
 		PUBLIC_APP_URL: $app_url,
 		PUBLIC_API_URL: $api_url,
 		CORS_ALLOWED_ORIGINS: $app_url,
+		# The CDN: pasted pictures are kept in this bucket, with a key of their own, and served from its address (api/src/images.js).
+		CDN_BUCKET: $cdn_bucket,
+		CDN_PUBLIC_URL: $cdn_url,
+		AWS_REGION: $region,
+		AWS_ACCESS_KEY_ID: .CDN_AWS_ACCESS_KEY_ID,
+		AWS_SECRET_ACCESS_KEY: .CDN_AWS_SECRET_ACCESS_KEY,
 		SMTP_FROM: (.SMTP_FROM // "pm <noreply@\($zone)>"),
 		TOKEN_ENCRYPTION_KEY: .TOKEN_ENCRYPTION_KEY,
 		SYNC_INTERVAL_MINUTES: (.SYNC_INTERVAL_MINUTES // "10"),

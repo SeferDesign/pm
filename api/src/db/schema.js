@@ -540,6 +540,16 @@ export const migrations = [
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT auto_plan_runs_user_fk FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
     UNIQUE INDEX auto_plan_runs_unique (user_id, kind, run_day)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`],
+  // Pictures pasted or dropped into a note or a description (images.js): the compressed bytes, found by a random token that is
+  // also the address, so the picture shows wherever the Markdown does (the web, the apps, the Mac copy of a note). Only the local
+  // stack and the tests keep them here; the cloud keeps them in the CDN bucket.
+  [77, `CREATE TABLE IF NOT EXISTS images (
+    token CHAR(32) CHARACTER SET ascii COLLATE ascii_bin NOT NULL PRIMARY KEY,
+    content_type VARCHAR(32) NOT NULL,
+    bytes INT UNSIGNED NOT NULL,
+    data MEDIUMBLOB NOT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`]
 ];
 

@@ -46,6 +46,36 @@ nonisolated enum ListContinuation: Equatable, Sendable {
     }
 }
 
+/// A picture pasted into the text: written as a placeholder at once, then swapped for its address once pm has kept it (shrunk first),
+/// or taken away again with a banner saying why. The text keeps working meanwhile. Shared by the Mac and iPhone/iPad text views.
+@MainActor
+enum ImagePaste {
+    private static var count = 0
+
+    /// `insert` writes the placeholder at the cursor; `swap(old, new)` changes it later, wherever it has moved to.
+    static func start(_ data: Data, insert: (String) -> Void, swap: @escaping (String, String) -> Void) {
+        count += 1
+        let marker = ImageUpload.placeholder(count)
+        insert(marker + "\n")
+        Task {
+            do {
+                guard let small = await Task.detached(operation: { ImageUpload.shrink(data) }).value else { throw APIError.badResponse }
+                swap(marker, ImageUpload.markdown(try await Shared.session.uploadImage(small)))
+            } catch {
+                swap(marker + "\n", "")
+                Shared.session.show(.failure, "Could not add the picture: \(error.localizedDescription)")
+            }
+        }
+    }
+
+    /// `text` with the first `old` replaced by `new`; the range changed. The placeholder's own line break is taken along when it is only being removed.
+    static func range(of old: String, in text: NSString) -> NSRange? {
+        var found = text.range(of: old)
+        if found.location == NSNotFound, old.hasSuffix("\n") { found = text.range(of: String(old.dropLast())) }
+        return found.location == NSNotFound ? nil : found
+    }
+}
+
 /// The highlighting rules, shared by the Mac and iPhone/iPad text views.
 @MainActor
 enum MarkdownHighlighter {
@@ -116,6 +146,23 @@ enum MarkdownHighlighter {
 }
 
 #if os(macOS)
+/// An NSTextView that takes a picture from the pasteboard (a screenshot, or an image file copied in Finder) when there is no text to paste.
+private final class PasteTextView: NSTextView {
+    var onImage: ((Data) -> Void)?
+
+    override func paste(_ sender: Any?) {
+        if let data = Self.pastedImage(), let onImage { onImage(data) } else { super.paste(sender) }
+    }
+
+    private static func pastedImage() -> Data? {
+        let board = NSPasteboard.general
+        guard board.string(forType: .string) == nil else { return nil }
+        if let data = board.data(forType: .png) ?? board.data(forType: .tiff) { return data }
+        let files = board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true, .urlReadingContentsConformToTypes: ["public.image"]]) as? [URL]
+        return files?.first.flatMap { try? Data(contentsOf: $0) }
+    }
+}
+
 private struct Representable: NSViewRepresentable {
     @Binding var text: String
     @Binding var selection: String
@@ -126,9 +173,28 @@ private struct Representable: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     func makeNSView(context: Context) -> NSScrollView {
-        let scroll = NSTextView.scrollableTextView()
+        // What NSTextView.scrollableTextView() makes, with a text view that also takes a pasted picture.
+        let scroll = NSScrollView()
+        scroll.hasVerticalScroller = true
         scroll.drawsBackground = false
-        guard let textView = scroll.documentView as? NSTextView else { return scroll }
+        let textView = PasteTextView()
+        textView.minSize = .zero
+        textView.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+        textView.isVerticallyResizable = true
+        textView.isHorizontallyResizable = false
+        textView.autoresizingMask = [.width]
+        textView.textContainer?.widthTracksTextView = true
+        scroll.documentView = textView
+        if !readOnly {
+            textView.onImage = { [weak textView] data in
+                guard let textView else { return }
+                ImagePaste.start(data, insert: { textView.insertText($0, replacementRange: textView.selectedRange()) }, swap: { old, new in
+                    guard let range = ImagePaste.range(of: old, in: textView.string as NSString), textView.shouldChangeText(in: range, replacementString: new) else { return }
+                    textView.textStorage?.replaceCharacters(in: range, with: new)
+                    textView.didChangeText()
+                })
+            }
+        }
         textView.isRichText = false
         textView.isEditable = !readOnly
         textView.isSelectable = true
@@ -222,6 +288,25 @@ private struct Representable: NSViewRepresentable {
     }
 }
 #else
+/// A UITextView that takes a pasted picture when there is no text to paste.
+private final class PasteTextView: UITextView {
+    var onImage: ((Data) -> Void)?
+
+    private var pastedImage: Data? {
+        guard onImage != nil, !UIPasteboard.general.hasStrings, UIPasteboard.general.hasImages else { return nil }
+        return UIPasteboard.general.image?.pngData()
+    }
+
+    override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
+        if action == #selector(paste(_:)), onImage != nil, !UIPasteboard.general.hasStrings, UIPasteboard.general.hasImages { return true }
+        return super.canPerformAction(action, withSender: sender)
+    }
+
+    override func paste(_ sender: Any?) {
+        if let data = pastedImage { onImage?(data) } else { super.paste(sender) }
+    }
+}
+
 private struct Representable: UIViewRepresentable {
     @Binding var text: String
     @Binding var selection: String
@@ -232,7 +317,7 @@ private struct Representable: UIViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
     func makeUIView(context: Context) -> UITextView {
-        let textView = UITextView()
+        let textView = PasteTextView()
         textView.backgroundColor = .clear
         textView.autocorrectionType = .default
         textView.smartQuotesType = .no
@@ -245,6 +330,16 @@ private struct Representable: UIViewRepresentable {
         textView.delegate = context.coordinator
         textView.text = text
         MarkdownHighlighter.apply(to: textView.textStorage)
+        if !readOnly {
+            textView.onImage = { [weak textView, coordinator = context.coordinator] data in
+                guard let textView else { return }
+                ImagePaste.start(data, insert: { textView.insertText($0) }, swap: { old, new in
+                    guard let range = ImagePaste.range(of: old, in: textView.text as NSString) else { return }
+                    textView.textStorage.replaceCharacters(in: range, with: new)
+                    coordinator.textViewDidChange(textView)
+                })
+            }
+        }
         return textView
     }
 
