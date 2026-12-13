@@ -254,7 +254,7 @@ choice on the calendar itself (on, except for read-only ones such as holidays).
 | AI proposes plans / model | on / the default model |
 | Your preferences | blank (told to the AI each time) |
 | Event title prefix | blank |
-| pm address for event links | blank: the address you book the plan from, else `http://localhost:9102` |
+| pm address for event links | blank: the address you book the plan from if it is a real domain, else pm's public address (`PUBLIC_APP_URL`, `PM_WEB_URLS`), else `http://localhost:9102` |
 | Time zone | the server's |
 | Calendars to use or ignore (in Planning settings, not Accounts), and the calendar planned events are added to | all calendars except read-only ones such as holidays; events go on the main calendar of the first account |
 

@@ -556,8 +556,25 @@ function eventDescription(task, block, listed = [], { link, locale } = {}) {
   ].filter(Boolean).join('\n');
 }
 
-/** Where pm's web app is: the setting, else the address the plan is booked from, else the local stack. */
-export const appBase = (settings, origin) => settings.app_url || (/^https?:\/\/[^\s/]+$/.test(origin || '') ? origin : 'http://localhost:9102');
+/** Whether an address can be opened from a calendar on another device: not localhost, not a bare or .loc/.local name. */
+const reachable = (address) => {
+  try {
+    const { hostname } = new URL(address);
+    return hostname.includes('.') && !/\.(loc|local|localhost|internal)$/.test(hostname) && !/^(127\.|10\.|192\.168\.)/.test(hostname);
+  } catch { return false; }
+};
+
+/**
+ * Where pm's web app is, for links in calendar events: the setting, else the first address a calendar can reach (the one you book
+ * from, then PUBLIC_APP_URL, then PM_WEB_URLS), so booking from the local stack or an app that sends no address still links to the
+ * real domain, else whatever address is known, else the local stack.
+ */
+export const appBase = (settings, origin, env = process.env) => {
+  const own = /^https?:\/\/[^\s/]+$/.test(origin || '') ? [origin] : [];
+  const known = [env.PUBLIC_APP_URL, ...String(env.PM_WEB_URLS || '').split(',')].map((item) => String(item || '').trim().replace(/\/+$/, '')).filter(Boolean);
+  const all = [...own, ...known];
+  return settings.app_url || all.find(reachable) || all[0] || 'http://localhost:9102';
+};
 
 /** Writes the plan to the calendar: one event per block, updating the ones already there and deleting the ones you removed. */
 export async function lockPlan(deps, plan, { origin } = {}) {
