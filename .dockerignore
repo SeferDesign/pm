@@ -1,24 +1,21 @@
-.git
-.github
-cdk
-apple
+# The images are built from this directory (docker-compose, and CDK in CI). Only what the Dockerfile COPYs goes in the
+# build context, so a change to anything else (docs, scripts, the Apple app, the CLI, the infrastructure) neither
+# uploads a larger context nor changes the image hash, which would build, push and redeploy an identical image.
+# A new COPY in the Dockerfile needs a matching line here.
+*
 
-docker/certs
+!package.json
+!package-lock.json
+!api
+!web
+!mcp
+!docker/api-entrypoint.sh
 
-# Installed/built artifacts — recreated inside the container
-node_modules
+# Installed/built artifacts inside what is included: recreated in the image
 **/node_modules
 web/.next
 api/coverage
 
-# Local dev / OS cruft
-.env
-.env.*
-*.local
-.DS_Store
+# Local cruft
 **/.DS_Store
 *.log
-log
-
-# The Rust CLI is built on its own, not in the images
-cli

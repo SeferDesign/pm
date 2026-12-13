@@ -3,6 +3,10 @@ name: CI
 # Lint and test every pull request, so a broken change is caught before it is merged and deployed. Master requires this
 # check on an up-to-date branch, so it is not repeated on merge; the deploy workflow calls this same workflow only for a
 # manual run on another branch.
+#
+# A pull request that changes only files the checks never read (apple/, cli/, docs/, Markdown) still runs every job, so
+# the required `check` status is always reported, but each job stops after its first step and passes at once (see
+# .github/actions/changes).
 on:
   pull_request:
   workflow_call:
@@ -22,15 +26,23 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      # Two commits deep, for the change detection.
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
 
-      - uses: ./.github/actions/setup
+      - id: changes
+        uses: ./.github/actions/changes
+
+      - if: steps.changes.outputs.code == 'true'
+        uses: ./.github/actions/setup
         with:
           cdk: 'true'
 
       # ESLint's own cache (see the lint script) holds the result for each file that has not changed. A new key every run
       # saves the updated cache; restore-keys loads the newest one.
-      - uses: actions/cache@v6
+      - if: steps.changes.outputs.code == 'true'
+        uses: actions/cache@v6
         with:
           path: .cache/eslint
           key: eslint-${{ runner.os }}-${{ hashFiles('package-lock.json', 'eslint.config.js') }}-${{ github.sha }}
@@ -38,10 +50,12 @@ jobs:
             eslint-${{ runner.os }}-${{ hashFiles('package-lock.json', 'eslint.config.js') }}-
 
       - name: Lint
+        if: steps.changes.outputs.code == 'true'
         run: npm run lint
 
       # Type-checks the CDK app, so a mistake in it fails the pull request instead of the deploy.
       - name: Type-check the CDK app
+        if: steps.changes.outputs.code == 'true'
         run: npm --prefix cdk run build
 
   test:
@@ -62,11 +76,18 @@ jobs:
           --health-retries 20
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
 
-      - uses: ./.github/actions/setup
+      - id: changes
+        uses: ./.github/actions/changes
+
+      - if: steps.changes.outputs.code == 'true'
+        uses: ./.github/actions/setup
 
       # Runs the api and web suites, the release-numbering tests, and the CDK deploy-provider tests.
       - name: Test
+        if: steps.changes.outputs.code == 'true'
         run: npm test
         env:
           TEST_DATABASE_URL: mysql://root:ci-root-only@127.0.0.1:3306

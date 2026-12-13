@@ -320,7 +320,7 @@ export class PmStack extends Stack {
     const deployProvider = new cr.Provider(this, 'DeployProvider', {
       onEventHandler: deployOnEvent,
       isCompleteHandler: deployIsComplete,
-      queryInterval: Duration.seconds(10),
+      queryInterval: Duration.seconds(5),
       totalTimeout: Duration.minutes(35),
     });
     const deployCommand = new CustomResource(this, 'DeployCommand', {
