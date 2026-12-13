@@ -6,7 +6,7 @@ import jsxA11y from 'eslint-plugin-jsx-a11y';
 
 export default [
   {
-    ignores: ['**/node_modules/**', 'web/.next/**', 'web/out/**', 'docs/**', 'docker/**', 'cli/**', 'cdk/cdk.out/**']
+    ignores: ['**/node_modules/**', 'web/.next/**', 'web/.next-e2e/**', 'web/out/**', 'e2e/test-results/**', 'docs/**', 'docker/**', 'cli/**', 'cdk/cdk.out/**']
   },
   js.configs.recommended,
   {

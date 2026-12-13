@@ -1,6 +1,8 @@
 # Dependencies and build output
 node_modules
 /web/.next
+/web/.next-e2e
+/e2e/test-results
 /web/out
 
 # Local environment: secrets and the Docker stack's certificates

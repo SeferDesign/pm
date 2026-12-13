@@ -132,13 +132,58 @@ jobs:
         if: steps.changes.outputs.cli == 'true'
         run: cargo clippy --manifest-path cli/Cargo.toml --locked --all-targets -- -D warnings
 
+  # The web app in a real browser (e2e/): sign in against the API on an in-memory store, see what is due, open it, at desktop and
+  # phone width. It builds the web app into a folder of its own.
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      - id: changes
+        uses: ./.github/actions/changes
+
+      - if: steps.changes.outputs.code == 'true'
+        uses: ./.github/actions/setup
+
+      - name: Install the browser test
+        if: steps.changes.outputs.code == 'true'
+        run: npm ci --prefix e2e --prefer-offline --no-audit --no-fund
+
+      # The browser itself (about 100 MB), kept between runs; its libraries are installed every time.
+      - if: steps.changes.outputs.code == 'true'
+        id: browsers
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('e2e/package-lock.json') }}
+
+      - name: Install the browser
+        if: steps.changes.outputs.code == 'true'
+        run: |
+          if [[ "${{ steps.browsers.outputs.cache-hit }}" == "true" ]]; then
+            npx --prefix e2e playwright install-deps chromium
+          else
+            npx --prefix e2e playwright install --with-deps chromium
+          fi
+
+      - name: Build the web app
+        if: steps.changes.outputs.code == 'true'
+        run: npm --prefix e2e run build:e2e
+
+      - name: Test
+        if: steps.changes.outputs.code == 'true'
+        run: npm --prefix e2e test
+
   # The one status to require in branch protection. The jobs run side by side; this passes only if all did.
   check:
-    needs: [lint, test, cli]
+    needs: [lint, test, cli, e2e]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - name: Every job passed
         run: |
-          echo "lint: ${{ needs.lint.result }}, test: ${{ needs.test.result }}, cli: ${{ needs.cli.result }}"
-          [[ "${{ needs.lint.result }}" == "success" && "${{ needs.test.result }}" == "success" && "${{ needs.cli.result }}" == "success" ]]
+          echo "lint: ${{ needs.lint.result }}, test: ${{ needs.test.result }}, cli: ${{ needs.cli.result }}, e2e: ${{ needs.e2e.result }}"
+          [[ "${{ needs.lint.result }}" == "success" && "${{ needs.test.result }}" == "success" && "${{ needs.cli.result }}" == "success" && "${{ needs.e2e.result }}" == "success" ]]

@@ -1,0 +1,14 @@
+{
+  "name": "@seferpm/e2e",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "A browser smoke test of the web app against the API with an in-memory store. Its own project (as cdk/ is), so the images never install it.",
+  "scripts": {
+    "build:e2e": "cd .. && NEXT_DIST_DIR=.next-e2e npm run build --workspace web",
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.0"
+  }
+}

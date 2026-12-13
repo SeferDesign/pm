@@ -14,6 +14,8 @@
 # Installed/built artifacts inside what is included: recreated in the image
 **/node_modules
 web/.next
+web/.next-e2e
+e2e
 api/coverage
 
 # Local cruft

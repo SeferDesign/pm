@@ -13,6 +13,8 @@ export const securityHeaders = [
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // The browser smoke test (e2e/) builds into a folder of its own, so it never replaces what a running stack serves.
+  distDir: process.env.NEXT_DIST_DIR || '.next',
   async headers() {
     return [{ source: '/:path*', headers: securityHeaders }];
   },
