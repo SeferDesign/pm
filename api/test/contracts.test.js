@@ -204,6 +204,7 @@ test('stale tasks are found in the database too: old, not starred, planned, star
 
 test('every contract file belongs to an endpoint above', { skip }, async () => {
   if (update) return;
-  const files = (await fs.readdir(folder)).filter((file) => file.endsWith('.json')).map((file) => file.replace(/\.json$/, ''));
+  // client-level.json is kept by hand (api/src/client-level.js, checked by client-level.test.js), not made from an endpoint.
+  const files = (await fs.readdir(folder)).filter((file) => file.endsWith('.json') && file !== 'client-level.json').map((file) => file.replace(/\.json$/, ''));
   assert.deepEqual(files.sort(), contractNames.sort());
 });
