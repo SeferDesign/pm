@@ -4,7 +4,8 @@ import SwiftUI
 
 /// The New task form in a window of its own that floats above other apps: opened by its global shortcut (or from the launcher) so a
 /// task can be made without switching to pm. It starts empty each time, on the last client and project you used, except that
-/// the shortcut puts the text you had selected in the other app into the description.
+/// the shortcut starts it from the text you had selected in the other app: a short selection is the title, a longer one the
+/// description (with a title written for it).
 final class NewTaskPanel: NSPanel {
     static let shared = NewTaskPanel()
 
@@ -36,15 +37,16 @@ final class NewTaskPanel: NSPanel {
         Task {
             let selected = await SelectedText.read()
             reading = false
-            show(details: selected ?? "")
+            let draft = SelectionDraft.make(from: selected ?? "")
+            show(details: draft.details, title: draft.title, writeTitle: draft.needsTitle)
         }
     }
 
     private var reading = false
 
-    func show(details: String = "", clientSlug: String? = nil, projectId: Int? = nil, projectRef: String? = nil) {
+    func show(details: String = "", title: String = "", writeTitle: Bool = false, clientSlug: String? = nil, projectId: Int? = nil, projectRef: String? = nil) {
         // A fresh form each time, not what was left in it.
-        contentView = NSHostingView(rootView: NewTaskView(clientSlug: clientSlug, projectId: projectId, projectRef: projectRef, prefill: details, onClose: { [weak self] in self?.close() })
+        contentView = NSHostingView(rootView: NewTaskView(clientSlug: clientSlug, projectId: projectId, projectRef: projectRef, prefill: details, prefillTitle: title, writeTitle: writeTitle, onClose: { [weak self] in self?.close() })
             .environment(Shared.session).environment(Shared.router))
         setContentSize(NSSize(width: 480, height: 560))
         let screen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
