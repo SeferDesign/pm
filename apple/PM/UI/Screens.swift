@@ -22,7 +22,7 @@ struct TodayScreen: View {
     private var dayButtons: some View {
         HStack(spacing: 8) {
             Button { day = Day.adding(-1, to: day) } label: { Lucide("chevron-left") }.buttonStyle(.quiet).help("Previous day").accessibilityLabel("Previous day")
-            if day != Day.today() { Button("Today") { day = Day.today() }.buttonStyle(.quiet) }
+            Button("Today") { day = Day.today() }.buttonStyle(.quiet).disabled(day == Day.today())
             Button { day = Day.adding(1, to: day) } label: { Lucide("chevron-right") }.buttonStyle(.quiet).help("Next day").accessibilityLabel("Next day")
         }
     }
