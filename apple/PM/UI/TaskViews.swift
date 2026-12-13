@@ -189,6 +189,10 @@ struct TaskSection: Identifiable {
     /// A day's events and tasks as one list (Today), in this order; with it, `tasks` and `events` are not listed again. Late and
     /// important tasks are marked, and a task planned for a time shows it.
     var entries: [AgendaEntry]?
+    /// No header over the list (Today's own day: the day is already named above the page).
+    var headerless = false
+    /// Starts folded, until it is opened (Today's Tomorrow).
+    var foldedAtStart = false
     var id: String { title }
     var count: Int { entries?.count ?? tasks.count + events.count }
 }
@@ -201,6 +205,16 @@ struct TaskSections: View {
     var empty = "Nothing here."
     /// The titles of the sections folded away: tap a header to fold or unfold its group.
     @State private var folded: Set<String> = []
+    /// The sections that start folded and have been opened since.
+    @State private var opened: Set<String> = []
+
+    private func isFolded(_ section: TaskSection) -> Bool { section.foldedAtStart ? !opened.contains(section.id) : folded.contains(section.id) }
+
+    private func setFolded(_ section: TaskSection, _ value: Bool) {
+        if section.foldedAtStart {
+            if value { opened.remove(section.id) } else { opened.insert(section.id) }
+        } else if value { folded.insert(section.id) } else { folded.remove(section.id) }
+    }
 
     var body: some View {
         let visible = sections.filter { $0.count > 0 }
@@ -210,7 +224,7 @@ struct TaskSections: View {
             LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
                 ForEach(visible) { section in
                     Section {
-                        if !folded.contains(section.id) {
+                        if !isFolded(section) {
                             if let entries = section.entries {
                                 ForEach(entries) { entry in
                                     switch entry {
@@ -236,8 +250,10 @@ struct TaskSections: View {
                             }
                         }
                     } header: {
-                        GroupHeader(title: section.title, count: section.count, tint: section.tint, icon: section.icon,
-                                    collapsed: Binding(get: { folded.contains(section.id) }, set: { if $0 { folded.insert(section.id) } else { folded.remove(section.id) } }))
+                        if !section.headerless {
+                            GroupHeader(title: section.title, count: section.count, tint: section.tint, icon: section.icon,
+                                        collapsed: Binding(get: { isFolded(section) }, set: { setFolded(section, $0) }))
+                        }
                     }
                 }
             }

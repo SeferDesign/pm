@@ -6,29 +6,34 @@ import { cn } from '../lib/utils.js';
 
 const prefix = 'pm.collapsed.';
 
-function read(id) {
-  try { return window.localStorage.getItem(prefix + id) === '1'; } catch { return false; }
+/** What this browser remembers: '1' folded, '0' open, nothing when the section is left as it starts. */
+function read(id, fallback) {
+  try {
+    const saved = window.localStorage.getItem(prefix + id);
+    return saved === null ? fallback : saved === '1';
+  } catch { return fallback; }
 }
 
-function write(id, collapsed) {
+function write(id, collapsed, fallback) {
   try {
-    if (collapsed) window.localStorage.setItem(prefix + id, '1');
-    else window.localStorage.removeItem(prefix + id);
+    if (collapsed === fallback) window.localStorage.removeItem(prefix + id);
+    else window.localStorage.setItem(prefix + id, collapsed ? '1' : '0');
   } catch { /* storage is off: it just does not remember */ }
 }
 
 /**
  * A list's subheading ("Overdue", "Today") that folds its list away: click the heading, or press Enter or Space on it.
  * `id` names it for this browser, which remembers whether it was folded. `note` (a count, a hint) stays visible when folded.
- * `level` is 'h2' for a page's sections, or 'h3' for one within another section.
+ * `level` is 'h2' for a page's sections, or 'h3' for one within another section. `defaultCollapsed` starts it folded until
+ * the browser has been told otherwise.
  */
-export default function CollapsibleSection({ id, title, note, titleClassName, level = 'h2', className, children }) {
+export default function CollapsibleSection({ id, title, note, titleClassName, level = 'h2', className, defaultCollapsed = false, children }) {
   const body = useId();
-  const [collapsed, setCollapsed] = useState(false);
-  useEffect(() => { setCollapsed(read(id)); }, [id]);
+  const [collapsed, setCollapsed] = useState(defaultCollapsed);
+  useEffect(() => { setCollapsed(read(id, defaultCollapsed)); }, [id, defaultCollapsed]);
   const toggle = () => {
     setCollapsed(!collapsed);
-    write(id, !collapsed);
+    write(id, !collapsed, defaultCollapsed);
   };
   const Heading = level;
   const small = level === 'h3';

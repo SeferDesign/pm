@@ -104,22 +104,22 @@ struct TodayScreen: View {
         }
     }
 
-    /// Today: Overdue, Today and Tomorrow, each with its events among its tasks. Another day: that day alone, and what was finished on it.
+    /// Today: Overdue, Today (no header) and Tomorrow (folded at first), each with its events among its tasks. Another day: that day alone, and what was finished on it.
     static func agendaSections(_ content: Content, today: String = Day.today()) -> [TaskSection] {
         let open = content.scheduled.filter { !$0.isWaiting }.sorted { ($0.scheduledDay ?? "9") < ($1.scheduledDay ?? "9") }
         let times = DayAgenda.plannedTimes(content.plan)
         func entries(_ day: String, _ tasks: [PMTask]) -> [AgendaEntry] {
             DayAgenda.entries(day: day, today: today, tasks: tasks, events: content.events.filter { $0.days.contains(day) }, times: times)
         }
-        func section(_ title: String, _ day: String, tint: Color = Theme.secondary) -> TaskSection {
-            TaskSection(title: title, tasks: [], tint: tint, entries: entries(day, open.filter { $0.scheduledDay == day }))
+        func section(_ title: String, _ day: String, headerless: Bool = false, folded: Bool = false) -> TaskSection {
+            TaskSection(title: title, tasks: [], entries: entries(day, open.filter { $0.scheduledDay == day }), headerless: headerless, foldedAtStart: folded)
         }
         if content.day == today {
             let late = open.filter { ($0.scheduledDay ?? today) < today }
             return [TaskSection(title: "Overdue", tasks: [], tint: Theme.danger, entries: DayAgenda.entries(day: today, today: today, tasks: late, events: [])),
-                    section("Today", today), section("Tomorrow", Day.adding(1, to: today))]
+                    section("Today", today, headerless: true), section("Tomorrow", Day.adding(1, to: today), folded: true)]
         }
-        return [section(Day.relative(content.day, today: today) == Day.short(content.day) ? Day.label(content.day) : Day.relative(content.day, today: today), content.day),
+        return [section(Day.relative(content.day, today: today) == Day.short(content.day) ? Day.label(content.day) : Day.relative(content.day, today: today), content.day, headerless: true),
                 TaskSection(title: "Completed", tasks: content.completed, tint: Theme.success, icon: "circle-check")]
     }
 
