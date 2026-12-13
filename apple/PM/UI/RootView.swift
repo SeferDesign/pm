@@ -78,6 +78,7 @@ struct RootView: View {
         .overlay(alignment: .bottom) { BannerView().padding(.bottom, 14) }
         .repoChooser()
         .dueDateChooser()
+        .waitingChooser()
         .taskDeleteConfirmation()
     }
 }
@@ -116,6 +117,7 @@ private struct Detail: View {
         case .plan: PlanScreen()
         case .upcoming: UpcomingScreen()
         case .review: ReviewScreen()
+        case .wrapup: WrapupScreen()
         case .agentRuns: AgentRunsScreen()
         case .tasks: TasksScreen()
         case .notes: NotesScreen()
@@ -165,7 +167,7 @@ private struct Sidebar: View {
     @Environment(AppSession.self) private var session
     @Environment(AppRouter.self) private var router
 
-    private let overview: [Route] = [.today, .inProgress, .plan, .upcoming, .review]
+    private let overview: [Route] = [.today, .inProgress, .plan, .upcoming, .review, .wrapup]
     private let data: [Route] = [.tasks, .projects, .clients, .notes]
     private let workflows: [Route] = [.onboarding, .meeting]
     private let system: [Route] = [.sources, .linear, .accounts, .agentRuns]

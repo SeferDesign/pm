@@ -38,6 +38,21 @@ pub(crate) fn task_line(task: &Value) -> String {
         "idle" => dates.push_str(", agent open"),
         _ => {}
     }
+    // In review, or waiting on someone (and how long, and the day to follow up).
+    if str_of(task, "state") != "done" {
+        match str_of(task, "hold") {
+            "in_review" => dates.push_str(", IN REVIEW"),
+            "waiting" => {
+                let who = str_of(task, "hold_note");
+                dates.push_str(&format!(", WAITING{}", if who.is_empty() { String::new() } else { format!(" on {who}") }));
+                let follow = str_of(task, "follow_up_on");
+                if !follow.is_empty() {
+                    dates.push_str(&format!(", follow up {follow}"));
+                }
+            }
+            _ => {}
+        }
+    }
     // Someone else put it on your list.
     if !str_of(task, "assigned_at").is_empty() && str_of(task, "state") != "done" {
         let by = str_of(task, "assigned_by");
@@ -82,7 +97,7 @@ pub(crate) fn task_dates(task: &Value, today: &str) -> Vec<String> {
         dates.push(format!("created {created}"));
     }
     if let Some(due) = day("due_date") {
-        let overdue = str_of(task, "state") != "done" && !today.is_empty() && due.as_str() < today;
+        let overdue = str_of(task, "state") != "done" && str_of(task, "hold") != "waiting" && !today.is_empty() && due.as_str() < today;
         dates.push(format!("{} {due}", if overdue { "OVERDUE" } else { "due" }));
     }
     dates
@@ -164,9 +179,17 @@ pub(crate) fn weekday(number: i64) -> i64 {
     (number + 3).rem_euclid(7)
 }
 
+/// The day a task counts for: a waiting task's is its follow-up day (none when it has none), any other's is the day it is planned for, else its due date.
+pub(crate) fn scheduled_day(task: &Value) -> &str {
+    if str_of(task, "hold") == "waiting" {
+        return str_of(task, "follow_up_on");
+    }
+    Some(str_of(task, "planned_for")).filter(|day| !day.is_empty()).unwrap_or(str_of(task, "due_date"))
+}
+
 /// A task whose day (planned, else due) is tomorrow or earlier: what `pm today` lists.
 pub(crate) fn is_due_soon(task: &Value, today: &str) -> bool {
-    let day = Some(str_of(task, "planned_for")).filter(|day| !day.is_empty()).unwrap_or(str_of(task, "due_date"));
+    let day = scheduled_day(task);
     match (day_number(day.get(..10).unwrap_or(day)), day_number(today)) {
         (Some(number), Some(now)) => number <= now + 1,
         _ => false,
@@ -177,7 +200,7 @@ pub(crate) fn is_due_soon(task: &Value, today: &str) -> bool {
 /// that is not finished, not a pull request and has no agent working on it or waiting for you. Ties keep the list's order.
 pub(crate) fn next_task<'a>(tasks: &'a [Value], today: &str) -> Option<&'a Value> {
     let day = |task: &'a Value| -> &'a str {
-        let day = Some(str_of(task, "planned_for")).filter(|day| !day.is_empty()).unwrap_or(str_of(task, "due_date"));
+        let day = scheduled_day(task);
         day.get(..10).unwrap_or(day)
     };
     tasks.iter()
@@ -230,7 +253,7 @@ pub(crate) fn upcoming_text(tasks: &[Value], events: &[Value], today: &str) -> S
     let mut buckets: Vec<Vec<(String, u8, String)>> = vec![Vec::new(); groups.len()];
     let bucket_of = |number: i64| if number < now { 0 } else if number == now { 1 } else if number == now + 1 { 2 } else if number <= end_of_week { 3 } else if number <= end_of_week + 7 { 4 } else { 5 };
     for task in tasks {
-        let day = Some(str_of(task, "planned_for")).filter(|day| !day.is_empty()).unwrap_or(str_of(task, "due_date"));
+        let day = scheduled_day(task);
         let Some(number) = day_number(day.get(..10).unwrap_or(day)) else { continue };
         buckets[bucket_of(number)].push((day.get(..10).unwrap_or(day).to_string(), 1, task_line(task)));
     }
@@ -279,7 +302,7 @@ pub(crate) fn calendar_text(tasks: &[Value], events: &[Value], completed: &Value
     // Each day's entries: (0 for an event and 1 for a task so events come first, the line).
     let mut days: std::collections::BTreeMap<i64, Vec<(u8, String)>> = std::collections::BTreeMap::new();
     for task in tasks {
-        let day = Some(str_of(task, "planned_for")).filter(|day| !day.is_empty()).unwrap_or(str_of(task, "due_date"));
+        let day = scheduled_day(task);
         if let Some(found) = day_number(day.get(..10).unwrap_or(day)).filter(|found| (first..end).contains(found)) {
             days.entry(found).or_default().push((1, task_line(task)));
         }

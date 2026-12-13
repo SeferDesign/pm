@@ -49,6 +49,12 @@ export const tools = [
     request: ({ days, today }) => ({ path: '/review', query: { days, today } })
   },
   {
+    name: 'get_day_wrapup', access: 'read', annotations: read, title: 'Wrap up the day',
+    description: 'What was finished on a day (today unless given), and what is still open from that day\'s plan or due dates, with the next working day to carry it to and text ready to read.',
+    input: { day: day('The day to wrap up').optional() },
+    request: ({ day: wrapDay }) => ({ path: '/wrapup', query: { day: wrapDay } })
+  },
+  {
     name: 'list_projects', access: 'read', annotations: read, title: 'List projects',
     description: 'List projects with their client, status, repository and open task counts. Defaults to active ones.',
     input: { status: z.enum(['active', 'paused', 'done', 'all']).default('active') },
@@ -68,6 +74,7 @@ export const tools = [
       source: z.enum(['github', 'clickup', 'linear', 'jira']).optional(),
       state: z.enum(['open', 'active', 'done', 'completed', 'not_planned', 'all']).default('open').describe('done is every finished task; completed and not_planned (closed without doing it) split it'),
       focus: z.boolean().optional().describe('Only starred tasks'),
+      hold: z.enum(['waiting', 'in_review']).optional().describe('Only tasks that are waiting (on the client or someone else) or in review'),
       scheduled: z.boolean().optional().describe('Only tasks planned for a day or with a due date'),
       assigned: z.boolean().optional().describe('Only tasks someone else assigned to the person that they have not marked as seen; each has assigned_by (null when the source does not say) and assigned_at'),
       stale: z.union([z.boolean(), z.number().int().min(1).max(3650)]).optional().describe('Only stale tasks: open ones with no activity for this many days (true: the person\'s stale setting, 30 by default), the stalest first, each with idle_days. A task the person starred, planned, started or put an agent on lately is not stale'),
@@ -142,7 +149,9 @@ export const tools = [
       assignment_seen: z.literal(true).optional().describe('Say the person has seen that someone assigned this task to them (it stops being listed as newly assigned)'),
       planned_for: day('The day to plan the task for').nullable().optional().describe('A day to plan the task for (YYYY-MM-DD), or null to clear it'),
       due_date: day('The due date').nullable().optional().describe('Change the due date at its source (ClickUp, Linear or Jira) to a day (YYYY-MM-DD), or null to remove it'),
-      status: z.enum(['open', 'in_progress', 'done', 'dropped']).optional().describe('Change it at its source (GitHub, ClickUp, Linear or Jira)'),
+      status: z.enum(['open', 'in_progress', 'done', 'dropped', 'in_review', 'waiting']).optional().describe('Change it at its source (GitHub, ClickUp, Linear or Jira). in_review and waiting (with the client, or on someone else) move it to the source\'s matching status where there is one, and otherwise only mark it in pm; any other status ends the mark'),
+      waiting_on: z.string().max(255).nullable().optional().describe('With status waiting (or on a task that is waiting): who it is waiting on, or null for nobody'),
+      follow_up_on: day('The day to follow up').nullable().optional().describe('With status waiting (or on a task that is waiting): the day to follow up (YYYY-MM-DD), or null for none. The task leaves the schedule until then'),
       body: z.string().max(100000).nullable().optional().describe('Replace the description, as Markdown (GitHub, ClickUp and Linear), or null to remove it'),
       project: z.union([z.string().min(1), z.number().int()]).optional().describe('Move a Linear task to this project (slug or id, as listed by the list tools), in Linear too')
     },
@@ -156,6 +165,12 @@ export const tools = [
       rhythm: z.array(z.object({ day: z.number().int().min(0).max(6), part: z.enum(['morning', 'afternoon']).optional() })).nullable().optional().describe('The weekdays (and halves of the day) the client\'s work is planned on; null to clear')
     },
     request: ({ client, ...body }) => ({ method: 'PATCH', path: `/clients/${encodeURIComponent(client)}`, body })
+  },
+  {
+    name: 'carry_over_tasks', access: 'write', annotations: additive, title: 'Carry tasks over to another day',
+    description: 'Plan these tasks for the next working day (or a day you give). Only the day pm keeps for them changes: nothing at their source and nothing on the calendar. Use get_day_wrapup for what is left over.',
+    input: { task_ids: z.array(id('task')).min(1).max(200), to: day('The day to plan them for').optional().describe('Defaults to the next working day') },
+    request: (body) => ({ method: 'POST', path: '/wrapup/carry', body })
   },
   {
     name: 'create_task', access: 'write', annotations: external, title: 'Create a task',

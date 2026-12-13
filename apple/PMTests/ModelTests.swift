@@ -38,6 +38,51 @@ struct ModelTests {
         #expect(settings.staleDays == 45)
     }
 
+    @Test func aWaitingTaskCarriesWhoItWaitsOnAndWhenToFollowUp() throws {
+        let json = ##"{"id":9,"title":"Logo feedback","source":"linear","state":"active","focus":false,"due_date":"2026-12-01","planned_for":"2026-12-02","hold":"waiting","hold_note":"Dana","hold_since":"2026-12-09T10:00:00.000Z","follow_up_on":"2026-12-18"}"##
+        let waiting = try decoder.decode(PMTask.self, from: Data(json.utf8))
+        #expect(waiting.isWaiting && !waiting.isInReview)
+        // A waiting task's day is its follow-up day, not the planned or due one.
+        #expect(waiting.scheduledDay == "2026-12-18")
+        #expect(!waiting.followUpDue(today: "2026-12-17") && waiting.followUpDue(today: "2026-12-18"))
+        #expect(waiting.waitingText(today: "2026-12-12") == "Waiting on Dana · 3 days · follow up Dec 18")
+        #expect(waiting.dueText == "Dec 1" && !waiting.isOverdue, "a waiting task is with someone else, so it is not overdue")
+        let bare = try decoder.decode(PMTask.self, from: Data(##"{"id":10,"title":"Quote","source":"github","state":"open","focus":false,"due_date":"2026-12-01","hold":"waiting"}"##.utf8))
+        #expect(bare.waitingText() == "Waiting" && bare.scheduledDay == nil && !bare.followUpDue())
+        let review = try decoder.decode(PMTask.self, from: Data(##"{"id":11,"title":"PR","source":"linear","state":"active","focus":false,"planned_for":"2026-12-02","hold":"in_review"}"##.utf8))
+        #expect(review.isInReview && !review.isWaiting && review.scheduledDay == "2026-12-02")
+        // A finished task is neither, and an older server says nothing about it.
+        let done = try decoder.decode(PMTask.self, from: Data(##"{"id":12,"title":"x","source":"github","state":"done","focus":false,"hold":"waiting"}"##.utf8))
+        #expect(!done.isWaiting)
+        let old = try decoder.decode(PMTask.self, from: Data(##"{"id":13,"title":"x","source":"github","state":"open","focus":false,"planned_for":"2026-12-02"}"##.utf8))
+        #expect(old.hold == nil && !old.isWaiting && old.scheduledDay == "2026-12-02")
+    }
+
+    @Test func theReviewReadsWaitingAndDefaultsItForAnOlderServer() throws {
+        let task = ##"{"id":3,"title":"Quote","source":"linear","state":"open","focus":false,"hold":"waiting"}"##
+        let found = try decoder.decode(WeeklyReview.self, from: Data(##"{"totals":{"finished":0,"slipped":0,"active":0,"waiting":1,"upcoming":0},"clients":[{"slug":"acme","name":"Acme Co","color":null,"finished":[],"slipped":[],"active":[],"waiting":[\##(task)],"upcoming":[]}],"markdown":""}"##.utf8))
+        #expect(found.totals.waiting == 1 && found.clients[0].waiting.map(\.title) == ["Quote"])
+        let older = try decoder.decode(WeeklyReview.self, from: Data(##"{"totals":{"finished":0,"slipped":0,"active":0,"upcoming":0},"clients":[{"slug":"acme","name":"Acme Co","color":null,"finished":[],"slipped":[],"active":[],"upcoming":[]}],"markdown":""}"##.utf8))
+        #expect(older.totals.waiting == 0 && older.clients[0].waiting.isEmpty)
+    }
+
+    @Test func markingATaskSendsWhoAndWhenOnlyWhenGiven() throws {
+        func json(_ body: [String: JSONValue]) throws -> [String: Any] { try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(body)) as? [String: Any]) }
+        let set = try json(AppSession.changeBody(status: "waiting", waitingOn: .some("Dana"), followUpOn: .some("2026-12-18")))
+        #expect(set["status"] as? String == "waiting" && set["waiting_on"] as? String == "Dana" && set["follow_up_on"] as? String == "2026-12-18")
+        let cleared = try json(AppSession.changeBody(status: "waiting", waitingOn: .some(nil), followUpOn: .some(nil)))
+        #expect(cleared["waiting_on"] is NSNull && cleared["follow_up_on"] is NSNull)
+        #expect(try json(AppSession.changeBody(status: "in_review")).keys.sorted() == ["status"])
+    }
+
+    @Test func theWrapupDecodesWhatIsLeftOverAndWhy() throws {
+        let task = ##"{"id":3,"title":"Late one","source":"linear","state":"open","focus":false,"planned_for":"2026-12-12","client_name":"Acme Co","reason":"planned"}"##
+        let found = try decoder.decode(DayWrapup.self, from: Data(##"{"day":"2026-12-12","next_day":"2026-12-14","done":[],"unfinished":[\##(task)],"next_plan":{"id":5,"status":"proposed"},"markdown":"# Wrap-up"}"##.utf8))
+        #expect(found.nextDay == "2026-12-14" && found.nextPlan?.id == 5)
+        #expect(found.unfinished.map(\.id) == [3])
+        #expect(found.unfinished[0].task.title == "Late one" && found.unfinished[0].reasonText == "Planned today")
+    }
+
     @Test func aTaskSomeoneElseAssignedIsNewUntilYouSeeIt() throws {
         let json = { (extra: String) in Data(#"{"id":4,"title":"Fix login","source":"github","state":"open","focus":false,"assigned_by":"Dana","assigned_at":"2026-12-10T04:00:00.000Z"\#(extra)}"#.utf8) }
         let fresh = try decoder.decode(PMTask.self, from: json(""))

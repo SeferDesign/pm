@@ -164,6 +164,10 @@ export function meetingNote({ title = null, date, client, project = null }) {
 
 // ------------------------------------------------------------------------------------------------- tasks from a note
 
+/** How much text AI may be sent to find tasks in: a long meeting note fits, so the whole note works without highlighting. */
+export const noteTasksLimit = 100000;
+const noteTasksMost = 30;
+
 export const noteTasksSchema = {
   type: 'object',
   additionalProperties: false,
@@ -171,14 +175,15 @@ export const noteTasksSchema = {
   properties: {
     tasks: {
       type: 'array',
-      maxItems: 20,
+      maxItems: noteTasksMost,
       items: {
         type: 'object',
         additionalProperties: false,
         required: ['title'],
         properties: {
           title: { type: 'string', description: 'A short, imperative task title, under 120 characters.' },
-          body: { type: 'string', description: 'Markdown: the detail from the note the task needs. Empty when the title says it all.' }
+          body: { type: 'string', description: 'Markdown: the detail from the note the task needs. Empty when the title says it all.' },
+          from_action_items: { type: 'boolean', description: 'True when the passage lists this task under an Action items style section (Action items, Next steps, To-do, Follow-ups), even if it is also mentioned elsewhere.' }
         }
       }
     }
@@ -186,18 +191,34 @@ export const noteTasksSchema = {
 };
 
 const noteTasksSystem = `You turn a passage from someone's working notes into tasks for their task tracker.
-Make one task per distinct piece of work the passage asks for, in the order it mentions them; one is fine when there is one.
+Read the whole passage and find every distinct piece of work it asks for, wherever it appears: a task list, a checkbox, a line in
+a discussion ("I'll send the quote"), a decision that needs doing. One task per piece of work; one is fine when there is one.
+The same work is often said more than once (discussed in the notes, then listed under Action items). Return it once, never twice.
+Sections called Action items, Next steps, To-do or Follow-ups are the note-taker's own list of what to do: treat their items as the
+authority. When something there is also mentioned elsewhere, make one task from the section's item, keep its wording, and add any
+extra detail from the other mention to its body. Set from_action_items to true for every task that is listed in such a section, and
+list those tasks first, in the section's order, then the rest in the order the passage mentions them.
 Titles are short and imperative ("Send the revised quote to Dana"). A body holds only detail from the passage that the
 task needs (names, links, numbers, acceptance points), as Markdown; leave it empty otherwise, and never restate the
 note's title, project or client in it (the task already lives there). Never invent work the
 passage does not ask for, and never add dates or people it does not name. Skip work that is already done (a ticked
 "- [x]" item, or one the text says is finished) and background that is only information. When the passage asks for nothing, return no tasks.`;
 
+// A heading that opens a list of what to do. Its items win over the same work mentioned elsewhere in the note.
+const actionHeading = /^ {0,3}#{1,6}[ \t]+(?:\*\*)?(?:action[ -]?items?|actions?|next[ -]steps?|to-?do'?s?|follow[ -]?ups?|tasks)(?:\*\*)?[ \t]*:?[ \t]*(?:\*\*)?[ \t]*$/gim;
+
+/** The headings in a passage that are lists of what to do ("Action items", "Next steps"…), as written. */
+export function actionSections(text) {
+  return [...String(text ?? '').matchAll(actionHeading)].map((match) => match[0].replace(/^ {0,3}#{1,6}[ \t]+/, '').replace(/\*\*/g, '').trim());
+}
+
 /** The request the agent hands to AI: the passage (the whole note when nothing was highlighted), with the note's title and project for context. */
 export function noteTasksRequest({ selection, note, project = null, model = null, whole = false }) {
+  const sections = actionSections(selection);
   const lines = [
     `Note: ${note.title}`,
     project ? `Project: ${project.name}${project.client_name ? ` (client ${project.client_name})` : ''}` : null,
+    sections.length ? `Action item sections in the passage: ${sections.map((heading) => `"${heading}"`).join(', ')}` : null,
     '',
     whole ? 'Passage (the whole note):' : 'Passage:',
     '"""',
@@ -207,13 +228,34 @@ export function noteTasksRequest({ selection, note, project = null, model = null
   return { system: noteTasksSystem, prompt: lines.join('\n'), schema: noteTasksSchema, model };
 }
 
-/** The tasks in an AI answer, cleaned up: titles trimmed and capped, empty ones dropped. */
+// What makes two titles the same work: the words, ignoring case, punctuation and a few filler words.
+const sameWork = (title) => title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').replace(/\b(?:the|a|an|to|please)\b/g, ' ').replace(/\s+/g, ' ').trim();
+
+const mergedBody = (first, second) => {
+  if (!second || first.includes(second)) return first;
+  if (!first || second.includes(first)) return second;
+  return `${first}\n\n${second}`;
+};
+
+/**
+ * The tasks in an AI answer, cleaned up: titles trimmed and capped, empty ones dropped, the same work listed once (the one from an
+ * Action items section wins, and keeps any detail the other had), and the ones from Action items first. The rest keep their order.
+ */
 export function readNoteTasks(output) {
   const list = Array.isArray(output?.tasks) ? output.tasks : [];
-  return list.map((item) => ({
-    title: String(item?.title ?? '').replace(/\s+/g, ' ').trim().slice(0, 500),
-    body: String(item?.body ?? '').trim()
-  })).filter((item) => item.title).slice(0, 20);
+  const kept = new Map();
+  for (const item of list) {
+    const title = String(item?.title ?? '').replace(/\s+/g, ' ').trim().slice(0, 500);
+    if (!title) continue;
+    const task = { title, body: String(item?.body ?? '').trim(), action: item?.from_action_items === true };
+    const key = sameWork(title) || title.toLowerCase();
+    const earlier = kept.get(key);
+    if (!earlier) { kept.set(key, task); continue; }
+    const [winner, other] = task.action && !earlier.action ? [task, earlier] : [earlier, task];
+    kept.set(key, { ...winner, body: mergedBody(winner.body, other.body) });
+  }
+  const tasks = [...kept.values()];
+  return [...tasks.filter((task) => task.action), ...tasks.filter((task) => !task.action)].slice(0, noteTasksMost).map(({ title, body }) => ({ title, body }));
 }
 
 // ------------------------------------------------------------------------------------------------- call transcripts

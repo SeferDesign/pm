@@ -1,5 +1,6 @@
 // Helpers the store's modules share: what the API presents for each row, and the SQL that selects it.
 import { createHash } from 'node:crypto';
+import { holdOf } from '../../holds.js';
 import { outcomeOf } from '../../outcome.js';
 export const projectStatuses = ['active', 'paused', 'done'];
 /** The apps an agent can be started in. `t3` is the default, and the only one pm follows afterwards (threads, status). */
@@ -125,6 +126,11 @@ export function presentTask(row) {
     thread_link: row.thread_link ?? null,
     vanished: Boolean(row.vanished),
     outcome: outcomeOf(row.state, row.status),
+    hold: holdOf(row),
+    hold_status: undefined,
+    hold_note: row.hold_note ?? null,
+    hold_since: isoTime(row.hold_since),
+    follow_up_on: row.follow_up_on ? String(row.follow_up_on).slice(0, 10) : null,
     estimate_minutes: row.estimate_minutes ?? null,
     source_estimate_minutes: row.source_estimate_minutes ?? null,
     planned_for: row.planned_for ? String(row.planned_for).slice(0, 10) : null,

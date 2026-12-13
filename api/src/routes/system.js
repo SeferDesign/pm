@@ -6,6 +6,7 @@ import { observeAgent, observeLaunchFailed } from '../notifications/observe.js';
 import { planningRoutes } from '../planning/routes.js';
 import { readWithCredentials } from '../accounts.js';
 import { sourceNames } from '../sync.js';
+import { clearedHold } from '../holds.js';
 import { stateForStatus, writers } from '../writes.js';
 import { fail, presentPick, route, text } from './inputs.js';
 
@@ -173,7 +174,7 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
       if (write) {
         try {
           const result = await writeAtSource(task, (token, credential) => write(task, 'in_progress', { token, credential, fetch }));
-          await store.updateTask(task.id, { status: String(result.status).slice(0, 64), state: stateForStatus.in_progress });
+          await store.updateTask(task.id, { status: String(result.status).slice(0, 64), state: stateForStatus.in_progress, ...clearedHold });
           started = result.message;
           sync({ sources: [task.source] }).catch(() => {});
         } catch { /* the agent starts anyway */ }

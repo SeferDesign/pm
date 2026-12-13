@@ -4,11 +4,25 @@ import { providerLabels } from '../accounts.js';
 import { pullRequestDetails, rerunFailedChecks } from '../pulls.js';
 import { sqlTime } from '../db/store.js';
 import { keptStatus } from '../outcome.js';
+import { clearedHold, holdKinds, holdOf } from '../holds.js';
 import { taskForLink } from '../task-links.js';
 import { taskSourceNames } from '../sync.js';
 import { presentRun, statistics } from '../agent-runs.js';
 import { fail, route, text } from './inputs.js';
 import { staleDaysSetting } from './settings.js';
+
+/** Who a task waits on: text up to 255 characters, null (or blank) for nobody; `keep` when it was not given. */
+const holdNote = (value, keep) => {
+  if (value === undefined) return keep ?? null;
+  if (value !== null && typeof value !== 'string') fail(400, 'waiting_on must be text, or null for nobody');
+  return (value ?? '').trim().slice(0, 255) || null;
+};
+/** The day to follow up (YYYY-MM-DD), null for none; `keep` when it was not given. */
+const followUp = (value, keep) => {
+  if (value === undefined) return keep ?? null;
+  if (value !== null && !/^\d{4}-\d{2}-\d{2}$/.test(value)) fail(400, 'follow_up_on must be a day like 2026-12-31, or null to clear it');
+  return value;
+};
 
 export function tasksRoutes({ credentialsNow, fetch, findClient, findProject, findTask, followUpFor, pullRequestOf, readPullRequest, store, sync, taskForLaunch, v1, writeAtSource }) {
   // ----------------------------------------------------------------------------------------------------------- tasks
@@ -23,7 +37,7 @@ export function tasksRoutes({ credentialsNow, fetch, findClient, findProject, fi
   v1.get('/tasks', route(async (req, res) => {
     const client = req.query.client ? await findClient(req.query.client) : null;
     const project = req.query.project && req.query.project !== 'none' ? await findProject(req.query.project) : null;
-    res.json(await store.listTasks({
+    const found = await store.listTasks({
       clientId: client?.id,
       projectId: req.query.project === 'none' ? 'none' : project?.id,
       source: taskSourceNames.includes(req.query.source) ? req.query.source : undefined,
@@ -37,7 +51,9 @@ export function tasksRoutes({ credentialsNow, fetch, findClient, findProject, fi
       kind: ['pr', 'issue', 'task'].includes(req.query.kind) ? req.query.kind : undefined,
       q: text(req.query.q),
       limit: req.query.limit
-    }));
+    });
+    // `hold=waiting` or `in_review`: tasks that are one (pm's mark, or what their source's status says).
+    res.json(holdKinds.includes(req.query.hold) ? found.filter((task) => task.hold === req.query.hold) : found);
   }));
   // The task pm holds for a link to an issue at its source (`?url=https://github.com/acme/site/issues/7`): what a chip shows.
   v1.get('/tasks/lookup', route(async (req, res) => {
@@ -114,9 +130,27 @@ export function tasksRoutes({ credentialsNow, fetch, findClient, findProject, fi
       // GitHub, ClickUp, Linear and Jira: changed at the source.
       const write = writers[task.source] || fail(409, `pm can't change ${task.source} tasks`);
       const result = await atSource((token, credential) => write(task, body.status, { token, credential, fetch }));
-      await store.updateTask(task.id, { status: keptStatus(body.status, result.status), state: stateForStatus[body.status] });
+      if (holdKinds.includes(body.status)) {
+        // In review or waiting: the source's own status where it has one, else only pm's mark. The mark remembers the status it was made with.
+        const kept = result.pmOnly ? {} : { status: String(result.status).slice(0, 64), state: stateForStatus.in_progress };
+        const again = holdOf(task) === body.status && task.hold_since;
+        await store.updateTask(task.id, {
+          ...kept, hold: body.status, hold_status: result.pmOnly ? task.status : kept.status, hold_since: again ? task.hold_since : new Date().toISOString(),
+          hold_note: body.status === 'waiting' ? holdNote(body.waiting_on, task.hold_note) : null, follow_up_on: body.status === 'waiting' ? followUp(body.follow_up_on, task.follow_up_on) : null
+        });
+      } else {
+        // Anything else (start, done, reopen, drop) ends the mark.
+        await store.updateTask(task.id, { status: keptStatus(body.status, result.status), state: stateForStatus[body.status], ...clearedHold });
+      }
       message = result.message;
       sync({ sources: [task.source] }).catch(() => {});
+    } else if (body.waiting_on !== undefined || body.follow_up_on !== undefined) {
+      // Who a waiting task is waiting on, or the day to follow up: pm's own, nothing at the source.
+      if (holdOf(task) !== 'waiting') fail(409, 'Only a waiting task has someone it waits on or a day to follow up');
+      await store.updateTask(task.id, {
+        hold: 'waiting', ...(!task.hold && { hold_status: task.status }), hold_since: task.hold_since || new Date().toISOString(),
+        ...(body.waiting_on !== undefined && { hold_note: holdNote(body.waiting_on, null) }), ...(body.follow_up_on !== undefined && { follow_up_on: followUp(body.follow_up_on, null) })
+      });
     }
     // The due date (YYYY-MM-DD, or null to clear it) is the source's, so it is changed there: ClickUp, Linear and Jira.
     if (body.due_date !== undefined) {

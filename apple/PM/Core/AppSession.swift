@@ -96,6 +96,8 @@ final class AppSession {
     /// What Today lists, the open pull requests (those that need something done first) and today's plan: read with the overview.
     var todayTasks: [PMTask] = []
     var pullRequests: [PMTask] = []
+    /// The tasks waiting on someone else, with their follow-up days, kept for the launcher's follow-up line.
+    var waitingTasks: [PMTask] = []
     var todayPlan: [PlanBlock] = []
     /// The overbooked days and weeks coming up, read with the rest for the launcher and anything else that wants to say so without asking again.
     var overbooked: [CapacityWarning] = []
@@ -108,6 +110,8 @@ final class AppSession {
     var repoChoice: RepoChoice?
     /// A task whose due date is being picked; the app shows the day chooser.
     var dueDateTask: PMTask?
+    /// A task being marked waiting (who, and the day to follow up); the app shows the sheet.
+    var waitingTask: PMTask?
     /// A task waiting for its delete to be confirmed; the app shows the question.
     var deleteRequest: PMTask?
     /// The projects, for the menu that moves a task to another one.
@@ -253,8 +257,8 @@ final class AppSession {
         }
     }
 
-    func update(_ task: PMTask, status: String? = nil, focus: Bool? = nil, plannedFor: String?? = nil, dueDate: String?? = nil, body: String?? = nil, project: Int? = nil) async -> PMTask? {
-        let payload = Self.changeBody(status: status, focus: focus, plannedFor: plannedFor, dueDate: dueDate, body: body, project: project)
+    func update(_ task: PMTask, status: String? = nil, focus: Bool? = nil, plannedFor: String?? = nil, dueDate: String?? = nil, body: String?? = nil, project: Int? = nil, waitingOn: String?? = nil, followUpOn: String?? = nil) async -> PMTask? {
+        let payload = Self.changeBody(status: status, focus: focus, plannedFor: plannedFor, dueDate: dueDate, body: body, project: project, waitingOn: waitingOn, followUpOn: followUpOn)
         do {
             let updated: PMTask = try await client().send("PATCH", "/tasks/\(task.id)", body: payload)
             didChangeData()
@@ -263,7 +267,8 @@ final class AppSession {
                 return nil
             }
             // A move or a new description says what it did; the quick changes (done, star, a day) speak for themselves.
-            if let message = updated.message, project != nil || body != .none { show(.success, message) }
+            // Marking a task waiting or in review says where it went (the source's own status, or pm only).
+            if let message = updated.message, project != nil || body != .none || Self.holdStatuses.contains(status ?? "") { show(.success, message) }
             return updated
         } catch {
             show(.failure, error.localizedDescription)
@@ -295,9 +300,14 @@ final class AppSession {
         return nil
     }
 
+    /// The statuses that mark a task rather than move it: with someone else, or being checked.
+    nonisolated static let holdStatuses = ["waiting", "in_review"]
+
     /// The JSON a task change sends: only what is being changed, with `.some(nil)` sent as null.
-    nonisolated static func changeBody(status: String? = nil, focus: Bool? = nil, plannedFor: String?? = nil, dueDate: String?? = nil, body: String?? = nil, project: Int? = nil) -> [String: JSONValue] {
+    nonisolated static func changeBody(status: String? = nil, focus: Bool? = nil, plannedFor: String?? = nil, dueDate: String?? = nil, body: String?? = nil, project: Int? = nil, waitingOn: String?? = nil, followUpOn: String?? = nil) -> [String: JSONValue] {
         var payload: [String: JSONValue] = [:]
+        if let waitingOn { payload["waiting_on"] = waitingOn.map(JSONValue.string) ?? .null }
+        if let followUpOn { payload["follow_up_on"] = followUpOn.map(JSONValue.string) ?? .null }
         if let status { payload["status"] = .string(status) }
         if let focus { payload["focus"] = .bool(focus) }
         if let plannedFor { payload["planned_for"] = plannedFor.map(JSONValue.string) ?? .null }
