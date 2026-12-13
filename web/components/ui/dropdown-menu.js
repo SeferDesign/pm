@@ -1,6 +1,7 @@
 'use client';
 
 import * as DropdownMenuPrimitive from '@radix-ui/react-dropdown-menu';
+import { Children, Fragment } from 'react';
 import { cn } from '@/lib/utils';
 
 const DropdownMenu = DropdownMenuPrimitive.Root;
@@ -41,4 +42,18 @@ function DropdownMenuSeparator({ className, ...props }) {
   );
 }
 
-export { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger };
+/**
+ * A menu in groups of related items: `groups` is a list of lists of items. A separator goes between the groups that have
+ * something in them, never first, last or doubled, so an item can come and go (`cond ? <Item /> : null`) without a stray line.
+ * The Apple menus do the same with `Section`.
+ */
+function DropdownMenuGroups({ groups }) {
+  return groups.map((group) => Children.toArray(group)).filter((items) => items.length).map((items, index) => (
+    <Fragment key={index}>
+      {index ? <DropdownMenuSeparator /> : null}
+      {items}
+    </Fragment>
+  ));
+}
+
+export { DropdownMenu, DropdownMenuContent, DropdownMenuGroups, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger };

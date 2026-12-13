@@ -17,7 +17,7 @@ import MoveDialog from './MoveDialog.js';
 import WaitingDialog from './WaitingDialog.js';
 import { Badge } from './ui/badge.js';
 import { Button } from './ui/button.js';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from './ui/dropdown-menu.js';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroups, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from './ui/dropdown-menu.js';
 
 export function SourceBadge({ task }) {
   return (
@@ -322,30 +322,27 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
             <Button type="button" variant="ghost" size="icon" className="size-8" aria-label="More actions"><MoreHorizontal aria-hidden="true" /></Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            {/* With an agent already on the task, the first opens its thread and the second starts another; without one they are the same. */}
-            <DropdownMenuItem disabled={!canLaunch} onSelect={() => launch({ taskId: current.id, repos, hasThread, onStarted: started })}><Rocket /> {hasThread ? 'Open the agent' : 'Start an agent'}</DropdownMenuItem>
-            {hasThread ? <DropdownMenuItem disabled={!canLaunch} onSelect={() => launch({ taskId: current.id, newThread: true, repos, onStarted: started })}><Rocket /> Start a new agent</DropdownMenuItem> : null}
-            <DropdownMenuItem disabled={!canLaunch} onSelect={() => setEditing(true)}><Rocket /> Edit the prompt, then start…</DropdownMenuItem>
-            <DropdownMenuItem disabled={!canLaunch} onSelect={() => launch({ taskId: current.id, action: 'rex', repos })}><SquareTerminal /> Open in Rex</DropdownMenuItem>
-            <DropdownMenuItem disabled={!canLaunch} onSelect={() => launch({ taskId: current.id, action: 'editor', repos })}><Code /> Open repository in editor</DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => copyPrompt(current.id)}><Clipboard /> Copy as prompt</DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => copyTaskUrl(current.id)}><Link2 /> Copy URL</DropdownMenuItem>
-            {current.kind !== 'pr' && current.state !== 'done' ? (
-              <>
-                <DropdownMenuItem onSelect={() => setWaiting(true)}><Hourglass /> {current.hold === 'waiting' ? 'Waiting on…' : 'Mark as waiting…'}</DropdownMenuItem>
-                {current.hold === 'in_review' ? null : <DropdownMenuItem onSelect={() => change({ status: 'in_review' })}><Eye /> Mark as in review</DropdownMenuItem>}
-                {current.hold ? <DropdownMenuItem onSelect={() => change({ status: 'in_progress' })}><Play /> Back to work</DropdownMenuItem> : null}
-              </>
-            ) : null}
-            {canMoveProject(current) ? <DropdownMenuItem onSelect={() => setMoving(true)}><FolderInput /> Move to another project…</DropdownMenuItem> : null}
-            <DropdownMenuSeparator />
-            {current.url ? <DropdownMenuItem asChild><a href={sourceUrl(current, links)} {...linkTarget(sourceUrl(current, links))}><BrandIcon source={current.source} /> Open in {sourceLabels[current.source]}</a></DropdownMenuItem> : null}
-            {canDeleteTask(current) ? (
-              <>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem variant="destructive" onSelect={() => remove({ leave: detail })}><Trash2 /> {current.source === 'github' ? 'Close as not planned…' : 'Delete task…'}</DropdownMenuItem>
-              </>
-            ) : null}
+            <DropdownMenuGroups groups={[
+              // With an agent already on the task, the first opens its thread and the second starts another; without one they are the same.
+              [
+                <DropdownMenuItem key="agent" disabled={!canLaunch} onSelect={() => launch({ taskId: current.id, repos, hasThread, onStarted: started })}><Rocket /> {hasThread ? 'Open the agent' : 'Start an agent'}</DropdownMenuItem>,
+                hasThread ? <DropdownMenuItem key="new-agent" disabled={!canLaunch} onSelect={() => launch({ taskId: current.id, newThread: true, repos, onStarted: started })}><Rocket /> Start a new agent</DropdownMenuItem> : null,
+                <DropdownMenuItem key="prompt" disabled={!canLaunch} onSelect={() => setEditing(true)}><Rocket /> Edit the prompt, then start…</DropdownMenuItem>,
+                <DropdownMenuItem key="rex" disabled={!canLaunch} onSelect={() => launch({ taskId: current.id, action: 'rex', repos })}><SquareTerminal /> Open in Rex</DropdownMenuItem>,
+                <DropdownMenuItem key="editor" disabled={!canLaunch} onSelect={() => launch({ taskId: current.id, action: 'editor', repos })}><Code /> Open repository in editor</DropdownMenuItem>,
+                <DropdownMenuItem key="copy-prompt" onSelect={() => copyPrompt(current.id)}><Clipboard /> Copy as prompt</DropdownMenuItem>,
+                <DropdownMenuItem key="copy-url" onSelect={() => copyTaskUrl(current.id)}><Link2 /> Copy URL</DropdownMenuItem>,
+              ],
+              // Status: with someone else, or being checked.
+              current.kind !== 'pr' && current.state !== 'done' ? [
+                <DropdownMenuItem key="waiting" onSelect={() => setWaiting(true)}><Hourglass /> {current.hold === 'waiting' ? 'Waiting on…' : 'Mark as waiting…'}</DropdownMenuItem>,
+                current.hold === 'in_review' ? null : <DropdownMenuItem key="in-review" onSelect={() => change({ status: 'in_review' })}><Eye /> Mark as in review</DropdownMenuItem>,
+                current.hold ? <DropdownMenuItem key="back" onSelect={() => change({ status: 'in_progress' })}><Play /> Back to work</DropdownMenuItem> : null,
+              ] : [],
+              [canMoveProject(current) ? <DropdownMenuItem key="move" onSelect={() => setMoving(true)}><FolderInput /> Move to another project…</DropdownMenuItem> : null],
+              [current.url ? <DropdownMenuItem key="source" asChild><a href={sourceUrl(current, links)} {...linkTarget(sourceUrl(current, links))}><BrandIcon source={current.source} /> Open in {sourceLabels[current.source]}</a></DropdownMenuItem> : null],
+              [canDeleteTask(current) ? <DropdownMenuItem key="delete" variant="destructive" onSelect={() => remove({ leave: detail })}><Trash2 /> {current.source === 'github' ? 'Close as not planned…' : 'Delete task…'}</DropdownMenuItem> : null],
+            ]} />
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
