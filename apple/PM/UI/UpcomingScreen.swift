@@ -40,6 +40,16 @@ struct UpcomingScreen: View {
         .pickerStyle(.segmented).labelsHidden()
     }
 
+    /// The month's buttons: they act on the calendar, so they sit with it (in the page's title row on the Mac, under the title on
+    /// the iPhone and iPad), not in the window's toolbar.
+    private var monthButtons: some View {
+        HStack(spacing: 8) {
+            Button { step(-1) } label: { Lucide("chevron-left") }.buttonStyle(.quiet).help("Previous month").accessibilityLabel("Previous month")
+            Button("Today") { month = String(Day.today().prefix(7)); selected = Day.today() }.buttonStyle(.quiet)
+            Button { step(1) } label: { Lucide("chevron-right") }.buttonStyle(.quiet).help("Next month").accessibilityLabel("Next month")
+        }
+    }
+
     #if !os(macOS)
     /// On the iPhone and iPad the page's controls sit under its title, in the width the screen has: the two switches share one line
     /// (each takes half), and the month's buttons, in the calendar, have a line of their own.
@@ -50,13 +60,7 @@ struct UpcomingScreen: View {
                 showPicker.frame(maxWidth: .infinity)
             }
             if style == .calendar {
-                HStack(spacing: 8) {
-                    Spacer(minLength: 0)
-                    Button { step(-1) } label: { Lucide("chevron-left") }.buttonStyle(.quiet).accessibilityLabel("Previous month")
-                    Button("Today") { month = String(Day.today().prefix(7)); selected = Day.today() }.buttonStyle(.quiet)
-                    Button { step(1) } label: { Lucide("chevron-right") }.buttonStyle(.quiet).accessibilityLabel("Next month")
-                    Spacer(minLength: 0)
-                }
+                HStack { Spacer(minLength: 0); monthButtons; Spacer(minLength: 0) }
             }
         }
         .padding(.horizontal, 20).padding(.bottom, 12)
@@ -70,9 +74,13 @@ struct UpcomingScreen: View {
         let from = style == .calendar ? weeks.first?.first ?? Day.today() : Day.today()
         let to = style == .calendar ? weeks.last?.last ?? Day.today() : Day.adding(Self.eventDaysAhead, to: Day.today())
         VStack(spacing: 0) {
-            // On the Mac the switches are in the window's toolbar.
+            // On the Mac the switches are in the window's toolbar; the month's buttons stay with the calendar, in the title row.
+            #if os(macOS)
+            PageTitle(title: "Upcoming", subtitle: style == .calendar ? Day.monthLabel(month) : nil) {
+                if style == .calendar { monthButtons }
+            }
+            #else
             PageTitle("Upcoming", subtitle: style == .calendar ? Day.monthLabel(month) : nil)
-            #if !os(macOS)
             controls
             #endif
             Divider().overlay(Theme.divider)
@@ -95,11 +103,6 @@ struct UpcomingScreen: View {
             ToolbarItemGroup(placement: .principal) {
                 viewPicker.frame(width: 150)
                 showPicker.frame(width: 190)
-                if style == .calendar {
-                    Button { step(-1) } label: { Lucide("chevron-left", size: 16) }.help("Previous month").accessibilityLabel("Previous month")
-                    Button("Today") { month = String(Day.today().prefix(7)); selected = Day.today() }
-                    Button { step(1) } label: { Lucide("chevron-right", size: 16) }.help("Next month").accessibilityLabel("Next month")
-                }
             }
         }
         #endif
