@@ -56,7 +56,13 @@ final class NewTaskPanel: NSPanel {
 
     private var reading = false
 
+    /// pm was the app in front when the form opened (from its own menu or launcher), not another app the shortcut was pressed over.
+    /// It decides how the new task is confirmed (a banner in pm's window, or a toast over the other app), and is read before the
+    /// window appears so the window itself cannot change the answer.
+    private(set) var openedOverPM = false
+
     func show(details: String = "", title: String = "", writeTitle: Bool = false, clientSlug: String? = nil, projectId: Int? = nil, projectRef: String? = nil) {
+        if !isVisible { openedOverPM = NSWorkspace.shared.frontmostApplication?.processIdentifier == ProcessInfo.processInfo.processIdentifier }
         // A fresh form each time, not what was left in it.
         contentView = NSHostingView(rootView: NewTaskView(clientSlug: clientSlug, projectId: projectId, projectRef: projectRef, prefill: details, prefillTitle: title, writeTitle: writeTitle, onClose: { [weak self] in self?.close() })
             .environment(Shared.session).environment(Shared.router))

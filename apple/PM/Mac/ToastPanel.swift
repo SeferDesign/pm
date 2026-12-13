@@ -1,6 +1,7 @@
 #if os(macOS)
 import AppKit
 import SwiftUI
+import os
 
 /// A message shown over every app, for what pm did while another app was in front: the New task shortcut closes its window and
 /// hands the screen back, so without this nothing would say the task was made. It is the banner's card in a panel that floats at
@@ -9,6 +10,7 @@ import SwiftUI
 @MainActor
 final class ToastPanel: NSPanel {
     static let shared = ToastPanel()
+    static let log = Logger(subsystem: "com.seferdesign.pm", category: "toast")
 
     /// pm is the app in front, with a window to show its own banner in.
     static var pmIsInFront: Bool {
@@ -16,6 +18,13 @@ final class ToastPanel: NSPanel {
     }
 
     private var timer: Task<Void, Never>?
+
+    /// Confirms what was just made: as pm's own banner when pm is where the person is, otherwise as a toast over the app they are in.
+    static func confirm(_ text: String, action: BannerAction, session: AppSession, inSheet: Bool) {
+        let inPM = inSheet || (NewTaskPanel.shared.openedOverPM && pmIsInFront)
+        log.notice("confirm: inPM=\(inPM, privacy: .public) openedOverPM=\(NewTaskPanel.shared.openedOverPM, privacy: .public) active=\(NSApp.isActive, privacy: .public) sheet=\(inSheet, privacy: .public)")
+        if inPM { session.show(.success, text, action: action) } else { shared.show(.success, text, action: action) }
+    }
 
     private init() {
         super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
@@ -32,6 +41,7 @@ final class ToastPanel: NSPanel {
     override var canBecomeKey: Bool { false }
 
     func show(_ kind: Banner.Kind, _ text: String, action: BannerAction? = nil) {
+        Self.log.notice("toast: \(text, privacy: .public)")
         let card = BannerCard(kind: kind, text: text, action: action, dismiss: { [weak self] in self?.dismiss() })
             .padding(24) // room for the shadow
             .contentShape(Rectangle())

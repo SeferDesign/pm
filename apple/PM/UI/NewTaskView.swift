@@ -242,7 +242,7 @@ struct NewTaskView: View {
             let said = made.message ?? "Task created"
             #if os(macOS)
             // The window closes and hands the screen back, so with another app in front the answer is a toast over everything.
-            if ToastPanel.pmIsInFront { session.show(.success, said, action: open) } else { ToastPanel.shared.show(.success, said, action: open) }
+            ToastPanel.confirm(said, action: open, session: session, inSheet: onClose == nil)
             #else
             session.show(.success, said, action: open)
             #endif
