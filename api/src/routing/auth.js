@@ -352,16 +352,8 @@ export function createAuthRouter(store, {
 
   router.get('/session', async (req, res) => {
     if (!requireUser(req, res)) return;
-    const user = await store.getUserProfile(req.authUser.id);
-    if (!user) return res.status(401).json({ error: 'Unauthorized' });
-    return res.json({
-      user: {
-        id: user.id,
-        email: user.email,
-        first_name: user.first_name || '',
-        last_name: user.last_name || ''
-      }
-    });
+    // The signed-in user came with the session lookup that authenticated this request.
+    return res.json({ user: req.authUser });
   });
 
   router.get('/sessions', async (req, res) => {
@@ -386,16 +378,7 @@ export function createAuthRouter(store, {
 
   router.get('/profile', async (req, res) => {
     if (!requireUser(req, res)) return;
-    const user = await store.getUserProfile(req.authUser.id);
-    if (!user) return res.status(404).json({ error: 'User not found' });
-    return res.json({
-      user: {
-        id: user.id,
-        email: user.email,
-        first_name: user.first_name || '',
-        last_name: user.last_name || ''
-      }
-    });
+    return res.json({ user: req.authUser });
   });
 
   router.patch('/profile', async (req, res) => {

@@ -1,5 +1,6 @@
 import { clientSummary } from '../summary.js';
 import { weeklyReview } from '../review.js';
+import { sourceNames } from '../sync.js';
 import { fail, projectInput, route, text } from './inputs.js';
 
 export function projectsRoutes({ accountInput, findClient, findProject, store, sync, v1 }) {
@@ -15,7 +16,7 @@ export function projectsRoutes({ accountInput, findClient, findProject, store, s
     const input = { ...projectInput(body, { creating: true }), ...await accountInput(body) };
     if (await store.findProject(client.id, input.slug)) fail(409, `${client.name} already has a project called ${input.slug}`);
     const project = await store.createProject({ ...input, client_id: client.id });
-    if (project.github_repos?.length || project.clickup_targets?.length || project.linear_targets?.length || project.jira_targets?.length) await sync({ sources: ['github', 'clickup', 'linear', 'jira'] }).catch(() => {});
+    if (project.github_repos?.length || project.clickup_targets?.length || project.linear_targets?.length || project.jira_targets?.length) await sync({ sources: sourceNames, projectIds: [project.id] }).catch(() => {});
     res.status(201).json(project);
   }));
   v1.get('/projects/:ref', route(async (req, res) => {

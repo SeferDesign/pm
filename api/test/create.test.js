@@ -33,7 +33,7 @@ test('GitHub: a new issue is assigned to you and added to pm at once', async () 
   assert.deepEqual(calls.at(-1), { url: 'https://api.github.com/repos/acme/app/issues', method: 'POST', body: { title: 'Fix nav', body: 'Details', assignees: ['rob'] } });
   assert.deepEqual([made.json().external_id, made.json().title, made.json().project_id, made.json().message], ['acme/app#12', 'Fix nav', 1, 'Created acme/app#12 in acme/app']);
   assert.equal(store.tasks[0].scope, 'github:acme/app');
-  assert.deepEqual(synced, [{ sources: ['github'] }]);
+  assert.deepEqual(synced, [{ sources: ['github'], projectIds: [1] }]);
   const loose = await post({ title: 'Unassigned', assign_to_me: false });
   assert.equal(loose.statusCode, 201);
   assert.equal(calls.at(-1).body.assignees, undefined);

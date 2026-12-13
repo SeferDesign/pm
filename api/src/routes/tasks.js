@@ -6,7 +6,7 @@ import { sqlTime } from '../db/store.js';
 import { keptStatus } from '../outcome.js';
 import { clearedHold, holdKinds, holdOf } from '../holds.js';
 import { taskForLink } from '../task-links.js';
-import { taskSourceNames } from '../sync.js';
+import { refreshOf, sourceNames } from '../sync.js';
 import { presentRun, statistics } from '../agent-runs.js';
 import { fail, route, text } from './inputs.js';
 import { staleDaysSetting } from './settings.js';
@@ -40,7 +40,7 @@ export function tasksRoutes({ credentialsNow, fetch, findClient, findProject, fi
     const found = await store.listTasks({
       clientId: client?.id,
       projectId: req.query.project === 'none' ? 'none' : project?.id,
-      source: taskSourceNames.includes(req.query.source) ? req.query.source : undefined,
+      source: sourceNames.includes(req.query.source) ? req.query.source : undefined,
       state: req.query.state || 'open',
       focus: req.query.focus === 'true',
       scheduled: req.query.scheduled === 'true',
@@ -104,7 +104,7 @@ export function tasksRoutes({ credentialsNow, fetch, findClient, findProject, fi
     if (task.source === 'github') {
       const result = await atSource((token, credential) => writers.github(task, 'dropped', { token, credential, fetch }));
       await store.updateTask(task.id, { status: String(result.status).slice(0, 64), state: stateForStatus.dropped });
-      sync({ sources: ['github'] }).catch(() => {});
+      sync(refreshOf(task)).catch(() => {});
       return res.json({ id: task.id, deleted: false, dropped: true, message: `GitHub cannot delete issues, so ${task.external_id} was closed as not planned` });
     }
     const remove = deleters[task.source] || fail(409, `pm can't delete ${providerLabels[task.source] || task.source} tasks`);
@@ -143,7 +143,7 @@ export function tasksRoutes({ credentialsNow, fetch, findClient, findProject, fi
         await store.updateTask(task.id, { status: keptStatus(body.status, result.status), state: stateForStatus[body.status], ...clearedHold });
       }
       message = result.message;
-      sync({ sources: [task.source] }).catch(() => {});
+      sync(refreshOf(task)).catch(() => {});
     } else if (body.waiting_on !== undefined || body.follow_up_on !== undefined) {
       // Who a waiting task is waiting on, or the day to follow up: pm's own, nothing at the source.
       if (holdOf(task) !== 'waiting') fail(409, 'Only a waiting task has someone it waits on or a day to follow up');
@@ -162,7 +162,7 @@ export function tasksRoutes({ credentialsNow, fetch, findClient, findProject, fi
       await atSource((token, credential) => write(task, due.day, { token, credential, fetch }));
       await store.updateTask(task.id, { due_date: due.day });
       message = due.day ? `Due ${task.external_id} on ${due.day}` : `Cleared the due date of ${task.external_id}`;
-      sync({ sources: [task.source] }).catch(() => {});
+      sync(refreshOf(task)).catch(() => {});
     }
     // The description, as Markdown, is the source's too: GitHub, ClickUp and Linear (Jira keeps its own document format).
     if (body.body !== undefined) {
@@ -173,7 +173,7 @@ export function tasksRoutes({ credentialsNow, fetch, findClient, findProject, fi
       await atSource((token, credential) => write(task, text, { token, credential, fetch }));
       await store.updateTask(task.id, { body: text.trim() ? text : null });
       message = `Changed the description of ${task.external_id}`;
-      sync({ sources: [task.source] }).catch(() => {});
+      sync(refreshOf(task)).catch(() => {});
     }
     // Moving to another project changes where the task is at its source, so the next sync keeps it there (Linear only).
     const projectRef = body.project_id ?? body.project;
@@ -186,7 +186,7 @@ export function tasksRoutes({ credentialsNow, fetch, findClient, findProject, fi
       const result = await atSource((token, credential) => move(task, place, { token, credential, fetch }));
       await store.moveTask(task.id, { client_id: target.client_id, project_id: target.id, scope: `${task.source}:project:${target.id}`, ...result });
       message = `Moved ${result.external_id} to ${target.name}`;
-      sync({ sources: [task.source] }).catch(() => {});
+      sync(refreshOf(task, target.id)).catch(() => {});
     }
     const updated = await store.getTask(task.id);
     res.json(updated ? { ...updated, ...(message && { message }) } : { ...task, deleted: true });
@@ -220,7 +220,7 @@ export function tasksRoutes({ credentialsNow, fetch, findClient, findProject, fi
     const created = await createTask(project, destination, { title, body: String(body.body ?? '').trim() || null, assignToMe: body.assign_to_me !== false, dueDate: due.day }, credentials, { fetch })
       .catch((error) => fail([400, 409].includes(error.status) ? error.status : 502, error.message));
     await store.upsertTask({ ...created, client_id: project.client_id, project_id: project.id, source: destination.source, scope: scopeFor(project, destination), seen_at: sqlTime() }, { quiet: true });
-    sync({ sources: [destination.source] }).catch(() => {});
+    sync({ sources: [destination.source], projectIds: [project.id] }).catch(() => {});
     res.status(201).json({ ...await store.getTaskByExternalId(destination.source, created.external_id), message: `Created ${created.external_id} in ${destination.label.replace(/^[^·]+· /, '')}` });
   }));
 }

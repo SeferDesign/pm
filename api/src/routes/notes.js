@@ -18,7 +18,7 @@ export function notesRoutes({ agentStatus, findClient, findProject, findTask, st
       synced: (await readNotesSync())?.synced ?? null,
       clients: await store.listClients({ includeArchived: true }),
       projects: await store.listProjects({ status: 'all' }),
-      tasks: (await Promise.all(taskIds.map((id) => store.getTask(id)))).filter(Boolean)
+      tasks: await store.tasksByIds(taskIds)
     };
   };
   const showNote = async (note, options = {}) => presentNote(note, { ...await noteContext([note]), ...options });
@@ -52,7 +52,7 @@ export function notesRoutes({ agentStatus, findClient, findProject, findTask, st
     return { task: null, project: null, client: null };
   };
   const tieColumns = ({ client, project, task }) => ({ client_id: client?.id ?? null, project_id: project?.id ?? null, task_id: task?.id ?? null });
-  const takenPaths = async (except = null) => new Set((await store.listPmNotes({ includeDeleted: false })).filter((note) => note.id !== except).map((note) => note.path.toLowerCase()));
+  const takenPaths = async (except = null) => new Set((await store.pmNoteVersions()).filter((note) => note.id !== except).map((note) => note.path.toLowerCase()));
   // The Mac copy of the notes. GET: the agent, the last sync, how many notes are waiting for the next one and how many are
   // conflict copies. POST: asks the agent to sync now (poll GET /launches/:id for the result). POST /report: the agent's
   // word on a sync it just did.

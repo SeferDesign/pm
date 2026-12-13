@@ -5,12 +5,13 @@ import { slugify } from '../sources/markdown.js';
 import { observeAgent, observeLaunchFailed } from '../notifications/observe.js';
 import { planningRoutes } from '../planning/routes.js';
 import { readWithCredentials } from '../accounts.js';
-import { sourceNames } from '../sync.js';
+import { refreshOf, sourceNames } from '../sync.js';
 import { clearedHold } from '../holds.js';
 import { stateForStatus, writers } from '../writes.js';
 import { fail, presentPick, route, text } from './inputs.js';
 
 export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, findProject, findTask, followUpFor, google, oauth, pulse, store, sync, taskForLaunch, v1, writeAtSource }) {
+  let agentHostWritten = null;
   // ------------------------------------------------------------------------------------------------------------- biz
   //
   // Optional: with a Biz account connected (Accounts), pm lists Biz's clients and ties pm clients to them. Linking only
@@ -103,19 +104,26 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
   v1.post('/threads/report', route(async (req, res) => {
     const reports = [];
     const before = new Map();
+    // A task can have several threads: read it, and what pm knew of its threads, once.
     const tasks = new Map();
+    const known = new Map();
     for (const item of Array.isArray(req.body?.threads) ? req.body.threads.slice(0, 100) : []) {
-      const task = item?.task_id && text(item.thread_id) ? await store.getTask(item.task_id) : null;
-      if (!task) continue;
+      if (!(item?.task_id && text(item.thread_id))) continue;
+      const taskId = Number(item.task_id);
+      if (!tasks.has(taskId)) {
+        const task = await store.getTask(item.task_id);
+        tasks.set(taskId, task);
+        if (task) known.set(taskId, await store.listThreads(taskId));
+      }
+      if (!tasks.get(taskId)) continue;
       const report = {
-        task_id: Number(item.task_id), thread_id: text(item.thread_id).slice(0, 64), link: text(item.link) || '', title: text(item.title),
+        task_id: taskId, thread_id: text(item.thread_id).slice(0, 64), link: text(item.link) || '', title: text(item.title),
         status: ['working', 'needs_you', 'idle', 'settled'].includes(item.status) ? item.status : 'idle',
         pending_requests: Math.max(0, Number(item.pending_requests) || 0), pr_url: text(item.pr_url), pr_state: text(item.pr_state)
       };
       reports.push(report);
-      tasks.set(report.task_id, task);
-      const known = (await store.listThreads(report.task_id)).find((thread) => thread.thread_id === report.thread_id);
-      before.set(`${report.task_id}:${report.thread_id}`, known ? { ...known } : null);
+      const was = known.get(taskId).find((thread) => thread.thread_id === report.thread_id);
+      before.set(`${report.task_id}:${report.thread_id}`, was ? { ...was } : null);
     }
     await store.saveThreads(reports);
     // A thread that finished, or is now waiting on you, is worth a notification (once: only a change from what pm last saw).
@@ -174,7 +182,7 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
           const result = await writeAtSource(task, (token, credential) => write(task, 'in_progress', { token, credential, fetch }));
           await store.updateTask(task.id, { status: String(result.status).slice(0, 64), state: stateForStatus.in_progress, ...clearedHold });
           started = result.message;
-          sync({ sources: [task.source] }).catch(() => {});
+          sync(refreshOf(task)).catch(() => {});
         } catch { /* the agent starts anyway */ }
       }
     }
@@ -199,8 +207,12 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
   v1.get('/launches/:id', route(async (req, res) => res.json((await store.getLaunch(req.params.id)) || fail(404, 'Launch not found'))));
   // The agent's poll: records that it is alive and hands it the next launch with everything needed to run it.
   v1.post('/launches/claim', route(async (req, res) => {
-    await store.setSetting('agent_seen_at', new Date().toISOString());
-    if (text(req.body?.host)) await store.setSetting('agent_host', text(req.body.host).slice(0, 255));
+    const host = text(req.body?.host)?.slice(0, 255);
+    // The agent polls every few seconds and its Mac rarely changes: write the host only when it does.
+    await Promise.all([
+      store.setSetting('agent_seen_at', new Date().toISOString()),
+      host && host !== agentHostWritten && store.setSetting('agent_host', host).then(() => { agentHostWritten = host; })
+    ]);
     const launch = await store.claimLaunch();
     // `viewing`: an app is open on someone's screen, so the agent keeps the Mac's side (notes, threads) closer in step.
     if (!launch) return res.json({ launch: null, viewing: pulse.viewing() });

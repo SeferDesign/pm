@@ -156,7 +156,8 @@ export const credentialsMethods = {
   async touchApiKeyLastUsed(key) {
     const [rows] = await this.pool.execute('SELECT scope, user_id FROM api_keys WHERE key_value = ? LIMIT 1', [key]);
     if (!rows[0]) return undefined;
-    await this.pool.execute('UPDATE api_keys SET last_used_at = CURRENT_TIMESTAMP WHERE key_value = ?', [key]);
+    // Noted at most every five minutes, like a session's: "last used" needs no more, and a write on every request costs.
+    await this.pool.execute('UPDATE api_keys SET last_used_at = CURRENT_TIMESTAMP WHERE key_value = ? AND (last_used_at IS NULL OR last_used_at < CURRENT_TIMESTAMP - INTERVAL 5 MINUTE)', [key]);
     return { scope: rows[0].scope, user_id: rows[0].user_id };
   },
 };

@@ -89,17 +89,17 @@ export function createNotifier({
     return recorded;
   }
 
-  async function scanOverdue(state) {
+  async function scanOverdue(state, { scheduledTasks }) {
     const today = dayOf(now(), planningZone(await loadPlanning(store).catch(() => ({}))));
-    const [scheduled, projects] = await Promise.all([store.listTasks({ scheduled: true, limit: 2000 }), store.listProjects({ status: 'all' })]);
+    const [scheduled, projects] = await Promise.all([scheduledTasks(), store.listProjects({ status: 'all' })]);
     const late = overdueTasks(scheduled, today, { assignedOnly: new Set(projects.filter((project) => project.assigned_only).map((project) => project.id)) });
     const byKey = new Map(late.map((item) => [overdueNotification(item).key, item]));
     return announce(state, 'overdue', late.map(overdueNotification), { summary: (fresh) => overdueSummary(fresh.map((item) => byKey.get(item.key)), today) });
   }
 
-  async function scanFollowUps(state) {
+  async function scanFollowUps(state, { scheduledTasks }) {
     const today = dayOf(now(), planningZone(await loadPlanning(store).catch(() => ({}))));
-    const due = followUpTasks(await store.listTasks({ scheduled: true, limit: 2000 }), today);
+    const due = followUpTasks(await scheduledTasks(), today);
     return announce(state, 'follow_up', due.map(followUpNotification));
   }
 
@@ -153,9 +153,12 @@ export function createNotifier({
     async tick() {
       const state = await readState();
       let recorded = 0;
+      // The scheduled tasks are the heaviest read of a tick, and the overdue and follow-up scans both want them: read them once.
+      let scheduled;
+      const scheduledTasks = () => (scheduled ||= store.listTasks({ scheduled: true, limit: 2000 }));
       for (const [name, run] of [['sources', scanSources], ['accounts', scanAccounts], ['overdue', scanOverdue], ['follow_up', scanFollowUps], ['reviews', scanReviewRequests], ['digest', createDigests]]) {
         try {
-          recorded += await run(state);
+          recorded += await run(state, { scheduledTasks });
         } catch (error) {
           log.error(`notifications: ${name}:`, error);
         }

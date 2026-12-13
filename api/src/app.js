@@ -192,9 +192,9 @@ export function createApp({
   const findTask = async (id) => (await store.getTask(id)) || fail(404, 'Task not found');
 
   async function agentStatus() {
-    const seenAt = await store.getSetting('agent_seen_at');
+    const [seenAt, host] = await Promise.all([store.getSetting('agent_seen_at'), store.getSetting('agent_host')]);
     const seconds = seenAt ? (Date.now() - Date.parse(seenAt)) / 1000 : null;
-    return { seen_at: seenAt, online: seconds !== null && seconds < agentOnlineSeconds, host: await store.getSetting('agent_host') };
+    return { seen_at: seenAt, online: seconds !== null && seconds < agentOnlineSeconds, host };
   }
 
   v1.get('/session', route(async (req, res) => {
