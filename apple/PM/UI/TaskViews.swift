@@ -30,6 +30,12 @@ struct TaskMenu: View {
             // Closed at GitHub as not planned; cancelled in ClickUp, Linear and Jira.
             Button("Close as not planned", icon: "circle-x") { Task { await session.update(task, status: "dropped") } }
         }
+        if !task.isDone && task.kind != "pr" {
+            // With someone else, or being checked. Both go to the source's own status where it has one, else only pm marks the task.
+            if task.isWaiting || task.isInReview { Button("Back to work", icon: "circle-dot") { Task { await session.update(task, status: "in_progress") } } }
+            Button(task.isWaiting ? "Change who it's waiting on…" : "Waiting…", icon: "hourglass") { session.waitingTask = task }
+            if !task.isInReview { Button("In review", icon: "eye") { Task { await session.update(task, status: "in_review") } } }
+        }
         if !onPage { Button(task.focus ? "Remove from focus" : "Add to focus", icon: task.focus ? "star-filled" : "star") { Task { await session.update(task, focus: !task.focus) } } }
         Menu {
             Button("Today", icon: "calendar-check") { Task { await session.update(task, plannedFor: .some(Day.today())) } }
@@ -528,8 +534,9 @@ private struct FlowChips: View {
                 }
             }
             if let label = task.assignedLabel { Chip(label, icon: "user-round", tint: Theme.accent).help(task.assignedText) }
+            HoldChip(task: task, full: true)
             DueChip(task: task)
-            if let plan = task.plannedFor { Chip("Planned \(Day.relative(plan))", icon: "calendar") }
+            if let plan = task.plannedFor, !task.isWaiting { Chip("Planned \(Day.relative(plan))", icon: "calendar") }
             if let blockers = task.blockedBy, !blockers.isEmpty { Chip("Blocked by \(blockers.map(\.id).joined(separator: ", "))", icon: "ban", tint: Theme.danger) }
             if task.recurring == true { Chip("Recurring", icon: "repeat") }
             if let minutes = task.estimateMinutes { Chip(Clock.duration(minutes), icon: "clock") }

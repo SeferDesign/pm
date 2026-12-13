@@ -95,7 +95,7 @@ on another Mac needs that key (`TOKEN_ENCRYPTION_KEY` in `.env`) or the accounts
   or with `pm project edit`. In the web app, the GitHub and ClickUp fields search what your connected accounts can see,
   and **Choose…** next to a repository folder and the notes file opens a Finder dialog on your Mac (through `pm agent`,
   since browsers never hand a page a file's full path).
-- A **task** is open, in progress, or finished (completed, or closed as not planned: the Tasks page and `pm ls --state` list each). Star tasks to keep them under **Focus** on the In Progress page.
+- A **task** is open, in progress, or finished (completed, or closed as not planned: the Tasks page and `pm ls --state` list each). Star tasks to keep them under **Focus** on the In Progress page. A task can also be **Waiting** (with the client; it leaves your schedule until its follow-up day) or **In review**, mapped to the source's own status where there is one (see [docs/sources.md](docs/sources.md#in-review-and-waiting)).
 
 See [docs/sources.md](docs/sources.md) for how notes link to clients and how each source maps to tasks.
 
@@ -117,7 +117,7 @@ Around that:
 **Plan** looks at your Google calendars and your late, in-progress and upcoming tasks and proposes the day's or week's
 agenda. Approve it in one click or edit first; booking creates the calendar events. The AI (Claude) proposes through your
 subscription (`claude -p`, run by `pm agent`), with pm's own rules as the backup. Work hours, breaks and block sizes are
-settings. **Review** looks back across every client (done, slipped, in progress, coming up), on the web, in the apps and with `pm review`. See [docs/planning.md](docs/planning.md) for setup.
+settings. **Wrap up** closes the day: what got done and what is left over, which you carry to the next working day in one click (web, apps, `pm wrapup`). **Review** looks back across every client (done, slipped, in progress, coming up), on the web, in the apps and with `pm review`. See [docs/planning.md](docs/planning.md) for setup.
 
 ## Mac app
 

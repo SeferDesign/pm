@@ -51,6 +51,7 @@ struct ReviewContent: View {
                 stat("Done", review.totals.finished)
                 stat("Slipped", review.totals.slipped, tint: Theme.danger)
                 stat("In progress", review.totals.active)
+                if review.totals.waiting > 0 { stat("Waiting", review.totals.waiting) }
                 stat("Coming up", review.totals.upcoming)
             }
             .padding(.horizontal, 20).padding(.top, 12)
@@ -68,6 +69,7 @@ struct ReviewContent: View {
                         TaskSection(title: "Done", tasks: client.finished, tint: Theme.success, icon: "circle-check"),
                         TaskSection(title: "Slipped", tasks: client.slipped, tint: Theme.danger, icon: "circle-alert"),
                         TaskSection(title: "In progress", tasks: client.active, tint: Theme.accent, icon: "circle-dot"),
+                        TaskSection(title: "Waiting", tasks: client.waiting, icon: "hourglass"),
                         TaskSection(title: "Coming up", tasks: client.upcoming, icon: "calendar-days")
                     ], showClient: false)
                 }

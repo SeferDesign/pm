@@ -1,6 +1,7 @@
 // Which tasks belong in a plan, and why. Late, in-progress, planned and due-soon work only: the rest of the backlog is
 // not offered unless you add it by hand.
 import { addDays } from './time.js';
+import { holdOf } from '../holds.js';
 
 const priorityBonus = (priority) => {
   const text = String(priority || '').toLowerCase();
@@ -25,8 +26,15 @@ export function rankCandidates(tasks, { days, today, limit = 40 }) {
     if (task.state === 'done' || task.kind === 'pr') continue;
     let score = 0;
     const why = [];
-    const planned = task.planned_for;
-    const due = task.due_date;
+    // With someone else (the client, say): not yours to work on. It comes back when its follow-up day does.
+    const waiting = (task.hold ?? holdOf(task)) === 'waiting';
+    if (waiting && !(task.follow_up_on && task.follow_up_on <= last)) continue;
+    const planned = waiting ? null : task.planned_for;
+    const due = waiting ? null : task.due_date;
+    if (waiting) {
+      score += 100;
+      why.push(`time to follow up${task.hold_note ? ` with ${task.hold_note}` : ''}`);
+    }
     const lateDue = due && due < first;
     const missedPlan = planned && planned < first;
     if (lateDue || missedPlan) {

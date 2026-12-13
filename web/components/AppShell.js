@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { Bot, CalendarCheck, CalendarClock, CalendarDays, ChevronDown, ClipboardCheck, ChevronsUpDown, FolderKanban, Handshake, House, KeyRound, ListTodo, LogOut, NotebookPen, RefreshCw, Rocket, UserRound, Users } from 'lucide-react';
+import { Bot, CalendarCheck, CalendarClock, CalendarDays, ChevronDown, ClipboardCheck, ChevronsUpDown, FolderKanban, Handshake, House, KeyRound, ListTodo, LogOut, NotebookPen, RefreshCw, Rocket, Sunset, UserRound, Users } from 'lucide-react';
 import {
   Sidebar,
   SidebarContent,
@@ -36,7 +36,8 @@ const overview = [
   { href: '/in-progress', label: 'In Progress', icon: House, iconColor: 'text-muted-foreground' },
   { href: '/plan', label: 'Plan', icon: CalendarClock, iconColor: 'text-emerald-600 dark:text-emerald-400' },
   { href: '/upcoming', label: 'Upcoming', icon: CalendarDays, iconColor: 'text-rose-600 dark:text-rose-400' },
-  { href: '/review', label: 'Review', icon: ClipboardCheck, iconColor: 'text-orange-600 dark:text-orange-400' }
+  { href: '/review', label: 'Review', icon: ClipboardCheck, iconColor: 'text-orange-600 dark:text-orange-400' },
+  { href: '/wrapup', label: 'Wrap up', icon: Sunset, iconColor: 'text-fuchsia-600 dark:text-fuchsia-400' }
 ];
 
 const data = [

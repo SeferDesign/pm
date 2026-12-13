@@ -122,11 +122,13 @@ extension AppSession {
     func loadAttention() async {
         async let tasks: [PMTask]? = try? get("/tasks", query: ["scheduled": "true", "limit": "500"])
         async let pulls: [PMTask]? = try? get("/tasks", query: ["kind": "pr", "limit": "200"])
+        async let waiting: [PMTask]? = try? get("/tasks", query: ["hold": "waiting", "limit": "200"])
         async let plan = todaysPlanBlocks()
         async let capacity = capacityWarnings(from: Day.today(), to: Day.adding(13, to: Day.today()))
-        let (found, foundPulls, blocks, warnings) = await (tasks, pulls, plan, capacity)
+        let (found, foundPulls, foundWaiting, blocks, warnings) = await (tasks, pulls, waiting, plan, capacity)
         overbooked = warnings
         if let found { todayTasks = found }
+        if let foundWaiting { waitingTasks = foundWaiting.filter(\.isWaiting) }
         if let foundPulls { pullRequests = PullRequestList.open(foundPulls) }
         todayPlan = blocks
     }

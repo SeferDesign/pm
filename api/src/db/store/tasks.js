@@ -1,3 +1,4 @@
+import { clearedHold } from '../../holds.js';
 import { notPlannedPattern } from '../../outcome.js';
 import { sqlTime, externalKey, presentTask, taskSelect, taskOrder, finishedOrder, hideLinkedPullRequests, taskActivitySql, idleDays } from './shared.js';
 
@@ -17,7 +18,7 @@ export const tasksMethods = {
     if (!linkedPullRequests) where.push(hideLinkedPullRequests);
     if (agents) where.push("EXISTS (SELECT 1 FROM task_threads th WHERE th.task_id = t.id AND th.status IN ('needs_you', 'working'))");
     if (assigned) where.push("t.assigned_at IS NOT NULL AND t.assigned_ack_at IS NULL AND t.state IN ('open', 'active')");
-    if (scheduled) where.push("t.state IN ('open', 'active') AND (t.planned_for IS NOT NULL OR t.due_date IS NOT NULL)");
+    if (scheduled) where.push("t.state IN ('open', 'active') AND (t.planned_for IS NOT NULL OR t.due_date IS NOT NULL OR t.follow_up_on IS NOT NULL)");
     if (finishedSince) { where.push("t.state = 'done' AND t.completed_at >= ?"); values.push(sqlTime(new Date(finishedSince))); }
     if (clientId) { where.push('t.client_id = ?'); values.push(clientId); }
     if (projectId === 'none') where.push('t.project_id IS NULL');
@@ -119,10 +120,12 @@ export const tasksMethods = {
     // Update first and insert only new tasks: INSERT ... ON DUPLICATE KEY UPDATE would use up an id on every sync, and
     // task ids are what people type (`pm done 12`), so they should stay small and steady.
     const { external_key: key, ...changes } = row;
-    const [[old]] = await this.pool.query('SELECT id, state, status, vanished, pr_checks, pr_review, pr_threads FROM tasks WHERE external_key = ?', [key]);
+    const [[old]] = await this.pool.query('SELECT id, state, status, vanished, hold, hold_status, pr_checks, pr_review, pr_threads FROM tasks WHERE external_key = ?', [key]);
     if (old) {
       // Seen again, so it is back on the list; and a change of state is noted when it came from outside pm.
       changes.vanished = false;
+      // A mark from pm (in review, waiting) lasts while the source's status is the one it was made with: changed there, it is over.
+      if (old.hold && String(row.status) !== old.hold_status) Object.assign(changes, clearedHold);
       if (row.state === 'done' && old.state !== 'done') changes.completed_at = sqlTime();
       if (row.state !== 'done' && old.state === 'done') changes.completed_at = null;
       await this.pool.query('UPDATE tasks SET ? WHERE id = ?', [changes, old.id]);

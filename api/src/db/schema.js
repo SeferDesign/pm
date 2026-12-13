@@ -491,7 +491,10 @@ export const migrations = [
   // The open tasks a source says must be done first, as [{ id, title }] (a Linear issue's "blocked by" relations).
   [65, 'ALTER TABLE tasks ADD COLUMN blocked_by JSON NULL AFTER recurring_label'],
   // A task someone else put on your list: who (null when the source does not say), when, and when you said you had seen it.
-  [66, 'ALTER TABLE tasks ADD COLUMN assigned_by VARCHAR(255) NULL AFTER blocked_by, ADD COLUMN assigned_at DATETIME NULL AFTER assigned_by, ADD COLUMN assigned_ack_at DATETIME NULL AFTER assigned_at']
+  [66, 'ALTER TABLE tasks ADD COLUMN assigned_by VARCHAR(255) NULL AFTER blocked_by, ADD COLUMN assigned_at DATETIME NULL AFTER assigned_by, ADD COLUMN assigned_ack_at DATETIME NULL AFTER assigned_at'],
+  // "In review" and "Waiting": pm's own mark on a task (hold), the source status it was marked with (so a change at the source clears it),
+  // who it waits on, since when, and the day to follow up.
+  [67, "ALTER TABLE tasks ADD COLUMN hold VARCHAR(16) NULL AFTER assigned_ack_at, ADD COLUMN hold_status VARCHAR(64) NULL AFTER hold, ADD COLUMN hold_note VARCHAR(255) NULL AFTER hold_status, ADD COLUMN hold_since DATETIME NULL AFTER hold_note, ADD COLUMN follow_up_on DATE NULL AFTER hold_since"]
 ];
 
 // A lock keeps two starting API containers (a blue/green rollout) from running the same migration at once.

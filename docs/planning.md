@@ -18,7 +18,7 @@ once it is 2pm or later (in your planning time zone on the web, on this Mac or p
    a lunch event, or a break named lunch, keeps nothing extra clear; if meetings leave no 30 minutes in the window,
    nothing can be kept.
 2. **Candidates.** Open tasks are ranked: overdue and missed plans first, then tasks planned or due in the range, tasks
-   in progress, focus tasks, and a bonus for priority. A task blocked by another that is still open (Linear's *blocked by*) ranks lower, and is left out unless it would score well anyway. Done tasks and pull requests are left out. What is planned
+   in progress, focus tasks, and a bonus for priority. A waiting task (with the client, or someone else) is left out until its follow-up day, and is offered then. A task blocked by another that is still open (Linear's *blocked by*) ranks lower, and is left out unless it would score well anyway. Done tasks and pull requests are left out. What is planned
    depends on **Plan by** (below): by **project** (the default) the tasks of one project become a single item, named
    "Client - project", and a block is time on that project; by **task**, each task is its own item and block.
    A task with no estimate and no subtasks is one block of 60 minutes by default. In a gap between 30 and 90 minutes long it takes the whole
@@ -70,6 +70,20 @@ server (`get_capacity`) and as an **Overbooked** line in the launcher's empty st
   date or anything at a source), so *Clear the plan* on the task undoes it.
 - **Where it is computed.** In the API, `GET /v1/capacity?from=&to=` and `POST /v1/capacity/relieve` (`{ day }` or `{ week }`), so every client says
   the same thing.
+
+## Wrapping up the day
+
+**Wrap up** (web and Mac, iPhone and iPad; `pm wrapup`; the `get_day_wrapup` MCP tool; in the Mac launcher *Wrap up my day*, under Agenda) closes the day. It lists what got **done** today
+(by the day in your planning time zone) and what is **still open**: tasks planned for today (**Planned today**), due today with no plan (**Due today**) and anything planned or due
+earlier that is still open (**From earlier**). Every open task is ticked; **Carry** plans the ticked ones for the next working day (from your work days setting, so a Friday carries to Monday)
+and **Plan** opens that day's plan, to book what is left of it. `pm wrapup --carry` does the same from a terminal (`--skip <id>` leaves a task, `--to` picks another day).
+
+Carrying only changes the day pm keeps for a task (`planned_for`). Nothing changes at the task's source, and the events a booked plan put on your calendar stay as the record of the day.
+Nothing is planned in the past: a day before today is refused (409).
+
+`GET /wrapup?day=YYYY-MM-DD` (today when not given) answers `day`, `today`, `next_day`, `zone`, `done`, `unfinished` (tasks, each with a `reason`: `planned`, `due` or `earlier`), `next_plan`
+(the plan already made for `next_day`, if any) and `markdown`. `POST /wrapup/carry` takes `{ "task_ids": [12, 13], "to": "2026-12-14" }` (`to` defaults to the next working day) and answers
+`{ "to", "moved" }`.
 
 ## Reviewing the week
 

@@ -133,8 +133,10 @@ fill in, titled "Meeting <date>" unless you name it) tied to them, and opens it.
 ### Tasks from a note
 
 Highlight text in a note and choose **Make tasks with AI** (web and Apple; `pm note tasks <id> --lines 12-20` or `--text "…"` in the
-terminal). With nothing highlighted it uses the whole note (up to 20,000 characters), and skips work the text says is done (such as
-a ticked `- [x]` item). The proposed descriptions are Markdown, edited with the same Write / Preview editor as a new task's. AI, run by `pm agent` on your Mac the same way it proposes plans (`claude -p`, no tools), suggests one task per
+terminal). With nothing highlighted it reads the whole note (up to 100,000 characters, so a long meeting note works without highlighting anything); highlight text to use just that.
+Either way AI looks for every piece of work in the text, wherever it is mentioned, and lists the same work once. A section called **Action items**, **Next steps**,
+**To-do** or **Follow-ups** is taken as the note-taker's own list: when something there is also mentioned elsewhere, the section's item wins (its wording, with any extra detail
+from the other mention), and those tasks come first. It skips work the text says is done (such as a ticked `- [x]` item). The proposed descriptions are Markdown, edited with the same Write / Preview editor as a new task's. AI, run by `pm agent` on your Mac the same way it proposes plans (`claude -p`, no tools), suggests one task per
 piece of work in the passage, with a description only when the passage has detail the task needs. You untick, edit, and
 give any a due date (ClickUp and Linear; GitHub issues have none), send any to a different project or place with its **Make this one somewhere else** switch (the rest go where you choose at the top; the terminal makes them all in one project), choose the project (the note's, by default) and where it goes, then pm creates the ones you keep at GitHub, ClickUp or
 Linear, exactly as **New task** does. Nothing is created until you say so (`pm note tasks … --create` in the terminal, where
@@ -225,6 +227,30 @@ iPad (also in the right-click menu on a task row), or `pm delete <id>`. All of t
 
 An issue that is already gone at its source is just removed from pm. Pull requests and notes tasks are refused. Notes tied to a
 deleted task stay, untied. There is no undo. The MCP server does not offer it: an agent should not be able to delete your tasks.
+
+### In review, and waiting
+
+Besides open, in progress and done, a task can be **In review** (someone is checking the work) or **Waiting** (the next move is someone else's: with the client, say).
+Mark one from a task's More menu (**Mark as waiting…**, **Mark as in review**, and **Back to work** to end the mark; the web app, the Mac, iPhone and iPad apps and their right-click
+menus), or with `pm wait <id> [--on <who>] [--until <day>]` and `pm in-review <id>`. A waiting task can say who it waits on and a **follow-up day**.
+
+pm maps each to the source's own status where it has a fitting one, and otherwise only marks the task in pm (nothing at the source changes, and the message says so):
+
+| | In review | Waiting |
+| --- | --- | --- |
+| GitHub | pm only (issues have no statuses) | pm only |
+| ClickUp | a working status named like review, QA or approval | a working status named like waiting, with client, on hold, blocked or pending |
+| Linear | a started state named like review, QA or approval | a started or unstarted state named like waiting, blocked or on hold |
+| Jira | a transition to a not-done status named like review, QA or approval | a transition to one named like waiting, blocked, on hold or pending |
+
+The first fitting status in the list's (or team's) order is used; pm never falls back to an unrelated one. A source status that already reads that way (someone moved the task to
+"Waiting on client") shows as Waiting too. pm's own mark lasts while the task keeps the source status it was marked with: changed at the source, or started, finished, reopened or dropped in pm, the mark ends.
+
+A waiting task is not yours to work on, so its day is its follow-up day: it leaves Today, Upcoming (until then), the plan's candidates, overdue and slipped, and the wrap-up. It has its own
+**Waiting** section on Today (follow-ups that are due first), in the weekly review and in a client's summary, and shows in the Tasks filter as **Waiting** (`pm ls --state waiting`,
+`GET /v1/tasks?hold=waiting`). When the follow-up day comes it joins the plan's candidates, is listed under **Follow up** in the morning digest and
+tells you once ("Follow up: …", under the **Overdue** notifications switch). Tasks carry `hold` (`waiting`, `in_review` or null), `hold_note` (who), `hold_since` and `follow_up_on`;
+`PATCH /v1/tasks/:id` takes `status: "waiting"` (or `in_review`) with `waiting_on` and `follow_up_on`, and either of those alone to change a task that is already waiting.
 
 ## Tying clients and projects to Linear
 
