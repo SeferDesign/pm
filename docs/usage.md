@@ -17,7 +17,6 @@ each model and branch. `pm usage --sync` does it now.
 | **Claude Code** (also what T3 Code runs for Claude threads) | `~/.claude/projects/**/*.jsonl`, the last 35 days | Each assistant message's tokens (input, output, cache read, cache creation, the hour-long cache writes apart), model, time and git branch. A message is counted once however many times it was logged. |
 | **Prices** | T3 Code's rate file, `~/.t3/userdata/usage-model-rates.json` (LiteLLM's price table; `PM_USAGE_RATES` names another) | Dollars per token for each model, including cache reads and writes. |
 | **Claude's limits** | T3 Code's provider logs, `~/.t3/userdata/logs/provider/events.*.log` | The `rate_limit_event`s the Claude SDK reports: the five-hour and seven-day windows, how much of each is used and when it resets. Only the newest is kept, with its age. |
-| **Codex** | none | Codex keeps no sessions on this Mac to read (its `~/.codex/state_5.sqlite` has a `threads` table with `tokens_used`, `git_branch` and `cwd`, but it is empty here and has no input/output split or prices), so pm reads no Codex usage. Its limits say "Limit not available". |
 
 **T3 Code has no command or API for usage** (`t3` has no `usage` subcommand, and `t3 thread show` carries no tokens or cost). Its own Usage page
 scans the same Claude Code logs; pm's totals for a window match T3's to the token and the cent.
@@ -26,16 +25,28 @@ scans the same Claude Code logs; pm's totals for a window match T3's to the toke
 
 - **Account:** every message read counts, whatever it was for. Work that no task owns shows as *not tied to a task*.
 - **Task:** pm starts an agent on a branch named for the task (`branchFor`, such as `eng-123-fix-login`, the same name in the worktree and in
-  Claude's log). The usage of a task is everything that ran on that branch, found through the task's agent runs. A task renamed after it was
-  started no longer matches (its branch name changes), and work an agent did on some other branch is not counted for it.
+  Claude's log). The usage of a task is everything that ran on that branch, found through the task's agent runs. pm keeps the branch with each run when it queues it, so a task renamed
+  afterwards keeps its usage (runs from before this was kept use the name the task has now). Work an agent did on some other branch is not counted for it.
 - **Client:** the usage of the tasks that belong to it (agent runs through `api/src/agent-runs.js`' launches), for the last 90 days.
+
+## Did the last read go well?
+
+Every read sends how it went with the totals, and the Usage page (web, Mac, iPhone and iPad; `pm usage`) shows it under the heading: when the
+logs were read and how many files and messages were found, with a warning when
+
+- some lines of Claude Code's logs looked like usage but could not be understood (a log format that changed), so usage may be missing;
+- no price list was found on the Mac, so every cost is unknown;
+- nothing has been read for more than three hours (`pm agent` may not be running).
 
 ## Limits
 
 *Claude:* the five-hour and weekly windows from the latest reading, with its age ("read 4 min ago"). They update when Claude runs in T3 Code, so
 the reading can be old; a window that has reset since the reading shows "reset since the last reading" instead of an old percentage. When Claude's
-five-hour or weekly window is at 80% or more, the Apple launcher says so. *Codex:* "Limit not available". pm does not ask the providers for
-limits and never shows one it has not read.
+five-hour or weekly window is at 80% or more, the Apple launcher says so. pm does not ask the providers for limits and never shows one it
+has not read.
+
+**Codex is not counted.** It keeps no sessions or limits on this Mac that pm could read (its `~/.codex/state_5.sqlite` has no input/output
+split or prices), so an agent started in Codex shows no usage, and the Usage page has no Codex section.
 
 ## API
 

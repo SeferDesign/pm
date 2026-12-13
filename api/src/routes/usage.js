@@ -1,7 +1,7 @@
 import { addDays, dayOf, isDay } from '../planning/time.js';
 import { loadPlanning, planningZone } from '../planning/settings.js';
 import { branchFor } from '../launch.js';
-import { presentLimits, providers, summarizeUsage, tasksByBranch, usageOf } from '../usage.js';
+import { presentLimits, presentReading, providers, summarizeUsage, tasksByBranch, usageOf } from '../usage.js';
 import { fail, text } from './inputs.js';
 
 const periods = { day: 30, week: 84, month: 365 };
@@ -15,10 +15,11 @@ export function usageRoutes({ findClient, findTask, store, v1 }) {
 
   const todayFor = async (req) => dayOf(Date.now(), planningZone(await loadPlanning(store, req.authUserId ?? null)));
 
-  /** The tasks an agent has been started on (the only ones a branch can be tied to), with their client and project. */
-  async function agentTasks() {
-    const ids = [...new Set((await store.listAgentRuns({ days: 400, limit: 2000 })).map((run) => run.task_id).filter(Boolean))];
-    return store.tasksByIds(ids);
+  /** The agent runs of the last 400 days and the tasks they were for (the only ones a branch can be tied to), with their client and project. */
+  async function agentRunsAndTasks() {
+    const runs = await store.listAgentRuns({ days: 400, limit: 2000 });
+    const tasks = await store.tasksByIds([...new Set(runs.map((run) => run.task_id).filter(Boolean))]);
+    return { runs, tasks };
   }
 
   v1.post('/usage', async (req, res) => {
@@ -41,6 +42,14 @@ export function usageRoutes({ findClient, findTask, store, v1 }) {
     });
     await store.replaceUsage({ host, provider, from: body.from, to: body.to, rows });
     // The latest reading of the account's limits, when the agent found one: only a newer reading replaces the one kept.
+    // What the agent found when it read the logs, so the Usage page can say when a reading went wrong instead of showing too little.
+    if (body.reading && typeof body.reading === 'object') {
+      const count = (value) => (Number.isFinite(Number(value)) && Number(value) >= 0 ? Math.min(Math.round(Number(value)), 1e9) : 0);
+      await store.setSetting('agent_usage_reading', JSON.stringify({
+        as_of: new Date().toISOString(), files: count(body.reading.files), messages: count(body.reading.messages), skipped_lines: count(body.reading.skipped_lines),
+        rates_found: body.reading.rates_found !== false, limits_found: body.reading.limits_found !== false
+      }));
+    }
     const limits = body.limits?.claude;
     if (limits && Number.isFinite(Date.parse(limits.as_of))) {
       const kept = JSON.parse((await store.getSetting('agent_limits')) || '{}');
@@ -58,8 +67,8 @@ export function usageRoutes({ findClient, findTask, store, v1 }) {
     if (!(days >= 1 && days <= 400)) fail(400, 'days must be from 1 to 400');
     const to = await todayFor(req);
     const from = addDays(to, -(days - 1));
-    const [rows, tasks, saved] = await Promise.all([store.listUsage({ from, to }), agentTasks(), store.getSetting('agent_limits')]);
-    res.json({ from, to, days, ...summarizeUsage({ rows, by, tasks }), limits: presentLimits(JSON.parse(saved || '{}')) });
+    const [rows, { runs, tasks }, saved, reading] = await Promise.all([store.listUsage({ from, to }), agentRunsAndTasks(), store.getSetting('agent_limits'), store.getSetting('agent_usage_reading')]);
+    res.json({ from, to, days, ...summarizeUsage({ rows, by, tasks, runs }), limits: presentLimits(JSON.parse(saved || '{}')), reading: presentReading(JSON.parse(reading || 'null')) });
   });
 
   // Where the account's limits stand (Claude's five-hour and weekly windows), as the last reading from the Mac says. Says so when there is none.
@@ -70,7 +79,9 @@ export function usageRoutes({ findClient, findTask, store, v1 }) {
     const task = await findTask(req.params.id);
     const to = await todayFor(req);
     const branch = branchFor(task);
-    res.json({ task_id: task.id, branch, ...usageOf((await store.listUsage({ from: addDays(to, -400), to })).filter((row) => row.branch === branch)) });
+    // The branch the task has now, and any it had when an agent was started on it (a rename changes the first).
+    const branches = new Set([branch, ...(await store.listAgentRuns({ taskId: task.id, days: 400, limit: 2000 })).map((run) => run.options?.branch).filter(Boolean)]);
+    res.json({ task_id: task.id, branch, ...usageOf((await store.listUsage({ from: addDays(to, -400), to })).filter((row) => branches.has(row.branch))) });
   });
 
   // A client's usage over the last `days` (90 by default): the usage of every task of its that an agent ran on.
@@ -80,9 +91,10 @@ export function usageRoutes({ findClient, findTask, store, v1 }) {
     if (!(days >= 1 && days <= 400)) fail(400, 'days must be from 1 to 400');
     const to = await todayFor(req);
     const from = addDays(to, -(days - 1));
-    const branches = tasksByBranch((await agentTasks()).filter((task) => task.client_id === client.id));
+    const { runs, tasks } = await agentRunsAndTasks();
+    const branches = tasksByBranch(tasks.filter((task) => task.client_id === client.id), runs);
     const rows = (await store.listUsage({ from, to })).filter((row) => row.branch && branches.has(row.branch));
-    const summary = summarizeUsage({ rows, by: 'day', tasks: [...branches.values()] });
+    const summary = summarizeUsage({ rows, by: 'day', tasks: [...new Set(branches.values())], runs });
     res.json({ client: client.slug, from, to, days, ...usageOf(rows), top_tasks: summary.top_tasks });
   });
 }

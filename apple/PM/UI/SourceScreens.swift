@@ -1,0 +1,222 @@
+import SwiftUI
+
+// The pages of the web app for the sources and the accounts connected to them.
+
+// MARK: Sources, accounts
+
+struct SourcesScreen: View {
+    @Environment(AppSession.self) private var session
+
+    var body: some View {
+        Loaded(load: { session in
+            SourcesData(runs: try await session.get("/sync") as [SyncRun], webhooks: (try? await session.get("/webhooks") as WebhookList)?.webhooks ?? [])
+        }) { data, _ in
+            let runs = data.runs
+            VStack(spacing: 0) {
+                PageTitle(title: "Sources") {
+                    Button { Task { await session.sync() } } label: { Label("Sync now", icon: "refresh-cw") }.buttonStyle(.quiet)
+                }
+                Divider().overlay(Theme.divider)
+                ScrollView {
+                    LazyVStack(spacing: 0) {
+                        ForEach(runs) { run in
+                            VStack(alignment: .leading, spacing: 4) {
+                                HStack {
+                                    Lucide(run.ok ? "circle-check" : "triangle-alert").foregroundStyle(run.ok ? Theme.success : Theme.danger)
+                                    Text(run.source.capitalized).font(Theme.body.weight(.medium))
+                                    Spacer()
+                                    Text("\(run.itemCount ?? 0) items").font(Theme.small).foregroundStyle(Theme.secondary)
+                                }
+                                if let problems = run.problems, !problems.isEmpty {
+                                    ForEach(problems, id: \.scope) { problem in
+                                        Text("\(problem.name ?? problem.scope): \(problem.message ?? "failed")").font(Theme.small).foregroundStyle(Theme.danger).textSelection(.enabled)
+                                    }
+                                } else if let message = run.message, !message.isEmpty {
+                                    Text(message).font(Theme.small).foregroundStyle(run.ok ? Theme.secondary : Theme.danger).textSelection(.enabled)
+                                }
+                                if let hook = data.webhooks.first(where: { $0.source == run.source }) {
+                                    Text("Live updates: \(hook.stateText)").font(Theme.small).foregroundStyle(hook.live ? Theme.success : Theme.secondary)
+                                }
+                                if let allowance = run.allowanceText {
+                                    Text("API allowance: \(allowance)").font(Theme.small).foregroundStyle(Theme.secondary)
+                                }
+                            }
+                            .padding(14)
+                            Divider().overlay(Theme.divider)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+struct AccountsScreen: View {
+    @Environment(AppSession.self) private var session
+    @Environment(\.openURL) private var openURL
+    @State private var deleting: Account?
+    @State private var busy: Int?
+
+    var body: some View {
+        Loaded(load: { session in try await session.get("/accounts") as Accounts }) { accounts, reload in
+            VStack(spacing: 0) {
+                PageTitle("Accounts")
+                Divider().overlay(Theme.divider)
+                ScrollView {
+                    if accounts.accounts.isEmpty { EmptyNote(text: "No accounts connected. Connect one on the web app's Accounts page.") }
+                    LazyVStack(spacing: 0) {
+                        ForEach(accounts.accounts) { account in
+                            row(account, reload: reload)
+                            Divider().overlay(Theme.divider)
+                        }
+                    }
+                }
+            }
+            .confirmationDialog("Delete \(deleting?.login ?? "this account")?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible) {
+                Button("Delete account", role: .destructive) {
+                    if let account = deleting { Task { await remove(account, reload: reload) } }
+                }
+            } message: {
+                Text("pm forgets it, and projects pinned to it go back to using any account. This does not revoke its access at \(deleting?.provider.capitalized ?? "the provider").")
+            }
+        }
+    }
+
+    private func row(_ account: Account, reload: @escaping () async -> Void) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 10) {
+                Chip(account.provider.capitalized)
+                Text(account.login).font(Theme.body.weight(.medium))
+                if let name = account.name, name != account.login { Text(name).font(Theme.small).foregroundStyle(Theme.secondary).lineLimit(1) }
+                Spacer()
+                statusChip(account)
+            }
+            if account.state == .needsReconnect, let message = account.statusMessage {
+                Text(message).font(Theme.small).foregroundStyle(Theme.danger)
+            } else if account.state == .disabled {
+                Text("pm is not using this account. Enable it to test it and start using it again.").font(Theme.small).foregroundStyle(Theme.secondary)
+            }
+            // Wraps under the name on a phone.
+            FlowLayout(spacing: 4) {
+                Button { Task { await check(account, reload: reload) } } label: { Label("Check", icon: "shield-check") }.buttonStyle(.quiet)
+                Button { Task { await reconnect() } } label: { Label("Reconnect", icon: "refresh-cw") }.buttonStyle(.quiet)
+                Button { Task { await toggle(account, reload: reload) } } label: { Label(account.disabled == true ? "Enable" : "Disable", icon: account.disabled == true ? "power" : "power-off") }.buttonStyle(.quiet)
+                Button { deleting = account } label: { Lucide("trash-2") }.buttonStyle(.quiet).help("Delete").accessibilityLabel("Delete \(account.login)")
+            }
+            .disabled(busy == account.id)
+        }
+        .padding(.horizontal, 14).padding(.vertical, 8)
+    }
+
+    @ViewBuilder private func statusChip(_ account: Account) -> some View {
+        switch account.state {
+        case .connected: Chip("Connected", icon: "circle-check", tint: Theme.success)
+        case .needsReconnect: Chip("Needs reconnecting", icon: "triangle-alert", tint: Theme.danger)
+        case .disabled: Chip("Disabled", icon: "ban")
+        case .notChecked: Chip("Not checked yet", icon: "circle-dashed")
+        }
+    }
+
+    private func check(_ account: Account, reload: () async -> Void) async {
+        busy = account.id
+        defer { busy = nil }
+        do {
+            let result: AccountCheck = try await session.client().send("POST", "/accounts/\(account.id)/check")
+            switch result.status {
+            case "ok": session.show(.success, "\(account.login) works")
+            case "needs_reconnect": session.show(.failure, result.message ?? "\(account.login) needs connecting again")
+            default: session.show(.failure, result.message ?? "Could not check \(account.login)")
+            }
+            await reload()
+        } catch {
+            session.show(.failure, error.localizedDescription)
+        }
+    }
+
+    /// Off keeps the account but stops pm using it. On tests it first; one that no longer works stays off, and signing in again (on the web app) turns it on.
+    private func toggle(_ account: Account, reload: () async -> Void) async {
+        busy = account.id
+        defer { busy = nil }
+        do {
+            if account.disabled != true {
+                let _: AccountCheck = try await session.client().send("POST", "/accounts/\(account.id)/disable")
+                session.show(.success, "Disabled \(account.login)")
+            } else {
+                let result: AccountCheck = try await session.client().send("POST", "/accounts/\(account.id)/enable")
+                if result.working == true {
+                    session.show(.success, "Enabled \(account.login)")
+                } else {
+                    session.show(.failure, "\(account.login) no longer works. Reconnect it on the web app's Accounts page.")
+                    await reload()
+                    await reconnect()
+                    return
+                }
+            }
+            session.didChangeData()
+            await reload()
+        } catch {
+            session.show(.failure, error.localizedDescription)
+        }
+    }
+
+    /// Signing in to an account happens in the browser: the provider sends it back to the web app, not to this one.
+    private func reconnect() async {
+        guard let web = await session.webURL(), let url = URL(string: "\(web)/accounts") else {
+            session.show(.failure, "pm does not know the web app's address. Set PUBLIC_APP_URL on the server")
+            return
+        }
+        openURL(url)
+    }
+
+    private func remove(_ account: Account, reload: () async -> Void) async {
+        do {
+            let _: APIClient.Empty = try await session.client().send("DELETE", "/accounts/\(account.id)")
+            session.show(.success, "Deleted \(account.login)")
+            session.didChangeData()
+            await reload()
+        } catch {
+            session.show(.failure, error.localizedDescription)
+        }
+    }
+}
+
+
+/// A client's retainer this period: the time logged for it in Biz and not yet on an invoice, as hours used, the share of the retainer and
+/// whether that is ahead of, on or behind how far through the period it is.
+struct RetainerSection: View {
+    @Environment(AppSession.self) private var session
+    var client: Client
+    @State private var retainer: Retainer?
+
+    var body: some View {
+        VStack(spacing: 0) {
+            GroupHeader(title: "Retainer", icon: "gauge")
+            content.padding(.horizontal, 14).padding(.vertical, 10).frame(maxWidth: .infinity, alignment: .leading)
+            Divider().overlay(Theme.divider)
+        }
+        .task(id: "\(session.revision)-\(client.retainerHours ?? 0)-\(client.retainerPeriod ?? "")") {
+            retainer = try? await session.get("/clients/\(APIClient.segment(client.slug))/retainer") as Retainer
+        }
+    }
+
+    @ViewBuilder private var content: some View {
+        if let retainer, retainer.available, let used = retainer.usedMinutes, let total = retainer.retainerMinutes {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(Retainer.duration(used)).font(.system(size: 22, weight: .semibold)).monospacedDigit()
+                    Text("of \(Retainer.duration(total)) this \(retainer.periodName) (\(retainer.percent ?? 0)%)").font(Theme.small).foregroundStyle(Theme.secondary)
+                    Spacer()
+                    Chip(retainer.paceLabel, icon: retainer.over == true ? "triangle-alert" : retainer.pace == "ahead" ? "gauge" : "circle-check", tint: retainer.over == true ? Theme.danger : retainer.pace == "ahead" ? Theme.inProgress : Theme.secondary)
+                }
+                ProgressView(value: min(Double(used), Double(max(total, 1))), total: Double(max(total, 1))).tint(retainer.over == true ? Theme.danger : Theme.accent)
+                    .accessibilityLabel("\(retainer.percent ?? 0) percent of the retainer used, \(retainer.elapsedPercent ?? 0) percent of the \(retainer.periodName) gone")
+                Text("\(retainer.elapsedPercent ?? 0)% of the \(retainer.periodName) is gone, so about \(Retainer.duration(retainer.expectedMinutes ?? 0)) is where it should be. At this pace the \(retainer.periodName) ends at \(Retainer.duration(retainer.projectedMinutes ?? 0)). Time logged in Biz and not yet on an invoice.")
+                    .font(Theme.small).foregroundStyle(Theme.secondary)
+            }
+        } else if let retainer {
+            Text("\(client.retainerHours.map { String(format: "%g", $0) } ?? "")h a \(retainer.periodName). \(retainer.reason ?? "Biz could not say").").font(Theme.small).foregroundStyle(Theme.secondary)
+        } else {
+            ProgressView().controlSize(.small)
+        }
+    }
+}

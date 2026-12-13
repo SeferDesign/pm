@@ -4,7 +4,8 @@
 import { branchFor } from './launch.js';
 import { mondayOf } from './planning/time.js';
 
-export const providers = ['claude', 'codex'];
+// Usage is read from Claude Code's logs only (Codex keeps nothing on the Mac that pm could read).
+export const providers = ['claude'];
 const tokenFields = ['input_tokens', 'output_tokens', 'cache_read_tokens', 'cache_creation_tokens'];
 
 export const emptyTotals = () => ({ input_tokens: 0, output_tokens: 0, cache_read_tokens: 0, cache_creation_tokens: 0, total_tokens: 0, messages: 0, sessions: 0, cost_usd: 0, unpriced_tokens: 0 });
@@ -45,15 +46,26 @@ function grouped(rows, key, shape = (name) => ({ name })) {
   return [...groups.values()].map(rounded).sort((a, b) => b.total_tokens - a.total_tokens);
 }
 
-/** The branch pm starts an agent on for each of these tasks: Map(branch -> task). */
-export const tasksByBranch = (tasks) => new Map(tasks.map((task) => [branchFor(task), task]));
+/**
+ * The branch pm starts an agent on for each of these tasks: Map(branch -> task). It is the name the task has now and, for runs that kept
+ * the branch they started on (`runs`, with `options.branch`), the name it had then, so a renamed task keeps its usage.
+ */
+export function tasksByBranch(tasks, runs = []) {
+  const byBranch = new Map(tasks.map((task) => [branchFor(task), task]));
+  const byId = new Map(tasks.map((task) => [task.id, task]));
+  for (const run of runs) {
+    const task = byId.get(run.task_id);
+    if (task && run.options?.branch && !byBranch.has(run.options.branch)) byBranch.set(run.options.branch, task);
+  }
+  return byBranch;
+}
 
 /**
  * The whole picture for `rows` (the usage of the days asked for): totals, a series by `by` (day, week or month), by model, by client,
  * the busiest tasks, and what could not be tied to a task. `tasks` are the tasks that have had an agent run, with their client's name.
  */
-export function summarizeUsage({ rows, by = 'day', tasks = [] }) {
-  const branches = tasksByBranch(tasks);
+export function summarizeUsage({ rows, by = 'day', tasks = [], runs = [] }) {
+  const branches = tasksByBranch(tasks, runs);
   const taskOf = (row) => (row.branch ? branches.get(row.branch) : null) ?? null;
   const tied = rows.filter((row) => taskOf(row));
   const series = grouped(rows, (row) => periodKey(row.day, by), (period) => ({ period })).sort((a, b) => a.period.localeCompare(b.period));
@@ -104,7 +116,22 @@ export function presentLimits(saved, now = Date.now()) {
   return {
     claude: claude && (claude.five_hour || claude.seven_day)
       ? { available: true, as_of: claude.as_of, age_minutes: Math.max(Math.round((now - Date.parse(claude.as_of)) / 60_000), 0), five_hour: window(claude.five_hour), seven_day: window(claude.seven_day), source: claude.source || null }
-      : unavailable('Limit not available: no reading of the Claude limits has been found on the Mac yet (they appear after Claude runs in T3 Code)'),
-    codex: unavailable('Limit not available: Codex does not write its limits anywhere pm can read')
+      : unavailable('Limit not available: no reading of the Claude limits has been found on the Mac yet (they appear after Claude runs in T3 Code)')
   };
+}
+
+const hoursText = (minutes) => (minutes >= 120 ? `${Math.round(minutes / 60)} hours` : `${minutes} minutes`);
+
+/**
+ * How the last read of the logs on the Mac went, and what is wrong with it if anything: lines it could not make sense of (a log format
+ * that changed), no price list, no limits, or nothing sent for a long while (`pm agent` is not running). `null` before the first one.
+ */
+export function presentReading(saved, now = Date.now()) {
+  if (!saved || !Number.isFinite(Date.parse(saved.as_of))) return { available: false, warnings: [] };
+  const age = Math.max(Math.round((now - Date.parse(saved.as_of)) / 60_000), 0);
+  const warnings = [];
+  if (saved.skipped_lines > 0) warnings.push(`${saved.skipped_lines} line${saved.skipped_lines === 1 ? '' : 's'} of Claude Code's logs could not be read, so some usage may be missing. Its log format may have changed.`);
+  if (saved.rates_found === false) warnings.push('No price list was found on the Mac, so costs are unknown.');
+  if (age > 180) warnings.push(`Nothing has been read from the Mac for ${hoursText(age)}. Is \`pm agent\` running?`);
+  return { available: true, as_of: saved.as_of, age_minutes: age, files: saved.files ?? 0, messages: saved.messages ?? 0, skipped_lines: saved.skipped_lines ?? 0, rates_found: saved.rates_found !== false, limits_found: saved.limits_found !== false, warnings };
 }

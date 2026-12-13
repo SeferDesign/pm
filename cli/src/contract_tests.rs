@@ -19,6 +19,14 @@ fn items(found: &Value) -> Vec<Value> {
 }
 
 #[test]
+fn this_pm_is_in_step_with_the_server_levels_the_contracts_were_made_at() {
+    let levels = contract("client-level");
+    let (api, minimum) = (levels["api_level"].as_u64().unwrap(), levels["min_client_level"].as_u64().unwrap());
+    assert!(u64::from(crate::api::CLIENT_LEVEL) >= minimum, "the server would refuse this pm: raise CLIENT_LEVEL in cli/src/api.rs");
+    assert_eq!(u64::from(crate::api::CLIENT_LEVEL), api, "api_level changed: update CLIENT_LEVEL in cli/src/api.rs (and the Apple app's) with it");
+}
+
+#[test]
 fn a_listed_task_prints_its_id_title_source_place_and_star() {
     let tasks = items(&contract("tasks"));
     let move_dns = tasks.iter().find(|task| task["external_id"] == "acme/site#7").expect("the seeded task");

@@ -19,6 +19,7 @@
     "test": "npm run test:workspaces && npm run test:scripts && npm run test:cdk",
     "test:cli": "cargo test --manifest-path cli/Cargo.toml",
     "test:apple": "make -C apple test",
+    "test:e2e": "npm --prefix e2e run build:e2e && npm --prefix e2e test",
     "mac:run": "make -C apple run",
     "mac:install": "make -C apple install-mac",
     "ios:test": "make -C apple test-ios",

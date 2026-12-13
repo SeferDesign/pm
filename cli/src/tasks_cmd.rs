@@ -223,7 +223,7 @@ pub(crate) fn pr_standing(status: &Value) -> String {
 pub(crate) fn pull_request(api: &Api, id: u64, rerun: bool, out: &Out) -> Result<()> {
     if rerun {
         let result = api.post(&format!("/tasks/{id}/pull-request/rerun"), &json!({}))?;
-        out.done(str_of(&result, "message").to_string(), json!({ "result": result }));
+        out.done(str_of(&result, "message"), json!({ "result": result }));
         return Ok(());
     }
     let pull = api.get(&format!("/tasks/{id}/pull-request"))?;

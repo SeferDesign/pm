@@ -1,0 +1,139 @@
+//! What launching asks of the Mac itself: Claude answering a question, the clipboard, the file and folder pickers and the editor.
+
+use super::*;
+
+// ------------------------------------------------------------------------------------------------ asking Claude
+
+/// The answer in `claude -p --output-format json` output: the checked, structured one, else the JSON in its text.
+pub fn claude_answer(stdout: &str) -> Result<Value> {
+    let envelope: Value = serde_json::from_str(stdout.trim()).map_err(|_| coded("launch_failed", format!("Claude answered with something unreadable: {}", stdout.chars().take(120).collect::<String>())))?;
+    if envelope.get("is_error").and_then(Value::as_bool) == Some(true) {
+        bail!(coded("launch_failed", format!("Claude said: {}", envelope.get("result").and_then(Value::as_str).unwrap_or("it could not answer"))));
+    }
+    if let Some(answer) = envelope.get("structured_output").filter(|answer| !answer.is_null()) {
+        return Ok(answer.clone());
+    }
+    let text = envelope.get("result").and_then(Value::as_str).unwrap_or("");
+    serde_json::from_str(text.trim()).or_else(|_| {
+        let (start, end) = (text.find('{'), text.rfind('}'));
+        match (start, end) {
+            (Some(start), Some(end)) if end > start => serde_json::from_str(&text[start..=end]),
+            _ => serde_json::from_str("null"),
+        }
+    }).ok().filter(|answer: &Value| !answer.is_null()).ok_or_else(|| coded("launch_failed", "Claude did not give a plan in the expected shape"))
+}
+
+/// Runs Claude Code headlessly with your own login (so your subscription, no API key) for one request:
+/// `{ system, prompt, schema, model }`. It is given no tools, no settings, no MCP servers and no session, so it only
+/// answers, and a few thousand tokens go in rather than your whole setup. Gives up after four minutes.
+pub fn run_claude(request: &Value) -> Result<Value> {
+    let claude = which("claude").ok_or_else(|| coded("launch_failed", "the claude command is not on PATH. Install Claude Code and sign in with `claude`"))?;
+    let prompt = text(request, "prompt").context("the request has no prompt")?;
+    let schema = request.get("schema").map(Value::to_string).context("the request has no schema")?;
+    let mut args: Vec<String> = ["-p", "--output-format", "json", "--no-session-persistence", "--tools", "", "--strict-mcp-config", "--disable-slash-commands", "--setting-sources", "", "--json-schema"]
+        .iter().map(|arg| arg.to_string()).collect();
+    args.push(schema);
+    if let Some(system) = text(request, "system") {
+        args.extend(["--append-system-prompt".into(), system.to_string()]);
+    }
+    if let Some(model) = text(request, "model") {
+        args.extend(["--model".into(), model.to_string()]);
+    }
+    // From a neutral folder, so no project's CLAUDE.md or settings leak into the request.
+    let neutral = std::env::temp_dir();
+    let mut command = Command::new(&claude);
+    command.args(&args).current_dir(neutral).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    let mut child = command.spawn().map_err(|error| coded("launch_failed", format!("could not run claude: {error}")))?;
+    let pid = child.id();
+    child.stdin.take().context("no stdin")?.write_all(prompt.as_bytes())?;
+    let (sender, receiver) = std::sync::mpsc::channel();
+    std::thread::spawn(move || { let _ = sender.send(child.wait_with_output()); });
+    match receiver.recv_timeout(std::time::Duration::from_secs(240)) {
+        Ok(Ok(output)) => {
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            if !output.status.success() && stdout.trim().is_empty() {
+                bail!(coded("launch_failed", format!("claude failed: {}", first_line(&String::from_utf8_lossy(&output.stderr)).unwrap_or("no output"))));
+            }
+            claude_answer(&stdout)
+        }
+        Ok(Err(error)) => Err(error.into()),
+        Err(_) => {
+            let _ = Command::new("kill").args(["-9", &pid.to_string()]).status();
+            bail!(coded("launch_failed", "Claude took longer than four minutes"))
+        }
+    }
+}
+
+/// Puts text on the clipboard (macOS `pbcopy`).
+pub fn copy_text(text: &str) -> Result<()> {
+    copy_to_clipboard(text)
+}
+
+pub(super) fn copy_to_clipboard(text: &str) -> Result<()> {
+    let ran = run_command("pbcopy", &[], None, Some(text))?;
+    if !ran.ok {
+        bail!(coded("launch_failed", format!("pbcopy failed: {}", ran.stderr.trim())));
+    }
+    Ok(())
+}
+
+/// A string inside AppleScript double quotes.
+pub(super) fn applescript_string(text: &str) -> String {
+    format!("\"{}\"", text.replace('\\', "\\\\").replace('"', "\\\""))
+}
+
+/// The AppleScript for a Finder "choose folder" or "choose file" dialog that prints the chosen POSIX path.
+pub fn pick_script(kind: &str, prompt: &str, start: Option<&str>, extensions: &[String]) -> Vec<String> {
+    let mut choose = if kind == "file" { "choose file".to_string() } else { "choose folder".to_string() };
+    choose.push_str(&format!(" with prompt {}", applescript_string(prompt)));
+    if kind == "file" && !extensions.is_empty() {
+        let types: Vec<String> = extensions.iter().map(|extension| applescript_string(extension.trim_start_matches('.'))).collect();
+        choose.push_str(&format!(" of type {{{}}}", types.join(", ")));
+    }
+    if let Some(start) = start {
+        choose.push_str(&format!(" default location (POSIX file {})", applescript_string(start)));
+    }
+    vec!["activate".into(), format!("POSIX path of ({choose})")]
+}
+
+/// Shows the Finder dialog and returns the chosen path (folders without the trailing slash). Cancelling is an error
+/// with the code `cancelled`.
+pub fn pick(kind: &str, prompt: &str, start: Option<&str>, extensions: &[String]) -> Result<String> {
+    // Start where asked if that folder exists, otherwise wherever Finder last was.
+    let start = start.map(expand_home).filter(|path| path.is_dir());
+    let start_text = start.as_ref().map(|path| path.to_string_lossy().into_owned());
+    let mut args = Vec::new();
+    for line in pick_script(kind, prompt, start_text.as_deref(), extensions) {
+        args.push("-e".to_string());
+        args.push(line);
+    }
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    let ran = run_command("osascript", &args, None, None)?;
+    if !ran.ok {
+        if ran.stderr.contains("-128") {
+            bail!(coded("cancelled", "Cancelled"));
+        }
+        bail!(coded("launch_failed", format!("the Finder dialog failed: {}", ran.stderr.trim())));
+    }
+    let path = ran.stdout.trim();
+    Ok(if path.len() > 1 { path.trim_end_matches('/').to_string() } else { path.to_string() })
+}
+
+/// The editor to open folders with: the configured one, else Zed, else VS Code.
+pub fn editor_command(configured: Option<&str>) -> Option<String> {
+    configured.map(String::from).or_else(|| ["zed", "code", "cursor"].iter().find(|name| which(name).is_some()).map(|name| name.to_string()))
+}
+
+pub(super) fn open_editor(repo: &Path, configured: Option<&str>) -> Result<Outcome> {
+    let editor = editor_command(configured).ok_or_else(|| coded("launch_failed", "no editor found. Set one with `pm config --editor zed`"))?;
+    let mut parts = editor.split_whitespace();
+    let program = parts.next().unwrap_or("zed");
+    let mut args: Vec<&str> = parts.collect();
+    let repo_text = repo.to_string_lossy();
+    args.push(&repo_text);
+    let ran = run_command(program, &args, None, None)?;
+    if !ran.ok {
+        bail!(coded("launch_failed", format!("{program} failed: {}", ran.stderr.trim())));
+    }
+    Ok(Outcome { message: format!("Opened {} in {program}", repo.display()), url: None })
+}

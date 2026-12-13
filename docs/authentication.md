@@ -61,3 +61,15 @@ Both register themselves as clients, you approve them on the web app's consent p
 The API is `api.pm.example.com` in production and `http://localhost:9101` locally; the web app is `pm.example.com`
 and `http://localhost:9102`. The API only accepts browser requests from the addresses in `CORS_ALLOWED_ORIGINS`, and
 refuses a cookie-authenticated change that does not come from one of them.
+
+## Limits on guessing
+
+- **Per address:** sign-in, the other `/v1/auth` writes, password reset (5 per 15 minutes) and OAuth app registration each have their own limit per
+  address, and the API as a whole has one per signed-in user. The web app passes the visitor's address on to the API (`X-Forwarded-For`, from
+  Caddy), so the limits count each visitor and not the web server as a whole; the API trusts that header only from its one proxy (`TRUST_PROXY=1`).
+- **Per account:** after 10 failed password sign-ins for one email in 15 minutes, that account is refused (429, with `Retry-After`) from every address
+  until the 15 minutes have passed, and a good sign-in starts the count again. Passkeys, API keys and signed-in sessions are not affected. The count is
+  kept in the API's memory, so it starts again when the API restarts and each server counts for itself.
+- **Headers:** the API sends Helmet's defaults (HSTS in the cloud). The web app sends `X-Content-Type-Options`, `X-Frame-Options: DENY` with
+  `frame-ancestors 'none'`, `Referrer-Policy` and `Permissions-Policy` on every page, and HSTS in the cloud build. It has no script policy: Next.js
+  puts inline scripts in every page.

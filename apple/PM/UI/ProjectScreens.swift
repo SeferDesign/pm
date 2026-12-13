@@ -1,0 +1,276 @@
+import SwiftUI
+
+// The pages of the web app for projects and clients.
+
+// MARK: Projects and clients
+
+struct ProjectRow: View {
+    var project: Project
+    @State private var hovering = false
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Circle().fill(Color(hex: project.clientColor) ?? Theme.tertiary).frame(width: 8, height: 8)
+            Text(project.name).font(Theme.body).lineLimit(2)
+            if let client = project.clientName { Text(client).font(Theme.small).foregroundStyle(Theme.secondary).lineLimit(1) }
+            Spacer(minLength: 4)
+            if let active = project.activeCount, active > 0 { Chip(Theme.scale > 1 ? "\(active)" : "\(active) in progress", icon: "circle-dot", tint: Theme.inProgress) }
+            Text("\(project.openCount ?? 0) open").font(Theme.small).foregroundStyle(Theme.secondary).monospacedDigit()
+        }
+        .padding(.horizontal, 14).frame(minHeight: 38).padding(.vertical, Theme.scale > 1 ? 6 : 0)
+        .background(hovering ? Theme.hover : .clear)
+        .contentShape(Rectangle())
+        .onHover { hovering = $0 }
+    }
+}
+
+struct ProjectsScreen: View {
+    @Environment(AppRouter.self) private var router
+    /// False inside the iPhone's More stack, which pushes the projects itself.
+    var stacked = true
+    @State private var creating = false
+    /// Which projects to list: the active ones unless told otherwise.
+    @State private var status = "active"
+    @State private var search = ""
+
+    var body: some View {
+        PageStack(stacked: stacked) {
+            VStack(spacing: 0) {
+                PageTitle(title: "Projects") {
+                    Button { creating = true } label: { Label("Add project", icon: "plus") }.buttonStyle(.quiet)
+                }
+                Divider().overlay(Theme.divider)
+                HStack(spacing: 10) {
+                    SearchField(prompt: "Search projects", text: $search)
+                    RichMenuPicker(selection: $status, options: [
+                        .init("active", "Active", mark: .symbol("circle-dot", Theme.inProgress)),
+                        .init("paused", "Paused", mark: .symbol("circle-pause", Theme.secondary)),
+                        .init("done", "Done", mark: .symbol("circle-check", Theme.success)),
+                        .init("all", "All", mark: .symbol("layers"))
+                    ]).fixedSize()
+                }
+                .padding(.horizontal, 14).padding(.vertical, 8)
+                Divider().overlay(Theme.divider)
+                Loaded(load: { session in try await session.get("/projects", query: ["status": "all"]) as [Project] }) { all, _ in
+                    let needle = search.trimmingCharacters(in: .whitespaces)
+                    let projects = all.filter { project in
+                        (status == "all" || (project.status ?? "active") == status)
+                            && (needle.isEmpty || [project.name, project.slug, project.clientName, project.description].contains { $0?.localizedCaseInsensitiveContains(needle) == true })
+                    }
+                    if projects.isEmpty {
+                        Text(needle.isEmpty ? "No \(status == "all" ? "" : status + " ")projects." : "No projects match.").font(Theme.body).foregroundStyle(Theme.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(14)
+                    }
+                    ScrollView {
+                        LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
+                            ForEach(Dictionary(grouping: projects) { $0.clientName ?? "No client" }.sorted { $0.key.localizedCaseInsensitiveCompare($1.key) == .orderedAscending }, id: \.key) { client, list in
+                                Section {
+                                    ForEach(list) { project in
+                                        NavigationLink(value: AppRouter.Destination.project("\(project.clientSlug ?? "")/\(project.slug)")) { ProjectRow(project: project) }.buttonStyle(.plain)
+                                        Divider().overlay(Theme.divider)
+                                    }
+                                } header: { GroupHeader(title: client, count: list.count) }
+                            }
+                        }
+                    }
+                }
+            }
+            .taskPane()
+            .newTaskToolbar()
+            .launcherToolbar()
+        }
+        .sheet(isPresented: $creating) {
+            ProjectFormView { project in router.open(.project("\(project.clientSlug ?? "")/\(project.slug)")) }.environment(Shared.session)
+        }
+    }
+}
+
+struct ProjectDetailScreen: View {
+    var ref: String
+    @Environment(AppSession.self) private var session
+    @Environment(AppRouter.self) private var router
+    @State private var editing: Project?
+    @State private var deleting: Project?
+    /// Which of the project's tasks to list: the open ones, or the finished ones (either way, or only how they ended).
+    @State private var state = "open"
+
+    /// Which of the project's tasks to list.
+    private var projectStatePicker: some View {
+        RichMenuPicker(selection: $state, options: [
+            .init("open", "Open", mark: .symbol("circle")),
+            .init("done", "Closed", mark: .symbol("circle-check", Theme.success)),
+            .init("completed", "Completed", mark: .symbol("circle-check", Theme.success)),
+            .init("not_planned", "Not planned", mark: .symbol("circle-x", Theme.secondary)),
+            .init("all", "All", mark: .symbol("layers"))
+        ]).fixedSize()
+    }
+
+    var body: some View {
+        Loaded(load: { [ref, state] session in try await session.get("/projects/\(APIClient.segment(ref))", query: ["state": state]) as ProjectDetail }, syncScope: { ["project": String($0.project.id)] }) { detail, _ in
+            VStack(spacing: 0) {
+                PageTitle(title: detail.project.name, subtitle: [detail.project.clientName, (detail.project.githubRepos ?? []).isEmpty ? detail.project.githubRepo : (detail.project.githubRepos ?? []).joined(separator: ", "), (detail.project.repos ?? []).isEmpty ? detail.project.repoPath : (detail.project.repos ?? []).joined(separator: ", ")].compactMap { $0 }.joined(separator: " · ")) {
+                    // On the Mac these are in the window's toolbar.
+                    #if !os(macOS)
+                    HStack(spacing: 8) {
+                        projectStatePicker
+                        Button { editing = detail.project } label: { Label("Edit", icon: "pencil") }.buttonStyle(.quiet)
+                        Button(role: .destructive) { deleting = detail.project } label: { Label("Delete", icon: "trash-2") }.buttonStyle(.quiet)
+                    }
+                    #endif
+                }
+                Divider().overlay(Theme.divider)
+                ScrollView {
+                    VStack(spacing: 0) {
+                        TaskSections(sections: state == "open" ? [
+                            TaskSection(title: "In progress", tasks: detail.tasks.filter(\.isActive), icon: "circle-dot"),
+                            TaskSection(title: "Open", tasks: detail.tasks.filter { !$0.isActive && !$0.isDone }, icon: "circle-dashed")
+                        ] : [
+                            TaskSection(title: state == "completed" ? "Completed" : state == "not_planned" ? "Not planned" : state == "done" ? "Closed" : "All", tasks: detail.tasks)
+                        ], showClient: false, showProject: false, empty: state == "open" ? "No open tasks." : "No tasks.")
+                        NotesSection(projectId: detail.project.id)
+                    }
+                }
+            }
+            #if os(macOS)
+            .toolbar {
+                ToolbarItemGroup(placement: .primaryAction) {
+                    projectStatePicker
+                    Button { editing = detail.project } label: { Label("Edit", icon: "pencil").labelStyle(.titleAndIcon) }.help("Edit the project")
+                    Menu {
+                        Button("Delete", icon: "trash-2", role: .destructive) { deleting = detail.project }
+                    } label: { Lucide("ellipsis", size: 16) }
+                    .menuIcons().help("More").accessibilityLabel("More")
+                }
+            }
+            #endif
+        }
+        .id(state)
+        .newTaskToolbar()
+        .sheet(item: $editing) { project in
+            ProjectFormView(editing: project) { saved in
+                // A renamed project has a new address: follow it.
+                let address = "\(saved.clientSlug ?? project.clientSlug ?? "")/\(saved.slug)"
+                if address != ref { router.open(.project(address)) }
+            }
+            .environment(session)
+        }
+        .confirmationDialog("Remove \(deleting?.name ?? "this project") from pm?", isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible) {
+            Button("Remove project", role: .destructive) {
+                if let project = deleting { Task { await remove(project) } }
+            }
+        } message: {
+            Text("Its tasks stop showing here. Nothing changes at GitHub, ClickUp, Linear or Jira, and its notes stay where they are.")
+        }
+    }
+
+    private func remove(_ project: Project) async {
+        do {
+            let _: APIClient.Empty = try await session.client().send("DELETE", "/projects/\(project.id)")
+            session.show(.success, "Removed \(project.name)")
+            session.didChangeData()
+            router.path = []
+        } catch {
+            session.show(.failure, error.localizedDescription)
+        }
+    }
+}
+
+struct ClientsScreen: View {
+    @Environment(AppRouter.self) private var router
+    /// False inside the iPhone's More stack, which pushes the clients itself.
+    var stacked = true
+    @State private var creating = false
+
+    var body: some View {
+        PageStack(stacked: stacked) {
+            VStack(spacing: 0) {
+                PageTitle(title: "Clients") {
+                    Button { creating = true } label: { Label("Add client", icon: "plus") }.buttonStyle(.quiet)
+                }
+                Divider().overlay(Theme.divider)
+                Loaded(load: { session in try await session.get("/clients") as [Client] }) { clients, _ in
+                    ScrollView {
+                        LazyVStack(spacing: 0) {
+                            ForEach(clients) { client in
+                                NavigationLink(value: AppRouter.Destination.client(client.slug)) {
+                                    HStack(spacing: 10) {
+                                        Circle().fill(Color(hex: client.color) ?? Theme.tertiary).frame(width: 8, height: 8)
+                                        Text(client.name).font(Theme.body)
+                                        Spacer()
+                                        Text("\(client.projectCount ?? 0) projects").font(Theme.small).foregroundStyle(Theme.secondary)
+                                        Text("\(client.openCount ?? 0) open").font(Theme.small).foregroundStyle(Theme.secondary).monospacedDigit().frame(width: 60, alignment: .trailing)
+                                    }
+                                    .padding(.horizontal, 14).frame(height: 38).contentShape(Rectangle())
+                                }
+                                .buttonStyle(.hover)
+                                Divider().overlay(Theme.divider)
+                            }
+                        }
+                    }
+                }
+            }
+            .taskPane()
+            .newTaskToolbar()
+            .launcherToolbar()
+        }
+        .sheet(isPresented: $creating) {
+            ClientFormView { client in router.open(.client(client.slug)) }.environment(Shared.session)
+        }
+    }
+}
+
+struct ClientDetailScreen: View {
+    @Environment(AppSession.self) private var session
+    var slug: String
+    @State private var summary: String?
+    @State private var editing: Client?
+
+    var body: some View {
+        Loaded(load: { [slug] session in try await session.get("/clients/\(slug)") as ClientDetail }, syncScope: { _ in ["client": slug] }) { detail, _ in
+            VStack(spacing: 0) {
+                PageTitle(title: detail.client.name, subtitle: ["\(detail.projects.count) projects", detail.client.linearInitiative?.name.map { "Linear: \($0)" }, detail.client.clickupWorkspace?.name.map { "ClickUp: \($0)" }, ClientDraft.describe(detail.client.rhythm).nilIfEmpty.map { "Planned on \($0)" }].compactMap { $0 }.joined(separator: " · ")) {
+                    // On the Mac these are in the window's toolbar.
+                    #if !os(macOS)
+                    HStack(spacing: 8) {
+                        Button { editing = detail.client } label: { Label("Edit", icon: "pencil") }.buttonStyle(.quiet)
+                        Button { Task { await copySummary() } } label: { Label("Copy the week's summary", icon: "clipboard") }.buttonStyle(.quiet)
+                    }
+                    #endif
+                }
+                Divider().overlay(Theme.divider)
+                ScrollView {
+                    VStack(spacing: 0) {
+                        if detail.client.retainerHours != nil { RetainerSection(client: detail.client) }
+                        ClientUsageSection(slug: detail.client.slug)
+                        GroupHeader(title: "Projects", count: detail.projects.count, icon: "folder-kanban")
+                        ForEach(detail.projects) { project in
+                            NavigationLink(value: AppRouter.Destination.project("\(detail.client.slug)/\(project.slug)")) { ProjectRow(project: project) }.buttonStyle(.plain)
+                            Divider().overlay(Theme.divider)
+                        }
+                        TaskSections(sections: [TaskSection(title: "For the client as a whole", tasks: detail.tasks.filter { !$0.isDone })], showClient: false, showProject: false, empty: "")
+                        NotesSection(clientSlug: detail.client.slug)
+                    }
+                }
+            }
+            #if os(macOS)
+            .toolbar {
+                ToolbarItemGroup(placement: .primaryAction) {
+                    Button { editing = detail.client } label: { Label("Edit", icon: "pencil").labelStyle(.titleAndIcon) }.help("Edit the client")
+                    Button { Task { await copySummary() } } label: { Label("Copy the week's summary", icon: "clipboard").labelStyle(.titleAndIcon) }
+                }
+            }
+            #endif
+        }
+        .newTaskToolbar()
+        .sheet(item: $editing) { client in ClientFormView(client: client).environment(session) }
+    }
+
+    private func copySummary() async {
+        do {
+            let result: ClientSummary = try await session.get("/clients/\(slug)/summary")
+            Pasteboard.copy(result.markdown)
+            session.show(.success, "Copied the week's summary")
+        } catch {
+            session.show(.failure, error.localizedDescription)
+        }
+    }
+}

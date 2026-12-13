@@ -197,14 +197,12 @@ fn planning_opens_on_tomorrow_from_2pm() {
 
 #[test]
 fn today_keeps_only_what_is_overdue_or_due_by_tomorrow() {
-    let tasks = vec![
-        json!({ "id": 1, "state": "open", "due_date": "2026-12-01" }),
+    let tasks = [json!({ "id": 1, "state": "open", "due_date": "2026-12-01" }),
         json!({ "id": 2, "state": "open", "due_date": "2026-12-10T00:00:00Z" }),
         json!({ "id": 3, "state": "open", "due_date": "2026-12-11" }),
         json!({ "id": 4, "state": "open", "due_date": "2026-12-12" }),
         json!({ "id": 5, "state": "open", "due_date": "2026-12-01", "planned_for": "2026-12-20" }),
-        json!({ "id": 6, "state": "open" }),
-    ];
+        json!({ "id": 6, "state": "open" })];
     let ids: Vec<u64> = tasks.iter().filter(|task| is_due_soon(task, "2026-12-10")).map(|task| num(task, "id") as u64).collect();
     assert_eq!(ids, vec![1, 2, 3]);
 }

@@ -107,6 +107,8 @@ final class AppSession {
     var usageLimits: UsageLimits?
     /// The server turned the app away: sign in (Settings, or the sign-in page that replaces the window).
     private(set) var needsSignIn = false
+    /// Whether this build is in step with the server, from the pulse (see `UpdateStatus`).
+    private(set) var updateStatus = UpdateStatus.current
     /// Who is signed in, when the server said.
     private(set) var email: String? = UserDefaults.standard.string(forKey: "signedInEmail")
     var banner: Banner?
@@ -188,6 +190,11 @@ final class AppSession {
         guard !needsSignIn, let pulse: Pulse = try? await get("/pulse", query: ["viewing": "1"]) else { return }
         let moved = Pulse.moved(from: pulseVersion, to: pulse.version)
         pulseVersion = pulse.version
+        // Said once each time it gets worse (and not again until it has changed), as a banner that can be dismissed.
+        if pulse.updateStatus != updateStatus, let message = pulse.updateStatus.message {
+            banner = Banner(kind: pulse.updateStatus == .required ? .failure : .progress, text: message)
+        }
+        updateStatus = pulse.updateStatus
         if moved { didChangeData() }
     }
 

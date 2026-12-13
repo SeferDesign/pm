@@ -8,6 +8,8 @@ import { readWithCredentials } from '../accounts.js';
 import { refreshOf, sourceNames } from '../sync.js';
 import { clearedHold } from '../holds.js';
 import { stateForStatus, writers } from '../writes.js';
+import { apiLevel, minClientLevel } from '../client-level.js';
+import { branchFor } from '../launch.js';
 import { fail, presentPick, text } from './inputs.js';
 
 export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, findProject, findTask, followUpFor, google, oauth, pulse, store, sync, taskForLaunch, v1, writeAtSource }) {
@@ -77,7 +79,8 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
   // `?viewing=1` says it is on screen, which makes the timed sync (and `pm agent`) work faster while someone is looking.
   v1.get('/pulse', async (req, res) => {
     if (req.query.viewing === '1') pulse.view();
-    res.json({ version: pulse.version(), viewing: pulse.viewing(), synced_at: pulse.syncedAt() });
+    // The levels ride along because the apps ask this every few seconds anyway (see client-level.js).
+    res.json({ version: pulse.version(), viewing: pulse.viewing(), synced_at: pulse.syncedAt(), api_level: apiLevel, min_client_level: minClientLevel });
   });
   v1.post('/sync', async (req, res) => {
     const requested = [req.body?.source, req.query.source].find(Boolean);
@@ -168,7 +171,9 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
     const options = isAgent
       ? Object.fromEntries(Object.entries({
         new_thread: body.new_thread ? true : undefined, prompt: followupPrompt || text(body.prompt)?.slice(0, 60_000),
-        provider: text(body.provider), model: text(body.model), followup: followupPrompt ? body.followup : undefined, repo
+        provider: text(body.provider), model: text(body.model), followup: followupPrompt ? body.followup : undefined, repo,
+        // The branch the agent works on, kept with the run: a task renamed later still has its usage found under this name.
+        branch: task && !followupPrompt ? branchFor(task) : undefined
       }).filter(([, value]) => value !== undefined && value !== null))
       : repo ? { repo } : null;
     const launch = await store.createLaunch({ taskId: task?.id, projectId: project.id, action, title: task?.title || project.name, options });
@@ -222,7 +227,10 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
     const plan = launch.action === 'plan' ? await store.getPlan(launch.options?.plan_id) : null;
     // A question for AI (tasks from a note) carries its request; the answer comes back with the finish.
     const ai = launch.action === 'ai' ? launch.options?.request ?? null : null;
-    return res.json({ launch, viewing: pulse.viewing(), task: task && await taskForLaunch(task), project, ...(plan?.request && { plan: { id: plan.id, ...plan.request } }), ...(ai && { ai }) });
+    // The branch chosen when it was queued wins over one worked out from the title now, which a rename would have changed.
+    const forLaunch = task && await taskForLaunch(task);
+    if (forLaunch && launch.options?.branch) forLaunch.branch = launch.options.branch;
+    return res.json({ launch, viewing: pulse.viewing(), task: forLaunch, project, ...(plan?.request && { plan: { id: plan.id, ...plan.request } }), ...(ai && { ai }) });
   });
   v1.post('/launches/:id/finish', async (req, res) => {
     const launch = (await store.getLaunch(req.params.id)) || fail(404, 'Launch not found');

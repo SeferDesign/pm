@@ -91,7 +91,7 @@ test('standing instructions go into the prompt, and a launch can carry an edited
   const launched = await inject(app, { method: 'POST', url: '/v1/launches', headers: auth, payload: { task_id: 1, action: 't3', prompt: 'Do exactly this.', model: 'claude-sonnet-5-5', provider: 'claudeAgent' } });
   assert.equal(launched.statusCode, 201);
   await inject(app, { method: 'POST', url: '/v1/launches/claim', headers: auth, payload: { host: 'mac' } });
-  assert.deepEqual(store.launches[0].options, { prompt: 'Do exactly this.', provider: 'claudeAgent', model: 'claude-sonnet-5-5' });
+  assert.deepEqual(store.launches[0].options, { prompt: 'Do exactly this.', provider: 'claudeAgent', model: 'claude-sonnet-5-5', branch: 'eng-1-fix' });
   const bare = await inject(app, { method: 'POST', url: '/v1/launches', headers: auth, payload: { task_id: 1, action: 'editor' } });
   assert.equal(bare.json().launch.options, null);
 });

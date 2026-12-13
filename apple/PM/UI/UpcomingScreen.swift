@@ -1,0 +1,184 @@
+import SwiftUI
+
+// MARK: Upcoming
+
+struct UpcomingScreen: View {
+    enum Style: String { case list, calendar }
+    /// What to show: everything (the default), only tasks, or only the events on the calendars you use for planning.
+    enum Show: String, CaseIterable { case all = "All", tasks = "Tasks", events = "Events" }
+
+    /// How far back and ahead (days) the list looks for events.
+    static let eventDaysAhead = 90
+
+    nonisolated struct Content: Sendable {
+        var tasks: [PMTask] = []
+        var events: [CalendarEvent] = []
+        /// Tasks finished on each past day of the calendar, by day.
+        var completed: [String: [PMTask]] = [:]
+        var problems: [String] = []
+    }
+
+    @State private var style = Style.list
+    @State private var show = Show.all
+    @State private var month = String(Day.today().prefix(7))
+    @State private var selected = Day.today()
+    @Environment(AppRouter.self) private var router
+
+    /// List or Calendar, and the filter beside it: the same native segmented control, so the two look alike on every platform.
+    private var viewPicker: some View {
+        Picker("View", selection: $style) {
+            Text("List").tag(Style.list)
+            Text("Calendar").tag(Style.calendar)
+        }
+        .pickerStyle(.segmented).labelsHidden()
+    }
+
+    private var showPicker: some View {
+        Picker("Show", selection: $show) {
+            ForEach(Show.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+        }
+        .pickerStyle(.segmented).labelsHidden()
+    }
+
+    /// The month's buttons: they act on the calendar, so they sit with it (in the page's title row on the Mac, under the title on
+    /// the iPhone and iPad), not in the window's toolbar.
+    private var monthButtons: some View {
+        HStack(spacing: 8) {
+            Button { step(-1) } label: { Lucide("chevron-left") }.buttonStyle(.quiet).help("Previous month").accessibilityLabel("Previous month")
+            Button("Today") { month = String(Day.today().prefix(7)); selected = Day.today() }.buttonStyle(.quiet)
+            Button { step(1) } label: { Lucide("chevron-right") }.buttonStyle(.quiet).help("Next month").accessibilityLabel("Next month")
+        }
+    }
+
+    #if !os(macOS)
+    /// On the iPhone and iPad the page's controls sit under its title, in the width the screen has: the two switches share one line
+    /// (each takes half), and the month's buttons, in the calendar, have a line of their own.
+    private var controls: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                viewPicker.frame(maxWidth: .infinity)
+                showPicker.frame(maxWidth: .infinity)
+            }
+            if style == .calendar {
+                HStack { Spacer(minLength: 0); monthButtons; Spacer(minLength: 0) }
+            }
+        }
+        .padding(.horizontal, 20).padding(.bottom, 12)
+    }
+    #endif
+
+    var body: some View {
+        let show = show, style = style
+        // Events are read for the days the page shows: the calendar's grid, or today and the 90 days ahead for the list.
+        let weeks = Day.monthWeeks(month)
+        let from = style == .calendar ? weeks.first?.first ?? Day.today() : Day.today()
+        let to = style == .calendar ? weeks.last?.last ?? Day.today() : Day.adding(Self.eventDaysAhead, to: Day.today())
+        VStack(spacing: 0) {
+            // On the Mac the switches are in the window's toolbar; the month's buttons stay with the calendar, in the title row.
+            #if os(macOS)
+            PageTitle(title: "Upcoming", subtitle: style == .calendar ? Day.monthLabel(month) : nil) {
+                if style == .calendar { monthButtons }
+            }
+            #else
+            PageTitle("Upcoming", subtitle: style == .calendar ? Day.monthLabel(month) : nil)
+            controls
+            #endif
+            Divider().overlay(Theme.divider)
+            if show != .events { CapacityBannerLoader(from: Day.today(), to: Day.adding(27, to: Day.today())) }
+            Loaded(load: { session in try await Self.load(session, show: show, style: style, from: from, to: to) }) { content, _ in
+                VStack(spacing: 0) {
+                    ForEach(content.problems, id: \.self) { Text($0).font(Theme.small).foregroundStyle(Theme.danger).padding(.horizontal, 20).padding(.top, 8).frame(maxWidth: .infinity, alignment: .leading) }
+                    if style == .calendar {
+                        UpcomingCalendar(tasks: content.tasks, events: content.events, completed: content.completed, month: month, selected: $selected, show: show)
+                    } else {
+                        ScrollView { TaskSections(sections: Self.buckets(content.tasks, events: content.events), empty: show.nothing) }
+                    }
+                }
+            }
+            // Another filter, or another month (which needs other events), reads the page again.
+            .id("\(show.rawValue)-\(style.rawValue)-\(style == .calendar ? month : "")")
+        }
+        #if os(macOS)
+        .toolbar {
+            ToolbarItemGroup(placement: .principal) {
+                viewPicker.frame(width: 150)
+                showPicker.frame(width: 190)
+            }
+        }
+        #endif
+        // ⌘T: on the calendar, back to this month with today chosen.
+        .onChange(of: router.todayRequests) {
+            guard style == .calendar else { return }
+            month = String(Day.today().prefix(7)); selected = Day.today()
+        }
+    }
+
+    /// The tasks with a day and the events in the days asked for. A server that does not know events yet still gives the tasks.
+    static func load(_ session: AppSession, show: Show, style: Style, from: String, to: String) async throws -> Content {
+        var content = Content()
+        if show != .events { content.tasks = try await session.get("/tasks", query: ["scheduled": "true", "limit": "500"]) }
+        if show != .tasks {
+            do {
+                let found: CalendarEvents = try await session.get("/calendar/events", query: ["from": from, "to": to])
+                content.events = found.events
+                content.problems = found.problems ?? []
+            } catch {
+                if show == .events { throw error }
+                content.problems = ["Events could not be read: \(error.localizedDescription)"]
+            }
+        }
+        // The calendar's past days say how many tasks were finished on them (and list them when chosen).
+        let yesterday = Day.adding(-1, to: Day.today())
+        if style == .calendar, show != .events, from <= yesterday {
+            do {
+                let found: CompletedTasks = try await session.get("/calendar/completed", query: ["from": from, "to": min(to, yesterday)])
+                content.completed = found.days
+            } catch {
+                content.problems.append("Finished tasks could not be read: \(error.localizedDescription)")
+            }
+        }
+        return content
+    }
+
+    /// Another month, with its first day (or today, in the current month) chosen.
+    private func step(_ count: Int) {
+        month = Day.addingMonths(count, to: month)
+        selected = Day.today().hasPrefix(month) ? Day.today() : "\(month)-01"
+    }
+
+    /// Overdue, today, tomorrow, the rest of this week, next week, later (weeks start on Monday), Each event is under the first of
+    /// its days that is not past (one still going on today is today's); one that is over is not overdue, and is not listed.
+    static func buckets(_ tasks: [PMTask], events: [CalendarEvent] = [], today: String = Day.today()) -> [TaskSection] {
+        let tomorrow = Day.adding(1, to: today)
+        let endOfWeek = Day.adding(6, to: Day.monday(of: today))
+        let endOfNextWeek = Day.adding(7, to: endOfWeek)
+        func name(_ day: String) -> String {
+            day < today ? "Overdue" : day == today ? "Today" : day == tomorrow ? "Tomorrow" : day <= endOfWeek ? "Later this week" : day <= endOfNextWeek ? "Next week" : "Later"
+        }
+        var lists: [String: [PMTask]] = [:]
+        for task in tasks {
+            guard let day = task.scheduledDay else { continue }
+            lists[name(day), default: []].append(task)
+        }
+        var eventLists: [String: [EventEntry]] = [:]
+        for event in events {
+            guard let day = event.days.first(where: { $0 >= today }) else { continue }
+            eventLists[name(day), default: []].append(EventEntry(event: event, day: day))
+        }
+        return ["Overdue", "Today", "Tomorrow", "Later this week", "Next week", "Later"].map { name in
+            TaskSection(title: name, tasks: (lists[name] ?? []).sorted { ($0.scheduledDay ?? "") < ($1.scheduledDay ?? "") }, tint: name == "Overdue" ? Theme.danger : Theme.secondary,
+                        events: (eventLists[name] ?? []).sorted { $0.day < $1.day })
+        }
+    }
+}
+
+extension UpcomingScreen.Show {
+    /// What the list says when there is nothing to show.
+    var nothing: String {
+        switch self {
+        case .all: "Nothing is scheduled. Plan a task from its menu, or give it a due date at its source."
+        case .tasks: "No tasks are scheduled. Plan a task from its menu, or give it a due date at its source."
+        case .events: "No events in the next \(UpcomingScreen.eventDaysAhead) days on the calendars you use."
+        }
+    }
+}

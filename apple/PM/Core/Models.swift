@@ -518,6 +518,11 @@ nonisolated struct Pulse: Decodable, Sendable {
     var version: String
     var viewing: Bool?
     var syncedAt: String?
+    /// How far the server is ahead of the clients, and the oldest it still serves (see `UpdateStatus`).
+    var apiLevel: Int?
+    var minClientLevel: Int?
+
+    var updateStatus: UpdateStatus { UpdateStatus.of(apiLevel: apiLevel, minClientLevel: minClientLevel) }
 
     /// Whether a new version means the app should read again: not the first one it sees (it has just read everything).
     static func moved(from known: String?, to version: String) -> Bool {

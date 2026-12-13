@@ -1,5 +1,6 @@
 import { MySqlStore, agentApps, defaultAgentApp } from './db/store.js';
 import { appVersion } from './version.js';
+import { apiLevel, clientLevelMiddleware, minClientLevel } from './client-level.js';
 import { bizEndpoints } from './biz.js';
 import { changesData, changesSearch, pulse as sharedPulse } from './pulse.js';
 import { createAuthRouter } from './routing/auth.js';
@@ -45,6 +46,8 @@ export function createApp({
   publicApiUrl = process.env.PUBLIC_API_URL,
   buildEnv = process.env.BUILD_ENV,
   rateLimits = {},
+  // Counts failed password sign-ins for each account (see routing/security.js); the default is made by the auth router.
+  loginThrottle,
   webhookDebounceMs = 2000,
   // Where the MCP endpoint makes its API calls: this same server, with the caller's own credential.
   mcpApiUrl = `http://127.0.0.1:${process.env.PORT || 3000}/v1`,
@@ -101,6 +104,7 @@ export function createApp({
 
   const limiters = createRateLimiters(rateLimits);
   app.use('/v1', createOriginProtection(corsAllowedOrigins));
+  app.use('/v1', clientLevelMiddleware);
   app.use('/v1/auth', limiters.auth);
   app.use(['/v1/oauth/register', '/v1/oauth/device_authorization'], limiters.register);
   app.use('/v1/auth/password-reset', limiters.reset);
@@ -109,7 +113,7 @@ export function createApp({
   // Still 200 when the database is not answering (so a deploy is not held up by a blip), but it says so for monitoring.
   app.get('/v1/health', async (req, res) => {
     const database = store.ping ? await store.ping().then(() => 'ok', () => 'unreachable') : undefined;
-    res.json({ status: 'ok', service: 'api', version: appVersion, ...(database && { database }) });
+    res.json({ status: 'ok', service: 'api', version: appVersion, api_level: apiLevel, min_client_level: minClientLevel, ...(database && { database }) });
   });
 
   const appOAuth = createOAuthRouters(store, { publicApiUrl, publicAppUrl });
@@ -150,7 +154,7 @@ export function createApp({
   app.use('/v1/mcp', createMcpHttpHandler({ apiUrl: mcpApiUrl, resourceMetadataUrl: appOAuth.resourceMetadataUrl, scopesOf: (req) => req.authScopes }));
   app.use('/v1/oauth', appOAuth.protocol);
   app.use('/v1/auth/oauth', appOAuth.account);
-  app.use('/v1/auth', createAuthRouter(store, { otpSecretEncryptionKey, sessionCookieDomain, sendResetEmail, publicAppUrl, webAuthn }));
+  app.use('/v1/auth', createAuthRouter(store, { otpSecretEncryptionKey, sessionCookieDomain, sendResetEmail, publicAppUrl, webAuthn, loginThrottle }));
 
   const v1 = express.Router();
   app.use('/v1', v1);

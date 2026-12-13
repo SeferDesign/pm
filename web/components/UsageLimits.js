@@ -22,7 +22,7 @@ export default function UsageLimits({ limits }) {
   if (!limits) return null;
   const claude = limits.claude;
   return (
-    <section className="grid gap-3 sm:grid-cols-2" data-testid="usage-limits">
+    <section className="grid gap-3" data-testid="usage-limits">
       <div className="grid gap-3 rounded-lg border border-border bg-card p-4">
         <h2 className="text-sm font-medium">Claude limits</h2>
         {claude?.available ? (
@@ -32,10 +32,6 @@ export default function UsageLimits({ limits }) {
             <p className="text-xs text-muted-foreground">Read {timeAgo(new Date(Date.parse(claude.as_of)).toISOString())} from {claude.source || 'the logs on your Mac'}. It updates when Claude runs in T3 Code.</p>
           </>
         ) : <p className="text-sm text-muted-foreground">{claude?.reason || 'Limit not available'}</p>}
-      </div>
-      <div className="grid gap-2 rounded-lg border border-border bg-card p-4">
-        <h2 className="text-sm font-medium">Codex limits</h2>
-        <p className="text-sm text-muted-foreground">{limits.codex?.reason || 'Limit not available'}</p>
       </div>
     </section>
   );

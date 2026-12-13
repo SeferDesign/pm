@@ -178,6 +178,7 @@ Everything is in [docs/cli.md](docs/cli.md). Every command takes `--json`.
 npm test          # API
 npm run test:cli  # CLI
 npm run test:apple # Mac app (needs Xcode)
+npm run test:e2e  # the web app in a browser, at desktop and phone width (after `npm ci --prefix e2e`; see below)
 npm run lint
 npm run contracts # the API's answers against contracts/ (starts a throwaway MySQL in Docker)
 ```
@@ -187,6 +188,12 @@ the CLI (`cli/src/contract_tests.rs`) and Apple (`apple/PMTests/ContractTests.sw
 that a client can't read fails a test instead of showing up in use. After a deliberate API change run `npm run contracts:update`,
 look at the diff, then `npm run test:cli` and `npm run test:apple`. The files are made from MySQL, not the in-memory store the
 other API tests use, because the two differ in places.
+
+The browser test (`e2e/`, Playwright) signs in to the built web app against the real API on an in-memory store and opens a task, at desktop and
+phone width. It is a project of its own (like `cdk/`), so the images never install it, and it uses ports 3190 and 3191 and builds into
+`web/.next-e2e`, so it never touches a running stack. One-time: `npm ci --prefix e2e && npx --prefix e2e playwright install chromium`.
+CI runs the CLI's tests (`cargo test`, `cargo clippy`) and this one on every pull request that touches what they cover; the Apple tests need a
+Mac and run by hand.
 
 ## Documentation
 

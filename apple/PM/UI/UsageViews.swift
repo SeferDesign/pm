@@ -30,6 +30,7 @@ struct UsageContent: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
+            if let reading = summary.reading, reading.available { ReadingView(reading: reading) }
             if let limits = summary.limits { LimitsView(limits: limits) }
             VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -86,6 +87,21 @@ struct UsageGroupRow: View {
     }
 }
 
+/// How the last read of the logs went: a warning for anything that makes the numbers too low or too old, then when it was and what it found.
+struct ReadingView: View {
+    var reading: UsageReading
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(reading.warnings, id: \.self) { warning in
+                Label(warning, icon: "triangle-alert").font(Theme.small).foregroundStyle(Theme.inProgress)
+            }
+            Text("Read \(reading.ageMinutes ?? 0) min ago: \(reading.files ?? 0) log files, \(reading.messages ?? 0) messages.")
+                .font(Theme.small).foregroundStyle(Theme.secondary)
+        }
+    }
+}
+
 /// Claude's five-hour and weekly windows from the last reading (with how old it is), or why there is no reading.
 struct LimitsView: View {
     var limits: UsageLimits
@@ -100,7 +116,6 @@ struct LimitsView: View {
             } else {
                 Text(limits.claude.reason ?? "Limit not available").font(Theme.small).foregroundStyle(Theme.secondary)
             }
-            Text(limits.codex.reason ?? "Limit not available").font(Theme.small).foregroundStyle(Theme.secondary)
         }
         .padding(14).frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.raised, in: RoundedRectangle(cornerRadius: 8))

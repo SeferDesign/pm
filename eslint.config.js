@@ -6,7 +6,7 @@ import jsxA11y from 'eslint-plugin-jsx-a11y';
 
 export default [
   {
-    ignores: ['**/node_modules/**', 'web/.next/**', 'web/out/**', 'docs/**', 'docker/**', 'cli/**', 'cdk/cdk.out/**']
+    ignores: ['**/node_modules/**', 'web/.next/**', 'web/.next-e2e/**', 'web/out/**', 'e2e/test-results/**', 'docs/**', 'docker/**', 'cli/**', 'cdk/cdk.out/**']
   },
   js.configs.recommended,
   {
@@ -14,8 +14,15 @@ export default [
     linterOptions: { reportUnusedDisableDirectives: 'error' },
     rules: {
       // Unused catch bindings and underscore-prefixed names are deliberate.
-      'no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_', caughtErrors: 'none', ignoreRestSiblings: true }]
+      'no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_', caughtErrors: 'none', ignoreRestSiblings: true }],
+      // A file this long is more than one thing: split it before it grows (the Rust and Swift files have a limit too: scripts/file-size.test.mjs).
+      'max-lines': ['error', { max: 600, skipBlankLines: true, skipComments: true }]
     }
+  },
+  {
+    // A test reads as one story and a fixture is data: neither is split to a size.
+    files: ['**/test/**', '**/test-support/**', '**/*.test.{js,mjs}'],
+    rules: { 'max-lines': 'off' }
   },
   {
     // The Next.js client: React components (JSX) that run in the browser and on the server.

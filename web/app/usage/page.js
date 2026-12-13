@@ -6,6 +6,7 @@ import FilterSelect from '../../components/FilterSelect.js';
 import Notice from '../../components/Notice.js';
 import PageHeading from '../../components/PageHeading.js';
 import UsageLimits from '../../components/UsageLimits.js';
+import UsageReading from '../../components/UsageReading.js';
 import { Button } from '../../components/ui/button.js';
 
 export const metadata = { title: 'Usage' };
@@ -56,6 +57,7 @@ export default async function UsagePage({ searchParams }) {
         <FilterSelect name="by" defaultValue={by} className="w-40" aria-label="Group by" options={Object.entries(groupings).map(([value, text]) => ({ value, label: text, icon: groupingIcons[value] }))} />
         <Button type="submit" variant="outline" size="sm">Show</Button>
       </form>
+      <UsageReading reading={data.reading} />
       <UsageLimits limits={data.limits} />
       <section className="grid gap-1 rounded-lg border border-border bg-card p-4">
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">

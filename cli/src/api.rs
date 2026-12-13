@@ -1,5 +1,6 @@
 //! The only code that talks to the pm API.
 
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
 use anyhow::Result;
@@ -8,6 +9,19 @@ use ureq::tls::{RootCerts, TlsConfig};
 
 use crate::config::Config;
 use crate::out::coded;
+
+/// How far this `pm` is in step with the API (see api/src/client-level.js, which says when each number changes). It goes up with
+/// `api_level` in the same pull request; contracts/client-level.json and a test here hold the three together.
+pub const CLIENT_LEVEL: u32 = 1;
+
+/// The newest `X-PM-API-Level` any answer in this run carried (0 until one has).
+static SERVER_LEVEL: AtomicU32 = AtomicU32::new(0);
+
+/// A line for stderr when the server is ahead of this `pm`, so a stale install is noticed before it misreads something.
+pub fn update_notice() -> Option<String> {
+    let server = SERVER_LEVEL.load(Ordering::Relaxed);
+    (server > CLIENT_LEVEL).then(|| "A newer pm is available for this server. Update it: `npm run cli:install` in the pm repository, then `pm agent install`.".to_string())
+}
 
 pub struct Api {
     agent: ureq::Agent,
@@ -109,12 +123,13 @@ impl Api {
         let body = body.cloned().unwrap_or(Value::Null);
         // pm's server words times the way the terminal's language does ("8:50 pm" or "20:50").
         let language = crate::clock::accept_language().unwrap_or_else(|| "en-US".into());
+        let level = CLIENT_LEVEL.to_string();
         let sent = match method {
-            "GET" => self.agent.get(&url).header("Authorization", &auth).header("Accept-Language", &language).call(),
-            "DELETE" => self.agent.delete(&url).header("Authorization", &auth).header("Accept-Language", &language).call(),
-            "PATCH" => self.agent.patch(&url).header("Authorization", &auth).header("Accept-Language", &language).send_json(&body),
-            "PUT" => self.agent.put(&url).header("Authorization", &auth).header("Accept-Language", &language).send_json(&body),
-            _ => self.agent.post(&url).header("Authorization", &auth).header("Accept-Language", &language).send_json(&body),
+            "GET" => self.agent.get(&url).header("Authorization", &auth).header("Accept-Language", &language).header("X-PM-Client-Level", &level).call(),
+            "DELETE" => self.agent.delete(&url).header("Authorization", &auth).header("Accept-Language", &language).header("X-PM-Client-Level", &level).call(),
+            "PATCH" => self.agent.patch(&url).header("Authorization", &auth).header("Accept-Language", &language).header("X-PM-Client-Level", &level).send_json(&body),
+            "PUT" => self.agent.put(&url).header("Authorization", &auth).header("Accept-Language", &language).header("X-PM-Client-Level", &level).send_json(&body),
+            _ => self.agent.post(&url).header("Authorization", &auth).header("Accept-Language", &language).header("X-PM-Client-Level", &level).send_json(&body),
         };
         self.finish(sent)
     }
@@ -141,6 +156,9 @@ impl Api {
     fn finish(&self, sent: Result<ureq::http::Response<ureq::Body>, ureq::Error>) -> Result<(u16, Value)> {
         let mut response = sent.map_err(|error| coded("offline", format!("could not reach {}: {error}. Is the stack running (`npm start`)?", self.base)))?;
         let status = response.status().as_u16();
+        if let Some(level) = response.headers().get("x-pm-api-level").and_then(|value| value.to_str().ok()).and_then(|value| value.parse::<u32>().ok()) {
+            SERVER_LEVEL.fetch_max(level, Ordering::Relaxed);
+        }
         let json = response.body_mut().read_json::<Value>().unwrap_or(Value::Null);
         Ok((status, json))
     }
@@ -155,6 +173,7 @@ impl Api {
             401 => coded("unauthorized", format!("{detail}. Run `pm login` to sign in")),
             400 => coded("invalid_input", detail),
             404 => coded("not_found", detail),
+            426 => coded("update_required", detail),
             409 => coded("conflict", detail),
             _ => anyhow::anyhow!(detail),
         })
@@ -164,6 +183,15 @@ impl Api {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_server_ahead_of_this_pm_says_to_update_and_one_in_step_says_nothing() {
+        SERVER_LEVEL.store(CLIENT_LEVEL, Ordering::Relaxed);
+        assert!(update_notice().is_none());
+        SERVER_LEVEL.store(CLIENT_LEVEL + 1, Ordering::Relaxed);
+        assert!(update_notice().is_some_and(|notice| notice.contains("cli:install")));
+        SERVER_LEVEL.store(0, Ordering::Relaxed);
+    }
 
     #[test]
     fn urls_lose_their_trailing_v1() {

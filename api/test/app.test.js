@@ -88,7 +88,7 @@ test('launches are queued for the agent, claimed once, and finished', async () =
   assert.deepEqual((await inject(app, { url: '/v1/tasks/1', headers: auth })).json().threads, ['https://app.t3.codes/threads/env/thread-1']);
   await inject(app, { method: 'POST', url: '/v1/launches', headers: auth, payload: { task_id: 1, action: 't3', new_thread: true } });
   const again = (await inject(app, { method: 'POST', url: '/v1/launches/claim', headers: auth, payload: { host: 'mac' } })).json();
-  assert.deepEqual([again.launch.options, again.task.threads.length], [{ new_thread: true }, 1]);
+  assert.deepEqual([again.launch.options, again.task.threads.length], [{ branch: '7-move-dns', new_thread: true }, 1]);
   await inject(app, { method: 'POST', url: `/v1/launches/${again.launch.id}/finish`, headers: auth, payload: { ok: true } });
   const agent = (await inject(app, { url: '/v1/agent', headers: auth })).json();
   assert.equal(agent.online, true);
@@ -160,7 +160,7 @@ test('a project with several folders needs a launch to choose one', async () => 
   const queued = await launch({ action: 'editor', repo: '/Users/me/sites/api' });
   assert.deepEqual([queued.statusCode, queued.json().launch.options], [201, { repo: '/Users/me/sites/api' }]);
   const t3 = await launch({ action: 't3', repo: '/Users/me/sites/web', new_thread: true });
-  assert.deepEqual(t3.json().launch.options, { new_thread: true, repo: '/Users/me/sites/web' });
+  assert.deepEqual(t3.json().launch.options, { new_thread: true, repo: '/Users/me/sites/web', branch: '7-move-dns' });
   // A thread already started for the task is reopened wherever it is, so that needs no folder.
   const claim = (await inject(app, { method: 'POST', url: '/v1/launches/claim', headers: auth, payload: { host: 'mac' } })).json();
   await inject(app, { method: 'POST', url: `/v1/launches/${claim.launch.id}/finish`, headers: auth, payload: { ok: true } });

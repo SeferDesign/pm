@@ -6,10 +6,17 @@ description: >-
   commits deep (fetch-depth: 2): on a pull request, HEAD is GitHub's merge of the branch into its base, and its first
   parent is the base, so the diff between them is exactly the pull request's changes.
 
+  The output `cli` is 'false' when a pull request changes neither the CLI (cli/) nor the API contracts it is tested against
+  (contracts/), so the Rust job can skip its build; it is 'true' for anything else, including every run that is not a pull
+  request.
+
 outputs:
   code:
     description: "'true' when something other than the ignored files changed."
     value: ${{ steps.diff.outputs.code }}
+  cli:
+    description: "'true' when the CLI or the API contracts changed."
+    value: ${{ steps.diff.outputs.cli }}
 
 runs:
   using: composite
@@ -18,8 +25,11 @@ runs:
       shell: bash
       run: |
         code=true
+        cli=true
         if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]] && files="$(git diff --name-only HEAD^1 HEAD)" && [[ -n "$files" ]]; then
           if ! grep -qvE '^(apple|cli|docs)/|\.md$' <<<"$files"; then code=false; fi
+          if ! grep -qE '^(cli|contracts)/' <<<"$files"; then cli=false; fi
         fi
         echo "code=$code" >> "$GITHUB_OUTPUT"
-        echo "Needs checking: $code" >> "$GITHUB_STEP_SUMMARY"
+        echo "cli=$cli" >> "$GITHUB_OUTPUT"
+        echo "Needs checking: $code (CLI: $cli)" >> "$GITHUB_STEP_SUMMARY"
