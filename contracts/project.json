@@ -23,7 +23,7 @@
   "assigned_only": true,
   "created_at": "2026-01-01T00:00:00.000Z",
   "updated_at": "2026-01-01T00:00:00.000Z",
-  "client_auto_pr": 0,
+  "client_auto_pr": false,
   "client_slug": "acme",
   "client_name": "Acme",
   "repo_path": null,
