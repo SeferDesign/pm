@@ -17,7 +17,7 @@ struct SettingsView: View {
 
 /// The topics of Settings, the same on the Mac (a sidebar beside the topic) and on the iPhone and iPad (a list that opens the topic).
 private enum SettingsPane: String, CaseIterable, Identifiable {
-    case general, account, tasks, planning, agents, notifications, callTranscription, shortcuts, connection, about
+    case general, account, tasks, planning, agents, notifications, callTranscription, shortcuts, permissions, connection, about
     var id: String { rawValue }
     var title: String {
         switch self {
@@ -29,6 +29,7 @@ private enum SettingsPane: String, CaseIterable, Identifiable {
         case .notifications: "Notifications"
         case .callTranscription: "Call Transcription"
         case .shortcuts: "Keyboard Shortcuts"
+        case .permissions: "Permissions"
         case .connection: "Connection"
         case .about: "About"
         }
@@ -43,6 +44,7 @@ private enum SettingsPane: String, CaseIterable, Identifiable {
         case .notifications: "bell"
         case .callTranscription: "audio-lines"
         case .shortcuts: "keyboard"
+        case .permissions: "shield-check"
         case .connection: "link-2"
         case .about: "info"
         }
@@ -71,6 +73,7 @@ private struct SettingsPaneForm: View {
             case .planning: CalendarsSection()
             case .agents: AgentAppSection()
             case .notifications: NotificationsSection()
+            case .permissions: PermissionsSection()
             case .connection: ConnectionSection()
             case .about: AboutSection()
             #if os(macOS)

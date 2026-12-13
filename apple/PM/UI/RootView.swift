@@ -360,23 +360,35 @@ struct BannerView: View {
 
     var body: some View {
         if let banner = session.banner {
-            HStack(spacing: 8) {
-                Lucide(banner.kind == .failure ? "triangle-alert" : banner.kind == .success ? "circle-check" : "hourglass")
-                    .foregroundStyle(banner.kind == .failure ? Theme.danger : banner.kind == .success ? Theme.success : Theme.inProgress)
-                Text(banner.text).font(Theme.body).lineLimit(3)
-                if let action = banner.action {
-                    Button(action.label) { session.banner = nil; action.perform() }.buttonStyle(.quiet)
-                }
-            }
-            .padding(.horizontal, 14).padding(.vertical, 10)
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
-            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.divider))
-            .shadow(color: .black.opacity(0.2), radius: 12, y: 4)
-            .frame(maxWidth: 520)
-            .transition(.move(edge: .bottom).combined(with: .opacity))
-            .onTapGesture { session.banner = nil }
-            .accessibilityElement(children: .combine)
+            BannerCard(kind: banner.kind, text: banner.text, action: banner.action, dismiss: { session.banner = nil })
+                .transition(.move(edge: .bottom).combined(with: .opacity))
         }
+    }
+}
+
+/// The banner itself: shown over the main window by `BannerView`, and over every app by the Mac's `ToastPanel`.
+struct BannerCard: View {
+    var kind: Banner.Kind
+    var text: String
+    var action: BannerAction?
+    var dismiss: () -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            Lucide(kind == .failure ? "triangle-alert" : kind == .success ? "circle-check" : "hourglass")
+                .foregroundStyle(kind == .failure ? Theme.danger : kind == .success ? Theme.success : Theme.inProgress)
+            Text(text).font(Theme.body).lineLimit(3).fixedSize(horizontal: false, vertical: true)
+            if let action {
+                Button(action.label) { dismiss(); action.perform() }.buttonStyle(.quiet)
+            }
+        }
+        .padding(.horizontal, 14).padding(.vertical, 10)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.divider))
+        .shadow(color: .black.opacity(0.2), radius: 12, y: 4)
+        .frame(maxWidth: 520)
+        .onTapGesture { dismiss() }
+        .accessibilityElement(children: .combine)
     }
 }
 

@@ -702,3 +702,24 @@ struct CapacityBannerLoader: View {
             .task(id: "\(session.revision)-\(from)-\(to)") { warnings = await session.capacityWarnings(from: from, to: to) }
     }
 }
+
+/// An icon and a word in one color: a state (Allowed, Not allowed) never carried by the color alone.
+struct StatusText: View {
+    var text: String
+    var icon: String
+    var color: Color
+
+    init(_ text: String, icon: String, color: Color) {
+        self.text = text
+        self.icon = icon
+        self.color = color
+    }
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Lucide(icon, size: 13)
+            Text(text)
+        }
+        .font(Theme.small).foregroundStyle(color)
+    }
+}

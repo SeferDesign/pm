@@ -12,6 +12,9 @@ struct NewTaskView: View {
     var projectRef: String?
     /// Text to start the description with: what was selected or shared into pm.
     var prefill = ""
+    /// Text to start the title with (a short selection), and whether to write one from `prefill` (a longer selection).
+    var prefillTitle = ""
+    var writeTitle = false
     /// Set when the form is not a sheet (the Mac's floating window): what closes it.
     var onClose: (() -> Void)?
 
@@ -33,6 +36,7 @@ struct NewTaskView: View {
     @State private var hasDue = false
     @State private var due = Date()
     @State private var saving = false
+    @State private var writingTitle = false
     @State private var error: String?
     @FocusState private var titleFocused: Bool
 
@@ -97,7 +101,7 @@ struct NewTaskView: View {
                 }
             }
             Section {
-                TextField("Title", text: $title).focused($titleFocused)
+                TextField(writingTitle ? "Writing a title…" : "Title", text: $title).focused($titleFocused)
             }
             Section {
                 Group {
@@ -149,8 +153,10 @@ struct NewTaskView: View {
         .formStyle(.grouped)
         .task {
             if details.isEmpty { details = prefill }
+            if title.isEmpty { title = prefillTitle }
             await load()
         }
+        .task { await suggestTitle() }
         #if os(macOS)
         .onAppear { titleFocused = true }
         #endif
@@ -162,6 +168,15 @@ struct NewTaskView: View {
 
     private var rememberedDestinations: [String: String] {
         (try? JSONDecoder().decode([String: String].self, from: Data(lastDestinations.utf8))) ?? [:]
+    }
+
+    /// A longer selection arrives as the description: its title is written while the form is already open, and left alone if you started one.
+    private func suggestTitle() async {
+        guard writeTitle, title.isEmpty, !prefill.isEmpty else { return }
+        writingTitle = true
+        let written = await TaskTitleWriter.title(for: prefill)
+        writingTitle = false
+        if title.isEmpty { title = written }
     }
 
     private func close() {
@@ -220,10 +235,17 @@ struct NewTaskView: View {
             }
             session.didChangeData()
             // The new task is one tap away: the banner opens it (in the main window on the Mac).
-            session.show(.success, made.message ?? "Task created", action: BannerAction(label: "Open") {
+            let open = BannerAction(label: "Open") {
                 Shared.router.openTask(made.id)
                 MainWindow.show()
-            })
+            }
+            let said = made.message ?? "Task created"
+            #if os(macOS)
+            // The window closes and hands the screen back, so with another app in front the answer is a toast over everything.
+            ToastPanel.confirm(said, action: open, session: session, inSheet: onClose == nil)
+            #else
+            session.show(.success, said, action: open)
+            #endif
             close()
         } catch {
             self.error = error.localizedDescription
