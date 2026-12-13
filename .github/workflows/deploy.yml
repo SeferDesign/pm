@@ -3,12 +3,12 @@ name: Deploy
 on:
   push:
     branches: [main, master]
-    # A push that changes only the Apple app (apple/), the CLI (cli/), the docs or Markdown files has nothing for the
-    # cloud: the images never contain them (see .dockerignore), so there is no deploy and no release. Any other file in
-    # the push deploys as usual, and a manual run (workflow_dispatch) always deploys.
+    # A push that changes only the docs or Markdown files is neither deployed nor released. A push that changes only the
+    # Apple app (apple/) or the CLI (cli/) has nothing for the cloud (the images never contain them, see .dockerignore),
+    # so it is not deployed, but it is still released: a release is a new version of every client, and that is what the
+    # clients compare themselves with. Any other file in the push deploys and releases, and a manual run
+    # (workflow_dispatch) always deploys.
     paths-ignore:
-      - 'apple/**'
-      - 'cli/**'
       - 'docs/**'
       - '**/*.md'
   workflow_dispatch:
@@ -22,6 +22,29 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # Whether the push changes anything the cloud runs. Only the Apple app (apple/), the CLI (cli/), the docs and Markdown
+  # files do not, and a push of only those is released without a deploy. Any doubt (a manual run, an unreadable
+  # comparison) says it does, so the deploy is never skipped by mistake.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      server: ${{ steps.diff.outputs.server }}
+    steps:
+      - id: diff
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          server=true
+          if [[ "$GITHUB_EVENT_NAME" == "push" && "$BEFORE" =~ [1-9a-f] ]] \
+            && files="$(gh api "repos/$GITHUB_REPOSITORY/compare/$BEFORE...$GITHUB_SHA" --paginate --jq '.files[].filename')" \
+            && [[ -n "$files" ]]; then
+            if ! grep -qvE '^(apple|cli|docs)/|\.md$' <<<"$files"; then server=false; fi
+          fi
+          echo "server=$server" >> "$GITHUB_OUTPUT"
+          echo "Changes something the cloud runs: $server" >> "$GITHUB_STEP_SUMMARY"
+
   # The same lint (with the CDK type-check) and tests that run on pull requests, including the MySQL store tests.
   # A push to the default branch skips it: master only takes pull requests whose `check` passed on a branch that was up
   # to date with it (see the master ruleset), so the commit being deployed is exactly what that run tested. A manual run
@@ -31,9 +54,10 @@ jobs:
     uses: ./.github/workflows/ci.yml
 
   deploy:
-    needs: [verify]
-    # verify is skipped on the default branch, which would skip this job too; only a failure should stop it.
-    if: ${{ !cancelled() && !failure() }}
+    needs: [changes, verify]
+    # verify is skipped on the default branch, which would skip this job too; only a failure should stop it. A push that
+    # changes nothing the cloud runs is not deployed (it is still released, below).
+    if: ${{ !cancelled() && !failure() && needs.changes.outputs.server == 'true' }}
     # Native arm64 so the t4g images build without QEMU emulation.
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 45
@@ -110,22 +134,29 @@ jobs:
           INSTANCE_TYPE: ${{ vars.INSTANCE_TYPE }}
           OIDC_SUBJECT_PREFIX: ${{ vars.OIDC_SUBJECT_PREFIX }}
 
-  # Tags the commit that was just deployed and publishes the release with generated notes. It runs only after the
-  # deploy succeeded, so every tag is a version that really went out.
+  # Tags the commit and publishes the release with generated notes. After a deploy it is the version that was just
+  # deployed, so every tag of a deployed push is a version that really went out. A push of only the Apple app or the CLI
+  # has no deploy, so it takes the next number itself: the clients are what changed, and "latest release" moves with them.
   release:
-    needs: deploy
+    needs: [changes, deploy]
     # A skipped job skips everything after it unless the condition says otherwise, and verify is skipped on the default
     # branch (as deploy notes), so each job after deploy checks for cancellation and failure itself.
-    if: ${{ !cancelled() && !failure() && needs.deploy.outputs.release == 'true' }}
+    if: >-
+      ${{ !cancelled() && !failure() && (needs.deploy.outputs.release == 'true' ||
+      (needs.changes.outputs.server == 'false' && github.ref_name == github.event.repository.default_branch)) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v7
+
+      # The runs of this workflow queue one at a time, so the number cannot be handed out twice here either.
       - name: Create the release
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.deploy.outputs.version }}
         run: |
+          VERSION="${VERSION:-$(node scripts/next-version.mjs)}"
           gh release create "$VERSION" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$VERSION" --generate-notes
           echo "Released $VERSION" >> "$GITHUB_STEP_SUMMARY"
