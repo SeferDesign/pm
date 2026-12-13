@@ -68,6 +68,13 @@ enum ImagePaste {
         }
     }
 
+    /// Whether a pasteboard that holds a picture means the picture: when it has no text, or only the address of the picture (copying an image
+    /// in a browser puts its URL there too). Text with more to it is what was copied (a spreadsheet cell comes with a picture of itself).
+    static func prefersImage(overText text: String?) -> Bool {
+        guard let text = text?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return true }
+        return text.range(of: #"^https?://\S+$"#, options: .regularExpression) != nil
+    }
+
     /// `text` with the first `old` replaced by `new`; the range changed. The placeholder's own line break is taken along when it is only being removed.
     static func range(of old: String, in text: NSString) -> NSRange? {
         var found = text.range(of: old)
@@ -146,20 +153,41 @@ enum MarkdownHighlighter {
 }
 
 #if os(macOS)
-/// An NSTextView that takes a picture from the pasteboard (a screenshot, or an image file copied in Finder) when there is no text to paste.
-private final class PasteTextView: NSTextView {
+/// An NSTextView that takes a picture from the pasteboard (a screenshot, an image copied from a page or an app, or an image file copied
+/// in Finder) when there is no text to paste. A plain text view treats a pasteboard with only an image as nothing to paste and greys
+/// Paste out, so it says it can read images and keeps Paste switched on for them.
+final class PasteTextView: NSTextView {
     var onImage: ((Data) -> Void)?
 
-    override func paste(_ sender: Any?) {
-        if let data = Self.pastedImage(), let onImage { onImage(data) } else { super.paste(sender) }
+    override var readablePasteboardTypes: [NSPasteboard.PasteboardType] {
+        onImage == nil ? super.readablePasteboardTypes : super.readablePasteboardTypes + [.png, .tiff, .fileURL]
     }
 
-    private static func pastedImage() -> Data? {
-        let board = NSPasteboard.general
-        guard board.string(forType: .string) == nil else { return nil }
-        if let data = board.data(forType: .png) ?? board.data(forType: .tiff) { return data }
-        let files = board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true, .urlReadingContentsConformToTypes: ["public.image"]]) as? [URL]
-        return files?.first.flatMap { try? Data(contentsOf: $0) }
+    override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
+        if item.action == #selector(paste(_:)), onImage != nil, Self.hasImage(.general) { return true }
+        return super.validateUserInterfaceItem(item)
+    }
+
+    override func paste(_ sender: Any?) {
+        if let onImage, let data = Self.pastedImage(from: .general) { onImage(data) } else { super.paste(sender) }
+    }
+
+    private static func imageFiles(_ board: NSPasteboard) -> [URL] {
+        board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true, .urlReadingContentsConformToTypes: ["public.image"]]) as? [URL] ?? []
+    }
+
+    /// Whether a picture is there to paste, and no text that is the point of the paste.
+    static func hasImage(_ board: NSPasteboard) -> Bool {
+        if !imageFiles(board).isEmpty { return true }
+        guard board.availableType(from: [.png, .tiff]) != nil else { return false }
+        return ImagePaste.prefersImage(overText: board.string(forType: .string))
+    }
+
+    static func pastedImage(from board: NSPasteboard) -> Data? {
+        // An image file copied in Finder also puts its name on the pasteboard as text: the file is what was copied.
+        if let file = imageFiles(board).first, let data = try? Data(contentsOf: file) { return data }
+        guard hasImage(board) else { return nil }
+        return board.data(forType: .png) ?? board.data(forType: .tiff)
     }
 }
 
@@ -292,13 +320,15 @@ private struct Representable: NSViewRepresentable {
 private final class PasteTextView: UITextView {
     var onImage: ((Data) -> Void)?
 
-    private var pastedImage: Data? {
-        guard onImage != nil, !UIPasteboard.general.hasStrings, UIPasteboard.general.hasImages else { return nil }
-        return UIPasteboard.general.image?.pngData()
+    private var hasImage: Bool {
+        let board = UIPasteboard.general
+        return onImage != nil && board.hasImages && ImagePaste.prefersImage(overText: board.hasStrings ? board.string : nil)
     }
 
+    private var pastedImage: Data? { hasImage ? UIPasteboard.general.image?.pngData() : nil }
+
     override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
-        if action == #selector(paste(_:)), onImage != nil, !UIPasteboard.general.hasStrings, UIPasteboard.general.hasImages { return true }
+        if action == #selector(paste(_:)), hasImage { return true }
         return super.canPerformAction(action, withSender: sender)
     }
 
