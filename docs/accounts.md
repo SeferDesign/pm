@@ -97,16 +97,20 @@ you are only a member (say a client's organisation) you cannot do that, and GitH
 token is not an OAuth app, so those restrictions do not apply to it: it can read what the token was given and you can already see.
 
 Under **Accounts → GitHub → Or connect with a personal access token**, paste a token and, if you like, a name for it ("Acme Corp").
-pm asks GitHub who the token belongs to, and keeps it, encrypted, like every other token. A **fine-grained token** is the better
-choice: at github.com → Settings → Developer settings → Personal access tokens → Fine-grained tokens, pick the organisation as the
-**resource owner** (a fine-grained token covers one owner, so make one per organisation), the repositories, and these permissions:
+pm asks GitHub who the token belongs to, and keeps it, encrypted, like every other token. At github.com → Settings → Developer
+settings → Personal access tokens there are two kinds:
 
-- **Read**: Metadata, Issues, Pull requests, Commit statuses and Checks (what pm syncs and shows on a pull request).
-- **Write**: Issues and Pull requests, to start, finish or close them from pm.
+- **Fine-grained** (tighter): pick the organisation as the **resource owner** (a fine-grained token covers one owner, so make one per
+  organisation), its repositories, and **Read** access to Metadata, Issues, Pull requests, Commit statuses and Checks, plus **Write**
+  access to Issues and Pull requests if you want to start, finish or close them from pm. It only works when the organisation has
+  allowed fine-grained tokens. If the organisation is not offered as resource owner, or none of its repositories are listed under
+  **Select repositories**, either the organisation has not allowed them (and you cannot change that) or you are an *outside
+  collaborator* on its repositories, which fine-grained tokens cannot reach. Use a classic token then.
+- **Tokens (classic)**: with the `repo` scope (and `read:org` for organisation membership). It sees every repository you can, outside
+  collaborator ones included, so use it when a fine-grained token cannot be made. An organisation can also forbid classic tokens, or, with
+  SAML single sign-on, need **Configure SSO → Authorize** beside the token on GitHub.
 
-Some organisations make members' tokens wait for an owner's approval, or only allow classic tokens; a token that is waiting reads nothing
-until it is approved. A classic token with `repo` and `read:org` works too, and for an organisation with SAML single sign-on needs **Configure SSO → Authorize**
-beside it on GitHub.
+Some organisations make members' tokens wait for an owner's approval; a token that is waiting reads nothing until it is approved.
 
 Each token is its own account (**Token** beside its id), even when the same person owns several, so connecting a second token never
 replaces the first. It works everywhere an OAuth account does: a project can be pinned to it, and the repositories it can see are offered

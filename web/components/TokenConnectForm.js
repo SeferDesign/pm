@@ -18,7 +18,7 @@ const forms = {
     label: 'GitHub',
     fields: [{ name: 'name', label: 'GitHub token name', placeholder: 'What it is for, such as the organisation (optional)', required: false }],
     token: { label: 'GitHub personal access token', placeholder: 'github_pat_…' },
-    help: 'For repositories whose organisation does not let pm\'s app in. At github.com → Settings → Developer settings → Personal access tokens → Fine-grained tokens, choose the organisation as resource owner and the repositories, with read access to Issues, Pull requests, Commit statuses and Checks (and Metadata), plus write access to Issues and Pull requests to start and finish them. The organisation may need to approve the token. It is kept encrypted.'
+    help: 'For repositories whose organisation does not let pm\'s app in. Make a token at github.com → Settings → Developer settings → Personal access tokens. A fine-grained token is tighter: choose the organisation as resource owner, its repositories, and read access to Issues, Pull requests, Commit statuses and Checks (plus write access to Issues and Pull requests to start and finish them). If the organisation is not offered, or its repositories are not listed under Select repositories (it has not allowed fine-grained tokens, or you are an outside collaborator), make a Tokens (classic) token with the repo scope instead. The organisation may need to approve it, or you to authorize it for SSO. It is kept encrypted.'
   },
   bitbucket: {
     label: 'Bitbucket',
