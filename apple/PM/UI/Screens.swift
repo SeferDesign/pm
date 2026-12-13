@@ -312,14 +312,44 @@ struct UpcomingScreen: View {
     @State private var selected = Day.today()
     @Environment(AppRouter.self) private var router
 
-    /// List or Calendar: the same native segmented control as the Show filter beside it, so the two look alike on every platform.
+    /// List or Calendar, and the filter beside it: the same native segmented control, so the two look alike on every platform.
     private var viewPicker: some View {
         Picker("View", selection: $style) {
             Text("List").tag(Style.list)
             Text("Calendar").tag(Style.calendar)
         }
-        .pickerStyle(.segmented).labelsHidden().frame(width: 150)
+        .pickerStyle(.segmented).labelsHidden()
     }
+
+    private var showPicker: some View {
+        Picker("Show", selection: $show) {
+            ForEach(Show.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+        }
+        .pickerStyle(.segmented).labelsHidden()
+    }
+
+    #if !os(macOS)
+    /// On the iPhone and iPad the page's controls sit under its title, in the width the screen has: the two switches share one line
+    /// (each takes half), and the month's buttons, in the calendar, have a line of their own.
+    private var controls: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 8) {
+                viewPicker.frame(maxWidth: .infinity)
+                showPicker.frame(maxWidth: .infinity)
+            }
+            if style == .calendar {
+                HStack(spacing: 8) {
+                    Spacer(minLength: 0)
+                    Button { step(-1) } label: { Lucide("chevron-left") }.buttonStyle(.quiet).accessibilityLabel("Previous month")
+                    Button("Today") { month = String(Day.today().prefix(7)); selected = Day.today() }.buttonStyle(.quiet)
+                    Button { step(1) } label: { Lucide("chevron-right") }.buttonStyle(.quiet).accessibilityLabel("Next month")
+                    Spacer(minLength: 0)
+                }
+            }
+        }
+        .padding(.horizontal, 20).padding(.bottom, 12)
+    }
+    #endif
 
     var body: some View {
         let show = show, style = style
@@ -328,23 +358,11 @@ struct UpcomingScreen: View {
         let from = style == .calendar ? weeks.first?.first ?? Day.today() : Day.today()
         let to = style == .calendar ? weeks.last?.last ?? Day.today() : Day.adding(Self.eventDaysAhead, to: Day.today())
         VStack(spacing: 0) {
-            PageTitle(title: "Upcoming", subtitle: style == .calendar ? Day.monthLabel(month) : nil) {
-                // On the Mac these are in the window's toolbar; the iPhone and iPad keep them in the title row.
-                #if !os(macOS)
-                HStack(spacing: 8) {
-                    viewPicker
-                    Picker("Show", selection: $show) {
-                        ForEach(Show.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                    }
-                    .pickerStyle(.segmented).labelsHidden().frame(width: 190)
-                    if style == .calendar {
-                        Button { step(-1) } label: { Lucide("chevron-left") }.buttonStyle(.quiet).accessibilityLabel("Previous month")
-                        Button("Today") { month = String(Day.today().prefix(7)); selected = Day.today() }.buttonStyle(.quiet)
-                        Button { step(1) } label: { Lucide("chevron-right") }.buttonStyle(.quiet).accessibilityLabel("Next month")
-                    }
-                }
-                #endif
-            }
+            // On the Mac the switches are in the window's toolbar.
+            PageTitle("Upcoming", subtitle: style == .calendar ? Day.monthLabel(month) : nil)
+            #if !os(macOS)
+            controls
+            #endif
             Divider().overlay(Theme.divider)
             if show != .events { CapacityBannerLoader(from: Day.today(), to: Day.adding(27, to: Day.today())) }
             Loaded(load: { session in try await Self.load(session, show: show, style: style, from: from, to: to) }) { content, _ in
@@ -363,11 +381,8 @@ struct UpcomingScreen: View {
         #if os(macOS)
         .toolbar {
             ToolbarItemGroup(placement: .principal) {
-                viewPicker
-                Picker("Show", selection: $show) {
-                    ForEach(Show.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                }
-                .pickerStyle(.segmented).labelsHidden().frame(width: 190)
+                viewPicker.frame(width: 150)
+                showPicker.frame(width: 190)
                 if style == .calendar {
                     Button { step(-1) } label: { Lucide("chevron-left", size: 16) }.help("Previous month").accessibilityLabel("Previous month")
                     Button("Today") { month = String(Day.today().prefix(7)); selected = Day.today() }
