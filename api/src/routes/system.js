@@ -8,6 +8,7 @@ import { readWithCredentials } from '../accounts.js';
 import { refreshOf, sourceNames } from '../sync.js';
 import { clearedHold } from '../holds.js';
 import { stateForStatus, writers } from '../writes.js';
+import { apiLevel, minClientLevel } from '../client-level.js';
 import { branchFor } from '../launch.js';
 import { fail, presentPick, text } from './inputs.js';
 
@@ -78,7 +79,8 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
   // `?viewing=1` says it is on screen, which makes the timed sync (and `pm agent`) work faster while someone is looking.
   v1.get('/pulse', async (req, res) => {
     if (req.query.viewing === '1') pulse.view();
-    res.json({ version: pulse.version(), viewing: pulse.viewing(), synced_at: pulse.syncedAt() });
+    // The levels ride along because the apps ask this every few seconds anyway (see client-level.js).
+    res.json({ version: pulse.version(), viewing: pulse.viewing(), synced_at: pulse.syncedAt(), api_level: apiLevel, min_client_level: minClientLevel });
   });
   v1.post('/sync', async (req, res) => {
     const requested = [req.body?.source, req.query.source].find(Boolean);

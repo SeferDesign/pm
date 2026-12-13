@@ -104,6 +104,7 @@ nonisolated struct APIClient: Sendable {
             var request = URLRequest(url: url, timeoutInterval: 30)
             request.httpMethod = method
             request.setValue("Bearer \(bearer)", forHTTPHeaderField: "Authorization")
+            request.setValue(String(UpdateStatus.clientLevel), forHTTPHeaderField: "X-PM-Client-Level")
             if let body {
                 request.httpBody = body
                 request.setValue("application/json", forHTTPHeaderField: "Content-Type")

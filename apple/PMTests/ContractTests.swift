@@ -60,6 +60,22 @@ struct ContractTests {
         #expect(accounts.accounts.map(\.login) == ["octo"])
         let pulse: Pulse = try contract("pulse")
         #expect(!pulse.version.isEmpty)
+        #expect(pulse.updateStatus == .current)
+    }
+
+    @Test func thisBuildIsInStepWithTheServerLevelsTheContractsWereMadeAt() throws {
+        struct Levels: Decodable { var apiLevel: Int; var minClientLevel: Int }
+        let levels: Levels = try contract("client-level")
+        #expect(UpdateStatus.clientLevel >= levels.minClientLevel, "the server would refuse this build: raise UpdateStatus.clientLevel")
+        #expect(UpdateStatus.clientLevel == levels.apiLevel, "api_level changed: update UpdateStatus.clientLevel (and the CLI's) with it")
+    }
+
+    @Test func aServerAheadOfThisBuildSaysToUpdateAndOneBeyondTheMinimumRefuses() {
+        #expect(UpdateStatus.of(apiLevel: 3, minClientLevel: 1, clientLevel: 3) == .current)
+        #expect(UpdateStatus.of(apiLevel: nil, minClientLevel: nil, clientLevel: 1) == .current)
+        #expect(UpdateStatus.of(apiLevel: 3, minClientLevel: 1, clientLevel: 2) == .available)
+        #expect(UpdateStatus.of(apiLevel: 3, minClientLevel: 3, clientLevel: 2) == .required)
+        #expect(UpdateStatus.required.message != nil && UpdateStatus.current.message == nil)
     }
 }
 

@@ -254,9 +254,14 @@ private struct ConnectionSection: View {
 }
 
 private struct AboutSection: View {
+    @Environment(AppSession.self) private var session
+
     var body: some View {
         SettingsSection("About") {
             LabeledContent("Version", value: Bundle.main.object(forInfoDictionaryKey: "PMVersion") as? String ?? "dev")
+            if let message = session.updateStatus.message {
+                Label(message, icon: "triangle-alert").font(Theme.small).foregroundStyle(session.updateStatus == .required ? Theme.danger : Theme.inProgress)
+            }
         }
     }
 }

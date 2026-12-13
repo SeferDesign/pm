@@ -1,5 +1,6 @@
 import { MySqlStore, agentApps, defaultAgentApp } from './db/store.js';
 import { appVersion } from './version.js';
+import { apiLevel, clientLevelMiddleware, minClientLevel } from './client-level.js';
 import { bizEndpoints } from './biz.js';
 import { changesData, changesSearch, pulse as sharedPulse } from './pulse.js';
 import { createAuthRouter } from './routing/auth.js';
@@ -101,6 +102,7 @@ export function createApp({
 
   const limiters = createRateLimiters(rateLimits);
   app.use('/v1', createOriginProtection(corsAllowedOrigins));
+  app.use('/v1', clientLevelMiddleware);
   app.use('/v1/auth', limiters.auth);
   app.use(['/v1/oauth/register', '/v1/oauth/device_authorization'], limiters.register);
   app.use('/v1/auth/password-reset', limiters.reset);
@@ -109,7 +111,7 @@ export function createApp({
   // Still 200 when the database is not answering (so a deploy is not held up by a blip), but it says so for monitoring.
   app.get('/v1/health', async (req, res) => {
     const database = store.ping ? await store.ping().then(() => 'ok', () => 'unreachable') : undefined;
-    res.json({ status: 'ok', service: 'api', version: appVersion, ...(database && { database }) });
+    res.json({ status: 'ok', service: 'api', version: appVersion, api_level: apiLevel, min_client_level: minClientLevel, ...(database && { database }) });
   });
 
   const appOAuth = createOAuthRouters(store, { publicApiUrl, publicAppUrl });

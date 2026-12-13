@@ -50,6 +50,21 @@ These need your AWS and GitHub accounts, so they are yours to do once. Everythin
 6. **Sign the CLI in.** `pm login --url https://api.pm.example.com`, then `pm agent install`: the agent syncs the notes you write in pm
    (they live in the database and are kept in `~/.pm/notes` on your Mac) and runs what pm starts there.
 
+## Keeping the `pm` command and the apps in step
+
+The `pm` command and the Apple app are installed by hand (see above), so they can be older than the server. Two numbers say how far
+(`api/src/client-level.js`, with the answers in `contracts/client-level.json`):
+
+- **`api_level`** goes up when a change would make a client that has not been updated work less well. A client below it keeps working and is told an update is
+  available: `pm` prints a line on stderr (at a terminal only), and the Mac and iPhone app show a banner and say so under Settings → About.
+- **`min_client_level`** goes up when an old client would do harm. The API then answers it with `426` and says how to update; `pm` and the app show that message.
+  Raise it rarely, and only after `api_level` has been out for a while.
+
+Every client sends its own level (`X-PM-Client-Level`); the API says its two on every `/v1` answer (`X-PM-API-Level`, `X-PM-Min-Client-Level`), on `/v1/health` and
+on `/v1/pulse`. A request with no level (the web app, which is deployed with the API, the MCP server, a script) is never turned away. When you bump `api_level`, change
+the level in `contracts/client-level.json`, `cli/src/api.rs` (`CLIENT_LEVEL`) and `apple/PM/Core/ClientLevel.swift` (`UpdateStatus.clientLevel`) in the same pull request;
+a test in the API, the CLI and the Apple app fails until all three agree.
+
 After step 2, every push to `main` that passes CI deploys automatically (`.github/workflows/deploy.yml`) and is released as
 `YYYY.MM.NNN`. A push that changes only the Apple app (`apple/`), the CLI (`cli/`), `docs/` or Markdown files skips the
 deploy and the release, since the images never contain them; run the workflow by hand if you want one anyway.

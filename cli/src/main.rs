@@ -59,7 +59,12 @@ fn main() {
         Err(error) => error.exit(),
     };
     let out = Out { json: cli.json };
-    if let Err(error) = run(cli.command, &out) {
+    let result = run(cli.command, &out);
+    // On stderr and only at a terminal, so a script or `pm agent`'s log never has it in the way of what it reads.
+    if let Some(notice) = api::update_notice().filter(|_| std::io::IsTerminal::is_terminal(&std::io::stderr())) {
+        eprintln!("{notice}");
+    }
+    if let Err(error) = result {
         if out.json {
             println!("{}", out::failure(&error));
         } else {
