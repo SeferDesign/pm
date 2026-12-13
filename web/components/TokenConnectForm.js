@@ -24,7 +24,7 @@ const forms = {
     label: 'Bitbucket',
     fields: [{ name: 'email', label: 'Bitbucket email', type: 'email', placeholder: 'Your Atlassian email', required: true }],
     token: { label: 'Bitbucket API token', placeholder: 'API token' },
-    help: 'At id.atlassian.com → Security → API tokens → Create API token with scopes, choose Bitbucket and give it read:user:bitbucket and read:repository:bitbucket. It sees every workspace you belong to, including ones you do not own. pm only lists repositories with it for now; it is kept encrypted.'
+    help: 'At id.atlassian.com → Security → API tokens → Create API token with scopes, choose Bitbucket and give it read:user:bitbucket, read:repository:bitbucket, read:pullrequest:bitbucket and read:issue:bitbucket. It sees every workspace you belong to, including ones you do not own. pm only reads with it (it never writes to Bitbucket), and keeps it encrypted.'
   }
 };
 

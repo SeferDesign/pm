@@ -68,16 +68,16 @@ export const tools = [
   },
   {
     name: 'get_project', access: 'read', annotations: read, title: 'Get a project',
-    description: 'One project: its client, repository folders (`repos`), what it follows at GitHub (`github_repos`), ClickUp, Linear and Jira, and its standing instructions.',
+    description: 'One project: its client, repository folders (`repos`), what it follows at GitHub (`github_repos`), Bitbucket (`bitbucket_repos`), ClickUp, Linear and Jira, and its standing instructions.',
     input: { project: ref('project') },
     request: ({ project }) => ({ path: `/projects/${encodeURIComponent(project)}` })
   },
   {
     name: 'list_tasks', access: 'read', annotations: read, title: 'List tasks',
-    description: 'List tasks from every source (GitHub, ClickUp, Linear, Jira), most important first. Each has its title, state (open, active or done) and, for a done one, its outcome (completed or not_planned), source, client, project, due and planned days, estimate, whether it is starred, and its pull request standing if it has one. Filter by client, project, source, state, starred, planned or due (scheduled), stale, or text.',
+    description: 'List tasks from every source (GitHub, ClickUp, Linear, Jira, Bitbucket), most important first. Each has its title, state (open, active or done) and, for a done one, its outcome (completed or not_planned), source, client, project, due and planned days, estimate, whether it is starred, and its pull request standing if it has one. Filter by client, project, source, state, starred, planned or due (scheduled), stale, or text.',
     input: {
       client: ref('client').optional(), project: ref('project').optional(),
-      source: z.enum(['github', 'clickup', 'linear', 'jira']).optional(),
+      source: z.enum(['github', 'clickup', 'linear', 'jira', 'bitbucket']).optional(),
       state: z.enum(['open', 'active', 'done', 'completed', 'not_planned', 'all']).default('open').describe('done is every finished task; completed and not_planned (closed without doing it) split it'),
       focus: z.boolean().optional().describe('Only starred tasks'),
       hold: z.enum(['waiting', 'in_review']).optional().describe('Only tasks that are waiting (on the client or someone else) or in review'),
@@ -157,7 +157,7 @@ export const tools = [
   // ---- Write ----
   {
     name: 'update_task', access: 'write', annotations: external, title: 'Change a task',
-    description: 'Star a task, plan it for a day, change its due date, its description or its status, or move it to another project. A due date, description, status or move is made at the task\'s source with the account that reads its project: in_progress also assigns it to the person, done closes or completes it, dropped closes it as not planned, open reopens it. A due date can be set on ClickUp, Linear and Jira tasks (GitHub issues have none). A description (Markdown) can be set on GitHub, ClickUp and Linear tasks. Only a Linear task can be moved, into a project that follows a Linear project or team (its identifier can change with the team). Pull requests cannot be changed this way.',
+    description: 'Star a task, plan it for a day, change its due date, its description or its status, or move it to another project. A due date, description, status or move is made at the task\'s source with the account that reads its project: in_progress also assigns it to the person, done closes or completes it, dropped closes it as not planned, open reopens it. A due date can be set on ClickUp, Linear and Jira tasks (GitHub issues have none). A description (Markdown) can be set on GitHub, ClickUp and Linear tasks. Only a Linear task can be moved, into a project that follows a Linear project or team (its identifier can change with the team). Pull requests cannot be changed this way, and neither can Bitbucket tasks (pm only reads Bitbucket pull requests and issues).',
     input: {
       id: id('task'),
       focus: z.boolean().optional().describe('Star or unstar the task'),
@@ -191,7 +191,7 @@ export const tools = [
   },
   {
     name: 'create_task', access: 'write', annotations: external, title: 'Create a task',
-    description: 'Make an issue or task at the project\'s source (Linear first, then ClickUp, then GitHub; pm cannot make Jira issues), assigned to the person unless assign_to_me is false. It appears in pm straight away. GitHub issues have no due date.',
+    description: 'Make an issue or task at the project\'s source (Linear first, then ClickUp, then GitHub; pm cannot make Jira issues or Bitbucket ones), assigned to the person unless assign_to_me is false. It appears in pm straight away. GitHub issues have no due date.',
     input: {
       project: ref('project'), title: z.string().min(1).max(500), body: z.string().optional().describe('The description, as Markdown'),
       due_date: day('The due date').optional(), assign_to_me: z.boolean().default(true)
@@ -213,7 +213,7 @@ export const tools = [
   {
     name: 'sync', access: 'write', annotations: additive, title: 'Sync now',
     description: 'Read the sources again now (all, or one) instead of waiting for the timer or a webhook.',
-    input: { source: z.enum(['github', 'clickup', 'linear', 'jira']).optional() },
+    input: { source: z.enum(['github', 'clickup', 'linear', 'jira', 'bitbucket']).optional() },
     request: ({ source }) => ({ method: 'POST', path: '/sync', body: source ? { source } : {} })
   },
   {

@@ -213,7 +213,8 @@ export function createApp({
         github: Boolean(settings.githubToken) || connected('github'),
         clickup: Boolean(settings.clickupToken) || connected('clickup'),
         linear: Boolean(settings.linearToken) || connected('linear'),
-        jira: connected('jira')
+        jira: connected('jira'),
+        bitbucket: connected('bitbucket')
       } });
   });
 
@@ -227,7 +228,7 @@ export function createApp({
   async function accountInput(body) {
     const input = {};
     for (const provider of providers) {
-      const value = body[`${provider}_account_id`] ?? body[`${provider}_account`];
+      const value = body[`${provider}_account_id`] === undefined ? body[`${provider}_account`] : body[`${provider}_account_id`];
       if (value === undefined) continue;
       if (value === null || value === '') {
         input[`${provider}_account_id`] = null;
@@ -269,7 +270,7 @@ export function createApp({
   async function pullRequestOf(task) {
     const pull = task.kind === 'pr' ? task : (await store.listLinkedPullRequests(task))[0];
     if (!pull) fail(404, 'This task has no open pull request');
-    if (pull.source !== 'github') fail(409, 'Pull requests are a GitHub thing');
+    if (pull.source !== 'github') fail(409, `pm follows checks and reviews only on GitHub pull requests (this one is on ${providerLabels[pull.source] || pull.source})`);
     return pull;
   }
   async function readPullRequest(pull, use) {

@@ -18,7 +18,8 @@ const setup = {
   github: 'Connect a GitHub account under Accounts (or set GITHUB_TOKEN). Add a repository to a project to follow its issues and pull requests.',
   clickup: 'Connect a ClickUp account under Accounts (or set CLICKUP_API_TOKEN). Add lists, folders or spaces to a project to follow their tasks.',
   linear: 'Connect a Linear account under Accounts (or set LINEAR_API_KEY). Add teams or projects to a project to follow their issues.',
-  jira: 'Connect a Jira account (a site, email and API token) under Accounts. Add Jira projects to a project to follow their issues.'
+  jira: 'Connect a Jira account (a site, email and API token) under Accounts. Add Jira projects to a project to follow their issues.',
+  bitbucket: 'Connect a Bitbucket account (your Atlassian email and an API token with scopes) under Accounts. Add repositories to a project to follow their pull requests and issues. pm only reads Bitbucket.'
 };
 
 export default async function SourcesPage() {
@@ -29,7 +30,7 @@ export default async function SourcesPage() {
   const hooks = Object.fromEntries((webhookData.data?.webhooks || []).map((hook) => [hook.source, hook]));
   return (
     <>
-      <PageHeading title="Sources" description="Where tasks come from (GitHub, ClickUp, Linear and Jira). Sources tell pm when something changes (live updates) and pm also refreshes them on a timer; sync now to refresh straight away." />
+      <PageHeading title="Sources" description="Where tasks come from (GitHub, ClickUp, Linear, Jira and Bitbucket). Sources tell pm when something changes (live updates) and pm also refreshes them on a timer; sync now to refresh straight away." />
       <div className="project-grid">
         {Object.entries(sourceLabels).map(([source, label]) => {
           const run = runs[source];

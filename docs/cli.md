@@ -32,7 +32,7 @@ Every command takes `--json` and then prints exactly one object: `{"ok": true, .
 
 | Command | |
 | --- | --- |
-| `pm ls` | Open tasks. Filters: `--client`, `--project`, `--source github\|clickup\|linear\|jira`, `--state open\|active\|waiting\|in_review\|done\|completed\|not_planned\|all`, `--stale [DAYS]` (open tasks with no activity for N days, the stalest first; the stale setting, 30 days, when none is given), `-q <text>`, `--limit`. Finished tasks are listed latest first: `done` is every closed task, `completed` those that were done and `not_planned` those closed without doing them (`[-]`, "not planned <day>"; the others show `[x]` and "done <day>"). |
+| `pm ls` | Open tasks. Filters: `--client`, `--project`, `--source github\|clickup\|linear\|jira\|bitbucket`, `--state open\|active\|waiting\|in_review\|done\|completed\|not_planned\|all`, `--stale [DAYS]` (open tasks with no activity for N days, the stalest first; the stale setting, 30 days, when none is given), `-q <text>`, `--limit`. Finished tasks are listed latest first: `done` is every closed task, `completed` those that were done and `not_planned` those closed without doing them (`[-]`, "not planned <day>"; the others show `[x]` and "done <day>"). |
 | `pm show <id>` | One task with its details, branch and repository. |
 | `pm url <id> [--copy]` | The address of the task's page in pm (`https://pm.example.com/tasks/51`). Pasted in a note on its own, it shows as a chip. |
 | `pm search <text>` | Tasks, projects and clients by name. |
@@ -58,7 +58,7 @@ A project can be named by id, slug, or `client/slug`.
 | `pm project edit <project> [--name] [--status active\|paused\|done] [--repo <folder>]... [--description] [--instructions]` | `--repo` replaces the whole set of folders (`--repo ""` clears them). |
 | `pm project rm <project>` | Removes it from pm. |
 
-Which GitHub repositories, ClickUp lists, Linear teams and Jira projects a project follows, and which account reads them, are set in the
+Which GitHub repositories, ClickUp lists, Linear teams, Jira projects and Bitbucket repositories a project follows, and which account reads them, are set in the
 web or Apple app (see [sources.md](sources.md) and [accounts.md](accounts.md)).
 
 ## Notes

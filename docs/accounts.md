@@ -119,12 +119,25 @@ tokens expire, so **Check** will say when one stops working. A token never renew
 
 ## Bitbucket
 
-pm cannot yet read tasks from Bitbucket. You can already connect a Bitbucket account, so a workspace you belong to but do not own is
-reachable once pm can follow its repositories: **Accounts → Bitbucket**, with the email of your Atlassian account and an API token with
-scopes (id.atlassian.com → Security → API tokens → **Create API token with scopes**, choose Bitbucket, and give it `read:user:bitbucket`
-and `read:repository:bitbucket`). Bitbucket's app passwords are gone; only these tokens work. pm checks them with
-Bitbucket, keeps both, encrypted, and the account can be checked, reconnected, disabled and deleted like the others.
-`GET /v1/accounts/bitbucket/repos` lists the repositories the connected accounts can see.
+**Accounts → Bitbucket**, with the email of your Atlassian account and an API token with scopes (id.atlassian.com → Security → API
+tokens → **Create API token with scopes**, choose the Bitbucket app). Give it all four scopes, since pm reads a repository's pull
+requests and its issues together:
+
+| Scope | What pm uses it for |
+| --- | --- |
+| `read:user:bitbucket` | checking the account (`GET /user`) |
+| `read:repository:bitbucket` | listing the repositories you can pick from, and reading a repository |
+| `read:pullrequest:bitbucket` | a repository's open pull requests, their reviewers and build statuses |
+| `read:issue:bitbucket` | a repository's open issues |
+
+There is no `read:workspace:bitbucket` scope; the token sees every workspace you belong to, including ones you do not own, with no
+admin rights needed. Bitbucket's app passwords are gone; only these tokens work. pm checks the token with Bitbucket, keeps both
+the email and the token, encrypted, and the account can be checked, reconnected, disabled and deleted like the others. A token
+that lacks a scope is not rejected when you connect it (it only needs `read:user`); the first sync of a repository says which scope is
+missing ("the API token lacks the read:issue:bitbucket scope"), and **Reconnect** gives the account a new token.
+
+`GET /v1/accounts/bitbucket/repos` lists the repositories the connected accounts can see (the project's picker). A project follows
+them and can be pinned to one account: see [Bitbucket in sources.md](sources.md#bitbucket). pm only ever reads Bitbucket.
 
 ## Biz (optional)
 

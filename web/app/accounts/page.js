@@ -19,7 +19,7 @@ const about = {
   clickup: { label: 'ClickUp', reads: 'open tasks in the lists, folders and spaces you follow', env: 'CLICKUP_API_TOKEN', prefix: 'CLICKUP' },
   linear: { label: 'Linear', reads: 'open issues in the teams and projects you follow', env: 'LINEAR_API_KEY', prefix: 'LINEAR' },
   jira: { label: 'Jira', reads: 'open issues in the Jira projects you follow', env: null, prefix: 'JIRA' },
-  bitbucket: { label: 'Bitbucket', reads: 'the repositories you can see', env: null, prefix: 'BITBUCKET' },
+  bitbucket: { label: 'Bitbucket', reads: 'open pull requests and issues in the repositories you follow', env: null, prefix: 'BITBUCKET' },
   google: { label: 'Google Calendar', reads: 'your calendars, to plan around your meetings', env: null, prefix: 'GOOGLE' },
   biz: { label: 'Biz (optional)', reads: 'your clients, to create pm clients from them or tie yours to them', env: null, prefix: 'BIZ' }
 };
@@ -48,7 +48,7 @@ export default async function AccountsPage({ searchParams }) {
                   : provider === 'google'
                     ? `pm reads ${info.reads}, and adds events only when you book a plan.`
                   : provider === 'bitbucket'
-                    ? `pm reads ${info.reads}. Bitbucket tasks are not synced yet, so this only keeps the connection ready and checked.`
+                    ? `pm reads ${info.reads}, and changes nothing at Bitbucket.`
                   : `pm reads ${info.reads}, and changes them only when you start, finish, reopen or close one as not planned.`}</CardDescription>
               </CardHeader>
               <CardContent className="grid gap-4 px-4 text-sm">

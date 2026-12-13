@@ -73,7 +73,7 @@ export class MemoryStore {
       .map((project) => ({ ...project, client_slug: clients.get(project.client_id)?.slug ?? null, client_name: clients.get(project.client_id)?.name ?? null }));
   }
   async projectsWithRemoteSources() {
-    return this.projects.filter((project) => project.status !== 'done' && (project.github_repos?.length || project.clickup_targets?.length || project.linear_targets?.length || project.jira_targets?.length));
+    return this.projects.filter((project) => project.status !== 'done' && (project.github_repos?.length || project.clickup_targets?.length || project.linear_targets?.length || project.jira_targets?.length || project.bitbucket_repos?.length));
   }
 
   decorate(task) {

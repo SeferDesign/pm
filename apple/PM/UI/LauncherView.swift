@@ -181,7 +181,7 @@ final class LauncherModel {
         list.append(line("waiting", "Agenda", "Waiting on others", "Tasks with the client or someone else, and when to follow up", icon: "hourglass", keywords: "agenda client waiting follow up review blocked", .waitingOnOthers))
         list.append(line("wrapup", "Agenda", "Wrap up my day", "What got done, and carry the rest to tomorrow", icon: "sunset", keywords: "agenda end evening close carry over tomorrow shutdown", .goTo(.wrapup)))
         list.append(line("weekly-review", "Agenda", "Weekly review", "Done, slipped and coming up, across clients", icon: "clipboard-check", keywords: "agenda summary week slipped last done", .goTo(.review)))
-        list.append(line("sync", "Commands", "Sync all sources", icon: "refresh-cw", keywords: "refresh update github clickup linear jira", .sync))
+        list.append(line("sync", "Commands", "Sync all sources", icon: "refresh-cw", keywords: "refresh update github clickup linear jira bitbucket", .sync))
         #if os(macOS)
         list.append(line("record", "Commands", "Record a meeting", "Transcribe the call on this Mac", icon: "mic", keywords: "call transcript notes", .recordMeeting))
         #endif

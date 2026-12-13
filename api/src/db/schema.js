@@ -523,7 +523,12 @@ export const migrations = [
   [71, 'ALTER TABLE clients DROP COLUMN notes_folder'],
   [72, 'ALTER TABLE projects DROP COLUMN notes_file'],
   [73, "DELETE FROM sync_runs WHERE source = 'markdown'"],
-  [74, "DELETE FROM settings WHERE name IN ('notes_app', 'notes_root_host')"]
+  [74, "DELETE FROM settings WHERE name IN ('notes_app', 'notes_root_host')"],
+  // Bitbucket: a project follows Bitbucket repositories (a list of "workspace/repo"), read with an optional pinned account.
+  [75, `ALTER TABLE projects
+    ADD COLUMN bitbucket_repos JSON NULL AFTER jira_account_id,
+    ADD COLUMN bitbucket_account_id BIGINT UNSIGNED NULL AFTER bitbucket_repos,
+    ADD CONSTRAINT projects_bitbucket_account_fk FOREIGN KEY (bitbucket_account_id) REFERENCES accounts(id) ON DELETE SET NULL`]
 ];
 
 // A lock keeps two starting API containers (a blue/green rollout) from running the same migration at once.

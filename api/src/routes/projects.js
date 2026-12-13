@@ -16,7 +16,7 @@ export function projectsRoutes({ accountInput, findClient, findProject, store, s
     const input = { ...projectInput(body, { creating: true }), ...await accountInput(body) };
     if (await store.findProject(client.id, input.slug)) fail(409, `${client.name} already has a project called ${input.slug}`);
     const project = await store.createProject({ ...input, client_id: client.id });
-    if (project.github_repos?.length || project.clickup_targets?.length || project.linear_targets?.length || project.jira_targets?.length) await sync({ sources: sourceNames, projectIds: [project.id] }).catch(() => {});
+    if (project.github_repos?.length || project.clickup_targets?.length || project.linear_targets?.length || project.jira_targets?.length || project.bitbucket_repos?.length) await sync({ sources: sourceNames, projectIds: [project.id] }).catch(() => {});
     res.status(201).json(project);
   });
   v1.get('/projects/:ref', async (req, res) => {
@@ -30,8 +30,8 @@ export function projectsRoutes({ accountInput, findClient, findProject, store, s
     const input = { ...projectInput(req.body || {}, { creating: false }), ...await accountInput(req.body || {}) };
     if (input.slug && input.slug !== project.slug && await store.findProject(project.client_id, input.slug)) fail(409, `That client already has a project called ${input.slug}`);
     const updated = await store.updateProject(project.id, input);
-    const remoteFields = ['github_repos', 'clickup_targets', 'linear_targets', 'jira_targets', 'github_account_id', 'clickup_account_id', 'linear_account_id', 'jira_account_id', 'assigned_only'];
-    if (remoteFields.some((field) => input[field] !== undefined)) await sync({ sources: ['github', 'clickup', 'linear', 'jira'] }).catch(() => {});
+    const remoteFields = ['github_repos', 'clickup_targets', 'linear_targets', 'jira_targets', 'bitbucket_repos', 'github_account_id', 'clickup_account_id', 'linear_account_id', 'jira_account_id', 'bitbucket_account_id', 'assigned_only'];
+    if (remoteFields.some((field) => input[field] !== undefined)) await sync({ sources: sourceNames }).catch(() => {});
     res.json(updated);
   });
   v1.delete('/projects/:ref', async (req, res) => {

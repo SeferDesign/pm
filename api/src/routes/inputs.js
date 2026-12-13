@@ -3,6 +3,7 @@ import { agentApps, projectStatuses } from '../db/store.js';
 import { linearColor, normalizeLinearTarget } from '../sources/linear.js';
 import { normalizeClickupTarget } from '../sources/clickup.js';
 import { normalizeJiraTarget } from '../sources/jira.js';
+import { normalizeBitbucketRepo } from '../sources/bitbucket.js';
 import { normalizeRepo } from '../sources/github.js';
 import { slugify } from '../sources/markdown.js';
 import { validOwner, validRepoName } from '../github-repos.js';
@@ -121,7 +122,7 @@ export function projectInput(body, { creating }) {
   if (body.auto_pr !== undefined) {
     input.auto_pr = body.auto_pr === null || body.auto_pr === '' || body.auto_pr === 'client' ? null : body.auto_pr === true || body.auto_pr === 'true';
   }
-  // On (the default): only GitHub, ClickUp and Linear issues assigned to the account that reads the project.
+  // On (the default): only what is assigned to the account that reads the project (on Bitbucket, also the pull requests it wrote).
   if (body.assigned_only !== undefined) input.assigned_only = body.assigned_only === true || body.assigned_only === 'true';
   // GitHub repositories: `github_repos` replaces the whole list; `github_repo` (one, or "" for none) is the short way.
   if (body.github_repos !== undefined || body.github_repo !== undefined) {
@@ -140,6 +141,16 @@ export function projectInput(body, { creating }) {
   if (body.linear_targets !== undefined) input.linear_targets = targetsInput(body.linear_targets, normalizeLinearTarget, 'Linear', 'a team key, team or project URL, or project:<id>');
   // Jira projects, by key ("WEB") or a link to the project or one of its issues.
   if (body.jira_targets !== undefined) input.jira_targets = targetsInput(body.jira_targets, normalizeJiraTarget, 'Jira', 'a project key such as WEB, or a link to the project or one of its issues');
+  // Bitbucket repositories ("workspace/repo", or a link to one): `bitbucket_repos` replaces the whole list.
+  if (body.bitbucket_repos !== undefined) {
+    if (!Array.isArray(body.bitbucket_repos)) fail(400, 'bitbucket_repos must be a list of workspace/repo');
+    input.bitbucket_repos = [];
+    for (const value of body.bitbucket_repos.filter((item) => text(item))) {
+      const repo = normalizeBitbucketRepo(value) || fail(400, 'Bitbucket repository must look like workspace/repo');
+      if (!input.bitbucket_repos.includes(repo)) input.bitbucket_repos.push(repo);
+    }
+    if (input.bitbucket_repos.length > 20) fail(400, 'A project can follow at most 20 Bitbucket repositories');
+  }
   if (creating && !input.name) fail(400, 'A project needs a name');
   return input;
 }

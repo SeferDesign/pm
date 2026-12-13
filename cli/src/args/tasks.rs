@@ -8,7 +8,7 @@ pub(crate) struct ListArgs {
     pub(crate) client: Option<String>,
     #[arg(long)]
     pub(crate) project: Option<String>,
-    /// github, clickup, linear or jira.
+    /// github, clickup, linear, jira or bitbucket.
     #[arg(long)]
     pub(crate) source: Option<String>,
     /// open (default), active, waiting, in_review, done (closed either way), completed, not_planned (closed without doing it) or all.
