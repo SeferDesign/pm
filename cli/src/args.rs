@@ -1037,6 +1037,8 @@ pub(crate) struct ProjectFields {
     pub(crate) description: Option<String>,
 }
 
+// Parsed once per run, so the size of the largest variant costs nothing.
+#[allow(clippy::large_enum_variant)]
 #[derive(Subcommand)]
 pub(crate) enum ProjectSub {
     /// Show a project and its open tasks.

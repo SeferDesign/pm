@@ -65,7 +65,7 @@ pub(crate) fn status(api: &Api, out: &Out) -> Result<()> {
         if let Some(run) = run {
             for problem in run["problems"].as_array().cloned().unwrap_or_default() {
                 lines.push(format!("            - {}: {}{}", Some(str_of(&problem, "name")).filter(|name| !name.is_empty()).unwrap_or(str_of(&problem, "scope")), str_of(&problem, "message"),
-                    Some(str_of(&problem, "last_ok_at")).filter(|when| !when.is_empty()).map(|when| format!(" (last worked {})", clock::ago(&when))).unwrap_or_default()));
+                    Some(str_of(&problem, "last_ok_at")).filter(|when| !when.is_empty()).map(|when| format!(" (last worked {})", clock::ago(when))).unwrap_or_default()));
             }
             if let Some(hook) = hooks.iter().find(|hook| str_of(hook, "source") == *source) {
                 lines.push(format!("            live updates: {}", webhook_state(hook)));

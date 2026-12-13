@@ -6,7 +6,9 @@ name: CI
 #
 # A pull request that changes only files the checks never read (apple/, cli/, docs/, Markdown) still runs every job, so
 # the required `check` status is always reported, but each job stops after its first step and passes at once (see
-# .github/actions/changes).
+# .github/actions/changes). The Rust job is the exception the other way round: it runs for cli/ and contracts/ (the API's
+# answers the CLI is tested against) and skips everything else. The Apple app's tests need a Mac and run by hand
+# (`npm run test:apple`).
 on:
   pull_request:
   workflow_call:
@@ -92,13 +94,51 @@ jobs:
         env:
           TEST_DATABASE_URL: mysql://root:ci-root-only@127.0.0.1:3306
 
-  # The one status to require in branch protection. Lint and test run side by side; this passes only if both did.
+  # The CLI's own tests (`npm run test:cli`), which include the check of its models against contracts/*.json.
+  cli:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      - id: changes
+        uses: ./.github/actions/changes
+
+      # The runner's own Rust is used (rust-version in cli/Cargo.toml is the minimum); stable is brought up to date first.
+      - if: steps.changes.outputs.cli == 'true'
+        run: rustup update stable --no-self-update && rustc --version
+
+      # Cargo's downloaded crates and the compiled dependencies. A new key every run saves what this run built;
+      # restore-keys loads the newest one, so only the changed crates are rebuilt.
+      - if: steps.changes.outputs.cli == 'true'
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            cli/target
+          key: cargo-${{ runner.os }}-${{ hashFiles('cli/Cargo.lock') }}-${{ github.sha }}
+          restore-keys: |
+            cargo-${{ runner.os }}-${{ hashFiles('cli/Cargo.lock') }}-
+
+      - name: Test the CLI
+        if: steps.changes.outputs.cli == 'true'
+        run: cargo test --manifest-path cli/Cargo.toml --locked
+
+      # Warnings are errors here, as they should be for a tool that runs in the background on your Mac.
+      - name: Clippy
+        if: steps.changes.outputs.cli == 'true'
+        run: cargo clippy --manifest-path cli/Cargo.toml --locked --all-targets -- -D warnings
+
+  # The one status to require in branch protection. The jobs run side by side; this passes only if all did.
   check:
-    needs: [lint, test]
+    needs: [lint, test, cli]
     if: always()
     runs-on: ubuntu-latest
     steps:
-      - name: Both jobs passed
+      - name: Every job passed
         run: |
-          echo "lint: ${{ needs.lint.result }}, test: ${{ needs.test.result }}"
-          [[ "${{ needs.lint.result }}" == "success" && "${{ needs.test.result }}" == "success" ]]
+          echo "lint: ${{ needs.lint.result }}, test: ${{ needs.test.result }}, cli: ${{ needs.cli.result }}"
+          [[ "${{ needs.lint.result }}" == "success" && "${{ needs.test.result }}" == "success" && "${{ needs.cli.result }}" == "success" ]]

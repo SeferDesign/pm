@@ -180,25 +180,25 @@ Marked {} seen.", chosen.len()), json!({ "tasks": list, "seen": chosen.len() }))
                 None => day_number(&now).map(|number| (now.clone(), day_string(number + 90))),
             };
             let mut events: Vec<Value> = Vec::new();
-            if show != UpcomingShow::Tasks {
-                if let Some((from, to)) = range {
-                    match api.get(&format!("/calendar/events?from={from}&to={to}")) {
-                        Ok(found) => events = found["events"].as_array().cloned().unwrap_or_default(),
-                        Err(error) if show == UpcomingShow::Events => return Err(error),
-                        Err(error) => eprintln!("Events could not be read: {error}"),
-                    }
+            if show != UpcomingShow::Tasks
+                && let Some((from, to)) = range
+            {
+                match api.get(&format!("/calendar/events?from={from}&to={to}")) {
+                    Ok(found) => events = found["events"].as_array().cloned().unwrap_or_default(),
+                    Err(error) if show == UpcomingShow::Events => return Err(error),
+                    Err(error) => eprintln!("Events could not be read: {error}"),
                 }
             }
             if let Some(month) = month {
                 // The past days of the month say how many tasks were finished on them (a server that does not know this still shows the month).
                 let mut completed = json!({});
                 let yesterday = day_number(&now).map(|number| day_string(number - 1)).unwrap_or_default();
-                if show != UpcomingShow::Events {
-                    if let Some((from, to)) = month_range(&month).filter(|(from, _)| *from <= yesterday) {
-                        match api.get(&format!("/calendar/completed?from={from}&to={}", if to < yesterday { to } else { yesterday.clone() })) {
-                            Ok(found) => completed = found["days"].clone(),
-                            Err(error) => eprintln!("Finished tasks could not be read: {error}"),
-                        }
+                if show != UpcomingShow::Events
+                    && let Some((from, to)) = month_range(&month).filter(|(from, _)| *from <= yesterday)
+                {
+                    match api.get(&format!("/calendar/completed?from={from}&to={}", if to < yesterday { to } else { yesterday.clone() })) {
+                        Ok(found) => completed = found["days"].clone(),
+                        Err(error) => eprintln!("Finished tasks could not be read: {error}"),
                     }
                 }
                 let text = calendar_text(&list, &events, &completed, &month, &now).map_err(|message| anyhow::anyhow!(message))?;
@@ -279,7 +279,7 @@ Marked {} seen.", chosen.len()), json!({ "tasks": list, "seen": chosen.len() }))
                 }
                 let result = api.post("/wrapup/carry", &body)?;
                 let moved = result["moved"].as_i64().unwrap_or(0);
-                out.done(&format!("Planned {moved} task{} for {}.", if moved == 1 { "" } else { "s" }, str_of(&result, "to")), json!({ "wrapup": wrapup, "carried": result }));
+                out.done(format!("Planned {moved} task{} for {}.", if moved == 1 { "" } else { "s" }, str_of(&result, "to")), json!({ "wrapup": wrapup, "carried": result }));
             } else if copy {
                 launch::copy_text(&markdown)?;
                 out.done("Copied the wrap-up.", json!({ "wrapup": wrapup }));
