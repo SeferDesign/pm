@@ -85,6 +85,6 @@ test('a sync can be limited to one project, or to a client\'s projects', async (
   assert.deepEqual(runs[0].projectIds, [site.id]);
   assert.deepEqual(runs[1].projectIds.sort(), [site.id, shop.id].sort());
   assert.equal(runs[2].projectIds, undefined);
-  assert.deepEqual(runs[2].sources, ['github', 'clickup', 'linear', 'jira']);
+  assert.deepEqual(runs[2].sources, ['github', 'clickup', 'linear', 'jira', 'bitbucket']);
   assert.equal((await post({ project: 'nope' })).statusCode, 404);
 });

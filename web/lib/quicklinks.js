@@ -15,7 +15,7 @@ const targetName = (target) => target.name || `${target.kind} ${target.id}`;
 
 /**
  * Quick links for one project (or, with several, a client's projects): `entities` are projects with `github_repos`,
- * `clickup_targets`, `linear_targets` and `jira_targets`.
+ * `clickup_targets`, `linear_targets`, `jira_targets` and `bitbucket_repos`.
  */
 export function quickLinks(entities, links, { prefix = false } = {}) {
   const found = [];
@@ -36,6 +36,7 @@ export function quickLinks(entities, links, { prefix = false } = {}) {
       const href = appAware('linear', target.url, links);
       add({ source: 'linear', label: label(targetName(target)), href, external: !href?.startsWith('linear://') });
     }
+    for (const repo of entity.bitbucket_repos || []) add({ source: 'bitbucket', label: label(repo), href: `https://bitbucket.org/${repo}`, external: true });
     for (const target of entity.jira_targets || []) add({ source: 'jira', label: label(targetName(target)), href: target.url, external: true });
   }
   return found;

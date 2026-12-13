@@ -7,7 +7,8 @@ import { Button } from './ui/button.js';
 
 /** What to do about a pull request that is failing or has comments: re-run its checks, or send an agent back to fix them or answer the review. */
 export default function PullRequestActions({ task }) {
-  const can = followUps(task.pr_status);
+  // Following checks and review comments is GitHub's: a Bitbucket pull request is only shown.
+  const can = task.source === 'github' ? followUps(task.pr_status) : {};
   const disabled = !task.project_repos?.length;
   const title = disabled ? 'Set the project\'s repository folder first' : undefined;
   if (!can.rerun && !can.fixCi && !can.review) return null;

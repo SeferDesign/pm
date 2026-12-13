@@ -33,7 +33,7 @@ function reference(task) {
   return null;
 }
 
-const sourceNames = { github: 'GitHub', clickup: 'ClickUp', linear: 'Linear', jira: 'Jira' };
+const sourceNames = { github: 'GitHub', clickup: 'ClickUp', linear: 'Linear', jira: 'Jira', bitbucket: 'Bitbucket' };
 
 export function taskMarkdown(task) {
   const lines = [`# ${task.title}`, ''];

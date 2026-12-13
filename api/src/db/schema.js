@@ -550,7 +550,12 @@ export const migrations = [
     bytes INT UNSIGNED NOT NULL,
     data MEDIUMBLOB NOT NULL,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
-  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`]
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`],
+  // Bitbucket: a project follows Bitbucket repositories (a list of "workspace/repo"), read with an optional pinned account.
+  [78, `ALTER TABLE projects
+    ADD COLUMN bitbucket_repos JSON NULL AFTER jira_account_id,
+    ADD COLUMN bitbucket_account_id BIGINT UNSIGNED NULL AFTER bitbucket_repos,
+    ADD CONSTRAINT projects_bitbucket_account_fk FOREIGN KEY (bitbucket_account_id) REFERENCES accounts(id) ON DELETE SET NULL`]
 ];
 
 // A lock keeps two starting API containers (a blue/green rollout) from running the same migration at once.

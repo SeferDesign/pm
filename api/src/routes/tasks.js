@@ -128,7 +128,7 @@ export function tasksRoutes({ credentialsNow, fetch, findClient, findProject, fi
     if (body.status !== undefined) {
       if (!taskStatuses.includes(body.status)) fail(400, `status must be one of ${taskStatuses.join(', ')}`);
       // GitHub, ClickUp, Linear and Jira: changed at the source.
-      const write = writers[task.source] || fail(409, `pm can't change ${task.source} tasks`);
+      const write = writers[task.source] || fail(409, `pm only reads ${providerLabels[task.source] || task.source} tasks: it can't start, finish or change them`);
       const result = await atSource((token, credential) => write(task, body.status, { token, credential, fetch }));
       if (holdKinds.includes(body.status)) {
         // In review or waiting: the source's own status where it has one, else only pm's mark. The mark remembers the status it was made with.

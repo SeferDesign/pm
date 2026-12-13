@@ -7,8 +7,9 @@ An internal hub for client work. It pulls every in-progress project and task int
 - **ClickUp**: open tasks of the lists, folders and spaces you attach to projects.
 - **Linear**: open issues of the teams and projects you attach to projects.
 - **Jira**: open issues of the Jira projects you attach to projects.
+- **Bitbucket**: open pull requests and issues of the Bitbucket repositories you attach to projects (read only).
 
-Connect as many GitHub, ClickUp, Linear and Jira accounts as you work in (the **Accounts** page). Each project
+Connect as many GitHub, ClickUp, Linear, Jira and Bitbucket accounts as you work in (the **Accounts** page). Each project
 reads with the account you pin it to, or with whichever connected account can see it. See [docs/accounts.md](docs/accounts.md).
 
 From any task you can start the work: an **agent** (in T3 Code, Claude Code or Codex) in a fresh worktree, a tab in the project's **Rex** session, the

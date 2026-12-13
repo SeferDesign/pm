@@ -34,11 +34,11 @@ export default async function TasksPage({ searchParams }) {
   const filtered = Boolean(params.q || params.client || params.source || params.focus || params.stale || (params.state && params.state !== 'open'));
   const empty = filtered
     ? 'No tasks match these filters. Clear them to see every open task.'
-    : <>No open tasks yet. Connect GitHub, ClickUp, Linear or Jira under <Link href="/accounts" className="underline underline-offset-4">Accounts</Link> and pm brings in the ones assigned to you, or add one here.</>;
+    : <>No open tasks yet. Connect GitHub, ClickUp, Linear, Jira or Bitbucket under <Link href="/accounts" className="underline underline-offset-4">Accounts</Link> and pm brings in the ones assigned to you, or add one here.</>;
 
   return (
     <>
-      <PageHeading title="Tasks" description={`${plural(tasks.data.length, 'task')} from GitHub, ClickUp, Linear and Jira.`}>
+      <PageHeading title="Tasks" description={`${plural(tasks.data.length, 'task')} from GitHub, ClickUp, Linear, Jira and Bitbucket.`}>
         <NewTaskDialog />
       </PageHeading>
       <form className="filter-row" action="/tasks">

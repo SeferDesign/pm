@@ -269,7 +269,7 @@ struct TasksScreen: View {
         RichMenuPicker(selection: $source, options: [
             .init("all", "Every source", mark: .symbol("layers")), .init("github", "GitHub", mark: .source("github")),
             .init("clickup", "ClickUp", mark: .source("clickup")), .init("linear", "Linear", mark: .source("linear")),
-            .init("jira", "Jira", mark: .source("jira"))
+            .init("jira", "Jira", mark: .source("jira")), .init("bitbucket", "Bitbucket", mark: .source("bitbucket"))
         ]).fixedSize()
     }
 
