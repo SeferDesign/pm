@@ -75,11 +75,12 @@ struct ClientFormView: View {
             } header: {
                 Text("Planned on")
             } footer: {
-                Text("The weekdays (and, if you like, only the mornings or afternoons) this client's work is planned on. The day and week planners group its tasks there, unless something is late, due before the next such day, or planned for another day. None chosen: any day.")
+                Text("The weekdays (and, if you like, only the mornings or afternoons) this client's work is planned on. The day and week planners suggest those days and group its tasks there, but use other days when those are full, and for anything late, due before the next such day, or planned for another day. None chosen: any day.")
             }
             Section {
                 LabeledContent("Hours") {
-                    TextField("None", text: $draft.retainerHours).multilineTextAlignment(.trailing).frame(maxWidth: 120)
+                    // The title is only the field's name for VoiceOver: shown, it sits beside the hours as a label ("None 20").
+                    TextField("Hours", text: $draft.retainerHours, prompt: Text("None")).labelsHidden().multilineTextAlignment(.trailing).frame(maxWidth: 120)
                         #if !os(macOS)
                         .keyboardType(.decimalPad)
                         #endif

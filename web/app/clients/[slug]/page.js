@@ -3,10 +3,9 @@ import { Plus } from 'lucide-react';
 import { getApiData, getLinks } from '../../../lib/api.js';
 import ClientForm from '../../../components/ClientForm.js';
 import NewNoteButton from '../../../components/NewNoteButton.js';
-import NotesList from '../../../components/NotesList.js';
 import { NotesSection } from '../../../components/PmNotesList.js';
 import QuickLinks from '../../../components/QuickLinks.js';
-import { notesFileUrl, plural, rhythmText } from '../../../lib/format.js';
+import { plural, rhythmText } from '../../../lib/format.js';
 import { quickLinks } from '../../../lib/quicklinks.js';
 import SummaryPanel from '../../../components/SummaryPanel.js';
 import Notice from '../../../components/Notice.js';
@@ -23,7 +22,7 @@ export const metadata = { title: 'Client' };
 export default async function ClientPage({ params, searchParams }) {
   const { slug } = await params;
   const { tab = 'work' } = await searchParams;
-  const [{ data: client, error }, links, notes, pmNotes] = await Promise.all([getApiData(`/clients/${encodeURIComponent(slug)}`), getLinks(), getApiData(`/clients/${encodeURIComponent(slug)}/notes`), getApiData(`/notes/pm?client=${encodeURIComponent(slug)}`)]);
+  const [{ data: client, error }, links, pmNotes] = await Promise.all([getApiData(`/clients/${encodeURIComponent(slug)}`), getLinks(), getApiData(`/notes/pm?client=${encodeURIComponent(slug)}`)]);
   if (error) return <Notice>{error}</Notice>;
   return (
     <>
@@ -31,10 +30,7 @@ export default async function ClientPage({ params, searchParams }) {
         <NewTaskDialog client={{ slug: client.slug }} />
         <Button asChild size="sm" variant="outline"><Link href={`/projects/new?client=${client.slug}`}><Plus aria-hidden="true" /> Add project</Link></Button>
       </PageHeading>
-      <QuickLinks items={quickLinks(
-        [{ name: client.name, notes_path: client.notes_folder }, ...client.projects.filter((project) => project.status === 'active')],
-        links, { notesUrl: (path) => notesFileUrl(links, path), notesTab: `/clients/${client.slug}?tab=notes`, prefix: client.projects.length > 1 }
-      )} />
+      <QuickLinks items={quickLinks(client.projects.filter((project) => project.status === 'active'), links, { prefix: client.projects.length > 1 })} />
       <Tabs defaultValue={['work', 'summary', 'notes', 'settings'].includes(tab) ? tab : 'work'}>
         <TabsList>
           <TabsTrigger value="work">Work</TabsTrigger>
@@ -53,9 +49,8 @@ export default async function ClientPage({ params, searchParams }) {
         <TabsContent value="summary" className="pt-2"><SummaryPanel client={client.slug} /></TabsContent>
         <TabsContent value="notes" className="grid gap-6 pt-2">
           <NotesSection title="Written in pm" empty="No notes on this client yet." notes={pmNotes.data || []} new={<NewNoteButton client={client.slug} />} />
-          <NotesList notes={notes.data || { path: null, files: [] }} links={links} who={client.name} />
         </TabsContent>
-        <TabsContent value="settings" className="pt-2"><ClientForm client={client} notesRoot={links.notesRoot} /></TabsContent>
+        <TabsContent value="settings" className="pt-2"><ClientForm client={client} /></TabsContent>
       </Tabs>
     </>
   );

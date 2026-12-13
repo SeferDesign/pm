@@ -9,9 +9,6 @@ import { validOwner, validRepoName } from '../github-repos.js';
 import { normalizeRhythm } from '../planning/rhythm.js';
 import { retainerPeriods } from '../retainer.js';
 
-// Apps that can open a notes file from a link. Obsidian finds the vault that holds the file on its own.
-export const notesApps = ['obsidian', 'zed', 'vscode', 'cursor'];
-export const defaultNotesApp = 'obsidian';
 // Where ClickUp and Linear task links open: the desktop app (clickup:// or linear://) or the browser.
 export const clickupLinkTargets = ['app', 'web'];
 export const defaultClickupLinks = 'app';
@@ -40,7 +37,6 @@ export function clientInput(body, { creating }) {
   if (body.name !== undefined) input.name = text(body.name) || fail(400, 'A client needs a name');
   if (body.slug !== undefined || creating) input.slug = slugify(body.slug || body.name) || fail(400, 'A client needs a name');
   if (body.color !== undefined) input.color = body.color ? (colorPattern.test(body.color) ? body.color : fail(400, 'Color must look like #3a7bd5')) : null;
-  if (body.notes_folder !== undefined) input.notes_folder = notesPathInput(body.notes_folder);
   if (body.instructions !== undefined) input.instructions = text(body.instructions);
   if (body.archived !== undefined) input.archived = Boolean(body.archived);
   if (body.linear_initiative !== undefined) input.linear_initiative = tieInput(body.linear_initiative, 'linear_initiative');
@@ -69,14 +65,6 @@ export function tieInput(value, field) {
   if (!id) fail(400, `${field} needs an id (pick one from your connected accounts)`);
   const color = field === 'linear_initiative' ? linearColor(value.color) : null;
   return { id, name: text(value.name) || null, url: text(value.url) || null, ...(color && { color }) };
-}
-
-/** A notes document or folder, relative to the notes folder, with no way out of it. */
-export function notesPathInput(value) {
-  const clean = text(value)?.replace(/^\/+/, '').replace(/\/+$/, '');
-  if (!clean) return null;
-  if (clean.split('/').includes('..')) fail(400, 'A notes path has to stay inside the notes folder');
-  return clean;
 }
 
 export function targetsInput(value, normalize, label, expected) {
@@ -131,7 +119,6 @@ export function projectInput(body, { creating }) {
   // short way to set a project that has just one.
   if (body.repos !== undefined) input.repos = reposInput(body.repos);
   else if (body.repo_path !== undefined) input.repos = reposInput(text(body.repo_path) ? [body.repo_path] : []);
-  if (body.notes_file !== undefined) input.notes_file = notesPathInput(body.notes_file);
   // Open a pull request when the work is done: true, false, or null / "client" to follow the client (the default).
   if (body.auto_pr !== undefined) {
     input.auto_pr = body.auto_pr === null || body.auto_pr === '' || body.auto_pr === 'client' ? null : body.auto_pr === true || body.auto_pr === 'true';

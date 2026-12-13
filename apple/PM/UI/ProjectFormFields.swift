@@ -329,38 +329,6 @@ struct FoldersField: View {
     #endif
 }
 
-#if os(macOS)
-/// A notes document or folder, relative to the notes folder: typed, or chosen in a Finder panel that opens there.
-struct NotesPathField: View {
-    @Binding var path: String
-
-    private var root: String? { Connection.readNotesFolder(home: Connection.homeDirectory) }
-
-    var body: some View {
-        HStack(spacing: 8) {
-            TextField("Notes document or folder", text: $path, prompt: Text("Left empty, the client's notes are used")).font(Theme.mono).autocorrectionDisabled()
-            Button { choose(files: true) } label: { Label("Document…", icon: "file-text") }.buttonStyle(.quiet).labelStyle(.titleAndIcon)
-            Button { choose(files: false) } label: { Label("Folder…", icon: "folder-open") }.buttonStyle(.quiet).labelStyle(.titleAndIcon)
-        }
-    }
-
-    private func choose(files: Bool) {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = !files
-        panel.canChooseFiles = files
-        panel.allowedContentTypes = files ? [.init(filenameExtension: "md"), .init(filenameExtension: "markdown")].compactMap { $0 } : []
-        panel.allowsMultipleSelection = false
-        panel.prompt = "Choose"
-        panel.message = files ? "Choose the notes document" : "Choose the notes folder"
-        if let root { panel.directoryURL = URL(fileURLWithPath: root) }
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        guard let root else { path = url.path; return }
-        let base = root.hasSuffix("/") ? String(root.dropLast()) : root
-        if url.path == base { path = "" } else if url.path.hasPrefix(base + "/") { path = String(url.path.dropFirst(base.count + 1)) }
-    }
-}
-#endif
-
 extension View {
     /// Paths, repository names and ids are typed exactly: no capital letters or correction on iPhone and iPad.
     @ViewBuilder func textInputAutocapitalizationNever() -> some View {

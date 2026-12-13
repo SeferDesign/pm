@@ -1,13 +1,11 @@
 import Link from 'next/link';
-import { clientColor, notesFileUrl, plural, timeAgo } from '../lib/format.js';
+import { clientColor, plural, timeAgo } from '../lib/format.js';
 import { quickLinks } from '../lib/quicklinks.js';
 import QuickLinks from './QuickLinks.js';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card.js';
 
 export default function ProjectCard({ project, links }) {
-  const shortcuts = quickLinks([{ ...project, notes_path: project.notes_file || project.client_notes_folder }], links, {
-    notesUrl: (path) => notesFileUrl(links, path), notesTab: `/projects/${project.id}?tab=notes`
-  });
+  const shortcuts = quickLinks([project], links);
   return (
     <Card className="gap-3 py-4">
       <CardHeader className="px-4">

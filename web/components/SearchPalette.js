@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowRight, BellRing, CalendarClock, CircleDot, FileText, FolderKanban, ListTodo, Plus, Search, Star, Terminal, Users } from 'lucide-react';
+import { ArrowRight, BellRing, CalendarClock, CircleDot, FolderKanban, ListTodo, Plus, Search, Star, Terminal, Users } from 'lucide-react';
 import { apiFetch } from '../lib/client-api.js';
 import { syncSources } from '../lib/client-sync.js';
 import { today } from '../lib/format.js';
@@ -16,10 +16,10 @@ const attentionIcons = { 'Needs you': BellRing, Focus: Star, 'Due or planned': C
 
 /**
  * ⌘K (or Ctrl-K): the Mac launcher, in the browser. Before you type it lists what needs you (agents waiting, focus, due or
- * planned, in progress) and a few commands; typing finds tasks, projects, clients and notes files, commands and pages. ↑ and ↓
+ * planned, in progress) and a few commands; typing finds tasks, projects, clients, commands and pages. ↑ and ↓
  * move, ↩ acts, esc closes.
  */
-export default function SearchPalette({ notesUrl }) {
+export default function SearchPalette() {
   const router = useRouter();
   const listId = useId();
   const [open, setOpen] = useState(false);
@@ -62,8 +62,7 @@ export default function SearchPalette({ notesUrl }) {
   const found = results && typed ? [
     ['Tasks', ListTodo, results.tasks.map((task) => ({ key: `t${task.id}`, label: task.title, hint: [task.client_name, task.project_name].filter(Boolean).join(' · '), href: `/tasks/${task.id}` }))],
     ['Projects', FolderKanban, results.projects.map((project) => ({ key: `p${project.id}`, label: project.name, hint: project.client_name, href: `/projects/${project.id}` }))],
-    ['Clients', Users, results.clients.map((client) => ({ key: `c${client.id}`, label: client.name, hint: '', href: `/clients/${client.slug}` }))],
-    ['Notes', FileText, results.notes.map((note) => ({ key: `n${note.file}`, label: note.title, hint: note.file, href: notesUrl?.(note.file), external: true }))]
+    ['Clients', Users, results.clients.map((client) => ({ key: `c${client.id}`, label: client.name, hint: '', href: `/clients/${client.slug}` }))]
   ] : [];
   const groups = [
     ['Create', Plus, commands.Create],
@@ -117,8 +116,8 @@ export default function SearchPalette({ notesUrl }) {
       <Dialog open={open} onOpenChange={(value) => { setOpen(value); if (!value) { setQuery(''); setResults(null); } }}>
         <DialogContent className="top-[20%] max-w-xl translate-y-0 gap-3 p-4">
           <DialogTitle className="sr-only">Search</DialogTitle>
-          <DialogDescription className="sr-only">Find a task, project, client or notes file, or run a command. Use the up and down arrows to move and Enter to choose.</DialogDescription>
-          <Input autoFocus value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search tasks, projects, clients, notes…" aria-label="Search"
+          <DialogDescription className="sr-only">Find a task, project, client, or run a command. Use the up and down arrows to move and Enter to choose.</DialogDescription>
+          <Input autoFocus value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search tasks, projects, clients…" aria-label="Search"
             role="combobox" aria-expanded="true" aria-controls={listId} aria-autocomplete="list" aria-activedescendant={current ? optionId(current) : undefined}
             onKeyDown={onKeyDown} />
           <div id={listId} role="listbox" aria-label="Results" className="grid max-h-80 gap-3 overflow-auto">

@@ -1,8 +1,8 @@
 export const emptyValue = '—';
 
-// Where tasks come from, and (with Notes) every source the Sources page shows. Notes make no tasks: they are for reading.
+// Where tasks come from: every source the Sources page shows.
 export const taskSourceLabels = { github: 'GitHub', clickup: 'ClickUp', linear: 'Linear', jira: 'Jira' };
-export const sourceLabels = { markdown: 'Notes', ...taskSourceLabels };
+export const sourceLabels = taskSourceLabels;
 export const statusLabels = { open: 'Open', in_progress: 'In progress', done: 'Done', dropped: 'Dropped' };
 /** How a task is shown: its state, except that a finished task closed without doing it is `dropped` ("Not planned"). */
 export const shownState = (task) => (task?.state === 'done' && task.outcome === 'not_planned' ? 'dropped' : task?.state);
@@ -102,20 +102,6 @@ export function heldFor(task, now = Date.now()) {
 
 export function plural(count, word, many = `${word}s`) {
   return `${count} ${count === 1 ? word : many}`;
-}
-
-export const notesAppLabels = { obsidian: 'Obsidian', zed: 'Zed', vscode: 'VS Code', cursor: 'Cursor' };
-
-/**
- * A link that opens a notes file (relative to the notes folder) in the app chosen on the Sources page. Obsidian opens
- * the vault that holds the file; the editors also jump to the line.
- */
-export function notesFileUrl(links, file, line) {
-  if (!links?.notesRoot || !file) return null;
-  const path = `${links.notesRoot.replace(/\/+$/, '')}/${file}`;
-  const app = links.notesApp || 'obsidian';
-  if (app === 'obsidian') return `obsidian://open?path=${encodeURIComponent(path)}`;
-  return `${app}://file${encodeURI(path)}${line ? `:${line}` : ''}`;
 }
 
 /**

@@ -55,7 +55,7 @@ struct ModelTests {
         #expect(quiet.idleText == "No activity for 90 days")
         let other = try decoder.decode(PMTask.self, from: Data(#"{"id":7,"title":"Fresh","source":"linear","state":"open","focus":false}"#.utf8))
         #expect(other.idleText == nil)
-        let settings = try decoder.decode(StaleSetting.self, from: Data(#"{"stale_days":45,"notes_app":"zed"}"#.utf8))
+        let settings = try decoder.decode(StaleSetting.self, from: Data(#"{"stale_days":45}"#.utf8))
         #expect(settings.staleDays == 45)
     }
 

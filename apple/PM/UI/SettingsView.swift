@@ -17,14 +17,13 @@ struct SettingsView: View {
 
 /// The topics of Settings, the same on the Mac (a sidebar beside the topic) and on the iPhone and iPad (a list that opens the topic).
 private enum SettingsPane: String, CaseIterable, Identifiable {
-    case general, account, tasks, notes, planning, agents, notifications, callTranscription, shortcuts, connection, about
+    case general, account, tasks, planning, agents, notifications, callTranscription, shortcuts, connection, about
     var id: String { rawValue }
     var title: String {
         switch self {
         case .general: "General"
         case .account: "Account"
         case .tasks: "Tasks"
-        case .notes: "Notes"
         case .planning: "Planning"
         case .agents: "Agents"
         case .notifications: "Notifications"
@@ -39,7 +38,6 @@ private enum SettingsPane: String, CaseIterable, Identifiable {
         case .general: "settings"
         case .account: "user-round"
         case .tasks: "list-todo"
-        case .notes: "notebook-pen"
         case .planning: "calendar"
         case .agents: "bot"
         case .notifications: "bell"
@@ -70,7 +68,6 @@ private struct SettingsPaneForm: View {
             switch pane {
             case .account: AccountSection()
             case .tasks: TaskOpeningSection()
-            case .notes: NotesSettingsSection()
             case .planning: CalendarsSection()
             case .agents: AgentAppSection()
             case .notifications: NotificationsSection()
@@ -423,80 +420,3 @@ private struct AccountSection: View {
     }
 }
 
-/// Where notes are: the folder on this Mac (which `pm agent` reads and sends to a pm that cannot) and the app notes files open in.
-private struct NotesSettingsSection: View {
-    @Environment(AppSession.self) private var session
-    @State private var app = "obsidian"
-    @State private var apps = ["obsidian", "zed", "vscode", "cursor"]
-    #if os(macOS)
-    @State private var folder = Connection.readNotesFolder(home: Connection.homeDirectory) ?? ""
-    @State private var message: String?
-    #endif
-
-    private static let names = ["obsidian": "Obsidian", "zed": "Zed", "vscode": "VS Code", "cursor": "Cursor"]
-
-    var body: some View {
-        SettingsSection("Notes") {
-            #if os(macOS)
-            LabeledContent("Notes folder on this Mac") {
-                HStack(spacing: 8) {
-                    Text(folder.isEmpty ? "Not set" : (folder as NSString).abbreviatingWithTildeInPath)
-                        .foregroundStyle(folder.isEmpty ? Theme.secondary : Theme.primary).lineLimit(1).truncationMode(.middle)
-                    Button("Choose…") { choose() }.buttonStyle(.quiet)
-                    if !folder.isEmpty { Button("Clear") { save(nil) }.buttonStyle(.quiet) }
-                }
-            }
-            if let message { Text(message).font(Theme.small).foregroundStyle(Theme.danger) }
-            Text("pm agent reads this folder and sends it to pm (within a minute of a change), and keeps pm's own notes in ~/.pm/notes. The same setting as pm config --notes.")
-                .font(Theme.small).foregroundStyle(Theme.secondary)
-            #endif
-            LabeledContent("Open notes files in") {
-                RichMenuPicker(selection: Binding(get: { app }, set: { value in Task { await choose(app: value) } }),
-                               options: apps.map { .init($0, Self.names[$0] ?? $0, mark: .symbol("file-text")) })
-            }
-            Text("The app that notes links open. For Obsidian the notes folder has to be inside a vault.").font(Theme.small).foregroundStyle(Theme.secondary)
-        }
-        .task { await load() }
-    }
-
-    private func load() async {
-        if let choices: NotesAppChoices = try? await session.get("/settings") {
-            app = choices.notesApp
-            apps = choices.notesApps
-        }
-    }
-
-    private func choose(app value: String) async {
-        let before = app
-        app = value
-        do {
-            let saved: NotesAppSetting = try await session.client().send("PATCH", "/settings", body: NotesAppSetting(notesApp: value))
-            app = saved.notesApp
-        } catch {
-            app = before
-            session.show(.failure, error.localizedDescription)
-        }
-    }
-
-    #if os(macOS)
-    private func choose() {
-        let panel = NSOpenPanel()
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.allowsMultipleSelection = false
-        panel.prompt = "Choose"
-        panel.message = "Choose your notes folder"
-        if !folder.isEmpty { panel.directoryURL = URL(fileURLWithPath: folder) }
-        if panel.runModal() == .OK, let url = panel.url { save(url.path) }
-    }
-
-    private func save(_ path: String?) {
-        if Connection.writeNotesFolder(path, home: Connection.homeDirectory) {
-            folder = path ?? ""
-            message = nil
-        } else {
-            message = "Could not save to ~/.pm/config.json."
-        }
-    }
-    #endif
-}

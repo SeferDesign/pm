@@ -22,9 +22,6 @@ pub struct Config {
     /// A browser or device-code sign-in: short-lived tokens that `oauth::bearer` renews as needed. Used before `token`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub oauth: Option<OAuthLogin>,
-    /// The notes folder on this Mac, which `pm agent` sends to a pm that cannot read it (PM_NOTES_DIR overrides).
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub notes: Option<String>,
     /// Who is signed in, for `pm login` to say.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub email: Option<String>,
@@ -63,10 +60,6 @@ impl Config {
             return crate::oauth::bearer(self);
         }
         Ok(self.token())
-    }
-
-    pub fn notes_dir(&self) -> Option<String> {
-        env("PM_NOTES_DIR").or_else(|| self.notes.clone())
     }
 
     pub fn editor(&self) -> Option<String> {

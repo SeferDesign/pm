@@ -27,7 +27,7 @@ const brands = {
   }
 };
 
-/** The GitHub or ClickUp logo, or the notes icon for markdown. Decorative unless given a `title`. */
+/** A source's logo (a plain file icon for any other). Decorative unless given a `title`. */
 export default function BrandIcon({ source, className, title }) {
   const brand = brands[source];
   if (source === 'google') return <CalendarDays className={cn('size-4 shrink-0', className)} aria-hidden={title ? undefined : 'true'} aria-label={title} />;

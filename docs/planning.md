@@ -54,12 +54,14 @@ A client can have a **rhythm**: the weekdays (and, if you like, only the morning
 mornings*. Set it in the client's form (**Planned on**, web and Apple apps), with `pm client edit <client> --rhythm "tue,thu:morning"` (`none` clears it) or
 with the MCP server's `update_client`. With none, a client's work can go on any day.
 
-- **The quick plan** puts a client's tasks only in its days, and only in the morning (before noon) or afternoon where it says so, so the
-  client gets whole slots instead of scraps spread over the week. A day plan for a day outside the rhythm leaves that client out.
+- **It is a suggestion, not a rule.** **The quick plan** puts a client's tasks in its days first, and in the morning (before noon) or afternoon
+  where it says so, so the client gets whole slots instead of scraps spread over the week. What does not fit there is then placed on any
+  other day that still has room, so work is not left unplanned while there is time. A day plan for a day outside the rhythm still
+  plans that client's work, but only in the time the rest leaves free.
 - **It gives way** to what cannot wait: a task that is already **late**, one **due** before the client's next rhythm day (when no rhythm day comes before its due
   date in the range), and a task **you planned** for another day, which stays on the day you chose.
-- **The AI** is told each client's rhythm beside its tasks (`rhythm: Tuesdays and Thursday mornings`) and asked to put that client's work only
-  there and group it, with the same exceptions. Its plan is not rejected for ignoring the rhythm (it is still checked against your free time),
+- **The AI** is told each client's rhythm beside its tasks (`rhythm: Tuesdays and Thursday mornings`) and asked to prefer those slots and group
+  that client's work there, but to use other time rather than leave work unplanned. Its plan is not rejected for ignoring the rhythm (it is still checked against your free time),
   so say in the plan's instruction if it should be strict. The quick plan is always the baseline.
 - A task you add to a plan by hand goes where there is room: the rhythm is for what the planner chooses.
 

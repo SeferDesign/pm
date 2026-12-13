@@ -2,7 +2,7 @@
 
 An internal hub for client work. It pulls every in-progress project and task into one place, from five sources:
 
-- **Notes**: markdown files: a document or folder per client (and optionally per project), such as an Obsidian vault. pm links them to clients and projects and opens them; it never makes tasks from them.
+- **Notes**: written in pm (web, Mac, iPhone, iPad, `pm note`) and tied to a client, project or task. pm keeps a copy of each as a Markdown file in `~/.pm/notes` on your Mac, which you can edit in any editor; it never makes tasks from them on its own.
 - **GitHub**: open issues and pull requests of the repositories you attach to projects.
 - **ClickUp**: open tasks of the lists, folders and spaces you attach to projects.
 - **Linear**: open issues of the teams and projects you attach to projects.
@@ -31,15 +31,13 @@ Like Biz, the local stack runs in Docker. You need Docker and Homebrew (for `mkc
    npm run local -- setup
    ```
 
-2. **Point pm at your notes.** Copy `.env.sample` to `.env` and set `NOTES_DIR` (default `~/notes/clients`).
-
-3. **Start the stack:**
+2. **Start the stack:**
 
    ```bash
    npm start
    ```
 
-4. **Install the CLI and the agent** (the agent is what starts agents, Rex tabs and the editor on your Mac):
+3. **Install the CLI and the agent** (the agent is what starts agents, Rex tabs and the editor on your Mac):
 
    ```bash
    npm run cli:install
@@ -70,7 +68,7 @@ npm run restart            # rebuild images and restart
 npm stop                   # stop, keeping the database
 npm run local -- sync      # refresh every source now (also runs every SYNC_INTERVAL_MINUTES, default 10)
 npm run local -- logs api
-npm run local -- reset     # recreate and wipe the database (your notes are untouched)
+npm run local -- reset     # recreate and wipe the database (notes written in pm go with it; the copies in ~/.pm/notes stay)
 ```
 
 ### Backups
@@ -89,15 +87,15 @@ on another Mac needs that key (`TOKEN_ENCRYPTION_KEY` in `.env`) or the accounts
 
 ## How work is organised
 
-- A **client** is a folder in the notes folder. Folders are picked up on their own; you can also add a client first.
+- A **client** is who the work is for: add one in the web app, with `pm client add`, or from a Linear initiative.
 - A **project** belongs to a client. Add the GitHub
   repositories (one is usual; a project that combines repos can follow several), ClickUp lists, folders or spaces, and the **repository folders** on your Mac (needed for launching; one is usual, and a project that combines several repos can have more) in the project's settings,
   or with `pm project edit`. In the web app, the GitHub and ClickUp fields search what your connected accounts can see,
-  and **Choose…** next to a repository folder and the notes file opens a Finder dialog on your Mac (through `pm agent`,
+  and **Choose…** next to a repository folder opens a Finder dialog on your Mac (through `pm agent`,
   since browsers never hand a page a file's full path).
 - A **task** is open, in progress, or finished (completed, or closed as not planned: the Tasks page and `pm ls --state` list each). Star tasks to keep them under **Focus** on the In Progress page. A task can also be **Waiting** (with the client; it leaves your schedule until its follow-up day) or **In review**, mapped to the source's own status where there is one (see [docs/sources.md](docs/sources.md#in-review-and-waiting)).
 
-See [docs/sources.md](docs/sources.md) for how notes link to clients and how each source maps to tasks.
+See [docs/sources.md](docs/sources.md) for how each source maps to tasks.
 
 Around that:
 
@@ -109,7 +107,7 @@ Around that:
 - The **Agents** section of the dashboard shows the T3 threads pm started that are working or waiting for you, and a
   task shows its pull request. Edit a prompt before starting (and give a client or project standing instructions and a
   model).
-- Every project and client page has quick links to its repository, ClickUp and Linear places and notes; ⌘K searches
+- Every project and client page has quick links to its repository, ClickUp and Linear places; ⌘K searches
   everything (from an index the server keeps in memory and makes again after each sync or change, so it answers as you type) and offers *New task*, commands (*Sync all sources*, *Plan my day*) and the pages. Before you type it lists what needs you (agents waiting, focus, due or planned, in progress), as the Mac launcher does, and the arrow keys and Enter drive it; Biz (optional) can bring its clients in.
 
 ## Planning
@@ -193,7 +191,7 @@ other API tests use, because the two differ in places.
 ## Documentation
 
 - [docs/cli.md](docs/cli.md): the `pm` command and the agent.
-- [docs/sources.md](docs/sources.md): GitHub, ClickUp and Linear and how they become tasks, how notes link to clients, plus planning and history.
+- [docs/sources.md](docs/sources.md): GitHub, ClickUp and Linear and how they become tasks, plus planning and history.
 - [docs/usage.md](docs/usage.md): what agents used and cost, on a task, a client and for the account, and Claude's limits.
 - [docs/accounts.md](docs/accounts.md): connecting GitHub, ClickUp, Linear, Google and Biz accounts.
 - [docs/planning.md](docs/planning.md): planning a day or week from your calendars and tasks, with AI, and the Google setup.

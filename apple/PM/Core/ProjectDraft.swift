@@ -70,7 +70,6 @@ nonisolated struct ProjectDraft: Equatable, Sendable {
     var clickupAccountId: Int?
     var linearAccountId: Int?
     var jiraAccountId: Int?
-    var notesFile = ""
     var instructions = ""
     var pullRequest = PullRequest.client
     var assignedOnly = true
@@ -99,7 +98,6 @@ nonisolated struct ProjectDraft: Equatable, Sendable {
         clickupAccountId = project.clickupAccountId
         linearAccountId = project.linearAccountId
         jiraAccountId = project.jiraAccountId
-        notesFile = project.notesFile ?? ""
         instructions = project.instructions ?? ""
         pullRequest = project.autoPr == nil ? .client : project.autoPr == true ? .yes : .no
         assignedOnly = project.assignedOnly ?? true
@@ -132,6 +130,28 @@ nonisolated struct ProjectDraft: Equatable, Sendable {
 
     private func account(_ id: Int?) -> JSONValue { id.map(JSONValue.int) ?? .null }
 
+    /// Whether the project reads from a source ("github", "clickup", "linear", "jira"): it follows a place there, or an account is chosen.
+    func reads(from source: String) -> Bool {
+        switch source {
+        case "github": !githubRepos.isEmpty || githubAccountId != nil
+        case "clickup": !clickup.isEmpty || clickupAccountId != nil
+        case "linear": !linear.isEmpty || linearAccountId != nil
+        case "jira": !jira.isEmpty || jiraAccountId != nil
+        default: false
+        }
+    }
+
+    /// Stops reading from a source: its places and its account are emptied.
+    mutating func clear(_ source: String) {
+        switch source {
+        case "github": githubRepos = []; githubAccountId = nil
+        case "clickup": clickup = []; clickupAccountId = nil
+        case "linear": linear = []; linearAccountId = nil
+        case "jira": jira = []; jiraAccountId = nil
+        default: break
+        }
+    }
+
     /// The body for POST /projects (`creating`) or PATCH /projects/:ref.
     func body(creating: Bool) -> [String: JSONValue] {
         var body: [String: JSONValue] = [
@@ -150,7 +170,6 @@ nonisolated struct ProjectDraft: Equatable, Sendable {
             "clickup_account_id": account(clickupAccountId),
             "linear_account_id": account(linearAccountId),
             "jira_account_id": account(jiraAccountId),
-            "notes_file": text(notesFile),
             "instructions": text(instructions),
             "auto_pr": pullRequest == .client ? .null : .bool(pullRequest == .yes),
             "assigned_only": .bool(assignedOnly),
@@ -160,5 +179,14 @@ nonisolated struct ProjectDraft: Equatable, Sendable {
         ]
         if creating, let clientId { body["client_id"] = .int(clientId) }
         return body
+    }
+}
+
+/// The sources a project can read its tasks from, in the order the form lists them.
+nonisolated enum TaskSource {
+    static let all = ["github", "clickup", "linear", "jira"]
+
+    static func name(_ source: String) -> String {
+        ["github": "GitHub", "clickup": "ClickUp", "linear": "Linear", "jira": "Jira"][source] ?? source.capitalized
     }
 }

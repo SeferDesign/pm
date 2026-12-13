@@ -40,7 +40,7 @@ export function startSyncWorker(store, {
         const since = now - (lastRun.get(source) || 0);
         // Not before the gap, and a source that sends webhooks waits for the long one.
         if (since < gap - lookMs) continue;
-        if (source !== 'markdown' && since < fallbackMinutes * 60_000 - 30_000 && await isLive(store, source, now)) continue;
+        if (since < fallbackMinutes * 60_000 - 30_000 && await isLive(store, source, now)) continue;
         due.push(source);
       }
       if (!due.length) return;

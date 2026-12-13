@@ -120,9 +120,6 @@ jq -r \
 		CORS_ALLOWED_ORIGINS: $app_url,
 		SMTP_FROM: (.SMTP_FROM // "pm <noreply@\($zone)>"),
 		TOKEN_ENCRYPTION_KEY: .TOKEN_ENCRYPTION_KEY,
-		# The server cannot read your notes folder; `pm agent` sends its markdown files, which are kept under /notes.
-		NOTES_ROOT: "/notes",
-		NOTES_FROM_AGENT: "1",
 		SYNC_INTERVAL_MINUTES: (.SYNC_INTERVAL_MINUTES // "10"),
 		SYNC_FALLBACK_MINUTES: (.SYNC_FALLBACK_MINUTES // "60"),
 		SYNC_VIEWING_MINUTES: (.SYNC_VIEWING_MINUTES // "2")
@@ -440,10 +437,7 @@ if [[ -n "$active_api" && -n "$active_web" ]] && caddy_running; then
 	reload_caddy
 fi
 
-# The notes `pm agent` sends live on the data volume too, so they are snapshotted with the database and survive a redeploy.
-mkdir -p "$data_dir/notes"
-chown 1000:1000 "$data_dir/notes"
-api_args=(--env-file api.env -v "$data_dir/notes:/notes" "$api_image")
+api_args=(--env-file api.env "$api_image")
 web_args=(--env-file web.env --init "$web_image")
 # Both services run blue/green: the new container must pass its health check before Caddy switches to it.
 rollout_service api "$api_image" /opt/pm/api.env /v1/health "$active_api" "${api_args[@]}"

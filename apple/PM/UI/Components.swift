@@ -340,35 +340,6 @@ struct TaskRow: View {
 }
 
 /// A group header in a list: "In progress  4", with a hairline under it.
-/// A segmented control whose segments each have an icon beside the label (a system segmented `Picker` cannot draw one): the choice is
-/// bound to `selection`, and each option says what it is and which Lucide icon marks it.
-struct IconSegments<Value: Hashable>: View {
-    struct Option { var value: Value; var title: String; var icon: String }
-
-    @Binding var selection: Value
-    var options: [Option]
-
-    var body: some View {
-        HStack(spacing: 2) {
-            ForEach(options.indices, id: \.self) { index in
-                let option = options[index]
-                let chosen = option.value == selection
-                Button { selection = option.value } label: {
-                    Label(option.title, icon: option.icon).font(Theme.small)
-                        .padding(.horizontal, 10).padding(.vertical, 4)
-                        .foregroundStyle(chosen ? Theme.primary : Theme.secondary)
-                        .background(RoundedRectangle(cornerRadius: 6).fill(chosen ? Theme.selected : .clear))
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(chosen ? .isSelected : [])
-            }
-        }
-        .padding(2)
-        .overlay(RoundedRectangle(cornerRadius: 8).stroke(Theme.divider))
-    }
-}
-
 struct GroupHeader: View {
     var title: String
     var count: Int?
@@ -518,6 +489,8 @@ struct QuietButtonStyle: ButtonStyle {
         var body: some View {
             let lit = hovering && enabled
             configuration.label
+                // A Label in a list or form row on iOS is drawn as its icon alone, which left buttons blank: always show both.
+                .labelStyle(.titleAndIcon)
                 .font(Theme.small.weight(.medium))
                 .lineLimit(1).fixedSize()
                 .foregroundStyle(prominent ? Theme.onAccent : Theme.primary)
@@ -553,6 +526,8 @@ struct TintedButtonStyle: ButtonStyle {
 
         var body: some View {
             configuration.label
+                // A Label in a list or form row on iOS is drawn as its icon alone, which left buttons blank: always show both.
+                .labelStyle(.titleAndIcon)
                 .font(Theme.small.weight(.medium))
                 .lineLimit(1).fixedSize()
                 .foregroundStyle(tint)

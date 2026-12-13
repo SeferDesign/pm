@@ -25,6 +25,27 @@ struct MarkdownTextEditor: View {
     }
 }
 
+/// What Enter does in a list item of the text being written: start the next item at the same indent (a checklist item's box empty),
+/// or, on an item with nothing in it, end the list. Shared by the Mac and iPhone/iPad text views; the web editor has the same rule.
+nonisolated enum ListContinuation: Equatable, Sendable {
+    /// The line break and the next item's start, to put at the cursor.
+    case next(String)
+    /// The item is empty: take its marker away.
+    case end
+
+    /// What Enter does with the cursor `column` characters into `line`; nil when the line is not a list item, or the cursor is inside its marker.
+    static func onEnter(line: String, column: Int) -> ListContinuation? {
+        let item = /^(\s*)([-*+]|(\d+)([.)]))(\s+)(\[[ xX]\](?:\s+|$))?/
+        guard let found = line.prefixMatch(of: item), column >= line.distance(from: line.startIndex, to: found.range.upperBound) else { return nil }
+        if line[found.range.upperBound...].trimmingCharacters(in: .whitespaces).isEmpty {
+            // A bullet or number with nothing after it, or a box with nothing after it: the list ends here.
+            return .end
+        }
+        let marker = found.output.3.map { "\(Int($0).map { $0 + 1 } ?? 1)\(found.output.4 ?? ".")" } ?? String(found.output.2)
+        return .next("\n\(found.output.1)\(marker)\(found.output.5)\(found.output.6 == nil ? "" : "[ ] ")")
+    }
+}
+
 /// The highlighting rules, shared by the Mac and iPhone/iPad text views.
 @MainActor
 enum MarkdownHighlighter {
@@ -164,6 +185,29 @@ private struct Representable: NSViewRepresentable {
             parent.selection = range.length > 0 ? (textView.string as NSString).substring(with: range) : ""
         }
 
+        /// Return in a list item: the next item, or the end of the list on an empty one.
+        func textView(_ view: NSTextView, doCommandBy selector: Selector) -> Bool {
+            guard selector == #selector(NSResponder.insertNewline(_:)), !parent.readOnly else { return false }
+            let range = view.selectedRange()
+            let text = view.string as NSString
+            guard range.length == 0 else { return false }
+            let line = text.lineRange(for: NSRange(location: range.location, length: 0))
+            var lineText = text.substring(with: line)
+            if lineText.hasSuffix("\n") { lineText.removeLast() }
+            let lineLength = (lineText as NSString).length
+            guard let action = ListContinuation.onEnter(line: lineText, column: range.location - line.location) else { return false }
+            let target: (NSRange, String)
+            switch action {
+            case .next(let insert): target = (range, insert)
+            case .end: target = (NSRange(location: line.location, length: lineLength), "")
+            }
+            guard view.shouldChangeText(in: target.0, replacementString: target.1) else { return true }
+            view.textStorage?.replaceCharacters(in: target.0, with: target.1)
+            view.didChangeText()
+            view.setSelectedRange(NSRange(location: target.0.location + (target.1 as NSString).length, length: 0))
+            return true
+        }
+
         func textView(_ view: NSTextView, menu: NSMenu, for event: NSEvent, at charIndex: Int) -> NSMenu? {
             guard let action = parent.selectionAction, view.selectedRange().length > 0 else { return menu }
             let item = NSMenuItem(title: action.title, action: #selector(runAction), keyEquivalent: "")
@@ -221,6 +265,25 @@ private struct Representable: UIViewRepresentable {
             textView.selectedRange = selected
             textView.typingAttributes = MarkdownHighlighter.base
             parent.text = textView.text
+        }
+
+        /// Return in a list item: the next item, or the end of the list on an empty one.
+        func textView(_ textView: UITextView, shouldChangeTextIn range: NSRange, replacementText replacement: String) -> Bool {
+            guard replacement == "\n", range.length == 0, !parent.readOnly else { return true }
+            let text = textView.text as NSString
+            let line = text.lineRange(for: range)
+            var lineText = text.substring(with: line)
+            if lineText.hasSuffix("\n") { lineText.removeLast() }
+            guard let action = ListContinuation.onEnter(line: lineText, column: range.location - line.location) else { return true }
+            let target: (NSRange, String)
+            switch action {
+            case .next(let insert): target = (range, insert)
+            case .end: target = (NSRange(location: line.location, length: (lineText as NSString).length), "")
+            }
+            textView.textStorage.replaceCharacters(in: target.0, with: target.1)
+            textView.selectedRange = NSRange(location: target.0.location + (target.1 as NSString).length, length: 0)
+            textViewDidChange(textView)
+            return false
         }
 
         func textViewDidChangeSelection(_ textView: UITextView) {

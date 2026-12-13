@@ -1,7 +1,7 @@
 import { agentApps, defaultAgentApp, launchActions } from '../db/store.js';
 import { createSearchIndex } from '../search-index.js';
 import { listBizClients } from '../biz.js';
-import { markdownFiles, slugify } from '../sources/markdown.js';
+import { slugify } from '../sources/markdown.js';
 import { observeAgent, observeLaunchFailed } from '../notifications/observe.js';
 import { planningRoutes } from '../planning/routes.js';
 import { readWithCredentials } from '../accounts.js';
@@ -10,7 +10,7 @@ import { clearedHold } from '../holds.js';
 import { stateForStatus, writers } from '../writes.js';
 import { fail, presentPick, route, text } from './inputs.js';
 
-export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, findProject, findTask, followUpFor, google, oauth, pulse, settings, store, sync, taskForLaunch, v1, writeAtSource }) {
+export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, findProject, findTask, followUpFor, google, oauth, pulse, store, sync, taskForLaunch, v1, writeAtSource }) {
   // ------------------------------------------------------------------------------------------------------------- biz
   //
   // Optional: with a Biz account connected (Accounts), pm lists Biz's clients and ties pm clients to them. Linking only
@@ -59,15 +59,14 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
   v1.use(planningRoutes({ store, credentialsNow, fetch, google, agentStatus }));
   // ---------------------------------------------------------------------------------------------------------- search
   //
-  // One box for everything: tasks (title, id, section), projects and clients (name), and notes files (file name; their
-  // contents are not read).
+  // One box for everything: tasks (title, id, section), and projects and clients (name).
 
-  // Searching reads an index kept in memory (search-index.js), made again after a sync or a write, not the database and the
-  // notes folder on every keystroke.
-  const searchIndex = createSearchIndex({ store, pulse, notesRoot: () => settings.notesRoot, listFiles: markdownFiles });
+  // Searching reads an index kept in memory (search-index.js), made again after a sync or a write, not the database on every
+  // keystroke.
+  const searchIndex = createSearchIndex({ store, pulse });
   v1.get('/search', route(async (req, res) => {
     const q = text(req.query.q);
-    if (!q || q.length < 2) return res.json({ tasks: [], projects: [], clients: [], notes: [] });
+    if (!q || q.length < 2) return res.json({ tasks: [], projects: [], clients: [] });
     return res.json(await searchIndex.search(q));
   }));
   // ------------------------------------------------------------------------------------------------------------ sync
@@ -83,14 +82,13 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
     const requested = [req.body?.source, req.query.source].find(Boolean);
     if (requested && !sourceNames.includes(requested)) fail(400, `Source must be one of ${sourceNames.join(', ')}`);
     // `project` (id or slug) or `client` (slug) reads only that project's, or that client's projects', tasks from their sources
-    // (what a pull to refresh on that page does); notes folders are not read, since they hold no tasks.
+    // (what a pull to refresh on that page does).
     const scope = [req.body?.project ?? req.query.project, req.body?.client ?? req.query.client];
     if (scope[0] || scope[1]) {
       const projectIds = scope[0]
         ? [(await findProject(scope[0])).id]
         : (await store.listProjects({ clientId: (await findClient(scope[1])).id, status: 'all' })).map((project) => project.id);
-      const remote = sourceNames.filter((name) => name !== 'markdown');
-      return res.json(await sync({ sources: requested ? [requested] : remote, projectIds }));
+      return res.json(await sync({ sources: requested ? [requested] : sourceNames, projectIds }));
     }
     res.json(await sync({ sources: requested ? [requested] : sourceNames }));
   }));

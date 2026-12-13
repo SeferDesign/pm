@@ -83,9 +83,8 @@ test('a sync can be limited to one project, or to a client\'s projects', async (
   await post({ client: 'acme' });
   await post({});
   assert.deepEqual(runs[0].projectIds, [site.id]);
-  assert.equal(runs[0].sources.includes('markdown'), false);
   assert.deepEqual(runs[1].projectIds.sort(), [site.id, shop.id].sort());
   assert.equal(runs[2].projectIds, undefined);
-  assert.equal(runs[2].sources.includes('markdown'), true);
+  assert.deepEqual(runs[2].sources, ['github', 'clickup', 'linear', 'jira']);
   assert.equal((await post({ project: 'nope' })).statusCode, 404);
 });

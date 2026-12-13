@@ -52,14 +52,11 @@ export function query(params) {
 }
 
 /**
- * How links to things outside pm open: the notes folder as the Mac sees it and the app for notes files, and whether
- * ClickUp links go to the ClickUp app or the browser. Set on the Sources page.
+ * How links to things outside pm open: whether ClickUp and Linear links go to their apps or the browser. Set on the Sources page.
  */
 export async function getLinks() {
   const { data } = await getApiData('/session');
   return {
-    notesRoot: data?.notes_root || null,
-    notesApp: data?.notes_app || 'obsidian',
     clickupLinks: data?.clickup_links || 'app',
     linearLinks: data?.linear_links || 'app'
   };

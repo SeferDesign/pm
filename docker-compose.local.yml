@@ -59,8 +59,6 @@ services:
       SMTP_HOST: mailpit
       SMTP_PORT: 1025
       SMTP_FROM: '${SMTP_FROM:-pm <noreply@pm.loc>}'
-      NOTES_ROOT: /notes
-      NOTES_DIR_HOST: ${NOTES_DIR}
       GITHUB_TOKEN: ${GITHUB_TOKEN:-}
       CLICKUP_API_TOKEN: ${CLICKUP_API_TOKEN:-}
       CLICKUP_TEAM_ID: ${CLICKUP_TEAM_ID:-}
@@ -97,7 +95,6 @@ services:
     volumes:
       # Bind-mounted for live editing — `node --watch` reloads without a rebuild.
       - ./api:/app/api
-      - ${NOTES_DIR}:/notes:ro
     ports:
       - '127.0.0.1:9101:3000'
 
