@@ -36,6 +36,7 @@ client can let the read tools run without asking and ask before the others.
 | To | Tools |
 | --- | --- |
 | Change a task | `update_task` (star it, plan it for a day, change its due date or description, move a Linear task to another project, start, finish, reopen or drop it at its source, or mark it in review or waiting with who and a follow-up day) |
+| Plan a client's work | `update_client` (the weekdays, and halves of the day, a client's work is planned on) |
 | Make a task | `create_task` (at Linear, ClickUp or GitHub; pm cannot make Jira issues) |
 | Put an agent on it | `start_task_thread` (an agent on your Mac, in the app you chose: T3 Code, Claude Code or Codex, or with `followup` back onto the task's pull request to fix CI or answer its review) |
 | Pull requests | `rerun_pull_request_checks` |
@@ -47,7 +48,7 @@ client asks before running them. `lock_plan` creates events other people on the 
 you have approved. `start_task_thread` only works while `pm agent` is running on your Mac.
 
 **Not covered:** there are no delete tools, and nothing for accounts and their tokens, webhook secrets, users, API keys, planning
-settings, onboarding or project and client settings. Those are done in the web app (or the REST API directly). A job that comes up
+settings, onboarding or project settings, and only a client's planning settings (`update_client`). Those are done in the web app (or the REST API directly). A job that comes up
 often enough gets its own tool in `mcp/src/tools.js`.
 
 ## Tools follow the credential's scopes

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Editing a client: its name and the color that marks its tasks and projects across pm. The rest of a client (notes, ties to Linear
+/// Editing a client: its name, the color that marks its tasks and projects across pm, and the weekdays its work is planned on. The rest of a client (notes, ties to Linear
 /// and ClickUp, instructions) is edited on the web or with `pm client edit`.
 struct ClientFormView: View {
     @Environment(AppSession.self) private var session
@@ -30,7 +30,7 @@ struct ClientFormView: View {
             }
             .padding(12)
         }
-        .frame(width: 460, height: 340)
+        .frame(width: 460, height: 520)
         #else
         NavigationStack {
             form
@@ -50,6 +50,32 @@ struct ClientFormView: View {
                 LabeledContent("Color") { ColorField(hex: $draft.color) }
             } footer: {
                 Text("The color marks the client's tasks and projects across pm.")
+            }
+            Section {
+                FlowLayout(spacing: 6) {
+                    ForEach(ClientDraft.weekdays, id: \.day) { weekday in
+                        let on = draft.rhythm[weekday.day] != nil
+                        Button { if on { draft.rhythm[weekday.day] = nil } else { draft.rhythm[weekday.day] = "" } } label: {
+                            Text(weekday.short).font(Theme.small).frame(minWidth: 34)
+                                .padding(.horizontal, 6).padding(.vertical, 5)
+                                .foregroundStyle(on ? Color.white : Theme.secondary)
+                                .background(RoundedRectangle(cornerRadius: 6).fill(on ? Theme.accent : Theme.raised))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(weekday.name).accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
+                    }
+                }
+                ForEach(ClientDraft.weekdays.filter { draft.rhythm[$0.day] != nil }, id: \.day) { weekday in
+                    LabeledContent(weekday.name) {
+                        RichMenuPicker(selection: Binding(get: { draft.rhythm[weekday.day] ?? "" }, set: { draft.rhythm[weekday.day] = $0 }), options: [
+                            .init("", "All day", mark: .symbol("sun")), .init("morning", "Mornings", mark: .symbol("sunrise")), .init("afternoon", "Afternoons", mark: .symbol("moon"))
+                        ])
+                    }
+                }
+            } header: {
+                Text("Planned on")
+            } footer: {
+                Text("The weekdays (and, if you like, only the mornings or afternoons) this client's work is planned on. The day and week planners group its tasks there, unless something is late, due before the next such day, or planned for another day. None chosen: any day.")
             }
             #if !os(macOS)
             if let error { Section { Text(error).font(Theme.small).foregroundStyle(Theme.danger) } }

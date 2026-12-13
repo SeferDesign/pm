@@ -156,3 +156,12 @@ export function appLink(url) {
   const match = String(url || '').match(/\/threads\/([^/?#]+)\/([^/?#]+)\/?(?:[?#].*)?$/);
   return match ? `t3code://threads/${match[1]}/${match[2]}` : url;
 }
+
+const weekdayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+/** A client's rhythm in words: "Tuesdays and Thursday mornings". Empty for none. */
+export function rhythmText(rhythm) {
+  if (!rhythm?.length) return '';
+  const phrases = rhythm.map((item) => `${weekdayNames[item.day]}${item.part ? ` ${item.part}s` : 's'}`);
+  return phrases.length > 1 ? `${phrases.slice(0, -1).join(', ')} and ${phrases.at(-1)}` : phrases[0];
+}

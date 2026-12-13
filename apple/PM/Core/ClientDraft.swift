@@ -30,21 +30,47 @@ nonisolated enum HexColor {
     }
 }
 
-/// A client as the edit form has it: its name and color. A blank color is sent as "", which clears it on the server.
+/// A client as the edit form has it: its name, color and the weekdays its work is planned on. A blank color is sent as "", which clears it
+/// on the server.
 nonisolated struct ClientDraft: Equatable, Sendable {
+    /// Monday first, as the planner lays out a week; the numbers are the API's weekdays (0 is Sunday).
+    static let weekdays: [(day: Int, short: String, name: String)] = [(1, "Mon", "Monday"), (2, "Tue", "Tuesday"), (3, "Wed", "Wednesday"), (4, "Thu", "Thursday"), (5, "Fri", "Friday"), (6, "Sat", "Saturday"), (0, "Sun", "Sunday")]
+
     var name = ""
     /// "#rrggbb", or "" for none.
     var color = ""
+    /// The weekdays its work is planned on, each for the whole day ("") or only the "morning" or "afternoon". Empty: any day.
+    var rhythm: [Int: String] = [:]
 
     init(_ client: Client) {
         name = client.name
         color = HexColor.normalize(client.color) ?? ""
+        rhythm = Dictionary(uniqueKeysWithValues: (client.rhythm ?? []).map { ($0.day, $0.part ?? "") })
+    }
+
+    /// The rhythm in words, as the server says it: "Tuesdays and Thursday mornings".
+    static func describe(_ rhythm: [RhythmDay]?) -> String {
+        let names = weekdays.reduce(into: [Int: String]()) { $0[$1.day] = $1.name }
+        let phrases: [String] = (rhythm ?? []).sorted { $0.day < $1.day }.compactMap { item in
+            guard let name = names[item.day] else { return nil }
+            return item.part.map { "\(name) \($0)s" } ?? "\(name)s"
+        }
+        guard let last = phrases.last else { return "" }
+        return phrases.count > 1 ? phrases.dropLast().joined(separator: ", ") + " and " + last : last
     }
 
     func isValid() -> Bool { !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     /// The body for PATCH /clients/:slug.
     func body() -> [String: JSONValue] {
-        ["name": .string(name.trimmingCharacters(in: .whitespacesAndNewlines)), "color": .string(HexColor.normalize(color) ?? "")]
+        let days: [JSONValue] = rhythm.keys.sorted().map { day in
+            rhythm[day, default: ""].isEmpty ? .object(["day": .int(day)]) : .object(["day": .int(day), "part": .string(rhythm[day, default: ""])])
+        }
+        return ["name": .string(name.trimmingCharacters(in: .whitespacesAndNewlines)), "color": .string(HexColor.normalize(color) ?? ""), "rhythm": days.isEmpty ? .null : .array(days)]
     }
+}
+
+extension String {
+    /// The text, or nil when it is empty.
+    nonisolated var nilIfEmpty: String? { isEmpty ? nil : self }
 }

@@ -433,6 +433,15 @@ fn stale_takes_a_number_of_days_or_the_setting() {
 }
 
 #[test]
+fn a_rhythm_is_read_from_weekdays_and_said_in_words() {
+    assert_eq!(parse_rhythm("tue, thu:morning,Fri:pm").unwrap(), json!([{ "day": 2 }, { "day": 4, "part": "morning" }, { "day": 5, "part": "afternoon" }]));
+    assert_eq!(parse_rhythm("none").unwrap(), Value::Null);
+    assert!(parse_rhythm("funday").is_err() && parse_rhythm("tue:evening").is_err());
+    assert_eq!(rhythm_text(&json!([{ "day": 2 }, { "day": 4, "part": "morning" }])), "Tuesdays and Thursday mornings");
+    assert_eq!(rhythm_text(&Value::Null), "");
+}
+
+#[test]
 fn a_waiting_task_counts_for_its_follow_up_day_and_says_who_it_waits_on() {
     let waiting = json!({ "id": 7, "title": "Logo feedback", "state": "open", "source": "clickup", "hold": "waiting", "hold_note": "Dana", "follow_up_on": "2026-12-18", "due_date": "2026-12-01", "planned_for": "2026-12-02" });
     assert_eq!(scheduled_day(&waiting), "2026-12-18");

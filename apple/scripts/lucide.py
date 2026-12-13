@@ -22,7 +22,7 @@ ICONS = """
 app-window badge-check bell calendar calendar-arrow-down calendar-check calendar-clock calendar-days calendar-plus check chevron-left
 chevron-down chevron-right circle circle-alert circle-check circle-dashed circle-dot circle-pause circle-plus circle-x clipboard clipboard-check clock copy ellipsis eye flag folder
 folder-kanban git-branch git-merge handshake hourglass house inbox key-round layers link-2 list-todo message-square message-square-warning
-notebook-pen pencil plus redo-2 refresh-cw repeat rocket rotate-cw search settings sparkles square-kanban star star-filled sunrise sunset calendar-arrow-down
+notebook-pen pencil plus redo-2 refresh-cw repeat rocket rotate-cw search settings sparkles square-kanban star star-filled sun moon sunrise sunset
 keyboard info plus-bold search-medium refresh-cw-medium trash-2 triangle-alert user-round user-round-x users x file-text panel-right ban bot square-terminal terminal code-xml
 list audio-lines external-link folder-input rotate-ccw mic download lock folder-open git-pull-request git-pull-request-closed power power-off shield-check
 """.split()

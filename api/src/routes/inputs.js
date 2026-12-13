@@ -6,6 +6,7 @@ import { normalizeJiraTarget } from '../sources/jira.js';
 import { normalizeRepo } from '../sources/github.js';
 import { slugify } from '../sources/markdown.js';
 import { validOwner, validRepoName } from '../github-repos.js';
+import { normalizeRhythm } from '../planning/rhythm.js';
 
 // Apps that can open a notes file from a link. Obsidian finds the vault that holds the file on its own.
 export const notesApps = ['obsidian', 'zed', 'vscode', 'cursor'];
@@ -45,6 +46,7 @@ export function clientInput(body, { creating }) {
   if (body.clickup_workspace !== undefined) input.clickup_workspace = tieInput(body.clickup_workspace, 'clickup_workspace');
   if (body.biz_client_id !== undefined) input.biz_client_id = text(String(body.biz_client_id ?? ''));
   if (body.auto_pr !== undefined) input.auto_pr = body.auto_pr === true || body.auto_pr === 'true';
+  if (body.rhythm !== undefined) input.rhythm = normalizeRhythm(body.rhythm);
   if (creating && !input.name) fail(400, 'A client needs a name');
   return input;
 }
