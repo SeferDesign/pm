@@ -29,12 +29,10 @@ nonisolated enum Day {
     }
 
     /// Today in this Mac's time zone.
+    /// Called for every task shown, so it reads the date's parts instead of making a formatter each time.
     static func today(now: Date = .now) -> String {
-        let formatter = DateFormatter()
-        formatter.calendar = Calendar(identifier: .gregorian)
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyy-MM-dd"
-        return formatter.string(from: now)
+        let parts = Calendar(identifier: .gregorian).dateComponents([.year, .month, .day], from: now)
+        return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
     }
 
     private static func formatter(_ format: String) -> DateFormatter {
@@ -139,12 +137,24 @@ nonisolated enum Clock {
     /// A whole hour drops its minutes on a clock with am and pm ("9 AM").
     static func label(_ text: String, locale: Locale = .autoupdatingCurrent) -> String {
         let total = minutes(text)
-        let twelveHour = DateFormatter.dateFormat(fromTemplate: "j", options: 0, locale: locale)?.contains("a") ?? false
+        let twelveHour = timeFormatter(locale, "j").dateFormat.contains("a")
+        let formatter = timeFormatter(locale, twelveHour && total % 60 == 0 ? "j" : "jmm")
+        return formatter.string(from: Date(timeIntervalSince1970: TimeInterval(total * 60))).replacingOccurrences(of: "\u{202F}", with: " ").replacingOccurrences(of: "\u{00A0}", with: " ")
+    }
+
+    /// A formatter for a locale and template, kept: a plan or a day of events labels dozens of times.
+    /// (NSCache and the formatters below are safe to share between threads once made; Swift just cannot see it.)
+    nonisolated(unsafe) private static let timeFormatters = NSCache<NSString, DateFormatter>()
+
+    private static func timeFormatter(_ locale: Locale, _ template: String) -> DateFormatter {
+        let key = "\(locale.identifier)|\(template)" as NSString
+        if let found = timeFormatters.object(forKey: key) { return found }
         let formatter = DateFormatter()
         formatter.locale = locale
         formatter.timeZone = TimeZone(identifier: "UTC")
-        formatter.setLocalizedDateFormatFromTemplate(twelveHour && total % 60 == 0 ? "j" : "jmm")
-        return formatter.string(from: Date(timeIntervalSince1970: TimeInterval(total * 60))).replacingOccurrences(of: "\u{202F}", with: " ").replacingOccurrences(of: "\u{00A0}", with: " ")
+        formatter.setLocalizedDateFormatFromTemplate(template)
+        timeFormatters.setObject(formatter, forKey: key)
+        return formatter
     }
 
     private static let sentenceTime = try? NSRegularExpression(pattern: #"(?<![\d:.T-])([01]?\d|2[0-3]):([0-5]\d)(?![\d:])(?!\s?[apAP]\.?[mM]\b)"#)
@@ -211,11 +221,15 @@ nonisolated enum Lanes {
 nonisolated extension ISO8601DateFormatter {
     /// A moment written the way the API writes one ("2026-12-10T03:04:05.000Z", with or without the fraction).
     static func moment(_ text: String) -> Date? {
-        let plain = ISO8601DateFormatter()
-        let fractional = ISO8601DateFormatter()
-        fractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        return fractional.date(from: text) ?? plain.date(from: text)
+        fractional.date(from: text) ?? plain.date(from: text)
     }
+
+    nonisolated(unsafe) private static let plain = ISO8601DateFormatter()
+    nonisolated(unsafe) private static let fractional: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter
+    }()
 }
 
 nonisolated enum SyncStatus {

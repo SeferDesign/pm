@@ -15,7 +15,7 @@ struct RootView: View {
         Group {
             if session.needsSignIn { SignInView() } else { content(router: router) }
         }
-        .task { await session.loadOverview() }
+        // Runs when the window opens and again each time something changed.
         .task(id: session.revision) { await session.loadOverview() }
         .task {
             // Keep the sidebar's counts and the agent light fresh.
