@@ -127,6 +127,11 @@ jobs:
         if: steps.changes.outputs.cli == 'true'
         run: cargo test --manifest-path cli/Cargo.toml --locked
 
+      # No Rust file over 900 lines (the Swift and the rest of the limit run with `npm test`).
+      - name: File sizes
+        if: steps.changes.outputs.cli == 'true'
+        run: node --test scripts/file-size.test.mjs
+
       # Warnings are errors here, as they should be for a tool that runs in the background on your Mac.
       - name: Clippy
         if: steps.changes.outputs.cli == 'true'
