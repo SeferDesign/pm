@@ -10,7 +10,7 @@ export const tasksMethods = {
    * without doing it) or all. A pull request that names an open task is shown with that task instead of on its
    * own, unless `linkedPullRequests` asks for them. `stale` (a number of days) keeps open tasks with no activity for that long, the
    * stalest first: the source last touched them (else when it made them, else when pm first saw them) before then, and you have not
-   * since starred, planned, started or put an agent on them.
+   * since focused, planned, started or put an agent on them.
    */
   async listTasks({ clientId, projectId, source, state = 'open', focus, q, scheduled, finishedSince, kind, linkedPullRequests = false, agents = false, assigned = false, stale = null, limit = 500 } = {}) {
     const where = ['c.archived = FALSE', "(p.id IS NULL OR p.status <> 'done')"];

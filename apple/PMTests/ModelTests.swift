@@ -67,7 +67,7 @@ struct ModelTests {
         #expect(waiting.scheduledDay == "2026-12-18")
         #expect(!waiting.followUpDue(today: "2026-12-17") && waiting.followUpDue(today: "2026-12-18"))
         #expect(waiting.waitingText(today: "2026-12-12") == "Waiting on Dana · 3 days · follow up Dec 18")
-        #expect(waiting.dueText == "Dec 1" && !waiting.isOverdue, "a waiting task is with someone else, so it is not overdue")
+        #expect(waiting.dueText == "Due Dec 1" && !waiting.isOverdue, "a waiting task is with someone else, so it is not overdue")
         let bare = try decoder.decode(PMTask.self, from: Data(##"{"id":10,"title":"Quote","source":"github","state":"open","focus":false,"due_date":"2026-12-01","hold":"waiting"}"##.utf8))
         #expect(bare.waitingText() == "Waiting" && bare.scheduledDay == nil && !bare.followUpDue())
         let review = try decoder.decode(PMTask.self, from: Data(##"{"id":11,"title":"PR","source":"linear","state":"active","focus":false,"planned_for":"2026-12-02","hold":"in_review"}"##.utf8))

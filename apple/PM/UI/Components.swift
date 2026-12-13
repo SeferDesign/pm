@@ -237,15 +237,15 @@ extension PMTask {
         }
     }
 
-    /// "Overdue", "Today", "Dec 12": the due date as a chip says it.
+    /// "Due today", "Due Dec 12", "Overdue · Dec 1": the due date as a chip says it, so it is clear what the date is.
     /// "No activity for 90 days", on the tasks the Stale filter lists.
     var idleText: String? { idleDays.map { "No activity for \($0) \($0 == 1 ? "day" : "days")" } }
 
     var dueText: String? {
         guard let dueDate, !isDone else { return nil }
         // A waiting task is with someone else, so a day gone by is not "overdue".
-        if isWaiting && dueDate < Day.today() { return Day.short(dueDate) }
-        return dueDate < Day.today() ? "Overdue · \(Day.short(dueDate))" : Day.relative(dueDate)
+        if isWaiting && dueDate < Day.today() { return "Due \(Day.short(dueDate))" }
+        return dueDate < Day.today() ? "Overdue · \(Day.short(dueDate))" : "Due \(Day.relative(dueDate) == Day.short(dueDate) ? Day.short(dueDate) : Day.relative(dueDate).lowercased())"
     }
     var isOverdue: Bool { !isDone && !isWaiting && (dueDate ?? "9999") < Day.today() }
 }
@@ -305,7 +305,7 @@ struct TaskRow: View {
                     Lucide(task.sourceIcon, size: 12).foregroundStyle(Theme.tertiary)
                 }
             }
-            if task.focus { Lucide("star-filled", size: 12).foregroundStyle(Theme.inProgress).padding(.top, 2).accessibilityLabel("Focus") }
+            if task.focus { Lucide("target", size: 12).foregroundStyle(Theme.inProgress).padding(.top, 2).accessibilityLabel("Focus") }
         }
         .padding(.horizontal, 14).padding(.vertical, 10)
         .background(isSelected ? Theme.selected : .clear)
@@ -320,7 +320,7 @@ struct TaskRow: View {
             StatusIcon(state: task.shownState)
             Text(task.title).font(Theme.body).foregroundStyle(task.isDone ? Theme.secondary : Theme.primary).strikethrough(task.isDone).lineLimit(1)
             Spacer(minLength: 8)
-            if task.focus { Lucide("star-filled", size: 10).foregroundStyle(Theme.inProgress).accessibilityLabel("Focus") }
+            if task.focus { Lucide("target", size: 10).foregroundStyle(Theme.inProgress).accessibilityLabel("Focus") }
             HoldChip(task: task)
             if let plan = task.plannedFor, !task.isDone, !task.isWaiting { Chip(Day.relative(plan), icon: "calendar") }
             if let due = task.dueText { Chip(due, icon: "flag", tint: task.isOverdue ? Theme.danger : Theme.secondary) }

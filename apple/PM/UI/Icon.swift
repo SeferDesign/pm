@@ -2,7 +2,7 @@ import SwiftUI
 
 /// A Lucide icon: the same set the web app draws, from the asset catalog (`Assets.xcassets/Lucide`, made by
 /// `scripts/lucide.py`). It takes the current foreground style, like a symbol. `name` is the icon's Lucide name ("calendar-check");
-/// "star-filled" is the star filled in.
+/// "-filled" after a name draws that icon filled in.
 struct Lucide: View {
     var name: String
     var size: CGFloat

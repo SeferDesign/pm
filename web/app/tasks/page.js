@@ -57,7 +57,7 @@ export default async function TasksPage({ searchParams }) {
       {params.stale === 'true' ? (
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted-foreground">
           <SettingSelect name="stale_days" label="Stale after" value={String(staleDays)} options={staleOptions(staleDays)} />
-          <span>Open tasks nobody has touched for that long, the stalest first. A task you starred, planned, started or put an agent on lately is not stale.</span>
+          <span>Open tasks nobody has touched for that long, the stalest first. A task you focused, planned, started or put an agent on lately is not stale.</span>
         </div>
       ) : null}
       <TaskList tasks={tasks.data} links={links} empty={empty} />

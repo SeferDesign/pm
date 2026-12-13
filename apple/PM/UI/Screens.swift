@@ -109,9 +109,9 @@ struct InProgressScreen: View {
                         .padding(20)
                         TaskSections(sections: [
                             TaskSection(title: "Agents", tasks: (overview.agents ?? []).sorted { ($0.threadStatus == "needs_you" ? 0 : 1) < ($1.threadStatus == "needs_you" ? 0 : 1) }, icon: "sparkles"),
-                            TaskSection(title: "Focus", tasks: overview.focus, tint: Theme.inProgress, icon: "star-filled"),
+                            TaskSection(title: "Focus", tasks: overview.focus, tint: Theme.inProgress, icon: "target"),
                             TaskSection(title: "In progress", tasks: overview.active.filter { !$0.focus }, icon: "circle-dot")
-                        ], empty: "Nothing in progress. Star a task to pin it here.")
+                        ], empty: "Nothing in progress. Focus a task to pin it here.")
                         if !overview.projects.isEmpty {
                             GroupHeader(title: "Active projects", count: overview.projects.count, icon: "folder-kanban")
                             ForEach(overview.projects) { project in
@@ -225,7 +225,7 @@ struct TasksScreen: View {
                     TextField("Filter", text: $query).textFieldStyle(.roundedBorder).frame(minWidth: 140, maxWidth: 160)
                     statePicker
                     sourcePicker
-                    Toggle(isOn: $focusOnly) { Lucide("star") }.toggleStyle(.button).help("Focus tasks only").accessibilityLabel("Focus tasks only")
+                    Toggle(isOn: $focusOnly) { Lucide("target") }.toggleStyle(.button).help("Focus tasks only").accessibilityLabel("Focus tasks only")
                     Toggle(isOn: $staleOnly) { Lucide("hourglass") }.toggleStyle(.button).help("Stale tasks only: no activity for a while").accessibilityLabel("Stale tasks only")
                 }
                 #endif
@@ -241,7 +241,7 @@ struct TasksScreen: View {
             ToolbarItemGroup(placement: .principal) {
                 statePicker
                 sourcePicker
-                Toggle(isOn: $focusOnly) { Lucide(focusOnly ? "star-filled" : "star", size: 16) }.toggleStyle(.button)
+                Toggle(isOn: $focusOnly) { Lucide("target", size: 16) }.toggleStyle(.button)
                     .help("Focus tasks only").accessibilityLabel("Focus tasks only")
                 Toggle(isOn: $staleOnly) { Lucide("hourglass", size: 16) }.toggleStyle(.button)
                     .help("Stale tasks only: no activity for a while").accessibilityLabel("Stale tasks only")

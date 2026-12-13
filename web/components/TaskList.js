@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Calendar, CalendarClock, CalendarPlus, Check, Circle, CircleCheck, CircleDot, CircleX, Clipboard, Code, FolderInput, Link2, MoreHorizontal, Ban, Repeat, Rocket, RotateCcw, Star, SquareTerminal, Trash2, UserRound, Eye, Hourglass, Play } from 'lucide-react';
+import { Calendar, CalendarClock, CalendarPlus, Check, Circle, CircleCheck, CircleDot, CircleX, Clipboard, Code, FolderInput, Link2, MoreHorizontal, Ban, Repeat, Rocket, RotateCcw, Target, SquareTerminal, Trash2, UserRound, Eye, Hourglass, Play } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { appLink, assignedLabel, canChangeDueDate, canDeleteTask, canMoveProject, deleteWarning, formatDate, heldFor, linkTarget, shownState, sourceLabels, sourceUrl, stateLabels, taskDates, timeAgo, today } from '../lib/format.js';
@@ -131,7 +131,7 @@ export function DueMenu({ task, onChange, withDate = false }) {
       <DropdownMenuTrigger asChild>
         {dated ? (
           <Button type="button" variant="ghost" size="sm" aria-label={`Due ${task.due_date}. Change the due date`} title="Change or remove the due date" className={overdue ? 'text-danger hover:text-danger' : undefined}>
-            <Calendar aria-hidden="true" />{formatDate(task.due_date)}
+            <Calendar aria-hidden="true" />Due {formatDate(task.due_date)}
           </Button>
         ) : (
           <Button type="button" variant="ghost" size="icon" className="size-8" aria-label="Change the due date" title={task.due_date ? `Due ${task.due_date}` : 'Set a due date'}>
@@ -282,7 +282,7 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
         {detail ? <DoneButton task={current} onChange={change} /> : null}
         <Button type="button" variant="ghost" size="icon" className="size-8" onClick={() => change({ focus: !current.focus })}
           aria-label={current.focus ? 'Remove from focus' : 'Add to focus'} title={current.focus ? 'Remove from focus' : 'Add to focus'}>
-          <Star className={current.focus ? 'fill-amber-400 text-amber-500' : 'text-muted-foreground'} aria-hidden="true" />
+          <Target className={current.focus ? 'text-amber-500' : 'text-muted-foreground'} aria-hidden="true" />
         </Button>
         <PlanMenu task={current} onPlan={(day) => change({ planned_for: day })} />
         {canChangeDueDate(current) ? <DueMenu task={current} withDate={detail} onChange={(day) => change({ due_date: day })} /> : null}

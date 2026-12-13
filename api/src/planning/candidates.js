@@ -59,7 +59,7 @@ export function rankCandidates(tasks, { days, today, limit = 40 }) {
     }
     if (task.focus) {
       score += 45;
-      why.push('starred');
+      why.push('focus');
     }
     if (!score) continue;
     // Waiting on something else that is still open: it can't be worked yet, so it ranks below what can (a late one still shows).

@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowRight, BellRing, CalendarClock, CircleDot, FolderKanban, ListTodo, Plus, Search, Star, Terminal, Users } from 'lucide-react';
+import { ArrowRight, BellRing, CalendarClock, CircleDot, FolderKanban, ListTodo, Plus, Search, Target, Terminal, Users } from 'lucide-react';
 import { apiFetch } from '../lib/client-api.js';
 import { syncSources } from '../lib/client-sync.js';
 import { today } from '../lib/format.js';
@@ -12,7 +12,7 @@ import { Button } from './ui/button.js';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog.js';
 import { Input } from './ui/input.js';
 
-const attentionIcons = { 'Needs you': BellRing, Focus: Star, 'Due or planned': CalendarClock, 'In progress': CircleDot };
+const attentionIcons = { 'Needs you': BellRing, Focus: Target, 'Due or planned': CalendarClock, 'In progress': CircleDot };
 
 /**
  * ⌘K (or Ctrl-K): the Mac launcher, in the browser. Before you type it lists what needs you (agents waiting, focus, due or

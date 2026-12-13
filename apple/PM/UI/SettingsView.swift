@@ -280,7 +280,7 @@ private struct TaskOpeningSection: View {
                 RichMenuPicker(selection: Binding(get: { staleDays }, set: { value in Task { await chooseStale(value) } }),
                                options: (Self.staleChoices + (Self.staleChoices.contains(staleDays) ? [] : [staleDays])).sorted().map { .init($0, "\($0) days", mark: .symbol("hourglass")) })
             }
-            Text("An open task nobody has touched for this long is stale (the Tasks page's hourglass, `pm ls --stale`). One you starred, planned, started or put an agent on lately is not.")
+            Text("An open task nobody has touched for this long is stale (the Tasks page's hourglass, `pm ls --stale`). One you focused, planned, started or put an agent on lately is not.")
                 .font(Theme.small).foregroundStyle(Theme.secondary)
         }
         .task { if let found: StaleSetting = try? await session.get("/settings") { staleDays = found.staleDays } }

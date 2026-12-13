@@ -2,7 +2,7 @@ import SwiftUI
 
 #if os(macOS)
 /// The top of the menu bar menu: the task you are on or should start next, what needs you, agents waiting for you, then what is in
-/// progress and starred. One click opens the task in the app.
+/// progress and focused. One click opens the task in the app.
 struct MenuBarTasks: View {
     @Environment(AppSession.self) private var session
     @Environment(AppRouter.self) private var router
@@ -34,7 +34,7 @@ struct MenuBarTasks: View {
         MainWindow.show()
     }
 
-    /// The tasks whose agent needs you, and the other starred or in-progress ones, five of each at most and none twice.
+    /// The tasks whose agent needs you, and the other focused or in-progress ones, five of each at most and none twice.
     nonisolated static func lists(_ overview: Overview?, limit: Int = 5, excluding current: Int? = nil) -> (waiting: [PMTask], next: [PMTask]) {
         guard let overview else { return ([], []) }
         let waiting = Array(((overview.agents ?? []) + overview.active + overview.focus).filter { $0.threadStatus == "needs_you" && $0.id != current }.uniqued().prefix(limit))

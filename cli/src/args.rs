@@ -206,7 +206,7 @@ pub(crate) enum Cmd {
         #[arg(long)]
         yes: bool,
     },
-    /// Star a task so it shows under Focus (--off removes it).
+    /// Add a task to Focus, so it shows under Focus (--off removes it).
     Focus {
         id: u64,
         #[arg(long)]
@@ -433,10 +433,10 @@ pub(crate) struct ListArgs {
     /// open (default), active, waiting, in_review, done (closed either way), completed, not_planned (closed without doing it) or all.
     #[arg(long)]
     pub(crate) state: Option<String>,
-    /// Only starred tasks.
+    /// Only focus tasks.
     #[arg(long)]
     pub(crate) focus: bool,
-    /// Only stale tasks: open ones with no activity for N days (default: the stale setting, 30), the stalest first. A task you starred, planned, started or put an agent on lately is not stale.
+    /// Only stale tasks: open ones with no activity for N days (default: the stale setting, 30), the stalest first. A task you focused, planned, started or put an agent on lately is not stale.
     #[arg(long, value_name = "DAYS", num_args = 0..=1, default_missing_value = "true")]
     pub(crate) stale: Option<String>,
     /// Search titles.
