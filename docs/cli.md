@@ -107,7 +107,7 @@ A project can be named by id, slug, or `client/slug`.
 | `pm next [--start]` | The task to work on next: the earliest of what `pm today` lists that is not a pull request and has no agent on it. `--start` starts an agent on it, as `pm launch <id>` does (the Apple app's *Start the next task* shortcut). |
 | `pm prs` | Open pull requests and where each stands, those that need attention first (failing checks, changes requested, open comments, a merge conflict): the count the Apple app's *PRs waiting* widget shows. |
 | `pm upcoming [--calendar [YYYY-MM]] [--show all\|tasks\|events]` | Open tasks with a day (planned, else due) and the events on the calendars you use for planning (today and the 90 days ahead), grouped: overdue, today, tomorrow, this week, next week and later (an event that is over is not listed); a day's events come before its tasks and are marked `Event`. `--show` limits it to `tasks` or `events` (default `all`). `--calendar` shows a month instead (this one, or `YYYY-MM`): a week to a line with each day's count of tasks and events under its number (Sunday first, today in brackets), then each day's events and tasks; a past day with tasks finished on it also says "Completed  N tasks" and lists them. `--json` has `tasks` and `events` (and `completed`, by day, with `--calendar`). |
-| `pm usage [--by day\|week\|month] [--days N] [--task ID] [--client SLUG] [--sync]` | What agents used and the **estimated cost** (tokens at list prices) for the account, one task or one client, with Claude's limits (or "Limit not available"). `pm agent` reads this Mac's logs every few minutes; `--sync` does it now. See [usage](usage.md). |
+| `pm usage [--by day\|week\|month] [--days N] [--task ID] [--client SLUG] [--sync]` | What agents used and the **estimated cost** (tokens at list prices) for the account, one task or one client, with Claude's limits (or "Limit not available") and how the last read of the logs went, with a warning for lines it could not read. `pm agent` reads this Mac's logs every few minutes; `--sync` does it now. See [usage](usage.md). |
 | `pm runs [--days N]` | How agents did over the last N days (90 by default): runs by app, model and kind, and how many ended in a merged pull request. Only T3 Code threads are followed after they start, so runs in other apps count as not followed. |
 | `pm runs <task>` | The agent runs made on a task: when, the app and model, and how each ended, with the pull request. |
 | `pm summary <client> [--days N] [--copy]` | The client's week as an update: done, in progress, coming up. |
@@ -173,3 +173,9 @@ The web app's launch buttons queue a launch; `pm agent` runs them on your Mac.
 | `pm agent --once` | Run at most one queued launch. |
 | `pm agent install` | Run it in the background and at login (launchd job `com.seferdesign.pm-agent`, with your current PATH). Log: `~/.pm/agent.log`. Run it again after reinstalling pm or changing PATH. |
 | `pm agent uninstall` | Stop and remove it. |
+
+## Updates
+
+`pm` is installed by hand (`npm run cli:install`, then `pm agent install`). When the server is ahead of it, `pm` prints a line on stderr
+(at a terminal only) saying a newer one is available; when the server no longer accepts it, a command fails with `update_required` (HTTP 426)
+and says how to update. See [operations](operations.md#keeping-the-pm-command-and-the-apps-in-step).
