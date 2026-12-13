@@ -28,7 +28,6 @@ struct PhoneRoot: View {
             Tab("New task", image: Lucide.asset("plus-bold"), value: PhoneTab.newTask, role: .prominent) { Color.clear }
         }
         .tint(Theme.accent)
-        .overlay(alignment: .bottom) { BannerView().padding(.bottom, 64) }
         .repoChooser()
         .dueDateChooser()
         .waitingChooser()
@@ -60,7 +59,7 @@ struct PhoneRoot: View {
 
     /// A page in a navigation stack of its own, for the Launcher toolbar item. The page keeps its own title.
     private func page<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
-        NavigationStack { content().background(Theme.canvas).launcherToolbar() }
+        NavigationStack { content().background(Theme.canvas).launcherToolbar() }.banner()
     }
 
     // MARK: More
@@ -95,6 +94,7 @@ struct PhoneRoot: View {
                     }
                 }
         }
+        .banner()
     }
 
     /// Projects, Clients and Notes attach the Launcher item themselves; the other pages get it here.
@@ -187,6 +187,15 @@ struct PhoneRoot: View {
         case .tasks: router.show(.tasks)
         case .more, .newTask: break
         }
+    }
+}
+
+private extension View {
+    /// The banner, over a tab's content. It is placed on each tab rather than over the whole tab view so that it rests on the safe area,
+    /// which holds the tab bar wherever the device draws it (the bottom of an iPhone, the top or a floating bar on a larger or folding
+    /// screen), instead of on a guess at the tab bar's height.
+    func banner() -> some View {
+        overlay(alignment: .bottom) { BannerView().padding(.bottom, 14) }
     }
 }
 #endif
