@@ -111,6 +111,25 @@ pub(crate) enum Cmd {
         #[arg(long, value_enum, default_value_t = UpcomingShow::All)]
         show: UpcomingShow,
     },
+    /// What agents used and what it cost (an estimate: tokens at the model's list price), for the account, one task or one client, with
+    /// Claude's usage limits where they can be read. `pm agent` reads the logs on this Mac every few minutes; `--sync` does it now.
+    Usage {
+        /// One task's usage (everything run on its branch), all time.
+        #[arg(long, conflicts_with_all = ["client", "by"])]
+        task: Option<u64>,
+        /// One client's usage over the last --days.
+        #[arg(long, conflicts_with = "by")]
+        client: Option<String>,
+        /// Group the account's usage by day, week or month.
+        #[arg(long, value_parser = ["day", "week", "month"], default_value = "day")]
+        by: String,
+        /// How many days back (1 to 400; 30 by day, 84 by week, 365 by month for the account, 90 for a client).
+        #[arg(long)]
+        days: Option<u32>,
+        /// Read the logs on this Mac and send them to pm first.
+        #[arg(long)]
+        sync: bool,
+    },
     /// How agents did: runs by app and model and how many ended in a merged pull request. With a task id, the runs made on that task.
     Runs {
         /// A task id: list the runs made on it instead.

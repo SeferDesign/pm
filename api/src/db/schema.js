@@ -498,7 +498,26 @@ export const migrations = [
   // A client's rhythm: the weekdays (and halves of the day) its work is planned on, [{ day, part? }].
   [68, 'ALTER TABLE clients ADD COLUMN rhythm JSON NULL AFTER auto_pr'],
   // A client's retainer: hours a period (weekly, monthly or quarterly), read against the time logged for it in Biz.
-  [69, "ALTER TABLE clients ADD COLUMN retainer_hours DECIMAL(7,2) NULL AFTER rhythm, ADD COLUMN retainer_period VARCHAR(12) NOT NULL DEFAULT 'monthly' AFTER retainer_hours"]
+  [69, "ALTER TABLE clients ADD COLUMN retainer_hours DECIMAL(7,2) NULL AFTER rhythm, ADD COLUMN retainer_period VARCHAR(12) NOT NULL DEFAULT 'monthly' AFTER retainer_hours"],
+  // What agents used, per day, model and branch, as `pm agent` read it from the logs on the Mac (tokens, and an estimated cost where the model has a price).
+  [70, `CREATE TABLE IF NOT EXISTS agent_usage (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    host VARCHAR(64) NOT NULL,
+    provider VARCHAR(16) NOT NULL,
+    day DATE NOT NULL,
+    model VARCHAR(128) NOT NULL,
+    branch VARCHAR(255) NOT NULL DEFAULT '',
+    input_tokens BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    output_tokens BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    cache_read_tokens BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    cache_creation_tokens BIGINT UNSIGNED NOT NULL DEFAULT 0,
+    messages INT UNSIGNED NOT NULL DEFAULT 0,
+    sessions INT UNSIGNED NOT NULL DEFAULT 0,
+    cost_usd DECIMAL(12,6) NULL,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE INDEX agent_usage_unique (host, provider, day, model, branch),
+    INDEX agent_usage_day_idx (day)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`]
 ];
 
 // A lock keeps two starting API containers (a blue/green rollout) from running the same migration at once.

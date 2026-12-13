@@ -393,6 +393,7 @@ private struct TaskDetailBody: View {
                     TaskDescription(task: task)
                 }
 
+                TaskUsageSection(taskId: task.id)
                 AgentRunsSection(taskId: task.id)
 
                 if !detail.subtasks.isEmpty {

@@ -125,8 +125,10 @@ extension AppSession {
         async let waiting: [PMTask]? = try? get("/tasks", query: ["hold": "waiting", "limit": "200"])
         async let plan = todaysPlanBlocks()
         async let capacity = capacityWarnings(from: Day.today(), to: Day.adding(13, to: Day.today()))
-        let (found, foundPulls, foundWaiting, blocks, warnings) = await (tasks, pulls, waiting, plan, capacity)
+        async let limits: UsageLimits? = try? get("/usage/limits")
+        let (found, foundPulls, foundWaiting, blocks, warnings, foundLimits) = await (tasks, pulls, waiting, plan, capacity, limits)
         overbooked = warnings
+        usageLimits = foundLimits
         if let found { todayTasks = found }
         if let foundWaiting { waitingTasks = foundWaiting.filter(\.isWaiting) }
         if let foundPulls { pullRequests = PullRequestList.open(foundPulls) }

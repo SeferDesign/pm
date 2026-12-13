@@ -148,7 +148,25 @@ pub fn run(api: &Api, config: &Config, editor: Option<&str>, once: bool, out: &O
     let mut last_own_notes = Instant::now() - Duration::from_secs(3600);
     let mut own_notes_error = String::new();
     let viewing = Cell::new(false);
+    // What agents used is read from this Mac's logs every ten minutes (every two while an app is open) and sent to pm.
+    let mut last_usage = Instant::now() - Duration::from_secs(3600);
+    let mut usage_cache = crate::usage::Cache::default();
+    let mut usage_error = String::new();
     loop {
+        if last_usage.elapsed() >= every(viewing.get(), 600, 120) {
+            last_usage = Instant::now();
+            match crate::usage::sync(api, &mut usage_cache) {
+                Ok(_) => usage_error.clear(),
+                Err(error) => {
+                    // An older pm that does not know /usage says so once, not every ten minutes.
+                    let message = format!("{error:#}");
+                    if message != usage_error {
+                        eprintln!("pm agent: could not send usage: {message}");
+                        usage_error = message;
+                    }
+                }
+            }
+        }
         // Notes written in pm and `~/.pm/notes/` are kept in step, both ways.
         if last_own_notes.elapsed() >= every(viewing.get(), 15, 5) {
             last_own_notes = Instant::now();
