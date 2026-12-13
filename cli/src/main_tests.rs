@@ -419,3 +419,30 @@ fn a_github_repository_is_private_and_named_like_the_project_unless_asked() {
     assert!(Cli::try_parse_from(["pm", "new-repo"]).is_err());
     assert!(Cli::try_parse_from(["pm", "new-repo", "--owners", "--public"]).is_err());
 }
+
+#[test]
+fn a_waiting_task_counts_for_its_follow_up_day_and_says_who_it_waits_on() {
+    let waiting = json!({ "id": 7, "title": "Logo feedback", "state": "open", "source": "clickup", "hold": "waiting", "hold_note": "Dana", "follow_up_on": "2026-12-18", "due_date": "2026-12-01", "planned_for": "2026-12-02" });
+    assert_eq!(scheduled_day(&waiting), "2026-12-18");
+    assert_eq!(scheduled_day(&json!({ "hold": "waiting", "due_date": "2026-12-01" })), "");
+    assert_eq!(scheduled_day(&json!({ "hold": "in_review", "planned_for": "2026-12-10", "due_date": "2026-12-01" })), "2026-12-10");
+    // Not late, whatever its due date says; it is due for attention when its follow-up day comes.
+    assert!(!is_due_soon(&waiting, "2026-12-12"));
+    assert!(is_due_soon(&waiting, "2026-12-17"));
+    let line = task_line(&waiting);
+    assert!(line.contains("WAITING on Dana, follow up 2026-12-18") && !line.contains("OVERDUE"), "{line}");
+    assert!(task_line(&json!({ "id": 8, "title": "Ship", "state": "active", "source": "linear", "hold": "in_review" })).contains("IN REVIEW"));
+    assert!(Cli::try_parse_from(["pm", "wait", "7", "--on", "Dana", "--until", "+3"]).is_ok());
+    assert!(Cli::try_parse_from(["pm", "in-review", "7"]).is_ok());
+    assert!(Cli::try_parse_from(["pm", "ls", "--state", "waiting"]).is_ok());
+}
+
+#[test]
+fn wrapup_can_carry_what_is_left_and_skip_some() {
+    assert!(Cli::try_parse_from(["pm", "wrapup"]).is_ok());
+    assert!(Cli::try_parse_from(["pm", "wrapup", "--carry", "--skip", "3", "--skip", "4", "--to", "2026-12-14"]).is_ok());
+    match Cli::try_parse_from(["pm", "wrapup", "--carry", "--skip", "3", "--skip", "4"]).unwrap().command {
+        Cmd::Wrapup { carry, skip, .. } => assert!(carry && skip == vec![3, 4]),
+        _ => panic!("not the wrap-up command"),
+    }
+}

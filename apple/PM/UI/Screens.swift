@@ -39,18 +39,37 @@ struct TodayScreen: View {
         }
     }
 
+    /// What the page lists: the tasks with a day, and the ones waiting on someone else (an older server has no waiting filter, and answers with none).
+    struct Content: Sendable {
+        var scheduled: [PMTask]
+        var waiting: [PMTask]
+    }
+
     private func tasks<Wrapper: View>(in wrap: @escaping (TaskSections) -> Wrapper) -> some View {
-        Loaded(load: { session in try await session.get("/tasks", query: ["scheduled": "true", "limit": "500"]) as [PMTask] }) { tasks, _ in
+        Loaded(load: { session in
+            let scheduled: [PMTask] = try await session.get("/tasks", query: ["scheduled": "true", "limit": "500"])
+            let waiting: [PMTask] = (try? await session.get("/tasks", query: ["hold": "waiting", "limit": "200"])) ?? []
+            return Content(scheduled: scheduled, waiting: waiting.filter(\.isWaiting))
+        }) { content, _ in
+            let sections = Self.sections(content.scheduled) + Self.waitingSections(content.waiting)
             VStack(spacing: 0) {
                 CapacityBannerLoader(from: Day.today(), to: Day.adding(1, to: Day.today()))
-                ScrollView { wrap(TaskSections(sections: Self.sections(tasks), empty: "Nothing is overdue, or planned or due today or tomorrow. See Upcoming for what is further out.")) }
+                ScrollView { wrap(TaskSections(sections: sections, empty: "Nothing is overdue, or planned or due today or tomorrow. See Upcoming for what is further out.")) }
             }
         }
     }
 
-    /// The Overdue, Today and Tomorrow sections of the upcoming buckets.
+    /// The Overdue, Today and Tomorrow sections of the upcoming buckets. A waiting task is not worked on, so it is listed under Waiting instead.
     static func sections(_ tasks: [PMTask], today: String = Day.today()) -> [TaskSection] {
-        UpcomingScreen.buckets(tasks, today: today).filter { ["Overdue", "Today", "Tomorrow"].contains($0.title) }
+        UpcomingScreen.buckets(tasks.filter { !$0.isWaiting }, today: today).filter { ["Overdue", "Today", "Tomorrow"].contains($0.title) }
+    }
+
+    /// The tasks waiting on someone else: those to follow up with now first, then the rest, the longest waiting first.
+    static func waitingSections(_ tasks: [PMTask], today: String = Day.today()) -> [TaskSection] {
+        let waiting = tasks.filter(\.isWaiting)
+        let due = waiting.filter { $0.followUpDue(today: today) }.sorted { ($0.followUpOn ?? "") < ($1.followUpOn ?? "") }
+        let rest = waiting.filter { !$0.followUpDue(today: today) }.sorted { ($0.holdSince ?? "") < ($1.holdSince ?? "") }
+        return [TaskSection(title: "Follow up", tasks: due, tint: Theme.danger, icon: "hourglass"), TaskSection(title: "Waiting", tasks: rest, icon: "hourglass")]
     }
 }
 
@@ -165,6 +184,7 @@ struct TodayPlanCard: View {
 
 struct TasksScreen: View {
     @Environment(AppSession.self) private var session
+    @Environment(AppRouter.self) private var router
     @State private var state = "open"
     @State private var source = "all"
     @State private var focusOnly = false
@@ -173,6 +193,7 @@ struct TasksScreen: View {
     private var statePicker: some View {
         RichMenuPicker(selection: $state, options: [
             .init("open", "Open", mark: .symbol("circle")), .init("active", "In progress", mark: .symbol("circle-dot", Theme.accent)),
+            .init("waiting", "Waiting", mark: .symbol("hourglass", Theme.secondary)), .init("in_review", "In review", mark: .symbol("eye", Theme.accent)),
             .init("done", "Closed", mark: .symbol("circle-check", Theme.success)),
             .init("completed", "Completed", mark: .symbol("circle-check", Theme.success)),
             .init("not_planned", "Not planned", mark: .symbol("circle-x", Theme.secondary)), .init("all", "All", mark: .symbol("layers"))
@@ -185,6 +206,13 @@ struct TasksScreen: View {
             .init("clickup", "ClickUp", mark: .source("clickup")), .init("linear", "Linear", mark: .source("linear")),
             .init("jira", "Jira", mark: .source("jira"))
         ]).fixedSize()
+    }
+
+    /// The launcher's "Waiting on others" opens this page on that state.
+    private func takeRequestedState() {
+        guard let requested = router.tasksState else { return }
+        state = requested
+        router.tasksState = nil
     }
 
     var body: some View {
@@ -203,6 +231,8 @@ struct TasksScreen: View {
             Divider().overlay(Theme.divider)
             TaskQuery(state: state, source: source, focusOnly: focusOnly, query: query)
         }
+        .onAppear { takeRequestedState() }
+        .onChange(of: router.tasksState) { takeRequestedState() }
         #if os(macOS)
         .searchable(text: $query, placement: .toolbar, prompt: "Filter tasks")
         .toolbar {
@@ -225,11 +255,16 @@ private struct TaskQuery: View {
 
     var body: some View {
         Loaded(load: { [state, source, focusOnly, query] session in
-            var parameters = ["state": state, "limit": "500"]
+            // Waiting and In review are marks on open tasks, not states of their own.
+            let held = ["waiting", "in_review"].contains(state)
+            var parameters = ["state": held ? "open" : state, "limit": "500"]
+            if held { parameters["hold"] = state }
             if source != "all" { parameters["source"] = source }
             if focusOnly { parameters["focus"] = "true" }
             if !query.trimmingCharacters(in: .whitespaces).isEmpty { parameters["q"] = query }
-            return try await session.get("/tasks", query: parameters) as [PMTask]
+            let found: [PMTask] = try await session.get("/tasks", query: parameters)
+            // A server that does not know the filter answers with every open task, and none of them carries the mark.
+            return held ? found.filter { state == "waiting" ? $0.isWaiting : $0.isInReview } : found
         }) { tasks, _ in
             ScrollView {
                 TaskSections(sections: grouped(tasks), showClient: false, empty: "No tasks match.")

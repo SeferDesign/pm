@@ -32,8 +32,13 @@ pub(crate) fn run(command: Cmd, out: &Out) -> Result<()> {
         Cmd::PushNotes => notes_push(&config, &api, out),
         Cmd::Status => status(&api, out),
         Cmd::Ls(args) => {
+            // Waiting and in review are marks on open tasks.
+            let (state, hold) = match args.state.as_deref() {
+                Some(held @ ("waiting" | "in_review")) => (Some("open".to_string()), Some(held.to_string())),
+                _ => (args.state, None),
+            };
             let path = format!("/tasks{}", query(&[
-                ("client", args.client), ("project", args.project), ("source", args.source), ("state", args.state),
+                ("client", args.client), ("project", args.project), ("source", args.source), ("state", state), ("hold", hold),
                 ("focus", args.focus.then(|| "true".into())), ("q", args.q), ("limit", Some(args.limit.to_string())),
             ]));
             let tasks = api.get(&path)?;
@@ -248,11 +253,52 @@ Marked {} seen.", chosen.len()), json!({ "tasks": list, "seen": chosen.len() }))
             }
             Ok(())
         }
+        Cmd::Wrapup { carry, to, skip, copy } => {
+            let wrapup = api.get("/wrapup")?;
+            let markdown = str_of(&wrapup, "markdown").to_string();
+            if carry {
+                let ids: Vec<i64> = wrapup["unfinished"].as_array().map(|tasks| tasks.iter().filter_map(|task| task["id"].as_i64()).filter(|id| !skip.contains(id)).collect()).unwrap_or_default();
+                if ids.is_empty() {
+                    out.done("Nothing to carry over.", json!({ "wrapup": wrapup, "moved": 0 }));
+                    return Ok(());
+                }
+                let mut body = json!({ "task_ids": ids });
+                if let Some(day) = &to {
+                    body["to"] = json!(day);
+                }
+                let result = api.post("/wrapup/carry", &body)?;
+                let moved = result["moved"].as_i64().unwrap_or(0);
+                out.done(&format!("Planned {moved} task{} for {}.", if moved == 1 { "" } else { "s" }, str_of(&result, "to")), json!({ "wrapup": wrapup, "carried": result }));
+            } else if copy {
+                launch::copy_text(&markdown)?;
+                out.done("Copied the wrap-up.", json!({ "wrapup": wrapup }));
+            } else {
+                out.done(markdown.trim_end(), json!({ "wrapup": wrapup }));
+            }
+            Ok(())
+        }
         Cmd::New(args) => new_task(&api, args, out),
         Cmd::Onboard(args) => onboard(&api, args, out),
         Cmd::OnboardProject(args) => onboard_project(&api, args, out),
         Cmd::NewRepo(args) => new_repo(&api, args, out),
         Cmd::Start { id } => set_status(&api, id, "in_progress", out),
+        Cmd::InReview { id } => set_status(&api, id, "in_review", out),
+        Cmd::Wait { id, on, until } => {
+            let mut body = json!({ "status": "waiting" });
+            if let Some(who) = on {
+                body["waiting_on"] = json!(who);
+            }
+            if let Some(day) = until {
+                body["follow_up_on"] = json!(plan_day(&day, &today())?);
+            }
+            let task = api.patch(&format!("/tasks/{id}"), &body)?;
+            let text = match task.get("message").and_then(Value::as_str) {
+                Some(message) => format!("{}\n{message}", task_line(&task)),
+                None => task_line(&task),
+            };
+            out.done(text, json!({ "task": task }));
+            Ok(())
+        }
         Cmd::Done { id } => set_status(&api, id, "done", out),
         Cmd::Reopen { id } => set_status(&api, id, "open", out),
         Cmd::Drop { id } => set_status(&api, id, "dropped", out),

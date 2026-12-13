@@ -3,10 +3,10 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Calendar, CalendarClock, CalendarPlus, Check, Circle, CircleCheck, CircleDot, CircleX, Clipboard, Code, FolderInput, Link2, MoreHorizontal, Ban, Repeat, Rocket, RotateCcw, Star, SquareTerminal, Trash2, UserRound } from 'lucide-react';
+import { Calendar, CalendarClock, CalendarPlus, Check, Circle, CircleCheck, CircleDot, CircleX, Clipboard, Code, FolderInput, Link2, MoreHorizontal, Ban, Repeat, Rocket, RotateCcw, Star, SquareTerminal, Trash2, UserRound, Eye, Hourglass, Play } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
-import { appLink, assignedLabel, canChangeDueDate, canDeleteTask, canMoveProject, deleteWarning, formatDate, linkTarget, shownState, sourceLabels, sourceUrl, stateLabels, taskDates, timeAgo, today } from '../lib/format.js';
+import { appLink, assignedLabel, canChangeDueDate, canDeleteTask, canMoveProject, deleteWarning, formatDate, heldFor, linkTarget, shownState, sourceLabels, sourceUrl, stateLabels, taskDates, timeAgo, today } from '../lib/format.js';
 import { copyPrompt, copyTaskUrl, launch } from '../lib/launch.js';
 import { addDays, nextMonday } from '../lib/schedule.js';
 import PullRequestStanding from './PullRequestStanding.js';
@@ -14,6 +14,7 @@ import BrandIcon from './BrandIcon.js';
 import { ClientPill, ProjectPill } from './EntityPills.js';
 import LaunchDialog from './LaunchDialog.js';
 import MoveDialog from './MoveDialog.js';
+import WaitingDialog from './WaitingDialog.js';
 import { Badge } from './ui/badge.js';
 import { Button } from './ui/button.js';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from './ui/dropdown-menu.js';
@@ -32,9 +33,11 @@ export function SourceBadge({ task }) {
  */
 function StateButton({ task, onChange }) {
   const shown = shownState(task);
-  const Icon = { done: CircleCheck, dropped: CircleX, active: CircleDot }[shown] || Circle;
-  const color = shown === 'done' ? 'text-success' : shown === 'active' ? 'text-info' : 'text-muted-foreground';
-  const next = task.state === 'open' ? 'in_progress' : task.state === 'active' ? 'done' : 'open';
+  const held = task.state !== 'done' ? task.hold : null;
+  const Icon = (held === 'waiting' ? Hourglass : held === 'in_review' ? Eye : { done: CircleCheck, dropped: CircleX, active: CircleDot }[shown]) || Circle;
+  const color = held === 'waiting' ? 'text-warning' : shown === 'done' ? 'text-success' : shown === 'active' || held ? 'text-info' : 'text-muted-foreground';
+  // Waiting goes back to work, in review goes to done; otherwise the circle cycles open, in progress, done.
+  const next = held === 'waiting' ? 'in_progress' : held === 'in_review' ? 'done' : task.state === 'open' ? 'in_progress' : task.state === 'active' ? 'done' : 'open';
   if (task.kind === 'pr') {
     return <Icon className={`size-4 shrink-0 ${color}`} aria-label={stateLabels[shown] || shown} />;
   }
@@ -51,6 +54,22 @@ const threadBadges = {
   working: { variant: 'info', text: 'Agent working' },
   idle: { variant: 'outline', text: 'Agent open' }
 };
+
+/** "Waiting on Dana · 3 days", "In review": the mark on a held task, with the follow-up day (red once it has come). */
+export function HoldBadge({ task }) {
+  if (!task.hold || task.state === 'done') return null;
+  if (task.hold === 'in_review') {
+    return <Badge variant="outline" className="gap-1 px-1.5 py-0 text-[11px] font-normal text-info"><Eye className="size-3" aria-hidden="true" />In review{heldFor(task) ? ` · ${heldFor(task)}` : ''}</Badge>;
+  }
+  const due = task.follow_up_on && task.follow_up_on <= today();
+  const text = ['Waiting', task.hold_note ? `on ${task.hold_note}` : null].filter(Boolean).join(' ');
+  return (
+    <>
+      <Badge variant="outline" className="gap-1 px-1.5 py-0 text-[11px] font-normal text-warning"><Hourglass className="size-3" aria-hidden="true" />{text}{heldFor(task) ? ` · ${heldFor(task)}` : ''}</Badge>
+      {task.follow_up_on ? <span className={due ? 'font-medium text-danger' : undefined}>{due ? 'Follow up now' : `Follow up ${formatDate(task.follow_up_on)}`}</span> : null}
+    </>
+  );
+}
 
 /** What the agent is doing on a task, and its pull request: both link to where you would go next. */
 function Progress({ task }) {
@@ -221,6 +240,7 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
   const { current, change, started, remove } = useTaskChange(task);
   const [editing, setEditing] = useState(false);
   const [moving, setMoving] = useState(false);
+  const [waiting, setWaiting] = useState(false);
   const canLaunch = Boolean(current.project_repos?.length);
   const repos = current.project_repos;
   const hasThread = Boolean(current.thread_status);
@@ -241,6 +261,7 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
                 <UserRound className="size-3" aria-hidden="true" />{assignedLabel(current)}
               </Badge>
             ) : null}
+            <HoldBadge task={current} />
             {detail ? null : <SourceBadge task={current} />}
             {!depth && current.parent_title ? (
               current.parent_id
@@ -282,6 +303,13 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
             <DropdownMenuItem disabled={!canLaunch} onSelect={() => launch({ taskId: current.id, action: 'editor', repos })}><Code /> Open repository in editor</DropdownMenuItem>
             <DropdownMenuItem onSelect={() => copyPrompt(current.id)}><Clipboard /> Copy as prompt</DropdownMenuItem>
             <DropdownMenuItem onSelect={() => copyTaskUrl(current.id)}><Link2 /> Copy URL</DropdownMenuItem>
+            {current.kind !== 'pr' && current.state !== 'done' ? (
+              <>
+                <DropdownMenuItem onSelect={() => setWaiting(true)}><Hourglass /> {current.hold === 'waiting' ? 'Waiting on…' : 'Mark as waiting…'}</DropdownMenuItem>
+                {current.hold === 'in_review' ? null : <DropdownMenuItem onSelect={() => change({ status: 'in_review' })}><Eye /> Mark as in review</DropdownMenuItem>}
+                {current.hold ? <DropdownMenuItem onSelect={() => change({ status: 'in_progress' })}><Play /> Back to work</DropdownMenuItem> : null}
+              </>
+            ) : null}
             {canMoveProject(current) ? <DropdownMenuItem onSelect={() => setMoving(true)}><FolderInput /> Move to another project…</DropdownMenuItem> : null}
             <DropdownMenuSeparator />
             {current.url ? <DropdownMenuItem asChild><a href={sourceUrl(current, links)} {...linkTarget(sourceUrl(current, links))}><BrandIcon source={current.source} /> Open in {sourceLabels[current.source]}</a></DropdownMenuItem> : null}
@@ -295,6 +323,7 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
         </DropdownMenu>
       </div>
       <LaunchDialog taskId={current.id} open={editing} onOpenChange={setEditing} />
+      {waiting ? <WaitingDialog task={current} open={waiting} onOpenChange={setWaiting} onSave={(fields) => change({ status: 'waiting', ...fields })} /> : null}
       {moving ? <MoveDialog task={current} open={moving} onOpenChange={setMoving} onMove={(project) => change({ project })} /> : null}
     </li>
   );

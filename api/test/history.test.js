@@ -126,7 +126,7 @@ test('the weekly review gathers every client: done, slipped, in progress and com
   await store.upsertTask({ ...base, client_id: zed.id, external_id: 'Z-2', title: 'Next week', state: 'open', due_date: '2026-12-14' });
   await store.upsertTask({ ...base, client_id: zed.id, external_id: 'Z-3', title: 'Far off', state: 'open', due_date: '2027-03-01' });
   const review = await weeklyReview(store, { today: '2026-12-12' });
-  assert.deepEqual(review.totals, { finished: 1, slipped: 1, active: 1, upcoming: 1 });
+  assert.deepEqual(review.totals, { finished: 1, slipped: 1, active: 1, waiting: 0, upcoming: 1 });
   assert.deepEqual(review.clients.map((client) => client.name), ['Acme Co', 'Zed']);
   assert.deepEqual(review.clients[0].slipped.map((task) => task.title), ['Late one']);
   assert.equal(review.markdown, [
@@ -137,4 +137,47 @@ test('the weekly review gathers every client: done, slipped, in progress and com
   const app = createApp({ store, apiAccessToken: 't', settings: {} });
   const answer = (await inject(app, { url: '/v1/review?days=7&today=2026-12-12', headers: auth })).json();
   assert.deepEqual(answer.totals, review.totals);
+});
+
+test('a waiting task leaves the schedule (its day is its follow-up day), shows under Waiting, and a follow-up that is due is told once', async () => {
+  const { weeklyReview } = await import('../src/review.js');
+  const { followUpTasks, followUpNotification, overdueSince } = await import('../src/notifications/detect.js');
+  const { rankCandidates } = await import('../src/planning/candidates.js');
+  const { holdOf, holdOfStatus, scheduledDay } = await import('../src/holds.js');
+  const store = new MemoryStore();
+  const acme = await store.createClient({ slug: 'acme', name: 'Acme Co' });
+  store.clock = () => '2026-12-08T10:00:00Z';
+  const base = { source: 'linear', scope: 's', seen_at: 'zzz', status: 'Todo', project_id: null, client_id: acme.id, state: 'open' };
+  await store.upsertTask({ ...base, external_id: 'A-1', title: 'Quote sent', due_date: '2026-12-10' });
+  await store.upsertTask({ ...base, external_id: 'A-2', title: 'Feedback on the logo', due_date: '2026-12-09', status: 'Waiting on client' });
+  const marked = await store.getTask(1);
+  await store.updateTask(marked.id, { hold: 'waiting', hold_status: 'Todo', hold_note: 'Dana', hold_since: '2026-12-08T10:00:00Z', follow_up_on: '2026-12-14' });
+
+  // The marked task is waiting, so is the one whose source status says so; neither is late.
+  assert.deepEqual([holdOf({ state: 'open', status: 'In Review' }), holdOfStatus('Waiting for review'), holdOfStatus('Blocked'), holdOfStatus('Todo'), holdOf({ state: 'done', hold: 'waiting' })], ['in_review', 'waiting', 'waiting', null, null]);
+  assert.equal(scheduledDay(await store.getTask(1)), '2026-12-14');
+  const review = await weeklyReview(store, { today: '2026-12-12' });
+  assert.deepEqual(review.totals, { finished: 0, slipped: 0, active: 0, waiting: 2, upcoming: 0 });
+  assert.match(review.markdown, /### Waiting\n\n- Quote sent \(on Dana, since Dec 8, follow up Dec 14\)\n- Feedback on the logo\n/);
+  const tasks = await store.listTasks({ scheduled: true });
+  assert.equal(tasks.length, 2);
+  assert.equal(overdueSince(await store.getTask(1), '2026-12-12'), null);
+  assert.deepEqual(rankCandidates(tasks, { days: ['2026-12-12'], today: '2026-12-12' }).map((task) => task.title), []);
+
+  // Once the follow-up day comes: it is a candidate to plan, and a notification (once per task and day).
+  assert.deepEqual(followUpTasks(tasks, '2026-12-13'), []);
+  const due = followUpTasks(tasks, '2026-12-14');
+  assert.deepEqual(due.map((task) => task.title), ['Quote sent']);
+  assert.deepEqual(followUpNotification(due[0]), {
+    kind: 'overdue', key: 'follow_up:1:2026-12-14', task_id: 1, client_id: acme.id, project_id: null, url: '/tasks/1',
+    title: 'Follow up: Quote sent', body: 'Acme Co · waiting on Dana · follow up Dec 14'
+  });
+  assert.match(rankCandidates(tasks, { days: ['2026-12-14'], today: '2026-12-14' })[0].why.join(), /time to follow up with Dana/);
+
+  // Another sync of the same status keeps the mark; the source moving it on ends it.
+  await store.upsertTask({ ...base, external_id: 'A-1', title: 'Quote sent', status: 'Todo', due_date: '2026-12-10' });
+  assert.equal((await store.getTask(1)).hold, 'waiting');
+  await store.upsertTask({ ...base, external_id: 'A-1', title: 'Quote sent', status: 'In Progress', state: 'active', due_date: '2026-12-10' });
+  const moved = await store.getTask(1);
+  assert.deepEqual([moved.hold, moved.follow_up_on, moved.hold_note], [null, null, null]);
 });

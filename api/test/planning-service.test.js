@@ -418,3 +418,36 @@ test('the rules in force are listed with the settings and with each plan', async
   assert.match(changed.rules.find((rule) => rule.id === 'breaks').text, /School run 3 PM to 3:30 PM/);
   assert.match(changed.rules.find((rule) => rule.id === 'meetings').text, /5 minutes of room/);
 });
+
+test('the wrap-up lists what is still open from the day, and carrying it over only moves the day pm keeps', async () => {
+  const { call, store, written } = await setup();
+  const tasks = (await store.listTasks({ state: 'all' }));
+  const id = (title) => tasks.find((task) => task.title === title).id;
+  const wrap = (await call('GET', `/wrapup?day=${DAY}`)).json();
+  // A-1 was due the day before (earlier), A-2 is planned for the day; the unscheduled backlog is not listed.
+  assert.deepEqual(wrap.unfinished.map((task) => [task.title, task.reason]), [['Fix the footer', 'earlier'], ['Write the launch copy', 'planned']]);
+  assert.equal(wrap.day, DAY);
+  assert.equal(wrap.next_day, '2030-06-13');
+  assert.match(wrap.markdown, /# Wrap-up: Wed, Jun 12\n\n0 done, 2 still open\./);
+  assert.match(wrap.markdown, /Still open, next: Thu, Jun 13/);
+
+  assert.equal((await call('GET', '/wrapup?day=nonsense')).statusCode, 400);
+  assert.equal((await call('POST', '/wrapup/carry', { task_ids: [] })).statusCode, 400);
+  assert.equal((await call('POST', '/wrapup/carry', { task_ids: [id('Backlog thing')], to: '2020-01-01' })).statusCode, 409);
+
+  const carried = (await call('POST', '/wrapup/carry', { task_ids: [id('Write the launch copy'), id('Write the launch copy'), 9999], to: '2030-06-13' })).json();
+  assert.deepEqual(carried, { to: '2030-06-13', moved: 1 });
+  assert.equal((await store.getTask(id('Write the launch copy'))).planned_for, '2030-06-13');
+  // Nothing was written to the calendar.
+  assert.deepEqual([written.created.length, written.patched.length, written.removed.length], [0, 0, 0]);
+  const after = (await call('GET', `/wrapup?day=${DAY}`)).json();
+  assert.deepEqual(after.unfinished.map((task) => task.title), ['Fix the footer']);
+});
+
+test('the wrap-up leaves out waiting tasks: they are with someone else until their follow-up day', async () => {
+  const { call, store } = await setup();
+  const footer = (await store.listTasks({ state: 'all' })).find((task) => task.title === 'Fix the footer');
+  await store.updateTask(footer.id, { hold: 'waiting', hold_status: footer.status, hold_note: 'Dana', follow_up_on: '2030-06-20' });
+  const wrap = (await call('GET', `/wrapup?day=${DAY}`)).json();
+  assert.deepEqual(wrap.unfinished.map((task) => task.title), ['Write the launch copy']);
+});

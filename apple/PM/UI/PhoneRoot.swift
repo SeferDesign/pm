@@ -15,7 +15,7 @@ struct PhoneRoot: View {
 
     enum PhoneTab: Hashable { case home, plan, tasks, more, newTask }
 
-    private static let moreRoutes: [Route] = [.inProgress, .notes, .projects, .upcoming, .review, .clients, .onboarding, .meeting, .sources, .linear, .accounts, .agentRuns]
+    private static let moreRoutes: [Route] = [.inProgress, .notes, .projects, .upcoming, .review, .wrapup, .clients, .onboarding, .meeting, .sources, .linear, .accounts, .agentRuns]
 
     var body: some View {
         TabView(selection: $tab) {
@@ -31,6 +31,7 @@ struct PhoneRoot: View {
         .overlay(alignment: .bottom) { BannerView().padding(.bottom, 64) }
         .repoChooser()
         .dueDateChooser()
+        .waitingChooser()
         .taskDeleteConfirmation()
         .sheet(isPresented: Binding(get: { router.selectedTaskID != nil }, set: { if !$0 { router.selectedTaskID = nil } })) {
             if let id = router.selectedTaskID {
@@ -147,6 +148,7 @@ struct PhoneRoot: View {
         case .projects: ProjectsScreen(stacked: false)
         case .upcoming: UpcomingScreen()
         case .review: ReviewScreen()
+        case .wrapup: WrapupScreen()
         case .agentRuns: AgentRunsScreen()
         case .clients: ClientsScreen(stacked: false)
         case .onboarding: OnboardingScreen()

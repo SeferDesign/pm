@@ -2,6 +2,7 @@
 import { Router } from 'express';
 import { addDays, dayOf, isDay, localeOf, mondayOf, parseLocal } from './time.js';
 import { describeRules } from './rule-list.js';
+import { carryOver, dayWrapup } from './wrapup.js';
 import { calendarsFor, loadPlanning, planningZone, savePlanning } from './settings.js';
 import { capacityReport, capacityTasks, relieve } from './capacity.js';
 import { addTaskToPlan, applyProposal, createPlan, describePlan, editBlocks, ignoreEvents, rerunPlan, lockPlan, revisePlan, syncCalendars, unlockPlan, clearEventCache, upcomingMeetings, calendarEvents, completedTasks } from './service.js';
@@ -109,6 +110,20 @@ export function planningRoutes({ store, credentialsNow, fetch, google, agentStat
     const today = dayOf(Date.now(), planningZone(settings));
     if ((scope === 'week' ? addDays(mondayOf(day), 6) : day) < today) fail(409, 'That day is over, so nothing is planned on it');
     res.json(await relieve({ store, settings, today, scope, day }));
+  });
+
+  // Wrapping up a day (today unless `day`): what got done, what is still open from its plan or due dates, and the next working day to carry it to.
+  router.get('/wrapup', async (req, res) => {
+    if (req.query.day !== undefined && !isDay(req.query.day)) fail(400, 'day must look like 2026-12-09');
+    res.json(await dayWrapup(await deps(req), { day: req.query.day || null }));
+  });
+
+  // Plans the tasks for the next working day (or `to`): only the day pm keeps for them, nothing at their source or on your calendar.
+  router.post('/wrapup/carry', async (req, res) => {
+    const ids = req.body?.task_ids;
+    if (!Array.isArray(ids) || !ids.length || !ids.every((id) => Number.isInteger(id))) fail(400, 'task_ids is required: a list of task ids');
+    if (req.body.to !== undefined && req.body.to !== null && !isDay(req.body.to)) fail(400, 'to must look like 2026-12-09');
+    res.json(await carryOver(await deps(req), { taskIds: ids, to: req.body.to || null }));
   });
 
   router.get('/plans', async (req, res) => {

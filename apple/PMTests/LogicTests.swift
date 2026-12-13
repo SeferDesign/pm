@@ -105,6 +105,22 @@ struct LogicTests {
         #expect(sections.flatMap { $0.tasks.map(\.id) } == [1, 2, 3])
     }
 
+    @Test func aWaitingTaskLeavesTodayAndTheNextTaskPickAndComesBackAsAFollowUp() {
+        func task(_ id: Int, due: String?, follow: String? = nil, hold: String? = nil) -> PMTask {
+            PMTask(id: id, title: "T\(id)", source: "github", state: "open", dueDate: due, focus: false, hold: hold, followUpOn: follow)
+        }
+        let tasks = [task(1, due: "2026-12-08", hold: "waiting"), task(2, due: "2026-12-09", follow: "2026-12-09", hold: "waiting"), task(3, due: "2026-12-10", hold: "in_review"), task(4, due: "2026-12-09")]
+        // Today lists what can be worked on; a waiting one is under Waiting however late it is.
+        #expect(TodayScreen.sections(tasks, today: "2026-12-09").flatMap { $0.tasks.map(\.id) } == [4, 3])
+        #expect(NextTask.pick(tasks, today: "2026-12-09")?.id == 4)
+        // Upcoming files a waiting task under its follow-up day, and none without one.
+        let byTitle = Dictionary(uniqueKeysWithValues: UpcomingScreen.buckets(tasks, today: "2026-12-09").map { ($0.title, $0.tasks.map(\.id)) })
+        #expect(byTitle["Today"] == [2, 4] && byTitle["Overdue"] == [])
+        let sections = TodayScreen.waitingSections(tasks, today: "2026-12-09")
+        #expect(sections.map(\.title) == ["Follow up", "Waiting"])
+        #expect(sections[0].tasks.map(\.id) == [2] && sections[1].tasks.map(\.id) == [1])
+    }
+
     @Test func monthsStepAndLayOutAsSundayFirstWeeks() {
         #expect(Day.addingMonths(1, to: "2026-12") == "2027-01")
         #expect(Day.addingMonths(-1, to: "2026-01") == "2025-12")
