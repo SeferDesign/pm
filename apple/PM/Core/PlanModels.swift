@@ -12,6 +12,8 @@ nonisolated struct PlanBlock: Codable, Hashable, Identifiable, Sendable {
     var minutes: Int
     var reason: String?
     var onCalendar: Bool
+    /// Locked: a re-run or a revision keeps the block where it is and plans the rest around it.
+    var pinned: Bool? = nil
     /// In a plan by project: the tasks the block is time for.
     var tasks: [TaskRef]? = nil
 }
@@ -58,6 +60,8 @@ nonisolated struct PlanDay: Codable, Hashable, Identifiable, Sendable {
     var events: [PlanEvent]
     /// Time kept clear for lunch, when nothing on the calendar says lunch.
     var lunch: PlanSpan? = nil
+    /// The free stretches of the day: where a block can be dragged to.
+    var free: [PlanSpan]? = nil
     var id: String { day }
 }
 
@@ -158,6 +162,8 @@ nonisolated struct BlockEdit: Codable, Hashable, Sendable {
     var startLocal: String
     var endLocal: String
     var reason: String?
+    /// Sent as it is on screen; left out, the API keeps the lock the block has.
+    var pinned: Bool? = nil
 }
 
 /// One of your Google calendars. `includeBusy` is "plan around this one"; a calendar with it off is never read.

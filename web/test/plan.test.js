@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { applyEdits, clock, localizeTimes, parseClock, dayLabel, following, layoutLanes, minutesOfLocal, planningDay, previous, toClock } from '../lib/plan.js';
+import { applyEdits, canPlace, draggedStart, clock, localizeTimes, parseClock, dayLabel, following, layoutLanes, minutesOfLocal, planningDay, previous, toClock } from '../lib/plan.js';
 import { durationText } from '../lib/format.js';
 import { mondayOf } from '../lib/schedule.js';
 
@@ -23,6 +23,29 @@ test('edits move and resize blocks, and removed ones disappear', () => {
   const edited = applyEdits(blocks, { a: { start: '09:30', minutes: 30 }, b: { removed: true } });
   assert.deepEqual(edited.map((block) => [block.id, block.start_local.slice(11), block.end_local.slice(11), block.minutes]), [['a', '09:30', '10:00', 30], ['c', '13:00', '14:00', 60]]);
   assert.equal(applyEdits(blocks, {}).length, 3);
+});
+
+test('a lock is an edit like any other, and a block left alone keeps the one it has', () => {
+  const blocks = [{ id: 'a', start_local: '2026-12-09T09:00', end_local: '2026-12-09T10:00', minutes: 60, pinned: false }, { id: 'b', start_local: '2026-12-09T11:00', end_local: '2026-12-09T12:00', minutes: 60, pinned: true }];
+  assert.deepEqual(applyEdits(blocks, { a: { pinned: true }, b: { start: '11:30' } }).map((block) => [block.id, block.pinned, block.start_local.slice(11)]), [['a', true, '09:00'], ['b', true, '11:30']]);
+  assert.deepEqual(applyEdits(blocks, { b: { pinned: false } }).map((block) => block.pinned), [false, false]);
+});
+
+test('a dragged block snaps to five minutes and stays in the day on view', () => {
+  assert.equal(draggedStart(540, 17, 60), 555);
+  assert.equal(draggedStart(540, -1000, 60, { from: 480, to: 1080 }), 480);
+  assert.equal(draggedStart(540, 1000, 60, { from: 480, to: 1080 }), 1020);
+});
+
+test('a block can be dropped only into free time that no other block holds', () => {
+  const day = '2026-12-09';
+  const free = [{ start_local: `${day}T08:30`, end_local: `${day}T10:00` }, { start_local: `${day}T11:00`, end_local: `${day}T16:30` }];
+  const mine = { id: 'a', start_local: `${day}T09:00`, end_local: `${day}T10:00`, minutes: 60 };
+  const other = { id: 'b', start_local: `${day}T13:00`, end_local: `${day}T14:00`, minutes: 60 };
+  const place = (start) => canPlace(mine, start, { blocks: [mine, other], free });
+  assert.deepEqual([510, 540, 570, 660, 780, 840, 930].map(place), [true, true, false, true, false, true, true]);
+  // Not past the end of free time, and not across a meeting.
+  assert.deepEqual([931, 600].map(place), [false, false]);
 });
 
 test('items that overlap sit side by side, and the rest keep the full width', () => {

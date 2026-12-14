@@ -172,6 +172,58 @@ test('a re-run asks Claude again when it is on', async () => {
   assert.equal((await call('POST', `/plans/${plan.id}/rerun`)).statusCode, 409);
 });
 
+test('a locked block keeps its time through a re-run, and the rest is planned around it', async () => {
+  const { call } = await setup([meeting]);
+  const plan = (await call('POST', '/plans', { kind: 'day', date: DAY, claude: false })).json();
+  assert.ok(plan.blocks.every((block) => block.pinned === false));
+  const footer = plan.blocks.find((block) => block.title === 'Fix the footer');
+  // Move the footer to the afternoon and lock it; a client that does not mention the lock afterwards leaves it alone.
+  const send = (blocks) => call('PATCH', `/plans/${plan.id}`, { blocks });
+  const moved = plan.blocks.map((block) => ({ id: block.id, task_id: block.task_id, start_local: block.id === footer.id ? `${DAY}T14:00` : block.start_local, end_local: block.id === footer.id ? `${DAY}T15:00` : block.end_local, reason: block.reason, pinned: block.id === footer.id }));
+  const locked = (await send(moved)).json();
+  assert.deepEqual(locked.blocks.map((block) => [block.title, block.pinned]).sort(), [['Fix the footer', true], ['Write the launch copy', false]]);
+  const quiet = (await send(moved.map(({ pinned: _pinned, ...block }) => block))).json();
+  assert.equal(quiet.blocks.find((block) => block.id === footer.id).pinned, true);
+
+  const rerun = (await call('POST', `/plans/${plan.id}/rerun`, { claude: false })).json();
+  const kept = rerun.blocks.find((block) => block.id === footer.id);
+  assert.deepEqual([kept.title, kept.start_local, kept.end_local, kept.pinned], ['Fix the footer', `${DAY}T14:00`, `${DAY}T15:00`, true]);
+  // The footer is planned once (its estimate is spent), the copy is planned around it, and no id is used twice.
+  assert.equal(rerun.blocks.filter((block) => block.title === 'Fix the footer').length, 1);
+  const copy = rerun.blocks.find((block) => block.title === 'Write the launch copy');
+  assert.ok(copy && !copy.pinned && (copy.end_local <= `${DAY}T14:00` || copy.start_local >= `${DAY}T15:00`));
+  assert.equal(new Set(rerun.blocks.map((block) => block.id)).size, rerun.blocks.length);
+
+  // Unlocking it lets the next re-run plan it afresh.
+  await send(rerun.blocks.map((block) => ({ id: block.id, task_id: block.task_id, start_local: block.start_local, end_local: block.end_local, reason: block.reason, pinned: false })));
+  const fresh = (await call('POST', `/plans/${plan.id}/rerun`, { claude: false })).json();
+  assert.equal(fresh.blocks.find((block) => block.title === 'Fix the footer').start_local < `${DAY}T14:00`, true);
+});
+
+test('the AI is told what is locked, and what it answers is merged with it', async () => {
+  const { call } = await setup([meeting]);
+  const plan = (await call('POST', '/plans', { kind: 'day', date: DAY, claude: false })).json();
+  const footer = plan.blocks.find((block) => block.title === 'Fix the footer');
+  const pinned = plan.blocks.map((block) => ({ id: block.id, task_id: block.task_id, start_local: block.id === footer.id ? `${DAY}T14:00` : block.start_local, end_local: block.id === footer.id ? `${DAY}T15:00` : block.end_local, reason: block.reason, pinned: block.id === footer.id }));
+  await call('PATCH', `/plans/${plan.id}`, { blocks: pinned });
+
+  const drafting = (await call('POST', `/plans/${plan.id}/rerun`, { engine: 'device' })).json();
+  assert.equal(drafting.status, 'drafting');
+  assert.match(drafting.device_request.prompt, /Already locked in[^\n]*\n- 14:00-15:00 Fix the footer/);
+  assert.doesNotMatch(drafting.device_request.prompt, /\| Fix the footer \|/);
+  // The quick plan on screen already has the locked block.
+  assert.equal(drafting.blocks.find((block) => block.title === 'Fix the footer').pinned, true);
+
+  const answer = { summary: 'Copy in the morning.', blocks: [{ task_id: 2, start: `${DAY}T08:30`, end: `${DAY}T09:30`, reason: 'planned for today' }], deferred: [] };
+  const done = (await call('POST', `/plans/${drafting.id}/proposal`, { output: answer })).json();
+  assert.deepEqual(done.blocks.map((block) => [block.title, block.start_local, block.pinned]), [['Write the launch copy', `${DAY}T08:30`, false], ['Fix the footer', `${DAY}T14:00`, true]]);
+  // An answer that lands on the locked time is cut back, never on top of it.
+  await call('POST', `/plans/${plan.id}/rerun`, { engine: 'device' });
+  const clash = { summary: 'x', blocks: [{ task_id: 2, start: `${DAY}T14:00`, end: `${DAY}T15:00`, reason: 'oops' }], deferred: [] };
+  const settled = (await call('POST', `/plans/${plan.id}/proposal`, { output: clash })).json();
+  assert.equal(settled.blocks.filter((block) => block.start_local < `${DAY}T15:00` && block.end_local > `${DAY}T14:00`).length, 1);
+});
+
 test('a day plan puts the pressing work around the meeting, with a reason for each block', async () => {
   const { call } = await setup([meeting]);
   const created = await call('POST', '/plans', { kind: 'day', date: DAY, claude: false });

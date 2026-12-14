@@ -1,6 +1,8 @@
 'use client';
 
-import { layoutLanes, minutesOfLocal, toClock } from '../lib/plan.js';
+import { useRef, useState } from 'react';
+import { Lock } from 'lucide-react';
+import { draggedStart, layoutLanes, minutesOfLocal, toClock } from '../lib/plan.js';
 import { useClock, useLocalized } from './LocaleProvider.js';
 import { cn } from '../lib/utils.js';
 
@@ -14,11 +16,17 @@ const MIN_HEIGHT = 20;
  * touched). An ignored event is reduced to a faint outline of its time, since it takes no room in the plan. `compact` is for
  * a narrow column beside others (a week on a wide screen): the hour labels go, and come back when the column is full width.
  * Events marked Free are drawn as a dashed outline over the plan: they are not booked time, so work goes over them.
- * `lunch` is the stretch kept clear for lunch when the day has none of its own.
+ * `lunch` is the stretch kept clear for lunch when the day has none of its own. With `onMoveBlock`, a block can be dragged up or down
+ * (it snaps to five minutes and stays inside the day on view); `onMoveBlock(block, "HH:MM")` is told where it was dropped, and
+ * `canPlace(block, minutes)` says whether that spot is possible, so the block shows red while it is held over one that is not.
+ * A locked block (`block.pinned`) shows a lock: a re-run keeps it where it is.
  */
-export default function DayTimeline({ events, blocks, start, end, lunch = null, compact = false, onEvent = null }) {
+export default function DayTimeline({ events, blocks, start, end, lunch = null, compact = false, onEvent = null, onMoveBlock = null, canPlace = null }) {
   const clock12 = useClock();
   const said = useLocalized();
+  // The block being dragged: where the pointer began, where it started, and where it would land now.
+  const [drag, setDrag] = useState(null);
+  const held = useRef(null);
   const from = Math.max(Math.floor((Number(start.slice(0, 2)) * 60 + Number(start.slice(3, 5)) - 30) / 60) * 60, 0);
   const to = Math.min(Math.ceil((Number(end.slice(0, 2)) * 60 + Number(end.slice(3, 5)) + 30) / 60) * 60, 24 * 60);
   const top = (minutes) => ((Math.min(Math.max(minutes, from), to) - from) / 60) * PIXELS_PER_HOUR;
@@ -40,6 +48,27 @@ export default function DayTimeline({ events, blocks, start, end, lunch = null, 
     ...blocks.map((block) => ({ kind: 'block', key: `b${block.id}`, block, ...place(block) }))
   ].filter((item) => item.kind === 'block' || item.visible);
   const lanes = layoutLanes(items.map((item) => ({ top: item.top, bottom: item.top + item.height })));
+  const hold = (block) => (event) => {
+    if (!onMoveBlock || event.button > 0) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    held.current = { id: block.id, y: event.clientY, start: minutesOfLocal(block.start_local), moved: false };
+  };
+  const dragTo = (block) => (event) => {
+    const from_ = held.current;
+    if (!from_ || from_.id !== block.id) return;
+    const delta = ((event.clientY - from_.y) / PIXELS_PER_HOUR) * 60;
+    if (!from_.moved && Math.abs(event.clientY - from_.y) < 4) return;
+    from_.moved = true;
+    const at = draggedStart(from_.start, delta, block.minutes, { from, to });
+    setDrag({ id: block.id, start: at, ok: !canPlace || canPlace(block, at) });
+  };
+  const drop = (block) => () => {
+    const from_ = held.current;
+    held.current = null;
+    const landed = drag;
+    setDrag(null);
+    if (from_?.moved && landed && landed.start !== from_.start) onMoveBlock(block, toClock(landed.start));
+  };
   const spot = (index, y, height) => ({ top: y, height, left: `${(lanes[index].lane / lanes[index].lanes) * 100}%`, width: `calc(${100 / lanes[index].lanes}% - 2px)` });
 
   return (
@@ -71,12 +100,22 @@ export default function DayTimeline({ events, blocks, start, end, lunch = null, 
             );
           }
           const { block } = item;
+          const dragging = drag?.id === block.id ? drag : null;
+          const style = spot(index, dragging ? top(dragging.start) : item.top, item.height);
+          const shownStart = dragging ? toClock(dragging.start) : null;
+          const shownEnd = dragging ? toClock(dragging.start + block.minutes) : null;
           return (
             <div key={item.key} className={cn('absolute overflow-hidden rounded-sm border px-1.5 py-0.5 text-xs leading-tight shadow-xs',
-              block.on_calendar ? 'border-success/40 bg-success-soft text-success' : 'border-info/40 bg-info-soft text-info')} style={spot(index, item.top, item.height)}
-            title={`${block.title} (${clock12(block.start_local)}–${clock12(block.end_local)})${block.reason ? `: ${said(block.reason)}` : ''}`}>
-              <span className="font-medium">{block.title}</span>
-              {item.height > 36 && lanes[index].lanes === 1 ? <span className={cn('block opacity-80', compact && 'md:hidden')}>{clock12(block.start_local)}–{clock12(block.end_local)}</span> : null}
+              block.on_calendar ? 'border-success/40 bg-success-soft text-success' : 'border-info/40 bg-info-soft text-info',
+              onMoveBlock && 'cursor-grab touch-none select-none', dragging && 'z-10 cursor-grabbing shadow-md', dragging && !dragging.ok && 'border-destructive bg-destructive/10 text-destructive')} style={style}
+            onPointerDown={onMoveBlock ? hold(block) : undefined} onPointerMove={onMoveBlock ? dragTo(block) : undefined} onPointerUp={onMoveBlock ? drop(block) : undefined}
+            onPointerCancel={onMoveBlock ? () => { held.current = null; setDrag(null); } : undefined}
+            title={`${block.title} (${clock12(block.start_local)}–${clock12(block.end_local)})${block.reason ? `: ${said(block.reason)}` : ''}${block.pinned ? '. Locked: a re-run keeps it here' : ''}${onMoveBlock ? '. Drag to move it' : ''}`}>
+              <span className="flex items-start gap-1">
+                <span className="min-w-0 flex-1 font-medium">{block.title}</span>
+                {block.pinned ? <Lock className="mt-px size-3 shrink-0" aria-label="Locked" /> : null}
+              </span>
+              {dragging ? <span className="block opacity-80">{clock12(shownStart)}–{clock12(shownEnd)}</span> : item.height > 36 && lanes[index].lanes === 1 ? <span className={cn('block opacity-80', compact && 'md:hidden')}>{clock12(block.start_local)}–{clock12(block.end_local)}</span> : null}
             </div>
           );
         })}

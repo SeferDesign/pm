@@ -70,8 +70,32 @@ export function applyEdits(blocks, edits) {
     const start = edit.start ?? block.start_local.slice(11, 16);
     const startMinutes = Number(start.slice(0, 2)) * 60 + Number(start.slice(3, 5));
     const minutes = edit.minutes ?? block.minutes;
-    return { ...block, start_local: `${day}T${start}`, end_local: `${day}T${toClock(Math.min(startMinutes + minutes, 24 * 60 - 1))}`, minutes };
+    return { ...block, start_local: `${day}T${start}`, end_local: `${day}T${toClock(Math.min(startMinutes + minutes, 24 * 60 - 1))}`, minutes, pinned: edit.pinned ?? block.pinned };
   });
+}
+
+/** Dragging snaps to this many minutes. */
+export const DRAG_STEP = 5;
+
+/**
+ * Where a block dragged by `deltaMinutes` lands: its start moved and snapped to `DRAG_STEP`, kept inside `from` to `to` (minutes into the
+ * day) so its end stays in view.
+ */
+export function draggedStart(start, deltaMinutes, minutes, { from = 0, to = 24 * 60 } = {}) {
+  const snapped = Math.round((start + deltaMinutes) / DRAG_STEP) * DRAG_STEP;
+  return Math.min(Math.max(snapped, from), Math.max(to - minutes, from));
+}
+
+/**
+ * Whether `block` can start at `start` (minutes into its day): wholly inside one of the day's `free` stretches (`{ start_local, end_local }`)
+ * and clear of the day's other `blocks`. The API checks the same when a plan is saved, so a drop that fails here would not save.
+ */
+export function canPlace(block, start, { blocks, free }) {
+  const end = start + block.minutes;
+  const day = dayOfLocal(block.start_local);
+  const edge = (local) => (dayOfLocal(local) > day ? 24 * 60 : minutesOfLocal(local));
+  return free.some((slot) => dayOfLocal(slot.start_local) === day && minutesOfLocal(slot.start_local) <= start && edge(slot.end_local) >= end)
+    && !blocks.some((other) => other.id !== block.id && dayOfLocal(other.start_local) === day && start < edge(other.end_local) && end > minutesOfLocal(other.start_local));
 }
 
 /** From this hour (local time) on, the planner opens on tomorrow rather than today. */

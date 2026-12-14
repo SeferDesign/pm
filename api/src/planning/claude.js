@@ -77,6 +77,7 @@ export function planningRequest({ days, candidates, settings, zone, now, instruc
     const free = item.events.filter((event) => event.free && !event.ignored && !event.all_day);
     if (free.length) lines.push('Marked free on the calendar (work may be booked over these):', ...free.map((event) => `- ${fmt(event.start, zone).slice(11)}-${fmt(event.end, zone).slice(11)} ${event.title}`));
     if (item.lunch) lines.push(`Kept clear for lunch: ${fmt(item.lunch.start, zone).slice(11)}-${fmt(item.lunch.end, zone).slice(11)}`);
+    if (item.locked?.length) lines.push('Already locked in (the person keeps these as they are: they use up that time and count toward the daily limit, so do not move them or plan their tasks again):', ...item.locked.map((block) => `- ${fmt(block.start, zone).slice(11)}-${fmt(block.end, zone).slice(11)} ${block.title}`));
     lines.push('Free slots you may use:');
     lines.push(...(item.slots.length ? item.slots.map((slot) => `- ${fmt(slot.start, zone)} to ${fmt(slot.end, zone).slice(11)}`) : ['- (none)']));
     lines.push('');

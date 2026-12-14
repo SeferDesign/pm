@@ -2,12 +2,12 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { LoaderCircle, CalendarClock, CalendarPlus, CalendarX, Plus, Sparkles, Trash2, Undo2, X, RotateCw } from 'lucide-react';
+import { LoaderCircle, CalendarClock, CalendarPlus, CalendarX, Lock, LockOpen, Plus, Sparkles, Trash2, Undo2, X, RotateCw } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { useClock, useLocalized } from './LocaleProvider.js';
 import { durationText } from '../lib/format.js';
-import { applyEdits, dayLabel, dayOfLocal } from '../lib/plan.js';
+import { applyEdits, canPlace, dayLabel, dayOfLocal, minutesOfLocal } from '../lib/plan.js';
 import DayTimeline from './DayTimeline.js';
 import PlanRules from './PlanRules.js';
 import BrandIcon from './BrandIcon.js';
@@ -21,8 +21,9 @@ import { Input } from './ui/input.js';
 const statusText = { drafting: 'AI is planning', proposed: 'Proposed', locked: 'Booked', discarded: 'Discarded' };
 
 /**
- * One plan: the proposed blocks beside the calendar, editable until it is booked. Edits are kept here (start time and
- * length by block) and saved when you book, or with "Save changes".
+ * One plan: the proposed blocks beside the calendar, editable until it is booked. Edits are kept here (start time, length and
+ * lock by block) and saved when you book, or with "Save changes". A block can be dragged on the calendar to move it, and locked
+ * so a re-run plans around it instead of replacing it.
  */
 export default function PlanView({ initial, past = false }) {
   const clock12 = useClock();
@@ -75,11 +76,23 @@ export default function PlanView({ initial, past = false }) {
   };
   const ignoredCount = plan.days.reduce((sum, day) => sum + day.events.filter((item) => item.ignored).length, 0);
 
-  const payload = () => blocks.map((block) => ({ id: block.id, task_id: block.task_id, start_local: block.start_local, end_local: block.end_local, reason: block.reason }));
+  const payload = () => blocks.map((block) => ({ id: block.id, task_id: block.task_id, start_local: block.start_local, end_local: block.end_local, reason: block.reason, pinned: Boolean(block.pinned) }));
   const save = () => apiFetch(`/plans/${plan.id}`, { method: 'PATCH', body: { blocks: payload() } });
   const lock = async () => {
     const saved = dirty ? await save() : plan;
     return apiFetch(`/plans/${saved.id}/lock`, { method: 'POST' });
+  };
+
+  // Re-running keeps the blocks you locked, so what you did to them (a move, the lock itself) is saved first; other edits are replaced.
+  const rerun = async () => {
+    if (dirty) await save();
+    return apiFetch(`/plans/${plan.id}/rerun`, { method: 'POST', body: {} });
+  };
+  // A drop has to be somewhere the plan can keep it: free time, clear of other blocks. The timeline shows red over a place that is not.
+  const placeable = (day) => (block, start) => canPlace(block, start, { blocks: byDay(blocks, day.day), free: day.free });
+  const moveBlock = (day) => (block, start) => {
+    if (!placeable(day)(block, minutesOfLocal(`${block.start_local.slice(0, 11)}${start}`))) { toast.error('That time is not free', { description: 'Drop it in free time, clear of other blocks.' }); return; }
+    edit(block.id, { start });
   };
 
   const planDays = plan.days.length ? plan.days : [];
@@ -103,8 +116,8 @@ export default function PlanView({ initial, past = false }) {
               {dirty ? <Button variant="ghost" size="sm" disabled={busy} onClick={() => setEdits({})}><Undo2 aria-hidden="true" /> Undo</Button> : null}
               {dirty ? <Button variant="outline" size="sm" disabled={busy || drafting} onClick={() => run('save', save, 'Saved')}>Save</Button> : null}
               <Button variant="outline" size="sm" disabled={busy || drafting || past}
-                title={past ? 'This plan is for days before today' : 'Plan again from scratch with the same request, counting ignored events as free. Replaces your edits.'}
-                onClick={() => { if (dirty && !window.confirm('Re-running replaces your edits. Continue?')) return; run('rerun', () => apiFetch(`/plans/${plan.id}/rerun`, { method: 'POST', body: {} }), 'Planning again', { inProgress: true }); }}>
+                title={past ? 'This plan is for days before today' : 'Plan again from scratch with the same request, counting ignored events as free. Replaces your edits, but keeps blocks you locked.'}
+                onClick={() => { if (dirty && !window.confirm('Re-running replaces your edits, except for the blocks you locked. Continue?')) return; run('rerun', rerun, 'Planning again', { inProgress: true }); }}>
                 <RotateCw aria-hidden="true" /> {busy === 'rerun' ? 'Planning…' : 'Re-run'}
               </Button>
             </>
@@ -151,7 +164,8 @@ export default function PlanView({ initial, past = false }) {
               ) : null}
               <div className="relative">
                 <div className={drafting ? 'pointer-events-none opacity-45' : undefined} aria-busy={drafting}>
-                  <DayTimeline events={day.events} blocks={dayBlocks} lunch={day.lunch} start={plan.settings.work_start} end={plan.settings.work_end} compact={plan.kind === 'week'} onEvent={locked || drafting ? null : toggleEvent} />
+                  <DayTimeline events={day.events} blocks={dayBlocks} lunch={day.lunch} start={plan.settings.work_start} end={plan.settings.work_end} compact={plan.kind === 'week'} onEvent={locked || drafting ? null : toggleEvent}
+                    onMoveBlock={locked || drafting || busy ? null : moveBlock(day)} canPlace={placeable(day)} />
                 </div>
                 {drafting ? <PlanningOverlay engine={plan.device_request ? 'Apple FM, on a device' : 'Claude, through pm agent'} compact={plan.kind === 'week'} /> : null}
               </div>
@@ -170,7 +184,13 @@ export default function PlanView({ initial, past = false }) {
                   {block.tasks?.length ? <div className="mt-1 text-xs text-muted-foreground">{block.tasks.map((task) => task.title).join(' · ')}</div> : null}
                 </div>
                 {locked ? null : (
-                  <Button variant="ghost" size="icon" className="size-8 shrink-0" aria-label={`Remove ${block.title}`} onClick={() => edit(block.id, { removed: true })}><X aria-hidden="true" /></Button>
+                  <div className="flex shrink-0">
+                    <Button variant="ghost" size="icon" className={`size-8 ${block.pinned ? 'text-foreground' : 'text-muted-foreground'}`} aria-label={`Lock ${block.title}`} aria-pressed={Boolean(block.pinned)}
+                      title={block.pinned ? 'Locked: a re-run keeps it where it is. Click to unlock' : 'Lock it so a re-run keeps it where it is'} onClick={() => edit(block.id, { pinned: !block.pinned })}>
+                      {block.pinned ? <Lock aria-hidden="true" /> : <LockOpen aria-hidden="true" />}
+                    </Button>
+                    <Button variant="ghost" size="icon" className="size-8" aria-label={`Remove ${block.title}`} onClick={() => edit(block.id, { removed: true })}><X aria-hidden="true" /></Button>
+                  </div>
                 )}
               </div>
               <div className="flex flex-wrap items-center gap-2">

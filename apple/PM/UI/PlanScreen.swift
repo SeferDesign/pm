@@ -225,8 +225,8 @@ private struct PlanningOverlay: View {
     }
 }
 
-/// Changes to a block you have not saved yet: a new start time and length, or removal.
-private struct BlockChange { var start: Int?; var minutes: Int?; var removed = false }
+/// Changes to a block you have not saved yet: a new start time and length, a lock, or removal.
+private struct BlockChange { var start: Int?; var minutes: Int?; var pinned: Bool?; var removed = false }
 
 struct PlanBody: View {
     @Environment(AppSession.self) private var session
@@ -254,6 +254,7 @@ struct PlanBody: View {
             changed.startLocal = "\(Clock.day(block.startLocal))T\(Clock.text(start))"
             changed.endLocal = "\(Clock.day(block.startLocal))T\(Clock.text(start + minutes))"
             changed.minutes = minutes
+            if let pinned = edit.pinned { changed.pinned = pinned }
             return changed
         }
     }
@@ -360,7 +361,7 @@ struct PlanBody: View {
             }
             Button(busy == "rerun" ? "Planning…" : "Re-run") { Task { await rerun() } }.buttonStyle(.quiet)
                 .disabled(plan.isDrafting || past)
-                .help("Plan again from scratch with the same request, counting ignored events as free. Replaces your edits.")
+                .help("Plan again from scratch with the same request, counting ignored events as free. Replaces your edits, but keeps blocks you locked.")
             if !primaryFirst { bookButton(current) }
         }
         Button("Discard") { Task { await discard() } }.buttonStyle(.quiet)
@@ -398,7 +399,11 @@ struct PlanBody: View {
                     }
                 }
             }
-            DayTimeline(events: day.events, blocks: dayBlocks, start: plan.settings.workStart, end: plan.settings.workEnd, lunch: day.lunch, compact: plan.kind == "week" && !phone, onEvent: plan.isLocked || plan.isDrafting || busy != nil ? nil : { event in Task { await toggle(event) } })
+            let editable = !plan.isLocked && !plan.isDrafting && busy == nil
+            DayTimeline(events: day.events, blocks: dayBlocks, start: plan.settings.workStart, end: plan.settings.workEnd, lunch: day.lunch, compact: plan.kind == "week" && !phone,
+                        onEvent: editable ? { event in Task { await toggle(event) } } : nil,
+                        onMoveBlock: editable ? { block, start in move(block, to: start, among: dayBlocks, free: day.free ?? []) } : nil,
+                        canPlace: { block, start in PlanDrag.canPlace(block, at: start, among: dayBlocks, free: day.free ?? []) })
                 .opacity(plan.isDrafting ? 0.45 : 1)
                 .overlay(alignment: .center) { if plan.isDrafting { PlanningOverlay(engine: plan.deviceRequest == nil ? "Claude, through pm agent" : "Apple FM, on this device", compact: plan.kind == "week" && !phone) } }
         }
@@ -442,6 +447,17 @@ struct PlanBody: View {
         }
     }
 
+    /// A block dropped on the calendar: kept as an edit (saved with Save or Approve & book) if the plan can have it there.
+    private func move(_ block: PlanBlock, to start: Int, among dayBlocks: [PlanBlock], free: [PlanSpan]) {
+        guard PlanDrag.canPlace(block, at: start, among: dayBlocks, free: free) else {
+            session.show(.failure, "That time is not free. Drop it in free time, clear of other blocks.")
+            return
+        }
+        var change = edits[block.id] ?? BlockChange()
+        change.start = start
+        edits[block.id] = change
+    }
+
     private func availableCandidates(_ current: [PlanBlock]) -> [PlanCandidate] {
         plan.candidates.filter { candidate in !current.contains { $0.taskId == candidate.id } }
     }
@@ -449,7 +465,7 @@ struct PlanBody: View {
     // MARK: Actions
 
     private func edit(_ blocks: [PlanBlock]) -> PlanPatch {
-        PlanPatch(blocks: blocks.map { BlockEdit(id: $0.id, taskId: $0.taskId, startLocal: $0.startLocal, endLocal: $0.endLocal, reason: $0.reason) })
+        PlanPatch(blocks: blocks.map { BlockEdit(id: $0.id, taskId: $0.taskId, startLocal: $0.startLocal, endLocal: $0.endLocal, reason: $0.reason, pinned: $0.pinned ?? false) })
     }
 
     private func save(_ current: [PlanBlock]) async throws -> Plan {
@@ -490,9 +506,14 @@ struct PlanBody: View {
         }
     }
 
-    /// Plans again from scratch: the same request and settings, with ignored events counted as free. Replaces edits.
+    /// Plans again from scratch: the same request and settings, with ignored events counted as free. Replaces edits, but blocks you
+    /// locked stay where they are: what was done to them (a move, the lock itself) is saved first.
     private func rerun() async {
-        await run("rerun", progress: "Planning again") { try await started(session.client().send("POST", "/plans/\(plan.id)/rerun", body: EngineBody(engine: DevicePlanner.engine))) }
+        let current = blocks
+        await run("rerun", progress: "Planning again") {
+            if dirty { _ = try await save(current) }
+            return try await started(session.client().send("POST", "/plans/\(plan.id)/rerun", body: EngineBody(engine: DevicePlanner.engine)))
+        }
     }
 
     private func add() async {
@@ -556,7 +577,15 @@ private struct BlockRow: View {
                 }
                 Spacer()
                 if !locked {
-                    Button { edit { $0.removed = true } } label: { Lucide("x").frame(width: 28, height: 28).contentShape(Rectangle()) }.buttonStyle(.hover).foregroundStyle(Theme.secondary).help("Remove from the plan")
+                    HStack(spacing: 0) {
+                        Button { edit { $0.pinned = !(block.pinned ?? false) } } label: { Lucide(block.pinned == true ? "lock" : "lock-open").frame(width: 28, height: 28).contentShape(Rectangle()) }
+                            .buttonStyle(.hover).foregroundStyle(block.pinned == true ? Theme.primary : Theme.secondary)
+                            .help(block.pinned == true ? "Locked: a re-run keeps it where it is. Click to unlock" : "Lock it so a re-run keeps it where it is")
+                            .accessibilityLabel(block.pinned == true ? "Unlock \(block.title)" : "Lock \(block.title)")
+                            .accessibilityAddTraits(block.pinned == true ? .isSelected : [])
+                        Button { edit { $0.removed = true } } label: { Lucide("x").frame(width: 28, height: 28).contentShape(Rectangle()) }.buttonStyle(.hover).foregroundStyle(Theme.secondary).help("Remove from the plan")
+                            .accessibilityLabel("Remove \(block.title)")
+                    }
                 }
             }
             HStack(spacing: 8) {
@@ -565,7 +594,12 @@ private struct BlockRow: View {
                     Text("\(Clock.label(block.startLocal))–\(Clock.label(block.endLocal)) · \(Clock.duration(block.minutes))").font(Theme.small).foregroundStyle(Theme.secondary)
                 } else {
                     DatePicker("", selection: startBinding, displayedComponents: .hourAndMinute).labelsHidden().plannerPickerStyle().frame(width: 100)
-                    Stepper(value: minutesBinding, in: 5...480, step: 5) { Text(Clock.duration(block.minutes)).font(Theme.small).monospacedDigit() }.fixedSize()
+                    // The length sits at the right, right-aligned in a space of its own, so "1h" becoming "1h 15m" does not move anything.
+                    Spacer(minLength: 0)
+                    Stepper(value: minutesBinding, in: 5...480, step: 5) {
+                        Text(Clock.duration(block.minutes)).font(Theme.small).monospacedDigit().frame(width: 64 * Theme.scale, alignment: .trailing)
+                    }
+                    .fixedSize()
                 }
             }
         }
@@ -601,6 +635,15 @@ struct DayTimeline: View {
     var compact = false
     /// Tapping an event ignores it (or counts it again). Nil: events are only shown.
     var onEvent: ((PlanEvent) -> Void)?
+    /// With this, a block can be dragged up or down (on iPhone and iPad after a short press) and is told where it was dropped, as minutes into
+    /// its day. It snaps to five minutes and stays inside the day on view.
+    var onMoveBlock: ((PlanBlock, Int) -> Void)? = nil
+    /// Whether a block may start at a time: the block shows red while it is held over a place that is not possible.
+    var canPlace: ((PlanBlock, Int) -> Bool)? = nil
+    /// The block being dragged and where it would land now.
+    @State private var dragged: Dragged?
+
+    private struct Dragged: Equatable { var id: String; var start: Int; var ok: Bool }
 
     private let pixelsPerHour: CGFloat = 56
     private let minHeight: CGFloat = 20
@@ -664,7 +707,9 @@ struct DayTimeline: View {
                         }
                     }
                     .frame(width: max(laneWidth - 2, 0), height: entry.height, alignment: .topLeading)
-                    .offset(x: labelWidth + laneWidth * CGFloat(lane.lane), y: entry.top)
+                    .offset(x: labelWidth + laneWidth * CGFloat(lane.lane), y: movedTop(entry.item, default: entry.top, y: y))
+                    .zIndex(isDragged(entry.item) ? 1 : 0)
+                    .gesture(blockDrag(entry.item, from: from, to: to), including: onMoveBlock != nil && isBlock(entry.item) ? .all : .subviews)
                 }
                 // Not booked time: an outline over the plan, so it shows even where work is booked over it.
                 // Where a block or event sits over it, the label goes to the bottom corner on a solid chip, clear of that block's
@@ -694,6 +739,49 @@ struct DayTimeline: View {
         .accessibilityLabel("The day's calendar and planned work")
     }
 
+    private func isBlock(_ item: Item) -> Bool {
+        if case .block = item { return true }
+        return false
+    }
+
+    private func isDragged(_ item: Item) -> Bool {
+        if case .block(let block) = item { return dragged?.id == block.id }
+        return false
+    }
+
+    /// Where a block is drawn: its own place, or under the pointer while it is dragged.
+    private func movedTop(_ item: Item, default top: CGFloat, y: (Int) -> CGFloat) -> CGFloat {
+        if case .block(let block) = item, let dragged, dragged.id == block.id { return y(dragged.start) }
+        return top
+    }
+
+    /// The gesture that moves a block (none for an event). It only follows the pointer; the plan changes when the block is dropped.
+    private func blockDrag(_ item: Item, from: Int, to: Int) -> some Gesture {
+        let block: PlanBlock? = { if case .block(let block) = item { return block }; return nil }()
+        func follow(_ translation: CGFloat) {
+            guard let block else { return }
+            let start = PlanDrag.start(Clock.minutes(block.startLocal), moved: Double(translation) / Double(pixelsPerHour) * 60, minutes: block.minutes, from: from, to: to)
+            let next = Dragged(id: block.id, start: start, ok: canPlace?(block, start) ?? true)
+            if next != dragged { dragged = next }
+        }
+        func drop() {
+            let landed = dragged
+            dragged = nil
+            if let block, let landed, landed.start != Clock.minutes(block.startLocal) { onMoveBlock?(block, landed.start) }
+        }
+        #if os(macOS)
+        return DragGesture(minimumDistance: 4)
+            .onChanged { follow($0.translation.height) }
+            .onEnded { _ in drop() }
+        #else
+        // A touch that starts on a block first has to rest a moment, so a swipe over the calendar still scrolls the page.
+        return LongPressGesture(minimumDuration: 0.25)
+            .sequenced(before: DragGesture(minimumDistance: 0))
+            .onChanged { value in if case .second(true, let drag?) = value { follow(drag.translation.height) } }
+            .onEnded { _ in drop() }
+        #endif
+    }
+
     private func eventView(_ event: PlanEvent, height: CGFloat) -> some View {
         Text(event.title).font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.secondary).lineLimit(max(Int((height - 4) / 15), 1))
             .padding(.horizontal, 6).padding(.vertical, 2)
@@ -706,10 +794,18 @@ struct DayTimeline: View {
     }
 
     private func blockView(_ block: PlanBlock, height: CGFloat, alone: Bool) -> some View {
-        let tint = block.onCalendar ? Theme.success : Theme.accent
+        let held = dragged?.id == block.id ? dragged : nil
+        let tint = held?.ok == false ? Theme.danger : block.onCalendar ? Theme.success : Theme.accent
         return VStack(alignment: .leading, spacing: 0) {
-            Text(block.title).font(.system(size: 12, weight: .medium)).lineLimit(max(Int((height - 4) / 15), 1))
-            if height > 36 && !compact && alone { Text("\(Clock.label(block.startLocal))–\(Clock.label(block.endLocal))").font(.system(size: 11)).opacity(0.8) }
+            HStack(alignment: .top, spacing: 4) {
+                Text(block.title).font(.system(size: 12, weight: .medium)).lineLimit(max(Int((height - 4) / 15), 1))
+                if block.pinned == true {
+                    Spacer(minLength: 0)
+                    Lucide("lock", size: 11).padding(.top, 1).accessibilityLabel("Locked")
+                }
+            }
+            if let held { Text("\(Clock.label(Clock.text(held.start)))–\(Clock.label(Clock.text(held.start + block.minutes)))").font(.system(size: 11)).opacity(0.8) }
+            else if height > 36 && !compact && alone { Text("\(Clock.label(block.startLocal))–\(Clock.label(block.endLocal))").font(.system(size: 11)).opacity(0.8) }
         }
         .foregroundStyle(tint)
         .padding(.horizontal, 6).padding(.vertical, 2)
@@ -717,7 +813,7 @@ struct DayTimeline: View {
         .background(Theme.canvas, in: RoundedRectangle(cornerRadius: 4))
         .background(tint.opacity(0.16), in: RoundedRectangle(cornerRadius: 4))
         .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(tint.opacity(0.5), lineWidth: 1))
-        .help(block.reason.map { "\(block.title): \(Clock.localize($0))" } ?? block.title)
+        .help((block.reason.map { "\(block.title): \(Clock.localize($0))" } ?? block.title) + (block.pinned == true ? ". Locked: a re-run keeps it here" : "") + (onMoveBlock == nil ? "" : ". Drag to move it"))
     }
 }
 

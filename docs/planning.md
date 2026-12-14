@@ -28,14 +28,15 @@ once it is 2pm or later (in your planning time zone on the web, on this Mac or p
    order, split at your longest block, never past a due date, never beyond the day's cap.
 4. **The AI's plan** (if enabled) replaces it when ready, usually within a minute. While it works, the quick plan stays on the calendar, dimmed, under a "Planning… 12s" pill that says who is planning (Claude through `pm agent`, or Apple FM on a device). The model on a device can take 10 to 30 seconds. If the AI does not answer in three
    minutes, or answers with something that does not fit your free time, the rule-based plan stays and says why.
-5. **You review.** Move a block (start time), resize it (minutes), remove it, add a task, or tell the AI what to change
+5. **You review.** Move a block (its start time, or drag it up or down on the calendar: it snaps to five minutes, and is refused over a meeting, outside free time or on another block), resize it (minutes), remove it, add a task, or tell the AI what to change
    ("keep the afternoon clear"). Then **Approve & book**.
+   **Lock a block** (the padlock beside it, web and Apple apps) to keep it through a **Re-run** or an AI revision: a locked block stays exactly where it is, its time is not free for anything else (with the usual gap around it, and it counts toward the day's most), and the rest of the plan is made around it. A task or project is planned only for what its estimate has left after its locked time (none left, or no estimate: not planned again). The AI is told what is locked and cannot move it. Unlock it to let the next re-run plan it afresh. A re-run saves what you did to locked blocks (a move, the lock itself) first. In the API a block has `pinned: true`, sent with the blocks of `PATCH /plans/:id` (left out, the block keeps the lock it has).
    **Click a calendar event** to have the planner ignore it (a meeting you will skip, a placeholder). Ignoring only tells
    the planner: the event on your calendar is never changed. Its time becomes free in this plan at once, and it shrinks to
    a faint outline of its hour plus a chip above the day (not crossed out); click the chip to count it again (a block already in that hour
    moves to "did not fit"). Blocks are not re-planned until you press **Re-run**, which plans the day again from scratch
    with the same request (your instruction) and settings, counting everything you ignored as free, and asks the AI again when
-   it is on. Re-run replaces edits you made by hand. This is for this plan only; a booked plan has to be unbooked first.
+   it is on. Re-run replaces edits you made by hand, except for blocks you locked. This is for this plan only; a booked plan has to be unbooked first.
    (To ignore a whole calendar, use Accounts → Google Calendar.)
    **Nothing is planned in the past**: a day before today, or a week that is over, cannot be planned (the API answers 409, and the apps and web page disable the buttons and say why). A plan already made for such days stays to look at, but cannot be re-run or revised. A week that has begun is planned from today on.
 6. **Booking** creates one calendar event per block on the existing calendar you chose (Accounts → Google Calendar → "Add planned events to", or Planning settings; by default your main calendar). pm never creates a calendar of its own. Each event is titled after the block: "Client - project" in a plan by project (its

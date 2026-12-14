@@ -1,0 +1,44 @@
+import Foundation
+import Testing
+@testable import PM
+
+struct PlanDragTests {
+    private func block(_ id: String, _ start: String, minutes: Int = 60) -> PlanBlock {
+        let day = "2026-12-09"
+        return PlanBlock(id: id, taskId: 1, title: id, startLocal: "\(day)T\(start)", endLocal: "\(day)T\(Clock.text(Clock.minutes(start) + minutes))", minutes: minutes, reason: nil, onCalendar: false)
+    }
+
+    @Test func aDraggedBlockSnapsToFiveMinutesAndStaysInTheDayOnView() {
+        #expect(PlanDrag.start(540, moved: 17, minutes: 60) == 555)
+        #expect(PlanDrag.start(540, moved: -1000, minutes: 60, from: 480, to: 1080) == 480)
+        #expect(PlanDrag.start(540, moved: 1000, minutes: 60, from: 480, to: 1080) == 1020)
+    }
+
+    @Test func aBlockCanBeDroppedOnlyIntoFreeTimeNoOtherBlockHolds() {
+        let free = [PlanSpan(startLocal: "2026-12-09T08:30", endLocal: "2026-12-09T10:00"), PlanSpan(startLocal: "2026-12-09T11:00", endLocal: "2026-12-09T16:30")]
+        let mine = block("a", "09:00")
+        let other = block("b", "13:00")
+        func place(_ start: Int) -> Bool { PlanDrag.canPlace(mine, at: start, among: [mine, other], free: free) }
+        #expect([510, 540, 570, 660, 780, 840, 930].map(place) == [true, true, false, true, false, true, true])
+        // Not past the end of free time, and not across a meeting.
+        #expect([931, 600].map(place) == [false, false])
+    }
+
+    @Test func aLockComesBackFromThePlanAndGoesBackWithTheEdit() throws {
+        let json = """
+        {"id":1,"kind":"day","start_date":"2026-12-14","end_date":"2026-12-14","status":"proposed","settings":{"work_start":"08:30","work_end":"16:30"},
+         "blocks":[{"id":"a","task_id":1,"title":"A","start_local":"2026-12-14T14:00","end_local":"2026-12-14T15:00","minutes":60,"on_calendar":false,"pinned":true},
+                   {"id":"b","task_id":2,"title":"B","start_local":"2026-12-14T09:30","end_local":"2026-12-14T10:30","minutes":60,"on_calendar":false}],
+         "deferred":[],"days":[{"day":"2026-12-14","events":[],"free":[{"start":"x","start_local":"2026-12-14T08:30","end":"y","end_local":"2026-12-14T16:30"}]}],"candidates":[],"problems":[]}
+        """
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let plan = try decoder.decode(Plan.self, from: Data(json.utf8))
+        #expect(plan.blocks.map(\.pinned) == [true, nil])
+        #expect(plan.days[0].free?.map(\.startLocal) == ["2026-12-14T08:30"])
+        let encoder = JSONEncoder()
+        encoder.keyEncodingStrategy = .convertToSnakeCase
+        let sent = String(decoding: try encoder.encode(BlockEdit(id: "a", taskId: 1, startLocal: "x", endLocal: "y", reason: nil, pinned: true)), as: UTF8.self)
+        #expect(sent.contains("\"pinned\":true"))
+    }
+}

@@ -166,7 +166,7 @@ export function planningRoutes({ store, credentialsNow, fetch, google, agentStat
     // Times come as local text ("2026-12-10T09:00", what the screen shows) or as full instants.
     const zone = planningZone(await loadPlanning(store, plan.user_id ?? userOf(req)));
     const instant = (local, full) => (full ? Date.parse(full) : local ? parseLocal(local, zone)?.getTime() : NaN);
-    const blocks = req.body.blocks.map((block) => ({ id: block.id, task_id: block.task_id, start: instant(block.start_local, block.start), end: instant(block.end_local, block.end), reason: block.reason }));
+    const blocks = req.body.blocks.map((block) => ({ id: block.id, task_id: block.task_id, start: instant(block.start_local, block.start), end: instant(block.end_local, block.end), reason: block.reason, pinned: block.pinned }));
     res.json(await describePlan(await deps(req, plan), await editBlocks(await deps(req, plan), plan, blocks)));
   });
 
