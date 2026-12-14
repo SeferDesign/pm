@@ -359,7 +359,7 @@ mod tests {
         let unknown = Extras::from_options(&json!({ "terminal": "warp" })).terminal_app().unwrap_err();
         assert_eq!(crate::out::code_of(&unknown), "invalid_input");
         assert_eq!(Terminal::parse("iterm"), Some(Terminal::ITerm));
-        assert_eq!(Terminal::parse("terminal"), Some(Terminal::MacTerminal));
+        assert_eq!(Terminal::parse("terminal"), Some(Terminal::Apple));
         assert_eq!(EditorApp::parse("zed"), Some(EditorApp::Zed));
         assert_eq!(EditorApp::parse("vscode"), Some(EditorApp::VsCode));
         assert_eq!(EditorApp::parse("vim"), None);
