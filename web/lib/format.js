@@ -67,6 +67,9 @@ export const canEditDescription = (task) => ['github', 'clickup', 'linear'].incl
 /** Whether pm can move the task to another project (at its source): Linear issues. */
 export const canMoveProject = (task) => task.source === 'linear' && task.kind !== 'pr';
 
+/** A subtask can be made under a task, and a task made a subtask of another, at GitHub (sub-issues), ClickUp and Linear. Jira keeps subtasks as an issue type of their own. */
+export const canHaveSubtasks = (task) => ['github', 'clickup', 'linear'].includes(task.source) && task.kind !== 'pr' && Boolean(task.project_id);
+
 /** A task can be deleted from pm when its source can take it (or, GitHub, close it): not pull requests, not notes. */
 export const canDeleteTask = (task) => ['github', 'clickup', 'linear', 'jira'].includes(task.source) && task.kind !== 'pr';
 

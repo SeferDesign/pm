@@ -3,10 +3,10 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Calendar, CalendarClock, CalendarPlus, Check, Circle, CircleCheck, CircleDot, CircleX, Clipboard, Code, FolderInput, Link2, MoreHorizontal, Ban, Repeat, Rocket, RotateCcw, Target, SquareTerminal, Trash2, UserRound, Eye, Flag, Hourglass, Play } from 'lucide-react';
+import { Calendar, CalendarClock, CalendarPlus, Check, Circle, CircleCheck, CircleDot, CircleX, Clipboard, Code, FolderInput, Link2, MoreHorizontal, Ban, Repeat, Rocket, RotateCcw, Target, SquareTerminal, Trash2, UserRound, Eye, Flag, Hourglass, Play, ListPlus, CornerDownRight } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
-import { appLink, assignedLabel, canChangeDueDate, canChangeStatus, canDeleteTask, canMoveProject, deleteWarning, formatDate, heldFor, linkTarget, shownState, sourceLabels, sourceUrl, stateLabels, taskDates, timeAgo, today } from '../lib/format.js';
+import { appLink, assignedLabel, canChangeDueDate, canChangeStatus, canDeleteTask, canHaveSubtasks, canMoveProject, deleteWarning, formatDate, heldFor, linkTarget, shownState, sourceLabels, sourceUrl, stateLabels, taskDates, timeAgo, today } from '../lib/format.js';
 import { copyPrompt, copyTaskUrl, launch } from '../lib/launch.js';
 import { importance, urgencyOf } from '../lib/agenda.js';
 import { addDays, nextMonday } from '../lib/schedule.js';
@@ -15,6 +15,8 @@ import BrandIcon from './BrandIcon.js';
 import { ClientPill, ProjectPill } from './EntityPills.js';
 import LaunchDialog from './LaunchDialog.js';
 import MoveDialog from './MoveDialog.js';
+import NewTaskDialog from './NewTaskDialog.js';
+import ParentDialog from './ParentDialog.js';
 import WaitingDialog from './WaitingDialog.js';
 import { Badge } from './ui/badge.js';
 import { Button } from './ui/button.js';
@@ -274,6 +276,8 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
   const reason = urgency === 'important' ? importance(current) : null;
   const [editing, setEditing] = useState(false);
   const [moving, setMoving] = useState(false);
+  const [parenting, setParenting] = useState(false);
+  const [subtasking, setSubtasking] = useState(false);
   const [waiting, setWaiting] = useState(false);
   const canLaunch = Boolean(current.project_repos?.length);
   const repos = current.project_repos;
@@ -350,7 +354,11 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
                 current.hold === 'in_review' ? null : <DropdownMenuItem key="in-review" onSelect={() => change({ status: 'in_review' })}><Eye /> Mark as in review</DropdownMenuItem>,
                 current.hold ? <DropdownMenuItem key="back" onSelect={() => change({ status: 'in_progress' })}><Play /> Back to work</DropdownMenuItem> : null,
               ] : [],
-              [canMoveProject(current) ? <DropdownMenuItem key="move" onSelect={() => setMoving(true)}><FolderInput /> Move to another project…</DropdownMenuItem> : null],
+              [
+                canMoveProject(current) ? <DropdownMenuItem key="move" onSelect={() => setMoving(true)}><FolderInput /> Move to another project…</DropdownMenuItem> : null,
+                canHaveSubtasks(current) ? <DropdownMenuItem key="subtask" onSelect={() => setSubtasking(true)}><ListPlus /> Add subtask…</DropdownMenuItem> : null,
+                canHaveSubtasks(current) ? <DropdownMenuItem key="parent" onSelect={() => setParenting(true)}><CornerDownRight /> Make a subtask of…</DropdownMenuItem> : null,
+              ],
               [current.url ? <DropdownMenuItem key="source" asChild><a href={sourceUrl(current, links)} {...linkTarget(sourceUrl(current, links))}><BrandIcon source={current.source} /> Open in {sourceLabels[current.source]}</a></DropdownMenuItem> : null],
               [canDeleteTask(current) ? <DropdownMenuItem key="delete" variant="destructive" onSelect={() => remove({ leave: detail })}><Trash2 /> {current.source === 'github' ? 'Close as not planned…' : 'Delete task…'}</DropdownMenuItem> : null],
             ]} />
@@ -359,6 +367,8 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
       </div>
       <LaunchDialog taskId={current.id} open={editing} onOpenChange={setEditing} />
       {waiting ? <WaitingDialog task={current} open={waiting} onOpenChange={setWaiting} onSave={(fields) => change({ status: 'waiting', ...fields })} /> : null}
+      {subtasking ? <NewTaskDialog parent={current} open={subtasking} onOpenChange={setSubtasking} /> : null}
+      {parenting ? <ParentDialog task={current} open={parenting} onOpenChange={setParenting} onChoose={(parent) => change({ parent_id: parent })} /> : null}
       {moving ? <MoveDialog task={current} open={moving} onOpenChange={setMoving} onMove={(project) => change({ project })} /> : null}
     </li>
   );

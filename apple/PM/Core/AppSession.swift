@@ -120,6 +120,9 @@ final class AppSession {
     var dueDateTask: PMTask?
     /// A task being marked waiting (who, and the day to follow up); the app shows the sheet.
     var waitingTask: PMTask?
+    /// A task a subtask is being made under (the New task form, asked for its title), and one being made a subtask of another (the parent is chosen); the app shows the sheets.
+    var subtaskParent: PMTask?
+    var parentChoiceTask: PMTask?
     /// A task waiting for its delete to be confirmed; the app shows the question.
     var deleteRequest: PMTask?
     /// The projects, for the menu that moves a task to another one.
@@ -256,7 +259,7 @@ final class AppSession {
     // MARK: Changing tasks
 
     /// `status`, `dueDate` (a day, or `.some(nil)` to remove it), `body` (the description as Markdown, or `.some(nil)` to clear it) and
-    /// `project` (an id: moves a Linear task there) change a task at its source. `focus` and `plannedFor` are pm's own.
+    /// `project` (an id: moves a Linear task there) and `parent` (an id: makes it a subtask of that task) change a task at its source. `focus` and `plannedFor` are pm's own.
     @discardableResult
     /// Deletes the task at its source (a GitHub issue is closed as not planned instead) and says what happened. Whether it went through.
     func delete(_ task: PMTask) async -> Bool {
@@ -271,8 +274,8 @@ final class AppSession {
         }
     }
 
-    func update(_ task: PMTask, status: String? = nil, focus: Bool? = nil, plannedFor: String?? = nil, dueDate: String?? = nil, body: String?? = nil, project: Int? = nil, waitingOn: String?? = nil, followUpOn: String?? = nil) async -> PMTask? {
-        let payload = Self.changeBody(status: status, focus: focus, plannedFor: plannedFor, dueDate: dueDate, body: body, project: project, waitingOn: waitingOn, followUpOn: followUpOn)
+    func update(_ task: PMTask, status: String? = nil, focus: Bool? = nil, plannedFor: String?? = nil, dueDate: String?? = nil, body: String?? = nil, project: Int? = nil, parent: Int? = nil, waitingOn: String?? = nil, followUpOn: String?? = nil) async -> PMTask? {
+        let payload = Self.changeBody(status: status, focus: focus, plannedFor: plannedFor, dueDate: dueDate, body: body, project: project, parent: parent, waitingOn: waitingOn, followUpOn: followUpOn)
         do {
             let updated: PMTask = try await client().send("PATCH", "/tasks/\(task.id)", body: payload)
             didChangeData()
@@ -282,7 +285,7 @@ final class AppSession {
             }
             // A move or a new description says what it did; the quick changes (done, focus, a day) speak for themselves.
             // Marking a task waiting or in review says where it went (the source's own status, or pm only).
-            if let message = updated.message, project != nil || body != .none || Self.holdStatuses.contains(status ?? "") { show(.success, message) }
+            if let message = updated.message, project != nil || parent != nil || body != .none || Self.holdStatuses.contains(status ?? "") { show(.success, message) }
             return updated
         } catch {
             show(.failure, error.localizedDescription)
@@ -318,7 +321,7 @@ final class AppSession {
     nonisolated static let holdStatuses = ["waiting", "in_review"]
 
     /// The JSON a task change sends: only what is being changed, with `.some(nil)` sent as null.
-    nonisolated static func changeBody(status: String? = nil, focus: Bool? = nil, plannedFor: String?? = nil, dueDate: String?? = nil, body: String?? = nil, project: Int? = nil, waitingOn: String?? = nil, followUpOn: String?? = nil) -> [String: JSONValue] {
+    nonisolated static func changeBody(status: String? = nil, focus: Bool? = nil, plannedFor: String?? = nil, dueDate: String?? = nil, body: String?? = nil, project: Int? = nil, parent: Int? = nil, waitingOn: String?? = nil, followUpOn: String?? = nil) -> [String: JSONValue] {
         var payload: [String: JSONValue] = [:]
         if let waitingOn { payload["waiting_on"] = waitingOn.map(JSONValue.string) ?? .null }
         if let followUpOn { payload["follow_up_on"] = followUpOn.map(JSONValue.string) ?? .null }
@@ -328,6 +331,7 @@ final class AppSession {
         if let dueDate { payload["due_date"] = dueDate.map(JSONValue.string) ?? .null }
         if let body { payload["body"] = body.map(JSONValue.string) ?? .null }
         if let project { payload["project"] = .int(project) }
+        if let parent { payload["parent_id"] = .int(parent) }
         return payload
     }
 

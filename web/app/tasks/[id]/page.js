@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { getApiData, getLinks } from '../../../lib/api.js';
 import NewNoteButton from '../../../components/NewNoteButton.js';
 import { NotesSection } from '../../../components/PmNotesList.js';
-import { appLink, costText, emptyValue, formatDate, linkTarget, plural, shownState, sourceLabels, sourceUrl, stateLabels, taskDates, timeAgo, tokensText } from '../../../lib/format.js';
+import { appLink, canHaveSubtasks, costText, emptyValue, formatDate, linkTarget, plural, shownState, sourceLabels, sourceUrl, stateLabels, taskDates, timeAgo, tokensText } from '../../../lib/format.js';
 import CopyButton from '../../../components/CopyButton.js';
 import BrandIcon from '../../../components/BrandIcon.js';
 import { Badge } from '../../../components/ui/badge.js';
@@ -15,6 +15,7 @@ import TaskLaunchButtons from '../../../components/TaskLaunchButtons.js';
 import AgentRuns from '../../../components/AgentRuns.js';
 import AssignedToYou from '../../../components/AssignedToYou.js';
 import TaskList, { TaskRow } from '../../../components/TaskList.js';
+import NewTaskDialog from '../../../components/NewTaskDialog.js';
 
 export const metadata = { title: 'Task' };
 
@@ -102,10 +103,13 @@ export default async function TaskPage({ params }) {
           </ul>
         </section>
       ) : null}
-      {task.subtasks?.length ? (
+      {task.subtasks?.length || canHaveSubtasks(task) ? (
         <section className="grid gap-2">
-          <h2 className="text-lg font-semibold">Subtasks</h2>
-          <TaskList tasks={task.subtasks} links={links} showClient={false} showProject={false} />
+          <div className="section-heading">
+            <h2>Subtasks</h2>
+            {canHaveSubtasks(task) ? <NewTaskDialog parent={{ id: task.id, title: task.title, source: task.source }} /> : null}
+          </div>
+          {task.subtasks?.length ? <TaskList tasks={task.subtasks} links={links} showClient={false} showProject={false} /> : null}
         </section>
       ) : null}
       <section className="grid gap-2">

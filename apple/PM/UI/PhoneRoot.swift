@@ -32,6 +32,7 @@ struct PhoneRoot: View {
         .repoChooser()
         .dueDateChooser()
         .waitingChooser()
+        .subtaskChoosers()
         .taskDeleteConfirmation()
         .sheet(isPresented: Binding(get: { router.selectedTaskID != nil }, set: { if !$0 { router.selectedTaskID = nil } })) {
             if let id = router.selectedTaskID {

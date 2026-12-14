@@ -157,7 +157,7 @@ export const tools = [
   // ---- Write ----
   {
     name: 'update_task', access: 'write', annotations: external, title: 'Change a task',
-    description: 'Star a task, plan it for a day, change its due date, its description or its status, or move it to another project. A due date, description, status or move is made at the task\'s source with the account that reads its project: in_progress also assigns it to the person, done closes or completes it, dropped closes it as not planned, open reopens it. A due date can be set on ClickUp, Linear and Jira tasks (GitHub issues have none). A description (Markdown) can be set on GitHub, ClickUp and Linear tasks. Only a Linear task can be moved, into a project that follows a Linear project or team (its identifier can change with the team). Pull requests cannot be changed this way, and neither can Bitbucket tasks (pm only reads Bitbucket pull requests and issues).',
+    description: 'Star a task, plan it for a day, change its due date, its description or its status, move it to another project, or make it a subtask of another task. A due date, description, status, move or parent is made at the task\'s source with the account that reads its project: in_progress also assigns it to the person, done closes or completes it, dropped closes it as not planned, open reopens it. A due date can be set on ClickUp, Linear and Jira tasks (GitHub issues have none). A description (Markdown) can be set on GitHub, ClickUp and Linear tasks. Only a Linear task can be moved, into a project that follows a Linear project or team (its identifier can change with the team). parent_id makes it a subtask of another open task of the same source and project, on GitHub (sub-issues), ClickUp and Linear (not Jira). Pull requests cannot be changed this way, and neither can Bitbucket tasks (pm only reads Bitbucket pull requests and issues).',
     input: {
       id: id('task'),
       focus: z.boolean().optional().describe('Star or unstar the task'),
@@ -168,7 +168,8 @@ export const tools = [
       waiting_on: z.string().max(255).nullable().optional().describe('With status waiting (or on a task that is waiting): who it is waiting on, or null for nobody'),
       follow_up_on: day('The day to follow up').nullable().optional().describe('With status waiting (or on a task that is waiting): the day to follow up (YYYY-MM-DD), or null for none. The task leaves the schedule until then'),
       body: z.string().max(100000).nullable().optional().describe('Replace the description, as Markdown (GitHub, ClickUp and Linear), or null to remove it'),
-      project: z.union([z.string().min(1), z.number().int()]).optional().describe('Move a Linear task to this project (slug or id, as listed by the list tools), in Linear too')
+      project: z.union([z.string().min(1), z.number().int()]).optional().describe('Move a Linear task to this project (slug or id, as listed by the list tools), in Linear too'),
+      parent_id: id('task').optional().describe('Make this task a subtask of this one (pm\'s id), at the source. It must be a task of the same source and project, not one of this task\'s own subtasks')
     },
     request: ({ id: taskId, ...body }) => ({ method: 'PATCH', path: `/tasks/${taskId}`, body })
   },
@@ -191,9 +192,10 @@ export const tools = [
   },
   {
     name: 'create_task', access: 'write', annotations: external, title: 'Create a task',
-    description: 'Make an issue or task at the project\'s source (Linear first, then ClickUp, then GitHub; pm cannot make Jira issues or Bitbucket ones), assigned to the person unless assign_to_me is false. It appears in pm straight away. GitHub issues have no due date.',
+    description: 'Make an issue or task at the project\'s source (Linear first, then ClickUp, then GitHub; pm cannot make Jira issues or Bitbucket ones), assigned to the person unless assign_to_me is false. It appears in pm straight away. GitHub issues have no due date. With parent_id (instead of project) it is made as a subtask of that task: a GitHub sub-issue, a ClickUp subtask or a Linear sub-issue, in the parent\'s repository, list or team and project (not for Jira).',
     input: {
-      project: ref('project'), title: z.string().min(1).max(500), body: z.string().optional().describe('The description, as Markdown'),
+      project: ref('project').optional().describe('The project to make it in. Not needed with parent_id'), parent_id: id('task').optional().describe('Make it a subtask of this task (pm\'s id): it goes where the parent is'),
+      title: z.string().min(1).max(500), body: z.string().optional().describe('The description, as Markdown'),
       due_date: day('The due date').optional(), assign_to_me: z.boolean().default(true)
     },
     request: ({ assign_to_me: assignToMe, ...body }) => ({ method: 'POST', path: '/tasks', body: { ...body, assign_to_me: assignToMe } })

@@ -142,6 +142,8 @@ nonisolated struct PMTask: Codable, Hashable, Identifiable, Sendable {
     var canEditBody: Bool { ["github", "clickup", "linear"].contains(source) }
     /// pm can move a Linear issue to another project; every other source stays where it was made.
     var canMoveProject: Bool { source == "linear" && kind != "pr" }
+    /// pm can make a subtask under a GitHub issue (a sub-issue), a ClickUp task or a Linear issue, and make such a task a subtask of another. Jira keeps subtasks as an issue type of their own.
+    var canHaveSubtasks: Bool { ["github", "clickup", "linear"].contains(source) && kind != "pr" && projectId != nil }
     /// pm can delete a task at Linear, ClickUp and Jira, and close a GitHub issue as not planned (GitHub cannot delete issues). Not pull requests.
     var canDelete: Bool { ["github", "clickup", "linear", "jira"].contains(source) && kind != "pr" }
     /// What deleting says before it happens: where the task goes, and that it cannot be undone.
@@ -644,12 +646,15 @@ nonisolated struct TaskDestinations: Decodable, Sendable {
 /// What POST /tasks takes. Left out, the destination is the project's first.
 nonisolated struct NewTaskBody: Encodable, Sendable {
     struct Place: Encodable, Sendable { var source: String; var kind: String; var id: String }
-    var project: Int
+    /// Left out for a subtask, which goes where its parent is.
+    var project: Int?
     var title: String
     var body: String?
     var dueDate: String?
     var destination: Place?
     var assignToMe: Bool
+    /// The task (pm's id) to make this one a subtask of.
+    var parentId: Int?
 }
 
 nonisolated struct CreatedTask: Decodable, Sendable {
