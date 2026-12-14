@@ -37,7 +37,8 @@ struct AgentRunRow: View {
     }
 }
 
-/// The agent threads connected to a task: each opens its thread in T3 Code and says whether it is running, waiting on you, idle or done.
+/// The agents working on a task. pm follows threads in T3 Code only, so that is the app of every row. Each row says which app, what
+/// the thread is doing, opens the thread and its pull request, and says when pm last looked.
 struct TaskThreadsSection: View {
     var threads: [TaskThread]
 
@@ -54,31 +55,32 @@ struct TaskThreadsSection: View {
         if !threads.isEmpty {
             VStack(alignment: .leading, spacing: 4) {
                 Divider().overlay(Theme.divider)
-                Text("Agents in T3 Code").font(Theme.heading)
+                Text("Agents").font(Theme.heading)
                 ForEach(threads) { thread in
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack(spacing: 6) {
-                            Circle().fill(tone(thread.status)).frame(width: 7, height: 7).accessibilityHidden(true)
-                            Text(thread.statusText).foregroundStyle(tone(thread.status))
-                            Spacer(minLength: 0)
-                        }
-                        .font(Theme.small)
-                        if let link = thread.link, !link.isEmpty {
-                            Button { AgentLinks.open(link) } label: { Label(thread.displayTitle, icon: "external-link") }
-                                .buttonStyle(.plain).foregroundStyle(Theme.accent).font(Theme.body).lineLimit(2)
-                                .help("Open the thread in T3 Code")
-                        } else {
-                            Text(thread.displayTitle).font(Theme.body)
-                        }
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(thread.displayTitle).font(Theme.body.weight(.medium)).foregroundStyle(Theme.primary).lineLimit(2)
                         FlowLayout(spacing: 8) {
-                            if let pull = thread.prUrl.flatMap(URL.init(string:)) { Link("Pull request", destination: pull).foregroundStyle(Theme.accent) }
+                            Chip("T3 Code", icon: "bot")
+                            HStack(spacing: 5) {
+                                Circle().fill(tone(thread.status)).frame(width: 7, height: 7).accessibilityHidden(true)
+                                Text(thread.statusText)
+                            }
+                            .foregroundStyle(tone(thread.status))
+                            if let text = thread.prText, let pull = thread.prUrl.flatMap(URL.init(string:)) {
+                                Link(destination: pull) { Label(text, icon: "git-pull-request") }.foregroundStyle(Theme.accent)
+                            }
                             if let checked = thread.checkedAt.flatMap(ISO8601DateFormatter.moment) {
                                 Text("checked \(checked.formatted(.relative(presentation: .named)))").foregroundStyle(Theme.tertiary)
                             }
                         }
                         .font(Theme.small)
+                        if let link = thread.link, !link.isEmpty {
+                            Button { AgentLinks.open(link) } label: { Label("Open thread", icon: "external-link") }
+                                .buttonStyle(.quiet)
+                                .help("Open the thread in T3 Code")
+                        }
                     }
-                    .padding(.vertical, 4)
+                    .padding(.vertical, 6)
                     if thread.id != threads.last?.id { Divider().overlay(Theme.divider) }
                 }
             }

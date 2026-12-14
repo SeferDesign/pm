@@ -8,6 +8,7 @@ nonisolated struct TaskThread: Codable, Hashable, Identifiable, Sendable {
     var title: String?
     var status: String?
     var prUrl: String?
+    var prState: String?
     var checkedAt: String?
 
     /// "Running", "Waiting on you", "Idle", "Done": what the thread is doing, in a word.
@@ -19,6 +20,14 @@ nonisolated struct TaskThread: Codable, Hashable, Identifiable, Sendable {
         case "settled": "Done"
         default: status ?? "Unknown"
         }
+    }
+
+    /// "Pull request #150 · merged": the thread's pull request, as far as pm knows its number and state.
+    var prText: String? {
+        guard let url = prUrl else { return nil }
+        let number = url.range(of: #"/pull/(\d+)"#, options: .regularExpression).map { String(url[$0].dropFirst("/pull/".count)) }
+        let state = ["open", "merged", "closed"].contains(prState ?? "") ? prState : nil
+        return ["Pull request" + (number.map { " #\($0)" } ?? ""), state].compactMap { $0 }.joined(separator: " · ")
     }
 
     var displayTitle: String { (title ?? "").isEmpty ? "Agent thread" : title ?? "" }

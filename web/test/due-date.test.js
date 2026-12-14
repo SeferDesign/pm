@@ -27,3 +27,16 @@ test('Bitbucket tasks are read only: they cannot be started, finished or deleted
     assert.equal(canChangeDueDate({ source: 'bitbucket', kind }), false);
   }
 });
+
+test('a due day is said as a word near today and as a date otherwise', async () => {
+  const { dayWord, pullRequestLabel } = await import('../lib/format.js');
+  const now = '2026-12-14';
+  assert.equal(dayWord('2026-12-14', now), 'today');
+  assert.equal(dayWord('2026-12-15', now), 'tomorrow');
+  assert.equal(dayWord('2026-12-13', now), 'yesterday');
+  assert.equal(dayWord('2026-12-30', now), 'Dec 30');
+  assert.match(dayWord('2027-01-02', now), /2027/);
+  assert.equal(dayWord(null, now), '');
+  assert.equal(pullRequestLabel('https://github.com/acme/site/pull/150'), '#150');
+  assert.equal(pullRequestLabel('https://example.com/x'), 'Pull request');
+});

@@ -111,6 +111,23 @@ export function taskDates(task) {
   return dates;
 }
 
+/** A day in the words you would use: "today", "tomorrow", "yesterday", or "Dec 14" (with the year when it is not this year). */
+export function dayWord(day, now = today()) {
+  if (!day) return '';
+  const step = (days) => new Date(Date.parse(`${now}T12:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
+  if (day === now) return 'today';
+  if (day === step(1)) return 'tomorrow';
+  if (day === step(-1)) return 'yesterday';
+  const text = formatDate(day);
+  return text.endsWith(`, ${now.slice(0, 4)}`) ? text.slice(0, -6) : text;
+}
+
+/** "#150" for a pull request's address, or "Pull request" when it has no number to read. */
+export function pullRequestLabel(url) {
+  const match = String(url || '').match(/\/pull\/(\d+)/);
+  return match ? `#${match[1]}` : 'Pull request';
+}
+
 /** How long a task has been held (waiting or in review), as "3 days", or null when pm does not know (the source moved it) or it is today. */
 export function heldFor(task, now = Date.now()) {
   const days = task.hold_since ? Math.floor((now - Date.parse(task.hold_since)) / 86_400_000) : 0;

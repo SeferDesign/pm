@@ -606,8 +606,9 @@ private struct FlowChips: View {
     }
 }
 
-/// The due date, with a calendar: where the task can change it, a button with the day choices; a task with none yet has a
-/// "Due date" button, so it is set without opening the More menu.
+/// The due date as a field: "Due today" with a chevron, amber on the day and red once late, so it reads as something to change.
+/// Where the task can change it, it opens the day choices; a task with none yet shows "Set a due date". Where it cannot (GitHub,
+/// Bitbucket), the day is shown without the chevron.
 private struct DueChip: View {
     var task: PMTask
 
@@ -616,13 +617,51 @@ private struct DueChip: View {
             Menu {
                 DueDateMenuItems(task: task)
             } label: {
-                Chip(task.dueText ?? (task.dueDate == nil ? "Due date" : "Due"), icon: "calendar", tint: task.isOverdue ? Theme.danger : Theme.secondary)
+                DueField(task: task, editable: true)
             }
             .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-            .help("Change the due date")
-        } else if let due = task.dueText {
-            Chip(due, icon: "calendar", tint: task.isOverdue ? Theme.danger : Theme.secondary)
+            .help("Change or remove the due date")
+            .accessibilityLabel(DueField.value(task).map { "Due \($0). Change the due date" } ?? "Set a due date")
+        } else if DueField.value(task) != nil {
+            DueField(task: task, editable: false)
         }
+    }
+}
+
+struct DueField: View {
+    var task: PMTask
+    var editable: Bool
+
+    private var tint: Color {
+        if task.isOverdue { return Theme.danger }
+        return task.dueDate == Day.today() && !task.isDone ? Theme.inProgress : Theme.secondary
+    }
+
+    static func value(_ task: PMTask) -> String? {
+        guard let due = task.dueDate else { return nil }
+        if task.isOverdue { return "\(Day.short(due)) · overdue" }
+        let word = Day.relative(due)
+        return word == Day.short(due) ? word : word.lowercased()
+    }
+
+    private var value: String? { Self.value(task) }
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Lucide("calendar", size: 12)
+            if let value {
+                Text("Due").foregroundStyle(tint.opacity(0.75))
+                Text(value).fontWeight(.medium)
+            } else {
+                Text("Set a due date")
+            }
+            if editable { Lucide("chevron-down", size: 10).opacity(0.7) }
+        }
+        .font(Theme.small)
+        .foregroundStyle(value == nil ? Theme.secondary : tint)
+        .padding(.horizontal, 8).padding(.vertical, 4)
+        .background(tint.opacity(value != nil && tint != Theme.secondary ? 0.12 : 0), in: RoundedRectangle(cornerRadius: 6))
+        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(value == nil ? Theme.divider : tint.opacity(tint == Theme.secondary ? 0.4 : 0.5), style: StrokeStyle(lineWidth: 1, dash: value == nil ? [3, 2] : [])))
     }
 }
 
