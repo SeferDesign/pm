@@ -139,7 +139,7 @@ export default function ProjectForm({ project, clients, defaultClient, accounts 
           <span className="form-label">Agent app</span>
           <RichSelect aria-label="Agent app" value={values.agent_app} onValueChange={pick('agent_app')}
             options={agentAppOptions({ value: '', label: 'Default (chosen in Settings)', icon: <Users /> })} />
-          <span className="form-help">Where Start Agent runs. Claude Code and Codex start in a Rex tab.</span>
+          <span className="form-help">Where Start Agent runs. Claude Code and Codex start in your terminal.</span>
         </div>
         <div className="form-field">
           <span className="form-label">Pull requests</span>

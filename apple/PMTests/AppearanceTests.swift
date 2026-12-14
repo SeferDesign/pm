@@ -45,3 +45,15 @@ struct LunchSettingsTests {
         #expect(!json.contains("work_start"))
     }
 }
+
+struct OpenAppsTests {
+    @Test func theTerminalAndEditorAreReadFromThePreferencesAndStartAsRexAndZed() throws {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let saved = try decoder.decode(OpenApps.self, from: Data(#"{"collapsed_sections":["system"],"terminal_app":"ghostty","editor_app":"vscode"}"#.utf8))
+        #expect([saved.terminalApp, saved.editorApp] == ["ghostty", "vscode"])
+        #expect([OpenApps().terminalApp, OpenApps().editorApp] == ["rex", "zed"])
+        #expect(OpenApps.terminals.map(\.id) == ["rex", "ghostty", "iterm", "terminal"])
+        #expect(OpenApps.editors.map(\.id) == ["zed", "vscode"])
+    }
+}

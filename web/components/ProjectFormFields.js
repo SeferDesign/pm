@@ -201,7 +201,7 @@ export function ReposField({ repos, onChange, projectName }) {
         </div>
       ))}
       <div><Button type="button" variant="outline" size="sm" disabled={!rows.at(-1)?.trim()} onClick={() => onChange([...rows, ''])}><Plus aria-hidden="true" /> Add another folder</Button></div>
-      <span className="form-help">The folders on your Mac. Needed to start agents, Rex tabs and the editor. With more than one, starting work asks which folder; the first is listed first.</span>
+      <span className="form-help">The folders on your Mac. Needed to start agents, open a terminal and the editor. With more than one, starting work asks which folder; the first is listed first.</span>
     </div>
   );
 }

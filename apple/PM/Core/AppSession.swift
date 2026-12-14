@@ -73,7 +73,7 @@ struct BannerAction {
 struct RepoChoice: Identifiable {
     let id = UUID()
     var repos: [String]
-    /// "an agent", "Rex tab" or "editor".
+    /// "an agent", "terminal" or "editor".
     var action: String
     var answer: CheckedContinuation<String?, Never>
 }
@@ -337,7 +337,7 @@ final class AppSession {
 
     // MARK: Launching
 
-    static let launchNames = ["agent": "an agent", "rex": "Rex tab", "editor": "editor"]
+    static let launchNames = ["agent": "an agent", "terminal": "terminal", "editor": "editor"]
 
     /// Queues a launch for `pm agent` on this Mac and follows it for a while, so the banner says whether it worked.
     /// A project with several folders asks which to use (`projectRepos` for a project launch; a task brings its own), except to

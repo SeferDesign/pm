@@ -12,8 +12,8 @@ An internal hub for client work. It pulls every in-progress project and task int
 Connect as many GitHub, ClickUp, Linear, Jira and Bitbucket accounts as you work in (the **Accounts** page). Each project
 reads with the account you pin it to, or with whichever connected account can see it. See [docs/accounts.md](docs/accounts.md).
 
-From any task you can start the work: an **agent** (in T3 Code, Claude Code or Codex) in a fresh worktree, a tab in the project's **Rex** session, the
-repository in your **editor**, or the task **copied as a prompt**.
+From any task you can start the work: an **agent** (in T3 Code, Claude Code or Codex) in a fresh worktree, a tab in your **terminal** (Rex, Ghostty, iTerm 2 or Terminal), the
+repository in your **editor** (Zed or VS Code), or the task **copied as a prompt**.
 
 There are three clients: the web app, the Apple app in `apple/` (Mac, iPhone and iPad), and the `pm` command line tool. The web and Apple apps are kept in step and do everything; `pm` is deliberately thin (see [docs/cli.md](docs/cli.md)): tasks, clients and projects, and the agent that connects your Mac.
 
@@ -38,7 +38,7 @@ Like Biz, the local stack runs in Docker. You need Docker and Homebrew (for `mkc
    npm start
    ```
 
-3. **Install the CLI and the agent** (the agent is what starts agents, Rex tabs and the editor on your Mac, and keeps your notes and agent usage in step):
+3. **Install the CLI and the agent** (the agent is what starts agents, opens your terminal and the editor on your Mac, and keeps your notes and agent usage in step):
 
    ```bash
    npm run cli:install
@@ -132,9 +132,11 @@ after 10 minutes.
 | Action | What happens |
 | --- | --- |
 | Start Agent | In T3 Code (the default; choose another app below): if a T3 thread for the task is still open (one pm started, or one with the task's title on its branch, and not settled or archived), switches T3 to it. Otherwise `t3 thread start` in a new worktree from origin's default branch (or the project's base branch), on a branch named for the task (`CU-<id>_<Name>` for ClickUp, `<number>-<name>` for GitHub, `pm-<id>-<name>` otherwise), with the task as the prompt. Adds the folder to T3 first if needed, then switches the T3 Code app to the new thread. A task that is not started yet is also marked in progress at its source. |
-| Open in Rex | Opens the project's Rex session (one per project, named with its slug) with a new tab for the task, and switches the Rex app to that tab. |
-| Open in editor | Opens the repository folder in Zed (or `pm config --editor ...`). |
+| Open in Terminal | Opens the terminal you chose (Rex by default; see [docs/terminal.md](docs/terminal.md)) in the repository folder. Rex opens the project's session (one per project, named with its slug) with a new tab for the task and switches the Rex app to it; Ghostty, iTerm 2 and Terminal open a new window or tab. |
+| Open in editor | Opens the repository folder in the editor you chose (Zed by default, or VS Code). |
 | Copy as prompt | Copies the task, written as a prompt, to the clipboard. |
+
+**Which terminal and editor open.** Under **Connections → Sources → pm agent** (and the Apple apps' Settings → Agents), **Open terminal in** (Rex, Ghostty, iTerm 2 or Terminal) and **Open editor in** (Zed or VS Code) are saved per person: each person's launches use their own.
 
 **Which app an agent starts in.** Start Agent uses the app you chose under **Connections → Sources → pm agent → Start agents in** (the Apple apps'
 Settings), and a project can use another one (its settings; `default` follows the setting again). The Start Agent menu picks one for a
@@ -143,14 +145,14 @@ single launch.
 | App | What starts |
 | --- | --- |
 | T3 Code (default) | The T3 thread described above. pm follows it afterwards: the Agents section shows when it is working or needs you. |
-| Claude Code | A git worktree on the task's branch (from origin's default branch or the project's base branch) under `~/.pm/worktrees/<repository>/<branch>`, then `claude` with the task as its prompt in a new tab of the project's Rex session, started in that worktree. |
+| Claude Code | A git worktree on the task's branch (from origin's default branch or the project's base branch) under `~/.pm/worktrees/<repository>/<branch>`, then `claude` with the task as its prompt in a new tab of your terminal, started in that worktree. |
 | Codex | The same with `codex`. |
 
-Claude Code and Codex need their command on PATH (run `pm agent install` again after changing PATH), Rex installed, and the task's
+Claude Code and Codex need their command on PATH (run `pm agent install` again after changing PATH), your terminal installed, and the task's
 prompt goes through a file (`~/.pm/worktrees/<repository>/.prompts/`). pm does not follow them afterwards, and a model or provider
 (T3 Code's) does not apply to them.
 
-A project with more than one repository folder asks which to use before it starts an agent, a Rex tab or the editor (the web and Apple apps show a list). The one exception is switching to a T3 thread that is already open for the task: pm finds it in any of the folders.
+A project with more than one repository folder asks which to use before it starts an agent, opens a terminal or the editor (the web and Apple apps show a list). The one exception is switching to a T3 thread that is already open for the task: pm finds it in any of the folders.
 
 Agents don't push or open pull requests unless asked: the prompt says so. Turn that on for a client (its settings) and its agents push the branch and open a pull request when they finish;
 a project can follow its client or set its own.
@@ -206,5 +208,5 @@ Mac and run by hand.
 - [docs/notifications.md](docs/notifications.md): what pm tells you (review requests, your pull requests, overdue, agents, failing sources), push and email, and the daily digest.
 - [docs/operations.md](docs/operations.md): the cloud pm on AWS: first-time setup, secrets, backups, releases.
 - [docs/mcp-server.md](docs/mcp-server.md): pm as an MCP server, so an AI can read and change your work.
-- [docs/rex.md](docs/rex.md): how pm uses Rex.
+- [docs/terminal.md](docs/terminal.md): the terminals and editors pm opens, and how it uses Rex.
 - [docs/apple.md](docs/apple.md): the Mac app, its launcher, and how to build it.

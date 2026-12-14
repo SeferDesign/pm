@@ -2,14 +2,14 @@
 
 `pm` is deliberately thin. The web app and the Apple app do everything; the command line is for two things:
 
-- **The agent.** `pm agent` runs on your Mac and does what the server cannot: it starts agents, Rex tabs and the editor for launches queued from
+- **The agent.** `pm agent` runs on your Mac and does what the server cannot: it starts agents, opens a terminal and the editor for launches queued from
   the apps, keeps `~/.pm/notes/` in step with the notes in pm, reads agent usage from the logs, watches T3 Code threads, and answers
   AI questions through `claude -p`.
 - **Quick looks and quick changes.** See tasks, clients and projects, and make small changes to them, from a terminal or from an AI agent
   that needs to make a task or mark one done.
 
 Planning, anything calendar related, connecting accounts and sources, notifications, usage and reports, and working on a task (starting an
-agent, opening the editor or Rex) are not here: use the web or Apple app. A new feature does not get a command by default (see AGENTS.md).
+agent, opening a terminal or the editor) are not here: use the web or Apple app. A new feature does not get a command by default (see AGENTS.md).
 
 ```bash
 npm run cli:install     # builds and installs pm into ~/.cargo/bin
@@ -84,7 +84,7 @@ The web and Apple apps' launch buttons queue a launch; `pm agent` runs them on y
 | `pm agent install` | Run it in the background and at login (launchd job `com.seferdesign.pm-agent`, with your current PATH). Log: `~/.pm/agent.log`. Run it again after reinstalling pm or changing PATH. |
 | `pm agent uninstall` | Stop and remove it. |
 | `pm login [--url <url>] [--device\|--password\|--token <key>]`, `pm logout` | Sign in to an API and sign out. See above. |
-| `pm config --editor <command>` | The editor command the agent opens a project in for a launch from the apps (default: zed, else code, else cursor). |
+| `pm config --editor <command>` | The editor command the agent falls back to when the API does not say which editor was chosen (the choice, Zed or VS Code, is saved per person in Settings; this is for an older API). Default: zed, else code, else cursor. |
 
 ## Updates
 

@@ -6,14 +6,14 @@ import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import RichSelect from './RichSelect.js';
 
-/** One shared setting (the Apple apps change the same ones), saved as soon as it changes. */
-export default function SettingSelect({ name, label, value, options, icons = {} }) {
+/** One shared setting (the Apple apps change the same ones), saved as soon as it changes. `endpoint` is where it lives: `/settings` (shared by everyone) or `/preferences` (yours alone). */
+export default function SettingSelect({ name, label, value, options, icons = {}, endpoint = '/settings' }) {
   const router = useRouter();
   const [current, setCurrent] = useState(value);
   async function change(next) {
     setCurrent(next);
     try {
-      await apiFetch('/settings', { method: 'PATCH', body: { [name]: next } });
+      await apiFetch(endpoint, { method: 'PATCH', body: { [name]: next } });
       toast.success('Saved', { description: `${label}: ${options[next]}` });
       router.refresh();
     } catch (error) {
