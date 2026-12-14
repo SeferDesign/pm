@@ -188,6 +188,43 @@ pub fn thread_snapshot(thread_id: &str) -> Snapshot {
     }
 }
 
+/// The latest messages of a thread (`t3 thread show --json --messages 12`), for the pictures in them. None when T3 cannot be asked.
+pub fn thread_messages(thread_id: &str) -> Option<Value> {
+    let t3 = which("t3")?;
+    let ran = run_command(&t3, &["thread", "show", thread_id, "--json", "--messages", "12"], None, None).ok()?;
+    serde_json::from_str(ran.stdout.trim()).ok()
+}
+
+/// The pictures an agent sent since you last wrote to it: Markdown images with an absolute path to a picture file
+/// (`![what it shows](/abs/path/shot.png)`) in its messages after your latest one, as (alt text, path), at most eight, the
+/// latest kept, each once. A web address or a relative path is not one: only what is on this Mac can be sent on.
+pub fn message_pictures(shown: &Value) -> Vec<(String, String)> {
+    let messages = shown.get("messages").and_then(Value::as_array).cloned().unwrap_or_default();
+    let since = messages.iter().rposition(|message| message["role"] == "user").map_or(0, |at| at + 1);
+    let mut found: Vec<(String, String)> = Vec::new();
+    for message in messages[since..].iter().filter(|message| message["role"] == "assistant") {
+        let text = message["text"].as_str().unwrap_or_default();
+        let mut rest = text;
+        while let Some(at) = rest.find("![") {
+            rest = &rest[at + 2..];
+            let Some(close) = rest.find("](") else { break };
+            let alt = &rest[..close];
+            let after = &rest[close + 2..];
+            let Some(end) = after.find(')') else { break };
+            // The address may be wrapped in <>, and followed by a title.
+            let path = after[..end].split_whitespace().next().unwrap_or_default().trim_matches(|c| c == '<' || c == '>');
+            rest = &after[end..];
+            let lower = path.to_lowercase();
+            let is_picture = [".png", ".jpg", ".jpeg", ".gif", ".webp"].iter().any(|ext| lower.ends_with(ext));
+            if path.starts_with('/') && is_picture && !alt.contains('\n') && !found.iter().any(|(_, known)| known == path) {
+                found.push((alt.trim().to_string(), path.to_string()));
+            }
+        }
+    }
+    let skip = found.len().saturating_sub(8);
+    found.split_off(skip)
+}
+
 /// What pm keeps of a thread, from `t3 thread show --json`: working, needs_you (a question or approval is waiting),
 /// idle, or settled (done with, or archived), and its pull request if it has one.
 pub fn thread_report(task_id: i64, thread_id: &str, link: &str, shown: &Value) -> Value {

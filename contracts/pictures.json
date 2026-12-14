@@ -1,0 +1,11 @@
+{
+  "pictures": [
+    {
+      "alt": "Desktop",
+      "url": "https://cdn.example.com/images/a.png",
+      "from": "thread",
+      "link": "https://t3.example.com/thread/def"
+    }
+  ],
+  "problem": null
+}

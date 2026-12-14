@@ -256,7 +256,7 @@ export class MemoryStore {
   async saveThreads(reports) {
     for (const report of reports) {
       const existing = this.threads.find((thread) => thread.task_id === report.task_id && thread.thread_id === report.thread_id);
-      if (existing) Object.assign(existing, report);
+      if (existing) Object.assign(existing, report, { images: report.images?.length ? report.images : existing.images || [] });
       else this.threads.push({ id: this.threads.length + 1, ...report });
     }
   }
@@ -272,7 +272,7 @@ export class MemoryStore {
       .reverse();
   }
   async listThreads(taskId) {
-    return this.threads.filter((thread) => thread.task_id === taskId);
+    return this.threads.filter((thread) => thread.task_id === taskId).map((thread) => ({ ...thread, images: thread.images || [] }));
   }
   async listLinkedPullRequests(task) {
     const key = externalKey(task.source, task.external_id);

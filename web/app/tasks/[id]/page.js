@@ -2,7 +2,7 @@ import { getApiData, getLinks } from '../../../lib/api.js';
 import NewNoteButton from '../../../components/NewNoteButton.js';
 import { NotesSection } from '../../../components/PmNotesList.js';
 import { Folder } from 'lucide-react';
-import { canComment, canHaveSubtasks, costText, linkTarget, plural, sourceLabels, sourceUrl, tokensText } from '../../../lib/format.js';
+import { canComment, canHaveSubtasks, costText, linkTarget, mayHavePictures, plural, sourceLabels, sourceUrl, tokensText } from '../../../lib/format.js';
 import BrandIcon from '../../../components/BrandIcon.js';
 import { Badge } from '../../../components/ui/badge.js';
 import CopyButton from '../../../components/CopyButton.js';
@@ -11,6 +11,7 @@ import PageHeading from '../../../components/PageHeading.js';
 import TaskDescription from '../../../components/TaskDescription.js';
 import TaskComments from '../../../components/TaskComments.js';
 import TaskLaunchButtons from '../../../components/TaskLaunchButtons.js';
+import TaskPictures from '../../../components/TaskPictures.js';
 import TaskThreads from '../../../components/TaskThreads.js';
 import AgentRuns from '../../../components/AgentRuns.js';
 import AssignedToYou from '../../../components/AssignedToYou.js';
@@ -36,6 +37,7 @@ export default async function TaskPage({ params }) {
       <AssignedToYou task={task} />
       <ul className="task-list"><TaskRow key={`${task.id}-${task.updated_at}`} task={task} links={links} detail /></ul>
       <TaskThreads task={task} />
+      {mayHavePictures(task) ? <TaskPictures key={task.id} task={task} /> : null}
       <TaskDescription key={`${task.id}-${task.updated_at}`} task={task} />
       {canComment(task) ? <TaskComments key={task.id} task={task} /> : null}
       <dl className="fact-list">

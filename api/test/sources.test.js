@@ -205,10 +205,15 @@ test('the prompt says how to finish: open a pull request or not, and merge it (a
   const task = { id: 3, source: 'linear', kind: 'issue', external_id: 'ENG-9', title: 'Ship it', status: 'todo', labels: [] };
   const say = (changes) => promptFor({ ...task, ...changes }).prompt;
   assert.match(say({}), /Do not push or open a pull request unless I ask\./);
-  assert.match(say({ open_pr: true }), /open a pull request with `ENG-9` in its title\.(?! Then)/);
-  assert.match(say({ open_pr: true, auto_merge: true }), /open a pull request with `ENG-9` in its title\. Then, on success, if you don't need further input from me, wait for its checks to pass and merge the pull request\./);
+  assert.match(say({ open_pr: true }), /open a pull request with `ENG-9` in its title\. If it is a front-facing change, include a few screenshots in the PR\.(?! Then)/);
+  assert.match(say({ open_pr: true, auto_merge: true }), /include a few screenshots in the PR\. Then, on success, if you don't need further input from me, wait for its checks to pass and merge the pull request\./);
   assert.match(say({ auto_merge: true }), /Do not open a pull request\. When the work is done, on success, if you don't need further input from me, merge the branch into the default branch and push it\./);
   assert.doesNotMatch(say({ auto_merge: true }), /unless I ask/);
+  // Without a pull request the screenshots come in the reply, as Markdown images pm agent can find; with one, they go in the PR.
+  assert.match(say({}), /If it is a front-facing change, send a few screenshots in your reply, as Markdown images with absolute file paths/);
+  assert.match(say({ auto_merge: true }), /send a few screenshots in your reply/);
+  assert.doesNotMatch(say({ open_pr: true }), /in your reply/);
+  assert.doesNotMatch(say({}), /in the PR\./);
   // An existing pull request is merged once its checks pass; otherwise it is left alone.
   assert.match(say({ kind: 'pr', auto_merge: true }), /wait for the pull request's checks to pass and then merge it\./);
   assert.doesNotMatch(say({ kind: 'pr' }), /merge/);

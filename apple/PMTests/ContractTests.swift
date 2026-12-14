@@ -83,6 +83,17 @@ struct ContractTests {
 }
 
 extension ContractTests {
+    @Test func picturesDecodeAndGroupByWhereTheyCameFrom() throws {
+        let found: TaskPictures = try contract("pictures")
+        #expect(found.problem == nil && found.pictures.count == 1 && found.pictures[0].from == "thread")
+        #expect(found.pictures[0].markdown == "![Desktop](https://cdn.example.com/images/a.png)")
+        let mixed = try JSONDecoder().decode(TaskPictures.self, from: Data(##"{"pictures":[{"url":"https://c.example.com/1.png","alt":"A [b]","from":"pull_request","link":"https://github.com/acme/site/pull/9"},{"url":"https://c.example.com/2 (x).png","alt":null,"from":"thread","link":"https://t3.example.com/t"},{"url":"https://c.example.com/3.png","alt":"","from":"pull_request","link":"https://github.com/acme/site/pull/9"}],"problem":"Bad gateway"}"##.utf8))
+        #expect(mixed.groups.map(\.caption) == ["In the description of pull request #9", "Sent by the agent in its thread"])
+        #expect(mixed.groups[0].pictures.count == 2 && mixed.problem == "Bad gateway")
+        #expect(mixed.pictures[0].markdown == "![A (b)](https://c.example.com/1.png)")
+        #expect(mixed.pictures[1].markdown == "![Screenshot](https://c.example.com/2%20(x%29.png)")
+    }
+
     @Test func agentRunsDecode() throws {
         let runs: [AgentRun] = try contract("runs")
         #expect(runs.map(\.outcome) == ["failed", "merged"])

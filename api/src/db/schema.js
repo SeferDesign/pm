@@ -561,7 +561,9 @@ export const migrations = [
   [79, 'ALTER TABLE projects ADD COLUMN auto_merge BOOLEAN NOT NULL DEFAULT FALSE AFTER auto_pr'],
   [80, 'ALTER TABLE tasks ADD COLUMN open_pr_override BOOLEAN NULL, ADD COLUMN auto_merge_override BOOLEAN NULL'],
   // Move a task to In Review once its pull request is merged (a per-project choice, off unless turned on; only for a task that merges when done).
-  [81, 'ALTER TABLE projects ADD COLUMN review_on_merge BOOLEAN NOT NULL DEFAULT FALSE AFTER auto_merge']
+  [81, 'ALTER TABLE projects ADD COLUMN review_on_merge BOOLEAN NOT NULL DEFAULT FALSE AFTER auto_merge'],
+  // Screenshots an agent sent in a thread: [{ url, alt }], pictures `pm agent` read from the thread's messages and kept (images.js).
+  [82, 'ALTER TABLE task_threads ADD COLUMN images JSON NULL AFTER pr_state']
 ];
 
 // A lock keeps two starting API containers (a blue/green rollout) from running the same migration at once.

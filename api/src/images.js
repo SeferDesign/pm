@@ -85,3 +85,17 @@ export function s3Images({ bucket, publicUrl, send, region = process.env.AWS_REG
 export function imageStorageFromEnv(store, env = process.env) {
   return env.CDN_BUCKET ? s3Images({ bucket: env.CDN_BUCKET, publicUrl: env.CDN_PUBLIC_URL }) : databaseImages(store);
 }
+
+/** The screenshots `pm agent` reports for a thread, as [{ url, alt }]: only web addresses, at most eight, anything else dropped. */
+export function threadImages(value) {
+  if (!Array.isArray(value)) return undefined;
+  const seen = new Set();
+  const kept = [];
+  for (const item of value) {
+    const url = typeof item?.url === 'string' ? item.url.trim() : '';
+    if (!/^https?:\/\/\S+$/.test(url) || url.length > 1000 || seen.has(url)) continue;
+    seen.add(url);
+    kept.push({ url, alt: typeof item.alt === 'string' ? item.alt.trim().slice(0, 200) : '' });
+  }
+  return kept.slice(0, 8);
+}

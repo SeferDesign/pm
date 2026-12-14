@@ -67,12 +67,18 @@ function finishing(task, ref) {
   if (task.open_pr) {
     return [
       `When the work is done, push the branch and open a pull request${ref ? ` with \`${ref}\` in its title` : ''}.`,
+      // pm reads the pull request's description and shows its pictures with the task.
+      'If it is a front-facing change, include a few screenshots in the PR.',
       task.auto_merge ? `Then, ${noFurtherInput}, wait for its checks to pass and merge the pull request.` : null
     ];
   }
-  return [task.auto_merge
-    ? `Do not open a pull request. When the work is done, ${noFurtherInput}, merge the branch into the default branch and push it.`
-    : 'Do not push or open a pull request unless I ask.'];
+  return [
+    task.auto_merge
+      ? `Do not open a pull request. When the work is done, ${noFurtherInput}, merge the branch into the default branch and push it.`
+      : 'Do not push or open a pull request unless I ask.',
+    // pm reads the Markdown images (with absolute paths) in the agent's last messages and shows them with the task.
+    'If it is a front-facing change, send a few screenshots in your reply, as Markdown images with absolute file paths (`![what it shows](/abs/path/shot.png)`).'
+  ];
 }
 
 export function promptFor(task) {

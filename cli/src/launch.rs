@@ -407,6 +407,28 @@ mod tests {
     }
 
     #[test]
+    fn the_pictures_an_agent_sent_are_the_markdown_images_with_a_path_in_its_last_reply() {
+        let shown = json!({ "messages": [
+            { "role": "assistant", "text": "Old: ![Before](/tmp/old.png)" },
+            { "role": "user", "text": "Looks off, fix it" },
+            { "role": "assistant", "text": "Fixed. ![Desktop](/tmp/a/desktop.png) and ![Phone width](</tmp/a/phone.JPG> \"title\")\n![Web](https://example.com/w.png) ![Relative](shots/r.png) ![Doc](/tmp/a/notes.md)" },
+            { "role": "assistant", "text": "Again ![Desktop](/tmp/a/desktop.png) ![Wide](/tmp/a/wide.webp)" },
+        ] });
+        let found = message_pictures(&shown);
+        assert_eq!(found, [
+            ("Desktop".to_string(), "/tmp/a/desktop.png".to_string()),
+            ("Phone width".to_string(), "/tmp/a/phone.JPG".to_string()),
+            ("Wide".to_string(), "/tmp/a/wide.webp".to_string()),
+        ]);
+        assert!(message_pictures(&json!({ "messages": [{ "role": "assistant", "text": "No pictures, only ![broken](" }] })).is_empty());
+        assert!(message_pictures(&json!({})).is_empty());
+        // At most eight, the latest.
+        let many: Vec<Value> = (0..10).map(|n| json!({ "role": "assistant", "text": format!("![{n}](/tmp/{n}.png)") })).collect();
+        let kept = message_pictures(&json!({ "messages": many }));
+        assert_eq!((kept.len(), kept[0].0.as_str(), kept[7].0.as_str()), (8, "2", "9"));
+    }
+
+    #[test]
     fn a_worktree_for_a_branch_lives_under_pm() {
         let path = worktree_path(Path::new("/Users/me/sites/web"), "41/start thread");
         assert!(path.ends_with(".pm/worktrees/web/41-start-thread"), "{}", path.display());
