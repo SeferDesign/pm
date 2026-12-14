@@ -225,7 +225,7 @@ private struct PlanningOverlay: View {
     }
 }
 
-/// Changes to a block you have not saved yet: a new start time and length, or removal.
+/// Changes to a block you have not saved yet: a new start time and length, or removal (a lock is saved at once, not kept here).
 private struct BlockChange { var start: Int?; var minutes: Int?; var removed = false }
 
 struct PlanBody: View {
@@ -275,9 +275,23 @@ struct PlanBody: View {
                 }
                 .padding(10).background(Theme.raised, in: RoundedRectangle(cornerRadius: 6))
             }
-            if !plan.isLocked && !plan.isDrafting {
-                Text(ignoredCount > 0 ? "Ignoring \(ignoredCount) \(ignoredCount == 1 ? "event" : "events"). Re-run to use the free time. Your calendar is unchanged." : "Tap a meeting to ignore it, then Re-run. Your calendar is unchanged.")
+            if !plan.isLocked && !plan.isDrafting && ignoredCount > 0 {
+                Text("Ignoring \(ignoredCount) \(ignoredCount == 1 ? "event" : "events"). Re-run to use the free time. Your calendar is unchanged.")
                     .font(Theme.small).foregroundStyle(Theme.secondary)
+            }
+            // What could not be planned, where it is seen: not at the bottom of a long list.
+            if !plan.deferred.isEmpty {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Did not fit (\(plan.deferred.count))").font(Theme.small.weight(.semibold))
+                    ForEach(plan.deferred, id: \.taskId) { item in
+                        Text("\(item.title ?? "A task"): \(Clock.localize(item.reason ?? ""))").font(Theme.small).fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .foregroundStyle(Theme.inProgress)
+                .padding(10).frame(maxWidth: .infinity, alignment: .leading)
+                .background(Theme.inProgress.opacity(0.12), in: RoundedRectangle(cornerRadius: 6))
+                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.inProgress.opacity(0.4)))
+                .accessibilityElement(children: .combine)
             }
             if let rules = plan.rules, !rules.isEmpty {
                 DisclosureGroup {
@@ -352,22 +366,23 @@ struct PlanBody: View {
     @ViewBuilder private func actions(_ current: [PlanBlock], primaryFirst: Bool) -> some View {
         if primaryFirst && !plan.isLocked { bookButton(current) }
         if plan.isLocked {
-            Button("Unbook") { Task { await run("unlock") { try await session.client().send("POST", "/plans/\(plan.id)/unlock") } } }.buttonStyle(.quiet)
+            Button { Task { await run("unlock") { try await session.client().send("POST", "/plans/\(plan.id)/unlock") } } } label: { Label("Unbook", icon: "calendar-x") }.buttonStyle(.quiet)
         } else {
             if dirty {
-                Button("Undo") { edits = [:] }.buttonStyle(.quiet)
-                Button("Save") { Task { await run("save") { try await save(current) } } }.buttonStyle(.quiet)
+                Button { edits = [:] } label: { Label("Undo", icon: "undo-2") }.buttonStyle(.quiet)
+                Button { Task { await run("save") { try await save(current) } } } label: { Label("Save", icon: "save") }.buttonStyle(.quiet)
             }
-            Button(busy == "rerun" ? "Planning…" : "Re-run") { Task { await rerun() } }.buttonStyle(.quiet)
+            Button { Task { await rerun() } } label: { Label(busy == "rerun" ? "Planning…" : "Re-run", icon: "rotate-cw") }.buttonStyle(.quiet)
                 .disabled(plan.isDrafting || past)
-                .help("Plan again from scratch with the same request, counting ignored events as free. Replaces your edits.")
+                .help("Plan again from scratch with the same request, counting ignored events as free. Replaces every block that is not locked.")
             if !primaryFirst { bookButton(current) }
         }
-        Button("Discard") { Task { await discard() } }.buttonStyle(.quiet)
+        Button { Task { await discard() } } label: { Lucide("trash-2") }.buttonStyle(.quiet)
+            .accessibilityLabel("Discard plan").help("Discard this plan")
     }
 
     private func bookButton(_ current: [PlanBlock]) -> some View {
-        Button(busy == "lock" ? "Booking…" : dirty ? "Save & book" : "Approve & book") { Task { await lock(current) } }
+        Button { Task { await lock(current) } } label: { Label(busy == "lock" ? "Booking…" : dirty ? "Save & book" : "Approve & book", icon: "calendar-plus") }
             .buttonStyle(.prominent).keyboardShortcut(.return, modifiers: .command)
             .disabled(plan.isDrafting || current.isEmpty)
     }
@@ -398,7 +413,12 @@ struct PlanBody: View {
                     }
                 }
             }
-            DayTimeline(events: day.events, blocks: dayBlocks, start: plan.settings.workStart, end: plan.settings.workEnd, lunch: day.lunch, compact: plan.kind == "week" && !phone, onEvent: plan.isLocked || plan.isDrafting || busy != nil ? nil : { event in Task { await toggle(event) } })
+            let editable = !plan.isLocked && !plan.isDrafting && busy == nil
+            DayTimeline(events: day.events, blocks: dayBlocks, start: plan.settings.workStart, end: plan.settings.workEnd, lunch: day.lunch, compact: plan.kind == "week" && !phone,
+                        onEvent: editable ? { event in Task { await toggle(event) } } : nil,
+                        onMoveBlock: editable ? { block, start in move(block, to: start, among: dayBlocks, free: day.free ?? []) } : nil,
+                        onResizeBlock: editable ? { block, start, minutes in resize(block, start: start, minutes: minutes, among: dayBlocks, free: day.free ?? []) } : nil,
+                        placement: { block, start in PlanDrag.placement(block, at: start, among: dayBlocks, free: day.free ?? []) })
                 .opacity(plan.isDrafting ? 0.45 : 1)
                 .overlay(alignment: .center) { if plan.isDrafting { PlanningOverlay(engine: plan.deviceRequest == nil ? "Claude, through pm agent" : "Apple FM, on this device", compact: plan.kind == "week" && !phone) } }
         }
@@ -410,8 +430,20 @@ struct PlanBody: View {
     private func blockList(_ current: [PlanBlock]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             GroupHeaderPlain(title: "Blocks", count: current.count)
+            if !plan.isLocked {
+                // Above the blocks: it changes the whole plan, not one block. Locked blocks stay.
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Ask AI to change the plan (locked blocks stay)").font(Theme.small.weight(.medium)).foregroundStyle(Theme.secondary)
+                    HStack {
+                        TextField("For example: keep the afternoon clear", text: $instruction).textFieldStyle(.roundedBorder)
+                            .onSubmit { Task { await revise() } }
+                        Button { Task { await revise() } } label: { Label(busy == "revise" ? "Asking…" : "Revise", icon: "sparkles") }
+                            .buttonStyle(.quiet).disabled(instruction.trimmingCharacters(in: .whitespaces).isEmpty || busy != nil || plan.isDrafting || past)
+                    }
+                }
+            }
             ForEach(current) { block in
-                BlockRow(block: block, locked: plan.isLocked, showDay: plan.kind == "week") { change in
+                BlockRow(block: block, locked: plan.isLocked, showDay: plan.kind == "week", note: placementNote(block, current), lockEnabled: busy == nil && !plan.isDrafting, toggleLock: { Task { await setLock(block, !(block.pinned ?? false), current) } }) { change in
                     var edit = edits[block.id] ?? BlockChange()
                     change(&edit)
                     edits[block.id] = edit
@@ -427,18 +459,41 @@ struct PlanBody: View {
                     Button("Add") { Task { await add() } }.buttonStyle(.quiet).disabled(addID == nil || busy != nil)
                 }
             }
-            if !plan.deferred.isEmpty {
-                Text("Did not fit").font(Theme.small.weight(.medium)).foregroundStyle(Theme.secondary).padding(.top, 4)
-                ForEach(plan.deferred, id: \.taskId) { Text("\($0.title ?? "Task \($0.taskId)"): \(Clock.localize($0.reason ?? ""))").font(Theme.small).foregroundStyle(Theme.secondary) }
-            }
-            if !plan.isLocked {
-                HStack {
-                    TextField("Ask AI to change it: keep the afternoon clear", text: $instruction).textFieldStyle(.roundedBorder)
-                        .onSubmit { Task { await revise() } }
-                    Button { Task { await revise() } } label: { Label(busy == "revise" ? "Asking…" : "Revise", icon: "sparkles") }
-                        .buttonStyle(.quiet).disabled(instruction.trimmingCharacters(in: .whitespaces).isEmpty || busy != nil || plan.isDrafting || past)
-                }.padding(.top, 4)
-            }
+        }
+    }
+
+    /// A block's top or bottom edge dropped on the calendar: a new start and length, kept as an edit unless another block is there.
+    private func resize(_ block: PlanBlock, start: Int, minutes: Int, among dayBlocks: [PlanBlock], free: [PlanSpan]) {
+        var changed = block
+        changed.minutes = minutes
+        guard PlanDrag.placement(changed, at: start, among: dayBlocks, free: free) != .blocked else {
+            session.show(.failure, "That would run past midnight.")
+            return
+        }
+        var change = edits[block.id] ?? BlockChange()
+        change.start = start
+        change.minutes = minutes
+        edits[block.id] = change
+    }
+
+    /// A block dropped on the calendar: kept as an edit (saved with Save or Approve & book) if the plan can have it there.
+    private func move(_ block: PlanBlock, to start: Int, among dayBlocks: [PlanBlock], free: [PlanSpan]) {
+        guard PlanDrag.placement(block, at: start, among: dayBlocks, free: free) != .blocked else {
+            session.show(.failure, "That would run past midnight.")
+            return
+        }
+        var change = edits[block.id] ?? BlockChange()
+        change.start = start
+        edits[block.id] = change
+    }
+
+    /// A block put over a meeting, outside working hours or on another block is allowed; its row says so.
+    private func placementNote(_ block: PlanBlock, _ current: [PlanBlock]) -> String? {
+        guard !plan.isLocked, let day = plan.days.first(where: { $0.day == Clock.day(block.startLocal) }) else { return nil }
+        switch PlanDrag.placement(block, at: Clock.minutes(block.startLocal), among: current, free: day.free ?? []) {
+        case .overlap: return "It overlaps another block."
+        case .busy: return "Not in free time: it overlaps a meeting or is outside your working hours."
+        default: return nil
         }
     }
 
@@ -449,7 +504,7 @@ struct PlanBody: View {
     // MARK: Actions
 
     private func edit(_ blocks: [PlanBlock]) -> PlanPatch {
-        PlanPatch(blocks: blocks.map { BlockEdit(id: $0.id, taskId: $0.taskId, startLocal: $0.startLocal, endLocal: $0.endLocal, reason: $0.reason) })
+        PlanPatch(blocks: blocks.map { BlockEdit(id: $0.id, taskId: $0.taskId, startLocal: $0.startLocal, endLocal: $0.endLocal, reason: $0.reason, pinned: $0.pinned ?? false) })
     }
 
     private func save(_ current: [PlanBlock]) async throws -> Plan {
@@ -490,22 +545,43 @@ struct PlanBody: View {
         }
     }
 
-    /// Plans again from scratch: the same request and settings, with ignored events counted as free. Replaces edits.
+    /// Plans again from scratch: the same request and settings, with ignored events counted as free. Replaces edits, but blocks you
+    /// locked stay where they are: what was done to them (a move, the lock itself) is saved first.
     private func rerun() async {
-        await run("rerun", progress: "Planning again") { try await started(session.client().send("POST", "/plans/\(plan.id)/rerun", body: EngineBody(engine: DevicePlanner.engine))) }
+        let current = blocks
+        await run("rerun", progress: "Planning again") {
+            if dirty { _ = try await save(current) }
+            return try await started(session.client().send("POST", "/plans/\(plan.id)/rerun", body: EngineBody(engine: DevicePlanner.engine)))
+        }
+    }
+
+    /// A lock is saved the moment it is set (with what you changed so far), so it is never lost to a re-run, a revision or leaving the page.
+    private func setLock(_ block: PlanBlock, _ pinned: Bool, _ current: [PlanBlock]) async {
+        var blocks = current
+        if let index = blocks.firstIndex(where: { $0.id == block.id }) { blocks[index].pinned = pinned }
+        await run("lock-block", success: pinned ? "Locked \(block.title): a re-run keeps it here" : "Unlocked \(block.title)") { try await save(blocks) }
     }
 
     private func add() async {
         guard let id = addID else { return }
         addID = nil
-        await run("add") { try await session.client().send("POST", "/plans/\(plan.id)/tasks", body: TaskBody(taskId: id)) }
+        let current = blocks
+        await run("add") {
+            if dirty { _ = try await save(current) }
+            return try await session.client().send("POST", "/plans/\(plan.id)/tasks", body: TaskBody(taskId: id))
+        }
     }
 
     private func revise() async {
         let text = instruction.trimmingCharacters(in: .whitespaces)
         guard !text.isEmpty else { return }
         instruction = ""
-        await run("revise", progress: "Asked AI to revise it") { try await started(session.client().send("POST", "/plans/\(plan.id)/revise", body: InstructionBody(instruction: text, engine: DevicePlanner.engine))) }
+        // The AI works from what is saved, so what you changed so far is saved first.
+        let current = blocks
+        await run("revise", progress: "Asked AI to revise it") {
+            if dirty { _ = try await save(current) }
+            return try await started(session.client().send("POST", "/plans/\(plan.id)/revise", body: InstructionBody(instruction: text, engine: DevicePlanner.engine)))
+        }
     }
 
     /// A plan the API left waiting on this device's AI model is answered by it.
@@ -542,6 +618,11 @@ private struct BlockRow: View {
     var block: PlanBlock
     var locked: Bool
     var showDay: Bool
+    /// The block is over a meeting, outside working hours or on another block: allowed, with a quiet note.
+    var note: String? = nil
+    /// Setting or clearing the lock saves at once; it is off while another change is under way.
+    var lockEnabled = true
+    var toggleLock: () -> Void = {}
     var edit: ((inout BlockChange) -> Void) -> Void
 
     var body: some View {
@@ -556,8 +637,22 @@ private struct BlockRow: View {
                 }
                 Spacer()
                 if !locked {
-                    Button { edit { $0.removed = true } } label: { Lucide("x").frame(width: 28, height: 28).contentShape(Rectangle()) }.buttonStyle(.hover).foregroundStyle(Theme.secondary).help("Remove from the plan")
+                    HStack(spacing: 0) {
+                        Button { toggleLock() } label: {
+                            Label(block.pinned == true ? "Locked" : "Lock", icon: block.pinned == true ? "lock" : "lock-open").font(Theme.small.weight(block.pinned == true ? .semibold : .regular))
+                                .padding(.horizontal, 8).frame(height: 28).contentShape(Rectangle())
+                        }
+                            .buttonStyle(.hover).foregroundStyle(block.pinned == true ? Theme.accent : Theme.secondary).disabled(!lockEnabled)
+                            .help(block.pinned == true ? "Locked: Re-run and Ask AI leave it where it is. Click to unlock" : "Lock it so Re-run and Ask AI leave it where it is")
+                            .accessibilityLabel(block.pinned == true ? "Unlock \(block.title)" : "Lock \(block.title)")
+                            .accessibilityAddTraits(block.pinned == true ? .isSelected : [])
+                        Button { edit { $0.removed = true } } label: { Lucide("x").frame(width: 28, height: 28).contentShape(Rectangle()) }.buttonStyle(.hover).foregroundStyle(Theme.secondary).help("Remove from the plan")
+                            .accessibilityLabel("Remove \(block.title)")
+                    }
                 }
+            }
+            if let note {
+                Text(note).font(Theme.tiny).foregroundStyle(Theme.inProgress)
             }
             HStack(spacing: 8) {
                 if showDay { Text(Day.label(Clock.day(block.startLocal))).font(Theme.small).foregroundStyle(Theme.secondary) }
@@ -565,7 +660,12 @@ private struct BlockRow: View {
                     Text("\(Clock.label(block.startLocal))–\(Clock.label(block.endLocal)) · \(Clock.duration(block.minutes))").font(Theme.small).foregroundStyle(Theme.secondary)
                 } else {
                     DatePicker("", selection: startBinding, displayedComponents: .hourAndMinute).labelsHidden().plannerPickerStyle().frame(width: 100)
-                    Stepper(value: minutesBinding, in: 5...480, step: 5) { Text(Clock.duration(block.minutes)).font(Theme.small).monospacedDigit() }.fixedSize()
+                    // The length sits at the right, right-aligned in a space of its own, so "1h" becoming "1h 15m" does not move anything.
+                    Spacer(minLength: 0)
+                    Stepper(value: minutesBinding, in: 5...480, step: 5) {
+                        Text(Clock.duration(block.minutes)).font(Theme.small).monospacedDigit().frame(width: 64 * Theme.scale, alignment: .trailing)
+                    }
+                    .fixedSize()
                 }
             }
         }
@@ -585,139 +685,6 @@ private struct BlockRow: View {
 
     private var minutesBinding: Binding<Int> {
         Binding { block.minutes } set: { value in edit { $0.minutes = value } }
-    }
-}
-
-/// One day laid out by the clock: calendar events in grey, planned work in colour; anything that overlaps sits side by side.
-/// Events marked Free are a dashed outline over the plan: they are not booked time, so work goes over them.
-/// An hour of padding on each side of the work day. `compact` drops the hour labels, for a narrow column beside others.
-struct DayTimeline: View {
-    var events: [PlanEvent]
-    var blocks: [PlanBlock]
-    var start: String
-    var end: String
-    /// Time kept clear for lunch, drawn like a free event.
-    var lunch: PlanSpan? = nil
-    var compact = false
-    /// Tapping an event ignores it (or counts it again). Nil: events are only shown.
-    var onEvent: ((PlanEvent) -> Void)?
-
-    private let pixelsPerHour: CGFloat = 56
-    private let minHeight: CGFloat = 20
-
-    private enum Item { case event(PlanEvent), block(PlanBlock) }
-
-    var body: some View {
-        let from = max((Clock.minutes(start) - 30) / 60 * 60, 0)
-        let to = min((Clock.minutes(end) + 30 + 59) / 60 * 60, 24 * 60)
-        let hours = Array(stride(from: from, through: to, by: 60))
-        let labelWidth: CGFloat = compact ? 0 : 46
-        func y(_ minutes: Int) -> CGFloat { CGFloat(min(max(minutes, from), to) - from) / 60 * pixelsPerHour }
-        func span(_ startLocal: String, _ endLocal: String) -> (top: CGFloat, height: CGFloat, visible: Bool) {
-            let a = Clock.minutes(startLocal)
-            let b = Clock.day(endLocal) > Clock.day(startLocal) ? 24 * 60 : Clock.minutes(endLocal)
-            return (y(a), max(y(b) - y(a), minHeight), b > from && a < to)
-        }
-        let ignored = events.filter { $0.ignored == true && !$0.allDay && span($0.startLocal, $0.endLocal).visible }
-        var freeSpans: [(id: String, label: String, top: CGFloat, height: CGFloat)] = events.filter { $0.free == true && $0.ignored != true && !$0.allDay && span($0.startLocal, $0.endLocal).visible }.map { event in
-            let place = span(event.startLocal, event.endLocal)
-            return ("f\(event.id)", "\(event.title) · Free", place.top, place.height)
-        }
-        if let lunch, span(lunch.startLocal, lunch.endLocal).visible {
-            let place = span(lunch.startLocal, lunch.endLocal)
-            freeSpans.append(("lunch", "Lunch", place.top, place.height))
-        }
-        let items: [(item: Item, id: String, top: CGFloat, height: CGFloat)] =
-            events.filter { $0.busy && $0.ignored != true && !$0.allDay && span($0.startLocal, $0.endLocal).visible }.map { event in
-                let place = span(event.startLocal, event.endLocal)
-                return (.event(event), "e\(event.id)", place.top, place.height)
-            } + blocks.map { block in
-                let place = span(block.startLocal, block.endLocal)
-                return (.block(block), "b\(block.id)", place.top, place.height)
-            }
-        let lanes = Lanes.layout(items.map { (top: Double($0.top), bottom: Double($0.top + $0.height)) })
-        return GeometryReader { proxy in
-            let width = max(proxy.size.width - labelWidth, 0)
-            ZStack(alignment: .topLeading) {
-                ForEach(hours, id: \.self) { minutes in
-                    HStack(spacing: 4) {
-                        if !compact { Text(Clock.label(Clock.text(minutes))).font(.system(size: 10)).foregroundStyle(Theme.tertiary).frame(width: 40, alignment: .trailing) }
-                        Rectangle().fill(Theme.divider).frame(height: 1)
-                    }
-                    .offset(y: y(minutes) - 5)
-                }
-                // An ignored event takes no room in the plan: only a faint outline of its hour is left.
-                ForEach(ignored) { event in
-                    let place = span(event.startLocal, event.endLocal)
-                    RoundedRectangle(cornerRadius: 4).strokeBorder(Theme.divider.opacity(0.8), style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
-                        .frame(width: width, height: place.height)
-                        .offset(x: labelWidth, y: place.top)
-                        .allowsHitTesting(false)
-                }
-                ForEach(Array(items.enumerated()), id: \.element.id) { index, entry in
-                    let lane = lanes[index]
-                    let laneWidth = width / CGFloat(lane.lanes)
-                    Group {
-                        switch entry.item {
-                        case .event(let event): eventView(event, height: entry.height)
-                        case .block(let block): blockView(block, height: entry.height, alone: lane.lanes == 1)
-                        }
-                    }
-                    .frame(width: max(laneWidth - 2, 0), height: entry.height, alignment: .topLeading)
-                    .offset(x: labelWidth + laneWidth * CGFloat(lane.lane), y: entry.top)
-                }
-                // Not booked time: an outline over the plan, so it shows even where work is booked over it.
-                // Where a block or event sits over it, the label goes to the bottom corner on a solid chip, clear of that block's
-                // own title, and a span too short to hold both shows only its outline.
-                ForEach(freeSpans, id: \.id) { entry in
-                    let covered = items.contains { $0.top < entry.top + entry.height && $0.top + $0.height > entry.top }
-                    Group {
-                        if !covered {
-                            Text(entry.label).font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.secondary).lineLimit(max(Int((entry.height - 4) / 15), 1))
-                                .padding(.horizontal, 6).padding(.vertical, 2)
-                        } else if entry.height >= 40 {
-                            Text(entry.label).font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.secondary).lineLimit(1)
-                                .padding(.horizontal, 4)
-                                .background(Theme.canvas.opacity(0.9), in: RoundedRectangle(cornerRadius: 3))
-                                .padding(2)
-                        }
-                    }
-                        .frame(width: width, height: entry.height, alignment: covered ? .bottomTrailing : .topTrailing)
-                        .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Theme.secondary.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [3, 2])))
-                        .offset(x: labelWidth, y: entry.top)
-                        .allowsHitTesting(false)
-                }
-            }
-        }
-        .frame(height: CGFloat(to - from) / 60 * pixelsPerHour, alignment: .topLeading)
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel("The day's calendar and planned work")
-    }
-
-    private func eventView(_ event: PlanEvent, height: CGFloat) -> some View {
-        Text(event.title).font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.secondary).lineLimit(max(Int((height - 4) / 15), 1))
-            .padding(.horizontal, 6).padding(.vertical, 2)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background(Theme.selected, in: RoundedRectangle(cornerRadius: 4))
-            .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Theme.secondary.opacity(0.3), lineWidth: 1))
-            .contentShape(Rectangle())
-            .onTapGesture { onEvent?(event) }
-            .help("\(event.title) (\(Clock.label(event.startLocal))–\(Clock.label(event.endLocal)))" + (onEvent == nil ? "" : ". Click to ignore it (your calendar is not changed)"))
-    }
-
-    private func blockView(_ block: PlanBlock, height: CGFloat, alone: Bool) -> some View {
-        let tint = block.onCalendar ? Theme.success : Theme.accent
-        return VStack(alignment: .leading, spacing: 0) {
-            Text(block.title).font(.system(size: 12, weight: .medium)).lineLimit(max(Int((height - 4) / 15), 1))
-            if height > 36 && !compact && alone { Text("\(Clock.label(block.startLocal))–\(Clock.label(block.endLocal))").font(.system(size: 11)).opacity(0.8) }
-        }
-        .foregroundStyle(tint)
-        .padding(.horizontal, 6).padding(.vertical, 2)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(Theme.canvas, in: RoundedRectangle(cornerRadius: 4))
-        .background(tint.opacity(0.16), in: RoundedRectangle(cornerRadius: 4))
-        .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(tint.opacity(0.5), lineWidth: 1))
-        .help(block.reason.map { "\(block.title): \(Clock.localize($0))" } ?? block.title)
     }
 }
 

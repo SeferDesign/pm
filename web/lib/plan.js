@@ -70,8 +70,54 @@ export function applyEdits(blocks, edits) {
     const start = edit.start ?? block.start_local.slice(11, 16);
     const startMinutes = Number(start.slice(0, 2)) * 60 + Number(start.slice(3, 5));
     const minutes = edit.minutes ?? block.minutes;
-    return { ...block, start_local: `${day}T${start}`, end_local: `${day}T${toClock(Math.min(startMinutes + minutes, 24 * 60 - 1))}`, minutes };
+    return { ...block, start_local: `${day}T${start}`, end_local: `${day}T${toClock(Math.min(startMinutes + minutes, 24 * 60 - 1))}`, minutes, pinned: edit.pinned ?? block.pinned };
   });
+}
+
+/** Dragging snaps to this many minutes. */
+export const DRAG_STEP = 5;
+
+/**
+ * Where a block dragged by `deltaMinutes` lands: its start moved and snapped to `DRAG_STEP`, kept inside `from` to `to` (minutes into the
+ * day) so its end stays in view.
+ */
+export function draggedStart(start, deltaMinutes, minutes, { from = 0, to = 24 * 60 } = {}) {
+  const snapped = Math.round((start + deltaMinutes) / DRAG_STEP) * DRAG_STEP;
+  return Math.min(Math.max(snapped, from), Math.max(to - minutes, from));
+}
+
+/** The shortest and longest a block can be made by dragging its edge (the minutes field allows the same). */
+export const RESIZE_MIN = 5;
+export const RESIZE_MAX = 480;
+
+/**
+ * A block of `minutes` starting at `start` (minutes into the day) with its top or bottom edge dragged `deltaMinutes`: the other edge stays
+ * where it is, the dragged one snaps to `DRAG_STEP` and stays inside `from` to `to` and between `RESIZE_MIN` and `RESIZE_MAX` minutes long.
+ * Gives `{ start, minutes }`.
+ */
+export function resizedBlock(start, minutes, edge, deltaMinutes, { from = 0, to = 24 * 60 } = {}) {
+  const end = start + minutes;
+  const snap = (value) => Math.round(value / DRAG_STEP) * DRAG_STEP;
+  if (edge === 'top') {
+    const at = Math.min(Math.max(snap(start + deltaMinutes), from, end - RESIZE_MAX), end - RESIZE_MIN);
+    return { start: at, minutes: end - at };
+  }
+  const to_ = Math.max(Math.min(snap(end + deltaMinutes), to, start + RESIZE_MAX), start + RESIZE_MIN);
+  return { start, minutes: to_ - start };
+}
+
+/**
+ * How a block fares starting at `start` (minutes into its day): "blocked" if it would run past the end of the day (the one thing refused),
+ * "overlap" if it sits on another of the day's `blocks`, "busy" if it is not wholly inside one of the day's `free` stretches (`{ start_local,
+ * end_local }`: on a meeting, say, or outside working hours), else "ok". Overlap and busy are allowed: the screen only warns.
+ */
+export function placement(block, start, { blocks, free }) {
+  const end = start + block.minutes;
+  const day = dayOfLocal(block.start_local);
+  const edge = (local) => (dayOfLocal(local) > day ? 24 * 60 : minutesOfLocal(local));
+  if (end > 24 * 60) return 'blocked';
+  if (blocks.some((other) => other.id !== block.id && dayOfLocal(other.start_local) === day && start < edge(other.end_local) && end > minutesOfLocal(other.start_local))) return 'overlap';
+  return free.some((slot) => dayOfLocal(slot.start_local) === day && minutesOfLocal(slot.start_local) <= start && edge(slot.end_local) >= end) ? 'ok' : 'busy';
 }
 
 /** From this hour (local time) on, the planner opens on tomorrow rather than today. */

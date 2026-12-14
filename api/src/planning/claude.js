@@ -77,6 +77,7 @@ export function planningRequest({ days, candidates, settings, zone, now, instruc
     const free = item.events.filter((event) => event.free && !event.ignored && !event.all_day);
     if (free.length) lines.push('Marked free on the calendar (work may be booked over these):', ...free.map((event) => `- ${fmt(event.start, zone).slice(11)}-${fmt(event.end, zone).slice(11)} ${event.title}`));
     if (item.lunch) lines.push(`Kept clear for lunch: ${fmt(item.lunch.start, zone).slice(11)}-${fmt(item.lunch.end, zone).slice(11)}`);
+    if (item.locked?.length) lines.push('Already locked in (the person keeps these as they are: they use up that time and count toward the daily limit, so do not move them or plan their tasks again):', ...item.locked.map((block) => `- ${fmt(block.start, zone).slice(11)}-${fmt(block.end, zone).slice(11)} ${block.title}`));
     lines.push('Free slots you may use:');
     lines.push(...(item.slots.length ? item.slots.map((slot) => `- ${fmt(slot.start, zone)} to ${fmt(slot.end, zone).slice(11)}`) : ['- (none)']));
     lines.push('');
@@ -112,14 +113,18 @@ export function parsePlanOutput(output, { zone, titles }) {
     const start = parseLocal(item?.start, zone)?.getTime();
     const end = parseLocal(item?.end, zone)?.getTime();
     const taskId = Number(item?.task_id);
-    if (!Number.isFinite(start) || !Number.isFinite(end) || !titles.has(taskId)) {
-      dropped.push(`a block that did not make sense (${JSON.stringify(item).slice(0, 80)})`);
+    if (!titles.has(taskId)) {
+      dropped.push('a block for something that is not one of the tasks pm offered');
+      continue;
+    }
+    if (!Number.isFinite(start) || !Number.isFinite(end)) {
+      dropped.push(`${titles.get(taskId)} was dropped: the AI gave it no usable start or end`);
       continue;
     }
     blocks.push({ task_id: taskId, title: titles.get(taskId), start, end, reason: String(item.reason || '').slice(0, 200) });
   }
   const deferred = (Array.isArray(data.deferred) ? data.deferred : []).filter((item) => titles.has(Number(item?.task_id)))
-    .map((item) => ({ task_id: Number(item.task_id), reason: String(item.reason || '').slice(0, 200) }));
+    .map((item) => ({ task_id: Number(item.task_id), title: titles.get(Number(item.task_id)), reason: String(item.reason || '').slice(0, 200) }));
   return { ok: true, summary: String(data.summary || '').slice(0, 1000), blocks, deferred, dropped };
 }
 

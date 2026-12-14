@@ -2,12 +2,12 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { LoaderCircle, CalendarClock, CalendarPlus, CalendarX, Plus, Sparkles, Trash2, Undo2, X, RotateCw } from 'lucide-react';
+import { LoaderCircle, CalendarClock, CalendarPlus, CalendarX, Lock, LockOpen, Plus, Save, Sparkles, Trash2, Undo2, X, RotateCw } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { useClock, useLocalized } from './LocaleProvider.js';
 import { durationText } from '../lib/format.js';
-import { applyEdits, dayLabel, dayOfLocal } from '../lib/plan.js';
+import { applyEdits, placement, dayLabel, dayOfLocal, minutesOfLocal } from '../lib/plan.js';
 import DayTimeline from './DayTimeline.js';
 import PlanRules from './PlanRules.js';
 import BrandIcon from './BrandIcon.js';
@@ -21,8 +21,9 @@ import { Input } from './ui/input.js';
 const statusText = { drafting: 'AI is planning', proposed: 'Proposed', locked: 'Booked', discarded: 'Discarded' };
 
 /**
- * One plan: the proposed blocks beside the calendar, editable until it is booked. Edits are kept here (start time and
- * length by block) and saved when you book, or with "Save changes".
+ * One plan: the proposed blocks beside the calendar, editable until it is booked. Edits are kept here (start time, length and
+ * lock by block) and saved when you book, or with "Save changes". A block can be dragged on the calendar to move it, and locked
+ * so a re-run plans around it instead of replacing it.
  */
 export default function PlanView({ initial, past = false }) {
   const clock12 = useClock();
@@ -75,11 +76,32 @@ export default function PlanView({ initial, past = false }) {
   };
   const ignoredCount = plan.days.reduce((sum, day) => sum + day.events.filter((item) => item.ignored).length, 0);
 
-  const payload = () => blocks.map((block) => ({ id: block.id, task_id: block.task_id, start_local: block.start_local, end_local: block.end_local, reason: block.reason }));
+  const payload = () => blocks.map((block) => ({ id: block.id, task_id: block.task_id, start_local: block.start_local, end_local: block.end_local, reason: block.reason, pinned: Boolean(block.pinned) }));
   const save = () => apiFetch(`/plans/${plan.id}`, { method: 'PATCH', body: { blocks: payload() } });
   const lock = async () => {
     const saved = dirty ? await save() : plan;
     return apiFetch(`/plans/${saved.id}/lock`, { method: 'POST' });
+  };
+
+  // Anything that asks the server to change the plan (re-run, revise, add a task) works from what is saved, so what you changed so far is saved first.
+  // Re-running replaces every block that is not locked; locked ones stay as you left them.
+  const afterSaving = (action) => async () => {
+    if (dirty) await save();
+    return action();
+  };
+  const rerun = afterSaving(() => apiFetch(`/plans/${plan.id}/rerun`, { method: 'POST', body: {} }));
+  // A lock is saved the moment you set it (with what you changed so far), so it is never lost to a re-run, a revision or leaving the page.
+  const setLock = (block, pinned) => run('lock-block', () => apiFetch(`/plans/${plan.id}`, { method: 'PATCH', body: { blocks: payload().map((item) => (item.id === block.id ? { ...item, pinned } : item)) } }), pinned ? `Locked ${block.title}: a re-run keeps it here` : `Unlocked ${block.title}`);
+  // A block can go anywhere, even over a meeting or another block (a note on its row says so), except past midnight.
+  const placed = (block) => { const day = plan.days.find((item) => item.day === dayOfLocal(block.start_local)); return day ? placement(block, minutesOfLocal(block.start_local), { blocks: byDay(blocks, day.day), free: day.free }) : 'ok'; };
+  const placeable = (day) => (block, start) => placement(block, start, { blocks: byDay(blocks, day.day), free: day.free });
+  const resizeBlock = (day) => (block, { start, minutes }) => {
+    if (placeable(day)({ ...block, minutes }, minutesOfLocal(`${block.start_local.slice(0, 11)}${start}`)) === 'blocked') { toast.error('That would run past midnight'); return; }
+    edit(block.id, { start, minutes });
+  };
+  const moveBlock = (day) => (block, start) => {
+    if (placeable(day)(block, minutesOfLocal(`${block.start_local.slice(0, 11)}${start}`)) === 'blocked') { toast.error('That would run past midnight'); return; }
+    edit(block.id, { start });
   };
 
   const planDays = plan.days.length ? plan.days : [];
@@ -101,18 +123,18 @@ export default function PlanView({ initial, past = false }) {
                 <CalendarPlus aria-hidden="true" /> {busy === 'lock' ? 'Booking…' : dirty ? 'Save & book' : 'Approve & book'}
               </Button>
               {dirty ? <Button variant="ghost" size="sm" disabled={busy} onClick={() => setEdits({})}><Undo2 aria-hidden="true" /> Undo</Button> : null}
-              {dirty ? <Button variant="outline" size="sm" disabled={busy || drafting} onClick={() => run('save', save, 'Saved')}>Save</Button> : null}
+              {dirty ? <Button variant="outline" size="sm" disabled={busy || drafting} onClick={() => run('save', save, 'Saved')}><Save aria-hidden="true" /> Save</Button> : null}
               <Button variant="outline" size="sm" disabled={busy || drafting || past}
-                title={past ? 'This plan is for days before today' : 'Plan again from scratch with the same request, counting ignored events as free. Replaces your edits.'}
-                onClick={() => { if (dirty && !window.confirm('Re-running replaces your edits. Continue?')) return; run('rerun', () => apiFetch(`/plans/${plan.id}/rerun`, { method: 'POST', body: {} }), 'Planning again', { inProgress: true }); }}>
+                title={past ? 'This plan is for days before today' : 'Plan again from scratch with the same request, counting ignored events as free. Replaces every block that is not locked.'}
+                onClick={() => { if (dirty && !window.confirm('Re-running plans again from scratch. Blocks you locked stay; every other block, including ones you moved, is replaced. Continue?')) return; run('rerun', rerun, 'Planning again', { inProgress: true }); }}>
                 <RotateCw aria-hidden="true" /> {busy === 'rerun' ? 'Planning…' : 'Re-run'}
               </Button>
             </>
           )}
-          <Button variant="ghost" size="sm" className="text-muted-foreground" disabled={busy} onClick={() => {
+          <Button variant="ghost" size="icon" className="text-muted-foreground" aria-label="Discard plan" title="Discard plan" disabled={busy} onClick={() => {
             if (!window.confirm(locked ? 'Discard this plan and remove its events from your calendar?' : 'Discard this plan?')) return;
             run('discard', async () => { await apiFetch(`/plans/${plan.id}`, { method: 'DELETE' }); window.location.reload(); return null; });
-          }}><Trash2 aria-hidden="true" /> Discard</Button>
+          }}><Trash2 aria-hidden="true" /></Button>
         </div>
       </div>
 
@@ -124,8 +146,17 @@ export default function PlanView({ initial, past = false }) {
         </ul>
       ) : null}
 
+      {plan.deferred.length ? (
+        <div className="grid gap-1 rounded-md border border-warning/40 bg-warning-soft px-3 py-2 text-sm text-warning">
+          <div className="font-medium">Did not fit ({plan.deferred.length})</div>
+          <ul className="grid gap-0.5">
+            {plan.deferred.map((item) => <li key={item.task_id}><span className="font-medium">{item.title || 'A task'}</span>: {said(item.reason)}</li>)}
+          </ul>
+        </div>
+      ) : null}
+
       {drafting ? <p className="text-sm text-muted-foreground">A quick plan is shown while AI works.{plan.device_request ? '' : <> It needs <code>pm agent</code> running.</>}</p> : null}
-      {!locked ? <p className="text-sm text-muted-foreground">{ignoredCount ? `Ignoring ${ignoredCount} ${ignoredCount === 1 ? 'event' : 'events'}. Re-run to use the free time. Your calendar is unchanged.` : 'Tap a meeting to ignore it, then Re-run. Your calendar is unchanged.'}</p> : null}
+      {!locked && ignoredCount ? <p className="text-sm text-muted-foreground">Ignoring {ignoredCount} {ignoredCount === 1 ? 'event' : 'events'}. Re-run to use the free time. Your calendar is unchanged.</p> : null}
       {emptyPlan ? <p className="text-sm text-muted-foreground">Nothing fits. Add a task, or free up time and re-run.</p> : null}
 
       <PlanRules rules={plan.rules} />
@@ -151,7 +182,8 @@ export default function PlanView({ initial, past = false }) {
               ) : null}
               <div className="relative">
                 <div className={drafting ? 'pointer-events-none opacity-45' : undefined} aria-busy={drafting}>
-                  <DayTimeline events={day.events} blocks={dayBlocks} lunch={day.lunch} start={plan.settings.work_start} end={plan.settings.work_end} compact={plan.kind === 'week'} onEvent={locked || drafting ? null : toggleEvent} />
+                  <DayTimeline events={day.events} blocks={dayBlocks} lunch={day.lunch} start={plan.settings.work_start} end={plan.settings.work_end} compact={plan.kind === 'week'} onEvent={locked || drafting ? null : toggleEvent}
+                    onMoveBlock={locked || drafting || busy ? null : moveBlock(day)} onResizeBlock={locked || drafting || busy ? null : resizeBlock(day)} placement={placeable(day)} />
                 </div>
                 {drafting ? <PlanningOverlay engine={plan.device_request ? 'Apple FM, on a device' : 'Claude, through pm agent'} compact={plan.kind === 'week'} /> : null}
               </div>
@@ -161,6 +193,15 @@ export default function PlanView({ initial, past = false }) {
         </div>
         <section className="grid content-start gap-3">
           <div className="section-heading"><h2>Blocks</h2><span className="section-note">{blocks.length}</span></div>
+          {!locked ? (
+            <form className="grid gap-1.5" onSubmit={(event) => { event.preventDefault(); if (instruction.trim()) run('revise', afterSaving(() => apiFetch(`/plans/${plan.id}/revise`, { method: 'POST', body: { instruction } })), 'Asked AI to revise it', { inProgress: true }).then(() => setInstruction('')); }}>
+              <label htmlFor="plan-instruction" className="text-xs font-medium text-muted-foreground">Ask AI to change the plan <span className="font-normal">(locked blocks stay)</span></label>
+              <div className="flex gap-2">
+                <Input id="plan-instruction" className="min-w-0 flex-1" value={instruction} onChange={(event) => setInstruction(event.target.value)} placeholder="For example: keep the afternoon clear" />
+                <Button type="submit" variant="outline" size="sm" disabled={!instruction.trim() || busy || drafting || past}><Sparkles aria-hidden="true" /> {busy === 'revise' ? 'Asking…' : 'Revise'}</Button>
+              </div>
+            </form>
+          ) : null}
           {blocks.map((block) => (
             <div key={block.id} className="grid gap-2 rounded-md border border-border bg-card p-3 text-sm">
               <div className="flex items-start gap-2">
@@ -170,9 +211,17 @@ export default function PlanView({ initial, past = false }) {
                   {block.tasks?.length ? <div className="mt-1 text-xs text-muted-foreground">{block.tasks.map((task) => task.title).join(' · ')}</div> : null}
                 </div>
                 {locked ? null : (
-                  <Button variant="ghost" size="icon" className="size-8 shrink-0" aria-label={`Remove ${block.title}`} onClick={() => edit(block.id, { removed: true })}><X aria-hidden="true" /></Button>
+                  <div className="flex shrink-0">
+                    <Button variant={block.pinned ? 'secondary' : 'ghost'} size="sm" className={block.pinned ? '' : 'text-muted-foreground'} aria-label={`${block.pinned ? 'Unlock' : 'Lock'} ${block.title}`} aria-pressed={Boolean(block.pinned)}
+                      disabled={Boolean(busy) || drafting} title={block.pinned ? 'Locked: Re-run and Ask AI leave it where it is. Click to unlock' : 'Lock it so Re-run and Ask AI leave it where it is'} onClick={() => setLock(block, !block.pinned)}>
+                      {block.pinned ? <Lock aria-hidden="true" /> : <LockOpen aria-hidden="true" />} {block.pinned ? 'Locked' : 'Lock'}
+                    </Button>
+                    <Button variant="ghost" size="icon" className="size-8" aria-label={`Remove ${block.title}`} onClick={() => edit(block.id, { removed: true })}><X aria-hidden="true" /></Button>
+                  </div>
                 )}
               </div>
+              {!locked && placed(block) === 'overlap' ? <p className="text-xs text-warning">It overlaps another block.</p> : null}
+              {!locked && placed(block) === 'busy' ? <p className="text-xs text-warning">Not in free time: it overlaps a meeting or is outside your working hours.</p> : null}
               <div className="flex flex-wrap items-center gap-2">
                 {plan.kind === 'week' ? <span className="text-xs text-muted-foreground">{dayLabel(dayOfLocal(block.start_local))}</span> : null}
                 {locked ? <span className="text-muted-foreground">{clock12(block.start_local)}–{clock12(block.end_local)} · {durationText(block.minutes)}</span> : (
@@ -187,7 +236,7 @@ export default function PlanView({ initial, past = false }) {
           ))}
 
           {!locked && plan.candidates.length ? (
-            <form className="flex gap-2" onSubmit={(event) => { event.preventDefault(); if (addId) run('add', () => apiFetch(`/plans/${plan.id}/tasks`, { method: 'POST', body: { task_id: Number(addId) } }), 'Added'); setAddId(''); }}>
+            <form className="flex gap-2" onSubmit={(event) => { event.preventDefault(); if (addId) run('add', afterSaving(() => apiFetch(`/plans/${plan.id}/tasks`, { method: 'POST', body: { task_id: Number(addId) } })), 'Added'); setAddId(''); }}>
               <RichSelect className="min-w-0 flex-1" aria-label={plan.by === 'project' ? 'Add a project' : 'Add a task'} value={addId} onValueChange={setAddId}
                 placeholder={plan.by === 'project' ? 'Add a project…' : 'Add a task…'}
                 options={plan.candidates.filter((task) => !blocks.some((block) => block.task_id === task.id)).map((task) => ({
@@ -198,19 +247,6 @@ export default function PlanView({ initial, past = false }) {
             </form>
           ) : null}
 
-          {plan.deferred.length ? (
-            <div className="grid gap-1 text-sm">
-              <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Did not fit</div>
-              {plan.deferred.map((item) => <div key={item.task_id} className="text-muted-foreground">{item.title || `Task ${item.task_id}`}: {said(item.reason)}</div>)}
-            </div>
-          ) : null}
-
-          {!locked ? (
-            <form className="flex gap-2" onSubmit={(event) => { event.preventDefault(); if (instruction.trim()) run('revise', () => apiFetch(`/plans/${plan.id}/revise`, { method: 'POST', body: { instruction } }), 'Asked AI to revise it', { inProgress: true }).then(() => setInstruction('')); }}>
-              <Input id="plan-instruction" className="min-w-0 flex-1" aria-label="Ask AI to change the plan" value={instruction} onChange={(event) => setInstruction(event.target.value)} placeholder="Ask AI to change it: keep the afternoon clear" />
-              <Button type="submit" variant="outline" size="sm" disabled={!instruction.trim() || busy || drafting || past}><Sparkles aria-hidden="true" /> {busy === 'revise' ? 'Asking…' : 'Revise'}</Button>
-            </form>
-          ) : null}
         </section>
       </div>
     </div>

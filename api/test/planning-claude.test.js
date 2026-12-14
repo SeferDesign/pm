@@ -41,8 +41,9 @@ test('Claude\'s answer is read strictly: odd blocks and unknown tasks are droppe
   }, { zone: tz, titles });
   assert.equal(parsed.ok, true);
   assert.deepEqual(parsed.blocks.map((block) => [block.task_id, block.title, block.start === at('2026-12-09', '08:30')]), [[7, 'Fix the footer', true]]);
-  assert.deepEqual(parsed.deferred, [{ task_id: 8, reason: 'no room' }]);
-  assert.equal(parsed.dropped.length, 2);
+  assert.deepEqual(parsed.deferred, [{ task_id: 8, title: 'Write copy', reason: 'no room' }]);
+  // Dropped blocks are named by what a person knows (the task's title), never by an id or raw JSON.
+  assert.deepEqual(parsed.dropped, ['a block for something that is not one of the tasks pm offered', 'Write copy was dropped: the AI gave it no usable start or end']);
   // Text with the JSON inside it still works; nonsense does not.
   assert.equal(parsePlanOutput('Here you go: {"summary":"x","blocks":[],"deferred":[]}', { zone: tz, titles }).ok, true);
   assert.equal(parsePlanOutput('no plan', { zone: tz, titles }).ok, false);

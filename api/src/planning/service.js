@@ -197,7 +197,7 @@ export function planDays(kind, date, settings, today) {
 }
 
 /** The events, free time and ranked tasks a plan is made from, as of `now` (ms). */
-export async function buildContext(deps, { kind, date, by = null, now = Date.now(), ignored = [] }) {
+export async function buildContext(deps, { kind, date, by = null, now = Date.now(), ignored = [], pinned = [] }) {
   const { store } = deps;
   const settings = await loadPlanning(store, deps.userId);
   const zone = planningZone(settings);
@@ -220,15 +220,34 @@ export async function buildContext(deps, { kind, date, by = null, now = Date.now
     return settings.breaks.some((item) => isLunch(item.label) && toMinutes(item.start) < toMinutes(settings.lunch_end) && toMinutes(item.end) > toMinutes(settings.lunch_start))
       || eventsOn(day).some((event) => !event.pm && !event.ignored && !event.declined && !event.all_day && isLunch(event.title) && event.start < to && event.end > from);
   };
-  const slots = freeSlotsByDay(dayList, settings, events.filter((event) => event.busy), zone, { now, hasLunch });
-  const days = slots.map(({ day, slots: free, lunch }) => ({ day, slots: free, lunch, events: eventsOn(day) }));
+  // Blocks you locked stay where they are, so their time is not free (with the usual gap around them) and counts toward the day's most.
+  const slots = freeSlotsByDay(dayList, settings, [...events.filter((event) => event.busy), ...pinned.map((block) => ({ start: block.start, end: block.end }))], zone, { now, hasLunch });
+  const days = slots.map(({ day, slots: free, lunch }) => {
+    const locked = pinned.filter((block) => dayOf(block.start, zone) === day);
+    return { day, slots: free, lunch, events: eventsOn(day), locked, used: Math.round(locked.reduce((sum, block) => sum + (block.end - block.start), 0) / MINUTE) };
+  });
   const tasks = await store.listTasks({ state: 'open', limit: 2000 });
   // A client's rhythm (the weekdays its work is planned on) goes with each of its tasks.
   const rhythms = new Map((await store.listClients({ includeArchived: true })).filter((client) => client.rhythm?.length).map((client) => [client.id, client.rhythm]));
   const ranked = rankCandidates(tasks, { days: dayList, today }).map((task) => ({ ...task, rhythm: rhythms.get(task.client_id) ?? null }));
-  const candidates = unit === 'project' ? groupByProject(ranked, { defaultMinutes: settings.default_task_minutes, maxMinutes: settings.max_block_minutes * 2 }) : ranked;
+  const grouped = unit === 'project' ? groupByProject(ranked, { defaultMinutes: settings.default_task_minutes, maxMinutes: settings.max_block_minutes * 2 }) : ranked;
+  const candidates = pinned.length ? afterPinned(grouped, pinned, settings.min_block_minutes) : grouped;
   return { settings, zone, days, candidates, problems, today, now, by: unit };
 }
+
+/** What is left to plan of each candidate once the time locked for it counts: a task or project with no estimate is done with, one with an estimate keeps the rest (if a block's worth is left). */
+function afterPinned(candidates, pinned, minBlock) {
+  return candidates.flatMap((candidate) => {
+    const ids = new Set([candidate.id, ...(candidate.tasks || []).map((task) => task.id)]);
+    const mine = pinned.filter((block) => ids.has(block.task_id) || (block.tasks || []).some((task) => ids.has(task.id)));
+    if (!mine.length) return [candidate];
+    const left = candidate.estimate == null ? 0 : candidate.estimate - Math.round(mine.reduce((sum, block) => sum + (block.end - block.start), 0) / MINUTE);
+    return left >= minBlock ? [{ ...candidate, estimate: left, estimated: false, flexible: false }] : [];
+  });
+}
+
+/** The blocks of a plan that are locked: they keep their time through a re-run or a revision. */
+const pinnedOf = (plan) => plan.blocks.filter((block) => block.pinned && !block.removed);
 
 // ------------------------------------------------------------------------------------------------------------ plans
 
@@ -248,7 +267,17 @@ const unitOf = (task, by) => (by === 'project'
   ? { title: projectLabel({ client: task.client_name, project: task.project_name }), tasks: [{ id: task.id, title: task.title, url: task.url || null }] }
   : { title: task.title, tasks: undefined });
 
-const withIds = (blocks) => blocks.map((block, index) => ({ ...block, id: block.id || `b${index + 1}` }));
+/** Gives every block an id, keeping the ones it has (a locked block's id stays what it was, and no new id repeats one). */
+const withIds = (blocks) => {
+  const taken = new Set(blocks.map((block) => block.id).filter(Boolean));
+  let next = 0;
+  return blocks.map((block) => {
+    if (block.id) return block;
+    do next += 1; while (taken.has(`b${next}`));
+    taken.add(`b${next}`);
+    return { ...block, id: `b${next}` };
+  });
+};
 
 function summaryOf(blocks, deferred, days) {
   if (!blocks.length) return days.some((day) => day.slots.length) ? 'Nothing needs planning right now.' : 'There is no free time in this range.';
@@ -279,9 +308,11 @@ export async function createPlan(deps, { kind, date, by = null, instruction = nu
  * (running Claude) when it is online, or, with `device`, the Apple app that asked, which answers with the model on its own device
  * and so needs no agent. A device request is kept on the plan (`via: 'device'`) for that app to take.
  */
-async function draftPlan(deps, context, { instruction, claude, device = false, now }) {
-  const { blocks, deferred } = proposeBlocks({ days: context.days, candidates: context.candidates, settings: context.settings, zone: context.zone });
-  const ready = withIds(blocks);
+async function draftPlan(deps, context, { instruction, claude, device = false, now, pinned = [] }) {
+  const proposed = proposeBlocks({ days: context.days, candidates: context.candidates, settings: context.settings, zone: context.zone });
+  const { deferred } = proposed;
+  // Locked blocks are kept as they are; the rest is planned around them.
+  const ready = withIds([...pinned, ...proposed.blocks].sort((a, b) => a.start - b.start));
   let note = null;
   let request = null;
   let status = 'proposed';
@@ -294,7 +325,7 @@ async function draftPlan(deps, context, { instruction, claude, device = false, n
       note = 'pm agent is not running on your Mac, so this is the rule-based plan. Start it with `pm agent install` to have AI plan.';
     }
   }
-  return { status, source: 'rules', summary: summaryOf(ready, deferred, context.days), note, blocks: ready, deferred, considered: context.candidates.map((task) => task.id), request };
+  return { status, source: 'rules', summary: summaryOf(ready, deferred, context.days), note, blocks: ready, deferred, considered: [...context.candidates.map((task) => task.id), ...pinned.map((block) => block.task_id)], request };
 }
 
 /**
@@ -309,12 +340,14 @@ export async function ignoreEvents(deps, plan, ignored, { now = Date.now() } = {
   const context = await buildContext(deps, { kind: plan.kind, date: plan.start_date, by: plan.plan_by, now, ignored: keys });
   const events = context.days.flatMap((day) => day.events);
   if (keys.some((key) => !events.some((event) => event.key === key))) fail(400, 'One of those events is not in this plan any more');
-  const busy = events.filter((event) => event.busy && !event.all_day);
+  // Only an event you stopped ignoring can newly clash: a block you put over a meeting yourself stays.
+  const unignored = new Set((plan.ignored_events || []).filter((key) => !keys.includes(key)));
+  const busy = events.filter((event) => event.busy && !event.all_day && unignored.has(event.key));
   const kept = [];
   const deferred = [...plan.deferred];
   for (const block of plan.blocks.filter((item) => !item.removed)) {
     const clash = busy.find((event) => block.start < event.end && block.end > event.start);
-    if (clash) deferred.push({ task_id: block.task_id, reason: `it overlaps ${clash.title}, which the planner counts again` });
+    if (clash) deferred.push({ task_id: block.task_id, title: block.title, reason: `it overlaps ${clash.title}, which the planner counts again` });
     else kept.push(block);
   }
   return store.updatePlan(plan.id, { ignored_events: keys, blocks: kept, deferred, summary: summaryOf(kept, deferred, context.days), revision: plan.revision + 1 });
@@ -323,14 +356,16 @@ export async function ignoreEvents(deps, plan, ignored, { now = Date.now() } = {
 /**
  * Plans the day or week again from scratch: the same request (your instruction, if you gave one), the same settings, and
  * the events you ignored counted as free. Claude is asked again when it is on and the agent is running; the rules plan
- * comes first either way. Blocks you edited by hand are replaced. A booked plan has to be unbooked first.
+ * comes first either way. Blocks you edited by hand are replaced, except the ones you locked: those stay as they are and the rest is
+ * planned around them. A booked plan has to be unbooked first.
  */
 export async function rerunPlan(deps, plan, { claude = true, device = false, now = Date.now() } = {}) {
   const { store } = deps;
   if (plan.status === 'locked') fail(409, 'Unbook the plan first: its blocks are on your calendar');
-  const context = await buildContext(deps, { kind: plan.kind, date: plan.start_date, by: plan.plan_by, now, ignored: plan.ignored_events });
+  const pinned = pinnedOf(plan);
+  const context = await buildContext(deps, { kind: plan.kind, date: plan.start_date, by: plan.plan_by, now, ignored: plan.ignored_events, pinned });
   if (plan.end_date < context.today) fail(409, 'That plan is for days before today, so it cannot be planned again');
-  const drafted = await draftPlan(deps, context, { instruction: plan.instruction, claude, device, now });
+  const drafted = await draftPlan(deps, context, { instruction: plan.instruction, claude, device, now, pinned });
   const updated = await store.updatePlan(plan.id, { ...drafted, revision: plan.revision + 1 });
   if (drafted.status === 'drafting' && !device) await store.createLaunch({ action: 'plan', title: `Re-run plan ${plan.start_date}`, options: { plan_id: plan.id } });
   return updated;
@@ -341,7 +376,8 @@ export async function applyProposal(deps, plan, { output, error }) {
   const { store } = deps;
   const settled = (changes) => store.updatePlan(plan.id, { status: 'proposed', request: null, ...changes });
   if (error) return settled({ note: `The AI could not plan this (${String(error).slice(0, 200)}), so this is the rule-based plan.` });
-  const context = await buildContext(deps, { kind: plan.kind, date: plan.start_date, by: plan.plan_by, ignored: plan.ignored_events });
+  const pinned = pinnedOf(plan);
+  const context = await buildContext(deps, { kind: plan.kind, date: plan.start_date, by: plan.plan_by, ignored: plan.ignored_events, pinned });
   const titles = new Map(context.candidates.map((task) => [task.id, task.title]));
   const parsed = parsePlanOutput(output, { zone: context.zone, titles });
   if (!parsed.ok) return settled({ note: `The AI's answer could not be read (${parsed.error}), so this is the rule-based plan.` });
@@ -349,10 +385,12 @@ export async function applyProposal(deps, plan, { output, error }) {
   if (!valid.length && context.candidates.length && context.days.some((day) => day.slots.length)) {
     return settled({ note: 'None of the blocks the AI proposed fit your free time, so this is the rule-based plan.' });
   }
-  const notes = [...parsed.dropped, ...problems.map((item) => `a block for task ${item.block.task_id} was dropped: ${item.reason}`)];
+  // Said in words the person knows: the task's title and when the AI put it, never its id.
+  const notes = [...parsed.dropped, ...problems.map((item) => `${item.block.title || 'A block'} at ${formatLocal(item.block.start, context.zone).slice(11)} was dropped: ${item.reason}`)];
   return settled({
-    source: plan.request?.via === 'device' ? 'device' : 'claude', blocks: withIds(valid.map((block) => ({ ...block, tasks: context.candidates.find((task) => task.id === block.task_id)?.tasks, id: undefined }))), deferred: parsed.deferred,
-    considered: context.candidates.map((task) => task.id), summary: parsed.summary || summaryOf(valid, parsed.deferred, context.days), note: notes.length ? `The AI's plan was adjusted: ${notes.slice(0, 3).join('; ')}.` : null,
+    source: plan.request?.via === 'device' ? 'device' : 'claude',
+    blocks: withIds([...pinned, ...valid.map((block) => ({ ...block, tasks: context.candidates.find((task) => task.id === block.task_id)?.tasks, id: undefined }))].sort((a, b) => a.start - b.start)), deferred: parsed.deferred,
+    considered: [...context.candidates.map((task) => task.id), ...pinned.map((block) => block.task_id)], summary: parsed.summary || summaryOf([...pinned, ...valid], parsed.deferred, context.days), note: notes.length ? `The AI's plan was adjusted: ${notes.slice(0, 3).join('; ')}${notes.length > 3 ? `; and ${notes.length - 3} more` : ''}.` : null,
     revision: plan.revision + 1
   });
 }
@@ -360,13 +398,14 @@ export async function applyProposal(deps, plan, { output, error }) {
 /** Asks the AI to change the plan the way you said. Needs the agent, unless an Apple app answers with the model on its device. */
 export async function revisePlan(deps, plan, instruction, { device = false, now = Date.now() } = {}) {
   const { store } = deps;
-  const context = await buildContext(deps, { kind: plan.kind, date: plan.start_date, by: plan.plan_by, now, ignored: plan.ignored_events });
+  const pinned = pinnedOf(plan);
+  const context = await buildContext(deps, { kind: plan.kind, date: plan.start_date, by: plan.plan_by, now, ignored: plan.ignored_events, pinned });
   if (plan.end_date < context.today) fail(409, 'That plan is for days before today, so it cannot be revised');
   if (!context.settings.use_claude) fail(409, 'AI is switched off in the planning settings');
   if (!device && !(await deps.agentOnline())) fail(409, 'pm agent is not running on your Mac, and the AI runs through it. Start it with `pm agent install`');
   const request = planningRequest({
     days: context.days, candidates: context.candidates, settings: context.settings, zone: context.zone, now, instruction, by: context.by,
-    previous: { blocks: plan.blocks.filter((block) => !block.removed) }
+    previous: { blocks: plan.blocks.filter((block) => !block.removed && !block.pinned) }
   });
   if (device) request.via = 'device';
   const updated = await store.updatePlan(plan.id, { status: 'drafting', request, instruction, note: null });
@@ -394,9 +433,15 @@ export async function editBlocks(deps, plan, edited, { now = Date.now(), extra =
   }
   const candidate = edited.map((item) => ({
     id: item.id || null, task_id: Number(item.task_id), title: tasks.get(Number(item.task_id))?.title, tasks: tasks.get(Number(item.task_id))?.tasks, start: Number(item.start), end: Number(item.end),
-    reason: String(item.reason || '').slice(0, 200), event: known.get(item.id)?.event
+    reason: String(item.reason || '').slice(0, 200), event: known.get(item.id)?.event,
+    // A client that does not say keeps the lock a block already had.
+    pinned: (item.pinned ?? known.get(item.id)?.pinned) ? true : undefined
   }));
-  const { valid, problems } = validateBlocks(candidate, { slotsByDay: context.days, taskIds: new Set(tasks.keys()), minMinutes: 5 });
+  // Where a block goes is up to you: over a meeting, outside working hours or on another block is allowed (the screen warns), but it has to be on a day the plan covers.
+  const planDayList = context.days.map((day) => day.day);
+  const offPlan = candidate.find((block) => Number.isFinite(block.start) && Number.isFinite(block.end) && block.end > block.start && !(planDayList.includes(dayOf(block.start, context.zone)) && planDayList.includes(dayOf(block.end - 1, context.zone))));
+  if (offPlan) fail(400, `Not saved: ${offPlan.title || `task ${offPlan.task_id}`} is not on a day this plan covers`);
+  const { valid, problems } = validateBlocks(candidate, { slotsByDay: context.days, taskIds: new Set(tasks.keys()), minMinutes: 5, freeTime: false, overlap: true });
   if (problems.length) fail(400, `Not saved: ${problems.slice(0, 2).map((item) => `${item.block.title || `task ${item.block.task_id}`} ${item.reason}`).join('; ')}`);
   const blocks = withIds(valid.map((block) => ({ ...block, id: block.id || `n${Math.random().toString(36).slice(2, 7)}` })));
   const kept = new Set(blocks.map((block) => block.id));
@@ -676,8 +721,8 @@ export async function describePlan(deps, plan, { now = Date.now() } = {}) {
     note: localizeTimes(plan.note, deps.locale), device_request: plan.status === 'drafting' && plan.request?.via === 'device' ? { system: plan.request.system, prompt: plan.request.prompt } : null, instruction: plan.instruction, revision: plan.revision, locked_at: plan.locked_at, zone: context.zone,
     settings: { work_start: context.settings.work_start, work_end: context.settings.work_end },
     rules: describeRules(context.settings, deps.locale),
-    blocks: live.map((block) => ({ id: block.id, task_id: block.task_id, title: block.title, tasks: (block.tasks || []).map(({ id, title }) => ({ id, title })), ...when(block.start, context.zone, 'start'), ...when(block.end, context.zone, 'end'), minutes: Math.round((block.end - block.start) / MINUTE), reason: localizeTimes(block.reason, deps.locale), on_calendar: Boolean(block.event) })),
-    deferred: plan.deferred.map((item) => ({ ...item, reason: localizeTimes(item.reason, deps.locale), title: context.candidates.find((task) => task.id === item.task_id)?.title || null })),
+    blocks: live.map((block) => ({ id: block.id, task_id: block.task_id, title: block.title, tasks: (block.tasks || []).map(({ id, title }) => ({ id, title })), ...when(block.start, context.zone, 'start'), ...when(block.end, context.zone, 'end'), minutes: Math.round((block.end - block.start) / MINUTE), reason: localizeTimes(block.reason, deps.locale), on_calendar: Boolean(block.event), pinned: Boolean(block.pinned) })),
+    deferred: plan.deferred.map((item) => ({ ...item, reason: localizeTimes(item.reason, deps.locale), title: item.title || context.candidates.find((task) => task.id === item.task_id)?.title || null })),
     days: context.days.map((day) => ({
       day: day.day,
       events: day.events.map((event) => ({ id: event.id, key: event.key, ignored: Boolean(event.ignored), title: event.title, ...when(event.start, context.zone, 'start'), ...when(event.end, context.zone, 'end'), busy: event.busy, free: Boolean(event.free), all_day: event.all_day, calendar: event.calendar_name, color: event.color, pm: event.pm })),

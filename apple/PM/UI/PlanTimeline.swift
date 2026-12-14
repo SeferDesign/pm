@@ -1,0 +1,239 @@
+import SwiftUI
+
+/// One day laid out by the clock: calendar events in grey, planned work in colour; anything that overlaps sits side by side.
+/// Events marked Free are a dashed outline over the plan: they are not booked time, so work goes over them.
+/// An hour of padding on each side of the work day. `compact` drops the hour labels, for a narrow column beside others.
+struct DayTimeline: View {
+    var events: [PlanEvent]
+    var blocks: [PlanBlock]
+    var start: String
+    var end: String
+    /// Time kept clear for lunch, drawn like a free event.
+    var lunch: PlanSpan? = nil
+    var compact = false
+    /// Tapping an event ignores it (or counts it again). Nil: events are only shown.
+    var onEvent: ((PlanEvent) -> Void)?
+    /// With this, a block can be dragged up or down (on iPhone and iPad after a short press) and is told where it was dropped, as minutes into
+    /// its day. It snaps to five minutes and stays inside the day on view.
+    var onMoveBlock: ((PlanBlock, Int) -> Void)? = nil
+    /// With this, the top and bottom edge of a block can be dragged to change when it starts or how long it is (the other edge stays); told the new
+    /// start (minutes into the day) and length. `placement` judges the new span the same way.
+    var onResizeBlock: ((PlanBlock, Int, Int) -> Void)? = nil
+    /// How a block fares starting at a time: held so it would run past midnight it shows red (and the drop is refused); over time that is not free, or
+    /// on another block, it is only outlined in amber with a note, and the drop is allowed (overlapping blocks are drawn side by side).
+    var placement: ((PlanBlock, Int) -> PlanDrag.Placement)? = nil
+    /// The block being dragged and where it would land now.
+    @State private var dragged: Dragged?
+
+    private struct Dragged: Equatable { var id: String; var start: Int; var minutes: Int; var edge: PlanDrag.Edge?; var how: PlanDrag.Placement }
+
+    private let pixelsPerHour: CGFloat = 56
+    /// The calendar's own coordinates, which stay put while a block is resized. An edge handle moves with its block, so measuring a drag in the handle's
+    /// own coordinates would shift under the pointer with every step and make the block jitter.
+    private static let space = "plan-timeline"
+    private let minHeight: CGFloat = 20
+
+    private enum Item { case event(PlanEvent), block(PlanBlock) }
+
+    var body: some View {
+        let from = max((Clock.minutes(start) - 30) / 60 * 60, 0)
+        let to = min((Clock.minutes(end) + 30 + 59) / 60 * 60, 24 * 60)
+        let hours = Array(stride(from: from, through: to, by: 60))
+        let labelWidth: CGFloat = compact ? 0 : 46
+        func y(_ minutes: Int) -> CGFloat { CGFloat(min(max(minutes, from), to) - from) / 60 * pixelsPerHour }
+        func span(_ startLocal: String, _ endLocal: String) -> (top: CGFloat, height: CGFloat, visible: Bool) {
+            let a = Clock.minutes(startLocal)
+            let b = Clock.day(endLocal) > Clock.day(startLocal) ? 24 * 60 : Clock.minutes(endLocal)
+            return (y(a), max(y(b) - y(a), minHeight), b > from && a < to)
+        }
+        let ignored = events.filter { $0.ignored == true && !$0.allDay && span($0.startLocal, $0.endLocal).visible }
+        var freeSpans: [(id: String, label: String, top: CGFloat, height: CGFloat)] = events.filter { $0.free == true && $0.ignored != true && !$0.allDay && span($0.startLocal, $0.endLocal).visible }.map { event in
+            let place = span(event.startLocal, event.endLocal)
+            return ("f\(event.id)", "\(event.title) · Free", place.top, place.height)
+        }
+        if let lunch, span(lunch.startLocal, lunch.endLocal).visible {
+            let place = span(lunch.startLocal, lunch.endLocal)
+            freeSpans.append(("lunch", "Lunch", place.top, place.height))
+        }
+        let items: [(item: Item, id: String, top: CGFloat, height: CGFloat)] =
+            events.filter { $0.busy && $0.ignored != true && !$0.allDay && span($0.startLocal, $0.endLocal).visible }.map { event in
+                let place = span(event.startLocal, event.endLocal)
+                return (.event(event), "e\(event.id)", place.top, place.height)
+            } + blocks.map { block in
+                let place = span(block.startLocal, block.endLocal)
+                return (.block(block), "b\(block.id)", place.top, place.height)
+            }
+        let lanes = Lanes.layout(items.map { (top: Double($0.top), bottom: Double($0.top + $0.height)) })
+        return GeometryReader { proxy in
+            let width = max(proxy.size.width - labelWidth, 0)
+            ZStack(alignment: .topLeading) {
+                ForEach(hours, id: \.self) { minutes in
+                    HStack(spacing: 4) {
+                        if !compact { Text(Clock.label(Clock.text(minutes))).font(.system(size: 10)).foregroundStyle(Theme.tertiary).frame(width: 40, alignment: .trailing) }
+                        Rectangle().fill(Theme.divider).frame(height: 1)
+                    }
+                    .offset(y: y(minutes) - 5)
+                }
+                // An ignored event takes no room in the plan: only a faint outline of its hour is left.
+                ForEach(ignored) { event in
+                    let place = span(event.startLocal, event.endLocal)
+                    RoundedRectangle(cornerRadius: 4).strokeBorder(Theme.divider.opacity(0.8), style: StrokeStyle(lineWidth: 1, dash: [3, 2]))
+                        .frame(width: width, height: place.height)
+                        .offset(x: labelWidth, y: place.top)
+                        .allowsHitTesting(false)
+                }
+                ForEach(Array(items.enumerated()), id: \.element.id) { index, entry in
+                    let lane = lanes[index]
+                    let laneWidth = width / CGFloat(lane.lanes)
+                    let live = liveSpan(entry.item, top: entry.top, height: entry.height, y: y)
+                    Group {
+                        switch entry.item {
+                        case .event(let event): eventView(event, height: entry.height)
+                        case .block(let block): blockView(block, height: live.height, alone: lane.lanes == 1, from: from, to: to)
+                        }
+                    }
+                    .frame(width: max(laneWidth - 2, 0), height: live.height, alignment: .topLeading)
+                    .offset(x: labelWidth + laneWidth * CGFloat(lane.lane), y: live.top)
+                    .zIndex(isDragged(entry.item) ? 1 : 0)
+                    .gesture(blockDrag(entry.item, from: from, to: to), including: onMoveBlock != nil && isBlock(entry.item) ? .all : .subviews)
+                }
+                // Not booked time: an outline over the plan, so it shows even where work is booked over it.
+                // Where a block or event sits over it, the label goes to the bottom corner on a solid chip, clear of that block's
+                // own title, and a span too short to hold both shows only its outline.
+                ForEach(freeSpans, id: \.id) { entry in
+                    let covered = items.contains { $0.top < entry.top + entry.height && $0.top + $0.height > entry.top }
+                    Group {
+                        if !covered {
+                            Text(entry.label).font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.secondary).lineLimit(max(Int((entry.height - 4) / 15), 1))
+                                .padding(.horizontal, 6).padding(.vertical, 2)
+                        } else if entry.height >= 40 {
+                            Text(entry.label).font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.secondary).lineLimit(1)
+                                .padding(.horizontal, 4)
+                                .background(Theme.canvas.opacity(0.9), in: RoundedRectangle(cornerRadius: 3))
+                                .padding(2)
+                        }
+                    }
+                        .frame(width: width, height: entry.height, alignment: covered ? .bottomTrailing : .topTrailing)
+                        .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Theme.secondary.opacity(0.5), style: StrokeStyle(lineWidth: 1, dash: [3, 2])))
+                        .offset(x: labelWidth, y: entry.top)
+                        .allowsHitTesting(false)
+                }
+            }
+        }
+        .frame(height: CGFloat(to - from) / 60 * pixelsPerHour, alignment: .topLeading)
+        .coordinateSpace(name: Self.space)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("The day's calendar and planned work")
+    }
+
+    private func isBlock(_ item: Item) -> Bool {
+        if case .block = item { return true }
+        return false
+    }
+
+    private func isDragged(_ item: Item) -> Bool {
+        if case .block(let block) = item { return dragged?.id == block.id }
+        return false
+    }
+
+    /// Where a block is drawn: its own place, or the one it would land on while it is dragged or resized.
+    private func liveSpan(_ item: Item, top: CGFloat, height: CGFloat, y: (Int) -> CGFloat) -> (top: CGFloat, height: CGFloat) {
+        if case .block(let block) = item, let dragged, dragged.id == block.id {
+            return (y(dragged.start), max(y(dragged.start + dragged.minutes) - y(dragged.start), minHeight))
+        }
+        return (top, height)
+    }
+
+    /// Follows the pointer: the block, or one of its edges (`edge`), moved by `translation` points. The plan changes when it is dropped.
+    private func follow(_ block: PlanBlock, edge: PlanDrag.Edge?, translation: CGFloat, from: Int, to: Int) {
+        let delta = Double(translation) / Double(pixelsPerHour) * 60
+        let start = Clock.minutes(block.startLocal)
+        let landed: (start: Int, minutes: Int)
+        if let edge { landed = PlanDrag.resized(start: start, minutes: block.minutes, edge: edge, moved: delta, from: from, to: to) }
+        else { landed = (PlanDrag.start(start, moved: delta, minutes: block.minutes, from: from, to: to), block.minutes) }
+        var changed = block
+        changed.minutes = landed.minutes
+        let next = Dragged(id: block.id, start: landed.start, minutes: landed.minutes, edge: edge, how: placement?(changed, landed.start) ?? .ok)
+        if next != dragged { dragged = next }
+    }
+
+    private func drop(_ block: PlanBlock) {
+        let landed = dragged
+        dragged = nil
+        guard let landed, landed.id == block.id, landed.start != Clock.minutes(block.startLocal) || landed.minutes != block.minutes else { return }
+        if landed.edge == nil { onMoveBlock?(block, landed.start) } else { onResizeBlock?(block, landed.start, landed.minutes) }
+    }
+
+    /// The gesture that moves a block (none for an event).
+    private func blockDrag(_ item: Item, from: Int, to: Int) -> some Gesture {
+        let block: PlanBlock? = { if case .block(let block) = item { return block }; return nil }()
+        #if os(macOS)
+        return DragGesture(minimumDistance: 4)
+            .onChanged { if let block { follow(block, edge: nil, translation: $0.translation.height, from: from, to: to) } }
+            .onEnded { _ in if let block { drop(block) } }
+        #else
+        // A touch that starts on a block first has to rest a moment, so a swipe over the calendar still scrolls the page.
+        return LongPressGesture(minimumDuration: 0.25)
+            .sequenced(before: DragGesture(minimumDistance: 0))
+            .onChanged { value in if let block, case .second(true, let drag?) = value { follow(block, edge: nil, translation: drag.translation.height, from: from, to: to) } }
+            .onEnded { _ in if let block { drop(block) } }
+        #endif
+    }
+
+    /// The strip along a block's top or bottom edge that resizes it.
+    private func edgeHandle(_ block: PlanBlock, _ edge: PlanDrag.Edge, from: Int, to: Int) -> some View {
+        #if os(macOS)
+        let thickness: CGFloat = 12
+        #else
+        let thickness: CGFloat = 16
+        #endif
+        // A small pill on the edge, so it is plain that the edge can be pulled.
+        return Capsule().fill(Theme.secondary).frame(width: 32, height: 4)
+            .frame(maxWidth: .infinity, minHeight: thickness, maxHeight: thickness, alignment: edge == .top ? .top : .bottom)
+            .padding(.vertical, 1)
+            .contentShape(Rectangle())
+            #if os(macOS)
+            .pointerStyle(.rowResize)
+            #endif
+            .gesture(DragGesture(minimumDistance: 2, coordinateSpace: .named(Self.space))
+                .onChanged { follow(block, edge: edge, translation: $0.translation.height, from: from, to: to) }
+                .onEnded { _ in drop(block) })
+            .accessibilityHidden(true)
+    }
+
+    private func eventView(_ event: PlanEvent, height: CGFloat) -> some View {
+        Text(event.title).font(.system(size: 12, weight: .medium)).foregroundStyle(Theme.secondary).lineLimit(max(Int((height - 4) / 15), 1))
+            .padding(.horizontal, 6).padding(.vertical, 2)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(Theme.selected, in: RoundedRectangle(cornerRadius: 4))
+            .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Theme.secondary.opacity(0.3), lineWidth: 1))
+            .contentShape(Rectangle())
+            .onTapGesture { onEvent?(event) }
+            .help("\(event.title) (\(Clock.label(event.startLocal))–\(Clock.label(event.endLocal)))" + (onEvent == nil ? "" : ". Click to ignore it (your calendar is not changed)"))
+    }
+
+    private func blockView(_ block: PlanBlock, height: CGFloat, alone: Bool, from: Int, to: Int) -> some View {
+        let held = dragged?.id == block.id ? dragged : nil
+        let tint = held?.how == .blocked ? Theme.danger : (held?.how == .busy || held?.how == .overlap) ? Theme.inProgress : block.onCalendar ? Theme.success : Theme.accent
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .top, spacing: 4) {
+                Text(block.title).font(.system(size: 12, weight: .medium)).lineLimit(max(Int((height - 4) / 15), 1))
+                if block.pinned == true {
+                    Spacer(minLength: 0)
+                    Lucide("lock", size: 11).padding(.top, 1).accessibilityLabel("Locked")
+                }
+            }
+            if let held { Text("\(Clock.label(Clock.text(held.start)))–\(Clock.label(Clock.text(held.start + held.minutes)))" + (held.how == .overlap ? " · overlaps another block" : held.how == .busy ? " · not free time" : held.how == .blocked ? " · past midnight" : "")).font(.system(size: 11)).opacity(0.8) }
+            else if height > 36 && !compact && alone { Text("\(Clock.label(block.startLocal))–\(Clock.label(block.endLocal))").font(.system(size: 11)).opacity(0.8) }
+        }
+        .foregroundStyle(tint)
+        .padding(.horizontal, 6).padding(.top, onResizeBlock == nil || height < 32 ? 2 : 8).padding(.bottom, 2)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(Theme.canvas, in: RoundedRectangle(cornerRadius: 4))
+        .background(tint.opacity(0.16), in: RoundedRectangle(cornerRadius: 4))
+        .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(tint.opacity(0.5), lineWidth: 1))
+        .overlay(alignment: .top) { if onResizeBlock != nil { edgeHandle(block, .top, from: from, to: to) } }
+        .overlay(alignment: .bottom) { if onResizeBlock != nil { edgeHandle(block, .bottom, from: from, to: to) } }
+        .help((block.reason.map { "\(block.title): \(Clock.localize($0))" } ?? block.title) + (block.pinned == true ? ". Locked: a re-run keeps it here" : "") + (onMoveBlock == nil ? "" : ". Drag to move it") + (onResizeBlock == nil ? "" : ", or its top or bottom edge to change when it starts or ends"))
+    }
+}

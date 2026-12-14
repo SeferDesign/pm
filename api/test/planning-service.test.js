@@ -172,6 +172,78 @@ test('a re-run asks Claude again when it is on', async () => {
   assert.equal((await call('POST', `/plans/${plan.id}/rerun`)).statusCode, 409);
 });
 
+test('a locked block keeps its time through a re-run, and the rest is planned around it', async () => {
+  const { call } = await setup([meeting]);
+  const plan = (await call('POST', '/plans', { kind: 'day', date: DAY, claude: false })).json();
+  assert.ok(plan.blocks.every((block) => block.pinned === false));
+  const footer = plan.blocks.find((block) => block.title === 'Fix the footer');
+  // Move the footer to the afternoon and lock it; a client that does not mention the lock afterwards leaves it alone.
+  const send = (blocks) => call('PATCH', `/plans/${plan.id}`, { blocks });
+  const moved = plan.blocks.map((block) => ({ id: block.id, task_id: block.task_id, start_local: block.id === footer.id ? `${DAY}T14:00` : block.start_local, end_local: block.id === footer.id ? `${DAY}T15:00` : block.end_local, reason: block.reason, pinned: block.id === footer.id }));
+  const locked = (await send(moved)).json();
+  assert.deepEqual(locked.blocks.map((block) => [block.title, block.pinned]).sort(), [['Fix the footer', true], ['Write the launch copy', false]]);
+  const quiet = (await send(moved.map(({ pinned: _pinned, ...block }) => block))).json();
+  assert.equal(quiet.blocks.find((block) => block.id === footer.id).pinned, true);
+
+  const rerun = (await call('POST', `/plans/${plan.id}/rerun`, { claude: false })).json();
+  const kept = rerun.blocks.find((block) => block.id === footer.id);
+  assert.deepEqual([kept.title, kept.start_local, kept.end_local, kept.pinned], ['Fix the footer', `${DAY}T14:00`, `${DAY}T15:00`, true]);
+  // The footer is planned once (its estimate is spent), the copy is planned around it, and no id is used twice.
+  assert.equal(rerun.blocks.filter((block) => block.title === 'Fix the footer').length, 1);
+  const copy = rerun.blocks.find((block) => block.title === 'Write the launch copy');
+  assert.ok(copy && !copy.pinned && (copy.end_local <= `${DAY}T14:00` || copy.start_local >= `${DAY}T15:00`));
+  assert.equal(new Set(rerun.blocks.map((block) => block.id)).size, rerun.blocks.length);
+
+  // Unlocking it lets the next re-run plan it afresh.
+  await send(rerun.blocks.map((block) => ({ id: block.id, task_id: block.task_id, start_local: block.start_local, end_local: block.end_local, reason: block.reason, pinned: false })));
+  const fresh = (await call('POST', `/plans/${plan.id}/rerun`, { claude: false })).json();
+  assert.equal(fresh.blocks.find((block) => block.title === 'Fix the footer').start_local < `${DAY}T14:00`, true);
+});
+
+test('the AI is told what is locked, and what it answers is merged with it', async () => {
+  const { call } = await setup([meeting]);
+  const plan = (await call('POST', '/plans', { kind: 'day', date: DAY, claude: false })).json();
+  const footer = plan.blocks.find((block) => block.title === 'Fix the footer');
+  const pinned = plan.blocks.map((block) => ({ id: block.id, task_id: block.task_id, start_local: block.id === footer.id ? `${DAY}T14:00` : block.start_local, end_local: block.id === footer.id ? `${DAY}T15:00` : block.end_local, reason: block.reason, pinned: block.id === footer.id }));
+  await call('PATCH', `/plans/${plan.id}`, { blocks: pinned });
+
+  const drafting = (await call('POST', `/plans/${plan.id}/rerun`, { engine: 'device' })).json();
+  assert.equal(drafting.status, 'drafting');
+  assert.match(drafting.device_request.prompt, /Already locked in[^\n]*\n- 14:00-15:00 Fix the footer/);
+  assert.doesNotMatch(drafting.device_request.prompt, /\| Fix the footer \|/);
+  // The quick plan on screen already has the locked block.
+  assert.equal(drafting.blocks.find((block) => block.title === 'Fix the footer').pinned, true);
+
+  const answer = { summary: 'Copy in the morning.', blocks: [{ task_id: 2, start: `${DAY}T08:30`, end: `${DAY}T09:30`, reason: 'planned for today' }], deferred: [] };
+  const done = (await call('POST', `/plans/${drafting.id}/proposal`, { output: answer })).json();
+  assert.deepEqual(done.blocks.map((block) => [block.title, block.start_local, block.pinned]), [['Write the launch copy', `${DAY}T08:30`, false], ['Fix the footer', `${DAY}T14:00`, true]]);
+  // An answer that lands on the locked time is cut back, never on top of it.
+  await call('POST', `/plans/${plan.id}/rerun`, { engine: 'device' });
+  const clash = { summary: 'x', blocks: [{ task_id: 2, start: `${DAY}T14:00`, end: `${DAY}T15:00`, reason: 'oops' }], deferred: [] };
+  const settled = (await call('POST', `/plans/${plan.id}/proposal`, { output: clash })).json();
+  assert.equal(settled.blocks.filter((block) => block.start_local < `${DAY}T15:00` && block.end_local > `${DAY}T14:00`).length, 1);
+});
+
+test('what the AI could not use is named by the task\'s title and time, never by its id, and what did not fit carries its title', async () => {
+  const { call } = await setup([meeting]);
+  const plan = (await call('POST', '/plans', { kind: 'day', date: DAY, claude: false })).json();
+  assert.ok(plan.deferred.every((item) => typeof item.title === 'string' || item.title === null));
+  const drafting = (await call('POST', `/plans/${plan.id}/rerun`, { engine: 'device' })).json();
+  assert.equal(drafting.status, 'drafting');
+  // One good block, one on the meeting (dropped), one for a task pm never offered, one with no usable time.
+  const answer = { summary: 'x', deferred: [], blocks: [
+    { task_id: 2, start: `${DAY}T08:30`, end: `${DAY}T09:30`, reason: 'fine' },
+    { task_id: 1, start: `${DAY}T10:15`, end: `${DAY}T10:45`, reason: 'oops' },
+    { task_id: 999, start: `${DAY}T14:00`, end: `${DAY}T15:00`, reason: 'ghost' },
+    { task_id: 1, start: 'soon', end: 'later', reason: 'vague' }
+  ] };
+  const done = (await call('POST', `/plans/${drafting.id}/proposal`, { output: answer })).json();
+  assert.match(done.note, /Fix the footer at 10:15 AM was dropped: it is not inside free time/);
+  assert.match(done.note, /something that is not one of the tasks pm offered/);
+  assert.match(done.note, /Fix the footer was dropped: the AI gave it no usable start or end/);
+  assert.doesNotMatch(done.note, /task \d|\{"/);
+});
+
 test('a day plan puts the pressing work around the meeting, with a reason for each block', async () => {
   const { call } = await setup([meeting]);
   const created = await call('POST', '/plans', { kind: 'day', date: DAY, claude: false });
@@ -236,12 +308,22 @@ test('editing checks the new blocks against your free time, and a task can be ad
   const saved = await call('PATCH', `/plans/${plan.id}`, { blocks: moved });
   assert.equal(saved.statusCode, 200);
   assert.equal(saved.json().blocks.find((block) => block.title === 'Fix the footer').start, new Date(at('13:00')).toISOString());
-  // On top of the call, or off the end of the day, nothing is saved.
+  // Where a block goes is yours to say: on top of the call, or after working hours, it is saved (the screen warns).
   const onCall = moved.map((block, index) => (index === 0 ? { ...block, start: new Date(at('10:15')).toISOString(), end: new Date(at('10:45')).toISOString() } : block));
-  const refused = await call('PATCH', `/plans/${plan.id}`, { blocks: onCall });
-  assert.equal(refused.statusCode, 400);
-  assert.match(refused.json().error, /Not saved: Fix the footer it is not inside free time/);
-  assert.equal((await call('GET', `/plans/${plan.id}`)).json().blocks.find((block) => block.title === 'Fix the footer').start, new Date(at('13:00')).toISOString());
+  assert.equal((await call('PATCH', `/plans/${plan.id}`, { blocks: onCall })).statusCode, 200);
+  // Ignoring or counting some other event does not push a block you put over a meeting out of the plan.
+  const keptOnCall = (await call('PUT', `/plans/${plan.id}/ignored`, { ignored: [] })).json();
+  assert.equal(keptOnCall.blocks.find((block) => block.title === 'Fix the footer')?.start_local, `${DAY}T10:15`);
+  const late = moved.map((block, index) => (index === 0 ? { ...block, start: new Date(at('18:00')).toISOString(), end: new Date(at('19:00')).toISOString() } : block));
+  assert.equal((await call('PATCH', `/plans/${plan.id}`, { blocks: late })).statusCode, 200);
+  // Nor does it matter that another block is there (the two are drawn side by side), but it has to be on a day the plan covers.
+  const clash = moved.map((block, index) => (index === 0 ? { ...block, start: new Date(at('11:10')).toISOString(), end: new Date(at('12:00')).toISOString() } : block));
+  const stacked = await call('PATCH', `/plans/${plan.id}`, { blocks: clash });
+  assert.equal(stacked.statusCode, 200);
+  assert.equal(stacked.json().blocks.filter((block) => block.start_local < `${DAY}T12:00` && block.end_local > `${DAY}T11:10`).length, 2);
+  const otherDay = moved.map((block, index) => (index === 0 ? { ...block, start: new Date(at('09:00', '2030-06-13')).toISOString(), end: new Date(at('10:00', '2030-06-13')).toISOString() } : block));
+  assert.match((await call('PATCH', `/plans/${plan.id}`, { blocks: otherDay })).json().error, /is not on a day this plan covers/);
+  await call('PATCH', `/plans/${plan.id}`, { blocks: moved });
   // Adding the backlog task puts it in free time that is left.
   const added = await call('POST', `/plans/${plan.id}/tasks`, { task_id: 3, minutes: 30 });
   assert.equal(added.statusCode, 200);
