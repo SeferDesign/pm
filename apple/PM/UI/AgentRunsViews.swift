@@ -37,8 +37,11 @@ struct AgentRunRow: View {
     }
 }
 
-/// The agent threads connected to a task: each opens its thread in T3 Code and says whether it is running, waiting on you, idle or done.
+/// The agents working on a task, and the follow-ups for its pull request. pm follows threads in T3 Code only, so that is the app of every row. Each row says which app, what
+/// the thread is doing, opens the thread and its pull request, and says when pm last looked.
 struct TaskThreadsSection: View {
+    @Environment(AppSession.self) private var session
+    var task: PMTask
     var threads: [TaskThread]
 
     private func tone(_ status: String?) -> Color {
@@ -51,34 +54,65 @@ struct TaskThreadsSection: View {
     }
 
     var body: some View {
-        if !threads.isEmpty {
-            VStack(alignment: .leading, spacing: 4) {
-                Divider().overlay(Theme.divider)
-                Text("Agents in T3 Code").font(Theme.heading)
+        // A closed task with no agents has nothing to show, and nothing to start.
+        if !(task.isDone && threads.isEmpty) { content }
+    }
+
+    private var content: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Divider().overlay(Theme.divider)
+            HStack {
+                Text("Agents").font(Theme.heading)
+                Spacer(minLength: 8)
+                // A closed task (done, or not planned) has no work to start.
+                if !task.isDone {
+                    Button { Task { await session.launch(task: task) } } label: { Label("Start Agent", icon: "sparkles") }
+                        .buttonStyle(.prominent)
+                        .disabled(task.projectRepoPath == nil)
+                        .help(task.projectRepoPath == nil ? "Set a repository folder on the project first (on the web: project settings)." : "Starts an agent for this task in the app chosen in Settings or for the project, or opens the T3 Code thread already working on it")
+                }
+            }
+            // What to do about a failing or reviewed pull request. Following checks and review comments is GitHub's; a Bitbucket
+            // pull request is only shown.
+            if task.source == "github", let pr = task.prStatus {
+                FlowLayout(spacing: 6) {
+                    Button("Re-run failed checks") { Task { await session.rerunChecks(task) } }.buttonStyle(.quiet).disabled(!pr.checksFailing)
+                    Menu {
+                        PullRequestMenuItems(task: task, status: pr)
+                    } label: { Label("Follow up", icon: "redo-2") }
+                    .menuStyle(.button).buttonStyle(.quiet).fixedSize()
+                }
+                .padding(.vertical, 2)
+            }
+            if threads.isEmpty {
+                Text("No agents on this task yet.").font(Theme.small).foregroundStyle(Theme.secondary)
+            }
+            Group {
                 ForEach(threads) { thread in
-                    VStack(alignment: .leading, spacing: 2) {
-                        HStack(spacing: 6) {
-                            Circle().fill(tone(thread.status)).frame(width: 7, height: 7).accessibilityHidden(true)
-                            Text(thread.statusText).foregroundStyle(tone(thread.status))
-                            Spacer(minLength: 0)
-                        }
-                        .font(Theme.small)
-                        if let link = thread.link, !link.isEmpty {
-                            Button { AgentLinks.open(link) } label: { Label(thread.displayTitle, icon: "external-link") }
-                                .buttonStyle(.plain).foregroundStyle(Theme.accent).font(Theme.body).lineLimit(2)
-                                .help("Open the thread in T3 Code")
-                        } else {
-                            Text(thread.displayTitle).font(Theme.body)
-                        }
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(thread.displayTitle).font(Theme.body.weight(.medium)).foregroundStyle(Theme.primary).lineLimit(2)
                         FlowLayout(spacing: 8) {
-                            if let pull = thread.prUrl.flatMap(URL.init(string:)) { Link("Pull request", destination: pull).foregroundStyle(Theme.accent) }
+                            Chip("T3 Code", icon: "bot")
+                            HStack(spacing: 5) {
+                                Circle().fill(tone(thread.status)).frame(width: 7, height: 7).accessibilityHidden(true)
+                                Text(thread.statusText)
+                            }
+                            .foregroundStyle(tone(thread.status))
+                            if let text = thread.prText, let pull = thread.prUrl.flatMap(URL.init(string:)) {
+                                Link(destination: pull) { Label(text, icon: "git-pull-request") }.foregroundStyle(Theme.accent)
+                            }
                             if let checked = thread.checkedAt.flatMap(ISO8601DateFormatter.moment) {
                                 Text("checked \(checked.formatted(.relative(presentation: .named)))").foregroundStyle(Theme.tertiary)
                             }
                         }
                         .font(Theme.small)
+                        if let link = thread.link, !link.isEmpty {
+                            Button { AgentLinks.open(link) } label: { Label("Open thread", icon: "external-link") }
+                                .buttonStyle(.quiet)
+                                .help("Open the thread in T3 Code")
+                        }
                     }
-                    .padding(.vertical, 4)
+                    .padding(.vertical, 6)
                     if thread.id != threads.last?.id { Divider().overlay(Theme.divider) }
                 }
             }

@@ -3,6 +3,7 @@ import { getApiData, requestLocale } from '../lib/api.js';
 import { themeCookie, themeOf } from '../lib/theme.js';
 import { LocaleProvider } from '../components/LocaleProvider.js';
 import AppShell from '../components/AppShell.js';
+import { TaskPreviewProvider } from '../components/TaskPreview.js';
 import RepoChooser from '../components/RepoChooser.js';
 import { Toaster } from '../components/ui/sonner.js';
 import './globals.css';
@@ -29,7 +30,9 @@ export default async function RootLayout({ children }) {
     <html lang="en" data-theme={theme === 'system' ? undefined : theme}>
       <body>
         <LocaleProvider locale={locale}>
-          <AppShell version={process.env.APP_VERSION || 'dev'} user={session.data?.user ?? null} brand={brand()} foldedSections={preferences.data?.collapsed_sections ?? []}>{children}</AppShell>
+          <TaskPreviewProvider preview={preferences.data?.task_preview}>
+            <AppShell version={process.env.APP_VERSION || 'dev'} user={session.data?.user ?? null} brand={brand()} foldedSections={preferences.data?.collapsed_sections ?? []}>{children}</AppShell>
+          </TaskPreviewProvider>
         </LocaleProvider>
         <Toaster />
         <RepoChooser />

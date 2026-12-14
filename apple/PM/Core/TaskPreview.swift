@@ -1,0 +1,66 @@
+import Foundation
+
+/// What a task's row shows (Settings → Appearance → Tasks → Preview). Saved with the person at the server (`task_preview` in
+/// `/preferences`), so the web app and every device of theirs agree. Everything is on until it is turned off.
+nonisolated struct TaskPreview: Equatable, Sendable {
+    enum Item: String, CaseIterable, Identifiable, Sendable {
+        // Raw values are what the decoder makes of the server's keys (`pull_request` arrives as `pullRequest`).
+        case agent, pullRequest, client, project, source, assigned, dates
+        var id: String { rawValue }
+
+        /// The key the server uses.
+        var key: String { self == .pullRequest ? "pull_request" : rawValue }
+
+        var title: String {
+            switch self {
+            case .agent: "Agent status"
+            case .pullRequest: "Pull request"
+            case .client: "Client"
+            case .project: "Project"
+            case .source: "Source"
+            case .assigned: "Assigned to you"
+            case .dates: "Dates"
+            }
+        }
+
+        var detail: String {
+            switch self {
+            case .agent: "An icon when an AI agent is working on the task, or is waiting for you."
+            case .pullRequest: "An icon when the task has a pull request, red when its checks or review need attention."
+            case .client: "The client the task is for."
+            case .project: "The project the task belongs to."
+            case .source: "Where the task comes from: GitHub, ClickUp, Linear or Jira."
+            case .assigned: "Who put the task on your list."
+            case .dates: "The day it is planned for, when it is due, and how long it has sat idle."
+            }
+        }
+
+        init?(serverKey: String) {
+            guard let found = Self.allCases.first(where: { $0.rawValue == serverKey || $0.key == serverKey }) else { return nil }
+            self = found
+        }
+    }
+
+    /// What was turned off.
+    var hidden: Set<Item> = []
+
+    func shows(_ item: Item) -> Bool { !hidden.contains(item) }
+
+    /// From the server's `task_preview` (item → shown); anything missing or unknown stays on.
+    init(_ saved: [String: Bool]? = nil) {
+        hidden = Set((saved ?? [:]).compactMap { key, shown in shown ? nil : Item(serverKey: key) })
+    }
+
+    /// The same with one item turned on or off.
+    func setting(_ item: Item, shown: Bool) -> TaskPreview {
+        var next = self
+        if shown { next.hidden.remove(item) } else { next.hidden.insert(item) }
+        return next
+    }
+}
+
+/// `GET` and `PATCH /preferences`, as far as the task preview goes.
+nonisolated struct TaskPreviewPreferences: Decodable, Sendable {
+    var taskPreview: [String: Bool]?
+    var preview: TaskPreview { TaskPreview(taskPreview) }
+}

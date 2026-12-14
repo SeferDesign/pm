@@ -1,5 +1,6 @@
 // How each person has pm set up, saved with them (one setting per person, `preferences_user_<id>`): which sidebar sections
-// are folded away, and which terminal and editor open on their Mac, and where their Mac serves iPhone builds. A shared token with no person behind it uses one shared set.
+// are folded away, which terminal and editor open on their Mac, where their Mac serves iPhone builds, and what a task's row shows.
+// A shared token with no person behind it uses one shared set.
 
 /** The sidebar's sections, as the web app and the Apple apps name them. */
 export const sidebarSections = ['work', 'routine', 'library', 'system'];
@@ -9,6 +10,11 @@ export const defaultTerminalApp = 'rex';
 /** The editors "Open in editor" can use. Zed is the default. */
 export const editorApps = ['zed', 'vscode'];
 export const defaultEditorApp = 'zed';
+/** What a task's row can show (Settings → Appearance → Tasks → Preview), in the order the settings list them. All are on until turned off. */
+export const taskPreviewItems = ['agent', 'pull_request', 'client', 'project', 'source', 'assigned', 'dates'];
+
+/** Every item with its choice: on unless the person turned it off. */
+export const taskPreviewOf = (saved) => Object.fromEntries(taskPreviewItems.map((item) => [item, saved?.[item] !== false]));
 
 /**
  * The origin of a build served on a tailnet (`https://my-mac.my-tailnet.ts.net:38443`) from what a client sent, or null for anything
@@ -44,7 +50,9 @@ export async function readPreferences(store, userId) {
     editor_app: editorApps.includes(saved.editor_app) ? saved.editor_app : defaultEditorApp,
     editor_apps: editorApps,
     // Where this person's Mac serves iPhone builds on the tailnet (`make send-iphone` tells pm), or null.
-    build_url: tailnetOrigin(saved.build_url)
+    build_url: tailnetOrigin(saved.build_url),
+    task_preview: taskPreviewOf(saved.task_preview),
+    task_preview_items: taskPreviewItems
   };
 }
 
@@ -56,6 +64,7 @@ export async function savePreferences(store, userId, changes) {
     terminal_app: saved.terminal_app,
     editor_app: saved.editor_app,
     build_url: saved.build_url,
+    task_preview: saved.task_preview,
     ...changes
   };
   await store.setSetting(preferencesName(userId), JSON.stringify(Object.fromEntries(Object.entries(next).filter(([, value]) => value !== undefined))));
