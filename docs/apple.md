@@ -303,6 +303,12 @@ renews them, and shows up under **Account settings → API keys → Connected ap
 out, the window shows a sign-in page. A Mac build with no team signature (`make run`, `make test`, an ad hoc install) keeps
 the sign-in in UserDefaults instead, because the Keychain would ask for your login password after every rebuild. Launches and plans that use AI still need `pm agent` running on the Mac, except plans made in the apps on a device with Apple Intelligence: the app answers those with the on-device model (see [planning](planning.md)) and falls back to the agent when it cannot.
 
+## Appearance
+
+**Settings → Appearance** (an *Appearance* tab under **Settings → Account** on the web) chooses **Light**, **Dark** or **System**, with System, which follows
+the device's own setting, the default. The choice is kept on the device (the web app's, in the browser, as a cookie so the page is drawn right from the first
+paint), so each can differ. On the Mac it sets the appearance of the whole app, so the launcher and other panels follow, also with the window closed.
+
 ## Links out to Linear and ClickUp
 
 A task's **Open in Linear** / **Open in ClickUp** menu item opens the Linear or ClickUp app when it is installed (the Mac or iOS app answers

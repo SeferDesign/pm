@@ -6,7 +6,7 @@ export default function AccountLayout({ children }) {
       <div className="page-heading">
         <div>
           <h1>Account</h1>
-          <p className="page-description">Manage sign-in and account security.</p>
+          <p className="page-description">Manage sign-in, security and how pm looks.</p>
         </div>
       </div>
       <AccountTabs>{children}</AccountTabs>
