@@ -2,13 +2,14 @@ import { getApiData, getLinks } from '../../../lib/api.js';
 import NewNoteButton from '../../../components/NewNoteButton.js';
 import { NotesSection } from '../../../components/PmNotesList.js';
 import { Folder } from 'lucide-react';
-import { canHaveSubtasks, costText, linkTarget, plural, sourceLabels, sourceUrl, tokensText } from '../../../lib/format.js';
+import { canComment, canHaveSubtasks, costText, linkTarget, plural, sourceLabels, sourceUrl, tokensText } from '../../../lib/format.js';
 import BrandIcon from '../../../components/BrandIcon.js';
 import { Badge } from '../../../components/ui/badge.js';
 import CopyButton from '../../../components/CopyButton.js';
 import Notice from '../../../components/Notice.js';
 import PageHeading from '../../../components/PageHeading.js';
 import TaskDescription from '../../../components/TaskDescription.js';
+import TaskComments from '../../../components/TaskComments.js';
 import TaskLaunchButtons from '../../../components/TaskLaunchButtons.js';
 import TaskThreads from '../../../components/TaskThreads.js';
 import AgentRuns from '../../../components/AgentRuns.js';
@@ -36,6 +37,7 @@ export default async function TaskPage({ params }) {
       <ul className="task-list"><TaskRow key={`${task.id}-${task.updated_at}`} task={task} links={links} detail /></ul>
       <TaskThreads task={task} />
       <TaskDescription key={`${task.id}-${task.updated_at}`} task={task} />
+      {canComment(task) ? <TaskComments key={task.id} task={task} /> : null}
       <dl className="fact-list">
         {task.blocked_by?.length ? <><dt>Blocked by</dt><dd>{task.blocked_by.map((blocker) => `${blocker.id} ${blocker.title}`).join('; ')}</dd></> : null}
         {task.recurring ? <><dt>Repeats</dt><dd>{task.recurring_label || 'On a schedule'}</dd></> : null}

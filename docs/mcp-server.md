@@ -29,7 +29,7 @@ Each tool has typed inputs, a description written for a model, and annotations s
 client can let the read tools run without asking and ask before the others.
 
 **Read** (`GET` only): `get_overview`, `list_clients`, `get_client`, `get_client_summary`, `get_client_retainer`, `get_weekly_review`, `get_day_wrapup`, `list_projects`, `get_project`, `list_tasks`,
-`get_task`, `search`, `get_pull_request`, `get_pull_request_followup_prompt`, `get_sync_status`, `get_linear_ties`, `list_plans`, `get_plan`, `get_capacity`, `get_usage`.
+`get_task`, `list_task_comments`, `search`, `get_pull_request`, `get_pull_request_followup_prompt`, `get_sync_status`, `get_linear_ties`, `list_plans`, `get_plan`, `get_capacity`, `get_usage`.
 
 **Write** (need the `write` scope):
 
@@ -39,6 +39,7 @@ client can let the read tools run without asking and ask before the others.
 | Plan a client's work | `update_client` (the weekdays, and halves of the day, a client's work is planned on, and its retainer hours and period) |
 | Make a task | `create_task` (at Linear, ClickUp or GitHub; pm cannot make Jira or Bitbucket issues; with `parent_id` it is made as a subtask of another task) |
 | Put an agent on it | `start_task_thread` (an agent on your Mac, in the app you chose: T3 Code, Claude Code or Codex, or with `followup` back onto the task's pull request to fix CI or answer its review) |
+| Comment on a task | `add_task_comment` (Markdown, at GitHub, ClickUp or Linear; not Jira) |
 | Pull requests | `rerun_pull_request_checks` |
 | Sources | `sync` |
 | Plan your time | `create_plan`, `revise_plan`, `lock_plan` (books events on your calendar), `unlock_plan`, `carry_over_tasks` (plan what is left over from today for the next working day; only pm's own day changes), `relieve_capacity` (push the lowest-ranked work off an overbooked day or week to the next day with room) |

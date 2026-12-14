@@ -142,6 +142,8 @@ nonisolated struct PMTask: Codable, Hashable, Identifiable, Sendable {
     var canChangeDueDate: Bool { ["clickup", "linear", "jira"].contains(source) }
     /// pm can change the description at GitHub, ClickUp and Linear (Jira keeps its own document format).
     var canEditBody: Bool { ["github", "clickup", "linear"].contains(source) }
+    /// pm can read a task's comments and add one at its source: GitHub, ClickUp and Linear (Jira keeps its own document format).
+    var canComment: Bool { ["github", "clickup", "linear"].contains(source) }
     /// pm can move a Linear issue to another project; every other source stays where it was made.
     var canMoveProject: Bool { source == "linear" && kind != "pr" }
     /// pm can make a subtask under a GitHub issue (a sub-issue), a ClickUp task or a Linear issue, and make such a task a subtask of another. Jira keeps subtasks as an issue type of their own.

@@ -244,7 +244,7 @@ async function linearBody(task, text, { token, fetch }) {
 }
 
 /** Accounts connected before pm could write only granted "read". */
-function readOnlyHint(what) {
+export function readOnlyHint(what) {
   return (error) => {
     if (error.status === 403) throw Object.assign(new Error(`${what}: this Linear account only allows reading. Connect it again under Accounts to allow changes`), { status: 403 });
     throw error;
