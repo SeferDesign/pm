@@ -265,3 +265,12 @@ test('merging when done is off by default and is a per-project choice that chang
   assert.equal(off.json().auto_merge, false);
   assert.doesNotMatch(await prompt(), /merge/);
 });
+
+test('moving to In Review when merged is off by default and is a per-project choice', async () => {
+  const { app } = await setup();
+  assert.equal((await inject(app, { url: '/v1/projects/site', headers: auth })).json().review_on_merge ?? false, false);
+  const on = await inject(app, { method: 'PATCH', url: '/v1/projects/site', headers: auth, payload: { review_on_merge: true } });
+  assert.equal(on.json().review_on_merge, true);
+  const off = await inject(app, { method: 'PATCH', url: '/v1/projects/site', headers: auth, payload: { review_on_merge: false } });
+  assert.equal(off.json().review_on_merge, false);
+});

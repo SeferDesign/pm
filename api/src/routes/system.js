@@ -7,6 +7,7 @@ import { planningRoutes } from '../planning/routes.js';
 import { readWithCredentials } from '../accounts.js';
 import { refreshOf, sourceNames } from '../sync.js';
 import { clearedHold } from '../holds.js';
+import { movesToReview, moveToReview } from '../review-on-merge.js';
 import { stateForStatus, writers } from '../writes.js';
 import { apiLevel, minClientLevel } from '../client-level.js';
 import { branchFor } from '../launch.js';
@@ -133,7 +134,15 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
     await store.saveThreads(reports);
     // A thread that finished, or is now waiting on you, is worth a notification (once: only a change from what pm last saw).
     for (const report of reports) {
-      await observeAgent(store, { task: tasks.get(report.task_id), previous: before.get(`${report.task_id}:${report.thread_id}`), report }).catch(() => {});
+      const task = tasks.get(report.task_id);
+      const previous = before.get(`${report.task_id}:${report.thread_id}`);
+      await observeAgent(store, { task, previous, report }).catch(() => {});
+      // Its pull request was merged: a project can move the task to In Review at its source. A failure here must not fail the report.
+      const project = task.project_id ? await store.getProject(task.project_id) : null;
+      if (movesToReview({ task, project, previous, report })) {
+        const moved = await moveToReview({ task, store, writeAtSource, fetch }).catch(() => null);
+        if (moved) sync(refreshOf(task)).catch(() => {});
+      }
     }
     res.json({ saved: reports.length });
   });

@@ -124,6 +124,8 @@ export function projectInput(body, { creating }) {
   }
   // Merge when the work is done (off unless turned on): after the pull request's checks pass, or straight into the default branch when none is opened.
   if (body.auto_merge !== undefined) input.auto_merge = body.auto_merge === true || body.auto_merge === 'true';
+  // Once the pull request is merged, move the task to In Review at its source (off unless turned on; only for a task that merges when done).
+  if (body.review_on_merge !== undefined) input.review_on_merge = body.review_on_merge === true || body.review_on_merge === 'true';
   // On (the default): only what is assigned to the account that reads the project (on Bitbucket, also the pull requests it wrote).
   if (body.assigned_only !== undefined) input.assigned_only = body.assigned_only === true || body.assigned_only === 'true';
   // GitHub repositories: `github_repos` replaces the whole list; `github_repo` (one, or "" for none) is the short way.

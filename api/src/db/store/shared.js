@@ -12,7 +12,7 @@ export const defaultAgentApp = 't3';
  */
 export const launchActions = ['agent', ...agentApps, 'terminal', 'rex', 'editor'];
 export const clientFields = ['slug', 'name', 'color', 'biz_client_id', 'linear_initiative', 'clickup_workspace', 'instructions', 'auto_pr', 'rhythm', 'retainer_hours', 'retainer_period', 'archived'];
-export const projectFields = ['client_id', 'slug', 'name', 'status', 'description', 'repos', 'base_branch', 'instructions', 'agent_provider', 'agent_model', 'agent_app', 'auto_pr', 'auto_merge', 'github_repos', 'github_account_id', 'clickup_targets', 'clickup_account_id', 'linear_targets', 'linear_account_id', 'jira_targets', 'jira_account_id', 'bitbucket_repos', 'bitbucket_account_id', 'assigned_only'];
+export const projectFields = ['client_id', 'slug', 'name', 'status', 'description', 'repos', 'base_branch', 'instructions', 'agent_provider', 'agent_model', 'agent_app', 'auto_pr', 'auto_merge', 'review_on_merge', 'github_repos', 'github_account_id', 'clickup_targets', 'clickup_account_id', 'linear_targets', 'linear_account_id', 'jira_targets', 'jira_account_id', 'bitbucket_repos', 'bitbucket_account_id', 'assigned_only'];
 export const accountColumns = 'id, provider, external_id, login, name, avatar_url, scopes, token_expires_at, disabled_at, status, status_message, checked_at, created_at, updated_at';
 
 /** MySQL's UTC "YYYY-MM-DD HH:MM:SS" for a Date. */
@@ -79,6 +79,7 @@ export function presentProject(row) {
     ...('assigned_only' in row && { assigned_only: Boolean(row.assigned_only) }),
     ...('auto_pr' in row && { auto_pr: row.auto_pr === null ? null : Boolean(row.auto_pr) }),
     ...('auto_merge' in row && { auto_merge: Boolean(row.auto_merge) }),
+    ...('review_on_merge' in row && { review_on_merge: Boolean(row.review_on_merge) }),
     ...('client_auto_pr' in row && { client_auto_pr: Boolean(row.client_auto_pr) }),
     created_at: isoTime(row.created_at),
     updated_at: isoTime(row.updated_at),

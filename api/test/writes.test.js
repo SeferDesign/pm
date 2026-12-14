@@ -316,3 +316,52 @@ test('ClickUp: waiting moves the task to the list\'s waiting status, and marks i
   assert.equal(review.json().message, 'Marked abc in review in pm only (Website has no in review status)');
   assert.deepEqual([review.json().hold, review.json().status, calls.at(-1).method], ['in_review', 'with client', 'GET']);
 });
+
+test('a merged pull request moves a merge-when-done task to In Review, only when the project asks and the source has such a status', async () => {
+  const { store, calls, app } = await setup('clickup', { external_id: 'abc', title: 'Copy', status: 'doing', state: 'active', kind: 'task' }, { clickupToken: 'pk_1' });
+  let statuses = [{ status: 'to do', type: 'open', orderindex: 0 }, { status: 'doing', type: 'custom', orderindex: 1 }, { status: 'in review', type: 'custom', orderindex: 2 }, { status: 'complete', type: 'closed', orderindex: 3 }];
+  const server = app(async (url, options = {}) => {
+    if (url.endsWith('/task/abc') && (options.method || 'GET') === 'GET') return ok({ id: 'abc', name: 'Copy', status: { status: 'doing' }, list: { id: '55' } });
+    if (url.endsWith('/list/55')) return ok({ name: 'Website', statuses });
+    return ok({});
+  });
+  const report = (pr_state) => inject(server, { method: 'POST', url: '/v1/threads/report', headers: auth, payload: { threads: [{ task_id: 1, thread_id: 'th-1', link: 't3://thread/th-1', status: 'settled', pr_url: 'https://github.com/acme/app/pull/3', pr_state }] } });
+  const puts = () => calls.filter((call) => call.method === 'PUT');
+  const reset = () => Object.assign(store.tasks[0], { status: 'doing', state: 'active', hold: null, hold_status: null });
+  // Off by default, even when the pull request is merged and the task merges when done.
+  await store.updateProject(1, { auto_merge: true });
+  await report('open');
+  await report('merged');
+  assert.equal(puts().length, 0);
+  // On, but the task does not merge when done.
+  reset();
+  store.threads.length = 0;
+  await store.updateProject(1, { auto_merge: false, review_on_merge: true });
+  await report('open');
+  await report('merged');
+  assert.equal(puts().length, 0);
+  // On, and merging when done: the first report of a merge moves it; later reports leave it alone.
+  reset();
+  store.threads.length = 0;
+  await store.updateProject(1, { auto_merge: true });
+  await report('open');
+  assert.equal(puts().length, 0);
+  await report('merged');
+  assert.deepEqual(puts().at(-1), { url: 'https://api.clickup.com/api/v2/task/abc', method: 'PUT', body: { status: 'in review' } });
+  assert.deepEqual([store.tasks[0].hold, store.tasks[0].status, store.tasks[0].state], ['in_review', 'in review', 'active']);
+  await report('merged');
+  assert.equal(puts().length, 1);
+  // A list with no review status: nothing changes, and no mark is made in pm.
+  reset();
+  store.threads.length = 0;
+  statuses = statuses.filter((item) => item.status !== 'in review');
+  await report('merged');
+  assert.equal(puts().length, 1);
+  assert.deepEqual([store.tasks[0].hold ?? null, store.tasks[0].status], [null, 'doing']);
+  // A task already finished is left alone.
+  statuses = [...statuses, { status: 'in review', type: 'custom', orderindex: 2 }];
+  Object.assign(store.tasks[0], { state: 'done', status: 'complete' });
+  store.threads.length = 0;
+  await report('merged');
+  assert.equal(puts().length, 1);
+});
