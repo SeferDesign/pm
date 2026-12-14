@@ -167,6 +167,31 @@ export function rhythmText(rhythm) {
 }
 
 /** Minutes as "8h", "6h 30m" or "45m". */
+const linkServices = [
+  ['Google Meet', ['meet.google.com']], ['Zoom', ['zoom.us', 'zoom.com', 'zoomgov.com']],
+  ['Microsoft Teams', ['teams.microsoft.com', 'teams.live.com', 'teams.cloud.microsoft']], ['Webex', ['webex.com']],
+  ['GoTo Meeting', ['gotomeet.me', 'gotomeeting.com']], ['Whereby', ['whereby.com']], ['Jitsi', ['meet.jit.si']], ['BlueJeans', ['bluejeans.com']],
+  ['Amazon Chime', ['chime.aws']], ['Slack', ['slack.com']], ['FaceTime', ['facetime.apple.com']], ['ClickUp', ['clickup.com']], ['Notion', ['notion.so', 'notion.site']]
+];
+
+/** Where a link goes, in a word or two: "Zoom", "Google Meet", "ClickUp"; the host for anything else ("example.com"). Null when it is not a web link. */
+export function linkService(link) {
+  let host;
+  try {
+    const url = new URL(String(link || '').trim());
+    if (!['http:', 'https:'].includes(url.protocol)) return null;
+    host = url.hostname.toLowerCase();
+  } catch { return null; }
+  const found = linkServices.find(([, hosts]) => hosts.some((entry) => host === entry || host.endsWith(`.${entry}`)));
+  return found ? found[0] : host.replace(/^www\./, '');
+}
+
+/** An event's location, unless it is only a link (Join opens that, and `linkService` says where it goes): the place, or null. */
+export function eventPlace(location) {
+  const text = String(location || '').trim();
+  return text && !(linkService(text) && !/\s/.test(text)) ? text : null;
+}
+
 export function durationText(minutes) {
   const total = Math.max(Math.round(minutes), 0);
   const hours = Math.floor(total / 60);

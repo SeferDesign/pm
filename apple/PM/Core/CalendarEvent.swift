@@ -20,6 +20,30 @@ nonisolated struct CalendarEvent: Codable, Hashable, Identifiable, Sendable {
 
     var id: String { key }
 
+    /// The services a link can point at, by host (a subdomain counts: us02web.zoom.us is Zoom). The same list as the web app's `linkService`.
+    private static let services: [(name: String, hosts: [String])] = [
+        ("Google Meet", ["meet.google.com"]), ("Zoom", ["zoom.us", "zoom.com", "zoomgov.com"]),
+        ("Microsoft Teams", ["teams.microsoft.com", "teams.live.com", "teams.cloud.microsoft"]), ("Webex", ["webex.com"]),
+        ("GoTo Meeting", ["gotomeet.me", "gotomeeting.com"]), ("Whereby", ["whereby.com"]), ("Jitsi", ["meet.jit.si"]), ("BlueJeans", ["bluejeans.com"]),
+        ("Amazon Chime", ["chime.aws"]), ("Slack", ["slack.com"]), ("FaceTime", ["facetime.apple.com"]), ("ClickUp", ["clickup.com"]), ("Notion", ["notion.so", "notion.site"])
+    ]
+
+    /// Where a link goes, in a word or two: "Zoom", "Google Meet", "ClickUp"; the host for anything else ("example.com"). Nil when it is not a web link.
+    static func service(of link: String) -> String? {
+        guard let host = URL(string: link.trimmingCharacters(in: .whitespaces)).flatMap({ url in ["http", "https"].contains(url.scheme?.lowercased() ?? "") ? url.host?.lowercased() : nil }) else { return nil }
+        if let found = services.first(where: { service in service.hosts.contains { host == $0 || host.hasSuffix(".\($0)") } }) { return found.name }
+        return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
+    }
+
+    /// Where the call is ("Zoom", "ClickUp"), for an event with a join link: said instead of showing the link itself.
+    var joinService: String? { videoUrl.flatMap(Self.service(of:)) }
+
+    /// The location, unless it is only a link (the join button opens that, and `joinService` says where it goes).
+    var place: String? {
+        guard let location = location?.trimmingCharacters(in: .whitespacesAndNewlines), !location.isEmpty else { return nil }
+        return Self.service(of: location) != nil && !location.contains(" ") ? nil : location
+    }
+
     /// Whether it has already ended, on the day it is listed under: only on today itself (`now` is local text, "2026-12-14T09:30").
     /// An all-day event lasts the whole day, and one that runs past midnight is not over until its end.
     func hasEnded(on day: String, now: String) -> Bool {

@@ -390,8 +390,8 @@ struct SnapshotTests {
         func task(_ id: Int, _ title: String, due: String? = nil, priority: String? = nil, focus: Bool = false) -> PMTask {
             PMTask(id: id, title: title, source: "linear", state: "open", priority: priority, dueDate: due, plannedFor: today, focus: focus, clientName: "Acme Co", projectName: "Marketing site")
         }
-        func event(_ key: String, _ title: String, _ start: String, _ end: String) -> CalendarEvent {
-            CalendarEvent(key: key, title: title, allDay: false, free: false, days: [today], location: nil, startLocal: "\(today)T\(start)", endLocal: "\(today)T\(end)", calendar: "Work", color: "#019eff", videoUrl: nil)
+        func event(_ key: String, _ title: String, _ start: String, _ end: String, link: String? = nil) -> CalendarEvent {
+            CalendarEvent(key: key, title: title, allDay: false, free: false, days: [today], location: link, startLocal: "\(today)T\(start)", endLocal: "\(today)T\(end)", calendar: "Work", color: "#019eff", videoUrl: link)
         }
         func block(_ id: String, _ title: String, _ start: String, _ end: String, minutes: Int, tasks: [Int]) -> PlanBlock {
             PlanBlock(id: id, taskId: tasks.count == 1 ? tasks[0] : nil, title: title, startLocal: "\(today)T\(start)", endLocal: "\(today)T\(end)", minutes: minutes, reason: nil, onCalendar: false,
@@ -404,7 +404,7 @@ struct SnapshotTests {
                      task(3, "Reconfigure Coaching Page per Chat", due: today), launch,
                      task(5, "Consider moving the PDF flows to the website", due: Day.adding(-2, to: today))]
         let rows = CombinedDay.rows(day: today, today: today, tasks: tasks,
-                                    events: [event("a", "Workout", "08:30", "09:30"), event("b", "Meeting with Ron Worth", "13:00", "13:30")],
+                                    events: [event("a", "Workout", "08:30", "09:30"), event("b", "Meeting with Ron Worth", "13:00", "13:30", link: "https://app.clickup.com/90141390162/chat/r/2kydgxaj-16734/syncup")],
                                     blocks: [block("b1", "Meal Plans", "09:30", "12:30", minutes: 180, tasks: [1, 2, 3]), block("b2", "Flashcut CNC: Revamp", "14:00", "15:00", minutes: 60, tasks: [4])],
                                     lunch: PlanSpan(startLocal: "\(today)T12:30", endLocal: "\(today)T13:00"))
         for dark in [true, false] {

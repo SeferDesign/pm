@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { CalendarDays, Clock, Video } from 'lucide-react';
-import { formatDate, linkTarget, nowLocal } from '../lib/format.js';
+import { eventPlace, formatDate, linkService, linkTarget, nowLocal } from '../lib/format.js';
 import { eventEnded, listedDay } from '../lib/schedule.js';
 import { useClock } from './LocaleProvider.js';
 
@@ -40,7 +40,8 @@ export function EventRow({ event, day }) {
           <span className={`task-title ${ended ? 'text-muted-foreground' : ''}`}>{ended ? <span className="sr-only">Ended: </span> : null}{event.title}</span>
           <div className="task-meta">
             {event.calendar ? <span>{event.calendar}</span> : null}
-            {event.location ? <span>{event.location}</span> : null}
+            {eventPlace(event.location) ? <span>{eventPlace(event.location)}</span> : null}
+            {event.video_url ? <span>at {linkService(event.video_url)}</span> : null}
             {event.free ? <span>Free</span> : null}
           </div>
         </div>
