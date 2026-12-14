@@ -83,11 +83,16 @@ export default function PlanView({ initial, past = false }) {
     return apiFetch(`/plans/${saved.id}/lock`, { method: 'POST' });
   };
 
-  // Re-running keeps the blocks you locked, so what you did to them (a move, the lock itself) is saved first; other edits are replaced.
-  const rerun = async () => {
+  // Anything that asks the server to change the plan (re-run, revise, add a task) works from what is saved, so what you changed so far is saved first.
+  // Re-running replaces every block that is not locked; locked ones stay as you left them.
+  const afterSaving = (action) => async () => {
     if (dirty) await save();
-    return apiFetch(`/plans/${plan.id}/rerun`, { method: 'POST', body: {} });
+    return action();
   };
+  const rerun = afterSaving(() => apiFetch(`/plans/${plan.id}/rerun`, { method: 'POST', body: {} }));
+  // A lock is saved the moment you set it (with what you changed so far), so it is never lost to a re-run, a revision or leaving the page.
+  const setLock = (block, pinned) => run('lock-block', () => apiFetch(`/plans/${plan.id}`, { method: 'PATCH', body: { blocks: payload().map((item) => (item.id === block.id ? { ...item, pinned } : item)) } }), pinned ? `Locked ${block.title}: a re-run keeps it here` : `Unlocked ${block.title}`);
+  const lockedCount = blocks.filter((block) => block.pinned).length;
   // A block can go anywhere, even over a meeting or another block (a note on its row says so), except past midnight.
   const placed = (block) => { const day = plan.days.find((item) => item.day === dayOfLocal(block.start_local)); return day ? placement(block, minutesOfLocal(block.start_local), { blocks: byDay(blocks, day.day), free: day.free }) : 'ok'; };
   const placeable = (day) => (block, start) => placement(block, start, { blocks: byDay(blocks, day.day), free: day.free });
@@ -121,8 +126,8 @@ export default function PlanView({ initial, past = false }) {
               {dirty ? <Button variant="ghost" size="sm" disabled={busy} onClick={() => setEdits({})}><Undo2 aria-hidden="true" /> Undo</Button> : null}
               {dirty ? <Button variant="outline" size="sm" disabled={busy || drafting} onClick={() => run('save', save, 'Saved')}>Save</Button> : null}
               <Button variant="outline" size="sm" disabled={busy || drafting || past}
-                title={past ? 'This plan is for days before today' : 'Plan again from scratch with the same request, counting ignored events as free. Replaces your edits, but keeps blocks you locked.'}
-                onClick={() => { if (dirty && !window.confirm('Re-running replaces your edits, except for the blocks you locked. Continue?')) return; run('rerun', rerun, 'Planning again', { inProgress: true }); }}>
+                title={past ? 'This plan is for days before today' : 'Plan again from scratch with the same request, counting ignored events as free. Replaces every block that is not locked.'}
+                onClick={() => { if (dirty && !window.confirm('Re-running plans again from scratch. Blocks you locked stay; every other block, including ones you moved, is replaced. Continue?')) return; run('rerun', rerun, 'Planning again', { inProgress: true }); }}>
                 <RotateCw aria-hidden="true" /> {busy === 'rerun' ? 'Planning…' : 'Re-run'}
               </Button>
             </>
@@ -143,7 +148,13 @@ export default function PlanView({ initial, past = false }) {
       ) : null}
 
       {drafting ? <p className="text-sm text-muted-foreground">A quick plan is shown while AI works.{plan.device_request ? '' : <> It needs <code>pm agent</code> running.</>}</p> : null}
-      {!locked ? <p className="text-sm text-muted-foreground">{ignoredCount ? `Ignoring ${ignoredCount} ${ignoredCount === 1 ? 'event' : 'events'}. Re-run to use the free time. Your calendar is unchanged.` : 'Tap a meeting to ignore it, then Re-run. Your calendar is unchanged.'}</p> : null}
+      {!locked ? (
+        <ul className="grid list-disc gap-1 pl-5 text-sm text-muted-foreground">
+          <li>Drag a block to move it, or pull its top or bottom edge to change its length. Save or Approve & book keeps the changes.</li>
+          <li><strong className="font-medium text-foreground">Lock</strong> a block to keep it where it is: Re-run and Ask AI replan everything else around it. A lock is saved straight away.{lockedCount ? ` ${lockedCount} locked now.` : ''}</li>
+          <li>{ignoredCount ? `Ignoring ${ignoredCount} ${ignoredCount === 1 ? 'event' : 'events'}. Re-run to use the free time. Your calendar is unchanged.` : 'Tap a meeting to ignore it, then Re-run. Your calendar is unchanged.'}</li>
+        </ul>
+      ) : null}
       {emptyPlan ? <p className="text-sm text-muted-foreground">Nothing fits. Add a task, or free up time and re-run.</p> : null}
 
       <PlanRules rules={plan.rules} />
@@ -180,6 +191,15 @@ export default function PlanView({ initial, past = false }) {
         </div>
         <section className="grid content-start gap-3">
           <div className="section-heading"><h2>Blocks</h2><span className="section-note">{blocks.length}</span></div>
+          {!locked ? (
+            <form className="grid gap-1.5" onSubmit={(event) => { event.preventDefault(); if (instruction.trim()) run('revise', afterSaving(() => apiFetch(`/plans/${plan.id}/revise`, { method: 'POST', body: { instruction } })), 'Asked AI to revise it', { inProgress: true }).then(() => setInstruction('')); }}>
+              <label htmlFor="plan-instruction" className="text-xs font-medium text-muted-foreground">Ask AI to change the plan <span className="font-normal">(locked blocks stay)</span></label>
+              <div className="flex gap-2">
+                <Input id="plan-instruction" className="min-w-0 flex-1" value={instruction} onChange={(event) => setInstruction(event.target.value)} placeholder="For example: keep the afternoon clear" />
+                <Button type="submit" variant="outline" size="sm" disabled={!instruction.trim() || busy || drafting || past}><Sparkles aria-hidden="true" /> {busy === 'revise' ? 'Asking…' : 'Revise'}</Button>
+              </div>
+            </form>
+          ) : null}
           {blocks.map((block) => (
             <div key={block.id} className="grid gap-2 rounded-md border border-border bg-card p-3 text-sm">
               <div className="flex items-start gap-2">
@@ -190,9 +210,9 @@ export default function PlanView({ initial, past = false }) {
                 </div>
                 {locked ? null : (
                   <div className="flex shrink-0">
-                    <Button variant="ghost" size="icon" className={`size-8 ${block.pinned ? 'text-foreground' : 'text-muted-foreground'}`} aria-label={`Lock ${block.title}`} aria-pressed={Boolean(block.pinned)}
-                      title={block.pinned ? 'Locked: a re-run keeps it where it is. Click to unlock' : 'Lock it so a re-run keeps it where it is'} onClick={() => edit(block.id, { pinned: !block.pinned })}>
-                      {block.pinned ? <Lock aria-hidden="true" /> : <LockOpen aria-hidden="true" />}
+                    <Button variant={block.pinned ? 'secondary' : 'ghost'} size="sm" className={block.pinned ? '' : 'text-muted-foreground'} aria-label={`${block.pinned ? 'Unlock' : 'Lock'} ${block.title}`} aria-pressed={Boolean(block.pinned)}
+                      disabled={Boolean(busy) || drafting} title={block.pinned ? 'Locked: Re-run and Ask AI leave it where it is. Click to unlock' : 'Lock it so Re-run and Ask AI leave it where it is'} onClick={() => setLock(block, !block.pinned)}>
+                      {block.pinned ? <Lock aria-hidden="true" /> : <LockOpen aria-hidden="true" />} {block.pinned ? 'Locked' : 'Lock'}
                     </Button>
                     <Button variant="ghost" size="icon" className="size-8" aria-label={`Remove ${block.title}`} onClick={() => edit(block.id, { removed: true })}><X aria-hidden="true" /></Button>
                   </div>
@@ -214,7 +234,7 @@ export default function PlanView({ initial, past = false }) {
           ))}
 
           {!locked && plan.candidates.length ? (
-            <form className="flex gap-2" onSubmit={(event) => { event.preventDefault(); if (addId) run('add', () => apiFetch(`/plans/${plan.id}/tasks`, { method: 'POST', body: { task_id: Number(addId) } }), 'Added'); setAddId(''); }}>
+            <form className="flex gap-2" onSubmit={(event) => { event.preventDefault(); if (addId) run('add', afterSaving(() => apiFetch(`/plans/${plan.id}/tasks`, { method: 'POST', body: { task_id: Number(addId) } })), 'Added'); setAddId(''); }}>
               <RichSelect className="min-w-0 flex-1" aria-label={plan.by === 'project' ? 'Add a project' : 'Add a task'} value={addId} onValueChange={setAddId}
                 placeholder={plan.by === 'project' ? 'Add a project…' : 'Add a task…'}
                 options={plan.candidates.filter((task) => !blocks.some((block) => block.task_id === task.id)).map((task) => ({
@@ -232,12 +252,6 @@ export default function PlanView({ initial, past = false }) {
             </div>
           ) : null}
 
-          {!locked ? (
-            <form className="flex gap-2" onSubmit={(event) => { event.preventDefault(); if (instruction.trim()) run('revise', () => apiFetch(`/plans/${plan.id}/revise`, { method: 'POST', body: { instruction } }), 'Asked AI to revise it', { inProgress: true }).then(() => setInstruction('')); }}>
-              <Input id="plan-instruction" className="min-w-0 flex-1" aria-label="Ask AI to change the plan" value={instruction} onChange={(event) => setInstruction(event.target.value)} placeholder="Ask AI to change it: keep the afternoon clear" />
-              <Button type="submit" variant="outline" size="sm" disabled={!instruction.trim() || busy || drafting || past}><Sparkles aria-hidden="true" /> {busy === 'revise' ? 'Asking…' : 'Revise'}</Button>
-            </form>
-          ) : null}
         </section>
       </div>
     </div>

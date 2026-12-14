@@ -225,8 +225,8 @@ private struct PlanningOverlay: View {
     }
 }
 
-/// Changes to a block you have not saved yet: a new start time and length, a lock, or removal.
-private struct BlockChange { var start: Int?; var minutes: Int?; var pinned: Bool?; var removed = false }
+/// Changes to a block you have not saved yet: a new start time and length, or removal (a lock is saved at once, not kept here).
+private struct BlockChange { var start: Int?; var minutes: Int?; var removed = false }
 
 struct PlanBody: View {
     @Environment(AppSession.self) private var session
@@ -254,7 +254,6 @@ struct PlanBody: View {
             changed.startLocal = "\(Clock.day(block.startLocal))T\(Clock.text(start))"
             changed.endLocal = "\(Clock.day(block.startLocal))T\(Clock.text(start + minutes))"
             changed.minutes = minutes
-            if let pinned = edit.pinned { changed.pinned = pinned }
             return changed
         }
     }
@@ -277,8 +276,12 @@ struct PlanBody: View {
                 .padding(10).background(Theme.raised, in: RoundedRectangle(cornerRadius: 6))
             }
             if !plan.isLocked && !plan.isDrafting {
-                Text(ignoredCount > 0 ? "Ignoring \(ignoredCount) \(ignoredCount == 1 ? "event" : "events"). Re-run to use the free time. Your calendar is unchanged." : "Tap a meeting to ignore it, then Re-run. Your calendar is unchanged.")
-                    .font(Theme.small).foregroundStyle(Theme.secondary)
+                let lockedCount = current.filter { $0.pinned == true }.count
+                VStack(alignment: .leading, spacing: 3) {
+                    hint("Drag a block to move it, or pull its top or bottom edge to change its length. Save or Approve & book keeps the changes.")
+                    hint("Lock a block to keep it where it is: Re-run and Ask AI replan everything else around it. A lock is saved straight away." + (lockedCount > 0 ? " \(lockedCount) locked now." : ""))
+                    hint(ignoredCount > 0 ? "Ignoring \(ignoredCount) \(ignoredCount == 1 ? "event" : "events"). Re-run to use the free time. Your calendar is unchanged." : "Tap a meeting to ignore it, then Re-run. Your calendar is unchanged.")
+                }
             }
             if let rules = plan.rules, !rules.isEmpty {
                 DisclosureGroup {
@@ -361,7 +364,7 @@ struct PlanBody: View {
             }
             Button(busy == "rerun" ? "Planning…" : "Re-run") { Task { await rerun() } }.buttonStyle(.quiet)
                 .disabled(plan.isDrafting || past)
-                .help("Plan again from scratch with the same request, counting ignored events as free. Replaces your edits, but keeps blocks you locked.")
+                .help("Plan again from scratch with the same request, counting ignored events as free. Replaces every block that is not locked.")
             if !primaryFirst { bookButton(current) }
         }
         Button("Discard") { Task { await discard() } }.buttonStyle(.quiet)
@@ -413,11 +416,31 @@ struct PlanBody: View {
         .frame(maxWidth: plan.kind == "week" && !phone ? nil : .infinity)
     }
 
+    private func hint(_ text: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text("•")
+            Text(text).fixedSize(horizontal: false, vertical: true)
+        }
+        .font(Theme.small).foregroundStyle(Theme.secondary)
+    }
+
     private func blockList(_ current: [PlanBlock]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             GroupHeaderPlain(title: "Blocks", count: current.count)
+            if !plan.isLocked {
+                // Above the blocks: it changes the whole plan, not one block. Locked blocks stay.
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Ask AI to change the plan (locked blocks stay)").font(Theme.small.weight(.medium)).foregroundStyle(Theme.secondary)
+                    HStack {
+                        TextField("For example: keep the afternoon clear", text: $instruction).textFieldStyle(.roundedBorder)
+                            .onSubmit { Task { await revise() } }
+                        Button { Task { await revise() } } label: { Label(busy == "revise" ? "Asking…" : "Revise", icon: "sparkles") }
+                            .buttonStyle(.quiet).disabled(instruction.trimmingCharacters(in: .whitespaces).isEmpty || busy != nil || plan.isDrafting || past)
+                    }
+                }
+            }
             ForEach(current) { block in
-                BlockRow(block: block, locked: plan.isLocked, showDay: plan.kind == "week", note: placementNote(block, current)) { change in
+                BlockRow(block: block, locked: plan.isLocked, showDay: plan.kind == "week", note: placementNote(block, current), lockEnabled: busy == nil && !plan.isDrafting, toggleLock: { Task { await setLock(block, !(block.pinned ?? false), current) } }) { change in
                     var edit = edits[block.id] ?? BlockChange()
                     change(&edit)
                     edits[block.id] = edit
@@ -436,14 +459,6 @@ struct PlanBody: View {
             if !plan.deferred.isEmpty {
                 Text("Did not fit").font(Theme.small.weight(.medium)).foregroundStyle(Theme.secondary).padding(.top, 4)
                 ForEach(plan.deferred, id: \.taskId) { Text("\($0.title ?? "Task \($0.taskId)"): \(Clock.localize($0.reason ?? ""))").font(Theme.small).foregroundStyle(Theme.secondary) }
-            }
-            if !plan.isLocked {
-                HStack {
-                    TextField("Ask AI to change it: keep the afternoon clear", text: $instruction).textFieldStyle(.roundedBorder)
-                        .onSubmit { Task { await revise() } }
-                    Button { Task { await revise() } } label: { Label(busy == "revise" ? "Asking…" : "Revise", icon: "sparkles") }
-                        .buttonStyle(.quiet).disabled(instruction.trimmingCharacters(in: .whitespaces).isEmpty || busy != nil || plan.isDrafting || past)
-                }.padding(.top, 4)
             }
         }
     }
@@ -541,17 +556,33 @@ struct PlanBody: View {
         }
     }
 
+    /// A lock is saved the moment it is set (with what you changed so far), so it is never lost to a re-run, a revision or leaving the page.
+    private func setLock(_ block: PlanBlock, _ pinned: Bool, _ current: [PlanBlock]) async {
+        var blocks = current
+        if let index = blocks.firstIndex(where: { $0.id == block.id }) { blocks[index].pinned = pinned }
+        await run("lock-block", success: pinned ? "Locked \(block.title): a re-run keeps it here" : "Unlocked \(block.title)") { try await save(blocks) }
+    }
+
     private func add() async {
         guard let id = addID else { return }
         addID = nil
-        await run("add") { try await session.client().send("POST", "/plans/\(plan.id)/tasks", body: TaskBody(taskId: id)) }
+        let current = blocks
+        await run("add") {
+            if dirty { _ = try await save(current) }
+            return try await session.client().send("POST", "/plans/\(plan.id)/tasks", body: TaskBody(taskId: id))
+        }
     }
 
     private func revise() async {
         let text = instruction.trimmingCharacters(in: .whitespaces)
         guard !text.isEmpty else { return }
         instruction = ""
-        await run("revise", progress: "Asked AI to revise it") { try await started(session.client().send("POST", "/plans/\(plan.id)/revise", body: InstructionBody(instruction: text, engine: DevicePlanner.engine))) }
+        // The AI works from what is saved, so what you changed so far is saved first.
+        let current = blocks
+        await run("revise", progress: "Asked AI to revise it") {
+            if dirty { _ = try await save(current) }
+            return try await started(session.client().send("POST", "/plans/\(plan.id)/revise", body: InstructionBody(instruction: text, engine: DevicePlanner.engine)))
+        }
     }
 
     /// A plan the API left waiting on this device's AI model is answered by it.
@@ -590,6 +621,9 @@ private struct BlockRow: View {
     var showDay: Bool
     /// The block is over a meeting, outside working hours or on another block: allowed, with a quiet note.
     var note: String? = nil
+    /// Setting or clearing the lock saves at once; it is off while another change is under way.
+    var lockEnabled = true
+    var toggleLock: () -> Void = {}
     var edit: ((inout BlockChange) -> Void) -> Void
 
     var body: some View {
@@ -605,9 +639,12 @@ private struct BlockRow: View {
                 Spacer()
                 if !locked {
                     HStack(spacing: 0) {
-                        Button { edit { $0.pinned = !(block.pinned ?? false) } } label: { Lucide(block.pinned == true ? "lock" : "lock-open").frame(width: 28, height: 28).contentShape(Rectangle()) }
-                            .buttonStyle(.hover).foregroundStyle(block.pinned == true ? Theme.primary : Theme.secondary)
-                            .help(block.pinned == true ? "Locked: a re-run keeps it where it is. Click to unlock" : "Lock it so a re-run keeps it where it is")
+                        Button { toggleLock() } label: {
+                            Label(block.pinned == true ? "Locked" : "Lock", icon: block.pinned == true ? "lock" : "lock-open").font(Theme.small.weight(block.pinned == true ? .semibold : .regular))
+                                .padding(.horizontal, 8).frame(height: 28).contentShape(Rectangle())
+                        }
+                            .buttonStyle(.hover).foregroundStyle(block.pinned == true ? Theme.accent : Theme.secondary).disabled(!lockEnabled)
+                            .help(block.pinned == true ? "Locked: Re-run and Ask AI leave it where it is. Click to unlock" : "Lock it so Re-run and Ask AI leave it where it is")
                             .accessibilityLabel(block.pinned == true ? "Unlock \(block.title)" : "Lock \(block.title)")
                             .accessibilityAddTraits(block.pinned == true ? .isSelected : [])
                         Button { edit { $0.removed = true } } label: { Lucide("x").frame(width: 28, height: 28).contentShape(Rectangle()) }.buttonStyle(.hover).foregroundStyle(Theme.secondary).help("Remove from the plan")
