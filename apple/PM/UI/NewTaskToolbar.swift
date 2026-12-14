@@ -35,6 +35,18 @@ extension View {
 }
 
 extension View {
+    /// "Show sidebar" at the leading end of the iPhone's tab pages, when the window has room for the sidebar (an iPhone Duo opened out
+    /// and then hidden it). Nothing on a narrow window, on the iPad or on the Mac.
+    @ViewBuilder func sidebarToolbar() -> some View {
+        #if os(macOS)
+        self
+        #else
+        modifier(SidebarToolbar())
+        #endif
+    }
+}
+
+extension View {
     /// Sync as a toolbar item on the iPhone, for Today and In Progress. The Mac and the iPad have it in every page's toolbar already
     /// (`newTaskToolbar`), beside Settings.
     @ViewBuilder func syncToolbar() -> some View {
@@ -111,13 +123,32 @@ private struct SyncIcon: View {
 }
 
 #if !os(macOS)
-private struct SyncToolbar: ViewModifier {
-    @Environment(AppSession.self) private var session
+private struct SidebarToolbar: ViewModifier {
+    @Environment(AppRouter.self) private var router
     @Environment(\.horizontalSizeClass) private var sizeClass
 
     func body(content: Content) -> some View {
-        // On the iPad (regular width) Sync is in every page's toolbar already (`newTaskToolbar`), beside Settings.
-        if sizeClass == .compact {
+        if sizeClass == .regular && router.usesTabs {
+            content.toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button { router.sidebarHidden = false } label: { Lucide("panel-left", size: 20).foregroundStyle(Theme.primary) }
+                        .accessibilityLabel("Show sidebar")
+                }
+            }
+        } else {
+            content
+        }
+    }
+}
+
+private struct SyncToolbar: ViewModifier {
+    @Environment(AppSession.self) private var session
+    @Environment(AppRouter.self) private var router
+
+    func body(content: Content) -> some View {
+        // On the iPad (regular width) Sync is in every page's toolbar already (`newTaskToolbar`), beside Settings. An open Duo with its
+        // sidebar hidden has the iPhone's tabs, so it gets Sync here.
+        if router.usesTabs {
             content.toolbar {
                 // Search and sync are two buttons, not one pill: a fixed gap keeps the toolbar from drawing them as a group.
                 ToolbarSpacer(.fixed, placement: .topBarTrailing)
@@ -167,10 +198,9 @@ private struct NewTaskToolbar: ViewModifier {
 
 private struct LauncherToolbar: ViewModifier {
     @Environment(AppRouter.self) private var router
-    @Environment(\.horizontalSizeClass) private var sizeClass
 
     func body(content: Content) -> some View {
-        if sizeClass == .regular {
+        if !router.usesTabs {
             content
         } else {
             content

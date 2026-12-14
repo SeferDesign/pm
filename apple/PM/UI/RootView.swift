@@ -9,6 +9,8 @@ struct RootView: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var launcher = LauncherModel()
     #endif
+    /// The split view's columns. On an iPhone that has room for them (a Duo opened out) hiding the sidebar swaps to the iPhone's tabs.
+    @State private var columns = NavigationSplitViewVisibility.automatic
 
     var body: some View {
         @Bindable var router = router
@@ -54,6 +56,8 @@ struct RootView: View {
             }
         }
         .onChange(of: sizeClass, initial: true) { _, size in router.compact = size == .compact }
+        // "Show sidebar" on the iPhone's tabs brings the split view back with its sidebar open.
+        .onChange(of: router.sidebarHidden) { _, hidden in if !hidden { columns = .all } }
         .sheet(isPresented: $router.showNewTask, onDismiss: { router.newTaskText = ""; router.newTaskClient = nil; router.newTaskProjectRef = nil; router.newTaskProjectId = nil }) {
             NewTaskView(clientSlug: router.newTaskClient, projectId: router.newTaskProjectId, projectRef: router.newTaskProjectRef, prefill: router.newTaskText).environment(session)
         }
@@ -65,12 +69,24 @@ struct RootView: View {
         #if os(macOS)
         window(router: router)
         #else
-        if sizeClass == .regular { window(router: router) } else { PhoneRoot() }
+        if sizeClass == .regular && !(router.sidebarHidden && !Platform.hasTaskPane) { window(router: router) } else { PhoneRoot() }
         #endif
     }
 
+    private var columnVisibility: Binding<NavigationSplitViewVisibility> {
+        Binding(
+            get: { columns },
+            set: {
+                columns = $0
+                #if !os(macOS)
+                if !Platform.hasTaskPane { router.sidebarHidden = $0 == .detailOnly }
+                #endif
+            }
+        )
+    }
+
     private func window(router: AppRouter) -> some View {
-        NavigationSplitView {
+        NavigationSplitView(columnVisibility: columnVisibility) {
             Sidebar()
                 .navigationSplitViewColumnWidth(min: 190, ideal: 220, max: 280)
         } detail: {
@@ -148,7 +164,7 @@ private struct TaskPane: ViewModifier {
 
     func body(content: Content) -> some View {
         #if !os(macOS)
-        if sizeClass == .compact || router.taskOpening == .page { content } else { pane(content) }
+        if router.usesTabs || router.taskOpening == .page { content } else { pane(content) }
         #else
         if router.taskOpening == .page { content } else { pane(content) }
         #endif

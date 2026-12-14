@@ -120,6 +120,14 @@ final class AppRouter {
     /// Whether the window is too narrow for a pane or a page (an iPad in a compact layout shows the iPhone's), so tasks are sheets.
     var compact = false
 
+    /// Whether the sidebar is hidden on an iPhone with room for one (an iPhone Duo opened out). There the pages are the iPhone's own
+    /// (a tab bar and More) until the sidebar is shown again; the iPad and the Mac keep their split view either way.
+    var sidebarHidden = false
+
+    /// Whether the pages are laid out with the iPhone's tab bar: a narrow window, or an open Duo whose sidebar is hidden. Tasks are
+    /// sheets then, and the search item is in each page's toolbar.
+    var usesTabs: Bool { compact || (sidebarHidden && !Platform.hasTaskPane) }
+
     /// Whether a task opens as a page pushed onto the navigation stack, rather than beside the list (or in a sheet on the iPhone).
     var opensTasksAsPages: Bool { !compact && Platform.hasTaskPane && taskOpening == .page }
 
