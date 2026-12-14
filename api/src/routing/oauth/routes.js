@@ -265,9 +265,13 @@ export function createOAuthRouters(store, { publicApiUrl, publicAppUrl } = {}) {
       if (!token || token.revoked_at || token.client_id !== client.client_id) {
         return oauthError(res, 400, 'invalid_grant', 'The refresh token is invalid, expired, or revoked');
       }
-      // A refresh token works once. Seeing one again after the grace period means it leaked, so end the whole grant.
+      // A refresh token works once. Seeing one again after the grace period means either it leaked, or the app never received the
+      // answer that replaced it (a phone suspends an app, or loses signal, with a refresh in flight, and then still holds the old
+      // token). It is only a leak if the token that replaced it was used as well: when this is the last token the grant used and it
+      // still holds an unspent one, the app lost an answer, so it is given a new pair rather than signed out (the unspent token,
+      // which never reached anyone, is thrown away). Otherwise the whole grant ends.
       if (token.used_at) {
-        if (token.used_seconds_ago > refreshReuseGraceSeconds) {
+        if (token.used_seconds_ago > refreshReuseGraceSeconds && !await store.replaceUnreceivedOAuthRefreshToken(hash, token.grant_id)) {
           await store.revokeOAuthGrantById(token.grant_id);
           return oauthError(res, 400, 'invalid_grant', 'The refresh token was already used; the grant has been revoked');
         }

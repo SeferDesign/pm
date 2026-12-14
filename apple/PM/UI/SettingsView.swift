@@ -244,7 +244,7 @@ private struct ConnectionSection: View {
     }
 
     private func save() {
-        session.connection = Connection(url: url.trimmingCharacters(in: .whitespacesAndNewlines), token: token.trimmingCharacters(in: .whitespacesAndNewlines))
+        session.connection = Connection(url: url.trimmingCharacters(in: .whitespacesAndNewlines), token: token.trimmingCharacters(in: .whitespacesAndNewlines), oauth: session.connection.oauth)
         status = "Saved"
     }
 

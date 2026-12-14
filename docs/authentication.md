@@ -34,7 +34,7 @@ Besides a browser session, the API accepts:
 
 | Credential | Used by | Notes |
 | --- | --- | --- |
-| **OAuth access token** (`pmo_...`) | `pm login`, the Mac app | Browser sign-in (authorization code with PKCE) or a device code for a terminal with no browser. Tokens last an hour and renew themselves; each computer is listed under **Account settings → API keys → Connected apps** where you can disconnect it. |
+| **OAuth access token** (`pmo_...`) | `pm login`, the Mac app | Browser sign-in (authorization code with PKCE) or a device code for a terminal with no browser. Access tokens last an hour and renew themselves (the refresh token lasts 30 days from its last use, and each refresh replaces it; if a phone loses the answer to a refresh, the next one with the old token is given a new pair instead of ending the sign-in, while an older spent token shown again still ends it); each computer is listed under **Account settings → API keys → Connected apps** where you can disconnect it. |
 | **Personal API key** | scripts, `pm login --password` | Made under **Account settings → API keys**. Read only or read and write. |
 | `API_ACCESS_TOKEN` | the local stack's tooling and tests | One shared secret from `.env` (`local-development-api-token` locally). Production generates its own; nothing needs it there. |
 

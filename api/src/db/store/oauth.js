@@ -103,6 +103,25 @@ export const oauthMethods = {
     return result.affectedRows === 1;
   },
 
+  // For a refresh token shown again after it was spent. When it is the last one the grant used and the grant still holds an unspent
+  // one, the app never received the answer that issued that one (it was suspended, or lost signal, as the answer arrived), so the
+  // unspent token is thrown away, never having reached anyone, and true says to issue a new pair. False means a token that was
+  // spent before a later one was used too, which only a leak explains.
+  async replaceUnreceivedOAuthRefreshToken(tokenHash, grantId) {
+    const [later] = await this.pool.execute(
+      `SELECT COUNT(*) AS n FROM oauth_tokens
+       WHERE grant_id = ? AND kind = 'refresh' AND token_hash <> ? AND used_at IS NOT NULL
+         AND used_at >= (SELECT used_at FROM (SELECT used_at FROM oauth_tokens WHERE token_hash = ?) AS spent)`,
+      [grantId, tokenHash, tokenHash]
+    );
+    if (Number(later[0].n) > 0) return false;
+    const [result] = await this.pool.execute(
+      `DELETE FROM oauth_tokens WHERE grant_id = ? AND kind = 'refresh' AND used_at IS NULL AND expires_at > UTC_TIMESTAMP()`,
+      [grantId]
+    );
+    return result.affectedRows > 0;
+  },
+
   async getOAuthGrantsByUser(userId) {
     const [rows] = await this.pool.execute(
       `SELECT g.id, g.client_id, c.client_name, g.scope, g.created_at, g.last_used_at

@@ -46,7 +46,9 @@ nonisolated enum Keychain {
             UserDefaults.standard.set(data, forKey: defaultsKey(account))
             return true
         }
-        delete(account)
+        // Changed in place, so a refresh token the server has just replaced is never lost between deleting the old item and adding the new one.
+        let update = SecItemUpdate(query(account) as CFDictionary, [kSecValueData as String: data, kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock] as CFDictionary)
+        if update == errSecSuccess { return true }
         var item = query(account)
         item[kSecValueData as String] = data
         item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
@@ -78,6 +80,13 @@ nonisolated enum Keychain {
     }
 
     static func deleteTokens() { delete(tokensAccount) }
+
+    /// The tokens a refresh has since saved, when there are some for the same sign-in. A `Connection` keeps the tokens it was loaded
+    /// with, so a client built from it later would otherwise start with a refresh token the server has already replaced.
+    static func newer(_ tokens: OAuthTokens) -> OAuthTokens {
+        guard let saved = readTokens(), saved.clientId == tokens.clientId, saved.expiresAt > tokens.expiresAt else { return tokens }
+        return saved
+    }
 
     private static let encoder: JSONEncoder = {
         let encoder = JSONEncoder()
