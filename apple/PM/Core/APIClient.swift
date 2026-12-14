@@ -78,7 +78,7 @@ nonisolated struct APIClient: Sendable {
     }
 
     /// How long to wait before trying a call again, or nil to give up. A read (GET) is tried again, up to twice, when the connection
-    /// dropped or timed out (the Mac has just woken, pm is restarting) or pm's proxy answered 502, 503 or 504. A call that changes
+    /// dropped or timed out (the Mac has just woken, pm is restarting) or pm answered 429 (too many requests, with a moment to wait) or its proxy 502, 503 or 504. A call that changes
     /// something is only repeated when it cannot have reached the server (the connection was refused), so nothing is done twice.
     nonisolated static func retryDelay(method: String, error: Error? = nil, status: Int? = nil, retryAfter: String? = nil, attempt: Int) -> Double? {
         guard attempt < 2 else { return nil }
@@ -91,7 +91,7 @@ nonisolated struct APIClient: Sendable {
             default: return nil
             }
         }
-        if let status, method == "GET", [502, 503, 504].contains(status) { return min(5, retryAfter.flatMap(Double.init) ?? step) }
+        if let status, method == "GET", [429, 502, 503, 504].contains(status) { return min(5, retryAfter.flatMap(Double.init) ?? step) }
         return nil
     }
 

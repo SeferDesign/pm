@@ -12,7 +12,7 @@ struct APIClientRetryTests {
         #expect(APIClient.retryDelay(method: "GET", error: URLError(.timedOut), attempt: 0) == 0.7)
         // A timeout already took 30 s: once is enough.
         #expect(APIClient.retryDelay(method: "GET", error: URLError(.timedOut), attempt: 1) == nil)
-        for status in [502, 503, 504] { #expect(APIClient.retryDelay(method: "GET", status: status, attempt: 0) == 0.7) }
+        for status in [429, 502, 503, 504] { #expect(APIClient.retryDelay(method: "GET", status: status, attempt: 0) == 0.7) }
         #expect(APIClient.retryDelay(method: "GET", status: 503, retryAfter: "3", attempt: 0) == 3)
         #expect(APIClient.retryDelay(method: "GET", status: 503, retryAfter: "120", attempt: 0) == 5)
     }
