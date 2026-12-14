@@ -22,7 +22,7 @@ struct PhoneRoot: View {
     ].map { ($0.0, $0.1.filter { ![.today, .plan, .tasks].contains($0) }) }
 
     var body: some View {
-        TabView(selection: $tab) {
+        TabView(selection: tabSelection) {
             tabItem("Today", Route.today.icon, .home) { page { TodayScreen() } }
             tabItem("Plan", Route.plan.icon, .plan) { page { PlanScreen() } }
             tabItem("Tasks", Route.tasks.icon, .tasks) { page { TasksScreen() } }
@@ -54,6 +54,17 @@ struct PhoneRoot: View {
         .onChange(of: router.route) { _, route in follow(route) }
         .onChange(of: tab) { _, tab in report(tab) }
         .onAppear { follow(router.route) }
+    }
+
+    /// Tapping the tab you are on again goes back to its top level: the More list, from a page of it and what that pushed.
+    private var tabSelection: Binding<PhoneTab> {
+        Binding(
+            get: { tab },
+            set: { value in
+                if value == tab, value == .more { moreRoute = nil; router.path = [] }
+                tab = value
+            }
+        )
     }
 
     private func tabItem<Content: View>(_ title: String, _ icon: String, _ value: PhoneTab, @ViewBuilder content: () -> Content) -> some TabContent<PhoneTab> {

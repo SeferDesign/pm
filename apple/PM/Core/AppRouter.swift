@@ -178,8 +178,10 @@ final class AppRouter {
         }
     }
 
+    /// Goes to a page. Choosing the page you are already on (Today, while a project, client, note or task page is pushed on it) goes back
+    /// to its top level, as tapping an item of any navigation does.
     func show(_ route: Route) {
-        self.route = route
+        if route == self.route { path = [] } else { self.route = route }
     }
 
     /// Pushes a page the sidebar does not list (Onboard Client, New Meeting, Linear) onto the page it was opened from, so Back returns to it.
