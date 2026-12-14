@@ -47,8 +47,9 @@ if [[ ! -d "$SOURCE_APP" ]]; then
 fi
 
 DEST_APP="$DESTINATION_DIR/PM.app"
-# A running copy keeps the old binary open; quit it first so the new one launches.
-pkill -x PM 2>/dev/null || true
+# A running copy keeps the old binary open; quit it first so the new one launches. It is asked to quit, not killed, so a recording
+# in progress asks first; if it stays running, the install stops here and the old copy is left alone.
+"$SCRIPT_DIR/quit_mac.sh"
 if [[ -w "$DESTINATION_DIR" ]]; then
   rm -rf "$DEST_APP"
   ditto "$SOURCE_APP" "$DEST_APP"

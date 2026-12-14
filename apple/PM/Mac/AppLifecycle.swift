@@ -2,11 +2,15 @@
 import AppKit
 import UserNotifications
 
-/// Keeps a recording from being lost to a quit: asking to quit while a meeting records stops it first (what was recorded is kept and
-/// transcribed at the next launch, or straight away if pm stays open), instead of killing it mid-file.
+/// Keeps a recording from being lost to a quit: asking to quit while a meeting records asks first, then stops it (what was recorded is
+/// kept and transcribed at the next launch, or straight away if pm stays open), instead of killing it mid-file. A restart to install
+/// a new build (`make install-mac`, `make run`) is a quit too, and `kill` or `pkill` (SIGTERM, SIGHUP) is turned into one.
 @MainActor
 final class PMAppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelegate {
+    private var signalSources: [DispatchSourceSignal] = []
+
     func applicationDidFinishLaunching(_ notification: Notification) {
+        routeTerminationSignalsThroughQuit()
         // With the window closed (menu bar only) the launcher and panels still follow the chosen appearance.
         AppearanceMode.applyStored()
         DiagnosticsCollector.shared.start()
@@ -19,6 +23,18 @@ final class PMAppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCe
                 if !Self.hasOpenWindow { await Shared.session.loadOverview() }
                 try? await Task.sleep(for: .seconds(60))
             }
+        }
+    }
+
+    /// By default SIGTERM ends the process on the spot, with no quit and so no question. Handled here it asks to quit like ⌘Q does, so
+    /// a script or a person running `pkill PM` cannot cut a recording off. (SIGKILL cannot be caught, and is not meant to be.)
+    private func routeTerminationSignalsThroughQuit() {
+        for number in [SIGTERM, SIGHUP] {
+            signal(number, SIG_IGN)
+            let source = DispatchSource.makeSignalSource(signal: number, queue: .main)
+            source.setEventHandler { NSApp.terminate(nil) }
+            source.resume()
+            signalSources.append(source)
         }
     }
 
@@ -47,9 +63,11 @@ final class PMAppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCe
         if !Self.isSystemShutdown {
             let alert = NSAlert()
             alert.messageText = "pm is recording a meeting"
-            alert.informativeText = "If you quit now the recording stops. What has been recorded is kept and transcribed."
+            alert.informativeText = "If you quit or restart pm now the recording stops. What has been recorded is kept and transcribed."
             alert.addButton(withTitle: "Keep Recording")
             alert.addButton(withTitle: "Stop and Quit")
+            // The quit may have come from a script or another app: bring the question to the front.
+            NSApp.activate(ignoringOtherApps: true)
             guard alert.runModal() == .alertSecondButtonReturn else { return .terminateCancel }
         }
         model.stopMeeting()
