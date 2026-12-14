@@ -58,6 +58,9 @@ struct NewTaskView: View {
     /// "Me (rob)": the account that makes the task at the chosen place.
     private var meLabel: String { (parent.map { Optional($0.source) } ?? chosen?.source).flatMap { assignees[$0] }.map { "Me (\($0))" } ?? "Me" }
     private var dueDateAllowed: Bool { parent.map { $0.source != "github" } ?? chosen?.supportsDueDate ?? true }
+    /// "Create task & start agent" needs a folder to work in: the chosen project's repository on this Mac.
+    private var chosenProject: Project? { projects.first { $0.id == project } }
+    private var canStartAgent: Bool { parent == nil && !(chosenProject?.repos ?? []).isEmpty }
     private var canCreate: Bool {
         guard !saving, !title.trimmingCharacters(in: .whitespaces).isEmpty else { return false }
         return parent != nil || (project != 0 && (destinations == nil || !destination.isEmpty))
@@ -71,8 +74,13 @@ struct NewTaskView: View {
             HStack {
                 if let error { Text(error).font(Theme.small).foregroundStyle(Theme.danger).lineLimit(2) }
                 Spacer()
-                Button("Cancel") { close() }.keyboardShortcut(.cancelAction).buttonStyle(.quiet)
-                Button(saving ? "Creating…" : "Create task") { Task { await create() } }
+                Button { close() } label: { Label("Cancel", icon: "x") }.keyboardShortcut(.cancelAction).buttonStyle(.quiet)
+                if parent == nil {
+                    Button { Task { await create(startAgent: true) } } label: { Label("Create task & start agent", icon: "rocket") }
+                        .buttonStyle(.quiet).disabled(!canCreate || !canStartAgent)
+                        .help(canStartAgent ? "Make the task and start an agent on it" : "Set the project's repository folder first, so an agent has somewhere to work")
+                }
+                Button { Task { await create() } } label: { Label(saving ? "Creating…" : "Create task", icon: "plus") }
                     .keyboardShortcut(.defaultAction).buttonStyle(.prominent).disabled(!canCreate)
             }
             .padding(12)
@@ -83,8 +91,8 @@ struct NewTaskView: View {
             form
                 .navigationTitle("New task").navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("Cancel") { close() } }
-                    ToolbarItem(placement: .confirmationAction) { Button(saving ? "Creating…" : "Create") { Task { await create() } }.disabled(!canCreate) }
+                    ToolbarItem(placement: .cancellationAction) { Button { close() } label: { Label("Cancel", icon: "x") } }
+                    ToolbarItem(placement: .confirmationAction) { Button { Task { await create() } } label: { Label(saving ? "Creating…" : "Create", icon: "plus") }.disabled(!canCreate) }
                 }
         }
         #endif
@@ -176,6 +184,14 @@ struct NewTaskView: View {
             }
             #if !os(macOS)
             if let error { Section { Text(error).font(Theme.small).foregroundStyle(Theme.danger) } }
+            if parent == nil {
+                Section {
+                    Button { Task { await create(startAgent: true) } } label: { Label("Create task & start agent", icon: "rocket") }
+                        .disabled(!canCreate || !canStartAgent)
+                } footer: {
+                    if !canStartAgent { Text("Set the project's repository folder first, so an agent has somewhere to work.") }
+                }
+            }
             #endif
         }
         .formStyle(.grouped)
@@ -252,7 +268,7 @@ struct NewTaskView: View {
         }
     }
 
-    private func create() async {
+    private func create(startAgent: Bool = false) async {
         saving = true
         error = nil
         defer { saving = false }
@@ -272,6 +288,10 @@ struct NewTaskView: View {
                 if let data = try? JSONEncoder().encode(all) { lastDestinations = String(decoding: data, as: UTF8.self) }
             }
             session.didChangeData()
+            // The task is made either way: the launch reports its own result, and asks which folder if the project has several.
+            if startAgent, parent == nil, let repos = chosenProject?.repos, !repos.isEmpty {
+                Task { await session.launch(taskId: made.id, projectRepos: repos) }
+            }
             // The new task is one tap away: the banner opens it (in the main window on the Mac).
             let open = BannerAction(label: "Open") {
                 Shared.router.openTask(made.id)

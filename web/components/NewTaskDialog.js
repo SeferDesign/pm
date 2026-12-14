@@ -2,10 +2,11 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Plus, UserRound, UserRoundX } from 'lucide-react';
+import { Plus, Rocket, UserRound, UserRoundX, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { sourceLabels, today } from '../lib/format.js';
+import { launch } from '../lib/launch.js';
 import BrandIcon from './BrandIcon.js';
 import RichSelect, { ColorDot } from './RichSelect.js';
 import { destinationKey as keyOf, destinationParts, supportsDueDate } from '../lib/destinations.js';
@@ -25,6 +26,7 @@ function lastChoice() {
  * Makes a GitHub issue, ClickUp task or Linear issue from a client and project. Opened from a client or project page,
  * those are chosen for you (the project's, if you are on one); elsewhere it starts from the last pair you used. It is
  * assigned to you unless you say otherwise, and goes to the project's first destination unless you pick another.
+ * "Create task & start agent" makes the task and starts an agent on it in one go, when the project has a repository folder to work in.
  * With a `parent` ({ id, title, source }) it makes a subtask of that task instead: it goes where the parent is (its project, and
  * its repository, list or team), so there is no client, project or place to choose.
  */
@@ -90,6 +92,9 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
     setAutoMerge(Boolean(chosen?.auto_merge));
   }, [projects, projectId]);
 
+  const chosenProject = projects.find((item) => String(item.id) === String(projectId));
+  const canStartAgent = Boolean(chosenProject?.repos?.length);
+
   const projectOptions = useMemo(() => projects.filter((item) => item.client_slug === clientSlug && connected(item)), [projects, clientSlug]);
 
   useEffect(() => {
@@ -119,6 +124,9 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
   async function create(event) {
     event.preventDefault();
     const chosen = destinations?.find((item) => keyOf(item) === destination);
+    // The button that submitted the form says whether an agent starts too.
+    const startAgent = !parent && canStartAgent && event.nativeEvent?.submitter?.value === 'start';
+    const repos = chosenProject?.repos;
     setBusy(true);
     setProblem(null);
     try {
@@ -145,12 +153,16 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
       setBodyKey((key) => key + 1);
       setDueDate('');
       router.refresh();
+      // The task is made either way: the launch reports its own result (and asks which folder, if the project has several).
+      if (startAgent) launch({ taskId: made.id, repos });
     } catch (failure) {
       setProblem(failure.message);
     } finally {
       setBusy(false);
     }
   }
+
+  const cannotCreate = busy || !title.trim() || (!parent && (!projectId || (destinations !== null && !destination)));
 
   return (
     <>
@@ -223,9 +235,15 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
             </div>}
             {problem ? <p className="text-sm text-danger" role="alert">{problem}</p> : null}
             {open && !parent && clients.length === 0 && !problem ? <p className="text-xs text-muted-foreground">Connect a project to GitHub, ClickUp or Linear first, and it will be listed here.</p> : null}
-            <div className="flex justify-end gap-2">
-              <Button type="button" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
-              <Button type="submit" disabled={busy || !title.trim() || (!parent && (!projectId || (destinations !== null && !destination)))}>{busy ? 'Creating…' : parent ? 'Create subtask' : 'Create task'}</Button>
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button type="button" variant="ghost" onClick={() => setOpen(false)}><X aria-hidden="true" /> Cancel</Button>
+              <Button type="submit" name="intent" value="create" disabled={cannotCreate}><Plus aria-hidden="true" /> {busy ? 'Creating…' : parent ? 'Create subtask' : 'Create task'}</Button>
+              {parent ? null : (
+                <Button type="submit" name="intent" value="start" variant="outline" disabled={cannotCreate || !canStartAgent}
+                  title={canStartAgent ? 'Make the task and start an agent on it' : 'Set the project\'s repository folder first, so an agent has somewhere to work'}>
+                  <Rocket aria-hidden="true" /> Create task &amp; start agent
+                </Button>
+              )}
             </div>
           </form>
         </DialogContent>
