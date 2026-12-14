@@ -156,6 +156,23 @@ nonisolated struct PlanAheadSettings: Codable, Hashable, Sendable {
     }
 }
 
+/// The time the planner keeps clear for lunch on a day with no lunch of its own on the calendar: how long, and the window it goes in. Yours, at the server
+/// (`/planning/settings`); 0 minutes turns it off.
+nonisolated struct LunchSettings: Codable, Hashable, Sendable {
+    var lunchMinutes = 30
+    var lunchStart = "10:00"
+    var lunchEnd = "14:00"
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        lunchMinutes = try container.decodeIfPresent(Int.self, forKey: .lunchMinutes) ?? 30
+        lunchStart = try container.decodeIfPresent(String.self, forKey: .lunchStart) ?? "10:00"
+        lunchEnd = try container.decodeIfPresent(String.self, forKey: .lunchEnd) ?? "14:00"
+    }
+}
+
 nonisolated struct BlockEdit: Codable, Hashable, Sendable {
     var id: String
     var taskId: Int?

@@ -72,24 +72,40 @@ private struct BlockCell: View {
 }
 
 /// The lunch the plan assumed, across both columns: nothing on your calendar says lunch, so the plan keeps the time clear for it. Drawn as the plan's
-/// timeline draws it (a dashed outline, quiet), and said to be assumed.
+/// timeline draws it (a dashed outline, quiet: the dashes say it is assumed). Tapping it opens Settings → Planning, where its time and length are yours to change.
 private struct LunchRow: View {
     var span: PlanSpan
+    @Environment(AppRouter.self) private var router
+    #if os(macOS)
+    @Environment(\.openSettings) private var openSettings
+    #endif
 
     var body: some View {
         HStack(spacing: 10) {
             Color.clear.frame(width: TaskRow.leadingColumns, height: 1)
             Lucide("utensils", size: 14).foregroundStyle(Theme.tertiary).frame(width: 14, height: 14)
             Text("Lunch").font(Theme.body).foregroundStyle(Theme.secondary)
-            Chip("Assumed", icon: "circle-dashed", tint: Theme.secondary)
-                .help("Kept clear because nothing on your calendar says lunch")
             Spacer(minLength: 8)
             Chip("\(Clock.label(span.startLocal)) – \(Clock.label(span.endLocal))", icon: "clock", tint: Theme.secondary)
         }
         .padding(.horizontal, 14)
         .frame(height: 38)
         .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.divider, style: StrokeStyle(lineWidth: 1, dash: [4, 3])).padding(.horizontal, 4).padding(.vertical, 3) }
+        .contentShape(Rectangle())
+        .onTapGesture { open() }
+        .help("Kept clear because nothing on your calendar says lunch. Change when and for how long in Settings → Planning.")
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Lunch, assumed because nothing on your calendar says lunch, \(Clock.label(span.startLocal)) to \(Clock.label(span.endLocal))")
+        .accessibilityHint("Opens the planning settings")
+        .accessibilityAddTraits(.isButton)
+    }
+
+    private func open() {
+        #if os(macOS)
+        UserDefaults.standard.set("planning", forKey: "settings.pane")
+        openSettings()
+        #else
+        router.showSettings = true
+        #endif
     }
 }

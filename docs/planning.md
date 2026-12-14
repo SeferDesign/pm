@@ -245,7 +245,7 @@ choice on the calendar itself (on, except for read-only ones such as holidays).
 | Work day | 8:30am to 4:30pm |
 | Work days | Monday to Friday |
 | Breaks | none (for example `12pm-12:45pm`) |
-| Lunch | 30 minutes kept clear when no event says lunch, in a window of 10am to 2pm (0 turns it off) |
+| Lunch | 30 minutes kept clear when no event says lunch, in a window of 10am to 2pm (0 turns it off). Yours, like every setting here: on the web under Plan → Planning settings, in the Apple apps under Settings → Planning → Lunch. A plan already made keeps the lunch it was made with |
 | Plan by | project ("Client - project" events); or task. Pick the other when you make a plan, or change the default here |
 | Gap between blocks and around meetings | 10 minutes |
 | A task with no estimate and no subtasks | 60 minutes, stretched to as much as 90 or squeezed to as little as 30 to fit the gap it goes in |

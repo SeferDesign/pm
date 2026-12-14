@@ -75,6 +75,7 @@ private struct SettingsPaneForm: View {
             case .tasks: TaskOpeningSection()
             case .planning:
                 PlanAheadSection()
+                LunchSection()
                 CalendarsSection()
             case .agents: AgentAppSection()
             case .notifications: NotificationsSection()

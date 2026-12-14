@@ -4,7 +4,6 @@ import { blockLabel } from '../lib/combined.js';
 import { durationText } from '../lib/format.js';
 import { EventRow } from './EventList.js';
 import { TaskRow } from './TaskList.js';
-import { Badge } from './ui/badge.js';
 import { Clocked } from './Clocked.js';
 
 /** A block of the plan: whose time it is ("Client - Project"), for how long, and when. */
@@ -23,14 +22,17 @@ function BlockCell({ block, tasks }) {
   );
 }
 
-/** The lunch the plan assumed: nothing on your calendar says lunch, so it keeps the time clear. Quiet, dashed as the plan's timeline draws it. */
+/**
+ * The lunch the plan assumed: nothing on your calendar says lunch, so it keeps the time clear. Quiet, dashed as the plan's timeline draws it (the
+ * dashes say it is assumed). When and for how long is yours to change, in the planning settings.
+ */
 function LunchRow({ lunch }) {
   return (
     <div className="px-2 py-1.5">
-      <div className="flex min-h-9 items-center gap-3 rounded-md border border-dashed border-border px-2 text-sm text-muted-foreground">
+      <div className="flex min-h-9 items-center gap-3 rounded-md border border-dashed border-border px-2 text-sm text-muted-foreground" title="Kept clear because nothing on your calendar says lunch">
         <Utensils className="size-4 shrink-0" aria-hidden="true" />
         <span>Lunch</span>
-        <Badge variant="outline" className="px-1.5 py-0 text-[11px] font-normal" title="Kept clear because nothing on your calendar says lunch">Assumed</Badge>
+        <Link href="/plan/settings" className="text-xs underline underline-offset-4 hover:text-foreground">Change</Link>
         <span className="ml-auto inline-flex items-center gap-1 text-xs"><Clock className="size-3" aria-hidden="true" /><Clocked from={lunch.start_local} to={lunch.end_local} /></span>
       </div>
     </div>
