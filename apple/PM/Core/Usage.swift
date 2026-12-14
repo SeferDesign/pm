@@ -62,6 +62,19 @@ nonisolated struct LimitWindow: Decodable, Hashable, Sendable {
     var percent: Int?
     var resetsAt: String?
     var resetSince: Bool?
+    /// How far through the window it is (as of the reading), and where it ends if the pace holds (nil early in a window).
+    var elapsedPercent: Int?
+    var projectedPercent: Int?
+    /// `ahead`, `on_track` or `behind`; nil once the window has reset.
+    var pace: String?
+    var over: Bool?
+    var paceLabel: String? { over == true ? "At the limit" : ["ahead": "Ahead of pace", "on_track": "On track", "behind": "Behind pace"][pace ?? ""] }
+    /// "40% of the window is gone; at this pace it reaches 300%, so it would run out before it resets."
+    var paceText: String? {
+        guard let elapsedPercent else { return nil }
+        guard let projected = projectedPercent else { return "\(elapsedPercent)% of the window is gone." }
+        return "\(elapsedPercent)% of the window is gone; at this pace it " + (projected > 100 ? "reaches \(projected)%, so it would run out before it resets." : "ends at \(projected)%.")
+    }
 }
 
 nonisolated struct ProviderLimits: Decodable, Hashable, Sendable {

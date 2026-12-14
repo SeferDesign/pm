@@ -99,6 +99,30 @@ export function usageOf(rows) {
   };
 }
 
+const FIVE_HOURS = 5 * 3_600_000;
+const SEVEN_DAYS = 7 * 86_400_000;
+// Within this share of the window (10 points) of where it should be, the pace is on track, as for a retainer (`retainer.js`).
+const PACE_TOLERANCE = 0.1;
+// Too early in a window for "at this pace" to mean anything: a few minutes in, any use projects to far over the limit.
+const MIN_ELAPSED_FOR_PROJECTION = 0.05;
+
+/**
+ * How a limit window stands against how far through it is, as a retainer does: the share used (`utilization`, 0 to 1) against the share of
+ * the window gone at `at` (when the reading was made), with where it ends if the pace holds. A window that has not got far has no projection.
+ */
+export function windowPace({ utilization, resetsAt, length, name, at }) {
+  const elapsed = Math.min(Math.max((at - (resetsAt - length)) / length, 0), 1);
+  const gap = utilization - elapsed;
+  const pace = Math.abs(gap) <= PACE_TOLERANCE ? 'on_track' : gap > 0 ? 'ahead' : 'behind';
+  const projected = elapsed >= MIN_ELAPSED_FOR_PROJECTION ? Math.round((utilization / elapsed) * 100) : null;
+  const word = { on_track: 'On track', ahead: 'Ahead of pace', behind: 'Behind pace' }[pace];
+  const outcome = projected === null ? '' : projected > 100 ? `, heading for ${projected}%, so it would run out before it resets` : `, heading for ${projected}%`;
+  return {
+    elapsed_percent: Math.round(elapsed * 100), projected_percent: projected, pace, over: utilization >= 1,
+    message: `${word}: ${Math.round(utilization * 100)}% used with ${Math.round(elapsed * 100)}% of the ${name} window gone${outcome}.`
+  };
+}
+
 const unavailable = (reason) => ({ available: false, reason });
 
 /**
@@ -106,16 +130,18 @@ const unavailable = (reason) => ({ available: false, reason });
  * (utilization 0 to 1); a window that has reset since the reading no longer has a known percentage. Anything with no reading says so.
  */
 export function presentLimits(saved, now = Date.now()) {
-  const window = (item) => {
+  const claude = saved?.claude;
+  const asOf = claude ? Date.parse(claude.as_of) : NaN;
+  const window = (item, name, length) => {
     if (!item || !Number.isFinite(Number(item.utilization))) return null;
     const resetsAt = item.resets_at ? new Date(Number(item.resets_at) * 1000).toISOString() : null;
     const reset = resetsAt !== null && Date.parse(resetsAt) <= now;
-    return { percent: reset ? null : Math.round(Number(item.utilization) * 100), resets_at: resetsAt, reset_since: reset };
+    if (reset) return { percent: null, resets_at: resetsAt, reset_since: true };
+    return { percent: Math.round(Number(item.utilization) * 100), resets_at: resetsAt, reset_since: false, ...(resetsAt ? windowPace({ utilization: Number(item.utilization), resetsAt: Date.parse(resetsAt), length, name, at: Math.min(Number.isFinite(asOf) ? asOf : now, now) }) : {}) };
   };
-  const claude = saved?.claude;
   return {
     claude: claude && (claude.five_hour || claude.seven_day)
-      ? { available: true, as_of: claude.as_of, age_minutes: Math.max(Math.round((now - Date.parse(claude.as_of)) / 60_000), 0), five_hour: window(claude.five_hour), seven_day: window(claude.seven_day), source: claude.source || null }
+      ? { available: true, as_of: claude.as_of, age_minutes: Math.max(Math.round((now - Date.parse(claude.as_of)) / 60_000), 0), five_hour: window(claude.five_hour, '5-hour', FIVE_HOURS), seven_day: window(claude.seven_day, 'weekly', SEVEN_DAYS), source: claude.source || null }
       : unavailable('Limit not available: no reading of the Claude limits has been found on the Mac yet (they appear after Claude runs in T3 Code)')
   };
 }

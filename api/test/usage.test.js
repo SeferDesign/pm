@@ -22,6 +22,15 @@ test('a reading of the limits is shown with its age, and a window that reset sin
   const asOf = '2026-12-12T11:30:00Z';
   const limits = presentLimits({ claude: { as_of: asOf, five_hour: { utilization: 0.32, resets_at: now / 1000 + 3600 }, seven_day: { utilization: 0.19, resets_at: now / 1000 - 60 }, source: 'T3 Code provider log' } }, now);
   assert.deepEqual([limits.claude.available, limits.claude.age_minutes, limits.claude.five_hour.percent, limits.claude.seven_day.percent, limits.claude.seven_day.reset_since], [true, 30, 32, null, true]);
+  // Pace: the 5-hour window resets in 1h, so it was 70% gone at the reading; 32% used is behind it, and the weekly one has no pace once it has reset.
+  assert.deepEqual([limits.claude.five_hour.elapsed_percent, limits.claude.five_hour.pace, limits.claude.five_hour.projected_percent, limits.claude.five_hour.over], [70, 'behind', 46, false]);
+  assert.equal(limits.claude.seven_day.pace, undefined);
+  const hot = presentLimits({ claude: { as_of: asOf, five_hour: { utilization: 0.9, resets_at: now / 1000 + 3 * 3600 }, seven_day: { utilization: 0.5, resets_at: now / 1000 + 3.5 * 86400 } } }, now).claude;
+  assert.deepEqual([hot.five_hour.elapsed_percent, hot.five_hour.pace, hot.five_hour.projected_percent], [30, 'ahead', 300]);
+  assert.match(hot.five_hour.message, /^Ahead of pace: 90% used with 30% of the 5-hour window gone, heading for 300%, so it would run out before it resets\.$/);
+  assert.deepEqual([hot.seven_day.elapsed_percent, hot.seven_day.pace, hot.seven_day.projected_percent], [50, 'on_track', 101]);
+  // Right at the start of a window there is no projection to make.
+  assert.equal(presentLimits({ claude: { as_of: asOf, five_hour: { utilization: 0.1, resets_at: now / 1000 + 5 * 3600 - 60 } } }, now).claude.five_hour.projected_percent, null);
   const none = presentLimits({}, now);
   assert.equal(none.claude.available, false);
   assert.match(none.claude.reason, /^Limit not available/);

@@ -42,7 +42,12 @@ logs were read and how many files and messages were found, with a warning when
 
 *Claude:* the five-hour and weekly windows from the latest reading, with its age ("read 4 min ago"). They update when Claude runs in T3 Code, so
 the reading can be old; a window that has reset since the reading shows "reset since the last reading" instead of an old percentage. When Claude's
-five-hour or weekly window is at 80% or more, the Apple launcher says so. pm does not ask the providers for limits and never shows one it
+five-hour or weekly window is at 80% or more, the Apple launcher says so.
+
+**Pace.** Like a client's retainer, each window shows whether use is *ahead of*, *on track* or *behind* how far through the window it is
+(within 10 points of it is on track), with a "Pace" line on the bar and where the window ends if the pace holds ("at this pace it reaches 300%,
+so it would run out before it resets"). It is worked out as at the time of the reading, since the percentage is from then; there is no
+projection in the first 5% of a window, where any use would project to far more than the limit. A window at 100% says "At the limit". pm does not ask the providers for limits and never shows one it
 has not read.
 
 **Codex is not counted.** It keeps no sessions or limits on this Mac that pm could read (its `~/.codex/state_5.sqlite` has no input/output
@@ -52,7 +57,7 @@ split or prices), so an agent started in Codex shows no usage, and the Usage pag
 
 `POST /v1/usage` (the agent: `{ host, provider, from, to, rows: [{ day, model, branch, input_tokens, output_tokens, cache_read_tokens,
 cache_creation_tokens, messages, sessions, cost_usd }], limits? }`; the window replaces what that Mac sent for it, so sending it again changes
-nothing). `GET /v1/usage?by=day|week|month&days=` (the account), `GET /v1/usage/limits`, `GET /v1/tasks/:id/usage`, `GET /v1/clients/:ref/usage?days=`.
+nothing). `GET /v1/usage?by=day|week|month&days=` (the account), `GET /v1/usage/limits` (each window carries `elapsed_percent`, `projected_percent`, `pace`, `over` and a `message`), `GET /v1/tasks/:id/usage`, `GET /v1/clients/:ref/usage?days=`.
 
 ## Not done
 
