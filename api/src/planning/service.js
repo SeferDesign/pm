@@ -550,9 +550,9 @@ async function targetCalendar(deps, settings) {
 function eventDescription(task, block, listed = [], { links, locale, zone } = {}) {
   // Every description ends with a blank line and when pm added the event, in the planning time zone by its plain name ("Central",
   // not "CST"; the long name without "Standard Time" or "Daylight Time", which a zone with no name of its own keeps as "GMT+11").
-  const format = (timeZoneName, options) => new Intl.DateTimeFormat(locale || 'en-US', { timeZone: zone || 'UTC', timeZoneName, ...options });
-  const when = format('long', { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).formatToParts(Date.now());
-  const added = `Added by pm on ${when.map((part) => (part.type === 'timeZoneName' ? part.value.replace(/\s+(Standard|Daylight|Summer)?\s*Time$/, '').replace('Coordinated Universal', 'UTC') : part.value)).join('')}`;
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: zone || 'UTC', timeZoneName: 'long', weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).formatToParts(Date.now()).map((part) => [part.type, part.value]));
+  const name = parts.timeZoneName.replace(/\s+(Standard|Daylight|Summer)?\s*Time$/, '').replace('Coordinated Universal', 'UTC');
+  const added = `Added by pm on ${parts.weekday}, ${parts.month} ${parts.day} @ ${parts.hour}:${parts.minute} ${parts.dayPeriod} ${name}`;
   // Google Calendar reads a few HTML tags in a description, so each link is an anchor and a line break separates them.
   if (links) {
     const anchor = (url) => { const safe = url.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); return `<a href="${safe}">${safe}</a>`; };
