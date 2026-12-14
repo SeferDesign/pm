@@ -51,11 +51,39 @@ nonisolated enum MacBuildAddress {
     static var running: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "0" }
 }
 
+/// Whether this device is on a tailnet. Tailscale's own VPN interface carries an address from 100.64.0.0/10, which nothing else
+/// uses, so that is how it shows without asking Tailscale (an app cannot).
+nonisolated enum TailnetStatus {
+    /// An IPv4 address (as a number, most significant byte first) in 100.64.0.0/10.
+    static func isTailnetAddress(_ address: UInt32) -> Bool {
+        address & 0xFFC0_0000 == 0x6440_0000
+    }
+
+    static var isActive: Bool {
+        var list: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&list) == 0, let first = list else { return false }
+        defer { freeifaddrs(list) }
+        for pointer in sequence(first: first, next: { $0.pointee.ifa_next }) {
+            let entry = pointer.pointee
+            guard entry.ifa_flags & UInt32(IFF_UP) != 0, let address = entry.ifa_addr, address.pointee.sa_family == UInt8(AF_INET) else { continue }
+            let value = address.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { UInt32(bigEndian: $0.pointee.sin_addr.s_addr) }
+            if isTailnetAddress(value) { return true }
+        }
+        return false
+    }
+}
+
+/// Where the server says this person's Mac serves builds (`build_url` in `GET /preferences`).
+nonisolated private struct BuildSource: Decodable, Sendable {
+    var buildUrl: String?
+}
+
 @MainActor
 @Observable
 final class BuildUpdates {
     static let shared = BuildUpdates()
     private static let key = "macBuildAddress"
+    private static let learnedKey = "macBuildLearnedAddress"
 
     /// Where the Mac serves builds, as typed (or learned from a push). Empty until there is one.
     var address = UserDefaults.standard.string(forKey: BuildUpdates.key) ?? "" {
@@ -69,13 +97,35 @@ final class BuildUpdates {
     /// Whether the Mac has been asked and had nothing newer.
     private(set) var upToDate = false
 
+    /// Whether this device is on a tailnet right now (`TailnetStatus`), looked at again each time the Mac is asked.
+    private(set) var tailnetActive = TailnetStatus.isActive
+
     var origin: URL? { MacBuildAddress.origin(address) }
 
+    /// The server remembers where the Mac serves builds (`make send-iphone` tells it), so the address fills itself in, without a push
+    /// having been tapped. It is taken when it changes, so an address typed here is kept until the Mac says otherwise.
+    func learn(from session: AppSession) async {
+        guard let found: BuildSource = try? await session.get("/preferences") else { return }
+        learn(found.buildUrl)
+    }
+
+    func learn(_ served: String?) {
+        guard let served, MacBuildAddress.origin(served) != nil, served != UserDefaults.standard.string(forKey: Self.learnedKey) else { return }
+        UserDefaults.standard.set(served, forKey: Self.learnedKey)
+        address = served
+    }
+
     /// Asks the Mac (quickly: it may be asleep, or the phone off the tailnet). Does nothing until there is an address.
-    func check(fetch: (URL) async throws -> Data = BuildUpdates.fetch) async {
+    func check(tailnet: Bool = TailnetStatus.isActive, fetch: (URL) async throws -> Data = BuildUpdates.fetch) async {
+        tailnetActive = tailnet
         guard let origin else {
             available = nil; upToDate = false
             problem = address.trimmingCharacters(in: .whitespaces).isEmpty ? nil : "That is not a Tailscale address (https://name.your-tailnet.ts.net)."
+            return
+        }
+        guard tailnet else {
+            available = nil; upToDate = false
+            problem = "Tailscale is off on this device, so your Mac cannot be reached. Turn it on."
             return
         }
         checking = true
