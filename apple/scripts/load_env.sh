@@ -12,6 +12,13 @@ load_device_env() {
   DEVICE_ID="${DEVICE_ID:-}"
   SIMULATOR_ID="${SIMULATOR_ID:-}"
 
+  # A worktree starts without the git-ignored .env; link it in from the main checkout (a no-op anywhere else).
+  if [[ ! -e "$config_path" ]]; then
+    local setup
+    setup="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/scripts/worktree-setup.sh"
+    [[ -x "$setup" ]] && "$setup" --links >&2 || true
+  fi
+
   [[ -f "$config_path" ]] || return 0
 
   while IFS= read -r line || [[ -n "$line" ]]; do
