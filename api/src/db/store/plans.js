@@ -55,12 +55,13 @@ export const plansMethods = {
     return changed;
   },
 
-  /** Every T3 thread pm started for a task in the last two weeks, plus those it already follows: what `pm agent` checks. */
+  /** Every T3 thread pm started for a task in the last two weeks: what `pm agent` checks. A settled thread drops out, unless its pull
+   *  request is still open (the merge, and the move to In Review it can cause, comes after the thread is done). */
   async threadsToWatch() {
     const rows = await this.query(`SELECT DISTINCT l.task_id, l.result_url AS link FROM launches l
       WHERE l.action = 't3' AND l.status = 'done' AND l.result_url IS NOT NULL AND l.task_id IS NOT NULL
         AND l.finished_at > UTC_TIMESTAMP() - INTERVAL 14 DAY
-      AND NOT EXISTS (SELECT 1 FROM task_threads th WHERE th.task_id = l.task_id AND th.link = l.result_url AND th.status = 'settled')`);
+      AND NOT EXISTS (SELECT 1 FROM task_threads th WHERE th.task_id = l.task_id AND th.link = l.result_url AND th.status = 'settled' AND LOWER(COALESCE(th.pr_state, '')) <> 'open')`);
     return rows.map((row) => ({ task_id: row.task_id, link: row.link, thread_id: threadIdOf(row.link) }));
   },
 
