@@ -40,7 +40,7 @@ struct AgentAppSection: View {
     @State private var openApps = OpenApps()
 
     var body: some View {
-        SettingsSection("Agents") {
+        SettingsSection("Apps and Agents") {
             LabeledContent("Start agents in") {
                 RichMenuPicker(selection: Binding(get: { app }, set: { value in Task { await choose(value) } }), options: AgentApp.options())
             }
