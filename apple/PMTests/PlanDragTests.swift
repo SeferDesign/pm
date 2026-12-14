@@ -54,3 +54,35 @@ struct PlanDragTests {
         #expect(sent.contains("\"pinned\":true"))
     }
 }
+
+struct TodayScheduleTests {
+    private func event(_ title: String, _ start: String, _ end: String, allDay: Bool = false, days: [String] = ["2026-12-14"]) throws -> CalendarEvent {
+        let json = """
+        {"key":"\(title)@\(start)","title":"\(title)","all_day":\(allDay),"days":[\(days.map { "\"\($0)\"" }.joined(separator: ","))],"start_local":"\(start)","end_local":"\(end)"}
+        """
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        return try decoder.decode(CalendarEvent.self, from: Data(json.utf8))
+    }
+
+    private func block(_ title: String, _ start: String) -> PlanBlock {
+        PlanBlock(id: title, taskId: 1, title: title, startLocal: "2026-12-14T\(start)", endLocal: "2026-12-14T\(Clock.text(Clock.minutes(start) + 60))", minutes: 60, reason: nil, onCalendar: false)
+    }
+
+    @Test func theSidebarListsBlocksAndCalendarEventsTogetherByTime() throws {
+        let events = [
+            try event("Standup", "2026-12-14T09:00", "2026-12-14T09:15"),
+            try event("Offsite", "2026-12-14", "2026-12-14", allDay: true),
+            try event("Overnight", "2026-12-13T22:00", "2026-12-14T02:00"),
+            try event("Next week", "2026-12-21T10:00", "2026-12-21T11:00", days: ["2026-12-21"]),
+            try event("Call", "2026-12-14T11:00", "2026-12-14T12:00")
+        ]
+        let rows = TodaySchedule.rows(blocks: [block("Write copy", "11:00"), block("Fix footer", "09:30")], events: events, day: "2026-12-14")
+        // All-day first, then by time (an event that began yesterday counts from midnight); at the same minute an event comes before a block; another day's event is left out.
+        #expect(rows.map(\.id) == ["event-Offsite@2026-12-14", "event-Overnight@2026-12-13T22:00", "event-Standup@2026-12-14T09:00", "block-Fix footer", "event-Call@2026-12-14T11:00", "block-Write copy"])
+        let locale = Locale(identifier: "en_US")
+        #expect(TodaySchedule.label(events[0], day: "2026-12-14", locale: locale) == "9 AM")
+        #expect(TodaySchedule.label(events[1], day: "2026-12-14", locale: locale) == "All day")
+        #expect(TodaySchedule.label(events[2], day: "2026-12-14", locale: locale) == "Until 2 AM")
+    }
+}

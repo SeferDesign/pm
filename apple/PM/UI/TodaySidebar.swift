@@ -8,8 +8,8 @@ nonisolated struct TodayAgenda: Sendable {
     var problem: String?
 }
 
-/// The Today page's sidebar: the day's plan and the button that plans the day (or plans it again). The events are in the page's
-/// list, among the tasks. On the iPhone it is the top of the page instead of a column beside it.
+/// The Today page's sidebar: the day's plan and the button that plans the day (or plans it again), then the day's schedule: the plan's blocks
+/// with the events already on your calendar among them, greyed. The events are also in the page's own list, among the tasks. On the iPhone it is the top of the page instead of a column beside it.
 struct TodaySidebar: View {
     @Environment(AppSession.self) private var session
     @Environment(AppRouter.self) private var router
@@ -50,7 +50,7 @@ struct TodaySidebar: View {
     }
 }
 
-/// What the sidebar shows for a day: the plan's status and its buttons, then the events, then the plan's blocks.
+/// What the sidebar shows for a day: the plan's status and its buttons, then the day's schedule: the plan's blocks and, greyed, your calendar's events.
 struct TodayAgendaView: View {
     @Environment(AppRouter.self) private var router
     var agenda: TodayAgenda
@@ -68,7 +68,7 @@ struct TodayAgendaView: View {
             planBar(agenda.plan)
             Divider().overlay(Theme.divider)
             if showEvents { events }
-            if let plan = agenda.plan, !plan.isDrafting, !plan.blocks.isEmpty { blocks(plan) }
+            schedule
         }
         if inline {
             content
@@ -126,18 +126,38 @@ struct TodayAgendaView: View {
         }
     }
 
-    @ViewBuilder private func blocks(_ plan: Plan) -> some View {
-        GroupHeader(title: "Planned", count: plan.blocks.count, icon: "clock")
-        ForEach(plan.blocks) { block in
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(Clock.label(block.startLocal)).font(Theme.small).foregroundStyle(Theme.secondary).monospacedDigit().frame(width: 64, alignment: .leading)
-                Text(block.title).font(Theme.body).lineLimit(2)
-                Spacer(minLength: 0)
+    /// The plan's blocks (not while the AI is still drafting them) and the calendar's events, by time. Events are greyed and do nothing when tapped: they are
+    /// what the plan is made around, and pm only reads them.
+    @ViewBuilder private var schedule: some View {
+        let blocks = agenda.plan.map { $0.isDrafting ? [] : $0.blocks } ?? []
+        let rows = TodaySchedule.rows(blocks: blocks, events: agenda.events, day: day)
+        if !rows.isEmpty {
+            GroupHeader(title: "Schedule", count: rows.count, icon: "clock")
+            ForEach(rows) { row in
+                switch row {
+                case .block(let block):
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(Clock.label(block.startLocal)).font(Theme.small).foregroundStyle(Theme.secondary).monospacedDigit().frame(width: 64, alignment: .leading)
+                        Text(block.title).font(Theme.body).lineLimit(2)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 14).padding(.vertical, 7)
+                    .contentShape(Rectangle())
+                    .onTapGesture { if let id = block.taskId { router.openTask(id) } }
+                case .event(let event):
+                    let time = TodaySchedule.label(event, day: day)
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        Text(time).font(Theme.small).monospacedDigit().lineLimit(1).minimumScaleFactor(0.8).frame(width: 64, alignment: .leading)
+                        Text(event.title).font(Theme.body).lineLimit(2)
+                        Spacer(minLength: 0)
+                    }
+                    .foregroundStyle(Theme.tertiary)
+                    .padding(.horizontal, 14).padding(.vertical, 7)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel("Calendar event: \(event.title), \(time)")
+                }
+                Divider().overlay(Theme.divider)
             }
-            .padding(.horizontal, 14).padding(.vertical, 7)
-            .contentShape(Rectangle())
-            .onTapGesture { if let id = block.taskId { router.openTask(id) } }
-            Divider().overlay(Theme.divider)
         }
     }
 }
