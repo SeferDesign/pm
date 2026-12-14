@@ -164,7 +164,9 @@ export async function calendarEvents(deps, { from, to }) {
       key: event.key, title: event.title, all_day: event.all_day, free: Boolean(event.free), days, location: event.location,
       start: new Date(event.start).toISOString(), end: new Date(event.end).toISOString(),
       start_local: event.all_day ? first : formatLocal(event.start, zone), end_local: event.all_day ? last : formatLocal(event.end, zone),
-      calendar: event.calendar_name, color: event.color || null, video_url: event.video?.url || linkOf(event.location)
+      calendar: event.calendar_name, color: event.color || null, video_url: event.video?.url || linkOf(event.location),
+      // What the event's details pane shows: the invitation's text, and the guests (not you).
+      description: event.description || null, attendees: event.attendees || []
     };
   }).filter((event) => event.days.length);
   return { events: list, problems, zone };

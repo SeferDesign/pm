@@ -4,12 +4,13 @@ extension CalendarEvent {
     var colorValue: Color { Color(hex: color) ?? Theme.tertiary }
 }
 
-/// An event from your calendar as a line in the same list as tasks. It is not a task: tapping it does nothing, and pm never changes it.
+/// An event from your calendar as a line in the same list as tasks. It is not a task: tapping it opens what it holds (`EventDetailView`), and pm never changes it.
 /// It is taller than a task (two lines: the title, then the calendar and place) and marked as an event by its calendar's color (a short
 /// edge and a faint wash), but its parts sit in the task rows' columns: the calendar icon where a task has its status circle, the title
 /// where a task has its title, the time and the Join button where a task has its chips.
 struct EventRow: View {
     var entry: EventEntry
+    @Environment(AppRouter.self) private var router
     /// How wide the row is, which decides its layout, as in `TaskRow`.
     @State private var width: CGFloat?
     #if !os(macOS)
@@ -33,7 +34,11 @@ struct EventRow: View {
                 .modifier(EventMark(color: entry.event.colorValue, ended: ended))
                 .accessibilityElement(children: .combine)
                 .accessibilityValue(ended ? "Ended" : "")
+                .accessibilityAddTraits(.isButton)
+                .accessibilityAction { router.selectedEvent = entry }
         }
+        .contentShape(Rectangle())
+        .onTapGesture { router.selectedEvent = entry }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
     }
 

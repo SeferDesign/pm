@@ -17,6 +17,9 @@ nonisolated struct CalendarEvent: Codable, Hashable, Identifiable, Sendable {
     var calendar: String?
     var color: String?
     var videoUrl: String?
+    /// The invitation's text (plain) and the guests, for the details pane.
+    var description: String?
+    var attendees: [EventGuest]?
 
     var id: String { key }
 
@@ -44,6 +47,13 @@ nonisolated struct CalendarEvent: Codable, Hashable, Identifiable, Sendable {
         default: return "All day"
         }
     }
+}
+
+/// A guest of an event (not you).
+nonisolated struct EventGuest: Codable, Hashable, Identifiable, Sendable {
+    var email: String
+    var name: String?
+    var id: String { email }
 }
 
 nonisolated struct CalendarEvents: Decodable, Sendable {

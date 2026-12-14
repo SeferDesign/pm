@@ -50,6 +50,18 @@ struct PhoneRoot: View {
                 .environment(session).environment(router)
             }
         }
+        // A calendar event is a sheet too, with what the invitation says.
+        .sheet(isPresented: Binding(get: { router.selectedEvent != nil }, set: { if !$0 { router.selectedEvent = nil } })) {
+            if let entry = router.selectedEvent {
+                NavigationStack {
+                    EventDetailView(entry: entry)
+                        .toolbar { ToolbarItem(placement: .cancellationAction) { Button(role: .close) { router.selectedEvent = nil } } }
+                        .navigationBarTitleDisplayMode(.inline)
+                }
+                .presentationDetents([.medium, .large])
+                .environment(session).environment(router)
+            }
+        }
         // A seferpm:// link, or something the launcher did, moves the router; follow it.
         .onChange(of: router.route) { _, route in follow(route) }
         .onChange(of: tab) { _, tab in report(tab) }

@@ -181,7 +181,7 @@ web keep using Claude through `pm agent`; they cannot use the device's model.
 `GET /calendar/events?from=YYYY-MM-DD&to=YYYY-MM-DD` (both days inclusive, in your planning time zone, at most 200 days) lists the events on
 the calendars that count, for the **Upcoming** page: `events` (each with `key`, `title`, `all_day`, `free`, `days` (the days it falls
 on within the range; an all-day or overnight event can have several), `start` and `end` (instants), `start_local` and `end_local` (in the
-planning zone; for an all-day event its first and last day), `location`, `calendar`, `color` and `video_url`: the video call, or else a location that is itself a link, which Join opens), `problems` (calendars that
+planning zone; for an all-day event its first and last day), `location`, `calendar`, `color`, `description` (the invitation's text, plain), `attendees` (the guests: `email` and `name`) and `video_url`: the video call, or else a location that is itself a link, which Join opens), `problems` (calendars that
 could not be read) and `zone`. Declined events and the ones pm booked itself (those are the plan's tasks, already shown as tasks) are left
 out; events marked Free are kept. pm only reads them.
 
@@ -201,6 +201,8 @@ from today to 90 days ahead for events (an event that is over is not listed, and
 still going on today is today's); the calendar reads the days its month grid shows. The web app keeps the
 filter in the address (`?show=events`), and the Mac, iPhone and iPad apps have it beside
 List | Calendar.
+
+**Opening an event** (click or tap its row, anywhere events are listed: Today, Upcoming and the combined day, or its chip on the web calendar) shows what it holds: the calendar, date and time, location, guests and the invitation's text, with **Join** when it has a video call. On the web that is a pane down the right-hand side on a wide screen and a sheet from the bottom on a narrow one; in the Mac and iPad apps it is the inspector a task opens in (beside the page, even when Settings makes tasks open as pages), and on the iPhone a sheet. pm only reads events, so the pane changes nothing.
 
 ## Finished tasks on the Upcoming calendar
 

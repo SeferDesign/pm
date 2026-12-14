@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { CalendarDays, Clock, Video } from 'lucide-react';
 import { eventPlace, formatDate, linkTarget, nowLocal } from '../lib/format.js';
 import { eventEnded, listedDay } from '../lib/schedule.js';
+import EventDetails from './EventDetails.js';
 import { useClock } from './LocaleProvider.js';
 
 /** When an event is, on the day it is listed under: "9:00 AM – 9:30 AM", "From 11:00 PM", "Until 2:00 AM" or "All day". */
@@ -30,28 +31,36 @@ function useNowLocal() {
 /** One calendar event, as a row in the same list as tasks (events are read from your calendar: pm shows them, it does not change them). */
 export function EventRow({ event, day }) {
   const clock = useClock();
+  const [open, setOpen] = useState(false);
   // An event that has already happened today is shown quieter: greyed, and said to be over for a screen reader.
   const ended = eventEnded(event, day, useNowLocal());
   return (
-    <li className="task-row event-row" data-event={event.key} data-ended={ended || undefined} style={event.color ? { '--event-color': event.color } : undefined}>
-      <div className="flex min-w-0 flex-1 items-start gap-3">
-        <div className={`pt-0.5 ${ended ? 'opacity-50' : ''}`}><CalendarDays className="size-4 shrink-0" style={{ color: event.color || undefined }} aria-label="Event" /></div>
-        <div className="min-w-0">
-          <span className={`task-title ${ended ? 'text-muted-foreground' : ''}`}>{ended ? <span className="sr-only">Ended: </span> : null}{event.title}</span>
-          <div className="task-meta">
-            {event.calendar ? <span>{event.calendar}</span> : null}
-            {eventPlace(event.location) ? <span>{eventPlace(event.location)}</span> : null}
-            {event.free ? <span>Free</span> : null}
+    <>
+      <li className="task-row event-row relative" data-event={event.key} data-ended={ended || undefined} style={event.color ? { '--event-color': event.color } : undefined}>
+        <div className="flex min-w-0 flex-1 items-start gap-3">
+          <div className={`pt-0.5 ${ended ? 'opacity-50' : ''}`}><CalendarDays className="size-4 shrink-0" style={{ color: event.color || undefined }} aria-label="Event" /></div>
+          <div className="min-w-0">
+            {/* The title is the button; its ::after covers the whole row, so the row opens the event's details (Join sits above it). */}
+            <button type="button" onClick={() => setOpen(true)} aria-haspopup="dialog"
+              className={`task-title cursor-pointer text-left after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:ring-[3px] focus-visible:after:ring-inset focus-visible:after:ring-ring/50 ${ended ? 'text-muted-foreground' : ''}`}>
+              {ended ? <span className="sr-only">Ended: </span> : null}{event.title}
+            </button>
+            <div className="task-meta">
+              {event.calendar ? <span>{event.calendar}</span> : null}
+              {eventPlace(event.location) ? <span>{eventPlace(event.location)}</span> : null}
+              {event.free ? <span>Free</span> : null}
+            </div>
           </div>
         </div>
-      </div>
-      <div className="task-actions">
-        <span className={`inline-flex items-center gap-1 text-xs font-medium ${ended ? 'text-muted-foreground' : 'text-foreground'}`}><Clock className="size-3" aria-hidden="true" />{eventTime(event, day, clock)}</span>
-        {event.video_url ? (
-          <a href={event.video_url} {...linkTarget(event.video_url)} className="inline-flex h-8 items-center gap-1 rounded-md px-2 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"><Video className="size-3.5" aria-hidden="true" />Join</a>
-        ) : null}
-      </div>
-    </li>
+        <div className="task-actions">
+          <span className={`inline-flex items-center gap-1 text-xs font-medium ${ended ? 'text-muted-foreground' : 'text-foreground'}`}><Clock className="size-3" aria-hidden="true" />{eventTime(event, day, clock)}</span>
+          {event.video_url ? (
+            <a href={event.video_url} {...linkTarget(event.video_url)} className="relative z-10 inline-flex h-8 items-center gap-1 rounded-md px-2 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"><Video className="size-3.5" aria-hidden="true" />Join</a>
+          ) : null}
+        </div>
+      </li>
+      {open ? <EventDetails event={event} day={day} open={open} onOpenChange={setOpen} /> : null}
+    </>
   );
 }
 
