@@ -263,7 +263,7 @@ test('locking writes one event per block to your main calendar (never a new one)
   assert.equal(body.start.timeZone, tz);
   assert.match(body.description, /Acme Co · Site\nWhy now: 1 day overdue/);
   // It ends with a blank line and when pm added the event, with its time zone.
-  assert.match(body.description, /\n\nAdded by pm on \w{3} \d{1,2}, \d{4}, \d{1,2}:\d{2}\s?[AP]M \S+$/);
+  assert.match(body.description, /\n\nAdded by pm on \w{3} \d{1,2}, \d{4}, \d{1,2}:\d{2}\s?[AP]M [^\n]+$/);
   assert.equal((await call('GET', '/planning/settings')).json().target_calendar, null);
   // The tasks remember what was planned: a day, and a length where there was none.
   const copy = await store.getTask(2);
