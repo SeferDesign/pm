@@ -342,8 +342,9 @@ final class AppSession {
     /// Queues a launch for `pm agent` on this Mac and follows it for a while, so the banner says whether it worked.
     /// A project with several folders asks which to use (`projectRepos` for a project launch; a task brings its own), except to
     /// switch to a T3 Code thread that is already open, which pm finds in whichever folder it is. The `agent` action starts in the
-    /// project's app, else the one chosen in Settings (T3 Code, Claude Code or Codex).
-    func launch(task: PMTask? = nil, projectId: Int? = nil, projectRepos: [String]? = nil, action: String = "agent", newThread: Bool = false, followup: String? = nil) async {
+    /// project's app, else the one chosen in Settings (T3 Code, Claude Code or Codex). A task just made is not a `PMTask` here yet:
+    /// give its `taskId` and the project's folders as `projectRepos`.
+    func launch(task: PMTask? = nil, taskId: Int? = nil, projectId: Int? = nil, projectRepos: [String]? = nil, action: String = "agent", newThread: Bool = false, followup: String? = nil) async {
         let name = Self.launchNames[action] ?? action
         var repo: String?
         let repos = projectRepos ?? task?.projectRepos ?? []
@@ -354,7 +355,7 @@ final class AppSession {
         }
         show(.progress, "Starting \(name)…")
         do {
-            var body = LaunchBody(taskId: task?.id, projectId: projectId ?? task?.projectId, action: action, newThread: newThread, followup: followup, repo: repo)
+            var body = LaunchBody(taskId: task?.id ?? taskId, projectId: projectId ?? task?.projectId, action: action, newThread: newThread, followup: followup, repo: repo)
             let queued: LaunchResult
             do {
                 queued = try await client().send("POST", "/launches", body: body)
