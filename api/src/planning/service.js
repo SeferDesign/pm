@@ -547,17 +547,21 @@ async function targetCalendar(deps, settings) {
 }
 
 /** Planned by project, an event is only two links to the project in pm (in the app, and on the web): the detail lives there. Otherwise, the task and why. */
-function eventDescription(task, block, listed = [], { links, locale } = {}) {
+function eventDescription(task, block, listed = [], { links, locale, zone } = {}) {
+  // Every description ends with a blank line and when pm added the event, in the planning time zone by its plain name ("Central",
+  // not "CST"; the long name without "Standard Time" or "Daylight Time", which a zone with no name of its own keeps as "GMT+11").
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: zone || 'UTC', timeZoneName: 'long', weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).formatToParts(Date.now()).map((part) => [part.type, part.value]));
+  const name = parts.timeZoneName.replace(/\s+(Standard|Daylight|Summer)?\s*Time$/, '').replace('Coordinated Universal', 'UTC');
+  const added = `Added by pm on ${parts.weekday}, ${parts.month} ${parts.day} @ ${parts.hour}:${parts.minute} ${parts.dayPeriod} ${name}`;
   // Google Calendar reads a few HTML tags in a description, so each link is an anchor and a line break separates them.
   if (links) {
     const anchor = (url) => { const safe = url.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); return `<a href="${safe}">${safe}</a>`; };
-    return [links.app ? `App: ${anchor(links.app)}` : null, `Web: ${anchor(links.web)}`].filter(Boolean).join('<br>');
+    return `${[links.app ? `App: ${anchor(links.app)}` : null, `Web: ${anchor(links.web)}`].filter(Boolean).join('<br>')}<br><br>${added}`;
   }
   return [
     [task?.client_name, task?.project_name].filter(Boolean).join(' · '), block.reason ? `Why now: ${localizeTimes(block.reason, locale)}` : null,
     listed.length ? `Tasks:\n${listed.map((item) => `- ${item.title}${item.url ? ` ${item.url}` : ''}`).join('\n')}` : task?.url ? `Task: ${task.url}` : null,
-    'Planned with pm.'
-  ].filter(Boolean).join('\n');
+  ].filter(Boolean).join('\n') + `\n\n${added}`;
 }
 
 /** A project's page in pm: on the web by its id, and one that opens the Apple app (null when its slugs are unknown). */
@@ -605,7 +609,7 @@ export async function lockPlan(deps, plan, { origin } = {}) {
   const done = [];
   for (const block of live) {
     const task = await store.getTask(block.task_id);
-    const body = google.eventBody(block, { plan, timeZone: zone, description: eventDescription(task, block, block.tasks || [], { links: plan.plan_by === 'project' && task?.project_id ? await projectLinks(store, task, appBase(settings, origin)) : null, locale: deps.locale }), prefix: settings.event_prefix });
+    const body = google.eventBody(block, { plan, timeZone: zone, description: eventDescription(task, block, block.tasks || [], { links: plan.plan_by === 'project' && task?.project_id ? await projectLinks(store, task, appBase(settings, origin)) : null, locale: deps.locale, zone }), prefix: settings.event_prefix });
     let event = block.event;
     if (event && event.account_id === calendar.account_id && event.calendar_id === calendar.google_id) {
       try {

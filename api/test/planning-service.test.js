@@ -262,6 +262,8 @@ test('locking writes one event per block to your main calendar (never a new one)
   assert.deepEqual(body.extendedProperties.private, { pm: '1', pm_plan: String(plan.id), pm_block: plan.blocks[0].id, pm_task: '1' });
   assert.equal(body.start.timeZone, tz);
   assert.match(body.description, /Acme Co · Site\nWhy now: 1 day overdue/);
+  // It ends with a blank line and when pm added the event, with its time zone.
+  assert.match(body.description, /\n\nAdded by pm on \w{3}, \w{3} \d{1,2} @ \d{1,2}:\d{2}\s[AP]M [^\n]+$/);
   assert.equal((await call('GET', '/planning/settings')).json().target_calendar, null);
   // The tasks remember what was planned: a day, and a length where there was none.
   const copy = await store.getTask(2);
@@ -344,7 +346,7 @@ test('planning is by project unless you say otherwise: blocks are called "Client
   const event = written.created.find((item) => item.body.summary === 'Acme Co - Site');
   assert.ok(event, written.created.map((item) => item.body.summary).join(', '));
   // Planned by project, the description is only a link to the project in pm, not a list of its tasks.
-  assert.equal(event.body.description, 'App: <a href="seferpm://project/acme/site">seferpm://project/acme/site</a><br>Web: <a href="https://pm.example.ts.net:8443/projects/1">https://pm.example.ts.net:8443/projects/1</a>');
+  assert.match(event.body.description, /^App: <a href="seferpm:\/\/project\/acme\/site">seferpm:\/\/project\/acme\/site<\/a><br>Web: <a href="https:\/\/pm\.example\.ts\.net:8443\/projects\/1">https:\/\/pm\.example\.ts\.net:8443\/projects\/1<\/a><br><br>Added by pm on \w{3}, \w{3} \d{1,2} @ \d{1,2}:\d{2}\s[AP]M [^<\n]+$/);
   // Every task in a project block now has its day; no estimate is invented for a task from a block of several.
   assert.equal((await store.getTask(2)).planned_for, DAY);
   assert.equal((await store.getTask(2)).estimate_minutes ?? null, null);
