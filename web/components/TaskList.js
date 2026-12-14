@@ -291,15 +291,23 @@ export function useTaskChange(task) {
   return { current, change, started, remove };
 }
 
+/** When the task was last updated and started (or, with no start day, created), in small text beside its due day. */
+function TaskHistory({ task }) {
+  const now = today();
+  const parts = [`Updated ${timeAgo(task.source_updated_at || task.updated_at)}`];
+  if (task.start_date) parts.push(`${task.start_date > now ? 'Starts' : 'Started'} ${formatDate(task.start_date)}`);
+  else if (task.source_created_at) parts.push(`Created ${formatDate(task.source_created_at)}`);
+  return <span className="text-xs text-muted-foreground">{parts.join(' · ')}</span>;
+}
+
 /**
  * A task's own page: what it is (state, client, project, where it comes from), then the fields you change (due day, plan, focus) as
  * labelled buttons that show their value, and the actions. The title is the page's heading, so it is not repeated here.
  */
-function DetailHeader({ task, links, change, moreMenu, dialogs }) {
+function DetailHeader({ task, change, moreMenu, dialogs }) {
   const shown = shownState(task);
   const state = stateLabels[shown] || task.state;
   const status = task.status && task.status.toLowerCase().replace(/[ _]/g, '') !== state.toLowerCase().replace(/[ _]/g, '') ? task.status : null;
-  const href = sourceUrl(task, links);
   return (
     <li className="task-row sm:flex-col sm:items-stretch sm:gap-3">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -310,10 +318,6 @@ function DetailHeader({ task, links, change, moreMenu, dialogs }) {
         <div className="task-meta mt-0 min-w-0 gap-x-2">
           {task.client_slug ? <ClientPill slug={task.client_slug} name={task.client_name} task={task} /> : null}
           {task.project_id ? <ProjectPill id={task.project_id} name={task.project_name} /> : null}
-          <Badge variant="outline" className="gap-1 px-1.5 py-0 text-[11px] font-normal text-muted-foreground">
-            <BrandIcon source={task.source} className="size-3" />{sourceLabels[task.source] || task.source}{task.kind === 'pr' ? ' pull request' : ''}
-          </Badge>
-          {task.external_id ? (href ? <a href={href} {...linkTarget(href)} className="hover:text-foreground hover:underline">{task.external_id}</a> : <span>{task.external_id}</span>) : null}
           {assignedLabel(task) ? (
             <Badge variant="outline" className="gap-1 px-1.5 py-0 text-[11px] font-normal text-info" title={`${assignedLabel(task)}${task.assigned_at ? `, ${timeAgo(task.assigned_at)}` : ''}`}>
               <UserRound className="size-3" aria-hidden="true" />{assignedLabel(task)}
@@ -331,6 +335,7 @@ function DetailHeader({ task, links, change, moreMenu, dialogs }) {
         {canChangeDueDate(task) && task.state !== 'done'
           ? <DueMenu task={task} withDate onChange={(day) => change({ due_date: day })} />
           : task.due_date ? <span className="inline-flex h-9 items-center gap-1.5 rounded-md border border-border px-3 text-xs" title={task.state === 'done' ? undefined : 'Set at its source'}><span className="text-muted-foreground">Due</span><span className="font-medium">{dayWord(task.due_date)}</span></span> : null}
+        <TaskHistory task={task} />
         {task.state === 'done' ? null : (
           <>
             <PlanMenu task={task} withDate onPlan={(day) => change({ planned_for: day })} />
@@ -419,7 +424,7 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
     </>
   );
 
-  if (detail) return <DetailHeader task={current} links={links} change={change} moreMenu={moreMenu} dialogs={dialogs} />;
+  if (detail) return <DetailHeader task={current} change={change} moreMenu={moreMenu} dialogs={dialogs} />;
 
   return (
     <li className="task-row" data-urgency={urgency || undefined} style={depth ? { paddingLeft: `${1 + depth * 1.75}rem` } : undefined}>

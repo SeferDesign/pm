@@ -394,16 +394,15 @@ private struct TaskDetailBody: View {
                 }
                 Text(task.title).font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.primary).textSelection(.enabled)
 
-                DueChip(task: task)
+                // When it is due, then when it was last updated and started, beside it.
+                FlowLayout(spacing: 10) {
+                    DueChip(task: task)
+                    if let history = task.historyText {
+                        Text(history).font(Theme.small).foregroundStyle(Theme.secondary)
+                    }
+                }
 
                 FlowChips(task: task)
-
-                if let history = task.historyText {
-                    Text(history).font(Theme.small).foregroundStyle(Theme.secondary)
-                }
-                #if os(macOS)
-                RepoFolders(paths: task.projectRepos ?? task.projectRepoPath.map { [$0] } ?? [])
-                #endif
 
                 // With room, one row: what to do to the task, then its tools as icons at the end. Without, the buttons wrap onto a
                 // second line (no button is ever shortened) and the tools move into More.
@@ -456,7 +455,23 @@ private struct TaskDetailBody: View {
                     .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.divider))
 
                 Divider().overlay(Theme.divider)
+                // The source and its id, with what you copy (the project's folders on this Mac) at the other end of the line.
+                #if os(macOS)
+                let folders = task.projectRepos ?? task.projectRepoPath.map { [$0] } ?? []
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 12) {
+                        SourceLine(task: task)
+                        Spacer(minLength: 12)
+                        RepoFolders(paths: folders, wraps: false)
+                    }
+                    VStack(alignment: .leading, spacing: 8) {
+                        SourceLine(task: task)
+                        RepoFolders(paths: folders, wraps: true)
+                    }
+                }
+                #else
                 SourceLine(task: task)
+                #endif
             }
             .padding(18)
             .frame(maxWidth: asPage ? 760 : .infinity, alignment: .leading)
@@ -470,22 +485,28 @@ private struct TaskDetailBody: View {
 private struct RepoFolders: View {
     @Environment(AppSession.self) private var session
     var paths: [String]
+    /// Wrap onto more lines when there is not room for them all on one.
+    var wraps: Bool
 
     var body: some View {
         if !paths.isEmpty {
-            FlowLayout(spacing: 10) {
-                ForEach(paths, id: \.self) { path in
-                    HStack(spacing: 4) {
-                        Lucide("folder", size: 12)
-                        Text((path as NSString).lastPathComponent).font(Theme.mono).textSelection(.enabled)
-                        Button { Pasteboard.copy(path); session.show(.success, "Copied the folder's path") } label: { Lucide("copy", size: 12) }
-                            .buttonStyle(.hover)
-                            .frame(width: 22, height: 22).contentShape(Rectangle())
-                            .accessibilityLabel("Copy the path of \((path as NSString).lastPathComponent)")
-                            .help("Copy the path: \(path)")
-                    }
-                    .foregroundStyle(Theme.secondary)
+            if wraps { FlowLayout(spacing: 10) { folders } } else { HStack(spacing: 10) { folders }.fixedSize() }
+        }
+    }
+
+    private var folders: some View {
+        Group {
+            ForEach(paths, id: \.self) { path in
+                HStack(spacing: 4) {
+                    Lucide("folder", size: 12)
+                    Text((path as NSString).lastPathComponent).font(Theme.mono).textSelection(.enabled)
+                    Button { Pasteboard.copy(path); session.show(.success, "Copied the folder's path") } label: { Lucide("copy", size: 12) }
+                        .buttonStyle(.hover)
+                        .frame(width: 22, height: 22).contentShape(Rectangle())
+                        .accessibilityLabel("Copy the path of \((path as NSString).lastPathComponent)")
+                        .help("Copy the path: \(path)")
                 }
+                .foregroundStyle(Theme.secondary)
             }
         }
     }
