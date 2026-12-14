@@ -54,6 +54,7 @@
       "project_name": "Site",
       "project_repos": [],
       "open_pr": false,
+      "auto_merge": false,
       "client_instructions": null,
       "project_instructions": null,
       "parent_id": null,

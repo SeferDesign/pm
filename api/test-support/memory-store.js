@@ -195,8 +195,9 @@ export class MemoryStore {
     if (!task) return null;
     const client = await this.getClient(task.client_id);
     const project = task.project_id ? await this.getProject(task.project_id) : null;
-    const openPr = project?.auto_pr ?? client.auto_pr ?? false;
-    return this.decorate({ ...task, client_name: client.name, client_slug: client.slug, project_name: project?.name ?? null, labels: task.labels || [], open_pr: openPr, client_instructions: client.instructions ?? null, project_instructions: project?.instructions ?? null });
+    const openPr = task.open_pr_override ?? project?.auto_pr ?? client.auto_pr ?? false;
+    const autoMerge = task.auto_merge_override ?? project?.auto_merge ?? false;
+    return this.decorate({ ...task, client_name: client.name, client_slug: client.slug, project_name: project?.name ?? null, labels: task.labels || [], open_pr: openPr, auto_merge: autoMerge, client_instructions: client.instructions ?? null, project_instructions: project?.instructions ?? null });
   }
   async getTaskByExternalId(source, externalId) {
     const task = this.tasks.find((item) => item.source === source && item.external_id === externalId);

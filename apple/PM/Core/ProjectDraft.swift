@@ -75,6 +75,8 @@ nonisolated struct ProjectDraft: Equatable, Sendable {
     var bitbucketAccountId: Int?
     var instructions = ""
     var pullRequest = PullRequest.client
+    /// Merge when an agent finishes (off unless turned on).
+    var autoMerge = false
     var assignedOnly = true
     var agentProvider = ""
     var agentModel = ""
@@ -105,6 +107,7 @@ nonisolated struct ProjectDraft: Equatable, Sendable {
         bitbucketAccountId = project.bitbucketAccountId
         instructions = project.instructions ?? ""
         pullRequest = project.autoPr == nil ? .client : project.autoPr == true ? .yes : .no
+        autoMerge = project.autoMerge ?? false
         assignedOnly = project.assignedOnly ?? true
         agentProvider = project.agentProvider ?? ""
         agentModel = project.agentModel ?? ""
@@ -181,6 +184,7 @@ nonisolated struct ProjectDraft: Equatable, Sendable {
             "bitbucket_account_id": account(bitbucketAccountId),
             "instructions": text(instructions),
             "auto_pr": pullRequest == .client ? .null : .bool(pullRequest == .yes),
+            "auto_merge": .bool(autoMerge),
             "assigned_only": .bool(assignedOnly),
             "agent_provider": text(agentProvider),
             "agent_model": text(agentModel),

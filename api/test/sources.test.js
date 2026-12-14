@@ -200,3 +200,16 @@ test('a GitHub pull request read cut short by the page limit fails when looking 
     : { ok: true, json: async () => Array.from({ length: 100 }, (_, index) => ({ number: index + 1, title: 't', state: 'open', user: { login: 'sam' } })) });
   await assert.rejects(fetchRepoIssues('o/r', { token: 'x', fetch, assignee: 'rob', maxPages: 2 }), /more than 200 open items/);
 });
+
+test('the prompt says how to finish: open a pull request or not, and merge it (after its checks) or not', () => {
+  const task = { id: 3, source: 'linear', kind: 'issue', external_id: 'ENG-9', title: 'Ship it', status: 'todo', labels: [] };
+  const say = (changes) => promptFor({ ...task, ...changes }).prompt;
+  assert.match(say({}), /Do not push or open a pull request unless I ask\./);
+  assert.match(say({ open_pr: true }), /open a pull request with `ENG-9` in its title\.(?! Then)/);
+  assert.match(say({ open_pr: true, auto_merge: true }), /open a pull request with `ENG-9` in its title\. Then, on success, if you don't need further input from me, wait for its checks to pass and merge the pull request\./);
+  assert.match(say({ auto_merge: true }), /Do not open a pull request\. When the work is done, on success, if you don't need further input from me, merge the branch into the default branch and push it\./);
+  assert.doesNotMatch(say({ auto_merge: true }), /unless I ask/);
+  // An existing pull request is merged once its checks pass; otherwise it is left alone.
+  assert.match(say({ kind: 'pr', auto_merge: true }), /wait for the pull request's checks to pass and then merge it\./);
+  assert.doesNotMatch(say({ kind: 'pr' }), /merge/);
+});

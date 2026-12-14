@@ -555,7 +555,11 @@ export const migrations = [
   [78, `ALTER TABLE projects
     ADD COLUMN bitbucket_repos JSON NULL AFTER jira_account_id,
     ADD COLUMN bitbucket_account_id BIGINT UNSIGNED NULL AFTER bitbucket_repos,
-    ADD CONSTRAINT projects_bitbucket_account_fk FOREIGN KEY (bitbucket_account_id) REFERENCES accounts(id) ON DELETE SET NULL`]
+    ADD CONSTRAINT projects_bitbucket_account_fk FOREIGN KEY (bitbucket_account_id) REFERENCES accounts(id) ON DELETE SET NULL`],
+  // Merge when the work is done: a per-project choice (off unless turned on), and per-task choices (NULL follows the project)
+  // for the pull request and merge boxes of the New Task form.
+  [79, 'ALTER TABLE projects ADD COLUMN auto_merge BOOLEAN NOT NULL DEFAULT FALSE AFTER auto_pr'],
+  [80, 'ALTER TABLE tasks ADD COLUMN open_pr_override BOOLEAN NULL, ADD COLUMN auto_merge_override BOOLEAN NULL']
 ];
 
 // A lock keeps two starting API containers (a blue/green rollout) from running the same migration at once.

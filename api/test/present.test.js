@@ -9,6 +9,8 @@ test('a project says auto_pr and client_auto_pr as booleans (or null to follow t
   assert.equal(project.client_auto_pr, false);
   assert.equal(project.assigned_only, true);
   assert.equal(presentProject({ id: 1, auto_pr: null, client_auto_pr: 1 }).auto_pr, null);
+  assert.equal(presentProject({ id: 1, auto_merge: 1 }).auto_merge, true);
+  assert.equal(presentProject({ id: 1, auto_merge: 0 }).auto_merge, false);
 });
 
 test('a client says auto_pr and archived as booleans', () => {

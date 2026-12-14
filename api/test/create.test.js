@@ -129,3 +129,20 @@ test('a due date has to be a real day, and none is fine', async () => {
   assert.equal((await post({ title: 'Copy', due_date: '' })).statusCode, 201);
   assert.equal(JSON.parse(JSON.stringify(calls.at(-1).body)).variables.input.dueDate, undefined);
 });
+
+test('the pull request and merge boxes are kept for the task only when they differ from the project\'s', async () => {
+  const { store, post } = await setup({ github_repos: ['acme/app'], auto_merge: true }, { githubToken: 'gh' }, async (url) => {
+    if (url.endsWith('/user')) return ok({ id: 1, login: 'rob' });
+    return ok({ number: 12, title: 'x', state: 'open', html_url: 'https://github.com/acme/app/issues/12', assignees: [], labels: [] }, 201);
+  });
+  // As the project does (no pull request, merge on): nothing is kept, so the task follows the project.
+  const same = await post({ title: 'Same', open_pr: false, auto_merge: true });
+  assert.equal(same.statusCode, 201);
+  assert.deepEqual([same.json().open_pr, same.json().auto_merge], [false, true]);
+  assert.equal(store.tasks[0].open_pr_override, undefined);
+  assert.equal(store.tasks[0].auto_merge_override, undefined);
+  // Different: kept for this task.
+  const other = await post({ title: 'Other', open_pr: true, auto_merge: false });
+  assert.deepEqual([other.json().open_pr, other.json().auto_merge], [true, false]);
+  assert.equal((await post({ title: 'Bad', open_pr: 'yes' })).statusCode, 400);
+});

@@ -248,3 +248,20 @@ test('opening a pull request is off by default, can be turned on for a client, a
   assert.equal(follow.json().auto_pr, null);
   assert.match(await prompt(), /open a pull request/);
 });
+
+test('merging when done is off by default and is a per-project choice that changes the prompt', async () => {
+  const { app } = await setup();
+  const prompt = async () => (await inject(app, { url: '/v1/tasks/1', headers: auth })).json().prompt;
+  assert.equal((await inject(app, { url: '/v1/projects/site', headers: auth })).json().auto_merge ?? false, false);
+  assert.doesNotMatch(await prompt(), /merge/);
+  const on = await inject(app, { method: 'PATCH', url: '/v1/projects/site', headers: auth, payload: { auto_merge: true } });
+  assert.equal(on.json().auto_merge, true);
+  // No pull request: straight into the default branch.
+  assert.match(await prompt(), /Do not open a pull request\. When the work is done, on success, if you don't need further input from me, merge the branch into the default branch and push it\./);
+  // A pull request: wait for its checks, then merge.
+  await inject(app, { method: 'PATCH', url: '/v1/projects/site', headers: auth, payload: { auto_pr: true } });
+  assert.match(await prompt(), /open a pull request.* Then, on success, if you don't need further input from me, wait for its checks to pass and merge the pull request\./);
+  const off = await inject(app, { method: 'PATCH', url: '/v1/projects/site', headers: auth, payload: { auto_merge: false } });
+  assert.equal(off.json().auto_merge, false);
+  assert.doesNotMatch(await prompt(), /merge/);
+});

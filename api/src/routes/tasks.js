@@ -217,9 +217,17 @@ export function tasksRoutes({ credentialsNow, fetch, findClient, findProject, fi
       ? destinations.find((item) => item.source === wanted.source && item.kind === wanted.kind && String(item.id) === String(wanted.id)) || fail(400, 'That is not one of this project\'s destinations')
       : destinations[0];
     if (due.day && destination.source === 'github') fail(400, 'GitHub issues have no due date. Leave it empty, or make the task in ClickUp or Linear');
+    // The New Task form's pull request and merge boxes: kept for this task only when they differ from what the project would do.
+    for (const field of ['open_pr', 'auto_merge']) if (body[field] !== undefined && typeof body[field] !== 'boolean') fail(400, `${field} must be true or false`);
     const created = await createTask(project, destination, { title, body: String(body.body ?? '').trim() || null, assignToMe: body.assign_to_me !== false, dueDate: due.day }, credentials, { fetch })
       .catch((error) => fail([400, 409].includes(error.status) ? error.status : 502, error.message));
-    await store.upsertTask({ ...created, client_id: project.client_id, project_id: project.id, source: destination.source, scope: scopeFor(project, destination), seen_at: sqlTime() }, { quiet: true });
+    const saved = await store.upsertTask({ ...created, client_id: project.client_id, project_id: project.id, source: destination.source, scope: scopeFor(project, destination), seen_at: sqlTime() }, { quiet: true });
+    const clientOpensPr = project.client_auto_pr ?? (await findClient(project.client_slug)).auto_pr;
+    const choices = {
+      ...(body.open_pr !== undefined && body.open_pr !== Boolean(project.auto_pr ?? clientOpensPr) && { open_pr_override: body.open_pr }),
+      ...(body.auto_merge !== undefined && body.auto_merge !== Boolean(project.auto_merge) && { auto_merge_override: body.auto_merge })
+    };
+    if (Object.keys(choices).length) await store.updateTask(saved.id, choices);
     sync({ sources: [destination.source], projectIds: [project.id] }).catch(() => {});
     res.status(201).json({ ...await store.getTaskByExternalId(destination.source, created.external_id), message: `Created ${created.external_id} in ${destination.label.replace(/^[^·]+· /, '')}` });
   });
