@@ -77,6 +77,9 @@ struct RootView: View {
             Detail()
         }
         .background(Theme.canvas)
+        #if os(macOS)
+        .background(ClearsInitialFocus())
+        #endif
         .overlay(alignment: .bottom) { BannerView().padding(.bottom, 14) }
         .repoChooser()
         .dueDateChooser()
