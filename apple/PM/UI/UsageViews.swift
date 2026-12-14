@@ -124,14 +124,26 @@ struct LimitsView: View {
     @ViewBuilder private func meter(_ name: String, _ window: LimitWindow?) -> some View {
         if let window {
             VStack(alignment: .leading, spacing: 4) {
-                HStack {
+                HStack(spacing: 8) {
                     Text(name).font(Theme.body)
                     Spacer()
                     Text(window.percent.map { "\($0)%" } ?? "reset since the last reading").font(Theme.body).monospacedDigit()
+                    if window.percent != nil, let label = window.paceLabel {
+                        Chip(label, icon: window.over == true ? "triangle-alert" : window.pace == "ahead" ? "gauge" : "circle-check", tint: window.over == true ? Theme.danger : window.pace == "ahead" ? Theme.inProgress : Theme.secondary)
+                    }
                 }
                 if let percent = window.percent {
-                    ProgressView(value: Double(min(percent, 100)), total: 100).tint(percent >= 90 ? Theme.danger : percent >= 70 ? Theme.inProgress : Theme.accent)
-                        .accessibilityLabel("\(name): \(percent) percent used")
+                    let tint = percent >= 90 ? Theme.danger : percent >= 70 ? Theme.inProgress : Theme.accent
+                    Group {
+                        if let elapsed = window.elapsedPercent {
+                            PaceBar(fill: Double(percent) / 100, elapsedPercent: elapsed, tint: tint, barHeight: 8)
+                        } else {
+                            ProgressView(value: Double(min(percent, 100)), total: 100).tint(tint)
+                        }
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("\(name): \(percent) percent used" + (window.elapsedPercent.map { ", \($0) percent of the window gone" } ?? ""))
+                    if let text = window.paceText { Text(text).font(Theme.small).foregroundStyle(Theme.secondary) }
                 }
             }
         }
