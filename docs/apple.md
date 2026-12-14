@@ -35,6 +35,7 @@ already listed. The shortcuts below can be changed (or turned off) in **Settings
 - **Usage**: when Claude's five-hour or weekly limit is at 80% or more (the last reading T3 Code logged), a line says so and opens **Usage**. *Go to Usage* is also a page name you can type. See [usage](usage.md).
 - **Overbooked**: a day or week with more planned than the working day holds (*Thursday has 9h planned in a 6h day…*); **↩** pushes the lowest-ranked work to the next day with room, **⌘↩** opens it in Plan. The same warning heads Today, Plan and Upcoming. See [planning](planning.md#overbooking).
 - **Update**: when this build is older than the newest release on GitHub, *Update available: 2026.12.092* opens that release (see [operations.md](operations.md#releases)).
+  On an iPhone or iPad, when your Mac is serving a newer build (`make send-iphone`, below), *Install the new build from your Mac* shows the install prompt.
 - **Up next**: the next meeting or two on today's calendar that is not over, with when it starts and, if it has a call link, **↩** to join it.
 - **Needs you** (agent threads waiting on you), **Assigned to you** (tasks someone else put on your list, with who), **Pull requests to fix** (failing checks, requested changes, open comments or a conflict), **Focus**, **Follow up** (waiting tasks whose follow-up day has come), **Due or planned** (today and overdue), **In progress**.
 - **Commands**: *Start Next Task* (the same pick as the menu bar's, under **Create**), *Plan My Day Again* (while today's plan is not booked), *Sync All Sources*, *Record a Meeting* (Mac), *Settings* and *Open pm*. Typing also finds a command by what it does (*calendar*, *preferences*, *transcript*).
@@ -311,6 +312,14 @@ when the build fails): it prints the address instead of just an error, and `IPHO
 iPhone over Tailscale** script for it. A development profile lasts a year, so the app stops opening then until you send a new build.
 The files come from a small web server on 127.0.0.1 that `tailscale serve` puts HTTPS in front of, because the Tailscale app is
 sandboxed and cannot read your folders itself.
+
+**Told and updated from the phone**: when `make send-iphone` has the build up, it asks pm for a push to your iPhone and iPad
+(`POST /v1/notifications/build`, see [notifications](notifications.md#api); it needs `pm login` and push chosen in Settings →
+Notifications, and `OTA_NOTIFY=0` skips it). Tapping the notification opens iOS's install prompt straight away: tap it, then **Install**.
+Settings → About also has **Builds from your Mac** (iPhone and iPad): the address the Mac serves on, which the app learns from the
+first notification or you type once, with **Check your Mac** and **Install** when it has a newer build than the one running (the app
+checks when it comes to the front, and the launcher says so too). A build's number is a UTC timestamp, so a bigger one is newer.
+Both only work from a build that already has this, so the first one after it is installed from the page.
 
 **Connection**: by default the local stack's API, `http://127.0.0.1:9101`, with its development token, or whatever `pm login`
 saved. For the cloud pm, open **PM → Settings** (⌘,), enter `https://api.pm.example.com` and **Sign in**: it opens pm's

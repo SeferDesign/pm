@@ -1,4 +1,5 @@
 import { channels, defaultNotificationSettings, eventTypes, normalizeNotificationSettings } from '../notifications/settings.js';
+import { tailnetOrigin } from '../notifications/deliver.js';
 import { loadPlanning, planningZone } from '../planning/settings.js';
 import { fail, text } from './inputs.js';
 
@@ -67,6 +68,16 @@ export function notificationsRoutes({ agentStatus, notifier, store, v1 }) {
     const userId = needUser(req);
     if ((await rowFor(userId)).settings.channel === 'neither') fail(409, 'Choose push, email or both first');
     res.json(await notifier.delivery.sendTest(userId));
+  });
+
+  // `make send-iphone` says a build is ready: a push whose tap opens the install prompt. `url` is where the build is served on the
+  // tailnet (https on a .ts.net name).
+  v1.post('/notifications/build', async (req, res) => {
+    const userId = needUser(req);
+    const origin = tailnetOrigin(req.body?.url);
+    if (!origin) fail(400, 'url must be the https address of a build served on your tailnet (https://name.your-tailnet.ts.net)');
+    if ((await rowFor(userId)).settings.channel === 'neither') fail(409, 'Choose push, email or both first');
+    res.json(await notifier.delivery.sendBuild(userId, { origin, version: text(req.body?.version)?.slice(0, 40), build: text(req.body?.build)?.slice(0, 40) }));
   });
 
   // The morning digest: what it would say now, and sending it now.

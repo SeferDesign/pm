@@ -87,6 +87,7 @@ person to hold choices).
 | `POST /notifications/seen` | Everything so far is seen. |
 | `GET`, `PATCH /notifications/settings` | Your choices, with the lists a screen needs (`channels`, `event_types`, `email`, `timezone`, `devices`, `email_available`, `push_available`, `agent_online`, `delivery_error`). |
 | `POST /notifications/test` | Send a test to your channels. |
+| `POST /notifications/build` | `make send-iphone` says a build is ready: `{ url, version, build }`, where `url` is the `https://<mac>.<tailnet>.ts.net:<port>` it is served on (anything else is refused). A push goes straight to your iPhones and iPads (not held by quiet hours, not in the inbox or on the Mac, needs push chosen), and a tap opens iOS's install prompt for that build. See [apple.md](apple.md#setup). |
 | `GET`, `POST /notifications/digest` | Preview the digest, or send it now. |
 | `POST /notifications/devices`, `DELETE /notifications/devices/<token>` | Register or forget an iPhone or iPad: `{ token, environment: "sandbox" \| "production", label }`. |
 | `POST /notifications/local/claim` | For the Mac app: the push notifications due for this Mac, once each. |

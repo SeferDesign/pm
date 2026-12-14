@@ -42,6 +42,22 @@ export function pushBody(message) {
   return lines.join(' · ').slice(0, 200) || null;
 }
 
+/** The address that makes iOS offer to install the app whose manifest is served at `origin` (an https address, which the caller has checked). */
+export const installLink = (origin) => `itms-services://?action=download-manifest&url=${origin}/manifest.plist`;
+
+/**
+ * The origin of a build served on a tailnet (`https://my-mac.my-tailnet.ts.net:38443`) from what a client sent, or null for anything
+ * else: only https on a Tailscale name, so this cannot be used to send someone to another site.
+ */
+export function tailnetOrigin(value) {
+  try {
+    const url = new URL(String(value));
+    return url.protocol === 'https:' && /^[a-z0-9-]+(\.[a-z0-9-]+)*\.ts\.net$/.test(url.hostname) && !url.username && !url.password ? url.origin : null;
+  } catch {
+    return null;
+  }
+}
+
 // The pm pages the app opens itself (seferpm://). A page the app has no screen for is left to the web link.
 const appPages = ['plan', 'upcoming', 'tasks', 'notes', 'projects', 'clients', 'changes', 'sources', 'linear', 'accounts', 'agents', 'meeting', 'onboarding'];
 
@@ -180,6 +196,21 @@ export function createDelivery({ store, sender, mailer = sendEmail, appUrl = pro
       let items = [];
       await pass(row, 'local_cursor', async (due) => { items = due; });
       return messagesFor(items).map((message) => ({ id: message.id, kind: message.kind, title: message.title, body: pushBody(message), url: message.url }));
+    },
+
+    /**
+     * Tells this person's iPhones and iPads a build is ready to install: a push, straight away (quiet hours do not hold it, and it
+     * is not kept in the inbox or handed to the Mac), whose tap opens iOS's install prompt for the manifest at `origin`.
+     * Returns what happened, as `sendTest` does for push.
+     */
+    async sendBuild(userId, { origin, version, build }) {
+      const row = await store.getNotificationSettings(userId);
+      if (!row || !wantsPush(row.settings)) return { push: 'off' };
+      const devices = (await store.listPushDevices(userId)).filter((device) => device.platform === 'ios');
+      if (!devices.length) return { push: 'No iPhone or iPad is registered' };
+      const label = [version, build && `build ${build}`].filter(Boolean).join(' · ');
+      const message = { id: null, kind: 'build', title: 'A new pm build is ready', body: `${label ? `${label}. ` : ''}Tap to install.`, url: installLink(origin), items: [] };
+      try { await pushTo(userId, [message]); return { push: `sent to ${devices.length} ${devices.length === 1 ? 'device' : 'devices'}` }; } catch (error) { return { push: error.message }; }
     },
 
     /** Sends a test straight away to the channels a person chose: `{ email, push }`, each saying what happened. */

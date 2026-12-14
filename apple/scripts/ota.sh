@@ -12,6 +12,7 @@
 # Signing is what `make install-iphone` uses: your development team (apple/PM/LocalSigning.xcconfig) and the Apple account
 # signed in to Xcode. The iPhone has to be registered on that account, which a first `make install-iphone` does. The build
 # is signed for development, so it installs only on registered devices, with the sandbox push service like any Xcode run.
+# When it is up, pm also pushes a notification to the iPhone; tapping it opens the install prompt (OTA_NOTIFY=0 skips that).
 # OTA_PORT (default 38443) is the HTTPS port on your tailnet name. The files come from a small web server on 127.0.0.1
 # (OTA_LOCAL_PORT, default 38444) because the Tailscale app is sandboxed and cannot read your folders itself. The Mac has to be
 # awake and online while the phone installs; after a restart, run this again with OTA_BUILD=0 to serve the last build.
@@ -213,3 +214,34 @@ fi
 echo "Serving the build on your tailnet."
 echo
 echo "  Open $URL on the iPhone (Tailscale on) and tap Install."
+
+# Tell the phone: pm pushes "a new build is ready" to your iPhone and iPad, and the tap opens the install prompt. It needs `pm login`
+# and a push channel in pm's notification settings, and never fails the send. OTA_NOTIFY=0 turns it off.
+notify_phone() {
+  command -v pm >/dev/null 2>&1 || { echo "pm is not installed, so no notification." >&2; return 1; }
+  pm status >/dev/null 2>&1 || true   # refreshes an expired sign-in
+  local config="${PM_CONFIG:-$HOME/.pm/config.json}" api token reply
+  { read -r api; read -r token; } < <(python3 -c '
+import json, sys
+try:
+    d = json.load(open(sys.argv[1]))
+except (OSError, ValueError):
+    d = {}
+print(d.get("url", ""))
+print((d.get("oauth") or {}).get("access_token") or d.get("token") or "")' "$config")
+  [[ -n "$api" && -n "$token" ]] || { echo "Not signed in to pm (pm login), so no notification." >&2; return 1; }
+  # The sign-in goes to curl on stdin, not on its command line, where other programs could read it.
+  reply="$(printf 'header = "Authorization: Bearer %s"\n' "$token" | curl -sS --max-time 20 -K - -X POST "${api%/}/v1/notifications/build" \
+    -H 'Content-Type: application/json' \
+    -d "{\"url\":\"$URL\",\"version\":\"$pm_version\",\"build\":\"$build_number\"}" 2>&1)" || { echo "Could not reach pm to send the notification: $reply" >&2; return 1; }
+  python3 -c '
+import json, sys
+try:
+    d = json.loads(sys.argv[1])
+except ValueError:
+    d = {}
+print("Notification: " + str(d.get("push") or d.get("error") or sys.argv[1])[:200])' "$reply"
+}
+if [[ "${OTA_NOTIFY:-1}" != "0" ]]; then
+  notify_phone || true
+fi
