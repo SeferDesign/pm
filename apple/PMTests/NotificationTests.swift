@@ -105,4 +105,23 @@ struct NotificationTests {
         let empty = try decoder.decode(LocalClaim.self, from: Data(#"{"notifications":[]}"#.utf8))
         #expect(empty.notifications.isEmpty)
     }
+
+    /// A tap that launches the app arrives before the window exists, so it is held and opened once the window is up (SDC-111).
+    @MainActor @Test func aTapThatLaunchedTheAppWaitsForTheWindow() {
+        NotificationOpener.reset()
+        defer { NotificationOpener.reset() }
+        let router = AppRouter()
+        router.route = .today
+        NotificationOpener.receive("/upcoming", router: router)
+        #expect(router.route == .today)
+        NotificationOpener.windowReady(router: router)
+        #expect(router.route == .upcoming)
+        // With the window up, a tap opens straight away.
+        NotificationOpener.receive("/tasks", router: router)
+        #expect(router.route == .tasks)
+        // Opening a page twice is not asked for again by a second window.
+        router.route = .today
+        NotificationOpener.windowReady(router: router)
+        #expect(router.route == .today)
+    }
 }

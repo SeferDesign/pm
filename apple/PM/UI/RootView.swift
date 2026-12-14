@@ -27,6 +27,8 @@ struct RootView: View {
         // On screen, ask the server often whether anything changed (and coming back to the app asks straight away).
         .task(id: scenePhase) { await session.watchChanges(active: scenePhase == .active) }
         .onOpenURL { router.handle($0) }
+        // A notification that launched the app waits for this moment to open what it points at.
+        .onAppear { NotificationOpener.windowReady() }
         // An iPhone or iPad signed in as someone who chose push keeps its token fresh at the server (nothing on the Mac).
         .task(id: session.needsSignIn) { if !session.needsSignIn { await PushRegistration.shared.refresh(session: session) } }
         #if os(macOS)
