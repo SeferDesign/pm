@@ -8,7 +8,7 @@ pub enum Terminal {
     Rex,
     Ghostty,
     ITerm,
-    MacTerminal,
+    Apple,
 }
 
 impl Terminal {
@@ -18,7 +18,7 @@ impl Terminal {
             "rex" => Some(Self::Rex),
             "ghostty" => Some(Self::Ghostty),
             "iterm" => Some(Self::ITerm),
-            "terminal" => Some(Self::MacTerminal),
+            "terminal" => Some(Self::Apple),
             _ => None,
         }
     }
@@ -29,7 +29,7 @@ impl Terminal {
             Self::Rex => "Rex",
             Self::Ghostty => "Ghostty",
             Self::ITerm => "iTerm 2",
-            Self::MacTerminal => "Terminal",
+            Self::Apple => "Terminal",
         }
     }
 
@@ -39,7 +39,7 @@ impl Terminal {
             Self::Rex => "Rex",
             Self::Ghostty => "Ghostty",
             Self::ITerm => "iTerm",
-            Self::MacTerminal => "Terminal",
+            Self::Apple => "Terminal",
         }
     }
 }
@@ -158,7 +158,7 @@ pub(super) fn open_terminal(terminal: Terminal, repo: &Path, tab_dir: &Path, pro
             }
         }
         Terminal::ITerm => osascript(&iterm_script(&title, &shell_line(tab_dir, command)))?,
-        Terminal::MacTerminal => osascript(&terminal_script(&title, &shell_line(tab_dir, command)))?,
+        Terminal::Apple => osascript(&terminal_script(&title, &shell_line(tab_dir, command)))?,
         Terminal::Rex => unreachable!(),
     }
     Ok(Outcome { message: format!("Opened {name} in {}", tab_dir.display()), url: None })
