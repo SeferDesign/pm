@@ -277,6 +277,7 @@ make install-simulator              # build, install and launch in the simulator
 make dev                            # rebuild and relaunch in the simulator whenever a file changes
 make install-iphone                 # build, install and launch on your iPhone or iPad (needs a development team, below)
 make beta                           # archive and upload the iPhone and iPad build to TestFlight (needs apple/.env.beta)
+make send-iphone                    # build the iPhone app and serve it on your tailnet, to install from anywhere (below)
 ```
 
 Xcode 27 is required. The app is signed ad hoc unless `apple/PM/LocalSigning.xcconfig` (git-ignored) sets
@@ -296,6 +297,18 @@ PM_DEFAULT_SERVER = https:/$()/api.example.com
 exist in App Store Connect with the bundle id `com.seferdesign.pm` (see `APP_BUNDLE_ID` in `apple/Config/Base.xcconfig`). The build
 number is a UTC timestamp, so every upload is higher than the last. Downloads for the Mac outside the App Store, automatic updates and
 notarization are not set up (`make install-mac` is how the Mac app is installed).
+
+**Away from home** (`make send-iphone`): builds the iPhone and iPad app signed for development, writes an install page and
+manifest, and serves them with `tailscale serve` (HTTPS with a real certificate, tailnet only, never public). On the iPhone, with
+Tailscale on, open the address it prints (`https://<this-mac>.<tailnet>.ts.net:8443`), tap **Install**, and iOS installs the app over
+the one already there, with no cable, no TestFlight and no waiting for processing (about a minute to build, seconds to install).
+Add that page to the Home Screen once and it is the same two taps every time. Needs Tailscale on the Mac with **HTTPS Certificates**
+turned on (admin console, DNS), the phone registered on your developer account (a first `make install-iphone` does that), and the
+Mac awake and online. Like `make install-iphone` it is a development build, so push uses the sandbox service. `OTA_PORT` and
+`OTA_LOCAL_PORT` change the ports; `OTA_BUILD=0 make send-iphone` serves the last build again (after a restart); `make
+send-iphone-stop` stops serving. A development profile lasts a year, so the app stops opening then until you send a new build.
+The files come from a small web server on 127.0.0.1 that `tailscale serve` puts HTTPS in front of, because the Tailscale app is
+sandboxed and cannot read your folders itself.
 
 **Connection**: by default the local stack's API, `http://127.0.0.1:9101`, with its development token, or whatever `pm login`
 saved. For the cloud pm, open **PM → Settings** (⌘,), enter `https://api.pm.example.com` and **Sign in**: it opens pm's

@@ -1,0 +1,209 @@
+#!/usr/bin/env bash
+# Sends a new iPhone build over your tailnet, no TestFlight and no cable: scripts/ota.sh [publish|stop|status]
+#
+#   publish (the default)  Archive the iPhone and iPad app, export it signed for development, write an install page and
+#                          manifest next to it, and serve them to your tailnet with `tailscale serve` (HTTPS, a real
+#                          certificate, so Safari accepts the itms-services link). Then open the printed address on the
+#                          iPhone (it needs Tailscale on) and tap Install. OTA_BUILD=0 skips the build and only serves
+#                          what is already in build/ota.
+#   status                 Show what is being served and the address to open.
+#   stop                   Stop serving (the files stay in build/ota).
+#
+# Signing is what `make install-iphone` uses: your development team (apple/PM/LocalSigning.xcconfig) and the Apple account
+# signed in to Xcode. The iPhone has to be registered on that account, which a first `make install-iphone` does. The build
+# is signed for development, so it installs only on registered devices, with the sandbox push service like any Xcode run.
+# OTA_PORT (default 8443) is the HTTPS port on your tailnet name. The files come from a small web server on 127.0.0.1
+# (OTA_LOCAL_PORT, default 9190) because the Tailscale app is sandboxed and cannot read your folders itself. The Mac has to be
+# awake and online while the phone installs; after a restart, run this again with OTA_BUILD=0 to serve the last build.
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+APPLE_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+OUT="$APPLE_DIR/build/ota"
+PORT="${OTA_PORT:-8443}"
+LOCAL_PORT="${OTA_LOCAL_PORT:-9190}"
+PID_FILE="$APPLE_DIR/build/ota-server.pid"
+action="${1:-publish}"
+
+if [[ $# -gt 1 || ! "$action" =~ ^(publish|stop|status)$ ]]; then
+  echo "Usage: $(basename "$0") [publish|stop|status]" >&2
+  exit 64
+fi
+if [[ ! "$PORT" =~ ^[0-9]+$ || ! "$LOCAL_PORT" =~ ^[0-9]+$ ]]; then
+  echo "OTA_PORT and OTA_LOCAL_PORT must be port numbers." >&2
+  exit 64
+fi
+
+# The App Store build of Tailscale keeps its command inside the app.
+TAILSCALE="$(command -v tailscale || true)"
+[[ -n "$TAILSCALE" ]] || TAILSCALE="/Applications/Tailscale.app/Contents/MacOS/Tailscale"
+if [[ ! -x "$TAILSCALE" ]]; then
+  echo "Tailscale is required but not found. Install it from https://tailscale.com/download and sign in." >&2
+  exit 1
+fi
+
+# This Mac's name on the tailnet, e.g. my-mac.my-tailnet.ts.net. It is empty when Tailscale is off or HTTPS is not enabled.
+HOST="$("$TAILSCALE" status --json 2>/dev/null | python3 -c '
+import json, sys
+try:
+    domains = json.load(sys.stdin).get("CertDomains") or []
+except ValueError:
+    domains = []
+print(domains[0] if domains else "")' || true)"
+if [[ -z "$HOST" ]]; then
+  echo "Tailscale is not connected, or HTTPS certificates are off for your tailnet (admin console -> DNS -> HTTPS Certificates)." >&2
+  exit 1
+fi
+URL="https://$HOST:$PORT"
+
+case "$action" in
+  stop)
+    "$TAILSCALE" serve --https="$PORT" off || true
+    if [[ -f "$PID_FILE" ]]; then
+      kill "$(cat "$PID_FILE")" 2>/dev/null || true
+      rm -f "$PID_FILE"
+    fi
+    echo "Stopped serving $URL."
+    exit 0
+    ;;
+  status)
+    "$TAILSCALE" serve status
+    [[ -f "$OUT/latest.json" ]] && { echo; echo "Latest build:"; cat "$OUT/latest.json"; echo; echo "Open $URL on the iPhone."; }
+    exit 0
+    ;;
+esac
+
+source "$SCRIPT_DIR/version.sh"
+source "$SCRIPT_DIR/quiet.sh"
+
+if [[ "${OTA_BUILD:-1}" != "0" ]]; then
+  # Xcode's export step shells out to rsync and fails when Homebrew's rsync 3.x shadows the system one.
+  export PATH="/usr/bin:/bin:/usr/sbin:/sbin:$PATH"
+
+  release_version_settings
+  pm_version="${VERSION_SETTINGS[0]#PM_VERSION=}"
+  build_number="${BETA_BUILD_NUMBER:-$(date -u +%y%m%d%H%M)}"
+  work="$APPLE_DIR/build/ota-work/$build_number"
+  rm -rf "$work"
+  mkdir -p "$work"
+
+  team="$(sed -nE 's/^DEVELOPMENT_TEAM[[:space:]]*=[[:space:]]*([A-Z0-9]+).*/\1/p' "$APPLE_DIR/PM/LocalSigning.xcconfig" "$APPLE_DIR/Config/Base.xcconfig" 2>/dev/null | head -1)"
+  [[ -n "$team" ]] || { echo "Set DEVELOPMENT_TEAM in apple/PM/LocalSigning.xcconfig." >&2; exit 1; }
+
+  cat > "$work/ExportOptions.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>method</key><string>debugging</string>
+  <key>teamID</key><string>$team</string>
+  <key>signingStyle</key><string>automatic</string>
+  <key>thinning</key><string>&lt;none&gt;</string>
+</dict>
+</plist>
+PLIST
+
+  signing=(-allowProvisioningUpdates -allowProvisioningDeviceRegistration)
+
+  run_quiet "Archiving the iPhone app (build $build_number)" xcodebuild archive \
+    -project "$APPLE_DIR/PM.xcodeproj" -scheme PM -configuration Release \
+    -destination "generic/platform=iOS" -archivePath "$work/PM.xcarchive" \
+    CURRENT_PROJECT_VERSION="$build_number" APS_ENVIRONMENT=development \
+    ${VERSION_SETTINGS[@]+"${VERSION_SETTINGS[@]}"} "${signing[@]}"
+
+  run_quiet "Exporting a development-signed IPA" xcodebuild -exportArchive \
+    -archivePath "$work/PM.xcarchive" -exportOptionsPlist "$work/ExportOptions.plist" \
+    -exportPath "$work/export" "${signing[@]}"
+
+  ipa="$(find "$work/export" -maxdepth 1 -name '*.ipa' | head -1)"
+  [[ -n "$ipa" ]] || { echo "No IPA was exported into $work/export." >&2; exit 1; }
+
+  app_info="$work/PM.xcarchive/Products/Applications/PM.app/Info.plist"
+  bundle_id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app_info")"
+  short_version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app_info")"
+
+  # Replace what is served in one step, so a phone that is installing never sees half of two builds.
+  staging="$APPLE_DIR/build/ota-staging"
+  rm -rf "$staging"
+  mkdir -p "$staging"
+  cp "$ipa" "$staging/PM.ipa"
+  cat > "$staging/manifest.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>items</key>
+  <array>
+    <dict>
+      <key>assets</key>
+      <array>
+        <dict>
+          <key>kind</key><string>software-package</string>
+          <key>url</key><string>$URL/PM.ipa?v=$build_number</string>
+        </dict>
+      </array>
+      <key>metadata</key>
+      <dict>
+        <key>bundle-identifier</key><string>$bundle_id</string>
+        <key>bundle-version</key><string>$short_version</string>
+        <key>kind</key><string>software</string>
+        <key>title</key><string>PM</string>
+      </dict>
+    </dict>
+  </array>
+</dict>
+</plist>
+PLIST
+  cat > "$staging/latest.json" <<JSON
+{"version":"$pm_version","build":"$build_number","built_at":"$(date -u +%Y-%m-%dT%H:%M:%SZ)"}
+JSON
+  cat > "$staging/index.html" <<HTML
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PM build</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font: 16px/1.5 -apple-system, system-ui, sans-serif; margin: 0; padding: 48px 24px; text-align: center; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  p { margin: 0 0 24px; color: GrayText; }
+  a.install { display: inline-block; padding: 14px 32px; border-radius: 12px; background: AccentColor; color: AccentColorText; font-weight: 600; text-decoration: none; }
+</style>
+</head>
+<body>
+<h1>PM $pm_version</h1>
+<p>Build $build_number</p>
+<a class="install" href="itms-services://?action=download-manifest&amp;url=$URL/manifest.plist?v=$build_number">Install</a>
+</body>
+</html>
+HTML
+  mkdir -p "$OUT"
+  rm -rf "$OUT.old"
+  [[ ! -d "$OUT" ]] || mv "$OUT" "$OUT.old"
+  mv "$staging" "$OUT"
+  rm -rf "$OUT.old"
+fi
+
+[[ -f "$OUT/index.html" ]] || { echo "Nothing to serve in $OUT. Run without OTA_BUILD=0 first." >&2; exit 1; }
+
+# A plain static server on this Mac only; Tailscale puts HTTPS in front of it.
+if ! { [[ -f "$PID_FILE" ]] && kill -0 "$(cat "$PID_FILE")" 2>/dev/null; }; then
+  # (iOS wants the manifest served as XML, which http.server does not know for .plist.)
+  nohup python3 -c '
+import functools, http.server, sys
+class Handler(http.server.SimpleHTTPRequestHandler):
+    extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map, ".plist": "text/xml", ".ipa": "application/octet-stream"}
+http.server.ThreadingHTTPServer(("127.0.0.1", int(sys.argv[2])), functools.partial(Handler, directory=sys.argv[1])).serve_forever()
+' "$OUT" "$LOCAL_PORT" >"$APPLE_DIR/build/ota-server.log" 2>&1 &
+  echo $! > "$PID_FILE"
+  sleep 1
+  kill -0 "$(cat "$PID_FILE")" 2>/dev/null || { echo "The local server did not start (is port $LOCAL_PORT taken?). See build/ota-server.log." >&2; rm -f "$PID_FILE"; exit 1; }
+fi
+
+# Tailnet only (serve, never funnel). Running it again with the same port replaces the earlier setting.
+"$TAILSCALE" serve --bg --https="$PORT" "http://127.0.0.1:$LOCAL_PORT" >/dev/null
+echo "Serving the build on your tailnet."
+echo
+echo "  Open $URL on the iPhone (Tailscale on) and tap Install."

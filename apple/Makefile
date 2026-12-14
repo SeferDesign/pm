@@ -2,7 +2,7 @@ PROJECT := PM.xcodeproj
 SCHEME  := PM
 export DEVICE_ID SIMULATOR_ID
 
-.PHONY: help build-mac build-ios test test-ios run install-mac install-iphone install-simulator dev simulators devices beta beta-ios check
+.PHONY: help build-mac build-ios test test-ios run install-mac install-iphone send-iphone send-iphone-stop install-simulator dev simulators devices beta beta-ios check
 
 help:
 	@printf '%s\n' \
@@ -15,6 +15,8 @@ help:
 		'make install-simulator   Build, install and launch in the iOS Simulator (SIMULATOR_ID from `make simulators`)' \
 		'make dev                 Watch edits, rebuild and relaunch in the configured simulator' \
 		'make install-iphone      Build, install and launch on every configured iPhone or iPad (DEVICE_ID, comma-separated)' \
+		'make send-iphone         Build the iPhone app and serve it on your tailnet: open the printed address on the iPhone and tap Install (no cable, no TestFlight)' \
+		'make send-iphone-stop    Stop serving that build' \
 		'make simulators          List available simulators and their identifiers' \
 		'make devices             List connected devices and their identifiers' \
 		'make beta                Archive the iPhone and iPad build and upload it to TestFlight (needs apple/.env.beta)' \
@@ -51,6 +53,12 @@ dev:
 install-iphone:
 	./scripts/install_iphone.sh
 
+send-iphone:
+	bash ./scripts/ota.sh publish
+
+send-iphone-stop:
+	bash ./scripts/ota.sh stop
+
 simulators:
 	xcrun simctl list devices available
 
@@ -69,6 +77,7 @@ check:
 	bash -n scripts/load_env.sh
 	bash -n scripts/quiet.sh
 	bash -n scripts/beta.sh
+	bash -n scripts/ota.sh
 	bash -n scripts/version.sh
 	bash -n scripts/test_simulator.sh
 	python3 -m py_compile scripts/dev_simulator.py
