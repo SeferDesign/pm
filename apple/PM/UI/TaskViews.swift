@@ -232,8 +232,8 @@ struct TaskSections: View {
                                     switch entry {
                                     case .event(let event):
                                         EventRow(entry: event)
-                                    case .task(let task, let at):
-                                        TaskRow(task: task, showClient: showClient, showProject: showProject, isSelected: router.selectedTaskID == task.id, highlight: true, at: at)
+                                    case .task(let task, _):
+                                        TaskRow(task: task, showClient: showClient, showProject: showProject, isSelected: router.selectedTaskID == task.id, highlight: true)
                                             .onTapGesture { router.select(task) }
                                             .contextMenu { TaskMenu(task: task) }
                                     }

@@ -18,7 +18,6 @@ import MoveDialog from './MoveDialog.js';
 import WaitingDialog from './WaitingDialog.js';
 import { Badge } from './ui/badge.js';
 import { Button } from './ui/button.js';
-import { useClock } from './LocaleProvider.js';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroups, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from './ui/dropdown-menu.js';
 
 export function SourceBadge({ task }) {
@@ -266,11 +265,10 @@ export function useTaskChange(task) {
 
 /**
  * `depth` indents a subtask under its parent; a subtask shown on its own says what it is part of instead. `detail` is the task's own page: Done and the due date are buttons there.
- * `highlight` marks what needs attention (late in red, important in amber: Focus, Urgent or High priority), and `at` is the time of day it is planned for ("2026-12-14T09:30"): Today's list uses both.
+ * `highlight` marks what needs attention (late in red, important in amber: Focus, Urgent or High priority), and Today's list also leaves out the day a task is planned for when that is tomorrow (the list is already by day), and any time: where a task sits says it.
  */
-export function TaskRow({ task, links, showClient = true, showProject = true, depth = 0, detail = false, highlight = false, at = null }) {
+export function TaskRow({ task, links, showClient = true, showProject = true, depth = 0, detail = false, highlight = false }) {
   const { current, change, started, remove } = useTaskChange(task);
-  const clock = useClock();
   const urgency = highlight ? urgencyOf(current, today()) : null;
   const reason = urgency === 'important' ? importance(current) : null;
   const [editing, setEditing] = useState(false);
@@ -289,7 +287,6 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
             {current.title}
           </Link>
           <div className="task-meta">
-            {at ? <span className="font-medium text-foreground">{clock(at)}</span> : null}
             {urgency === 'overdue' && !taskDates(current).some((date) => date.kind === 'overdue') ? <Badge variant="danger" className="px-1.5 py-0 text-[11px]">Overdue</Badge> : null}
             {reason ? <Badge variant="warning" className="gap-1 px-1.5 py-0 text-[11px]">{current.focus ? <Target aria-hidden="true" /> : <Flag aria-hidden="true" />}{reason}</Badge> : null}
             {showClient && current.client_slug ? <ClientPill slug={current.client_slug} name={current.client_name} task={current} /> : null}
@@ -311,7 +308,7 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
             <Progress task={current} />
             {current.subtask_count ? <span>{current.subtask_count} open {current.subtask_count === 1 ? 'subtask' : 'subtasks'}</span> : null}
             {current.section ? <span>{current.section}</span> : null}
-            {taskDates(current).map((date) => <span key={date.kind} className={date.kind === 'overdue' || date.kind === 'missed' ? 'font-medium text-danger' : date.kind === 'planned' ? 'text-foreground' : undefined}>{date.text}</span>)}
+            {taskDates(current).filter((date) => !(highlight && date.kind === 'planned' && current.planned_for === addDays(today(), 1))).map((date) => <span key={date.kind} className={date.kind === 'overdue' || date.kind === 'missed' ? 'font-medium text-danger' : date.kind === 'planned' ? 'text-foreground' : undefined}>{date.text}</span>)}
             {(current.labels || []).slice(0, 4).map((label) => <Badge key={label} variant="outline" className="px-1.5 py-0 text-[11px]">{label}</Badge>)}
           </div>
         </div>
