@@ -131,9 +131,11 @@ test('a due date has to be a real day, and none is fine', async () => {
 });
 
 test('the pull request and merge boxes are kept for the task only when they differ from the project\'s', async () => {
-  const { store, post } = await setup({ github_repos: ['acme/app'], auto_merge: true }, { githubToken: 'gh' }, async (url) => {
+  let number = 11;
+  const { store, post, app } = await setup({ github_repos: ['acme/app'], auto_merge: true }, { githubToken: 'gh' }, async (url) => {
     if (url.endsWith('/user')) return ok({ id: 1, login: 'rob' });
-    return ok({ number: 12, title: 'x', state: 'open', html_url: 'https://github.com/acme/app/issues/12', assignees: [], labels: [] }, 201);
+    number += 1;
+    return ok({ number, title: 'x', state: 'open', html_url: `https://github.com/acme/app/issues/${number}`, assignees: [], labels: [] }, 201);
   });
   // As the project does (no pull request, merge on): nothing is kept, so the task follows the project.
   const same = await post({ title: 'Same', open_pr: false, auto_merge: true });
@@ -144,5 +146,12 @@ test('the pull request and merge boxes are kept for the task only when they diff
   // Different: kept for this task.
   const other = await post({ title: 'Other', open_pr: true, auto_merge: false });
   assert.deepEqual([other.json().open_pr, other.json().auto_merge], [true, false]);
+  // The boxes decide what the agent is told for that task.
+  const promptOf = async (made) => (await inject(app, { url: `/v1/tasks/${made.json().id}`, headers: auth })).json().prompt;
+  assert.match(await promptOf(same), /Do not open a pull request\. When the work is done, on success, if you don't need further input from me, merge the branch into the default branch/);
+  assert.match(await promptOf(other), /open a pull request/);
+  assert.doesNotMatch(await promptOf(other), /merge/);
+  const both = await post({ title: 'Both', open_pr: true, auto_merge: true });
+  assert.match(await promptOf(both), /open a pull request.* Then, on success, if you don't need further input from me, wait for its checks to pass and merge the pull request\./);
   assert.equal((await post({ title: 'Bad', open_pr: 'yes' })).statusCode, 400);
 });
