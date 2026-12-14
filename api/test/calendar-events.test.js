@@ -17,7 +17,7 @@ test('GET /calendar/events lists the events of the calendars that count, by the 
   await store.saveAccount({ provider: 'google', external_id: 'g1', login: 'rob@example.com', token_encrypted: encryptToken('tok', key), refresh_token_encrypted: encryptToken('ref', key), token_expires_at: '2099-01-01 00:00:00' });
   const make = (id, title, start, end, extra = {}) => ({ id, ical_uid: id, title, start: Date.parse(start), end: Date.parse(end), all_day: false, busy: true, free: false, calendar_id: 'work', calendar_name: 'Work', color: '#0b8043', pm: false, declined: false, video: null, attendees: [], description: null, location: null, ...extra });
   const events = [
-    make('sync', 'Acme sync', '2030-06-12T15:00:00Z', '2030-06-12T15:30:00Z', { video: { url: 'https://meet.google.com/x', provider: 'Google Meet' } }),
+    make('sync', 'Acme sync', '2030-06-12T15:00:00Z', '2030-06-12T15:30:00Z', { video: { url: 'https://meet.google.com/x', provider: 'Google Meet' }, description: 'Agenda: roadmap', attendees: [{ email: 'sam@example.com', name: 'Sam' }] }),
     make('page', 'Planning', '2030-06-12T13:00:00Z', '2030-06-12T14:00:00Z', { location: 'https://app.clickup.com/9000/v/dc/abc' }),
     make('holiday', 'Offsite', '2030-06-13T00:00:00Z', '2030-06-15T00:00:00Z', { all_day: true, busy: false }),
     make('night', 'Release', '2030-06-12T23:00:00Z', '2030-06-13T02:00:00Z'),
@@ -38,6 +38,8 @@ test('GET /calendar/events lists the events of the calendars that count, by the 
   assert.equal(found.events[0].video_url, 'https://app.clickup.com/9000/v/dc/abc');
   const sync = found.events[1];
   assert.deepEqual([sync.video_url, sync.calendar, sync.color, sync.all_day], ['https://meet.google.com/x', 'Work', '#0b8043', false]);
+  // The details pane shows the invitation's text and guests.
+  assert.deepEqual([sync.description, sync.attendees, found.events[0].description, found.events[0].attendees], ['Agenda: roadmap', [{ email: 'sam@example.com', name: 'Sam' }], null, []]);
   assert.match(sync.start_local, /^2030-06-12T\d\d:\d\d$/);
   assert.deepEqual([found.events[4].all_day, found.events[4].start_local, found.events[4].end_local], [true, '2030-06-13', '2030-06-14']);
   assert.equal(found.events[2].free, true);

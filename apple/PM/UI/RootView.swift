@@ -162,10 +162,10 @@ private struct Detail: View {
     }
 }
 
-/// The selected task, opened beside the page. Attach it inside a `NavigationStack` (to the root page and to each pushed page), not
+/// The selected task or calendar event, opened beside the page. Attach it inside a `NavigationStack` (to the root page and to each pushed page), not
 /// around it: from a pushed page an outer inspector does not open, and neither does a page laid over the whole stack (on the Mac it is
-/// drawn under a pushed project or client). On the iPhone a task is a sheet instead, so this does nothing there. When tasks open as
-/// pages (Settings) they are pushed onto the stack (`Destination.task`), so this does nothing then either.
+/// drawn under a pushed project or client). On the iPhone a task or an event is a sheet instead, so this does nothing there. When tasks open as
+/// pages (Settings) they are pushed onto the stack (`Destination.task`), so the pane then holds only events: an event has no page.
 private struct TaskPane: ViewModifier {
     @Environment(AppRouter.self) private var router
     #if !os(macOS)
@@ -174,16 +174,21 @@ private struct TaskPane: ViewModifier {
 
     func body(content: Content) -> some View {
         #if !os(macOS)
-        if router.usesTabs || router.taskOpening == .page { content } else { pane(content) }
+        if router.usesTabs { content } else { pane(content) }
         #else
-        if router.taskOpening == .page { content } else { pane(content) }
+        pane(content)
         #endif
     }
 
-
     private func pane(_ content: Content) -> some View {
-        content.inspector(isPresented: Binding(get: { router.selectedTaskID != nil }, set: { if !$0 { router.selectedTaskID = nil } })) {
-            if let id = router.selectedTaskID {
+        let tasks = router.taskOpening != .page
+        return content.inspector(isPresented: Binding(
+            get: { (tasks && router.selectedTaskID != nil) || router.selectedEvent != nil },
+            set: { if !$0 { router.selectedTaskID = nil; router.selectedEvent = nil } }
+        )) {
+            if let entry = router.selectedEvent {
+                EventDetailView(entry: entry).id(entry.id).inspectorColumnWidth(min: 320, ideal: 400, max: 560)
+            } else if tasks, let id = router.selectedTaskID {
                 TaskDetailView(id: id).inspectorColumnWidth(min: 320, ideal: 400, max: 560)
             }
         }

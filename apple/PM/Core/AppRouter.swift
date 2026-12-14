@@ -141,7 +141,13 @@ final class AppRouter {
     var path: [Destination] = []
     /// The tab the Connections page shows (`seferpm://sources` and `seferpm://accounts` choose one).
     var connectionsTab = ConnectionsTab.sources
-    var selectedTaskID: Int?
+    var selectedTaskID: Int? {
+        didSet { if selectedTaskID != nil { selectedEvent = nil } }
+    }
+    /// The calendar event open in the pane beside the page (a sheet on the iPhone), in the place a task's is: opening one closes the other.
+    var selectedEvent: EventEntry? {
+        didSet { if selectedEvent != nil { selectedTaskID = nil } }
+    }
     /// A plan to show when the Plan page opens (from the launcher).
     var planRequest: PlanRequest?
     /// A state for the Tasks page to open on ("waiting", from the launcher); the page takes it and clears it.

@@ -10,7 +10,7 @@ struct ModelTests {
     }()
 
     @Test func calendarEventsDecodeAndSayWhenTheyAre() throws {
-        let found = try decoder.decode(CalendarEvents.self, from: Data(##"{"events":[{"key":"a@1","title":"Standup","all_day":false,"free":false,"days":["2026-12-10"],"location":null,"start":"2026-12-10T09:30:00.000Z","end":"2026-12-10T09:45:00.000Z","start_local":"2026-12-10T09:30","end_local":"2026-12-10T09:45","calendar":"Work","color":"#0b8043","video_url":"https://meet.google.com/x"},{"key":"b@2","title":"Offsite","all_day":true,"free":false,"days":["2026-12-10","2026-12-11"],"location":"Hobart","start_local":"2026-12-10","end_local":"2026-12-11","calendar":"Personal","color":null,"video_url":null},{"key":"c@3","title":"Release","all_day":false,"days":["2026-12-10","2026-12-11"],"start_local":"2026-12-10T23:00","end_local":"2026-12-11T02:00"}],"problems":[],"zone":"UTC"}"##.utf8))
+        let found = try decoder.decode(CalendarEvents.self, from: Data(##"{"events":[{"key":"a@1","title":"Standup","all_day":false,"free":false,"days":["2026-12-10"],"location":null,"start":"2026-12-10T09:30:00.000Z","end":"2026-12-10T09:45:00.000Z","start_local":"2026-12-10T09:30","end_local":"2026-12-10T09:45","calendar":"Work","color":"#0b8043","video_url":"https://meet.google.com/x","description":"Agenda: roadmap","attendees":[{"email":"sam@example.com","name":"Sam"},{"email":"kit@example.com","name":null}]},{"key":"b@2","title":"Offsite","all_day":true,"free":false,"days":["2026-12-10","2026-12-11"],"location":"Hobart","start_local":"2026-12-10","end_local":"2026-12-11","calendar":"Personal","color":null,"video_url":null},{"key":"c@3","title":"Release","all_day":false,"days":["2026-12-10","2026-12-11"],"start_local":"2026-12-10T23:00","end_local":"2026-12-11T02:00"}],"problems":[],"zone":"UTC"}"##.utf8))
         let standup = found.events[0], offsite = found.events[1], release = found.events[2]
         let us = Locale(identifier: "en_US")
         #expect(standup.videoUrl == "https://meet.google.com/x")
@@ -19,6 +19,11 @@ struct ModelTests {
         #expect(release.when(on: "2026-12-10", locale: us) == "From 11 PM")
         #expect(release.when(on: "2026-12-11", locale: us) == "Until 2 AM")
         #expect(release.free == nil)
+        // The details pane shows the invitation's text and guests; an older server sends neither.
+        #expect(standup.description == "Agenda: roadmap")
+        #expect(standup.attendees?.map(\.email) == ["sam@example.com", "kit@example.com"])
+        #expect(standup.attendees?.first?.name == "Sam" && standup.attendees?.last?.name == nil)
+        #expect(offsite.description == nil && offsite.attendees == nil)
     }
 
     @Test func planningAheadDecodesWithDefaultsAndKeepsWhatTheServerSays() throws {

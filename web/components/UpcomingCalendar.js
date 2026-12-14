@@ -6,6 +6,7 @@ import { Check } from 'lucide-react';
 import { clientColor, formatDate, plural } from '../lib/format.js';
 import { eventsByDay, monthWeeks, tasksByDay } from '../lib/schedule.js';
 import { cn } from '../lib/utils.js';
+import EventDetails from './EventDetails.js';
 import EventList from './EventList.js';
 import TaskList from './TaskList.js';
 
@@ -32,6 +33,8 @@ export default function UpcomingCalendar({ month, today, tasks, events = [], com
   const weeks = monthWeeks(month);
   const firstBusy = weeks.flat().find((day) => day.startsWith(month) && byDay[day]);
   const [selected, setSelected] = useState(today.startsWith(month) ? today : firstBusy || `${month}-01`);
+  // The event whose details are open (from a chip in the grid; the rows below open their own).
+  const [opened, setOpened] = useState(null);
   const chosenTasks = taskDays[selected] || [];
   const chosenEvents = eventDays[selected] || [];
   const chosenDone = selected < today ? completed[selected] || [] : [];
@@ -60,11 +63,12 @@ export default function UpcomingCalendar({ month, today, tasks, events = [], com
                   </button>
                   <div className={cn('mt-1 hidden gap-0.5 md:grid', overdue && 'opacity-75')}>
                     {list.slice(0, CHIPS).map((entry) => entry.event ? (
-                      <span key={`event-${entry.event.key}`} title={entry.event.title} data-event={entry.event.key}
-                        className="block truncate rounded-sm border-l-2 border-dashed bg-muted/50 px-1.5 py-0.5 text-xs leading-tight text-muted-foreground"
+                      <button key={`event-${entry.event.key}`} type="button" title={entry.event.title} data-event={entry.event.key} aria-haspopup="dialog"
+                        onClick={(click) => { click.stopPropagation(); setSelected(day); setOpened({ event: entry.event, day }); }}
+                        className="block w-full truncate rounded-sm border-l-2 border-dashed bg-muted/50 px-1.5 py-0.5 text-left text-xs leading-tight text-muted-foreground hover:bg-accent"
                         style={{ borderLeftColor: entry.event.color || undefined }}>
                         {entry.event.title}
-                      </span>
+                      </button>
                     ) : (
                       <Link key={entry.task.id} href={`/tasks/${entry.task.id}`} onClick={(event) => event.stopPropagation()} title={entry.task.title}
                         className={cn('block truncate rounded-sm border-l-2 bg-muted px-1.5 py-0.5 text-xs leading-tight hover:bg-accent', overdue && 'text-danger')}
@@ -112,6 +116,7 @@ export default function UpcomingCalendar({ month, today, tasks, events = [], com
           <TaskList tasks={chosenDone} links={links} />
         </section>
       ) : null}
+      {opened ? <EventDetails event={opened.event} day={opened.day} open onOpenChange={(open) => { if (!open) setOpened(null); }} /> : null}
     </div>
   );
 }
