@@ -38,7 +38,7 @@ test-ios:
 	bash ./scripts/test_simulator.sh
 
 run: build-mac
-	pkill -x PM || true
+	./scripts/quit_mac.sh
 	open build/macos/Build/Products/Debug/PM.app
 
 install-mac:
@@ -76,6 +76,7 @@ check:
 	bash -n scripts/install_iphone.sh
 	bash -n scripts/load_env.sh
 	bash -n scripts/quiet.sh
+	bash -n scripts/quit_mac.sh
 	bash -n scripts/beta.sh
 	bash -n scripts/ota.sh
 	bash -n scripts/version.sh
