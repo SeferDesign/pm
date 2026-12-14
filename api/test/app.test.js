@@ -158,7 +158,7 @@ test('a project with several folders needs a launch to choose one', async () => 
   assert.equal((await launch({ action: 'editor' })).statusCode, 409);
   assert.equal((await launch({ action: 'rex', repo: '/somewhere/else' })).statusCode, 400);
   const queued = await launch({ action: 'editor', repo: '/Users/me/sites/api' });
-  assert.deepEqual([queued.statusCode, queued.json().launch.options], [201, { repo: '/Users/me/sites/api' }]);
+  assert.deepEqual([queued.statusCode, queued.json().launch.options], [201, { repo: '/Users/me/sites/api', editor: 'zed' }]);
   const t3 = await launch({ action: 't3', repo: '/Users/me/sites/web', new_thread: true });
   assert.deepEqual(t3.json().launch.options, { new_thread: true, repo: '/Users/me/sites/web', branch: '7-move-dns' });
   // A thread already started for the task is reopened wherever it is, so that needs no folder.

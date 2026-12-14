@@ -93,5 +93,5 @@ test('standing instructions go into the prompt, and a launch can carry an edited
   await inject(app, { method: 'POST', url: '/v1/launches/claim', headers: auth, payload: { host: 'mac' } });
   assert.deepEqual(store.launches[0].options, { prompt: 'Do exactly this.', provider: 'claudeAgent', model: 'claude-sonnet-5-5', branch: 'eng-1-fix' });
   const bare = await inject(app, { method: 'POST', url: '/v1/launches', headers: auth, payload: { task_id: 1, action: 'editor' } });
-  assert.equal(bare.json().launch.options, null);
+  assert.deepEqual(bare.json().launch.options, { editor: 'zed' });
 });

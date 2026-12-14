@@ -119,17 +119,73 @@ pub fn pick(kind: &str, prompt: &str, start: Option<&str>, extensions: &[String]
     Ok(if path.len() > 1 { path.trim_end_matches('/').to_string() } else { path.to_string() })
 }
 
-/// The editor to open folders with: the configured one, else Zed, else VS Code.
+/// The editors "Open in editor" can use, by the API's name (`editor_app`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EditorApp {
+    Zed,
+    VsCode,
+}
+
+impl EditorApp {
+    pub fn parse(name: &str) -> Option<Self> {
+        match name {
+            "zed" => Some(Self::Zed),
+            "vscode" => Some(Self::VsCode),
+            _ => None,
+        }
+    }
+
+    pub fn app_name(self) -> &'static str {
+        match self {
+            Self::Zed => "Zed",
+            Self::VsCode => "VS Code",
+        }
+    }
+
+    /// The command line tool the app installs, which opens a folder without a new instance.
+    fn command(self) -> &'static str {
+        match self {
+            Self::Zed => "zed",
+            Self::VsCode => "code",
+        }
+    }
+
+    /// The app's name as `open -a` knows it, for when its command is not on PATH.
+    fn bundle_name(self) -> &'static str {
+        match self {
+            Self::Zed => "Zed",
+            Self::VsCode => "Visual Studio Code",
+        }
+    }
+}
+
+/// The editor to open folders with when the API does not name one: the one set with `pm config --editor`, else Zed, else VS Code.
 pub fn editor_command(configured: Option<&str>) -> Option<String> {
     configured.map(String::from).or_else(|| ["zed", "code", "cursor"].iter().find(|name| which(name).is_some()).map(|name| name.to_string()))
 }
 
-pub(super) fn open_editor(repo: &Path, configured: Option<&str>) -> Result<Outcome> {
-    let editor = editor_command(configured).ok_or_else(|| coded("launch_failed", "no editor found. Set one with `pm config --editor zed`"))?;
+/// Opens the folder in the editor the person chose (`app`, from the API), through its command if it is on PATH and otherwise
+/// through the app itself. Without a choice (an older API) it is the configured editor, else the first one found.
+pub(super) fn open_editor(repo: &Path, configured: Option<&str>, app: Option<&str>) -> Result<Outcome> {
+    let repo_text = repo.to_string_lossy();
+    if let Some(name) = app {
+        let editor = EditorApp::parse(name).ok_or_else(|| coded("invalid_input", format!("{name} is not an editor pm knows (zed, vscode)")))?;
+        let ran = if which(editor.command()).is_some() {
+            run_command(editor.command(), &[&repo_text], None, None)?
+        } else if app_installed(editor.bundle_name()) {
+            run_command("open", &["-a", editor.bundle_name(), &repo_text], None, None)?
+        } else {
+            bail!(coded("launch_failed", format!("{} is not installed. Install it, or choose another editor in Settings", editor.app_name())));
+        };
+        if !ran.ok {
+            bail!(coded("launch_failed", format!("{} failed: {}", editor.app_name(), ran.stderr.trim())));
+        }
+        return Ok(Outcome { message: format!("Opened {} in {}", repo.display(), editor.app_name()), url: None });
+    }
+    let editor = editor_command(configured).ok_or_else(|| coded("launch_failed", "no editor found. Choose one in Settings"))?;
     let mut parts = editor.split_whitespace();
     let program = parts.next().unwrap_or("zed");
     let mut args: Vec<&str> = parts.collect();
-    let repo_text = repo.to_string_lossy();
     args.push(&repo_text);
     let ran = run_command(program, &args, None, None)?;
     if !ran.ok {

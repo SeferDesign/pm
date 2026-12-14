@@ -1,6 +1,7 @@
 import { agentApps, defaultAgentApp } from '../db/store.js';
 import { bizEnvironments } from '../biz.js';
 import { clickupLinkTargets, defaultClickupLinks, defaultLinearLinks, fail } from './inputs.js';
+import { editorApps, readPreferences, savePreferences, sidebarSections, terminalApps } from '../preferences.js';
 
 /** How many days without activity make an open task stale (30 until it is changed). */
 export const defaultStaleDays = 30;
@@ -8,12 +9,6 @@ export async function staleDaysSetting(store) {
   const days = Number(await store.getSetting('stale_days'));
   return Number.isInteger(days) && days >= 1 && days <= 3650 ? days : defaultStaleDays;
 }
-
-/** The sidebar's sections, as the web app and the Apple apps name them. */
-export const sidebarSections = ['work', 'routine', 'library', 'system'];
-
-// How each person has the apps set up (which sidebar sections are folded away): theirs alone, so one setting per person.
-const preferencesName = (userId) => (userId ? `preferences_user_${Number(userId)}` : 'preferences');
 
 export function settingsRoutes({ oauth, store, useBiz, v1 }) {
   // -------------------------------------------------------------------------------------------------------- settings
@@ -28,23 +23,25 @@ export function settingsRoutes({ oauth, store, useBiz, v1 }) {
     linear_links: (await store.getSetting('linear_links')) || defaultLinearLinks,
     stale_days: await staleDaysSetting(store)
   });
-  const readPreferences = async (req) => {
-    let saved = {};
-    try {
-      saved = JSON.parse((await store.getSetting(preferencesName(req.authUserId))) || '{}') || {};
-    } catch {
-      // unreadable: start again from nothing
-    }
-    return { collapsed_sections: sidebarSections.filter((name) => (saved.collapsed_sections || []).includes(name)), sidebar_sections: sidebarSections };
-  };
-  v1.get('/preferences', async (req, res) => res.json(await readPreferences(req)));
+  // How each person has the apps set up: theirs alone, so one setting per person (see ../preferences.js).
+  v1.get('/preferences', async (req, res) => res.json(await readPreferences(store, req.authUserId)));
   v1.patch('/preferences', async (req, res) => {
-    const sections = req.body?.collapsed_sections;
+    const { collapsed_sections: sections, terminal_app: terminal, editor_app: editor } = req.body || {};
+    const changes = {};
     if (sections !== undefined) {
       if (!Array.isArray(sections) || sections.some((name) => !sidebarSections.includes(name))) fail(400, `collapsed_sections must be a list of ${sidebarSections.join(', ')}`);
-      await store.setSetting(preferencesName(req.authUserId), JSON.stringify({ collapsed_sections: sidebarSections.filter((name) => sections.includes(name)) }));
+      changes.collapsed_sections = sidebarSections.filter((name) => sections.includes(name));
     }
-    res.json(await readPreferences(req));
+    if (terminal !== undefined) {
+      if (!terminalApps.includes(terminal)) fail(400, `terminal_app must be one of ${terminalApps.join(', ')}`);
+      changes.terminal_app = terminal;
+    }
+    if (editor !== undefined) {
+      if (!editorApps.includes(editor)) fail(400, `editor_app must be one of ${editorApps.join(', ')}`);
+      changes.editor_app = editor;
+    }
+    if (Object.keys(changes).length) await savePreferences(store, req.authUserId, changes);
+    res.json(await readPreferences(store, req.authUserId));
   });
   v1.get('/settings', async (req, res) => res.json(await readSettings()));
   v1.patch('/settings', async (req, res) => {

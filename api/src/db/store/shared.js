@@ -6,8 +6,11 @@ export const projectStatuses = ['active', 'paused', 'done'];
 /** The apps an agent can be started in. `t3` is the default, and the only one pm follows afterwards (threads, status). */
 export const agentApps = ['t3', 'claude', 'codex'];
 export const defaultAgentApp = 't3';
-/** `agent` is resolved to one of agentApps (the project's choice, else the account's) before it is queued. */
-export const launchActions = ['agent', ...agentApps, 'rex', 'editor'];
+/**
+ * `agent` is resolved to one of agentApps (the project's choice, else the account's) before it is queued. `terminal` opens the
+ * person's terminal (Rex, Ghostty, iTerm 2 or Terminal); `rex` is what it was called before, and is queued as `terminal`.
+ */
+export const launchActions = ['agent', ...agentApps, 'terminal', 'rex', 'editor'];
 export const clientFields = ['slug', 'name', 'color', 'biz_client_id', 'linear_initiative', 'clickup_workspace', 'instructions', 'auto_pr', 'rhythm', 'retainer_hours', 'retainer_period', 'archived'];
 export const projectFields = ['client_id', 'slug', 'name', 'status', 'description', 'repos', 'base_branch', 'instructions', 'agent_provider', 'agent_model', 'agent_app', 'auto_pr', 'github_repos', 'github_account_id', 'clickup_targets', 'clickup_account_id', 'linear_targets', 'linear_account_id', 'jira_targets', 'jira_account_id', 'bitbucket_repos', 'bitbucket_account_id', 'assigned_only'];
 export const accountColumns = 'id, provider, external_id, login, name, avatar_url, scopes, token_expires_at, disabled_at, status, status_message, checked_at, created_at, updated_at';

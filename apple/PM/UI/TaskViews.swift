@@ -8,7 +8,7 @@ struct TaskMenu: View {
     /// The task's own page, which has buttons for starting, finishing, focusing, the agent, the due date and the pull request: its
     /// More menu leaves those out rather than say them twice.
     var onPage = false
-    /// The page also has buttons for Rex, the editor and the prompt when there is room for them; without room they stay here.
+    /// The page also has buttons for the terminal, the editor and the prompt when there is room for them; without room they stay here.
     var toolButtons = false
 
     var body: some View {
@@ -61,7 +61,7 @@ struct TaskMenu: View {
             if !onPage { Button(hasThread ? "Open agent" : "Start agent", icon: "rocket") { Task { await session.launch(task: task) } } }
             if hasThread { Button("Start a new agent", icon: "rocket") { Task { await session.launch(task: task, newThread: true) } } }
             if !toolButtons {
-                Button("Open in Rex", icon: "square-terminal") { Task { await session.launch(task: task, action: "rex") } }
+                Button("Open in Terminal", icon: "square-terminal") { Task { await session.launch(task: task, action: "terminal") } }
                 Button("Open in editor", icon: "code-xml") { Task { await session.launch(task: task, action: "editor") } }
                 Button("Copy as prompt", icon: "clipboard") { Task { await session.copyPrompt(task) } }
             }
@@ -343,9 +343,9 @@ private struct TaskDetailBody: View {
         Button { Task { await session.update(task, focus: !task.focus) } } label: { Label(task.focus ? "Focused" : "Focus", icon: "target") }.buttonStyle(.quiet)
     }
 
-    /// Open the task in Rex or the editor, or copy it as a prompt: icons only, so they fit beside the main buttons.
+    /// Open the task in the terminal or the editor, or copy it as a prompt: icons only, so they fit beside the main buttons.
     @ViewBuilder private var toolButtons: some View {
-        toolButton("Open in Rex", icon: "terminal") { await session.launch(task: task, action: "rex") }
+        toolButton("Open in Terminal", icon: "terminal") { await session.launch(task: task, action: "terminal") }
         toolButton("Open in editor", icon: "code-xml") { await session.launch(task: task, action: "editor") }
         toolButton("Copy as prompt", icon: "clipboard") { await session.copyPrompt(task) }
     }

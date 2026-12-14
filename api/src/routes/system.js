@@ -10,6 +10,7 @@ import { clearedHold } from '../holds.js';
 import { stateForStatus, writers } from '../writes.js';
 import { apiLevel, minClientLevel } from '../client-level.js';
 import { branchFor } from '../launch.js';
+import { readPreferences } from '../preferences.js';
 import { fail, presentPick, text } from './inputs.js';
 
 export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, findProject, findTask, followUpFor, google, latestRelease, oauth, pulse, store, sync, taskForLaunch, v1, writeAtSource }) {
@@ -100,7 +101,7 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
   // -------------------------------------------------------------------------------------------------------- launches
   //
   // The API runs in Docker, so it cannot start anything on your Mac. A launch is queued here and `pm agent`, running on
-  // the Mac, claims it, starts the agent (T3, Claude Code or Codex), Rex tab, or editor, and reports back.
+  // the Mac, claims it, starts the agent (T3, Claude Code or Codex), a terminal tab, or the editor, and reports back.
 
   // `pm agent` checks on the T3 threads pm started (they live on the Mac) and reports what it sees: which are working,
   // which are waiting for you, which have a pull request.
@@ -147,7 +148,7 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
     const repos = project?.repos || [];
     if (!repos.length) fail(409, `Set a repository folder on ${project ? project.name : 'the task\'s project'} first`);
     // `agent` starts an agent in the app that was asked for (`app`), else the project's, else the account's choice in Settings.
-    let action = body.action;
+    let action = body.action === 'rex' ? 'terminal' : body.action;
     if (action === 'agent') {
       const app = text(body.app) || project?.agent_app || (await store.getSetting('agent_app')) || defaultAgentApp;
       if (!agentApps.includes(app)) fail(400, `app must be one of ${agentApps.join(', ')}`);
@@ -169,14 +170,17 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
       if (!isAgent) fail(400, 'A pull request follow-up starts an agent');
       followupPrompt = await followUpFor(task || fail(400, 'A follow-up needs a task'), body.followup);
     }
+    // Which terminal and editor open is the person's own choice, made here so the agent on the Mac needs no account of its own.
+    const preferences = await readPreferences(store, req.authUserId);
+    const terminal = ['terminal', 'claude', 'codex'].includes(action) ? preferences.terminal_app : undefined;
     const options = isAgent
       ? Object.fromEntries(Object.entries({
         new_thread: body.new_thread ? true : undefined, prompt: followupPrompt || text(body.prompt)?.slice(0, 60_000),
-        provider: text(body.provider), model: text(body.model), followup: followupPrompt ? body.followup : undefined, repo,
+        provider: text(body.provider), model: text(body.model), followup: followupPrompt ? body.followup : undefined, repo, terminal,
         // The branch the agent works on, kept with the run: a task renamed later still has its usage found under this name.
         branch: task && !followupPrompt ? branchFor(task) : undefined
       }).filter(([, value]) => value !== undefined && value !== null))
-      : repo ? { repo } : null;
+      : Object.fromEntries(Object.entries({ repo, terminal, editor: action === 'editor' ? preferences.editor_app : undefined }).filter(([, value]) => value !== undefined && value !== null));
     const launch = await store.createLaunch({ taskId: task?.id, projectId: project.id, action, title: task?.title || project.name, options });
     // An agent started for a task that is not started yet starts it too (in progress at its source, as the status menu does).
     // The launch is already queued, so a source that refuses (no in-progress status, no credentials) never stops it.

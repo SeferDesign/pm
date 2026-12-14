@@ -1,4 +1,4 @@
-//! Rex tabs, and the terminal agents (Claude Code, Codex) that run in one, each in a worktree of its own under `~/.pm/worktrees/`.
+//! Rex tabs, and the terminal agents (Claude Code, Codex) that run in a terminal, each in a worktree of its own under `~/.pm/worktrees/`.
 
 use super::*;
 
@@ -15,12 +15,8 @@ pub fn rex_session(listing: &str, label: &str) -> Option<String> {
         .and_then(|session| session.get("session_id").and_then(Value::as_str)).map(String::from)
 }
 
-/// Opens the project's Rex session (one per project, labelled with its slug), with a tab for the task if there is one.
-pub(super) fn open_rex(repo: &Path, project: Option<&Value>, task: Option<&Value>) -> Result<Outcome> {
-    open_rex_tab(repo, repo, project, task, None)
-}
-
-/// `open_rex`, where the task's tab starts in `tab_dir` (a worktree) and may run `command` (an agent) instead of a shell.
+/// Opens the project's Rex session (one per project, labelled with its slug), with a tab for the task if there is one. The tab
+/// starts in `tab_dir` (a worktree, for an agent) and may run `command` (an agent) instead of a shell.
 pub(super) fn open_rex_tab(repo: &Path, tab_dir: &Path, project: Option<&Value>, task: Option<&Value>, command: Option<&[&str]>) -> Result<Outcome> {
     let rex = rex_binary()?;
     let label = project.and_then(|project| text(project, "slug")).or_else(|| task.and_then(|task| text(task, "project_slug")))
@@ -109,7 +105,7 @@ pub(super) fn ensure_worktree(repo: &Path, path: &Path, branch: &str, base: &str
     bail!(coded("launch_failed", format!("git worktree add failed: {}", first_line(&made.stderr).unwrap_or("no output"))))
 }
 
-/// Claude Code or Codex: the task's prompt in a new worktree, run in a tab of the project's Rex session.
+/// Claude Code or Codex: the task's prompt in a new worktree, run in the person's terminal (a tab of the project's Rex session, for Rex).
 pub(super) fn start_terminal_agent(action: Action, repo: &Path, project: Option<&Value>, task: &Value, extras: &Extras) -> Result<Outcome> {
     let command = action.terminal_command().context("not an agent that runs in a terminal")?;
     which(command).ok_or_else(|| coded("launch_failed", format!("the {command} command is not on PATH, so pm cannot start {}. Install it, or choose another app in Settings", action.app_name())))?;
@@ -125,7 +121,7 @@ pub(super) fn start_terminal_agent(action: Action, repo: &Path, project: Option<
     std::fs::write(&file, prompt).with_context(|| format!("could not write {}", file.display()))?;
     let script = format!("exec {command} \"$(cat \"$1\")\"");
     let file_text = file.to_string_lossy();
-    let outcome = open_rex_tab(repo, &path, project, Some(task), Some(&["sh", "-c", &script, "sh", &file_text]))?;
+    let outcome = open_terminal(extras.terminal_app()?, repo, &path, project, Some(task), Some(&["sh", "-c", &script, "sh", &file_text]))?;
     Ok(Outcome {
         message: format!(
             "Started {} on {branch} {} ({}): {}",

@@ -26,7 +26,7 @@ pub(crate) struct LoginArgs {
 
 #[derive(Args)]
 pub(crate) struct ConfigArgs {
-    /// The editor command the agent opens a project in for a launch queued from the web or Apple apps, such as zed or "code -n".
+    /// The editor command the agent falls back to when the API does not say which editor was chosen (the choice is saved in Settings), such as zed or "code -n".
     #[arg(long)]
     pub(crate) editor: Option<String>,
 }

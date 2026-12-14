@@ -5,7 +5,7 @@ import { apiFetch } from './client-api.js';
 import { progressToast } from './progress.js';
 import { appLink } from './format.js';
 
-export const launchLabels = { agent: 'an agent', rex: 'Rex tab', editor: 'editor' };
+export const launchLabels = { agent: 'an agent', terminal: 'terminal', editor: 'editor' };
 
 
 // The dialog that asks which folder to use is mounted once, in the layout (RepoChooser); this is how launches reach it.

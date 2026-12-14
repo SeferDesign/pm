@@ -1,5 +1,5 @@
-//! Starting work on this Mac: an agent (a T3 thread, or Claude Code or Codex in a Rex tab) in a new worktree, a Rex tab, the
-//! editor, or the prompt on the clipboard.
+//! Starting work on this Mac: an agent (a T3 thread, or Claude Code or Codex in a terminal tab) in a new worktree, a terminal
+//! (Rex, Ghostty, iTerm 2 or Terminal), the editor (Zed or VS Code), or the prompt on the clipboard.
 //! `pm launch` runs these directly; `pm agent` runs them for launches queued from the web app.
 
 use std::io::Write;
@@ -14,11 +14,13 @@ use crate::out::coded;
 mod desktop;
 mod rex;
 mod t3;
+mod terminal;
 
-// What the three modules hold is reached as `launch::name` and by the tests below, as before.
+// What the modules hold is reached as `launch::name` and by the tests below, as before.
 pub use desktop::*;
 pub use rex::*;
 pub use t3::*;
+pub use terminal::*;
 
 pub const REX_APP_PATH: &str = "/Applications/Rex.app/Contents/Helpers/Rex Server.rex/Contents/MacOS/rex";
 
@@ -27,7 +29,7 @@ pub enum Action {
     T3,
     Claude,
     Codex,
-    Rex,
+    Terminal,
     Editor,
     Copy,
 }
@@ -38,7 +40,8 @@ impl Action {
             "t3" => Some(Self::T3),
             "claude" => Some(Self::Claude),
             "codex" => Some(Self::Codex),
-            "rex" => Some(Self::Rex),
+            // `rex` is what the terminal launch was called before the terminal could be chosen.
+            "terminal" | "rex" => Some(Self::Terminal),
             "editor" => Some(Self::Editor),
             "copy" => Some(Self::Copy),
             _ => None,
@@ -62,7 +65,7 @@ impl Action {
             Self::T3 => "T3 Code",
             Self::Claude => "Claude Code",
             Self::Codex => "Codex",
-            Self::Rex => "Rex",
+            Self::Terminal => "the terminal",
             Self::Editor => "the editor",
             Self::Copy => "the clipboard",
         }
@@ -80,7 +83,7 @@ fn text<'a>(value: &'a Value, field: &str) -> Option<&'a str> {
     value.get(field).and_then(Value::as_str).filter(|text| !text.trim().is_empty())
 }
 
-/// Runs one launch. `task` is optional for Rex and the editor, which can open a whole project.
+/// Runs one launch. `task` is optional for the terminal and the editor, which can open a whole project.
 /// What a launch can be told beyond the task and the project.
 #[derive(Debug, Default, Clone)]
 pub struct Extras {
@@ -93,13 +96,16 @@ pub struct Extras {
     pub model: Option<String>,
     /// Which of the project's folders to start in, as listed (or its name), when the project has more than one.
     pub repo: Option<String>,
+    /// The terminal to open (`rex`, `ghostty`, `iterm` or `terminal`), and the editor (`zed` or `vscode`): the person's choice, from the API.
+    pub terminal: Option<String>,
+    pub editor: Option<String>,
 }
 
 impl Extras {
     /// What a queued launch carries in its `options`.
     pub fn from_options(options: &Value) -> Self {
         let field = |name: &str| options.get(name).and_then(Value::as_str).filter(|text| !text.trim().is_empty()).map(String::from);
-        Self { new_thread: options.get("new_thread").and_then(Value::as_bool) == Some(true), prompt: field("prompt"), provider: field("provider"), model: field("model"), repo: field("repo") }
+        Self { new_thread: options.get("new_thread").and_then(Value::as_bool) == Some(true), prompt: field("prompt"), provider: field("provider"), model: field("model"), repo: field("repo"), terminal: field("terminal"), editor: field("editor") }
     }
 }
 
@@ -140,9 +146,9 @@ pub fn run(action: Action, project: Option<&Value>, task: Option<&Value>, editor
     let Some(asked) = asked else { bail!(choose_repo_error(&choices)) };
     let repo = folder(&asked)?;
     match action {
-        Action::Rex => open_rex(&repo, project, task),
+        Action::Terminal => open_terminal(extras.terminal_app()?, &repo, &repo, project, task, None),
         Action::Claude | Action::Codex => start_terminal_agent(action, &repo, project, task.ok_or_else(|| coded("invalid_input", format!("{} needs a task", action.app_name())))?, extras),
-        Action::Editor => open_editor(&repo, editor),
+        Action::Editor => open_editor(&repo, editor, extras.editor.as_deref()),
         Action::T3 | Action::Copy => unreachable!(),
     }
 }
@@ -344,6 +350,37 @@ mod tests {
     }
 
     #[test]
+    fn a_launch_carries_the_terminal_and_editor_chosen() {
+        let extras = Extras::from_options(&json!({ "terminal": "ghostty", "editor": "vscode", "repo": "/a" }));
+        assert_eq!(extras.terminal_app().unwrap(), Terminal::Ghostty);
+        assert_eq!(extras.editor.as_deref(), Some("vscode"));
+        // Without a choice (an older API) the terminal is Rex.
+        assert_eq!(Extras::default().terminal_app().unwrap(), Terminal::Rex);
+        let unknown = Extras::from_options(&json!({ "terminal": "warp" })).terminal_app().unwrap_err();
+        assert_eq!(crate::out::code_of(&unknown), "invalid_input");
+        assert_eq!(Terminal::parse("iterm"), Some(Terminal::ITerm));
+        assert_eq!(Terminal::parse("terminal"), Some(Terminal::MacTerminal));
+        assert_eq!(EditorApp::parse("zed"), Some(EditorApp::Zed));
+        assert_eq!(EditorApp::parse("vscode"), Some(EditorApp::VsCode));
+        assert_eq!(EditorApp::parse("vim"), None);
+        let unknown = open_editor(Path::new("/tmp"), None, Some("vim")).unwrap_err();
+        assert_eq!(crate::out::code_of(&unknown), "invalid_input");
+    }
+
+    #[test]
+    fn a_terminal_is_told_where_to_start_and_what_to_run() {
+        let dir = Path::new("/Users/me/my sites/web");
+        assert_eq!(shell_line(dir, None), "cd '/Users/me/my sites/web'");
+        let command = ["sh", "-c", "exec claude \"$(cat \"$1\")\"", "sh", "/tmp/it's.md"];
+        assert_eq!(shell_line(dir, Some(&command)), "cd '/Users/me/my sites/web' && sh -c 'exec claude \"$(cat \"$1\")\"' sh '/tmp/it'\\''s.md'");
+        assert_eq!(iterm_script("sdc-1", "cd /a")[8..10], ["set name to \"sdc-1\"".to_string(), "write text \"cd /a\"".to_string()]);
+        assert!(terminal_script("say \"hi\"", "cd /a").contains(&"set custom title of opened to \"say \\\"hi\\\"\"".to_string()));
+        assert_eq!(ghostty_args(dir, "web", None, "/bin/zsh"), ["--working-directory=/Users/me/my sites/web", "--title=web"]);
+        let agent = ghostty_args(dir, "sdc-1", Some(&["sh", "-c", "exec claude", "sh", "/tmp/p.md"]), "/bin/zsh");
+        assert_eq!(agent[2..], ["--wait-after-command=true", "-e", "/bin/zsh", "-l", "-i", "-c", "exec sh -c 'exec claude' sh /tmp/p.md"]);
+    }
+
+    #[test]
     fn launches_need_a_repository_folder_and_t3_needs_a_task() {
         let error = run(Action::T3, Some(&json!({ "name": "Site" })), None, None, &Extras::default()).unwrap_err();
         assert_eq!(crate::out::code_of(&error), "invalid_input");
@@ -355,7 +392,8 @@ mod tests {
         let here = std::env::current_dir().unwrap();
         let no_task = run(Action::T3, Some(&json!({ "repo_path": here.to_string_lossy() })), None, None, &Extras::default()).unwrap_err();
         assert!(no_task.to_string().contains("needs a task"));
-        assert_eq!(Action::parse("rex"), Some(Action::Rex));
+        assert_eq!(Action::parse("terminal"), Some(Action::Terminal));
+        assert_eq!(Action::parse("rex"), Some(Action::Terminal));
         assert_eq!(Action::parse("claude"), Some(Action::Claude));
         assert_eq!(Action::parse("codex"), Some(Action::Codex));
     }
@@ -398,7 +436,7 @@ mod tests {
         let error = run(Action::Editor, Some(&project), None, None, &Extras::default()).unwrap_err();
         assert!(error.to_string().contains("has 2 folders"));
         let asked = Extras { repo: Some("nope".into()), ..Extras::default() };
-        assert!(run(Action::Rex, Some(&project), None, None, &asked).unwrap_err().to_string().contains("not one of"));
+        assert!(run(Action::Terminal, Some(&project), None, None, &asked).unwrap_err().to_string().contains("not one of"));
         assert_eq!(Extras::from_options(&json!({ "repo": "/a" })).repo.as_deref(), Some("/a"));
     }
 }
