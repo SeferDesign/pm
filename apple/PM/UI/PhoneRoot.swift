@@ -3,7 +3,8 @@ import SwiftUI
 
 /// The iPhone layout: a tab bar for what you open most (Today, Plan, Tasks) and More for the rest, with New task as a separate round
 /// button after it (a tab that opens a sheet) and the Launcher (search and the day's agenda) behind the search item in each page's
-/// toolbar. A task opens as a sheet. The iPad, which has room, uses the Mac's sidebar and inspector instead.
+/// toolbar. A task opens as a sheet. The iPad, which has room, uses the Mac's sidebar and inspector instead, and so does an iPhone Duo
+/// opened out, until its sidebar is hidden: it then gets these tabs too, with *Show sidebar* at the top leading corner of each.
 struct PhoneRoot: View {
     @Environment(AppSession.self) private var session
     @Environment(AppRouter.self) private var router
@@ -59,7 +60,7 @@ struct PhoneRoot: View {
 
     /// A page in a navigation stack of its own, for the Launcher toolbar item. The page keeps its own title.
     private func page<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
-        NavigationStack { content().background(Theme.canvas).launcherToolbar() }.banner()
+        NavigationStack { content().background(Theme.canvas).launcherToolbar().sidebarToolbar() }.banner()
     }
 
     // MARK: More
@@ -86,6 +87,7 @@ struct PhoneRoot: View {
             moreList
                 .background(Theme.canvas)
                 .launcherToolbar()
+                .sidebarToolbar()
                 .navigationDestination(for: AppRouter.Destination.self) { destination in
                     if case .route(let route) = destination {
                         pushed(route)
