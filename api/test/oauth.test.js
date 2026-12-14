@@ -210,7 +210,7 @@ test('OAuth tokens cannot use the account routes', async () => {
   assert.equal((await anonymous(app).post('/v1/auth/oauth/authorization').set(bearer(accessToken)).send({})).status, 401);
 });
 
-test('refresh tokens rotate, and replaying a spent one after the grace period revokes the grant', async () => {
+test('refresh tokens rotate, and replaying a spent one after the newest was used revokes the grant', async () => {
   const { app, store, connect, token, bearer } = await setup();
   const { clientId, tokens } = await connect({ scope: 'read write', granted: ['read', 'write'] });
 
@@ -221,14 +221,40 @@ test('refresh tokens rotate, and replaying a spent one after the grace period re
   assert.notEqual(refreshed.body.refresh_token, tokens.refresh_token);
   assert.equal((await anonymous(app).get('/v1/clients').set(bearer(refreshed.body.access_token))).status, 200);
 
-  // Time passes; the old token is now spent for good.
+  // The app got the answer and went on to use the new refresh token.
+  const next = await token({ grant_type: 'refresh_token', client_id: clientId, refresh_token: refreshed.body.refresh_token });
+  assert.equal(next.status, 200);
+
+  // Time passes; the first token is now spent for good, and the one that replaced it was used too, so this is a leak.
   for (const entry of store.oauthTokens) if (entry.used_at) entry.used_at = new Date(Date.now() - 60_000).toISOString();
   const replay = await token({ grant_type: 'refresh_token', client_id: clientId, refresh_token: tokens.refresh_token });
   assert.equal(replay.status, 400);
   assert.equal(replay.body.error, 'invalid_grant');
   // The leak ends everything the grant issued, including the newest tokens.
-  assert.equal((await anonymous(app).get('/v1/clients').set(bearer(refreshed.body.access_token))).status, 401);
-  assert.equal((await token({ grant_type: 'refresh_token', client_id: clientId, refresh_token: refreshed.body.refresh_token })).status, 400);
+  assert.equal((await anonymous(app).get('/v1/clients').set(bearer(next.body.access_token))).status, 401);
+  assert.equal((await token({ grant_type: 'refresh_token', client_id: clientId, refresh_token: next.body.refresh_token })).status, 400);
+});
+
+test('an app that never received the answer to a refresh is given a new pair, not signed out', async () => {
+  const { app, store, connect, token, bearer } = await setup();
+  const { clientId, tokens } = await connect({ scope: 'read write', granted: ['read', 'write'] });
+
+  // The server answered, but the answer never reached the app: it still holds the first refresh token.
+  const lost = await token({ grant_type: 'refresh_token', client_id: clientId, refresh_token: tokens.refresh_token });
+  assert.equal(lost.status, 200);
+  for (const entry of store.oauthTokens) if (entry.used_at) entry.used_at = new Date(Date.now() - 3600_000).toISOString();
+
+  const retry = await token({ grant_type: 'refresh_token', client_id: clientId, refresh_token: tokens.refresh_token });
+  assert.equal(retry.status, 200);
+  assert.equal((await anonymous(app).get('/v1/clients').set(bearer(retry.body.access_token))).status, 200);
+  // What the app never saw is gone.
+  assert.equal((await token({ grant_type: 'refresh_token', client_id: clientId, refresh_token: lost.body.refresh_token })).status, 400);
+
+  // Losing the answer again is no different: the first token is still the last one the grant used.
+  for (const entry of store.oauthTokens) if (entry.used_at) entry.used_at = new Date(Date.now() - 1800_000).toISOString();
+  const lostAgain = await token({ grant_type: 'refresh_token', client_id: clientId, refresh_token: tokens.refresh_token });
+  assert.equal(lostAgain.status, 200);
+  assert.equal((await token({ grant_type: 'refresh_token', client_id: clientId, refresh_token: lostAgain.body.refresh_token })).status, 200);
 });
 
 test('a refresh token only works for the client it was issued to', async () => {

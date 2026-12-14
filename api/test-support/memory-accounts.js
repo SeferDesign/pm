@@ -318,6 +318,14 @@ export function createAccountsMemory() {
       token.used_at = new Date().toISOString();
       return true;
     },
+    async replaceUnreceivedOAuthRefreshToken(tokenHash, grantId) {
+      const spent = oauthTokens.find((item) => item.token_hash === tokenHash);
+      const refresh = oauthTokens.filter((item) => item.grant_id === grantId && item.kind === 'refresh');
+      if (refresh.some((item) => item !== spent && item.used_at !== null && Date.parse(item.used_at) >= Date.parse(spent.used_at))) return false;
+      const unspent = refresh.filter((item) => item.used_at === null && item.expires_at > Date.now());
+      for (const token of unspent) oauthTokens.splice(oauthTokens.indexOf(token), 1);
+      return unspent.length > 0;
+    },
     async getOAuthGrantsByUser(userId) {
       return oauthGrants
         .filter((grant) => grant.user_id === Number(userId) && !grant.revoked_at)

@@ -37,7 +37,7 @@ nonisolated struct APIClient: Sendable {
     init?(connection: Connection) {
         guard let url = connection.apiURL else { return nil }
         baseURL = url
-        credentials = Credentials(connection.oauth.map { .oauth($0) } ?? .apiKey(connection.token))
+        credentials = Credentials(connection.oauth.map { .oauth(Keychain.newer($0)) } ?? .apiKey(connection.token))
     }
 
     func get<T: Decodable & Sendable>(_ path: String, query: [String: String] = [:]) async throws -> T {
