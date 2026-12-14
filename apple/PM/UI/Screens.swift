@@ -27,6 +27,9 @@ struct TodayScreen: View {
     @AppStorage("today.view") private var layout = TodayLayout.combined.rawValue
     /// Whether the day shown has a plan the combined view can draw: without one, the page is laid out as Separate and the switch is off.
     @State private var combinable = false
+    /// The day's plan, and whether the page is showing it combined: the title row then carries the plan's status and buttons (set by the page once it has loaded).
+    @State private var plan: Plan?
+    @State private var showsPlanInTitle = false
 
     /// The previous and next day, and back to today: with the day's name, under the title on a narrow screen.
     private var dayButtons: some View {
@@ -45,10 +48,18 @@ struct TodayScreen: View {
         }
     }
 
+    private var titleActions: some View {
+        HStack(spacing: 16) {
+            if showsPlanInTitle { PlanActions(day: day, plan: plan) }
+            dayButtons
+        }
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             // New task and Sync are toolbar items, not buttons on the page.
-            PageTitle(title: "Today", subtitle: day == Day.today() ? nil : Day.label(day)) { dayButtons }.syncToolbar()
+            // Named for the day (Today, Tomorrow, Yesterday, else "Mon, Dec 15"); in the combined view the plan's status sits under it and its buttons beside the arrows.
+            PageTitle(title: Day.pageTitle(day), subtitle: showsPlanInTitle ? (plan?.statusText ?? "Not planned yet") : nil) { titleActions }.syncToolbar()
             Divider().overlay(Theme.divider)
             Loaded(load: { [day] session in try await Self.load(session, day: day) }) { content, _ in
                 page(content)
@@ -115,8 +126,6 @@ struct TodayScreen: View {
             if combined {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
-                        TodaySidebar(day: content.day, agenda: TodayAgenda(events: content.events, plan: content.plan, problem: content.problem), inline: true, showSchedule: false)
-                        Divider().overlay(Theme.divider)
                         CombinedDayView(rows: Self.combinedRows(content))
                         if later.contains(where: { $0.count > 0 }) { Divider().overlay(Theme.divider); TaskSections(sections: later) }
                     }
@@ -135,6 +144,8 @@ struct TodayScreen: View {
             }
         }
         .onChange(of: canCombine, initial: true) { combinable = canCombine }
+        .onChange(of: combined, initial: true) { showsPlanInTitle = combined }
+        .onChange(of: content.plan, initial: true) { plan = content.plan }
     }
 
     /// The tasks and plan of the day in the combined view: what is late and what is for the day (today also has what is late), beside their blocks.

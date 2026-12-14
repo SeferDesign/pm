@@ -18,6 +18,23 @@ nonisolated enum CombinedRow: Identifiable, Hashable, Sendable {
     }
 }
 
+nonisolated extension Day {
+    /// What Today is called for a day: "Today", "Tomorrow", "Yesterday", else "Mon, Dec 15".
+    static func pageTitle(_ day: String, today: String = Day.today()) -> String {
+        let relative = relative(day, today: today)
+        return relative == short(day) ? label(day) : relative
+    }
+}
+
+nonisolated extension Plan {
+    /// Where the day's plan stands, for a day's heading: "Booked: 3h across 3 blocks", "Proposed: …", "AI is planning…".
+    var statusText: String {
+        if isDrafting { return "AI is planning…" }
+        let summary = "\(Clock.duration(blocks.reduce(0) { $0 + $1.minutes })) across \(blocks.count) \(blocks.count == 1 ? "block" : "blocks")"
+        return isLocked ? "Booked: \(summary)" : "Proposed: \(summary)"
+    }
+}
+
 /// Today's tasks and the day's plan as one list in two columns (the tasks on the left, the plan's blocks on the right, each task beside its
 /// own block) with the calendar's events across both. The same rules as `web/lib/combined.js`.
 nonisolated enum CombinedDay {

@@ -4,7 +4,7 @@ import { getApiData, getLinks, query } from '../lib/api.js';
 import { dayAgenda } from '../lib/agenda.js';
 import { combinedRows, isPlanned } from '../lib/combined.js';
 import { today } from '../lib/format.js';
-import { dayLabel } from '../lib/plan.js';
+import { dayLabel, pageTitle } from '../lib/plan.js';
 import { addDays, bucketLabels, scheduledDay } from '../lib/schedule.js';
 import Agenda from '../components/Agenda.js';
 import CombinedDay from '../components/CombinedDay.js';
@@ -68,7 +68,7 @@ async function Listing({ day, now, open, held, finished, links, plan = null, com
           See <Link href="/upcoming" className="underline underline-offset-4">Upcoming</Link> for what is further out, or <Link href="/plan" className="underline underline-offset-4">plan the day</Link>.
         </p>
       ) : null}
-      {combinedList ? <CombinedDay rows={combinedList} day={day} links={links} plan={plan} /> : null}
+      {combinedList ? <CombinedDay rows={combinedList} day={day} links={links} /> : null}
       {sections.filter((section) => section.rows.length).map((section) => section.bare ? (
         <Agenda key={section.name} rows={section.rows} day={section.day || now} links={links} />
       ) : (
@@ -123,10 +123,10 @@ export default async function TodayPage({ searchParams }) {
   const listing = { day, now, open, held, finished, links, plan, combined: canCombine && layout === 'combined' };
   return (
     <>
-      <PageHeading title="Today" description={isToday ? 'What needs your attention now: overdue tasks and the ones planned for or due today and tomorrow, among your calendar events.' : `Tasks and events for ${dayLabel(day)}. Go back to Today to see what needs you now.`}>
+      <PageHeading title={pageTitle(day, now)} description={isToday ? 'What needs your attention now: overdue tasks and the ones planned for or due today and tomorrow, among your calendar events.' : `Tasks and events for ${dayLabel(day)}. Go back to Today to see what needs you now.`}>
         <NewTaskDialog />
       </PageHeading>
-      <DayNav day={day} today={now} layout={layout} planned={canCombine} past={day < now} />
+      <DayNav day={day} today={now} layout={layout} planned={canCombine} past={day < now} plan={plan} />
       <Suspense><CapacityBanner from={day} to={isToday ? addDays(now, 1) : day} /></Suspense>
       <Suspense fallback={<Listing {...listing} loading />}>
         <Listing {...listing} calendar={calendar} />

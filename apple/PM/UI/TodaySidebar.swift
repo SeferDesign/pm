@@ -18,12 +18,10 @@ struct TodaySidebar: View {
     var agenda: TodayAgenda
     /// True on the iPhone, where it sits at the top of the page's own scroll view instead of being a column with one of its own.
     var inline = false
-    /// Whether to list the day's schedule under the plan's status and buttons (the combined view has it in the page itself).
-    var showSchedule = true
     @State private var busy = false
 
     var body: some View {
-        TodayAgendaView(agenda: agenda, day: day, showEvents: false, showSchedule: showSchedule, inline: inline, busy: busy, open: open, replan: { plan in Task { await replan(plan) } })
+        TodayAgendaView(agenda: agenda, day: day, showEvents: false, inline: inline, busy: busy, open: open, replan: { plan in Task { await replan(plan) } })
             .background(inline ? Color.clear : Theme.sidebar)
     }
 
@@ -36,16 +34,49 @@ struct TodaySidebar: View {
 
     private func open() { router.openPlan(kind: "day", date: day) }
 
-    /// Plans the day again (a booked plan has to be unbooked on the Plan page first), then shows the plan as it is made.
     private func replan(_ plan: Plan) async {
         busy = true
         defer { busy = false }
+        await PlanActions.replan(plan, day: day, session: session, router: router)
+    }
+}
+
+/// The day's plan as buttons: **Plan my day** with none, **Review plan** and **Re-plan** for one that is proposed, **Open plan** once it is booked
+/// or being drafted. Used in the Today page's title row (the combined view) and wherever the plan is listed.
+struct PlanActions: View {
+    @Environment(AppSession.self) private var session
+    @Environment(AppRouter.self) private var router
+    var day: String
+    var plan: Plan?
+    @State private var busy = false
+
+    var body: some View {
+        HStack(spacing: 8) {
+            if let plan {
+                if plan.isLocked || plan.isDrafting {
+                    Button { open() } label: { Label("Open plan", icon: "calendar-clock") }.buttonStyle(.quiet)
+                } else {
+                    Button { open() } label: { Label("Review plan", icon: "calendar-clock") }.buttonStyle(.prominent)
+                    Button { Task { busy = true; await Self.replan(plan, day: day, session: session, router: router); busy = false } } label: { Label(busy ? "Planning…" : "Re-plan", icon: "refresh-cw") }
+                        .buttonStyle(.quiet).disabled(busy)
+                        .help("Plan the day again from scratch with the same request. Replaces your edits")
+                }
+            } else {
+                Button { open() } label: { Label("Plan my day", icon: "sparkles") }.buttonStyle(.prominent)
+            }
+        }
+    }
+
+    private func open() { router.openPlan(kind: "day", date: day) }
+
+    /// Plans the day again (a booked plan has to be unbooked on the Plan page first), then shows the plan as it is made.
+    static func replan(_ plan: Plan, day: String, session: AppSession, router: AppRouter) async {
         do {
             let next: Plan = try await session.client().send("POST", "/plans/\(plan.id)/rerun", body: EngineBody(engine: DevicePlanner.engine))
             DevicePlanner.start(next, session: session)
             session.didChangeData()
             session.show(.progress, "Planning again")
-            open()
+            router.openPlan(kind: "day", date: day)
         } catch {
             session.show(.failure, error.localizedDescription)
         }
@@ -60,7 +91,6 @@ struct TodayAgendaView: View {
     var day = Day.today()
     /// Whether to list the day's events here (the page lists them among its tasks, so it does not).
     var showEvents = true
-    var showSchedule = true
     var inline = false
     var busy = false
     var open: () -> Void
@@ -71,7 +101,7 @@ struct TodayAgendaView: View {
             planBar(agenda.plan)
             Divider().overlay(Theme.divider)
             if showEvents { events }
-            if showSchedule { schedule }
+            schedule
         }
         if inline {
             content
@@ -106,12 +136,7 @@ struct TodayAgendaView: View {
         .padding(14)
     }
 
-    private func status(_ plan: Plan?) -> String {
-        guard let plan else { return "Not planned yet" }
-        if plan.isDrafting { return "AI is planning…" }
-        let summary = "\(Clock.duration(plan.blocks.reduce(0) { $0 + $1.minutes })) across \(plan.blocks.count) \(plan.blocks.count == 1 ? "block" : "blocks")"
-        return plan.isLocked ? "Booked: \(summary)" : "Proposed: \(summary)"
-    }
+    private func status(_ plan: Plan?) -> String { plan?.statusText ?? "Not planned yet" }
 
     // MARK: Events and blocks
 

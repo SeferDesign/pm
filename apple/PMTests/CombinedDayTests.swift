@@ -64,3 +64,14 @@ struct CombinedDayTests {
         #expect(CombinedDay.isPlanned(nil, day: day) == false)
     }
 }
+
+struct TodayTitleTests {
+    @Test func theTitleIsTheDayWhenItIsNear() {
+        let today = "2026-12-14"
+        #expect(Day.pageTitle("2026-12-14", today: today) == "Today")
+        #expect(Day.pageTitle("2026-12-15", today: today) == "Tomorrow")
+        #expect(Day.pageTitle("2026-12-13", today: today) == "Yesterday")
+        #expect(Day.pageTitle("2026-12-16", today: today) == Day.label("2026-12-16"))
+        #expect(Day.label("2026-12-16") == "Wed, Dec 16")
+    }
+}

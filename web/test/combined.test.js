@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { pageTitle } from '../lib/plan.js';
 import { blockLabel, blockTaskIds, combinedRows, isPlanned } from '../lib/combined.js';
 
 const day = '2026-12-14';
@@ -39,4 +40,11 @@ test('a plan is combinable once made and with blocks on the day; a block\'s task
   assert.equal(isPlanned({ status: 'proposed', blocks: [] }, day), false);
   assert.equal(isPlanned({ status: 'proposed', blocks: [block('b', '09:00', '10:00')] }, day), true);
   assert.deepEqual(blockTaskIds({ task_id: 1, tasks: [{ id: 1 }, { id: 2 }] }), [1, 2]);
+});
+
+test('the page is named for the day when it is near, else by its date', () => {
+  assert.equal(pageTitle('2026-12-14', '2026-12-14'), 'Today');
+  assert.equal(pageTitle('2026-12-15', '2026-12-14'), 'Tomorrow');
+  assert.equal(pageTitle('2026-12-13', '2026-12-14'), 'Yesterday');
+  assert.equal(pageTitle('2026-12-16', '2026-12-14'), 'Wed, Dec 16');
 });

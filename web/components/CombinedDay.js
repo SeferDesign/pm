@@ -6,9 +6,6 @@ import { EventRow } from './EventList.js';
 import { TaskRow } from './TaskList.js';
 import { Clocked } from './Clocked.js';
 
-/** The plan's status, as the Plan page says it. */
-const statusText = { drafting: 'AI is planning', proposed: 'Proposed', locked: 'Booked' };
-
 /** A block of the plan: whose time it is ("Client - Project"), for how long, and when. */
 function BlockCell({ block, tasks }) {
   const label = blockLabel(block, tasks);
@@ -29,13 +26,9 @@ function BlockCell({ block, tasks }) {
  * Today's combined view: two equal columns, the day's tasks on the left and the plan's blocks on the right, each task beside its own
  * block, with the calendar's events across both (see `combinedRows`). A task shows no client or project here: the block says whose it is.
  */
-export default function CombinedDay({ rows, day, links, plan }) {
+export default function CombinedDay({ rows, day, links }) {
   return (
-    <section className="grid gap-2" aria-label="Tasks and plan">
-      <p className="text-sm text-muted-foreground">
-        {statusText[plan.status] || 'Planned'}: {durationText(plan.blocks.reduce((sum, block) => sum + block.minutes, 0))} across {plan.blocks.length} {plan.blocks.length === 1 ? 'block' : 'blocks'}.{' '}
-        <Link href={`/plan?date=${day}`} className="underline underline-offset-4">Open plan</Link>
-      </p>
+    <section aria-label="Tasks and plan">
       <div className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">
         {rows.map((row) => row.kind === 'event' ? (
           <ul key={`event-${row.event.key}`} className="task-list rounded-none border-0"><EventRow event={row.event} day={day} /></ul>

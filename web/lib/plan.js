@@ -61,6 +61,14 @@ export function dayLabel(day) {
   return `${weekdays[date.getUTCDay()]}, ${months[date.getUTCMonth()]} ${date.getUTCDate()}`;
 }
 
+/** What Today is called for a day: "Today", "Tomorrow", "Yesterday", else "Mon, Dec 15". */
+export function pageTitle(day, today) {
+  if (day === today) return 'Today';
+  if (day === addDays(today, 1)) return 'Tomorrow';
+  if (day === addDays(today, -1)) return 'Yesterday';
+  return dayLabel(day);
+}
+
 /** The blocks on the screen as the edits (new start time and length by block id) leave them. */
 export function applyEdits(blocks, edits) {
   return blocks.filter((block) => !edits[block.id]?.removed).map((block) => {
