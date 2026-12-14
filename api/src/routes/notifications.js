@@ -1,5 +1,5 @@
 import { channels, defaultNotificationSettings, eventTypes, normalizeNotificationSettings } from '../notifications/settings.js';
-import { tailnetOrigin } from '../notifications/deliver.js';
+import { savePreferences, tailnetOrigin } from '../preferences.js';
 import { loadPlanning, planningZone } from '../planning/settings.js';
 import { fail, text } from './inputs.js';
 
@@ -76,6 +76,8 @@ export function notificationsRoutes({ agentStatus, notifier, store, v1 }) {
     const userId = needUser(req);
     const origin = tailnetOrigin(req.body?.url);
     if (!origin) fail(400, 'url must be the https address of a build served on your tailnet (https://name.your-tailnet.ts.net)');
+    // Remembered with their preferences, so the apps know where to look even when no push is wanted.
+    await savePreferences(store, userId, { build_url: origin });
     if ((await rowFor(userId)).settings.channel === 'neither') fail(409, 'Choose push, email or both first');
     res.json(await notifier.delivery.sendBuild(userId, { origin, version: text(req.body?.version)?.slice(0, 40), build: text(req.body?.build)?.slice(0, 40) }));
   });

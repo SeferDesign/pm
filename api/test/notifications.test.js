@@ -12,7 +12,8 @@ import { observeTask } from '../src/notifications/observe.js';
 import { taskNotifications, overdueSince } from '../src/notifications/detect.js';
 import { defaultNotificationSettings, inQuietHours, normalizeNotificationSettings } from '../src/notifications/settings.js';
 import { apnsConfig, createApnsSender, providerToken } from '../src/notifications/apns.js';
-import { appLink, installLink, messagesFor, renderEmail, tailnetOrigin } from '../src/notifications/deliver.js';
+import { appLink, installLink, messagesFor, renderEmail } from '../src/notifications/deliver.js';
+import { tailnetOrigin } from '../src/preferences.js';
 import { runSync } from '../src/sync.js';
 
 const quiet = { log: () => {}, error: () => {}, warn: () => {}, info: () => {} };
@@ -394,7 +395,11 @@ test('a test goes to the channels chosen and says what happened to each', async 
 test('a build served on the tailnet is pushed at once, to be installed with a tap, and only for a tailnet address', async () => {
   const { one, two, pushes, store } = await setup();
   const body = { url: 'https://my-mac.my-tailnet.ts.net:38443/', version: '2026.12.118', build: '2612141253' };
+  assert.equal((await one('GET', '/preferences')).json().build_url, null);
   assert.equal((await one('POST', '/notifications/build', body)).statusCode, 409, 'push has to be chosen first');
+  assert.equal((await one('GET', '/preferences')).json().build_url, 'https://my-mac.my-tailnet.ts.net:38443', 'the address is remembered anyway, for the apps');
+  assert.equal((await two('GET', '/preferences')).json().build_url, null, 'and is theirs alone');
+  assert.equal((await one('PATCH', '/preferences', { terminal_app: 'ghostty' })).json().build_url, 'https://my-mac.my-tailnet.ts.net:38443', 'other preferences keep it');
   await choose(one, { channel: 'push', quiet_hours: true, quiet_start: '00:00', quiet_end: '23:59' });
   assert.deepEqual((await one('POST', '/notifications/build', body)).json(), { push: 'No iPhone or iPad is registered' });
   await one('POST', '/notifications/devices', { token: 'ab'.repeat(32) });
@@ -406,6 +411,7 @@ test('a build served on the tailnet is pushed at once, to be installed with a ta
   for (const url of ['http://my-mac.my-tailnet.ts.net', 'https://example.com/', 'https://evil.ts.net.example.com', 'https://user:pw@a.ts.net', 'nonsense', undefined]) {
     assert.equal((await one('POST', '/notifications/build', { ...body, url })).statusCode, 400, String(url));
   }
+  assert.equal((await one('GET', '/preferences')).json().build_url, 'https://my-mac.my-tailnet.ts.net:38443', 'a refused address changes nothing');
   assert.equal((await two('POST', '/notifications/build', body)).statusCode, 409, 'each person pushes to their own devices');
   assert.equal(tailnetOrigin('https://a.ts.net:1/x?y'), 'https://a.ts.net:1');
   assert.equal(installLink('https://a.ts.net'), 'itms-services://?action=download-manifest&url=https://a.ts.net/manifest.plist');

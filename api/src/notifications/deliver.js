@@ -45,19 +45,6 @@ export function pushBody(message) {
 /** The address that makes iOS offer to install the app whose manifest is served at `origin` (an https address, which the caller has checked). */
 export const installLink = (origin) => `itms-services://?action=download-manifest&url=${origin}/manifest.plist`;
 
-/**
- * The origin of a build served on a tailnet (`https://my-mac.my-tailnet.ts.net:38443`) from what a client sent, or null for anything
- * else: only https on a Tailscale name, so this cannot be used to send someone to another site.
- */
-export function tailnetOrigin(value) {
-  try {
-    const url = new URL(String(value));
-    return url.protocol === 'https:' && /^[a-z0-9-]+(\.[a-z0-9-]+)*\.ts\.net$/.test(url.hostname) && !url.username && !url.password ? url.origin : null;
-  } catch {
-    return null;
-  }
-}
-
 // The pm pages the app opens itself (seferpm://). A page the app has no screen for is left to the web link.
 const appPages = ['plan', 'upcoming', 'tasks', 'notes', 'projects', 'clients', 'changes', 'sources', 'linear', 'accounts', 'agents', 'meeting', 'onboarding'];
 

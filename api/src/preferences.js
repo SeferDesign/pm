@@ -1,5 +1,5 @@
 // How each person has pm set up, saved with them (one setting per person, `preferences_user_<id>`): which sidebar sections
-// are folded away, and which terminal and editor open on their Mac. A shared token with no person behind it uses one shared set.
+// are folded away, and which terminal and editor open on their Mac, and where their Mac serves iPhone builds. A shared token with no person behind it uses one shared set.
 
 /** The sidebar's sections, as the web app and the Apple apps name them. */
 export const sidebarSections = ['work', 'routine', 'library', 'system'];
@@ -9,6 +9,19 @@ export const defaultTerminalApp = 'rex';
 /** The editors "Open in editor" can use. Zed is the default. */
 export const editorApps = ['zed', 'vscode'];
 export const defaultEditorApp = 'zed';
+
+/**
+ * The origin of a build served on a tailnet (`https://my-mac.my-tailnet.ts.net:38443`) from what a client sent, or null for anything
+ * else: only https on a Tailscale name, so this cannot be used to send someone to another site.
+ */
+export function tailnetOrigin(value) {
+  try {
+    const url = new URL(String(value));
+    return url.protocol === 'https:' && /^[a-z0-9-]+(\.[a-z0-9-]+)*\.ts\.net$/.test(url.hostname) && !url.username && !url.password ? url.origin : null;
+  } catch {
+    return null;
+  }
+}
 
 const preferencesName = (userId) => (userId ? `preferences_user_${Number(userId)}` : 'preferences');
 
@@ -29,7 +42,9 @@ export async function readPreferences(store, userId) {
     terminal_app: terminalApps.includes(saved.terminal_app) ? saved.terminal_app : defaultTerminalApp,
     terminal_apps: terminalApps,
     editor_app: editorApps.includes(saved.editor_app) ? saved.editor_app : defaultEditorApp,
-    editor_apps: editorApps
+    editor_apps: editorApps,
+    // Where this person's Mac serves iPhone builds on the tailnet (`make send-iphone` tells pm), or null.
+    build_url: tailnetOrigin(saved.build_url)
   };
 }
 
@@ -40,6 +55,7 @@ export async function savePreferences(store, userId, changes) {
     collapsed_sections: saved.collapsed_sections,
     terminal_app: saved.terminal_app,
     editor_app: saved.editor_app,
+    build_url: saved.build_url,
     ...changes
   };
   await store.setSetting(preferencesName(userId), JSON.stringify(Object.fromEntries(Object.entries(next).filter(([, value]) => value !== undefined))));

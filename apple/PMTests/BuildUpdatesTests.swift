@@ -37,26 +37,59 @@ struct BuildUpdatesTests {
     @Test @MainActor func askingTheMacFindsANewerBuildOrSaysWhyNot() async {
         let updates = BuildUpdates()
         updates.address = ""
-        await updates.check { _ in Data() }
+        await updates.check(tailnet: true) { _ in Data() }
         #expect(updates.available == nil && updates.problem == nil)
 
         updates.address = "https://example.com"
-        await updates.check { _ in Data() }
+        await updates.check(tailnet: true) { _ in Data() }
         #expect(updates.problem != nil)
 
         updates.address = "https://my-mac.my-tailnet.ts.net:38443"
-        await updates.check { url in
+        await updates.check(tailnet: true) { url in
             #expect(url.absoluteString == "https://my-mac.my-tailnet.ts.net:38443/latest.json")
             return Data(#"{"version":"2026.12.118","build":"99999999999","built_at":"2026-12-14T12:53:00Z"}"#.utf8)
         }
         #expect(updates.available?.build == "99999999999")
         #expect(updates.problem == nil)
 
-        await updates.check { _ in Data(#"{"version":"x","build":"1"}"#.utf8) }
+        await updates.check(tailnet: true) { _ in Data(#"{"version":"x","build":"1"}"#.utf8) }
         #expect(updates.available == nil && updates.upToDate)
 
-        await updates.check { _ in throw URLError(.timedOut) }
+        await updates.check(tailnet: true) { _ in throw URLError(.timedOut) }
         #expect(updates.available == nil && updates.problem != nil)
+        await updates.check(tailnet: false) { _ in Data() }
+        #expect(updates.available == nil && updates.problem?.contains("Tailscale is off") == true && !updates.tailnetActive)
         UserDefaults.standard.removeObject(forKey: "macBuildAddress")
+        UserDefaults.standard.removeObject(forKey: "macBuildLearnedAddress")
+    }
+
+    @Test @MainActor func theServersAddressFillsInOnceAndIsNotForcedAgain() {
+        let defaults = UserDefaults.standard
+        defaults.removeObject(forKey: "macBuildLearnedAddress")
+        let updates = BuildUpdates()
+        updates.address = ""
+        updates.learn(nil)
+        updates.learn("https://example.com")
+        #expect(updates.address.isEmpty)
+        updates.learn("https://my-mac.my-tailnet.ts.net:38443")
+        #expect(updates.address == "https://my-mac.my-tailnet.ts.net:38443")
+        updates.address = "https://other.my-tailnet.ts.net:1"
+        updates.learn("https://my-mac.my-tailnet.ts.net:38443")
+        #expect(updates.address == "https://other.my-tailnet.ts.net:1", "what was typed stays until the server says something new")
+        updates.learn("https://my-mac.my-tailnet.ts.net:38444")
+        #expect(updates.address == "https://my-mac.my-tailnet.ts.net:38444")
+        defaults.removeObject(forKey: "macBuildAddress")
+        defaults.removeObject(forKey: "macBuildLearnedAddress")
+    }
+
+    @Test func tailscalesAddressesAreTheOnesFrom100_64To100_127() {
+        func number(_ a: UInt32, _ b: UInt32, _ c: UInt32, _ d: UInt32) -> UInt32 { a << 24 | b << 16 | c << 8 | d }
+        #expect(TailnetStatus.isTailnetAddress(number(100, 82, 246, 100)))
+        #expect(TailnetStatus.isTailnetAddress(number(100, 64, 0, 1)))
+        #expect(TailnetStatus.isTailnetAddress(number(100, 127, 255, 254)))
+        #expect(!TailnetStatus.isTailnetAddress(number(100, 63, 255, 255)))
+        #expect(!TailnetStatus.isTailnetAddress(number(100, 128, 0, 1)))
+        #expect(!TailnetStatus.isTailnetAddress(number(192, 168, 4, 20)))
+        #expect(!TailnetStatus.isTailnetAddress(number(10, 0, 0, 1)))
     }
 }
