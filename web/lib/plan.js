@@ -87,15 +87,16 @@ export function draggedStart(start, deltaMinutes, minutes, { from = 0, to = 24 *
 }
 
 /**
- * Whether `block` can start at `start` (minutes into its day): wholly inside one of the day's `free` stretches (`{ start_local, end_local }`)
- * and clear of the day's other `blocks`. The API checks the same when a plan is saved, so a drop that fails here would not save.
+ * How a block fares starting at `start` (minutes into its day): "blocked" if it would run past the end of the day or sit on another of the day's
+ * `blocks` (the plan keeps no two at once), "busy" if it is not wholly inside one of the day's `free` stretches (`{ start_local, end_local }`: on
+ * a meeting, say, or outside working hours: allowed, the screen only warns), else "ok".
  */
-export function canPlace(block, start, { blocks, free }) {
+export function placement(block, start, { blocks, free }) {
   const end = start + block.minutes;
   const day = dayOfLocal(block.start_local);
   const edge = (local) => (dayOfLocal(local) > day ? 24 * 60 : minutesOfLocal(local));
-  return free.some((slot) => dayOfLocal(slot.start_local) === day && minutesOfLocal(slot.start_local) <= start && edge(slot.end_local) >= end)
-    && !blocks.some((other) => other.id !== block.id && dayOfLocal(other.start_local) === day && start < edge(other.end_local) && end > minutesOfLocal(other.start_local));
+  if (end > 24 * 60 || blocks.some((other) => other.id !== block.id && dayOfLocal(other.start_local) === day && start < edge(other.end_local) && end > minutesOfLocal(other.start_local))) return 'blocked';
+  return free.some((slot) => dayOfLocal(slot.start_local) === day && minutesOfLocal(slot.start_local) <= start && edge(slot.end_local) >= end) ? 'ok' : 'busy';
 }
 
 /** From this hour (local time) on, the planner opens on tomorrow rather than today. */

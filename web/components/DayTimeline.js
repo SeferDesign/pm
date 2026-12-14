@@ -18,10 +18,11 @@ const MIN_HEIGHT = 20;
  * Events marked Free are drawn as a dashed outline over the plan: they are not booked time, so work goes over them.
  * `lunch` is the stretch kept clear for lunch when the day has none of its own. With `onMoveBlock`, a block can be dragged up or down
  * (it snaps to five minutes and stays inside the day on view); `onMoveBlock(block, "HH:MM")` is told where it was dropped, and
- * `canPlace(block, minutes)` says whether that spot is possible, so the block shows red while it is held over one that is not.
+ * `placement(block, minutes)` says how that spot fares ("ok", "busy": not free time, or "blocked": on another block): a busy spot is allowed and only
+ * outlined in amber with a note, a blocked one shows red and the drop is refused.
  * A locked block (`block.pinned`) shows a lock: a re-run keeps it where it is.
  */
-export default function DayTimeline({ events, blocks, start, end, lunch = null, compact = false, onEvent = null, onMoveBlock = null, canPlace = null }) {
+export default function DayTimeline({ events, blocks, start, end, lunch = null, compact = false, onEvent = null, onMoveBlock = null, placement = null }) {
   const clock12 = useClock();
   const said = useLocalized();
   // The block being dragged: where the pointer began, where it started, and where it would land now.
@@ -60,7 +61,7 @@ export default function DayTimeline({ events, blocks, start, end, lunch = null, 
     if (!from_.moved && Math.abs(event.clientY - from_.y) < 4) return;
     from_.moved = true;
     const at = draggedStart(from_.start, delta, block.minutes, { from, to });
-    setDrag({ id: block.id, start: at, ok: !canPlace || canPlace(block, at) });
+    setDrag({ id: block.id, start: at, how: placement ? placement(block, at) : 'ok' });
   };
   const drop = (block) => () => {
     const from_ = held.current;
@@ -107,7 +108,7 @@ export default function DayTimeline({ events, blocks, start, end, lunch = null, 
           return (
             <div key={item.key} className={cn('absolute overflow-hidden rounded-sm border px-1.5 py-0.5 text-xs leading-tight shadow-xs',
               block.on_calendar ? 'border-success/40 bg-success-soft text-success' : 'border-info/40 bg-info-soft text-info',
-              onMoveBlock && 'cursor-grab touch-none select-none', dragging && 'z-10 cursor-grabbing shadow-md', dragging && !dragging.ok && 'border-destructive bg-destructive/10 text-destructive')} style={style}
+              onMoveBlock && 'cursor-grab touch-none select-none', dragging && 'z-10 cursor-grabbing shadow-md', dragging?.how === 'blocked' && 'border-destructive bg-destructive/10 text-destructive', dragging?.how === 'busy' && 'border-warning/60 bg-warning-soft text-warning')} style={style}
             onPointerDown={onMoveBlock ? hold(block) : undefined} onPointerMove={onMoveBlock ? dragTo(block) : undefined} onPointerUp={onMoveBlock ? drop(block) : undefined}
             onPointerCancel={onMoveBlock ? () => { held.current = null; setDrag(null); } : undefined}
             title={`${block.title} (${clock12(block.start_local)}–${clock12(block.end_local)})${block.reason ? `: ${said(block.reason)}` : ''}${block.pinned ? '. Locked: a re-run keeps it here' : ''}${onMoveBlock ? '. Drag to move it' : ''}`}>
@@ -115,7 +116,7 @@ export default function DayTimeline({ events, blocks, start, end, lunch = null, 
                 <span className="min-w-0 flex-1 font-medium">{block.title}</span>
                 {block.pinned ? <Lock className="mt-px size-3 shrink-0" aria-label="Locked" /> : null}
               </span>
-              {dragging ? <span className="block opacity-80">{clock12(shownStart)}–{clock12(shownEnd)}</span> : item.height > 36 && lanes[index].lanes === 1 ? <span className={cn('block opacity-80', compact && 'md:hidden')}>{clock12(block.start_local)}–{clock12(block.end_local)}</span> : null}
+              {dragging ? <span className="block opacity-80">{clock12(shownStart)}–{clock12(shownEnd)}{dragging.how === 'busy' ? ' · not free time' : dragging.how === 'blocked' ? ' · taken' : ''}</span> : item.height > 36 && lanes[index].lanes === 1 ? <span className={cn('block opacity-80', compact && 'md:hidden')}>{clock12(block.start_local)}–{clock12(block.end_local)}</span> : null}
             </div>
           );
         })}

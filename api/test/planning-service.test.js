@@ -288,12 +288,22 @@ test('editing checks the new blocks against your free time, and a task can be ad
   const saved = await call('PATCH', `/plans/${plan.id}`, { blocks: moved });
   assert.equal(saved.statusCode, 200);
   assert.equal(saved.json().blocks.find((block) => block.title === 'Fix the footer').start, new Date(at('13:00')).toISOString());
-  // On top of the call, or off the end of the day, nothing is saved.
+  // Where a block goes is yours to say: on top of the call, or after working hours, it is saved (the screen warns).
   const onCall = moved.map((block, index) => (index === 0 ? { ...block, start: new Date(at('10:15')).toISOString(), end: new Date(at('10:45')).toISOString() } : block));
-  const refused = await call('PATCH', `/plans/${plan.id}`, { blocks: onCall });
+  assert.equal((await call('PATCH', `/plans/${plan.id}`, { blocks: onCall })).statusCode, 200);
+  // Ignoring or counting some other event does not push a block you put over a meeting out of the plan.
+  const keptOnCall = (await call('PUT', `/plans/${plan.id}/ignored`, { ignored: [] })).json();
+  assert.equal(keptOnCall.blocks.find((block) => block.title === 'Fix the footer')?.start_local, `${DAY}T10:15`);
+  const late = moved.map((block, index) => (index === 0 ? { ...block, start: new Date(at('18:00')).toISOString(), end: new Date(at('19:00')).toISOString() } : block));
+  assert.equal((await call('PATCH', `/plans/${plan.id}`, { blocks: late })).statusCode, 200);
+  // But not on top of another block, or on a day the plan does not cover.
+  const clash = moved.map((block, index) => (index === 0 ? { ...block, start: new Date(at('11:10')).toISOString(), end: new Date(at('12:00')).toISOString() } : block));
+  const refused = await call('PATCH', `/plans/${plan.id}`, { blocks: clash });
   assert.equal(refused.statusCode, 400);
-  assert.match(refused.json().error, /Not saved: Fix the footer it is not inside free time/);
-  assert.equal((await call('GET', `/plans/${plan.id}`)).json().blocks.find((block) => block.title === 'Fix the footer').start, new Date(at('13:00')).toISOString());
+  assert.match(refused.json().error, /Not saved: .* it overlaps another block/);
+  const otherDay = moved.map((block, index) => (index === 0 ? { ...block, start: new Date(at('09:00', '2030-06-13')).toISOString(), end: new Date(at('10:00', '2030-06-13')).toISOString() } : block));
+  assert.match((await call('PATCH', `/plans/${plan.id}`, { blocks: otherDay })).json().error, /is not on a day this plan covers/);
+  await call('PATCH', `/plans/${plan.id}`, { blocks: moved });
   // Adding the backlog task puts it in free time that is left.
   const added = await call('POST', `/plans/${plan.id}/tasks`, { task_id: 3, minutes: 30 });
   assert.equal(added.statusCode, 200);

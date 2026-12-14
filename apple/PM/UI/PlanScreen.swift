@@ -403,7 +403,7 @@ struct PlanBody: View {
             DayTimeline(events: day.events, blocks: dayBlocks, start: plan.settings.workStart, end: plan.settings.workEnd, lunch: day.lunch, compact: plan.kind == "week" && !phone,
                         onEvent: editable ? { event in Task { await toggle(event) } } : nil,
                         onMoveBlock: editable ? { block, start in move(block, to: start, among: dayBlocks, free: day.free ?? []) } : nil,
-                        canPlace: { block, start in PlanDrag.canPlace(block, at: start, among: dayBlocks, free: day.free ?? []) })
+                        placement: { block, start in PlanDrag.placement(block, at: start, among: dayBlocks, free: day.free ?? []) })
                 .opacity(plan.isDrafting ? 0.45 : 1)
                 .overlay(alignment: .center) { if plan.isDrafting { PlanningOverlay(engine: plan.deviceRequest == nil ? "Claude, through pm agent" : "Apple FM, on this device", compact: plan.kind == "week" && !phone) } }
         }
@@ -416,7 +416,7 @@ struct PlanBody: View {
         VStack(alignment: .leading, spacing: 10) {
             GroupHeaderPlain(title: "Blocks", count: current.count)
             ForEach(current) { block in
-                BlockRow(block: block, locked: plan.isLocked, showDay: plan.kind == "week") { change in
+                BlockRow(block: block, locked: plan.isLocked, showDay: plan.kind == "week", outsideFreeTime: outsideFreeTime(block, current)) { change in
                     var edit = edits[block.id] ?? BlockChange()
                     change(&edit)
                     edits[block.id] = edit
@@ -449,13 +449,19 @@ struct PlanBody: View {
 
     /// A block dropped on the calendar: kept as an edit (saved with Save or Approve & book) if the plan can have it there.
     private func move(_ block: PlanBlock, to start: Int, among dayBlocks: [PlanBlock], free: [PlanSpan]) {
-        guard PlanDrag.canPlace(block, at: start, among: dayBlocks, free: free) else {
-            session.show(.failure, "That time is not free. Drop it in free time, clear of other blocks.")
+        guard PlanDrag.placement(block, at: start, among: dayBlocks, free: free) != .blocked else {
+            session.show(.failure, "That time is taken. Another block is there.")
             return
         }
         var change = edits[block.id] ?? BlockChange()
         change.start = start
         edits[block.id] = change
+    }
+
+    /// A block put over a meeting or outside working hours is allowed; its row says so.
+    private func outsideFreeTime(_ block: PlanBlock, _ current: [PlanBlock]) -> Bool {
+        guard !plan.isLocked, let day = plan.days.first(where: { $0.day == Clock.day(block.startLocal) }) else { return false }
+        return PlanDrag.placement(block, at: Clock.minutes(block.startLocal), among: current, free: day.free ?? []) == .busy
     }
 
     private func availableCandidates(_ current: [PlanBlock]) -> [PlanCandidate] {
@@ -563,6 +569,8 @@ private struct BlockRow: View {
     var block: PlanBlock
     var locked: Bool
     var showDay: Bool
+    /// The block is over a meeting or outside working hours: allowed, with a quiet note.
+    var outsideFreeTime = false
     var edit: ((inout BlockChange) -> Void) -> Void
 
     var body: some View {
@@ -587,6 +595,9 @@ private struct BlockRow: View {
                             .accessibilityLabel("Remove \(block.title)")
                     }
                 }
+            }
+            if outsideFreeTime {
+                Text("Not in free time: it overlaps a meeting or is outside your working hours.").font(Theme.tiny).foregroundStyle(Theme.inProgress)
             }
             HStack(spacing: 8) {
                 if showDay { Text(Day.label(Clock.day(block.startLocal))).font(Theme.small).foregroundStyle(Theme.secondary) }
@@ -638,12 +649,13 @@ struct DayTimeline: View {
     /// With this, a block can be dragged up or down (on iPhone and iPad after a short press) and is told where it was dropped, as minutes into
     /// its day. It snaps to five minutes and stays inside the day on view.
     var onMoveBlock: ((PlanBlock, Int) -> Void)? = nil
-    /// Whether a block may start at a time: the block shows red while it is held over a place that is not possible.
-    var canPlace: ((PlanBlock, Int) -> Bool)? = nil
+    /// How a block fares starting at a time: held over a taken place it shows red (and the drop is refused); over time that is not free it is only
+    /// outlined in amber with a note, and the drop is allowed.
+    var placement: ((PlanBlock, Int) -> PlanDrag.Placement)? = nil
     /// The block being dragged and where it would land now.
     @State private var dragged: Dragged?
 
-    private struct Dragged: Equatable { var id: String; var start: Int; var ok: Bool }
+    private struct Dragged: Equatable { var id: String; var start: Int; var how: PlanDrag.Placement }
 
     private let pixelsPerHour: CGFloat = 56
     private let minHeight: CGFloat = 20
@@ -761,7 +773,7 @@ struct DayTimeline: View {
         func follow(_ translation: CGFloat) {
             guard let block else { return }
             let start = PlanDrag.start(Clock.minutes(block.startLocal), moved: Double(translation) / Double(pixelsPerHour) * 60, minutes: block.minutes, from: from, to: to)
-            let next = Dragged(id: block.id, start: start, ok: canPlace?(block, start) ?? true)
+            let next = Dragged(id: block.id, start: start, how: placement?(block, start) ?? .ok)
             if next != dragged { dragged = next }
         }
         func drop() {
@@ -795,7 +807,7 @@ struct DayTimeline: View {
 
     private func blockView(_ block: PlanBlock, height: CGFloat, alone: Bool) -> some View {
         let held = dragged?.id == block.id ? dragged : nil
-        let tint = held?.ok == false ? Theme.danger : block.onCalendar ? Theme.success : Theme.accent
+        let tint = held?.how == .blocked ? Theme.danger : held?.how == .busy ? Theme.inProgress : block.onCalendar ? Theme.success : Theme.accent
         return VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: 4) {
                 Text(block.title).font(.system(size: 12, weight: .medium)).lineLimit(max(Int((height - 4) / 15), 1))
@@ -804,7 +816,7 @@ struct DayTimeline: View {
                     Lucide("lock", size: 11).padding(.top, 1).accessibilityLabel("Locked")
                 }
             }
-            if let held { Text("\(Clock.label(Clock.text(held.start)))–\(Clock.label(Clock.text(held.start + block.minutes)))").font(.system(size: 11)).opacity(0.8) }
+            if let held { Text("\(Clock.label(Clock.text(held.start)))–\(Clock.label(Clock.text(held.start + block.minutes)))" + (held.how == .busy ? " · not free time" : held.how == .blocked ? " · taken" : "")).font(.system(size: 11)).opacity(0.8) }
             else if height > 36 && !compact && alone { Text("\(Clock.label(block.startLocal))–\(Clock.label(block.endLocal))").font(.system(size: 11)).opacity(0.8) }
         }
         .foregroundStyle(tint)

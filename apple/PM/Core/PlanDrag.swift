@@ -12,15 +12,20 @@ nonisolated enum PlanDrag {
         return min(max(snapped, from), max(to - minutes, from))
     }
 
-    /// Whether `block` can start at `start` (minutes into its day): wholly inside one of the day's free stretches and clear of the day's other blocks.
-    static func canPlace(_ block: PlanBlock, at start: Int, among blocks: [PlanBlock], free: [PlanSpan]) -> Bool {
+    /// How a block fares when it starts at a time.
+    enum Placement { case ok, busy, blocked }
+
+    /// How `block` fares starting at `start` (minutes into its day): `blocked` if it would run past the end of the day or sit on another of the day's
+    /// blocks (the plan keeps no two at once), `busy` if it is not wholly inside one of the day's free stretches (on a meeting, say, or outside
+    /// working hours: allowed, the screen only warns), else `ok`.
+    static func placement(_ block: PlanBlock, at start: Int, among blocks: [PlanBlock], free: [PlanSpan]) -> Placement {
         let end = start + block.minutes
         let day = Clock.day(block.startLocal)
         func edge(_ local: String) -> Int { Clock.day(local) > day ? 24 * 60 : Clock.minutes(local) }
-        let inFree = free.contains { Clock.day($0.startLocal) == day && Clock.minutes($0.startLocal) <= start && edge($0.endLocal) >= end }
-        let clear = !blocks.contains { other in
+        let taken = end > 24 * 60 || blocks.contains { other in
             other.id != block.id && Clock.day(other.startLocal) == day && start < edge(other.endLocal) && end > Clock.minutes(other.startLocal)
         }
-        return inFree && clear
+        if taken { return .blocked }
+        return free.contains { Clock.day($0.startLocal) == day && Clock.minutes($0.startLocal) <= start && edge($0.endLocal) >= end } ? .ok : .busy
     }
 }

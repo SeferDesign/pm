@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { applyEdits, canPlace, draggedStart, clock, localizeTimes, parseClock, dayLabel, following, layoutLanes, minutesOfLocal, planningDay, previous, toClock } from '../lib/plan.js';
+import { applyEdits, placement, draggedStart, clock, localizeTimes, parseClock, dayLabel, following, layoutLanes, minutesOfLocal, planningDay, previous, toClock } from '../lib/plan.js';
 import { durationText } from '../lib/format.js';
 import { mondayOf } from '../lib/schedule.js';
 
@@ -37,15 +37,16 @@ test('a dragged block snaps to five minutes and stays in the day on view', () =>
   assert.equal(draggedStart(540, 1000, 60, { from: 480, to: 1080 }), 1020);
 });
 
-test('a block can be dropped only into free time that no other block holds', () => {
+test('a block can go anywhere, but is flagged outside free time and refused on another block', () => {
   const day = '2026-12-09';
   const free = [{ start_local: `${day}T08:30`, end_local: `${day}T10:00` }, { start_local: `${day}T11:00`, end_local: `${day}T16:30` }];
   const mine = { id: 'a', start_local: `${day}T09:00`, end_local: `${day}T10:00`, minutes: 60 };
   const other = { id: 'b', start_local: `${day}T13:00`, end_local: `${day}T14:00`, minutes: 60 };
-  const place = (start) => canPlace(mine, start, { blocks: [mine, other], free });
-  assert.deepEqual([510, 540, 570, 660, 780, 840, 930].map(place), [true, true, false, true, false, true, true]);
-  // Not past the end of free time, and not across a meeting.
-  assert.deepEqual([931, 600].map(place), [false, false]);
+  const place = (start) => placement(mine, start, { blocks: [mine, other], free });
+  assert.deepEqual([510, 540, 660, 840, 930].map(place), ['ok', 'ok', 'ok', 'ok', 'ok']);
+  // Over the meeting, or past the end of free time: allowed, and flagged. On another block, or past midnight: blocked.
+  assert.deepEqual([570, 600, 931, 300].map(place), ['busy', 'busy', 'busy', 'busy']);
+  assert.deepEqual([780, 750, 1400].map(place), ['blocked', 'blocked', 'blocked']);
 });
 
 test('items that overlap sit side by side, and the rest keep the full width', () => {

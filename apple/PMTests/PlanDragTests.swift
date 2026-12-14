@@ -14,14 +14,15 @@ struct PlanDragTests {
         #expect(PlanDrag.start(540, moved: 1000, minutes: 60, from: 480, to: 1080) == 1020)
     }
 
-    @Test func aBlockCanBeDroppedOnlyIntoFreeTimeNoOtherBlockHolds() {
+    @Test func aBlockCanGoAnywhereButIsFlaggedOutsideFreeTimeAndRefusedOnAnotherBlock() {
         let free = [PlanSpan(startLocal: "2026-12-09T08:30", endLocal: "2026-12-09T10:00"), PlanSpan(startLocal: "2026-12-09T11:00", endLocal: "2026-12-09T16:30")]
         let mine = block("a", "09:00")
         let other = block("b", "13:00")
-        func place(_ start: Int) -> Bool { PlanDrag.canPlace(mine, at: start, among: [mine, other], free: free) }
-        #expect([510, 540, 570, 660, 780, 840, 930].map(place) == [true, true, false, true, false, true, true])
-        // Not past the end of free time, and not across a meeting.
-        #expect([931, 600].map(place) == [false, false])
+        func place(_ start: Int) -> PlanDrag.Placement { PlanDrag.placement(mine, at: start, among: [mine, other], free: free) }
+        #expect([510, 540, 660, 840, 930].map(place) == Array(repeating: .ok, count: 5))
+        // Over the meeting, or past the end of free time: allowed, and flagged. On another block, or past midnight: blocked.
+        #expect([570, 600, 931, 300].map(place) == Array(repeating: .busy, count: 4))
+        #expect([780, 750, 1400].map(place) == Array(repeating: .blocked, count: 3))
     }
 
     @Test func aLockComesBackFromThePlanAndGoesBackWithTheEdit() throws {
