@@ -16,7 +16,10 @@ struct PhoneRoot: View {
 
     enum PhoneTab: Hashable { case home, plan, tasks, more, newTask }
 
-    private static let moreRoutes: [Route] = [.inProgress, .upcoming, .wrapup, .review, .notes, .projects, .clients, .agentRuns, .usage, .connections]
+    /// More lists the sidebar's sections, under the sidebar's own names, leaving out the pages that are tabs (Today, Plan, Tasks).
+    private static let moreSections: [(title: String, routes: [Route])] = [
+        ("Work", Route.work), ("Routine", Route.routine), ("Library", Route.library), ("System", Route.system),
+    ].map { ($0.0, $0.1.filter { ![.today, .plan, .tasks].contains($0) }) }
 
     var body: some View {
         TabView(selection: $tab) {
@@ -111,10 +114,13 @@ struct PhoneRoot: View {
             Divider().overlay(Theme.divider)
             ScrollView {
                 VStack(spacing: 0) {
-                    ForEach(Self.moreRoutes) { route in
-                        row(route.title, route.icon) { moreRoute = route; router.show(route) }
+                    ForEach(Self.moreSections, id: \.title) { section in
+                        sectionHeader(section.title)
+                        ForEach(section.routes) { route in
+                            row(route.title, route.icon) { moreRoute = route; router.show(route) }
+                        }
                     }
-                    row("Settings", "settings") { router.showSettings = true }
+                    row("Settings", "settings") { router.showSettings = true }.padding(.top, 8)
                     SyncStatusButton().padding(.horizontal, 10).padding(.top, 8)
                     UpdateAvailableButton().padding(.horizontal, 10)
                     HStack(spacing: 6) {
@@ -127,6 +133,13 @@ struct PhoneRoot: View {
             }
             .refreshable { await session.loadOverview() }
         }
+    }
+
+    private func sectionHeader(_ title: String) -> some View {
+        Text(title).font(Theme.small.weight(.medium)).foregroundStyle(Theme.tertiary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 16).padding(.top, 16).padding(.bottom, 6)
+            .accessibilityAddTraits(.isHeader)
     }
 
     private func row(_ title: String, _ image: String, action: @escaping () -> Void) -> some View {
