@@ -156,11 +156,11 @@ pub fn watch_threads(api: &Api) -> Result<()> {
             launch::Snapshot::Found(shown) => {
                 let mut report = launch::thread_report(task, thread, link, &shown);
                 // T3 may only count the pull request: ask GitHub for it, so a merge is seen.
-                if report["pr_state"].is_null() {
-                    if let Some((url, state)) = launch::github_pull_request(&shown) {
-                        report["pr_url"] = json!(url);
-                        report["pr_state"] = json!(state);
-                    }
+                if report["pr_state"].is_null()
+                    && let Some((url, state)) = launch::github_pull_request(&shown)
+                {
+                    report["pr_url"] = json!(url);
+                    report["pr_state"] = json!(state);
                 }
                 // What an agent sent is read once it has stopped (a turn that ended, or a question for you), not while it works.
                 if report["status"] != "working" {
