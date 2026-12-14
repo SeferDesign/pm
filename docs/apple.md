@@ -299,10 +299,10 @@ exist in App Store Connect with the bundle id `com.seferdesign.pm` (see `APP_BUN
 number is a UTC timestamp, so every upload is higher than the last. Downloads for the Mac outside the App Store, automatic updates and
 notarization are not set up (`make install-mac` is how the Mac app is installed).
 
-**Away from home** (`make send-iphone`): builds the iPhone and iPad app signed for development, writes an install page and
+**Away from home** (`make send-iphone`): builds the iPhone and iPad app signed for development (the same Debug build as `make install-iphone`, in a folder of its own that is kept, so only what changed is compiled again: seconds, not an archive), zips it, writes an install page and
 manifest, and serves them with `tailscale serve` (HTTPS with a real certificate, tailnet only, never public). On the iPhone, with
 Tailscale on, open the address it prints (`https://<this-mac>.<tailnet>.ts.net:38443`), tap **Install**, and iOS installs the app over
-the one already there, with no cable, no TestFlight and no waiting for processing (about a minute to build, seconds to install).
+the one already there, with no cable, no TestFlight and no waiting for processing (seconds to build, seconds to install).
 Add that page to the Home Screen once and it is the same two taps every time. Needs Tailscale on the Mac with **HTTPS Certificates**
 turned on (admin console, DNS), the phone registered on your developer account (a first `make install-iphone` does that), and the
 Mac awake and online. Like `make install-iphone` it is a development build, so push uses the sandbox service. `OTA_PORT` (38443) and
@@ -319,6 +319,8 @@ Notifications, and `OTA_NOTIFY=0` skips it). Tapping the notification opens iOS'
 Settings → About also has **Builds from your Mac** (iPhone and iPad): the address the Mac serves on, which the app learns from the
 first notification or you type once, with **Check your Mac** and **Install** when it has a newer build than the one running (the app
 checks when it comes to the front, and the launcher says so too). A build's number is a UTC timestamp, so a bigger one is newer.
+After you tap **Install** on iOS's prompt the app says *Installing build …* (it sees the Mac hand out the build, `/status.json`; a Cancel says nothing),
+iOS shows the progress on the PM icon and closes PM when it is done, and the first launch of the new build says *Updated to …*.
 Both only work from a build that already has this, so the first one after it is installed from the page.
 
 **Connection**: by default the local stack's API, `http://127.0.0.1:9101`, with its development token, or whatever `pm login`
