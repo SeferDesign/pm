@@ -100,6 +100,7 @@ struct RootView: View {
         .repoChooser()
         .dueDateChooser()
         .waitingChooser()
+        .subtaskChoosers()
         .taskDeleteConfirmation()
     }
 }

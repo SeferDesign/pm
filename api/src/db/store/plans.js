@@ -111,12 +111,20 @@ export const plansMethods = {
   },
 
   async updateTask(id, input) {
-    const fields = pick(input, ['focus', 'status', 'state', 'planned_for', 'due_date', 'estimate_minutes', 'body', 'hold', 'hold_status', 'hold_note', 'hold_since', 'follow_up_on']);
+    const fields = pick(input, ['focus', 'status', 'state', 'planned_for', 'due_date', 'estimate_minutes', 'body', 'hold', 'hold_status', 'hold_note', 'hold_since', 'follow_up_on', 'open_pr_override', 'auto_merge_override']);
     if (fields.hold_since) fields.hold_since = sqlTime(new Date(fields.hold_since));
     // Finishing a task here counts as finishing it now (the next sync would not know when).
     if (fields.state === 'done') fields.completed_at = sqlTime();
     else if (fields.state) fields.completed_at = null;
     if (Object.keys(fields).length) await this.pool.query('UPDATE tasks SET ? WHERE id = ?', [fields, id]);
+    return this.getTask(id);
+  },
+
+  /** Files a task under another one (`parent`: { external_id, title }, of the same source) after it was made a subtask at its source. */
+  async setTaskParent(id, parent) {
+    const [task] = await this.query('SELECT source FROM tasks WHERE id = ?', [id]);
+    await this.pool.query('UPDATE tasks SET parent_external_id = ?, parent_title = ?, parent_key = ? WHERE id = ?',
+      [parent.external_id, String(parent.title).slice(0, 1024), externalKey(task.source, parent.external_id), id]);
     return this.getTask(id);
   },
 

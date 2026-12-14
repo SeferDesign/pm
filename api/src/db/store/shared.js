@@ -12,7 +12,7 @@ export const defaultAgentApp = 't3';
  */
 export const launchActions = ['agent', ...agentApps, 'terminal', 'rex', 'editor'];
 export const clientFields = ['slug', 'name', 'color', 'biz_client_id', 'linear_initiative', 'clickup_workspace', 'instructions', 'auto_pr', 'rhythm', 'retainer_hours', 'retainer_period', 'archived'];
-export const projectFields = ['client_id', 'slug', 'name', 'status', 'description', 'repos', 'base_branch', 'instructions', 'agent_provider', 'agent_model', 'agent_app', 'auto_pr', 'github_repos', 'github_account_id', 'clickup_targets', 'clickup_account_id', 'linear_targets', 'linear_account_id', 'jira_targets', 'jira_account_id', 'bitbucket_repos', 'bitbucket_account_id', 'assigned_only'];
+export const projectFields = ['client_id', 'slug', 'name', 'status', 'description', 'repos', 'base_branch', 'instructions', 'agent_provider', 'agent_model', 'agent_app', 'auto_pr', 'auto_merge', 'github_repos', 'github_account_id', 'clickup_targets', 'clickup_account_id', 'linear_targets', 'linear_account_id', 'jira_targets', 'jira_account_id', 'bitbucket_repos', 'bitbucket_account_id', 'assigned_only'];
 export const accountColumns = 'id, provider, external_id, login, name, avatar_url, scopes, token_expires_at, disabled_at, status, status_message, checked_at, created_at, updated_at';
 
 /** MySQL's UTC "YYYY-MM-DD HH:MM:SS" for a Date. */
@@ -78,6 +78,7 @@ export function presentProject(row) {
     ...('bitbucket_repos' in row && { bitbucket_repos: reposOf(row.bitbucket_repos) }),
     ...('assigned_only' in row && { assigned_only: Boolean(row.assigned_only) }),
     ...('auto_pr' in row && { auto_pr: row.auto_pr === null ? null : Boolean(row.auto_pr) }),
+    ...('auto_merge' in row && { auto_merge: Boolean(row.auto_merge) }),
     ...('client_auto_pr' in row && { client_auto_pr: Boolean(row.client_auto_pr) }),
     created_at: isoTime(row.created_at),
     updated_at: isoTime(row.updated_at),
@@ -103,6 +104,9 @@ export function presentTask(row) {
     ...('project_repos' in row && { project_repos: reposOf(row.project_repos), project_repo_path: reposOf(row.project_repos)[0] ?? null }),
     focus: Boolean(row.focus),
     open_pr: Boolean(row.open_pr),
+    auto_merge: Boolean(row.auto_merge),
+    open_pr_override: undefined,
+    auto_merge_override: undefined,
     parent_id: row.parent_id ?? null,
     parent_title: row.parent_name ?? row.parent_title ?? null,
     parent_name: undefined,
@@ -196,7 +200,8 @@ export function pick(input, fields) {
 // With the parent task (when pm has it) and how many of the task's own subtasks are still open.
 export const taskSelect = `SELECT t.*, c.slug AS client_slug, c.name AS client_name, ${clientColorSql('c')} AS client_color,
   p.slug AS project_slug, p.name AS project_name, p.repos AS project_repos,
-  COALESCE(p.auto_pr, c.auto_pr, FALSE) AS open_pr, c.instructions AS client_instructions, p.instructions AS project_instructions,
+  COALESCE(t.open_pr_override, p.auto_pr, c.auto_pr, FALSE) AS open_pr, COALESCE(t.auto_merge_override, p.auto_merge, FALSE) AS auto_merge,
+  c.instructions AS client_instructions, p.instructions AS project_instructions,
   pt.id AS parent_id, COALESCE(pt.title, t.parent_title) AS parent_name,
   (SELECT COUNT(*) FROM tasks ch WHERE ch.parent_key = t.external_key AND ch.state <> 'done') AS subtask_count,
   (SELECT COUNT(*) FROM tasks pr WHERE pr.closes_key = t.external_key AND pr.state <> 'done') AS pr_count,

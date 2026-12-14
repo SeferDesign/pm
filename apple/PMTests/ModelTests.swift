@@ -384,6 +384,14 @@ struct ModelTests {
         #expect(!TaskDestination(source: "github", kind: "repo", id: "acme/a", name: "acme/a", label: "GitHub · acme/a").supportsDueDate)
         let due = String(decoding: try encoder.encode(NewTaskBody(project: 3, title: "Fix", body: nil, dueDate: "2026-12-31", destination: nil, assignToMe: true)), as: UTF8.self)
         #expect(due.contains("\"due_date\":\"2026-12-31\""))
+        // The pull request and merge boxes go with the task; left out, the project's settings apply.
+        #expect(!text.contains("open_pr") && !text.contains("auto_merge"))
+        let chosen = String(decoding: try encoder.encode(NewTaskBody(project: 3, title: "Fix", body: nil, destination: nil, assignToMe: true, openPr: false, autoMerge: true)), as: UTF8.self)
+        #expect(chosen.contains("\"open_pr\":false") && chosen.contains("\"auto_merge\":true"))
+        // They start as the project's: its own pull request choice, else its client's; merging is off unless the project turned it on.
+        #expect(Project(id: 1, slug: "a", name: "A", autoPr: nil, clientAutoPr: true).opensPullRequests)
+        #expect(!Project(id: 1, slug: "a", name: "A", autoPr: false, clientAutoPr: true).opensPullRequests)
+        #expect(!Project(id: 1, slug: "a", name: "A").opensPullRequests)
         #expect(Project(id: 1, slug: "a", name: "A", githubRepo: "acme/a").canCreateTasks)
         #expect(!Project(id: 2, slug: "b", name: "B").canCreateTasks)
     }
@@ -519,6 +527,20 @@ extension ModelTests {
         let project = try decoder.decode(Project.self, from: Data(#"{"id":2,"slug":"site","name":"Site","linear_targets":[{"kind":"team","id":"WEB"}]}"#.utf8))
         #expect(project.followsLinear)
         #expect(try !decoder.decode(Project.self, from: Data(#"{"id":3,"slug":"a","name":"A"}"#.utf8)).followsLinear)
+    }
+
+    @Test func subtasksAreMadeUnderAParentAndTasksMovedUnderOne() throws {
+        func task(_ source: String, _ kind: String, project: String = "\"project_id\":2,") throws -> PMTask {
+            try decoder.decode(PMTask.self, from: Data(#"{"id":1,"title":"x","source":"\#(source)","kind":"\#(kind)",\#(project)"state":"open","focus":false}"#.utf8))
+        }
+        #expect(try task("github", "issue").canHaveSubtasks && task("clickup", "task").canHaveSubtasks && task("linear", "issue").canHaveSubtasks)
+        #expect(try !task("jira", "issue").canHaveSubtasks && !task("linear", "pr").canHaveSubtasks && !task("linear", "issue", project: "").canHaveSubtasks)
+        let json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(AppSession.changeBody(parent: 9))) as? [String: Any]
+        #expect(json?["parent_id"] as? Int == 9 && json?.count == 1)
+        let encoder = JSONEncoder()
+        encoder.keyEncodingStrategy = .convertToSnakeCase
+        let made = String(decoding: try encoder.encode(NewTaskBody(project: nil, title: "Wire it", body: nil, destination: nil, assignToMe: true, parentId: 4)), as: UTF8.self)
+        #expect(made.contains("\"parent_id\":4") && !made.contains("\"project\"") && !made.contains("\"destination\""))
     }
 
     @Test func aTaskSaysWhenItLastChangedAndWhenItWasStarted() throws {

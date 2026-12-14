@@ -59,6 +59,22 @@ export function taskMarkdown(task) {
   return lines.join('\n');
 }
 
+const noFurtherInput = "on success, if you don't need further input from me";
+
+/** What to do when the work is done: open a pull request or not, and merge it (once its checks pass) or the branch (straight into the default branch) or not. */
+function finishing(task, ref) {
+  if (task.kind === 'pr') return [task.auto_merge ? `When the work is done, ${noFurtherInput}, wait for the pull request's checks to pass and then merge it.` : null];
+  if (task.open_pr) {
+    return [
+      `When the work is done, push the branch and open a pull request${ref ? ` with \`${ref}\` in its title` : ''}.`,
+      task.auto_merge ? `Then, ${noFurtherInput}, wait for its checks to pass and merge the pull request.` : null
+    ];
+  }
+  return [task.auto_merge
+    ? `Do not open a pull request. When the work is done, ${noFurtherInput}, merge the branch into the default branch and push it.`
+    : 'Do not push or open a pull request unless I ask.'];
+}
+
 export function promptFor(task) {
   const branch = branchFor(task);
   const ref = reference(task);
@@ -67,11 +83,9 @@ export function promptFor(task) {
     task.kind === 'pr'
       ? 'Check out the pull request\'s branch and continue it there.'
       : `Commit on the branch \`${branch}\`${ref ? ` and include \`${ref}\` in commit messages and the PR title/description` : ''}.`,
-    // Whether to open a pull request is set per client and project (off unless turned on).
-    task.kind === 'pr' ? null
-      : task.open_pr
-        ? `When the work is done, push the branch and open a pull request${ref ? ` with \`${ref}\` in its title` : ''}.`
-        : 'Do not push or open a pull request unless I ask.',
+    // Whether to open a pull request is set per client and project (off unless turned on), and whether to merge when it is
+    // done per project (off unless turned on); the New Task form can choose either for one task.
+    ...finishing(task, ref),
     'If the task is ambiguous, ask before building.',
     `Don't change ${sourceNames[task.source] || task.source}.`
   ].filter(Boolean).join(' ');

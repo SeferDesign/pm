@@ -48,6 +48,8 @@ nonisolated struct PMTask: Codable, Hashable, Identifiable, Sendable {
     /// Every folder the task's project has on the Mac (`projectRepoPath` is the first); more than one asks which to use.
     var projectRepos: [String]?
     var openPr: Bool?
+    /// Whether an agent merges when it finishes (the project's setting, or the one chosen when the task was made).
+    var autoMerge: Bool?
     var subtaskCount: Int?
     var recurring: Bool?
     /// The open tasks it waits on (a Linear issue's "blocked by").
@@ -142,6 +144,8 @@ nonisolated struct PMTask: Codable, Hashable, Identifiable, Sendable {
     var canEditBody: Bool { ["github", "clickup", "linear"].contains(source) }
     /// pm can move a Linear issue to another project; every other source stays where it was made.
     var canMoveProject: Bool { source == "linear" && kind != "pr" }
+    /// pm can make a subtask under a GitHub issue (a sub-issue), a ClickUp task or a Linear issue, and make such a task a subtask of another. Jira keeps subtasks as an issue type of their own.
+    var canHaveSubtasks: Bool { ["github", "clickup", "linear"].contains(source) && kind != "pr" && projectId != nil }
     /// pm can delete a task at Linear, ClickUp and Jira, and close a GitHub issue as not planned (GitHub cannot delete issues). Not pull requests.
     var canDelete: Bool { ["github", "clickup", "linear", "jira"].contains(source) && kind != "pr" }
     /// What deleting says before it happens: where the task goes, and that it cannot be undone.
@@ -245,6 +249,10 @@ nonisolated struct Project: Codable, Hashable, Identifiable, Sendable {
     var agentApp: String?
     /// Open a pull request when the work is done: true, false, or nil to follow the client.
     var autoPr: Bool?
+    /// What the client's own pull request setting is, for a project that follows it (`autoPr` nil).
+    var clientAutoPr: Bool?
+    /// Merge when the work is done (after the pull request's checks, or straight into the default branch with none): off unless turned on.
+    var autoMerge: Bool?
     var assignedOnly: Bool?
     var clickupTargets: [SourceTarget]?
     var linearTargets: [SourceTarget]?
@@ -644,12 +652,18 @@ nonisolated struct TaskDestinations: Decodable, Sendable {
 /// What POST /tasks takes. Left out, the destination is the project's first.
 nonisolated struct NewTaskBody: Encodable, Sendable {
     struct Place: Encodable, Sendable { var source: String; var kind: String; var id: String }
-    var project: Int
+    /// Left out for a subtask, which goes where its parent is.
+    var project: Int?
     var title: String
     var body: String?
     var dueDate: String?
     var destination: Place?
     var assignToMe: Bool
+    /// What an agent does when it finishes this task; left out, the project's settings apply.
+    var openPr: Bool?
+    var autoMerge: Bool?
+    /// The task (pm's id) to make this one a subtask of.
+    var parentId: Int?
 }
 
 nonisolated struct CreatedTask: Decodable, Sendable {
@@ -662,6 +676,9 @@ extension Project {
     var canCreateTasks: Bool {
         !(githubRepo ?? "").isEmpty || !(githubRepos ?? []).isEmpty || !(clickupTargets ?? []).isEmpty || !(linearTargets ?? []).isEmpty
     }
+
+    /// Whether an agent opens a pull request for its tasks: the project's own choice, else its client's.
+    var opensPullRequests: Bool { autoPr ?? clientAutoPr ?? false }
 }
 
 /// A GitHub or Bitbucket repository one of the connected accounts can see, from GET /accounts/{github,bitbucket}/repos.

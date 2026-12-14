@@ -25,8 +25,10 @@ function lastChoice() {
  * Makes a GitHub issue, ClickUp task or Linear issue from a client and project. Opened from a client or project page,
  * those are chosen for you (the project's, if you are on one); elsewhere it starts from the last pair you used. It is
  * assigned to you unless you say otherwise, and goes to the project's first destination unless you pick another.
+ * With a `parent` ({ id, title, source }) it makes a subtask of that task instead: it goes where the parent is (its project, and
+ * its repository, list or team), so there is no client, project or place to choose.
  */
-export default function NewTaskDialog({ client = null, project = null, size = 'sm', variant = 'outline', label = 'New Task', open: controlledOpen, onOpenChange }) {
+export default function NewTaskDialog({ client = null, project = null, parent = null, size = 'sm', variant = 'outline', label = parent ? 'Add subtask' : 'New Task', open: controlledOpen, onOpenChange }) {
   const router = useRouter();
   const fixedClient = client?.slug || null;
   const fixedProject = project?.id ?? null;
@@ -48,11 +50,14 @@ export default function NewTaskDialog({ client = null, project = null, size = 's
   const [bodyKey, setBodyKey] = useState(0);
   const [assignToMe, setAssignToMe] = useState(true);
   const [dueDate, setDueDate] = useState('');
+  // What happens when an agent finishes this task: they start as the project's settings and can be changed for this one.
+  const [openPr, setOpenPr] = useState(false);
+  const [autoMerge, setAutoMerge] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState(null);
 
   useEffect(() => {
-    if (!open) return undefined;
+    if (!open || parent) return undefined;
     let live = true;
     Promise.all([apiFetch('/clients'), apiFetch('/projects')]).then(([clientList, projectList]) => {
       if (!live) return;
@@ -70,20 +75,27 @@ export default function NewTaskDialog({ client = null, project = null, size = 's
       setProblem(null);
     }).catch((failure) => live && setProblem(failure.message));
     return () => { live = false; };
-  }, [open, fixedClient, fixedProject]);
+  }, [open, parent, fixedClient, fixedProject]);
 
   const clientColor = useMemo(() => Object.fromEntries(clients.map((item) => [item.slug, item.color])), [clients]);
   const chosenDestination = destinations?.find((item) => keyOf(item) === destination) || null;
   // Who "me" is where the task will be made: the account pm uses there.
   const meName = chosenDestination ? assignees[chosenDestination.source] : null;
-  const dueDateAllowed = destinations === null ? true : supportsDueDate(chosenDestination);
+  const dueDateAllowed = parent ? parent.source !== 'github' : destinations === null ? true : supportsDueDate(chosenDestination);
+
+  // The boxes follow the chosen project's settings (a project's own pull request choice, else its client's).
+  useEffect(() => {
+    const chosen = projects.find((item) => String(item.id) === String(projectId));
+    setOpenPr(Boolean(chosen && (chosen.auto_pr ?? chosen.client_auto_pr)));
+    setAutoMerge(Boolean(chosen?.auto_merge));
+  }, [projects, projectId]);
 
   const projectOptions = useMemo(() => projects.filter((item) => item.client_slug === clientSlug && connected(item)), [projects, clientSlug]);
 
   useEffect(() => {
     setDestinations(null);
     setDestination('');
-    if (!open || !projectId) return undefined;
+    if (!open || !projectId || parent) return undefined;
     let live = true;
     apiFetch(`/projects/${projectId}/destinations`).then((found) => {
       if (!live) return;
@@ -96,7 +108,7 @@ export default function NewTaskDialog({ client = null, project = null, size = 's
       if (found.problems?.length && !found.destinations.length) setProblem(found.problems[0]);
     }).catch((failure) => live && setProblem(failure.message));
     return () => { live = false; };
-  }, [open, projectId]);
+  }, [open, parent, projectId]);
 
   function chooseClient(slug) {
     setClientSlug(slug);
@@ -110,17 +122,21 @@ export default function NewTaskDialog({ client = null, project = null, size = 's
     setBusy(true);
     setProblem(null);
     try {
-      const made = await apiFetch('/tasks', { method: 'POST', body: {
-        project: Number(projectId), title, ...(body.trim() && { body }), assign_to_me: assignToMe,
-        ...(dueDate && supportsDueDate(chosen) && { due_date: dueDate }),
-        ...(chosen && { destination: { source: chosen.source, kind: chosen.kind, id: chosen.id } })
-      } });
-      try {
-        window.localStorage.setItem(remembered, JSON.stringify({
-          client: clientSlug, project: Number(projectId),
-          destinations: { ...lastChoice().destinations, ...(chosen && { [projectId]: keyOf(chosen) }) }
-        }));
-      } catch { /* remembering is a convenience */ }
+      const made = await apiFetch('/tasks', { method: 'POST', body: parent
+        ? { parent_id: parent.id, title, ...(body.trim() && { body }), assign_to_me: assignToMe, ...(dueDate && dueDateAllowed && { due_date: dueDate }) }
+        : {
+          project: Number(projectId), title, ...(body.trim() && { body }), assign_to_me: assignToMe, open_pr: openPr, auto_merge: autoMerge,
+          ...(dueDate && supportsDueDate(chosen) && { due_date: dueDate }),
+          ...(chosen && { destination: { source: chosen.source, kind: chosen.kind, id: chosen.id } })
+        } });
+      if (!parent) {
+        try {
+          window.localStorage.setItem(remembered, JSON.stringify({
+            client: clientSlug, project: Number(projectId),
+            destinations: { ...lastChoice().destinations, ...(chosen && { [projectId]: keyOf(chosen) }) }
+          }));
+        } catch { /* remembering is a convenience */ }
+      }
       // Long enough to reach for the button.
       toast.success(made.message || 'Task created', { duration: 8000, action: { label: 'Open', onClick: () => router.push(`/tasks/${made.id}`) } });
       setOpen(false);
@@ -141,9 +157,16 @@ export default function NewTaskDialog({ client = null, project = null, size = 's
       {controlled ? null : <Button type="button" variant={variant} size={size} onClick={() => setOpen(true)}><Plus aria-hidden="true" /> {label}</Button>}
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-w-4xl">
-          <DialogTitle>New Task</DialogTitle>
-          <DialogDescription>Created at GitHub, ClickUp or Linear, wherever the project follows its tasks.</DialogDescription>
+          <DialogTitle>{parent ? 'New Subtask' : 'New Task'}</DialogTitle>
+          <DialogDescription>{parent ? 'Created at the same source as the task, next to it, as its subtask.' : 'Created at GitHub, ClickUp or Linear, wherever the project follows its tasks.'}</DialogDescription>
           <form className="grid gap-3" onSubmit={create}>
+            {parent ? (
+              <p className="flex items-center gap-2 text-sm">
+                <span className="form-label">Subtask of</span>
+                <BrandIcon source={parent.source} title={sourceLabels[parent.source]} className="size-3.5" />
+                <span className="min-w-0 truncate">{parent.title}</span>
+              </p>
+            ) : <>
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="grid gap-1 text-sm">
                 <span className="form-label">Client</span>
@@ -170,6 +193,7 @@ export default function NewTaskDialog({ client = null, project = null, size = 's
                 <BrandIcon source={destinations[0].source} title={sourceLabels[destinations[0].source]} className="size-3.5" /> Created in {destinationParts(destinations[0]).text}
               </p>
             ) : null}
+            </>}
             <label className="grid gap-1 text-sm">
               <span className="form-label">Title</span>
               <Input value={title} onChange={(event) => setTitle(event.target.value)} autoFocus required maxLength={500} />
@@ -193,11 +217,15 @@ export default function NewTaskDialog({ client = null, project = null, size = 's
                 {!dueDateAllowed ? <span className="text-xs text-muted-foreground">GitHub issues have no due date.</span> : null}
               </label>
             </div>
+            {parent ? null : <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
+              <label className="flex items-center gap-2"><input type="checkbox" checked={openPr} onChange={(event) => setOpenPr(event.target.checked)} /> Open a pull request when done</label>
+              <label className="flex items-center gap-2"><input type="checkbox" checked={autoMerge} onChange={(event) => setAutoMerge(event.target.checked)} /> Merge when done</label>
+            </div>}
             {problem ? <p className="text-sm text-danger" role="alert">{problem}</p> : null}
-            {open && clients.length === 0 && !problem ? <p className="text-xs text-muted-foreground">Connect a project to GitHub, ClickUp or Linear first, and it will be listed here.</p> : null}
+            {open && !parent && clients.length === 0 && !problem ? <p className="text-xs text-muted-foreground">Connect a project to GitHub, ClickUp or Linear first, and it will be listed here.</p> : null}
             <div className="flex justify-end gap-2">
               <Button type="button" variant="ghost" onClick={() => setOpen(false)}>Cancel</Button>
-              <Button type="submit" disabled={busy || !title.trim() || !projectId || (destinations !== null && !destination)}>{busy ? 'Creating…' : 'Create task'}</Button>
+              <Button type="submit" disabled={busy || !title.trim() || (!parent && (!projectId || (destinations !== null && !destination)))}>{busy ? 'Creating…' : parent ? 'Create subtask' : 'Create task'}</Button>
             </div>
           </form>
         </DialogContent>

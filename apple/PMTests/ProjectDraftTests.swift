@@ -45,6 +45,7 @@ struct ProjectDraftTests {
         #expect(body["bitbucket_repos"] as? [String] == ["acme/site", "acme/api"])
         #expect(body["bitbucket_account_id"] as? Int == 5)
         #expect(body["auto_pr"] as? Bool == true)
+        #expect(body["auto_merge"] as? Bool == false)
         #expect(body["assigned_only"] as? Bool == false)
         // The account that reads each source goes back too: an id, or null for any account.
         #expect(body["github_account_id"] as? Int == 3)
@@ -62,6 +63,8 @@ struct ProjectDraftTests {
         #expect(try json(draft.body(creating: false))["client_id"] == nil)
         draft.pullRequest = .no
         #expect(try json(draft.body(creating: false))["auto_pr"] as? Bool == false)
+        draft.autoMerge = true
+        #expect(try json(draft.body(creating: false))["auto_merge"] as? Bool == true)
     }
 
     @Test func aProjectFromTheServerBecomesADraftAndBack() throws {
@@ -83,6 +86,7 @@ struct ProjectDraftTests {
         #expect(draft.githubRepos == ["acme/site", "acme/api"])
         #expect(draft.pullRequest == .client)
         #expect(!draft.assignedOnly)
+        #expect(!draft.autoMerge)
         // The app the project's agents start in goes back as it came; empty follows Settings (sent as null).
         #expect(draft.agentApp == "codex")
         #expect(try json(draft.body(creating: false))["agent_app"] as? String == "codex")

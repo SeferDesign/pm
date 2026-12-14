@@ -53,6 +53,10 @@ struct TaskMenu: View {
                 Menu { DueDateMenuItems(task: task) } label: { Label("Due date", menuIcon: "calendar-clock") }
             }
             if task.canMoveProject { MoveToProjectMenu(task: task) }
+            if task.canHaveSubtasks {
+                Button("Add subtask…", icon: "list-plus") { session.subtaskParent = task }
+                Button("Make a subtask of…", icon: "corner-down-right") { session.parentChoiceTask = task }
+            }
         }
         // A task with an agent already has a thread: the first button opens it, the second starts another. Without one they would
         // be the same thing, so there is one.
@@ -437,16 +441,24 @@ private struct TaskDetailBody: View {
                 TaskUsageSection(taskId: task.id)
                 AgentRunsSection(taskId: task.id)
 
-                if !detail.subtasks.isEmpty {
+                if !detail.subtasks.isEmpty || task.canHaveSubtasks {
                     Divider().overlay(Theme.divider)
-                    Text("Subtasks").font(Theme.heading)
-                    VStack(spacing: 0) {
-                        ForEach(detail.subtasks) { subtask in
-                            TaskRow(task: subtask, showClient: false, showProject: false).onTapGesture { router.select(subtask) }
+                    HStack {
+                        Text("Subtasks").font(Theme.heading)
+                        Spacer()
+                        if task.canHaveSubtasks {
+                            Button { session.subtaskParent = task } label: { Label("Add subtask", icon: "list-plus") }.buttonStyle(.quiet)
                         }
                     }
-                    .clipShape(RoundedRectangle(cornerRadius: 6))
-                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.divider))
+                    if !detail.subtasks.isEmpty {
+                        VStack(spacing: 0) {
+                            ForEach(detail.subtasks) { subtask in
+                                TaskRow(task: subtask, showClient: false, showProject: false).onTapGesture { router.select(subtask) }
+                            }
+                        }
+                        .clipShape(RoundedRectangle(cornerRadius: 6))
+                        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.divider))
+                    }
                 }
 
                 Divider().overlay(Theme.divider)

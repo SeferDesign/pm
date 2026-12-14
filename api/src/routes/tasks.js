@@ -1,5 +1,5 @@
-import { assigneesFor, createTask, destinationsFor, dueDateInput, scopeFor } from '../create.js';
-import { bodyWriters, deleters, dueWriters, linearTargetOf, moveWriters, stateForStatus, taskStatuses, writers } from '../writes.js';
+import { assigneesFor, createSubtask, createTask, destinationsFor, dueDateInput, scopeFor } from '../create.js';
+import { bodyWriters, deleters, dueWriters, linearTargetOf, moveWriters, parentWriters, stateForStatus, taskStatuses, writers } from '../writes.js';
 import { providerLabels } from '../accounts.js';
 import { pullRequestDetails, rerunFailedChecks } from '../pulls.js';
 import { sqlTime } from '../db/store.js';
@@ -175,6 +175,26 @@ export function tasksRoutes({ credentialsNow, fetch, findClient, findProject, fi
       message = `Changed the description of ${task.external_id}`;
       sync(refreshOf(task)).catch(() => {});
     }
+    // Becoming a subtask of another task of the same source and project (GitHub, ClickUp, Linear): done at the source.
+    if (body.parent_id !== undefined) {
+      const parent = await findTask(body.parent_id ?? fail(400, 'Choose the task to make this a subtask of'));
+      const sourceName = providerLabels[task.source] || task.source;
+      if (task.kind === 'pr' || parent.kind === 'pr') fail(409, 'Pull requests have no subtasks');
+      const write = parentWriters[task.source] || fail(409, `pm can't make ${sourceName} tasks into subtasks`);
+      if (parent.id === task.id) fail(409, 'A task cannot be a subtask of itself');
+      if (parent.source !== task.source) fail(409, `A subtask stays with its parent: choose another ${sourceName} task`);
+      if (!task.project_id || parent.project_id !== task.project_id) fail(409, 'A subtask stays in its parent\'s project: choose a task from the same project');
+      if (task.parent_key && task.parent_key === parent.external_key) fail(409, `${task.external_id} is already a subtask of ${parent.external_id}`);
+      // Not under one of its own subtasks, however deep.
+      for (let above = parent, steps = 0; above && steps < 50; steps += 1) {
+        if (above.id === task.id) fail(409, `${parent.external_id} is a subtask of ${task.external_id}, so it cannot be the other way around`);
+        above = above.parent_id ? await store.getTask(above.parent_id) : null;
+      }
+      await atSource((token, credential) => write(task, parent, { token, credential, fetch }));
+      await store.setTaskParent(task.id, parent);
+      message = `Made ${task.external_id} a subtask of ${parent.external_id}`;
+      sync(refreshOf(task)).catch(() => {});
+    }
     // Moving to another project changes where the task is at its source, so the next sync keeps it there (Linear only).
     const projectRef = body.project_id ?? body.project;
     if (projectRef !== undefined) {
@@ -199,7 +219,7 @@ export function tasksRoutes({ credentialsNow, fetch, findClient, findProject, fi
     const found = await destinationsFor(project, credentials, { fetch });
     res.json({ ...found, assignees: await assigneesFor(project, found.destinations, credentials, { fetch }) });
   });
-  // Makes a task at its source: { project, title, body?, due_date?, destination?: { source, kind, id }, assign_to_me? (default true) }.
+  // Makes a task at its source: { project, title, body?, due_date?, destination?: { source, kind, id }, assign_to_me? (default true) }, or, with `parent_id` (instead of project and destination), a subtask of that task.
   // Without a destination, the project's first is used (Linear, then ClickUp, then GitHub). due_date (YYYY-MM-DD) is for ClickUp and Linear. The new task is added to pm straight away.
   v1.post('/tasks', async (req, res) => {
     const body = req.body || {};
@@ -208,6 +228,19 @@ export function tasksRoutes({ credentialsNow, fetch, findClient, findProject, fi
     if (title.length > 500) fail(400, 'Keep the title under 500 characters');
     const due = dueDateInput(body.due_date);
     if (due.error) fail(400, due.error);
+    // Made inside another task (`parent_id`): it goes where the parent is, at the same source, in the parent's project.
+    if (body.parent_id !== undefined && body.parent_id !== null) {
+      const parent = await findTask(body.parent_id);
+      if (parent.kind === 'pr') fail(409, 'Pull requests have no subtasks');
+      if (!parentWriters[parent.source]) fail(409, `pm can't make subtasks in ${providerLabels[parent.source] || parent.source}`);
+      if (due.day && parent.source === 'github') fail(400, 'GitHub issues have no due date. Leave it empty, or make the subtask in ClickUp or Linear');
+      const home = parent.project_id ? await findProject(parent.project_id) : fail(409, 'The task is not in a project, so a subtask cannot be made under it');
+      const made = await createSubtask(home, parent, { title, body: String(body.body ?? '').trim() || null, assignToMe: body.assign_to_me !== false, dueDate: due.day }, await credentialsNow(), { fetch })
+        .catch((error) => fail([400, 409].includes(error.status) ? error.status : 502, error.message));
+      await store.upsertTask({ ...made, client_id: parent.client_id, project_id: home.id, source: parent.source, scope: parent.scope, parent_external_id: parent.external_id, parent_title: parent.title, seen_at: sqlTime() }, { quiet: true });
+      sync(refreshOf(parent)).catch(() => {});
+      return res.status(201).json({ ...await store.getTaskByExternalId(parent.source, made.external_id), message: `Created ${made.external_id} under ${parent.external_id}` });
+    }
     const project = await findProject(body.project_id ?? body.project ?? fail(400, 'Choose a project'));
     const credentials = await credentialsNow();
     const { destinations, problems } = await destinationsFor(project, credentials, { fetch });
@@ -217,9 +250,17 @@ export function tasksRoutes({ credentialsNow, fetch, findClient, findProject, fi
       ? destinations.find((item) => item.source === wanted.source && item.kind === wanted.kind && String(item.id) === String(wanted.id)) || fail(400, 'That is not one of this project\'s destinations')
       : destinations[0];
     if (due.day && destination.source === 'github') fail(400, 'GitHub issues have no due date. Leave it empty, or make the task in ClickUp or Linear');
+    // The New Task form's pull request and merge boxes: kept for this task only when they differ from what the project would do.
+    for (const field of ['open_pr', 'auto_merge']) if (body[field] !== undefined && typeof body[field] !== 'boolean') fail(400, `${field} must be true or false`);
     const created = await createTask(project, destination, { title, body: String(body.body ?? '').trim() || null, assignToMe: body.assign_to_me !== false, dueDate: due.day }, credentials, { fetch })
       .catch((error) => fail([400, 409].includes(error.status) ? error.status : 502, error.message));
-    await store.upsertTask({ ...created, client_id: project.client_id, project_id: project.id, source: destination.source, scope: scopeFor(project, destination), seen_at: sqlTime() }, { quiet: true });
+    const saved = await store.upsertTask({ ...created, client_id: project.client_id, project_id: project.id, source: destination.source, scope: scopeFor(project, destination), seen_at: sqlTime() }, { quiet: true });
+    const clientOpensPr = project.client_auto_pr ?? (await findClient(project.client_slug)).auto_pr;
+    const choices = {
+      ...(body.open_pr !== undefined && body.open_pr !== Boolean(project.auto_pr ?? clientOpensPr) && { open_pr_override: body.open_pr }),
+      ...(body.auto_merge !== undefined && body.auto_merge !== Boolean(project.auto_merge) && { auto_merge_override: body.auto_merge })
+    };
+    if (Object.keys(choices).length) await store.updateTask(saved.id, choices);
     sync({ sources: [destination.source], projectIds: [project.id] }).catch(() => {});
     res.status(201).json({ ...await store.getTaskByExternalId(destination.source, created.external_id), message: `Created ${created.external_id} in ${destination.label.replace(/^[^·]+· /, '')}` });
   });
