@@ -400,7 +400,7 @@ Until the app has run once they say to open it.
 `seferpm://tasks`, `seferpm://plan`, `seferpm://plan/week`, `seferpm://task/12`, `seferpm://project/<client>/<project>`, `seferpm://client/<client>`, and the
 name of any page (`seferpm://upcoming`).
 
-A calendar or chat app often makes only `https` addresses clickable, so pm's web app answers `/open/<the same path>` (`https://pm.example.com/open/project/acme/site?to=/projects/1`): it opens the app, and goes to the web page named by `to` (a path on pm's own site) when the app does not take over. It needs no sign-in. Booked plans use it for their `App:` link.
+A calendar or chat app often makes only `https` addresses clickable, so pm's web app answers `/open/<the same path>` (`https://pm.example.com/open/project/acme/site?to=/projects/1`): it opens the app, and goes to the web page named by `to` (a path on pm's own site) when the app does not take over. It needs no sign-in. Booked plans link to the app with `seferpm://` directly; this page is the way in for anything that only accepts `https` links.
 
 ## How it is built
 

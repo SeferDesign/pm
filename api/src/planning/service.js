@@ -564,10 +564,9 @@ function eventDescription(task, block, listed = [], { links, locale } = {}) {
 async function projectLinks(store, task, base) {
   const project = await store.getProject(task.project_id).catch(() => null);
   const clientSlug = project?.client_slug || task.client_slug;
-  const web = `/projects/${task.project_id}`;
-  // The app's link goes through pm's own /open page, since calendars only make https addresses clickable: it opens the app, and the web page when there is none.
-  const app = project?.slug && clientSlug ? `${base}/open/project/${[clientSlug, project.slug].map(encodeURIComponent).join('/')}?to=${encodeURIComponent(web)}` : null;
-  return { web: `${base}${web}`, app };
+  // The app's own link. Some calendars only make https addresses clickable; pm's /open page (web/app/open) is the https way in if this one is not.
+  const app = project?.slug && clientSlug ? `seferpm://project/${clientSlug}/${project.slug}` : null;
+  return { web: `${base}/projects/${task.project_id}`, app };
 }
 
 /** Whether an address can be opened from a calendar on another device: not localhost, not a bare or .loc/.local name. */
