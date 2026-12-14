@@ -6,6 +6,7 @@ import { fetchLinearIssues } from './sources/linear.js';
 import { listLinearInitiatives } from './directory.js';
 import { fetchJiraIssues } from './sources/jira.js';
 import { fetchBitbucketRepo } from './sources/bitbucket.js';
+import { limiter } from './sources/limits.js';
 import { sqlTime } from './db/store.js';
 import { linkPullRequests } from './links.js';
 import { observeTask } from './notifications/observe.js';
@@ -35,19 +36,25 @@ export function syncSettings(env = process.env) {
   };
 }
 
+// How many projects of one source are read at once. The reads are what takes the time; the answers are saved one project at a time, in order.
+const readsAtOnce = { github: 4, clickup: 2, linear: 3, jira: 3, bitbucket: 3 };
+
 async function syncRemote(store, source, { projects, read, scopeOf, now, partial = false, observe = null }) {
   const seenAt = sqlTime(now);
   const errors = [];
   const liveScopes = [];
   let count = 0;
-  for (const project of projects) {
-    const scope = scopeOf(project);
-    if (!scope) continue;
+  const wanted = projects.map((project) => ({ project, scope: scopeOf(project) })).filter(({ scope }) => scope);
+  // Every project's read starts at once (a few at a time), so the slow ones overlap; a failure is kept with its project, not thrown.
+  const gate = limiter(readsAtOnce[source] || 3);
+  const reads = wanted.map(({ project }) => gate(() => read(project)).then((tasks) => ({ tasks }), (error) => ({ error })));
+  for (const [index, { project, scope }] of wanted.entries()) {
     liveScopes.push(scope);
     try {
+      const { tasks, error: readError } = await reads[index];
+      if (readError) throw readError;
       // A project's first read is not news: its tasks are not "new", they are just new to pm.
       const quiet = (await store.scopeSize(scope)) === 0;
-      const tasks = await read(project);
       for (const task of tasks) {
         const full = { ...task, client_id: project.client_id, project_id: project.id, source, scope, seen_at: seenAt };
         const change = await store.upsertTask(full, { quiet });
@@ -186,33 +193,38 @@ async function runSyncNow(store, { sources = sourceNames, projectIds = null, set
       now, partial, observe
     }),
     linear: async () => {
-      // Best effort: a client's color follows its initiative's, but a failure to read it never fails the sync.
-      if (!partial) {
+      // Best effort: a client's color follows its initiative's, but a failure to read it never fails the sync. It is read alongside the issues.
+      const colors = partial ? null : (async () => {
         try {
           const linear = remote.length ? credentials.linear : (await loadCredentials(store, settings, { fetch })).linear;
           await refreshInitiativeColors(store, linear, { fetch });
         } catch { /* the colors stay as they were */ }
+      })();
+      try {
+        return await syncRemote(store, 'linear', {
+          projects: remote.filter((project) => project.linear_targets?.length),
+          scopeOf: (project) => `linear:project:${project.id}`,
+          read: async (project) => {
+            const { targets, tasks } = await readWithCredentials(credentialsFor(project, 'linear', credentials),
+              (token) => fetchLinearIssues(project.linear_targets, { token, fetch, assignedToMe: project.assigned_only }), { what: `Linear for ${project.name}` });
+            if (targets.some((target, index) => target.name !== project.linear_targets[index]?.name || target.url !== project.linear_targets[index]?.url)) {
+              await store.updateProject(project.id, { linear_targets: targets });
+            }
+            return tasks;
+          },
+          now, partial, observe
+        });
+      } finally {
+        await colors;
       }
-      return syncRemote(store, 'linear', {
-        projects: remote.filter((project) => project.linear_targets?.length),
-        scopeOf: (project) => `linear:project:${project.id}`,
-        read: async (project) => {
-          const { targets, tasks } = await readWithCredentials(credentialsFor(project, 'linear', credentials),
-            (token) => fetchLinearIssues(project.linear_targets, { token, fetch, assignedToMe: project.assigned_only }), { what: `Linear for ${project.name}` });
-          if (targets.some((target, index) => target.name !== project.linear_targets[index]?.name || target.url !== project.linear_targets[index]?.url)) {
-            await store.updateProject(project.id, { linear_targets: targets });
-          }
-          return tasks;
-        },
-        now, partial, observe
-      });
     }
   };
-  for (const source of sources) {
-    if (!jobs[source]) continue;
+  // The sources are different services, so they are read at the same time; the results keep the order they were asked in.
+  const names = sources.filter((source) => jobs[source]);
+  for (const source of names) results[source] = null;
+  await Promise.all(names.map(async (source) => {
     if (!partial) await store.syncStarted(source);
     const began = performance.now();
-    requests.delete(source);
     try {
       const { count, message } = await jobs[source]();
       logTiming(source, { partial, count, requests: requests.get(source) || 0, began });
@@ -223,7 +235,7 @@ async function runSyncNow(store, { sources = sourceNames, projectIds = null, set
       if (!partial) await store.syncFinished(source, { ok: false, count: error.count || 0, message: error.message, rate: rates.get(source) });
       results[source] = { ok: false, count: error.count || 0, message: error.message };
     }
-  }
+  }));
   // Pull requests that name a task go with it, whichever source each came from.
   await linkPullRequests(store).catch(() => {});
   return results;

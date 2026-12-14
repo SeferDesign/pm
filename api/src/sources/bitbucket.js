@@ -154,12 +154,15 @@ export async function fetchBitbucketRepo(repo, { token, fetch = globalThis.fetch
   let pulls;
   let issues = [];
   try {
-    pulls = (await allPages(token, `/repositories/${repo}/pullrequests?${new URLSearchParams({ state: 'OPEN', pagelen: '50' })}`, { fetch, what, maxPages }))
-      .map((pull) => mapPullRequest(repo, pull));
+    // Pull requests and issues are two lists, read together.
     const filter = openIssueStates.map((state) => `state="${state}"`).join(' OR ');
-    issues = (await allPages(token, `/repositories/${repo}/issues?${new URLSearchParams({ q: filter, pagelen: '50' })}`, { fetch, what, maxPages })
-      .catch((error) => { if (error.status === 404) return []; throw error; }))
-      .map((issue) => mapIssue(repo, issue)).filter((task) => task.state === 'open');
+    const [pullValues, issueValues] = await Promise.all([
+      allPages(token, `/repositories/${repo}/pullrequests?${new URLSearchParams({ state: 'OPEN', pagelen: '50' })}`, { fetch, what, maxPages }),
+      allPages(token, `/repositories/${repo}/issues?${new URLSearchParams({ q: filter, pagelen: '50' })}`, { fetch, what, maxPages })
+        .catch((error) => { if (error.status === 404) return []; throw error; })
+    ]);
+    pulls = pullValues.map((pull) => mapPullRequest(repo, pull));
+    issues = issueValues.map((issue) => mapIssue(repo, issue)).filter((task) => task.state === 'open');
   } catch (error) {
     throw explain(error, repo);
   }

@@ -1,4 +1,4 @@
-import { tooMany } from './limits.js';
+import { mapLimit, tooMany } from './limits.js';
 
 // Jira Cloud as a task source. A Jira account is a site (acme.atlassian.net), an email and an API token (made at
 // id.atlassian.com/manage-profile/security/api-tokens); pm keeps the three together, encrypted, as the account's token. A
@@ -121,24 +121,25 @@ const issueFields = ['summary', 'description', 'status', 'priority', 'duedate', 
 export async function fetchJiraIssues(targets, { token, fetch = globalThis.fetch, assignedToMe = false, maxPages = 10 }) {
   const { site } = parseJiraToken(token);
   const keys = targets.map((target) => target.id);
-  const names = new Map();
-  for (const key of keys) {
-    const project = await jiraRequest(token, `/project/${encodeURIComponent(key)}`, { fetch, what: `Jira ${key}` });
-    names.set(key, project.name);
-  }
+  // The projects' names are asked for while the issues are read: neither waits on the other.
+  const named = mapLimit(keys, 4, async (key) => [key, (await jiraRequest(token, `/project/${encodeURIComponent(key)}`, { fetch, what: `Jira ${key}` })).name]);
+  // A name that can not be read ends the sync, as when they were asked first; the read below must not leave this one unheard.
+  named.catch(() => {});
   const jql = `project in (${keys.map((key) => `"${key}"`).join(', ')}) AND statusCategory != Done${assignedToMe ? ' AND assignee = currentUser()' : ''} ORDER BY updated DESC`;
-  const tasks = [];
-  let next = null;
-  let complete = false;
-  for (let page = 0; page < maxPages; page += 1) {
-    const params = new URLSearchParams({ jql, maxResults: String(maxResults), fields: issueFields.join(',') });
-    if (next) params.set('nextPageToken', next);
-    const found = await jiraRequest(token, `/search/jql?${params}`, { fetch, what: 'Jira' });
-    tasks.push(...(found.issues || []).map((issue) => mapIssue(issue, site)));
-    next = found.nextPageToken;
-    if (!next || found.isLast) { complete = true; break; }
-  }
-  if (!complete) throw tooMany('Jira', maxPages * maxResults);
+  const readIssues = async () => {
+    const found = [];
+    let next = null;
+    for (let page = 0; page < maxPages; page += 1) {
+      const params = new URLSearchParams({ jql, maxResults: String(maxResults), fields: issueFields.join(',') });
+      if (next) params.set('nextPageToken', next);
+      const result = await jiraRequest(token, `/search/jql?${params}`, { fetch, what: 'Jira' });
+      found.push(...(result.issues || []).map((issue) => mapIssue(issue, site)));
+      next = result.nextPageToken;
+      if (!next || result.isLast) return found;
+    }
+    throw tooMany('Jira', maxPages * maxResults);
+  };
+  const [names, tasks] = await Promise.all([named.then((pairs) => new Map(pairs)), readIssues()]);
   return {
     targets: targets.map((target) => ({ ...target, name: names.get(target.id) || target.name, url: `https://${site}/browse/${target.id}` })),
     tasks

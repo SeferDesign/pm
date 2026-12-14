@@ -102,7 +102,10 @@ test('projects use their pinned account, or whichever connected account can read
   };
   const results = await runSync(store, { sources: ['github'], settings: { tokenKey: key }, fetch });
   // Each account filters by its own login (no lookup needed), and also reads the pull requests that login wrote or is asked to review; project b pulls everything.
-  assert.deepEqual(used, [['acme/a', 'Bearer tok-work', 'work'], ['acme/a', 'Bearer tok-personal', 'personal'], ['acme/a', 'Bearer tok-personal', null], ['mine/b', 'Bearer tok-work', null]]);
+  // Projects and a repository's lists are read at the same time, so what was asked matters here, not the order.
+  assert.deepEqual(used.map((line) => line.join(' ')).sort(), [
+    ['acme/a', 'Bearer tok-personal', null], ['acme/a', 'Bearer tok-personal', 'personal'], ['acme/a', 'Bearer tok-work', null], ['acme/a', 'Bearer tok-work', 'work'], ['mine/b', 'Bearer tok-work', null]
+  ].map((line) => line.join(' ')).sort());
   assert.equal(store.tasks.length, 1);
   assert.equal(results.github.ok, false);
   assert.match(results.github.message, /work: GitHub mine\/b: Not Found/);
