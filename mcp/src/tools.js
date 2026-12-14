@@ -97,6 +97,12 @@ export const tools = [
     request: ({ id: taskId }) => ({ path: `/tasks/${taskId}` })
   },
   {
+    name: 'list_task_comments', access: 'read', annotations: { readOnlyHint: true, openWorldHint: true }, title: 'A task\'s comments',
+    description: 'The comments on a GitHub, ClickUp or Linear task (or GitHub pull request), oldest first, read live from the source: who wrote each, when, and the text as Markdown. Jira tasks are not covered.',
+    input: { id: id('task') },
+    request: ({ id: taskId }) => ({ path: `/tasks/${taskId}/comments` })
+  },
+  {
     name: 'search', access: 'read', annotations: read, title: 'Search',
     description: 'Search tasks, projects and clients by words.',
     input: { q: z.string().min(2).describe('What to look for (at least 2 characters)') },
@@ -205,6 +211,12 @@ export const tools = [
     description: 'Queue an agent on the person\'s Mac for a task, in a fresh worktree, with the task as the prompt. It starts in the app set for the project, else the one chosen in pm\'s settings (T3 Code, Claude Code or Codex), unless app says otherwise; in T3 Code it switches to the thread already open for the task. Needs the project\'s repository folder and `pm agent` running on the Mac. A project can have several folders (see get_project); then say which to use with repo, except when switching to a thread that is already open. With followup, send the agent back to the task\'s pull request instead: fix_ci to fix failing checks, address_review to answer the review.',
     input: { id: id('task'), followup: z.enum(['fix_ci', 'address_review']).optional(), app: z.enum(['t3', 'claude', 'codex']).optional().describe('The app to start in, instead of the project\'s or the account\'s'), new_thread: z.boolean().optional().describe('Start a fresh T3 Code thread even if one is open'), repo: z.string().optional().describe('Which of the project\'s folders to start in, exactly as get_project lists it') },
     request: ({ id: taskId, followup, app, new_thread: newThread, repo }) => ({ method: 'POST', path: '/launches', body: { action: 'agent', task_id: taskId, app, followup, new_thread: newThread, repo } })
+  },
+  {
+    name: 'add_task_comment', access: 'write', annotations: external, title: 'Comment on a task',
+    description: 'Add a comment to a GitHub, ClickUp or Linear task at its source, as the account pm reads it with. The text is Markdown (a picture is written ![image](address)); people subscribed to the task are notified there. Jira tasks are not covered.',
+    input: { id: id('task'), body: z.string().min(1).max(65000).describe('The comment, as Markdown') },
+    request: ({ id: taskId, body }) => ({ method: 'POST', path: `/tasks/${taskId}/comments`, body: { body } })
   },
   {
     name: 'rerun_pull_request_checks', access: 'write', annotations: external, title: 'Re-run failed checks',

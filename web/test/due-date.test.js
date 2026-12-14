@@ -40,3 +40,11 @@ test('a due day is said as a word near today and as a date otherwise', async () 
   assert.equal(pullRequestLabel('https://github.com/acme/site/pull/150'), '#150');
   assert.equal(pullRequestLabel('https://example.com/x'), 'Pull request');
 });
+
+test('comments can be read and added on GitHub, ClickUp and Linear tasks, not Jira or notes', async () => {
+  const { canComment } = await import('../lib/format.js');
+  for (const source of ['github', 'clickup', 'linear']) assert.equal(canComment({ source, kind: 'task', external_id: 'x' }), true);
+  assert.equal(canComment({ source: 'github', kind: 'pr', external_id: 'a/b#7' }), true);
+  assert.equal(canComment({ source: 'jira', kind: 'issue', external_id: 'APP-9' }), false);
+  assert.equal(canComment({ source: 'markdown', kind: 'task', external_id: null }), false);
+});

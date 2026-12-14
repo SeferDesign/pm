@@ -1,6 +1,7 @@
 import { assigneesFor, createSubtask, createTask, destinationsFor, dueDateInput, scopeFor } from '../create.js';
 import { bodyWriters, deleters, dueWriters, linearTargetOf, moveWriters, parentWriters, stateForStatus, taskStatuses, writers } from '../writes.js';
 import { providerLabels } from '../accounts.js';
+import { commentLimit, commentReaders, commentWriters } from '../comments.js';
 import { pullRequestDetails, rerunFailedChecks } from '../pulls.js';
 import { sqlTime } from '../db/store.js';
 import { keptStatus } from '../outcome.js';
@@ -63,6 +64,23 @@ export function tasksRoutes({ credentialsNow, fetch, findClient, findProject, fi
   v1.get('/tasks/:id/runs', async (req, res) => {
     const task = await findTask(req.params.id);
     res.json((await store.listAgentRuns({ taskId: task.id })).map(presentRun));
+  });
+
+  // A task's comments, read live from its source (GitHub, ClickUp and Linear), oldest first. Markdown; not kept in pm.
+  v1.get('/tasks/:id/comments', async (req, res) => {
+    const task = await findTask(req.params.id);
+    const read = commentReaders[task.source] || fail(409, `pm can't read the comments of ${providerLabels[task.source] || task.source} tasks`);
+    res.json(await writeAtSource(task, (token) => read(task, { token, fetch })));
+  });
+  // Adds a comment ({ body }, Markdown, pictures as ![image](address)) at the task's source, as the account that reads its project.
+  v1.post('/tasks/:id/comments', async (req, res) => {
+    const task = await findTask(req.params.id);
+    const text = typeof req.body?.body === 'string' ? req.body.body.replace(/\r\n/g, '\n').trim() : fail(400, 'body must be the comment as text');
+    if (!text) fail(400, 'A comment needs some text');
+    if (text.length > commentLimit) fail(400, `Keep the comment under ${commentLimit.toLocaleString('en-US')} characters`);
+    const add = commentWriters[task.source] || fail(409, `pm can't add comments to ${providerLabels[task.source] || task.source} tasks`);
+    const comment = await writeAtSource(task, (token) => add(task, text, { token, fetch }));
+    res.status(201).json({ ...comment, message: `Commented on ${task.external_id}` });
   });
 
   // How agents did over the last `days` (90 by default, 365 at most): runs by app, by model and by kind (a fresh start, a new thread,

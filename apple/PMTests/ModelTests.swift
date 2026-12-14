@@ -26,6 +26,18 @@ struct ModelTests {
         #expect(offsite.description == nil && offsite.attendees == nil)
     }
 
+    @Test func commentsDecodeAndSayWhoWroteThemAndWhen() throws {
+        let found = try decoder.decode([TaskComment].self, from: Data(##"[{"id":"1","author":"rob","avatar_url":"https://a.example.com/rob.png","body":"First ![image](https://cdn.example.com/a.png)","created_at":"2026-01-01T00:00:00.000Z","updated_at":"2026-01-01T00:00:00.000Z","url":"https://github.com/acme/app/issues/7#issuecomment-1"},{"id":"2","author":null,"avatar_url":null,"body":"","created_at":null,"updated_at":null,"url":null,"message":"Commented on acme/app#7"}]"##.utf8))
+        #expect(found.map(\.id) == ["1", "2"] && found[0].authorName == "rob" && found[1].authorName == "Someone")
+        #expect(found[0].createdDate != nil && found[1].createdDate == nil && found[1].link == nil)
+        #expect(found[0].link?.host() == "github.com" && found[1].message == "Commented on acme/app#7")
+        // What is sent is the Markdown as written.
+        let encoder = JSONEncoder()
+        encoder.keyEncodingStrategy = .convertToSnakeCase
+        let sent = try JSONSerialization.jsonObject(with: encoder.encode(NewTaskComment(body: "Hi"))) as? [String: String]
+        #expect(sent == ["body": "Hi"])
+    }
+
     @Test func planningAheadDecodesWithDefaultsAndKeepsWhatTheServerSays() throws {
         // An older server says nothing about it: off, with the usual evenings and Friday afternoon.
         let none = try decoder.decode(PlanAheadSettings.self, from: Data(##"{"work_start":"08:30"}"##.utf8))
@@ -528,6 +540,7 @@ extension ModelTests {
         #expect(try task("linear", "issue").canEditBody && task("linear", "issue").canMoveProject)
         #expect(try task("github", "issue").canEditBody && !task("github", "issue").canMoveProject)
         #expect(try !task("jira", "issue").canEditBody)
+        #expect(try task("github", "pr").canComment && task("clickup", "issue").canComment && task("linear", "issue").canComment && !task("jira", "issue").canComment && !task("bitbucket", "pr").canComment)
         #expect(try !task("linear", "pr").canMoveProject)
         #expect(try task("linear", "issue").message == "Moved ENG-5 to Site")
         let project = try decoder.decode(Project.self, from: Data(#"{"id":2,"slug":"site","name":"Site","linear_targets":[{"kind":"team","id":"WEB"}]}"#.utf8))

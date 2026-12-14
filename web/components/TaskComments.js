@@ -1,0 +1,95 @@
+'use client';
+
+import { useCallback, useEffect, useState } from 'react';
+import { MessageSquare } from 'lucide-react';
+import { toast } from 'sonner';
+import { apiFetch } from '../lib/client-api.js';
+import { linkTarget, plural, timeAgo } from '../lib/format.js';
+import Markdown from './Markdown.js';
+import MarkdownField from './MarkdownField.js';
+import { Button } from './ui/button.js';
+
+/** A round picture of who wrote it, or their first letter where the source gave none. */
+function Avatar({ comment }) {
+  const name = comment.author || '?';
+  if (comment.avatar_url) return <img src={comment.avatar_url} alt="" referrerPolicy="no-referrer" className="size-6 shrink-0 rounded-full bg-muted object-cover" />;
+  return <span aria-hidden="true" className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-medium uppercase text-muted-foreground">{name.slice(0, 1)}</span>;
+}
+
+function Comment({ comment }) {
+  return (
+    <li className="grid gap-2 rounded-md border border-border bg-muted/20 p-3" data-testid="task-comment">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm">
+        <Avatar comment={comment} />
+        <span className="font-medium">{comment.author || 'Someone'}</span>
+        {comment.url
+          ? <a href={comment.url} {...linkTarget(comment.url)} className="text-xs text-muted-foreground hover:text-foreground hover:underline" title="Open at its source">{timeAgo(comment.created_at)}</a>
+          : <span className="text-xs text-muted-foreground">{timeAgo(comment.created_at)}</span>}
+      </div>
+      {comment.body.trim() ? <Markdown>{comment.body}</Markdown> : <p className="text-sm text-muted-foreground">No text.</p>}
+    </li>
+  );
+}
+
+/**
+ * A task's comments, read live from its source (GitHub, ClickUp or Linear) and shown as Markdown, with a box to add one: the same
+ * editor as the description, so a picture can be pasted or dropped in. They are loaded here, not with the page, because the source
+ * answers in its own time and may be unreachable.
+ */
+export default function TaskComments({ task }) {
+  const [comments, setComments] = useState(null);
+  const [problem, setProblem] = useState(null);
+  const [draft, setDraft] = useState('');
+  // The editor owns its text between renders: a new key empties it after a comment is sent.
+  const [round, setRound] = useState(0);
+  const [sending, setSending] = useState(false);
+
+  const load = useCallback(async () => {
+    setProblem(null);
+    try {
+      setComments(await apiFetch(`/tasks/${task.id}/comments`));
+    } catch (error) {
+      setProblem(error.message);
+    }
+  }, [task.id]);
+  useEffect(() => { load(); }, [load]);
+
+  async function send() {
+    setSending(true);
+    try {
+      const made = await apiFetch(`/tasks/${task.id}/comments`, { method: 'POST', body: { body: draft } });
+      setComments((now) => [...(now || []), made]);
+      setDraft('');
+      setRound((number) => number + 1);
+      toast.success(made.message || 'Added the comment');
+    } catch (error) {
+      toast.error('Could not add the comment', { description: error.message });
+    } finally {
+      setSending(false);
+    }
+  }
+
+  return (
+    <section className="grid gap-2" data-testid="task-comments">
+      <div className="section-heading">
+        <h2>Comments{comments?.length ? <span className="ml-1.5 text-sm font-normal text-muted-foreground">{comments.length}</span> : null}</h2>
+      </div>
+      {problem ? (
+        <div className="flex flex-wrap items-center gap-2 rounded-md border border-dashed border-border px-4 py-3 text-sm text-muted-foreground" role="alert">
+          <span>Could not load the comments: {problem}</span>
+          <Button type="button" variant="ghost" size="sm" onClick={load}>Try again</Button>
+        </div>
+      ) : comments === null ? (
+        <p className="text-sm text-muted-foreground" role="status">Loading the comments…</p>
+      ) : comments.length ? (
+        <ul className="grid gap-2" aria-label={plural(comments.length, 'comment')}>{comments.map((comment) => <Comment key={comment.id} comment={comment} />)}</ul>
+      ) : (
+        <p className="flex items-center justify-center gap-2 rounded-md border border-dashed border-border px-4 py-6 text-sm text-muted-foreground"><MessageSquare className="size-4" aria-hidden="true" />No comments yet.</p>
+      )}
+      <MarkdownField key={round} value={draft} onChange={setDraft} ariaLabel="New comment" placeholder="Write a comment… paste a picture to add it" minHeight="6rem" />
+      <div className="flex justify-end">
+        <Button type="button" onClick={send} disabled={sending || !draft.trim()}><MessageSquare aria-hidden="true" /> {sending ? 'Sending…' : 'Comment'}</Button>
+      </div>
+    </section>
+  );
+}

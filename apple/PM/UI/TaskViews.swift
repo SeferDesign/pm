@@ -426,6 +426,11 @@ private struct TaskDetailBody: View {
                     TaskDescription(task: task)
                 }
 
+                if task.canComment {
+                    Divider().overlay(Theme.divider)
+                    TaskCommentsSection(task: task)
+                }
+
                 TaskUsageSection(taskId: task.id)
                 AgentRunsSection(taskId: task.id)
 
