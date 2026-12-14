@@ -2,8 +2,10 @@ import { Suspense } from 'react';
 import Link from 'next/link';
 import { getApiData, getLinks, query } from '../lib/api.js';
 import { dayAgenda } from '../lib/agenda.js';
-import { combinedRows, isPlanned } from '../lib/combined.js';
-import { today } from '../lib/format.js';
+import { cookies } from 'next/headers';
+import { combinedRows, freeSpans, isPlanned } from '../lib/combined.js';
+import { nowLocal, today } from '../lib/format.js';
+import { freeTimeCookie, freeTimeOn } from '../lib/theme.js';
 import { dayLabel, pageTitle, pageTitleDate } from '../lib/plan.js';
 import { addDays, bucketLabels, scheduledDay } from '../lib/schedule.js';
 import Agenda from '../components/Agenda.js';
@@ -37,7 +39,7 @@ async function dayPlan(day, whole) {
  * pending read of the events and plan times (`{ events, problems, times }`); without it (`loading`) the tasks are listed alone, as the
  * page's first paint, and this is drawn again with the events when they arrive.
  */
-async function Listing({ day, now, open, held, finished, links, plan = null, combined = false, calendar = null, loading = false }) {
+async function Listing({ day, now, open, held, finished, links, plan = null, combined = false, showFreeTime = false, calendar = null, loading = false }) {
   const { events, problems, times } = calendar ? await calendar : { events: [], problems: [], times: {} };
   const isToday = day === now;
   const tomorrow = addDays(now, 1);
@@ -47,11 +49,19 @@ async function Listing({ day, now, open, held, finished, links, plan = null, com
   // Today: what is late, then today and tomorrow with their events among the tasks. Another day: that day alone, and what was finished on it.
   // The day itself has no heading (the day above the list says which it is), and tomorrow starts folded.
   // Combined (a planned day, see `combinedRows`): the tasks beside their blocks replace the overdue and day lists; tomorrow still follows.
+  const lunch = plan?.days?.find((entry) => entry.day === day)?.lunch || null;
+  // Free time: what the working day has left, on today from now on (rounded up to five minutes).
+  const nowMinutes = Number(nowLocal().slice(11, 13)) * 60 + Number(nowLocal().slice(14, 16));
+  const free = combined && showFreeTime && !loading ? freeSpans({
+    day, workStart: plan.settings?.work_start || '09:00', workEnd: plan.settings?.work_end || '17:00', events, blocks: plan.blocks, lunch,
+    after: isToday ? Math.ceil(nowMinutes / 5) * 5 : 0
+  }) : [];
   const combinedList = combined && !loading ? combinedRows({
     day, today: now, events,
     tasks: open.filter((task) => scheduledDay(task) === day || (isToday && scheduledDay(task) && scheduledDay(task) < now)).sort((left, right) => scheduledDay(left).localeCompare(scheduledDay(right))),
     blocks: plan.blocks,
-    lunch: plan.days?.find((entry) => entry.day === day)?.lunch || null
+    lunch,
+    free
   }) : null;
   const sections = combinedList ? (isToday ? [{ name: 'tomorrow', title: bucketLabels.tomorrow, rows: agenda(tomorrow, onDay(tomorrow)), day: tomorrow, folded: true }] : []) : isToday ? [
     { name: 'overdue', title: bucketLabels.overdue, rows: dayAgenda({ day: now, today: now, tasks: open.filter((task) => scheduledDay(task) && scheduledDay(task) < now) }), danger: true },
@@ -121,7 +131,8 @@ export default async function TodayPage({ searchParams }) {
   // Combined is the layout of a planned day unless the address asks for Separate (the tasks alone, as before).
   const layout = params.layout === 'separate' ? 'separate' : 'combined';
   const canCombine = day >= now && isPlanned(plan, day);
-  const listing = { day, now, open, held, finished, links, plan, combined: canCombine && layout === 'combined' };
+  const showFreeTime = freeTimeOn((await cookies()).get(freeTimeCookie)?.value);
+  const listing = { day, now, open, held, finished, links, plan, combined: canCombine && layout === 'combined', showFreeTime };
   return (
     <>
       <PageHeading title={pageTitle(day, now)} detail={pageTitleDate(day, now)} description={isToday ? 'What needs your attention now: overdue tasks and the ones planned for or due today and tomorrow, among your calendar events.' : `Tasks and events for ${dayLabel(day)}. Go back to Today to see what needs you now.`}>

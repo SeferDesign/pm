@@ -24,6 +24,7 @@ struct CombinedDayTests {
             case .task(let task): "task:\(task.id)"
             case .slot(let block, let tasks): "block:\(block.id)[\(tasks.map { String($0.id) }.joined(separator: ","))]"
             case .lunch: "lunch"
+            case .free(let span): "free:\(Clock.minutes(span.startLocal))-\(Clock.minutes(span.endLocal))"
             }
         }
     }
@@ -52,6 +53,33 @@ struct CombinedDayTests {
         let span = PlanSpan(startLocal: "\(day)T12:00", endLocal: "\(day)T12:30")
         let rows = CombinedDay.rows(day: day, today: day, tasks: [], events: [], blocks: [block("am", "09:00", "11:30"), block("pm", "13:00", "14:00")], lunch: span)
         #expect(names(rows) == ["block:am[]", "lunch", "block:pm[]"])
+    }
+
+    @Test func freeTimeIsWhatTheDayHasLeftBetweenEventsBlocksAndLunch() {
+        let busy = event("standup", "09:00", "09:30")
+        var allDay = event("offsite", "00:00", "23:59", allDay: true)
+        allDay.allDay = true
+        var marked = event("hold", "10:00", "11:00")
+        marked.free = true
+        let lunch = PlanSpan(startLocal: "\(day)T12:00", endLocal: "\(day)T12:30")
+        let spans = CombinedDay.freeSpans(day: day, workStart: "09:00", workEnd: "17:00", events: [busy, allDay, marked],
+                                          blocks: [block("b", "10:00", "12:00"), block("c", "14:00", "15:50")], lunch: lunch)
+        // 9:30-10:00 (30m), 12:30-14:00 (1h30), and 15:50-17:00 (1h10): the all-day event and the one marked Free take no time.
+        #expect(spans.map { [Clock.minutes($0.startLocal), Clock.minutes($0.endLocal)] } == [[570, 600], [750, 840], [950, 1020]])
+    }
+
+    @Test func freeTimeSkipsWhatIsOverAndAnythingShorterThanTheShortestWorthShowing() {
+        let early = block("b", "09:00", "09:50")
+        let spans = CombinedDay.freeSpans(day: day, workStart: "09:00", workEnd: "10:00", events: [], blocks: [early], lunch: nil)
+        #expect(spans.isEmpty)
+        let later = CombinedDay.freeSpans(day: day, workStart: "09:00", workEnd: "17:00", events: [], blocks: [], lunch: nil, after: 15 * 60)
+        #expect(later.map { [Clock.minutes($0.startLocal), Clock.minutes($0.endLocal)] } == [[900, 1020]])
+    }
+
+    @Test func freeTimeSitsInTimeOrderWithTheRest() {
+        let free = [PlanSpan(startLocal: "\(day)T09:30", endLocal: "\(day)T10:00")]
+        let rows = CombinedDay.rows(day: day, today: day, tasks: [], events: [event("standup", "09:00", "09:30")], blocks: [block("b", "10:00", "11:00")], free: free)
+        #expect(names(rows) == ["event:standup", "free:570-600", "block:b[]"])
     }
 
     @Test func aBlockSaysWhoseTimeItIsOrItsOwnTitle() {

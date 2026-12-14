@@ -25,6 +25,8 @@ struct TodayScreen: View {
     @State private var day = Day.today()
     /// How a planned day is laid out (remembered on this device): the tasks and the plan side by side, or the plan in a sidebar.
     @AppStorage("today.view") private var layout = TodayLayout.combined.rawValue
+    /// Settings → Appearance → Show free time: the combined view fills in the stretches of the day with nothing in them (on by default).
+    @AppStorage(FreeTime.key) private var showFreeTime = true
     /// Whether the day shown has a plan the combined view can draw: without one, the page is laid out as Separate and the switch is off.
     @State private var combinable = false
     /// The day's plan, and whether the page is showing it combined: the title row then carries the plan's status and buttons (set by the page once it has loaded).
@@ -130,7 +132,7 @@ struct TodayScreen: View {
             if combined {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
-                        CombinedDayView(rows: Self.combinedRows(content))
+                        CombinedDayView(rows: Self.combinedRows(content, showFreeTime: showFreeTime))
                         if later.contains(where: { $0.count > 0 }) { Divider().overlay(Theme.divider); TaskSections(sections: later) }
                     }
                 }
@@ -153,11 +155,18 @@ struct TodayScreen: View {
     }
 
     /// The tasks and plan of the day in the combined view: what is late and what is for the day (today also has what is late), beside their blocks.
-    static func combinedRows(_ content: Content, today: String = Day.today()) -> [CombinedRow] {
+    static func combinedRows(_ content: Content, today: String = Day.today(), showFreeTime: Bool = false) -> [CombinedRow] {
         let open = content.scheduled.filter { !$0.isWaiting }
         let tasks = open.filter { ($0.scheduledDay ?? "9") == content.day || (content.day == today && ($0.scheduledDay ?? today) < today) }
             .sorted { ($0.scheduledDay ?? "9") < ($1.scheduledDay ?? "9") }
-        return CombinedDay.rows(day: content.day, today: today, tasks: tasks, events: content.events, blocks: content.plan?.blocks ?? [], lunch: content.plan?.days.first { $0.day == content.day }?.lunch)
+        let blocks = content.plan?.blocks ?? []
+        let lunch = content.plan?.days.first { $0.day == content.day }?.lunch
+        // On today, what is already over is not free time any more (and the next five minutes are, rounded up).
+        let free = showFreeTime && content.plan != nil ? CombinedDay.freeSpans(
+            day: content.day, workStart: content.plan?.settings.workStart ?? "09:00", workEnd: content.plan?.settings.workEnd ?? "17:00",
+            events: content.events, blocks: blocks, lunch: lunch,
+            after: content.day == today ? (Clock.minutes(Day.nowLocal()) + 4) / 5 * 5 : nil) : []
+        return CombinedDay.rows(day: content.day, today: today, tasks: tasks, events: content.events, blocks: blocks, lunch: lunch, free: free)
     }
 
     /// Today: Overdue, Today (no header) and Tomorrow (folded at first), each with its events among its tasks. Another day: that day alone, and what was finished on it.

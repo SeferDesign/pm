@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { pageTitle, pageTitleDate } from '../lib/plan.js';
-import { blockLabel, blockTaskIds, combinedRows, isPlanned } from '../lib/combined.js';
+import { blockLabel, blockTaskIds, combinedRows, freeSpans, isPlanned } from '../lib/combined.js';
 
 const day = '2026-12-14';
 const task = (id, fields = {}) => ({ id, state: 'open', title: `Task ${id}`, ...fields });
@@ -27,6 +27,23 @@ test('a block with no task in the list keeps its row, an event at a block\'s tim
 test('the assumed lunch sits in time order across both columns', () => {
   const rows = combinedRows({ day, tasks: [], events: [], blocks: [block('am', '09:00', '11:30'), block('pm', '13:00', '14:00')], lunch: { start_local: `${day}T12:00`, end_local: `${day}T12:30` } });
   assert.deepEqual(names(rows), ['block:am[]', 'lunch', 'block:pm[]']);
+});
+
+test('free time is what the day has left between events, blocks and lunch', () => {
+  const at = (span) => [Number(span.start_local.slice(11, 13)) * 60 + Number(span.start_local.slice(14, 16)), Number(span.end_local.slice(11, 13)) * 60 + Number(span.end_local.slice(14, 16))];
+  const spans = freeSpans({
+    day, workStart: '09:00', workEnd: '17:00',
+    events: [event('standup', '09:00', '09:30'), event('offsite', '00:00', '23:59', { all_day: true }), event('hold', '10:00', '11:00', { free: true })],
+    blocks: [block('b', '10:00', '12:00'), block('c', '14:00', '15:50')], lunch: { start_local: `${day}T12:00`, end_local: `${day}T12:30` }
+  });
+  assert.deepEqual(spans.map(at), [[570, 600], [750, 840], [950, 1020]]);
+  assert.deepEqual(freeSpans({ day, workStart: '09:00', workEnd: '17:00', after: 900 }).map(at), [[900, 1020]]);
+  assert.deepEqual(freeSpans({ day, workStart: '09:00', workEnd: '10:00', blocks: [block('b', '09:00', '09:50')] }), []);
+});
+
+test('free time sits in time order with the rest', () => {
+  const rows = combinedRows({ day, events: [event('standup', '09:00', '09:30')], blocks: [block('b', '10:00', '11:00')], free: [{ start_local: `${day}T09:30`, end_local: `${day}T10:00` }] });
+  assert.deepEqual(rows.map((row) => row.kind), ['event', 'free', 'slot']);
 });
 
 test('a block says Client - Project, or its own title when the tasks differ or there are none', () => {

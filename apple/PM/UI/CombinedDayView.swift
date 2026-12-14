@@ -14,6 +14,8 @@ struct CombinedDayView: View {
                     EventRow(entry: entry)
                 case .lunch(let span):
                     LunchRow(span: span)
+                case .free(let span):
+                    FreeRow(span: span)
                 case .task(let task):
                     columns(left: { tasks([task]) }, right: { Color.clear })
                 case .slot(let block, let tasks):
@@ -107,5 +109,25 @@ private struct LunchRow: View {
         #else
         router.showSettings = true
         #endif
+    }
+}
+
+/// A stretch of the day with nothing in it, across both columns: a quiet line saying how long, at the height of one line whatever the time it stands for.
+private struct FreeRow: View {
+    var span: PlanSpan
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Color.clear.frame(width: TaskRow.leadingColumns, height: 1)
+            Color.clear.frame(width: 14, height: 1)
+            Text("Free").font(Theme.small).foregroundStyle(Theme.tertiary)
+            Text(Clock.duration(Clock.minutes(span.endLocal) - Clock.minutes(span.startLocal))).font(Theme.small).foregroundStyle(Theme.tertiary)
+            Spacer(minLength: 8)
+            Text("\(Clock.label(span.startLocal)) – \(Clock.label(span.endLocal))").font(Theme.small).foregroundStyle(Theme.tertiary)
+        }
+        .padding(.horizontal, 14)
+        .frame(height: 28)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Free for \(Clock.duration(Clock.minutes(span.endLocal) - Clock.minutes(span.startLocal))), \(Clock.label(span.startLocal)) to \(Clock.label(span.endLocal))")
     }
 }

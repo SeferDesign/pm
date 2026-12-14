@@ -10,6 +10,8 @@ nonisolated enum CombinedRow: Identifiable, Hashable, Sendable {
     case slot(PlanBlock, [PMTask])
     /// The lunch the plan assumed (nothing on the calendar says lunch, so it kept the time clear): across both columns.
     case lunch(PlanSpan)
+    /// A stretch of the working day with nothing in it (Settings → Appearance → Show free time): across both columns, as long as it is, not drawn to scale.
+    case free(PlanSpan)
 
     var id: String {
         switch self {
@@ -17,6 +19,7 @@ nonisolated enum CombinedRow: Identifiable, Hashable, Sendable {
         case .task(let task): "task-\(task.id)"
         case .slot(let block, _): "block-\(block.id)"
         case .lunch: "lunch"
+        case .free(let span): "free-\(span.startLocal)"
         }
     }
 }
@@ -69,9 +72,34 @@ nonisolated enum CombinedDay {
         return same && !parts.isEmpty ? parts.joined(separator: " - ") : block.title
     }
 
+    /// The stretches of the working day (`workStart` to `workEnd`, "HH:MM") with nothing in them: not an event that blocks time (a Free one, and an all-day one, do not),
+    /// not a block of the plan, not the lunch it kept clear. Only gaps of `shortest` minutes or more; on today `after` (minutes since midnight, now) leaves out
+    /// what is already over.
+    static func freeSpans(day: String, workStart: String, workEnd: String, events: [CalendarEvent], blocks: [PlanBlock], lunch: PlanSpan?, after: Int? = nil, shortest: Int = 15) -> [PlanSpan] {
+        func range(_ start: String, _ end: String) -> (Int, Int) {
+            (Clock.day(start) < day ? 0 : Clock.minutes(start), Clock.day(end) > day ? 24 * 60 : Clock.minutes(end))
+        }
+        var taken = events.filter { !$0.allDay && ($0.free != true) && $0.days.contains(day) }.map { range($0.startLocal, $0.endLocal) }
+        taken += blocks.filter { Clock.day($0.startLocal) == day }.map { range($0.startLocal, $0.endLocal) }
+        if let lunch { taken.append(range(lunch.startLocal, lunch.endLocal)) }
+        var cursor = max(Clock.minutes(workStart), after ?? 0)
+        let end = Clock.minutes(workEnd)
+        var spans: [PlanSpan] = []
+        func close(_ upTo: Int) {
+            if upTo - cursor >= shortest { spans.append(PlanSpan(startLocal: "\(day)T\(Clock.text(cursor))", endLocal: "\(day)T\(Clock.text(upTo))")) }
+        }
+        for item in taken.sorted(by: { $0.0 < $1.0 }) {
+            if item.0 >= end { break }
+            close(min(item.0, end))
+            cursor = max(cursor, item.1)
+        }
+        close(end)
+        return spans
+    }
+
     /// All-day events first, then the tasks that have no block (late and important first, as on Today), then by the clock the day's timed
     /// events, the lunch the plan assumed and the plan's blocks, each block with the tasks it is for: a task is beside the first block that holds it. An event at the time of a block comes first.
-    static func rows(day: String, today: String = Day.today(), tasks: [PMTask], events: [CalendarEvent], blocks: [PlanBlock], lunch: PlanSpan? = nil) -> [CombinedRow] {
+    static func rows(day: String, today: String = Day.today(), tasks: [PMTask], events: [CalendarEvent], blocks: [PlanBlock], lunch: PlanSpan? = nil, free: [PlanSpan] = []) -> [CombinedRow] {
         let dayBlocks = blocks.enumerated().filter { Clock.day($0.element.startLocal) == day }.sorted { ($0.element.startLocal, $0.offset) < ($1.element.startLocal, $1.offset) }.map(\.element)
         let byId = Dictionary(tasks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         var claimed = Set<Int>()
@@ -94,6 +122,7 @@ nonisolated enum CombinedDay {
             dayEvents.filter { !$0.allDay }.map { (.event(EventEntry(event: $0, day: day)), minutes($0), 0) }
             + (lunch.map { [(.lunch($0), Clock.minutes($0.startLocal), 1)] } ?? [])
             + slots.map { (.slot($0.block, $0.tasks), Clock.minutes($0.block.startLocal), 2) }
+            + free.map { (.free($0), Clock.minutes($0.startLocal), 3) }
         let rest = timed.enumerated().sorted { ($0.element.minutes, $0.element.kind, $0.offset) < ($1.element.minutes, $1.element.kind, $1.offset) }.map(\.element.row)
         return top + rest
     }

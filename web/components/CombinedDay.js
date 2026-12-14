@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { Clock, Utensils } from 'lucide-react';
 import { blockLabel } from '../lib/combined.js';
+import { minutesOfLocal } from '../lib/plan.js';
 import { durationText } from '../lib/format.js';
 import { EventRow } from './EventList.js';
 import { TaskRow } from './TaskList.js';
@@ -39,6 +40,19 @@ function LunchRow({ lunch }) {
   );
 }
 
+/** A stretch of the day with nothing in it: a quiet line saying how long, at the height of one line whatever the time it stands for. */
+function FreeRow({ free }) {
+  const minutes = minutesOfLocal(free.end_local) - minutesOfLocal(free.start_local);
+  return (
+    <div className="flex min-h-7 items-center gap-2 px-4 py-1 text-xs text-muted-foreground/80">
+      <span className="w-4 shrink-0" aria-hidden="true" />
+      <span>Free</span>
+      <span>{durationText(minutes)}</span>
+      <span className="ml-auto"><Clocked from={free.start_local} to={free.end_local} /></span>
+    </div>
+  );
+}
+
 /**
  * Today's combined view: two equal columns, the day's tasks on the left and the plan's blocks on the right, each task beside its own
  * block, with the calendar's events across both (see `combinedRows`). A task shows no client or project here: the block says whose it is.
@@ -47,7 +61,9 @@ export default function CombinedDay({ rows, day, links }) {
   return (
     <section aria-label="Tasks and plan">
       <div className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">
-        {rows.map((row) => row.kind === 'lunch' ? (
+        {rows.map((row) => row.kind === 'free' ? (
+          <FreeRow key={`free-${row.free.start_local}`} free={row.free} />
+        ) : row.kind === 'lunch' ? (
           <LunchRow key="lunch" lunch={row.lunch} />
         ) : row.kind === 'event' ? (
           <ul key={`event-${row.event.key}`} className="task-list rounded-none border-0"><EventRow event={row.event} day={day} /></ul>

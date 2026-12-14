@@ -307,7 +307,7 @@ the sign-in in UserDefaults instead, because the Keychain would ask for your log
 
 **Settings → Appearance** (an *Appearance* tab under **Settings → Account** on the web) chooses **Light**, **Dark** or **System**, with System, which follows
 the device's own setting, the default. The choice is kept on the device (the web app's, in the browser, as a cookie so the page is drawn right from the first
-paint), so each can differ. On the Mac it sets the appearance of the whole app, so the launcher and other panels follow, also with the window closed.
+paint), so each can differ. **Show free time** (on by default; the same page) fills in Today's combined view with a quiet *Free 1h* line, with its time, for each stretch of the working day with nothing in it (no event that blocks time, block or lunch; on today only what is still ahead, gaps under 15 minutes left out); a line is the height of one line whatever the time it stands for. On the Mac it sets the appearance of the whole app, so the launcher and other panels follow, also with the window closed.
 
 ## Links out to Linear and ClickUp
 

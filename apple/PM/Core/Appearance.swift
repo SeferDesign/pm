@@ -44,6 +44,11 @@ enum AppearanceMode: String, CaseIterable, Identifiable {
     #endif
 }
 
+/// Whether Today's combined view fills in the stretches of the day with nothing in them. On unless it is turned off; kept on this device, like the theme.
+enum FreeTime {
+    static let key = "showFreeTime"
+}
+
 /// Draws a view in the chosen appearance, and keeps it in step when the choice changes.
 private struct AppliesAppearance: ViewModifier {
     @AppStorage(AppearanceMode.key) private var raw = AppearanceMode.system.rawValue
