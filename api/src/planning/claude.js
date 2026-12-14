@@ -113,14 +113,18 @@ export function parsePlanOutput(output, { zone, titles }) {
     const start = parseLocal(item?.start, zone)?.getTime();
     const end = parseLocal(item?.end, zone)?.getTime();
     const taskId = Number(item?.task_id);
-    if (!Number.isFinite(start) || !Number.isFinite(end) || !titles.has(taskId)) {
-      dropped.push(`a block that did not make sense (${JSON.stringify(item).slice(0, 80)})`);
+    if (!titles.has(taskId)) {
+      dropped.push('a block for something that is not one of the tasks pm offered');
+      continue;
+    }
+    if (!Number.isFinite(start) || !Number.isFinite(end)) {
+      dropped.push(`${titles.get(taskId)} was dropped: the AI gave it no usable start or end`);
       continue;
     }
     blocks.push({ task_id: taskId, title: titles.get(taskId), start, end, reason: String(item.reason || '').slice(0, 200) });
   }
   const deferred = (Array.isArray(data.deferred) ? data.deferred : []).filter((item) => titles.has(Number(item?.task_id)))
-    .map((item) => ({ task_id: Number(item.task_id), reason: String(item.reason || '').slice(0, 200) }));
+    .map((item) => ({ task_id: Number(item.task_id), title: titles.get(Number(item.task_id)), reason: String(item.reason || '').slice(0, 200) }));
   return { ok: true, summary: String(data.summary || '').slice(0, 1000), blocks, deferred, dropped };
 }
 

@@ -347,7 +347,7 @@ export async function ignoreEvents(deps, plan, ignored, { now = Date.now() } = {
   const deferred = [...plan.deferred];
   for (const block of plan.blocks.filter((item) => !item.removed)) {
     const clash = busy.find((event) => block.start < event.end && block.end > event.start);
-    if (clash) deferred.push({ task_id: block.task_id, reason: `it overlaps ${clash.title}, which the planner counts again` });
+    if (clash) deferred.push({ task_id: block.task_id, title: block.title, reason: `it overlaps ${clash.title}, which the planner counts again` });
     else kept.push(block);
   }
   return store.updatePlan(plan.id, { ignored_events: keys, blocks: kept, deferred, summary: summaryOf(kept, deferred, context.days), revision: plan.revision + 1 });
@@ -385,11 +385,12 @@ export async function applyProposal(deps, plan, { output, error }) {
   if (!valid.length && context.candidates.length && context.days.some((day) => day.slots.length)) {
     return settled({ note: 'None of the blocks the AI proposed fit your free time, so this is the rule-based plan.' });
   }
-  const notes = [...parsed.dropped, ...problems.map((item) => `a block for task ${item.block.task_id} was dropped: ${item.reason}`)];
+  // Said in words the person knows: the task's title and when the AI put it, never its id.
+  const notes = [...parsed.dropped, ...problems.map((item) => `${item.block.title || 'A block'} at ${formatLocal(item.block.start, context.zone).slice(11)} was dropped: ${item.reason}`)];
   return settled({
     source: plan.request?.via === 'device' ? 'device' : 'claude',
     blocks: withIds([...pinned, ...valid.map((block) => ({ ...block, tasks: context.candidates.find((task) => task.id === block.task_id)?.tasks, id: undefined }))].sort((a, b) => a.start - b.start)), deferred: parsed.deferred,
-    considered: [...context.candidates.map((task) => task.id), ...pinned.map((block) => block.task_id)], summary: parsed.summary || summaryOf([...pinned, ...valid], parsed.deferred, context.days), note: notes.length ? `The AI's plan was adjusted: ${notes.slice(0, 3).join('; ')}.` : null,
+    considered: [...context.candidates.map((task) => task.id), ...pinned.map((block) => block.task_id)], summary: parsed.summary || summaryOf([...pinned, ...valid], parsed.deferred, context.days), note: notes.length ? `The AI's plan was adjusted: ${notes.slice(0, 3).join('; ')}${notes.length > 3 ? `; and ${notes.length - 3} more` : ''}.` : null,
     revision: plan.revision + 1
   });
 }
@@ -721,7 +722,7 @@ export async function describePlan(deps, plan, { now = Date.now() } = {}) {
     settings: { work_start: context.settings.work_start, work_end: context.settings.work_end },
     rules: describeRules(context.settings, deps.locale),
     blocks: live.map((block) => ({ id: block.id, task_id: block.task_id, title: block.title, tasks: (block.tasks || []).map(({ id, title }) => ({ id, title })), ...when(block.start, context.zone, 'start'), ...when(block.end, context.zone, 'end'), minutes: Math.round((block.end - block.start) / MINUTE), reason: localizeTimes(block.reason, deps.locale), on_calendar: Boolean(block.event), pinned: Boolean(block.pinned) })),
-    deferred: plan.deferred.map((item) => ({ ...item, reason: localizeTimes(item.reason, deps.locale), title: context.candidates.find((task) => task.id === item.task_id)?.title || null })),
+    deferred: plan.deferred.map((item) => ({ ...item, reason: localizeTimes(item.reason, deps.locale), title: item.title || context.candidates.find((task) => task.id === item.task_id)?.title || null })),
     days: context.days.map((day) => ({
       day: day.day,
       events: day.events.map((event) => ({ id: event.id, key: event.key, ignored: Boolean(event.ignored), title: event.title, ...when(event.start, context.zone, 'start'), ...when(event.end, context.zone, 'end'), busy: event.busy, free: Boolean(event.free), all_day: event.all_day, calendar: event.calendar_name, color: event.color, pm: event.pm })),

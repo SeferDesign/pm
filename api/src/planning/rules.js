@@ -73,7 +73,7 @@ export function proposeBlocks({ days, candidates, settings, zone = 'UTC' }) {
     const reason = candidate.why.length ? candidate.why.join(', ') : 'on your list';
     placed.sort((a, b) => a.start - b.start).forEach((block, index) => blocks.push({ ...block, reason: placed.length > 1 ? `${reason} (part ${index + 1} of ${placed.length})` : reason }));
     if (remaining > 0) {
-      deferred.push({ task_id: candidate.id, reason: placed.length ? `only part of it fits (${remaining} min left over)` : 'no free time left in this range' });
+      deferred.push({ task_id: candidate.id, title: candidate.title, reason: placed.length ? `only part of it fits (${remaining} min left over)` : 'no free time left in this range' });
     }
   }
   return { blocks: blocks.sort((a, b) => a.start - b.start), deferred };

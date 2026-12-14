@@ -224,6 +224,26 @@ test('the AI is told what is locked, and what it answers is merged with it', asy
   assert.equal(settled.blocks.filter((block) => block.start_local < `${DAY}T15:00` && block.end_local > `${DAY}T14:00`).length, 1);
 });
 
+test('what the AI could not use is named by the task\'s title and time, never by its id, and what did not fit carries its title', async () => {
+  const { call } = await setup([meeting]);
+  const plan = (await call('POST', '/plans', { kind: 'day', date: DAY, claude: false })).json();
+  assert.ok(plan.deferred.every((item) => typeof item.title === 'string' || item.title === null));
+  const drafting = (await call('POST', `/plans/${plan.id}/rerun`, { engine: 'device' })).json();
+  assert.equal(drafting.status, 'drafting');
+  // One good block, one on the meeting (dropped), one for a task pm never offered, one with no usable time.
+  const answer = { summary: 'x', deferred: [], blocks: [
+    { task_id: 2, start: `${DAY}T08:30`, end: `${DAY}T09:30`, reason: 'fine' },
+    { task_id: 1, start: `${DAY}T10:15`, end: `${DAY}T10:45`, reason: 'oops' },
+    { task_id: 999, start: `${DAY}T14:00`, end: `${DAY}T15:00`, reason: 'ghost' },
+    { task_id: 1, start: 'soon', end: 'later', reason: 'vague' }
+  ] };
+  const done = (await call('POST', `/plans/${drafting.id}/proposal`, { output: answer })).json();
+  assert.match(done.note, /Fix the footer at 10:15 AM was dropped: it is not inside free time/);
+  assert.match(done.note, /something that is not one of the tasks pm offered/);
+  assert.match(done.note, /Fix the footer was dropped: the AI gave it no usable start or end/);
+  assert.doesNotMatch(done.note, /task \d|\{"/);
+});
+
 test('a day plan puts the pressing work around the meeting, with a reason for each block', async () => {
   const { call } = await setup([meeting]);
   const created = await call('POST', '/plans', { kind: 'day', date: DAY, claude: false });

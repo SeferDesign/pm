@@ -92,7 +92,6 @@ export default function PlanView({ initial, past = false }) {
   const rerun = afterSaving(() => apiFetch(`/plans/${plan.id}/rerun`, { method: 'POST', body: {} }));
   // A lock is saved the moment you set it (with what you changed so far), so it is never lost to a re-run, a revision or leaving the page.
   const setLock = (block, pinned) => run('lock-block', () => apiFetch(`/plans/${plan.id}`, { method: 'PATCH', body: { blocks: payload().map((item) => (item.id === block.id ? { ...item, pinned } : item)) } }), pinned ? `Locked ${block.title}: a re-run keeps it here` : `Unlocked ${block.title}`);
-  const lockedCount = blocks.filter((block) => block.pinned).length;
   // A block can go anywhere, even over a meeting or another block (a note on its row says so), except past midnight.
   const placed = (block) => { const day = plan.days.find((item) => item.day === dayOfLocal(block.start_local)); return day ? placement(block, minutesOfLocal(block.start_local), { blocks: byDay(blocks, day.day), free: day.free }) : 'ok'; };
   const placeable = (day) => (block, start) => placement(block, start, { blocks: byDay(blocks, day.day), free: day.free });
@@ -132,10 +131,10 @@ export default function PlanView({ initial, past = false }) {
               </Button>
             </>
           )}
-          <Button variant="ghost" size="sm" className="text-muted-foreground" disabled={busy} onClick={() => {
+          <Button variant="ghost" size="icon" className="text-muted-foreground" aria-label="Discard plan" title="Discard plan" disabled={busy} onClick={() => {
             if (!window.confirm(locked ? 'Discard this plan and remove its events from your calendar?' : 'Discard this plan?')) return;
             run('discard', async () => { await apiFetch(`/plans/${plan.id}`, { method: 'DELETE' }); window.location.reload(); return null; });
-          }}><Trash2 aria-hidden="true" /> Discard</Button>
+          }}><Trash2 aria-hidden="true" /></Button>
         </div>
       </div>
 
@@ -147,14 +146,17 @@ export default function PlanView({ initial, past = false }) {
         </ul>
       ) : null}
 
-      {drafting ? <p className="text-sm text-muted-foreground">A quick plan is shown while AI works.{plan.device_request ? '' : <> It needs <code>pm agent</code> running.</>}</p> : null}
-      {!locked ? (
-        <ul className="grid list-disc gap-1 pl-5 text-sm text-muted-foreground">
-          <li>Drag a block to move it, or pull its top or bottom edge to change its length. Save or Approve & book keeps the changes.</li>
-          <li><strong className="font-medium text-foreground">Lock</strong> a block to keep it where it is: Re-run and Ask AI replan everything else around it. A lock is saved straight away.{lockedCount ? ` ${lockedCount} locked now.` : ''}</li>
-          <li>{ignoredCount ? `Ignoring ${ignoredCount} ${ignoredCount === 1 ? 'event' : 'events'}. Re-run to use the free time. Your calendar is unchanged.` : 'Tap a meeting to ignore it, then Re-run. Your calendar is unchanged.'}</li>
-        </ul>
+      {plan.deferred.length ? (
+        <div className="grid gap-1 rounded-md border border-warning/40 bg-warning-soft px-3 py-2 text-sm text-warning">
+          <div className="font-medium">Did not fit ({plan.deferred.length})</div>
+          <ul className="grid gap-0.5">
+            {plan.deferred.map((item) => <li key={item.task_id}><span className="font-medium">{item.title || 'A task'}</span>: {said(item.reason)}</li>)}
+          </ul>
+        </div>
       ) : null}
+
+      {drafting ? <p className="text-sm text-muted-foreground">A quick plan is shown while AI works.{plan.device_request ? '' : <> It needs <code>pm agent</code> running.</>}</p> : null}
+      {!locked && ignoredCount ? <p className="text-sm text-muted-foreground">Ignoring {ignoredCount} {ignoredCount === 1 ? 'event' : 'events'}. Re-run to use the free time. Your calendar is unchanged.</p> : null}
       {emptyPlan ? <p className="text-sm text-muted-foreground">Nothing fits. Add a task, or free up time and re-run.</p> : null}
 
       <PlanRules rules={plan.rules} />
@@ -243,13 +245,6 @@ export default function PlanView({ initial, past = false }) {
                 }))} />
               <Button type="submit" variant="outline" size="sm" disabled={!addId || busy}><Plus aria-hidden="true" /> Add</Button>
             </form>
-          ) : null}
-
-          {plan.deferred.length ? (
-            <div className="grid gap-1 text-sm">
-              <div className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Did not fit</div>
-              {plan.deferred.map((item) => <div key={item.task_id} className="text-muted-foreground">{item.title || `Task ${item.task_id}`}: {said(item.reason)}</div>)}
-            </div>
           ) : null}
 
         </section>

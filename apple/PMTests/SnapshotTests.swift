@@ -124,7 +124,7 @@ struct SnapshotTests {
          "settings":{"work_start":"08:30","work_end":"16:30"},
          "blocks":[{"id":"b1","task_id":7,"title":"Fix the footer","start_local":"2026-12-14T08:30","end_local":"2026-12-14T09:30","minutes":60,"reason":"overdue","on_calendar":false,"pinned":true},
                    {"id":"b2","task_id":8,"title":"Write the launch copy","start_local":"2026-12-14T13:00","end_local":"2026-12-14T14:15","minutes":75,"reason":"planned for today","on_calendar":false}],
-         "deferred":[],"days":[{"day":"2026-12-14","events":[{"id":"e1","title":"Call with Globex","start_local":"2026-12-14T10:00","end_local":"2026-12-14T11:00","busy":true,"all_day":false}],"free":[{"start_local":"2026-12-14T08:30","end_local":"2026-12-14T09:50"},{"start_local":"2026-12-14T11:10","end_local":"2026-12-14T16:30"}]}],
+         "deferred":[{"task_id":9,"title":"Review the invoice export","reason":"no free time left in this range"},{"task_id":10,"title":"Reply to Initech","reason":"only part of it fits (25 min left over)"}],"days":[{"day":"2026-12-14","events":[{"id":"e1","title":"Call with Globex","start_local":"2026-12-14T10:00","end_local":"2026-12-14T11:00","busy":true,"all_day":false}],"free":[{"start_local":"2026-12-14T08:30","end_local":"2026-12-14T09:50"},{"start_local":"2026-12-14T11:10","end_local":"2026-12-14T16:30"}]}],
          "candidates":[],"problems":[]}
         """#
         let decoder = JSONDecoder()

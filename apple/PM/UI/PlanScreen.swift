@@ -275,13 +275,23 @@ struct PlanBody: View {
                 }
                 .padding(10).background(Theme.raised, in: RoundedRectangle(cornerRadius: 6))
             }
-            if !plan.isLocked && !plan.isDrafting {
-                let lockedCount = current.filter { $0.pinned == true }.count
+            if !plan.isLocked && !plan.isDrafting && ignoredCount > 0 {
+                Text("Ignoring \(ignoredCount) \(ignoredCount == 1 ? "event" : "events"). Re-run to use the free time. Your calendar is unchanged.")
+                    .font(Theme.small).foregroundStyle(Theme.secondary)
+            }
+            // What could not be planned, where it is seen: not at the bottom of a long list.
+            if !plan.deferred.isEmpty {
                 VStack(alignment: .leading, spacing: 3) {
-                    hint("Drag a block to move it, or pull its top or bottom edge to change its length. Save or Approve & book keeps the changes.")
-                    hint("Lock a block to keep it where it is: Re-run and Ask AI replan everything else around it. A lock is saved straight away." + (lockedCount > 0 ? " \(lockedCount) locked now." : ""))
-                    hint(ignoredCount > 0 ? "Ignoring \(ignoredCount) \(ignoredCount == 1 ? "event" : "events"). Re-run to use the free time. Your calendar is unchanged." : "Tap a meeting to ignore it, then Re-run. Your calendar is unchanged.")
+                    Text("Did not fit (\(plan.deferred.count))").font(Theme.small.weight(.semibold))
+                    ForEach(plan.deferred, id: \.taskId) { item in
+                        Text("\(item.title ?? "A task"): \(Clock.localize(item.reason ?? ""))").font(Theme.small).fixedSize(horizontal: false, vertical: true)
+                    }
                 }
+                .foregroundStyle(Theme.inProgress)
+                .padding(10).frame(maxWidth: .infinity, alignment: .leading)
+                .background(Theme.inProgress.opacity(0.12), in: RoundedRectangle(cornerRadius: 6))
+                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.inProgress.opacity(0.4)))
+                .accessibilityElement(children: .combine)
             }
             if let rules = plan.rules, !rules.isEmpty {
                 DisclosureGroup {
@@ -367,7 +377,8 @@ struct PlanBody: View {
                 .help("Plan again from scratch with the same request, counting ignored events as free. Replaces every block that is not locked.")
             if !primaryFirst { bookButton(current) }
         }
-        Button { Task { await discard() } } label: { Label("Discard", icon: "trash-2") }.buttonStyle(.quiet)
+        Button { Task { await discard() } } label: { Lucide("trash-2") }.buttonStyle(.quiet)
+            .accessibilityLabel("Discard plan").help("Discard this plan")
     }
 
     private func bookButton(_ current: [PlanBlock]) -> some View {
@@ -416,14 +427,6 @@ struct PlanBody: View {
         .frame(maxWidth: plan.kind == "week" && !phone ? nil : .infinity)
     }
 
-    private func hint(_ text: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Text("•")
-            Text(text).fixedSize(horizontal: false, vertical: true)
-        }
-        .font(Theme.small).foregroundStyle(Theme.secondary)
-    }
-
     private func blockList(_ current: [PlanBlock]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             GroupHeaderPlain(title: "Blocks", count: current.count)
@@ -455,10 +458,6 @@ struct PlanBody: View {
                     .labelsHidden()
                     Button("Add") { Task { await add() } }.buttonStyle(.quiet).disabled(addID == nil || busy != nil)
                 }
-            }
-            if !plan.deferred.isEmpty {
-                Text("Did not fit").font(Theme.small.weight(.medium)).foregroundStyle(Theme.secondary).padding(.top, 4)
-                ForEach(plan.deferred, id: \.taskId) { Text("\($0.title ?? "Task \($0.taskId)"): \(Clock.localize($0.reason ?? ""))").font(Theme.small).foregroundStyle(Theme.secondary) }
             }
         }
     }
