@@ -229,7 +229,8 @@ struct RetainerSection: View {
                     Spacer()
                     Chip(retainer.paceLabel, icon: retainer.over == true ? "triangle-alert" : retainer.pace == "ahead" ? "gauge" : "circle-check", tint: retainer.over == true ? Theme.danger : retainer.pace == "ahead" ? Theme.inProgress : Theme.secondary)
                 }
-                ProgressView(value: min(Double(used), Double(max(total, 1))), total: Double(max(total, 1))).tint(retainer.over == true ? Theme.danger : Theme.accent)
+                RetainerBar(used: used, total: total, elapsedPercent: retainer.elapsedPercent ?? 0, over: retainer.over == true)
+                    .accessibilityElement(children: .ignore)
                     .accessibilityLabel("\(retainer.percent ?? 0) percent of the retainer used, \(retainer.elapsedPercent ?? 0) percent of the \(retainer.periodName) gone")
                 Text("\(retainer.elapsedPercent ?? 0)% of the \(retainer.periodName) is gone, so about \(Retainer.duration(retainer.expectedMinutes ?? 0)) is where it should be. At this pace the \(retainer.periodName) ends at \(Retainer.duration(retainer.projectedMinutes ?? 0)). Time logged in Biz and not yet on an invoice.")
                     .font(Theme.small).foregroundStyle(Theme.secondary)
@@ -239,5 +240,35 @@ struct RetainerSection: View {
         } else {
             ProgressView().controlSize(.small)
         }
+    }
+}
+
+
+/// The retainer bar: the share used, filled, with a "Pace" line over it at how far through the period it is, so the bar should reach it.
+private struct RetainerBar: View {
+    var used: Int
+    var total: Int
+    var elapsedPercent: Int
+    var over: Bool
+
+    private let barHeight: CGFloat = 20, labelHeight: CGFloat = 16
+
+    var body: some View {
+        GeometryReader { geo in
+            let width = geo.size.width
+            let fill = width * min(CGFloat(used) / CGFloat(max(total, 1)), 1)
+            let x = width * min(max(CGFloat(elapsedPercent) / 100, 0), 1)
+            ZStack(alignment: .topLeading) {
+                Capsule().fill(Theme.selected).frame(height: barHeight).offset(y: labelHeight)
+                Capsule().fill(over ? Theme.danger : Theme.accent).frame(width: max(fill, 0), height: barHeight).offset(y: labelHeight)
+                Text("Pace").font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.primary).fixedSize()
+                    .position(x: min(max(x, 14), width - 14), y: labelHeight / 2 - 1)
+                Rectangle().fill(Theme.canvas).frame(width: 4, height: barHeight + 8)
+                    .position(x: x, y: labelHeight + barHeight / 2 - 2)
+                Rectangle().fill(Theme.primary).frame(width: 2, height: barHeight + 8)
+                    .position(x: x, y: labelHeight + barHeight / 2 - 2)
+            }
+        }
+        .frame(height: labelHeight + barHeight + 2)
     }
 }
