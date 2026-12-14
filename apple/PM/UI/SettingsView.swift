@@ -70,7 +70,9 @@ private struct SettingsPaneForm: View {
     var body: some View {
         Form {
             switch pane {
-            case .appearance: AppearanceSection()
+            case .appearance:
+                AppearanceSection()
+                TaskPreviewSection()
             case .account: AccountSection()
             case .tasks: TaskOpeningSection()
             case .planning:
@@ -94,7 +96,7 @@ private struct SettingsPaneForm: View {
         }
         .formStyle(.grouped)
         // A topic with one section does not repeat its title above it; the shortcuts', Call Transcription's and Notifications' sections keep theirs.
-        .environment(\.showsSectionTitles, [.shortcuts, .callTranscription, .notifications, .planning].contains(pane))
+        .environment(\.showsSectionTitles, [.shortcuts, .callTranscription, .notifications, .planning, .appearance].contains(pane))
         .navigationTitle(pane.title)
     }
 }
@@ -280,6 +282,39 @@ private struct AppearanceSection: View {
             .pickerStyle(.segmented)
             Text("System follows your \(Self.device)'s light or dark setting. This is kept on this \(Self.device); the web app keeps its own in the browser.")
                 .font(Theme.small).foregroundStyle(Theme.secondary)
+        }
+    }
+}
+
+/// What a task's row shows: an icon for its agent and its pull request, and each chip. Saved with the person at the server, so the web app and every device agree.
+private struct TaskPreviewSection: View {
+    @Environment(AppSession.self) private var session
+
+    var body: some View {
+        SettingsSection("Tasks") {
+            Text("Preview").font(Theme.heading)
+            ForEach(TaskPreview.Item.allCases) { item in
+                Toggle(isOn: Binding(get: { session.taskPreview.shows(item) }, set: { shown in Task { await choose(item, shown: shown) } })) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(item.title)
+                        Text(item.detail).font(Theme.small).foregroundStyle(Theme.secondary)
+                    }
+                }
+            }
+            Text("What a task shows in a list. These are saved with you, so the web app and your other devices show the same.")
+                .font(Theme.small).foregroundStyle(Theme.secondary)
+        }
+    }
+
+    private func choose(_ item: TaskPreview.Item, shown: Bool) async {
+        let before = session.taskPreview
+        session.taskPreview = before.setting(item, shown: shown)
+        do {
+            let saved: TaskPreviewPreferences = try await session.client().send("PATCH", "/preferences", body: ["task_preview": [item.key: shown]])
+            session.taskPreview = saved.preview
+        } catch {
+            session.taskPreview = before
+            session.show(.failure, error.localizedDescription)
         }
     }
 }
