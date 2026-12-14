@@ -1,5 +1,6 @@
 import { cookies } from 'next/headers';
 import ThemeSwitch from '../../../../components/ThemeSwitch.js';
+import TaskSample from '../../../../components/TaskSample.js';
 import { TaskPreviewSettings } from '../../../../components/TaskPreview.js';
 import { themeCookie, themeOf } from '../../../../lib/theme.js';
 
@@ -24,7 +25,7 @@ export default async function AppearanceSettingsPage() {
       </div>
       <div className="grid gap-1">
         <h4 className="text-sm font-medium">Preview</h4>
-        <TaskPreviewSettings />
+        <TaskPreviewSettings sample={<TaskSample />} />
       </div>
     </section>
   );
