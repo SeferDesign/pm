@@ -18,8 +18,9 @@ const MIN_HEIGHT = 20;
  * Events marked Free are drawn as a dashed outline over the plan: they are not booked time, so work goes over them.
  * `lunch` is the stretch kept clear for lunch when the day has none of its own. With `onMoveBlock`, a block can be dragged up or down
  * (it snaps to five minutes and stays inside the day on view); `onMoveBlock(block, "HH:MM")` is told where it was dropped, and
- * `placement(block, minutes)` says how that spot fares ("ok", "busy": not free time, or "blocked": on another block): a busy spot is allowed and only
- * outlined in amber with a note, a blocked one shows red and the drop is refused.
+ * `placement(block, minutes)` says how that spot fares ("ok", "busy": not free time, "overlap": on another block, or "blocked": past midnight): the first
+ * three are allowed, and busy or overlap only outline the block in amber with a note; a blocked one shows red and the drop is refused.
+ * Overlapping blocks are drawn side by side.
  * With `onResizeBlock`, the top and bottom edge of a block can be dragged to change when it starts or how long it is (the other edge stays);
  * `onResizeBlock(block, { start: "HH:MM", minutes })` is told, and `placement` judges the new span the same way.
  * A locked block (`block.pinned`) shows a lock: a re-run keeps it where it is.
@@ -77,9 +78,12 @@ export default function DayTimeline({ events, blocks, start, end, lunch = null, 
   };
   // A handle on a block's edge takes the pointer for itself, so the block does not start moving too.
   const edgeHandle = (block, mode) => (
-    <span aria-hidden="true" className={cn('absolute inset-x-0 z-10 h-2 cursor-ns-resize touch-none', mode === 'top' ? 'top-0' : 'bottom-0')}
+    <span aria-hidden="true" className={cn('group/grip absolute inset-x-0 z-10 flex h-3 cursor-ns-resize touch-none justify-center', mode === 'top' ? 'top-0 items-start' : 'bottom-0 items-end')}
       onPointerDown={(event) => { event.stopPropagation(); hold(block, mode)(event); }} onPointerMove={(event) => { event.stopPropagation(); dragTo(block)(event); }}
-      onPointerUp={(event) => { event.stopPropagation(); drop(block)(); }} onPointerCancel={(event) => { event.stopPropagation(); held.current = null; setDrag(null); }} />
+      onPointerUp={(event) => { event.stopPropagation(); drop(block)(); }} onPointerCancel={(event) => { event.stopPropagation(); held.current = null; setDrag(null); }}>
+      {/* The grip: a small pill on the edge, so it is plain that the edge can be pulled. */}
+      <span className="mx-auto my-px block h-1 w-8 rounded-full bg-current opacity-60 transition-opacity group-hover/grip:opacity-100" />
+    </span>
   );
   const spot = (index, y, height) => ({ top: y, height, left: `${(lanes[index].lane / lanes[index].lanes) * 100}%`, width: `calc(${100 / lanes[index].lanes}% - 2px)` });
 
@@ -120,7 +124,7 @@ export default function DayTimeline({ events, blocks, start, end, lunch = null, 
           return (
             <div key={item.key} className={cn('absolute overflow-hidden rounded-sm border px-1.5 py-0.5 text-xs leading-tight shadow-xs',
               block.on_calendar ? 'border-success/40 bg-success-soft text-success' : 'border-info/40 bg-info-soft text-info',
-              onMoveBlock && 'cursor-grab touch-none select-none', dragging && 'z-10 cursor-grabbing shadow-md', dragging?.how === 'blocked' && 'border-destructive bg-destructive/10 text-destructive', dragging?.how === 'busy' && 'border-warning/60 bg-warning-soft text-warning')} style={style}
+              onMoveBlock && 'cursor-grab touch-none select-none', onResizeBlock && item.height >= 32 && 'pt-2.5', dragging && 'z-10 cursor-grabbing shadow-md', dragging?.how === 'blocked' && 'border-destructive bg-destructive/10 text-destructive', (dragging?.how === 'busy' || dragging?.how === 'overlap') && 'border-warning/60 bg-warning-soft text-warning')} style={style}
             onPointerDown={draggable ? hold(block) : undefined} onPointerMove={draggable ? dragTo(block) : undefined} onPointerUp={draggable ? drop(block) : undefined}
             onPointerCancel={draggable ? () => { held.current = null; setDrag(null); } : undefined}
             title={`${block.title} (${clock12(block.start_local)}–${clock12(block.end_local)})${block.reason ? `: ${said(block.reason)}` : ''}${block.pinned ? '. Locked: a re-run keeps it here' : ''}${draggable ? '. Drag to move it' : ''}${onResizeBlock ? ', or drag its top or bottom edge to change when it starts or ends' : ''}`}>
@@ -130,7 +134,7 @@ export default function DayTimeline({ events, blocks, start, end, lunch = null, 
                 <span className="min-w-0 flex-1 font-medium">{block.title}</span>
                 {block.pinned ? <Lock className="mt-px size-3 shrink-0" aria-label="Locked" /> : null}
               </span>
-              {dragging ? <span className="block opacity-80">{clock12(shownStart)}–{clock12(shownEnd)}{dragging.how === 'busy' ? ' · not free time' : dragging.how === 'blocked' ? ' · taken' : ''}</span> : item.height > 36 && lanes[index].lanes === 1 ? <span className={cn('block opacity-80', compact && 'md:hidden')}>{clock12(block.start_local)}–{clock12(block.end_local)}</span> : null}
+              {dragging ? <span className="block opacity-80">{clock12(shownStart)}–{clock12(shownEnd)}{dragging.how === 'overlap' ? ' · overlaps another block' : dragging.how === 'busy' ? ' · not free time' : dragging.how === 'blocked' ? ' · past midnight' : ''}</span> : item.height > 36 && lanes[index].lanes === 1 ? <span className={cn('block opacity-80', compact && 'md:hidden')}>{clock12(block.start_local)}–{clock12(block.end_local)}</span> : null}
             </div>
           );
         })}

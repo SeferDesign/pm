@@ -88,15 +88,15 @@ export default function PlanView({ initial, past = false }) {
     if (dirty) await save();
     return apiFetch(`/plans/${plan.id}/rerun`, { method: 'POST', body: {} });
   };
-  // A block can go anywhere, even over a meeting (a note on its row says so), except on top of another block. The timeline shows red over a taken place.
+  // A block can go anywhere, even over a meeting or another block (a note on its row says so), except past midnight.
   const placed = (block) => { const day = plan.days.find((item) => item.day === dayOfLocal(block.start_local)); return day ? placement(block, minutesOfLocal(block.start_local), { blocks: byDay(blocks, day.day), free: day.free }) : 'ok'; };
   const placeable = (day) => (block, start) => placement(block, start, { blocks: byDay(blocks, day.day), free: day.free });
   const resizeBlock = (day) => (block, { start, minutes }) => {
-    if (placeable(day)({ ...block, minutes }, minutesOfLocal(`${block.start_local.slice(0, 11)}${start}`)) === 'blocked') { toast.error('That time is taken', { description: 'Another block is there.' }); return; }
+    if (placeable(day)({ ...block, minutes }, minutesOfLocal(`${block.start_local.slice(0, 11)}${start}`)) === 'blocked') { toast.error('That would run past midnight'); return; }
     edit(block.id, { start, minutes });
   };
   const moveBlock = (day) => (block, start) => {
-    if (placeable(day)(block, minutesOfLocal(`${block.start_local.slice(0, 11)}${start}`)) === 'blocked') { toast.error('That time is taken', { description: 'Another block is there.' }); return; }
+    if (placeable(day)(block, minutesOfLocal(`${block.start_local.slice(0, 11)}${start}`)) === 'blocked') { toast.error('That would run past midnight'); return; }
     edit(block.id, { start });
   };
 
@@ -198,6 +198,7 @@ export default function PlanView({ initial, past = false }) {
                   </div>
                 )}
               </div>
+              {!locked && placed(block) === 'overlap' ? <p className="text-xs text-warning">It overlaps another block.</p> : null}
               {!locked && placed(block) === 'busy' ? <p className="text-xs text-warning">Not in free time: it overlaps a meeting or is outside your working hours.</p> : null}
               <div className="flex flex-wrap items-center gap-2">
                 {plan.kind === 'week' ? <span className="text-xs text-muted-foreground">{dayLabel(dayOfLocal(block.start_local))}</span> : null}

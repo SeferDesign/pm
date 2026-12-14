@@ -417,7 +417,7 @@ struct PlanBody: View {
         VStack(alignment: .leading, spacing: 10) {
             GroupHeaderPlain(title: "Blocks", count: current.count)
             ForEach(current) { block in
-                BlockRow(block: block, locked: plan.isLocked, showDay: plan.kind == "week", outsideFreeTime: outsideFreeTime(block, current)) { change in
+                BlockRow(block: block, locked: plan.isLocked, showDay: plan.kind == "week", note: placementNote(block, current)) { change in
                     var edit = edits[block.id] ?? BlockChange()
                     change(&edit)
                     edits[block.id] = edit
@@ -453,7 +453,7 @@ struct PlanBody: View {
         var changed = block
         changed.minutes = minutes
         guard PlanDrag.placement(changed, at: start, among: dayBlocks, free: free) != .blocked else {
-            session.show(.failure, "That time is taken. Another block is there.")
+            session.show(.failure, "That would run past midnight.")
             return
         }
         var change = edits[block.id] ?? BlockChange()
@@ -465,7 +465,7 @@ struct PlanBody: View {
     /// A block dropped on the calendar: kept as an edit (saved with Save or Approve & book) if the plan can have it there.
     private func move(_ block: PlanBlock, to start: Int, among dayBlocks: [PlanBlock], free: [PlanSpan]) {
         guard PlanDrag.placement(block, at: start, among: dayBlocks, free: free) != .blocked else {
-            session.show(.failure, "That time is taken. Another block is there.")
+            session.show(.failure, "That would run past midnight.")
             return
         }
         var change = edits[block.id] ?? BlockChange()
@@ -473,10 +473,14 @@ struct PlanBody: View {
         edits[block.id] = change
     }
 
-    /// A block put over a meeting or outside working hours is allowed; its row says so.
-    private func outsideFreeTime(_ block: PlanBlock, _ current: [PlanBlock]) -> Bool {
-        guard !plan.isLocked, let day = plan.days.first(where: { $0.day == Clock.day(block.startLocal) }) else { return false }
-        return PlanDrag.placement(block, at: Clock.minutes(block.startLocal), among: current, free: day.free ?? []) == .busy
+    /// A block put over a meeting, outside working hours or on another block is allowed; its row says so.
+    private func placementNote(_ block: PlanBlock, _ current: [PlanBlock]) -> String? {
+        guard !plan.isLocked, let day = plan.days.first(where: { $0.day == Clock.day(block.startLocal) }) else { return nil }
+        switch PlanDrag.placement(block, at: Clock.minutes(block.startLocal), among: current, free: day.free ?? []) {
+        case .overlap: return "It overlaps another block."
+        case .busy: return "Not in free time: it overlaps a meeting or is outside your working hours."
+        default: return nil
+        }
     }
 
     private func availableCandidates(_ current: [PlanBlock]) -> [PlanCandidate] {
@@ -584,8 +588,8 @@ private struct BlockRow: View {
     var block: PlanBlock
     var locked: Bool
     var showDay: Bool
-    /// The block is over a meeting or outside working hours: allowed, with a quiet note.
-    var outsideFreeTime = false
+    /// The block is over a meeting, outside working hours or on another block: allowed, with a quiet note.
+    var note: String? = nil
     var edit: ((inout BlockChange) -> Void) -> Void
 
     var body: some View {
@@ -611,8 +615,8 @@ private struct BlockRow: View {
                     }
                 }
             }
-            if outsideFreeTime {
-                Text("Not in free time: it overlaps a meeting or is outside your working hours.").font(Theme.tiny).foregroundStyle(Theme.inProgress)
+            if let note {
+                Text(note).font(Theme.tiny).foregroundStyle(Theme.inProgress)
             }
             HStack(spacing: 8) {
                 if showDay { Text(Day.label(Clock.day(block.startLocal))).font(Theme.small).foregroundStyle(Theme.secondary) }
@@ -667,8 +671,8 @@ struct DayTimeline: View {
     /// With this, the top and bottom edge of a block can be dragged to change when it starts or how long it is (the other edge stays); told the new
     /// start (minutes into the day) and length. `placement` judges the new span the same way.
     var onResizeBlock: ((PlanBlock, Int, Int) -> Void)? = nil
-    /// How a block fares starting at a time: held over a taken place it shows red (and the drop is refused); over time that is not free it is only
-    /// outlined in amber with a note, and the drop is allowed.
+    /// How a block fares starting at a time: held so it would run past midnight it shows red (and the drop is refused); over time that is not free, or
+    /// on another block, it is only outlined in amber with a note, and the drop is allowed (overlapping blocks are drawn side by side).
     var placement: ((PlanBlock, Int) -> PlanDrag.Placement)? = nil
     /// The block being dragged and where it would land now.
     @State private var dragged: Dragged?
@@ -827,12 +831,14 @@ struct DayTimeline: View {
     /// The strip along a block's top or bottom edge that resizes it.
     private func edgeHandle(_ block: PlanBlock, _ edge: PlanDrag.Edge, from: Int, to: Int) -> some View {
         #if os(macOS)
-        let thickness: CGFloat = 8
+        let thickness: CGFloat = 12
         #else
-        let thickness: CGFloat = 14
+        let thickness: CGFloat = 16
         #endif
-        return Color.clear
-            .frame(height: thickness)
+        // A small pill on the edge, so it is plain that the edge can be pulled.
+        return Capsule().fill(Theme.secondary).frame(width: 32, height: 4)
+            .frame(maxWidth: .infinity, minHeight: thickness, maxHeight: thickness, alignment: edge == .top ? .top : .bottom)
+            .padding(.vertical, 1)
             .contentShape(Rectangle())
             #if os(macOS)
             .onHover { inside in if inside { NSCursor.resizeUpDown.push() } else { NSCursor.pop() } }
@@ -856,7 +862,7 @@ struct DayTimeline: View {
 
     private func blockView(_ block: PlanBlock, height: CGFloat, alone: Bool, from: Int, to: Int) -> some View {
         let held = dragged?.id == block.id ? dragged : nil
-        let tint = held?.how == .blocked ? Theme.danger : held?.how == .busy ? Theme.inProgress : block.onCalendar ? Theme.success : Theme.accent
+        let tint = held?.how == .blocked ? Theme.danger : (held?.how == .busy || held?.how == .overlap) ? Theme.inProgress : block.onCalendar ? Theme.success : Theme.accent
         return VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top, spacing: 4) {
                 Text(block.title).font(.system(size: 12, weight: .medium)).lineLimit(max(Int((height - 4) / 15), 1))
@@ -865,11 +871,11 @@ struct DayTimeline: View {
                     Lucide("lock", size: 11).padding(.top, 1).accessibilityLabel("Locked")
                 }
             }
-            if let held { Text("\(Clock.label(Clock.text(held.start)))–\(Clock.label(Clock.text(held.start + held.minutes)))" + (held.how == .busy ? " · not free time" : held.how == .blocked ? " · taken" : "")).font(.system(size: 11)).opacity(0.8) }
+            if let held { Text("\(Clock.label(Clock.text(held.start)))–\(Clock.label(Clock.text(held.start + held.minutes)))" + (held.how == .overlap ? " · overlaps another block" : held.how == .busy ? " · not free time" : held.how == .blocked ? " · past midnight" : "")).font(.system(size: 11)).opacity(0.8) }
             else if height > 36 && !compact && alone { Text("\(Clock.label(block.startLocal))–\(Clock.label(block.endLocal))").font(.system(size: 11)).opacity(0.8) }
         }
         .foregroundStyle(tint)
-        .padding(.horizontal, 6).padding(.vertical, 2)
+        .padding(.horizontal, 6).padding(.top, onResizeBlock == nil || height < 32 ? 2 : 8).padding(.bottom, 2)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(Theme.canvas, in: RoundedRectangle(cornerRadius: 4))
         .background(tint.opacity(0.16), in: RoundedRectangle(cornerRadius: 4))

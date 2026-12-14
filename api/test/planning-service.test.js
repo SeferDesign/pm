@@ -296,11 +296,11 @@ test('editing checks the new blocks against your free time, and a task can be ad
   assert.equal(keptOnCall.blocks.find((block) => block.title === 'Fix the footer')?.start_local, `${DAY}T10:15`);
   const late = moved.map((block, index) => (index === 0 ? { ...block, start: new Date(at('18:00')).toISOString(), end: new Date(at('19:00')).toISOString() } : block));
   assert.equal((await call('PATCH', `/plans/${plan.id}`, { blocks: late })).statusCode, 200);
-  // But not on top of another block, or on a day the plan does not cover.
+  // Nor does it matter that another block is there (the two are drawn side by side), but it has to be on a day the plan covers.
   const clash = moved.map((block, index) => (index === 0 ? { ...block, start: new Date(at('11:10')).toISOString(), end: new Date(at('12:00')).toISOString() } : block));
-  const refused = await call('PATCH', `/plans/${plan.id}`, { blocks: clash });
-  assert.equal(refused.statusCode, 400);
-  assert.match(refused.json().error, /Not saved: .* it overlaps another block/);
+  const stacked = await call('PATCH', `/plans/${plan.id}`, { blocks: clash });
+  assert.equal(stacked.statusCode, 200);
+  assert.equal(stacked.json().blocks.filter((block) => block.start_local < `${DAY}T12:00` && block.end_local > `${DAY}T11:10`).length, 2);
   const otherDay = moved.map((block, index) => (index === 0 ? { ...block, start: new Date(at('09:00', '2030-06-13')).toISOString(), end: new Date(at('10:00', '2030-06-13')).toISOString() } : block));
   assert.match((await call('PATCH', `/plans/${plan.id}`, { blocks: otherDay })).json().error, /is not on a day this plan covers/);
   await call('PATCH', `/plans/${plan.id}`, { blocks: moved });

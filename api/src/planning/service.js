@@ -436,11 +436,11 @@ export async function editBlocks(deps, plan, edited, { now = Date.now(), extra =
     // A client that does not say keeps the lock a block already had.
     pinned: (item.pinned ?? known.get(item.id)?.pinned) ? true : undefined
   }));
-  // Where a block goes is up to you: over a meeting or outside working hours is allowed (the screen warns), but it has to be on a day the plan covers.
+  // Where a block goes is up to you: over a meeting, outside working hours or on another block is allowed (the screen warns), but it has to be on a day the plan covers.
   const planDayList = context.days.map((day) => day.day);
   const offPlan = candidate.find((block) => Number.isFinite(block.start) && Number.isFinite(block.end) && block.end > block.start && !(planDayList.includes(dayOf(block.start, context.zone)) && planDayList.includes(dayOf(block.end - 1, context.zone))));
   if (offPlan) fail(400, `Not saved: ${offPlan.title || `task ${offPlan.task_id}`} is not on a day this plan covers`);
-  const { valid, problems } = validateBlocks(candidate, { slotsByDay: context.days, taskIds: new Set(tasks.keys()), minMinutes: 5, freeTime: false });
+  const { valid, problems } = validateBlocks(candidate, { slotsByDay: context.days, taskIds: new Set(tasks.keys()), minMinutes: 5, freeTime: false, overlap: true });
   if (problems.length) fail(400, `Not saved: ${problems.slice(0, 2).map((item) => `${item.block.title || `task ${item.block.task_id}`} ${item.reason}`).join('; ')}`);
   const blocks = withIds(valid.map((block) => ({ ...block, id: block.id || `n${Math.random().toString(36).slice(2, 7)}` })));
   const kept = new Set(blocks.map((block) => block.id));

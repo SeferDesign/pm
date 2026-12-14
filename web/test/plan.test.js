@@ -45,16 +45,17 @@ test('dragging a block\'s top or bottom edge changes when it starts or how long 
   assert.deepEqual([edge('top', 500), edge('bottom', -500), edge('top', -500), edge('bottom', 900)], [{ start: 595, minutes: 5 }, { start: 540, minutes: 5 }, { start: 480, minutes: 120 }, { start: 540, minutes: 480 }]);
 });
 
-test('a block can go anywhere, but is flagged outside free time and refused on another block', () => {
+test('a block can go anywhere, but is flagged outside free time or on another block, and refused past midnight', () => {
   const day = '2026-12-09';
   const free = [{ start_local: `${day}T08:30`, end_local: `${day}T10:00` }, { start_local: `${day}T11:00`, end_local: `${day}T16:30` }];
   const mine = { id: 'a', start_local: `${day}T09:00`, end_local: `${day}T10:00`, minutes: 60 };
   const other = { id: 'b', start_local: `${day}T13:00`, end_local: `${day}T14:00`, minutes: 60 };
   const place = (start) => placement(mine, start, { blocks: [mine, other], free });
   assert.deepEqual([510, 540, 660, 840, 930].map(place), ['ok', 'ok', 'ok', 'ok', 'ok']);
-  // Over the meeting, or past the end of free time: allowed, and flagged. On another block, or past midnight: blocked.
+  // Over the meeting, or past the end of free time: allowed, and flagged. On another block: allowed, and flagged. Past midnight: blocked.
   assert.deepEqual([570, 600, 931, 300].map(place), ['busy', 'busy', 'busy', 'busy']);
-  assert.deepEqual([780, 750, 1400].map(place), ['blocked', 'blocked', 'blocked']);
+  assert.deepEqual([780, 750].map(place), ['overlap', 'overlap']);
+  assert.deepEqual([1400].map(place), ['blocked']);
 });
 
 test('items that overlap sit side by side, and the rest keep the full width', () => {

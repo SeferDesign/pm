@@ -34,19 +34,20 @@ nonisolated enum PlanDrag {
     }
 
     /// How a block fares when it starts at a time.
-    enum Placement { case ok, busy, blocked }
+    enum Placement { case ok, busy, overlap, blocked }
 
-    /// How `block` fares starting at `start` (minutes into its day): `blocked` if it would run past the end of the day or sit on another of the day's
-    /// blocks (the plan keeps no two at once), `busy` if it is not wholly inside one of the day's free stretches (on a meeting, say, or outside
-    /// working hours: allowed, the screen only warns), else `ok`.
+    /// How `block` fares starting at `start` (minutes into its day): `blocked` if it would run past the end of the day (the one thing refused),
+    /// `overlap` if it sits on another of the day's blocks, `busy` if it is not wholly inside one of the day's free stretches (on a meeting, say, or
+    /// outside working hours), else `ok`. Overlap and busy are allowed: the screen only warns.
     static func placement(_ block: PlanBlock, at start: Int, among blocks: [PlanBlock], free: [PlanSpan]) -> Placement {
         let end = start + block.minutes
         let day = Clock.day(block.startLocal)
         func edge(_ local: String) -> Int { Clock.day(local) > day ? 24 * 60 : Clock.minutes(local) }
-        let taken = end > 24 * 60 || blocks.contains { other in
+        if end > 24 * 60 { return .blocked }
+        let stacked = blocks.contains { other in
             other.id != block.id && Clock.day(other.startLocal) == day && start < edge(other.endLocal) && end > Clock.minutes(other.startLocal)
         }
-        if taken { return .blocked }
+        if stacked { return .overlap }
         return free.contains { Clock.day($0.startLocal) == day && Clock.minutes($0.startLocal) <= start && edge($0.endLocal) >= end } ? .ok : .busy
     }
 }

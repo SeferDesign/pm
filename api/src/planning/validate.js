@@ -6,9 +6,10 @@ const MINUTE = 60_000;
 /**
  * Splits blocks into the ones that work and the ones that do not, with the reason for each. `slotsByDay` are the free
  * slots (ms) the plan may use, `taskIds` the tasks it may mention. Blocks are { task_id, start, end } in ms. With `freeTime: false`
- * a block may sit outside free time (on a meeting, say): that is for blocks you placed yourself, which are yours to put anywhere.
+ * a block may sit outside free time (on a meeting, say), and with `overlap: true` on top of another block: that is for blocks you placed
+ * yourself, which are yours to put anywhere.
  */
-export function validateBlocks(blocks, { slotsByDay, taskIds, minMinutes = 5, freeTime = true }) {
+export function validateBlocks(blocks, { slotsByDay, taskIds, minMinutes = 5, freeTime = true, overlap = false }) {
   const slots = slotsByDay.flatMap((item) => item.slots);
   const valid = [];
   const problems = [];
@@ -18,7 +19,7 @@ export function validateBlocks(blocks, { slotsByDay, taskIds, minMinutes = 5, fr
     else if (!taskIds.has(Number(block.task_id))) reject(block, 'it is not one of the tasks that can be planned');
     else if ((block.end - block.start) / MINUTE < minMinutes) reject(block, `it is shorter than ${minMinutes} minutes`);
     else if (freeTime && !slots.some((slot) => block.start >= slot.start && block.end <= slot.end)) reject(block, 'it is not inside free time (a meeting, a break, or outside working hours)');
-    else if (valid.some((other) => block.start < other.end && block.end > other.start)) reject(block, 'it overlaps another block');
+    else if (!overlap && valid.some((other) => block.start < other.end && block.end > other.start)) reject(block, 'it overlaps another block');
     else valid.push(block);
   }
   return { valid, problems };

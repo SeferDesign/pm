@@ -107,15 +107,16 @@ export function resizedBlock(start, minutes, edge, deltaMinutes, { from = 0, to 
 }
 
 /**
- * How a block fares starting at `start` (minutes into its day): "blocked" if it would run past the end of the day or sit on another of the day's
- * `blocks` (the plan keeps no two at once), "busy" if it is not wholly inside one of the day's `free` stretches (`{ start_local, end_local }`: on
- * a meeting, say, or outside working hours: allowed, the screen only warns), else "ok".
+ * How a block fares starting at `start` (minutes into its day): "blocked" if it would run past the end of the day (the one thing refused),
+ * "overlap" if it sits on another of the day's `blocks`, "busy" if it is not wholly inside one of the day's `free` stretches (`{ start_local,
+ * end_local }`: on a meeting, say, or outside working hours), else "ok". Overlap and busy are allowed: the screen only warns.
  */
 export function placement(block, start, { blocks, free }) {
   const end = start + block.minutes;
   const day = dayOfLocal(block.start_local);
   const edge = (local) => (dayOfLocal(local) > day ? 24 * 60 : minutesOfLocal(local));
-  if (end > 24 * 60 || blocks.some((other) => other.id !== block.id && dayOfLocal(other.start_local) === day && start < edge(other.end_local) && end > minutesOfLocal(other.start_local))) return 'blocked';
+  if (end > 24 * 60) return 'blocked';
+  if (blocks.some((other) => other.id !== block.id && dayOfLocal(other.start_local) === day && start < edge(other.end_local) && end > minutesOfLocal(other.start_local))) return 'overlap';
   return free.some((slot) => dayOfLocal(slot.start_local) === day && minutesOfLocal(slot.start_local) <= start && edge(slot.end_local) >= end) ? 'ok' : 'busy';
 }
 

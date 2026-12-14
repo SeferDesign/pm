@@ -24,15 +24,16 @@ struct PlanDragTests {
         #expect([edge(.top, 500), edge(.bottom, -500), edge(.top, -500), edge(.bottom, 900)] == [[595, 5], [540, 5], [480, 120], [540, 480]])
     }
 
-    @Test func aBlockCanGoAnywhereButIsFlaggedOutsideFreeTimeAndRefusedOnAnotherBlock() {
+    @Test func aBlockCanGoAnywhereButIsFlaggedOutsideFreeTimeOrOnAnotherBlockAndRefusedPastMidnight() {
         let free = [PlanSpan(startLocal: "2026-12-09T08:30", endLocal: "2026-12-09T10:00"), PlanSpan(startLocal: "2026-12-09T11:00", endLocal: "2026-12-09T16:30")]
         let mine = block("a", "09:00")
         let other = block("b", "13:00")
         func place(_ start: Int) -> PlanDrag.Placement { PlanDrag.placement(mine, at: start, among: [mine, other], free: free) }
         #expect([510, 540, 660, 840, 930].map(place) == Array(repeating: .ok, count: 5))
-        // Over the meeting, or past the end of free time: allowed, and flagged. On another block, or past midnight: blocked.
+        // Over the meeting, or past the end of free time: allowed, and flagged. On another block: allowed, and flagged. Past midnight: blocked.
         #expect([570, 600, 931, 300].map(place) == Array(repeating: .busy, count: 4))
-        #expect([780, 750, 1400].map(place) == Array(repeating: .blocked, count: 3))
+        #expect([780, 750].map(place) == Array(repeating: .overlap, count: 2))
+        #expect([1400].map(place) == [.blocked])
     }
 
     @Test func aLockComesBackFromThePlanAndGoesBackWithTheEdit() throws {
