@@ -3,14 +3,15 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { CalendarClock, CalendarPlus, Check, ChevronDown, Circle, CircleCheck, CircleDot, CircleX, Clipboard, Code, FolderInput, Link2, MoreHorizontal, Ban, Repeat, Rocket, RotateCcw, Target, SquareTerminal, Trash2, UserRound, Eye, Flag, GitBranch, Hourglass, Play, ListPlus, CornerDownRight } from 'lucide-react';
+import { Bot, CalendarClock, CalendarPlus, Check, ChevronDown, Circle, CircleCheck, CircleDot, CircleX, Clipboard, Code, FolderInput, Link2, MessageSquareWarning, MoreHorizontal, Ban, Repeat, Rocket, RotateCcw, Sparkles, GitPullRequest, Target, SquareTerminal, Trash2, UserRound, Eye, Flag, GitBranch, Hourglass, Play, ListPlus, CornerDownRight } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { appLink, assignedLabel, canChangeDueDate, canChangeStatus, canDeleteTask, canHaveSubtasks, canMoveProject, dayWord, deleteWarning, formatDate, heldFor, linkTarget, shownState, sourceLabels, sourceUrl, stateLabels, taskDates, timeAgo, today } from '../lib/format.js';
 import { copyBranch, copyPrompt, copyTaskUrl, launch } from '../lib/launch.js';
 import { importance, urgencyOf } from '../lib/agenda.js';
+import { standing } from '../lib/pullrequest.js';
 import { addDays, nextMonday } from '../lib/schedule.js';
-import PullRequestStanding from './PullRequestStanding.js';
+import { useTaskPreview } from './TaskPreview.js';
 import BrandIcon from './BrandIcon.js';
 import { ClientPill, ProjectPill } from './EntityPills.js';
 import LaunchDialog from './LaunchDialog.js';
@@ -52,10 +53,11 @@ function StateButton({ task, onChange }) {
   );
 }
 
-const threadBadges = {
-  needs_you: { variant: 'warning', text: 'Agent needs you' },
-  working: { variant: 'info', text: 'Agent working' },
-  idle: { variant: 'outline', text: 'Agent open' }
+// What the agent is doing on a task, as a mark that is quiet in a list: its shape and colour differ, and its name is its tooltip and label.
+const agentMarks = {
+  needs_you: { Icon: MessageSquareWarning, color: 'text-warning', text: 'Agent needs you' },
+  working: { Icon: Sparkles, color: 'text-info', text: 'Agent working' },
+  idle: { Icon: Bot, color: 'text-muted-foreground', text: 'Agent open' }
 };
 
 /** "Waiting on Dana · 3 days", "In review": the mark on a held task, with the follow-up day (red once it has come). */
@@ -74,22 +76,29 @@ export function HoldBadge({ task }) {
   );
 }
 
-/** What the agent is doing on a task, and its pull request: both link to where you would go next. */
-function Progress({ task }) {
-  const badge = threadBadges[task.thread_status];
+/**
+ * What the agent is doing on a task, and its pull request, as small icons that link to where you would go next (the agent in T3
+ * Code, the pull request). A pull request's icon is red when its checks or review need attention and green when it is approved or
+ * passing; the full standing is its tooltip. On a task's own page (`detail`) they are named in words as well.
+ */
+function Progress({ task, detail = false, agent = true, pullRequest = true }) {
+  const mark = agent ? agentMarks[task.thread_status] : null;
+  const { all, problems } = standing(task.pr_status);
+  const hasPr = pullRequest && (task.pr_count || task.pr_status);
+  const prText = [task.pr_count > 1 ? `${task.pr_count} pull requests` : 'Pull request open', ...all.map((item) => item.text)].join(' · ');
+  const prColor = problems.length ? 'text-danger' : all.some((item) => item.tone === 'good') && !all.some((item) => item.tone === 'plain') ? 'text-success' : 'text-muted-foreground';
   return (
     <>
-      {badge ? (
-        <a href={task.thread_link ? appLink(task.thread_link) : undefined} title="Open the agent in T3 Code">
-          <Badge variant={badge.variant} className="px-1.5 py-0 text-[11px]">{badge.text}</Badge>
+      {mark ? (
+        <a href={task.thread_link ? appLink(task.thread_link) : undefined} title={`${mark.text}: open it in T3 Code`} aria-label={mark.text} className={`inline-flex items-center gap-1 ${mark.color}`}>
+          <mark.Icon className="size-3.5" aria-hidden="true" />{detail ? mark.text : null}
         </a>
       ) : null}
-      {task.pr_count ? (
-        <a href={task.pr_url || undefined} {...linkTarget(task.pr_url)} className="inline-flex items-center gap-1 hover:text-foreground">
-          <BrandIcon source="github" className="size-3" />{task.pr_count > 1 ? `${task.pr_count} pull requests` : 'Pull request open'}
+      {hasPr ? (
+        <a href={task.pr_url || undefined} {...linkTarget(task.pr_url)} title={prText} aria-label={prText} className={`inline-flex items-center gap-1 hover:text-foreground ${prColor}`}>
+          <GitPullRequest className="size-3.5" aria-hidden="true" />{detail ? prText : null}
         </a>
       ) : null}
-      <PullRequestStanding status={task.pr_status} problemsOnly />
     </>
   );
 }
@@ -358,6 +367,10 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
   const canLaunch = Boolean(current.project_repos?.length);
   const repos = current.project_repos;
   const hasThread = Boolean(current.thread_status);
+  // A task's own page shows everything; a list shows what the person chose (Settings → Appearance → Tasks → Preview).
+  const chosen = useTaskPreview();
+  const show = (item) => detail || chosen[item];
+  const dates = show('dates') ? taskDates(current) : [];
   // A closed task (done, or not planned) has no work to start: the agent buttons and menu items are left out.
   const closed = current.state === 'done';
 
@@ -417,17 +430,17 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
             {current.title}
           </Link>
           <div className="task-meta">
-            {urgency === 'overdue' && !taskDates(current).some((date) => date.kind === 'overdue') ? <Badge variant="danger" className="px-1.5 py-0 text-[11px]">Overdue</Badge> : null}
+            {urgency === 'overdue' && !dates.some((date) => date.kind === 'overdue') ? <Badge variant="danger" className="px-1.5 py-0 text-[11px]">Overdue</Badge> : null}
             {reason ? <Badge variant="warning" className="gap-1 px-1.5 py-0 text-[11px]">{current.focus ? <Target aria-hidden="true" /> : <Flag aria-hidden="true" />}{reason}</Badge> : null}
-            {showClient && current.client_slug ? <ClientPill slug={current.client_slug} name={current.client_name} task={current} /> : null}
-            {showProject && current.project_id ? <ProjectPill id={current.project_id} name={current.project_name} /> : null}
-            {assignedLabel(current) ? (
+            {showClient && show('client') && current.client_slug ? <ClientPill slug={current.client_slug} name={current.client_name} task={current} /> : null}
+            {showProject && show('project') && current.project_id ? <ProjectPill id={current.project_id} name={current.project_name} /> : null}
+            {show('assigned') && assignedLabel(current) ? (
               <Badge variant="outline" className="gap-1 px-1.5 py-0 text-[11px] font-normal text-info" title={`${assignedLabel(current)}${current.assigned_at ? `, ${timeAgo(current.assigned_at)}` : ''}`}>
                 <UserRound className="size-3" aria-hidden="true" />{assignedLabel(current)}
               </Badge>
             ) : null}
             <HoldBadge task={current} />
-            {detail ? null : <SourceBadge task={current} />}
+            {detail || !show('source') ? null : <SourceBadge task={current} />}
             {!depth && current.parent_title ? (
               current.parent_id
                 ? <Link href={`/tasks/${current.parent_id}`} className="hover:text-foreground">Part of {current.parent_title}</Link>
@@ -435,10 +448,10 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
             ) : null}
             {current.recurring ? <span title={current.recurring_label ? `Repeats: ${current.recurring_label}` : 'Repeats on a schedule'} className="inline-flex items-center gap-1"><Repeat className="size-3" aria-hidden="true" />Recurring</span> : null}
             {current.blocked_by?.length ? <span title={`Waiting on ${current.blocked_by.map((blocker) => `${blocker.id} ${blocker.title}`).join('; ')}`} className="inline-flex items-center gap-1 text-warning"><Ban className="size-3" aria-hidden="true" />Blocked by {current.blocked_by.map((blocker) => blocker.id).join(', ')}</span> : null}
-            <Progress task={current} />
+            <Progress task={current} detail={detail} agent={show('agent')} pullRequest={show('pull_request')} />
             {current.subtask_count ? <span>{current.subtask_count} open {current.subtask_count === 1 ? 'subtask' : 'subtasks'}</span> : null}
             {current.section ? <span>{current.section}</span> : null}
-            {taskDates(current).filter((date) => !(highlight && (date.kind === 'planned' || date.kind === 'missed'))).map((date) => <span key={date.kind} className={date.kind === 'overdue' || date.kind === 'missed' ? 'font-medium text-danger' : date.kind === 'planned' ? 'text-foreground' : undefined}>{date.text}</span>)}
+            {dates.filter((date) => !(highlight && (date.kind === 'planned' || date.kind === 'missed'))).map((date) => <span key={date.kind} className={date.kind === 'overdue' || date.kind === 'missed' ? 'font-medium text-danger' : date.kind === 'planned' ? 'text-foreground' : undefined}>{date.text}</span>)}
             {(current.labels || []).slice(0, 4).map((label) => <Badge key={label} variant="outline" className="px-1.5 py-0 text-[11px]">{label}</Badge>)}
           </div>
         </div>

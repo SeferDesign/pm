@@ -146,7 +146,8 @@ jq -r \
 		TOKEN_ENCRYPTION_KEY: .TOKEN_ENCRYPTION_KEY,
 		SYNC_INTERVAL_MINUTES: (.SYNC_INTERVAL_MINUTES // "10"),
 		SYNC_FALLBACK_MINUTES: (.SYNC_FALLBACK_MINUTES // "60"),
-		SYNC_VIEWING_MINUTES: (.SYNC_VIEWING_MINUTES // "2")
+		SYNC_VIEWING_MINUTES: (.SYNC_VIEWING_MINUTES // "2"),
+		API_RATE_LIMIT: (.API_RATE_LIMIT // "1200")
 	}
 	# Where the releases are, so the apps can say when they are behind the newest one (api/src/release.js).
 	+ (if $repository != "" and $repository != "null" then { GITHUB_REPOSITORY: $repository } else {} end)

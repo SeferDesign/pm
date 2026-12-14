@@ -204,7 +204,7 @@ or being transcribed is never cleaned up. Nothing is ever sent anywhere: the AI 
   waits, in order, and retries (5 s, 10 s, 20 s, 40 s, then every minute, for about half an hour) with *Waiting for pm…* in the panel. Only then
   does the meeting fail, and one that failed because pm was unreachable is tried again at the next launch while its audio is kept.
 - *A flaky connection.* Reading from pm (a GET) is tried again, up to twice, when the connection drops or times out (the Mac has just woken,
-  pm is restarting) or pm's proxy answers 502, 503 or 504 (waiting as long as `Retry-After` says, up to 5 s). A call that changes something is
+  pm is restarting) or pm answers 429 (too many requests) or its proxy 502, 503 or 504 (waiting as long as `Retry-After` says, up to 5 s). A call that changes something is
   only repeated when the connection was refused, which means it never arrived, so nothing is done twice. A screen that goes away mid-request
   no longer shows as "pm is not reachable".
 - *Files that can't be read.* `job.json` reads from any version of pm (only the id and start are needed). A meeting folder that holds audio
@@ -339,6 +339,13 @@ the sign-in in UserDefaults instead, because the Keychain would ask for your log
 **Settings → Appearance** (an *Appearance* tab under **Settings → Account** on the web) chooses **Light**, **Dark** or **System**, with System, which follows
 the device's own setting, the default. The choice is kept on the device (the web app's, in the browser, as a cookie so the page is drawn right from the first
 paint), so each can differ.
+
+Below the theme, a **Tasks** section with a **Preview** list chooses what a task shows in a list: **Agent status**, **Pull request**, **Client**, **Project**, **Source**,
+**Assigned to you** and **Dates**, all on until turned off. Unlike the theme these are saved with you at the server (`task_preview` in `/v1/preferences`), so the
+web app, the Mac and the iPhone and iPad agree. The agent and the pull request are small icons, not words, so a row stays quiet: a sparkle when an agent is
+working, an amber speech bubble when it is waiting on you, a robot when one is open and idle; a pull-request icon that is grey while it waits, red when its checks
+or review need attention and green when it is approved or passing. Hover one (or let VoiceOver read it) for its name and where the pull request stands; on the
+web each opens the agent in T3 Code or the pull request. A task's own page always shows everything, in words.
 
 
 ## Links out to Linear and ClickUp

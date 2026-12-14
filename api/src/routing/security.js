@@ -14,11 +14,19 @@ function createLimiter(identifier, defaults, options) {
   });
 }
 
+// Requests a minute for each signed-in user (or credential). The apps refresh several lists at once and keep a screen live, so
+// this is generous; API_RATE_LIMIT changes it, and 0 or a bad value keeps the default.
+const defaultApiLimit = 1200;
+export function apiRateLimit(value = process.env.API_RATE_LIMIT) {
+  const limit = Number.parseInt(value, 10);
+  return Number.isFinite(limit) && limit > 0 ? limit : defaultApiLimit;
+}
+
 export function createRateLimiters(options = {}) {
   return {
     api: createLimiter('api', {
       windowMs: 60_000,
-      limit: 300,
+      limit: apiRateLimit(),
       keyGenerator: (req) => req.authUser
         ? `user:${req.authUser.id}`
         : req.authRateLimitKey || ipKeyGenerator(req.ip),

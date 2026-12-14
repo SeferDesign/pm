@@ -125,6 +125,8 @@ final class AppSession {
     var parentChoiceTask: PMTask?
     /// A task waiting for its delete to be confirmed; the app shows the question.
     var deleteRequest: PMTask?
+    /// What a task's row shows, as the person chose (Settings → Appearance → Tasks → Preview); read with the overview.
+    var taskPreview = TaskPreview()
     /// The projects, for the menu that moves a task to another one.
     private(set) var projects: [Project] = []
     /// A sync is running, so the sidebar shows it in progress and a second one is not started.
@@ -161,6 +163,7 @@ final class AppSession {
             overviewError = nil
             needsSignIn = false
             if let found: [Project] = try? await get("/projects") { projects = found }
+            if let saved: TaskPreviewPreferences = try? await get("/preferences") { taskPreview = saved.preview }
             await loadAttention()
             refreshWidget()
         } catch {

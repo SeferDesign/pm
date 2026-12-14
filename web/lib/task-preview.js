@@ -1,0 +1,16 @@
+// What a task's row can show, which each person turns on or off (Settings → Account → Appearance → Tasks → Preview). Saved with the
+// person at the server (`task_preview` in /preferences, api/src/preferences.js), so the web app and the Apple apps agree. All on by default.
+
+/** [key, name, what it shows], in the order the settings list them. */
+export const taskPreviewItems = [
+  ['agent', 'Agent status', 'An icon when an AI agent is working on the task, or is waiting for you.'],
+  ['pull_request', 'Pull request', 'An icon when the task has a pull request, red when its checks or review need attention.'],
+  ['client', 'Client', 'The client the task is for.'],
+  ['project', 'Project', 'The project the task belongs to.'],
+  ['source', 'Source', 'Where the task comes from: GitHub, ClickUp, Linear or Jira.'],
+  ['assigned', 'Assigned to you', 'Who put the task on your list.'],
+  ['dates', 'Dates', 'The day it is planned for, when it is due, and how long it has sat idle.']
+];
+
+/** Every item with its choice (on unless it was turned off), from whatever the server sent. */
+export const previewOf = (saved) => Object.fromEntries(taskPreviewItems.map(([key]) => [key, saved?.[key] !== false]));
