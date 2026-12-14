@@ -12,7 +12,7 @@
 # Signing is what `make install-iphone` uses: your development team (apple/PM/LocalSigning.xcconfig) and the Apple account
 # signed in to Xcode. The iPhone has to be registered on that account, which a first `make install-iphone` does. The build
 # is signed for development, so it installs only on registered devices, with the sandbox push service like any Xcode run.
-# OTA_PORT (default 8443) is the HTTPS port on your tailnet name. The files come from a small web server on 127.0.0.1
+# OTA_PORT (default 10000) is the HTTPS port on your tailnet name. The files come from a small web server on 127.0.0.1
 # (OTA_LOCAL_PORT, default 9190) because the Tailscale app is sandboxed and cannot read your folders itself. The Mac has to be
 # awake and online while the phone installs; after a restart, run this again with OTA_BUILD=0 to serve the last build.
 set -euo pipefail
@@ -20,7 +20,7 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 APPLE_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 OUT="$APPLE_DIR/build/ota"
-PORT="${OTA_PORT:-8443}"
+PORT="${OTA_PORT:-10000}"
 LOCAL_PORT="${OTA_LOCAL_PORT:-9190}"
 PID_FILE="$APPLE_DIR/build/ota-server.pid"
 action="${1:-publish}"
