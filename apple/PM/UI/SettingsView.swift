@@ -26,7 +26,7 @@ private enum SettingsPane: String, CaseIterable, Identifiable {
         case .account: "Account"
         case .tasks: "Tasks"
         case .planning: "Planning"
-        case .agents: "Agents"
+        case .agents: "Apps and Agents"
         case .notifications: "Notifications"
         case .callTranscription: "Call Transcription"
         case .shortcuts: "Keyboard Shortcuts"

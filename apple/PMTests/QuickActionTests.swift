@@ -22,4 +22,16 @@ struct QuickActionTests {
         #endif
         #expect(QuickAction(type: "nope") == nil)
     }
+
+    @Test @MainActor func choosingThePageYouAreOnGoesBackToItsTop() {
+        let router = AppRouter()
+        router.show(.projects)
+        router.path = [.project("acme/site"), .task(4)]
+        router.show(.projects)
+        #expect(router.route == .projects && router.path.isEmpty)
+        // Another page still drops what was pushed, as before.
+        router.path = [.client("acme")]
+        router.show(.today)
+        #expect(router.route == .today && router.path.isEmpty)
+    }
 }

@@ -40,8 +40,8 @@ export default function TaskLaunchButtons({ task }) {
         </Button>
       ) : null}
       <LaunchDialog taskId={task.id} repos={repos} hasThread={hasThread} open={editing} onOpenChange={setEditing} />
-      <Button type="button" variant="outline" size="sm" disabled={disabled} title={title} onClick={() => launch({ taskId: task.id, action: 'terminal', repos })}><SquareTerminal aria-hidden="true" /> Terminal</Button>
-      <Button type="button" variant="outline" size="sm" disabled={disabled} title={title} onClick={() => launch({ taskId: task.id, action: 'editor', repos })}><Code aria-hidden="true" /> Editor</Button>
+      <Button type="button" variant="outline" size="sm" disabled={disabled} title={title} onClick={() => launch({ taskId: task.id, action: 'terminal', repos })}><SquareTerminal aria-hidden="true" /> Open in terminal</Button>
+      <Button type="button" variant="outline" size="sm" disabled={disabled} title={title} onClick={() => launch({ taskId: task.id, action: 'editor', repos })}><Code aria-hidden="true" /> Open in editor</Button>
       <Button type="button" variant="outline" size="sm" onClick={() => copyPrompt(task.id)}><Clipboard aria-hidden="true" /> Copy prompt</Button>
     </>
   );

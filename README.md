@@ -136,7 +136,7 @@ after 10 minutes.
 | Open in editor | Opens the repository folder in the editor you chose (Zed by default, or VS Code). |
 | Copy as prompt | Copies the task, written as a prompt, to the clipboard. |
 
-**Which terminal and editor open.** Under **Connections → Sources → pm agent** (and the Apple apps' Settings → Agents), **Open terminal in** (Rex, Ghostty, iTerm 2 or Terminal) and **Open editor in** (Zed or VS Code) are saved per person: each person's launches use their own.
+**Which terminal and editor open.** Under **Connections → Sources → pm agent** (and the Apple apps' Settings → Apps and Agents), **Open terminal in** (Rex, Ghostty, iTerm 2 or Terminal) and **Open editor in** (Zed or VS Code) are saved per person: each person's launches use their own.
 
 **Which app an agent starts in.** Start Agent uses the app you chose under **Connections → Sources → pm agent → Start agents in** (the Apple apps'
 Settings), and a project can use another one (its settings; `default` follows the setting again). The Start Agent menu picks one for a

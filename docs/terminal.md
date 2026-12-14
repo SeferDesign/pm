@@ -6,7 +6,7 @@ Mac, in the app you chose. The choice is saved per person, so everyone who uses 
 - **Open terminal in**: Rex (default), Ghostty, iTerm 2 or Terminal.
 - **Open editor in**: Zed (default) or VS Code.
 
-Change them under **Connections → Sources → pm agent** on the web, or **Settings → Agents** in the Mac, iPhone and iPad apps
+Change them under **Connections → Sources → pm agent** on the web, or **Settings → Apps and Agents** in the Mac, iPhone and iPad apps
 (`terminal_app` and `editor_app` in `GET`/`PATCH /preferences`). The API reads them when a launch is queued and puts them in its
 options, so `pm agent` needs no account of its own. A launch queued before this existed (`rex`) is a terminal launch.
 
@@ -20,7 +20,7 @@ opens a tab or window there that runs the agent with the task's prompt. The tab 
 
 - Each project gets one Rex session, labelled with the project's slug, started in the repository folder.
 - **Open in terminal** on a task adds a tab to that session, named for the task's branch, in the repository folder.
-- **Terminal** on a project opens the session, creating it if needed.
+- **Open in terminal** on a project opens the session, creating it if needed.
 - A project with several repository folders asks which one to use; the session is still one per project, and its tab starts in the chosen folder.
 
 pm then brings Rex to the front and switches it to the session, at the new tab (or the session's first window when it

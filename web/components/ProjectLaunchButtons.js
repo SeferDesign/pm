@@ -11,10 +11,10 @@ export default function ProjectLaunchButtons({ project }) {
   return (
     <>
       <Button type="button" variant="outline" size="sm" disabled={disabled} title={title} onClick={() => launch({ projectId: project.id, action: 'terminal', repos: project.repos })}>
-        <SquareTerminal aria-hidden="true" /> Terminal
+        <SquareTerminal aria-hidden="true" /> Open in terminal
       </Button>
       <Button type="button" variant="outline" size="sm" disabled={disabled} title={title} onClick={() => launch({ projectId: project.id, action: 'editor', repos: project.repos })}>
-        <Code aria-hidden="true" /> Editor
+        <Code aria-hidden="true" /> Open in editor
       </Button>
     </>
   );
