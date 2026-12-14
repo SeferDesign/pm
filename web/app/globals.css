@@ -232,12 +232,12 @@
     --event-color: var(--muted-foreground);
     @apply min-h-16;
     background-color: color-mix(in srgb, var(--event-color) 7%, transparent);
-    box-shadow: inset 3px 0 0 var(--event-color);
+    box-shadow: inset 3px 0 0 color-mix(in srgb, var(--event-color) 50%, transparent);
   }
 
   .task-row.event-row[data-ended] {
     background-color: color-mix(in srgb, var(--event-color) 3%, transparent);
-    box-shadow: inset 3px 0 0 color-mix(in srgb, var(--event-color) 40%, transparent);
+    box-shadow: inset 3px 0 0 color-mix(in srgb, var(--event-color) 25%, transparent);
   }
 
   .task-title {

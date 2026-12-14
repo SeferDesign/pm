@@ -111,7 +111,7 @@ private struct EventMark: ViewModifier {
         content
             .background(color.opacity(ended ? 0.03 : 0.07))
             .overlay(alignment: .leading) {
-                Capsule().fill(color.opacity(ended ? 0.4 : 1)).frame(width: 3).padding(.vertical, 8).padding(.leading, 3)
+                Capsule().fill(color.opacity(ended ? 0.25 : 0.5)).frame(width: 3).padding(.vertical, 8).padding(.leading, 3)
             }
     }
 }
