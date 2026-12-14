@@ -28,9 +28,14 @@ final class PMAppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCe
         [.banner, .list, .sound]
     }
 
-    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+    /// A click on a notification; when it launched the app it waits for the window (`NotificationOpener`). The completion handler is
+    /// called on the main actor, as UIKit and AppKit expect (an `async` version called it from a background thread, SDC-111).
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping @Sendable () -> Void) {
         let url = response.notification.request.content.userInfo["url"] as? String
-        await MainActor.run { NotificationOpener.open(url) }
+        Task { @MainActor in
+            NotificationOpener.receive(url)
+            completionHandler()
+        }
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {

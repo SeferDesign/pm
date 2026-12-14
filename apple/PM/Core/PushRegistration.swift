@@ -10,6 +10,30 @@ import UIKit
 /// Opens what a notification points at: a page of the app, or another address in the browser.
 @MainActor
 enum NotificationOpener {
+    /// Whether the main window has appeared yet. A tap that launches the app is delivered while it is still starting, before there is
+    /// a window to show anything in, so it waits in `pending` until `windowReady()`.
+    private(set) static var isReady = false
+    private static var pending: [String?] = []
+
+    /// A tap on a notification: opens what it points at now, or once the window is up if the app was only just launched.
+    static func receive(_ url: String?, router: AppRouter = Shared.router) {
+        if isReady { open(url, router: router) } else { pending.append(url) }
+    }
+
+    /// The main window is on screen: opens the notification that launched the app, if one did.
+    static func windowReady(router: AppRouter = Shared.router) {
+        isReady = true
+        let waiting = pending
+        pending = []
+        for url in waiting { open(url, router: router) }
+    }
+
+    /// Forgets that the window has appeared (for tests).
+    static func reset() {
+        isReady = false
+        pending = []
+    }
+
     static func open(_ url: String?, router: AppRouter = Shared.router) {
         guard let target = NotificationLink.target(url) else { return }
         switch target {
@@ -143,9 +167,16 @@ final class PMPhoneDelegate: NSObject, UIApplicationDelegate, UNUserNotification
         [.banner, .list, .sound]
     }
 
-    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+    /// A tap on a notification. iOS calls this on a background queue and, when the tap launched the app, it comes before the window
+    /// exists. The address is taken out of the (non-Sendable) response here, and everything else happens on the main actor: that is
+    /// also where the completion handler must be called, because UIKit's own work after it (the app snapshot and state restoration)
+    /// asserts it is on the main thread, which an `async` version of this method would not give it (SDC-111).
+    nonisolated func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping @Sendable () -> Void) {
         let url = response.notification.request.content.userInfo["url"] as? String
-        await MainActor.run { NotificationOpener.open(url) }
+        Task { @MainActor in
+            NotificationOpener.receive(url)
+            completionHandler()
+        }
     }
 }
 #endif
