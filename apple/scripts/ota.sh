@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Sends a new iPhone build over your tailnet, no TestFlight and no cable: scripts/ota.sh [publish|stop|status]
 #
-#   publish (the default)  Archive the iPhone and iPad app, export it signed for development, write an install page and
+#   publish (the default)  Build the iPhone and iPad app signed for development, zip it into an IPA, write an install page and
 #                          manifest next to it, and serve them to your tailnet with `tailscale serve` (HTTPS, a real
 #                          certificate, so Safari accepts the itms-services link). Then open the printed address on the
 #                          iPhone (it needs Tailscale on) and tap Install. OTA_BUILD=0 skips the build and only serves
@@ -79,56 +79,37 @@ source "$SCRIPT_DIR/version.sh"
 source "$SCRIPT_DIR/quiet.sh"
 
 if [[ "${OTA_BUILD:-1}" != "0" ]]; then
-  # Xcode's export step shells out to rsync and fails when Homebrew's rsync 3.x shadows the system one.
-  export PATH="/usr/bin:/bin:/usr/sbin:/sbin:$PATH"
-
   release_version_settings
   pm_version="${VERSION_SETTINGS[0]#PM_VERSION=}"
   build_number="${BETA_BUILD_NUMBER:-$(date -u +%y%m%d%H%M)}"
-  work="$APPLE_DIR/build/ota-work/$build_number"
-  rm -rf "$work"
-  mkdir -p "$work"
 
-  team="$(sed -nE 's/^DEVELOPMENT_TEAM[[:space:]]*=[[:space:]]*([A-Z0-9]+).*/\1/p' "$APPLE_DIR/PM/LocalSigning.xcconfig" "$APPLE_DIR/Config/Base.xcconfig" 2>/dev/null | head -1)"
-  [[ -n "$team" ]] || { echo "Set DEVELOPMENT_TEAM in apple/PM/LocalSigning.xcconfig." >&2; exit 1; }
-
-  cat > "$work/ExportOptions.plist" <<PLIST
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>method</key><string>debugging</string>
-  <key>teamID</key><string>$team</string>
-  <key>signingStyle</key><string>automatic</string>
-  <key>thinning</key><string>&lt;none&gt;</string>
-</dict>
-</plist>
-PLIST
-
-  signing=(-allowProvisioningUpdates -allowProvisioningDeviceRegistration)
-
-  run_quiet "Archiving the iPhone app (build $build_number)" xcodebuild archive \
-    -project "$APPLE_DIR/PM.xcodeproj" -scheme PM -configuration Release \
-    -destination "generic/platform=iOS" -archivePath "$work/PM.xcarchive" \
+  # The same build `make install-iphone` makes (Debug, signed with your development profile, which has your registered devices),
+  # in a folder of its own that is kept, so only what changed is compiled again (seconds, not an archive and an export). An IPA is
+  # a zip of that app in a Payload folder. The sandbox push service matches this build, as it does an Xcode run.
+  derived="$APPLE_DIR/build/ota-derived"
+  run_quiet "Building the iPhone app (build $build_number)" xcodebuild \
+    -project "$APPLE_DIR/PM.xcodeproj" -scheme PM -configuration Debug \
+    -destination "generic/platform=iOS" -derivedDataPath "$derived" \
+    -allowProvisioningUpdates -allowProvisioningDeviceRegistration \
     CURRENT_PROJECT_VERSION="$build_number" APS_ENVIRONMENT=development \
-    ${VERSION_SETTINGS[@]+"${VERSION_SETTINGS[@]}"} "${signing[@]}"
+    ${VERSION_SETTINGS[@]+"${VERSION_SETTINGS[@]}"} build
 
-  run_quiet "Exporting a development-signed IPA" xcodebuild -exportArchive \
-    -archivePath "$work/PM.xcarchive" -exportOptionsPlist "$work/ExportOptions.plist" \
-    -exportPath "$work/export" "${signing[@]}"
-
-  ipa="$(find "$work/export" -maxdepth 1 -name '*.ipa' | head -1)"
-  [[ -n "$ipa" ]] || { echo "No IPA was exported into $work/export." >&2; exit 1; }
-
-  app_info="$work/PM.xcarchive/Products/Applications/PM.app/Info.plist"
-  bundle_id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app_info")"
-  short_version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app_info")"
+  app="$derived/Build/Products/Debug-iphoneos/PM.app"
+  [[ -d "$app" ]] || { echo "Built app not found: $app" >&2; exit 1; }
+  work="$(mktemp -d "$APPLE_DIR/build/ota-work.XXXXXX")"
+  mkdir "$work/Payload"
+  cp -R "$app" "$work/Payload/"
+  (cd "$work" && /usr/bin/zip -qry PM.ipa Payload)
+  ipa="$work/PM.ipa"
+  bundle_id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")"
+  short_version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Info.plist")"
 
   # Replace the build in one step, so a phone that is installing never sees half of two builds.
   staging="$APPLE_DIR/build/ota-staging"
   rm -rf "$staging"
   mkdir -p "$staging"
-  cp "$ipa" "$staging/PM-$build_number.ipa"
+  mv "$ipa" "$staging/PM-$build_number.ipa"
+  rm -rf "$work"
   printf '{"version":"%s","build":"%s","short_version":"%s","bundle_id":"%s","built_at":"%s"}\n' \
     "$pm_version" "$build_number" "$short_version" "$bundle_id" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$staging/latest.json"
   rm -rf "$OUT.old"
@@ -195,19 +176,39 @@ cat > "$OUT/index.html" <<HTML
 </html>
 HTML
 
-# A plain static server on this Mac only; Tailscale puts HTTPS in front of it.
-if ! { [[ -f "$PID_FILE" ]] && kill -0 "$(cat "$PID_FILE")" 2>/dev/null; }; then
-  # (iOS wants the manifest served as XML, which http.server does not know for .plist.)
-  nohup python3 -c '
-import functools, http.server, sys
+# A plain static server on this Mac only; Tailscale puts HTTPS in front of it. It is started afresh on every run (a briefly
+# unavailable page is fine), so it is always this version of it. It also counts downloads of the IPA, which the app reads at
+# /status.json to tell you the install has started once you tap Install on iOS's prompt.
+if [[ -f "$PID_FILE" ]]; then
+  kill "$(cat "$PID_FILE")" 2>/dev/null || true
+  rm -f "$PID_FILE"
+  sleep 0.3
+fi
+# (iOS wants the manifest served as XML, which http.server does not know for .plist.)
+nohup python3 -c '
+import functools, http.server, json, sys
+downloads = {"ipa": 0}
 class Handler(http.server.SimpleHTTPRequestHandler):
     extensions_map = {**http.server.SimpleHTTPRequestHandler.extensions_map, ".plist": "text/xml", ".ipa": "application/octet-stream"}
+    def do_GET(self):
+        path = self.path.split("?")[0]
+        if path == "/status.json":
+            body = json.dumps({"ipa_downloads": downloads["ipa"]}).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+            return
+        if path.endswith(".ipa"):
+            downloads["ipa"] += 1
+        super().do_GET()
 http.server.ThreadingHTTPServer(("127.0.0.1", int(sys.argv[2])), functools.partial(Handler, directory=sys.argv[1])).serve_forever()
 ' "$OUT" "$LOCAL_PORT" >"$APPLE_DIR/build/ota-server.log" 2>&1 &
-  echo $! > "$PID_FILE"
-  sleep 1
-  kill -0 "$(cat "$PID_FILE")" 2>/dev/null || { echo "The local server did not start (is port $LOCAL_PORT taken?). See build/ota-server.log." >&2; rm -f "$PID_FILE"; exit 1; }
-fi
+echo $! > "$PID_FILE"
+sleep 1
+kill -0 "$(cat "$PID_FILE")" 2>/dev/null || { echo "The local server did not start (is port $LOCAL_PORT taken?). See build/ota-server.log." >&2; rm -f "$PID_FILE"; exit 1; }
 
 # Tailnet only (serve, never funnel). Running it again with the same port replaces the earlier setting.
 "$TAILSCALE" serve --bg --https="$PORT" "http://127.0.0.1:$LOCAL_PORT" >/dev/null

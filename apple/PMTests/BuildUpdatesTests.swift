@@ -92,4 +92,31 @@ struct BuildUpdatesTests {
         #expect(!TailnetStatus.isTailnetAddress(number(192, 168, 4, 20)))
         #expect(!TailnetStatus.isTailnetAddress(number(10, 0, 0, 1)))
     }
+
+    @Test @MainActor func theInstallIsAnnouncedWhenTheMacHandsOutTheBuild() async throws {
+        let origin = try #require(MacBuildAddress.origin("https://my-mac.my-tailnet.ts.net:38443"))
+        var counts = [3, 3, 4]
+        let fetch: (URL) async throws -> Data = { url in
+            #expect(url.lastPathComponent == "status.json")
+            return Data(#"{"ipa_downloads":\#(counts.count > 1 ? counts.removeFirst() : counts[0])}"#.utf8)
+        }
+        var said: [Banner] = []
+        let started = await BuildUpdates().watchInstall(origin: origin, build: MacBuild(version: "x", build: "2612141534"), fetch: fetch, pause: .milliseconds(1), attempts: 5) { said.append($0) }
+        #expect(started)
+        #expect(said.count == 1 && said[0].kind == .progress && said[0].text.contains("build 2612141534") && said[0].text.contains("PM closes itself"))
+
+        // A Cancel (no download) says nothing, and neither does a Mac that cannot be asked.
+        said = []
+        let quiet = await BuildUpdates().watchInstall(origin: origin, build: nil, fetch: { _ in Data(#"{"ipa_downloads":3}"#.utf8) }, pause: .milliseconds(1), attempts: 3) { said.append($0) }
+        #expect(!quiet && said.isEmpty)
+        let away = await BuildUpdates().watchInstall(origin: origin, build: nil, fetch: { _ in throw URLError(.timedOut) }, pause: .milliseconds(1), attempts: 3) { said.append($0) }
+        #expect(!away && said.isEmpty)
+    }
+
+    @Test func aNewBuildSaysItUpdatedOnItsFirstLaunch() {
+        #expect(BuildUpdates.updatedText(running: "2612141534", last: "2612141527", version: "dev-4c91f14") == "Updated to dev-4c91f14 (build 2612141534).")
+        #expect(BuildUpdates.updatedText(running: "2612141534", last: nil, version: "dev") == nil, "the first launch ever")
+        #expect(BuildUpdates.updatedText(running: "2612141534", last: "2612141534", version: "dev") == nil, "the same build again")
+        #expect(BuildUpdates.updatedText(running: "1", last: "2612141527", version: "dev") == nil, "an Xcode build")
+    }
 }

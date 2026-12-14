@@ -32,6 +32,7 @@ struct RootView: View {
         // A build sent from your Mac over Tailscale (`make send-iphone`): ask it when the app comes to the front, so Settings and the launcher know.
         .task(id: scenePhase) {
             guard scenePhase == .active, !session.needsSignIn else { return }
+            BuildUpdates.shared.noteLaunch()
             await BuildUpdates.shared.learn(from: session)
             await BuildUpdates.shared.check()
         }
