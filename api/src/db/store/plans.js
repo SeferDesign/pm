@@ -120,6 +120,14 @@ export const plansMethods = {
     return this.getTask(id);
   },
 
+  /** Files a task under another one (`parent`: { external_id, title }, of the same source) after it was made a subtask at its source. */
+  async setTaskParent(id, parent) {
+    const [task] = await this.query('SELECT source FROM tasks WHERE id = ?', [id]);
+    await this.pool.query('UPDATE tasks SET parent_external_id = ?, parent_title = ?, parent_key = ? WHERE id = ?',
+      [parent.external_id, String(parent.title).slice(0, 1024), externalKey(task.source, parent.external_id), id]);
+    return this.getTask(id);
+  },
+
   /**
    * Files a task under another project after it was moved at its source. A move to another Linear team renames the issue, so
    * its identifier (and with it the key tasks are found by) can change; subtasks and pull requests that name it catch up at the next sync.

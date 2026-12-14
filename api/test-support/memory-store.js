@@ -209,6 +209,10 @@ export class MemoryStore {
     if (input.state) task.completed_at = input.state === 'done' ? this.clock() : null;
     return this.getTask(id);
   }
+  async setTaskParent(id, parent) {
+    Object.assign(this.tasks.find((item) => item.id === id), { parent_external_id: parent.external_id, parent_title: parent.title });
+    return this.getTask(id);
+  }
   async deleteTask(id) {
     const before = this.tasks.length;
     this.tasks = this.tasks.filter((item) => item.id !== Number(id));
