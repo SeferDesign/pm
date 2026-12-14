@@ -31,7 +31,7 @@ export default async function TaskPage({ params }) {
       <AssignedToYou task={task} />
       <ul className="task-list"><TaskRow key={`${task.id}-${task.updated_at}`} task={task} links={links} detail /></ul>
       {task.kind === 'pr' ? <PullRequestActions task={task} /> : null}
-      <TaskThreads threads={task.thread_states} />
+      <TaskThreads task={task} />
       <TaskDescription key={`${task.id}-${task.updated_at}`} task={task} />
       <dl className="fact-list">
         {task.blocked_by?.length ? <><dt>Blocked by</dt><dd>{task.blocked_by.map((blocker) => `${blocker.id} ${blocker.title}`).join('; ')}</dd></> : null}

@@ -40,6 +40,8 @@ struct AgentRunRow: View {
 /// The agents working on a task. pm follows threads in T3 Code only, so that is the app of every row. Each row says which app, what
 /// the thread is doing, opens the thread and its pull request, and says when pm last looked.
 struct TaskThreadsSection: View {
+    @Environment(AppSession.self) private var session
+    var task: PMTask
     var threads: [TaskThread]
 
     private func tone(_ status: String?) -> Color {
@@ -52,10 +54,20 @@ struct TaskThreadsSection: View {
     }
 
     var body: some View {
-        if !threads.isEmpty {
-            VStack(alignment: .leading, spacing: 4) {
-                Divider().overlay(Theme.divider)
+        VStack(alignment: .leading, spacing: 4) {
+            Divider().overlay(Theme.divider)
+            HStack {
                 Text("Agents").font(Theme.heading)
+                Spacer(minLength: 8)
+                Button { Task { await session.launch(task: task) } } label: { Label("Start Agent", icon: "sparkles") }
+                    .buttonStyle(.prominent)
+                    .disabled(task.projectRepoPath == nil)
+                    .help(task.projectRepoPath == nil ? "Set a repository folder on the project first (on the web: project settings)." : "Starts an agent for this task in the app chosen in Settings or for the project, or opens the T3 Code thread already working on it")
+            }
+            if threads.isEmpty {
+                Text("No agents on this task yet.").font(Theme.small).foregroundStyle(Theme.secondary)
+            }
+            Group {
                 ForEach(threads) { thread in
                     VStack(alignment: .leading, spacing: 6) {
                         Text(thread.displayTitle).font(Theme.body.weight(.medium)).foregroundStyle(Theme.primary).lineLimit(2)

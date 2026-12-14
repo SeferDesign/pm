@@ -5,18 +5,24 @@ import { agentAppLabels } from './agentApps.js';
 import { Badge } from './ui/badge.js';
 import { Button } from './ui/button.js';
 import BrandIcon from './BrandIcon.js';
+import StartAgentButtons from './StartAgentButtons.js';
 
 const pullStates = { open: 'open', merged: 'merged', closed: 'closed' };
 
 /**
  * The agents working on a task. pm follows threads in T3 Code only, so that is the app of every row. Each row says which app, what
- * the thread is doing, links to the thread and to its pull request, and when pm last looked.
+ * the thread is doing, links to the thread and to its pull request, and when pm last looked. The section is always there: it holds
+ * the button that starts an agent (or opens the one already on the task).
  */
-export default function TaskThreads({ threads }) {
-  if (!threads?.length) return null;
+export default function TaskThreads({ task }) {
+  const threads = task.thread_states || [];
   return (
     <section className="grid gap-2" data-testid="task-threads">
-      <h2 className="text-lg font-semibold">Agents</h2>
+      <div className="section-heading">
+        <h2>Agents</h2>
+        <div className="flex flex-wrap items-center gap-2"><StartAgentButtons task={task} /></div>
+      </div>
+      {threads.length ? null : <p className="text-sm text-muted-foreground">No agents on this task yet.</p>}
       <ul className="task-list">
         {threads.map((thread) => {
           const status = threadStatus(thread.status);

@@ -388,6 +388,8 @@ private struct TaskDetailBody: View {
                 }
                 Text(task.title).font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.primary).textSelection(.enabled)
 
+                DueChip(task: task)
+
                 FlowChips(task: task)
 
                 if let history = task.historyText {
@@ -412,12 +414,7 @@ private struct TaskDetailBody: View {
                     }
                 }
 
-                Button { Task { await session.launch(task: task) } } label: { Label("Start Agent", icon: "sparkles") }
-                    .buttonStyle(.prominent)
-                    .disabled(task.projectRepoPath == nil)
-                    .help(task.projectRepoPath == nil ? "Set a repository folder on the project first (on the web: project settings)." : "Starts an agent for this task in the app chosen in Settings or for the project, or opens the T3 Code thread already working on it")
-
-                TaskThreadsSection(threads: detail.threadStates)
+                TaskThreadsSection(task: task, threads: detail.threadStates)
 
                 if let pr = task.prStatus {
                     Divider().overlay(Theme.divider)
@@ -591,7 +588,6 @@ private struct FlowChips: View {
             }
             if let label = task.assignedLabel { Chip(label, icon: "user-round", tint: Theme.accent).help(task.assignedText) }
             HoldChip(task: task, full: true)
-            DueChip(task: task)
             if let plan = task.plannedFor, !task.isWaiting { Chip("Planned \(Day.relative(plan))", icon: "calendar") }
             if let blockers = task.blockedBy, !blockers.isEmpty { Chip("Blocked by \(blockers.map(\.id).joined(separator: ", "))", icon: "ban", tint: Theme.danger) }
             if task.recurring == true { Chip("Recurring", icon: "repeat") }
@@ -606,9 +602,9 @@ private struct FlowChips: View {
     }
 }
 
-/// The due date as a field: "Due today" with a chevron, amber on the day and red once late, so it reads as something to change.
-/// Where the task can change it, it opens the day choices; a task with none yet shows "Set a due date". Where it cannot (GitHub,
-/// Bitbucket), the day is shown without the chevron.
+/// The due date, directly under the title: "Due today" with a calendar and a chevron, in the text color (red once late), in an
+/// outlined button so it reads as something to change. Where the task can change it, it opens the day choices and a task with none
+/// shows a dashed "Set a due date"; where it cannot (GitHub, Bitbucket) the day shows without the chevron.
 private struct DueChip: View {
     var task: PMTask
 
@@ -632,11 +628,7 @@ struct DueField: View {
     var task: PMTask
     var editable: Bool
 
-    private var tint: Color {
-        if task.isOverdue { return Theme.danger }
-        return task.dueDate == Day.today() && !task.isDone ? Theme.inProgress : Theme.secondary
-    }
-
+    /// "today", "tomorrow", "Dec 23" or "Dec 11 · overdue"; nil when there is no due date.
     static func value(_ task: PMTask) -> String? {
         guard let due = task.dueDate else { return nil }
         if task.isOverdue { return "\(Day.short(due)) · overdue" }
@@ -645,12 +637,14 @@ struct DueField: View {
     }
 
     private var value: String? { Self.value(task) }
+    /// Only lateness is colored: the rest stays in the text color so it is readable on any background.
+    private var tint: Color { task.isOverdue ? Theme.danger : Theme.primary }
 
     var body: some View {
         HStack(spacing: 5) {
             Lucide("calendar", size: 12)
             if let value {
-                Text("Due").foregroundStyle(tint.opacity(0.75))
+                Text("Due").foregroundStyle(task.isOverdue ? Theme.danger : Theme.secondary)
                 Text(value).fontWeight(.medium)
             } else {
                 Text("Set a due date")
@@ -660,8 +654,7 @@ struct DueField: View {
         .font(Theme.small)
         .foregroundStyle(value == nil ? Theme.secondary : tint)
         .padding(.horizontal, 8).padding(.vertical, 4)
-        .background(tint.opacity(value != nil && tint != Theme.secondary ? 0.12 : 0), in: RoundedRectangle(cornerRadius: 6))
-        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(value == nil ? Theme.divider : tint.opacity(tint == Theme.secondary ? 0.4 : 0.5), style: StrokeStyle(lineWidth: 1, dash: value == nil ? [3, 2] : [])))
+        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(task.isOverdue ? Theme.danger.opacity(0.6) : Theme.divider.opacity(2.5), style: StrokeStyle(lineWidth: 1, dash: value == nil ? [3, 2] : [])))
     }
 }
 
