@@ -356,22 +356,22 @@ struct PlanBody: View {
     @ViewBuilder private func actions(_ current: [PlanBlock], primaryFirst: Bool) -> some View {
         if primaryFirst && !plan.isLocked { bookButton(current) }
         if plan.isLocked {
-            Button("Unbook") { Task { await run("unlock") { try await session.client().send("POST", "/plans/\(plan.id)/unlock") } } }.buttonStyle(.quiet)
+            Button { Task { await run("unlock") { try await session.client().send("POST", "/plans/\(plan.id)/unlock") } } } label: { Label("Unbook", icon: "calendar-x") }.buttonStyle(.quiet)
         } else {
             if dirty {
-                Button("Undo") { edits = [:] }.buttonStyle(.quiet)
-                Button("Save") { Task { await run("save") { try await save(current) } } }.buttonStyle(.quiet)
+                Button { edits = [:] } label: { Label("Undo", icon: "undo-2") }.buttonStyle(.quiet)
+                Button { Task { await run("save") { try await save(current) } } } label: { Label("Save", icon: "save") }.buttonStyle(.quiet)
             }
-            Button(busy == "rerun" ? "Planning…" : "Re-run") { Task { await rerun() } }.buttonStyle(.quiet)
+            Button { Task { await rerun() } } label: { Label(busy == "rerun" ? "Planning…" : "Re-run", icon: "rotate-cw") }.buttonStyle(.quiet)
                 .disabled(plan.isDrafting || past)
                 .help("Plan again from scratch with the same request, counting ignored events as free. Replaces every block that is not locked.")
             if !primaryFirst { bookButton(current) }
         }
-        Button("Discard") { Task { await discard() } }.buttonStyle(.quiet)
+        Button { Task { await discard() } } label: { Label("Discard", icon: "trash-2") }.buttonStyle(.quiet)
     }
 
     private func bookButton(_ current: [PlanBlock]) -> some View {
-        Button(busy == "lock" ? "Booking…" : dirty ? "Save & book" : "Approve & book") { Task { await lock(current) } }
+        Button { Task { await lock(current) } } label: { Label(busy == "lock" ? "Booking…" : dirty ? "Save & book" : "Approve & book", icon: "calendar-plus") }
             .buttonStyle(.prominent).keyboardShortcut(.return, modifiers: .command)
             .disabled(plan.isDrafting || current.isEmpty)
     }
@@ -717,6 +717,9 @@ struct DayTimeline: View {
     private struct Dragged: Equatable { var id: String; var start: Int; var minutes: Int; var edge: PlanDrag.Edge?; var how: PlanDrag.Placement }
 
     private let pixelsPerHour: CGFloat = 56
+    /// The calendar's own coordinates, which stay put while a block is resized. An edge handle moves with its block, so measuring a drag in the handle's
+    /// own coordinates would shift under the pointer with every step and make the block jitter.
+    private static let space = "plan-timeline"
     private let minHeight: CGFloat = 20
 
     private enum Item { case event(PlanEvent), block(PlanBlock) }
@@ -807,6 +810,7 @@ struct DayTimeline: View {
             }
         }
         .frame(height: CGFloat(to - from) / 60 * pixelsPerHour, alignment: .topLeading)
+        .coordinateSpace(name: Self.space)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("The day's calendar and planned work")
     }
@@ -878,9 +882,9 @@ struct DayTimeline: View {
             .padding(.vertical, 1)
             .contentShape(Rectangle())
             #if os(macOS)
-            .onHover { inside in if inside { NSCursor.resizeUpDown.push() } else { NSCursor.pop() } }
+            .pointerStyle(.rowResize)
             #endif
-            .gesture(DragGesture(minimumDistance: 2)
+            .gesture(DragGesture(minimumDistance: 2, coordinateSpace: .named(Self.space))
                 .onChanged { follow(block, edge: edge, translation: $0.translation.height, from: from, to: to) }
                 .onEnded { _ in drop(block) })
             .accessibilityHidden(true)

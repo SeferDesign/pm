@@ -117,6 +117,24 @@ struct SnapshotTests {
     }
 
     #if os(macOS)
+    /// A proposed plan as it is on the Mac: the header's buttons (each with its icon), the hints, and the calendar with its blocks' edge grips.
+    @MainActor @Test func drawsAProposedPlan() async throws {
+        let json = #"""
+        {"id":3,"kind":"day","by":"task","start_date":"2026-12-14","end_date":"2026-12-14","status":"proposed","source":"rules","summary":"3 blocks, 3h of work.","note":null,"revision":1,
+         "settings":{"work_start":"08:30","work_end":"16:30"},
+         "blocks":[{"id":"b1","task_id":7,"title":"Fix the footer","start_local":"2026-12-14T08:30","end_local":"2026-12-14T09:30","minutes":60,"reason":"overdue","on_calendar":false,"pinned":true},
+                   {"id":"b2","task_id":8,"title":"Write the launch copy","start_local":"2026-12-14T13:00","end_local":"2026-12-14T14:15","minutes":75,"reason":"planned for today","on_calendar":false}],
+         "deferred":[],"days":[{"day":"2026-12-14","events":[{"id":"e1","title":"Call with Globex","start_local":"2026-12-14T10:00","end_local":"2026-12-14T11:00","busy":true,"all_day":false}],"free":[{"start_local":"2026-12-14T08:30","end_local":"2026-12-14T09:50"},{"start_local":"2026-12-14T11:10","end_local":"2026-12-14T16:30"}]}],
+         "candidates":[],"problems":[]}
+        """#
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let plan = try decoder.decode(Plan.self, from: Data(json.utf8))
+        for dark in [true, false] {
+            await renderInWindow(ScrollView { PlanBody(plan: plan, onChange: { _ in }, onDiscard: {}) }, name: "plan-proposed", dark: dark, size: CGSize(width: 1000, height: 760))
+        }
+    }
+
     @MainActor @Test func drawsTheMeetingSuggestionSettings() {
         for dark in [true, false] {
             render(VStack(alignment: .leading, spacing: 8) { MeetingSuggestionRows(model: CallTranscription.shared) }.padding(20),

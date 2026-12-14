@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { LoaderCircle, CalendarClock, CalendarPlus, CalendarX, Lock, LockOpen, Plus, Sparkles, Trash2, Undo2, X, RotateCw } from 'lucide-react';
+import { LoaderCircle, CalendarClock, CalendarPlus, CalendarX, Lock, LockOpen, Plus, Save, Sparkles, Trash2, Undo2, X, RotateCw } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { useClock, useLocalized } from './LocaleProvider.js';
@@ -124,7 +124,7 @@ export default function PlanView({ initial, past = false }) {
                 <CalendarPlus aria-hidden="true" /> {busy === 'lock' ? 'Booking…' : dirty ? 'Save & book' : 'Approve & book'}
               </Button>
               {dirty ? <Button variant="ghost" size="sm" disabled={busy} onClick={() => setEdits({})}><Undo2 aria-hidden="true" /> Undo</Button> : null}
-              {dirty ? <Button variant="outline" size="sm" disabled={busy || drafting} onClick={() => run('save', save, 'Saved')}>Save</Button> : null}
+              {dirty ? <Button variant="outline" size="sm" disabled={busy || drafting} onClick={() => run('save', save, 'Saved')}><Save aria-hidden="true" /> Save</Button> : null}
               <Button variant="outline" size="sm" disabled={busy || drafting || past}
                 title={past ? 'This plan is for days before today' : 'Plan again from scratch with the same request, counting ignored events as free. Replaces every block that is not locked.'}
                 onClick={() => { if (dirty && !window.confirm('Re-running plans again from scratch. Blocks you locked stay; every other block, including ones you moved, is replaced. Continue?')) return; run('rerun', rerun, 'Planning again', { inProgress: true }); }}>
