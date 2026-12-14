@@ -40,6 +40,7 @@ struct ContractTests {
         #expect(detail.task.body == "Point the records at the new host.")
         #expect(detail.threadStates.count == 1 && detail.threadStates[0].statusText == "Done" && detail.threadStates[0].link == "https://t3.example.com/thread/abc")
         #expect(detail.threadStates[0].displayTitle == "Agent thread" && detail.threadStates[0].prUrl == "https://github.com/acme/site/pull/9")
+        #expect(detail.threadStates[0].prText?.hasPrefix("Pull request #9") == true)
     }
 
     @Test func projectsAndClientsDecode() throws {

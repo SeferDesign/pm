@@ -203,7 +203,7 @@ pub(crate) fn task_details(task: &Value) -> String {
     }
     if let Some(threads) = task["thread_states"].as_array().filter(|list| !list.is_empty()) {
         lines.push(String::new());
-        lines.push("Agents in T3 Code".into());
+        lines.push("Agents".into());
         lines.extend(threads.iter().map(|thread| format!("  {}  {}", str_of(thread, "status"), Some(str_of(thread, "title")).filter(|title| !title.is_empty()).unwrap_or(str_of(thread, "thread_id")))));
     }
     if let Some(subtasks) = task["subtasks"].as_array().filter(|list| !list.is_empty()) {

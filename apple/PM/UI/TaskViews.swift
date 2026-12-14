@@ -10,6 +10,8 @@ struct TaskMenu: View {
     var onPage = false
     /// The page also has buttons for the terminal, the editor and the prompt when there is room for them; without room they stay here.
     var toolButtons = false
+    /// The task's branch name (known on its own page), for Copy branch name.
+    var branch: String? = nil
 
     var body: some View {
         content.menuIcons()
@@ -62,14 +64,18 @@ struct TaskMenu: View {
         // be the same thing, so there is one.
         let hasThread = task.threadStatus != nil
         Section {
-            if !onPage { Button(hasThread ? "Open agent" : "Start agent", icon: "rocket") { Task { await session.launch(task: task) } } }
-            if hasThread { Button("Start a new agent", icon: "rocket") { Task { await session.launch(task: task, newThread: true) } } }
+            // A closed task (done, or not planned) has no work to start.
+            if !onPage && !task.isDone { Button(hasThread ? "Open agent" : "Start agent", icon: "rocket") { Task { await session.launch(task: task) } } }
+            if hasThread && !task.isDone { Button("Start a new agent", icon: "rocket") { Task { await session.launch(task: task, newThread: true) } } }
             if !toolButtons {
                 Button("Open in terminal", icon: "square-terminal") { Task { await session.launch(task: task, action: "terminal") } }
                 Button("Open in editor", icon: "code-xml") { Task { await session.launch(task: task, action: "editor") } }
                 Button("Copy as prompt", icon: "clipboard") { Task { await session.copyPrompt(task) } }
             }
             Button("Copy URL", icon: "link-2") { Task { await session.copyURL(path: "/tasks/\(task.id)") } }
+            if let branch {
+                Button("Copy branch name", icon: "git-branch") { Pasteboard.copy(branch); session.show(.success, "Copied the branch name") }
+            }
         }
         if let pr = task.prStatus, !onPage, task.source == "github" {
             Section { PullRequestMenuItems(task: task, status: pr) }
@@ -364,7 +370,7 @@ private struct TaskDetailBody: View {
     /// What is left that the buttons do not already do.
     private func moreMenu(toolButtons: Bool) -> some View {
         Menu {
-            TaskMenu(task: task, onPage: true, toolButtons: toolButtons)
+            TaskMenu(task: task, onPage: true, toolButtons: toolButtons, branch: detail.branch)
         } label: { Label("More", icon: "ellipsis") }
         .menuStyle(.button).buttonStyle(.quiet).fixedSize()
     }
@@ -387,6 +393,8 @@ private struct TaskDetailBody: View {
                     Text(task.status.map { $0.capitalized } ?? StatusIcon.name(task.shownState)).font(Theme.small).foregroundStyle(Theme.secondary)
                 }
                 Text(task.title).font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.primary).textSelection(.enabled)
+
+                DueChip(task: task)
 
                 FlowChips(task: task)
 
@@ -412,28 +420,7 @@ private struct TaskDetailBody: View {
                     }
                 }
 
-                Button { Task { await session.launch(task: task) } } label: { Label("Start Agent", icon: "sparkles") }
-                    .buttonStyle(.prominent)
-                    .disabled(task.projectRepoPath == nil)
-                    .help(task.projectRepoPath == nil ? "Set a repository folder on the project first (on the web: project settings)." : "Starts an agent for this task in the app chosen in Settings or for the project, or opens the T3 Code thread already working on it")
-
-                TaskThreadsSection(threads: detail.threadStates)
-
-                if let pr = task.prStatus {
-                    Divider().overlay(Theme.divider)
-                    Text("Pull request").font(Theme.heading)
-                    // Following checks and review comments is GitHub's; a Bitbucket pull request is only shown.
-                    if task.source == "github" {
-                        FlowLayout(spacing: 6) {
-                            Button("Re-run failed checks") { Task { await session.rerunChecks(task) } }.buttonStyle(.quiet).disabled(!pr.checksFailing)
-                            Menu {
-                                PullRequestMenuItems(task: task, status: pr)
-                            } label: { Label("Follow up", icon: "redo-2") }
-                            .menuStyle(.button).buttonStyle(.quiet).fixedSize()
-                        }
-                    }
-                    if let branch = pr.headRef { Text(branch).font(Theme.mono).foregroundStyle(Theme.secondary).textSelection(.enabled) }
-                }
+                TaskThreadsSection(task: task, threads: detail.threadStates)
 
                 if task.canEditBody || !(task.body ?? "").isEmpty {
                     Divider().overlay(Theme.divider)
@@ -470,18 +457,6 @@ private struct TaskDetailBody: View {
 
                 Divider().overlay(Theme.divider)
                 SourceLine(task: task)
-
-                if let branch = detail.branch {
-                    Text("Branch").font(Theme.heading)
-                    HStack(spacing: 6) {
-                        Text(branch).font(Theme.mono).foregroundStyle(Theme.secondary).textSelection(.enabled)
-                        Button { Pasteboard.copy(branch); session.show(.success, "Copied the branch name") } label: { Lucide("copy") }
-                            .buttonStyle(.hover).foregroundStyle(Theme.secondary)
-                            .frame(width: 28, height: 28).contentShape(Rectangle())
-                            .accessibilityLabel("Copy branch name")
-                            .help("Copy the branch name")
-                    }
-                }
             }
             .padding(18)
             .frame(maxWidth: asPage ? 760 : .infinity, alignment: .leading)
@@ -591,7 +566,6 @@ private struct FlowChips: View {
             }
             if let label = task.assignedLabel { Chip(label, icon: "user-round", tint: Theme.accent).help(task.assignedText) }
             HoldChip(task: task, full: true)
-            DueChip(task: task)
             if let plan = task.plannedFor, !task.isWaiting { Chip("Planned \(Day.relative(plan))", icon: "calendar") }
             if let blockers = task.blockedBy, !blockers.isEmpty { Chip("Blocked by \(blockers.map(\.id).joined(separator: ", "))", icon: "ban", tint: Theme.danger) }
             if task.recurring == true { Chip("Recurring", icon: "repeat") }
@@ -606,8 +580,9 @@ private struct FlowChips: View {
     }
 }
 
-/// The due date, with a calendar: where the task can change it, a button with the day choices; a task with none yet has a
-/// "Due date" button, so it is set without opening the More menu.
+/// The due date, directly under the title: "Due today" with a calendar and a chevron, in the text color (red once late), in an
+/// outlined button so it reads as something to change. Where the task can change it, it opens the day choices and a task with none
+/// shows a dashed "Set a due date"; where it cannot (GitHub, Bitbucket) the day shows without the chevron.
 private struct DueChip: View {
     var task: PMTask
 
@@ -616,13 +591,48 @@ private struct DueChip: View {
             Menu {
                 DueDateMenuItems(task: task)
             } label: {
-                Chip(task.dueText ?? (task.dueDate == nil ? "Due date" : "Due"), icon: "calendar", tint: task.isOverdue ? Theme.danger : Theme.secondary)
+                DueField(task: task, editable: true)
             }
             .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-            .help("Change the due date")
-        } else if let due = task.dueText {
-            Chip(due, icon: "calendar", tint: task.isOverdue ? Theme.danger : Theme.secondary)
+            .help("Change or remove the due date")
+            .accessibilityLabel(DueField.value(task).map { "Due \($0). Change the due date" } ?? "Set a due date")
+        } else if DueField.value(task) != nil {
+            DueField(task: task, editable: false)
         }
+    }
+}
+
+struct DueField: View {
+    var task: PMTask
+    var editable: Bool
+
+    /// "today", "tomorrow", "Dec 23" or "Dec 11 · overdue"; nil when there is no due date.
+    static func value(_ task: PMTask) -> String? {
+        guard let due = task.dueDate else { return nil }
+        if task.isOverdue { return "\(Day.short(due)) · overdue" }
+        let word = Day.relative(due)
+        return word == Day.short(due) ? word : word.lowercased()
+    }
+
+    private var value: String? { Self.value(task) }
+    /// Only lateness is colored: the rest stays in the text color so it is readable on any background.
+    private var tint: Color { task.isOverdue ? Theme.danger : Theme.primary }
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Lucide("calendar", size: 12)
+            if let value {
+                Text("Due").foregroundStyle(task.isOverdue ? Theme.danger : Theme.secondary)
+                Text(value).fontWeight(.medium)
+            } else {
+                Text("Set a due date")
+            }
+            if editable { Lucide("chevron-down", size: 10).opacity(0.7) }
+        }
+        .font(Theme.small)
+        .foregroundStyle(value == nil ? Theme.secondary : tint)
+        .padding(.horizontal, 8).padding(.vertical, 4)
+        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(task.isOverdue ? Theme.danger.opacity(0.6) : Theme.divider.opacity(2.5), style: StrokeStyle(lineWidth: 1, dash: value == nil ? [3, 2] : [])))
     }
 }
 
