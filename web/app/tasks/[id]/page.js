@@ -1,13 +1,10 @@
 import { getApiData, getLinks } from '../../../lib/api.js';
 import NewNoteButton from '../../../components/NewNoteButton.js';
 import { NotesSection } from '../../../components/PmNotesList.js';
-import { canHaveSubtasks, costText, formatDate, linkTarget, plural, timeAgo, tokensText } from '../../../lib/format.js';
+import { canHaveSubtasks, costText, formatDate, plural, timeAgo, tokensText } from '../../../lib/format.js';
 import CopyButton from '../../../components/CopyButton.js';
-import BrandIcon from '../../../components/BrandIcon.js';
 import Notice from '../../../components/Notice.js';
 import PageHeading from '../../../components/PageHeading.js';
-import PullRequestActions from '../../../components/PullRequestActions.js';
-import PullRequestStanding from '../../../components/PullRequestStanding.js';
 import TaskDescription from '../../../components/TaskDescription.js';
 import TaskLaunchButtons from '../../../components/TaskLaunchButtons.js';
 import TaskThreads from '../../../components/TaskThreads.js';
@@ -30,7 +27,6 @@ export default async function TaskPage({ params }) {
       </PageHeading>
       <AssignedToYou task={task} />
       <ul className="task-list"><TaskRow key={`${task.id}-${task.updated_at}`} task={task} links={links} detail /></ul>
-      {task.kind === 'pr' ? <PullRequestActions task={task} /> : null}
       <TaskThreads task={task} />
       <TaskDescription key={`${task.id}-${task.updated_at}`} task={task} />
       <dl className="fact-list">
@@ -39,27 +35,10 @@ export default async function TaskPage({ params }) {
         {task.start_date ? <><dt>Start</dt><dd>{formatDate(task.start_date)}</dd></> : task.source_created_at ? <><dt>Created</dt><dd>{formatDate(task.source_created_at)}</dd></> : null}
         {task.section ? <><dt>Section</dt><dd>{task.section}</dd></> : null}
         <dt>Updated</dt><dd>{timeAgo(task.source_updated_at || task.updated_at)}</dd>
-        <dt>Branch</dt>
-        <dd className="flex items-center gap-1 font-mono text-xs">{task.branch}<CopyButton text={task.branch} label="Copy branch name" iconOnly /></dd>
         <dt>{task.project_repos?.length > 1 ? 'Repositories' : 'Repository'}</dt>
         <dd className="font-mono text-xs">{task.project_repos?.length ? task.project_repos.map((repo) => <div key={repo}>{repo}</div>) : 'Not set. Add one on the project to launch work.'}</dd>
       </dl>
       <NotesSection notes={notes.data || []} new={<NewNoteButton task={task.id} />} empty="No notes on this task yet." />
-      {task.pull_requests?.length ? (
-        <section className="grid gap-2">
-          <h2 className="text-lg font-semibold">Pull requests</h2>
-          <PullRequestActions task={task} />
-          <ul className="task-list">
-            {task.pull_requests.map((pull) => (
-              <li key={pull.id} className="task-row">
-                <BrandIcon source="github" className="size-4" />
-                <a href={pull.url} {...linkTarget(pull.url)} className="task-title hover:underline">{pull.title}</a>
-                <div className="task-meta shrink-0 sm:ml-auto"><span>{pull.external_id}</span><span>{pull.status}</span><PullRequestStanding status={pull.pr_status} /></div>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
       {usage.data?.totals.total_tokens ? (
         <section className="grid gap-1" data-testid="task-usage">
           <h2 className="text-lg font-semibold">Agent usage</h2>

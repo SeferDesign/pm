@@ -37,7 +37,7 @@ struct AgentRunRow: View {
     }
 }
 
-/// The agents working on a task. pm follows threads in T3 Code only, so that is the app of every row. Each row says which app, what
+/// The agents working on a task, and the follow-ups for its pull request. pm follows threads in T3 Code only, so that is the app of every row. Each row says which app, what
 /// the thread is doing, opens the thread and its pull request, and says when pm last looked.
 struct TaskThreadsSection: View {
     @Environment(AppSession.self) private var session
@@ -63,6 +63,18 @@ struct TaskThreadsSection: View {
                     .buttonStyle(.prominent)
                     .disabled(task.projectRepoPath == nil)
                     .help(task.projectRepoPath == nil ? "Set a repository folder on the project first (on the web: project settings)." : "Starts an agent for this task in the app chosen in Settings or for the project, or opens the T3 Code thread already working on it")
+            }
+            // What to do about a failing or reviewed pull request. Following checks and review comments is GitHub's; a Bitbucket
+            // pull request is only shown.
+            if task.source == "github", let pr = task.prStatus {
+                FlowLayout(spacing: 6) {
+                    Button("Re-run failed checks") { Task { await session.rerunChecks(task) } }.buttonStyle(.quiet).disabled(!pr.checksFailing)
+                    Menu {
+                        PullRequestMenuItems(task: task, status: pr)
+                    } label: { Label("Follow up", icon: "redo-2") }
+                    .menuStyle(.button).buttonStyle(.quiet).fixedSize()
+                }
+                .padding(.vertical, 2)
             }
             if threads.isEmpty {
                 Text("No agents on this task yet.").font(Theme.small).foregroundStyle(Theme.secondary)

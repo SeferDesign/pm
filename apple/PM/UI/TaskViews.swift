@@ -10,6 +10,8 @@ struct TaskMenu: View {
     var onPage = false
     /// The page also has buttons for the terminal, the editor and the prompt when there is room for them; without room they stay here.
     var toolButtons = false
+    /// The task's branch name (known on its own page), for Copy branch name.
+    var branch: String? = nil
 
     var body: some View {
         content.menuIcons()
@@ -70,6 +72,9 @@ struct TaskMenu: View {
                 Button("Copy as prompt", icon: "clipboard") { Task { await session.copyPrompt(task) } }
             }
             Button("Copy URL", icon: "link-2") { Task { await session.copyURL(path: "/tasks/\(task.id)") } }
+            if let branch {
+                Button("Copy branch name", icon: "git-branch") { Pasteboard.copy(branch); session.show(.success, "Copied the branch name") }
+            }
         }
         if let pr = task.prStatus, !onPage, task.source == "github" {
             Section { PullRequestMenuItems(task: task, status: pr) }
@@ -364,7 +369,7 @@ private struct TaskDetailBody: View {
     /// What is left that the buttons do not already do.
     private func moreMenu(toolButtons: Bool) -> some View {
         Menu {
-            TaskMenu(task: task, onPage: true, toolButtons: toolButtons)
+            TaskMenu(task: task, onPage: true, toolButtons: toolButtons, branch: detail.branch)
         } label: { Label("More", icon: "ellipsis") }
         .menuStyle(.button).buttonStyle(.quiet).fixedSize()
     }
@@ -416,22 +421,6 @@ private struct TaskDetailBody: View {
 
                 TaskThreadsSection(task: task, threads: detail.threadStates)
 
-                if let pr = task.prStatus {
-                    Divider().overlay(Theme.divider)
-                    Text("Pull request").font(Theme.heading)
-                    // Following checks and review comments is GitHub's; a Bitbucket pull request is only shown.
-                    if task.source == "github" {
-                        FlowLayout(spacing: 6) {
-                            Button("Re-run failed checks") { Task { await session.rerunChecks(task) } }.buttonStyle(.quiet).disabled(!pr.checksFailing)
-                            Menu {
-                                PullRequestMenuItems(task: task, status: pr)
-                            } label: { Label("Follow up", icon: "redo-2") }
-                            .menuStyle(.button).buttonStyle(.quiet).fixedSize()
-                        }
-                    }
-                    if let branch = pr.headRef { Text(branch).font(Theme.mono).foregroundStyle(Theme.secondary).textSelection(.enabled) }
-                }
-
                 if task.canEditBody || !(task.body ?? "").isEmpty {
                     Divider().overlay(Theme.divider)
                     TaskDescription(task: task)
@@ -467,18 +456,6 @@ private struct TaskDetailBody: View {
 
                 Divider().overlay(Theme.divider)
                 SourceLine(task: task)
-
-                if let branch = detail.branch {
-                    Text("Branch").font(Theme.heading)
-                    HStack(spacing: 6) {
-                        Text(branch).font(Theme.mono).foregroundStyle(Theme.secondary).textSelection(.enabled)
-                        Button { Pasteboard.copy(branch); session.show(.success, "Copied the branch name") } label: { Lucide("copy") }
-                            .buttonStyle(.hover).foregroundStyle(Theme.secondary)
-                            .frame(width: 28, height: 28).contentShape(Rectangle())
-                            .accessibilityLabel("Copy branch name")
-                            .help("Copy the branch name")
-                    }
-                }
             }
             .padding(18)
             .frame(maxWidth: asPage ? 760 : .infinity, alignment: .leading)

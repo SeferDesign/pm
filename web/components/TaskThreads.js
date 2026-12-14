@@ -5,6 +5,8 @@ import { agentAppLabels } from './agentApps.js';
 import { Badge } from './ui/badge.js';
 import { Button } from './ui/button.js';
 import BrandIcon from './BrandIcon.js';
+import PullRequestActions from './PullRequestActions.js';
+import PullRequestStanding from './PullRequestStanding.js';
 import StartAgentButtons from './StartAgentButtons.js';
 
 const pullStates = { open: 'open', merged: 'merged', closed: 'closed' };
@@ -16,13 +18,17 @@ const pullStates = { open: 'open', merged: 'merged', closed: 'closed' };
  */
 export default function TaskThreads({ task }) {
   const threads = task.thread_states || [];
+  // The pull requests that close this task and that no agent row already links.
+  const shown = new Set(threads.map((thread) => thread.pr_url).filter(Boolean));
+  const pulls = (task.pull_requests || []).filter((pull) => !shown.has(pull.url));
   return (
     <section className="grid gap-2" data-testid="task-threads">
       <div className="section-heading">
-        <h2>Agents</h2>
+        <h2>{pulls.length ? 'Agents & pull requests' : 'Agents'}</h2>
         <div className="flex flex-wrap items-center gap-2"><StartAgentButtons task={task} /></div>
       </div>
-      {threads.length ? null : <p className="text-sm text-muted-foreground">No agents on this task yet.</p>}
+      <PullRequestActions task={task} />
+      {threads.length || pulls.length ? null : <p className="text-sm text-muted-foreground">No agents on this task yet.</p>}
       <ul className="task-list">
         {threads.map((thread) => {
           const status = threadStatus(thread.status);
@@ -50,6 +56,18 @@ export default function TaskThreads({ task }) {
             </li>
           );
         })}
+        {pulls.map((pull) => (
+          <li key={`pull-${pull.id}`} className="task-row">
+            <div className="grid min-w-0 flex-1 gap-1">
+              <a href={pull.url} {...linkTarget(pull.url)} className="task-title hover:underline">{pull.title}</a>
+              <div className="task-meta mt-0">
+                <span className="inline-flex items-center gap-1"><BrandIcon source="github" className="size-3" />Pull request {pullRequestLabel(pull.url)}</span>
+                <span>{pull.status}</span>
+                <PullRequestStanding status={pull.pr_status} />
+              </div>
+            </div>
+          </li>
+        ))}
       </ul>
     </section>
   );

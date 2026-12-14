@@ -123,6 +123,16 @@ export async function copyPrompt(taskId) {
   }
 }
 
+/** The task's branch name (the one an agent works on), on the clipboard. */
+export async function copyBranch(branch) {
+  try {
+    await navigator.clipboard.writeText(branch);
+    toast.success('Copied the branch name', { description: branch });
+  } catch (error) {
+    toast.error('Could not copy the branch name', { description: error.message });
+  }
+}
+
 /** The address of the task's page in pm (what a note turns into a chip), on the clipboard. */
 export async function copyTaskUrl(taskId) {
   const url = `${window.location.origin}/tasks/${taskId}`;
