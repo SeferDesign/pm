@@ -192,7 +192,9 @@ or being transcribed is never cleaned up. Nothing is ever sent anywhere: the AI 
   ends. The chunk that was open when pm ended has all its audio on disk but a header that says it is empty (a WAV's sizes are written when it
   is closed); at the next launch pm sets the header from the file's size, so at most the last fraction of a second is lost, then finishes
   the meeting. A toast says *pm closed while recording…*. **Quit** while recording asks first (**Keep Recording** / **Stop and Quit**) and
-  stops cleanly; a shutdown or logout stops it without asking.
+  stops cleanly; a shutdown or logout stops it without asking. A restart is a quit: `kill` and `pkill` (SIGTERM, SIGHUP) ask the same
+  question, and `make install-mac` and `make run` ask pm to quit (`apple/scripts/quit_mac.sh`) and, if you keep the recording,
+  leave the running copy alone instead of replacing it.
 - *Two tracks, in step.* The mic and the call move to their next chunk together: if the files for the next chunk cannot both be made, neither
   moves and the current chunk keeps going.
 - *The microphone and system audio.* One queue drives the mic engine, so a device change (AirPods, a headset, the Mac waking) cannot race
