@@ -23,10 +23,10 @@ import { Badge } from './ui/badge.js';
 import { Button } from './ui/button.js';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroups, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from './ui/dropdown-menu.js';
 
-export function SourceBadge({ task }) {
+export function SourceBadge({ task, plain }) {
   return (
     <span className="inline-flex items-center gap-1">
-      <BrandIcon source={task.source} className="size-3" />
+      <BrandIcon source={task.source} plain={plain} className="size-3" />
       {sourceLabels[task.source] || task.source}{task.kind === 'pr' ? ' pull request' : ''}
     </span>
   );
@@ -445,7 +445,7 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
               </Badge>
             ) : null}
             <HoldBadge task={current} />
-            {detail || !show('source') ? null : <SourceBadge task={current} />}
+            {detail || !show('source') ? null : <SourceBadge task={current} plain={!show('source_logo')} />}
             {!depth && current.parent_title ? (
               current.parent_id
                 ? <Link href={`/tasks/${current.parent_id}`} className="hover:text-foreground">Part of {current.parent_title}</Link>

@@ -1,4 +1,4 @@
-import { BriefcaseBusiness, CalendarDays, FileText } from 'lucide-react';
+import { BriefcaseBusiness, CalendarDays, CircleCheck, FileText, GitBranch, Layers, SquareKanban } from 'lucide-react';
 import { cn } from '../lib/utils.js';
 
 // Brand marks from Simple Icons (simple-icons.org, CC0). GitHub's logo guidelines allow only black or white, so its mark
@@ -42,8 +42,15 @@ function Bitbucket({ className, title }) {
   );
 }
 
-/** A source's logo (a plain file icon for any other). Decorative unless given a `title`. */
-export default function BrandIcon({ source, className, title }) {
+// The plain icons for `plain` (the same ones the Apple apps use), for anyone who turned source logos off.
+const plainIcons = { github: GitBranch, clickup: CircleCheck, linear: Layers, jira: SquareKanban, bitbucket: GitBranch };
+
+/** A source's logo (a plain file icon for any other), or with `plain` a neutral icon in its place. Decorative unless given a `title`. */
+export default function BrandIcon({ source, className, title, plain }) {
+  if (plain) {
+    const Plain = plainIcons[source] || FileText;
+    return <Plain className={cn('size-4 shrink-0', className)} aria-hidden={title ? undefined : 'true'} aria-label={title} />;
+  }
   if (source === 'bitbucket') return <Bitbucket className={className} title={title} />;
   const brand = brands[source];
   if (source === 'google') return <CalendarDays className={cn('size-4 shrink-0', className)} aria-hidden={title ? undefined : 'true'} aria-label={title} />;

@@ -11,7 +11,7 @@ export const defaultTerminalApp = 'rex';
 export const editorApps = ['zed', 'vscode'];
 export const defaultEditorApp = 'zed';
 /** What a task's row can show (Settings → Appearance → Tasks → Preview), in the order the settings list them. All are on until turned off. */
-export const taskPreviewItems = ['agent', 'pull_request', 'client', 'project', 'source', 'assigned', 'dates'];
+export const taskPreviewItems = ['agent', 'pull_request', 'client', 'project', 'source', 'source_logo', 'assigned', 'dates'];
 
 /** Every item with its choice: on unless the person turned it off. */
 export const taskPreviewOf = (saved) => Object.fromEntries(taskPreviewItems.map((item) => [item, saved?.[item] !== false]));

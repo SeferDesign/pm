@@ -128,6 +128,21 @@ struct SourceLogo: View {
     }
 }
 
+/// A task's source in a list row: its own logo, or a plain icon when the person turned source logos off.
+struct SourceMark: View {
+    var task: PMTask
+    var plain: Bool
+    var size: CGFloat
+
+    var body: some View {
+        if plain {
+            Lucide(task.sourceIcon, size: size - 1).foregroundStyle(Theme.tertiary).accessibilityLabel(task.sourceName)
+        } else {
+            SourceLogo(source: task.source, size: size)
+        }
+    }
+}
+
 /// A menu to pick one of several things, where each row can carry a mark (a source's logo, a client's color, an icon) and a
 /// second piece of text, and the closed menu shows the choice's mark in full color. Use it where a plain `Picker` would lose that.
 struct RichMenuPicker<Value: Hashable>: View {
@@ -345,7 +360,7 @@ struct TaskRow: View {
                         if let idle = task.idleText { Chip(idle, icon: "hourglass") }
                     }
                     TaskMarks(task: task, preview: preview)
-                    if preview.shows(.source) { Lucide(task.sourceIcon, size: 12).foregroundStyle(Theme.tertiary) }
+                    if preview.shows(.source) { SourceMark(task: task, plain: !preview.shows(.sourceLogo), size: 12) }
                 }
             }
             if task.focus { Lucide("target", size: 12).foregroundStyle(Theme.inProgress).padding(.top, 2).accessibilityLabel("Focus") }
@@ -360,7 +375,7 @@ struct TaskRow: View {
     private var wideBody: some View {
         HStack(spacing: 10) {
             ZStack { PriorityIcon(priority: task.priority) }.frame(width: 14, height: 14)
-            if preview.shows(.source) { Lucide(task.sourceIcon, size: 11).foregroundStyle(Theme.tertiary).frame(width: 12).help(task.sourceName) }
+            if preview.shows(.source) { SourceMark(task: task, plain: !preview.shows(.sourceLogo), size: 12).frame(width: 12).help(task.sourceName) }
             StatusIcon(state: task.shownState)
             Text(task.title).font(Theme.body).foregroundStyle(task.isDone ? Theme.secondary : Theme.primary).strikethrough(task.isDone).lineLimit(1)
             Spacer(minLength: 8)
