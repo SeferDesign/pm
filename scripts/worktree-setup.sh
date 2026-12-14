@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Brings the git-ignored files a build needs into a new worktree (T3 runs this on worktree create, see t3.json).
 # Safe to run by hand and to run again: it never overwrites anything already there.
+# `--links` brings only the secrets and local settings (instant); the Apple scripts use it when apple/.env is missing,
+# because T3 does not always run this script for a worktree an agent creates.
 set -euo pipefail
 
 here=$(git rev-parse --show-toplevel)
@@ -31,10 +33,13 @@ for f in "${link[@]}"; do
   fi
 done
 
+[ "${1:-}" != "--links" ] || exit 0
+
 for f in "${clone[@]}"; do
   if [ -d "$main/$f" ] && [ ! -e "$here/$f" ]; then
     mkdir -p "$here/$(dirname "$f")"
-    cp -cR "$main/$f" "$here/$f" 2>/dev/null || cp -R "$main/$f" "$here/$f"
+    # /bin/cp is BSD cp, which has -c (clone). A GNU cp earlier on PATH (Homebrew coreutils) rejects it.
+    /bin/cp -cR "$main/$f" "$here/$f" 2>/dev/null || /bin/cp -R "$main/$f" "$here/$f"
     echo "cloned $f"
   fi
 done
