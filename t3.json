@@ -17,6 +17,10 @@
       "command": "make -C apple install-iphone"
     },
     {
+      "name": "Send to iPhone over Tailscale",
+      "command": "make -C apple send-iphone"
+    },
+    {
       "name": "Install on Mac",
       "command": "make -C apple install-mac"
     }

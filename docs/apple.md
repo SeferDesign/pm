@@ -306,7 +306,9 @@ Add that page to the Home Screen once and it is the same two taps every time. Ne
 turned on (admin console, DNS), the phone registered on your developer account (a first `make install-iphone` does that), and the
 Mac awake and online. Like `make install-iphone` it is a development build, so push uses the sandbox service. `OTA_PORT` and
 `OTA_LOCAL_PORT` change the ports; `OTA_BUILD=0 make send-iphone` serves the last build again (after a restart); `make
-send-iphone-stop` stops serving. A development profile lasts a year, so the app stops opening then until you send a new build.
+send-iphone-stop` stops serving. `make install-iphone` does this by itself when it cannot reach the phone or the install fails (not
+when the build fails): it prints the address instead of just an error, and `IPHONE_FALLBACK=0` turns that off. T3 has a **Send to
+iPhone over Tailscale** script for it. A development profile lasts a year, so the app stops opening then until you send a new build.
 The files come from a small web server on 127.0.0.1 that `tailscale serve` puts HTTPS in front of, because the Tailscale app is
 sandboxed and cannot read your folders itself.
 
