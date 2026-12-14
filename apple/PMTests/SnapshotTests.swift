@@ -372,6 +372,18 @@ struct SnapshotTests {
         }
     }
 
+    /// The Today page's title row: the day's name with its date beside it, the plan's status under it, and the plan's buttons.
+    @MainActor @Test func drawsTheTodayTitle() async {
+        for dark in [true, false] {
+            #if os(macOS)
+            await renderInWindow(VStack(spacing: 0) {
+                PageTitle(title: "Tomorrow", subtitle: "Booked: 3h across 3 blocks", detail: "Mon, Dec 14") { Button("Open plan") {}.buttonStyle(.quiet) }
+                PageTitle(title: "Wed, Dec 16", subtitle: "Not planned") { Button("Today") {}.buttonStyle(.quiet) }
+            }, name: "today-title", dark: dark, size: CGSize(width: 700, height: 130))
+            #endif
+        }
+    }
+
     /// The Today page's combined view: tasks on the left, each beside its block on the right, events across both.
     @MainActor @Test func drawsTheCombinedDay() async throws {
         let today = Day.today()

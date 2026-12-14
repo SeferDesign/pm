@@ -73,5 +73,7 @@ struct TodayTitleTests {
         #expect(Day.pageTitle("2026-12-13", today: today) == "Yesterday")
         #expect(Day.pageTitle("2026-12-16", today: today) == Day.label("2026-12-16"))
         #expect(Day.label("2026-12-16") == "Wed, Dec 16")
+        #expect(Day.pageTitleDate("2026-12-15", today: today) == "Tue, Dec 15")
+        #expect(Day.pageTitleDate("2026-12-16", today: today) == nil)
     }
 }

@@ -5,8 +5,6 @@ import { cn } from '../lib/utils.js';
 import { durationText } from '../lib/format.js';
 import { Button, buttonVariants } from './ui/button.js';
 
-const longDay = (day) => new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' }).format(new Date(`${day}T12:00:00Z`));
-
 /**
  * The page's address for a day: today is the page itself, so coming back to Today always lands on today. A day that is planned is
  * shown Combined unless the address says `layout=separate`, which the arrows keep.
@@ -42,7 +40,7 @@ const planStatus = { drafting: 'AI is planning', proposed: 'Proposed', locked: '
 /** Where a day's plan stands ("Booked: 3h across 3 blocks"), with the button that opens it (or plans the day, with none). */
 function PlanBar({ day, plan }) {
   const blocks = plan?.blocks || [];
-  const text = !plan ? 'Not planned yet' : plan.status === 'drafting' ? 'AI is planning…'
+  const text = !plan ? 'Not planned' : plan.status === 'drafting' ? 'AI is planning…'
     : `${planStatus[plan.status] || 'Planned'}: ${durationText(blocks.reduce((sum, block) => sum + block.minutes, 0))} across ${blocks.length} ${blocks.length === 1 ? 'block' : 'blocks'}`;
   return (
     <>
@@ -58,14 +56,13 @@ export default function DayNav({ day, today, layout = 'combined', planned = fals
   return (
     <div className="flex flex-wrap items-center gap-2">
       <Link href={dayHref(addDays(day, -1), today, layout)} aria-label="Previous day" className={buttonVariants({ variant: 'ghost', size: 'icon' })}><ChevronLeft /></Link>
-      <span className="min-w-44 text-center text-sm font-medium" aria-live="polite">{longDay(day)}{day === today ? ' (today)' : ''}</span>
       <Link href={dayHref(addDays(day, 1), today, layout)} aria-label="Next day" className={buttonVariants({ variant: 'ghost', size: 'icon' })}><ChevronRight /></Link>
       {day === today
         ? <Button type="button" variant="outline" size="sm" disabled>Today</Button>
         : <Link href={dayHref(today, today, layout)} className={buttonVariants({ variant: 'outline', size: 'sm' })}>Today</Link>}
       {past ? null : (
         <div className="ml-auto flex flex-wrap items-center gap-2">
-          {planned && layout === 'combined' ? <PlanBar day={day} plan={plan} /> : null}
+          {!planned || layout === 'combined' ? <PlanBar day={day} plan={plan} /> : null}
           <LayoutSwitch day={day} today={today} layout={shown} planned={planned} />
         </div>
       )}

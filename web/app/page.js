@@ -4,7 +4,7 @@ import { getApiData, getLinks, query } from '../lib/api.js';
 import { dayAgenda } from '../lib/agenda.js';
 import { combinedRows, isPlanned } from '../lib/combined.js';
 import { today } from '../lib/format.js';
-import { dayLabel, pageTitle } from '../lib/plan.js';
+import { dayLabel, pageTitle, pageTitleDate } from '../lib/plan.js';
 import { addDays, bucketLabels, scheduledDay } from '../lib/schedule.js';
 import Agenda from '../components/Agenda.js';
 import CombinedDay from '../components/CombinedDay.js';
@@ -123,7 +123,7 @@ export default async function TodayPage({ searchParams }) {
   const listing = { day, now, open, held, finished, links, plan, combined: canCombine && layout === 'combined' };
   return (
     <>
-      <PageHeading title={pageTitle(day, now)} description={isToday ? 'What needs your attention now: overdue tasks and the ones planned for or due today and tomorrow, among your calendar events.' : `Tasks and events for ${dayLabel(day)}. Go back to Today to see what needs you now.`}>
+      <PageHeading title={pageTitle(day, now)} detail={pageTitleDate(day, now)} description={isToday ? 'What needs your attention now: overdue tasks and the ones planned for or due today and tomorrow, among your calendar events.' : `Tasks and events for ${dayLabel(day)}. Go back to Today to see what needs you now.`}>
         <NewTaskDialog />
       </PageHeading>
       <DayNav day={day} today={now} layout={layout} planned={canCombine} past={day < now} plan={plan} />

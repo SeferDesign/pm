@@ -441,11 +441,16 @@ extension View {
 struct PageTitle<Actions: View>: View {
     var title: String
     var subtitle: String?
+    /// Beside the title, on its line, smaller and quieter (Today's date, under "Tomorrow").
+    var detail: String?
     @ViewBuilder var actions: Actions
 
     private var heading: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(Theme.title).foregroundStyle(Theme.primary)
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(title).font(Theme.title).foregroundStyle(Theme.primary)
+                if let detail { Text(detail).font(.system(size: 15 * Theme.scale, weight: .medium)).foregroundStyle(Theme.secondary) }
+            }
             if let subtitle { Text(subtitle).font(Theme.small).foregroundStyle(Theme.secondary) }
         }
     }

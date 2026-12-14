@@ -69,6 +69,9 @@ export function pageTitle(day, today) {
   return dayLabel(day);
 }
 
+/** The date shown beside a title that is a name for the day ("Today", "Tomorrow", "Yesterday"): "Mon, Dec 15". Null when the title is the date itself. */
+export const pageTitleDate = (day, today) => (pageTitle(day, today) === dayLabel(day) ? null : dayLabel(day));
+
 /** The blocks on the screen as the edits (new start time and length by block id) leave them. */
 export function applyEdits(blocks, edits) {
   return blocks.filter((block) => !edits[block.id]?.removed).map((block) => {

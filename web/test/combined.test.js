@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { pageTitle } from '../lib/plan.js';
+import { pageTitle, pageTitleDate } from '../lib/plan.js';
 import { blockLabel, blockTaskIds, combinedRows, isPlanned } from '../lib/combined.js';
 
 const day = '2026-12-14';
@@ -47,4 +47,6 @@ test('the page is named for the day when it is near, else by its date', () => {
   assert.equal(pageTitle('2026-12-15', '2026-12-14'), 'Tomorrow');
   assert.equal(pageTitle('2026-12-13', '2026-12-14'), 'Yesterday');
   assert.equal(pageTitle('2026-12-16', '2026-12-14'), 'Wed, Dec 16');
+  assert.equal(pageTitleDate('2026-12-15', '2026-12-14'), 'Tue, Dec 15');
+  assert.equal(pageTitleDate('2026-12-16', '2026-12-14'), null);
 });

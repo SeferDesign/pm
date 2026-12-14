@@ -26,6 +26,13 @@ nonisolated extension Day {
     }
 }
 
+nonisolated extension Day {
+    /// The date shown beside a title that is a name for the day ("Today", "Tomorrow", "Yesterday"): "Mon, Dec 15". Nil when the title is the date itself.
+    static func pageTitleDate(_ day: String, today: String = Day.today()) -> String? {
+        relative(day, today: today) == short(day) ? nil : label(day)
+    }
+}
+
 nonisolated extension Plan {
     /// Where the day's plan stands, for a day's heading: "Booked: 3h across 3 blocks", "Proposed: …", "AI is planning…".
     var statusText: String {
