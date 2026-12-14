@@ -35,3 +35,16 @@ export function mergedText(row) {
   if (!followed) return '—';
   return `${row.merged} of ${followed} (${Math.round((row.merged / followed) * 100)}%)`;
 }
+
+/** What a connected agent thread is doing, in a word: its badge text, and the badge color (a `Badge` variant). */
+export const threadStatuses = {
+  working: { text: 'Running', variant: 'info' },
+  needs_you: { text: 'Waiting on you', variant: 'warning' },
+  idle: { text: 'Idle', variant: 'outline' },
+  settled: { text: 'Done', variant: 'success' }
+};
+
+/** The status of a thread, whatever T3 reported (an unknown word is shown as it came). */
+export function threadStatus(status) {
+  return threadStatuses[status] || { text: status || 'Unknown', variant: 'outline' };
+}
