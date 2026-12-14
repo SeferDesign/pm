@@ -91,6 +91,10 @@ export default function PlanView({ initial, past = false }) {
   // A block can go anywhere, even over a meeting (a note on its row says so), except on top of another block. The timeline shows red over a taken place.
   const placed = (block) => { const day = plan.days.find((item) => item.day === dayOfLocal(block.start_local)); return day ? placement(block, minutesOfLocal(block.start_local), { blocks: byDay(blocks, day.day), free: day.free }) : 'ok'; };
   const placeable = (day) => (block, start) => placement(block, start, { blocks: byDay(blocks, day.day), free: day.free });
+  const resizeBlock = (day) => (block, { start, minutes }) => {
+    if (placeable(day)({ ...block, minutes }, minutesOfLocal(`${block.start_local.slice(0, 11)}${start}`)) === 'blocked') { toast.error('That time is taken', { description: 'Another block is there.' }); return; }
+    edit(block.id, { start, minutes });
+  };
   const moveBlock = (day) => (block, start) => {
     if (placeable(day)(block, minutesOfLocal(`${block.start_local.slice(0, 11)}${start}`)) === 'blocked') { toast.error('That time is taken', { description: 'Another block is there.' }); return; }
     edit(block.id, { start });
@@ -166,7 +170,7 @@ export default function PlanView({ initial, past = false }) {
               <div className="relative">
                 <div className={drafting ? 'pointer-events-none opacity-45' : undefined} aria-busy={drafting}>
                   <DayTimeline events={day.events} blocks={dayBlocks} lunch={day.lunch} start={plan.settings.work_start} end={plan.settings.work_end} compact={plan.kind === 'week'} onEvent={locked || drafting ? null : toggleEvent}
-                    onMoveBlock={locked || drafting || busy ? null : moveBlock(day)} placement={placeable(day)} />
+                    onMoveBlock={locked || drafting || busy ? null : moveBlock(day)} onResizeBlock={locked || drafting || busy ? null : resizeBlock(day)} placement={placeable(day)} />
                 </div>
                 {drafting ? <PlanningOverlay engine={plan.device_request ? 'Apple FM, on a device' : 'Claude, through pm agent'} compact={plan.kind === 'week'} /> : null}
               </div>

@@ -2,7 +2,7 @@
 
 import { useRef, useState } from 'react';
 import { Lock } from 'lucide-react';
-import { draggedStart, layoutLanes, minutesOfLocal, toClock } from '../lib/plan.js';
+import { draggedStart, layoutLanes, resizedBlock, minutesOfLocal, toClock } from '../lib/plan.js';
 import { useClock, useLocalized } from './LocaleProvider.js';
 import { cn } from '../lib/utils.js';
 
@@ -20,9 +20,11 @@ const MIN_HEIGHT = 20;
  * (it snaps to five minutes and stays inside the day on view); `onMoveBlock(block, "HH:MM")` is told where it was dropped, and
  * `placement(block, minutes)` says how that spot fares ("ok", "busy": not free time, or "blocked": on another block): a busy spot is allowed and only
  * outlined in amber with a note, a blocked one shows red and the drop is refused.
+ * With `onResizeBlock`, the top and bottom edge of a block can be dragged to change when it starts or how long it is (the other edge stays);
+ * `onResizeBlock(block, { start: "HH:MM", minutes })` is told, and `placement` judges the new span the same way.
  * A locked block (`block.pinned`) shows a lock: a re-run keeps it where it is.
  */
-export default function DayTimeline({ events, blocks, start, end, lunch = null, compact = false, onEvent = null, onMoveBlock = null, placement = null }) {
+export default function DayTimeline({ events, blocks, start, end, lunch = null, compact = false, onEvent = null, onMoveBlock = null, onResizeBlock = null, placement = null }) {
   const clock12 = useClock();
   const said = useLocalized();
   // The block being dragged: where the pointer began, where it started, and where it would land now.
@@ -49,10 +51,11 @@ export default function DayTimeline({ events, blocks, start, end, lunch = null, 
     ...blocks.map((block) => ({ kind: 'block', key: `b${block.id}`, block, ...place(block) }))
   ].filter((item) => item.kind === 'block' || item.visible);
   const lanes = layoutLanes(items.map((item) => ({ top: item.top, bottom: item.top + item.height })));
-  const hold = (block) => (event) => {
-    if (!onMoveBlock || event.button > 0) return;
+  // A drag is the block as a whole ('move') or one of its edges ('top', 'bottom'): where the pointer began, and the block's start and length then.
+  const hold = (block, mode = 'move') => (event) => {
+    if (event.button > 0) return;
     event.currentTarget.setPointerCapture(event.pointerId);
-    held.current = { id: block.id, y: event.clientY, start: minutesOfLocal(block.start_local), moved: false };
+    held.current = { id: block.id, mode, y: event.clientY, start: minutesOfLocal(block.start_local), minutes: block.minutes, moved: false };
   };
   const dragTo = (block) => (event) => {
     const from_ = held.current;
@@ -60,16 +63,24 @@ export default function DayTimeline({ events, blocks, start, end, lunch = null, 
     const delta = ((event.clientY - from_.y) / PIXELS_PER_HOUR) * 60;
     if (!from_.moved && Math.abs(event.clientY - from_.y) < 4) return;
     from_.moved = true;
-    const at = draggedStart(from_.start, delta, block.minutes, { from, to });
-    setDrag({ id: block.id, start: at, how: placement ? placement(block, at) : 'ok' });
+    const next = from_.mode === 'move' ? { start: draggedStart(from_.start, delta, from_.minutes, { from, to }), minutes: from_.minutes } : resizedBlock(from_.start, from_.minutes, from_.mode, delta, { from, to });
+    setDrag({ id: block.id, ...next, how: placement ? placement({ ...block, minutes: next.minutes }, next.start) : 'ok' });
   };
   const drop = (block) => () => {
     const from_ = held.current;
     held.current = null;
     const landed = drag;
     setDrag(null);
-    if (from_?.moved && landed && landed.start !== from_.start) onMoveBlock(block, toClock(landed.start));
+    if (!from_?.moved || !landed || (landed.start === from_.start && landed.minutes === from_.minutes)) return;
+    if (from_.mode === 'move') onMoveBlock(block, toClock(landed.start));
+    else onResizeBlock(block, { start: toClock(landed.start), minutes: landed.minutes });
   };
+  // A handle on a block's edge takes the pointer for itself, so the block does not start moving too.
+  const edgeHandle = (block, mode) => (
+    <span aria-hidden="true" className={cn('absolute inset-x-0 z-10 h-2 cursor-ns-resize touch-none', mode === 'top' ? 'top-0' : 'bottom-0')}
+      onPointerDown={(event) => { event.stopPropagation(); hold(block, mode)(event); }} onPointerMove={(event) => { event.stopPropagation(); dragTo(block)(event); }}
+      onPointerUp={(event) => { event.stopPropagation(); drop(block)(); }} onPointerCancel={(event) => { event.stopPropagation(); held.current = null; setDrag(null); }} />
+  );
   const spot = (index, y, height) => ({ top: y, height, left: `${(lanes[index].lane / lanes[index].lanes) * 100}%`, width: `calc(${100 / lanes[index].lanes}% - 2px)` });
 
   return (
@@ -102,16 +113,19 @@ export default function DayTimeline({ events, blocks, start, end, lunch = null, 
           }
           const { block } = item;
           const dragging = drag?.id === block.id ? drag : null;
-          const style = spot(index, dragging ? top(dragging.start) : item.top, item.height);
+          const style = dragging ? spot(index, top(dragging.start), Math.max(top(dragging.start + dragging.minutes) - top(dragging.start), MIN_HEIGHT)) : spot(index, item.top, item.height);
           const shownStart = dragging ? toClock(dragging.start) : null;
-          const shownEnd = dragging ? toClock(dragging.start + block.minutes) : null;
+          const shownEnd = dragging ? toClock(Math.min(dragging.start + dragging.minutes, 24 * 60 - 1)) : null;
+          const draggable = Boolean(onMoveBlock);
           return (
             <div key={item.key} className={cn('absolute overflow-hidden rounded-sm border px-1.5 py-0.5 text-xs leading-tight shadow-xs',
               block.on_calendar ? 'border-success/40 bg-success-soft text-success' : 'border-info/40 bg-info-soft text-info',
               onMoveBlock && 'cursor-grab touch-none select-none', dragging && 'z-10 cursor-grabbing shadow-md', dragging?.how === 'blocked' && 'border-destructive bg-destructive/10 text-destructive', dragging?.how === 'busy' && 'border-warning/60 bg-warning-soft text-warning')} style={style}
-            onPointerDown={onMoveBlock ? hold(block) : undefined} onPointerMove={onMoveBlock ? dragTo(block) : undefined} onPointerUp={onMoveBlock ? drop(block) : undefined}
-            onPointerCancel={onMoveBlock ? () => { held.current = null; setDrag(null); } : undefined}
-            title={`${block.title} (${clock12(block.start_local)}–${clock12(block.end_local)})${block.reason ? `: ${said(block.reason)}` : ''}${block.pinned ? '. Locked: a re-run keeps it here' : ''}${onMoveBlock ? '. Drag to move it' : ''}`}>
+            onPointerDown={draggable ? hold(block) : undefined} onPointerMove={draggable ? dragTo(block) : undefined} onPointerUp={draggable ? drop(block) : undefined}
+            onPointerCancel={draggable ? () => { held.current = null; setDrag(null); } : undefined}
+            title={`${block.title} (${clock12(block.start_local)}–${clock12(block.end_local)})${block.reason ? `: ${said(block.reason)}` : ''}${block.pinned ? '. Locked: a re-run keeps it here' : ''}${draggable ? '. Drag to move it' : ''}${onResizeBlock ? ', or drag its top or bottom edge to change when it starts or ends' : ''}`}>
+              {onResizeBlock ? edgeHandle(block, 'top') : null}
+              {onResizeBlock ? edgeHandle(block, 'bottom') : null}
               <span className="flex items-start gap-1">
                 <span className="min-w-0 flex-1 font-medium">{block.title}</span>
                 {block.pinned ? <Lock className="mt-px size-3 shrink-0" aria-label="Locked" /> : null}

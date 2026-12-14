@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { applyEdits, placement, draggedStart, clock, localizeTimes, parseClock, dayLabel, following, layoutLanes, minutesOfLocal, planningDay, previous, toClock } from '../lib/plan.js';
+import { applyEdits, placement, resizedBlock, draggedStart, clock, localizeTimes, parseClock, dayLabel, following, layoutLanes, minutesOfLocal, planningDay, previous, toClock } from '../lib/plan.js';
 import { durationText } from '../lib/format.js';
 import { mondayOf } from '../lib/schedule.js';
 
@@ -35,6 +35,14 @@ test('a dragged block snaps to five minutes and stays in the day on view', () =>
   assert.equal(draggedStart(540, 17, 60), 555);
   assert.equal(draggedStart(540, -1000, 60, { from: 480, to: 1080 }), 480);
   assert.equal(draggedStart(540, 1000, 60, { from: 480, to: 1080 }), 1020);
+});
+
+test('dragging a block\'s top or bottom edge changes when it starts or how long it is, keeping the other edge', () => {
+  // A block 09:00 to 10:00 (540 for 60), in a day on view from 08:00 to 17:00.
+  const edge = (side, delta) => resizedBlock(540, 60, side, delta, { from: 480, to: 1020 });
+  assert.deepEqual([edge('top', -22), edge('top', 20), edge('bottom', 17), edge('bottom', -20)], [{ start: 520, minutes: 80 }, { start: 560, minutes: 40 }, { start: 540, minutes: 75 }, { start: 540, minutes: 40 }]);
+  // Never shorter than five minutes (the other edge stays), longer than eight hours, or out of the day on view.
+  assert.deepEqual([edge('top', 500), edge('bottom', -500), edge('top', -500), edge('bottom', 900)], [{ start: 595, minutes: 5 }, { start: 540, minutes: 5 }, { start: 480, minutes: 120 }, { start: 540, minutes: 480 }]);
 });
 
 test('a block can go anywhere, but is flagged outside free time and refused on another block', () => {

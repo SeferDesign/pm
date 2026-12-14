@@ -86,6 +86,26 @@ export function draggedStart(start, deltaMinutes, minutes, { from = 0, to = 24 *
   return Math.min(Math.max(snapped, from), Math.max(to - minutes, from));
 }
 
+/** The shortest and longest a block can be made by dragging its edge (the minutes field allows the same). */
+export const RESIZE_MIN = 5;
+export const RESIZE_MAX = 480;
+
+/**
+ * A block of `minutes` starting at `start` (minutes into the day) with its top or bottom edge dragged `deltaMinutes`: the other edge stays
+ * where it is, the dragged one snaps to `DRAG_STEP` and stays inside `from` to `to` and between `RESIZE_MIN` and `RESIZE_MAX` minutes long.
+ * Gives `{ start, minutes }`.
+ */
+export function resizedBlock(start, minutes, edge, deltaMinutes, { from = 0, to = 24 * 60 } = {}) {
+  const end = start + minutes;
+  const snap = (value) => Math.round(value / DRAG_STEP) * DRAG_STEP;
+  if (edge === 'top') {
+    const at = Math.min(Math.max(snap(start + deltaMinutes), from, end - RESIZE_MAX), end - RESIZE_MIN);
+    return { start: at, minutes: end - at };
+  }
+  const to_ = Math.max(Math.min(snap(end + deltaMinutes), to, start + RESIZE_MAX), start + RESIZE_MIN);
+  return { start, minutes: to_ - start };
+}
+
 /**
  * How a block fares starting at `start` (minutes into its day): "blocked" if it would run past the end of the day or sit on another of the day's
  * `blocks` (the plan keeps no two at once), "busy" if it is not wholly inside one of the day's `free` stretches (`{ start_local, end_local }`: on

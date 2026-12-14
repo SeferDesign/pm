@@ -12,6 +12,27 @@ nonisolated enum PlanDrag {
         return min(max(snapped, from), max(to - minutes, from))
     }
 
+    /// The shortest and longest a block can be made by dragging its edge (the minutes stepper allows the same).
+    static let shortest = 5
+    static let longest = 480
+
+    enum Edge { case top, bottom }
+
+    /// A block of `minutes` starting at `start` with its top or bottom edge dragged `delta` minutes: the other edge stays where it is, the dragged one
+    /// snaps to `step` and stays between `from` and `to` and between `shortest` and `longest` minutes long.
+    static func resized(start: Int, minutes: Int, edge: Edge, moved delta: Double, from: Int = 0, to: Int = 24 * 60) -> (start: Int, minutes: Int) {
+        let end = start + minutes
+        func snap(_ value: Double) -> Int { Int((value / Double(step)).rounded()) * step }
+        switch edge {
+        case .top:
+            let at = min(max(snap(Double(start) + delta), from, end - longest), end - shortest)
+            return (at, end - at)
+        case .bottom:
+            let to = max(min(snap(Double(end) + delta), to, start + longest), start + shortest)
+            return (start, to - start)
+        }
+    }
+
     /// How a block fares when it starts at a time.
     enum Placement { case ok, busy, blocked }
 

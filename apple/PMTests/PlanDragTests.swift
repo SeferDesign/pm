@@ -14,6 +14,16 @@ struct PlanDragTests {
         #expect(PlanDrag.start(540, moved: 1000, minutes: 60, from: 480, to: 1080) == 1020)
     }
 
+    @Test func draggingABlocksTopOrBottomEdgeChangesWhenItStartsOrHowLongItIsKeepingTheOtherEdge() {
+        func edge(_ side: PlanDrag.Edge, _ delta: Double) -> [Int] {
+            let result = PlanDrag.resized(start: 540, minutes: 60, edge: side, moved: delta, from: 480, to: 1020)
+            return [result.start, result.minutes]
+        }
+        #expect([edge(.top, -22), edge(.top, 20), edge(.bottom, 17), edge(.bottom, -20)] == [[520, 80], [560, 40], [540, 75], [540, 40]])
+        // Never shorter than five minutes (the other edge stays), longer than eight hours, or out of the day on view.
+        #expect([edge(.top, 500), edge(.bottom, -500), edge(.top, -500), edge(.bottom, 900)] == [[595, 5], [540, 5], [480, 120], [540, 480]])
+    }
+
     @Test func aBlockCanGoAnywhereButIsFlaggedOutsideFreeTimeAndRefusedOnAnotherBlock() {
         let free = [PlanSpan(startLocal: "2026-12-09T08:30", endLocal: "2026-12-09T10:00"), PlanSpan(startLocal: "2026-12-09T11:00", endLocal: "2026-12-09T16:30")]
         let mine = block("a", "09:00")
