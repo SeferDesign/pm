@@ -1,5 +1,5 @@
 import { addPullRequestStatus } from '../pulls.js';
-import { tooMany } from './limits.js';
+import { mapLimit, tooMany } from './limits.js';
 
 // GitHub: a project's open issues and pull requests, read with a token. Changes (start, done) live in writes.js.
 const repoPattern = /^[\w.-]+\/[\w.-]+$/;
@@ -70,26 +70,28 @@ const headersFor = (token) => ({ Accept: 'application/vnd.github+json', Authoriz
  */
 export async function fetchRepoIssues(repo, { token, fetch = globalThis.fetch, maxPages = 10, assignee = null } = {}) {
   if (!token) throw new Error('No GitHub token is set (GITHUB_TOKEN)');
-  const tasks = [];
-  let complete = false;
-  for (let page = 1; page <= maxPages; page += 1) {
-    const query = new URLSearchParams({ state: 'open', per_page: '100', page: String(page), ...(assignee && { assignee }) });
-    const response = await fetch(`https://api.github.com/repos/${repo}/issues?${query}`, { headers: headersFor(token), signal: AbortSignal.timeout(20_000) });
-    if (!response.ok) {
-      const body = await response.json().catch(() => null);
-      throw Object.assign(new Error(`GitHub ${repo}: ${body?.message || `HTTP ${response.status}`}`), { status: response.status });
+  const readIssues = async () => {
+    const tasks = [];
+    for (let page = 1; page <= maxPages; page += 1) {
+      const query = new URLSearchParams({ state: 'open', per_page: '100', page: String(page), ...(assignee && { assignee }) });
+      const response = await fetch(`https://api.github.com/repos/${repo}/issues?${query}`, { headers: headersFor(token), signal: AbortSignal.timeout(20_000) });
+      if (!response.ok) {
+        const body = await response.json().catch(() => null);
+        throw Object.assign(new Error(`GitHub ${repo}: ${body?.message || `HTTP ${response.status}`}`), { status: response.status });
+      }
+      const issues = await response.json();
+      tasks.push(...issues.map((issue) => mapIssue(repo, issue)));
+      if (issues.length < 100) return tasks;
     }
-    const issues = await response.json();
-    tasks.push(...issues.map((issue) => mapIssue(repo, issue)));
-    if (issues.length < 100) { complete = true; break; }
-  }
-  if (!complete) throw tooMany(`GitHub ${repo}`, maxPages * 100);
-  if (assignee) {
-    const known = new Set(tasks.map((task) => task.number));
-    tasks.push(...(await fetchOwnPulls(repo, assignee, { token, fetch, maxPages })).filter((task) => !known.has(task.number)));
-  }
-  await addParents(repo, tasks, { token, fetch });
-  tasks.note = await addPullRequestStatus(repo, tasks, { token, fetch });
+    throw tooMany(`GitHub ${repo}`, maxPages * 100);
+  };
+  // The pull requests that are yours are read while the assigned issues are (they are two lists, joined below).
+  const [tasks, own] = await Promise.all([readIssues(), assignee ? fetchOwnPulls(repo, assignee, { token, fetch, maxPages }) : []]);
+  const known = new Set(tasks.map((task) => task.number));
+  tasks.push(...own.filter((task) => !known.has(task.number)));
+  // Parents (issues) and checks (pull requests) are asked about different tasks, so they are asked together.
+  const [, note] = await Promise.all([addParents(repo, tasks, { token, fetch }), addPullRequestStatus(repo, tasks, { token, fetch })]);
+  tasks.note = note;
   return tasks;
 }
 
@@ -100,8 +102,8 @@ export async function fetchRepoIssues(repo, { token, fetch = globalThis.fetch, m
 export async function addParents(repo, tasks, { token, fetch = globalThis.fetch }) {
   const [owner, name] = repo.split('/');
   const issues = tasks.filter((task) => task.kind === 'issue');
-  for (let start = 0; start < issues.length; start += 50) {
-    const batch = issues.slice(start, start + 50);
+  const batches = Array.from({ length: Math.ceil(issues.length / 50) }, (_, index) => issues.slice(index * 50, index * 50 + 50));
+  await mapLimit(batches, 3, async (batch) => {
     const fields = batch.map((task) => `i${task.number}: issue(number: ${Number(task.number)}) { parent { number title repository { nameWithOwner } } }`).join('\n');
     try {
       const response = await fetch('https://api.github.com/graphql', {
@@ -111,7 +113,7 @@ export async function addParents(repo, tasks, { token, fetch = globalThis.fetch 
         signal: AbortSignal.timeout(20_000)
       });
       const found = (await response.json())?.data?.repository;
-      if (!found) continue;
+      if (!found) return;
       for (const task of batch) {
         const parent = found[`i${task.number}`]?.parent;
         if (!parent) continue;
@@ -122,5 +124,5 @@ export async function addParents(repo, tasks, { token, fetch = globalThis.fetch 
     } catch {
       // Leave this batch without parents.
     }
-  }
+  });
 }

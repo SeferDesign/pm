@@ -144,11 +144,12 @@ export async function fetchTargetTasks(targets, { token, fetch = globalThis.fetc
   if (!token) throw new Error('No ClickUp token is set (CLICKUP_API_TOKEN)');
   const named = [];
   const lists = new Map();
-  const teams = new Map();
-  for (const target of targets) {
-    const resolved = await resolveTarget(target, { token, fetch });
-    // The link that opens it in ClickUp needs the workspace; ask once per space.
-    if (resolved.spaceId && !teams.has(resolved.spaceId)) teams.set(resolved.spaceId, await teamOfSpace(resolved.spaceId, { token, fetch }));
+  // The targets are looked up together, and so are the workspaces of their spaces (the link that opens one in ClickUp needs it; once per space).
+  const resolvedTargets = await mapLimit(targets, listReads, (target) => resolveTarget(target, { token, fetch }));
+  const spaces = [...new Set(resolvedTargets.map((resolved) => resolved.spaceId).filter(Boolean))];
+  const teams = new Map(await mapLimit(spaces, listReads, async (spaceId) => [spaceId, await teamOfSpace(spaceId, { token, fetch })]));
+  for (const [index, target] of targets.entries()) {
+    const resolved = resolvedTargets[index];
     named.push({ kind: target.kind, id: target.id, name: resolved.name || null, url: clickupUrl(target, teams.get(resolved.spaceId)) });
     for (const list of resolved.lists) lists.set(list.id, list);
   }
@@ -165,10 +166,10 @@ export async function fetchTargetTasks(targets, { token, fetch = globalThis.fetc
   // looked up, a few at most.
   const missing = [...new Set([...tasks.values()].map((task) => task.parent_external_id).filter((id) => id && !tasks.has(id)))].slice(0, 20);
   const titles = new Map([...tasks.values()].map((task) => [task.external_id, task.title]));
-  for (const id of missing) {
+  await mapLimit(missing, listReads, async (id) => {
     const parent = await getJson(`${api}/task/${id}`, token, fetch, `task ${id}`).catch(() => null);
     if (parent?.name) titles.set(id, parent.name);
-  }
+  });
   for (const task of tasks.values()) {
     if (task.parent_external_id) task.parent_title = titles.get(task.parent_external_id) || null;
   }

@@ -97,3 +97,55 @@ test('a repository whose pull request checks the token cannot read still syncs, 
   await runSync(store, { sources: ['github'], settings: { githubToken: 'gh' }, fetch: fine });
   assert.deepEqual((await store.listSyncRuns())[0].notes, []);
 });
+
+test('sources and projects are read at the same time, and a slow or failing one does not hold up the rest', async () => {
+  const store = new MemoryStore();
+  const client = await store.createClient({ slug: 'acme', name: 'Acme' });
+  for (const name of ['a', 'b', 'c', 'd']) {
+    await store.createProject({ client_id: client.id, slug: name, name, github_repos: [`acme/${name}`], clickup_targets: name === 'a' ? [{ kind: 'list', id: '55' }] : [], assigned_only: false });
+  }
+  let inFlight = 0;
+  let peak = 0;
+  const fetch = async (url) => {
+    inFlight += 1;
+    peak = Math.max(peak, inFlight);
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    inFlight -= 1;
+    if (url.endsWith('/list/55')) return { ok: true, json: async () => ({ id: '55', name: 'Website' }) };
+    if (url.includes('clickup')) return { ok: true, json: async () => ({ last_page: true, tasks: [{ id: 'cu1', name: 'Copy', status: { status: 'to do', type: 'open' } }] }) };
+    if (url.includes('acme/c')) return { ok: false, status: 500, json: async () => ({ message: 'boom' }) };
+    const repo = url.match(/acme\/(\w)/)[1];
+    return { ok: true, json: async () => [{ number: 1, title: `${repo} issue`, state: 'open' }] };
+  };
+  const began = Date.now();
+  const results = await runSync(store, { sources: ['github', 'clickup'], settings: { githubToken: 'gh', clickupToken: 'pk' }, fetch });
+  const took = Date.now() - began;
+  // Four repositories and a ClickUp list read one after the other would take over 6 requests x 40 ms; together they take a few.
+  assert.ok(peak >= 4, `at most ${peak} requests at once`);
+  assert.ok(took < 200, `took ${took} ms`);
+  assert.deepEqual(Object.keys(results), ['github', 'clickup']);
+  assert.equal(results.clickup.ok, true);
+  // c failed, and a, b and d were still saved, each in its own scope.
+  assert.equal(results.github.ok, false);
+  assert.match(results.github.message, /^c: GitHub acme\/c: boom$/);
+  assert.deepEqual(store.tasks.filter((task) => task.source === 'github').map((task) => task.title).sort(), ['a issue', 'b issue', 'd issue']);
+});
+
+test('the limiter runs at most the number of jobs it is given, and starts them in order', async () => {
+  const { limiter } = await import('../src/sources/limits.js');
+  const gate = limiter(2);
+  const started = [];
+  let active = 0;
+  let peak = 0;
+  const jobs = [0, 1, 2, 3, 4].map((id) => gate(async () => {
+    started.push(id);
+    active += 1;
+    peak = Math.max(peak, active);
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    active -= 1;
+    return id * 2;
+  }));
+  assert.deepEqual(await Promise.all(jobs), [0, 2, 4, 6, 8]);
+  assert.deepEqual(started, [0, 1, 2, 3, 4]);
+  assert.equal(peak, 2);
+});

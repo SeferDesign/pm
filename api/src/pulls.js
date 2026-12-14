@@ -1,6 +1,8 @@
 // Following a pull request through: where its checks and review stand, what is failing or asked for, re-running failed checks,
 // and the prompts that send an agent back to fix them. GitHub only (a pull request is a GitHub thing).
 
+import { mapLimit } from './sources/limits.js';
+
 const endpoint = 'https://api.github.com';
 const headersFor = (token) => ({ Accept: 'application/vnd.github+json', Authorization: `Bearer ${token}`, 'User-Agent': 'seferpm', 'X-GitHub-Api-Version': '2022-11-28' });
 
@@ -42,9 +44,10 @@ const statusSelection = `isDraft headRefName reviewDecision mergeable
 export async function addPullRequestStatus(repo, tasks, { token, fetch = globalThis.fetch }) {
   const [owner, name] = repo.split('/');
   const pulls = tasks.filter((task) => task.kind === 'pr');
-  const errors = [];
-  for (let start = 0; start < pulls.length; start += 40) {
-    const batch = pulls.slice(start, start + 40);
+  const batches = Array.from({ length: Math.ceil(pulls.length / 40) }, (_, index) => pulls.slice(index * 40, index * 40 + 40));
+  // A few batches at once; what each said went wrong is kept with its batch, so the message does not depend on which answered first.
+  const trouble = await mapLimit(batches, 3, async (batch) => {
+    const errors = [];
     const fields = batch.map((task) => `p${task.number}: pullRequest(number: ${Number(task.number)}) { ${statusSelection} }`).join('\n');
     try {
       const data = await graphql(`query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { ${fields} } }`, { owner, name }, { token, fetch, errors });
@@ -53,7 +56,9 @@ export async function addPullRequestStatus(repo, tasks, { token, fetch = globalT
       // Leave this batch without status.
       errors.push({ message: error.message.replace(/^GitHub: /, '') });
     }
-  }
+    return errors;
+  });
+  const errors = trouble.flat();
   if (!errors.length) return null;
   return `Checks and reviews of its pull requests could not be read (${[...new Set(errors.map((error) => error.message))][0]}). The token needs read access to Pull requests, Commit statuses and Checks (a classic token, the repo scope).`;
 }
