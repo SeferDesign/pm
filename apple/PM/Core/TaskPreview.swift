@@ -5,11 +5,17 @@ import Foundation
 nonisolated struct TaskPreview: Equatable, Sendable {
     enum Item: String, CaseIterable, Identifiable, Sendable {
         // Raw values are what the decoder makes of the server's keys (`pull_request` arrives as `pullRequest`).
-        case agent, pullRequest, client, project, source, assigned, dates
+        case agent, pullRequest, client, project, source, sourceLogo, assigned, dates
         var id: String { rawValue }
 
         /// The key the server uses.
-        var key: String { self == .pullRequest ? "pull_request" : rawValue }
+        var key: String {
+            switch self {
+            case .pullRequest: "pull_request"
+            case .sourceLogo: "source_logo"
+            default: rawValue
+            }
+        }
 
         var title: String {
             switch self {
@@ -18,6 +24,7 @@ nonisolated struct TaskPreview: Equatable, Sendable {
             case .client: "Client"
             case .project: "Project"
             case .source: "Source"
+            case .sourceLogo: "Source logos"
             case .assigned: "Assigned to you"
             case .dates: "Dates"
             }
@@ -30,6 +37,7 @@ nonisolated struct TaskPreview: Equatable, Sendable {
             case .client: "The client the task is for."
             case .project: "The project the task belongs to."
             case .source: "Where the task comes from: GitHub, ClickUp, Linear or Jira."
+            case .sourceLogo: "Show each source's own logo. Off, a plain icon."
             case .assigned: "Who put the task on your list."
             case .dates: "The day it is planned for, when it is due, and how long it has sat idle."
             }

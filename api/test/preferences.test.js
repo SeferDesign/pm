@@ -79,7 +79,7 @@ test('a launch carries the terminal or editor of the person who queued it', asyn
 test('each person chooses what a task row shows, with everything on until they turn it off', async () => {
   const { one, two } = await setup();
   const first = (await one('GET', '/preferences')).json();
-  assert.deepEqual(first.task_preview_items, ['agent', 'pull_request', 'client', 'project', 'source', 'assigned', 'dates']);
+  assert.deepEqual(first.task_preview_items, ['agent', 'pull_request', 'client', 'project', 'source', 'source_logo', 'assigned', 'dates']);
   assert.ok(first.task_preview_items.every((item) => first.task_preview[item] === true));
   const saved = (await one('PATCH', '/preferences', { task_preview: { source: false, dates: false } })).json();
   assert.deepEqual(Object.entries(saved.task_preview).filter(([, shown]) => !shown).map(([item]) => item), ['source', 'dates']);

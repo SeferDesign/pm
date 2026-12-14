@@ -79,7 +79,7 @@ struct TaskPreviewTests {
         #expect(!off.shows(.client) && off.shows(.project))
         #expect(off.setting(.client, shown: true) == TaskPreview())
         #expect(TaskPreview.Item.pullRequest.key == "pull_request")
-        #expect(TaskPreview.Item.allCases.map(\.key) == ["agent", "pull_request", "client", "project", "source", "assigned", "dates"])
+        #expect(TaskPreview.Item.allCases.map(\.key) == ["agent", "pull_request", "client", "project", "source", "source_logo", "assigned", "dates"])
     }
 
     @Test func anAgentAndAPullRequestAreMarkedByIconAndName() throws {
