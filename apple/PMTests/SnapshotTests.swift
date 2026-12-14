@@ -57,6 +57,15 @@ struct SnapshotTests {
         #endif
     }
 
+    @Test @MainActor func appearanceSettings() async {
+        let form = Form { AppearanceSection(); TaskPreviewSection() }.formStyle(.grouped)
+        #if os(macOS)
+        for dark in [false, true] { await renderInWindow(form, name: "appearance", dark: dark, size: CGSize(width: 620, height: 700)) }
+        #else
+        for dark in [false, true] { render(form, name: "appearance-phone", dark: dark, size: CGSize(width: 390, height: 700)) }
+        #endif
+    }
+
     @Test @MainActor func toastCard() {
         let card = BannerCard(kind: .success, text: "Created Fix checkout redirect", action: BannerAction(label: "Open") {}, dismiss: {}).padding(24)
         for dark in [false, true] { render(card, name: "toast", dark: dark, size: CGSize(width: 420, height: 100)) }

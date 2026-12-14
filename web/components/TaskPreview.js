@@ -16,7 +16,7 @@ export function TaskPreviewProvider({ preview, children }) {
 export const useTaskPreview = () => useContext(PreviewContext);
 
 /** One switch for each thing a task's row can show. A choice applies at once and is saved with you. */
-export function TaskPreviewSettings() {
+export function TaskPreviewSettings({ sample }) {
   const router = useRouter();
   const saved = useTaskPreview();
   const [preview, setPreview] = useState(saved);
@@ -32,16 +32,19 @@ export function TaskPreviewSettings() {
     }
   };
   return (
-    <div className="grid gap-1">
-      {taskPreviewItems.map(([key, name, description]) => (
-        <label key={key} className="flex items-start gap-3 py-1.5">
-          <input type="checkbox" className="mt-1 size-4 shrink-0" checked={preview[key]} onChange={(event) => choose(key, event.target.checked)} />
-          <span className="min-w-0 flex-1">
-            <span className="block text-sm font-medium">{name}</span>
-            <span className="block text-sm text-muted-foreground">{description}</span>
-          </span>
-        </label>
-      ))}
+    <div className="grid gap-3">
+      {sample ? <TaskPreviewProvider preview={preview}>{sample}</TaskPreviewProvider> : null}
+      <div className="grid gap-1">
+        {taskPreviewItems.map(([key, name, description]) => (
+          <label key={key} className="flex items-start gap-3 py-1.5">
+            <input type="checkbox" className="mt-1 size-4 shrink-0" checked={preview[key]} onChange={(event) => choose(key, event.target.checked)} />
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-medium">{name}</span>
+              <span className="block text-sm text-muted-foreground">{description}</span>
+            </span>
+          </label>
+        ))}
+      </div>
     </div>
   );
 }
