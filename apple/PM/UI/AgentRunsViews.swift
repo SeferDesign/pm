@@ -37,6 +37,55 @@ struct AgentRunRow: View {
     }
 }
 
+/// The agent threads connected to a task: each opens its thread in T3 Code and says whether it is running, waiting on you, idle or done.
+struct TaskThreadsSection: View {
+    var threads: [TaskThread]
+
+    private func tone(_ status: String?) -> Color {
+        switch status {
+        case "working": Theme.inProgress
+        case "needs_you": Theme.accent
+        case "settled": Theme.success
+        default: Theme.secondary
+        }
+    }
+
+    var body: some View {
+        if !threads.isEmpty {
+            VStack(alignment: .leading, spacing: 4) {
+                Divider().overlay(Theme.divider)
+                Text("Agents in T3 Code").font(Theme.heading)
+                ForEach(threads) { thread in
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 6) {
+                            Circle().fill(tone(thread.status)).frame(width: 7, height: 7).accessibilityHidden(true)
+                            Text(thread.statusText).foregroundStyle(tone(thread.status))
+                            Spacer(minLength: 0)
+                        }
+                        .font(Theme.small)
+                        if let link = thread.link, !link.isEmpty {
+                            Button { AgentLinks.open(link) } label: { Label(thread.displayTitle, icon: "external-link") }
+                                .buttonStyle(.plain).foregroundStyle(Theme.accent).font(Theme.body).lineLimit(2)
+                                .help("Open the thread in T3 Code")
+                        } else {
+                            Text(thread.displayTitle).font(Theme.body)
+                        }
+                        FlowLayout(spacing: 8) {
+                            if let pull = thread.prUrl.flatMap(URL.init(string:)) { Link("Pull request", destination: pull).foregroundStyle(Theme.accent) }
+                            if let checked = thread.checkedAt.flatMap(ISO8601DateFormatter.moment) {
+                                Text("checked \(checked.formatted(.relative(presentation: .named)))").foregroundStyle(Theme.tertiary)
+                            }
+                        }
+                        .font(Theme.small)
+                    }
+                    .padding(.vertical, 4)
+                    if thread.id != threads.last?.id { Divider().overlay(Theme.divider) }
+                }
+            }
+        }
+    }
+}
+
 /// The runs made on a task, under its description. Nothing at all while it has none.
 struct AgentRunsSection: View {
     @Environment(AppSession.self) private var session

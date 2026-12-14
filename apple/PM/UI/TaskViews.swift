@@ -417,6 +417,8 @@ private struct TaskDetailBody: View {
                     .disabled(task.projectRepoPath == nil)
                     .help(task.projectRepoPath == nil ? "Set a repository folder on the project first (on the web: project settings)." : "Starts an agent for this task in the app chosen in Settings or for the project, or opens the T3 Code thread already working on it")
 
+                TaskThreadsSection(threads: detail.threadStates)
+
                 if let pr = task.prStatus {
                     Divider().overlay(Theme.divider)
                     Text("Pull request").font(Theme.heading)

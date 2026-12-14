@@ -379,6 +379,8 @@ what pm has told you (the new ones marked; tap one to open its task or page, or 
 app, model and kind, how many ended in a merged pull request, and the latest runs. A task also lists the runs made on it, under its
 description. Only T3 Code threads are followed after they start, so a run in another app counts as not followed.
 
+**Agents in T3 Code**: a task connected to agent threads lists them near the top of its page (as the web app does), each with whether it is *Running*, *Waiting on you*, *Idle* or *Done*, a link that opens the thread in T3 Code (the Mac's app, or the web link on an iPhone or iPad), its pull request, and when pm last checked it.
+
 ## Shortcuts, Siri and Spotlight
 
 The app offers App Intents on the Mac, iPhone and iPad, so Siri, Spotlight and the Shortcuts app can use pm without opening it:

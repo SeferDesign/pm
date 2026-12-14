@@ -2,7 +2,7 @@ import Link from 'next/link';
 import { getApiData, getLinks } from '../../../lib/api.js';
 import NewNoteButton from '../../../components/NewNoteButton.js';
 import { NotesSection } from '../../../components/PmNotesList.js';
-import { appLink, canHaveSubtasks, costText, emptyValue, formatDate, linkTarget, plural, shownState, sourceLabels, sourceUrl, stateLabels, taskDates, timeAgo, tokensText } from '../../../lib/format.js';
+import { canHaveSubtasks, costText, emptyValue, formatDate, linkTarget, plural, shownState, sourceLabels, sourceUrl, stateLabels, taskDates, timeAgo, tokensText } from '../../../lib/format.js';
 import CopyButton from '../../../components/CopyButton.js';
 import BrandIcon from '../../../components/BrandIcon.js';
 import { Badge } from '../../../components/ui/badge.js';
@@ -12,6 +12,7 @@ import PullRequestActions from '../../../components/PullRequestActions.js';
 import PullRequestStanding from '../../../components/PullRequestStanding.js';
 import TaskDescription from '../../../components/TaskDescription.js';
 import TaskLaunchButtons from '../../../components/TaskLaunchButtons.js';
+import TaskThreads from '../../../components/TaskThreads.js';
 import AgentRuns from '../../../components/AgentRuns.js';
 import AssignedToYou from '../../../components/AssignedToYou.js';
 import TaskList, { TaskRow } from '../../../components/TaskList.js';
@@ -32,6 +33,7 @@ export default async function TaskPage({ params }) {
       <AssignedToYou task={task} />
       <ul className="task-list"><TaskRow key={`${task.id}-${task.updated_at}`} task={task} links={links} detail /></ul>
       {task.kind === 'pr' ? <PullRequestActions task={task} /> : null}
+      <TaskThreads threads={task.thread_states} />
       <dl className="fact-list">
         {task.blocked_by?.length ? <><dt>Blocked by</dt><dd>{task.blocked_by.map((blocker) => `${blocker.id} ${blocker.title}`).join('; ')}</dd></> : null}
         {task.recurring ? <><dt>Repeats</dt><dd>{task.recurring_label || 'On a schedule'}</dd></> : null}
@@ -84,23 +86,6 @@ export default async function TaskPage({ params }) {
         <section className="grid gap-2">
           <h2 className="text-lg font-semibold">Agent runs</h2>
           <AgentRuns runs={runs.data} />
-        </section>
-      ) : null}
-      {task.thread_states?.length ? (
-        <section className="grid gap-2">
-          <h2 className="text-lg font-semibold">Agents in T3 Code</h2>
-          <ul className="task-list">
-            {task.thread_states.map((thread) => (
-              <li key={thread.id} className="task-row">
-                <a href={appLink(thread.link)} className="task-title hover:underline">{thread.title || thread.thread_id}</a>
-                <div className="task-meta shrink-0 sm:ml-auto">
-                  <span>{{ needs_you: 'needs you', working: 'working', idle: 'idle', settled: 'done with' }[thread.status] || thread.status}</span>
-                  {thread.pr_url ? <a href={thread.pr_url} {...linkTarget(thread.pr_url)} className="hover:text-foreground">pull request</a> : null}
-                  <span>checked {timeAgo(thread.checked_at)}</span>
-                </div>
-              </li>
-            ))}
-          </ul>
         </section>
       ) : null}
       {task.subtasks?.length || canHaveSubtasks(task) ? (
