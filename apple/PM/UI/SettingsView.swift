@@ -299,6 +299,9 @@ private struct AboutSection: View {
             if let message = session.updateStatus.message {
                 Label(message, icon: "triangle-alert").font(Theme.small).foregroundStyle(session.updateStatus == .required ? Theme.danger : Theme.inProgress)
             }
+            #if !os(macOS)
+            UpdateFromMacRows()
+            #endif
         }
     }
 }

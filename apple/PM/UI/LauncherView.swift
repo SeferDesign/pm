@@ -23,6 +23,8 @@ struct LauncherItem: Identifiable, Hashable {
         case recordMeeting
         /// Opens the newest release on GitHub, when this build is behind it.
         case openRelease
+        /// iPhone and iPad: installs the newer build your Mac is serving over Tailscale (`make send-iphone`).
+        case installBuild
     }
 
     var id: String
@@ -270,6 +272,10 @@ final class LauncherModel {
                 list.append(LauncherItem(id: "update-available", section: "Update", title: "Update available: \(release.version)", subtitle: "You have \(BuildStatus.running). Open the release on GitHub",
                                          icon: "download", tint: Theme.inProgress, kind: .command(.openRelease)))
             }
+            if let build = BuildUpdates.shared.available {
+                list.append(LauncherItem(id: "mac-build", section: "Update", title: "Install the new build from your Mac", subtitle: "\(build.version), build \(build.build). You have \(MacBuildAddress.running)",
+                                         icon: "download", tint: Theme.inProgress, kind: .command(.installBuild)))
+            }
             list += commands
             if let plan = todaysPlan, !plan.isDrafting {
                 list += plan.blocks.sorted { $0.startLocal < $1.startLocal }.prefix(5).map { block in
@@ -470,6 +476,9 @@ final class LauncherModel {
         case .openRelease:
             close()
             if let link = session.buildStatus.latest?.link { Platform.open(link) }
+        case .installBuild:
+            close()
+            BuildUpdates.shared.install()
         }
     }
 }

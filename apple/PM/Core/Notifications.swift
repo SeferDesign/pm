@@ -144,10 +144,13 @@ nonisolated enum NotificationLink: Equatable {
     case connections(ConnectionsTab)
     case settings
     case external(URL)
+    /// A build waiting on your Mac, as the tailnet address that serves it: opens iOS's install prompt (`BuildUpdates`).
+    case install(URL)
 
     /// Reads a web path (`/tasks/12`, `/upcoming`, `/`) as a place in the app, or an absolute address as an external one.
     static func target(_ url: String?) -> NotificationLink? {
         guard let url = url?.trimmingCharacters(in: .whitespaces), !url.isEmpty else { return nil }
+        if url.lowercased().hasPrefix("itms-services://") { return MacBuildAddress.origin(fromInstall: url).map(install) }
         if url.lowercased().hasPrefix("http://") || url.lowercased().hasPrefix("https://") { return URL(string: url).map(external) }
         let parts = url.split(separator: "?").first.map(String.init)?.split(separator: "/").map(String.init) ?? []
         switch parts.first {

@@ -12,7 +12,7 @@ import { observeTask } from '../src/notifications/observe.js';
 import { taskNotifications, overdueSince } from '../src/notifications/detect.js';
 import { defaultNotificationSettings, inQuietHours, normalizeNotificationSettings } from '../src/notifications/settings.js';
 import { apnsConfig, createApnsSender, providerToken } from '../src/notifications/apns.js';
-import { appLink, messagesFor, renderEmail } from '../src/notifications/deliver.js';
+import { appLink, installLink, messagesFor, renderEmail, tailnetOrigin } from '../src/notifications/deliver.js';
 import { runSync } from '../src/sync.js';
 
 const quiet = { log: () => {}, error: () => {}, warn: () => {}, info: () => {} };
@@ -389,6 +389,26 @@ test('a test goes to the channels chosen and says what happened to each', async 
   assert.equal(mail[0].message.title, 'pm test notification');
   assert.equal(pushes.length, 1);
   assert.equal((await store.listNotifications({ userId: 1 })).length, 1, 'the Mac and the inbox get it too');
+});
+
+test('a build served on the tailnet is pushed at once, to be installed with a tap, and only for a tailnet address', async () => {
+  const { one, two, pushes, store } = await setup();
+  const body = { url: 'https://my-mac.my-tailnet.ts.net:38443/', version: '2026.12.118', build: '2612141253' };
+  assert.equal((await one('POST', '/notifications/build', body)).statusCode, 409, 'push has to be chosen first');
+  await choose(one, { channel: 'push', quiet_hours: true, quiet_start: '00:00', quiet_end: '23:59' });
+  assert.deepEqual((await one('POST', '/notifications/build', body)).json(), { push: 'No iPhone or iPad is registered' });
+  await one('POST', '/notifications/devices', { token: 'ab'.repeat(32) });
+  assert.deepEqual((await one('POST', '/notifications/build', body)).json(), { push: 'sent to 1 device' });
+  assert.equal(pushes.length, 1, 'quiet hours do not hold it');
+  assert.equal(pushes[0].message.url, 'itms-services://?action=download-manifest&url=https://my-mac.my-tailnet.ts.net:38443/manifest.plist');
+  assert.equal(pushes[0].message.body, '2026.12.118 · build 2612141253. Tap to install.');
+  assert.equal((await store.listNotifications({ userId: 1 })).length, 0, 'it is not kept in the inbox or handed to the Mac');
+  for (const url of ['http://my-mac.my-tailnet.ts.net', 'https://example.com/', 'https://evil.ts.net.example.com', 'https://user:pw@a.ts.net', 'nonsense', undefined]) {
+    assert.equal((await one('POST', '/notifications/build', { ...body, url })).statusCode, 400, String(url));
+  }
+  assert.equal((await two('POST', '/notifications/build', body)).statusCode, 409, 'each person pushes to their own devices');
+  assert.equal(tailnetOrigin('https://a.ts.net:1/x?y'), 'https://a.ts.net:1');
+  assert.equal(installLink('https://a.ts.net'), 'itms-services://?action=download-manifest&url=https://a.ts.net/manifest.plist');
 });
 
 // ------------------------------------------------------------------------------------------------------------------ APNs

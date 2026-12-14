@@ -28,6 +28,10 @@ struct RootView: View {
         }
         // On screen, ask the server often whether anything changed (and coming back to the app asks straight away).
         .task(id: scenePhase) { await session.watchChanges(active: scenePhase == .active) }
+        #if !os(macOS)
+        // A build sent from your Mac over Tailscale (`make send-iphone`): ask it when the app comes to the front, so Settings and the launcher know.
+        .task(id: scenePhase) { if scenePhase == .active { await BuildUpdates.shared.check() } }
+        #endif
         .onOpenURL { router.handle($0) }
         // A notification that launched the app waits for this moment to open what it points at.
         .onAppear { NotificationOpener.windowReady() }

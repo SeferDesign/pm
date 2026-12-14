@@ -46,6 +46,12 @@ enum NotificationOpener {
             #else
             router.showSettings = true
             #endif
+        case .install(let origin):
+            // A build for the iPhone; the Mac has nothing to install it on.
+            #if !os(macOS)
+            BuildUpdates.shared.remember(origin)
+            BuildUpdates.shared.install()
+            #endif
         case .external(let address):
             #if os(macOS)
             NSWorkspace.shared.open(address)
