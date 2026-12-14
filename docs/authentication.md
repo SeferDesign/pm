@@ -65,7 +65,7 @@ refuses a cookie-authenticated change that does not come from one of them.
 ## Limits on guessing
 
 - **Per address:** sign-in, the other `/v1/auth` writes, password reset (5 per 15 minutes) and OAuth app registration each have their own limit per
-  address, and the API as a whole has one per signed-in user. The web app passes the visitor's address on to the API (`X-Forwarded-For`, from
+  address, and the API as a whole has one per signed-in user or credential (1200 a minute, `API_RATE_LIMIT`). The web app passes the visitor's address on to the API (`X-Forwarded-For`, from
   Caddy), so the limits count each visitor and not the web server as a whole; the API trusts that header only from its one proxy (`TRUST_PROXY=1`).
 - **Per account:** after 10 failed password sign-ins for one email in 15 minutes, that account is refused (429, with `Retry-After`) from every address
   until the 15 minutes have passed, and a good sign-in starts the count again. Passkeys, API keys and signed-in sessions are not affected. The count is
