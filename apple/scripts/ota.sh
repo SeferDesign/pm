@@ -54,7 +54,8 @@ if [[ -z "$HOST" ]]; then
   echo "Tailscale is not connected, or HTTPS certificates are off for your tailnet (admin console -> DNS -> HTTPS Certificates)." >&2
   exit 1
 fi
-URL="https://$HOST:$PORT"
+URL="https://$HOST"
+[[ "$PORT" == "443" ]] || URL="$URL:$PORT"
 
 case "$action" in
   stop)
@@ -122,12 +123,27 @@ PLIST
   bundle_id="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app_info")"
   short_version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app_info")"
 
-  # Replace what is served in one step, so a phone that is installing never sees half of two builds.
+  # Replace the build in one step, so a phone that is installing never sees half of two builds.
   staging="$APPLE_DIR/build/ota-staging"
   rm -rf "$staging"
   mkdir -p "$staging"
-  cp "$ipa" "$staging/PM.ipa"
-  cat > "$staging/manifest.plist" <<PLIST
+  cp "$ipa" "$staging/PM-$build_number.ipa"
+  printf '{"version":"%s","build":"%s","short_version":"%s","bundle_id":"%s","built_at":"%s"}\n' \
+    "$pm_version" "$build_number" "$short_version" "$bundle_id" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$staging/latest.json"
+  rm -rf "$OUT.old"
+  [[ ! -d "$OUT" ]] || mv "$OUT" "$OUT.old"
+  mv "$staging" "$OUT"
+  rm -rf "$OUT.old"
+fi
+
+[[ -f "$OUT/latest.json" ]] || { echo "Nothing to serve in $OUT. Run without OTA_BUILD=0 first." >&2; exit 1; }
+
+# The page and the manifest name this Mac and port, so they are written on every run, not only after a build.
+read -r pm_version build_number short_version bundle_id < <(python3 -c '
+import json, sys
+d = json.load(open(sys.argv[1]))
+print(d["version"], d["build"], d["short_version"], d["bundle_id"])' "$OUT/latest.json")
+cat > "$OUT/manifest.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -139,7 +155,7 @@ PLIST
       <array>
         <dict>
           <key>kind</key><string>software-package</string>
-          <key>url</key><string>$URL/PM.ipa?v=$build_number</string>
+          <key>url</key><string>$URL/PM-$build_number.ipa</string>
         </dict>
       </array>
       <key>metadata</key>
@@ -154,10 +170,7 @@ PLIST
 </dict>
 </plist>
 PLIST
-  cat > "$staging/latest.json" <<JSON
-{"version":"$pm_version","build":"$build_number","built_at":"$(date -u +%Y-%m-%dT%H:%M:%SZ)"}
-JSON
-  cat > "$staging/index.html" <<HTML
+cat > "$OUT/index.html" <<HTML
 <!doctype html>
 <html lang="en">
 <head>
@@ -175,18 +188,11 @@ JSON
 <body>
 <h1>PM $pm_version</h1>
 <p>Build $build_number</p>
-<a class="install" href="itms-services://?action=download-manifest&amp;url=$URL/manifest.plist?v=$build_number">Install</a>
+<a class="install" href="itms-services://?action=download-manifest&amp;url=$URL/manifest.plist">Install</a>
+<p style="margin-top:24px;font-size:14px">Open this page in Safari.</p>
 </body>
 </html>
 HTML
-  mkdir -p "$OUT"
-  rm -rf "$OUT.old"
-  [[ ! -d "$OUT" ]] || mv "$OUT" "$OUT.old"
-  mv "$staging" "$OUT"
-  rm -rf "$OUT.old"
-fi
-
-[[ -f "$OUT/index.html" ]] || { echo "Nothing to serve in $OUT. Run without OTA_BUILD=0 first." >&2; exit 1; }
 
 # A plain static server on this Mac only; Tailscale puts HTTPS in front of it.
 if ! { [[ -f "$PID_FILE" ]] && kill -0 "$(cat "$PID_FILE")" 2>/dev/null; }; then
