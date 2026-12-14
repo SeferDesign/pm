@@ -1,9 +1,10 @@
 import Link from 'next/link';
-import { Clock } from 'lucide-react';
+import { Clock, Utensils } from 'lucide-react';
 import { blockLabel } from '../lib/combined.js';
 import { durationText } from '../lib/format.js';
 import { EventRow } from './EventList.js';
 import { TaskRow } from './TaskList.js';
+import { Badge } from './ui/badge.js';
 import { Clocked } from './Clocked.js';
 
 /** A block of the plan: whose time it is ("Client - Project"), for how long, and when. */
@@ -22,6 +23,20 @@ function BlockCell({ block, tasks }) {
   );
 }
 
+/** The lunch the plan assumed: nothing on your calendar says lunch, so it keeps the time clear. Quiet, dashed as the plan's timeline draws it. */
+function LunchRow({ lunch }) {
+  return (
+    <div className="px-2 py-1.5">
+      <div className="flex min-h-9 items-center gap-3 rounded-md border border-dashed border-border px-2 text-sm text-muted-foreground">
+        <Utensils className="size-4 shrink-0" aria-hidden="true" />
+        <span>Lunch</span>
+        <Badge variant="outline" className="px-1.5 py-0 text-[11px] font-normal" title="Kept clear because nothing on your calendar says lunch">Assumed</Badge>
+        <span className="ml-auto inline-flex items-center gap-1 text-xs"><Clock className="size-3" aria-hidden="true" /><Clocked from={lunch.start_local} to={lunch.end_local} /></span>
+      </div>
+    </div>
+  );
+}
+
 /**
  * Today's combined view: two equal columns, the day's tasks on the left and the plan's blocks on the right, each task beside its own
  * block, with the calendar's events across both (see `combinedRows`). A task shows no client or project here: the block says whose it is.
@@ -30,7 +45,9 @@ export default function CombinedDay({ rows, day, links }) {
   return (
     <section aria-label="Tasks and plan">
       <div className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">
-        {rows.map((row) => row.kind === 'event' ? (
+        {rows.map((row) => row.kind === 'lunch' ? (
+          <LunchRow key="lunch" lunch={row.lunch} />
+        ) : row.kind === 'event' ? (
           <ul key={`event-${row.event.key}`} className="task-list rounded-none border-0"><EventRow event={row.event} day={day} /></ul>
         ) : (
           <div key={row.kind === 'task' ? `task-${row.task.id}` : `block-${row.block.id}`} className="grid md:grid-cols-2">

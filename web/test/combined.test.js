@@ -7,7 +7,7 @@ const day = '2026-12-14';
 const task = (id, fields = {}) => ({ id, state: 'open', title: `Task ${id}`, ...fields });
 const event = (key, start, end, fields = {}) => ({ key, title: key, all_day: false, start_local: `${day}T${start}`, end_local: `${day}T${end}`, days: [day], ...fields });
 const block = (id, start, end, fields = {}) => ({ id, title: id, start_local: `${day}T${start}`, end_local: `${day}T${end}`, minutes: 60, ...fields });
-const names = (rows) => rows.map((row) => (row.kind === 'event' ? `event:${row.event.key}` : row.kind === 'task' ? `task:${row.task.id}` : `block:${row.block.id}[${row.tasks.map((item) => item.id)}]`));
+const names = (rows) => rows.map((row) => (row.kind === 'event' ? `event:${row.event.key}` : row.kind === 'task' ? `task:${row.task.id}` : row.kind === 'lunch' ? 'lunch' : `block:${row.block.id}[${row.tasks.map((item) => item.id)}]`));
 
 test('tasks sit beside their blocks and events fall in time order', () => {
   const rows = combinedRows({
@@ -22,6 +22,11 @@ test('tasks sit beside their blocks and events fall in time order', () => {
 test('a block with no task in the list keeps its row, an event at a block\'s time comes first, and other days\' blocks are left out', () => {
   const rows = combinedRows({ day, tasks: [], events: [event('call', '09:00', '09:30')], blocks: [block('b1', '09:00', '10:00', { task_id: 9 }), { ...block('later', '09:00', '10:00'), start_local: '2026-12-15T09:00' }] });
   assert.deepEqual(names(rows), ['event:call', 'block:b1[]']);
+});
+
+test('the assumed lunch sits in time order across both columns', () => {
+  const rows = combinedRows({ day, tasks: [], events: [], blocks: [block('am', '09:00', '11:30'), block('pm', '13:00', '14:00')], lunch: { start_local: `${day}T12:00`, end_local: `${day}T12:30` } });
+  assert.deepEqual(names(rows), ['block:am[]', 'lunch', 'block:pm[]']);
 });
 
 test('a block says Client - Project, or its own title when the tasks differ or there are none', () => {

@@ -405,7 +405,8 @@ struct SnapshotTests {
                      task(5, "Consider moving the PDF flows to the website", due: Day.adding(-2, to: today))]
         let rows = CombinedDay.rows(day: today, today: today, tasks: tasks,
                                     events: [event("a", "Workout", "08:30", "09:30"), event("b", "Meeting with Ron Worth", "13:00", "13:30")],
-                                    blocks: [block("b1", "Meal Plans", "09:30", "12:30", minutes: 180, tasks: [1, 2, 3]), block("b2", "Flashcut CNC: Revamp", "14:00", "15:00", minutes: 60, tasks: [4])])
+                                    blocks: [block("b1", "Meal Plans", "09:30", "12:30", minutes: 180, tasks: [1, 2, 3]), block("b2", "Flashcut CNC: Revamp", "14:00", "15:00", minutes: 60, tasks: [4])],
+                                    lunch: PlanSpan(startLocal: "\(today)T12:30", endLocal: "\(today)T13:00"))
         for dark in [true, false] {
             #if os(macOS)
             await renderInWindow(ScrollView { CombinedDayView(rows: rows) }, name: "today-combined", dark: dark, size: CGSize(width: 1000, height: 560))

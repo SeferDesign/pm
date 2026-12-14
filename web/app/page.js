@@ -50,7 +50,8 @@ async function Listing({ day, now, open, held, finished, links, plan = null, com
   const combinedList = combined && !loading ? combinedRows({
     day, today: now, events,
     tasks: open.filter((task) => scheduledDay(task) === day || (isToday && scheduledDay(task) && scheduledDay(task) < now)).sort((left, right) => scheduledDay(left).localeCompare(scheduledDay(right))),
-    blocks: plan.blocks
+    blocks: plan.blocks,
+    lunch: plan.days?.find((entry) => entry.day === day)?.lunch || null
   }) : null;
   const sections = combinedList ? (isToday ? [{ name: 'tomorrow', title: bucketLabels.tomorrow, rows: agenda(tomorrow, onDay(tomorrow)), day: tomorrow, folded: true }] : []) : isToday ? [
     { name: 'overdue', title: bucketLabels.overdue, rows: dayAgenda({ day: now, today: now, tasks: open.filter((task) => scheduledDay(task) && scheduledDay(task) < now) }), danger: true },

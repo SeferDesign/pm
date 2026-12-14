@@ -23,6 +23,7 @@ struct CombinedDayTests {
             case .event(let entry): "event:\(entry.event.key)"
             case .task(let task): "task:\(task.id)"
             case .slot(let block, let tasks): "block:\(block.id)[\(tasks.map { String($0.id) }.joined(separator: ","))]"
+            case .lunch: "lunch"
             }
         }
     }
@@ -45,6 +46,12 @@ struct CombinedDayTests {
         other.startLocal = "2026-12-15T09:00"
         let rows = CombinedDay.rows(day: day, today: day, tasks: [], events: [event("call", "09:00", "09:30")], blocks: [block("b1", "09:00", "10:00"), other])
         #expect(names(rows) == ["event:call", "block:b1[]"])
+    }
+
+    @Test func theAssumedLunchSitsInTimeOrderAcrossBothColumns() {
+        let span = PlanSpan(startLocal: "\(day)T12:00", endLocal: "\(day)T12:30")
+        let rows = CombinedDay.rows(day: day, today: day, tasks: [], events: [], blocks: [block("am", "09:00", "11:30"), block("pm", "13:00", "14:00")], lunch: span)
+        #expect(names(rows) == ["block:am[]", "lunch", "block:pm[]"])
     }
 
     @Test func aBlockSaysWhoseTimeItIsOrItsOwnTitle() {

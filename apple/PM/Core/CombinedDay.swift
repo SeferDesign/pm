@@ -8,12 +8,15 @@ nonisolated enum CombinedRow: Identifiable, Hashable, Sendable {
     case task(PMTask)
     /// A block of the plan (right) beside the tasks it is time for (left; none for a block that is not for a task in the list).
     case slot(PlanBlock, [PMTask])
+    /// The lunch the plan assumed (nothing on the calendar says lunch, so it kept the time clear): across both columns.
+    case lunch(PlanSpan)
 
     var id: String {
         switch self {
         case .event(let entry): "event-\(entry.id)"
         case .task(let task): "task-\(task.id)"
         case .slot(let block, _): "block-\(block.id)"
+        case .lunch: "lunch"
         }
     }
 }
@@ -67,8 +70,8 @@ nonisolated enum CombinedDay {
     }
 
     /// All-day events first, then the tasks that have no block (late and important first, as on Today), then by the clock the day's timed
-    /// events and the plan's blocks, each with the tasks it is for: a task is beside the first block that holds it. An event at the time of a block comes first.
-    static func rows(day: String, today: String = Day.today(), tasks: [PMTask], events: [CalendarEvent], blocks: [PlanBlock]) -> [CombinedRow] {
+    /// events, the lunch the plan assumed and the plan's blocks, each block with the tasks it is for: a task is beside the first block that holds it. An event at the time of a block comes first.
+    static func rows(day: String, today: String = Day.today(), tasks: [PMTask], events: [CalendarEvent], blocks: [PlanBlock], lunch: PlanSpan? = nil) -> [CombinedRow] {
         let dayBlocks = blocks.enumerated().filter { Clock.day($0.element.startLocal) == day }.sorted { ($0.element.startLocal, $0.offset) < ($1.element.startLocal, $1.offset) }.map(\.element)
         let byId = Dictionary(tasks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         var claimed = Set<Int>()
@@ -89,7 +92,8 @@ nonisolated enum CombinedDay {
         func minutes(_ event: CalendarEvent) -> Int { Clock.day(event.startLocal) == day ? Clock.minutes(event.startLocal) : 0 }
         let timed: [(row: CombinedRow, minutes: Int, kind: Int)] =
             dayEvents.filter { !$0.allDay }.map { (.event(EventEntry(event: $0, day: day)), minutes($0), 0) }
-            + slots.map { (.slot($0.block, $0.tasks), Clock.minutes($0.block.startLocal), 1) }
+            + (lunch.map { [(.lunch($0), Clock.minutes($0.startLocal), 1)] } ?? [])
+            + slots.map { (.slot($0.block, $0.tasks), Clock.minutes($0.block.startLocal), 2) }
         let rest = timed.enumerated().sorted { ($0.element.minutes, $0.element.kind, $0.offset) < ($1.element.minutes, $1.element.kind, $1.offset) }.map(\.element.row)
         return top + rest
     }

@@ -157,7 +157,7 @@ struct TodayScreen: View {
         let open = content.scheduled.filter { !$0.isWaiting }
         let tasks = open.filter { ($0.scheduledDay ?? "9") == content.day || (content.day == today && ($0.scheduledDay ?? today) < today) }
             .sorted { ($0.scheduledDay ?? "9") < ($1.scheduledDay ?? "9") }
-        return CombinedDay.rows(day: content.day, today: today, tasks: tasks, events: content.events, blocks: content.plan?.blocks ?? [])
+        return CombinedDay.rows(day: content.day, today: today, tasks: tasks, events: content.events, blocks: content.plan?.blocks ?? [], lunch: content.plan?.days.first { $0.day == content.day }?.lunch)
     }
 
     /// Today: Overdue, Today (no header) and Tomorrow (folded at first), each with its events among its tasks. Another day: that day alone, and what was finished on it.

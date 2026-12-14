@@ -22,11 +22,11 @@ export function blockLabel(block, tasks) {
 
 /**
  * The day as rows: `{ kind: 'event', event }` across both columns, `{ kind: 'task', task }` for a task with no block (left column only),
- * and `{ kind: 'slot', block, tasks }` for a block (right) beside the tasks it is for (left). All-day events come first, then the tasks
+ * `{ kind: 'lunch', lunch }` for the lunch the plan assumed (across both columns), and `{ kind: 'slot', block, tasks }` for a block (right) beside the tasks it is for (left). All-day events come first, then the tasks
  * that have no block (late and important first, as on Today), then by the clock the timed events and the blocks; a task is beside the
  * first block that holds it, and an event at the time of a block comes first.
  */
-export function combinedRows({ day, today = day, tasks = [], events = [], blocks = [] }) {
+export function combinedRows({ day, today = day, tasks = [], events = [], blocks = [], lunch = null }) {
   const dayBlocks = blocks.filter((block) => block.start_local.slice(0, 10) === day)
     .map((block, order) => ({ block, order })).sort((left, right) => left.block.start_local.localeCompare(right.block.start_local) || left.order - right.order).map(({ block }) => block);
   const byId = new Map(tasks.map((task) => [task.id, task]));
@@ -42,7 +42,8 @@ export function combinedRows({ day, today = day, tasks = [], events = [], blocks
   const minutesOf = (event) => (event.start_local.slice(0, 10) === day ? minutesOfLocal(event.start_local) : 0);
   const timed = [
     ...dayEvents.filter((event) => !event.all_day).map((event) => ({ row: { kind: 'event', event }, minutes: minutesOf(event), tie: 0 })),
-    ...slots.map((row) => ({ row, minutes: minutesOfLocal(row.block.start_local), tie: 1 }))
+    ...(lunch ? [{ row: { kind: 'lunch', lunch }, minutes: minutesOfLocal(lunch.start_local), tie: 1 }] : []),
+    ...slots.map((row) => ({ row, minutes: minutesOfLocal(row.block.start_local), tie: 2 }))
   ].map((item, order) => ({ ...item, order }));
   timed.sort((left, right) => left.minutes - right.minutes || left.tie - right.tie || left.order - right.order);
   return [...top, ...timed.map(({ row }) => row)];

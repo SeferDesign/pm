@@ -12,6 +12,8 @@ struct CombinedDayView: View {
                 switch row {
                 case .event(let entry):
                     EventRow(entry: entry)
+                case .lunch(let span):
+                    LunchRow(span: span)
                 case .task(let task):
                     columns(left: { tasks([task]) }, right: { Color.clear })
                 case .slot(let block, let tasks):
@@ -66,5 +68,28 @@ private struct BlockCell: View {
         .onTapGesture { if let id = block.taskId { router.openTask(id) } }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Planned: \(label), \(Clock.label(block.startLocal)) to \(Clock.label(block.endLocal))")
+    }
+}
+
+/// The lunch the plan assumed, across both columns: nothing on your calendar says lunch, so the plan keeps the time clear for it. Drawn as the plan's
+/// timeline draws it (a dashed outline, quiet), and said to be assumed.
+private struct LunchRow: View {
+    var span: PlanSpan
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Color.clear.frame(width: TaskRow.leadingColumns, height: 1)
+            Lucide("utensils", size: 14).foregroundStyle(Theme.tertiary).frame(width: 14, height: 14)
+            Text("Lunch").font(Theme.body).foregroundStyle(Theme.secondary)
+            Chip("Assumed", icon: "circle-dashed", tint: Theme.secondary)
+                .help("Kept clear because nothing on your calendar says lunch")
+            Spacer(minLength: 8)
+            Chip("\(Clock.label(span.startLocal)) – \(Clock.label(span.endLocal))", icon: "clock", tint: Theme.secondary)
+        }
+        .padding(.horizontal, 14)
+        .frame(height: 38)
+        .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.divider, style: StrokeStyle(lineWidth: 1, dash: [4, 3])).padding(.horizontal, 4).padding(.vertical, 3) }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Lunch, assumed because nothing on your calendar says lunch, \(Clock.label(span.startLocal)) to \(Clock.label(span.endLocal))")
     }
 }
