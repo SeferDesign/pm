@@ -142,7 +142,7 @@ final class BuildUpdates {
             upToDate = available == nil
         } catch {
             available = nil; upToDate = false
-            problem = "Could not reach your Mac. Is Tailscale on, and is the Mac awake?"
+            problem = "Your Mac is not serving a build right now (it stops after ten minutes), or it is asleep. Run make send-iphone on it."
         }
     }
 

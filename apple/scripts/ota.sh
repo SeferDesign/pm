@@ -13,6 +13,7 @@
 # signed in to Xcode. The iPhone has to be registered on that account, which a first `make install-iphone` does. The build
 # is signed for development, so it installs only on registered devices, with the sandbox push service like any Xcode run.
 # When it is up, pm also pushes a notification to the iPhone; tapping it opens the install prompt (OTA_NOTIFY=0 skips that).
+# It stops serving by itself after OTA_MINUTES (default 10; 0 keeps it up), and each send starts the time again.
 # OTA_PORT (default 38443) is the HTTPS port on your tailnet name. The files come from a small web server on 127.0.0.1
 # (OTA_LOCAL_PORT, default 38444) because the Tailscale app is sandboxed and cannot read your folders itself. The Mac has to be
 # awake and online while the phone installs; after a restart, run this again with OTA_BUILD=0 to serve the last build.
@@ -24,10 +25,16 @@ OUT="$APPLE_DIR/build/ota"
 PORT="${OTA_PORT:-38443}"
 LOCAL_PORT="${OTA_LOCAL_PORT:-38444}"
 PID_FILE="$APPLE_DIR/build/ota-server.pid"
+EXPIRE_FILE="$APPLE_DIR/build/ota-expire.pid"
+MINUTES="${OTA_MINUTES:-10}"
 action="${1:-publish}"
 
 if [[ $# -gt 1 || ! "$action" =~ ^(publish|stop|status)$ ]]; then
   echo "Usage: $(basename "$0") [publish|stop|status]" >&2
+  exit 64
+fi
+if [[ ! "$MINUTES" =~ ^[0-9]+(\.[0-9]+)?$ ]]; then
+  echo "OTA_MINUTES must be a number of minutes (0 keeps it up until you stop it)." >&2
   exit 64
 fi
 if [[ ! "$PORT" =~ ^[0-9]+$ || ! "$LOCAL_PORT" =~ ^[0-9]+$ ]]; then
@@ -58,13 +65,30 @@ fi
 URL="https://$HOST"
 [[ "$PORT" == "443" ]] || URL="$URL:$PORT"
 
+# Stops this script's local server, whichever checkout started it (a worktree and the main checkout share the port, and each keeps
+# its own pid file): the one in the pid file, and anything on the port that is one of ours (it has "ipa_downloads" in its command).
+stop_server() {
+  # A new send, or a stop, ends the timer that would have stopped it (not the timer's own stop).
+  if [[ -z "${OTA_EXPIRED:-}" && -f "$EXPIRE_FILE" ]]; then
+    kill "$(cat "$EXPIRE_FILE")" 2>/dev/null || true
+    rm -f "$EXPIRE_FILE"
+  fi
+  if [[ -f "$PID_FILE" ]]; then
+    kill "$(cat "$PID_FILE")" 2>/dev/null || true
+    rm -f "$PID_FILE"
+  fi
+  local pid
+  for pid in $(lsof -nP -tiTCP:"$LOCAL_PORT" -sTCP:LISTEN 2>/dev/null || true); do
+    if ps -o command= -p "$pid" 2>/dev/null | grep -q ipa_downloads; then kill "$pid" 2>/dev/null || true; fi
+  done
+  sleep 0.3
+}
+
 case "$action" in
   stop)
     "$TAILSCALE" serve --https="$PORT" off || true
-    if [[ -f "$PID_FILE" ]]; then
-      kill "$(cat "$PID_FILE")" 2>/dev/null || true
-      rm -f "$PID_FILE"
-    fi
+    stop_server
+    [[ -z "${OTA_EXPIRED:-}" ]] || rm -f "$EXPIRE_FILE"
     echo "Stopped serving $URL."
     exit 0
     ;;
@@ -179,11 +203,8 @@ HTML
 # A plain static server on this Mac only; Tailscale puts HTTPS in front of it. It is started afresh on every run (a briefly
 # unavailable page is fine), so it is always this version of it. It also counts downloads of the IPA, which the app reads at
 # /status.json to tell you the install has started once you tap Install on iOS's prompt.
-if [[ -f "$PID_FILE" ]]; then
-  kill "$(cat "$PID_FILE")" 2>/dev/null || true
-  rm -f "$PID_FILE"
-  sleep 0.3
-fi
+mkdir -p "$APPLE_DIR/build"
+stop_server
 # (iOS wants the manifest served as XML, which http.server does not know for .plist.)
 nohup python3 -c '
 import functools, http.server, json, sys
@@ -208,11 +229,21 @@ http.server.ThreadingHTTPServer(("127.0.0.1", int(sys.argv[2])), functools.parti
 ' "$OUT" "$LOCAL_PORT" >"$APPLE_DIR/build/ota-server.log" 2>&1 &
 echo $! > "$PID_FILE"
 sleep 1
-kill -0 "$(cat "$PID_FILE")" 2>/dev/null || { echo "The local server did not start (is port $LOCAL_PORT taken?). See build/ota-server.log." >&2; rm -f "$PID_FILE"; exit 1; }
+kill -0 "$(cat "$PID_FILE")" 2>/dev/null || { echo "The local server did not start: something else is using port $LOCAL_PORT (set OTA_LOCAL_PORT to another). See build/ota-server.log." >&2; rm -f "$PID_FILE"; exit 1; }
 
 # Tailnet only (serve, never funnel). Running it again with the same port replaces the earlier setting.
 "$TAILSCALE" serve --bg --https="$PORT" "http://127.0.0.1:$LOCAL_PORT" >/dev/null
-echo "Serving the build on your tailnet."
+
+# It does not stay up: nobody needs the build for long, and it is on your tailnet for as long as it is served. A timer stops it
+# after OTA_MINUTES (default 10; 0 never); the next send starts the time again, and `make send-iphone-stop` ends it sooner.
+seconds="$(awk -v m="$MINUTES" 'BEGIN { printf "%d", m * 60 }')"
+if [[ "$seconds" -gt 0 ]]; then
+  export OTA_PORT="$PORT" OTA_LOCAL_PORT="$LOCAL_PORT"
+  nohup bash -c 'sleep "$1"; OTA_EXPIRED=1 exec bash "$2" stop' _ "$seconds" "${BASH_SOURCE[0]}" >/dev/null 2>&1 &
+  echo $! > "$EXPIRE_FILE"
+  disown 2>/dev/null || true
+fi
+echo "Serving the build on your tailnet$([[ "$seconds" -gt 0 ]] && echo " for $MINUTES minutes")."
 echo
 echo "  Open $URL on the iPhone (Tailscale on) and tap Install."
 
