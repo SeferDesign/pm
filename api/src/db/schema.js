@@ -559,7 +559,9 @@ export const migrations = [
   // Merge when the work is done: a per-project choice (off unless turned on), and per-task choices (NULL follows the project)
   // for the pull request and merge boxes of the New Task form.
   [79, 'ALTER TABLE projects ADD COLUMN auto_merge BOOLEAN NOT NULL DEFAULT FALSE AFTER auto_pr'],
-  [80, 'ALTER TABLE tasks ADD COLUMN open_pr_override BOOLEAN NULL, ADD COLUMN auto_merge_override BOOLEAN NULL']
+  [80, 'ALTER TABLE tasks ADD COLUMN open_pr_override BOOLEAN NULL, ADD COLUMN auto_merge_override BOOLEAN NULL'],
+  // Move a task to In Review once its pull request is merged (a per-project choice, off unless turned on; only for a task that merges when done).
+  [81, 'ALTER TABLE projects ADD COLUMN review_on_merge BOOLEAN NOT NULL DEFAULT FALSE AFTER auto_merge']
 ];
 
 // A lock keeps two starting API containers (a blue/green rollout) from running the same migration at once.

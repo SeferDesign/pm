@@ -158,7 +158,7 @@ Agents don't push or open pull requests unless asked: the prompt says so. Turn t
 a project can follow its client or set its own.
 Merging is off too. Turn on **Merge when an agent finishes** for a project and the prompt tells the agent that, on success and with nothing more to
 ask you, it waits for the pull request's checks to pass and merges it, or, when no pull request is opened, merges the branch into the default
-branch. The New Task form has **Create task** and, for a project with a repository folder, **Create task & start agent**, which makes the task and starts an agent on it in one go (the same as pressing Start Agent on the new task; a project with several folders asks which to use). It ends with **Open a pull request when done** and **Merge when done** boxes, filled in from the project's settings
+branch. With **Merge when done** on, **Move to In Review when the pull request is merged** (also per project, off unless turned on) moves the task to its In Review status once `pm agent` sees the agent's pull request merged: Linear, ClickUp and Jira, where the team or list has such a status (GitHub has none, so nothing changes there). The New Task form has **Create task** and, for a project with a repository folder, **Create task & start agent**, which makes the task and starts an agent on it in one go (the same as pressing Start Agent on the new task; a project with several folders asks which to use). It ends with **Open a pull request when done** and **Merge when done** boxes, filled in from the project's settings
 and changeable for that one task.
 
 ## Command line

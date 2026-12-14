@@ -46,6 +46,7 @@ struct ProjectDraftTests {
         #expect(body["bitbucket_account_id"] as? Int == 5)
         #expect(body["auto_pr"] as? Bool == true)
         #expect(body["auto_merge"] as? Bool == false)
+        #expect(body["review_on_merge"] as? Bool == false)
         #expect(body["assigned_only"] as? Bool == false)
         // The account that reads each source goes back too: an id, or null for any account.
         #expect(body["github_account_id"] as? Int == 3)
@@ -65,6 +66,8 @@ struct ProjectDraftTests {
         #expect(try json(draft.body(creating: false))["auto_pr"] as? Bool == false)
         draft.autoMerge = true
         #expect(try json(draft.body(creating: false))["auto_merge"] as? Bool == true)
+        draft.reviewOnMerge = true
+        #expect(try json(draft.body(creating: false))["review_on_merge"] as? Bool == true)
     }
 
     @Test func aProjectFromTheServerBecomesADraftAndBack() throws {
