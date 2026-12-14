@@ -404,7 +404,7 @@ struct SnapshotTests {
                      task(3, "Reconfigure Coaching Page per Chat", due: today), launch,
                      task(5, "Consider moving the PDF flows to the website", due: Day.adding(-2, to: today))]
         let rows = CombinedDay.rows(day: today, today: today, tasks: tasks,
-                                    events: [event("a", "Workout", "08:30", "09:30"), event("b", "Meeting with Ron Worth", "13:00", "13:30", link: "https://app.clickup.com/90141390162/chat/r/2kydgxaj-16734/syncup"), event("c", "Design review", "15:30", "16:00", link: "https://us02web.zoom.us/j/123"), event("d", "Intro call", "16:00", "16:30", link: "https://meet.google.com/abc-defg-hij"), event("e", "Vendor sync", "16:30", "17:00", link: "https://teams.microsoft.com/l/meetup-join/x")],
+                                    events: [event("a", "Workout", "08:30", "09:30"), event("b", "Meeting with Ron Worth", "13:00", "13:30", link: "https://app.clickup.com/90141390162/chat/r/2kydgxaj-16734/syncup")],
                                     blocks: [block("b1", "Meal Plans", "09:30", "12:30", minutes: 180, tasks: [1, 2, 3]), block("b2", "Flashcut CNC: Revamp", "14:00", "15:00", minutes: 60, tasks: [4])],
                                     lunch: PlanSpan(startLocal: "\(today)T12:30", endLocal: "\(today)T13:00"))
         for dark in [true, false] {

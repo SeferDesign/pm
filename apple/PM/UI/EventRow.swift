@@ -54,7 +54,6 @@ struct EventRow: View {
         let event = entry.event
         if let calendar = event.calendar { Text(calendar).font(Theme.small).foregroundStyle(Theme.secondary) }
         if let place = event.place { Text(place).font(Theme.small).foregroundStyle(Theme.secondary).lineLimit(1) }
-        if let service = event.joinService { CallService(name: service) }
         if event.free == true { Text("Free").font(Theme.small).foregroundStyle(Theme.secondary) }
     }
 
@@ -114,29 +113,5 @@ private struct EventMark: ViewModifier {
             .overlay(alignment: .leading) {
                 Capsule().fill(color.opacity(ended ? 0.25 : 0.5)).frame(width: 3).padding(.vertical, 8).padding(.leading, 3)
             }
-    }
-}
-
-/// Where a call is, "on Zoom", with the service's mark beside its name in the text's color (a plain video icon for a service without one).
-struct CallService: View {
-    var name: String
-
-    /// The services with a mark of their own (Simple Icons, CC0), by the name `CalendarEvent.service(of:)` gives.
-    private static let marks = ["Google Meet": "CallGoogleMeet", "Zoom": "CallZoom", "Webex": "CallWebex", "GoTo Meeting": "CallGoToMeeting",
-                                "Jitsi": "CallJitsi", "ClickUp": "CallClickUp", "Notion": "CallNotion"]
-
-    var body: some View {
-        HStack(spacing: 4) {
-            Text("on")
-            if let asset = Self.marks[name] {
-                // Zoom's mark is its wordmark, so it is wider than the others.
-                Image(asset).resizable().scaledToFit().frame(width: name == "Zoom" ? 22 : 11, height: 11)
-            } else {
-                Lucide("video", size: 11)
-            }
-            Text(name)
-        }
-        .font(Theme.small).foregroundStyle(Theme.secondary).lineLimit(1)
-        .accessibilityElement(children: .ignore).accessibilityLabel("on \(name)")
     }
 }

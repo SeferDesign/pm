@@ -90,22 +90,13 @@ struct EventPlaceTests {
         CalendarEvent(key: "e", title: "Sync", allDay: false, free: false, days: ["2026-12-14"], location: location, startLocal: "2026-12-14T09:00", endLocal: "2026-12-14T09:30", calendar: nil, color: nil, videoUrl: video)
     }
 
-    @Test func aLinkIsNamedForWhereItGoes() {
-        #expect(CalendarEvent.service(of: "https://app.clickup.com/90141390162/chat/r/2kydgxaj-16734/syncup") == "ClickUp")
-        #expect(CalendarEvent.service(of: "https://meet.google.com/abc-defg-hij") == "Google Meet")
-        #expect(CalendarEvent.service(of: "https://us02web.zoom.us/j/123") == "Zoom")
-        #expect(CalendarEvent.service(of: "https://www.example.com/room") == "example.com")
-        #expect(CalendarEvent.service(of: "205 S Hawthorne") == nil)
-    }
-
     @Test func aLocationThatIsOnlyTheLinkIsNotShownAsAPlace() {
         let link = "https://app.clickup.com/90141390162/chat/r/2kydgxaj-16734/syncup"
         let call = event(location: link, video: link)
         #expect(call.place == nil)
-        #expect(call.joinService == "ClickUp")
         let room = event(location: "205 S Hawthorne", video: "https://meet.google.com/x")
         #expect(room.place == "205 S Hawthorne")
-        #expect(room.joinService == "Google Meet")
-        #expect(event(location: nil, video: nil).joinService == nil)
+        #expect(event(location: "Room 3, https://meet.google.com/abc", video: nil).place == "Room 3, https://meet.google.com/abc")
+        #expect(event(location: nil, video: nil).place == nil)
     }
 }

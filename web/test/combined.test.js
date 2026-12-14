@@ -56,13 +56,9 @@ test('the page is named for the day when it is near, else by its date', () => {
   assert.equal(pageTitleDate('2026-12-16', '2026-12-14'), null);
 });
 
-test('a link is named for where it goes, and a location that is only a link is not a place', async () => {
-  const { eventPlace, linkService } = await import('../lib/format.js');
-  assert.equal(linkService('https://app.clickup.com/90141390162/chat/r/2kydgxaj-16734/syncup'), 'ClickUp');
-  assert.equal(linkService('https://meet.google.com/abc-defg-hij'), 'Google Meet');
-  assert.equal(linkService('https://us02web.zoom.us/j/123'), 'Zoom');
-  assert.equal(linkService('https://www.example.com/room'), 'example.com');
-  assert.equal(linkService('205 S Hawthorne'), null);
+test('a location that is only a link is not a place', async () => {
+  const { eventPlace } = await import('../lib/format.js');
+  assert.equal(eventPlace('https://app.clickup.com/90141390162/chat/r/2kydgxaj-16734/syncup'), null);
   assert.equal(eventPlace('https://meet.google.com/abc-defg-hij'), null);
   assert.equal(eventPlace('205 S Hawthorne'), '205 S Hawthorne');
   assert.equal(eventPlace('Room 3, https://meet.google.com/abc'), 'Room 3, https://meet.google.com/abc');
