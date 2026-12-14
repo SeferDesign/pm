@@ -205,6 +205,24 @@ pub fn thread_report(task_id: i64, thread_id: &str, link: &str, shown: &Value) -
     })
 }
 
+/// A thread's pull request when T3 only counts it (`pullRequestCount` with no `linkedPullRequest`, as for a pull request opened
+/// with `gh` rather than linked in T3): asks GitHub for the pull request on the thread's branch, from the thread's worktree.
+/// Returns its url and state in lower case ("open", "merged", "closed"). Any trouble (no `gh`, no worktree) means none.
+pub fn github_pull_request(shown: &Value) -> Option<(String, String)> {
+    let thread = shown.get("thread").unwrap_or(shown);
+    if thread.get("pullRequestCount").and_then(Value::as_i64).unwrap_or(0) == 0 {
+        return None;
+    }
+    let branch = thread.get("branch").and_then(Value::as_str).filter(|branch| !branch.is_empty())?;
+    let worktree = Path::new(thread.get("worktreePath").and_then(Value::as_str)?);
+    if !worktree.is_dir() {
+        return None;
+    }
+    let ran = run_command(which("gh")?, &["pr", "view", branch, "--json", "state,url"], Some(worktree), None).ok().filter(|ran| ran.ok)?;
+    let pr: Value = serde_json::from_str(ran.stdout.trim()).ok()?;
+    Some((pr.get("url")?.as_str()?.to_string(), pr.get("state")?.as_str()?.to_lowercase()))
+}
+
 /// The thread's web link in `t3 thread start --json` output, if it has one.
 pub fn thread_link(output: &str) -> Option<String> {
     let value: Value = serde_json::from_str(output.trim()).ok()?;

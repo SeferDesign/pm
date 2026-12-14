@@ -117,7 +117,17 @@ pub fn watch_threads(api: &Api) -> Result<()> {
     for item in watch.as_array().cloned().unwrap_or_default() {
         let (Some(task), Some(thread), Some(link)) = (item["task_id"].as_i64(), item["thread_id"].as_str(), item["link"].as_str()) else { continue };
         match launch::thread_snapshot(thread) {
-            launch::Snapshot::Found(shown) => reports.push(launch::thread_report(task, thread, link, &shown)),
+            launch::Snapshot::Found(shown) => {
+                let mut report = launch::thread_report(task, thread, link, &shown);
+                // T3 may only count the pull request: ask GitHub for it, so a merge is seen.
+                if report["pr_state"].is_null() {
+                    if let Some((url, state)) = launch::github_pull_request(&shown) {
+                        report["pr_url"] = json!(url);
+                        report["pr_state"] = json!(state);
+                    }
+                }
+                reports.push(report);
+            }
             launch::Snapshot::Missing => reports.push(json!({ "task_id": task, "thread_id": thread, "link": link, "status": "settled" })),
             launch::Snapshot::Unavailable => {}
         }

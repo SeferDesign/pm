@@ -313,6 +313,14 @@ mod tests {
     }
 
     #[test]
+    fn a_pull_request_is_only_looked_up_at_github_when_t3_counts_one() {
+        let thread = |count: i64, worktree: &str| json!({ "thread": { "branch": "eng-1", "worktreePath": worktree, "pullRequestCount": count } });
+        assert_eq!(github_pull_request(&thread(0, "/tmp")), None);
+        assert_eq!(github_pull_request(&thread(1, "/no/such/folder")), None);
+        assert_eq!(github_pull_request(&json!({ "thread": {} })), None);
+    }
+
+    #[test]
     fn a_follow_up_prompt_is_copied_when_its_thread_is_reused() {
         let open = OpenThread { link: "l".into(), title: "Fix footer".into(), branch: "eng-1".into() };
         assert_eq!(reused_thread_message(&open, true, false, false), "Opened the T3 thread already working on this (Fix footer, eng-1)");
