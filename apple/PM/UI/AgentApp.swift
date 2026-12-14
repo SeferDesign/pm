@@ -20,7 +20,7 @@ nonisolated struct AgentAppSetting: Codable, Sendable {
     var agentApp: String
 }
 
-/// The terminal and the editor "Open in Terminal" and "Open in editor" use, saved with the person (`GET` and `PATCH /preferences`), so the
+/// The terminal and the editor "Open in terminal" and "Open in editor" use, saved with the person (`GET` and `PATCH /preferences`), so the
 /// web app and every device of theirs agree. Rex and Zed until they choose.
 nonisolated struct OpenApps: Codable, Sendable {
     var terminalApp = "rex"
@@ -52,7 +52,7 @@ struct AgentAppSection: View {
             LabeledContent("Open editor in") {
                 RichMenuPicker(selection: Binding(get: { openApps.editorApp }, set: { value in Task { await choose(editor: value) } }), options: OpenApps.editors.map { .init($0.id, $0.name, mark: .app($0.asset)) })
             }
-            Text("Your own choices, used by Open in Terminal and Open in editor on every task. Ghostty, iTerm 2 and Terminal open a new window or tab each time; Rex keeps one session per project.")
+            Text("Your own choices, used by Open in terminal and Open in editor on every task. Ghostty, iTerm 2 and Terminal open a new window or tab each time; Rex keeps one session per project.")
                 .font(Theme.small).foregroundStyle(Theme.secondary)
         }
         .task { await load() }

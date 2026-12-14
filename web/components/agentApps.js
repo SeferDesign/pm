@@ -26,7 +26,7 @@ function AppIcon({ app }) {
   return <img src={`/images/apps/${app}${app === 'zed' || app === 'vscode' ? '.svg' : '.png'}`} alt="" aria-hidden="true" className={cn('size-4 shrink-0', app === 'zed' && 'dark:invert')} />;
 }
 
-/** Where "Open in Terminal" opens (and where Claude Code and Codex run), as the API lists them (`terminal_apps`). Saved per person. */
+/** Where "Open in terminal" opens (and where Claude Code and Codex run), as the API lists them (`terminal_apps`). Saved per person. */
 export const terminalAppLabels = { rex: 'Rex', ghostty: 'Ghostty', iterm: 'iTerm 2', terminal: 'Terminal' };
 export const terminalAppIcons = { rex: <AppIcon app="rex" />, ghostty: <AppIcon app="ghostty" />, iterm: <AppIcon app="iterm2" />, terminal: <AppIcon app="terminal" /> };
 

@@ -95,7 +95,7 @@ export default async function SourcesPage() {
             <p className="text-muted-foreground">A project can use another app: change it in the project&apos;s settings. Claude Code and Codex start in your terminal, and pm does not follow them afterwards the way it follows T3 Code.</p>
             <SettingSelect name="terminal_app" label="Open terminal in" endpoint="/preferences" value={preferences.data?.terminal_app || 'rex'} options={terminalAppLabels} icons={terminalAppIcons} />
             <SettingSelect name="editor_app" label="Open editor in" endpoint="/preferences" value={preferences.data?.editor_app || 'zed'} options={editorAppLabels} icons={editorAppIcons} />
-            <p className="text-muted-foreground">Your own choices, used by Open in Terminal and Open in editor on every task and project. Ghostty, iTerm 2 and Terminal open a new window or tab each time; Rex keeps one session per project.</p>
+            <p className="text-muted-foreground">Your own choices, used by Open in terminal and Open in editor on every task and project. Ghostty, iTerm 2 and Terminal open a new window or tab each time; Rex keeps one session per project.</p>
           </CardContent>
         </Card>
       </div>

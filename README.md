@@ -132,7 +132,7 @@ after 10 minutes.
 | Action | What happens |
 | --- | --- |
 | Start Agent | In T3 Code (the default; choose another app below): if a T3 thread for the task is still open (one pm started, or one with the task's title on its branch, and not settled or archived), switches T3 to it. Otherwise `t3 thread start` in a new worktree from origin's default branch (or the project's base branch), on a branch named for the task (`CU-<id>_<Name>` for ClickUp, `<number>-<name>` for GitHub, `pm-<id>-<name>` otherwise), with the task as the prompt. Adds the folder to T3 first if needed, then switches the T3 Code app to the new thread. A task that is not started yet is also marked in progress at its source. |
-| Open in Terminal | Opens the terminal you chose (Rex by default; see [docs/terminal.md](docs/terminal.md)) in the repository folder. Rex opens the project's session (one per project, named with its slug) with a new tab for the task and switches the Rex app to it; Ghostty, iTerm 2 and Terminal open a new window or tab. |
+| Open in terminal | Opens the terminal you chose (Rex by default; see [docs/terminal.md](docs/terminal.md)) in the repository folder. Rex opens the project's session (one per project, named with its slug) with a new tab for the task and switches the Rex app to it; Ghostty, iTerm 2 and Terminal open a new window or tab. |
 | Open in editor | Opens the repository folder in the editor you chose (Zed by default, or VS Code). |
 | Copy as prompt | Copies the task, written as a prompt, to the clipboard. |
 
