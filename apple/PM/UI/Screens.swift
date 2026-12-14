@@ -5,6 +5,12 @@ import SwiftUI
 
 // MARK: Today
 
+/// How Today lays out a day that has a plan: the tasks and the plan side by side, or the tasks with the plan in a sidebar.
+enum TodayLayout: String, CaseIterable {
+    case combined, separate
+    var title: String { self == .combined ? "Combined" : "Separate" }
+}
+
 /// What needs working on now: overdue, planned or due today, and tomorrow, with the day's calendar events among the tasks and the plan
 /// beside it (above it on the iPhone). Any other day can be looked at with the arrows; the page always opens on today.
 struct TodayScreen: View {
@@ -17,10 +23,22 @@ struct TodayScreen: View {
     @Environment(AppRouter.self) private var router
     /// The day shown. Never remembered: coming back to the page (or ⌘T) is today again.
     @State private var day = Day.today()
+    /// How a planned day is laid out (remembered on this device): the tasks and the plan side by side, or the plan in a sidebar.
+    @AppStorage("today.view") private var layout = TodayLayout.combined.rawValue
+    /// Whether the day shown has a plan the combined view can draw: without one, the page is laid out as Separate and the switch is off.
+    @State private var combinable = false
 
     /// The previous and next day, and back to today: with the day's name, under the title on a narrow screen.
     private var dayButtons: some View {
         HStack(spacing: 8) {
+            if !phone {
+                Picker("Layout", selection: $layout) {
+                    ForEach(TodayLayout.allCases, id: \.rawValue) { Text($0.title).tag($0.rawValue) }
+                }
+                .pickerStyle(.segmented).labelsHidden().frame(width: 180)
+                .disabled(!combinable)
+                .help(combinable ? "Tasks and the plan side by side, or the plan in a sidebar" : "Plan the day to see the tasks and the plan side by side")
+            }
             Button { day = Day.adding(-1, to: day) } label: { Lucide("chevron-left") }.buttonStyle(.quiet).help("Previous day").accessibilityLabel("Previous day")
             Button("Today") { day = Day.today() }.buttonStyle(.quiet).disabled(day == Day.today())
             Button { day = Day.adding(1, to: day) } label: { Lucide("chevron-right") }.buttonStyle(.quiet).help("Next day").accessibilityLabel("Next day")
@@ -87,9 +105,23 @@ struct TodayScreen: View {
         let sidebar = TodaySidebar(day: content.day, agenda: TodayAgenda(events: content.events, plan: content.plan, problem: content.problem), inline: phone)
         // A day that is over is not planned any more: no plan beside it.
         let planned = content.day >= Day.today()
+        // Combined: the tasks and the plan's blocks in two columns, for a day that has a plan (never on the iPhone, which has one column).
+        let canCombine = !phone && planned && CombinedDay.isPlanned(content.plan, day: content.day)
+        let combined = canCombine && layout == TodayLayout.combined.rawValue
+        // What follows the combined columns: tomorrow (folded), and the tasks waiting on someone else.
+        let later = Self.agendaSections(content, combined: true) + Self.waitingSections(content.waiting)
         VStack(spacing: 0) {
             CapacityBannerLoader(from: content.day, to: content.day == Day.today() ? Day.adding(1, to: content.day) : content.day)
-            if phone {
+            if combined {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 0) {
+                        TodaySidebar(day: content.day, agenda: TodayAgenda(events: content.events, plan: content.plan, problem: content.problem), inline: true, showSchedule: false)
+                        Divider().overlay(Theme.divider)
+                        CombinedDayView(rows: Self.combinedRows(content))
+                        if later.contains(where: { $0.count > 0 }) { Divider().overlay(Theme.divider); TaskSections(sections: later) }
+                    }
+                }
+            } else if phone {
                 // One column: the day's plan, then the tasks and events.
                 ScrollView { VStack(alignment: .leading, spacing: 0) { if planned { sidebar; Divider().overlay(Theme.divider) }; list } }
             } else {
@@ -102,10 +134,20 @@ struct TodayScreen: View {
                 }
             }
         }
+        .onChange(of: canCombine, initial: true) { combinable = canCombine }
+    }
+
+    /// The tasks and plan of the day in the combined view: what is late and what is for the day (today also has what is late), beside their blocks.
+    static func combinedRows(_ content: Content, today: String = Day.today()) -> [CombinedRow] {
+        let open = content.scheduled.filter { !$0.isWaiting }
+        let tasks = open.filter { ($0.scheduledDay ?? "9") == content.day || (content.day == today && ($0.scheduledDay ?? today) < today) }
+            .sorted { ($0.scheduledDay ?? "9") < ($1.scheduledDay ?? "9") }
+        return CombinedDay.rows(day: content.day, today: today, tasks: tasks, events: content.events, blocks: content.plan?.blocks ?? [])
     }
 
     /// Today: Overdue, Today (no header) and Tomorrow (folded at first), each with its events among its tasks. Another day: that day alone, and what was finished on it.
-    static func agendaSections(_ content: Content, today: String = Day.today()) -> [TaskSection] {
+    /// `combined`: only what the combined view does not draw itself (tomorrow, on today).
+    static func agendaSections(_ content: Content, today: String = Day.today(), combined: Bool = false) -> [TaskSection] {
         let open = content.scheduled.filter { !$0.isWaiting }.sorted { ($0.scheduledDay ?? "9") < ($1.scheduledDay ?? "9") }
         let times = DayAgenda.plannedTimes(content.plan)
         func entries(_ day: String, _ tasks: [PMTask]) -> [AgendaEntry] {
@@ -114,6 +156,7 @@ struct TodayScreen: View {
         func section(_ title: String, _ day: String, headerless: Bool = false, folded: Bool = false) -> TaskSection {
             TaskSection(title: title, tasks: [], entries: entries(day, open.filter { $0.scheduledDay == day }), headerless: headerless, foldedAtStart: folded)
         }
+        if combined { return content.day == today ? [section("Tomorrow", Day.adding(1, to: today), folded: true)] : [] }
         if content.day == today {
             let late = open.filter { ($0.scheduledDay ?? today) < today }
             return [TaskSection(title: "Overdue", tasks: [], tint: Theme.danger, entries: DayAgenda.entries(day: today, today: today, tasks: late, events: [])),

@@ -194,7 +194,7 @@ minutes, and forgotten at once after a calendar sync, a change of which calendar
 and it is read again behind the answer: the next visit is current, and an event added at Google shows up on the visit after the one that
 asked. Making or revising a plan always reads fresh. The web Today page does not wait for the events: it shows the tasks first
 ("Reading your calendar…") and the events arrive among them. `GET /plans` also gives each plan's
-`task_times` (task id to the time it is planned for, `2026-12-14T09:30`), which is what Today needs, without reading the whole plan.
+`task_times` (task id to the time it is planned for, `2026-12-14T09:30`), which is what Today needs, without reading the whole plan. A planned day's **Combined** layout (the web Today page's default, `?layout=separate` for the tasks alone) reads the plan itself for its blocks, beside the tasks they are for.
 
 Upcoming has a filter, **All** (the default: tasks and events), **Tasks** or **Events**, for both the list and the calendar. The list looks
 from today to 90 days ahead for events (an event that is over is not listed, and is not "overdue"; one

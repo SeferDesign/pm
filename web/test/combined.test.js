@@ -1,0 +1,42 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { blockLabel, blockTaskIds, combinedRows, isPlanned } from '../lib/combined.js';
+
+const day = '2026-12-14';
+const task = (id, fields = {}) => ({ id, state: 'open', title: `Task ${id}`, ...fields });
+const event = (key, start, end, fields = {}) => ({ key, title: key, all_day: false, start_local: `${day}T${start}`, end_local: `${day}T${end}`, days: [day], ...fields });
+const block = (id, start, end, fields = {}) => ({ id, title: id, start_local: `${day}T${start}`, end_local: `${day}T${end}`, minutes: 60, ...fields });
+const names = (rows) => rows.map((row) => (row.kind === 'event' ? `event:${row.event.key}` : row.kind === 'task' ? `task:${row.task.id}` : `block:${row.block.id}[${row.tasks.map((item) => item.id)}]`));
+
+test('tasks sit beside their blocks and events fall in time order', () => {
+  const rows = combinedRows({
+    day, today: day,
+    tasks: [task(1), task(2), task(3), task(4, { due_date: '2026-12-10' })],
+    events: [event('offsite', '00:00', '23:59', { all_day: true }), event('standup', '09:00', '09:15'), event('sync', '11:30', '12:00')],
+    blocks: [block('b2', '10:00', '11:00', { task_id: 2 }), block('b1', '08:30', '09:00', { task_id: 1 }), block('b3', '13:00', '14:00', { tasks: [{ id: 3 }, { id: 1 }] })]
+  });
+  assert.deepEqual(names(rows), ['event:offsite', 'task:4', 'block:b1[1]', 'event:standup', 'block:b2[2]', 'event:sync', 'block:b3[3]']);
+});
+
+test('a block with no task in the list keeps its row, an event at a block\'s time comes first, and other days\' blocks are left out', () => {
+  const rows = combinedRows({ day, tasks: [], events: [event('call', '09:00', '09:30')], blocks: [block('b1', '09:00', '10:00', { task_id: 9 }), { ...block('later', '09:00', '10:00'), start_local: '2026-12-15T09:00' }] });
+  assert.deepEqual(names(rows), ['event:call', 'block:b1[]']);
+});
+
+test('a block says Client - Project, or its own title when the tasks differ or there are none', () => {
+  const plain = block('Code Audit', '09:00', '10:00');
+  const of = (id, client, project) => task(id, { client_name: client, project_name: project });
+  assert.equal(blockLabel(plain, [of(1, 'Rachel Paul', 'Meal Plans'), of(2, 'Rachel Paul', 'Meal Plans')]), 'Rachel Paul - Meal Plans');
+  assert.equal(blockLabel(plain, [of(1, 'Rachel Paul', null)]), 'Rachel Paul');
+  assert.equal(blockLabel(plain, [of(1, 'Rachel Paul', 'Meal Plans'), of(2, 'Hooli', 'Promo')]), 'Code Audit');
+  assert.equal(blockLabel(plain, [of(1, null, null)]), 'Code Audit');
+  assert.equal(blockLabel(plain, []), 'Code Audit');
+});
+
+test('a plan is combinable once made and with blocks on the day; a block\'s tasks are its own and the project\'s, once each', () => {
+  assert.equal(isPlanned(null, day), false);
+  assert.equal(isPlanned({ status: 'drafting', blocks: [block('b', '09:00', '10:00')] }, day), false);
+  assert.equal(isPlanned({ status: 'proposed', blocks: [] }, day), false);
+  assert.equal(isPlanned({ status: 'proposed', blocks: [block('b', '09:00', '10:00')] }, day), true);
+  assert.deepEqual(blockTaskIds({ task_id: 1, tasks: [{ id: 1 }, { id: 2 }] }), [1, 2]);
+});

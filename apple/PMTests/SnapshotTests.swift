@@ -372,6 +372,35 @@ struct SnapshotTests {
         }
     }
 
+    /// The Today page's combined view: tasks on the left, each beside its block on the right, events across both.
+    @MainActor @Test func drawsTheCombinedDay() async throws {
+        let today = Day.today()
+        func task(_ id: Int, _ title: String, due: String? = nil, priority: String? = nil, focus: Bool = false) -> PMTask {
+            PMTask(id: id, title: title, source: "linear", state: "open", priority: priority, dueDate: due, plannedFor: today, focus: focus, clientName: "Acme Co", projectName: "Marketing site")
+        }
+        func event(_ key: String, _ title: String, _ start: String, _ end: String) -> CalendarEvent {
+            CalendarEvent(key: key, title: title, allDay: false, free: false, days: [today], location: nil, startLocal: "\(today)T\(start)", endLocal: "\(today)T\(end)", calendar: "Work", color: "#019eff", videoUrl: nil)
+        }
+        func block(_ id: String, _ title: String, _ start: String, _ end: String, minutes: Int, tasks: [Int]) -> PlanBlock {
+            PlanBlock(id: id, taskId: tasks.count == 1 ? tasks[0] : nil, title: title, startLocal: "\(today)T\(start)", endLocal: "\(today)T\(end)", minutes: minutes, reason: nil, onCalendar: false,
+                      tasks: tasks.map { TaskRef(id: $0, title: "Task \($0)") })
+        }
+        var launch = task(4, "Launch Checklist", due: Day.adding(1, to: today), focus: true)
+        launch.clientName = "Flashcut CNC"
+        launch.projectName = "flashcutcnc.com Revamp"
+        let tasks = [task(1, "Code Audit", due: Day.adding(1, to: today), priority: "high"), task(2, "User-deletable weight entries", due: Day.adding(1, to: today)),
+                     task(3, "Reconfigure Coaching Page per Chat", due: today), launch,
+                     task(5, "Consider moving the PDF flows to the website", due: Day.adding(-2, to: today))]
+        let rows = CombinedDay.rows(day: today, today: today, tasks: tasks,
+                                    events: [event("a", "Workout", "08:30", "09:30"), event("b", "Meeting with Ron Worth", "13:00", "13:30")],
+                                    blocks: [block("b1", "Meal Plans", "09:30", "12:30", minutes: 180, tasks: [1, 2, 3]), block("b2", "Flashcut CNC: Revamp", "14:00", "15:00", minutes: 60, tasks: [4])])
+        for dark in [true, false] {
+            #if os(macOS)
+            await renderInWindow(ScrollView { CombinedDayView(rows: rows) }, name: "today-combined", dark: dark, size: CGSize(width: 1000, height: 560))
+            #endif
+        }
+    }
+
     #if os(macOS)
     @MainActor @Test func drawsTheShortcutSettings() {
         for dark in [true, false] {

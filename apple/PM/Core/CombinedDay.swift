@@ -1,0 +1,72 @@
+import Foundation
+
+/// One line of Today's combined view: the day's tasks and its plan side by side.
+nonisolated enum CombinedRow: Identifiable, Hashable, Sendable {
+    /// A calendar event: it spans both columns.
+    case event(EventEntry)
+    /// A task with no block in the plan: the left column only.
+    case task(PMTask)
+    /// A block of the plan (right) beside the tasks it is time for (left; none for a block that is not for a task in the list).
+    case slot(PlanBlock, [PMTask])
+
+    var id: String {
+        switch self {
+        case .event(let entry): "event-\(entry.id)"
+        case .task(let task): "task-\(task.id)"
+        case .slot(let block, _): "block-\(block.id)"
+        }
+    }
+}
+
+/// Today's tasks and the day's plan as one list in two columns (the tasks on the left, the plan's blocks on the right, each task beside its
+/// own block) with the calendar's events across both. The same rules as `web/lib/combined.js`.
+nonisolated enum CombinedDay {
+    /// Whether the day has a plan worth showing this way: made (not still being drafted) and with blocks on `day`.
+    static func isPlanned(_ plan: Plan?, day: String) -> Bool {
+        guard let plan, !plan.isDrafting else { return false }
+        return plan.blocks.contains { Clock.day($0.startLocal) == day }
+    }
+
+    /// The ids of the tasks a block is for, in order: its own task, then the ones a project block covers.
+    static func taskIds(_ block: PlanBlock) -> [Int] {
+        var seen = Set<Int>()
+        return ([block.taskId].compactMap { $0 } + (block.tasks ?? []).map(\.id)).filter { seen.insert($0).inserted }
+    }
+
+    /// What a block's cell says: whose time it is, "Client - Project" (the tasks beside it no longer say). A block for tasks of several projects, or
+    /// one with no task in the list, says its own title (a plan by project already titles its blocks that way).
+    static func label(_ block: PlanBlock, tasks: [PMTask]) -> String {
+        guard let first = tasks.first else { return block.title }
+        let parts = [first.clientName, first.projectName].compactMap { $0 }.filter { !$0.isEmpty }
+        let same = tasks.allSatisfy { $0.clientName == first.clientName && $0.projectName == first.projectName }
+        return same && !parts.isEmpty ? parts.joined(separator: " - ") : block.title
+    }
+
+    /// All-day events first, then the tasks that have no block (late and important first, as on Today), then by the clock the day's timed
+    /// events and the plan's blocks, each with the tasks it is for: a task is beside the first block that holds it. An event at the time of a block comes first.
+    static func rows(day: String, today: String = Day.today(), tasks: [PMTask], events: [CalendarEvent], blocks: [PlanBlock]) -> [CombinedRow] {
+        let dayBlocks = blocks.enumerated().filter { Clock.day($0.element.startLocal) == day }.sorted { ($0.element.startLocal, $0.offset) < ($1.element.startLocal, $1.offset) }.map(\.element)
+        let byId = Dictionary(tasks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        var claimed = Set<Int>()
+        var slots: [(block: PlanBlock, tasks: [PMTask])] = []
+        for block in dayBlocks {
+            let mine = taskIds(block).filter { !claimed.contains($0) }.compactMap { byId[$0] }
+            claimed.formUnion(mine.map(\.id))
+            slots.append((block, mine))
+        }
+        let dayEvents = events.filter { $0.days.contains(day) }
+        // The first part is the day's own ordering of all-day events and tasks with no time.
+        let top = DayAgenda.entries(day: day, today: today, tasks: tasks.filter { !claimed.contains($0.id) }, events: dayEvents.filter(\.allDay)).map { entry -> CombinedRow in
+            switch entry {
+            case .event(let event): .event(event)
+            case .task(let task, _): .task(task)
+            }
+        }
+        func minutes(_ event: CalendarEvent) -> Int { Clock.day(event.startLocal) == day ? Clock.minutes(event.startLocal) : 0 }
+        let timed: [(row: CombinedRow, minutes: Int, kind: Int)] =
+            dayEvents.filter { !$0.allDay }.map { (.event(EventEntry(event: $0, day: day)), minutes($0), 0) }
+            + slots.map { (.slot($0.block, $0.tasks), Clock.minutes($0.block.startLocal), 1) }
+        let rest = timed.enumerated().sorted { ($0.element.minutes, $0.element.kind, $0.offset) < ($1.element.minutes, $1.element.kind, $1.offset) }.map(\.element.row)
+        return top + rest
+    }
+}

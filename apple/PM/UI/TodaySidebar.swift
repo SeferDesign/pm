@@ -18,10 +18,12 @@ struct TodaySidebar: View {
     var agenda: TodayAgenda
     /// True on the iPhone, where it sits at the top of the page's own scroll view instead of being a column with one of its own.
     var inline = false
+    /// Whether to list the day's schedule under the plan's status and buttons (the combined view has it in the page itself).
+    var showSchedule = true
     @State private var busy = false
 
     var body: some View {
-        TodayAgendaView(agenda: agenda, day: day, showEvents: false, inline: inline, busy: busy, open: open, replan: { plan in Task { await replan(plan) } })
+        TodayAgendaView(agenda: agenda, day: day, showEvents: false, showSchedule: showSchedule, inline: inline, busy: busy, open: open, replan: { plan in Task { await replan(plan) } })
             .background(inline ? Color.clear : Theme.sidebar)
     }
 
@@ -58,6 +60,7 @@ struct TodayAgendaView: View {
     var day = Day.today()
     /// Whether to list the day's events here (the page lists them among its tasks, so it does not).
     var showEvents = true
+    var showSchedule = true
     var inline = false
     var busy = false
     var open: () -> Void
@@ -68,7 +71,7 @@ struct TodayAgendaView: View {
             planBar(agenda.plan)
             Divider().overlay(Theme.divider)
             if showEvents { events }
-            schedule
+            if showSchedule { schedule }
         }
         if inline {
             content
