@@ -20,6 +20,13 @@ nonisolated struct CalendarEvent: Codable, Hashable, Identifiable, Sendable {
 
     var id: String { key }
 
+    /// The location, unless it is only a link (the Join button opens that, so the link itself is not printed).
+    var place: String? {
+        guard let location = location?.trimmingCharacters(in: .whitespacesAndNewlines), !location.isEmpty else { return nil }
+        let isLink = !location.contains(where: \.isWhitespace) && ["http://", "https://"].contains { location.lowercased().hasPrefix($0) } && URL(string: location)?.host != nil
+        return isLink ? nil : location
+    }
+
     /// Whether it has already ended, on the day it is listed under: only on today itself (`now` is local text, "2026-12-14T09:30").
     /// An all-day event lasts the whole day, and one that runs past midnight is not over until its end.
     func hasEnded(on day: String, now: String) -> Bool {

@@ -53,7 +53,7 @@ struct EventRow: View {
     @ViewBuilder private var details: some View {
         let event = entry.event
         if let calendar = event.calendar { Text(calendar).font(Theme.small).foregroundStyle(Theme.secondary) }
-        if let location = event.location { Text(location).font(Theme.small).foregroundStyle(Theme.secondary).lineLimit(1) }
+        if let place = event.place { Text(place).font(Theme.small).foregroundStyle(Theme.secondary).lineLimit(1) }
         if event.free == true { Text("Free").font(Theme.small).foregroundStyle(Theme.secondary) }
     }
 

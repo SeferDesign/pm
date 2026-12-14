@@ -2,10 +2,12 @@ import { Suspense } from 'react';
 import Link from 'next/link';
 import { getApiData, getLinks, query } from '../lib/api.js';
 import { dayAgenda } from '../lib/agenda.js';
-import { today } from '../lib/format.js';
-import { dayLabel } from '../lib/plan.js';
+import { combinedRows, freeSpans, isPlanned } from '../lib/combined.js';
+import { nowLocal, today } from '../lib/format.js';
+import { dayLabel, pageTitle, pageTitleDate } from '../lib/plan.js';
 import { addDays, bucketLabels, scheduledDay } from '../lib/schedule.js';
 import Agenda from '../components/Agenda.js';
+import CombinedDay from '../components/CombinedDay.js';
 import Notice from '../components/Notice.js';
 import NewTaskDialog from '../components/NewTaskDialog.js';
 import CapacityBanner from '../components/CapacityBanner.js';
@@ -19,11 +21,15 @@ export const metadata = { title: 'Today' };
 /** A day from the address (?day=2026-12-14), or null for anything that is not a real day. Today is the page with no day: it is never remembered. */
 const dayOf = (value) => (/^\d{4}-\d{2}-\d{2}$/.test(value || '') && addDays(value, 0) === value ? value : null);
 
-/** Where the day's plan puts each task, by task id ("2026-12-14T09:30"), from its newest plan that is not discarded (none on an older server). */
-async function plannedTimes(day) {
+/**
+ * The day's newest plan that is not discarded: where it puts each task (`times`, by task id, "2026-12-14T09:30"; none on an older
+ * server) and, when `whole`, the plan itself with its blocks (null when there is none). A day that is over has no plan to show.
+ */
+async function dayPlan(day, whole) {
   const { data: listing } = await getApiData(`/plans${query({ date: day, kind: 'day' })}`);
   const newest = (listing || []).filter((plan) => plan.status !== 'discarded').sort((left, right) => right.id - left.id)[0];
-  return newest?.task_times || {};
+  const plan = newest && whole ? (await getApiData(`/plans/${newest.id}`)).data || null : null;
+  return { times: newest?.task_times || {}, plan };
 }
 
 /**
@@ -31,7 +37,7 @@ async function plannedTimes(day) {
  * pending read of the events and plan times (`{ events, problems, times }`); without it (`loading`) the tasks are listed alone, as the
  * page's first paint, and this is drawn again with the events when they arrive.
  */
-async function Listing({ day, now, open, held, finished, links, calendar = null, loading = false }) {
+async function Listing({ day, now, open, held, finished, links, plan = null, combined = false, showFreeTime = false, calendar = null, loading = false }) {
   const { events, problems, times } = calendar ? await calendar : { events: [], problems: [], times: {} };
   const isToday = day === now;
   const tomorrow = addDays(now, 1);
@@ -40,12 +46,27 @@ async function Listing({ day, now, open, held, finished, links, calendar = null,
 
   // Today: what is late, then today and tomorrow with their events among the tasks. Another day: that day alone, and what was finished on it.
   // The day itself has no heading (the day above the list says which it is), and tomorrow starts folded.
-  const sections = isToday ? [
+  // Combined (a planned day, see `combinedRows`): the tasks beside their blocks replace the overdue and day lists; tomorrow still follows.
+  const lunch = plan?.days?.find((entry) => entry.day === day)?.lunch || null;
+  // Free time: what the working day has left, on today from now on (rounded up to five minutes).
+  const nowMinutes = Number(nowLocal().slice(11, 13)) * 60 + Number(nowLocal().slice(14, 16));
+  const free = combined && showFreeTime && !loading ? freeSpans({
+    day, workStart: plan.settings?.work_start || '09:00', workEnd: plan.settings?.work_end || '17:00', events, blocks: plan.blocks, lunch,
+    after: isToday ? Math.ceil(nowMinutes / 5) * 5 : 0
+  }) : [];
+  const combinedList = combined && !loading ? combinedRows({
+    day, today: now, events,
+    tasks: open.filter((task) => scheduledDay(task) === day || (isToday && scheduledDay(task) && scheduledDay(task) < now)).sort((left, right) => scheduledDay(left).localeCompare(scheduledDay(right))),
+    blocks: plan.blocks,
+    lunch,
+    free
+  }) : null;
+  const sections = combinedList ? (isToday ? [{ name: 'tomorrow', title: bucketLabels.tomorrow, rows: agenda(tomorrow, onDay(tomorrow)), day: tomorrow, folded: true }] : []) : isToday ? [
     { name: 'overdue', title: bucketLabels.overdue, rows: dayAgenda({ day: now, today: now, tasks: open.filter((task) => scheduledDay(task) && scheduledDay(task) < now) }), danger: true },
     { name: 'today', rows: agenda(now, onDay(now)), day: now, bare: true },
     { name: 'tomorrow', title: bucketLabels.tomorrow, rows: agenda(tomorrow, onDay(tomorrow)), day: tomorrow, folded: true }
   ] : [{ name: 'day', rows: agenda(day, onDay(day)), day, bare: true }];
-  const empty = !loading && sections.every((section) => !section.rows.length) && !held.length && !finished.length;
+  const empty = !loading && !combinedList && sections.every((section) => !section.rows.length) && !held.length && !finished.length;
   return (
     <>
       {loading ? <p className="text-sm text-muted-foreground" role="status">Reading your calendar…</p> : null}
@@ -56,6 +77,7 @@ async function Listing({ day, now, open, held, finished, links, calendar = null,
           See <Link href="/upcoming" className="underline underline-offset-4">Upcoming</Link> for what is further out, or <Link href="/plan" className="underline underline-offset-4">plan the day</Link>.
         </p>
       ) : null}
+      {combinedList ? <CombinedDay rows={combinedList} day={day} links={links} /> : null}
       {sections.filter((section) => section.rows.length).map((section) => section.bare ? (
         <Agenda key={section.name} rows={section.rows} day={section.day || now} links={links} />
       ) : (
@@ -85,16 +107,19 @@ export default async function TodayPage({ searchParams }) {
   // Today also lists tomorrow; any other day is that day alone. Events come from the calendars you count (Plan → Planning Settings).
   // They are read at Google, which is the slow part: the read starts at once but the page does not wait for it. The tasks are shown
   // as soon as they are here, and the events arrive among them (see `Listing`).
-  const calendar = Promise.all([getApiData(`/calendar/events${query({ from: day, to: isToday ? addDays(now, 1) : day })}`), plannedTimes(day)]).then(([found, times]) => ({
+  const planned = dayPlan(day, day >= now);
+  const calendar = Promise.all([getApiData(`/calendar/events${query({ from: day, to: isToday ? addDays(now, 1) : day })}`), planned]).then(([found, { times }]) => ({
     events: found.data?.events || [],
     problems: found.error ? [`Events could not be read: ${found.error}`] : found.data?.problems || [],
     times
   }));
-  const [{ data, error }, waiting, completedResult, links] = await Promise.all([
+  const [{ data, error }, waiting, completedResult, links, { plan }, planningSettings] = await Promise.all([
     getApiData('/tasks?scheduled=true&limit=500'),
     isToday ? getApiData('/tasks?hold=waiting&limit=500') : { data: [] },
     day < now ? getApiData(`/calendar/completed${query({ from: day, to: day })}`) : { data: { days: {} } },
-    getLinks()
+    getLinks(),
+    planned,
+    getApiData('/planning/settings')
   ]);
   if (error) return <Notice>{error}</Notice>;
   // Waiting tasks have their own section, with the follow-ups that are due first; they are not also late or due today.
@@ -102,13 +127,18 @@ export default async function TodayPage({ searchParams }) {
   // Oldest day first, so what has been late longest comes first.
   const open = data.filter((task) => task.hold !== 'waiting').sort((left, right) => String(scheduledDay(left) || '9').localeCompare(String(scheduledDay(right) || '9')));
   const finished = completedResult.data?.days?.[day] || [];
-  const listing = { day, now, open, held, finished, links };
+  // Combined is the layout of a planned day unless the address asks for Separate (the tasks alone, as before).
+  const layout = params.layout === 'separate' ? 'separate' : 'combined';
+  const canCombine = day >= now && isPlanned(plan, day);
+  // Show free time (Plan → Planning settings): on unless turned off.
+  const showFreeTime = planningSettings.data?.show_free_time !== false;
+  const listing = { day, now, open, held, finished, links, plan, combined: canCombine && layout === 'combined', showFreeTime };
   return (
     <>
-      <PageHeading title="Today" description={isToday ? 'What needs your attention now: overdue tasks and the ones planned for or due today and tomorrow, among your calendar events.' : `Tasks and events for ${dayLabel(day)}. Go back to Today to see what needs you now.`}>
+      <PageHeading title={pageTitle(day, now)} detail={pageTitleDate(day, now)} description={isToday ? 'What needs your attention now: overdue tasks and the ones planned for or due today and tomorrow, among your calendar events.' : `Tasks and events for ${dayLabel(day)}. Go back to Today to see what needs you now.`}>
         <NewTaskDialog />
       </PageHeading>
-      <DayNav day={day} today={now} />
+      <DayNav day={day} today={now} layout={layout} planned={canCombine} past={day < now} plan={plan} />
       <Suspense><CapacityBanner from={day} to={isToday ? addDays(now, 1) : day} /></Suspense>
       <Suspense fallback={<Listing {...listing} loading />}>
         <Listing {...listing} calendar={calendar} />

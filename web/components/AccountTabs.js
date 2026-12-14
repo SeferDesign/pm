@@ -9,6 +9,7 @@ const tabs = [
   { href: '/settings/account/security', label: 'Security' },
   { href: '/settings/account/password', label: 'Password' },
   { href: '/settings/account/notifications', label: 'Notifications' },
+  { href: '/settings/account/appearance', label: 'Appearance' },
   { href: '/settings/account/api-keys', label: 'API Keys' }
 ];
 
@@ -19,7 +20,7 @@ export default function AccountTabs({ children }) {
 
   return (
     <div className="grid min-w-0 gap-4">
-      <nav aria-label="Account settings" className="grid h-auto w-full max-w-3xl grid-cols-2 items-center rounded-lg bg-muted p-1 text-muted-foreground sm:grid-cols-5">
+      <nav aria-label="Account settings" className="grid h-auto w-full max-w-4xl grid-cols-2 items-center rounded-lg bg-muted p-1 text-muted-foreground sm:grid-cols-6">
         {tabs.map((tab) => (
           <Link key={tab.href} href={tab.href} aria-current={tab.href === activeTab ? 'page' : undefined}
             className={cn('inline-flex w-full items-center justify-center whitespace-nowrap rounded-md px-3 py-1.5 text-sm font-medium transition-all focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50', tab.href === activeTab && 'bg-background text-foreground shadow-sm')}>

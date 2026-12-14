@@ -53,7 +53,7 @@ export default function PlanSettings({ settings, calendars, target }) {
         method: 'PATCH',
         body: {
           work_start: values.work_start, work_end: values.work_end, workdays: values.workdays, breaks: parseBreaks(values.breaks),
-          lunch_minutes: values.lunch_minutes, lunch_start: values.lunch_start, lunch_end: values.lunch_end,
+          lunch_minutes: values.lunch_minutes, lunch_start: values.lunch_start, lunch_end: values.lunch_end, show_free_time: values.show_free_time !== false,
           buffer_minutes: values.buffer_minutes, default_task_minutes: values.default_task_minutes, task_minutes_min: values.task_minutes_min, task_minutes_max: values.task_minutes_max, min_block_minutes: values.min_block_minutes,
           max_block_minutes: values.max_block_minutes, max_focus_minutes: values.max_focus_minutes, plan_by: values.plan_by, use_claude: values.use_claude,
           auto_day: values.auto_day, auto_day_days: values.auto_day_days, auto_day_time: values.auto_day_time, auto_week: values.auto_week, auto_week_day: Number(values.auto_week_day), auto_week_time: values.auto_week_time,
@@ -102,6 +102,10 @@ export default function PlanSettings({ settings, calendars, target }) {
               <Input type="time" aria-label="Lunch window ends" value={values.lunch_end} onChange={set('lunch_end')} required />
             </div>
           ))}
+          <div className="form-field form-field-wide">
+            <label className="flex items-center gap-2 text-sm font-medium"><input type="checkbox" checked={values.show_free_time !== false} onChange={set('show_free_time')} /> Show free time</label>
+            <span className="form-help">Today&apos;s combined view fills in the stretches of the working day with nothing scheduled (not drawn to scale), so you can see where there is room.</span>
+          </div>
           {field('Time zone', <Input value={values.timezone} onChange={set('timezone')} placeholder="America/Chicago" />, 'Blank uses the server’s time zone.')}
         </div>
       </section>

@@ -265,9 +265,10 @@ export function useTaskChange(task) {
 
 /**
  * `depth` indents a subtask under its parent; a subtask shown on its own says what it is part of instead. `detail` is the task's own page: Done and the due date are buttons there.
+ * `compact` (a half-width column) drops the Start Agent button, which stays in the More menu.
  * `highlight` marks what needs attention (late in red, important in amber: Focus, Urgent or High priority), and Today's list also leaves out the day a task is planned for, and any time (the list is already by day, and where a task sits says it).
  */
-export function TaskRow({ task, links, showClient = true, showProject = true, depth = 0, detail = false, highlight = false }) {
+export function TaskRow({ task, links, showClient = true, showProject = true, depth = 0, detail = false, highlight = false, compact = false }) {
   const { current, change, started, remove } = useTaskChange(task);
   const urgency = highlight ? urgencyOf(current, today()) : null;
   const reason = urgency === 'important' ? importance(current) : null;
@@ -321,10 +322,12 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
         </Button>
         <PlanMenu task={current} onPlan={(day) => change({ planned_for: day })} />
         {canChangeDueDate(current) ? <DueMenu task={current} withDate={detail} onChange={(day) => change({ due_date: day })} /> : null}
-        <Button type="button" variant="outline" size="sm" disabled={!canLaunch} onClick={() => launch({ taskId: current.id, repos, hasThread, onStarted: started })}
-          title={canLaunch ? 'Start an agent for this task in a new worktree, or open the one already working on it' : 'Set the project\'s repository folder to launch work'}>
-          <Rocket aria-hidden="true" /> Start Agent
-        </Button>
+        {compact ? null : (
+          <Button type="button" variant="outline" size="sm" disabled={!canLaunch} onClick={() => launch({ taskId: current.id, repos, hasThread, onStarted: started })}
+            title={canLaunch ? 'Start an agent for this task in a new worktree, or open the one already working on it' : 'Set the project\'s repository folder to launch work'}>
+            <Rocket aria-hidden="true" /> Start Agent
+          </Button>
+        )}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button type="button" variant="ghost" size="icon" className="size-8" aria-label="More actions"><MoreHorizontal aria-hidden="true" /></Button>

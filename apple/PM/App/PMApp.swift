@@ -22,6 +22,7 @@ struct PMApp: App {
             RootView()
                 .environment(session)
                 .environment(router)
+                .appliesAppearance()
                 .frame(minWidth: 900, minHeight: 560)
         }
         // A seferpm:// link goes to the open window instead of making a new one.
@@ -92,7 +93,7 @@ struct PMApp: App {
         }
 
         Settings {
-            SettingsView().environment(session).environment(router)
+            SettingsView().environment(session).environment(router).appliesAppearance()
         }
     }
 
@@ -123,6 +124,7 @@ struct PMApp: App {
             RootView()
                 .environment(session)
                 .environment(router)
+                .appliesAppearance()
         }
     }
     #endif

@@ -1,4 +1,6 @@
+import { cookies } from 'next/headers';
 import { getApiData, requestLocale } from '../lib/api.js';
+import { themeCookie, themeOf } from '../lib/theme.js';
 import { LocaleProvider } from '../components/LocaleProvider.js';
 import AppShell from '../components/AppShell.js';
 import RepoChooser from '../components/RepoChooser.js';
@@ -22,8 +24,9 @@ export default async function RootLayout({ children }) {
   const [session, locale] = await Promise.all([getApiData('/auth/session'), requestLocale()]);
   // Only asked of someone signed in, and the sidebar simply opens unfolded if it cannot be read.
   const preferences = session.data?.user ? await getApiData('/preferences') : {};
+  const theme = themeOf((await cookies()).get(themeCookie)?.value);
   return (
-    <html lang="en">
+    <html lang="en" data-theme={theme === 'system' ? undefined : theme}>
       <body>
         <LocaleProvider locale={locale}>
           <AppShell version={process.env.APP_VERSION || 'dev'} user={session.data?.user ?? null} brand={brand()} foldedSections={preferences.data?.collapsed_sections ?? []}>{children}</AppShell>

@@ -167,6 +167,17 @@ export function rhythmText(rhythm) {
 }
 
 /** Minutes as "8h", "6h 30m" or "45m". */
+/** An event's location, unless it is only a link (Join opens that, so the link itself is not printed): the place, or null. */
+export function eventPlace(location) {
+  const text = String(location || '').trim();
+  if (!text) return null;
+  try {
+    const url = new URL(text);
+    if (['http:', 'https:'].includes(url.protocol) && !/\s/.test(text)) return null;
+  } catch { /* not a link: it is a place */ }
+  return text;
+}
+
 export function durationText(minutes) {
   const total = Math.max(Math.round(minutes), 0);
   const hours = Math.floor(total / 60);

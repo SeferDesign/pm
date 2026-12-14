@@ -1,0 +1,131 @@
+import SwiftUI
+
+/// Today's combined view: two equal columns, the day's tasks on the left and the plan's blocks on the right, each task beside its own block,
+/// with the calendar's events across both. A task shows no client or project here (the plan's block says whose it is).
+struct CombinedDayView: View {
+    @Environment(AppRouter.self) private var router
+    var rows: [CombinedRow]
+
+    var body: some View {
+        LazyVStack(spacing: 0) {
+            ForEach(rows) { row in
+                switch row {
+                case .event(let entry):
+                    EventRow(entry: entry)
+                case .lunch(let span):
+                    LunchRow(span: span)
+                case .free(let span):
+                    FreeRow(span: span)
+                case .task(let task):
+                    columns(left: { tasks([task]) }, right: { Color.clear })
+                case .slot(let block, let tasks):
+                    columns(left: { self.tasks(tasks) }, right: { BlockCell(block: block, label: CombinedDay.label(block, tasks: tasks)) })
+                }
+                Divider().overlay(Theme.divider)
+            }
+        }
+    }
+
+    /// The row's two halves, equally wide; the right one is as tall as the left, whatever it holds.
+    private func columns(left: () -> some View, right: () -> some View) -> some View {
+        HStack(spacing: 0) {
+            left().frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            Divider().overlay(Theme.divider)
+            right().frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).background(Theme.sidebar)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
+
+    private func tasks(_ tasks: [PMTask]) -> some View {
+        VStack(spacing: 0) {
+            ForEach(Array(tasks.enumerated()), id: \.element.id) { index, task in
+                if index > 0 { Divider().overlay(Theme.divider) }
+                TaskRow(task: task, showClient: false, showProject: false, isSelected: router.selectedTaskID == task.id, highlight: true, narrowBelow: 420)
+                    .onTapGesture { router.select(task) }
+                    .contextMenu { TaskMenu(task: task) }
+            }
+        }
+    }
+}
+
+/// A block of the plan: when it is (and for how long), and what it is time for.
+private struct BlockCell: View {
+    @Environment(AppRouter.self) private var router
+    var block: PlanBlock
+    /// "Client - Project", or the block's title.
+    var label: String
+
+    var body: some View {
+        // As tall as a task's row, so a block beside one task lines up with it; its title first, then when and for how long, as a task has its chips.
+        HStack(spacing: 8) {
+            Text(label).font(Theme.body).foregroundStyle(Theme.primary).lineLimit(1)
+            Spacer(minLength: 8)
+            Text(Clock.duration(block.minutes)).font(Theme.small).foregroundStyle(Theme.secondary)
+            Chip("\(Clock.label(block.startLocal)) – \(Clock.label(block.endLocal))", icon: "clock", tint: Theme.primary)
+        }
+        .padding(.horizontal, 14)
+        .frame(height: 38)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .contentShape(Rectangle())
+        .onTapGesture { if let id = block.taskId { router.openTask(id) } }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Planned: \(label), \(Clock.label(block.startLocal)) to \(Clock.label(block.endLocal))")
+    }
+}
+
+/// The lunch the plan assumed, across both columns: nothing on your calendar says lunch, so the plan keeps the time clear for it. Drawn as the plan's
+/// timeline draws it (a dashed outline, quiet: the dashes say it is assumed). Tapping it opens Settings → Planning, where its time and length are yours to change.
+private struct LunchRow: View {
+    var span: PlanSpan
+    @Environment(AppRouter.self) private var router
+    #if os(macOS)
+    @Environment(\.openSettings) private var openSettings
+    #endif
+
+    var body: some View {
+        HStack(spacing: 10) {
+            Color.clear.frame(width: TaskRow.leadingColumns, height: 1)
+            Lucide("utensils", size: 14).foregroundStyle(Theme.tertiary).frame(width: 14, height: 14)
+            Text("Lunch").font(Theme.body).foregroundStyle(Theme.secondary)
+            Spacer(minLength: 8)
+            Chip("\(Clock.label(span.startLocal)) – \(Clock.label(span.endLocal))", icon: "clock", tint: Theme.secondary)
+        }
+        .padding(.horizontal, 14)
+        .frame(height: 38)
+        .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.divider, style: StrokeStyle(lineWidth: 1, dash: [4, 3])).padding(.horizontal, 4).padding(.vertical, 3) }
+        .contentShape(Rectangle())
+        .onTapGesture { open() }
+        .help("Kept clear because nothing on your calendar says lunch. Change when and for how long in Settings → Planning.")
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Lunch, assumed because nothing on your calendar says lunch, \(Clock.label(span.startLocal)) to \(Clock.label(span.endLocal))")
+        .accessibilityHint("Opens the planning settings")
+        .accessibilityAddTraits(.isButton)
+    }
+
+    private func open() {
+        #if os(macOS)
+        UserDefaults.standard.set("planning", forKey: "settings.pane")
+        openSettings()
+        #else
+        router.showSettings = true
+        #endif
+    }
+}
+
+/// A stretch of the day with nothing in it, across both columns: a quiet line saying how long, at the height of one line whatever the time it stands for.
+private struct FreeRow: View {
+    var span: PlanSpan
+
+    var body: some View {
+        // On the right, where an event's time is: how much, then when.
+        HStack(spacing: 8) {
+            Spacer(minLength: 8)
+            Text("Free \(Clock.duration(Clock.minutes(span.endLocal) - Clock.minutes(span.startLocal)))").font(Theme.small).foregroundStyle(Theme.tertiary)
+            Text("\(Clock.label(span.startLocal)) – \(Clock.label(span.endLocal))").font(Theme.small).foregroundStyle(Theme.tertiary)
+        }
+        .padding(.horizontal, 14)
+        .frame(height: 28)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Free for \(Clock.duration(Clock.minutes(span.endLocal) - Clock.minutes(span.startLocal))), \(Clock.label(span.startLocal)) to \(Clock.label(span.endLocal))")
+    }
+}

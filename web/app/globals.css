@@ -88,8 +88,9 @@
   --sidebar-ring: #a1a1aa;
 }
 
+/* Light, dark or the system's (the default): Settings → Account → Appearance sets `data-theme` on <html> (none = the system's). */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     color-scheme: dark;
     --background: #09090b;
     --foreground: #fafafa;
@@ -125,6 +126,57 @@
     --sidebar-accent-foreground: #fafafa;
     --sidebar-border: #3f3f46;
     --sidebar-ring: #71717a;
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --background: #09090b;
+  --foreground: #fafafa;
+  --card: #18181b;
+  --card-foreground: #fafafa;
+  --popover: #18181b;
+  --popover-foreground: #fafafa;
+  --primary: #fafafa;
+  --primary-foreground: #18181b;
+  --secondary: #27272a;
+  --secondary-foreground: #fafafa;
+  --muted: #27272a;
+  --muted-foreground: #a1a1aa;
+  --accent: #27272a;
+  --accent-foreground: #fafafa;
+  --destructive: #f43f5e;
+  --success: #91c6a4;
+  --success-soft: #1c3025;
+  --warning: #d9b573;
+  --warning-soft: #342c1d;
+  --info: #9bb9dc;
+  --info-soft: #202d3e;
+  --danger: #e0a0ab;
+  --danger-soft: #382329;
+  --border: #3f3f46;
+  --input: #3f3f46;
+  --ring: #71717a;
+  --sidebar: #111113;
+  --sidebar-foreground: #fafafa;
+  --sidebar-primary: #fafafa;
+  --sidebar-primary-foreground: #18181b;
+  --sidebar-accent: #27272a;
+  --sidebar-accent-foreground: #fafafa;
+  --sidebar-border: #3f3f46;
+  --sidebar-ring: #71717a;
+}
+
+/* Tailwind's `dark:` follows the same choice. */
+@custom-variant dark {
+  &:where([data-theme="dark"], [data-theme="dark"] *) {
+    @slot;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    &:where(:root:not([data-theme="light"]), :root:not([data-theme="light"]) *) {
+      @slot;
+    }
   }
 }
 

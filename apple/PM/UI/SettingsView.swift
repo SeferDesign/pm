@@ -17,11 +17,12 @@ struct SettingsView: View {
 
 /// The topics of Settings, the same on the Mac (a sidebar beside the topic) and on the iPhone and iPad (a list that opens the topic).
 private enum SettingsPane: String, CaseIterable, Identifiable {
-    case general, account, tasks, planning, agents, notifications, callTranscription, shortcuts, permissions, connection, about
+    case general, appearance, account, tasks, planning, agents, notifications, callTranscription, shortcuts, permissions, connection, about
     var id: String { rawValue }
     var title: String {
         switch self {
         case .general: "General"
+        case .appearance: "Appearance"
         case .account: "Account"
         case .tasks: "Tasks"
         case .planning: "Planning"
@@ -37,6 +38,7 @@ private enum SettingsPane: String, CaseIterable, Identifiable {
     var icon: String {
         switch self {
         case .general: "settings"
+        case .appearance: "sun-moon"
         case .account: "user-round"
         case .tasks: "list-todo"
         case .planning: "calendar"
@@ -68,10 +70,13 @@ private struct SettingsPaneForm: View {
     var body: some View {
         Form {
             switch pane {
+            case .appearance: AppearanceSection()
             case .account: AccountSection()
             case .tasks: TaskOpeningSection()
             case .planning:
                 PlanAheadSection()
+                LunchSection()
+                TodayViewSection()
                 CalendarsSection()
             case .agents: AgentAppSection()
             case .notifications: NotificationsSection()
@@ -251,6 +256,30 @@ private struct ConnectionSection: View {
             status = "Connected"
         } catch {
             status = error.localizedDescription
+        }
+    }
+}
+
+/// Light, dark or as the system is (the default); the first of Appearance's options.
+private struct AppearanceSection: View {
+    @AppStorage(AppearanceMode.key) private var raw = AppearanceMode.system.rawValue
+
+    private static var device: String {
+        #if os(macOS)
+        "Mac"
+        #else
+        "device"
+        #endif
+    }
+
+    var body: some View {
+        SettingsSection("Appearance") {
+            Picker("Theme", selection: $raw) {
+                ForEach(AppearanceMode.allCases) { Text($0.title).tag($0.rawValue) }
+            }
+            .pickerStyle(.segmented)
+            Text("System follows your \(Self.device)'s light or dark setting. This is kept on this \(Self.device); the web app keeps its own in the browser.")
+                .font(Theme.small).foregroundStyle(Theme.secondary)
         }
     }
 }

@@ -15,6 +15,8 @@ export const defaultPlanning = {
   lunch_minutes: 30,
   lunch_start: '10:00',
   lunch_end: '14:00',
+  // Today's combined view fills in the stretches of the working day with nothing scheduled (a display choice; the planner does not read it).
+  show_free_time: true,
   // Room kept around meetings and between blocks.
   buffer_minutes: 10,
   // What a task with no estimate and no subtasks is given: 60 minutes, stretched to fit a gap as long as 90 or squeezed into
@@ -89,6 +91,7 @@ export function normalizePlanning(input = {}, { strict = true } = {}) {
   if (settings.task_minutes_min > settings.default_task_minutes || settings.default_task_minutes > settings.task_minutes_max) fail('A task without an estimate has to be between its shortest and longest time, and its usual time in between');
   if (settings.min_block_minutes > settings.max_block_minutes) fail('The shortest block cannot be longer than the longest');
   if (!['project', 'task'].includes(merged.plan_by)) fail('plan_by has to be project or task');
+  settings.show_free_time = Boolean(merged.show_free_time ?? true);
   settings.use_claude = Boolean(merged.use_claude);
   settings.claude_model = String(merged.claude_model || '').trim() || null;
   settings.preferences = String(merged.preferences || '').slice(0, 4000);

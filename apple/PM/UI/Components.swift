@@ -278,6 +278,8 @@ struct TaskRow: View {
     var isSelected = false
     /// On Today: what needs attention is marked (late in red, important in amber: Focus, Urgent or High priority).
     var highlight = false
+    /// The width below which the row is laid out as two lines (a half-width column holding fewer chips can ask for less).
+    var narrowBelow = TaskRow.narrow
     @State private var hovering = false
     /// How wide the row is, which (not the device) decides its layout: a regular-width iPad or a Mac window can still give a list a
     /// narrow column (beside the sidebar and an open task, or Split View), where one line would squeeze the title away.
@@ -292,7 +294,7 @@ struct TaskRow: View {
     static let leadingColumns: CGFloat = 14 + 10 + 12
 
     private var isNarrow: Bool {
-        if let width { return width < Self.narrow }
+        if let width { return width < narrowBelow }
         #if !os(macOS)
         return sizeClass == .compact
         #else
@@ -439,11 +441,16 @@ extension View {
 struct PageTitle<Actions: View>: View {
     var title: String
     var subtitle: String?
+    /// Beside the title, on its line, smaller and quieter (Today's date, under "Tomorrow").
+    var detail: String?
     @ViewBuilder var actions: Actions
 
     private var heading: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(title).font(Theme.title).foregroundStyle(Theme.primary)
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(title).font(Theme.title).foregroundStyle(Theme.primary)
+                if let detail { Text(detail).font(.system(size: 15 * Theme.scale, weight: .medium)).foregroundStyle(Theme.secondary) }
+            }
             if let subtitle { Text(subtitle).font(Theme.small).foregroundStyle(Theme.secondary) }
         }
     }
