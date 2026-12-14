@@ -24,7 +24,7 @@ chevron-down chevron-right circle circle-alert circle-check circle-dashed circle
 folder-kanban git-branch git-merge handshake hourglass house inbox key-round layers link-2 list-todo message-square message-square-warning
 notebook-pen pencil plus redo-2 refresh-cw repeat rocket rotate-cw search settings sparkles square-kanban target sun moon sunrise sunset
 keyboard info plus-bold search-medium refresh-cw-medium trash-2 triangle-alert user-round user-round-x users x file-text panel-right ban bot square-terminal terminal code-xml
-list plug audio-lines external-link folder-input rotate-ccw mic download lock lock-open undo-2 save calendar-x folder-open git-pull-request git-pull-request-closed power power-off shield-check utensils sun-moon
+list plug audio-lines external-link folder-input rotate-ccw mic download lock lock-open undo-2 save calendar-x folder-open git-pull-request git-pull-request-closed power power-off shield-check utensils sun-moon video
 """.split()
 
 CATALOG = pathlib.Path(__file__).resolve().parent.parent / "PM" / "Assets.xcassets" / "Lucide"

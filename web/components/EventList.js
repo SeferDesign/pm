@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { CalendarDays, Clock, Video } from 'lucide-react';
 import { eventPlace, formatDate, linkService, linkTarget, nowLocal } from '../lib/format.js';
 import { eventEnded, listedDay } from '../lib/schedule.js';
+import CallLogo from './CallLogo.js';
 import { useClock } from './LocaleProvider.js';
 
 /** When an event is, on the day it is listed under: "9:00 AM – 9:30 AM", "From 11:00 PM", "Until 2:00 AM" or "All day". */
@@ -41,7 +42,7 @@ export function EventRow({ event, day }) {
           <div className="task-meta">
             {event.calendar ? <span>{event.calendar}</span> : null}
             {eventPlace(event.location) ? <span>{eventPlace(event.location)}</span> : null}
-            {event.video_url ? <span>at {linkService(event.video_url)}</span> : null}
+            {event.video_url ? <span className="inline-flex items-center gap-1">on <CallLogo service={linkService(event.video_url)} />{linkService(event.video_url)}</span> : null}
             {event.free ? <span>Free</span> : null}
           </div>
         </div>
