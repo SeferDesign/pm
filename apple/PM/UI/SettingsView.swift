@@ -76,6 +76,7 @@ private struct SettingsPaneForm: View {
             case .planning:
                 PlanAheadSection()
                 LunchSection()
+                TodayViewSection()
                 CalendarsSection()
             case .agents: AgentAppSection()
             case .notifications: NotificationsSection()
@@ -262,7 +263,6 @@ private struct ConnectionSection: View {
 /// Light, dark or as the system is (the default); the first of Appearance's options.
 private struct AppearanceSection: View {
     @AppStorage(AppearanceMode.key) private var raw = AppearanceMode.system.rawValue
-    @AppStorage(FreeTime.key) private var showFreeTime = true
 
     private static var device: String {
         #if os(macOS)
@@ -279,9 +279,6 @@ private struct AppearanceSection: View {
             }
             .pickerStyle(.segmented)
             Text("System follows your \(Self.device)'s light or dark setting. This is kept on this \(Self.device); the web app keeps its own in the browser.")
-                .font(Theme.small).foregroundStyle(Theme.secondary)
-            Toggle("Show free time", isOn: $showFreeTime)
-            Text("Today's combined view fills in the stretches of the working day with nothing scheduled (not drawn to scale), so you can see where there is room.")
                 .font(Theme.small).foregroundStyle(Theme.secondary)
         }
     }

@@ -173,6 +173,17 @@ nonisolated struct LunchSettings: Codable, Hashable, Sendable {
     }
 }
 
+/// How Today shows the day, with the planning settings (yours, at the server): whether the combined view fills in the stretches with nothing scheduled.
+nonisolated struct TodayViewSettings: Codable, Hashable, Sendable {
+    var showFreeTime = true
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        showFreeTime = try decoder.container(keyedBy: CodingKeys.self).decodeIfPresent(Bool.self, forKey: .showFreeTime) ?? true
+    }
+}
+
 nonisolated struct BlockEdit: Codable, Hashable, Sendable {
     var id: String
     var taskId: Int?

@@ -155,3 +155,48 @@ struct LunchSection: View {
         }
     }
 }
+
+/// Settings → Planning → Today: **Show free time** (on by default). Today's combined view fills in the stretches of the working day with nothing
+/// scheduled. Kept with the planning settings at the server, so every device and the web app agree.
+struct TodayViewSection: View {
+    @Environment(AppSession.self) private var session
+    @State private var today: TodayViewSettings?
+    @State private var message: String?
+
+    var body: some View {
+        SettingsSection("Today") {
+            if let today {
+                Toggle("Show free time", isOn: Binding(get: { today.showFreeTime }, set: { on in edit { $0.showFreeTime = on } }))
+                Text("Today's combined view fills in the stretches of the working day with nothing scheduled (not drawn to scale), so you can see where there is room.")
+                    .font(Theme.small).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
+            } else {
+                Text(message ?? "Loading…").font(Theme.small).foregroundStyle(Theme.secondary)
+            }
+        }
+        .task { await load() }
+    }
+
+    private func load() async {
+        do {
+            today = try await session.get("/planning/settings")
+        } catch {
+            message = error.localizedDescription
+        }
+    }
+
+    private func edit(_ change: (inout TodayViewSettings) -> Void) {
+        guard var changed = today else { return }
+        let before = changed
+        change(&changed)
+        today = changed
+        Task {
+            do {
+                today = try await session.client().send("PATCH", "/planning/settings", body: changed)
+                session.didChangeData()
+            } catch {
+                today = before
+                session.show(.failure, error.localizedDescription)
+            }
+        }
+    }
+}

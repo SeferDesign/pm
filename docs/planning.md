@@ -245,6 +245,7 @@ choice on the calendar itself (on, except for read-only ones such as holidays).
 | Work day | 8:30am to 4:30pm |
 | Work days | Monday to Friday |
 | Breaks | none (for example `12pm-12:45pm`) |
+| Show free time | On: Today's combined view fills in the stretches of the working day with nothing scheduled (not drawn to scale). A display choice: the planner does not read it. Yours, like every setting here |
 | Lunch | 30 minutes kept clear when no event says lunch, in a window of 10am to 2pm (0 turns it off). Yours, like every setting here: on the web under Plan → Planning settings, in the Apple apps under Settings → Planning → Lunch. A plan already made keeps the lunch it was made with |
 | Plan by | project ("Client - project" events); or task. Pick the other when you make a plan, or change the default here |
 | Gap between blocks and around meetings | 10 minutes |

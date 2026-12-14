@@ -25,8 +25,6 @@ struct TodayScreen: View {
     @State private var day = Day.today()
     /// How a planned day is laid out (remembered on this device): the tasks and the plan side by side, or the plan in a sidebar.
     @AppStorage("today.view") private var layout = TodayLayout.combined.rawValue
-    /// Settings → Appearance → Show free time: the combined view fills in the stretches of the day with nothing in them (on by default).
-    @AppStorage(FreeTime.key) private var showFreeTime = true
     /// Whether the day shown has a plan the combined view can draw: without one, the page is laid out as Separate and the switch is off.
     @State private var combinable = false
     /// The day's plan, and whether the page is showing it combined: the title row then carries the plan's status and buttons (set by the page once it has loaded).
@@ -85,6 +83,8 @@ struct TodayScreen: View {
         var waiting: [PMTask]
         var events: [CalendarEvent] = []
         var plan: Plan?
+        /// Settings → Planning → Today → Show free time (on unless turned off, and on for an older server that does not know it).
+        var showFreeTime = true
         var completed: [PMTask] = []
         /// Why the events could not be read, when they could not.
         var problem: String?
@@ -100,6 +100,7 @@ struct TodayScreen: View {
             do { return .success(try await session.get("/calendar/events", query: ["from": day, "to": day == today ? Day.adding(1, to: today) : day])) } catch { return .failure(error) }
         }()
         async let plan: Plan? = try? await TodaySidebar.plan(session, day: day)
+        async let viewSettings: TodayViewSettings? = try? await session.get("/planning/settings")
         async let completed: CompletedTasks? = day < today ? (try? await session.get("/calendar/completed", query: ["from": day, "to": day])) : nil
         var content = Content(day: day, scheduled: try await scheduled, waiting: await waiting.filter(\.isWaiting))
         switch await events {
@@ -110,6 +111,7 @@ struct TodayScreen: View {
             content.problem = "Events could not be read: \(error.localizedDescription)"
         }
         content.plan = await plan
+        content.showFreeTime = await viewSettings?.showFreeTime ?? true
         content.completed = await completed?.days[day] ?? []
         return content
     }
@@ -132,7 +134,7 @@ struct TodayScreen: View {
             if combined {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
-                        CombinedDayView(rows: Self.combinedRows(content, showFreeTime: showFreeTime))
+                        CombinedDayView(rows: Self.combinedRows(content, showFreeTime: content.showFreeTime))
                         if later.contains(where: { $0.count > 0 }) { Divider().overlay(Theme.divider); TaskSections(sections: later) }
                     }
                 }

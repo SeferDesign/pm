@@ -28,6 +28,13 @@ test('settings start at 8:30 to 4:30 and every part can be changed, with sensibl
   assert.equal(planningZone({ timezone: 'Asia/Tokyo' }, { TZ: 'Europe/London' }), 'Asia/Tokyo');
 });
 
+test('showing free time on Today is on unless turned off', () => {
+  assert.equal(defaultPlanning.show_free_time, true);
+  assert.equal(normalizePlanning({}).show_free_time, true);
+  assert.equal(normalizePlanning({ show_free_time: false }).show_free_time, false);
+  assert.equal(normalizePlanning({ show_free_time: undefined }).show_free_time, true);
+});
+
 test('free time is the working day minus breaks and meetings, with room around the meetings', () => {
   const settings = normalizePlanning({ breaks: [{ label: 'Lunch', start: '12:00', end: '12:30' }], buffer_minutes: 10, min_block_minutes: 25, lunch_minutes: 0 });
   const meeting = { start: at('2026-12-09', '10:00'), end: at('2026-12-09', '11:00') };

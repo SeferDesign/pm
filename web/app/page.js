@@ -2,10 +2,8 @@ import { Suspense } from 'react';
 import Link from 'next/link';
 import { getApiData, getLinks, query } from '../lib/api.js';
 import { dayAgenda } from '../lib/agenda.js';
-import { cookies } from 'next/headers';
 import { combinedRows, freeSpans, isPlanned } from '../lib/combined.js';
 import { nowLocal, today } from '../lib/format.js';
-import { freeTimeCookie, freeTimeOn } from '../lib/theme.js';
 import { dayLabel, pageTitle, pageTitleDate } from '../lib/plan.js';
 import { addDays, bucketLabels, scheduledDay } from '../lib/schedule.js';
 import Agenda from '../components/Agenda.js';
@@ -115,12 +113,13 @@ export default async function TodayPage({ searchParams }) {
     problems: found.error ? [`Events could not be read: ${found.error}`] : found.data?.problems || [],
     times
   }));
-  const [{ data, error }, waiting, completedResult, links, { plan }] = await Promise.all([
+  const [{ data, error }, waiting, completedResult, links, { plan }, planningSettings] = await Promise.all([
     getApiData('/tasks?scheduled=true&limit=500'),
     isToday ? getApiData('/tasks?hold=waiting&limit=500') : { data: [] },
     day < now ? getApiData(`/calendar/completed${query({ from: day, to: day })}`) : { data: { days: {} } },
     getLinks(),
-    planned
+    planned,
+    getApiData('/planning/settings')
   ]);
   if (error) return <Notice>{error}</Notice>;
   // Waiting tasks have their own section, with the follow-ups that are due first; they are not also late or due today.
@@ -131,7 +130,8 @@ export default async function TodayPage({ searchParams }) {
   // Combined is the layout of a planned day unless the address asks for Separate (the tasks alone, as before).
   const layout = params.layout === 'separate' ? 'separate' : 'combined';
   const canCombine = day >= now && isPlanned(plan, day);
-  const showFreeTime = freeTimeOn((await cookies()).get(freeTimeCookie)?.value);
+  // Show free time (Plan → Planning settings): on unless turned off.
+  const showFreeTime = planningSettings.data?.show_free_time !== false;
   const listing = { day, now, open, held, finished, links, plan, combined: canCombine && layout === 'combined', showFreeTime };
   return (
     <>
