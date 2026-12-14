@@ -263,7 +263,7 @@ private struct ConnectionSection: View {
 }
 
 /// Light, dark or as the system is (the default); the first of Appearance's options.
-private struct AppearanceSection: View {
+struct AppearanceSection: View {
     @AppStorage(AppearanceMode.key) private var raw = AppearanceMode.system.rawValue
 
     private static var device: String {
@@ -280,19 +280,91 @@ private struct AppearanceSection: View {
                 ForEach(AppearanceMode.allCases) { Text($0.title).tag($0.rawValue) }
             }
             .pickerStyle(.segmented)
+            HStack(spacing: 12) {
+                ForEach([ColorScheme.light, .dark], id: \.self) { scheme in
+                    ThemeSample(scheme: scheme, chosen: AppearanceMode.stored(raw).colorScheme.map { $0 == scheme } ?? true)
+                }
+                Spacer(minLength: 0)
+            }
+            .accessibilityHidden(true)
             Text("System follows your \(Self.device)'s light or dark setting. This is kept on this \(Self.device); the web app keeps its own in the browser.")
                 .font(Theme.small).foregroundStyle(Theme.secondary)
         }
     }
 }
 
+/// A small made-up window drawn in one theme, whatever the app is in, so the choice can be judged before it is made. The one(s) in use are outlined.
+private struct ThemeSample: View {
+    var scheme: ColorScheme
+    var chosen: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 0) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Capsule().fill(Theme.accent).frame(height: 5)
+                    Capsule().fill(Theme.tertiary).frame(height: 5)
+                    Capsule().fill(Theme.tertiary).frame(height: 5)
+                    Spacer(minLength: 0)
+                }
+                .padding(8).frame(width: 38).background(Theme.sidebar)
+                VStack(alignment: .leading, spacing: 6) {
+                    Capsule().fill(Theme.primary).frame(width: 60, height: 7)
+                    sampleRow(done: false)
+                    sampleRow(done: true)
+                    Spacer(minLength: 0)
+                }
+                .padding(8).frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(width: 160, height: 92)
+            .background(Theme.canvas)
+            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .overlay(RoundedRectangle(cornerRadius: 8).stroke(chosen ? Theme.accent : Theme.divider, lineWidth: chosen ? 2 : 1))
+            .environment(\.colorScheme, scheme)
+            Text(scheme == .dark ? "Dark" : "Light").font(Theme.small).foregroundStyle(Theme.secondary)
+        }
+    }
+
+    private func sampleRow(done: Bool) -> some View {
+        HStack(spacing: 5) {
+            Circle().stroke(done ? Theme.done : Theme.inProgress, lineWidth: 1.5).frame(width: 7, height: 7)
+            Capsule().fill(done ? Theme.secondary : Theme.primary).frame(width: done ? 40 : 56, height: 5)
+            Spacer(minLength: 0)
+            Capsule().fill(Theme.divider).frame(width: 18, height: 7)
+        }
+    }
+}
+
+/// A made-up task drawn by the real task row, so what the switches below choose is seen as it will be in a list. Nothing in it can be pressed.
+private struct TaskSample: View {
+    private var task: PMTask {
+        let today = Day.today()
+        return PMTask(id: -1, title: "Update the pricing page", source: "linear", kind: "task", state: "active",
+                      dueDate: Day.adding(3, to: today), plannedFor: today, focus: false,
+                      clientName: "Example Co", clientColor: "#419f95", projectName: "Website",
+                      prStatus: PRStatus(checks: "passing", review: "approved"), prCount: 1, threadStatus: "working",
+                      assignedBy: "Dana", assignedAt: ISO8601DateFormatter().string(from: .now))
+    }
+
+    var body: some View {
+        // The two-line layout, whatever the width: the chips wrap instead of squeezing the title away in a settings pane.
+        TaskRow(task: task, narrowBelow: .infinity)
+            .background(Theme.canvas)
+            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .overlay(RoundedRectangle(cornerRadius: 8).stroke(Theme.divider))
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
 /// What a task's row shows: an icon for its agent and its pull request, and each chip. Saved with the person at the server, so the web app and every device agree.
-private struct TaskPreviewSection: View {
+struct TaskPreviewSection: View {
     @Environment(AppSession.self) private var session
 
     var body: some View {
         SettingsSection("Tasks") {
             Text("Preview").font(Theme.heading)
+            TaskSample()
             ForEach(TaskPreview.Item.allCases) { item in
                 Toggle(isOn: Binding(get: { session.taskPreview.shows(item) }, set: { shown in Task { await choose(item, shown: shown) } })) {
                     VStack(alignment: .leading, spacing: 2) {
