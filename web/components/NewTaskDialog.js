@@ -50,6 +50,9 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
   const [bodyKey, setBodyKey] = useState(0);
   const [assignToMe, setAssignToMe] = useState(true);
   const [dueDate, setDueDate] = useState('');
+  // What happens when an agent finishes this task: they start as the project's settings and can be changed for this one.
+  const [openPr, setOpenPr] = useState(false);
+  const [autoMerge, setAutoMerge] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState(null);
 
@@ -79,6 +82,13 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
   // Who "me" is where the task will be made: the account pm uses there.
   const meName = chosenDestination ? assignees[chosenDestination.source] : null;
   const dueDateAllowed = parent ? parent.source !== 'github' : destinations === null ? true : supportsDueDate(chosenDestination);
+
+  // The boxes follow the chosen project's settings (a project's own pull request choice, else its client's).
+  useEffect(() => {
+    const chosen = projects.find((item) => String(item.id) === String(projectId));
+    setOpenPr(Boolean(chosen && (chosen.auto_pr ?? chosen.client_auto_pr)));
+    setAutoMerge(Boolean(chosen?.auto_merge));
+  }, [projects, projectId]);
 
   const projectOptions = useMemo(() => projects.filter((item) => item.client_slug === clientSlug && connected(item)), [projects, clientSlug]);
 
@@ -115,7 +125,7 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
       const made = await apiFetch('/tasks', { method: 'POST', body: parent
         ? { parent_id: parent.id, title, ...(body.trim() && { body }), assign_to_me: assignToMe, ...(dueDate && dueDateAllowed && { due_date: dueDate }) }
         : {
-          project: Number(projectId), title, ...(body.trim() && { body }), assign_to_me: assignToMe,
+          project: Number(projectId), title, ...(body.trim() && { body }), assign_to_me: assignToMe, open_pr: openPr, auto_merge: autoMerge,
           ...(dueDate && supportsDueDate(chosen) && { due_date: dueDate }),
           ...(chosen && { destination: { source: chosen.source, kind: chosen.kind, id: chosen.id } })
         } });
@@ -207,6 +217,10 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
                 {!dueDateAllowed ? <span className="text-xs text-muted-foreground">GitHub issues have no due date.</span> : null}
               </label>
             </div>
+            {parent ? null : <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
+              <label className="flex items-center gap-2"><input type="checkbox" checked={openPr} onChange={(event) => setOpenPr(event.target.checked)} /> Open a pull request when done</label>
+              <label className="flex items-center gap-2"><input type="checkbox" checked={autoMerge} onChange={(event) => setAutoMerge(event.target.checked)} /> Merge when done</label>
+            </div>}
             {problem ? <p className="text-sm text-danger" role="alert">{problem}</p> : null}
             {open && !parent && clients.length === 0 && !problem ? <p className="text-xs text-muted-foreground">Connect a project to GitHub, ClickUp or Linear first, and it will be listed here.</p> : null}
             <div className="flex justify-end gap-2">

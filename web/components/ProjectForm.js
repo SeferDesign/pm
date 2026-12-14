@@ -12,7 +12,7 @@ import { Input } from './ui/input.js';
 import { Textarea } from './ui/textarea.js';
 import { TargetsField, GithubReposField, AccountSelect, ReposField, FormSection, taskSources, SourceGroup, AddSource } from './ProjectFormFields.js';
 
-const fields = ['name', 'status', 'description', 'repos', 'base_branch', 'instructions', 'agent_provider', 'agent_model', 'agent_app', 'auto_pr', 'github_repos', 'github_account_id', 'clickup_targets', 'clickup_account_id', 'linear_targets', 'linear_account_id', 'jira_targets', 'jira_account_id', 'bitbucket_repos', 'bitbucket_account_id', 'assigned_only'];
+const fields = ['name', 'status', 'description', 'repos', 'base_branch', 'instructions', 'agent_provider', 'agent_model', 'agent_app', 'auto_pr', 'auto_merge', 'github_repos', 'github_account_id', 'clickup_targets', 'clickup_account_id', 'linear_targets', 'linear_account_id', 'jira_targets', 'jira_account_id', 'bitbucket_repos', 'bitbucket_account_id', 'assigned_only'];
 
 
 
@@ -30,6 +30,7 @@ export default function ProjectForm({ project, clients, defaultClient, accounts 
     jira_targets: project?.jira_targets || [],
     bitbucket_repos: project?.bitbucket_repos || [],
     auto_pr: project?.auto_pr === true ? 'true' : project?.auto_pr === false ? 'false' : 'client',
+    auto_merge: project?.auto_merge ?? false,
     assigned_only: project?.assigned_only ?? true,
     // A new project can start with values (the Linear project it follows, from the Linear page).
     ...(!project && initial)
@@ -149,6 +150,13 @@ export default function ProjectForm({ project, clients, defaultClient, accounts 
               { value: 'false', label: "Don't open one unless I ask", icon: <GitPullRequestClosed /> }
             ]} />
         </div>
+        <label className="form-field form-field-wide">
+          <span className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={Boolean(values.auto_merge)} onChange={(event) => setValues((previous) => ({ ...previous, auto_merge: event.target.checked }))} />
+            Merge when an agent finishes
+          </span>
+          <span className="form-help">Off by default. An agent that has nothing more to ask you waits for the pull request&apos;s checks to pass and merges it, or merges straight into the default branch when no pull request is opened. You can change it for one task when you make it.</span>
+        </label>
         <label className="form-field form-field-wide">
           <span className="form-label">Standing instructions for agents</span>
           <Textarea value={values.instructions} onChange={set('instructions')} rows={3} placeholder="Run the tests before finishing. Use pnpm." />

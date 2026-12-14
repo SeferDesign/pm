@@ -77,12 +77,13 @@ struct ProjectFormView: View {
                 LabeledContent("Pull requests") {
                     RichMenuPicker(selection: $draft.pullRequest, options: ProjectDraft.PullRequest.allCases.map { .init($0, $0.title, mark: .symbol($0.icon)) })
                 }
+                Toggle("Merge when done", isOn: $draft.autoMerge)
                 TextField("Standing instructions for the AI", text: $draft.instructions, axis: .vertical).lineLimit(2...8)
                 LabeledContent("Base branch") { textField("origin's default", $draft.baseBranch) }
                 LabeledContent("T3 Code provider") { textField("T3's default", $draft.agentProvider) }
                 LabeledContent("T3 Code model") { textField("T3's default", $draft.agentModel) }
             } header: { Text("Code and agents") } footer: {
-                Text("The folders are on the Mac `pm agent` runs on: where it starts agents and opens the editor. With more than one, starting work asks which. Start Agent runs in the agent app; Claude Code and Codex start in a Rex tab. The instructions are added to every prompt for this project. Leave the T3 Code provider and model blank to use T3's default.")
+                Text("The folders are on the Mac `pm agent` runs on: where it starts agents and opens the editor. With more than one, starting work asks which. Start Agent runs in the agent app; Claude Code and Codex start in a Rex tab. The instructions are added to every prompt for this project. Leave the T3 Code provider and model blank to use T3's default. Merge when done is off unless turned on: an agent with nothing more to ask you waits for the pull request's checks to pass and merges it, or merges into the default branch when no pull request is opened; you can change it for one task when you make it.")
             }
 
             Section {

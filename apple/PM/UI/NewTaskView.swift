@@ -35,6 +35,9 @@ struct NewTaskView: View {
     @State private var detailsSelection = ""
     @State private var previewDetails = false
     @State private var assignToMe = true
+    /// What an agent does when it finishes: they start as the project's settings and can be changed for this task.
+    @State private var openPr = false
+    @State private var autoMerge = false
     @State private var hasDue = false
     @State private var due = Date()
     @State private var saving = false
@@ -159,6 +162,15 @@ struct NewTaskView: View {
                 if hasDue && dueDateAllowed { DatePicker("Due", selection: $due, displayedComponents: .date) }
                 if !dueDateAllowed { Text("GitHub issues have no due date.").font(Theme.small).foregroundStyle(Theme.secondary) }
             }
+            // A subtask belongs to its parent's project, so it follows that project's settings.
+            if parent == nil {
+                Section {
+                    Toggle("Open a pull request when done", isOn: $openPr)
+                    Toggle("Merge when done", isOn: $autoMerge)
+                } footer: {
+                    Text("What an agent does when it finishes this task. They start as the project's settings.")
+                }
+            }
             if parent == nil && clients.isEmpty && error == nil && !projects.isEmpty {
                 Section { Text("Connect a project to GitHub, ClickUp or Linear first, and it will be listed here.").font(Theme.small).foregroundStyle(Theme.secondary) }
             }
@@ -180,6 +192,7 @@ struct NewTaskView: View {
             if !options.contains(where: { $0.id == project }) { project = options.count == 1 ? options[0].id : 0 }
         }
         .task(id: project) { await loadDestinations() }
+        .onChange(of: project) { useProjectDefaults() }
     }
 
     private var rememberedDestinations: [String: String] {
@@ -215,6 +228,13 @@ struct NewTaskView: View {
         project = pool.first { $0.id == remembered }?.id ?? (pool.count == 1 ? pool[0].id : 0)
     }
 
+    /// The boxes start as the chosen project's settings.
+    private func useProjectDefaults() {
+        let chosen = projects.first { $0.id == project }
+        openPr = chosen?.opensPullRequests ?? false
+        autoMerge = chosen?.autoMerge ?? false
+    }
+
     private func loadDestinations() async {
         destinations = nil
         destination = ""
@@ -241,7 +261,7 @@ struct NewTaskView: View {
             let made: CreatedTask = try await session.client().send("POST", "/tasks", body: NewTaskBody(
                 project: parent == nil ? project : nil, title: title.trimmingCharacters(in: .whitespaces), body: text.isEmpty ? nil : text,
                 dueDate: hasDue && dueDateAllowed ? Day.string(due) : nil,
-                destination: parent == nil ? chosen.map { .init(source: $0.source, kind: $0.kind, id: $0.id) } : nil, assignToMe: assignToMe, parentId: parent?.id))
+                destination: parent == nil ? chosen.map { .init(source: $0.source, kind: $0.kind, id: $0.id) } : nil, assignToMe: assignToMe, openPr: parent == nil ? openPr : nil, autoMerge: parent == nil ? autoMerge : nil, parentId: parent?.id))
             if parent == nil {
                 lastClient = client
                 lastProject = project

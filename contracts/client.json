@@ -31,6 +31,7 @@
       "agent_model": null,
       "agent_app": null,
       "auto_pr": null,
+      "auto_merge": false,
       "github_account_id": null,
       "github_repos": [],
       "clickup_targets": [],

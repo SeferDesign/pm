@@ -122,6 +122,8 @@ export function projectInput(body, { creating }) {
   if (body.auto_pr !== undefined) {
     input.auto_pr = body.auto_pr === null || body.auto_pr === '' || body.auto_pr === 'client' ? null : body.auto_pr === true || body.auto_pr === 'true';
   }
+  // Merge when the work is done (off unless turned on): after the pull request's checks pass, or straight into the default branch when none is opened.
+  if (body.auto_merge !== undefined) input.auto_merge = body.auto_merge === true || body.auto_merge === 'true';
   // On (the default): only what is assigned to the account that reads the project (on Bitbucket, also the pull requests it wrote).
   if (body.assigned_only !== undefined) input.assigned_only = body.assigned_only === true || body.assigned_only === 'true';
   // GitHub repositories: `github_repos` replaces the whole list; `github_repo` (one, or "" for none) is the short way.

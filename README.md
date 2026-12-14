@@ -154,6 +154,10 @@ A project with more than one repository folder asks which to use before it start
 
 Agents don't push or open pull requests unless asked: the prompt says so. Turn that on for a client (its settings) and its agents push the branch and open a pull request when they finish;
 a project can follow its client or set its own.
+Merging is off too. Turn on **Merge when an agent finishes** for a project and the prompt tells the agent that, on success and with nothing more to
+ask you, it waits for the pull request's checks to pass and merges it, or, when no pull request is opened, merges the branch into the default
+branch. The New Task form ends with **Open a pull request when done** and **Merge when done** boxes, filled in from the project's settings
+and changeable for that one task.
 
 ## Command line
 
