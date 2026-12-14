@@ -300,11 +300,11 @@ notarization are not set up (`make install-mac` is how the Mac app is installed)
 
 **Away from home** (`make send-iphone`): builds the iPhone and iPad app signed for development, writes an install page and
 manifest, and serves them with `tailscale serve` (HTTPS with a real certificate, tailnet only, never public). On the iPhone, with
-Tailscale on, open the address it prints (`https://<this-mac>.<tailnet>.ts.net:10000`), tap **Install**, and iOS installs the app over
+Tailscale on, open the address it prints (`https://<this-mac>.<tailnet>.ts.net:38443`), tap **Install**, and iOS installs the app over
 the one already there, with no cable, no TestFlight and no waiting for processing (about a minute to build, seconds to install).
 Add that page to the Home Screen once and it is the same two taps every time. Needs Tailscale on the Mac with **HTTPS Certificates**
 turned on (admin console, DNS), the phone registered on your developer account (a first `make install-iphone` does that), and the
-Mac awake and online. Like `make install-iphone` it is a development build, so push uses the sandbox service. `OTA_PORT` (10000) and
+Mac awake and online. Like `make install-iphone` it is a development build, so push uses the sandbox service. `OTA_PORT` (38443) and
 `OTA_LOCAL_PORT` change the ports; `OTA_BUILD=0 make send-iphone` serves the last build again (after a restart); `make
 send-iphone-stop` stops serving. `make install-iphone` does this by itself when it cannot reach the phone or the install fails (not
 when the build fails): it prints the address instead of just an error, and `IPHONE_FALLBACK=0` turns that off. T3 has a **Send to
