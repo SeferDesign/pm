@@ -21,6 +21,8 @@ export default function TaskThreads({ task }) {
   // The pull requests that close this task and that no agent row already links.
   const shown = new Set(threads.map((thread) => thread.pr_url).filter(Boolean));
   const pulls = (task.pull_requests || []).filter((pull) => !shown.has(pull.url));
+  // A closed task with nothing to show has nothing to start either.
+  if (task.state === 'done' && !threads.length && !pulls.length) return null;
   return (
     <section className="grid gap-2" data-testid="task-threads">
       <div className="section-heading">

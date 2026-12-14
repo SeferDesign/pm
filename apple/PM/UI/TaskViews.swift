@@ -64,8 +64,9 @@ struct TaskMenu: View {
         // be the same thing, so there is one.
         let hasThread = task.threadStatus != nil
         Section {
-            if !onPage { Button(hasThread ? "Open agent" : "Start agent", icon: "rocket") { Task { await session.launch(task: task) } } }
-            if hasThread { Button("Start a new agent", icon: "rocket") { Task { await session.launch(task: task, newThread: true) } } }
+            // A closed task (done, or not planned) has no work to start.
+            if !onPage && !task.isDone { Button(hasThread ? "Open agent" : "Start agent", icon: "rocket") { Task { await session.launch(task: task) } } }
+            if hasThread && !task.isDone { Button("Start a new agent", icon: "rocket") { Task { await session.launch(task: task, newThread: true) } } }
             if !toolButtons {
                 Button("Open in terminal", icon: "square-terminal") { Task { await session.launch(task: task, action: "terminal") } }
                 Button("Open in editor", icon: "code-xml") { Task { await session.launch(task: task, action: "editor") } }

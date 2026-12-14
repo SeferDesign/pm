@@ -54,15 +54,23 @@ struct TaskThreadsSection: View {
     }
 
     var body: some View {
+        // A closed task with no agents has nothing to show, and nothing to start.
+        if !(task.isDone && threads.isEmpty) { content }
+    }
+
+    private var content: some View {
         VStack(alignment: .leading, spacing: 4) {
             Divider().overlay(Theme.divider)
             HStack {
                 Text("Agents").font(Theme.heading)
                 Spacer(minLength: 8)
-                Button { Task { await session.launch(task: task) } } label: { Label("Start Agent", icon: "sparkles") }
-                    .buttonStyle(.prominent)
-                    .disabled(task.projectRepoPath == nil)
-                    .help(task.projectRepoPath == nil ? "Set a repository folder on the project first (on the web: project settings)." : "Starts an agent for this task in the app chosen in Settings or for the project, or opens the T3 Code thread already working on it")
+                // A closed task (done, or not planned) has no work to start.
+                if !task.isDone {
+                    Button { Task { await session.launch(task: task) } } label: { Label("Start Agent", icon: "sparkles") }
+                        .buttonStyle(.prominent)
+                        .disabled(task.projectRepoPath == nil)
+                        .help(task.projectRepoPath == nil ? "Set a repository folder on the project first (on the web: project settings)." : "Starts an agent for this task in the app chosen in Settings or for the project, or opens the T3 Code thread already working on it")
+                }
             }
             // What to do about a failing or reviewed pull request. Following checks and review comments is GitHub's; a Bitbucket
             // pull request is only shown.

@@ -318,14 +318,19 @@ function DetailHeader({ task, links, change, moreMenu, dialogs }) {
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
-        {canChangeDueDate(task)
+        {/* A closed task (done, or not planned) keeps its due day as text: there is nothing left to change. */}
+        {canChangeDueDate(task) && task.state !== 'done'
           ? <DueMenu task={task} withDate onChange={(day) => change({ due_date: day })} />
-          : task.due_date ? <span className="inline-flex h-9 items-center gap-1.5 rounded-md border border-border px-3 text-xs" title="Set at its source"><span className="text-muted-foreground">Due</span><span className="font-medium">{dayWord(task.due_date)}</span></span> : null}
-        <PlanMenu task={task} withDate onPlan={(day) => change({ planned_for: day })} />
-        <Button type="button" variant="outline" size="sm" aria-pressed={Boolean(task.focus)} onClick={() => change({ focus: !task.focus })}
-          title={task.focus ? 'Remove from focus' : 'Add to focus'} className={task.focus ? 'border-amber-500/50 bg-amber-500/10 text-amber-600' : 'text-muted-foreground'}>
-          <Target aria-hidden="true" /> {task.focus ? 'Focused' : 'Focus'}
-        </Button>
+          : task.due_date ? <span className="inline-flex h-9 items-center gap-1.5 rounded-md border border-border px-3 text-xs" title={task.state === 'done' ? undefined : 'Set at its source'}><span className="text-muted-foreground">Due</span><span className="font-medium">{dayWord(task.due_date)}</span></span> : null}
+        {task.state === 'done' ? null : (
+          <>
+            <PlanMenu task={task} withDate onPlan={(day) => change({ planned_for: day })} />
+            <Button type="button" variant="outline" size="sm" aria-pressed={Boolean(task.focus)} onClick={() => change({ focus: !task.focus })}
+              title={task.focus ? 'Remove from focus' : 'Add to focus'} className={task.focus ? 'border-amber-500/50 bg-amber-500/10 text-amber-600' : 'text-muted-foreground'}>
+              <Target aria-hidden="true" /> {task.focus ? 'Focused' : 'Focus'}
+            </Button>
+          </>
+        )}
         <div className="flex items-center gap-1 sm:ml-auto">
           <DoneButton task={task} onChange={change} />
           {moreMenu}
@@ -353,6 +358,8 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
   const canLaunch = Boolean(current.project_repos?.length);
   const repos = current.project_repos;
   const hasThread = Boolean(current.thread_status);
+  // A closed task (done, or not planned) has no work to start: the agent buttons and menu items are left out.
+  const closed = current.state === 'done';
 
   const moreMenu = (
     <DropdownMenu>
@@ -363,9 +370,9 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
         <DropdownMenuGroups groups={[
           // With an agent already on the task, the first opens its thread and the second starts another; without one they are the same.
           [
-            <DropdownMenuItem key="agent" disabled={!canLaunch} onSelect={() => launch({ taskId: current.id, repos, hasThread, onStarted: started })}><Rocket /> {hasThread ? 'Open the agent' : 'Start an agent'}</DropdownMenuItem>,
-            hasThread ? <DropdownMenuItem key="new-agent" disabled={!canLaunch} onSelect={() => launch({ taskId: current.id, newThread: true, repos, onStarted: started })}><Rocket /> Start a new agent</DropdownMenuItem> : null,
-            <DropdownMenuItem key="prompt" disabled={!canLaunch} onSelect={() => setEditing(true)}><Rocket /> Edit the prompt, then start…</DropdownMenuItem>,
+            closed ? null : <DropdownMenuItem key="agent" disabled={!canLaunch} onSelect={() => launch({ taskId: current.id, repos, hasThread, onStarted: started })}><Rocket /> {hasThread ? 'Open the agent' : 'Start an agent'}</DropdownMenuItem>,
+            hasThread && !closed ? <DropdownMenuItem key="new-agent" disabled={!canLaunch} onSelect={() => launch({ taskId: current.id, newThread: true, repos, onStarted: started })}><Rocket /> Start a new agent</DropdownMenuItem> : null,
+            closed ? null : <DropdownMenuItem key="prompt" disabled={!canLaunch} onSelect={() => setEditing(true)}><Rocket /> Edit the prompt, then start…</DropdownMenuItem>,
             <DropdownMenuItem key="terminal" disabled={!canLaunch} onSelect={() => launch({ taskId: current.id, action: 'terminal', repos })}><SquareTerminal /> Open in terminal</DropdownMenuItem>,
             <DropdownMenuItem key="editor" disabled={!canLaunch} onSelect={() => launch({ taskId: current.id, action: 'editor', repos })}><Code /> Open repository in editor</DropdownMenuItem>,
             <DropdownMenuItem key="copy-prompt" onSelect={() => copyPrompt(current.id)}><Clipboard /> Copy as prompt</DropdownMenuItem>,
@@ -444,7 +451,7 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
         </Button>
         <PlanMenu task={current} onPlan={(day) => change({ planned_for: day })} />
         {canChangeDueDate(current) ? <DueMenu task={current} withDate={detail} onChange={(day) => change({ due_date: day })} /> : null}
-        {compact ? null : (
+        {compact || closed ? null : (
           <Button type="button" variant="outline" size="sm" disabled={!canLaunch} onClick={() => launch({ taskId: current.id, repos, hasThread, onStarted: started })}
             title={canLaunch ? 'Start an agent for this task in a new worktree, or open the one already working on it' : 'Set the project\'s repository folder to launch work'}>
             <Rocket aria-hidden="true" /> Start Agent

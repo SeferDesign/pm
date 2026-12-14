@@ -14,6 +14,7 @@ export default function TaskLaunchButtons({ task }) {
   const repos = task.project_repos;
   const hasThread = taskHasThread(task);
   const title = disabled ? 'Set the project\'s repository folder first' : undefined;
+  const closed = task.state === 'done';
   const open = (task.subtasks || []).filter((subtask) => subtask.state !== 'done');
   // One question for all of them, not one per subtask.
   async function startSubtasks() {
@@ -22,8 +23,8 @@ export default function TaskLaunchButtons({ task }) {
   }
   return (
     <>
-      <Button type="button" variant="outline" size="sm" disabled={disabled} title="Edit the prompt, or pick the app or a model, then start" onClick={() => setEditing(true)}><Pencil aria-hidden="true" /> Edit & start</Button>
-      {open.length ? (
+      {closed ? null : <Button type="button" variant="outline" size="sm" disabled={disabled} title="Edit the prompt, or pick the app or a model, then start" onClick={() => setEditing(true)}><Pencil aria-hidden="true" /> Edit & start</Button>}
+      {open.length && !closed ? (
         <Button type="button" variant="outline" size="sm" disabled={disabled} title="An agent of its own, in its own worktree, for each open subtask"
           onClick={startSubtasks}>
           <Rows3 aria-hidden="true" /> Start {open.length} {open.length === 1 ? 'subtask' : 'subtasks'}

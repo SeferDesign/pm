@@ -10,6 +10,8 @@ export const taskHasThread = (task) => Boolean(task.threads?.length) && task.age
 
 /** Start an agent for a task (or open the one already on it), and start another beside it: the buttons of the task's Agents section. */
 export default function StartAgentButtons({ task }) {
+  // A closed task (done, or not planned) has no work to start.
+  if (task.state === 'done') return null;
   const disabled = !task.project_repos?.length;
   const repos = task.project_repos;
   const hasThread = taskHasThread(task);
