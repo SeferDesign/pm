@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { CalendarDays, Video } from 'lucide-react';
+import { CalendarDays, Clock, Video } from 'lucide-react';
 import { formatDate, linkTarget, nowLocal } from '../lib/format.js';
 import { eventEnded, listedDay } from '../lib/schedule.js';
 import { useClock } from './LocaleProvider.js';
@@ -33,24 +33,24 @@ export function EventRow({ event, day }) {
   // An event that has already happened today is shown quieter: greyed, and said to be over for a screen reader.
   const ended = eventEnded(event, day, useNowLocal());
   return (
-    <li className="task-row" data-event={event.key} data-ended={ended || undefined}>
+    <li className="task-row event-row" data-event={event.key} data-ended={ended || undefined} style={event.color ? { '--event-color': event.color } : undefined}>
       <div className="flex min-w-0 flex-1 items-start gap-3">
         <div className={`pt-0.5 ${ended ? 'opacity-50' : ''}`}><CalendarDays className="size-4 shrink-0" style={{ color: event.color || undefined }} aria-label="Event" /></div>
         <div className="min-w-0">
           <span className={`task-title ${ended ? 'text-muted-foreground' : ''}`}>{ended ? <span className="sr-only">Ended: </span> : null}{event.title}</span>
           <div className="task-meta">
-            <span className={ended ? undefined : 'text-foreground'}>{eventTime(event, day, clock)}</span>
             {event.calendar ? <span>{event.calendar}</span> : null}
             {event.location ? <span>{event.location}</span> : null}
             {event.free ? <span>Free</span> : null}
           </div>
         </div>
       </div>
-      {event.video_url ? (
-        <div className="task-actions">
-          <a href={event.video_url} {...linkTarget(event.video_url)} className="inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground"><Video className="size-3.5" aria-hidden="true" />Join</a>
-        </div>
-      ) : null}
+      <div className="task-actions">
+        <span className={`inline-flex items-center gap-1 text-xs font-medium ${ended ? 'text-muted-foreground' : 'text-foreground'}`}><Clock className="size-3" aria-hidden="true" />{eventTime(event, day, clock)}</span>
+        {event.video_url ? (
+          <a href={event.video_url} {...linkTarget(event.video_url)} className="inline-flex h-8 items-center gap-1 rounded-md px-2 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"><Video className="size-3.5" aria-hidden="true" />Join</a>
+        ) : null}
+      </div>
     </li>
   );
 }

@@ -278,8 +278,6 @@ struct TaskRow: View {
     var isSelected = false
     /// On Today: what needs attention is marked (late in red, important in amber: Focus, Urgent or High priority).
     var highlight = false
-    /// The time of day the task is planned for ("2026-12-14T09:30"), when the day's plan has one: Today shows it, among the events.
-    var at: String?
     @State private var hovering = false
     /// How wide the row is, which (not the device) decides its layout: a regular-width iPad or a Mac window can still give a list a
     /// narrow column (beside the sidebar and an open task, or Split View), where one line would squeeze the title away.
@@ -289,7 +287,9 @@ struct TaskRow: View {
     #endif
 
     /// Below this the chips no longer fit beside the title on one line.
-    private static let narrow: CGFloat = 560
+    static let narrow: CGFloat = 560
+    /// What a wide row spends before its status circle (the priority and source icons and their spacing), which an event's row leaves empty so the two line up.
+    static let leadingColumns: CGFloat = 14 + 10 + 12
 
     private var isNarrow: Bool {
         if let width { return width < Self.narrow }
@@ -303,9 +303,14 @@ struct TaskRow: View {
     private var urgency: TaskUrgency? { highlight ? task.urgency() : nil }
     private var urgencyTint: Color? { urgency == .overdue ? Theme.danger : urgency == .important ? Theme.inProgress : nil }
 
-    /// The planned time, and why the task stands out. A late task already says so in its due chip; the chip is for one planned for a day that has passed.
+    /// The day it is planned for, as a chip. On Today the list is already by day, so none is shown (nor the time of day: where a task sits says it).
+    private var shownPlan: String? {
+        guard let plan = task.plannedFor, !task.isDone, !task.isWaiting else { return nil }
+        return highlight ? nil : plan
+    }
+
+    /// Why the task stands out. A late task already says so in its due chip; the chip is for one planned for a day that has passed.
     @ViewBuilder private var markers: some View {
-        if let at { Chip(Clock.label(at), icon: "clock", tint: Theme.primary) }
         if urgency == .overdue, !task.isOverdue { Chip("Overdue", icon: "flag", tint: Theme.danger) }
         if urgency == .important, let label = task.importanceLabel { Chip(label, icon: task.focus ? "target" : "flag", tint: Theme.inProgress) }
     }
@@ -328,7 +333,7 @@ struct TaskRow: View {
                     if showProject, let project = task.projectName { ProjectChip(name: project) }
                     if let label = task.assignedLabel { Chip(label, icon: "user-round", tint: Theme.accent).help(task.assignedText) }
                     HoldChip(task: task)
-                    if let plan = task.plannedFor, !task.isDone, !task.isWaiting { Chip(Day.relative(plan), icon: "calendar") }
+                    if let plan = shownPlan { Chip(Day.relative(plan), icon: "calendar") }
                     if let due = task.dueText { Chip(due, icon: "flag", tint: task.isOverdue ? Theme.danger : Theme.secondary) }
                     if let idle = task.idleText { Chip(idle, icon: "hourglass") }
                     ForEach(task.prStatus?.problemTexts ?? [], id: \.self) { Chip($0, icon: "triangle-alert", tint: Theme.danger) }
@@ -354,7 +359,7 @@ struct TaskRow: View {
             if task.focus, urgency != .important { Lucide("target", size: 10).foregroundStyle(Theme.inProgress).accessibilityLabel("Focus") }
             markers
             HoldChip(task: task)
-            if let plan = task.plannedFor, !task.isDone, !task.isWaiting { Chip(Day.relative(plan), icon: "calendar") }
+            if let plan = shownPlan { Chip(Day.relative(plan), icon: "calendar") }
             if let due = task.dueText { Chip(due, icon: "flag", tint: task.isOverdue ? Theme.danger : Theme.secondary) }
             if let idle = task.idleText { Chip(idle, icon: "hourglass") }
             if let problem = task.prStatus?.problemTexts.first { Chip(problem, icon: "triangle-alert", tint: Theme.danger) }
