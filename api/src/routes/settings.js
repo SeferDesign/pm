@@ -1,7 +1,7 @@
 import { agentApps, defaultAgentApp } from '../db/store.js';
 import { bizEnvironments } from '../biz.js';
 import { clickupLinkTargets, defaultClickupLinks, defaultLinearLinks, fail } from './inputs.js';
-import { editorApps, readPreferences, savePreferences, sidebarSections, terminalApps } from '../preferences.js';
+import { editorApps, readPreferences, savePreferences, sidebarSections, taskPreviewItems, taskPreviewOf, terminalApps } from '../preferences.js';
 
 /** How many days without activity make an open task stale (30 until it is changed). */
 export const defaultStaleDays = 30;
@@ -26,7 +26,7 @@ export function settingsRoutes({ oauth, store, useBiz, v1 }) {
   // How each person has the apps set up: theirs alone, so one setting per person (see ../preferences.js).
   v1.get('/preferences', async (req, res) => res.json(await readPreferences(store, req.authUserId)));
   v1.patch('/preferences', async (req, res) => {
-    const { collapsed_sections: sections, terminal_app: terminal, editor_app: editor } = req.body || {};
+    const { collapsed_sections: sections, terminal_app: terminal, editor_app: editor, task_preview: preview } = req.body || {};
     const changes = {};
     if (sections !== undefined) {
       if (!Array.isArray(sections) || sections.some((name) => !sidebarSections.includes(name))) fail(400, `collapsed_sections must be a list of ${sidebarSections.join(', ')}`);
@@ -39,6 +39,12 @@ export function settingsRoutes({ oauth, store, useBiz, v1 }) {
     if (editor !== undefined) {
       if (!editorApps.includes(editor)) fail(400, `editor_app must be one of ${editorApps.join(', ')}`);
       changes.editor_app = editor;
+    }
+    if (preview !== undefined) {
+      // Some of the items, each true or false; the rest keep their choice.
+      const listed = preview && typeof preview === 'object' && !Array.isArray(preview) ? Object.entries(preview) : null;
+      if (!listed || listed.some(([item, shown]) => !taskPreviewItems.includes(item) || typeof shown !== 'boolean')) fail(400, `task_preview must set some of ${taskPreviewItems.join(', ')} to true or false`);
+      changes.task_preview = taskPreviewOf({ ...taskPreviewOf((await readPreferences(store, req.authUserId)).task_preview), ...preview });
     }
     if (Object.keys(changes).length) await savePreferences(store, req.authUserId, changes);
     res.json(await readPreferences(store, req.authUserId));

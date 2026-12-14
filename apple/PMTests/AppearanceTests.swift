@@ -57,3 +57,48 @@ struct OpenAppsTests {
         #expect(OpenApps.editors.map(\.id) == ["zed", "vscode"])
     }
 }
+
+struct TaskPreviewTests {
+    private let decoder: JSONDecoder = {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        return decoder
+    }()
+
+    @Test func everythingIsOnUntilTheServerSaysItIsOff() throws {
+        #expect(TaskPreview().hidden.isEmpty)
+        let none = try decoder.decode(TaskPreviewPreferences.self, from: Data(#"{"collapsed_sections":[]}"#.utf8))
+        #expect(none.preview == TaskPreview())
+        let saved = try decoder.decode(TaskPreviewPreferences.self, from: Data(#"{"task_preview":{"agent":true,"pull_request":false,"source":false,"dates":true,"nope":false}}"#.utf8))
+        #expect(saved.preview.hidden == [.pullRequest, .source])
+        #expect(!saved.preview.shows(.pullRequest) && saved.preview.shows(.agent))
+    }
+
+    @Test func anItemIsTurnedOffAndBackOn() {
+        let off = TaskPreview().setting(.client, shown: false)
+        #expect(!off.shows(.client) && off.shows(.project))
+        #expect(off.setting(.client, shown: true) == TaskPreview())
+        #expect(TaskPreview.Item.pullRequest.key == "pull_request")
+        #expect(TaskPreview.Item.allCases.map(\.key) == ["agent", "pull_request", "client", "project", "source", "assigned", "dates"])
+    }
+
+    @Test func anAgentAndAPullRequestAreMarkedByIconAndName() throws {
+        func task(_ json: String) throws -> PMTask {
+            try decoder.decode(PMTask.self, from: Data(#"{"id":1,"title":"T","source":"github","state":"open","focus":false\#(json)}"#.utf8))
+        }
+        #expect(try task("").agentMark == nil)
+        #expect(try task("").pullRequestMark == nil)
+        #expect(try task(#","thread_status":"needs_you""#).agentMark?.text == "Agent needs you")
+        #expect(try task(#","thread_status":"working""#).agentMark?.icon == "sparkles")
+        #expect(try task(#","thread_status":"idle""#).agentMark?.text == "Agent open")
+        let failing = try #require(try task(#","pr_count":1,"pr_status":{"checks":"failing","review":"changes_requested"}"#).pullRequestMark)
+        #expect(failing.tint == Theme.danger)
+        #expect(failing.text == "Pull request open · CI failing · Changes requested")
+        let approved = try #require(try task(#","pr_count":2,"pr_status":{"checks":"passing","review":"approved"}"#).pullRequestMark)
+        #expect(approved.tint == Theme.success)
+        #expect(approved.text.hasPrefix("2 pull requests"))
+        let waiting = try #require(try task(#","pr_count":1,"pr_status":{"checks":"passing","review":"review_required"}"#).pullRequestMark)
+        #expect(waiting.tint == Theme.tertiary)
+        #expect(try task(#","pr_count":1"#).pullRequestMark?.tint == Theme.tertiary)
+    }
+}

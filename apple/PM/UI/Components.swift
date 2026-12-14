@@ -305,6 +305,7 @@ struct TaskRow: View {
         #endif
     }
 
+    private var preview: TaskPreview { session.taskPreview }
     private var urgency: TaskUrgency? { highlight ? task.urgency() : nil }
     private var urgencyTint: Color? { urgency == .overdue ? Theme.danger : urgency == .important ? Theme.inProgress : nil }
 
@@ -316,7 +317,7 @@ struct TaskRow: View {
 
     /// Why the task stands out. A late task already says so in its due chip; the chip is for one planned for a day that has passed.
     @ViewBuilder private var markers: some View {
-        if urgency == .overdue, !task.isOverdue { Chip("Overdue", icon: "flag", tint: Theme.danger) }
+        if urgency == .overdue, !(task.isOverdue && preview.shows(.dates)) { Chip("Overdue", icon: "flag", tint: Theme.danger) }
         if urgency == .important, let label = task.importanceLabel { Chip(label, icon: task.focus ? "target" : "flag", tint: Theme.inProgress) }
     }
 
@@ -334,15 +335,17 @@ struct TaskRow: View {
                     .lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
                 FlowLayout(spacing: 6) {
                     markers
-                    if showClient, let client = task.clientName { ClientChip(name: client, color: task.clientColorValue) }
-                    if showProject, let project = task.projectName { ProjectChip(name: project) }
-                    if let label = task.assignedLabel { Chip(label, icon: "user-round", tint: Theme.accent).help(task.assignedText) }
+                    if showClient, preview.shows(.client), let client = task.clientName { ClientChip(name: client, color: task.clientColorValue) }
+                    if showProject, preview.shows(.project), let project = task.projectName { ProjectChip(name: project) }
+                    if preview.shows(.assigned), let label = task.assignedLabel { Chip(label, icon: "user-round", tint: Theme.accent).help(task.assignedText) }
                     HoldChip(task: task)
-                    if let plan = shownPlan { Chip(Day.relative(plan), icon: "calendar") }
-                    if let due = task.dueText { Chip(due, icon: "flag", tint: task.isOverdue ? Theme.danger : Theme.secondary) }
-                    if let idle = task.idleText { Chip(idle, icon: "hourglass") }
-                    ForEach(task.prStatus?.problemTexts ?? [], id: \.self) { Chip($0, icon: "triangle-alert", tint: Theme.danger) }
-                    Lucide(task.sourceIcon, size: 12).foregroundStyle(Theme.tertiary)
+                    if preview.shows(.dates) {
+                        if let plan = shownPlan { Chip(Day.relative(plan), icon: "calendar") }
+                        if let due = task.dueText { Chip(due, icon: "flag", tint: task.isOverdue ? Theme.danger : Theme.secondary) }
+                        if let idle = task.idleText { Chip(idle, icon: "hourglass") }
+                    }
+                    TaskMarks(task: task, preview: preview)
+                    if preview.shows(.source) { Lucide(task.sourceIcon, size: 12).foregroundStyle(Theme.tertiary) }
                 }
             }
             if task.focus { Lucide("target", size: 12).foregroundStyle(Theme.inProgress).padding(.top, 2).accessibilityLabel("Focus") }
@@ -357,20 +360,22 @@ struct TaskRow: View {
     private var wideBody: some View {
         HStack(spacing: 10) {
             ZStack { PriorityIcon(priority: task.priority) }.frame(width: 14, height: 14)
-            Lucide(task.sourceIcon, size: 11).foregroundStyle(Theme.tertiary).frame(width: 12).help(task.sourceName)
+            if preview.shows(.source) { Lucide(task.sourceIcon, size: 11).foregroundStyle(Theme.tertiary).frame(width: 12).help(task.sourceName) }
             StatusIcon(state: task.shownState)
             Text(task.title).font(Theme.body).foregroundStyle(task.isDone ? Theme.secondary : Theme.primary).strikethrough(task.isDone).lineLimit(1)
             Spacer(minLength: 8)
             if task.focus, urgency != .important { Lucide("target", size: 10).foregroundStyle(Theme.inProgress).accessibilityLabel("Focus") }
             markers
             HoldChip(task: task)
-            if let plan = shownPlan { Chip(Day.relative(plan), icon: "calendar") }
-            if let due = task.dueText { Chip(due, icon: "flag", tint: task.isOverdue ? Theme.danger : Theme.secondary) }
-            if let idle = task.idleText { Chip(idle, icon: "hourglass") }
-            if let problem = task.prStatus?.problemTexts.first { Chip(problem, icon: "triangle-alert", tint: Theme.danger) }
-            if let label = task.assignedLabel { Chip(label, icon: "user-round", tint: Theme.accent).help(task.assignedText) }
-            if showClient, let client = task.clientName { ClientChip(name: client, color: task.clientColorValue) }
-            if showProject, let project = task.projectName { ProjectChip(name: project) }
+            if preview.shows(.dates) {
+                if let plan = shownPlan { Chip(Day.relative(plan), icon: "calendar") }
+                if let due = task.dueText { Chip(due, icon: "flag", tint: task.isOverdue ? Theme.danger : Theme.secondary) }
+                if let idle = task.idleText { Chip(idle, icon: "hourglass") }
+            }
+            TaskMarks(task: task, preview: preview)
+            if preview.shows(.assigned), let label = task.assignedLabel { Chip(label, icon: "user-round", tint: Theme.accent).help(task.assignedText) }
+            if showClient, preview.shows(.client), let client = task.clientName { ClientChip(name: client, color: task.clientColorValue) }
+            if showProject, preview.shows(.project), let project = task.projectName { ProjectChip(name: project) }
         }
         .padding(.horizontal, 14)
         .frame(height: 38)

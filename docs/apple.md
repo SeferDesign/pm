@@ -340,6 +340,13 @@ the sign-in in UserDefaults instead, because the Keychain would ask for your log
 the device's own setting, the default. The choice is kept on the device (the web app's, in the browser, as a cookie so the page is drawn right from the first
 paint), so each can differ.
 
+Below the theme, a **Tasks** section with a **Preview** list chooses what a task shows in a list: **Agent status**, **Pull request**, **Client**, **Project**, **Source**,
+**Assigned to you** and **Dates**, all on until turned off. Unlike the theme these are saved with you at the server (`task_preview` in `/v1/preferences`), so the
+web app, the Mac and the iPhone and iPad agree. The agent and the pull request are small icons, not words, so a row stays quiet: a sparkle when an agent is
+working, an amber speech bubble when it is waiting on you, a robot when one is open and idle; a pull-request icon that is grey while it waits, red when its checks
+or review need attention and green when it is approved or passing. Hover one (or let VoiceOver read it) for its name and where the pull request stands; on the
+web each opens the agent in T3 Code or the pull request. A task's own page always shows everything, in words.
+
 
 ## Links out to Linear and ClickUp
 
