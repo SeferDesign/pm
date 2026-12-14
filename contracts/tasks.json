@@ -60,8 +60,8 @@
     "subtask_count": 0,
     "pr_count": 0,
     "pr_url": null,
-    "thread_status": null,
-    "thread_link": null,
+    "thread_status": "idle",
+    "thread_link": "https://t3.example.com/thread/def",
     "project_repo_path": null,
     "pr_status": null,
     "outcome": null

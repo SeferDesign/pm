@@ -2,11 +2,13 @@
 //! running on the Mac, claims each one, runs it, and reports back. `pm agent install` keeps it running with launchd.
 
 use std::cell::Cell;
+use std::sync::Mutex;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
+use base64::Engine;
 use serde_json::{Value, json};
 
 use crate::api::Api;
@@ -109,6 +111,40 @@ fn run_plan(api: &Api, plan: Option<&Value>) -> Result<launch::Outcome> {
     }
 }
 
+/// Pictures already sent to pm, by file (path, size and time it was changed), so a screenshot is sent once however often the
+/// thread is looked at. Forgotten when the agent restarts, which at worst sends a screenshot again.
+static SENT: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
+
+/// The pictures an agent sent in its thread's last reply, kept by pm (`POST /images`): [{ url, alt }]. A file that is gone, too big
+/// (5 MB is what pm keeps) or refused is left out.
+fn thread_pictures(api: &Api, thread: &str) -> Vec<Value> {
+    let Some(shown) = launch::thread_messages(thread) else { return Vec::new() };
+    let mut kept = Vec::new();
+    for (alt, path) in launch::message_pictures(&shown) {
+        let Ok(meta) = std::fs::metadata(&path) else { continue };
+        if !meta.is_file() || meta.len() == 0 || meta.len() > 5 * 1024 * 1024 {
+            continue;
+        }
+        let modified = meta.modified().ok().and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok()).map_or(0, |since| since.as_secs());
+        let key = format!("{path}|{}|{modified}", meta.len());
+        let known = SENT.lock().ok().and_then(|sent| sent.iter().find(|(known, _)| *known == key).map(|(_, url)| url.clone()));
+        let url = match known {
+            Some(url) => url,
+            None => {
+                let Ok(bytes) = std::fs::read(&path) else { continue };
+                let data = base64::engine::general_purpose::STANDARD.encode(bytes);
+                let Some(url) = api.post("/images", &json!({ "data": data })).ok().and_then(|made| made["url"].as_str().map(String::from)) else { continue };
+                if let Ok(mut sent) = SENT.lock() {
+                    sent.push((key, url.clone()));
+                }
+                url
+            }
+        };
+        kept.push(json!({ "url": url, "alt": alt }));
+    }
+    kept
+}
+
 /// Checks the T3 threads pm started for tasks and reports what it sees (working, waiting for you, a pull request), so
 /// the web app can show it. Quietly does nothing when T3 can't be asked.
 pub fn watch_threads(api: &Api) -> Result<()> {
@@ -120,10 +156,17 @@ pub fn watch_threads(api: &Api) -> Result<()> {
             launch::Snapshot::Found(shown) => {
                 let mut report = launch::thread_report(task, thread, link, &shown);
                 // T3 may only count the pull request: ask GitHub for it, so a merge is seen.
-                if report["pr_state"].is_null() {
-                    if let Some((url, state)) = launch::github_pull_request(&shown) {
-                        report["pr_url"] = json!(url);
-                        report["pr_state"] = json!(state);
+                if report["pr_state"].is_null()
+                    && let Some((url, state)) = launch::github_pull_request(&shown)
+                {
+                    report["pr_url"] = json!(url);
+                    report["pr_state"] = json!(state);
+                }
+                // What an agent sent is read once it has stopped (a turn that ended, or a question for you), not while it works.
+                if report["status"] != "working" {
+                    let images = thread_pictures(api, thread);
+                    if !images.is_empty() {
+                        report["images"] = json!(images);
                     }
                 }
                 reports.push(report);

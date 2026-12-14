@@ -74,6 +74,8 @@ async function seeded(store) {
   const run = await store.createLaunch({ taskId: 1, projectId: project.id, action: 't3', title: 'Move DNS', options: { model: 'gpt-5.5', provider: 'codex' } });
   await store.finishLaunch(run.id, { ok: true, message: 'Started', url: 'https://t3.example.com/thread/abc' });
   await store.saveThreads([{ task_id: 1, thread_id: 'abc', link: 'https://t3.example.com/thread/abc', status: 'settled', pr_url: 'https://github.com/acme/site/pull/9', pr_state: 'merged' }]);
+  // Screenshots the agent of the Linear task sent in its thread.
+  await store.saveThreads([{ task_id: 2, thread_id: 'def', link: 'https://t3.example.com/thread/def', status: 'idle', images: [{ url: 'https://cdn.example.com/images/a.png', alt: 'Desktop' }] }]);
   const failed = await store.createLaunch({ taskId: 1, projectId: project.id, action: 'claude', title: 'Move DNS' });
   await store.finishLaunch(failed.id, { ok: false, message: 'pm agent could not start it' });
   await store.pruneLaunches();
@@ -114,6 +116,7 @@ const endpoints = [
   ['search', '/v1/search?q=dns'],
   ['pulse', '/v1/pulse'],
   ['runs', '/v1/tasks/1/runs'],
+  ['pictures', '/v1/tasks/2/pictures'],
   ['agent-runs', '/v1/agent-runs'],
   ['notifications', '/v1/notifications'],
   // Choices are a person's own, so this one is asked for with a person's key rather than the shared token.

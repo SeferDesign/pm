@@ -12,6 +12,7 @@ import { stateForStatus, writers } from '../writes.js';
 import { apiLevel, minClientLevel } from '../client-level.js';
 import { branchFor } from '../launch.js';
 import { readPreferences } from '../preferences.js';
+import { threadImages } from '../images.js';
 import { fail, presentPick, text } from './inputs.js';
 
 export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, findProject, findTask, followUpFor, google, latestRelease, oauth, pulse, store, sync, taskForLaunch, v1, writeAtSource }) {
@@ -125,7 +126,9 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
       const report = {
         task_id: taskId, thread_id: text(item.thread_id).slice(0, 64), link: text(item.link) || '', title: text(item.title),
         status: ['working', 'needs_you', 'idle', 'settled'].includes(item.status) ? item.status : 'idle',
-        pending_requests: Math.max(0, Number(item.pending_requests) || 0), pr_url: text(item.pr_url), pr_state: text(item.pr_state)
+        pending_requests: Math.max(0, Number(item.pending_requests) || 0), pr_url: text(item.pr_url), pr_state: text(item.pr_state),
+        // Screenshots the agent sent in the thread, kept by pm (a report without any leaves what was kept).
+        images: threadImages(item.images)
       };
       reports.push(report);
       const was = known.get(taskId).find((thread) => thread.thread_id === report.thread_id);

@@ -1,6 +1,7 @@
 import { assigneesFor, createSubtask, createTask, destinationsFor, dueDateInput, scopeFor } from '../create.js';
 import { bodyWriters, deleters, dueWriters, linearTargetOf, moveWriters, parentWriters, stateForStatus, taskStatuses, writers } from '../writes.js';
 import { providerLabels } from '../accounts.js';
+import { readPullPictures } from '../pull-pictures.js';
 import { commentLimit, commentReaders, commentWriters } from '../comments.js';
 import { pullRequestDetails, rerunFailedChecks } from '../pulls.js';
 import { sqlTime } from '../db/store.js';
@@ -102,6 +103,27 @@ export function tasksRoutes({ credentialsNow, fetch, findClient, findProject, fi
   v1.get('/tasks/:id/pull-request', async (req, res) => {
     const pull = await pullRequestOf(await findTask(req.params.id));
     res.json(await readPullRequest(pull, ({ repo, number, token }) => pullRequestDetails(repo, number, { token, fetch })));
+  });
+  // The screenshots on a task: the ones an agent sent in its thread (kept by pm) and the pictures in the description of each of the task's
+  // GitHub pull requests (the threads' and the ones that name it), read live. `problem` says why a pull request's could not be read.
+  v1.get('/tasks/:id/pictures', async (req, res) => {
+    const task = await findTask(req.params.id);
+    const threads = await store.listThreads(task.id);
+    const pictures = threads.flatMap((thread) => (thread.images || []).map((image) => ({ ...image, from: 'thread', link: thread.link || null })));
+    const urls = new Set(threads.map((thread) => thread.pr_url).filter(Boolean));
+    for (const pull of task.kind === 'pr' ? [task] : await store.listLinkedPullRequests(task)) if (pull.url) urls.add(pull.url);
+    let problem = null;
+    for (const url of urls) {
+      const found = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)/.exec(url);
+      if (!found) continue;
+      try {
+        const read = await readPullRequest({ external_id: `${found[1]}#${found[2]}`, project_id: task.project_id }, ({ repo, number, token }) => readPullPictures(repo, number, { token, fetch }));
+        pictures.push(...read.map((picture) => ({ ...picture, from: 'pull_request', link: url })));
+      } catch (error) {
+        problem = error.message;
+      }
+    }
+    res.json({ pictures, problem });
   });
   /** The prompt that sends an agent back to the task's pull request: to fix its checks (fix_ci) or answer its review (address_review). */
   // The follow-up prompt as text, to copy.

@@ -1,4 +1,4 @@
-import { sqlTime, isoTime, threadIdOf, externalKey, clientColorSql, presentTask, presentPlan, pick, taskSelect } from './shared.js';
+import { json, sqlTime, isoTime, threadIdOf, externalKey, clientColorSql, presentTask, presentPlan, pick, taskSelect } from './shared.js';
 
 // Plans: part of the flat MySqlStore API (see ../store.js).
 export const plansMethods = {
@@ -68,16 +68,18 @@ export const plansMethods = {
   /** What `pm agent` saw of a task's threads. */
   async saveThreads(reports) {
     for (const report of reports) {
-      await this.pool.query(`INSERT INTO task_threads (task_id, thread_id, link, title, status, pending_requests, pr_url, pr_state, checked_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP())
+      // `images` is kept as it was when a report has none (a report that did not look at the messages must not wipe them).
+      await this.pool.query(`INSERT INTO task_threads (task_id, thread_id, link, title, status, pending_requests, pr_url, pr_state, images, checked_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP())
         ON DUPLICATE KEY UPDATE link = VALUES(link), title = VALUES(title), status = VALUES(status), pending_requests = VALUES(pending_requests),
-          pr_url = VALUES(pr_url), pr_state = VALUES(pr_state), checked_at = UTC_TIMESTAMP()`,
-      [report.task_id, report.thread_id, report.link, report.title ?? null, report.status, report.pending_requests ?? 0, report.pr_url ?? null, report.pr_state ?? null]);
+          pr_url = VALUES(pr_url), pr_state = VALUES(pr_state), images = COALESCE(VALUES(images), images), checked_at = UTC_TIMESTAMP()`,
+      [report.task_id, report.thread_id, report.link, report.title ?? null, report.status, report.pending_requests ?? 0, report.pr_url ?? null, report.pr_state ?? null,
+        report.images?.length ? JSON.stringify(report.images) : null]);
     }
   },
 
   async listThreads(taskId) {
-    return (await this.query('SELECT * FROM task_threads WHERE task_id = ? ORDER BY id DESC', [taskId])).map((row) => ({ ...row, checked_at: isoTime(row.checked_at), created_at: isoTime(row.created_at) }));
+    return (await this.query('SELECT * FROM task_threads WHERE task_id = ? ORDER BY id DESC', [taskId])).map((row) => ({ ...row, images: json(row.images), checked_at: isoTime(row.checked_at), created_at: isoTime(row.created_at) }));
   },
 
   /** Open pull requests that name this task. */

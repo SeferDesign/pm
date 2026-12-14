@@ -420,6 +420,7 @@ private struct TaskDetailBody: View {
                 }
 
                 TaskThreadsSection(task: task, threads: detail.threadStates)
+                TaskPicturesSection(task: task)
 
                 if task.canEditBody || !(task.body ?? "").isEmpty {
                     Divider().overlay(Theme.divider)
