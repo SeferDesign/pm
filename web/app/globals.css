@@ -227,6 +227,19 @@
     @apply bg-warning-soft/60 shadow-[inset_3px_0_0_var(--warning)];
   }
 
+  /* An event is taller than a task and marked by its calendar's color: a faint wash and an edge. Its icon, title and trailing parts sit where a task's do. */
+  .task-row.event-row {
+    --event-color: var(--muted-foreground);
+    @apply min-h-16;
+    background-color: color-mix(in srgb, var(--event-color) 7%, transparent);
+    box-shadow: inset 3px 0 0 var(--event-color);
+  }
+
+  .task-row.event-row[data-ended] {
+    background-color: color-mix(in srgb, var(--event-color) 3%, transparent);
+    box-shadow: inset 3px 0 0 color-mix(in srgb, var(--event-color) 40%, transparent);
+  }
+
   .task-title {
     @apply min-w-0 text-sm font-medium leading-snug;
     overflow-wrap: anywhere;

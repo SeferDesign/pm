@@ -289,7 +289,9 @@ struct TaskRow: View {
     #endif
 
     /// Below this the chips no longer fit beside the title on one line.
-    private static let narrow: CGFloat = 560
+    static let narrow: CGFloat = 560
+    /// What a wide row spends before its status circle (the priority and source icons and their spacing), which an event's row leaves empty so the two line up.
+    static let leadingColumns: CGFloat = 14 + 10 + 12
 
     private var isNarrow: Bool {
         if let width { return width < Self.narrow }
