@@ -168,6 +168,7 @@ in the client's form (web and the Apple Edit sheet: **Retainer**), (`0` clears i
   the totals Biz answers with; the read-only sign-in pm already has covers it, and nothing is ever written to Biz. The period is the calendar week
   (Monday to Sunday), month or quarter in your planning time zone.
 - **Percent of the retainer** is hours used over retainer hours (it can pass 100%).
+- The **bar** (web and Apple) is the share used, drawn tall, with a labelled **Pace** line across it at how far through the period it is: a bar short of the line is behind, past it ahead.
 - **Pace** compares that with how far through the period it is, counted in working days (the Planning settings' working days, today included): within 10
   points of the retainer it is **on track**; further used than the period is gone, **ahead** (using the hours faster than the time passes);
   less, **behind**. The **projected** total is hours used scaled up to the whole period, and it says how far over or under the retainer that
