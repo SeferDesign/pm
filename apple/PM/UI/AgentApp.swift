@@ -26,10 +26,11 @@ nonisolated struct OpenApps: Codable, Sendable {
     var terminalApp = "rex"
     var editorApp = "zed"
 
-    static let terminals: [(id: String, name: String, symbol: String)] = [
-        ("rex", "Rex", "square-terminal"), ("ghostty", "Ghostty", "ghost"), ("iterm", "iTerm 2", "terminal"), ("terminal", "Terminal", "terminal")
+    /// Each app's own logo, in the asset catalog: the official SVG for VS Code and Zed, the app icon (PNG) for the rest.
+    static let terminals: [(id: String, name: String, asset: String)] = [
+        ("rex", "Rex", "AppRex"), ("ghostty", "Ghostty", "AppGhostty"), ("iterm", "iTerm 2", "AppITerm"), ("terminal", "Terminal", "AppTerminal")
     ]
-    static let editors: [(id: String, name: String, symbol: String)] = [("zed", "Zed", "zap"), ("vscode", "VS Code", "code-xml")]
+    static let editors: [(id: String, name: String, asset: String)] = [("zed", "Zed", "AppZed"), ("vscode", "VS Code", "AppVSCode")]
 }
 
 /// Which app Start Agent uses unless a project says otherwise. Shared with the web app.
@@ -46,10 +47,10 @@ struct AgentAppSection: View {
             Text("Where Start Agent runs, unless a project has its own app. Claude Code and Codex start in your terminal, in a new worktree, and pm does not follow them afterwards the way it follows T3 Code.")
                 .font(Theme.small).foregroundStyle(Theme.secondary)
             LabeledContent("Open terminal in") {
-                RichMenuPicker(selection: Binding(get: { openApps.terminalApp }, set: { value in Task { await choose(terminal: value) } }), options: OpenApps.terminals.map { .init($0.id, $0.name, mark: .symbol($0.symbol)) })
+                RichMenuPicker(selection: Binding(get: { openApps.terminalApp }, set: { value in Task { await choose(terminal: value) } }), options: OpenApps.terminals.map { .init($0.id, $0.name, mark: .app($0.asset)) })
             }
             LabeledContent("Open editor in") {
-                RichMenuPicker(selection: Binding(get: { openApps.editorApp }, set: { value in Task { await choose(editor: value) } }), options: OpenApps.editors.map { .init($0.id, $0.name, mark: .symbol($0.symbol)) })
+                RichMenuPicker(selection: Binding(get: { openApps.editorApp }, set: { value in Task { await choose(editor: value) } }), options: OpenApps.editors.map { .init($0.id, $0.name, mark: .app($0.asset)) })
             }
             Text("Your own choices, used by Open in Terminal and Open in editor on every task. Ghostty, iTerm 2 and Terminal open a new window or tab each time; Rex keeps one session per project.")
                 .font(Theme.small).foregroundStyle(Theme.secondary)
