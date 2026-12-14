@@ -3,7 +3,7 @@
 
 /** The sidebar's sections, as the web app and the Apple apps name them. */
 export const sidebarSections = ['work', 'routine', 'library', 'system'];
-/** The terminals "Open in Terminal" can use, and where agents that run in a terminal (Claude Code, Codex) go. Rex is the default. */
+/** The terminals "Open in terminal" can use, and where agents that run in a terminal (Claude Code, Codex) go. Rex is the default. */
 export const terminalApps = ['rex', 'ghostty', 'iterm', 'terminal'];
 export const defaultTerminalApp = 'rex';
 /** The editors "Open in editor" can use. Zed is the default. */

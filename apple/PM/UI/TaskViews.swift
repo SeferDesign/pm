@@ -65,7 +65,7 @@ struct TaskMenu: View {
             if !onPage { Button(hasThread ? "Open agent" : "Start agent", icon: "rocket") { Task { await session.launch(task: task) } } }
             if hasThread { Button("Start a new agent", icon: "rocket") { Task { await session.launch(task: task, newThread: true) } } }
             if !toolButtons {
-                Button("Open in Terminal", icon: "square-terminal") { Task { await session.launch(task: task, action: "terminal") } }
+                Button("Open in terminal", icon: "square-terminal") { Task { await session.launch(task: task, action: "terminal") } }
                 Button("Open in editor", icon: "code-xml") { Task { await session.launch(task: task, action: "editor") } }
                 Button("Copy as prompt", icon: "clipboard") { Task { await session.copyPrompt(task) } }
             }
@@ -349,7 +349,7 @@ private struct TaskDetailBody: View {
 
     /// Open the task in the terminal or the editor, or copy it as a prompt: icons only, so they fit beside the main buttons.
     @ViewBuilder private var toolButtons: some View {
-        toolButton("Open in Terminal", icon: "terminal") { await session.launch(task: task, action: "terminal") }
+        toolButton("Open in terminal", icon: "terminal") { await session.launch(task: task, action: "terminal") }
         toolButton("Open in editor", icon: "code-xml") { await session.launch(task: task, action: "editor") }
         toolButton("Copy as prompt", icon: "clipboard") { await session.copyPrompt(task) }
     }

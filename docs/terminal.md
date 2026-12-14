@@ -1,6 +1,6 @@
 # Terminals and editors
 
-**Open in Terminal** and **Open in editor** (on a task, in its menu, and on a project) open the project's repository folder on your
+**Open in terminal** and **Open in editor** (on a task, in its menu, and on a project) open the project's repository folder on your
 Mac, in the app you chose. The choice is saved per person, so everyone who uses the same pm has their own:
 
 - **Open terminal in**: Rex (default), Ghostty, iTerm 2 or Terminal.
@@ -19,7 +19,7 @@ opens a tab or window there that runs the agent with the task's prompt. The tab 
 `rex` command (from PATH, else inside `/Applications/Rex.app`).
 
 - Each project gets one Rex session, labelled with the project's slug, started in the repository folder.
-- **Open in Terminal** on a task adds a tab to that session, named for the task's branch, in the repository folder.
+- **Open in terminal** on a task adds a tab to that session, named for the task's branch, in the repository folder.
 - **Terminal** on a project opens the session, creating it if needed.
 - A project with several repository folders asks which one to use; the session is still one per project, and its tab starts in the chosen folder.
 

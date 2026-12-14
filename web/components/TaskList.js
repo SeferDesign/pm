@@ -343,7 +343,7 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
                 <DropdownMenuItem key="agent" disabled={!canLaunch} onSelect={() => launch({ taskId: current.id, repos, hasThread, onStarted: started })}><Rocket /> {hasThread ? 'Open the agent' : 'Start an agent'}</DropdownMenuItem>,
                 hasThread ? <DropdownMenuItem key="new-agent" disabled={!canLaunch} onSelect={() => launch({ taskId: current.id, newThread: true, repos, onStarted: started })}><Rocket /> Start a new agent</DropdownMenuItem> : null,
                 <DropdownMenuItem key="prompt" disabled={!canLaunch} onSelect={() => setEditing(true)}><Rocket /> Edit the prompt, then start…</DropdownMenuItem>,
-                <DropdownMenuItem key="terminal" disabled={!canLaunch} onSelect={() => launch({ taskId: current.id, action: 'terminal', repos })}><SquareTerminal /> Open in Terminal</DropdownMenuItem>,
+                <DropdownMenuItem key="terminal" disabled={!canLaunch} onSelect={() => launch({ taskId: current.id, action: 'terminal', repos })}><SquareTerminal /> Open in terminal</DropdownMenuItem>,
                 <DropdownMenuItem key="editor" disabled={!canLaunch} onSelect={() => launch({ taskId: current.id, action: 'editor', repos })}><Code /> Open repository in editor</DropdownMenuItem>,
                 <DropdownMenuItem key="copy-prompt" onSelect={() => copyPrompt(current.id)}><Clipboard /> Copy as prompt</DropdownMenuItem>,
                 <DropdownMenuItem key="copy-url" onSelect={() => copyTaskUrl(current.id)}><Link2 /> Copy URL</DropdownMenuItem>,
