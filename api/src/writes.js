@@ -298,3 +298,40 @@ export function linearTargetOf(project) {
   const targets = project.linear_targets || [];
   return targets.find((target) => target.kind === 'project') || targets.find((target) => target.kind === 'team') || null;
 }
+
+// ---------------------------------------------------------------------------------------------------------- Subtasks
+
+/** GitHub: the issue joins the parent's sub-issues (it leaves any parent it had, as an issue has only one). Both are issues of repositories the account can write to. */
+async function githubParent(task, parent, { token, fetch }) {
+  const headers = { Accept: 'application/vnd.github+json', Authorization: `Bearer ${token}`, 'User-Agent': 'seferpm', 'X-GitHub-Api-Version': '2022-11-28' };
+  const [repo, number] = String(task.external_id).split('#');
+  const [parentRepo, parentNumber] = String(parent.external_id).split('#');
+  // The sub-issues API takes the issue's own id, not its number.
+  const issue = await send(`https://api.github.com/repos/${repo}/issues/${number}`, { headers, fetch, what: `GitHub ${task.external_id}` });
+  await send(`https://api.github.com/repos/${parentRepo}/issues/${parentNumber}/sub_issues`, {
+    method: 'POST', headers, body: { sub_issue_id: issue.id, replace_parent: true }, fetch, what: `GitHub ${parent.external_id}`
+  });
+}
+
+async function clickupParent(task, parent, { token, fetch }) {
+  await send(`https://api.clickup.com/api/v2/task/${task.external_id}`, {
+    method: 'PUT', headers: { Authorization: clickupAuthorization(token) }, body: { parent: parent.external_id }, fetch, what: `ClickUp ${task.external_id}`
+  });
+}
+
+async function linearParent(task, parent, { token, fetch }) {
+  const what = `Linear ${task.external_id}`;
+  const found = await linearQuery('query($id: String!, $parent: String!) { issue(id: $id) { id } parent: issue(id: $parent) { id } }',
+    { id: task.external_id, parent: parent.external_id }, { token, fetch, what });
+  if (!found.issue) throw Object.assign(new Error(`${what}: not found`), { status: 404 });
+  if (!found.parent) throw Object.assign(new Error(`Linear ${parent.external_id}: not found`), { status: 404 });
+  const result = await linearQuery('mutation($id: String!, $input: IssueUpdateInput!) { issueUpdate(id: $id, input: $input) { success } }',
+    { id: found.issue.id, input: { parentId: found.parent.id } }, { token, fetch, what }).catch(readOnlyHint(what));
+  if (!result.issueUpdate?.success) throw new Error(`${what}: Linear did not accept the change`);
+}
+
+/**
+ * Make a task a subtask of another, at its source: GitHub (a sub-issue), ClickUp and Linear. Jira keeps subtasks as their own
+ * issue type, so an issue cannot be turned into one without changing its type.
+ */
+export const parentWriters = { github: githubParent, clickup: clickupParent, linear: linearParent };

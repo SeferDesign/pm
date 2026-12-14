@@ -17,6 +17,8 @@ struct NewTaskView: View {
     var writeTitle = false
     /// Set when the form is not a sheet (the Mac's floating window): what closes it.
     var onClose: (() -> Void)?
+    /// Makes a subtask of this task instead: it goes where the task is (its project, and its repository, list or team), so there is no client, project or place to choose.
+    var parent: PMTask?
 
     @AppStorage("newTask.client") private var lastClient = ""
     @AppStorage("newTask.project") private var lastProject = 0
@@ -51,9 +53,12 @@ struct NewTaskView: View {
     private var options: [Project] { usable.filter { $0.clientSlug == client } }
     private var chosen: TaskDestination? { destinations?.first { $0.key == destination } }
     /// "Me (rob)": the account that makes the task at the chosen place.
-    private var meLabel: String { chosen.flatMap { assignees[$0.source] }.map { "Me (\($0))" } ?? "Me" }
-    private var dueDateAllowed: Bool { chosen?.supportsDueDate ?? true }
-    private var canCreate: Bool { !saving && project != 0 && !title.trimmingCharacters(in: .whitespaces).isEmpty && (destinations == nil || !destination.isEmpty) }
+    private var meLabel: String { (parent.map { Optional($0.source) } ?? chosen?.source).flatMap { assignees[$0] }.map { "Me (\($0))" } ?? "Me" }
+    private var dueDateAllowed: Bool { parent.map { $0.source != "github" } ?? chosen?.supportsDueDate ?? true }
+    private var canCreate: Bool {
+        guard !saving, !title.trimmingCharacters(in: .whitespaces).isEmpty else { return false }
+        return parent != nil || (project != 0 && (destinations == nil || !destination.isEmpty))
+    }
 
     var body: some View {
         #if os(macOS)
@@ -84,6 +89,16 @@ struct NewTaskView: View {
 
     private var form: some View {
         Form {
+            if let parent {
+                Section {
+                    LabeledContent("Subtask of") {
+                        HStack(spacing: 6) {
+                            SourceLogo(source: parent.source).frame(width: 14, height: 14)
+                            Text(parent.title).lineLimit(1)
+                        }
+                    }
+                }
+            } else {
             Section {
                 LabeledContent("Client") {
                     RichMenuPicker(selection: $client, options: clients.map { .init($0.slug, $0.name, mark: .color(Color(hex: $0.color))) })
@@ -99,6 +114,7 @@ struct NewTaskView: View {
                 } else if let only = destinations?.first {
                     LabeledContent("Create in") { RichMenuPicker(selection: $destination, options: [.init(only.key, only.place, detail: only.kindLabel, mark: .source(only.source))]) }
                 }
+            }
             }
             Section {
                 TextField(writingTitle ? "Writing a title…" : "Title", text: $title).focused($titleFocused)
@@ -143,7 +159,7 @@ struct NewTaskView: View {
                 if hasDue && dueDateAllowed { DatePicker("Due", selection: $due, displayedComponents: .date) }
                 if !dueDateAllowed { Text("GitHub issues have no due date.").font(Theme.small).foregroundStyle(Theme.secondary) }
             }
-            if clients.isEmpty && error == nil && !projects.isEmpty {
+            if parent == nil && clients.isEmpty && error == nil && !projects.isEmpty {
                 Section { Text("Connect a project to GitHub, ClickUp or Linear first, and it will be listed here.").font(Theme.small).foregroundStyle(Theme.secondary) }
             }
             #if !os(macOS)
@@ -154,7 +170,7 @@ struct NewTaskView: View {
         .task {
             if details.isEmpty { details = prefill }
             if title.isEmpty { title = prefillTitle }
-            await load()
+            if parent == nil { await load() }
         }
         .task { await suggestTitle() }
         #if os(macOS)
@@ -223,12 +239,14 @@ struct NewTaskView: View {
         let text = details.trimmingCharacters(in: .whitespacesAndNewlines)
         do {
             let made: CreatedTask = try await session.client().send("POST", "/tasks", body: NewTaskBody(
-                project: project, title: title.trimmingCharacters(in: .whitespaces), body: text.isEmpty ? nil : text,
+                project: parent == nil ? project : nil, title: title.trimmingCharacters(in: .whitespaces), body: text.isEmpty ? nil : text,
                 dueDate: hasDue && dueDateAllowed ? Day.string(due) : nil,
-                destination: chosen.map { .init(source: $0.source, kind: $0.kind, id: $0.id) }, assignToMe: assignToMe))
-            lastClient = client
-            lastProject = project
-            if !destination.isEmpty {
+                destination: parent == nil ? chosen.map { .init(source: $0.source, kind: $0.kind, id: $0.id) } : nil, assignToMe: assignToMe, parentId: parent?.id))
+            if parent == nil {
+                lastClient = client
+                lastProject = project
+            }
+            if parent == nil && !destination.isEmpty {
                 var all = rememberedDestinations
                 all[String(project)] = destination
                 if let data = try? JSONEncoder().encode(all) { lastDestinations = String(decoding: data, as: UTF8.self) }

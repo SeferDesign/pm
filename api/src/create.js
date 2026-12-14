@@ -61,19 +61,34 @@ async function send(url, { headers, body, fetch, what }) {
   return data;
 }
 
-async function createGithub(destination, { title, body, assignToMe }, { token, credential, fetch }) {
+async function createGithub(destination, { title, body, assignToMe, parent }, { token, credential, fetch }) {
   const headers = { Accept: 'application/vnd.github+json', Authorization: `Bearer ${token}`, 'User-Agent': 'seferpm', 'X-GitHub-Api-Version': '2022-11-28' };
   const assignees = assignToMe ? [(await identify('github', credential, fetch)).login] : [];
-  const issue = await send(`https://api.github.com/repos/${destination.id}/issues`, { headers, fetch, what: `GitHub ${destination.id}`, body: { title, ...(body && { body }), ...(assignees.length && { assignees }) } });
-  return githubIssue(destination.id, issue);
+  // A subtask is made in its parent's repository.
+  const [parentRepo, parentNumber] = parent ? String(parent.external_id).split('#') : [];
+  const repo = parentRepo || destination.id;
+  const issue = await send(`https://api.github.com/repos/${repo}/issues`, { headers, fetch, what: `GitHub ${repo}`, body: { title, ...(body && { body }), ...(assignees.length && { assignees }) } });
+  if (parent) {
+    // The issue exists by now; if it cannot be joined to its parent, say so, and the next sync brings it in as a top-level issue.
+    await send(`https://api.github.com/repos/${parentRepo}/issues/${parentNumber}/sub_issues`, { headers, fetch, what: `GitHub ${parent.external_id}`, body: { sub_issue_id: issue.id } })
+      .catch((error) => { throw Object.assign(new Error(`${repo}#${issue.number} was created, but could not be made a subtask of ${parent.external_id}: ${error.message}`), { status: error.status }); });
+  }
+  return githubIssue(repo, issue);
 }
 
-async function createClickup(destination, { title, body, assignToMe, dueDate }, { token, credential, fetch }) {
+async function createClickup(destination, { title, body, assignToMe, dueDate, parent }, { token, credential, fetch }) {
   const headers = { Authorization: clickupAuthorization(token) };
   const assignees = assignToMe ? [Number((await identify('clickup', credential, fetch)).id)] : [];
+  // A subtask is made in its parent's list.
+  if (parent) {
+    const found = await fetch(`https://api.clickup.com/api/v2/task/${parent.external_id}`, { headers, signal: AbortSignal.timeout(20_000) });
+    const data = await found.json().catch(() => null);
+    if (!found.ok || !data?.list?.id) throw Object.assign(new Error(`ClickUp ${parent.external_id}: ${data?.err || `HTTP ${found.status}`}`), { status: found.status });
+    destination = { ...destination, id: data.list.id, name: data.list.name || destination.name };
+  }
   const task = await send(`https://api.clickup.com/api/v2/list/${destination.id}/task`, {
     headers, fetch, what: `ClickUp ${destination.name}`, body: {
-      name: title, ...(body && { markdown_description: body }), ...(assignees.length && { assignees }),
+      name: title, ...(parent && { parent: parent.external_id }), ...(body && { markdown_description: body }), ...(assignees.length && { assignees }),
       // A day, not a moment: noon in your timezone (TZ), so it reads as the same day there.
       ...(dueDate && { due_date: new Date(`${dueDate}T12:00:00`).getTime(), due_date_time: false })
     }
@@ -81,20 +96,36 @@ async function createClickup(destination, { title, body, assignToMe, dueDate }, 
   return clickupTask({ ...task, list: task.list?.name ? task.list : { ...task.list, name: destination.name } });
 }
 
-async function createLinear(destination, { title, body, assignToMe, dueDate }, { token, fetch }) {
+async function createLinear(destination, { title, body, assignToMe, dueDate, parent }, { token, fetch }) {
   const what = `Linear ${destination.name}`;
-  const filter = destination.kind === 'team' ? 'team' : 'project';
-  const found = await linearQuery(`query($key: String!) {
-      viewer { id }
-      ${filter === 'team'
+  let teamId;
+  let projectId = null;
+  let parentId = null;
+  let viewerId;
+  if (parent) {
+    // A subtask is made in its parent's team and project.
+    const found = await linearQuery('query($id: String!) { viewer { id } issue(id: $id) { id team { id } project { id } } }', { id: parent.external_id }, { token, fetch, what });
+    if (!found.issue) throw Object.assign(new Error(`Linear ${parent.external_id}: not found`), { status: 404 });
+    ({ viewer: { id: viewerId } } = found);
+    teamId = found.issue.team.id;
+    projectId = found.issue.project?.id ?? null;
+    parentId = found.issue.id;
+  } else {
+    const filter = destination.kind === 'team' ? 'team' : 'project';
+    const found = await linearQuery(`query($key: String!) {
+        viewer { id }
+        ${filter === 'team'
     ? 'teams(filter: { key: { eq: $key } }) { nodes { id } }'
     : 'projects(filter: { slugId: { eq: $key } }) { nodes { id teams(first: 1) { nodes { id } } } }'}
-    }`, { key: destination.id }, { token, fetch, what });
-  const place = (filter === 'team' ? found.teams : found.projects).nodes[0];
-  if (!place) throw Object.assign(new Error(`${what}: not found`), { status: 404 });
-  const teamId = filter === 'team' ? place.id : place.teams.nodes[0]?.id;
-  if (!teamId) throw Object.assign(new Error(`${what}: this Linear project has no team to make an issue in`), { status: 409 });
-  const input = { teamId, title, ...(body && { description: body }), ...(filter === 'project' && { projectId: place.id }), ...(assignToMe && { assigneeId: found.viewer.id }), ...(dueDate && { dueDate }) };
+      }`, { key: destination.id }, { token, fetch, what });
+    const place = (filter === 'team' ? found.teams : found.projects).nodes[0];
+    if (!place) throw Object.assign(new Error(`${what}: not found`), { status: 404 });
+    teamId = filter === 'team' ? place.id : place.teams.nodes[0]?.id;
+    if (!teamId) throw Object.assign(new Error(`${what}: this Linear project has no team to make an issue in`), { status: 409 });
+    if (filter === 'project') projectId = place.id;
+    viewerId = found.viewer.id;
+  }
+  const input = { teamId, title, ...(body && { description: body }), ...(projectId && { projectId }), ...(parentId && { parentId }), ...(assignToMe && { assigneeId: viewerId }), ...(dueDate && { dueDate }) };
   const result = await linearQuery(`mutation($input: IssueCreateInput!) { issueCreate(input: $input) { success issue { ${issueFields} } } }`, { input }, { token, fetch, what }).catch((error) => {
     // Accounts connected before pm could write only granted "read".
     if (error.status === 403) throw Object.assign(new Error(`${what}: this Linear account only allows reading. Connect it again under Accounts to allow changes`), { status: 403 });
@@ -139,6 +170,17 @@ export async function createTask(project, destination, input, credentials, { fet
   const create = creators[destination.source];
   return readWithCredentials(credentialsFor(project, destination.source, credentials),
     (token, credential) => create(destination, input, { token, credential, fetch }), { what: destination.label });
+}
+
+/**
+ * Makes a task under another one, at the same source: a GitHub sub-issue (in the parent's repository), a ClickUp subtask (in
+ * the parent's list) or a Linear sub-issue (in the parent's team and project). Jira is not made here at all. Returns it as pm stores tasks.
+ */
+export async function createSubtask(project, parent, input, credentials, { fetch = globalThis.fetch } = {}) {
+  const create = creators[parent.source];
+  const destination = { source: parent.source, kind: 'subtask', id: parent.external_id, name: parent.external_id, label: `${parent.source} · ${parent.external_id}` };
+  return readWithCredentials(credentialsFor(project, parent.source, credentials),
+    (token, credential) => create(destination, { ...input, parent }, { token, credential, fetch }), { what: parent.external_id });
 }
 
 /** Test hook: forget the destinations kept for five minutes. */
