@@ -117,12 +117,10 @@ private struct FreeRow: View {
     var span: PlanSpan
 
     var body: some View {
-        HStack(spacing: 10) {
-            Color.clear.frame(width: TaskRow.leadingColumns, height: 1)
-            Color.clear.frame(width: 14, height: 1)
-            Text("Free").font(Theme.small).foregroundStyle(Theme.tertiary)
-            Text(Clock.duration(Clock.minutes(span.endLocal) - Clock.minutes(span.startLocal))).font(Theme.small).foregroundStyle(Theme.tertiary)
+        // On the right, where an event's time is: how much, then when.
+        HStack(spacing: 8) {
             Spacer(minLength: 8)
+            Text("Free \(Clock.duration(Clock.minutes(span.endLocal) - Clock.minutes(span.startLocal)))").font(Theme.small).foregroundStyle(Theme.tertiary)
             Text("\(Clock.label(span.startLocal)) – \(Clock.label(span.endLocal))").font(Theme.small).foregroundStyle(Theme.tertiary)
         }
         .padding(.horizontal, 14)

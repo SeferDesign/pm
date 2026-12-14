@@ -44,11 +44,9 @@ function LunchRow({ lunch }) {
 function FreeRow({ free }) {
   const minutes = minutesOfLocal(free.end_local) - minutesOfLocal(free.start_local);
   return (
-    <div className="flex min-h-7 items-center gap-2 px-4 py-1 text-xs text-muted-foreground/80">
-      <span className="w-4 shrink-0" aria-hidden="true" />
-      <span>Free</span>
-      <span>{durationText(minutes)}</span>
-      <span className="ml-auto"><Clocked from={free.start_local} to={free.end_local} /></span>
+    <div className="flex min-h-7 items-center justify-end gap-2 px-4 py-1 text-xs text-muted-foreground/80">
+      <span>Free {durationText(minutes)}</span>
+      <span><Clocked from={free.start_local} to={free.end_local} /></span>
     </div>
   );
 }
