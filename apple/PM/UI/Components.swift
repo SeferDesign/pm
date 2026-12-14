@@ -303,10 +303,10 @@ struct TaskRow: View {
     private var urgency: TaskUrgency? { highlight ? task.urgency() : nil }
     private var urgencyTint: Color? { urgency == .overdue ? Theme.danger : urgency == .important ? Theme.inProgress : nil }
 
-    /// The day it is planned for, as a chip. On Today the list is already by day, so tomorrow's is left out (as is the time of day: where a task sits says it).
+    /// The day it is planned for, as a chip. On Today the list is already by day, so none is shown (nor the time of day: where a task sits says it).
     private var shownPlan: String? {
         guard let plan = task.plannedFor, !task.isDone, !task.isWaiting else { return nil }
-        return highlight && plan == Day.adding(1, to: Day.today()) ? nil : plan
+        return highlight ? nil : plan
     }
 
     /// Why the task stands out. A late task already says so in its due chip; the chip is for one planned for a day that has passed.
