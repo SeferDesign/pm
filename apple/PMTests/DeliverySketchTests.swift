@@ -6,82 +6,70 @@ import Testing
 /// data only, nothing is wired to the API: this draws it to a PNG so the idea can be judged in the app's own look.
 /// `TEST_RUNNER_PM_SNAPSHOTS=/some/dir make test`.
 private struct DeliverySketch: View {
-    enum Stage { case done, failed, waiting }
-    struct Step: Identifiable { let id = UUID(); var title: String; var detail: String; var stage: Stage }
-    struct Deploy: Identifiable {
-        let id = UUID(); var environment: String; var ref: String; var line: String; var address: String?; var stage: Stage; var actions: [String]
+    enum Tone { case quiet, merged, good, bad }
+    struct Event: Identifiable {
+        let id = UUID(); var icon: String; var tone: Tone; var title: String; var detail: String?; var address: String? = nil; var time: String; var actions: [String] = []
     }
 
-    let steps = [
-        Step(title: "Checks", detail: "passed · 3m 12s", stage: .done), Step(title: "Preview", detail: "ready · 11:02", stage: .done),
-        Step(title: "Merged", detail: "by dana · 11:40", stage: .done), Step(title: "Staging", detail: "deployed · 11:46", stage: .done),
-        Step(title: "Production", detail: "failed · 11:52", stage: .failed)
-    ]
-    let deploys = [
-        Deploy(environment: "production", ref: "main @ 3f9c2ab", line: "Failed at “Run migrations” after 1m 48s", address: nil, stage: .failed, actions: ["View log", "Re-run", "Fix with agent"]),
-        Deploy(environment: "staging", ref: "main @ 3f9c2ab", line: "Succeeded in 2m 04s", address: "staging.example.com", stage: .done, actions: ["Open"]),
-        Deploy(environment: "preview · pr-42", ref: "feature/dns @ 81be07d", line: "Ready · removed when the pull request closes", address: "pr-42.preview.example.com", stage: .done, actions: ["Open"])
+    let events = [
+        Event(icon: "circle-check", tone: .quiet, title: "Checks passed", detail: "lint, test and build · 3m 12s", time: "11:00"),
+        Event(icon: "eye", tone: .quiet, title: "Preview ready", detail: nil, address: "pr-42.preview.example.com", time: "11:02"),
+        Event(icon: "git-merge", tone: .merged, title: "dana merged this into main", detail: "3f9c2ab", time: "11:40"),
+        Event(icon: "rocket", tone: .good, title: "Deployed to staging", detail: "2m 04s", address: "staging.example.com", time: "11:46"),
+        Event(icon: "circle-x", tone: .bad, title: "Production deploy failed", detail: "at “Run migrations” after 1m 48s", time: "11:52", actions: ["View log", "Re-run", "Fix with agent"])
     ]
 
-    private func color(_ stage: Stage) -> Color { stage == .done ? Theme.success : stage == .failed ? Theme.danger : Theme.inProgress }
+    private func color(_ tone: Tone) -> Color {
+        switch tone {
+        case .quiet: Theme.tertiary
+        case .merged: Color(red: 0.58, green: 0.45, blue: 0.86)
+        case .good: Theme.success
+        case .bad: Theme.danger
+        }
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack {
+            HStack(spacing: 8) {
                 Text("Delivery").font(Theme.heading)
+                Text("production is behind main").font(Theme.small).foregroundStyle(Theme.danger)
                 Spacer()
-                Chip("Production deploy failed", icon: "circle-x", tint: Theme.danger)
+                Text("3 workflows · 3 deploys").font(Theme.small).foregroundStyle(Theme.tertiary)
             }
-            .padding(.bottom, 12)
-            HStack(alignment: .top, spacing: 0) {
-                ForEach(Array(steps.enumerated()), id: \.element.id) { index, step in
-                    VStack(spacing: 5) {
-                        ZStack {
-                            HStack(spacing: 0) {
-                                Rectangle().fill(index == 0 ? .clear : color(steps[index - 1].stage)).frame(height: 2)
-                                Rectangle().fill(index == steps.count - 1 ? .clear : step.stage == .failed ? Theme.divider : color(step.stage)).frame(height: 2)
-                            }
-                            Circle().fill(color(step.stage)).frame(width: 12, height: 12)
-                        }
-                        .frame(height: 12)
-                        Text(step.title).font(Theme.small).foregroundStyle(step.stage == .failed ? Theme.danger : Theme.primary)
-                        Text(step.detail).font(Theme.tiny).foregroundStyle(Theme.secondary)
-                    }
-                    .frame(maxWidth: .infinity)
-                }
-            }
-            .padding(.bottom, 14)
-            ForEach(deploys) { deploy in
-                Divider().overlay(Theme.divider)
+            .padding(.bottom, 10)
+            ForEach(Array(events.enumerated()), id: \.element.id) { index, event in
                 HStack(alignment: .top, spacing: 10) {
-                    Circle().fill(color(deploy.stage)).frame(width: 8, height: 8).padding(.top, 5)
-                    VStack(alignment: .leading, spacing: 3) {
+                    // The gutter: the icon, and a hairline joining it to the next event.
+                    VStack(spacing: 0) {
+                        Rectangle().fill(index == 0 ? .clear : Theme.divider).frame(width: 1, height: 6)
+                        Lucide(event.icon, size: 14).foregroundStyle(color(event.tone)).frame(height: 18)
+                        Rectangle().fill(index == events.count - 1 ? .clear : Theme.divider).frame(width: 1).frame(maxHeight: .infinity)
+                    }
+                    .frame(width: 18)
+                    VStack(alignment: .leading, spacing: 4) {
                         HStack(spacing: 6) {
-                            Text("Deploy · \(deploy.environment)").font(Theme.body)
-                            Text(deploy.ref).font(Theme.mono).foregroundStyle(Theme.secondary)
+                            Text(event.title).font(Theme.body).foregroundStyle(event.tone == .bad ? Theme.danger : Theme.primary)
+                            if let detail = event.detail { Text(detail).font(Theme.small).foregroundStyle(Theme.tertiary) }
+                            Spacer(minLength: 8)
+                            Text(event.time).font(Theme.small).foregroundStyle(Theme.tertiary)
                         }
-                        Text(deploy.line).font(Theme.small).foregroundStyle(Theme.secondary)
-                        if let address = deploy.address { Text(address).font(Theme.mono).foregroundStyle(Theme.accent) }
-                    }
-                    Spacer(minLength: 8)
-                    HStack(spacing: 6) {
-                        ForEach(deploy.actions, id: \.self) { action in
-                            Text(action).font(Theme.small).padding(.horizontal, 8).padding(.vertical, 3)
-                                .overlay(RoundedRectangle(cornerRadius: 5).stroke(Theme.divider.opacity(2)))
+                        .padding(.top, 6)
+                        if let address = event.address {
+                            HStack(spacing: 4) { Text(address).font(Theme.small).foregroundStyle(Theme.secondary); Lucide("external-link", size: 10).foregroundStyle(Theme.tertiary) }
+                        }
+                        if !event.actions.isEmpty {
+                            HStack(spacing: 4) {
+                                ForEach(event.actions, id: \.self) { action in
+                                    Text(action).font(Theme.small).foregroundStyle(Theme.secondary)
+                                        .padding(.horizontal, 7).padding(.vertical, 2).background(Theme.hover, in: RoundedRectangle(cornerRadius: 5))
+                                }
+                            }
                         }
                     }
+                    .padding(.bottom, 8)
                 }
-                .padding(.vertical, 10)
+                .fixedSize(horizontal: false, vertical: true)
             }
-            Divider().overlay(Theme.divider)
-            HStack(alignment: .top, spacing: 10) {
-                Circle().fill(Theme.success).frame(width: 8, height: 8).padding(.top, 5)
-                VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 6) { Text("Workflows").font(Theme.body); Text("3 runs on 81be07d").font(Theme.mono).foregroundStyle(Theme.secondary) }
-                    Text("lint ✓ 41s   test ✓ 2m 31s   build ✓ 3m 12s").font(Theme.small).foregroundStyle(Theme.secondary)
-                }
-            }
-            .padding(.top, 10)
         }
         .padding(20)
     }
@@ -92,7 +80,7 @@ struct DeliverySketchTests {
         guard let directory = ProcessInfo.processInfo.environment["PM_SNAPSHOTS"] else { return }
         #if os(macOS)
         for dark in [false, true] {
-            let size = CGSize(width: 640, height: 380)
+            let size = CGSize(width: 560, height: 300)
             let hosting = NSHostingView(rootView: DeliverySketch().frame(width: size.width, height: size.height, alignment: .topLeading).background(Theme.canvas))
             let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled], backing: .buffered, defer: false)
             window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
