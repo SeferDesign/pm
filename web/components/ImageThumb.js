@@ -1,33 +1,79 @@
 'use client';
 
 import { useState } from 'react';
-import { ExternalLink } from 'lucide-react';
-import { displaySrc } from '../lib/images.js';
+import { ChevronLeft, ChevronRight, ExternalLink } from 'lucide-react';
+import { displaySrc, stepIndex } from '../lib/images.js';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog.js';
 
+const labelOf = (alt) => (alt && alt !== 'image' ? alt : 'Picture');
+
 /**
- * A picture in Markdown as a thumbnail: tapping it shows the whole picture in a lightbox. A picture that will not load (one
- * behind another system's sign-in, say) shows as a link to where it is.
+ * The pictures shown together with this one: those in the nearest element marked `data-image-gallery` (a Markdown text, or the screenshots
+ * of a task), in page order. Always includes the picture itself, so a picture outside any gallery is a gallery of one.
+ */
+function galleryAround(button, own) {
+  const container = button?.closest('[data-image-gallery]');
+  const buttons = container ? [...container.querySelectorAll('button[data-full-src]')] : [];
+  const at = buttons.indexOf(button);
+  return at >= 0 ? { items: buttons.map((item) => ({ src: item.dataset.fullSrc, alt: item.dataset.alt || '' })), index: at } : { items: [own], index: 0 };
+}
+
+/**
+ * A picture in Markdown as a thumbnail: tapping it shows the whole picture in a lightbox, and when the text has more pictures the
+ * lightbox steps between them (arrows, the left and right keys). A picture that will not load (one behind another system's
+ * sign-in, say) shows as a link to where it is.
  */
 export default function ImageThumb({ src, alt = '' }) {
-  const [open, setOpen] = useState(false);
+  const [gallery, setGallery] = useState(null);
   const [failed, setFailed] = useState(false);
-  const shown = displaySrc(src);
-  const label = alt && alt !== 'image' ? alt : 'Picture';
   if (failed) return <a href={src} target="_blank" rel="noopener noreferrer">{alt || src}</a>;
+  const current = gallery ? gallery.items[gallery.index] : null;
+  const shown = current ? displaySrc(current.src) : null;
+  const label = labelOf(current?.alt);
+  const step = (delta) => setGallery((now) => ({ ...now, index: stepIndex(now.index, now.items.length, delta) }));
   return (
     <>
-      <button type="button" className="thumb" onClick={() => setOpen(true)} aria-label={`${label}: show larger`}>
-        <img src={shown} alt={alt} loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} />
+      <button
+        type="button" className="thumb" data-full-src={src} data-alt={alt} aria-label={`${labelOf(alt)}: show larger`}
+        onClick={(event) => setGallery(galleryAround(event.currentTarget, { src, alt }))}
+      >
+        <img src={displaySrc(src)} alt={alt} loading="lazy" referrerPolicy="no-referrer" onError={() => setFailed(true)} />
       </button>
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="w-max max-w-[min(96vw,72rem)] gap-2 bg-black/90 p-3 text-white">
+      <Dialog open={Boolean(gallery)} onOpenChange={(open) => !open && setGallery(null)}>
+        <DialogContent
+          className="w-max max-w-[min(96vw,72rem)] gap-2 bg-black/90 p-3 text-white"
+          onKeyDown={(event) => {
+            if (event.key === 'ArrowLeft') { event.preventDefault(); step(-1); }
+            if (event.key === 'ArrowRight') { event.preventDefault(); step(1); }
+          }}
+        >
           <DialogTitle className="sr-only">{label}</DialogTitle>
           <DialogDescription className="sr-only">The picture at its full size.</DialogDescription>
-          <img src={shown} alt={alt} referrerPolicy="no-referrer" className="mx-auto max-h-[80vh] max-w-full rounded object-contain" />
-          <a href={shown} target="_blank" rel="noopener noreferrer" className="inline-flex items-center justify-center gap-1.5 text-xs text-white/70 hover:text-white">
-            <ExternalLink className="size-3" aria-hidden="true" />Open the original
-          </a>
+          {gallery ? (
+            <>
+              <div className="relative">
+                <img key={shown} src={shown} alt={current.alt} referrerPolicy="no-referrer" className="mx-auto max-h-[80vh] max-w-full rounded object-contain" />
+                {gallery.items.length > 1 ? (
+                  <>
+                    <button type="button" aria-label="Previous picture" disabled={gallery.index === 0} onClick={() => step(-1)}
+                      className="absolute left-1 top-1/2 -translate-y-1/2 rounded-full bg-black/60 p-1.5 text-white hover:bg-black/80 disabled:opacity-30">
+                      <ChevronLeft className="size-5" aria-hidden="true" />
+                    </button>
+                    <button type="button" aria-label="Next picture" disabled={gallery.index === gallery.items.length - 1} onClick={() => step(1)}
+                      className="absolute right-1 top-1/2 -translate-y-1/2 rounded-full bg-black/60 p-1.5 text-white hover:bg-black/80 disabled:opacity-30">
+                      <ChevronRight className="size-5" aria-hidden="true" />
+                    </button>
+                  </>
+                ) : null}
+              </div>
+              <div className="flex items-center justify-center gap-3 text-xs text-white/70">
+                {gallery.items.length > 1 ? <span aria-live="polite">{gallery.index + 1} of {gallery.items.length}</span> : null}
+                <a href={shown} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 hover:text-white">
+                  <ExternalLink className="size-3" aria-hidden="true" />Open the original
+                </a>
+              </div>
+            </>
+          ) : null}
         </DialogContent>
       </Dialog>
     </>

@@ -364,6 +364,28 @@ struct SnapshotTests {
     }
     #endif
 
+    #if os(macOS)
+    /// The lightbox with several pictures: arrows at the sides, "2 of 3" at the top. Pictures are put in the cache first (no network).
+    @MainActor @Test func drawsTheLightboxWithSeveralPictures() async throws {
+        let space = CGColorSpaceCreateDeviceRGB()
+        func picture(hue: CGFloat) -> Data {
+            let context = CGContext(data: nil, width: 1200, height: 700, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+            context.setFillColor(NSColor(hue: hue, saturation: 0.55, brightness: 0.9, alpha: 1).cgColor)
+            context.fill(CGRect(x: 0, y: 0, width: 1200, height: 700))
+            return NSBitmapImageRep(cgImage: context.makeImage()!).representation(using: .png, properties: [:])!
+        }
+        var pictures: [GalleryPicture] = []
+        for (index, hue) in [0.58, 0.08, 0.35].enumerated() {
+            let address = "https://example.com/shot-\(index).png"
+            PictureLoader.remember(picture(hue: hue), for: address)
+            #expect(await PictureLoader.picture(address) != nil)
+            pictures.append(GalleryPicture(alt: "Shot \(index + 1)", url: address))
+        }
+        await renderInWindow(ImageLightbox(pictures: pictures, start: 1), name: "lightbox-gallery", dark: true, size: CGSize(width: 640, height: 440))
+        await renderInWindow(ImageLightbox(pictures: [pictures[0]]), name: "lightbox-single", dark: true, size: CGSize(width: 640, height: 440))
+    }
+    #endif
+
     @MainActor @Test func drawsTaskChips() {
         let tasks = [("active", "Rich chips for pm tasks in notes"), ("done", "Delete a task, at its source"), ("open", "A very long title that runs on for far more than a single line of a phone's width allows")]
         for dark in [true, false] {

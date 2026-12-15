@@ -60,7 +60,7 @@ function componentsFor(onToggle, taskChips) {
  */
 export default function Markdown({ children, className = '', onToggleCheckbox = null, taskChips = true }) {
   return (
-    <div className={`markdown ${className}`}>
+    <div className={`markdown ${className}`} data-image-gallery="">
       <ReactMarkdown remarkPlugins={[remarkGfm]} components={componentsFor(onToggleCheckbox, taskChips)}>{String(children || '')}</ReactMarkdown>
     </div>
   );

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { displaySrc, fitWithin, imageFilesOf, isImageUrl } from '../lib/images.js';
+import { displaySrc, fitWithin, imageFilesOf, isImageUrl, stepIndex } from '../lib/images.js';
 
 test('an address is a picture when it is a web address that ends like one', () => {
   for (const yes of ['https://example.com/a.png', 'http://example.com/a/b.JPG?size=2', 'https://example.com/a.webp#top', 'https://api.example.com/v1/images/0123456789abcdef0123456789abcdef.png']) assert.equal(isImageUrl(yes), true, yes);
@@ -27,4 +27,13 @@ test('Linear\'s pictures are drawn through the API, and nothing else is changed'
   const linear = 'https://uploads.linear.app/ws/file/pic?x=1&y=2';
   assert.equal(displaySrc(linear), `/api/linear-images?url=${encodeURIComponent(linear)}`);
   for (const same of ['https://example.com/a.png', 'http://uploads.linear.app/a/b', 'https://uploads.linear.app.evil.example/a', 'https://evil.example/?u=uploads.linear.app', 'nonsense', '']) assert.equal(displaySrc(same), same, same);
+});
+
+test('stepping through a gallery stops at the first and the last picture', () => {
+  assert.equal(stepIndex(0, 3, 1), 1);
+  assert.equal(stepIndex(2, 3, 1), 2);
+  assert.equal(stepIndex(0, 3, -1), 0);
+  assert.equal(stepIndex(1, 3, -1), 0);
+  assert.equal(stepIndex(0, 1, 1), 0);
+  assert.equal(stepIndex(0, 0, 1), 0);
 });

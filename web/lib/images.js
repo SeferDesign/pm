@@ -34,6 +34,9 @@ export function displaySrc(src) {
   return src;
 }
 
+/** The picture to show after stepping `delta` from `index` among `count`: it stops at the first and the last. */
+export const stepIndex = (index, count, delta) => Math.min(Math.max(index + delta, 0), Math.max(count - 1, 0));
+
 /** The size to draw a picture at so neither side passes `limit`: never larger than it is. */
 export function fitWithin(width, height, limit = longestSide) {
   const scale = Math.min(1, limit / Math.max(width, height));
