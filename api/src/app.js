@@ -172,7 +172,7 @@ export function createApp({
   const v1 = express.Router();
   app.use('/v1', v1);
 
-  const webhooks = createWebhooks({ store, settings, sync: (options) => sync(options), fetch, publicApiUrl, debounceMs: webhookDebounceMs });
+  const webhooks = createWebhooks({ store, settings, sync: (options) => sync(options), onEvent: (source, body) => notifier.webhook?.(source, body), fetch, publicApiUrl, debounceMs: webhookDebounceMs });
   const requestOrigin = (req) => `${req.protocol}://${req.get('host')}`;
 
   v1.post('/webhooks/:source', async (req, res) => {

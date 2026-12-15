@@ -135,9 +135,9 @@ extension ContractTests {
         #expect(NotificationLink.target(item.url) == .external(URL(string: "https://github.com/acme/site/pull/12")!))
         let settings: NotificationSettings = try contract("notification-settings")
         #expect(settings.channel == "neither" && settings.channels == ["neither", "push", "email", "both"])
-        #expect(settings.eventTypes.map(\.key) == ["review_requested", "pr_update", "overdue", "assigned", "agent", "source", "plan"])
+        #expect(settings.eventTypes.map(\.key) == ["review_requested", "mention", "pr_update", "overdue", "assigned", "agent", "source", "plan"])
         // The snake_case conversion renames the events' keys too, and `isOn` still finds each by the server's own name.
-        #expect(settings.eventTypes.map { settings.isOn($0.key) } == [true, true, true, false, true, true, true])
+        #expect(settings.eventTypes.map { settings.isOn($0.key) } == [true, true, true, true, false, true, true, true])
         #expect(!settings.digest && settings.digestTime == "08:00" && settings.quietHours && settings.quietStart == "21:00" && settings.quietEnd == "07:00")
         #expect(settings.devices.isEmpty && !settings.pushAvailable && settings.deliveryError == nil)
     }

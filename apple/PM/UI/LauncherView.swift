@@ -302,6 +302,12 @@ final class LauncherModel {
                 LauncherItem(id: "review-\(request.id)", section: "Review requested", title: request.title, subtitle: [request.id, request.author.map { "by \($0)" }].compactMap { $0 }.joined(separator: " · "),
                              icon: "git-pull-request", tint: Theme.accent, kind: .command(.openLink(request.url)))
             }
+            // Who mentioned you (a tap opens it at its source), and the waiting tasks that have been answered.
+            list += (session.attention.sections.first { $0.key == "mentions" }?.mentions ?? []).prefix(5).map { mention in
+                LauncherItem(id: "mention-\(mention.key)", section: "Mentioned you", title: mention.title, subtitle: [mention.by.map { "by \($0)" }, mention.ref].compactMap { $0 }.joined(separator: " · "),
+                             icon: "message-square", tint: Theme.accent, kind: .command(.openLink(mention.url)))
+            }
+            list += unique(session.attention.tasks(in: "replies")).prefix(5).map { taskItem($0, section: "New replies") }
             list += unique(session.attention.tasks(in: "in_review")).prefix(5).map { taskItem($0, section: "In review") }
             list += unique(overview?.active ?? []).prefix(8).map { taskItem($0, section: "In progress") }
             items = list

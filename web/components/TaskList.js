@@ -3,13 +3,14 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Bot, CalendarClock, CalendarPlus, Check, ChevronDown, Circle, CircleCheck, CircleDot, CircleX, Clipboard, Code, FolderInput, Link2, MessageSquareWarning, MoreHorizontal, Ban, Repeat, Rocket, RotateCcw, Sparkles, GitPullRequest, Target, SquareTerminal, Trash2, UserRound, Eye, Flag, GitBranch, Hourglass, Play, ListPlus, CornerDownRight } from 'lucide-react';
+import { Bot, CalendarClock, CalendarPlus, Check, ChevronDown, Circle, CircleCheck, CircleDot, CircleX, Clipboard, Code, FolderInput, Link2, MessageSquareWarning, MoreHorizontal, Ban, Repeat, Rocket, RotateCcw, Sparkles, GitPullRequest, Target, SquareTerminal, Trash2, UserRound, Eye, Flag, GitBranch, Hourglass, Play, ListPlus, CornerDownRight, CircleAlert, Clock, MessageSquare, MessageSquareReply, Users } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { appLink, assignedLabel, canChangeDueDate, canChangeStatus, canDeleteTask, canHaveSubtasks, canMoveProject, dayWord, deleteWarning, formatDate, heldFor, linkTarget, shownState, sourceLabels, sourceUrl, stateLabels, taskDates, timeAgo, today } from '../lib/format.js';
 import { copyBranch, copyPrompt, copyTaskUrl, launch } from '../lib/launch.js';
 import { importance, urgencyOf } from '../lib/agenda.js';
 import { standing } from '../lib/pullrequest.js';
+import { assigneesText, commentChip, estimateText, priorityLabel, priorityLevel } from '../lib/task-facts.js';
 import PullRequestLink from './PullRequestLink.js';
 import { addDays, nextMonday } from '../lib/schedule.js';
 import { useTaskPreview } from './TaskPreview.js';
@@ -30,6 +31,45 @@ export function SourceBadge({ task, plain }) {
       <BrandIcon source={task.source} plain={plain} className="size-3" />
       {sourceLabels[task.source] || task.source}{task.kind === 'pr' ? ' pull request' : ''}
     </span>
+  );
+}
+
+/** Priority as Linear draws it, and the Apple app: three bars filled up to the level, and a red alert for urgent. Nothing for no priority. */
+function PriorityMark({ priority }) {
+  const level = priorityLevel(priority);
+  const label = priorityLabel(priority);
+  if (!level) return null;
+  if (level === 4) return <CircleAlert className="size-3.5 shrink-0 text-danger" role="img" aria-label={label} />;
+  return (
+    <svg viewBox="0 0 12 12" className="size-3.5 shrink-0" role="img" aria-label={label}>
+      <title>{label}</title>
+      {[1, 2, 3].map((bar) => (
+        <rect key={bar} x={1 + (bar - 1) * 3.75} y={12 - (3 + bar * 2.5) - 0.5} width="2.5" height={3 + bar * 2.5} rx="0.5" fill="currentColor" className={bar <= level ? 'text-foreground/70' : 'text-muted-foreground/40'} />
+      ))}
+    </svg>
+  );
+}
+
+/**
+ * What a row says about the work around a task, each only when it is true: its estimate, who it is assigned to and its latest comment (a waiting
+ * task that was answered says "Reply from X" in the info tone, with its own icon, so it does not rest on colour).
+ */
+function TaskFacts({ task, detail = false }) {
+  const estimate = estimateText(task);
+  const assignees = assigneesText(task, { always: detail });
+  const comment = commentChip(task);
+  return (
+    <>
+      {estimate ? <span title="Estimate" className="inline-flex items-center gap-1"><Clock className="size-3" aria-hidden="true" /><span className="sr-only">Estimate </span>{estimate}</span> : null}
+      {assignees ? <span title={`Assigned to ${(task.assignees || []).join(', ')}`} className="inline-flex items-center gap-1"><Users className="size-3" aria-hidden="true" /><span className="sr-only">Assigned to </span>{assignees}</span> : null}
+      {comment ? (
+        <span title={comment.title} className={`inline-flex items-center gap-1 ${comment.reply ? 'font-medium text-info' : ''}`}>
+          {comment.reply ? <MessageSquareReply className="size-3" aria-hidden="true" /> : <MessageSquare className="size-3" aria-hidden="true" />}
+          {comment.text ? <span>{comment.text}</span> : null}
+          <span className="sr-only">{comment.title}</span>
+        </span>
+      ) : null}
+    </>
   );
 }
 
@@ -318,7 +358,7 @@ function DetailHeader({ task, change, moreMenu, dialogs, children }) {
   // A task in review says so in its status above: the badge is left out rather than say it twice.
   const saysInReview = task.hold === 'in_review' && String(task.status || '').toLowerCase().replace(/[^a-z]/g, '') === 'inreview';
   const held = Boolean(task.hold) && task.state !== 'done' && !saysInReview;
-  const also = assignedLabel(task) || held || task.recurring || task.blocked_by?.length || task.parent_title || task.labels?.length;
+  const also = assignedLabel(task) || held || task.recurring || task.blocked_by?.length || task.parent_title || task.labels?.length || priorityLevel(task.priority) || estimateText(task) || assigneesText(task, { always: true }) || commentChip(task);
   return (
     <li className="task-row sm:flex-col sm:items-stretch sm:gap-3">
       <div className="flex items-start justify-between gap-x-4">
@@ -343,6 +383,8 @@ function DetailHeader({ task, change, moreMenu, dialogs, children }) {
       </div>
       {also ? (
         <div className="task-meta mt-0 gap-x-2">
+          {priorityLevel(task.priority) ? <span className="inline-flex items-center gap-1"><PriorityMark priority={task.priority} />{priorityLabel(task.priority)}</span> : null}
+          <TaskFacts task={task} detail />
           {assignedLabel(task) ? (
             <Badge variant="outline" className="gap-1 px-1.5 py-0 text-[11px] font-normal text-info" title={`${assignedLabel(task)}${task.assigned_at ? `, ${timeAgo(task.assigned_at)}` : ''}`}>
               <UserRound className="size-3" aria-hidden="true" />{assignedLabel(task)}
@@ -454,9 +496,12 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
         {lead ? <div className="pt-1">{lead}</div> : null}
         <div className="pt-0.5"><StateButton task={current} onChange={change} /></div>
         <div className="min-w-0">
-          <Link href={`/tasks/${current.id}`} className={`task-title hover:underline ${current.state === 'done' ? 'text-muted-foreground line-through' : ''}`}>
-            {current.title}
-          </Link>
+          <div className="flex items-start gap-1.5">
+            {current.state === 'done' || !priorityLevel(current.priority) ? null : <span className="pt-[3px]"><PriorityMark priority={current.priority} /></span>}
+            <Link href={`/tasks/${current.id}`} className={`task-title hover:underline ${current.state === 'done' ? 'text-muted-foreground line-through' : ''}`}>
+              {current.title}
+            </Link>
+          </div>
           <div className="task-meta">
             {urgency === 'overdue' && !dates.some((date) => date.kind === 'overdue') ? <Badge variant="danger" className="px-1.5 py-0 text-[11px]">Overdue</Badge> : null}
             {reason ? <Badge variant="warning" className="gap-1 px-1.5 py-0 text-[11px]">{current.focus ? <Target aria-hidden="true" /> : <Flag aria-hidden="true" />}{reason}</Badge> : null}
@@ -479,6 +524,7 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
             <Progress task={current} detail={detail} agent={show('agent')} pullRequest={show('pull_request')} />
             {current.subtask_count ? <span>{current.subtask_count} open {current.subtask_count === 1 ? 'subtask' : 'subtasks'}</span> : null}
             {current.section ? <span>{current.section}</span> : null}
+            <TaskFacts task={current} />
             {dates.filter((date) => !(highlight && (date.kind === 'planned' || date.kind === 'missed'))).map((date) => <span key={date.kind} className={date.kind === 'overdue' || date.kind === 'missed' ? 'font-medium text-danger' : date.kind === 'planned' ? 'text-foreground' : undefined}>{date.text}</span>)}
             {(current.labels || []).slice(0, 4).map((label) => <Badge key={label} variant="outline" className="px-1.5 py-0 text-[11px]">{label}</Badge>)}
             {note}

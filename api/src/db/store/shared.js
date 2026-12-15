@@ -98,12 +98,24 @@ export function prStatus(row) {
   return { checks: pick('pr_checks'), review: pick('pr_review'), mergeable: pick('pr_mergeable'), threads: pick('pr_threads') === null ? null : Number(pick('pr_threads')), head_ref: pick('pr_head_ref') };
 }
 
+/**
+ * A task that is waiting on someone (Waiting) and has a comment, from somebody else, newer than the day it was marked waiting: the
+ * reply it was waiting for.
+ */
+export function newReply(row) {
+  if (!row.last_comment_at || row.last_comment_mine || row.state === 'done') return false;
+  if (holdOf(row) !== 'waiting' || !row.hold_since) return false;
+  const stamp = (value) => (value instanceof Date ? value.getTime() : Date.parse(String(value).includes('T') ? String(value) : `${String(value).replace(' ', 'T')}Z`));
+  return stamp(row.last_comment_at) > stamp(row.hold_since);
+}
+
 export function presentTask(row) {
   if (!row) return null;
   return {
     ...row,
     ...('project_repos' in row && { project_repos: reposOf(row.project_repos), project_repo_path: reposOf(row.project_repos)[0] ?? null }),
     focus: Boolean(row.focus),
+    ...('project_assigned_only' in row && { project_assigned_only: row.project_assigned_only === null ? null : Boolean(row.project_assigned_only) }),
     open_pr: Boolean(row.open_pr),
     auto_merge: Boolean(row.auto_merge),
     open_pr_override: undefined,
@@ -143,6 +155,12 @@ export function presentTask(row) {
     completed_at: isoTime(row.completed_at),
     labels: json(row.labels),
     assignees: json(row.assignees),
+    author: row.author ?? null,
+    comment_count: row.comment_count === null || row.comment_count === undefined ? null : Number(row.comment_count),
+    last_comment_at: isoTime(row.last_comment_at),
+    last_comment_by: row.last_comment_by ?? null,
+    last_comment_mine: row.last_comment_at ? Boolean(row.last_comment_mine) : false,
+    new_reply: newReply(row),
     due_date: row.due_date ? String(row.due_date).slice(0, 10) : null,
     start_date: row.start_date ? String(row.start_date).slice(0, 10) : null,
     source_created_at: isoTime(row.source_created_at),
@@ -210,7 +228,7 @@ export function pick(input, fields) {
 
 // With the parent task (when pm has it) and how many of the task's own subtasks are still open.
 export const taskSelect = `SELECT t.*, c.slug AS client_slug, c.name AS client_name, ${clientColorSql('c')} AS client_color,
-  p.slug AS project_slug, p.name AS project_name, p.repos AS project_repos,
+  p.slug AS project_slug, p.name AS project_name, p.repos AS project_repos, p.assigned_only AS project_assigned_only,
   COALESCE(t.open_pr_override, p.auto_pr, c.auto_pr, FALSE) AS open_pr, COALESCE(t.auto_merge_override, p.auto_merge, FALSE) AS auto_merge,
   c.instructions AS client_instructions, p.instructions AS project_instructions,
   pt.id AS parent_id, COALESCE(pt.title, t.parent_title) AS parent_name,

@@ -385,6 +385,9 @@ struct TaskDetailBody: View {
         if let history = task.historyText {
             Text(history).font(Theme.small).foregroundStyle(Theme.secondary).lineLimit(1).fixedSize()
         }
+        if let facts = task.sourceFactsText {
+            Text(facts).font(Theme.small).foregroundStyle(Theme.secondary).lineLimit(1).fixedSize()
+        }
     }
 
     var body: some View {
@@ -634,7 +637,7 @@ private struct FlowChips: View {
     var task: PMTask
 
     static func hasContent(_ task: PMTask) -> Bool {
-        task.assignedLabel != nil || task.isWaiting || (task.isInReview && !statusSaysInReview(task)) || task.plannedFor != nil || !(task.blockedBy ?? []).isEmpty || task.recurring == true || task.estimateMinutes != nil
+        task.assignedLabel != nil || task.isWaiting || (task.isInReview && !statusSaysInReview(task)) || task.plannedFor != nil || !(task.blockedBy ?? []).isEmpty || task.recurring == true || task.shownEstimate != nil || !(task.assignees ?? []).isEmpty || task.commentChipText != nil
     }
 
     var body: some View {
@@ -644,7 +647,11 @@ private struct FlowChips: View {
             if let plan = task.plannedFor, !task.isWaiting { Chip("Planned \(Day.relative(plan))", icon: "calendar") }
             if let blockers = task.blockedBy, !blockers.isEmpty { Chip("Blocked by \(blockers.map(\.id).joined(separator: ", "))", icon: "ban", tint: Theme.danger) }
             if task.recurring == true { Chip("Recurring", icon: "repeat") }
-            if let minutes = task.estimateMinutes { Chip(Clock.duration(minutes), icon: "clock") }
+            if let minutes = task.shownEstimate { Chip(Clock.duration(minutes), icon: "clock") }
+            if let names = task.assigneeText { Chip(names, icon: "users").help("Assigned to \((task.assignees ?? []).joined(separator: ", "))") }
+            if let text = task.commentChipText {
+                Chip(text, icon: "message-square", tint: task.newReply == true ? Theme.accent : Theme.secondary).help(task.lastCommentText ?? "")
+            }
         }
     }
 }

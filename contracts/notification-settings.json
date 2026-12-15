@@ -2,6 +2,7 @@
   "channel": "neither",
   "events": {
     "review_requested": true,
+    "mention": true,
     "pr_update": true,
     "overdue": true,
     "assigned": false,
@@ -25,6 +26,11 @@
       "key": "review_requested",
       "label": "Review requested",
       "description": "A pull request where you were asked to review"
+    },
+    {
+      "key": "mention",
+      "label": "Mentions",
+      "description": "Someone @-mentioned you on GitHub, Linear or ClickUp"
     },
     {
       "key": "pr_update",

@@ -1,14 +1,14 @@
 import SwiftUI
 
-/// Needs My Attention: what is waiting on you, by reason (agents, pull requests, reviews, assignments, follow-ups, overdue and in review),
+/// Needs My Attention: what is waiting on you, by reason (agents, pull requests, reviews, mentions, replies, assignments, follow-ups, overdue and in review),
 /// most pressing first. The same answer as the web app's page (`GET /attention`); the sidebar lists it, with a count, only while there is something.
 struct AttentionScreen: View {
-    private static let icons = ["agents": "sparkles", "pull_requests": "git-pull-request", "reviews": "eye", "assigned": "user-round-plus", "follow_up": "hourglass", "overdue": "circle-alert", "in_review": "eye"]
+    private static let icons = ["agents": "sparkles", "pull_requests": "git-pull-request", "reviews": "eye", "mentions": "message-square", "replies": "message-square", "assigned": "user-round-plus", "follow_up": "hourglass", "overdue": "circle-alert", "in_review": "eye"]
     private static let urgent: Set<String> = ["agents", "pull_requests", "overdue"]
 
     var body: some View {
         VStack(spacing: 0) {
-            PageTitle(title: "Needs My Attention", subtitle: "Agents, pull requests, reviews, assignments, follow-ups and overdue tasks.") { EmptyView() }.syncToolbar()
+            PageTitle(title: "Needs My Attention", subtitle: "Agents, pull requests, reviews, mentions, replies, assignments, follow-ups and overdue tasks.") { EmptyView() }.syncToolbar()
             Divider().overlay(Theme.divider)
             Loaded(load: { session in try await session.get("/attention", query: ["today": Day.today()]) as Attention }) { attention, _ in
                 ScrollView {
@@ -21,6 +21,12 @@ struct AttentionScreen: View {
                                     GroupHeader(title: section.title, count: section.items.count, icon: Self.icons[section.key])
                                     ForEach(section.requests) { request in
                                         ReviewRequestRow(request: request)
+                                        Divider().overlay(Theme.divider)
+                                    }
+                                } else if section.key == "mentions" {
+                                    GroupHeader(title: section.title, count: section.items.count, icon: Self.icons[section.key])
+                                    ForEach(section.mentions) { mention in
+                                        MentionRow(mention: mention)
                                         Divider().overlay(Theme.divider)
                                     }
                                 } else {
@@ -61,5 +67,43 @@ private struct ReviewRequestRow: View {
         .buttonStyle(.plain)
         .accessibilityLabel("Review requested: \(request.title), \(request.id)")
         .accessibilityHint("Opens the pull request at GitHub")
+    }
+}
+
+
+/// Someone @-mentioned you: not a task of pm's, so a tap opens it at its source, and "Got it" takes it off the list.
+private struct MentionRow: View {
+    @Environment(AppSession.self) private var session
+    var mention: Mention
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            Button {
+                if let url = URL(string: mention.url) { Platform.open(url) }
+            } label: {
+                HStack(alignment: .top, spacing: 10) {
+                    SourceLogo(source: mention.source, size: 14).padding(.top, 2)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(mention.title).font(Theme.body).foregroundStyle(Theme.primary).multilineTextAlignment(.leading)
+                        if !mention.summary.isEmpty {
+                            Text(mention.summary).font(Theme.small).foregroundStyle(Theme.secondary).lineLimit(2).multilineTextAlignment(.leading)
+                        }
+                        HStack(spacing: 6) {
+                            Chip("Mentioned you", icon: "message-square", tint: Theme.accent)
+                            Text([mention.ref, mention.whenText].compactMap { $0 }.joined(separator: " · ")).font(Theme.small).foregroundStyle(Theme.tertiary)
+                        }
+                    }
+                    Spacer(minLength: 8)
+                    Lucide("external-link", size: 12).foregroundStyle(Theme.tertiary)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(mention.by.map { "\($0) mentioned you" } ?? "Mentioned you"): \(mention.title)")
+            .accessibilityHint("Opens it at \(mention.source.capitalized)")
+            Button { Task { await session.dismissMention(mention) } } label: { Lucide("x", size: 12).padding(6) }
+                .buttonStyle(.quiet).help("Got it: remove from this list").accessibilityLabel("Dismiss the mention of you in \(mention.title)")
+        }
+        .padding(.horizontal, 14).padding(.vertical, 10)
     }
 }

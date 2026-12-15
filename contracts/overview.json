@@ -82,6 +82,7 @@
       "section": null,
       "labels": [],
       "assignees": [],
+      "author": null,
       "priority": null,
       "estimate_minutes": null,
       "source_estimate_minutes": null,
@@ -92,6 +93,10 @@
       "completed_at": null,
       "vanished": false,
       "source_updated_at": null,
+      "comment_count": null,
+      "last_comment_at": null,
+      "last_comment_by": null,
+      "last_comment_mine": false,
       "focus": true,
       "seen_at": "2026-01-01T00:00:00.000Z",
       "created_at": "2026-01-01T00:00:00.000Z",
@@ -102,6 +107,7 @@
       "project_slug": "site",
       "project_name": "Site",
       "project_repos": [],
+      "project_assigned_only": true,
       "open_pr": false,
       "auto_merge": false,
       "parent_id": null,
@@ -112,7 +118,8 @@
       "thread_link": null,
       "project_repo_path": null,
       "pr_status": null,
-      "outcome": null
+      "outcome": null,
+      "new_reply": false
     }
   ],
   "active": [],
