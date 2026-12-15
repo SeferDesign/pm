@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import inject from 'light-my-request';
 import { createApp } from '../src/app.js';
-import { attentionOf } from '../src/holds.js';
+import { attentionOf, snoozed } from '../src/holds.js';
 import { MemoryStore } from '../test-support/memory-store.js';
 
 const auth = { authorization: 'Bearer t' };
@@ -21,6 +21,7 @@ async function setup({ reviews = [review] } = {}) {
     assigned: await add('ASSIGNED', { assigned_at: '2026-12-13T10:00:00Z', assigned_by: 'Dana' }),
     seen: await add('SEEN', { assigned_at: '2026-12-13T10:00:00Z', assigned_ack_at: '2026-12-13T11:00:00Z' }),
     idle: await add('IDLE-AGENT'),
+    asked: await add('ASKED-AGENT'),
     busy: await add('BUSY-AGENT'),
     done: await add('DONE-AGENT', { state: 'done' }),
     settled: await add('SETTLED-AGENT')
@@ -37,6 +38,7 @@ async function setup({ reviews = [review] } = {}) {
   await add('DONE-LATE', { state: 'done', due_date: '2026-12-01' });
   await store.saveThreads([{ task_id: ids.agent, thread_id: 't1', link: 'https://t3.example.com/thread/t1', status: 'needs_you' },
     { task_id: ids.idle, thread_id: 't2', link: 'https://t3.example.com/thread/t2', status: 'idle' },
+    { task_id: ids.asked, thread_id: 't6', link: 'https://t3.example.com/thread/t6', status: 'idle', reason: 'question', status_since: '2026-12-14 08:00:00' },
     { task_id: ids.busy, thread_id: 't3', link: 'https://t3.example.com/thread/t3', status: 'working' },
     { task_id: ids.done, thread_id: 't4', link: 'https://t3.example.com/thread/t4', status: 'idle' },
     { task_id: ids.settled, thread_id: 't5', link: 'https://t3.example.com/thread/t5', status: 'settled' }]);
@@ -47,11 +49,11 @@ async function setup({ reviews = [review] } = {}) {
 
 const names = (section) => section.items.map((item) => (item.task ? item.task.external_id : `${item.request.repo}#${item.request.number}`));
 
-test('what needs attention is grouped by why, most blocking first, each task once (an idle agent waits on you as a question does, after it)', async () => {
+test('what needs attention is grouped by why, most blocking first, each task once (an idle agent waits on you as a question does, after it; one whose turn ended on a question comes first)', async () => {
   const get = await setup();
   const found = (await get(`/attention?today=${today}`)).json();
   assert.deepEqual(found.sections.map((section) => [section.key, names(section)]), [
-    ['agents', ['AGENT', 'IDLE-AGENT']],
+    ['agents', ['AGENT', 'ASKED-AGENT', 'IDLE-AGENT']],
     ['pull_requests', ['BROKEN-PR']],
     ['reviews', ['acme/site#12']],
     ['assigned', ['ASSIGNED']],
@@ -59,7 +61,7 @@ test('what needs attention is grouped by why, most blocking first, each task onc
     ['overdue', ['LATEST', 'REVIEW-AND-LATE', 'LATE', 'PLANNED-LATE']],
     ['in_review', ['REVIEW', 'MARKED']]
   ]);
-  assert.equal(found.count, 12);
+  assert.equal(found.count, 13);
   assert.equal(found.sections[0].title, 'Agents waiting on you');
   // A day later, what was due today is overdue.
   const later = (await get('/attention?today=2026-12-15')).json();
@@ -70,7 +72,7 @@ test('the count alone is what the sidebar asks for, and drafts are not asked of 
   const get = await setup({ reviews: [{ ...review, draft: true }] });
   const summary = (await get(`/attention?today=${today}&summary=true`)).json();
   assert.deepEqual(Object.keys(summary), ['count']);
-  assert.equal(summary.count, 11);
+  assert.equal(summary.count, 12);
 });
 
 test('nothing needing attention is an empty list, and the day is required', async () => {
@@ -86,4 +88,28 @@ test('a waiting task is never overdue, a finished one needs nothing, and late co
   assert.equal(attentionOf({ state: 'done', hold: null, due_date: '2026-12-01' }, today), null);
   assert.equal(attentionOf({ state: 'active', hold: 'in_review', due_date: '2026-12-01' }, today), 'overdue');
   assert.equal(attentionOf({ state: 'active', hold: 'in_review' }, today), 'in_review');
+});
+
+test('a task waiting until a later day is set aside from every section, and comes back on the day or with a reply', async () => {
+  const store = new MemoryStore();
+  const client = await store.createClient({ slug: 'acme', name: 'Acme Co' });
+  const base = { client_id: client.id, source: 'linear', scope: 's', seen_at: 'z', status: 'Todo', kind: 'issue', state: 'open', hold: 'waiting', hold_status: 'Todo' };
+  const add = async (external_id, extra = {}) => (await store.upsertTask({ ...base, external_id, title: external_id, ...extra })).id;
+  const later = await add('ASSIGNED-LATER', { assigned_at: '2026-12-13T10:00:00Z', follow_up_on: '2026-12-20' });
+  const broken = await add('PR-LATER', { source: 'github', kind: 'pr', pr_checks: 'failing', follow_up_on: '2026-12-20' });
+  const agent = await add('AGENT-LATER', { follow_up_on: '2026-12-20' });
+  await add('ASSIGNED-TODAY', { assigned_at: '2026-12-13T10:00:00Z', follow_up_on: today });
+  await add('ASSIGNED-NO-DAY', { assigned_at: '2026-12-13T10:00:00Z' });
+  await store.saveThreads([{ task_id: agent, thread_id: 't1', link: 'https://t3.example.com/thread/t1', status: 'needs_you' }]);
+  const notifier = { reviewRequests: async () => [], delivery: {} };
+  const app = createApp({ store, notifier, apiAccessToken: 't', settings: {}, sync: async () => ({}) });
+  const found = (await inject(app, { method: 'GET', url: `/v1/attention?today=${today}`, headers: auth })).json();
+  assert.deepEqual(found.sections.map((section) => [section.key, names(section)]), [['assigned', ['ASSIGNED-TODAY', 'ASSIGNED-NO-DAY']]]);
+  assert.equal(found.count, 2);
+  assert.ok(![later, broken, agent].some((id) => found.sections.some((section) => section.items.some((item) => item.task.id === id))));
+  assert.equal(snoozed({ state: 'open', hold: 'waiting', follow_up_on: '2026-12-20' }, today), true);
+  assert.equal(snoozed({ state: 'open', hold: 'waiting', follow_up_on: '2026-12-20', new_reply: true }, today), false);
+  assert.equal(snoozed({ state: 'open', hold: 'waiting', follow_up_on: today }, today), false);
+  assert.equal(snoozed({ state: 'open', hold: 'waiting' }, today), false);
+  assert.equal(snoozed({ state: 'open', hold: null, follow_up_on: '2026-12-20' }, today), false);
 });

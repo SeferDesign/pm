@@ -1,6 +1,6 @@
 import { Bot, ExternalLink } from 'lucide-react';
 import { appLink, timeAgo } from '../lib/format.js';
-import { threadStatus } from '../lib/agent-runs.js';
+import { shortAgo, threadStatus } from '../lib/agent-runs.js';
 import { agentAppLabels } from './agentApps.js';
 import { Badge } from './ui/badge.js';
 import { Button } from './ui/button.js';
@@ -28,7 +28,8 @@ export default function TaskThreads({ task }) {
       {threads.length ? (
         <ul className="task-list">
           {threads.map((thread) => {
-            const status = threadStatus(thread.status);
+            const status = threadStatus(thread.status, thread.reason);
+            const since = thread.status !== 'settled' ? shortAgo(thread.status_since) : '';
             const open = thread.link ? appLink(thread.link) : null;
             return (
               <li key={thread.id} className="task-row sm:flex-col sm:items-stretch sm:gap-2">
@@ -38,6 +39,7 @@ export default function TaskThreads({ task }) {
                     <div className="task-meta mt-0">
                       <span className="inline-flex items-center gap-1"><Bot className="size-3.5" aria-hidden="true" />{agentAppLabels.t3}</span>
                       <Badge variant={status.variant} className="px-1.5 py-0 text-[11px]">{status.text}</Badge>
+                      {since && since !== 'now' ? <span>for {since}</span> : null}
                       <span>checked {timeAgo(thread.checked_at)}</span>
                     </div>
                   </div>

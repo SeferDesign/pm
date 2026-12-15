@@ -313,6 +313,43 @@ mod tests {
     }
 
     #[test]
+    fn a_thread_report_says_since_when_the_thread_has_been_as_it_is() {
+        let shown = json!({ "thread": { "threadId": "t", "status": "completed", "updatedAt": "2026-12-15T14:56:56.276Z" } });
+        assert_eq!(thread_report(1, "t", "https://l", &shown)["status_since"], "2026-12-15T14:56:56.276Z");
+        assert!(thread_report(1, "t", "https://l", &json!({ "thread": {} }))["status_since"].is_null());
+    }
+
+    #[test]
+    fn a_reply_that_ends_on_a_question_is_told_from_one_that_just_stops() {
+        let said = |messages: Value| ends_on_question(&json!({ "messages": messages }));
+        assert!(said(json!([{ "role": "user", "text": "go" }, { "role": "assistant", "text": "Done with the header.\n\nShall I do the footer too?" }])));
+        assert!(said(json!([{ "role": "assistant", "text": "Which one do you want: **A** or **B?**" }])));
+        assert!(!said(json!([{ "role": "assistant", "text": "Done. Why it works: the cache is cleared.\nAll set." }])));
+        // Only what came after your last message counts.
+        assert!(!said(json!([{ "role": "assistant", "text": "Ready?" }, { "role": "user", "text": "yes" }])));
+        assert!(!said(json!([])));
+        assert!(!ends_on_question(&json!({})));
+    }
+
+    #[test]
+    fn a_command_an_agent_waits_on_is_told_from_its_own_program_and_helpers() {
+        for waits in ["npm run dev", "/usr/local/bin/node /w/node_modules/.bin/vite --port 3000", "cargo test --release", "sleep 300", "xcodebuild -scheme PM build", "python3 -m pytest tests"] {
+            assert!(is_awaited(waits), "{waits}");
+        }
+        for not in ["-zsh", "/bin/bash", "claude --resume abc", "codex exec", "/usr/local/bin/node /w/tools/mcp-server.js", "npx -y some-mcp-server", "/usr/bin/vim notes.md", "node script.js", "ps -o command"] {
+            assert!(!is_awaited(not), "{not}");
+        }
+    }
+
+    #[test]
+    fn the_processes_in_a_worktree_are_read_from_lsof() {
+        let lsof = "p100\nn/work/tree\np101\nn/work/tree/web\np102\nn/work/tree-other\np103\nn/elsewhere\np101\nn/work/tree/api\n";
+        assert_eq!(pids_in(lsof, Path::new("/work/tree")), vec!["100", "101"]);
+        assert!(pids_in("", Path::new("/work/tree")).is_empty());
+        assert!(!waits_on_a_process(lsof, Path::new("/nowhere")));
+    }
+
+    #[test]
     fn a_pull_request_is_only_looked_up_at_github_when_t3_counts_one() {
         let thread = |count: i64, worktree: &str| json!({ "thread": { "branch": "eng-1", "worktreePath": worktree, "pullRequestCount": count } });
         assert_eq!(github_pull_request(&thread(0, "/tmp")), None);

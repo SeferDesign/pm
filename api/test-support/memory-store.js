@@ -97,6 +97,7 @@ export class MemoryStore {
       ...task, external_key: key, parent_id: parent?.id ?? null, parent_title: parent?.title ?? task.parent_title ?? null,
       subtask_count: subtasks.filter((item) => item.state !== 'done').length, pr_count: prs.length, pr_url: prs.at(-1)?.url ?? null,
       thread_status: threads[0]?.status ?? null, thread_link: threads[0]?.link ?? null,
+      thread_reason: threads[0]?.reason ?? null, thread_since: threads[0]?.status_since ? `${String(threads[0].status_since).replace(' ', 'T')}Z` : null,
       pr_status: prStatus({ ...task, pr_count: prs.length, lpr_pr_checks: prs.at(-1)?.pr_checks, lpr_pr_review: prs.at(-1)?.pr_review, lpr_pr_mergeable: prs.at(-1)?.pr_mergeable, lpr_pr_threads: prs.at(-1)?.pr_threads, lpr_pr_head_ref: prs.at(-1)?.pr_head_ref }),
       planned_for: task.planned_for ?? null, completed_at: task.completed_at ?? null, vanished: Boolean(task.vanished),
       hold: holdOf(task), hold_note: task.hold_note ?? null, hold_since: task.hold_since ?? null, follow_up_on: task.follow_up_on ?? null,

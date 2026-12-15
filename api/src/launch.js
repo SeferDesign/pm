@@ -93,6 +93,8 @@ export function promptFor(task) {
     // done per project (off unless turned on); the New Task form can choose either for one task.
     ...finishing(task, ref),
     'If the task is ambiguous, ask before building.',
+    // T3 shows a thread as idle (waiting for a reply) as soon as a turn ends; a command or monitor still running is not that.
+    'If you start a command or monitor in the background and must wait for it, call the `t3_background_wait` tool with its task id before your turn ends (and again with `waiting: false` once it is over), so the thread stays Working instead of idle.',
     `Don't change ${sourceNames[task.source] || task.source}.`
   ].filter(Boolean).join(' ');
   return { branch, prompt: `> ${intro}\n\n${taskMarkdown(task)}\n` };

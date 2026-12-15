@@ -10,16 +10,25 @@ nonisolated struct TaskThread: Codable, Hashable, Identifiable, Sendable {
     var prUrl: String?
     var prState: String?
     var checkedAt: String?
+    /// Since when the thread has been as it is (T3's last update), and what pm found behind its status ("process" or "question").
+    var statusSince: String?
+    var reason: String?
 
     /// "Running", "Waiting on you", "Idle", "Done": what the thread is doing, in a word.
     var statusText: String {
         switch status {
-        case "working": "Running"
+        case "working": reason == "process" ? "Waiting on a process" : "Running"
         case "needs_you": "Waiting on you"
-        case "idle": "Idle"
+        case "idle": reason == "question" ? "Asked you" : "Idle"
         case "settled": "Done"
         default: status ?? "Unknown"
         }
+    }
+
+    /// "for 2h": how long the thread has been idle or waiting, or nil when it is done, only just changed, or pm does not know.
+    func statusDuration(now: Date = Date()) -> String? {
+        guard status != "settled" else { return nil }
+        return AgentTime.short(statusSince, now: now).map { "for \($0)" }
     }
 
     /// "Pull request #150 · merged": the thread's pull request, as far as pm knows its number and state.
