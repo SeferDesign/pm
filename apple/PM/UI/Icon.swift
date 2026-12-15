@@ -31,7 +31,11 @@ extension Label where Title == Text, Icon == Lucide {
 /// (as `Lucide` does), so the icon would go missing.
 extension Label where Title == Text, Icon == Image {
     init(_ title: String, menuIcon name: String) {
+        #if os(macOS)
+        self.init { Text(title) } icon: { Image(nsImage: NSImage.menuIcon(name)) }
+        #else
         self.init(title, image: Lucide.asset(name))
+        #endif
     }
 }
 
