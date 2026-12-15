@@ -42,9 +42,16 @@ const statusSelection = `isDraft headRefName reviewDecision mergeable
  * leaves the pull requests without it rather than failing the sync. Resolves to a sentence saying why when GitHub refused some of
  * it (a token without the permission is the usual cause), else null, so the Sources page can say so instead of showing nothing.
  */
-export async function addPullRequestStatus(repo, tasks, { token, fetch = globalThis.fetch }) {
+export async function addPullRequestStatus(repo, tasks, { token, fetch = globalThis.fetch, memory = null }) {
   const [owner, name] = repo.split('/');
-  const pulls = tasks.filter((task) => task.kind === 'pr');
+  // With `memory` ({ cache, key(task) }), a pull request that has not changed since it was last read, and whose checks had finished, keeps
+  // the standing it had: only the others are asked about.
+  const pulls = [];
+  for (const task of tasks.filter((item) => item.kind === 'pr')) {
+    const held = memory && task.source_updated_at ? memory.cache.get(memory.key(task)) : null;
+    if (held && held.updated === task.source_updated_at && held.fields.pr_checks !== 'pending') Object.assign(task, held.fields);
+    else pulls.push(task);
+  }
   const batches = Array.from({ length: Math.ceil(pulls.length / 40) }, (_, index) => pulls.slice(index * 40, index * 40 + 40));
   // A few batches at once; what each said went wrong is kept with its batch, so the message does not depend on which answered first.
   const trouble = await mapLimit(batches, 3, async (batch) => {
@@ -52,7 +59,12 @@ export async function addPullRequestStatus(repo, tasks, { token, fetch = globalT
     const fields = batch.map((task) => `p${task.number}: pullRequest(number: ${Number(task.number)}) { ${statusSelection} }`).join('\n');
     try {
       const data = await graphql(`query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { ${fields} } }`, { owner, name }, { token, fetch, errors });
-      for (const task of batch) Object.assign(task, statusFields(data?.repository?.[`p${task.number}`]));
+      for (const task of batch) {
+        const node = data?.repository?.[`p${task.number}`];
+        const fields = statusFields(node);
+        Object.assign(task, fields);
+        if (node && memory && task.source_updated_at) memory.cache.set(memory.key(task), { updated: task.source_updated_at, fields });
+      }
     } catch (error) {
       // Leave this batch without status.
       errors.push({ message: error.message.replace(/^GitHub: /, '') });

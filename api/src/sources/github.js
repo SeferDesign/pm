@@ -80,6 +80,12 @@ export function createEtagCache({ limit = 300, maxAgeMs = 30 * 60_000, now = Dat
   };
 }
 const sharedEtags = createEtagCache();
+// What the last sync learned about each issue's parent and each pull request's checks, kept with the time the issue or pull request
+// last changed at GitHub. While that time is the same, the answer is reused, so a sync that finds nothing new asks for neither. A parent
+// is trusted for an hour, a pull request's standing for half an hour (it can change without its own update: another push to the base
+// branch makes it unmergeable), then asked again. A pull request whose checks are still pending is always asked again.
+const sharedMemory = { parents: createEtagCache({ limit: 5000, maxAgeMs: 60 * 60_000 }), statuses: createEtagCache({ limit: 2000, maxAgeMs: 30 * 60_000 }) };
+const tokenKey = (token) => createHash('sha256').update(token).digest('hex').slice(0, 16);
 
 /**
  * One page of a list, as JSON. With a cache, a page GitHub has answered before is asked for again only if it changed. A cache is per
@@ -110,9 +116,10 @@ const headersFor = (token) => ({ Accept: 'application/vnd.github+json', Authoriz
 /**
  * Open issues and pull requests; with `assignee` (a login), those assigned to that person, plus the pull requests that person wrote or
  * was asked to review. The array carries a `note` when something could not be read in full (see addPullRequestStatus). The lists are asked
- * for with their ETags (`etags`, shared by default; null turns it off), so a repository that did not change costs no rate limit.
+ * for with their ETags (`etags`, shared by default; null turns it off), so a repository that did not change costs no rate limit, and
+ * parents and pull request checks are asked about only for what changed since `memory` last heard (null asks about everything).
  */
-export async function fetchRepoIssues(repo, { token, fetch = globalThis.fetch, maxPages = 10, assignee = null, etags = sharedEtags } = {}) {
+export async function fetchRepoIssues(repo, { token, fetch = globalThis.fetch, maxPages = 10, assignee = null, etags = sharedEtags, memory = sharedMemory } = {}) {
   if (!token) throw new Error('No GitHub token is set (GITHUB_TOKEN)');
   const readIssues = async () => {
     const tasks = [];
@@ -129,7 +136,10 @@ export async function fetchRepoIssues(repo, { token, fetch = globalThis.fetch, m
   const known = new Set(tasks.map((task) => task.number));
   tasks.push(...own.filter((task) => !known.has(task.number)));
   // Parents (issues) and checks (pull requests) are asked about different tasks, so they are asked together.
-  const [, note] = await Promise.all([addParents(repo, tasks, { token, fetch }), addPullRequestStatus(repo, tasks, { token, fetch })]);
+  const [, note] = await Promise.all([
+    addParents(repo, tasks, { token, fetch, memory: memory?.parents }),
+    addPullRequestStatus(repo, tasks, { token, fetch, memory: memory?.statuses && { cache: memory.statuses, key: (task) => `${tokenKey(token)} ${repo}#${task.number}` } })
+  ]);
   tasks.note = note;
   return tasks;
 }
@@ -138,10 +148,22 @@ export async function fetchRepoIssues(repo, { token, fetch = globalThis.fetch, m
  * Sub-issues: the REST API doesn't say which issue is a sub-issue's parent, so ask GraphQL, 50 issues a request. A
  * parent can sit in another repository. Parents are a nicety, so trouble here leaves them out instead of failing.
  */
-export async function addParents(repo, tasks, { token, fetch = globalThis.fetch }) {
+export async function addParents(repo, tasks, { token, fetch = globalThis.fetch, memory = null }) {
   const [owner, name] = repo.split('/');
-  const issues = tasks.filter((task) => task.kind === 'issue');
-  const batches = Array.from({ length: Math.ceil(issues.length / 50) }, (_, index) => issues.slice(index * 50, index * 50 + 50));
+  const keyOf = (task) => `${tokenKey(token)} ${repo}#${task.number}`;
+  const apply = (task, parent) => {
+    if (!parent) return;
+    task.parent_external_id = parent.external_id;
+    task.parent_title = parent.title;
+  };
+  // An issue that has not changed since it was last asked about has the parent it had then.
+  const asked = [];
+  for (const task of tasks.filter((item) => item.kind === 'issue')) {
+    const held = task.source_updated_at ? memory?.get(keyOf(task)) : null;
+    if (held && held.updated === task.source_updated_at) apply(task, held.parent);
+    else asked.push(task);
+  }
+  const batches = Array.from({ length: Math.ceil(asked.length / 50) }, (_, index) => asked.slice(index * 50, index * 50 + 50));
   await mapLimit(batches, 3, async (batch) => {
     const fields = batch.map((task) => `i${task.number}: issue(number: ${Number(task.number)}) { parent { number title repository { nameWithOwner } } }`).join('\n');
     try {
@@ -155,10 +177,13 @@ export async function addParents(repo, tasks, { token, fetch = globalThis.fetch 
       if (!found) return;
       for (const task of batch) {
         const parent = found[`i${task.number}`]?.parent;
-        if (!parent) continue;
-        const parentRepo = parent.repository.nameWithOwner.toLowerCase() === repo.toLowerCase() ? repo : parent.repository.nameWithOwner;
-        task.parent_external_id = `${parentRepo}#${parent.number}`;
-        task.parent_title = parent.title;
+        const own = parent ? {
+          external_id: `${parent.repository.nameWithOwner.toLowerCase() === repo.toLowerCase() ? repo : parent.repository.nameWithOwner}#${parent.number}`,
+          title: parent.title
+        } : null;
+        apply(task, own);
+        // Remembered with no parent too: that is an answer as well.
+        if (task.source_updated_at && memory && found[`i${task.number}`]) memory.set(keyOf(task), { updated: task.source_updated_at, parent: own });
       }
     } catch {
       // Leave this batch without parents.
