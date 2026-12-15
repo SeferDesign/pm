@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { getApiData } from '../../lib/api.js';
+import { getApiData, getLinks } from '../../lib/api.js';
 import { dayLabel } from '../../lib/plan.js';
 import { plural } from '../../lib/format.js';
 import CopyButton from '../../components/CopyButton.js';
@@ -10,7 +10,7 @@ import WrapupCarry from '../../components/WrapupCarry.js';
 export const metadata = { title: 'End of Day' };
 
 export default async function WrapupPage() {
-  const { data, error } = await getApiData('/wrapup');
+  const [{ data, error }, links] = await Promise.all([getApiData('/wrapup'), getLinks()]);
   if (error) return <Notice>{error}</Notice>;
   return (
     <>
@@ -27,7 +27,7 @@ export default async function WrapupPage() {
           </ul>
         ) : <p className="rounded-lg border border-dashed border-border px-4 py-4 text-sm text-muted-foreground">Nothing finished today yet.</p>}
       </section>
-      <WrapupCarry tasks={data.unfinished} nextDay={data.next_day} nextDayLabel={dayLabel(data.next_day)} nextPlan={data.next_plan} />
+      <WrapupCarry tasks={data.unfinished} links={links} nextDay={data.next_day} nextDayLabel={dayLabel(data.next_day)} nextPlan={data.next_plan} />
     </>
   );
 }

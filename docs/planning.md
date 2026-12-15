@@ -126,7 +126,7 @@ Technically: `PATCH /planning/settings` takes `auto_day`, `auto_day_days` (0 is 
 
 **End of Day** (web and Mac, iPhone and iPad; the `get_day_wrapup` MCP tool; in the Mac launcher *End of Day*, under Agenda) closes the day. It lists what got **done** today
 (by the day in your planning time zone) and what is **still open**: tasks planned for today (**Planned today**), due today with no plan (**Due today**) and anything planned or due
-earlier that is still open (**From earlier**). Every open task is ticked; **Carry** plans the ticked ones for the next working day (from your work days setting, so a Friday carries to Monday)
+earlier that is still open (**From earlier**), each as the standard task row (status, chips, actions, the same as in any list) with a tick before it and the reason after its chips; a task you have not finished is never drawn as a plain line like the done ones. Every open task is ticked; **Carry** plans the ticked ones for the next working day (from your work days setting, so a Friday carries to Monday)
 and **Plan** opens that day's plan, to book what is left of it.
 
 Carrying only changes the day pm keeps for a task (`planned_for`). Nothing changes at the task's source, and the events a booked plan put on your calendar stay as the record of the day.

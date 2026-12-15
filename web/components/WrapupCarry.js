@@ -9,11 +9,12 @@ import { apiFetch } from '../lib/client-api.js';
 import { plural } from '../lib/format.js';
 import { buttonVariants, Button } from './ui/button.js';
 import { cn } from '../lib/utils.js';
+import { TaskRow } from './TaskList.js';
 
 const why = { planned: 'Planned today', due: 'Due today', earlier: 'From earlier' };
 
 /** What is still open from the day, each ticked to be planned for the next working day; Carry over moves only the day pm keeps for them. */
-export default function WrapupCarry({ tasks, nextDay, nextDayLabel, nextPlan }) {
+export default function WrapupCarry({ tasks, links, nextDay, nextDayLabel, nextPlan }) {
   const router = useRouter();
   const [chosen, setChosen] = useState(() => new Set(tasks.map((task) => task.id)));
   const [busy, setBusy] = useState(false);
@@ -47,16 +48,11 @@ export default function WrapupCarry({ tasks, nextDay, nextDayLabel, nextPlan }) 
         </div>
       </div>
       {tasks.length ? (
-        <ul className="divide-y divide-border rounded-lg border border-border">
+        <ul className="task-list">
           {tasks.map((task) => (
-            <li key={task.id}>
-              <label className="flex cursor-pointer items-center gap-3 px-4 py-2 text-sm">
-                <input type="checkbox" className="size-4" checked={chosen.has(task.id)} onChange={() => toggle(task.id)} />
-                <span className="min-w-0 flex-1 truncate">{task.title}</span>
-                <span className="hidden text-muted-foreground sm:inline">{[task.client_name, task.project_name].filter(Boolean).join(' / ')}</span>
-                <span className={cn('text-xs', task.reason === 'earlier' ? 'text-danger' : 'text-muted-foreground')}>{why[task.reason]}</span>
-              </label>
-            </li>
+            <TaskRow key={`${task.id}-${task.updated_at}`} task={task} links={links}
+              lead={<input type="checkbox" className="size-4" checked={chosen.has(task.id)} onChange={() => toggle(task.id)} aria-label={`Carry ${task.title} to ${nextDayLabel}`} />}
+              note={<span className={cn('font-medium', task.reason === 'earlier' ? 'text-danger' : 'text-foreground')}>{why[task.reason]}</span>} />
           ))}
         </ul>
       ) : <p className="rounded-lg border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">Nothing left over from today. Nice.</p>}
