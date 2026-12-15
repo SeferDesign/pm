@@ -140,6 +140,8 @@ struct TaskThreadsSection: View {
     @State private var messaging: TaskThread?
     /// The skills on the Mac, for the Skill menu of each row; read when the section appears.
     @State private var skills: AgentSkills?
+    /// The thread a skill is being searched for (see SkillPickerView).
+    @State private var pickingSkill: TaskThread?
 
     private func tone(_ status: String?) -> Color {
         switch status {
@@ -155,6 +157,9 @@ struct TaskThreadsSection: View {
         if !(task.isDone && threads.isEmpty) {
             content
                 .sheet(item: $messaging) { thread in ThreadMessageView(task: task, thread: thread).environment(session) }
+                .sheet(item: $pickingSkill) { thread in
+                    SkillPickerView(skills: skills?.skills ?? []) { skill in runSkill(skill, in: thread) }
+                }
                 .task(id: threads.contains { $0.status != "settled" }) {
                     if threads.contains(where: { $0.status != "settled" }) { skills = try? await session.get("/agent/skills") }
                 }
@@ -223,25 +228,25 @@ struct TaskThreadsSection: View {
         }
     }
 
-    /// Runs a skill in the thread in two clicks, without opening it: the ones run lately, then all of them. It sends `/name`; Message is for adding words.
+    private func runSkill(_ skill: AgentSkill, in thread: TaskThread) {
+        guard let threadId = thread.threadId else { return }
+        skills?.ran(skill.name)
+        Task { await session.sendThreadMessage(taskId: task.id, threadId: threadId, text: "/\(skill.name)") }
+    }
+
+    /// Runs a skill in the thread in two taps, without opening it: the ones run lately, then a searchable list of all of them. It sends `/name`; Message is for adding words.
     @ViewBuilder private func skillMenu(_ thread: TaskThread) -> some View {
-        if let threadId = thread.threadId, thread.status != "settled" {
-            let run = { (skill: AgentSkill) in
-                skills?.ran(skill.name)
-                Task { await session.sendThreadMessage(taskId: task.id, threadId: threadId, text: "/\(skill.name)") }
-            }
+        if thread.threadId != nil, thread.status != "settled" {
             Menu {
                 if let skills, !skills.skills.isEmpty {
                     let recent = skills.recentSkills
                     if !recent.isEmpty {
                         Section("Recent") {
-                            ForEach(recent) { skill in Button("/\(skill.name)", icon: "clock") { run(skill) } }
+                            ForEach(recent) { skill in Button("/\(skill.name)", icon: "clock") { runSkill(skill, in: thread) } }
                         }
                     }
                     Section {
-                        Menu {
-                            ForEach(skills.skills) { skill in Button("/\(skill.name)", icon: "slash") { run(skill) } }
-                        } label: { Label("All skills", menuIcon: "slash") }
+                        Button("All skills…", icon: "search") { pickingSkill = thread }
                     }
                 } else {
                     Text(skills == nil ? "Loading…" : "No skills yet: pm agent lists the ones on your Mac a minute after it starts.")
