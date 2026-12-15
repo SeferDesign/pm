@@ -457,8 +457,6 @@ private struct TaskDetailBody: View {
 
                 Divider().overlay(Theme.divider)
                 NotesSection(taskId: task.id)
-                    .clipShape(RoundedRectangle(cornerRadius: 6))
-                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.divider))
 
                 Divider().overlay(Theme.divider)
                 // The source and its id, with what you copy (the project's folders on this Mac) at the other end of the line.

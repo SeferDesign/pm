@@ -204,6 +204,33 @@ struct SnapshotTests {
         }
     }
 
+    /// A task's page on the Mac, below its description: the Agents block (Start Agent clear of the line above, one row per thread, no
+    /// thread title) and Notes laid out like the other sections. (Comments read the live source, so they are not drawn here.)
+    @MainActor @Test func drawsATasksAgentsCommentsAndNotes() async throws {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let task = PMTask(id: 1, title: "Fix the checkout redirect", body: nil, source: "github", state: "active", focus: false, clientName: "Globex", clientColor: "#c0392b", projectName: "Shop", projectRepoPath: "/Users/example/shop")
+        let threads = try decoder.decode([TaskThread].self, from: Data(##"""
+        [{"id":1,"thread_id":"t1","link":"https://app.t3.codes/threads/e/t1","title":"Fix the checkout redirect","status":"working","pr_url":"https://github.com/globex/shop/pull/412","pr_state":"open","checked_at":"2026-12-14T08:00:00Z"},
+         {"id":2,"thread_id":"t2","link":"https://app.t3.codes/threads/e/t2","title":"Fix the checkout redirect","status":"settled","pr_url":"https://github.com/globex/shop/pull/398","pr_state":"merged","checked_at":"2026-12-13T08:00:00Z"}]
+        """##.utf8))
+        let notes = try decoder.decode([PMNote].self, from: Data(##"""
+        [{"id":1,"path":"a.md","title":"Call with Globex about the redirect","version":1,"tie":"task","task":{"id":1,"title":"Fix the checkout redirect","external_id":"#412","source":"github"},"updated_at":"2026-12-12T09:00:00Z"},
+         {"id":2,"path":"b.md","title":"Checkout edge cases","version":1,"tie":"task","task":{"id":1,"title":"Fix the checkout redirect","external_id":"#412","source":"github"},"updated_at":"2026-12-10T09:00:00Z"}]
+        """##.utf8))
+        let page = ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                TaskThreadsSection(task: task, threads: threads)
+                Divider().overlay(Theme.divider)
+                TaskNotesBlock(taskId: 1, notes: notes, new: {}, open: { _ in })
+            }
+            .padding(20)
+        }
+        for dark in [false, true] {
+            await renderInWindow(page, name: "task-sections", dark: dark, size: CGSize(width: 440, height: 380))
+        }
+    }
+
     /// A project's page header: its client and each place it lives at its sources, as links with their logos.
     @MainActor @Test func drawsAProjectsQuickLinks() throws {
         let decoder = JSONDecoder()

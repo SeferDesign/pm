@@ -207,6 +207,41 @@ struct NotesScreen: View {
     }
 }
 
+/// A task's notes, laid out like the task's other sections (Subtasks, Comments): a plain heading with the buttons at its end, and the
+/// notes in a bordered box under it, not a raised bar like a list's group header.
+struct TaskNotesBlock: View {
+    var taskId: Int
+    var notes: [PMNote]
+    var new: () -> Void
+    var open: (Int) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Text("Notes").font(Theme.heading)
+                if !notes.isEmpty { Text("\(notes.count)").font(Theme.small).foregroundStyle(Theme.secondary) }
+                Spacer(minLength: 8)
+                #if os(macOS)
+                RecordMeetingButton(task: taskId)
+                #endif
+                Button(action: new) { Label("New note", icon: "plus") }.buttonStyle(.quiet)
+            }
+            if notes.isEmpty {
+                Text("No notes yet.").font(Theme.small).foregroundStyle(Theme.secondary)
+            } else {
+                VStack(spacing: 0) {
+                    ForEach(notes) { note in
+                        Button { open(note.id) } label: { NoteRow(note: note, showOwner: false, showTask: false) }.buttonStyle(.plain)
+                        if note.id != notes.last?.id { Divider().overlay(Theme.divider) }
+                    }
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 6))
+                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.divider))
+            }
+        }
+    }
+}
+
 /// The notes on a client's, project's or task's page (a task's notes show on its project and client too), with a button
 /// for a new one there.
 struct NotesSection: View {
@@ -233,24 +268,24 @@ struct NotesSection: View {
         Loaded(load: { [query] session in
             try await session.get("/notes/pm", query: query) as [PMNote]
         }) { notes, _ in
-            VStack(spacing: 0) {
-                ZStack(alignment: .trailing) {
-                    GroupHeader(title: "Notes", count: notes.count, icon: "file-text")
-                    HStack(spacing: 4) {
-                        #if os(macOS)
-                        RecordMeetingButton(task: taskId, project: taskId == nil ? projectId : nil, client: taskId == nil && projectId == nil ? clientSlug : nil)
-                        #endif
-                        Button { creating = true } label: { Label("New note", icon: "plus") }.buttonStyle(.quiet)
+            if let taskId {
+                TaskNotesBlock(taskId: taskId, notes: notes, new: { creating = true }, open: openFromTask)
+            } else {
+                VStack(spacing: 0) {
+                    ZStack(alignment: .trailing) {
+                        GroupHeader(title: "Notes", count: notes.count, icon: "file-text")
+                        HStack(spacing: 4) {
+                            #if os(macOS)
+                            RecordMeetingButton(project: projectId, client: projectId == nil ? clientSlug : nil)
+                            #endif
+                            Button { creating = true } label: { Label("New note", icon: "plus") }.buttonStyle(.quiet)
+                        }
+                        .padding(.trailing, 10)
                     }
-                    .padding(.trailing, 10)
-                }
-                ForEach(notes) { note in
-                    if taskId != nil {
-                        Button { openFromTask(note.id) } label: { NoteRow(note: note, showOwner: false, showTask: false) }.buttonStyle(.plain)
-                    } else {
+                    ForEach(notes) { note in
                         NavigationLink(value: AppRouter.Destination.note(note.id)) { NoteRow(note: note, showOwner: projectId == nil && note.project != nil) }.buttonStyle(.plain)
+                        Divider().overlay(Theme.divider)
                     }
-                    Divider().overlay(Theme.divider)
                 }
             }
         }

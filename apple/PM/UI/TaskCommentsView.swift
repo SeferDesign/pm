@@ -11,13 +11,38 @@ struct TaskCommentsSection: View {
     @State private var text = ""
     @State private var selection = ""
     @State private var sending = false
+    /// Folded away until it has a comment, or until you open it (then it stays as you left it for this task).
+    @State private var opened: Bool?
+
+    private var expanded: Bool { opened ?? ((comments?.count ?? 0) > 0) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 6) {
-                Text("Comments").font(Theme.heading)
-                if let count = comments?.count, count > 0 { Text("\(count)").font(Theme.small).foregroundStyle(Theme.secondary) }
+            Button { opened = !expanded } label: {
+                HStack(spacing: 6) {
+                    Lucide("chevron-down", size: 12).foregroundStyle(Theme.tertiary).rotationEffect(.degrees(expanded ? 0 : -90))
+                    Text("Comments").font(Theme.heading).foregroundStyle(Theme.primary)
+                    if let count = comments?.count, count > 0 { Text("\(count)").font(Theme.small).foregroundStyle(Theme.secondary) }
+                    Spacer(minLength: 0)
+                }
+                .contentShape(Rectangle())
             }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Comments")
+            .accessibilityValue(expanded ? "Expanded" : "Collapsed")
+            .accessibilityHint("Shows or hides the comments and the box to add one")
+            if expanded { thread }
+        }
+        .task(id: task.id) {
+            comments = nil
+            text = ""
+            opened = nil
+            await load()
+        }
+    }
+
+    @ViewBuilder private var thread: some View {
+        VStack(alignment: .leading, spacing: 8) {
             if let problem {
                 HStack(spacing: 8) {
                     Text("Could not load the comments: \(problem)").font(Theme.small).foregroundStyle(Theme.secondary)
@@ -45,11 +70,6 @@ struct TaskCommentsSection: View {
                     .buttonStyle(.prominent)
                     .disabled(sending || text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
-        }
-        .task(id: task.id) {
-            comments = nil
-            text = ""
-            await load()
         }
     }
 
