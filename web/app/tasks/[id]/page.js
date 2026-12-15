@@ -2,7 +2,8 @@ import { getApiData, getLinks } from '../../../lib/api.js';
 import NewNoteButton from '../../../components/NewNoteButton.js';
 import { NotesSection } from '../../../components/PmNotesList.js';
 import { Folder } from 'lucide-react';
-import { canComment, canHaveSubtasks, linkTarget, mayHavePictures, sourceLabels, sourceUrl } from '../../../lib/format.js';
+import { canComment, canHaveSubtasks, linkTarget, mayHavePictures, sourceLabels, sourceUrl, timeAgo } from '../../../lib/format.js';
+import { commentChip } from '../../../lib/task-facts.js';
 import BrandIcon from '../../../components/BrandIcon.js';
 import { Badge } from '../../../components/ui/badge.js';
 import CopyButton from '../../../components/CopyButton.js';
@@ -52,6 +53,8 @@ export default async function TaskPage({ params }) {
         {task.blocked_by?.length ? <><dt>Blocked by</dt><dd>{task.blocked_by.map((blocker) => `${blocker.id} ${blocker.title}`).join('; ')}</dd></> : null}
         {task.recurring ? <><dt>Repeats</dt><dd>{task.recurring_label || 'On a schedule'}</dd></> : null}
         {task.section ? <><dt>Section</dt><dd>{task.section}</dd></> : null}
+        {task.author ? <><dt>Opened by</dt><dd>{task.author}</dd></> : null}
+        {commentChip(task) ? <><dt>Last comment</dt><dd>{task.last_comment_mine ? 'You' : task.last_comment_by || 'Someone'}, {timeAgo(task.last_comment_at)}{task.comment_count ? ` · ${task.comment_count} ${task.comment_count === 1 ? 'comment' : 'comments'}` : ''}</dd></> : null}
       </dl>
       <section className="grid gap-2">
         <div className="section-heading"><h2>Prompt</h2><CopyButton text={task.prompt} label="Copy prompt" /></div>

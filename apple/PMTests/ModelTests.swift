@@ -26,6 +26,34 @@ struct ModelTests {
         #expect(offsite.description == nil && offsite.attendees == nil)
     }
 
+    @Test func aTaskSaysWhoOpenedItAndWhatWasLastSaidOnIt() throws {
+        let json = ##"{"id":1,"title":"Pricing","source":"github","state":"open","focus":false,"assignees":["dana","sam","kit"],"project_assigned_only":false,"author":"dana","comment_count":3,"last_comment_at":"2026-12-08T09:00:00.000Z","last_comment_by":"sam","last_comment_mine":false,"new_reply":true,"source_estimate_minutes":90}"##
+        let task = try decoder.decode(PMTask.self, from: Data(json.utf8))
+        #expect(task.author == "dana" && task.shownEstimate == 90)
+        #expect(task.assigneeText == "dana, sam +1" && task.showsAssigneesInRow)
+        #expect(task.commentChipText == "Reply from sam")
+        #expect(task.lastCommentText?.hasPrefix("Last comment by sam, ") == true)
+        #expect(task.sourceFactsText?.hasPrefix("Opened by dana · Last comment by sam") == true)
+        // Yours alone on a project that reads only what is yours says nothing; your own comment says "you"; a source that does not count says "Comment".
+        var mine = task
+        mine.assignees = ["rob"]; mine.projectAssignedOnly = true; mine.newReply = false; mine.lastCommentMine = true; mine.commentCount = nil
+        #expect(!mine.showsAssigneesInRow && mine.commentChipText == "Comment" && mine.lastCommentText?.hasPrefix("Last comment by you, ") == true)
+        mine.state = "done"
+        #expect(mine.commentChipText == nil)
+        let bare = try decoder.decode(PMTask.self, from: Data(##"{"id":2,"title":"Old","source":"linear","state":"open","focus":false}"##.utf8))
+        #expect(bare.commentChipText == nil && bare.assigneeText == nil && bare.sourceFactsText == nil && bare.shownEstimate == nil)
+    }
+
+    @Test func needsMyAttentionListsMentionsAndRepliesAndSkipsWhatItDoesNotKnow() throws {
+        let json = ##"{"count":3,"sections":[{"key":"mentions","title":"Mentioned you","items":[{"kind":"mention","key":"mention:github:1:x","mention":{"key":"github:1:x","source":"github","ref":"acme/site#7","title":"Footer","url":"https://github.com/acme/site/issues/7","by":"dana","excerpt":"Can you look?","at":"2026-12-08T09:00:00.000Z"}}]},{"key":"replies","title":"New replies","items":[{"kind":"task","key":"task:2","task":{"id":2,"title":"Waiting","source":"linear","state":"open","focus":false,"new_reply":true}}]},{"key":"later","title":"Something new","items":[{"kind":"unheard-of","key":"x"}]}]}"##
+        let found = try decoder.decode(Attention.self, from: Data(json.utf8))
+        #expect(found.sections.map(\.key) == ["mentions", "replies", "later"])
+        let mention = try #require(found.sections[0].mentions.first)
+        #expect(mention.summary == "by dana · Can you look?" && mention.ref == "acme/site#7" && mention.id == "github:1:x")
+        #expect(found.sections[0].tasks.isEmpty && found.sections[1].tasks.map(\.id) == [2] && found.sections[2].mentions.isEmpty)
+        #expect(found.tasks.map(\.id) == [2])
+    }
+
     @Test func aPullRequestDecodesWithItsChecksReviewersAndOpenComments() throws {
         let found = try decoder.decode(PullRequestDetails.self, from: Data(##"{"repo":"acme/site","number":9,"title":"Fix the footer","url":"https://github.com/acme/site/pull/9","draft":false,"head_ref":"SDC-1-fix","base_ref":"main","state":"open","author":"rob","body":"Fixes #1","created_at":"2026-12-01T10:00:00.000Z","merged_at":null,"closed_at":null,"additions":12,"deletions":3,"changed_files":2,"commit_count":3,"labels":["bug"],"reviewers":[{"name":"sam","state":"changes_requested"},{"name":"lee","state":"requested"}],"checks":[{"name":"lint","state":"passing","url":null,"suite_id":1},{"name":"test","state":"failing","url":"https://ci.example.com/test","suite_id":2},{"name":"e2e","state":"pending","url":null,"suite_id":3}],"threads":[{"path":"src/footer.js","line":12,"outdated":false,"comments":[{"author":"sam","body":"Breaks on mobile."}]},{"path":null,"line":null,"outdated":false,"comments":[]}],"pr_checks":"failing","pr_review":"changes_requested","pr_mergeable":"conflicting","pr_threads":1,"pr_head_ref":"SDC-1-fix"}"##.utf8))
         #expect(found.stateText == "Open" && found.isLive && found.happened?.verb == "opened")

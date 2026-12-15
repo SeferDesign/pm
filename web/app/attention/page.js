@@ -4,6 +4,7 @@ import { today } from '../../lib/format.js';
 import AssignedToYou from '../../components/AssignedToYou.js';
 import CollapsibleSection from '../../components/CollapsibleSection.js';
 import Notice from '../../components/Notice.js';
+import Mentions from '../../components/Mentions.js';
 import NewTaskDialog from '../../components/NewTaskDialog.js';
 import PageHeading from '../../components/PageHeading.js';
 import ReviewRequests from '../../components/ReviewRequests.js';
@@ -16,6 +17,8 @@ const notes = {
   agents: 'An agent is stuck until you answer.',
   pull_requests: 'Failing checks, changes requested, open comments or a merge conflict.',
   reviews: 'Pull requests someone asked you to review.',
+  mentions: 'Someone @-mentioned you on GitHub, Linear or ClickUp.',
+  replies: 'You were waiting on someone, and they have answered.',
   assigned: 'Someone put these on your list.',
   follow_up: 'Waiting on someone, and the day to follow up has come.',
   overdue: 'The day it was planned for or due has passed.',
@@ -27,13 +30,13 @@ export default async function AttentionPage() {
   if (error) return <Notice>{error}</Notice>;
   return (
     <>
-      <PageHeading title="Needs My Attention" description="What is waiting on you: agents, pull requests, reviews, new assignments, follow-ups, overdue tasks and tasks in review, most pressing first.">
+      <PageHeading title="Needs My Attention" description="What is waiting on you: agents, pull requests, reviews, mentions, replies, new assignments, follow-ups, overdue tasks and tasks in review, most pressing first.">
         <NewTaskDialog />
       </PageHeading>
       {data.sections.length ? data.sections.map((section) => (
         <CollapsibleSection key={section.key} id={`attention.${section.key}`} title={section.title} note={`${section.items.length} · ${notes[section.key]}`}
           titleClassName={['agents', 'pull_requests', 'overdue'].includes(section.key) ? 'text-danger' : undefined}>
-          {section.key === 'reviews' ? <ReviewRequests requests={section.items.map((item) => item.request)} /> : (
+          {section.key === 'reviews' ? <ReviewRequests requests={section.items.map((item) => item.request)} /> : section.key === 'mentions' ? <Mentions mentions={section.items.map((item) => item.mention)} /> : (
             <>
               {section.key === 'assigned' ? section.items.map((item) => <AssignedToYou key={item.task.id} task={item.task} />) : null}
               <TaskList tasks={section.items.map((item) => item.task)} links={links} />

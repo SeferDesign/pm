@@ -1,7 +1,14 @@
 # Source data: what pm doesn't use yet (SDC-160)
 
-What each source offers that pm does not pull in, or pulls in and never shows, ranked by how useful it would be. Nothing here is built;
-each item is a candidate for its own ticket.
+What each source offers that pm does not pull in, or pulls in and never shows, ranked by how useful it would be. **Built so far:** the
+parity items under *Already in hand* (priority, estimate and assignees on the web row, assignees on the Apple row, the author),
+comment activity (Tier 1, item 1) and @-mentions (Tier 1, item 2). The rest are candidates for their own tickets.
+
+What the first two added: a task keeps `author`, `comment_count` (when the source counts), `last_comment_at`, `last_comment_by`,
+`last_comment_mine` and `new_reply`. GitHub, Linear and Jira are read at sync time (GitHub with the GraphQL request that already reads
+parents and checks); ClickUp's task list cannot say, so its comments come from the `taskCommentPosted` webhook. Mentions are in
+[notifications.md](notifications.md). Not verified against live APIs: Linear's `notifications` query types, and the shape of ClickUp's
+comment webhook (pm falls back to reading the task's comments when it carries no text).
 
 How this was made: what pm reads and keeps comes from the code (`api/src/sources/*.js`, `api/src/pulls.js`, `api/src/google.js`,
 `api/src/db/store/tasks.js`, the web's `TaskList.js` and task page, the Apple `TaskViews.swift` and `Components.swift`). What each

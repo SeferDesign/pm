@@ -61,6 +61,19 @@ nonisolated struct PMTask: Codable, Hashable, Identifiable, Sendable {
     var threadStatus: String?
     var threadLink: String?
     var assignees: [String]?
+    /// Whether the project reads only what is assigned to you (then every task is yours and naming the assignee says nothing). Nil when unknown.
+    var projectAssignedOnly: Bool?
+    /// Who opened it at its source, when the source says.
+    var author: String?
+    /// How many comments it has (nil when its source does not say), when and by whom the newest was written (ISO 8601), and whether that was you.
+    var commentCount: Int?
+    var lastCommentAt: String?
+    var lastCommentBy: String?
+    var lastCommentMine: Bool?
+    /// A waiting task someone else has commented on since it was marked waiting: the reply it was waiting for.
+    var newReply: Bool?
+    /// The estimate its source gives (ClickUp, Jira), which counts when you have not set your own.
+    var sourceEstimateMinutes: Int?
     /// Who put it on your list, when someone else did (nil when the source does not say), when, and when you said you had seen it (ISO 8601).
     var assignedBy: String?
     var assignedAt: String?
@@ -108,6 +121,34 @@ nonisolated struct PMTask: Codable, Hashable, Identifiable, Sendable {
         var parts = [assignedBy.map { "Assigned by \($0)" } ?? "Assigned to you"]
         if let assignedAt, let moment = ISO8601DateFormatter.moment(assignedAt) { parts.append(moment.formatted(.relative(presentation: .named, unitsStyle: .wide))) }
         return parts.joined(separator: " · ")
+    }
+    /// Minutes it is expected to take: yours, else its source's.
+    var shownEstimate: Int? { estimateMinutes ?? sourceEstimateMinutes }
+    /// The first names of who it is assigned to, "Dana, Sam" or "Dana, Sam +2"; nil when nobody is.
+    var assigneeText: String? {
+        let names = assignees ?? []
+        guard !names.isEmpty else { return nil }
+        let shown = names.prefix(2).joined(separator: ", ")
+        return names.count > 2 ? "\(shown) +\(names.count - 2)" : shown
+    }
+    /// Whether a row names the assignees: on a project that reads everything, or when more than one has it (on yours alone it would only say you).
+    var showsAssigneesInRow: Bool { !(assignees ?? []).isEmpty && (projectAssignedOnly == false || (assignees ?? []).count > 1) }
+    /// "Last comment by Dana, 2 hours ago" ("by you" when it was yours); nil when there is none.
+    var lastCommentText: String? {
+        guard let lastCommentAt, let moment = ISO8601DateFormatter.moment(lastCommentAt) else { return nil }
+        let who = lastCommentMine == true ? "you" : (lastCommentBy ?? "someone")
+        return "Last comment by \(who), \(moment.formatted(.relative(presentation: .named, unitsStyle: .wide)))"
+    }
+    /// What the comment chip says: "Reply from Dana" on a waiting task that has been answered, else the count ("3"), or "Comment" when the source does not count.
+    var commentChipText: String? {
+        guard lastCommentAt != nil, !isDone else { return nil }
+        if newReply == true { return "Reply from \(lastCommentBy ?? "someone")" }
+        return commentCount.map(String.init) ?? "Comment"
+    }
+    /// "Opened by Dana · Last comment by Sam, 2 hours ago": who made it and the newest comment, for the task's page. Nil with neither.
+    var sourceFactsText: String? {
+        let parts = [author.map { "Opened by \($0)" }, lastCommentText].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
     /// The last time the task changed.
     var lastUpdated: Date? { (sourceUpdatedAt ?? updatedAt).flatMap(ISO8601DateFormatter.moment) }
