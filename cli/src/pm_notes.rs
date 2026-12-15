@@ -335,7 +335,36 @@ fn state_path() -> Result<PathBuf> {
     Ok(crate::config::home()?.join("pm-notes-sync.json"))
 }
 
-/// What was last told to pm, and when, so an unchanged "all in step" is not repeated every 15 seconds.
+/// Whether the files in `root` are as `state` says the last sync left them: the same files with the same text. Then, with pm's notes
+/// unchanged too, a sync has nothing to do and need not read pm's list.
+pub fn in_step(root: &Path, state: &State) -> bool {
+    if !root.is_dir() {
+        return false;
+    }
+    let local = local_files(root);
+    local.len() == state.files.len() && local.iter().all(|(path, content)| state.files.get(path).is_some_and(|known| known.hash == hash(content)))
+}
+
+/// `in_step` for `~/.pm/notes/` and the state kept for the pm `api` talks to (false when there is none yet, or it is for another).
+pub fn files_in_step(api: &Api) -> bool {
+    let (Ok(root), Ok(file)) = (folder(), state_path()) else { return false };
+    let Some(state) = fs::read_to_string(&file).ok().and_then(|text| serde_json::from_str::<State>(&text).ok()) else { return false };
+    state.site == api.site() && state.folder == root.to_string_lossy() && in_step(&root, &state)
+}
+
+/// A look that found everything in step: pm is told again what it was last told (at most once a minute), so its "last synced" stays current.
+pub fn tell_in_step(api: &Api) {
+    let mut last = LAST_TOLD.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    let Some((text, at)) = last.as_mut() else { return };
+    if at.elapsed() < Duration::from_secs(60) {
+        return;
+    }
+    if let Ok(payload) = serde_json::from_str::<Value>(text) && api.post("/notes/sync/report", &payload).is_ok() {
+        *at = Instant::now();
+    }
+}
+
+/// What was last told to pm, and when, so an unchanged "all in step" is not repeated every few seconds.
 static LAST_TOLD: Mutex<Option<(String, Instant)>> = Mutex::new(None);
 
 /// What pm is told after a sync, so the Mac, iPhone and iPad apps and the web app can show it: how it went, and which version
@@ -464,6 +493,30 @@ mod tests {
 
     fn read(root: &Path, path: &str) -> Option<String> {
         fs::read_to_string(root.join(path)).ok()
+    }
+
+    #[test]
+    fn the_files_are_in_step_until_one_is_added_edited_or_removed() {
+        let root = folder("in-step");
+        let pm = Fake::default();
+        let mut state = State::default();
+        // Nothing synced yet, and a file waiting to go: not in step.
+        fs::write(root.join("Idea.md"), "# Idea").unwrap();
+        pm.put("Acme/Kickoff.md", "# Kickoff");
+        assert!(!in_step(&root, &state));
+        sync(&pm, &root, &mut state, "2026-12-09").unwrap();
+        assert!(in_step(&root, &state));
+        // An edit, a new file, a removed file and a missing folder each say it is not.
+        fs::write(root.join("Idea.md"), "# Idea, edited").unwrap();
+        assert!(!in_step(&root, &state));
+        sync(&pm, &root, &mut state, "2026-12-09").unwrap();
+        assert!(in_step(&root, &state));
+        fs::write(root.join("New.md"), "new").unwrap();
+        assert!(!in_step(&root, &state));
+        fs::remove_file(root.join("New.md")).unwrap();
+        fs::remove_file(root.join("Idea.md")).unwrap();
+        assert!(!in_step(&root, &state));
+        assert!(!in_step(&root.join("gone"), &state));
     }
 
     #[test]

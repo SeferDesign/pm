@@ -276,8 +276,10 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
       if (why === 'gone') return undefined;
       launch = await store.claimLaunch();
     }
-    // `viewing`: an app is open on someone's screen, so the agent keeps the Mac's side (notes, threads) closer in step.
-    if (!launch) return res.json({ launch: null, viewing: pulse.viewing(), long_poll: true });
+    // `viewing`: an app is open on someone's screen, so the agent keeps the Mac's side (notes, threads) closer in step. `notes` is
+    // what changes when pm's notes do, so the agent reads the list of them only when it has (a held claim answers when it changes).
+    const notes = await store.pmNotesVersion();
+    if (!launch) return res.json({ launch: null, viewing: pulse.viewing(), long_poll: true, notes });
     const task = launch.task_id ? await store.getTask(launch.task_id) : null;
     const project = launch.project_id ? await store.getProject(launch.project_id) : null;
     // A planning job carries the request for Claude (the facts, the rules, the answer's shape).
@@ -287,7 +289,7 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
     // The branch chosen when it was queued wins over one worked out from the title now, which a rename would have changed.
     const forLaunch = task && await taskForLaunch(task);
     if (forLaunch && launch.options?.branch) forLaunch.branch = launch.options.branch;
-    return res.json({ launch, viewing: pulse.viewing(), long_poll: true, task: forLaunch, project, ...(plan?.request && { plan: { id: plan.id, ...plan.request } }), ...(ai && { ai }) });
+    return res.json({ launch, viewing: pulse.viewing(), long_poll: true, notes, task: forLaunch, project, ...(plan?.request && { plan: { id: plan.id, ...plan.request } }), ...(ai && { ai }) });
   });
   v1.post('/launches/:id/finish', async (req, res) => {
     const launch = (await store.getLaunch(req.params.id)) || fail(404, 'Launch not found');

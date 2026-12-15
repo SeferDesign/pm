@@ -93,3 +93,27 @@ test('the agent counts as online from a claim, but its time is written only now 
   assert.deepEqual(writes, ['agent_seen_at', 'agent_host']);
   assert.equal((await inject(app, { url: '/v1/agent', headers: auth })).json().online, true);
 });
+
+test('the claim says which version pm\'s notes are at, and a held one answers when a note is saved', async () => {
+  const { claim, store } = setup();
+  const first = (await claim({ host: 'mac' })).json().notes;
+  assert.equal(typeof first, 'string');
+  assert.equal((await claim({ host: 'mac' })).json().notes, first, 'nothing changed');
+
+  const held = claim({ host: 'mac', wait: 20 });
+  await pause(50);
+  const started = Date.now();
+  const note = await store.createPmNote({ path: 'a.md', content: 'one', hash: 'h1' });
+  const answer = (await held).json();
+  assert.equal(answer.launch, null);
+  assert.notEqual(answer.notes, first);
+  assert.ok(Date.now() - started < 500);
+
+  // Saving, and deleting, each change it again.
+  const saved = (await claim({ host: 'mac' })).json().notes;
+  await store.updatePmNote(note.id, { content: 'two', hash: 'h2' });
+  const edited = (await claim({ host: 'mac' })).json().notes;
+  await store.deletePmNote(note.id);
+  const removed = (await claim({ host: 'mac' })).json().notes;
+  assert.equal(new Set([saved, edited, removed]).size, 3);
+});

@@ -382,6 +382,10 @@ export class MemoryStore {
   async pmNoteVersions() {
     return (this.pmNotes || []).filter((note) => !note.deleted).map(({ id, version, path }) => ({ id, version, path }));
   }
+  async pmNotesVersion() {
+    const notes = this.pmNotes || [];
+    return `${notes.length}.${notes.reduce((sum, note) => sum + note.version, 0)}`;
+  }
   async getPmNote(id) {
     const note = (this.pmNotes || []).find((item) => item.id === Number(id));
     return note ? { ...note } : null;
@@ -397,6 +401,7 @@ export class MemoryStore {
     const ties = { client_id, project_id, task_id };
     if (existing) Object.assign(existing, { content, hash, ...ties, deleted: false, version: existing.version + 1, updated_at: this.clock() });
     else this.pmNotes.push({ id: this.pmNotes.length + 1, path: notePath, content, hash, ...ties, version: 1, deleted: false, created_at: this.clock(), updated_at: this.clock() });
+    launchWaiter.wake();
     return this.getPmNoteByPath(notePath);
   }
   async updatePmNote(id, { path: notePath, content, hash, client_id, project_id, task_id }, baseVersion = null) {
@@ -407,12 +412,14 @@ export class MemoryStore {
     for (const [column, value] of Object.entries({ client_id, project_id, task_id })) if (value !== undefined) note[column] = value;
     if (content !== undefined) Object.assign(note, { content, hash });
     Object.assign(note, { version: note.version + 1, updated_at: this.clock() });
+    launchWaiter.wake();
     return this.getPmNote(id);
   }
   async deletePmNote(id, baseVersion = null) {
     const note = (this.pmNotes || []).find((item) => item.id === Number(id) && !item.deleted);
     if (!note || (baseVersion != null && note.version !== Number(baseVersion))) return false;
     Object.assign(note, { deleted: true, version: note.version + 1, updated_at: this.clock() });
+    launchWaiter.wake();
     return true;
   }
 

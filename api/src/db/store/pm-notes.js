@@ -1,4 +1,5 @@
 import { presentPmNote } from './shared.js';
+import { launchWaiter } from '../../launch-wait.js';
 
 // Pm notes: part of the flat MySqlStore API (see ../store.js).
 export const pmNotesMethods = {
@@ -16,6 +17,15 @@ export const pmNotesMethods = {
   /** Every live note's id, version and path, without its text: enough to tell which ones a Mac copy is behind on. */
   async pmNoteVersions() {
     return (await this.query('SELECT id, version, path FROM pm_notes WHERE deleted = FALSE')).map((row) => ({ id: Number(row.id), version: Number(row.version), path: row.path }));
+  },
+
+  /**
+   * What `pm agent` compares to know whether pm's notes changed since its last sync: it differs after any note is made, saved, moved or
+   * deleted (each saves a new version, and a deleted note stays as a mark), so the agent need not read the list to find out.
+   */
+  async pmNotesVersion() {
+    const [row] = await this.query('SELECT COUNT(*) AS notes, COALESCE(SUM(version), 0) AS versions FROM pm_notes');
+    return `${Number(row.notes)}.${Number(row.versions)}`;
   },
 
   /** Rejects when the database does not answer. */
@@ -40,11 +50,14 @@ export const pmNotesMethods = {
     if (existing) {
       const [result] = await this.pool.query(`UPDATE pm_notes SET content = ?, hash = ?, client_id = ?, project_id = ?, task_id = ?, deleted = FALSE,
         version = version + 1, updated_at = UTC_TIMESTAMP() WHERE id = ? AND deleted = TRUE`, [content, hash, client_id, project_id, task_id, existing.id]);
+      if (result.affectedRows) launchWaiter.wake();
       return result.affectedRows ? this.getPmNote(existing.id) : null;
     }
     try {
       const [result] = await this.pool.query(`INSERT INTO pm_notes (path, content, hash, client_id, project_id, task_id, created_at, updated_at)
         VALUES (?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(), UTC_TIMESTAMP())`, [notePath, content, hash, client_id, project_id, task_id]);
+      // A claim the agent is holding answers now, so its Mac copy follows at once.
+      launchWaiter.wake();
       return this.getPmNote(result.insertId);
     } catch (error) {
       if (error.code === 'ER_DUP_ENTRY') return null;
@@ -63,12 +76,14 @@ export const pmNotesMethods = {
     if (content !== undefined) { sets.push('content = ?', 'hash = ?'); values.push(content, hash); }
     const [result] = await this.pool.query(`UPDATE pm_notes SET ${sets.join(', ')} WHERE id = ? AND deleted = FALSE${baseVersion == null ? '' : ' AND version = ?'}`,
       [...values, Number(id) || 0, ...(baseVersion == null ? [] : [Number(baseVersion)])]);
+    if (result.affectedRows) launchWaiter.wake();
     return result.affectedRows ? this.getPmNote(id) : null;
   },
 
   async deletePmNote(id, baseVersion = null) {
     const [result] = await this.pool.query(`UPDATE pm_notes SET deleted = TRUE, version = version + 1, updated_at = UTC_TIMESTAMP()
       WHERE id = ? AND deleted = FALSE${baseVersion == null ? '' : ' AND version = ?'}`, [Number(id) || 0, ...(baseVersion == null ? [] : [Number(baseVersion)])]);
+    if (result.affectedRows) launchWaiter.wake();
     return result.affectedRows > 0;
   },
 };
