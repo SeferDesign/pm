@@ -79,6 +79,7 @@ export function mapPullRequest(repo, pull) {
     source_created_at: pull.created_on || null,
     source_updated_at: pull.updated_on || null,
     number: pull.id,
+    author: userName(pull.author),
     pr_review: reviewOf(pull),
     pr_head_ref: pull.source?.branch?.name || null,
     // The author is not an assignee, but a pull request you wrote or are asked to review is yours: `mine` looks at both.
@@ -104,6 +105,7 @@ export function mapIssue(repo, issue) {
     source_created_at: issue.created_on || null,
     source_updated_at: issue.updated_on || null,
     number: issue.id,
+    author: userName(issue.reporter),
     mine: { author: null, reviewers: issue.assignee ? [issue.assignee] : [] }
   };
 }

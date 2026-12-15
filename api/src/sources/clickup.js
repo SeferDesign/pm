@@ -50,6 +50,7 @@ export function mapTask(task) {
     start_date: dayFromMillis(task.start_date),
     source_created_at: dateFromMillis(task.date_created),
     source_updated_at: dateFromMillis(task.date_updated),
+    author: task.creator?.username || task.creator?.email || null,
     custom_id: task.custom_id || null,
     parent_external_id: task.parent || null,
     section: task.list?.name || null

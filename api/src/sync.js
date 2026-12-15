@@ -7,6 +7,7 @@ import { listLinearInitiatives } from './directory.js';
 import { fetchJiraIssues } from './sources/jira.js';
 import { fetchBitbucketRepo } from './sources/bitbucket.js';
 import { limiter } from './sources/limits.js';
+import { markMine } from './sources/comments.js';
 import { sqlTime } from './db/store.js';
 import { linkPullRequests } from './links.js';
 import { observeTask } from './notifications/observe.js';
@@ -35,6 +36,9 @@ export function syncSettings(env = process.env) {
     tokenKey: env.TOKEN_ENCRYPTION_KEY || null
   };
 }
+
+/** Who the account reading a source is, to tell your own comments from others'. Trouble asking leaves it unknown (every comment is then someone else's). */
+const whoIs = (provider, credential, fetch) => identify(provider, credential, fetch).catch(() => null);
 
 // How many projects of one source are read at once. The reads are what takes the time; the answers are saved one project at a time, in order.
 const readsAtOnce = { github: 4, clickup: 2, linear: 3, jira: 3, bitbucket: 3 };
@@ -156,9 +160,9 @@ async function runSyncNow(store, { sources = sourceNames, projectIds = null, set
       projects: remote.flatMap((project) => (project.github_repos || []).map((repo) => ({ ...project, github_repo: repo, name: project.github_repos.length > 1 ? `${project.name} (${repo})` : project.name }))),
       scopeOf: (project) => `github:${project.github_repo}`,
       read: (project) => readWithCredentials(credentialsFor(project, 'github', credentials),
-        async (token, credential) => fetchRepoIssues(project.github_repo, {
+        async (token, credential) => markMine(await fetchRepoIssues(project.github_repo, {
           token, fetch, assignee: project.assigned_only ? (await identify('github', credential, fetch)).login : null
-        }), { what: `GitHub ${project.github_repo}` }),
+        }), () => whoIs('github', credential, fetch)), { what: `GitHub ${project.github_repo}` }),
       now, partial, observe
     }),
     clickup: () => syncRemote(store, 'clickup', {
@@ -182,7 +186,11 @@ async function runSyncNow(store, { sources = sourceNames, projectIds = null, set
       scopeOf: (project) => `jira:project:${project.id}`,
       read: async (project) => {
         const { targets, tasks } = await readWithCredentials(credentialsFor(project, 'jira', credentials),
-          (token) => fetchJiraIssues(project.jira_targets, { token, fetch, assignedToMe: project.assigned_only }), { what: `Jira for ${project.name}` });
+          async (token, credential) => {
+            const found = await fetchJiraIssues(project.jira_targets, { token, fetch, assignedToMe: project.assigned_only });
+            await markMine(found.tasks, () => whoIs('jira', credential, fetch));
+            return found;
+          }, { what: `Jira for ${project.name}` });
         if (targets.some((target, index) => target.name !== project.jira_targets[index]?.name || target.url !== project.jira_targets[index]?.url)) {
           await store.updateProject(project.id, { jira_targets: targets });
         }
@@ -214,7 +222,11 @@ async function runSyncNow(store, { sources = sourceNames, projectIds = null, set
           scopeOf: (project) => `linear:project:${project.id}`,
           read: async (project) => {
             const { targets, tasks } = await readWithCredentials(credentialsFor(project, 'linear', credentials),
-              (token) => fetchLinearIssues(project.linear_targets, { token, fetch, assignedToMe: project.assigned_only }), { what: `Linear for ${project.name}` });
+              async (token, credential) => {
+                const found = await fetchLinearIssues(project.linear_targets, { token, fetch, assignedToMe: project.assigned_only });
+                await markMine(found.tasks, () => whoIs('linear', credential, fetch));
+                return found;
+              }, { what: `Linear for ${project.name}` });
             if (targets.some((target, index) => target.name !== project.linear_targets[index]?.name || target.url !== project.linear_targets[index]?.url)) {
               await store.updateProject(project.id, { linear_targets: targets });
             }

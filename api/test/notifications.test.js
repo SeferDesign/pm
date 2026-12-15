@@ -359,7 +359,7 @@ test('each person has their own settings and inbox; the shared token has none to
   assert.equal((await choose(one, { channel: 'bogus' })).statusCode, 400);
   const body = (await one('GET', '/notifications/settings')).json();
   assert.deepEqual(body.channels, ['neither', 'push', 'email', 'both']);
-  assert.equal(body.event_types.length, 7);
+  assert.equal(body.event_types.length, 8);
   assert.equal(body.email, 'user1@example.test');
   assert.equal(body.events.assigned, true);
   const shared = await inject(createApp({ store, apiAccessToken: 't', settings: {}, sync: async () => ({}) }), { url: '/v1/notifications/settings', headers: { authorization: 'Bearer t' } });

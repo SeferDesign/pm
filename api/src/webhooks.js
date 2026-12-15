@@ -84,7 +84,7 @@ export function affectedProjects(source, { headers, body }, projects) {
  * The webhook machinery for one running API: it answers webhooks, keeps their secrets and when each source was last heard from,
  * and turns events into refreshes. `sync({ sources, projectIds })` is how a refresh is made.
  */
-export function createWebhooks({ store, settings = {}, sync, fetch = globalThis.fetch, publicApiUrl = process.env.PUBLIC_API_URL, debounceMs = 2000, log = console }) {
+export function createWebhooks({ store, settings = {}, sync, onEvent = null, fetch = globalThis.fetch, publicApiUrl = process.env.PUBLIC_API_URL, debounceMs = 2000, log = console }) {
   const pending = new Map();
   let chain = Promise.resolve();
 
@@ -157,6 +157,8 @@ export function createWebhooks({ store, settings = {}, sync, fetch = globalThis.
     if (source === 'clickup') rememberClickupAssignment(body);
     await store.setSetting(`webhook_seen_at_${source}`, new Date().toISOString());
     await store.setSetting(`webhook_count_${source}`, String(Number((await store.getSetting(`webhook_count_${source}`)) || 0) + 1));
+    // What the event says beyond "read again" (a ClickUp comment, say) is looked at in the background: the source is not kept waiting.
+    if (onEvent) Promise.resolve().then(() => onEvent(source, body)).catch((error) => log.error?.(`webhook event from ${source} failed: ${error.message}`));
     const affected = affectedProjects(source, { headers, body }, await store.projectsWithRemoteSources());
     if (affected) schedule(source, affected.projectIds);
     return { status: 202, body: { ok: true, refreshing: Boolean(affected) } };

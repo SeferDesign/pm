@@ -64,6 +64,19 @@ nonisolated struct PMTask: Codable, Hashable, Identifiable, Sendable {
     var threadReason: String?
     var threadSince: String?
     var assignees: [String]?
+    /// Whether the project reads only what is assigned to you (then every task is yours and naming the assignee says nothing). Nil when unknown.
+    var projectAssignedOnly: Bool?
+    /// Who opened it at its source, when the source says.
+    var author: String?
+    /// How many comments it has (nil when its source does not say), when and by whom the newest was written (ISO 8601), and whether that was you.
+    var commentCount: Int?
+    var lastCommentAt: String?
+    var lastCommentBy: String?
+    var lastCommentMine: Bool?
+    /// A waiting task someone else has commented on since it was marked waiting: the reply it was waiting for.
+    var newReply: Bool?
+    /// The estimate its source gives (ClickUp, Jira), which counts when you have not set your own.
+    var sourceEstimateMinutes: Int?
     /// Who put it on your list, when someone else did (nil when the source does not say), when, and when you said you had seen it (ISO 8601).
     var assignedBy: String?
     var assignedAt: String?
@@ -111,6 +124,34 @@ nonisolated struct PMTask: Codable, Hashable, Identifiable, Sendable {
         var parts = [assignedBy.map { "Assigned by \($0)" } ?? "Assigned to you"]
         if let assignedAt, let moment = ISO8601DateFormatter.moment(assignedAt) { parts.append(moment.formatted(.relative(presentation: .named, unitsStyle: .wide))) }
         return parts.joined(separator: " · ")
+    }
+    /// Minutes it is expected to take: yours, else its source's.
+    var shownEstimate: Int? { estimateMinutes ?? sourceEstimateMinutes }
+    /// The first names of who it is assigned to, "Dana, Sam" or "Dana, Sam +2"; nil when nobody is.
+    var assigneeText: String? {
+        let names = assignees ?? []
+        guard !names.isEmpty else { return nil }
+        let shown = names.prefix(2).joined(separator: ", ")
+        return names.count > 2 ? "\(shown) +\(names.count - 2)" : shown
+    }
+    /// Whether a row names the assignees: on a project that reads everything, or when more than one has it (on yours alone it would only say you).
+    var showsAssigneesInRow: Bool { !(assignees ?? []).isEmpty && (projectAssignedOnly == false || (assignees ?? []).count > 1) }
+    /// "Last comment by Dana, 2 hours ago" ("by you" when it was yours); nil when there is none.
+    var lastCommentText: String? {
+        guard let lastCommentAt, let moment = ISO8601DateFormatter.moment(lastCommentAt) else { return nil }
+        let who = lastCommentMine == true ? "you" : (lastCommentBy ?? "someone")
+        return "Last comment by \(who), \(moment.formatted(.relative(presentation: .named, unitsStyle: .wide)))"
+    }
+    /// What the comment chip says: "Reply from Dana" on a waiting task that has been answered, else the count ("3"), or "Comment" when the source does not count.
+    var commentChipText: String? {
+        guard lastCommentAt != nil, !isDone else { return nil }
+        if newReply == true { return "Reply from \(lastCommentBy ?? "someone")" }
+        return commentCount.map(String.init) ?? "Comment"
+    }
+    /// "Opened by Dana · Last comment by Sam, 2 hours ago": who made it and the newest comment, for the task's page. Nil with neither.
+    var sourceFactsText: String? {
+        let parts = [author.map { "Opened by \($0)" }, lastCommentText].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
     /// The last time the task changed.
     var lastUpdated: Date? { (sourceUpdatedAt ?? updatedAt).flatMap(ISO8601DateFormatter.moment) }
@@ -824,77 +865,4 @@ nonisolated struct Onboarded: Decodable, Sendable {
     var client: Client
     var project: Project?
     var message: String?
-}
-
-// MARK: Linear's projects and initiatives, and what pm follows of them (GET /linear/overview)
-
-/// A pm client named on the Linear screen.
-nonisolated struct LinearClientRef: Decodable, Hashable, Sendable {
-    var id: Int
-    var slug: String
-    var name: String
-    var color: String?
-}
-
-/// A pm project that follows a Linear project (or reads it through its team).
-nonisolated struct LinearFollower: Decodable, Hashable, Identifiable, Sendable {
-    var id: Int
-    var slug: String
-    var name: String
-    var clientSlug: String?
-    var clientName: String?
-    /// The way the router addresses it.
-    var ref: String { "\(clientSlug ?? "")/\(slug)" }
-}
-
-nonisolated struct LinearProject: Decodable, Hashable, Identifiable, Sendable {
-    nonisolated struct Team: Decodable, Hashable, Sendable { var key: String; var name: String }
-    nonisolated struct Initiative: Decodable, Hashable, Sendable { var id: String; var name: String }
-
-    var id: String
-    /// The short id at the end of its address, which is how pm projects follow it.
-    var slugId: String
-    var name: String
-    var url: String?
-    var status: String?
-    var statusType: String?
-    var accountId: Int?
-    var account: String?
-    var teams: [Team]
-    var initiatives: [Initiative]
-    var pmProjects: [LinearFollower]
-    var viaTeam: [LinearFollower]
-    /// The pm client its initiative is tied to, for the client of a project made from it.
-    var suggestedClient: LinearClientRef?
-
-    var finished: Bool { statusType == "completed" || statusType == "canceled" }
-}
-
-nonisolated struct LinearInitiative: Decodable, Hashable, Identifiable, Sendable {
-    var id: String
-    var name: String
-    var url: String?
-    var status: String?
-    var projectCount: Int
-    var accountId: Int?
-    var account: String?
-    var client: LinearClientRef?
-}
-
-nonisolated struct LinearOverview: Decodable, Sendable {
-    var connected: Bool
-    var projects: [LinearProject]
-    var initiatives: [LinearInitiative]
-    var problems: [String]?
-}
-
-/// What POST /clients takes to make a client tied to a Linear initiative.
-nonisolated struct LinearClientBody: Encodable, Sendable {
-    nonisolated struct Initiative: Encodable, Sendable {
-        var id: String
-        var name: String
-        var url: String?
-    }
-    var name: String
-    var linearInitiative: Initiative
 }

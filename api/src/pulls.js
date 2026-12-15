@@ -2,6 +2,7 @@
 // and the prompts that send an agent back to fix them. GitHub only (a pull request is a GitHub thing).
 
 import { mapLimit } from './sources/limits.js';
+import { commentFields } from './sources/comments.js';
 
 const endpoint = 'https://api.github.com';
 const headersFor = (token) => ({ Accept: 'application/vnd.github+json', Authorization: `Bearer ${token}`, 'User-Agent': 'seferpm', 'X-GitHub-Api-Version': '2022-11-28' });
@@ -18,7 +19,8 @@ export function statusFields(node) {
     pr_review: reviewStates[node?.reviewDecision] || null,
     pr_mergeable: node?.mergeable ? String(node.mergeable).toLowerCase() : null,
     pr_threads: (node?.reviewThreads?.nodes || []).filter((thread) => !thread.isResolved).length,
-    pr_head_ref: node?.headRefName || null
+    pr_head_ref: node?.headRefName || null,
+    ...(node?.comments && commentFields(node))
   };
 }
 
@@ -34,6 +36,7 @@ async function graphql(query, variables, { token, fetch, errors = null }) {
 }
 
 const statusSelection = `isDraft headRefName reviewDecision mergeable
+  comments(last: 1) { totalCount nodes { createdAt author { login } } }
   reviewThreads(first: 100) { nodes { isResolved } }
   commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }`;
 

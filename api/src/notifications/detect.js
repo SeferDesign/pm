@@ -108,6 +108,14 @@ export function reviewRequestNotification(request, project = null) {
   };
 }
 
+/** Someone @-mentioned you (see mentions.js), with the project that follows where it happened when pm knows it. */
+export function mentionNotification(mention, { project = null, task = null } = {}) {
+  return {
+    kind: 'mention', key: `mention:${mention.key}`.slice(0, 190), task_id: task?.id ?? null, client_id: task?.client_id ?? project?.client_id ?? null, project_id: task?.project_id ?? project?.id ?? null, url: mention.url,
+    title: `${mention.by ? `${mention.by} mentioned you` : 'You were mentioned'}: ${clip(mention.title, 150)}`, body: [mention.excerpt, mention.ref].filter(Boolean).join(' · ') || null
+  };
+}
+
 /** What an agent's thread did since pm last looked, as `pm agent` reports it, or null when nothing needs saying. */
 export function agentNotification({ task, previous, report }) {
   const waiting = report.status === 'needs_you';

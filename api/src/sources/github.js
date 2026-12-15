@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { addPullRequestStatus } from '../pulls.js';
 import { mapLimit, tooMany } from './limits.js';
+import { commentFields } from './comments.js';
 
 // GitHub: a project's open issues and pull requests, read with a token. Changes (start, done) live in writes.js.
 const repoPattern = /^[\w.-]+\/[\w.-]+$/;
@@ -146,7 +147,8 @@ export async function fetchRepoIssues(repo, { token, fetch = globalThis.fetch, m
 
 /**
  * Sub-issues: the REST API doesn't say which issue is a sub-issue's parent, so ask GraphQL, 50 issues a request. A
- * parent can sit in another repository. Parents are a nicety, so trouble here leaves them out instead of failing.
+ * parent can sit in another repository. Parents are a nicety, so trouble here leaves them out instead of failing. The same
+ * request reads each issue's comment activity (how many, and the newest one).
  */
 export async function addParents(repo, tasks, { token, fetch = globalThis.fetch, memory = null }) {
   const [owner, name] = repo.split('/');
@@ -160,12 +162,14 @@ export async function addParents(repo, tasks, { token, fetch = globalThis.fetch,
   const asked = [];
   for (const task of tasks.filter((item) => item.kind === 'issue')) {
     const held = task.source_updated_at ? memory?.get(keyOf(task)) : null;
-    if (held && held.updated === task.source_updated_at) apply(task, held.parent);
-    else asked.push(task);
+    if (held && held.updated === task.source_updated_at) {
+      apply(task, held.parent);
+      if (held.comments) Object.assign(task, held.comments);
+    } else asked.push(task);
   }
   const batches = Array.from({ length: Math.ceil(asked.length / 50) }, (_, index) => asked.slice(index * 50, index * 50 + 50));
   await mapLimit(batches, 3, async (batch) => {
-    const fields = batch.map((task) => `i${task.number}: issue(number: ${Number(task.number)}) { parent { number title repository { nameWithOwner } } }`).join('\n');
+    const fields = batch.map((task) => `i${task.number}: issue(number: ${Number(task.number)}) { parent { number title repository { nameWithOwner } } comments(last: 1) { totalCount nodes { createdAt author { login } } } }`).join('\n');
     try {
       const response = await fetch('https://api.github.com/graphql', {
         method: 'POST',
@@ -182,8 +186,10 @@ export async function addParents(repo, tasks, { token, fetch = globalThis.fetch,
           title: parent.title
         } : null;
         apply(task, own);
+        const comments = found[`i${task.number}`] ? commentFields(found[`i${task.number}`]) : null;
+        if (comments) Object.assign(task, comments);
         // Remembered with no parent too: that is an answer as well.
-        if (task.source_updated_at && memory && found[`i${task.number}`]) memory.set(keyOf(task), { updated: task.source_updated_at, parent: own });
+        if (task.source_updated_at && memory && found[`i${task.number}`]) memory.set(keyOf(task), { updated: task.source_updated_at, parent: own, comments });
       }
     } catch {
       // Leave this batch without parents.

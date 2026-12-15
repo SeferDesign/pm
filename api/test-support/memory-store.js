@@ -1,6 +1,6 @@
 // An in-memory stand-in for MySqlStore with just enough behavior for the sync and route tests.
 import { externalKey, prStatus } from '../src/db/store.js';
-import { idleDays } from '../src/db/store/shared.js';
+import { idleDays, newReply } from '../src/db/store/shared.js';
 import { clearedHold, holdOf } from '../src/holds.js';
 import { isDeepStrictEqual } from 'node:util';
 import { launchWaiter } from '../src/launch-wait.js';
@@ -93,14 +93,16 @@ export class MemoryStore {
     const client = this.clients.find((item) => item.id === task.client_id);
     return {
       project_name: project?.name ?? null, client_name: client?.name ?? null, client_slug: client?.slug ?? null,
-      project_repos: project?.repos ?? [], project_repo_path: project?.repos?.[0] ?? null,
+      project_repos: project?.repos ?? [], project_repo_path: project?.repos?.[0] ?? null, project_assigned_only: project ? Boolean(project.assigned_only ?? true) : null,
       ...task, external_key: key, parent_id: parent?.id ?? null, parent_title: parent?.title ?? task.parent_title ?? null,
       subtask_count: subtasks.filter((item) => item.state !== 'done').length, pr_count: prs.length, pr_url: prs.at(-1)?.url ?? null,
       thread_status: threads[0]?.status ?? null, thread_link: threads[0]?.link ?? null,
       thread_reason: threads[0]?.reason ?? null, thread_since: threads[0]?.status_since ? `${String(threads[0].status_since).replace(' ', 'T')}Z` : null,
       pr_status: prStatus({ ...task, pr_count: prs.length, lpr_pr_checks: prs.at(-1)?.pr_checks, lpr_pr_review: prs.at(-1)?.pr_review, lpr_pr_mergeable: prs.at(-1)?.pr_mergeable, lpr_pr_threads: prs.at(-1)?.pr_threads, lpr_pr_head_ref: prs.at(-1)?.pr_head_ref }),
       planned_for: task.planned_for ?? null, completed_at: task.completed_at ?? null, vanished: Boolean(task.vanished),
-      hold: holdOf(task), hold_note: task.hold_note ?? null, hold_since: task.hold_since ?? null, follow_up_on: task.follow_up_on ?? null
+      hold: holdOf(task), hold_note: task.hold_note ?? null, hold_since: task.hold_since ?? null, follow_up_on: task.follow_up_on ?? null,
+      author: task.author ?? null, comment_count: task.comment_count ?? null, last_comment_at: task.last_comment_at ?? null, last_comment_by: task.last_comment_by ?? null,
+      last_comment_mine: task.last_comment_at ? Boolean(task.last_comment_mine) : false, new_reply: newReply(task)
     };
   }
   async listSubtasks(task) {
@@ -143,6 +145,14 @@ export class MemoryStore {
     this.tasks.push(added);
     if (!quiet) this.event(added, 'new', task.status);
     return { id: added.id, created: true, previous: null };
+  }
+  async recordComment(source, externalId, { at, by = null, mine = false }) {
+    const task = this.tasks.find((item) => item.source === source && item.external_id === externalId);
+    if (!task) return null;
+    const when = new Date(at).toISOString();
+    if (task.last_comment_at && task.last_comment_at >= when) return { id: task.id, client_id: task.client_id, project_id: task.project_id, newer: false };
+    Object.assign(task, { last_comment_at: when, last_comment_by: by, last_comment_mine: mine, comment_count: (task.comment_count ?? 0) + 1 });
+    return { id: task.id, client_id: task.client_id, project_id: task.project_id, newer: true };
   }
   async markAssigned(id, { by = null, at = null }) {
     Object.assign(this.tasks.find((task) => task.id === id), { assigned_by: by, assigned_at: at ? new Date(at).toISOString() : this.clock(), assigned_ack_at: null });

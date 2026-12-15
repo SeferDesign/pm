@@ -287,6 +287,21 @@ struct HoldChip: View {
     }
 }
 
+/// The newer facts of a task row: how long it is expected to take, who has it (where that is not just you) and its comment activity
+/// (tinted, and worded "Reply from Dana", when a waiting task has been answered). Each says it in words too, not by color.
+struct RowFacts: View {
+    var task: PMTask
+
+    var body: some View {
+        if let minutes = task.shownEstimate, !task.isDone { Chip(Clock.duration(minutes), icon: "clock").help("Expected to take \(Clock.duration(minutes))") }
+        if task.showsAssigneesInRow, let names = task.assigneeText { Chip(names, icon: "users").help("Assigned to \((task.assignees ?? []).joined(separator: ", "))") }
+        if let text = task.commentChipText {
+            Chip(text, icon: "message-square", tint: task.newReply == true ? Theme.accent : Theme.secondary)
+                .help(task.lastCommentText ?? "").accessibilityLabel(task.lastCommentText ?? text)
+        }
+    }
+}
+
 /// One task as a line: status, title, then where it is from and when it is due. Used in every list.
 struct TaskRow: View {
     @Environment(AppSession.self) private var session
@@ -363,6 +378,7 @@ struct TaskRow: View {
                         if let due = task.dueText { Chip(due, icon: "flag", tint: task.isOverdue ? Theme.danger : Theme.secondary) }
                         if let idle = task.idleText { Chip(idle, icon: "hourglass") }
                     }
+                    RowFacts(task: task)
                     TaskMarks(task: task, preview: preview)
                     if preview.shows(.source) { SourceMark(task: task, plain: !preview.shows(.sourceLogo), size: 12) }
                 }
@@ -391,6 +407,7 @@ struct TaskRow: View {
                 if let due = task.dueText { Chip(due, icon: "flag", tint: task.isOverdue ? Theme.danger : Theme.secondary) }
                 if let idle = task.idleText { Chip(idle, icon: "hourglass") }
             }
+            RowFacts(task: task)
             TaskMarks(task: task, preview: preview)
             if preview.shows(.assigned), let label = task.assignedLabel { Chip(label, icon: "user-round", tint: Theme.accent).help(task.assignedText) }
             if showClient, preview.shows(.client), let client = task.clientName { ClientChip(name: client, color: task.clientColorValue) }

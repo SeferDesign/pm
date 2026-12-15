@@ -85,6 +85,19 @@ export function adfToText(node) {
 
 const priorities = { highest: 'Urgent', high: 'High', medium: 'Medium', low: 'Low', lowest: 'Low' };
 
+/** Jira's `comment` field: how many comments, and the newest (the list is oldest first; when it holds fewer than the total, the newest is not in it). */
+function jiraComments(comment) {
+  if (!comment) return {};
+  const all = comment.comments || [];
+  const last = all.length >= Number(comment.total ?? all.length) ? all.at(-1) : null;
+  return {
+    comment_count: Number.isFinite(comment.total) ? comment.total : all.length,
+    last_comment_at: last?.created || null,
+    last_comment_by: last?.author?.displayName || null,
+    comment_author_id: last?.author?.accountId || null
+  };
+}
+
 /** An issue as a pm task. `site` makes its link. */
 export function mapIssue(issue, site) {
   const fields = issue.fields || {};
@@ -107,11 +120,13 @@ export function mapIssue(issue, site) {
     source_updated_at: fields.updated || null,
     section: fields.project?.name || null,
     parent_external_id: fields.parent?.key || null,
-    parent_title: fields.parent?.fields?.summary || null
+    parent_title: fields.parent?.fields?.summary || null,
+    author: fields.reporter?.displayName || fields.creator?.displayName || null,
+    ...jiraComments(fields.comment)
   };
 }
 
-const issueFields = ['summary', 'description', 'status', 'priority', 'duedate', 'labels', 'assignee', 'parent', 'created', 'updated', 'timeoriginalestimate', 'project'];
+const issueFields = ['summary', 'description', 'status', 'priority', 'duedate', 'labels', 'assignee', 'parent', 'created', 'updated', 'timeoriginalestimate', 'project', 'reporter', 'creator', 'comment'];
 
 /**
  * The open issues of these Jira projects ({ targets, tasks }; the targets come back with their names filled in). With
