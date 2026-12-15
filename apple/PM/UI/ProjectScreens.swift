@@ -31,7 +31,19 @@ struct ProjectsScreen: View {
     @State private var creating = false
     /// Which projects to list: the active ones unless told otherwise.
     @State private var status = "active"
+    /// The client's slug to list projects for; empty for every client.
+    @State private var clientSlug = ""
     @State private var search = ""
+
+    /// Every client that has a project, by name, after "All clients".
+    private func clientOptions(of projects: [Project]) -> [RichMenuPicker<String>.Option] {
+        var options: [RichMenuPicker<String>.Option] = [.init("", "All clients", mark: .symbol("users"))]
+        for project in projects.sorted(by: { ($0.clientName ?? "").localizedCaseInsensitiveCompare($1.clientName ?? "") == .orderedAscending }) {
+            guard let slug = project.clientSlug, !options.contains(where: { $0.value == slug }) else { continue }
+            options.append(.init(slug, project.clientName ?? slug, mark: .color(Color(hex: project.clientColor))))
+        }
+        return options
+    }
 
     var body: some View {
         PageStack(stacked: stacked) {
@@ -40,21 +52,23 @@ struct ProjectsScreen: View {
                     Button { creating = true } label: { Label("Add project", icon: "plus") }.buttonStyle(.quiet)
                 }
                 Divider().overlay(Theme.divider)
-                HStack(spacing: 10) {
-                    SearchField(prompt: "Search projects", text: $search)
-                    RichMenuPicker(selection: $status, options: [
-                        .init("active", "Active", mark: .symbol("circle-dot", Theme.inProgress)),
-                        .init("paused", "Paused", mark: .symbol("circle-pause", Theme.secondary)),
-                        .init("done", "Done", mark: .symbol("circle-check", Theme.success)),
-                        .init("all", "All", mark: .symbol("layers"))
-                    ]).fixedSize()
-                }
-                .padding(.horizontal, 14).padding(.vertical, 8)
-                Divider().overlay(Theme.divider)
                 Loaded(load: { session in try await session.get("/projects", query: ["status": "all"]) as [Project] }) { all, _ in
+                    HStack(spacing: 10) {
+                        SearchField(prompt: "Search projects", text: $search)
+                        RichMenuPicker(selection: $clientSlug, options: clientOptions(of: all)).fixedSize()
+                        RichMenuPicker(selection: $status, options: [
+                            .init("active", "Active", mark: .symbol("circle-dot", Theme.inProgress)),
+                            .init("paused", "Paused", mark: .symbol("circle-pause", Theme.secondary)),
+                            .init("done", "Done", mark: .symbol("circle-check", Theme.success)),
+                            .init("all", "All", mark: .symbol("layers"))
+                        ]).fixedSize()
+                    }
+                    .padding(.horizontal, 14).padding(.vertical, 8)
+                    Divider().overlay(Theme.divider)
                     let needle = search.trimmingCharacters(in: .whitespaces)
                     let projects = all.filter { project in
                         (status == "all" || (project.status ?? "active") == status)
+                            && (clientSlug.isEmpty || project.clientSlug == clientSlug)
                             && (needle.isEmpty || [project.name, project.slug, project.clientName, project.description].contains { $0?.localizedCaseInsensitiveContains(needle) == true })
                     }
                     if projects.isEmpty {
