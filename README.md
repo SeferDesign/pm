@@ -126,7 +126,7 @@ web app in a Linear-style window. `cd apple && make run`, or `make install-mac`.
 ## Launching work
 
 The API runs in Docker and cannot start apps on your Mac, so the web app **queues** a launch and `pm agent`, running on
-the Mac, picks it up within two seconds, runs it, and reports back (the web app shows the result as a message). Queued launches expire
+the Mac, picks it up at once (its request for work is held open by the API, up to 25 seconds, and answers the moment a launch is queued), runs it, and reports back (the web app shows the result as a message). Queued launches expire
 after 10 minutes.
 
 | Action | What happens |

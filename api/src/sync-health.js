@@ -37,13 +37,15 @@ export function readRateLimit(source, headers) {
 
 /**
  * `fetch`, noting each source's rate limit as it goes: the lowest allowance seen this sync, with when it resets. `seen` is a
- * Map filled in as requests come back, and `requests` (optional) one that counts the requests made to each source.
+ * Map filled in as requests come back, `requests` (optional) one that counts the requests made to each source, and `notModified`
+ * (optional) one that counts those a source answered with 304 (nothing changed, so nothing was sent).
  */
-export function watchRateLimits(fetch, seen, requests = null) {
+export function watchRateLimits(fetch, seen, requests = null, notModified = null) {
   return async (url, options) => {
     const source = sourceOfUrl(url);
     if (source && requests) requests.set(source, (requests.get(source) || 0) + 1);
     const response = await fetch(url, options);
+    if (source && notModified && response?.status === 304) notModified.set(source, (notModified.get(source) || 0) + 1);
     const rate = source ? readRateLimit(source, response?.headers) : null;
     if (rate && (!seen.has(source) || rate.remaining <= seen.get(source).remaining)) seen.set(source, rate);
     return response;

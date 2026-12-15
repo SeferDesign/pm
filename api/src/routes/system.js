@@ -13,10 +13,12 @@ import { apiLevel, minClientLevel } from '../client-level.js';
 import { branchFor } from '../launch.js';
 import { readPreferences } from '../preferences.js';
 import { threadImages } from '../images.js';
+import { databaseCheckMs, launchWaiter, maxHoldSeconds, seenWriteMs } from '../launch-wait.js';
 import { fail, presentPick, text } from './inputs.js';
 
 export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, findProject, findTask, followUpFor, google, latestRelease, oauth, pulse, store, sync, taskForLaunch, v1, writeAtSource }) {
   let agentHostWritten = null;
+  let agentSeenWritten = 0;
   // ------------------------------------------------------------------------------------------------------------- biz
   //
   // Optional: with a Biz account connected (Accounts), pm lists Biz's clients and ties pm clients to them. Linking only
@@ -227,17 +229,42 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
     res.json(presentPick(pick));
   });
   v1.get('/launches/:id', async (req, res) => res.json((await store.getLaunch(req.params.id)) || fail(404, 'Launch not found')));
-  // The agent's poll: records that it is alive and hands it the next launch with everything needed to run it.
+  // The agent's poll: records that it is alive and hands it the next launch with everything needed to run it. It is a long poll:
+  // `wait` (seconds, up to 25) is how long the agent can spare before its own chores are due, and while nothing is queued the
+  // request is held that long and answers the moment a launch is queued, or an app is opened or closed (`viewing` says what the
+  // agent last knew). An agent that sends no `wait` (an older one) is answered at once, as before; `long_poll` in the answer tells
+  // a newer agent whether it was talking to a server that holds the request, or must pause itself.
   v1.post('/launches/claim', async (req, res) => {
     const host = text(req.body?.host)?.slice(0, 255);
-    // The agent polls every few seconds and its Mac rarely changes: write the host only when it does.
+    // The agent's Mac rarely changes, and "online" only needs a time that is fresh within a minute: write each only when due.
+    const stale = Date.now() - agentSeenWritten >= seenWriteMs;
+    if (stale) agentSeenWritten = Date.now();
     await Promise.all([
-      store.setSetting('agent_seen_at', new Date().toISOString()),
+      stale && store.setSetting('agent_seen_at', new Date().toISOString()),
       host && host !== agentHostWritten && store.setSetting('agent_host', host).then(() => { agentHostWritten = host; })
     ]);
-    const launch = await store.claimLaunch();
+    let launch = await store.claimLaunch();
+    const seconds = Math.min(Math.max(Number(req.body?.wait) || 0, 0), maxHoldSeconds);
+    if (!launch && seconds > 0) {
+      const known = typeof req.body?.viewing === 'boolean' ? req.body.viewing : null;
+      const left = new AbortController();
+      res.on('close', () => left.abort());
+      let lookedAt = Date.now();
+      const why = await launchWaiter.wait({
+        seconds, signal: left.signal,
+        ready: async () => {
+          if (known !== null && pulse.viewing() !== known) return true;
+          if (Date.now() - lookedAt < databaseCheckMs) return false;
+          lookedAt = Date.now();
+          return store.hasQueuedLaunch();
+        }
+      });
+      // An agent that left must not be handed a launch it will never run.
+      if (why === 'gone') return undefined;
+      launch = await store.claimLaunch();
+    }
     // `viewing`: an app is open on someone's screen, so the agent keeps the Mac's side (notes, threads) closer in step.
-    if (!launch) return res.json({ launch: null, viewing: pulse.viewing() });
+    if (!launch) return res.json({ launch: null, viewing: pulse.viewing(), long_poll: true });
     const task = launch.task_id ? await store.getTask(launch.task_id) : null;
     const project = launch.project_id ? await store.getProject(launch.project_id) : null;
     // A planning job carries the request for Claude (the facts, the rules, the answer's shape).
@@ -247,7 +274,7 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
     // The branch chosen when it was queued wins over one worked out from the title now, which a rename would have changed.
     const forLaunch = task && await taskForLaunch(task);
     if (forLaunch && launch.options?.branch) forLaunch.branch = launch.options.branch;
-    return res.json({ launch, viewing: pulse.viewing(), task: forLaunch, project, ...(plan?.request && { plan: { id: plan.id, ...plan.request } }), ...(ai && { ai }) });
+    return res.json({ launch, viewing: pulse.viewing(), long_poll: true, task: forLaunch, project, ...(plan?.request && { plan: { id: plan.id, ...plan.request } }), ...(ai && { ai }) });
   });
   v1.post('/launches/:id/finish', async (req, res) => {
     const launch = (await store.getLaunch(req.params.id)) || fail(404, 'Launch not found');

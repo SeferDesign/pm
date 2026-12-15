@@ -149,3 +149,45 @@ test('the limiter runs at most the number of jobs it is given, and starts them i
   assert.deepEqual(started, [0, 1, 2, 3, 4]);
   assert.equal(peak, 2);
 });
+
+test('a sync reads a project\'s tasks once and writes only what changed, and what it leaves alone is still seen', async () => {
+  const store = new MemoryStore();
+  const client = await store.createClient({ slug: 'acme', name: 'Acme' });
+  await store.createProject({ client_id: client.id, slug: 'app', name: 'App', github_repos: ['acme/app'], assigned_only: false });
+  const issues = [{ number: 1, title: 'One', state: 'open' }, { number: 2, title: 'Two', state: 'open' }, { number: 3, title: 'Three', state: 'open' }];
+  const fetch = async () => ({ ok: true, json: async () => issues });
+  const settings = { githubToken: 'gh' };
+  const writes = [];
+  const upsert = store.upsertTask.bind(store);
+  store.upsertTask = async (task, options) => {
+    const change = await upsert(task, options);
+    if (!change.unchanged) writes.push(task.title);
+    return change;
+  };
+  await runSync(store, { sources: ['github'], settings, fetch, now: new Date('2026-12-08T10:00:00Z') });
+  assert.deepEqual(writes, ['One', 'Two', 'Three']);
+  assert.equal(store.events.length, 0, 'the first read of a project is not news');
+
+  // Nothing changed: nothing is written, but every task was seen, so none is retired as gone.
+  writes.length = 0;
+  store.reads.scopeTasks = 0;
+  await runSync(store, { sources: ['github'], settings, fetch, now: new Date('2026-12-08T10:02:00Z') });
+  assert.deepEqual(writes, []);
+  assert.equal(store.reads.scopeTasks, 1, 'the project is read once, not once per task');
+  assert.deepEqual(store.tasks.map((task) => [task.state, task.seen_at]), [['open', '2026-12-08 10:02:00'], ['open', '2026-12-08 10:02:00'], ['open', '2026-12-08 10:02:00']]);
+
+  // One title changed and one issue closed: the first is written, the second is retired, the third is left alone.
+  issues[0].title = 'One, renamed';
+  issues.splice(1, 1);
+  await runSync(store, { sources: ['github'], settings, fetch, now: new Date('2026-12-08T10:04:00Z') });
+  assert.deepEqual(writes, ['One, renamed']);
+  assert.deepEqual(store.tasks.map((task) => [task.title, task.state]), [['One, renamed', 'open'], ['Two', 'done'], ['Three', 'open']]);
+  assert.equal(store.tasks[1].vanished, true);
+
+  // A task that comes back is written again, as it was marked gone.
+  issues.push({ number: 2, title: 'Two', state: 'open' });
+  writes.length = 0;
+  await runSync(store, { sources: ['github'], settings, fetch, now: new Date('2026-12-08T10:06:00Z') });
+  assert.deepEqual(writes, ['Two']);
+  assert.deepEqual(store.tasks.map((task) => [task.title, task.state, Boolean(task.vanished)]), [['One, renamed', 'open', false], ['Two', 'open', false], ['Three', 'open', false]]);
+});

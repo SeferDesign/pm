@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { addPullRequestStatus } from '../pulls.js';
 import { mapLimit, tooMany } from './limits.js';
 
@@ -42,17 +43,12 @@ export function mapIssue(repo, issue) {
  * The open pull requests `login` wrote or has been asked to review, as tasks: a pull request is yours without being assigned to you.
  * (Asked to review means a review request still waiting: it drops off the list once you have reviewed.)
  */
-async function fetchOwnPulls(repo, login, { token, fetch, maxPages }) {
+async function fetchOwnPulls(repo, login, { token, fetch, maxPages, etags }) {
   const mine = String(login).toLowerCase();
   const tasks = [];
   for (let page = 1; page <= maxPages; page += 1) {
     const query = new URLSearchParams({ state: 'open', per_page: '100', page: String(page) });
-    const response = await fetch(`https://api.github.com/repos/${repo}/pulls?${query}`, { headers: headersFor(token), signal: AbortSignal.timeout(20_000) });
-    if (!response.ok) {
-      const body = await response.json().catch(() => null);
-      throw Object.assign(new Error(`GitHub ${repo}: ${body?.message || `HTTP ${response.status}`}`), { status: response.status });
-    }
-    const pulls = await response.json();
+    const pulls = await getList(`https://api.github.com/repos/${repo}/pulls?${query}`, { token, fetch, etags, repo });
     for (const pull of pulls) {
       const involved = [pull.user?.login, ...(pull.requested_reviewers || []).map((user) => user.login)].some((name) => String(name).toLowerCase() === mine);
       if (involved) tasks.push(mapIssue(repo, { ...pull, pull_request: {} }));
@@ -62,31 +58,74 @@ async function fetchOwnPulls(repo, login, { token, fetch, maxPages }) {
   throw tooMany(`GitHub ${repo}`, maxPages * 100);
 }
 
+/**
+ * What GitHub last answered to a list, by token and address, with the ETag it came with. Asked again with `If-None-Match`, GitHub
+ * answers 304 when nothing changed, and does not count that against the rate limit. Kept in memory: a restart reads everything once.
+ */
+export function createEtagCache({ limit = 300, maxAgeMs = 30 * 60_000, now = Date.now } = {}) {
+  const held = new Map();
+  return {
+    // An answer is trusted for half an hour at most, then read in full once: a change an ETag did not show cannot last longer than that.
+    get(key) {
+      const entry = held.get(key);
+      return entry && now() - entry.at < maxAgeMs ? entry : undefined;
+    },
+    set(key, entry) {
+      held.delete(key);
+      held.set(key, { at: now(), ...entry });
+      // The least recently used go first, so the cache cannot grow without end.
+      while (held.size > limit) held.delete(held.keys().next().value);
+    },
+    get size() { return held.size; }
+  };
+}
+const sharedEtags = createEtagCache();
+
+/**
+ * One page of a list, as JSON. With a cache, a page GitHub has answered before is asked for again only if it changed. A cache is per
+ * token: what two accounts may see can differ, so their ETags are not shared (and the token itself is never kept, only its hash).
+ */
+async function getList(url, { token, fetch, etags, repo }) {
+  const key = etags ? `${createHash('sha256').update(token).digest('hex').slice(0, 16)} ${url}` : null;
+  const held = key ? etags.get(key) : null;
+  const headers = { ...headersFor(token), ...(held && { 'If-None-Match': held.etag }) };
+  const response = await fetch(url, { headers, signal: AbortSignal.timeout(20_000) });
+  if (held && response.status === 304) {
+    // Kept in use, with the time it was last read in full.
+    etags.set(key, held);
+    return held.body;
+  }
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    throw Object.assign(new Error(`GitHub ${repo}: ${body?.message || `HTTP ${response.status}`}`), { status: response.status });
+  }
+  const body = await response.json();
+  const etag = response.headers?.get?.('etag');
+  if (key && etag) etags.set(key, { etag, body });
+  return body;
+}
+
 const headersFor = (token) => ({ Accept: 'application/vnd.github+json', Authorization: `Bearer ${token}`, 'User-Agent': 'seferpm', 'X-GitHub-Api-Version': '2022-11-28' });
 
 /**
  * Open issues and pull requests; with `assignee` (a login), those assigned to that person, plus the pull requests that person wrote or
- * was asked to review. The array carries a `note` when something could not be read in full (see addPullRequestStatus).
+ * was asked to review. The array carries a `note` when something could not be read in full (see addPullRequestStatus). The lists are asked
+ * for with their ETags (`etags`, shared by default; null turns it off), so a repository that did not change costs no rate limit.
  */
-export async function fetchRepoIssues(repo, { token, fetch = globalThis.fetch, maxPages = 10, assignee = null } = {}) {
+export async function fetchRepoIssues(repo, { token, fetch = globalThis.fetch, maxPages = 10, assignee = null, etags = sharedEtags } = {}) {
   if (!token) throw new Error('No GitHub token is set (GITHUB_TOKEN)');
   const readIssues = async () => {
     const tasks = [];
     for (let page = 1; page <= maxPages; page += 1) {
       const query = new URLSearchParams({ state: 'open', per_page: '100', page: String(page), ...(assignee && { assignee }) });
-      const response = await fetch(`https://api.github.com/repos/${repo}/issues?${query}`, { headers: headersFor(token), signal: AbortSignal.timeout(20_000) });
-      if (!response.ok) {
-        const body = await response.json().catch(() => null);
-        throw Object.assign(new Error(`GitHub ${repo}: ${body?.message || `HTTP ${response.status}`}`), { status: response.status });
-      }
-      const issues = await response.json();
+      const issues = await getList(`https://api.github.com/repos/${repo}/issues?${query}`, { token, fetch, etags, repo });
       tasks.push(...issues.map((issue) => mapIssue(repo, issue)));
       if (issues.length < 100) return tasks;
     }
     throw tooMany(`GitHub ${repo}`, maxPages * 100);
   };
   // The pull requests that are yours are read while the assigned issues are (they are two lists, joined below).
-  const [tasks, own] = await Promise.all([readIssues(), assignee ? fetchOwnPulls(repo, assignee, { token, fetch, maxPages }) : []]);
+  const [tasks, own] = await Promise.all([readIssues(), assignee ? fetchOwnPulls(repo, assignee, { token, fetch, maxPages, etags }) : []]);
   const known = new Set(tasks.map((task) => task.number));
   tasks.push(...own.filter((task) => !known.has(task.number)));
   // Parents (issues) and checks (pull requests) are asked about different tasks, so they are asked together.

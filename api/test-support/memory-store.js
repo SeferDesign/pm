@@ -2,10 +2,14 @@
 import { externalKey, prStatus } from '../src/db/store.js';
 import { idleDays } from '../src/db/store/shared.js';
 import { clearedHold, holdOf } from '../src/holds.js';
+import { isDeepStrictEqual } from 'node:util';
+import { launchWaiter } from '../src/launch-wait.js';
 import { createAccountsMemory } from './memory-accounts.js';
 
 export class MemoryStore {
   constructor() {
+    // How often a sync read a whole scope and said what it left alone, for the tests that count.
+    this.reads = { scopeTasks: 0, touchTasks: 0 };
     this.clients = [];
     this.projects = [];
     this.tasks = [];
@@ -104,11 +108,26 @@ export class MemoryStore {
   event(task, kind, detail = null) {
     this.events.push({ id: this.events.length + 1, task_id: task.id ?? null, client_id: task.client_id, project_id: task.project_id ?? null, source: task.source, kind, title: task.title, detail, created_at: this.clock() });
   }
-  async upsertTask(task, { quiet = false } = {}) {
+  // The tasks of a scope by source and id, as MySqlStore's `scopeTasks` gives them, and what a write leaves alone when it is `known`.
+  async scopeTasks(scope) {
+    this.reads.scopeTasks += 1;
+    return new Map(this.tasks.filter((task) => task.scope === scope).map((task) => [`${task.source}:${task.external_id}`, task]));
+  }
+  async touchTasks(ids, seenAt) {
+    this.reads.touchTasks += 1;
+    for (const task of this.tasks.filter((item) => ids.includes(item.id))) task.seen_at = seenAt;
+  }
+  async upsertTask(task, { quiet = false, known = null } = {}) {
     const existing = this.tasks.find((item) => item.source === task.source && item.external_id === task.external_id);
     if (existing) {
       const was = { state: existing.state, status: existing.status };
       const previous = { state: existing.state, status: existing.status, vanished: Boolean(existing.vanished), pr_checks: existing.pr_checks ?? null, pr_review: existing.pr_review ?? null, pr_threads: existing.pr_threads ?? null };
+      const held = known?.get(`${task.source}:${task.external_id}`);
+      known?.delete(`${task.source}:${task.external_id}`);
+      if (held && !existing.vanished && !(existing.hold && String(task.status) !== existing.hold_status) && was.state === task.state
+        && Object.entries(task).every(([key, value]) => key === 'seen_at' || isDeepStrictEqual(existing[key] ?? null, value ?? null))) {
+        return { id: existing.id, created: false, previous, unchanged: true };
+      }
       Object.assign(existing, task, { vanished: false });
       if (existing.hold && String(task.status) !== existing.hold_status) Object.assign(existing, clearedHold);
       if (task.state === 'done' && was.state !== 'done') existing.completed_at = this.clock();
@@ -130,9 +149,6 @@ export class MemoryStore {
   async acknowledgeAssignment(id) {
     const task = this.tasks.find((item) => item.id === id);
     if (task?.assigned_at) task.assigned_ack_at = this.clock();
-  }
-  async scopeSize(scope) {
-    return this.tasks.filter((task) => task.scope === scope).length;
   }
   async retireStaleTasks(scope, seenBefore) {
     let count = 0;
@@ -232,6 +248,7 @@ export class MemoryStore {
   async createLaunch({ taskId = null, projectId = null, action, title, options = null }) {
     const launch = { id: this.launches.length + 1, task_id: taskId, project_id: projectId, action, title, options, status: 'queued' };
     this.launches.push(launch);
+    launchWaiter.wake();
     return launch;
   }
   async getLaunch(id) {
@@ -326,6 +343,9 @@ export class MemoryStore {
   }
   async pruneLaunches() {
     return 0;
+  }
+  async hasQueuedLaunch() {
+    return this.launches.some((item) => item.status === 'queued');
   }
   async claimLaunch() {
     const launch = this.launches.find((item) => item.status === 'queued');

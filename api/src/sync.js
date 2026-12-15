@@ -54,13 +54,19 @@ async function syncRemote(store, source, { projects, read, scopeOf, now, partial
       const { tasks, error: readError } = await reads[index];
       if (readError) throw readError;
       // A project's first read is not news: its tasks are not "new", they are just new to pm.
-      const quiet = (await store.scopeSize(scope)) === 0;
+      // What the scope holds is read once, so a task that has not changed is neither looked up nor written on its own.
+      const known = await store.scopeTasks(scope);
+      const quiet = known.size === 0;
+      const unchanged = [];
       for (const task of tasks) {
         const full = { ...task, client_id: project.client_id, project_id: project.id, source, scope, seen_at: seenAt };
-        const change = await store.upsertTask(full, { quiet });
+        const change = await store.upsertTask(full, { quiet, known });
+        if (change?.unchanged) unchanged.push(change.id);
         // What this change to the task means for someone (checks, a review, a new assignment). Telling them never fails the sync.
         if (!quiet && change && observe) await observe({ task: full, change, project }).catch(() => {});
       }
+      // The ones left alone were seen too: said once, before what was not seen is retired.
+      await store.touchTasks(unchanged, seenAt);
       // What left the list stays as done for a month, so "what did I finish" has an answer.
       await store.retireStaleTasks(scope, seenAt);
       count += tasks.length;
@@ -116,9 +122,9 @@ export function runSync(store, options = {}) {
 }
 
 /** `sync github: 41 tasks, 7 requests, 2.4 s` for each source read, when SYNC_TIMING=1: the numbers to look at before making a sync cheaper. */
-function logTiming(source, { partial, count, requests, began, failed = false }) {
+function logTiming(source, { partial, count, requests, unchanged = 0, began, failed = false }) {
   if (process.env.SYNC_TIMING !== '1') return;
-  console.info(`sync ${source}${partial ? ' (some projects)' : ''}: ${count} tasks, ${requests} requests, ${((performance.now() - began) / 1000).toFixed(1)} s${failed ? ', failed' : ''}`);
+  console.info(`sync ${source}${partial ? ' (some projects)' : ''}: ${count} tasks, ${requests} requests${unchanged ? ` (${unchanged} not modified)` : ''}, ${((performance.now() - began) / 1000).toFixed(1)} s${failed ? ', failed' : ''}`);
 }
 
 async function runSyncNow(store, { sources = sourceNames, projectIds = null, settings = syncSettings(), fetch: baseFetch = globalThis.fetch, now = new Date() } = {}) {
@@ -128,7 +134,9 @@ async function runSyncNow(store, { sources = sourceNames, projectIds = null, set
   const rates = new Map();
   // How many requests each source took this sync, for the timing line (SYNC_TIMING=1).
   const requests = new Map();
-  const fetch = watchRateLimits(baseFetch, rates, requests);
+  // And how many of them a source answered "nothing changed" (304), which sends nothing and is not counted against GitHub's allowance.
+  const notModified = new Map();
+  const fetch = watchRateLimits(baseFetch, rates, requests, notModified);
   const remote = (await store.projectsWithRemoteSources()).filter((project) => !partial || projectIds.includes(project.id));
   const credentials = remote.length ? await loadCredentials(store, settings, { fetch }) : { github: [], clickup: [], linear: [], jira: [], bitbucket: [] };
   // The GitHub accounts' logins tell which pull requests are yours; what a change to a task means is recorded as a notification.
@@ -227,11 +235,11 @@ async function runSyncNow(store, { sources = sourceNames, projectIds = null, set
     const began = performance.now();
     try {
       const { count, message } = await jobs[source]();
-      logTiming(source, { partial, count, requests: requests.get(source) || 0, began });
+      logTiming(source, { partial, count, requests: requests.get(source) || 0, unchanged: notModified.get(source) || 0, began });
       if (!partial) await store.syncFinished(source, { ok: true, count, message, rate: rates.get(source) });
       results[source] = { ok: true, count, message };
     } catch (error) {
-      logTiming(source, { partial, count: error.count || 0, requests: requests.get(source) || 0, began, failed: true });
+      logTiming(source, { partial, count: error.count || 0, requests: requests.get(source) || 0, unchanged: notModified.get(source) || 0, began, failed: true });
       if (!partial) await store.syncFinished(source, { ok: false, count: error.count || 0, message: error.message, rate: rates.get(source) });
       results[source] = { ok: false, count: error.count || 0, message: error.message };
     }

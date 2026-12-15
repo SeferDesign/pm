@@ -5,6 +5,7 @@ import { startSyncWorker } from './jobs/sync-worker.js';
 import { startNotificationWorker } from './jobs/notification-worker.js';
 import { startAutoPlanWorker } from './jobs/auto-plan-worker.js';
 import { createNotifier } from './notifications/service.js';
+import { launchWaiter } from './launch-wait.js';
 import { pulse } from './pulse.js';
 import { createLatestRelease } from './release.js';
 import { closePool, getPool } from './db/pool.js';
@@ -33,6 +34,7 @@ const PORT = process.env.PORT || 3000;
 
 const server = serveWithShutdown(app, PORT, {
   onListening: () => console.log(`API listening on http://localhost:${PORT}`),
+  onStopping: () => launchWaiter.releaseAll(),
   cleanup: async () => { stopSync(); stopNotifications(); stopAutoPlan(); await closePool(); }
 });
 process.removeAllListeners('unhandledRejection');

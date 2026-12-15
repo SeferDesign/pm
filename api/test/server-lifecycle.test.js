@@ -43,6 +43,16 @@ test('stopping finishes the requests being served, then cleans up and exits', as
   assert.deepEqual(events, ['cleanup', 'exit 0']);
 });
 
+test('stopping tells the requests held open on purpose to answer, so they do not outlast the grace period', async () => {
+  const signals = new EventEmitter();
+  const events = [];
+  const server = serveWithShutdown(express(), 0, { onStopping: () => events.push('stopping'), cleanup: async () => events.push('cleanup'), exit: () => events.push('exit'), signals, log: quiet });
+  await new Promise((resolve) => server.once('listening', resolve));
+  signals.emit('SIGTERM');
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  assert.deepEqual(events, ['stopping', 'cleanup', 'exit']);
+});
+
 test('a stray rejection is logged and the API keeps serving; an uncaught exception stops it cleanly', () => {
   const signals = new EventEmitter();
   const logged = [];

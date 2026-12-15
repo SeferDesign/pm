@@ -1,5 +1,6 @@
 import { cookies } from 'next/headers';
-import { getApiData, requestLocale } from '../lib/api.js';
+import { getApiData, requestLocale, sessionToken } from '../lib/api.js';
+import { readShellData } from '../lib/shell-data.js';
 import { themeCookie, themeOf } from '../lib/theme.js';
 import { LocaleProvider } from '../components/LocaleProvider.js';
 import AppShell from '../components/AppShell.js';
@@ -22,9 +23,9 @@ export function generateMetadata() {
 }
 
 export default async function RootLayout({ children }) {
-  const [session, locale] = await Promise.all([getApiData('/auth/session'), requestLocale()]);
-  // Only asked of someone signed in, and the sidebar simply opens unfolded if it cannot be read.
-  const preferences = session.data?.user ? await getApiData('/preferences') : {};
+  // The session and the preferences are asked for together (lib/shell-data.js); the sidebar simply opens unfolded if they cannot be
+  // read. The page's own fetches do not wait for this: Next.js renders a page alongside its layout.
+  const { session, locale, preferences } = await readShellData({ get: getApiData, token: sessionToken, locale: requestLocale });
   const theme = themeOf((await cookies()).get(themeCookie)?.value);
   return (
     <html lang="en" data-theme={theme === 'system' ? undefined : theme}>
