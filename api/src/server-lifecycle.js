@@ -8,7 +8,7 @@ export const HEADERS_TIMEOUT_MS = 66_000;
 export const SHUTDOWN_GRACE_MS = 10_000;
 
 /** Starts `app` listening, tuned for a proxy, and stops it cleanly on SIGTERM and SIGINT. Returns the server. */
-export function serveWithShutdown(app, port, { onListening, cleanup = async () => {}, log = console, exit = process.exit, signals = process } = {}) {
+export function serveWithShutdown(app, port, { onListening, onStopping = () => {}, cleanup = async () => {}, log = console, exit = process.exit, signals = process } = {}) {
   const server = app.listen(port, onListening);
   server.keepAliveTimeout = KEEP_ALIVE_MS;
   server.headersTimeout = HEADERS_TIMEOUT_MS;
@@ -17,6 +17,8 @@ export function serveWithShutdown(app, port, { onListening, cleanup = async () =
     if (stopping) return;
     stopping = true;
     log.log(`pm api stopping (${reason})`);
+    // Requests held open on purpose (the agent's long poll) answer now instead of running into the grace period.
+    onStopping();
     // Anything still running after the grace period is cut off, so a hung request cannot hold a deploy up.
     const force = setTimeout(() => { log.error('pm api did not stop in time; exiting'); exit(1); }, SHUTDOWN_GRACE_MS);
     force.unref();

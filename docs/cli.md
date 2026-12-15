@@ -79,7 +79,7 @@ The web and Apple apps' launch buttons queue a launch; `pm agent` runs them on y
 
 | Command | |
 | --- | --- |
-| `pm agent` | Poll every two seconds and run launches, until Ctrl-C. Also shows the Finder dialogs behind the web app's **Choose…** buttons, runs AI questions, keeps notes in step and reads agent usage. While the Mac or iPhone app is open on screen (pm tells the agent in each poll) it keeps the Mac's side closer in step: `~/.pm/notes/` every 5 seconds instead of 15, and T3 threads checked every 10 instead of 30. |
+| `pm agent` | Ask the API for launches and run them, until Ctrl-C. The request is a long poll: the API holds it (up to 25 seconds, or until the agent's next chore is due) and answers the moment a launch is queued, so a launch starts at once without the agent asking every two seconds; against an older API that answers at once, it asks every two seconds as before. Also shows the Finder dialogs behind the web app's **Choose…** buttons, runs AI questions, keeps notes in step and reads agent usage. While the Mac or iPhone app is open on screen (pm tells the agent in each answer, and answers early when an app is opened or closed) it keeps the Mac's side closer in step: `~/.pm/notes/` every 5 seconds instead of 15, and T3 threads checked every 10 instead of 30. |
 | `pm agent --once` | Run at most one queued launch. |
 | `pm agent install` | Run it in the background and at login (launchd job `com.seferdesign.pm-agent`, with your current PATH). Log: `~/.pm/agent.log`. Run it again after reinstalling pm or changing PATH. |
 | `pm agent uninstall` | Stop and remove it. |

@@ -31,10 +31,32 @@ fn every(viewing: bool, idle: u64, open: u64) -> Duration {
     Duration::from_secs(if viewing { open } else { idle })
 }
 
-/// Claims and runs at most one launch. Returns whether there was one. `viewing` is set to whether the API says an app is open.
-pub fn step(api: &Api, host: &str, editor: Option<&str>, out: &Out, viewing: &Cell<bool>) -> Result<bool> {
-    let claim = api.post("/launches/claim", &json!({ "host": host }))?;
-    viewing.set(claim.get("viewing").and_then(Value::as_bool).unwrap_or(false));
+/// The longest the API is asked to hold a claim (it holds no longer than this either).
+const MAX_HOLD: u64 = 25;
+
+/// How long a claim can be held: until the soonest of the agent's chores is due (each is `(idle, open, since it last ran)`), and
+/// never more than `MAX_HOLD`. 0 when one is due now.
+fn hold_for(viewing: bool, chores: &[(u64, u64, Duration)]) -> u64 {
+    chores.iter()
+        .map(|(idle, open, since)| every(viewing, *idle, *open).saturating_sub(*since).as_secs_f64().ceil() as u64)
+        .min().unwrap_or(MAX_HOLD).min(MAX_HOLD)
+}
+
+/// What a claim learned about the API, besides the launch.
+#[derive(Default)]
+pub struct Poll {
+    /// Whether an app is open on someone's screen.
+    pub viewing: Cell<bool>,
+    /// Whether the API held the claim (a long poll). An older API answers at once, and the agent then pauses itself.
+    pub held: Cell<bool>,
+}
+
+/// Claims and runs at most one launch. Returns whether there was one. `poll` is set to what the API says. While nothing is queued
+/// the API holds the claim for up to `wait` seconds and answers the moment a launch is queued (or an app is opened or closed).
+pub fn step(api: &Api, host: &str, editor: Option<&str>, out: &Out, poll: &Poll, wait: u64) -> Result<bool> {
+    let claim = api.post("/launches/claim", &json!({ "host": host, "wait": wait, "viewing": poll.viewing.get() }))?;
+    poll.viewing.set(claim.get("viewing").and_then(Value::as_bool).unwrap_or(false));
+    poll.held.set(claim.get("long_poll").and_then(Value::as_bool).unwrap_or(false));
     let Some(queued) = claim.get("launch").filter(|launch| !launch.is_null()) else { return Ok(false) };
     let id = queued.get("id").and_then(Value::as_i64).context("the claimed launch has no id")?;
     let name = queued.get("action").and_then(Value::as_str).unwrap_or("");
@@ -181,13 +203,13 @@ pub fn watch_threads(api: &Api) -> Result<()> {
     Ok(())
 }
 
-/// Polls every two seconds, forever (or once with `once`). A dropped connection is retried, not fatal. While an app is open the
-/// notes are kept in step every 5 seconds (not 15) and threads are checked every
-/// 10 (not 30). The cloud keeps the sources themselves fresh (and more often while an app is open).
+/// Asks the API for launches, forever (or once with `once`): the request is held until one is queued, up to 25 seconds or until the
+/// agent's next chore is due (an API that does not hold it is asked every two seconds). A dropped connection is retried, not fatal.
+/// While an app is open the notes are kept in step every 5 seconds (not 15) and threads are checked every 10 (not 30). The cloud keeps the sources themselves fresh (and more often while an app is open).
 pub fn run(api: &Api, editor: Option<&str>, once: bool, out: &Out) -> Result<()> {
     let host = hostname();
     if once {
-        let ran = step(api, &host, editor, out, &Cell::new(false))?;
+        let ran = step(api, &host, editor, out, &Poll::default(), 0)?;
         out.done(if ran { "" } else { "Nothing queued." }, json!({ "ran": ran }));
         return Ok(());
     }
@@ -196,7 +218,8 @@ pub fn run(api: &Api, editor: Option<&str>, once: bool, out: &Out) -> Result<()>
     let mut last_threads = Instant::now() - Duration::from_secs(60);
     let mut last_own_notes = Instant::now() - Duration::from_secs(3600);
     let mut own_notes_error = String::new();
-    let viewing = Cell::new(false);
+    let poll = Poll::default();
+    let viewing = &poll.viewing;
     // What agents used is read from this Mac's logs every ten minutes (every two while an app is open) and sent to pm.
     let mut last_usage = Instant::now() - Duration::from_secs(3600);
     let mut usage_cache = crate::usage::Cache::default();
@@ -241,7 +264,8 @@ pub fn run(api: &Api, editor: Option<&str>, once: bool, out: &Out) -> Result<()>
                 eprintln!("pm agent: could not check threads: {error:#}");
             }
         }
-        match step(api, &host, editor, out, &viewing) {
+        let wait = hold_for(viewing.get(), &[(600, 120, last_usage.elapsed()), (15, 5, last_own_notes.elapsed()), (30, 10, last_threads.elapsed())]);
+        match step(api, &host, editor, out, &poll, wait) {
             Ok(true) => continue,
             Ok(false) => last_error.clear(),
             Err(error) => {
@@ -253,7 +277,10 @@ pub fn run(api: &Api, editor: Option<&str>, once: bool, out: &Out) -> Result<()>
                 std::thread::sleep(Duration::from_secs(3));
             }
         }
-        std::thread::sleep(Duration::from_secs(2));
+        // An API that held the claim has already waited; one that did not is asked again in two seconds.
+        if !poll.held.get() {
+            std::thread::sleep(Duration::from_secs(2));
+        }
     }
 }
 
@@ -359,6 +386,20 @@ mod tests {
     fn the_agent_works_faster_while_an_app_is_open() {
         assert_eq!(every(false, 15, 5), Duration::from_secs(15));
         assert_eq!(every(true, 15, 5), Duration::from_secs(5));
+    }
+
+    #[test]
+    fn a_claim_is_held_until_the_next_chore_is_due() {
+        let secs = Duration::from_secs;
+        // Nothing is due for a while: hold as long as allowed.
+        assert_eq!(hold_for(false, &[(600, 120, secs(10)), (15, 5, secs(0)), (30, 10, secs(0))]), 15);
+        assert_eq!(hold_for(false, &[(600, 120, secs(10)), (60, 5, secs(0))]), 25);
+        // The soonest chore sets it, rounded up, and an app being open shortens it.
+        assert_eq!(hold_for(false, &[(15, 5, secs(12)), (30, 10, secs(0))]), 3);
+        assert_eq!(hold_for(true, &[(15, 5, Duration::from_millis(1500)), (30, 10, secs(0))]), 4);
+        // A chore due now means no waiting.
+        assert_eq!(hold_for(false, &[(15, 5, secs(15))]), 0);
+        assert_eq!(hold_for(false, &[(15, 5, secs(60))]), 0);
     }
 
     #[test]

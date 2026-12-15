@@ -2,6 +2,7 @@
 import { externalKey, prStatus } from '../src/db/store.js';
 import { idleDays } from '../src/db/store/shared.js';
 import { clearedHold, holdOf } from '../src/holds.js';
+import { launchWaiter } from '../src/launch-wait.js';
 import { createAccountsMemory } from './memory-accounts.js';
 
 export class MemoryStore {
@@ -232,6 +233,7 @@ export class MemoryStore {
   async createLaunch({ taskId = null, projectId = null, action, title, options = null }) {
     const launch = { id: this.launches.length + 1, task_id: taskId, project_id: projectId, action, title, options, status: 'queued' };
     this.launches.push(launch);
+    launchWaiter.wake();
     return launch;
   }
   async getLaunch(id) {
@@ -326,6 +328,9 @@ export class MemoryStore {
   }
   async pruneLaunches() {
     return 0;
+  }
+  async hasQueuedLaunch() {
+    return this.launches.some((item) => item.status === 'queued');
   }
   async claimLaunch() {
     const launch = this.launches.find((item) => item.status === 'queued');

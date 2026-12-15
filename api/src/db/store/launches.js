@@ -1,10 +1,13 @@
 import { isoTime, json, presentLaunch } from './shared.js';
+import { launchWaiter } from '../../launch-wait.js';
 
 // Launches: part of the flat MySqlStore API (see ../store.js).
 export const launchesMethods = {
   async createLaunch({ taskId = null, projectId = null, action, title, options = null }) {
     const [result] = await this.pool.query('INSERT INTO launches (task_id, project_id, action, title, options) VALUES (?, ?, ?, ?, ?)',
       [taskId, projectId, action, String(title || '').slice(0, 1024), options ? JSON.stringify(options) : null]);
+    // A claim the agent is holding answers now.
+    launchWaiter.wake();
     return this.getLaunch(result.insertId);
   },
 
@@ -50,6 +53,12 @@ export const launchesMethods = {
       if (result.affectedRows) return this.getLaunch(next.id);
     }
     return null;
+  },
+
+  /** Whether a launch is waiting for an agent (a held claim looks, in case another API process queued it). */
+  async hasQueuedLaunch() {
+    const [row] = await this.query("SELECT 1 AS queued FROM launches WHERE status = 'queued' LIMIT 1");
+    return Boolean(row);
   },
 
   /** Links from a task's earlier successful launches of one kind (its T3 threads), newest first. */
