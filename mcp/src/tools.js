@@ -74,7 +74,7 @@ export const tools = [
   },
   {
     name: 'list_tasks', access: 'read', annotations: read, title: 'List tasks',
-    description: 'List tasks from every source (GitHub, ClickUp, Linear, Jira, Bitbucket), most important first. Each has its title, state (open, active or done) and, for a done one, its outcome (completed or not_planned), source, client, project, due and planned days, estimate, whether it is starred, and its pull request standing if it has one. Filter by client, project, source, state, starred, planned or due (scheduled), stale, or text.',
+    description: 'List tasks from every source (GitHub, ClickUp, Linear, Jira, Bitbucket), most important first. Each has its title, state (open, active or done) and, for a done one, its outcome (completed or not_planned), source, client, project, due and planned days, estimate, whether it is starred, and its pull request standing if it has one (not its description: get_task has that). Filter by client, project, source, state, starred, planned or due (scheduled), stale, or text.',
     input: {
       client: ref('client').optional(), project: ref('project').optional(),
       source: z.enum(['github', 'clickup', 'linear', 'jira', 'bitbucket']).optional(),
