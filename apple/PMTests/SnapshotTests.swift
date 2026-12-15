@@ -239,8 +239,17 @@ struct SnapshotTests {
         [{"id":1,"path":"a.md","title":"Call with Globex about the redirect","version":1,"tie":"task","task":{"id":1,"title":"Fix the checkout redirect","external_id":"#412","source":"github"},"updated_at":"2026-12-12T09:00:00Z"},
          {"id":2,"path":"b.md","title":"Checkout edge cases","version":1,"tie":"task","task":{"id":1,"title":"Fix the checkout redirect","external_id":"#412","source":"github"},"updated_at":"2026-12-10T09:00:00Z"}]
         """##.utf8))
+        let detail = try decoder.decode(TaskDetail.self, from: Data(##"""
+        {"id":1,"title":"Fix the checkout redirect","source":"github","state":"active","focus":false,"kind":"issue","pr_url":"https://github.com/globex/shop/pull/412",
+         "pr_status":{"checks":"failing","review":"changes_requested","threads":2},
+         "pull_requests":[{"id":2,"title":"Fix redirect","source":"github","state":"open","focus":false,"kind":"pr","url":"https://github.com/globex/shop/pull/412","updated_at":"2026-12-14T08:00:00Z"}],
+         "thread_states":[{"id":1,"thread_id":"t1","pr_url":"https://github.com/globex/shop/pull/412","pr_state":"open","checked_at":"2026-12-14T08:00:00Z"},
+                          {"id":2,"thread_id":"t2","pr_url":"https://github.com/globex/shop/pull/398","pr_state":"merged","checked_at":"2026-12-13T08:00:00Z"}]}
+        """##.utf8))
         let page = ScrollView {
             VStack(alignment: .leading, spacing: 12) {
+                TaskPullRequestsSection(task: task, pulls: detail.pulls, pictures: TaskPicturesLoader())
+                Divider().overlay(Theme.divider)
                 TaskThreadsSection(task: task, threads: threads)
                 Divider().overlay(Theme.divider)
                 TaskNotesBlock(taskId: 1, notes: notes, new: {}, open: { _ in })
@@ -248,7 +257,32 @@ struct SnapshotTests {
             .padding(20)
         }
         for dark in [false, true] {
-            await renderInWindow(page, name: "task-sections", dark: dark, size: CGSize(width: 440, height: 380))
+            await renderInWindow(page, name: "task-sections", dark: dark, size: CGSize(width: 440, height: 480))
+        }
+    }
+
+    /// A task's whole page on the Mac: the title with its status, the due day and history with the client and project, the buttons, then the
+    /// pull requests (each with its screenshots), the agents, the description and the rest, in that order.
+    @MainActor @Test func drawsATasksPage() async throws {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let day = { (offset: Int) in Day.string(Calendar.current.date(byAdding: .day, value: offset, to: .now) ?? .now) }
+        let detail = try decoder.decode(TaskDetail.self, from: Data("""
+        {"id":1,"title":"Fix the checkout redirect","body":"Customers who sign in during checkout land on the home page.\\n\\n* keep the cart\\n* return to the step they were on","source":"github","state":"active","status":"open","focus":false,"kind":"issue",
+         "client_name":"Globex","client_slug":"globex","client_color":"#c0392b","project_name":"Shop","project_slug":"shop","project_id":1,"project_repo_path":"/Users/example/shop",
+         "due_date":"\(day(3))","start_date":"\(day(-2))","source_updated_at":"\(ISO8601DateFormatter().string(from: .now.addingTimeInterval(-10_800)))","pr_url":"https://github.com/globex/shop/pull/412",
+         "pr_status":{"checks":"passing","review":"approved"},
+         "pull_requests":[{"id":2,"title":"Fix redirect","source":"github","state":"open","focus":false,"kind":"pr","url":"https://github.com/globex/shop/pull/412","updated_at":"\(ISO8601DateFormatter().string(from: .now.addingTimeInterval(-600)))","pr_status":{"checks":"passing","review":"approved"}}],
+         "thread_states":[{"id":1,"thread_id":"t1","link":"https://app.t3.codes/threads/e/t1","status":"working","pr_url":"https://github.com/globex/shop/pull/412","pr_state":"open","checked_at":"\(ISO8601DateFormatter().string(from: .now.addingTimeInterval(-600)))"},
+                          {"id":2,"thread_id":"t2","link":"https://app.t3.codes/threads/e/t2","status":"settled","pr_url":"https://github.com/globex/shop/pull/398","pr_state":"merged","checked_at":"\(ISO8601DateFormatter().string(from: .now.addingTimeInterval(-86_400)))"}]}
+        """.utf8))
+        let pictures = TaskPicturesLoader()
+        pictures.found = try decoder.decode(TaskPictures.self, from: Data(##"""
+        {"pictures":[{"url":"https://example.invalid/1.png","alt":"Phone","from":"pull_request","link":"https://github.com/globex/shop/pull/412"},{"url":"https://example.invalid/2.png","alt":"Desktop","from":"pull_request","link":"https://github.com/globex/shop/pull/412"}]}
+        """##.utf8))
+        for dark in [false, true] {
+            await renderInWindow(TaskDetailBody(detail: detail, pictures: pictures), name: "task-page", dark: dark, size: CGSize(width: 520, height: 900))
+            await renderInWindow(TaskDetailBody(detail: detail, pictures: pictures), name: "task-page-narrow", dark: dark, size: CGSize(width: 360, height: 1100))
         }
     }
 

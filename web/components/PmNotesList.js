@@ -41,7 +41,7 @@ export default function PmNotesList({ notes, pills = true, empty = 'No notes yet
   );
 }
 
-/** A client's, project's or task's notes, with a button for a new one. */
+/** A client's, project's or task's notes, with a button for a new one. `empty` is what it says with none (`null`: nothing, only the heading and the button). */
 export function NotesSection({ notes, new: newButton, title = 'Notes', empty = 'No notes yet.' }) {
   return (
     <section className="grid gap-2">
@@ -49,7 +49,7 @@ export function NotesSection({ notes, new: newButton, title = 'Notes', empty = '
         <h2 className="text-sm font-semibold">{title}</h2>
         {newButton}
       </div>
-      <PmNotesList notes={notes} pills={false} empty={empty} />
+      {notes.length || empty ? <PmNotesList notes={notes} pills={false} empty={empty} /> : null}
     </section>
   );
 }

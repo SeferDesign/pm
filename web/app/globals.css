@@ -372,6 +372,8 @@
   .markdown img { @apply my-2 h-auto max-w-full rounded-md; }
   .markdown .thumb { @apply my-1 mr-2 inline-block max-w-full cursor-zoom-in rounded-md border border-border bg-muted/30 p-0 align-top; }
   .markdown .thumb img { @apply my-0 block max-h-44 w-auto max-w-full rounded-md object-cover; }
+  .markdown.thumbs-small .thumb { @apply m-0; }
+  .markdown.thumbs-small .thumb img { @apply max-h-16; }
   .markdown table { @apply block w-full overflow-auto border-collapse text-xs; }
   .markdown :where(th, td) { @apply border border-border px-2 py-1 text-left align-top; }
   .markdown th { @apply bg-muted/50 font-medium; }

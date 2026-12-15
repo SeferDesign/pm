@@ -212,8 +212,13 @@ nonisolated struct TaskDetail: Decodable, Sendable {
     var branch: String?
     var subtasks: [PMTask]
     var threadStates: [TaskThread]
+    /// The open pull requests that name the task (the ones its agents opened are in `threadStates`).
+    var pullRequests: [PMTask]
 
-    private enum Keys: String, CodingKey { case prompt, branch, subtasks, threadStates }
+    /// Every pull request the task has, once each (see `TaskPullRequest.of`).
+    var pulls: [TaskPullRequest] { TaskPullRequest.of(self) }
+
+    private enum Keys: String, CodingKey { case prompt, branch, subtasks, threadStates, pullRequests }
 
     init(from decoder: Decoder) throws {
         task = try PMTask(from: decoder)
@@ -222,6 +227,7 @@ nonisolated struct TaskDetail: Decodable, Sendable {
         branch = try container.decodeIfPresent(String.self, forKey: .branch)
         subtasks = try container.decodeIfPresent([PMTask].self, forKey: .subtasks) ?? []
         threadStates = try container.decodeIfPresent([TaskThread].self, forKey: .threadStates) ?? []
+        pullRequests = try container.decodeIfPresent([PMTask].self, forKey: .pullRequests) ?? []
     }
 }
 

@@ -43,12 +43,99 @@ struct AgentRunRow: View {
     }
 }
 
-/// The agents working on a task, and the follow-ups for its pull request. pm follows threads in T3 Code only, so that is the app of every row. Each row says which app, what
-/// the thread is doing, opens the thread and its pull request, and says when pm last looked.
+/// A task's pull requests, the first section of its page: one row each. The first line is its state, its number (which opens it beside the
+/// page), where its checks and review stand, when pm last looked, and a link to it at its source; the second, small thumbnails of the
+/// screenshots in its description. Nothing for a task with none.
+struct TaskPullRequestsSection: View {
+    @Environment(AppSession.self) private var session
+    var task: PMTask
+    var pulls: [TaskPullRequest]
+    var pictures: TaskPicturesLoader
+
+    private func look(_ state: String) -> (icon: String, tint: Color) {
+        switch state {
+        case "merged": ("git-merge", Theme.accent)
+        case "closed": ("git-pull-request-closed", Theme.danger)
+        default: ("git-pull-request", Theme.success)
+        }
+    }
+
+    var body: some View {
+        if !pulls.isEmpty {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Pull requests").font(Theme.heading).padding(.top, 2)
+                // What to do about a failing or reviewed pull request. Following checks and review comments is GitHub's; a Bitbucket
+                // pull request is only shown.
+                if task.source == "github", let pr = task.prStatus {
+                    FlowLayout(spacing: 6) {
+                        Button("Re-run failed checks") { Task { await session.rerunChecks(task) } }.buttonStyle(.quiet).disabled(!pr.checksFailing)
+                        Menu {
+                            PullRequestMenuItems(task: task, status: pr)
+                        } label: { Label("Follow up", icon: "redo-2") }
+                        .menuStyle(.button).buttonStyle(.quiet).fixedSize()
+                    }
+                    .padding(.vertical, 2)
+                }
+                ForEach(pulls) { pull in
+                    VStack(alignment: .leading, spacing: 6) {
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: 10) {
+                                facts(pull)
+                                Spacer(minLength: 8)
+                                openButton(pull)
+                            }
+                            HStack(alignment: .top, spacing: 8) {
+                                FlowLayout(spacing: 8) { facts(pull) }
+                                Spacer(minLength: 0)
+                                openButton(pull)
+                            }
+                        }
+                        .font(Theme.small)
+                        TaskPictureStrip(loader: pictures, from: "pull_request", link: pull.url)
+                    }
+                    .padding(.vertical, 6)
+                    if pull.id != pulls.last?.id { Divider().overlay(Theme.divider) }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func facts(_ pull: TaskPullRequest) -> some View {
+        let look = look(pull.state)
+        Lucide(look.icon, size: 14).foregroundStyle(look.tint).accessibilityHidden(true)
+        PullRequestButton(taskId: task.id, url: pull.url) { Text(pull.number).font(Theme.small.weight(.medium)).foregroundStyle(Theme.primary) }
+        Text(pull.stateText).fontWeight(.medium).foregroundStyle(look.tint)
+        if pull.state == "open", let status = pull.status {
+            if let text = status.checksText { Text(text).foregroundStyle(status.checksFailing ? Theme.danger : status.checks == "passing" ? Theme.success : Theme.secondary) }
+            if let text = status.reviewText { Text(text).foregroundStyle(status.changesRequested ? Theme.danger : status.review == "approved" ? Theme.success : Theme.secondary) }
+            if let text = status.threadsText { Text(text).foregroundStyle(Theme.danger) }
+            if let text = status.conflictText { Text(text).foregroundStyle(Theme.danger) }
+        }
+        if let checked = pull.checkedAt.flatMap(ISO8601DateFormatter.moment) {
+            Text("checked \(checked.formatted(.relative(presentation: .named)))").foregroundStyle(Theme.tertiary).lineLimit(1)
+        }
+    }
+
+    @ViewBuilder private func openButton(_ pull: TaskPullRequest) -> some View {
+        if let link = URL(string: pull.url) {
+            // Icon-only so the whole pull request stays on one row in a narrow pane.
+            Link(destination: link) { Lucide("external-link").frame(width: 26, height: 22).contentShape(Rectangle()) }
+                .buttonStyle(.hoverIcon).foregroundStyle(Theme.secondary)
+                .accessibilityLabel("Open pull request \(pull.number)")
+                .help("Open the pull request where it lives")
+        }
+    }
+}
+
+/// The agents working on a task, the second section of its page. pm follows threads in T3 Code only, so that is the app of every row. Each row says which app, what
+/// the thread is doing, when pm last looked, and opens the thread; the screenshots the agent sent in its thread are small thumbnails under it.
+/// (Its pull requests are the section above.) The section holds the button that starts an agent, so an open task always has it.
 struct TaskThreadsSection: View {
     @Environment(AppSession.self) private var session
     var task: PMTask
     var threads: [TaskThread]
+    /// Where the screenshots come from; a row shows its own.
+    var pictures: TaskPicturesLoader? = nil
 
     private func tone(_ status: String?) -> Color {
         switch status {
@@ -66,7 +153,6 @@ struct TaskThreadsSection: View {
 
     private var content: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Divider().overlay(Theme.divider)
             HStack {
                 Text("Agents").font(Theme.heading)
                 Spacer(minLength: 8)
@@ -78,39 +164,25 @@ struct TaskThreadsSection: View {
                         .help(task.projectRepoPath == nil ? "Set a repository folder on the project first (on the web: project settings)." : "Starts an agent for this task in the app chosen in Settings or for the project, or opens the T3 Code thread already working on it")
                 }
             }
-            // Room between the hairline above and the button.
-            .padding(.top, 8)
-            // What to do about a failing or reviewed pull request. Following checks and review comments is GitHub's; a Bitbucket
-            // pull request is only shown.
-            if task.source == "github", let pr = task.prStatus {
-                FlowLayout(spacing: 6) {
-                    Button("Re-run failed checks") { Task { await session.rerunChecks(task) } }.buttonStyle(.quiet).disabled(!pr.checksFailing)
-                    Menu {
-                        PullRequestMenuItems(task: task, status: pr)
-                    } label: { Label("Follow up", icon: "redo-2") }
-                    .menuStyle(.button).buttonStyle(.quiet).fixedSize()
-                }
-                .padding(.vertical, 2)
-            }
-            if threads.isEmpty {
-                Text("No agents on this task yet.").font(Theme.small).foregroundStyle(Theme.secondary)
-            }
             Group {
                 ForEach(threads) { thread in
-                    // One row each, without the thread's title (it is nearly always the task's own): what it is doing, its pull request,
-                    // when pm last looked, and the button that opens it in T3 Code at the end. Only a very narrow pane wraps it.
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 10) {
-                            threadFacts(thread)
-                            Spacer(minLength: 8)
-                            openButton(thread)
+                    // One row each, without the thread's title (it is nearly always the task's own): what it is doing, when pm last looked,
+                    // and the button that opens it in T3 Code at the end. Only a very narrow pane wraps it. The screenshots it sent go under.
+                    VStack(alignment: .leading, spacing: 6) {
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: 10) {
+                                threadFacts(thread)
+                                Spacer(minLength: 8)
+                                openButton(thread)
+                            }
+                            VStack(alignment: .leading, spacing: 6) {
+                                FlowLayout(spacing: 8) { threadFacts(thread) }
+                                openButton(thread)
+                            }
                         }
-                        VStack(alignment: .leading, spacing: 6) {
-                            FlowLayout(spacing: 8) { threadFacts(thread) }
-                            openButton(thread)
-                        }
+                        .font(Theme.small)
+                        if let pictures { TaskPictureStrip(loader: pictures, from: "thread", link: thread.link) }
                     }
-                    .font(Theme.small)
                     .padding(.vertical, 6)
                     if thread.id != threads.last?.id { Divider().overlay(Theme.divider) }
                 }
@@ -124,9 +196,6 @@ struct TaskThreadsSection: View {
             Text(thread.statusText).lineLimit(1)
         }
         .foregroundStyle(tone(thread.status))
-        if let text = thread.prBrief, thread.prUrl != nil {
-            PullRequestButton(taskId: task.id, url: thread.prUrl) { Label(text, icon: "git-pull-request").lineLimit(1) }.foregroundStyle(Theme.accent)
-        }
         if let checked = thread.checkedAt.flatMap(ISO8601DateFormatter.moment) {
             Text("checked \(checked.formatted(.relative(presentation: .named)))").foregroundStyle(Theme.tertiary).lineLimit(1)
         }

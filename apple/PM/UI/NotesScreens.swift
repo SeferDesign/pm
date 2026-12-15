@@ -226,9 +226,7 @@ struct TaskNotesBlock: View {
                 #endif
                 Button(action: new) { Label("New note", icon: "plus") }.buttonStyle(.quiet)
             }
-            if notes.isEmpty {
-                Text("No notes yet.").font(Theme.small).foregroundStyle(Theme.secondary)
-            } else {
+            if !notes.isEmpty {
                 VStack(spacing: 0) {
                     ForEach(notes) { note in
                         Button { open(note.id) } label: { NoteRow(note: note, showOwner: false, showTask: false) }.buttonStyle(.plain)

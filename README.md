@@ -161,7 +161,7 @@ ask you, it waits for the pull request's checks to pass and merges it, or, when 
 branch. With **Merge when done** on, **Move to In Review when the pull request is merged** (also per project, off unless turned on) moves the task to its In Review status once `pm agent` sees the agent's pull request merged: Linear, ClickUp and Jira, where the team or list has such a status (GitHub has none, so nothing changes there). The New Task form has **Create task** and, for a project with a repository folder, **Create task & start agent**, which makes the task and starts an agent on it in one go (the same as pressing Start Agent on the new task; a project with several folders asks which to use). It ends with **Open a pull request when done** and **Merge when done** boxes, filled in from the project's settings
 and changeable for that one task.
 For a change people will see, the prompt also asks for a few screenshots: in the pull request when one is opened, otherwise as images in the agent's last reply.
-pm shows them on the task under *Agents* (see [docs/apple.md](docs/apple.md)): a pull request's are read from its description at GitHub, a reply's are
+pm shows them on the task as small thumbnails under its pull request and its agent (see [docs/apple.md](docs/apple.md)): a pull request's are read from its description at GitHub, a reply's are
 found in the T3 thread by `pm agent` and kept by pm.
 
 ## Command line

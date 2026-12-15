@@ -30,11 +30,5 @@ nonisolated struct TaskThread: Codable, Hashable, Identifiable, Sendable {
         return ["Pull request" + (number.map { " #\($0)" } ?? ""), state].compactMap { $0 }.joined(separator: " · ")
     }
 
-    /// "#150 · merged": `prText` without the words, for a row with little room.
-    var prBrief: String? {
-        guard let text = prText else { return nil }
-        return text.replacingOccurrences(of: "Pull request ", with: "")
-    }
-
     var displayTitle: String { (title ?? "").isEmpty ? "Agent thread" : title ?? "" }
 }

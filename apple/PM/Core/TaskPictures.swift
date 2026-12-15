@@ -17,35 +17,11 @@ nonisolated struct TaskPicture: Decodable, Hashable, Sendable {
     }
 }
 
-/// The pictures that came from one place, in order.
-nonisolated struct TaskPictureGroup: Hashable, Identifiable, Sendable {
-    var from: String
-    var link: String?
-    var pictures: [TaskPicture]
-    var id: String { "\(from)|\(link ?? "")" }
-
-    /// "Sent by the agent in its thread", or "In the description of pull request #9".
-    var caption: String {
-        guard from == "pull_request" else { return "Sent by the agent in its thread" }
-        let number = link?.range(of: #"/pull/(\d+)"#, options: .regularExpression).map { String(link![$0].dropFirst("/pull/".count)) }
-        return "In the description of pull request" + (number.map { " #\($0)" } ?? "")
-    }
-}
-
 /// GET /tasks/:id/pictures: the screenshots, and why a pull request's could not be read.
 nonisolated struct TaskPictures: Decodable, Sendable {
     var pictures: [TaskPicture]
     var problem: String?
 
-    var groups: [TaskPictureGroup] {
-        var groups: [TaskPictureGroup] = []
-        for picture in pictures {
-            if let at = groups.firstIndex(where: { $0.from == picture.from && $0.link == picture.link }) {
-                groups[at].pictures.append(picture)
-            } else {
-                groups.append(TaskPictureGroup(from: picture.from, link: picture.link, pictures: [picture]))
-            }
-        }
-        return groups
-    }
+    /// The pictures from one place: `from` is "pull_request" or "thread", `link` that pull request's or thread's address.
+    func from(_ from: String, link: String?) -> [TaskPicture] { pictures.filter { $0.from == from && $0.link == link } }
 }

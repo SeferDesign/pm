@@ -1,51 +1,41 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { Images } from 'lucide-react';
+import { createContext, useContext, useEffect, useState } from 'react';
 import { apiFetch } from '../lib/client-api.js';
-import { linkTarget, pullRequestLabel } from '../lib/format.js';
 import ImageThumb from './ImageThumb.js';
 
-/** The pictures in a row, by where they came from: an agent's thread or a pull request's description. */
-function groupsOf(pictures) {
-  const groups = [];
-  for (const picture of pictures) {
-    let group = groups.find((item) => item.from === picture.from && item.link === picture.link);
-    if (!group) groups.push(group = { from: picture.from, link: picture.link, pictures: [] });
-    group.pictures.push(picture);
-  }
-  return groups;
-}
+const Pictures = createContext(null);
 
 /**
- * The screenshots on a task: the ones an agent sent in its thread (when no pull request was asked for) and the ones in the description
- * of its pull request, which GitHub signs for a few minutes so they are read when the page opens. Shows nothing until there is one.
+ * Loads the screenshots on a task once, for the pull request and agent rows below it: the ones an agent sent in its thread and the ones
+ * in the description of each pull request, which GitHub signs for a few minutes so they are read when the page opens. A row shows its own
+ * with `PictureStrip`. `enabled` is false for a task that cannot have any, so nothing is asked.
  */
-export default function TaskPictures({ task }) {
+export function TaskPicturesProvider({ task, enabled = true, children }) {
   const [found, setFound] = useState(null);
   useEffect(() => {
+    if (!enabled) return undefined;
     let current = true;
     apiFetch(`/tasks/${task.id}/pictures`).then((answer) => current && setFound(answer)).catch(() => {});
     return () => { current = false; };
-  }, [task.id]);
-  if (!found?.pictures?.length) return null;
+  }, [task.id, enabled]);
+  return <Pictures.Provider value={found}>{children}</Pictures.Provider>;
+}
+
+/** Small thumbnails of the screenshots from one place: `from` is 'pull_request' or 'thread', `link` that pull request's or thread's address. Nothing when there are none. */
+export function PictureStrip({ from, link }) {
+  const found = useContext(Pictures);
+  const pictures = (found?.pictures || []).filter((picture) => picture.from === from && picture.link === link);
+  if (!pictures.length) return null;
   return (
-    <section className="grid gap-2" data-testid="task-pictures" data-image-gallery="">
-      <div className="section-heading"><h2>Screenshots</h2></div>
-      {groupsOf(found.pictures).map((group) => (
-        <div key={`${group.from}-${group.link}`} className="grid gap-1">
-          <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <Images className="size-3.5" aria-hidden="true" />
-            {group.from === 'pull_request'
-              ? <span>In the description of <a href={group.link} {...linkTarget(group.link)} className="hover:text-foreground hover:underline">pull request {pullRequestLabel(group.link)}</a></span>
-              : <span>Sent by the agent in its thread</span>}
-          </p>
-          <div className="markdown flex flex-wrap items-start gap-2">
-            {group.pictures.map((picture) => <ImageThumb key={picture.url} src={picture.url} alt={picture.alt} />)}
-          </div>
-        </div>
-      ))}
-      {found.problem ? <p className="text-xs text-muted-foreground" role="status">Could not read a pull request&apos;s pictures: {found.problem}</p> : null}
-    </section>
+    <div className="markdown thumbs-small flex flex-wrap items-start gap-1.5" data-testid="task-pictures" data-image-gallery="">
+      {pictures.map((picture) => <ImageThumb key={picture.url} src={picture.url} alt={picture.alt} />)}
+    </div>
   );
+}
+
+/** Why a pull request's screenshots could not be read, said where they would be. */
+export function PicturesProblem() {
+  const found = useContext(Pictures);
+  return found?.problem ? <p className="text-xs text-muted-foreground" role="status">Could not read a pull request&apos;s pictures: {found.problem}</p> : null;
 }

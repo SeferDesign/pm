@@ -41,3 +41,21 @@ export const reviewerState = (reviewer) => reviewerText[reviewer.state] || 'Revi
 
 /** The state a pull request is in, in words: Draft, Open, Merged or Closed. */
 export const pullState = (details) => (details.state === 'merged' ? 'Merged' : details.state === 'closed' ? 'Closed' : details.draft ? 'Draft' : 'Open');
+
+/**
+ * Every pull request a task has, once each, for its page: the task itself when it is one, the ones its agents opened (as T3 last
+ * said: open, merged or closed) and the open ones that name it. [{ url, state, status, checked_at }], `status` being the checks and
+ * review (see `standing`) where pm knows them.
+ */
+export function pullRequestsOf(task) {
+  const items = new Map();
+  const add = (url, fields) => { if (url) items.set(url, { url, state: 'open', status: null, checked_at: null, ...items.get(url), ...fields }); };
+  if (task.kind === 'pr') add(task.url, { state: task.state !== 'done' ? 'open' : /merg/i.test(task.status || '') ? 'merged' : 'closed', status: task.pr_status, checked_at: task.updated_at });
+  for (const thread of task.thread_states || []) {
+    add(thread.pr_url, { state: ['open', 'merged', 'closed'].includes(thread.pr_state) ? thread.pr_state : 'open', checked_at: thread.checked_at });
+  }
+  for (const pull of task.pull_requests || []) add(pull.url, { status: pull.pr_status, checked_at: items.get(pull.url)?.checked_at || pull.updated_at });
+  // The task's own view of the one pull request it follows, where the pull request itself is not a task pm keeps.
+  if (task.kind !== 'pr' && task.pr_url && items.has(task.pr_url) && !items.get(task.pr_url).status) items.get(task.pr_url).status = task.pr_status;
+  return [...items.values()];
+}

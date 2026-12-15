@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkSummary, checksByNeed, followUps, pullState, readsLive, reviewerState, standing } from '../lib/pullrequest.js';
+import { checkSummary, checksByNeed, followUps, pullRequestsOf, pullState, readsLive, reviewerState, standing } from '../lib/pullrequest.js';
 
 test('a pull request standing shows everything known on the task page and only the problems in a list', () => {
   const status = { checks: 'failing', review: 'approved', mergeable: 'conflicting', threads: 2, head_ref: 'x' };
@@ -32,4 +32,19 @@ test('checks are summed up and listed worst first, and a pull request says where
   assert.deepEqual(checksByNeed(checks).map((check) => check.name), ['test', 'e2e', 'lint', 'build']);
   assert.deepEqual([{ state: 'merged' }, { state: 'closed' }, { state: 'open', draft: true }, { state: 'open' }].map(pullState), ['Merged', 'Closed', 'Draft', 'Open']);
   assert.equal(reviewerState({ state: 'changes_requested' }), 'Requested changes');
+});
+
+test('a task lists each of its pull requests once, whether an agent opened it, it names the task, or it is the task', () => {
+  const status = { checks: 'passing', review: 'approved', mergeable: 'mergeable', threads: 0 };
+  const task = {
+    kind: 'issue', pr_url: 'https://github.com/acme/site/pull/9', pr_status: status,
+    thread_states: [{ pr_url: 'https://github.com/acme/site/pull/9', pr_state: 'open', checked_at: '2026-01-02T00:00:00Z' }, { pr_url: 'https://github.com/acme/site/pull/5', pr_state: 'merged', checked_at: '2026-01-01T00:00:00Z' }, { pr_url: null }],
+    pull_requests: [{ url: 'https://github.com/acme/site/pull/9', pr_status: status, updated_at: '2026-01-03T00:00:00Z' }, { url: 'https://github.com/acme/site/pull/12', pr_status: null, updated_at: '2026-01-03T00:00:00Z' }]
+  };
+  assert.deepEqual(pullRequestsOf(task).map((pull) => [pull.url.split('/').pop(), pull.state, pull.checked_at]),
+    [['9', 'open', '2026-01-02T00:00:00Z'], ['5', 'merged', '2026-01-01T00:00:00Z'], ['12', 'open', '2026-01-03T00:00:00Z']]);
+  assert.equal(pullRequestsOf(task)[0].status, status);
+  assert.deepEqual(pullRequestsOf({ kind: 'issue', thread_states: [], pull_requests: [] }), []);
+  const own = pullRequestsOf({ kind: 'pr', url: 'https://github.com/acme/site/pull/3', state: 'done', status: 'merged', pr_status: null, updated_at: '2026-01-04T00:00:00Z' });
+  assert.deepEqual(own.map((pull) => [pull.state, pull.checked_at]), [['merged', '2026-01-04T00:00:00Z']]);
 });

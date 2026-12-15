@@ -21,44 +21,38 @@ final class TaskPicturesLoader {
     }
 }
 
-/// The screenshots on a task: the ones an agent sent in its thread (when no pull request was asked for) and the ones in the description of
-/// its pull request, which GitHub signs for a few minutes, so they are read when the task opens. Shows nothing until there is one.
-struct TaskPicturesSection: View {
+/// Small thumbnails of the screenshots from one place (`from` is "pull_request" or "thread", `link` that pull request's or thread's address):
+/// the ones in a pull request's description, which GitHub signs for a few minutes so they are read when the task opens, or the ones an agent
+/// sent in its thread. Nothing when there are none.
+struct TaskPictureStrip: View {
+    var loader: TaskPicturesLoader
+    var from: String
+    var link: String?
+
+    var body: some View {
+        let pictures = loader.found?.from(from, link: link) ?? []
+        if !pictures.isEmpty {
+            FlowLayout(spacing: 6) {
+                ForEach(pictures, id: \.url) { picture in MarkdownImageThumb(alt: picture.alt ?? "Screenshot", address: picture.url, small: true) }
+            }
+            // One gallery for the row's pictures, which the lightbox steps through.
+            .environment(\.pictureGallery, pictures.map { GalleryPicture(alt: $0.alt ?? "", url: $0.url) })
+            .accessibilityElement(children: .contain)
+        }
+    }
+}
+
+/// Why the screenshots could not be read (the request failed, or a pull request's description could not be), said where a missing one would be.
+struct TaskPicturesNote: View {
     var loader: TaskPicturesLoader
 
-    /// Whether there is anything to draw, so the page leaves the section out (and its spacing) when there is not.
-    static func hasContent(_ loader: TaskPicturesLoader) -> Bool {
-        loader.failure != nil || !(loader.found?.pictures.isEmpty ?? true)
+    static func text(_ loader: TaskPicturesLoader) -> String? {
+        if let failure = loader.failure { return "Could not load screenshots: \(failure)" }
+        if let problem = loader.found?.problem { return "Could not read a pull request's pictures: \(problem)" }
+        return nil
     }
 
     var body: some View {
-        if let failure = loader.failure {
-            Text("Could not load screenshots: \(failure)").font(Theme.small).foregroundStyle(Theme.secondary).textSelection(.enabled)
-        } else if let found = loader.found, !found.pictures.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
-                Divider().overlay(Theme.divider)
-                Text("Screenshots").font(Theme.heading)
-                ForEach(found.groups) { group in
-                    VStack(alignment: .leading, spacing: 4) {
-                        if let link = group.link.flatMap(URL.init(string:)), group.from == "pull_request" {
-                            Link(destination: link) { Label(group.caption, icon: "images") }.foregroundStyle(Theme.accent)
-                        } else {
-                            Label(group.caption, icon: "images").foregroundStyle(Theme.secondary)
-                        }
-                        // Side by side, as many as fit the width, then the next row (not one under another).
-                        FlowLayout(spacing: 8) {
-                            ForEach(group.pictures, id: \.url) { picture in MarkdownImageThumb(alt: picture.alt ?? "Screenshot", address: picture.url) }
-                        }
-                    }
-                    .font(Theme.small)
-                }
-                if let problem = found.problem {
-                    Text("Could not read a pull request's pictures: \(problem)").font(Theme.small).foregroundStyle(Theme.secondary)
-                }
-            }
-            // One gallery for all of them, whichever place they came from.
-            .environment(\.pictureGallery, found.pictures.map { GalleryPicture(alt: $0.alt ?? "", url: $0.url) })
-            .accessibilityElement(children: .contain)
-        }
+        if let text = Self.text(loader) { Text(text).font(Theme.small).foregroundStyle(Theme.secondary).textSelection(.enabled) }
     }
 }
