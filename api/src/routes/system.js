@@ -19,8 +19,17 @@ import { fail, presentPick, text } from './inputs.js';
 const maxSkills = 500;
 const maxMessage = 20_000;
 const maxRecentSkills = 5;
+/** The most of an agent's reply to a message that pm keeps. */
+const maxReply = 50_000;
 /** What a skill is called: `name`, or `plugin:name`. */
 const skillName = /^[A-Za-z0-9][\w.:-]*$/;
+
+/** What the agent said to a message that waited for it: how the run ended, its reply and its error. Null when there is none. */
+const messageReply = (output) => {
+  const status = text(output?.status);
+  if (!status) return null;
+  return { status: status.slice(0, 40), reply: text(output.reply)?.slice(0, maxReply) ?? null, error: text(output.error)?.slice(0, 4000) ?? null };
+};
 
 /** An ISO time from `pm agent` as a UTC DATETIME ("2026-12-15 14:56:56"), or null when it is not one. */
 const validTime = (value) => {
@@ -222,7 +231,8 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
     if (message.length > maxMessage) fail(400, `A message can be at most ${maxMessage} characters`);
     const thread = (await store.listThreads(task.id)).find((row) => row.thread_id === threadId) || fail(404, 'pm does not follow that thread for this task');
     if (thread.status === 'settled') fail(409, 'That thread is done. Start a new agent instead');
-    const launch = await store.createLaunch({ taskId: task.id, projectId: task.project_id ?? null, action: 'message', title: task.title, options: { thread_id: threadId, text: message, ...(thread.link && { link: thread.link }) } });
+    // `wait`: the launch stays open until the agent has replied, and finishes with the reply (`output`), for whoever sent the message to read.
+    const launch = await store.createLaunch({ taskId: task.id, projectId: task.project_id ?? null, action: 'message', title: task.title, options: { thread_id: threadId, text: message, ...(body.wait === true && { wait: true }), ...(thread.link && { link: thread.link }) } });
     return { launch, agent: await agentStatus() };
   }
   v1.post('/launches', async (req, res) => {
@@ -353,7 +363,7 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
   });
   v1.post('/launches/:id/finish', async (req, res) => {
     const launch = (await store.getLaunch(req.params.id)) || fail(404, 'Launch not found');
-    const output = req.body?.output !== undefined && launch.action === 'ai' ? req.body.output : null;
+    const output = launch.action === 'ai' && req.body?.output !== undefined ? req.body.output : launch.action === 'message' ? messageReply(req.body?.output) : null;
     const finished = await store.finishLaunch(launch.id, { ok: Boolean(req.body?.ok), message: req.body?.message, url: req.body?.url, output });
     // An agent that could not be started is something you want to know, since nobody is watching it start.
     if (!req.body?.ok && agentApps.includes(launch.action) && finished?.status === 'failed') {

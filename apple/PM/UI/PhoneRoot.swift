@@ -48,6 +48,7 @@ struct PhoneRoot: View {
         // the bar from drawing the old and the new item over each other for a few seconds while it settles.
         .transaction(value: showsAttentionTab) { $0.animation = nil }
         .repoChooser()
+        .threadReplyViewer()
         .dueDateChooser()
         .waitingChooser()
         .subtaskChoosers()

@@ -42,6 +42,19 @@ nonisolated struct ThreadMessageBody: Encodable, Sendable {
     var taskId: Int
     var threadId: String
     var text: String
+    /// Set to keep the launch open until the agent has replied.
+    var wait: Bool?
+}
+
+/// What an agent replied to a message that waited for it, for the sheet that shows it.
+struct ThreadReply: Identifiable {
+    let id = UUID()
+    var text: String
+    /// `completed`, or `waiting` when the agent ended on a question for you.
+    var status: String?
+    /// The thread's name, when known.
+    var label: String?
+    var link: String?
 }
 
 nonisolated struct RerunResult: Decodable, Sendable {
@@ -128,6 +141,8 @@ final class AppSession {
     var banner: Banner?
     /// A launch waiting to be told which of a project's folders to use; the app shows the question.
     var repoChoice: RepoChoice?
+    /// What an agent replied to a message that waited for it; the app shows it in a sheet.
+    var threadReply: ThreadReply?
     /// A task whose due date is being picked; the app shows the day chooser.
     var dueDateTask: PMTask?
     /// A task being marked waiting (who, and the day to follow up); the app shows the sheet.
@@ -282,12 +297,12 @@ final class AppSession {
         await loadOverview()
     }
 
-    func show(_ kind: Banner.Kind, _ text: String, action: BannerAction? = nil) {
+    func show(_ kind: Banner.Kind, _ text: String, action: BannerAction? = nil, seconds: Double? = nil) {
         let banner = Banner(kind: kind, text: text, action: action)
         self.banner = banner
         Task {
             // Long enough to reach for the button when there is one.
-            try? await Task.sleep(for: .seconds(kind == .failure || action != nil ? 8 : 4))
+            try? await Task.sleep(for: .seconds(seconds ?? (kind == .failure || action != nil ? 8 : 4)))
             if self.banner?.id == banner.id { self.banner = nil }
         }
     }
@@ -427,13 +442,18 @@ final class AppSession {
     }
 
     /// Sends a message to an agent thread that is open on a task: pm agent hands it to T3 Code as typed. A busy thread takes it as its
-    /// next turn, and one waiting on a question as the answer.
-    func sendThreadMessage(taskId: Int, threadId: String, text: String) async {
+    /// next turn, and one waiting on a question as the answer. With `waitForReply`, pm also waits for the agent to finish its turn and
+    /// shows what it said (`threadReply`).
+    func sendThreadMessage(taskId: Int, threadId: String, text: String, waitForReply: Bool = false, label: String? = nil) async {
         show(.progress, "Sending the message…")
         do {
-            let queued: LaunchResult = try await client().send("POST", "/launches", body: ThreadMessageBody(taskId: taskId, threadId: threadId, text: text))
+            let queued: LaunchResult = try await client().send("POST", "/launches", body: ThreadMessageBody(taskId: taskId, threadId: threadId, text: text, wait: waitForReply ? true : nil))
             guard queued.agent.online else {
                 show(.failure, "Queued, but pm agent is not running. Run `pm agent install` on this Mac.")
+                return
+            }
+            if waitForReply {
+                await followReply(queued.launch.id, label: label)
                 return
             }
             for _ in 0..<40 {
@@ -452,6 +472,41 @@ final class AppSession {
         } catch {
             show(.failure, error.localizedDescription)
         }
+    }
+
+    /// Follows a message that waits for its reply until the agent has replied (up to two hours, which is as long as pm agent waits).
+    private func followReply(_ launchId: Int, label: String?) async {
+        show(.progress, "Sent. Waiting for the agent to reply…", seconds: 3600)
+        var failures = 0
+        let until = Date().addingTimeInterval(2 * 60 * 60)
+        while Date() < until {
+            try? await Task.sleep(for: .seconds(2))
+            let state: LaunchState
+            do {
+                state = try await get("/launches/\(launchId)")
+                failures = 0
+            } catch {
+                // A dropped connection is tried again; a few in a row are not.
+                failures += 1
+                if failures >= 5 { show(.failure, error.localizedDescription); return }
+                continue
+            }
+            switch state.status {
+            case "done":
+                let link = state.resultUrl.flatMap { $0.isEmpty ? nil : $0 }
+                let reply = state.output?.reply.flatMap { $0.isEmpty ? nil : $0 }
+                let action = reply.map { text in
+                    BannerAction(label: "Read") { [weak self] in self?.threadReply = ThreadReply(text: text, status: state.output?.status, label: label, link: link) }
+                } ?? link.map { link in BannerAction(label: "Open") { AgentLinks.open(link) } }
+                show(.success, state.message ?? "The agent replied", action: action, seconds: 30)
+                return
+            case "failed", "expired":
+                show(.failure, state.message ?? "The agent did not reply")
+                return
+            default: continue
+            }
+        }
+        show(.progress, "Still waiting for the agent to reply. See the thread for what it says.")
     }
 
     /// Waits for the answer to "which folder?"; nil if it was dismissed.

@@ -7,6 +7,7 @@ import { LocaleProvider } from '../components/LocaleProvider.js';
 import AppShell from '../components/AppShell.js';
 import { TaskPreviewProvider } from '../components/TaskPreview.js';
 import RepoChooser from '../components/RepoChooser.js';
+import ThreadReplyViewer from '../components/ThreadReplyViewer.js';
 import { Toaster } from '../components/ui/sonner.js';
 import './globals.css';
 
@@ -38,6 +39,7 @@ export default async function RootLayout({ children }) {
         </LocaleProvider>
         <Toaster />
         <RepoChooser />
+        <ThreadReplyViewer />
       </body>
     </html>
   );

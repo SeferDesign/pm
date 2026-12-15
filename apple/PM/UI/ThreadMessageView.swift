@@ -9,6 +9,8 @@ struct ThreadMessageView: View {
     var task: PMTask
     var thread: TaskThread
     @State private var text = ""
+    /// Wait for the agent to finish its turn, and show what it replied.
+    @State private var waitForReply = false
     /// Nil until pm has answered; empty when `pm agent` has not listed any yet.
     @State private var skills: [AgentSkill]?
     @FocusState private var focused: Bool
@@ -38,6 +40,13 @@ struct ThreadMessageView: View {
             if let skills, skills.isEmpty {
                 Text("No skills to suggest yet: pm agent lists the ones on your Mac a minute after it starts. You can still type /name yourself.")
                     .font(Theme.small).foregroundStyle(Theme.secondary)
+            }
+            Toggle(isOn: $waitForReply) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text("Wait for the reply")
+                    Text("pm shows what the agent says when it has finished its turn, while pm agent keeps running on your Mac.")
+                        .font(Theme.small).foregroundStyle(Theme.secondary)
+                }
             }
             HStack {
                 Menu {
@@ -91,6 +100,8 @@ struct ThreadMessageView: View {
         guard ready, let threadId = thread.threadId else { return }
         let message = text.trimmingCharacters(in: .whitespacesAndNewlines)
         dismiss()
-        Task { await session.sendThreadMessage(taskId: task.id, threadId: threadId, text: message) }
+        let wait = waitForReply
+        let label = thread.title
+        Task { await session.sendThreadMessage(taskId: task.id, threadId: threadId, text: message, waitForReply: wait, label: label) }
     }
 }
