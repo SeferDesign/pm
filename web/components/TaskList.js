@@ -375,9 +375,10 @@ function DetailHeader({ task, change, moreMenu, dialogs, children }) {
 /**
  * `depth` indents a subtask under its parent; a subtask shown on its own says what it is part of instead. `detail` is the task's own page: Done and the due date are buttons there, and `children` (more buttons) go with them.
  * `compact` (a half-width column) drops the Start Agent button, which stays in the More menu.
+ * `lead` is a control placed before the status circle (End of Day's carry-over checkbox) and `note` a line of meta added after the chips (why the task is listed).
  * `highlight` marks what needs attention (late in red, important in amber: Focus, Urgent or High priority), and Today's list also leaves out the day a task is planned for, and any time (the list is already by day, and where a task sits says it).
  */
-export function TaskRow({ task, links, showClient = true, showProject = true, depth = 0, detail = false, highlight = false, compact = false, children }) {
+export function TaskRow({ task, links, showClient = true, showProject = true, depth = 0, detail = false, highlight = false, compact = false, lead = null, note = null, children }) {
   const { current, change, started, remove } = useTaskChange(task);
   const urgency = highlight ? urgencyOf(current, today()) : null;
   const reason = urgency === 'important' ? importance(current) : null;
@@ -446,6 +447,7 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
   return (
     <li className="task-row" data-urgency={urgency || undefined} style={depth ? { paddingLeft: `${1 + depth * 1.75}rem` } : undefined}>
       <div className="flex min-w-0 flex-1 items-start gap-3">
+        {lead ? <div className="pt-1">{lead}</div> : null}
         <div className="pt-0.5"><StateButton task={current} onChange={change} /></div>
         <div className="min-w-0">
           <Link href={`/tasks/${current.id}`} className={`task-title hover:underline ${current.state === 'done' ? 'text-muted-foreground line-through' : ''}`}>
@@ -475,6 +477,7 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
             {current.section ? <span>{current.section}</span> : null}
             {dates.filter((date) => !(highlight && (date.kind === 'planned' || date.kind === 'missed'))).map((date) => <span key={date.kind} className={date.kind === 'overdue' || date.kind === 'missed' ? 'font-medium text-danger' : date.kind === 'planned' ? 'text-foreground' : undefined}>{date.text}</span>)}
             {(current.labels || []).slice(0, 4).map((label) => <Badge key={label} variant="outline" className="px-1.5 py-0 text-[11px]">{label}</Badge>)}
+            {note}
           </div>
         </div>
       </div>

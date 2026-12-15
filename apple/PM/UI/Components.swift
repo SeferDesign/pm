@@ -296,6 +296,9 @@ struct TaskRow: View {
     var isSelected = false
     /// On Today: what needs attention is marked (late in red, important in amber: Focus, Urgent or High priority).
     var highlight = false
+    /// Why the task is listed (End of Day's "Planned today"), as a chip after the others; red when `noteTint` says so.
+    var note: String?
+    var noteTint: Color = Theme.secondary
     /// The width below which the row is laid out as two lines (a half-width column holding fewer chips can ask for less).
     var narrowBelow = TaskRow.narrow
     @State private var hovering = false
@@ -332,6 +335,7 @@ struct TaskRow: View {
 
     /// Why the task stands out. A late task already says so in its due chip; the chip is for one planned for a day that has passed.
     @ViewBuilder private var markers: some View {
+        if let note { Chip(note, tint: noteTint) }
         if urgency == .overdue, !(task.isOverdue && preview.shows(.dates)) { Chip("Overdue", icon: "flag", tint: Theme.danger) }
         if urgency == .important, let label = task.importanceLabel { Chip(label, icon: task.focus ? "target" : "flag", tint: Theme.inProgress) }
     }

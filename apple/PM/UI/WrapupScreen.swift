@@ -71,24 +71,22 @@ struct WrapupContent: View {
             if wrapup.unfinished.isEmpty {
                 EmptyNote(text: "Nothing left over from today. Nice.")
             } else {
-                VStack(spacing: 0) {
+                LazyVStack(spacing: 0) {
                     ForEach(wrapup.unfinished) { item in
-                        Button { toggle(item.id) } label: {
-                            HStack(spacing: 10) {
+                        HStack(spacing: 0) {
+                            Button { toggle(item.id) } label: {
                                 Lucide(chosen.contains(item.id) ? "circle-check" : "circle", size: 16)
                                     .foregroundStyle(chosen.contains(item.id) ? Theme.accent : Theme.tertiary)
-                                Text(item.task.title).font(Theme.body).foregroundStyle(Theme.primary).lineLimit(1)
-                                Spacer(minLength: 8)
-                                Text([item.task.clientName, item.task.projectName].compactMap { $0 }.joined(separator: " / "))
-                                    .font(Theme.small).foregroundStyle(Theme.secondary).lineLimit(1)
-                                Text(item.reasonText).font(Theme.small).foregroundStyle(item.reason == "earlier" ? Theme.danger : Theme.secondary)
+                                    .padding(.leading, 14).padding(.trailing, 2).frame(minHeight: 38)
+                                    .contentShape(Rectangle())
                             }
-                            .padding(.horizontal, 20).padding(.vertical, 8)
-                            .contentShape(Rectangle())
+                            .buttonStyle(.plain)
+                            .accessibilityLabel("Carry \(item.task.title) to \(nextLabel)")
+                            .accessibilityValue(chosen.contains(item.id) ? "On" : "Off")
+                            TaskRow(task: item.task, isSelected: router.selectedTaskID == item.task.id, note: item.reasonText, noteTint: item.reason == "earlier" ? Theme.danger : Theme.secondary)
+                                .onTapGesture { router.select(item.task) }
+                                .contextMenu { TaskMenu(task: item.task) }
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(item.task.title)
-                        .accessibilityValue(chosen.contains(item.id) ? "Carry over" : "Leave")
                         Divider().overlay(Theme.divider)
                     }
                 }
