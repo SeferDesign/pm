@@ -480,16 +480,19 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
       </div>
       <div className={`task-actions${detail ? ' flex-wrap' : ''}`}>
         {detail ? <DoneButton task={current} onChange={change} /> : null}
-        <Button type="button" variant="ghost" size="icon" className="size-8" onClick={() => change({ focus: !current.focus })}
-          aria-label={current.focus ? 'Remove from focus' : 'Add to focus'} title={current.focus ? 'Remove from focus' : 'Add to focus'}>
-          <Target className={current.focus ? 'text-amber-500' : 'text-muted-foreground'} aria-hidden="true" />
-        </Button>
+        {closed ? null : (
+          <Button type="button" variant="ghost" size="icon" className="size-8" onClick={() => change({ focus: !current.focus })}
+            aria-label={current.focus ? 'Remove from focus' : 'Add to focus'} title={current.focus ? 'Remove from focus' : 'Add to focus'}>
+            <Target className={current.focus ? 'text-amber-500' : 'text-muted-foreground'} aria-hidden="true" />
+          </Button>
+        )}
         <PlanMenu task={current} onPlan={(day) => change({ planned_for: day })} />
         {canChangeDueDate(current) ? <DueMenu task={current} withDate={detail} onChange={(day) => change({ due_date: day })} /> : null}
         {compact || closed ? null : (
-          <Button type="button" variant="outline" size="sm" disabled={!canLaunch} onClick={() => launch({ taskId: current.id, repos, hasThread, onStarted: started })}
-            title={canLaunch ? 'Start an agent for this task in a new worktree, or open the one already working on it' : 'Set the project\'s repository folder to launch work'}>
-            <Rocket aria-hidden="true" /> Start Agent
+          // With an agent already on the task this starts another (the one working on it is opened from the More menu).
+          <Button type="button" variant="outline" size="sm" disabled={!canLaunch} onClick={() => launch({ taskId: current.id, repos, newThread: hasThread, onStarted: started })}
+            title={canLaunch ? (hasThread ? 'Start another agent for this task, in a new worktree' : 'Start an agent for this task in a new worktree') : 'Set the project\'s repository folder to launch work'}>
+            <Rocket aria-hidden="true" /> {hasThread ? 'Start a New Agent' : 'Start Agent'}
           </Button>
         )}
         {moreMenu}

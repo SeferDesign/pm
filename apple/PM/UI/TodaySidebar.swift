@@ -16,12 +16,14 @@ struct TodaySidebar: View {
     /// The day shown (today, unless the page was moved to another).
     var day: String
     var agenda: TodayAgenda
+    /// Whether the events are listed here (Separate), since the page does not list them among its tasks.
+    var showEvents = false
     /// True on the iPhone, where it sits at the top of the page's own scroll view instead of being a column with one of its own.
     var inline = false
     @State private var busy = false
 
     var body: some View {
-        TodayAgendaView(agenda: agenda, day: day, showEvents: false, inline: inline, busy: busy, open: open, replan: { plan in Task { await replan(plan) } })
+        TodayAgendaView(agenda: agenda, day: day, showEvents: showEvents, inline: inline, busy: busy, open: open, replan: { plan in Task { await replan(plan) } })
             .background(inline ? Color.clear : Theme.sidebar)
     }
 

@@ -25,7 +25,7 @@ export default function StartAgentButtons({ task }) {
       </Button>
       {hasThread ? (
         <Button type="button" variant="outline" size="sm" disabled={disabled} title="Start another agent for this task, in a new worktree"
-          onClick={() => launch({ taskId: task.id, newThread: true, repos })}>New agent</Button>
+          onClick={() => launch({ taskId: task.id, newThread: true, repos })}>Start a New Agent</Button>
       ) : null}
     </>
   );

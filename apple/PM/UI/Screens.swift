@@ -117,13 +117,15 @@ struct TodayScreen: View {
     }
 
     @ViewBuilder private func page(_ content: Content) -> some View {
-        let sections = Self.agendaSections(content) + Self.waitingSections(content.waiting)
+        // A day that is over is not planned any more: no plan beside it.
+        let planned = content.day >= Day.today()
+        // Separate (chosen, on the Mac and iPad where the plan has a sidebar): the events are in the sidebar, not among the tasks.
+        let eventsInSidebar = !phone && planned && layout == TodayLayout.separate.rawValue
+        let sections = Self.agendaSections(content, withEvents: !eventsInSidebar) + Self.waitingSections(content.waiting)
         let list = TaskSections(sections: sections, empty: content.day == Day.today()
             ? "Nothing is overdue, or planned or due today or tomorrow. See Upcoming for what is further out."
             : "Nothing is planned, due or on your calendar for \(Day.label(content.day)).")
-        let sidebar = TodaySidebar(day: content.day, agenda: TodayAgenda(events: content.events, plan: content.plan, problem: content.problem), inline: phone)
-        // A day that is over is not planned any more: no plan beside it.
-        let planned = content.day >= Day.today()
+        let sidebar = TodaySidebar(day: content.day, agenda: TodayAgenda(events: content.events, plan: content.plan, problem: content.problem), showEvents: eventsInSidebar, inline: phone)
         // Combined: the tasks and the plan's blocks in two columns, for a day that has a plan (never on the iPhone, which has one column).
         let canCombine = !phone && planned && CombinedDay.isPlanned(content.plan, day: content.day)
         let combined = canCombine && layout == TodayLayout.combined.rawValue
@@ -173,11 +175,12 @@ struct TodayScreen: View {
 
     /// Today: Overdue, Today (no header) and Tomorrow (folded at first), each with its events among its tasks. Another day: that day alone, and what was finished on it.
     /// `combined`: only what the combined view does not draw itself (tomorrow, on today).
-    static func agendaSections(_ content: Content, today: String = Day.today(), combined: Bool = false) -> [TaskSection] {
+    /// `withEvents` off (Separate: the sidebar lists them): the tasks alone.
+    static func agendaSections(_ content: Content, today: String = Day.today(), combined: Bool = false, withEvents: Bool = true) -> [TaskSection] {
         let open = content.scheduled.filter { !$0.isWaiting }.sorted { ($0.scheduledDay ?? "9") < ($1.scheduledDay ?? "9") }
         let times = DayAgenda.plannedTimes(content.plan)
         func entries(_ day: String, _ tasks: [PMTask]) -> [AgendaEntry] {
-            DayAgenda.entries(day: day, today: today, tasks: tasks, events: content.events.filter { $0.days.contains(day) }, times: times)
+            DayAgenda.entries(day: day, today: today, tasks: tasks, events: withEvents ? content.events.filter { $0.days.contains(day) } : [], times: times)
         }
         func section(_ title: String, _ day: String, headerless: Bool = false, folded: Bool = false) -> TaskSection {
             TaskSection(title: title, tasks: [], entries: entries(day, open.filter { $0.scheduledDay == day }), headerless: headerless, foldedAtStart: folded)
