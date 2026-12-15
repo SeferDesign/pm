@@ -46,6 +46,28 @@ struct SnapshotTests {
         try? bitmap.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: directory).appending(path: "\(name)-\(dark ? "dark" : "light").png"))
         window.orderOut(nil)
     }
+    /// Draws the view in a real window with its toolbar, and the window's title bar in the picture (the Mac only).
+    @MainActor
+    private func renderToolbarWindow<V: View>(_ view: V, name: String, dark: Bool, size: CGSize) async {
+        guard let directory = ProcessInfo.processInfo.environment["PM_SNAPSHOTS"] else { return }
+        let controller = NSHostingController(rootView: view.background(Theme.canvas).environment(Shared.session).environment(Shared.router))
+        let window = NSWindow(contentViewController: controller)
+        window.styleMask = [.titled, .fullSizeContentView]
+        window.titleVisibility = .hidden
+        window.toolbarStyle = .unified
+        window.setContentSize(size)
+        window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        NSApp.activate()
+        window.makeKeyAndOrderFront(nil)
+        for _ in 0..<8 {
+            try? await Task.sleep(for: .milliseconds(100))
+            window.contentView?.layoutSubtreeIfNeeded()
+        }
+        guard let frame = window.contentView?.superview, let bitmap = frame.bitmapImageRepForCachingDisplay(in: frame.bounds) else { return }
+        frame.cacheDisplay(in: frame.bounds, to: bitmap)
+        try? bitmap.representation(using: .png, properties: [:])?.write(to: URL(fileURLWithPath: directory).appending(path: "\(name)-\(dark ? "dark" : "light").png"))
+        window.orderOut(nil)
+    }
     #endif
 
     @Test @MainActor func permissionsSettings() async {
@@ -141,6 +163,92 @@ struct SnapshotTests {
         let plan = try decoder.decode(Plan.self, from: Data(json.utf8))
         for dark in [true, false] {
             await renderInWindow(ScrollView { PlanBody(plan: plan, onChange: { _ in }, onDiscard: {}) }, name: "plan-proposed", dark: dark, size: CGSize(width: 1000, height: 760))
+        }
+    }
+
+    /// The plan in a real window with a toolbar: the nav controls are in the toolbar, and the plan's own buttons (Unbook, Re-run, Approve & book,
+    /// Discard) are in its title row, right-aligned beside "Plan" and the day. While the AI plans nothing is drawn on the calendar, nor "Did not fit".
+    @MainActor @Test func drawsThePlanWithItsButtonsInTheTitleRow() async throws {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        func plan(_ status: String) throws -> Plan {
+            try decoder.decode(Plan.self, from: Data(#"""
+            {"id":3,"kind":"day","by":"task","start_date":"2026-12-14","end_date":"2026-12-14","status":"\#(status)","source":"rules","summary":"2 blocks, 2h of work; 1 did not fit.","note":"The AI's plan was adjusted: Moved Fix the footer.","revision":1,
+             "settings":{"work_start":"08:30","work_end":"16:30"},
+             "blocks":[{"id":"b1","task_id":7,"title":"Fix the footer","start_local":"2026-12-14T08:30","end_local":"2026-12-14T09:30","minutes":60,"reason":"overdue","on_calendar":false},
+                       {"id":"b2","task_id":8,"title":"Write the launch copy","start_local":"2026-12-14T13:00","end_local":"2026-12-14T14:00","minutes":60,"reason":"planned for today","on_calendar":false}],
+             "deferred":[{"task_id":9,"title":"Review the invoice export","reason":"no free time left in this range"}],
+             "days":[{"day":"2026-12-14","events":[{"id":"e1","title":"Call with Globex","start_local":"2026-12-14T10:00","end_local":"2026-12-14T11:00","busy":true,"all_day":false}]}],
+             "candidates":[],"problems":[]}
+            """#.utf8))
+        }
+        for status in ["proposed", "drafting", "locked"] {
+            let body = try plan(status)
+            let page = NavigationStack {
+                PlanBody(plan: body, onChange: { _ in }, onDiscard: {}, top: { actions in
+                    AnyView(VStack(spacing: 0) { PageTitle(title: "Plan", subtitle: "Mon, Dec 14") { actions }; Divider().overlay(Theme.divider) })
+                })
+                    .toolbar {
+                        ToolbarItemGroup(placement: .principal) {
+                            Button("Day") {}
+                            Button("Week") {}
+                            Button {} label: { Lucide("chevron-left", size: 16) }.accessibilityLabel("Previous")
+                            Button("Today") {}
+                            Button {} label: { Lucide("chevron-right", size: 16) }.accessibilityLabel("Next")
+                        }
+                    }
+            }
+            for dark in [false, true] {
+                await renderToolbarWindow(page, name: "plan-title-\(status)", dark: dark, size: CGSize(width: 1000, height: 640))
+            }
+        }
+    }
+
+    /// A task's page on the Mac, below its description: the Agents block (Start Agent clear of the line above, one row per thread, no
+    /// thread title) and Notes laid out like the other sections. (Comments read the live source, so they are not drawn here.)
+    @MainActor @Test func drawsATasksAgentsCommentsAndNotes() async throws {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let task = PMTask(id: 1, title: "Fix the checkout redirect", body: nil, source: "github", state: "active", focus: false, clientName: "Globex", clientColor: "#c0392b", projectName: "Shop", projectRepoPath: "/Users/example/shop")
+        let threads = try decoder.decode([TaskThread].self, from: Data(##"""
+        [{"id":1,"thread_id":"t1","link":"https://app.t3.codes/threads/e/t1","title":"Fix the checkout redirect","status":"working","pr_url":"https://github.com/globex/shop/pull/412","pr_state":"open","checked_at":"2026-12-14T08:00:00Z"},
+         {"id":2,"thread_id":"t2","link":"https://app.t3.codes/threads/e/t2","title":"Fix the checkout redirect","status":"settled","pr_url":"https://github.com/globex/shop/pull/398","pr_state":"merged","checked_at":"2026-12-13T08:00:00Z"}]
+        """##.utf8))
+        let notes = try decoder.decode([PMNote].self, from: Data(##"""
+        [{"id":1,"path":"a.md","title":"Call with Globex about the redirect","version":1,"tie":"task","task":{"id":1,"title":"Fix the checkout redirect","external_id":"#412","source":"github"},"updated_at":"2026-12-12T09:00:00Z"},
+         {"id":2,"path":"b.md","title":"Checkout edge cases","version":1,"tie":"task","task":{"id":1,"title":"Fix the checkout redirect","external_id":"#412","source":"github"},"updated_at":"2026-12-10T09:00:00Z"}]
+        """##.utf8))
+        let page = ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                TaskThreadsSection(task: task, threads: threads)
+                Divider().overlay(Theme.divider)
+                TaskNotesBlock(taskId: 1, notes: notes, new: {}, open: { _ in })
+            }
+            .padding(20)
+        }
+        for dark in [false, true] {
+            await renderInWindow(page, name: "task-sections", dark: dark, size: CGSize(width: 440, height: 380))
+        }
+    }
+
+    /// A project's page header: its client and each place it lives at its sources, as links with their logos.
+    @MainActor @Test func drawsAProjectsQuickLinks() throws {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let project = try decoder.decode(Project.self, from: Data(##"""
+        {"id":1,"slug":"site","name":"Marketing site","client_slug":"globex","client_name":"Globex","client_color":"#c0392b","github_repos":["globex/site","globex/design-system"],
+         "clickup_targets":[{"kind":"list","id":"9","name":"Site backlog","url":"https://app.clickup.com/1/v/li/9"}],
+         "linear_targets":[{"kind":"team","name":"Web team","url":"https://linear.app/globex/team/WEB"}],
+         "jira_targets":[{"kind":"project","id":"WEB","url":"https://globex.atlassian.net/browse/WEB"}]}
+        """##.utf8))
+        for dark in [false, true] {
+            for width in [900.0, 390.0] {
+                render(VStack(spacing: 0) {
+                    PageTitle(project.name)
+                    QuickLinksRow(links: QuickLinks.build(for: [project])) { ClientLinkChip(project: project) { _ in } }
+                    Divider().overlay(Theme.divider)
+                }, name: "project-links-\(width < 500 ? "phone" : "mac")", dark: dark, size: CGSize(width: width, height: width < 500 ? 190 : 120))
+            }
         }
     }
 

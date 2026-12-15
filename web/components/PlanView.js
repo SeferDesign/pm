@@ -38,6 +38,8 @@ export default function PlanView({ initial, past = false }) {
   const drafting = plan.status === 'drafting';
   const dirty = Object.keys(edits).length > 0;
   const blocks = useMemo(() => applyEdits(plan.blocks, edits), [plan.blocks, edits]);
+  // The quick plan that stands in while AI works is not shown: its blocks and what did not fit appear once the plan is made.
+  const shown = drafting ? [] : blocks;
 
   // While the AI works, look every few seconds. The API settles a plan that waits too long on its own.
   useEffect(() => {
@@ -138,15 +140,14 @@ export default function PlanView({ initial, past = false }) {
         </div>
       </div>
 
-      {plan.note ? <p className="text-sm text-muted-foreground">{said(plan.note)}</p> : null}
-      {plan.summary ? <p className="text-sm">{said(plan.summary)}</p> : null}
+      {plan.summary && !drafting ? <p className="text-sm">{said(plan.summary)}</p> : null}
       {plan.problems?.length ? (
         <ul className="grid gap-1 rounded-md border border-border bg-muted/40 px-3 py-2 text-sm text-muted-foreground">
           {plan.problems.map((problem) => <li key={problem}>{said(problem)}</li>)}
         </ul>
       ) : null}
 
-      {plan.deferred.length ? (
+      {plan.deferred.length && !drafting ? (
         <div className="grid gap-1 rounded-md border border-warning/40 bg-warning-soft px-3 py-2 text-sm text-warning">
           <div className="font-medium">Did not fit ({plan.deferred.length})</div>
           <ul className="grid gap-0.5">
@@ -155,7 +156,7 @@ export default function PlanView({ initial, past = false }) {
         </div>
       ) : null}
 
-      {drafting ? <p className="text-sm text-muted-foreground">A quick plan is shown while AI works.{plan.device_request ? '' : <> It needs <code>pm agent</code> running.</>}</p> : null}
+      {drafting ? <p className="text-sm text-muted-foreground">AI is planning: the blocks appear when it is done.{plan.device_request ? '' : <> It needs <code>pm agent</code> running.</>}</p> : null}
       {!locked && ignoredCount ? <p className="text-sm text-muted-foreground">Ignoring {ignoredCount} {ignoredCount === 1 ? 'event' : 'events'}. Re-run to use the free time. Your calendar is unchanged.</p> : null}
       {emptyPlan ? <p className="text-sm text-muted-foreground">Nothing fits. Add a task, or free up time and re-run.</p> : null}
 
@@ -164,10 +165,10 @@ export default function PlanView({ initial, past = false }) {
       <div className={plan.kind === 'week' ? 'grid gap-6' : 'grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]'}>
         <div className={plan.kind === 'week' ? 'grid gap-3 md:grid-cols-3 xl:grid-cols-5' : 'grid gap-3'}>
         {planDays.map((day) => {
-          const dayBlocks = byDay(blocks, day.day);
+          const dayBlocks = byDay(shown, day.day);
           return (
             <section key={day.day} className="grid content-start gap-3 rounded-lg border border-border bg-card p-3">
-              <div className="section-heading"><h2>{dayLabel(day.day)}</h2><span className="section-note">{durationText(dayBlocks.reduce((sum, block) => sum + block.minutes, 0))} planned</span></div>
+              <div className="section-heading"><h2>{dayLabel(day.day)}</h2>{drafting ? null : <span className="section-note">{durationText(dayBlocks.reduce((sum, block) => sum + block.minutes, 0))} planned</span>}</div>
               {day.events.some((event) => event.ignored) ? (
                 <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
                   <span>Ignored</span>
@@ -192,7 +193,7 @@ export default function PlanView({ initial, past = false }) {
         })}
         </div>
         <section className="grid content-start gap-3">
-          <div className="section-heading"><h2>Blocks</h2><span className="section-note">{blocks.length}</span></div>
+          <div className="section-heading"><h2>Blocks</h2><span className="section-note">{shown.length}</span></div>
           {!locked ? (
             <form className="grid gap-1.5" onSubmit={(event) => { event.preventDefault(); if (instruction.trim()) run('revise', afterSaving(() => apiFetch(`/plans/${plan.id}/revise`, { method: 'POST', body: { instruction } })), 'Asked AI to revise it', { inProgress: true }).then(() => setInstruction('')); }}>
               <label htmlFor="plan-instruction" className="text-xs font-medium text-muted-foreground">Ask AI to change the plan <span className="font-normal">(locked blocks stay)</span></label>
@@ -202,7 +203,7 @@ export default function PlanView({ initial, past = false }) {
               </div>
             </form>
           ) : null}
-          {blocks.map((block) => (
+          {shown.map((block) => (
             <div key={block.id} className="grid gap-2 rounded-md border border-border bg-card p-3 text-sm">
               <div className="flex items-start gap-2">
                 <div className="min-w-0 flex-1">

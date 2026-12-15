@@ -72,6 +72,8 @@ struct TaskThreadsSection: View {
                         .help(task.projectRepoPath == nil ? "Set a repository folder on the project first (on the web: project settings)." : "Starts an agent for this task in the app chosen in Settings or for the project, or opens the T3 Code thread already working on it")
                 }
             }
+            // Room between the hairline above and the button.
+            .padding(.top, 8)
             // What to do about a failing or reviewed pull request. Following checks and review comments is GitHub's; a Bitbucket
             // pull request is only shown.
             if task.source == "github", let pr = task.prStatus {
@@ -89,33 +91,48 @@ struct TaskThreadsSection: View {
             }
             Group {
                 ForEach(threads) { thread in
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(thread.displayTitle).font(Theme.body.weight(.medium)).foregroundStyle(Theme.primary).lineLimit(2)
-                        FlowLayout(spacing: 8) {
-                            Chip("T3 Code", icon: "bot")
-                            HStack(spacing: 5) {
-                                Circle().fill(tone(thread.status)).frame(width: 7, height: 7).accessibilityHidden(true)
-                                Text(thread.statusText)
-                            }
-                            .foregroundStyle(tone(thread.status))
-                            if let text = thread.prText, let pull = thread.prUrl.flatMap(URL.init(string:)) {
-                                Link(destination: pull) { Label(text, icon: "git-pull-request") }.foregroundStyle(Theme.accent)
-                            }
-                            if let checked = thread.checkedAt.flatMap(ISO8601DateFormatter.moment) {
-                                Text("checked \(checked.formatted(.relative(presentation: .named)))").foregroundStyle(Theme.tertiary)
-                            }
+                    // One row each, without the thread's title (it is nearly always the task's own): what it is doing, its pull request,
+                    // when pm last looked, and the button that opens it in T3 Code at the end. Only a very narrow pane wraps it.
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 10) {
+                            threadFacts(thread)
+                            Spacer(minLength: 8)
+                            openButton(thread)
                         }
-                        .font(Theme.small)
-                        if let link = thread.link, !link.isEmpty {
-                            Button { AgentLinks.open(link) } label: { Label("Open thread", icon: "external-link") }
-                                .buttonStyle(.quiet)
-                                .help("Open the thread in T3 Code")
+                        VStack(alignment: .leading, spacing: 6) {
+                            FlowLayout(spacing: 8) { threadFacts(thread) }
+                            openButton(thread)
                         }
                     }
+                    .font(Theme.small)
                     .padding(.vertical, 6)
                     if thread.id != threads.last?.id { Divider().overlay(Theme.divider) }
                 }
             }
+        }
+    }
+
+    @ViewBuilder private func threadFacts(_ thread: TaskThread) -> some View {
+        HStack(spacing: 5) {
+            Circle().fill(tone(thread.status)).frame(width: 7, height: 7).accessibilityHidden(true)
+            Text(thread.statusText).lineLimit(1)
+        }
+        .foregroundStyle(tone(thread.status))
+        if let text = thread.prBrief, let pull = thread.prUrl.flatMap(URL.init(string:)) {
+            Link(destination: pull) { Label(text, icon: "git-pull-request").lineLimit(1) }.foregroundStyle(Theme.accent)
+        }
+        if let checked = thread.checkedAt.flatMap(ISO8601DateFormatter.moment) {
+            Text("checked \(checked.formatted(.relative(presentation: .named)))").foregroundStyle(Theme.tertiary).lineLimit(1)
+        }
+    }
+
+    @ViewBuilder private func openButton(_ thread: TaskThread) -> some View {
+        if let link = thread.link, !link.isEmpty {
+            // Icon-only so the whole thread stays on one row in a narrow pane.
+            Button { AgentLinks.open(link) } label: { Lucide("external-link").frame(width: 26, height: 22).contentShape(Rectangle()) }
+                .buttonStyle(.hoverIcon).foregroundStyle(Theme.secondary)
+                .accessibilityLabel("Open thread in T3 Code")
+                .help("Open the thread in T3 Code")
         }
     }
 }

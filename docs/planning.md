@@ -26,7 +26,7 @@ once it is 2pm or later (in your planning time zone on the web, on this Mac or p
    with subtasks keeps the 60 as it is, and a task with an estimate (yours, or ClickUp's time estimate) uses that.
 3. **A rule-based plan** is made at once, so there is always something to review: tasks go into free time in rank
    order, split at your longest block, never past a due date, never beyond the day's cap.
-4. **The AI's plan** (if enabled) replaces it when ready, usually within a minute. While it works, the quick plan stays on the calendar, dimmed, under a "Planning… 12s" pill that says who is planning (Claude through `pm agent`, or Apple FM on a device). The model on a device can take 10 to 30 seconds. If the AI does not answer in three
+4. **The AI's plan** (if enabled) replaces it when ready, usually within a minute. While it works, the calendar is dimmed under a "Planning… 12s" pill; the quick plan is not drawn, and neither are its blocks, its summary or its "did not fit" list, which appear once the plan is made that says who is planning (Claude through `pm agent`, or Apple FM on a device). The model on a device can take 10 to 30 seconds. If the AI does not answer in three
    minutes, or answers with something that does not fit your free time, the rule-based plan stays and says why.
 5. **You review.** Move a block (its start time, or drag it up or down on the calendar: it snaps to five minutes, and goes anywhere you drop it, even over a meeting, outside working hours or on top of another block (the two are drawn side by side), where it only gets a quiet warning; it cannot run past midnight or go onto a day the plan does not cover), resize it (minutes, or drag its top or bottom edge on the calendar: the other edge stays, it snaps to five minutes, and it is between 5 minutes and 8 hours long; the same quiet warnings apply; a small grip on each edge shows where to pull), remove it, add a task, or tell the AI what to change
    ("keep the afternoon clear"). Then **Approve & book**.
@@ -110,8 +110,8 @@ run day, and what is not possible (a week with no working days left) is skipped.
 - a task that is **new since the plan was made** (it was not among the tasks the plan weighed) is **added** where there is room, or listed under *did not fit*;
 - what you took out of a plan by hand is **not put back**, and nothing you moved is moved again. The AI is not asked again: **Re-run** or *ask the AI to revise* on the plan when you want that.
 
-What changed is written on the plan (*Adjusted automatically: Added Reply to the client at 9:50 AM; Moved Write the launch copy to 2 PM; Removed Fix the footer (it is done, waiting or no longer needs planning).*) and in the
-notification. When nothing changed, nothing is written and nobody is told. A **booked** plan whose blocks change goes back to *Proposed*, as it does when you edit it by hand: its events stay on your calendar until you book it again, and then
+What changed is kept with the plan (*Adjusted automatically: Added Reply to the client at 9:50 AM; Moved Write the launch copy to 2 PM; Removed Fix the footer (it is done, waiting or no longer needs planning).*) and is told in the
+notification; the plan page does not show it. When nothing changed, nothing is written and nobody is told. A **booked** plan whose blocks change goes back to *Proposed*, as it does when you edit it by hand: its events stay on your calendar until you book it again, and then
 the removed ones go.
 
 **Being told.** When a plan is ready (or adjusted, or could not be made) pm records a **Plans made ahead** notification (`kind: plan`), which reaches you as a push, an email or both, as you chose in

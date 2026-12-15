@@ -36,42 +36,20 @@ struct PlanScreen: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            // On the Mac Day | Week and the arrows are in the window's toolbar; the iPhone and iPad keep them in the title row.
-            PageTitle(title: "Plan", subtitle: kind == "week" ? "Week of \(Day.label(start))" : Day.label(date)) {
-                #if !os(macOS)
-                HStack(spacing: 8) {
-                    kindPicker
-                    Button { step(-1) } label: { Lucide("chevron-left") }.buttonStyle(.quiet)
-                    Button("Today") { date = Day.today() }.buttonStyle(.quiet).disabled(onToday)
-                    Button { step(1) } label: { Lucide("chevron-right") }.buttonStyle(.quiet)
-                }
-                #endif
-            }
-            Divider().overlay(Theme.divider)
-            if !past {
-                // What is planned for the day (or week) against what it holds; the planner's own blocks are the plan, this is the tasks' days.
-                let week = Day.monday(of: start)
-                CapacityBannerLoader(from: start, to: kind == "week" ? Day.adding(6, to: start) : start, keep: { [kind, start] warning in
-                    kind == "week" ? warning.weekStart == start : warning.day == start || warning.weekStart == week
-                })
-            }
-            if plan == nil, loaded {
-                // A form, like the others (Meeting, a new client): it is the page, not something inside a scroll view.
-                PlanStart(kind: kind, date: start, past: past, selected: $date) { self.plan = $0 }
+            #if os(macOS)
+            if let plan {
+                // The plan's buttons go in the title row, at its right, so the plan draws that row itself (it owns what they act on).
+                PlanBody(plan: plan, onChange: { self.plan = $0 }, onDiscard: { self.plan = nil; session.didChangeData() }, top: { actions in AnyView(top(actions)) })
+                    .id("\(plan.id)-\(plan.revision ?? 0)-\(plan.status)")
                     .refreshable { await load() }
             } else {
-                ScrollView {
-                    if let plan {
-                        PlanBody(plan: plan, onChange: { self.plan = $0 }, onDiscard: { self.plan = nil; session.didChangeData() })
-                            .id("\(plan.id)-\(plan.revision ?? 0)-\(plan.status)")
-                    } else if let failure {
-                        EmptyNote(text: failure)
-                    } else {
-                        ProgressView().controlSize(.small).frame(maxWidth: .infinity).padding(40)
-                    }
-                }
-                .refreshable { await load() }
+                top(nil)
+                content
             }
+            #else
+            top(nil)
+            content
+            #endif
         }
         #if os(macOS)
         .toolbar {
@@ -92,6 +70,52 @@ struct PlanScreen: View {
                 date = request.date
                 router.planRequest = nil
             }
+        }
+    }
+
+    /// The title row, with the capacity banner under it. `actions` (the Mac's plan buttons) sit at the right of the title.
+    private func top(_ actions: AnyView?) -> some View {
+        VStack(spacing: 0) {
+            // On the Mac Day | Week and the arrows are in the window's toolbar; the iPhone and iPad keep them in the title row.
+            PageTitle(title: "Plan", subtitle: kind == "week" ? "Week of \(Day.label(start))" : Day.label(date)) {
+                #if !os(macOS)
+                HStack(spacing: 8) {
+                    kindPicker
+                    Button { step(-1) } label: { Lucide("chevron-left") }.buttonStyle(.quiet)
+                    Button("Today") { date = Day.today() }.buttonStyle(.quiet).disabled(onToday)
+                    Button { step(1) } label: { Lucide("chevron-right") }.buttonStyle(.quiet)
+                }
+                #endif
+                if let actions { actions }
+            }
+            Divider().overlay(Theme.divider)
+            if !past {
+                // What is planned for the day (or week) against what it holds; the planner's own blocks are the plan, this is the tasks' days.
+                let week = Day.monday(of: start)
+                CapacityBannerLoader(from: start, to: kind == "week" ? Day.adding(6, to: start) : start, keep: { [kind, start] warning in
+                    kind == "week" ? warning.weekStart == start : warning.day == start || warning.weekStart == week
+                })
+            }
+        }
+    }
+
+    @ViewBuilder private var content: some View {
+        if plan == nil, loaded {
+            // A form, like the others (Meeting, a new client): it is the page, not something inside a scroll view.
+            PlanStart(kind: kind, date: start, past: past, selected: $date) { self.plan = $0 }
+                .refreshable { await load() }
+        } else {
+            ScrollView {
+                if let plan {
+                    PlanBody(plan: plan, onChange: { self.plan = $0 }, onDiscard: { self.plan = nil; session.didChangeData() })
+                        .id("\(plan.id)-\(plan.revision ?? 0)-\(plan.status)")
+                } else if let failure {
+                    EmptyNote(text: failure)
+                } else {
+                    ProgressView().controlSize(.small).frame(maxWidth: .infinity).padding(40)
+                }
+            }
+            .refreshable { await load() }
         }
     }
 
@@ -233,6 +257,9 @@ struct PlanBody: View {
     var plan: Plan
     var onChange: (Plan) -> Void
     var onDiscard: () -> Void
+    /// On the Mac: draws the page's title row (and what sits above the plan), given the plan's buttons to put at its right, so they sit
+    /// beside "Plan" and the day. The plan then scrolls under it. Left out, the buttons are in the plan's own header.
+    var top: ((AnyView) -> AnyView)? = nil
     @State private var edits: [String: BlockChange] = [:]
     @State private var busy: String?
     @State private var instruction = ""
@@ -264,11 +291,23 @@ struct PlanBody: View {
     private var ignoredCount: Int { plan.days.reduce(0) { $0 + $1.events.filter { $0.ignored == true }.count } }
 
     var body: some View {
+        if let top {
+            VStack(spacing: 0) {
+                top(AnyView(HStack(spacing: 8) { actions(blocks, primaryFirst: false) }.disabled(busy != nil)))
+                ScrollView { content }
+            }
+        } else {
+            content
+        }
+    }
+
+    @ViewBuilder private var content: some View {
         let current = blocks
+        // The quick plan that stands in while the AI works is not shown: its blocks and what did not fit appear once the plan is made.
+        let shown = plan.isDrafting ? [] : current
         VStack(alignment: .leading, spacing: 14) {
             header(current)
-            if let note = plan.note { Text(Clock.localize(note)).font(Theme.small).foregroundStyle(Theme.secondary) }
-            if let summary = plan.summary { Text(Clock.localize(summary)).font(Theme.body) }
+            if let summary = plan.summary, !plan.isDrafting { Text(Clock.localize(summary)).font(Theme.body) }
             if !plan.problems.isEmpty {
                 VStack(alignment: .leading, spacing: 2) {
                     ForEach(plan.problems, id: \.self) { Text(Clock.localize($0)).font(Theme.small).foregroundStyle(Theme.secondary) }
@@ -280,7 +319,7 @@ struct PlanBody: View {
                     .font(Theme.small).foregroundStyle(Theme.secondary)
             }
             // What could not be planned, where it is seen: not at the bottom of a long list.
-            if !plan.deferred.isEmpty {
+            if !plan.deferred.isEmpty && !plan.isDrafting {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Did not fit (\(plan.deferred.count))").font(Theme.small.weight(.semibold))
                     ForEach(plan.deferred, id: \.taskId) { item in
@@ -311,24 +350,24 @@ struct PlanBody: View {
                 }
                 .padding(10).background(Theme.raised, in: RoundedRectangle(cornerRadius: 6))
             }
-            if plan.isDrafting { Text(plan.deviceRequest == nil ? "A quick plan is shown while AI works. It needs `pm agent` running." : "A quick plan is shown while the AI model on this device works.").font(Theme.small).foregroundStyle(Theme.secondary) }
+            if plan.isDrafting { Text(plan.deviceRequest == nil ? "AI is planning: the blocks appear when it is done. It needs `pm agent` running." : "The AI model on this device is planning: the blocks appear when it is done.").font(Theme.small).foregroundStyle(Theme.secondary) }
             if current.isEmpty && !plan.isDrafting { Text("Nothing fits. Add a task, or free up time and re-run.").font(Theme.body).foregroundStyle(Theme.secondary) }
 
             if phone {
                 // One column, so each day gets the full width and its hour labels.
-                ForEach(plan.days) { day in dayColumn(day, current) }
-                blockList(current)
+                ForEach(plan.days) { day in dayColumn(day, shown) }
+                blockList(shown, current)
             } else if plan.kind == "week" {
                 ScrollView(.horizontal) {
                     HStack(alignment: .top, spacing: 10) {
-                        ForEach(plan.days) { day in dayColumn(day, current).frame(width: 190) }
+                        ForEach(plan.days) { day in dayColumn(day, shown).frame(width: 190) }
                     }
                 }
-                blockList(current)
+                blockList(shown, current)
             } else {
                 HStack(alignment: .top, spacing: 20) {
-                    ForEach(plan.days) { day in dayColumn(day, current) }
-                    blockList(current).frame(width: 340)
+                    ForEach(plan.days) { day in dayColumn(day, shown) }
+                    blockList(shown, current).frame(width: 340)
                 }
             }
         }
@@ -346,7 +385,10 @@ struct PlanBody: View {
             if plan.origin == "auto" { Label("Planned automatically", icon: "calendar-clock").font(Theme.small).foregroundStyle(Theme.secondary) }
         }
         return Group {
-            if phone {
+            if top != nil {
+                // On the Mac Unbook, Re-run, Approve & book and the rest are in the title row, right-aligned beside "Plan" and the day.
+                status
+            } else if phone {
                 // The main action comes first and the rest wrap under it.
                 VStack(alignment: .leading, spacing: 10) {
                     status
@@ -367,10 +409,11 @@ struct PlanBody: View {
         if primaryFirst && !plan.isLocked { bookButton(current) }
         if plan.isLocked {
             Button { Task { await run("unlock") { try await session.client().send("POST", "/plans/\(plan.id)/unlock") } } } label: { Label("Unbook", icon: "calendar-x") }.buttonStyle(.quiet)
+                .help("Take this plan's events off your calendar")
         } else {
             if dirty {
-                Button { edits = [:] } label: { Label("Undo", icon: "undo-2") }.buttonStyle(.quiet)
-                Button { Task { await run("save") { try await save(current) } } } label: { Label("Save", icon: "save") }.buttonStyle(.quiet)
+                Button { edits = [:] } label: { Label("Undo", icon: "undo-2") }.buttonStyle(.quiet).help("Undo what you changed")
+                Button { Task { await run("save") { try await save(current) } } } label: { Label("Save", icon: "save") }.buttonStyle(.quiet).help("Save what you changed")
             }
             Button { Task { await rerun() } } label: { Label(busy == "rerun" ? "Planning…" : "Re-run", icon: "rotate-cw") }.buttonStyle(.quiet)
                 .disabled(plan.isDrafting || past)
@@ -395,7 +438,7 @@ struct PlanBody: View {
             HStack {
                 Text(Day.label(day.day)).font(Theme.heading)
                 Spacer()
-                Text("\(Clock.duration(dayBlocks.reduce(0) { $0 + $1.minutes })) planned").font(Theme.small).foregroundStyle(Theme.secondary)
+                if !plan.isDrafting { Text("\(Clock.duration(dayBlocks.reduce(0) { $0 + $1.minutes })) planned").font(Theme.small).foregroundStyle(Theme.secondary) }
             }
             let ignored = day.events.filter { $0.ignored == true }
             if !ignored.isEmpty {
@@ -427,9 +470,10 @@ struct PlanBody: View {
         .frame(maxWidth: plan.kind == "week" && !phone ? nil : .infinity)
     }
 
-    private func blockList(_ current: [PlanBlock]) -> some View {
+    /// `shown` is what is listed (nothing while the AI plans); `current` is every block, which what can still be added is measured against.
+    private func blockList(_ shown: [PlanBlock], _ current: [PlanBlock]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            GroupHeaderPlain(title: "Blocks", count: current.count)
+            GroupHeaderPlain(title: "Blocks", count: shown.count)
             if !plan.isLocked {
                 // Above the blocks: it changes the whole plan, not one block. Locked blocks stay.
                 VStack(alignment: .leading, spacing: 4) {
@@ -442,14 +486,14 @@ struct PlanBody: View {
                     }
                 }
             }
-            ForEach(current) { block in
+            ForEach(shown) { block in
                 BlockRow(block: block, locked: plan.isLocked, showDay: plan.kind == "week", note: placementNote(block, current), lockEnabled: busy == nil && !plan.isDrafting, toggleLock: { Task { await setLock(block, !(block.pinned ?? false), current) } }) { change in
                     var edit = edits[block.id] ?? BlockChange()
                     change(&edit)
                     edits[block.id] = edit
                 }
             }
-            if !plan.isLocked, !availableCandidates(current).isEmpty {
+            if !plan.isLocked, !plan.isDrafting, !availableCandidates(current).isEmpty {
                 HStack {
                     Picker("Add a task", selection: $addID) {
                         Text("Add a task…").tag(Int?.none)
