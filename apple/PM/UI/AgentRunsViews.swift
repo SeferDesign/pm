@@ -26,7 +26,13 @@ struct AgentRunRow: View {
                 Text(run.kindText).foregroundStyle(Theme.secondary)
                 Text(run.outcomeText).foregroundStyle(tone)
                 if let link = run.threadLink { Button("Thread") { AgentLinks.open(link) }.buttonStyle(.plain).foregroundStyle(Theme.accent) }
-                if let pull = run.thread?.prUrl.flatMap(URL.init(string:)) { Link("Pull request", destination: pull).foregroundStyle(Theme.accent) }
+                if let url = run.thread?.prUrl {
+                    if let taskId = run.taskId {
+                        PullRequestButton(taskId: taskId, url: url) { Text("Pull request") }.foregroundStyle(Theme.accent)
+                    } else if let pull = URL(string: url) {
+                        Link("Pull request", destination: pull).foregroundStyle(Theme.accent)
+                    }
+                }
                 if let started = ISO8601DateFormatter.moment(run.startedAt) {
                     Text(started, format: .relative(presentation: .named)).foregroundStyle(Theme.tertiary)
                 }
@@ -118,8 +124,8 @@ struct TaskThreadsSection: View {
             Text(thread.statusText).lineLimit(1)
         }
         .foregroundStyle(tone(thread.status))
-        if let text = thread.prBrief, let pull = thread.prUrl.flatMap(URL.init(string:)) {
-            Link(destination: pull) { Label(text, icon: "git-pull-request").lineLimit(1) }.foregroundStyle(Theme.accent)
+        if let text = thread.prBrief, thread.prUrl != nil {
+            PullRequestButton(taskId: task.id, url: thread.prUrl) { Label(text, icon: "git-pull-request").lineLimit(1) }.foregroundStyle(Theme.accent)
         }
         if let checked = thread.checkedAt.flatMap(ISO8601DateFormatter.moment) {
             Text("checked \(checked.formatted(.relative(presentation: .named)))").foregroundStyle(Theme.tertiary).lineLimit(1)

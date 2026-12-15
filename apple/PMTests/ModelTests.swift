@@ -26,6 +26,31 @@ struct ModelTests {
         #expect(offsite.description == nil && offsite.attendees == nil)
     }
 
+    @Test func aPullRequestDecodesWithItsChecksReviewersAndOpenComments() throws {
+        let found = try decoder.decode(PullRequestDetails.self, from: Data(##"{"repo":"acme/site","number":9,"title":"Fix the footer","url":"https://github.com/acme/site/pull/9","draft":false,"head_ref":"SDC-1-fix","base_ref":"main","state":"open","author":"rob","body":"Fixes #1","created_at":"2026-12-01T10:00:00.000Z","merged_at":null,"closed_at":null,"additions":12,"deletions":3,"changed_files":2,"commit_count":3,"labels":["bug"],"reviewers":[{"name":"sam","state":"changes_requested"},{"name":"lee","state":"requested"}],"checks":[{"name":"lint","state":"passing","url":null,"suite_id":1},{"name":"test","state":"failing","url":"https://ci.example.com/test","suite_id":2},{"name":"e2e","state":"pending","url":null,"suite_id":3}],"threads":[{"path":"src/footer.js","line":12,"outdated":false,"comments":[{"author":"sam","body":"Breaks on mobile."}]},{"path":null,"line":null,"outdated":false,"comments":[]}],"pr_checks":"failing","pr_review":"changes_requested","pr_mergeable":"conflicting","pr_threads":1,"pr_head_ref":"SDC-1-fix"}"##.utf8))
+        #expect(found.stateText == "Open" && found.isLive && found.happened?.verb == "opened")
+        // What needs a look comes first, and the checks add up in words.
+        #expect(found.checksByNeed.map(\.name) == ["test", "e2e", "lint"])
+        #expect(found.checkSummary == "1 failing, 1 running, 1 passing")
+        #expect(found.reviewers?.map(\.text) == ["Requested changes", "Review requested"])
+        #expect(found.threads?.map(\.place) == ["src/footer.js:12", "General"])
+        #expect(found.standing.problemTexts == ["CI failing", "Changes requested", "Merge conflict", "1 open comment"])
+        // A merged one is no longer live, whatever its checks said, and a draft says so.
+        let merged = try decoder.decode(PullRequestDetails.self, from: Data(##"{"number":9,"title":"x","url":"u","state":"merged","draft":false,"merged_at":"2026-12-02T10:00:00Z"}"##.utf8))
+        #expect(merged.stateText == "Merged" && !merged.isLive && merged.happened?.verb == "merged" && merged.checkSummary.isEmpty)
+        let draft = try decoder.decode(PullRequestDetails.self, from: Data(##"{"number":9,"title":"x","url":"u","state":"open","draft":true}"##.utf8))
+        #expect(draft.stateText == "Draft")
+    }
+
+    @Test func onlyAGitHubPullRequestOpensBesideThePage() {
+        #expect(PullRequestRef.readsLive("https://github.com/acme/site/pull/9"))
+        #expect(!PullRequestRef.readsLive("https://github.com/acme/site/issues/9"))
+        #expect(!PullRequestRef.readsLive("https://bitbucket.org/acme/site/pull-requests/4"))
+        #expect(!PullRequestRef.readsLive(nil))
+        #expect(PullRequestRef.label("https://github.com/acme/site/pull/9") == "#9")
+        #expect(PullRequestRef.label(nil) == "Pull request")
+    }
+
     @Test func commentsDecodeAndSayWhoWroteThemAndWhen() throws {
         let found = try decoder.decode([TaskComment].self, from: Data(##"[{"id":"1","author":"rob","avatar_url":"https://a.example.com/rob.png","body":"First ![image](https://cdn.example.com/a.png)","created_at":"2026-01-01T00:00:00.000Z","updated_at":"2026-01-01T00:00:00.000Z","url":"https://github.com/acme/app/issues/7#issuecomment-1"},{"id":"2","author":null,"avatar_url":null,"body":"","created_at":null,"updated_at":null,"url":null,"message":"Commented on acme/app#7"}]"##.utf8))
         #expect(found.map(\.id) == ["1", "2"] && found[0].authorName == "rob" && found[1].authorName == "Someone")

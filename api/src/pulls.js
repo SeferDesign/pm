@@ -7,6 +7,7 @@ const endpoint = 'https://api.github.com';
 const headersFor = (token) => ({ Accept: 'application/vnd.github+json', Authorization: `Bearer ${token}`, 'User-Agent': 'seferpm', 'X-GitHub-Api-Version': '2022-11-28' });
 
 const checkStates = { SUCCESS: 'passing', FAILURE: 'failing', ERROR: 'failing', PENDING: 'pending', EXPECTED: 'pending' };
+const reviewerStates = { APPROVED: 'approved', CHANGES_REQUESTED: 'changes_requested', COMMENTED: 'commented' };
 const reviewStates = { APPROVED: 'approved', CHANGES_REQUESTED: 'changes_requested', REVIEW_REQUIRED: 'review_required' };
 
 /** What a pull request's GraphQL node says, as the fields pm keeps on its task. */
@@ -70,10 +71,14 @@ export async function addPullRequestStatus(repo, tasks, { token, fetch = globalT
 export async function pullRequestDetails(repo, number, { token, fetch = globalThis.fetch }) {
   const [owner, name] = repo.split('/');
   const data = await graphql(`query($owner: String!, $name: String!, $number: Int!) { repository(owner: $owner, name: $name) { pullRequest(number: $number) {
-      title url isDraft headRefName baseRefName reviewDecision mergeable
+      number title url body state merged isDraft headRefName baseRefName reviewDecision mergeable createdAt updatedAt mergedAt closedAt additions deletions changedFiles
+      author { login }
+      labels(first: 10) { nodes { name } }
+      reviewRequests(first: 20) { nodes { requestedReviewer { ... on User { login } ... on Team { name } } } }
+      latestReviews(first: 20) { nodes { state author { login } } }
       reviewThreads(first: 100) { nodes { isResolved isOutdated path line comments(first: 5) { nodes { author { login } body } } } }
       reviews(last: 20) { nodes { state body author { login } } }
-      commits(last: 1) { nodes { commit { oid statusCheckRollup { state contexts(first: 100) { nodes {
+      commits(last: 1) { totalCount nodes { commit { oid statusCheckRollup { state contexts(first: 100) { nodes {
         __typename
         ... on CheckRun { name conclusion status detailsUrl checkSuite { databaseId } }
         ... on StatusContext { context state targetUrl }
@@ -91,8 +96,17 @@ export async function pullRequestDetails(repo, number, { token, fetch = globalTh
   }));
   const asked = (pull.reviews?.nodes || []).filter((review) => review.state === 'CHANGES_REQUESTED' && review.body?.trim())
     .map((review) => ({ author: review.author?.login || 'someone', body: review.body.trim() }));
+  // Who has weighed in (their latest review) and who was asked and has not yet.
+  const reviewed = (pull.latestReviews?.nodes || []).filter((review) => reviewerStates[review.state]).map((review) => ({ name: review.author?.login || 'someone', state: reviewerStates[review.state] }));
+  const requested = (pull.reviewRequests?.nodes || []).map((request) => request.requestedReviewer?.login || request.requestedReviewer?.name).filter((name) => name && !reviewed.some((review) => review.name === name))
+    .map((name) => ({ name, state: 'requested' }));
   return {
     repo, number: Number(number), title: pull.title, url: pull.url, draft: Boolean(pull.isDraft), head_ref: pull.headRefName, base_ref: pull.baseRefName, head_sha: commit?.oid || null,
+    // The basics a sidebar shows: where it is (open, merged or closed), who wrote it, what it says, how big it is and who reviews it.
+    state: pull.merged ? 'merged' : String(pull.state || 'OPEN').toLowerCase(), author: pull.author?.login || null, body: String(pull.body || '').slice(0, 20_000),
+    created_at: pull.createdAt || null, updated_at: pull.updatedAt || null, merged_at: pull.mergedAt || null, closed_at: pull.closedAt || null,
+    additions: Number(pull.additions) || 0, deletions: Number(pull.deletions) || 0, changed_files: Number(pull.changedFiles) || 0, commit_count: Number(pull.commits?.totalCount) || 0,
+    labels: (pull.labels?.nodes || []).map((label) => label.name), reviewers: [...reviewed, ...requested],
     ...statusFields({ ...pull, commits: { nodes: [{ commit }] } }), checks, threads, requested_changes: asked
   };
 }

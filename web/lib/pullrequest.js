@@ -22,3 +22,22 @@ export function followUps(status) {
     review: status?.review === 'changes_requested' || Number(status?.threads) > 0
   };
 }
+
+/** Whether a pull request's address is one pm reads live (GitHub's), so it can open in the sidebar instead of linking out. */
+export const readsLive = (url) => /^https:\/\/github\.com\/[^/]+\/[^/]+\/pull\/\d+/.test(url || '');
+
+/** How a pull request's checks add up, worst first: "1 failing, 1 running, 5 passing". Empty when it has none. */
+export function checkSummary(checks = []) {
+  const count = (state) => checks.filter((check) => check.state === state).length;
+  return [['failing', 'failing'], ['pending', 'running'], ['passing', 'passing']].filter(([state]) => count(state)).map(([state, word]) => `${count(state)} ${word}`).join(', ');
+}
+
+/** The checks with what needs a look first: failing, then running, then passing (each in the order GitHub gave them). */
+export const checksByNeed = (checks = []) => ['failing', 'pending', 'passing'].flatMap((state) => checks.filter((check) => check.state === state));
+
+const reviewerText = { approved: 'Approved', changes_requested: 'Requested changes', commented: 'Commented', requested: 'Review requested' };
+/** What a reviewer has done, in words. */
+export const reviewerState = (reviewer) => reviewerText[reviewer.state] || 'Review requested';
+
+/** The state a pull request is in, in words: Draft, Open, Merged or Closed. */
+export const pullState = (details) => (details.state === 'merged' ? 'Merged' : details.state === 'closed' ? 'Closed' : details.draft ? 'Draft' : 'Open');

@@ -1,11 +1,12 @@
 import { Bot, ExternalLink } from 'lucide-react';
-import { appLink, linkTarget, pullRequestLabel, timeAgo } from '../lib/format.js';
+import { appLink, pullRequestLabel, timeAgo } from '../lib/format.js';
 import { threadStatus } from '../lib/agent-runs.js';
 import { agentAppLabels } from './agentApps.js';
 import { Badge } from './ui/badge.js';
 import { Button } from './ui/button.js';
 import BrandIcon from './BrandIcon.js';
 import PullRequestActions from './PullRequestActions.js';
+import PullRequestLink from './PullRequestLink.js';
 import PullRequestStanding from './PullRequestStanding.js';
 import StartAgentButtons from './StartAgentButtons.js';
 
@@ -43,9 +44,9 @@ export default function TaskThreads({ task }) {
                   <span className="inline-flex items-center gap-1"><Bot className="size-3.5" aria-hidden="true" />{agentAppLabels.t3}</span>
                   <Badge variant={status.variant} className="px-1.5 py-0 text-[11px]">{status.text}</Badge>
                   {thread.pr_url ? (
-                    <a href={thread.pr_url} {...linkTarget(thread.pr_url)} className="inline-flex items-center gap-1 hover:text-foreground hover:underline">
+                    <PullRequestLink task={task} url={thread.pr_url} className="inline-flex items-center gap-1 hover:text-foreground hover:underline">
                       <BrandIcon source="github" className="size-3" />Pull request {pullRequestLabel(thread.pr_url)}{pullStates[thread.pr_state] ? ` · ${pullStates[thread.pr_state]}` : ''}
-                    </a>
+                    </PullRequestLink>
                   ) : null}
                   <span>checked {timeAgo(thread.checked_at)}</span>
                 </div>
@@ -61,7 +62,7 @@ export default function TaskThreads({ task }) {
         {pulls.map((pull) => (
           <li key={`pull-${pull.id}`} className="task-row">
             <div className="grid min-w-0 flex-1 gap-1">
-              <a href={pull.url} {...linkTarget(pull.url)} className="task-title hover:underline">{pull.title}</a>
+              <PullRequestLink task={task} url={pull.url} className="task-title hover:underline">{pull.title}</PullRequestLink>
               <div className="task-meta mt-0">
                 <span className="inline-flex items-center gap-1"><BrandIcon source="github" className="size-3" />Pull request {pullRequestLabel(pull.url)}</span>
                 <span>{pull.status}</span>
