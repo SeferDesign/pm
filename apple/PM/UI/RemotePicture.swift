@@ -31,7 +31,8 @@ nonisolated enum PictureSource {
 
 enum PicturePhase {
     case loading
-    case loaded(Image)
+    /// With the picture's own size, so a thumbnail can be exactly as wide as the picture is at its height.
+    case loaded(Image, size: CGSize)
     case failed
 }
 
@@ -45,8 +46,10 @@ enum PictureLoader {
         if let loaded = PlatformImage(data: data) { cache.setObject(loaded, forKey: address as NSString) }
     }
 
-    static func picture(_ address: String) async -> Image? {
-        if let hit = cache.object(forKey: address as NSString) { return image(hit) }
+    static func picture(_ address: String) async -> Image? { await load(address)?.image }
+
+    static func load(_ address: String) async -> (image: Image, size: CGSize)? {
+        if let hit = cache.object(forKey: address as NSString) { return (image(hit), hit.size) }
         guard let url = URL(string: address) else { return nil }
         do {
             let data: Data
@@ -62,7 +65,7 @@ enum PictureLoader {
             }
             guard let loaded = PlatformImage(data: data) else { return nil }
             cache.setObject(loaded, forKey: address as NSString)
-            return image(loaded)
+            return (image(loaded), loaded.size)
         } catch {
             return nil
         }
@@ -87,7 +90,7 @@ struct RemotePicture<Content: View>: View {
         content(phase)
             .task(id: address) {
                 phase = .loading
-                if let image = await PictureLoader.picture(address) { phase = .loaded(image) } else { phase = .failed }
+                if let loaded = await PictureLoader.load(address) { phase = .loaded(loaded.image, size: loaded.size) } else { phase = .failed }
             }
     }
 }
