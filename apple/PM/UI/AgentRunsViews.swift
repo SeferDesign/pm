@@ -139,25 +139,16 @@ struct TaskThreadsSection: View {
 
 /// The runs made on a task, under its description. Nothing at all while it has none.
 struct AgentRunsSection: View {
-    @Environment(AppSession.self) private var session
-    var taskId: Int
-    @State private var runs: [AgentRun] = []
+    var runs: [AgentRun]
 
     var body: some View {
-        Group {
-            if !runs.isEmpty {
-                VStack(alignment: .leading, spacing: 4) {
-                    Divider().overlay(Theme.divider)
-                    Text("Agent runs").font(Theme.heading)
-                    ForEach(runs) { run in
-                        AgentRunRow(run: run)
-                        if run.id != runs.last?.id { Divider().overlay(Theme.divider) }
-                    }
-                }
+        VStack(alignment: .leading, spacing: 4) {
+            Divider().overlay(Theme.divider)
+            Text("Agent runs").font(Theme.heading)
+            ForEach(runs) { run in
+                AgentRunRow(run: run)
+                if run.id != runs.last?.id { Divider().overlay(Theme.divider) }
             }
-        }
-        .task(id: session.revision) {
-            runs = (try? await session.get("/tasks/\(taskId)/runs")) ?? []
         }
     }
 }

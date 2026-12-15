@@ -152,22 +152,15 @@ struct LimitsView: View {
 
 /// What agents used on a task (everything run on the branch pm started its agent on), under its description. Nothing while there is none.
 struct TaskUsageSection: View {
-    @Environment(AppSession.self) private var session
-    var taskId: Int
-    @State private var usage: ItemUsage?
+    var usage: ItemUsage
 
     var body: some View {
-        Group {
-            if let usage, usage.totals.totalTokens > 0 {
-                VStack(alignment: .leading, spacing: 4) {
-                    Divider().overlay(Theme.divider)
-                    Text("Agent usage").font(Theme.heading)
-                    Text("\(usage.totals.costText) estimated cost · \(usage.totals.tokensText) tokens (\(Usage.tokens(usage.totals.inputTokens)) in, \(Usage.tokens(usage.totals.outputTokens)) out, \(Usage.tokens(usage.totals.cachedTokens)) cached)")
-                        .font(Theme.small).foregroundStyle(Theme.secondary)
-                }
-            }
+        VStack(alignment: .leading, spacing: 4) {
+            Divider().overlay(Theme.divider)
+            Text("Agent usage").font(Theme.heading)
+            Text("\(usage.totals.costText) estimated cost · \(usage.totals.tokensText) tokens (\(Usage.tokens(usage.totals.inputTokens)) in, \(Usage.tokens(usage.totals.outputTokens)) out, \(Usage.tokens(usage.totals.cachedTokens)) cached)")
+                .font(Theme.small).foregroundStyle(Theme.secondary)
         }
-        .task(id: session.revision) { usage = try? await session.get("/tasks/\(taskId)/usage") as ItemUsage }
     }
 }
 

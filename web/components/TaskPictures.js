@@ -30,7 +30,7 @@ export default function TaskPictures({ task }) {
   }, [task.id]);
   if (!found?.pictures?.length) return null;
   return (
-    <section className="grid gap-2" data-testid="task-pictures">
+    <section className="grid gap-2" data-testid="task-pictures" data-image-gallery="">
       <div className="section-heading"><h2>Screenshots</h2></div>
       {groupsOf(found.pictures).map((group) => (
         <div key={`${group.from}-${group.link}`} className="grid gap-1">

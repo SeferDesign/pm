@@ -247,13 +247,21 @@ struct TaskChip: View {
 private struct MarkdownImageThumb: View {
     var alt: String
     var address: String
+    /// The pictures shown together with this one (a text's own, or the ones a page gathers), which the lightbox steps through.
+    @Environment(\.pictureGallery) private var gallery
     @State private var open = false
 
     private var url: URL? { URL(string: address) }
     private var label: String { alt.isEmpty || alt == "image" ? "Picture" : alt }
+    /// What the lightbox shows: the gallery this picture is in, or just the picture.
+    private var shown: [GalleryPicture] {
+        if let gallery, gallery.contains(where: { $0.url == address }) { return gallery }
+        return [GalleryPicture(alt: alt, url: address)]
+    }
+    private var start: Int { shown.firstIndex { $0.url == address } ?? 0 }
 
     var body: some View {
-        if let url {
+        if url != nil {
             Button { open = true } label: {
                 RemotePicture(address: address) { phase in
                     switch phase {
@@ -274,26 +282,62 @@ private struct MarkdownImageThumb: View {
             .accessibilityLabel("\(label), show larger")
             .accessibilityAddTraits(.isImage)
             #if os(macOS)
-            .sheet(isPresented: $open) { ImageLightbox(url: url, title: label) }
+            .sheet(isPresented: $open) { ImageLightbox(pictures: shown, start: start) }
             #else
-            .fullScreenCover(isPresented: $open) { ImageLightbox(url: url, title: label) }
+            .fullScreenCover(isPresented: $open) { ImageLightbox(pictures: shown, start: start) }
             #endif
         }
     }
 }
 
-/// The whole picture over everything else; pinch to zoom, tap outside it or Close to go back.
+/// A picture to show in the lightbox, with the pictures it is shown together with.
+nonisolated struct GalleryPicture: Hashable, Sendable {
+    var alt: String
+    var url: String
+
+    var title: String { alt.isEmpty || alt == "image" ? "Picture" : alt }
+}
+
+private struct PictureGalleryKey: EnvironmentKey {
+    static let defaultValue: [GalleryPicture]? = nil
+}
+
+extension EnvironmentValues {
+    /// The pictures a lightbox steps through. A page that gathers pictures from several texts (a task's screenshots) sets it; without it a
+    /// text's own pictures are the gallery.
+    var pictureGallery: [GalleryPicture]? {
+        get { self[PictureGalleryKey.self] }
+        set { self[PictureGalleryKey.self] = newValue }
+    }
+}
+
+/// The whole picture over everything else; pinch to zoom, tap outside it or Close to go back. With more than one picture, the arrows, the
+/// left and right keys or a swipe go to the one before or after.
 struct ImageLightbox: View {
-    var url: URL
-    var title: String
+    var pictures: [GalleryPicture]
+    @State private var index: Int
     @Environment(\.dismiss) private var dismiss
     @State private var scale: CGFloat = 1
     @GestureState private var pinch: CGFloat = 1
 
+    init(pictures: [GalleryPicture], start: Int = 0) {
+        self.pictures = pictures
+        _index = State(initialValue: min(max(start, 0), max(pictures.count - 1, 0)))
+    }
+
+    private var current: GalleryPicture { pictures[index] }
+
+    private func step(_ delta: Int) {
+        let next = min(max(index + delta, 0), pictures.count - 1)
+        guard next != index else { return }
+        index = next
+        scale = 1
+    }
+
     var body: some View {
         ZStack {
             Color.black.opacity(0.92).ignoresSafeArea().onTapGesture { dismiss() }
-            RemotePicture(address: url.absoluteString) { phase in
+            RemotePicture(address: current.url) { phase in
                 switch phase {
                 case .loaded(let image):
                     image.resizable().scaledToFit().scaleEffect(max(1, scale * pinch))
@@ -303,10 +347,28 @@ struct ImageLightbox: View {
                 case .loading: ProgressView().tint(.white)
                 }
             }
+            // Zoomed in, a drag moves around the picture instead of changing it.
+            .simultaneousGesture(DragGesture(minimumDistance: 30).onEnded { drag in
+                guard pictures.count > 1, scale <= 1, abs(drag.translation.width) > abs(drag.translation.height) else { return }
+                step(drag.translation.width < 0 ? 1 : -1)
+            })
+            if pictures.count > 1 {
+                HStack {
+                    arrow("chevron-left", label: "Previous picture", delta: -1, key: .leftArrow)
+                    Spacer()
+                    arrow("chevron-right", label: "Next picture", delta: 1, key: .rightArrow)
+                }
+                .padding(.horizontal, 6)
+            }
             VStack {
                 HStack {
+                    if pictures.count > 1 {
+                        Text("\(index + 1) of \(pictures.count)").font(Theme.small).padding(10).accessibilityLabel("Picture \(index + 1) of \(pictures.count)")
+                    }
                     Spacer()
-                    Link(destination: url) { Lucide("external-link", size: 16).padding(10) }.accessibilityLabel("Open the original")
+                    if let url = URL(string: current.url) {
+                        Link(destination: url) { Lucide("external-link", size: 16).padding(10) }.accessibilityLabel("Open the original")
+                    }
                     Button { dismiss() } label: { Lucide("x", size: 16).padding(10) }.buttonStyle(.plain).accessibilityLabel("Close")
                         .keyboardShortcut(.cancelAction)
                 }
@@ -319,7 +381,19 @@ struct ImageLightbox: View {
         .frame(minWidth: 640, idealWidth: 960, minHeight: 440, idealHeight: 680)
         #endif
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(title)
+        .accessibilityLabel(current.title)
+    }
+
+    private func arrow(_ icon: String, label: String, delta: Int, key: KeyEquivalent) -> some View {
+        let enabled = index + delta >= 0 && index + delta < pictures.count
+        return Button { step(delta) } label: {
+            Lucide(icon, size: 20).foregroundStyle(.white).padding(12).background(Color.white.opacity(0.2), in: Circle())
+        }
+        .buttonStyle(.plain)
+        .opacity(enabled ? 1 : 0.3)
+        .disabled(!enabled)
+        .keyboardShortcut(key, modifiers: [])
+        .accessibilityLabel(label)
     }
 }
 
@@ -334,15 +408,22 @@ struct MarkdownView: View {
     var taskChips = true
 
     @State private var loader = TaskChipLoader()
+    /// A page that gathers pictures from several texts has set the gallery already; else this text's own pictures are it.
+    @Environment(\.pictureGallery) private var outerGallery
 
     var body: some View {
+        let blocks = MarkdownParser.blocks(source)
+        let own = blocks.compactMap { block -> GalleryPicture? in
+            if case .image(let alt, let url) = block { GalleryPicture(alt: alt, url: url) } else { nil }
+        }
         VStack(alignment: .leading, spacing: 8) {
-            ForEach(Array(MarkdownParser.blocks(source).enumerated()), id: \.offset) { _, block in
+            ForEach(Array(blocks.enumerated()), id: \.offset) { _, block in
                 // Text can be selected, but not around a checkbox: a selectable container takes the tap that would tick it.
                 if case .task = block { view(for: block) } else { view(for: block).textSelection(.enabled) }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .environment(\.pictureGallery, outerGallery ?? own)
         .environment(\.openURL, OpenURLAction { url in
             guard taskChips, url.scheme == AppLink.scheme else { return .systemAction }
             Shared.router.handle(url)
