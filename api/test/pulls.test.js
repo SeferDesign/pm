@@ -10,13 +10,17 @@ import { MemoryStore } from '../test-support/memory-store.js';
 const key = 'test-key';
 const auth = { authorization: 'Bearer t' };
 const pullNode = {
-  title: 'Fix the footer', url: 'https://github.com/acme/site/pull/9', isDraft: false, headRefName: 'ENG-1-fix-footer', baseRefName: 'main', reviewDecision: 'CHANGES_REQUESTED', mergeable: 'CONFLICTING',
+  number: 9, title: 'Fix the footer', url: 'https://github.com/acme/site/pull/9', body: 'Fixes the footer on phones.', state: 'OPEN', merged: false, isDraft: false,
+  author: { login: 'rob' }, createdAt: '2026-12-01T10:00:00Z', updatedAt: '2026-12-02T10:00:00Z', mergedAt: null, closedAt: null, additions: 12, deletions: 3, changedFiles: 2,
+  labels: { nodes: [{ name: 'bug' }] },
+  reviewRequests: { nodes: [{ requestedReviewer: { login: 'kim' } }, { requestedReviewer: { login: 'lee' } }, { requestedReviewer: { name: 'design' } }] },
+  latestReviews: { nodes: [{ state: 'CHANGES_REQUESTED', author: { login: 'sam' } }, { state: 'APPROVED', author: { login: 'kim' } }, { state: 'PENDING', author: { login: 'me' } }] }, headRefName: 'ENG-1-fix-footer', baseRefName: 'main', reviewDecision: 'CHANGES_REQUESTED', mergeable: 'CONFLICTING',
   reviewThreads: { nodes: [
     { isResolved: false, isOutdated: false, path: 'src/footer.js', line: 12, comments: { nodes: [{ author: { login: 'sam' }, body: 'This breaks on mobile.' }] } },
     { isResolved: true, path: 'a.js', comments: { nodes: [] } }
   ] },
   reviews: { nodes: [{ state: 'CHANGES_REQUESTED', body: 'Please add a test.', author: { login: 'sam' } }, { state: 'APPROVED', body: '', author: { login: 'kim' } }] },
-  commits: { nodes: [{ commit: { oid: 'abc123', statusCheckRollup: { state: 'FAILURE', contexts: { nodes: [
+  commits: { totalCount: 3, nodes: [{ commit: { oid: 'abc123', statusCheckRollup: { state: 'FAILURE', contexts: { nodes: [
     { __typename: 'CheckRun', name: 'lint', conclusion: 'SUCCESS', status: 'COMPLETED', detailsUrl: 'https://ci/lint', checkSuite: { databaseId: 11 } },
     { __typename: 'CheckRun', name: 'test', conclusion: 'FAILURE', status: 'COMPLETED', detailsUrl: 'https://ci/test', checkSuite: { databaseId: 22 } },
     { __typename: 'CheckRun', name: 'e2e', conclusion: null, status: 'IN_PROGRESS', detailsUrl: null, checkSuite: { databaseId: 33 } },
@@ -73,6 +77,16 @@ test('the details name each failing check and open thread, and only failing suit
   assert.deepEqual(rerun.map((call) => call.url), ['https://api.github.com/repos/acme/site/check-suites/22/rerequest']);
 });
 
+test('the details say what the pull request is: who wrote it, where it is, how big, and who has weighed in', async () => {
+  const details = await pullRequestDetails('acme/site', 9, { token: 't', fetch: graphqlFetch() });
+  assert.deepEqual([details.state, details.author, details.body, details.labels, details.commit_count], ['open', 'rob', 'Fixes the footer on phones.', ['bug'], 3]);
+  assert.deepEqual([details.additions, details.deletions, details.changed_files, details.created_at], [12, 3, 2, '2026-12-01T10:00:00Z']);
+  // The latest review of each reviewer first, then those asked who have not answered (a team by its name); a pending review of one's own is no answer.
+  assert.deepEqual(details.reviewers, [{ name: 'sam', state: 'changes_requested' }, { name: 'kim', state: 'approved' }, { name: 'lee', state: 'requested' }, { name: 'design', state: 'requested' }]);
+  const merged = await pullRequestDetails('acme/site', 9, { token: 't', fetch: async () => ({ ok: true, status: 200, json: async () => ({ data: { repository: { pullRequest: { ...pullNode, state: 'MERGED', merged: true } } } }) }) });
+  assert.equal(merged.state, 'merged');
+});
+
 test('follow-up prompts send the agent to the pull request own branch with the failures or the comments', async () => {
   const details = await pullRequestDetails('acme/site', 9, { token: 't', fetch: graphqlFetch() });
   const ci = followUpPrompt('fix_ci', details, { ref: 'ENG-1' });
@@ -94,7 +108,7 @@ async function setup(fetch) {
   await store.saveAccount({ provider: 'github', external_id: '1', login: 'rob', token_encrypted: encryptToken('tok', key) });
   const base = { client_id: client.id, project_id: project.id, source: 'github', scope: 'github:acme/site', state: 'open', status: 'open', seen_at: 'a' };
   await store.upsertTask({ ...base, external_id: 'acme/site#1', kind: 'issue', title: 'Fix footer' });
-  await store.upsertTask({ ...base, external_id: 'acme/site#9', kind: 'pr', title: 'Fix the footer (#1)', body: 'Fixes #1', closes_key: externalKey('github', 'acme/site#1') });
+  await store.upsertTask({ ...base, external_id: 'acme/site#9', kind: 'pr', title: 'Fix the footer (#1)', body: 'Fixes #1', url: 'https://github.com/acme/site/pull/9', closes_key: externalKey('github', 'acme/site#1') });
   const app = createApp({ store, apiAccessToken: 't', settings: { tokenKey: key }, sync: async () => ({}), oauth: { appUrl: 'https://pm.loc:9543', tokenKey: key }, fetch });
   return { app, store };
 }
@@ -119,6 +133,21 @@ test('a task with an open pull request can re-run its failed checks and start an
   // A task with no pull request has nothing to follow up.
   await store.upsertTask({ client_id: 1, project_id: 1, source: 'github', scope: 's', external_id: 'acme/site#2', kind: 'issue', title: 'Other', state: 'open', status: 'open', seen_at: 'a' });
   assert.equal((await inject(app, { url: '/v1/tasks/3/pull-request', headers: auth })).statusCode, 404);
+});
+
+test('a task\'s sidebar reads any one of its own pull requests, and no other address', async () => {
+  const calls = [];
+  const { app, store } = await setup(graphqlFetch(calls));
+  const read = (url) => inject(app, { url: `/v1/tasks/1/pull-request?url=${encodeURIComponent(url)}`, headers: auth });
+  // One that names the task, and one an agent opened.
+  assert.deepEqual([(await read('https://github.com/acme/site/pull/9')).statusCode, (await read('https://github.com/acme/site/pull/9')).json().author], [200, 'rob']);
+  await store.saveThreads([{ task_id: 1, thread_id: 't', link: 'https://t3.example.com/t', status: 'settled', pr_url: 'https://github.com/acme/site/pull/12', pr_state: 'open' }]);
+  assert.equal((await read('https://github.com/acme/site/pull/12')).statusCode, 200);
+  assert.equal(JSON.parse(calls.at(-1).body).variables.number, 12);
+  // Not the task's: the token is not for reading anything on GitHub. And a pull request elsewhere is not read live.
+  assert.equal((await read('https://github.com/other/repo/pull/1')).statusCode, 404);
+  await store.saveThreads([{ task_id: 1, thread_id: 'u', link: 'https://t3.example.com/u', status: 'settled', pr_url: 'https://bitbucket.org/acme/site/pull-requests/4', pr_state: 'open' }]);
+  assert.equal((await read('https://bitbucket.org/acme/site/pull-requests/4')).statusCode, 409);
 });
 
 test('a task shows its pull request standing as pr_status, whether it is the pull request or has one', async () => {

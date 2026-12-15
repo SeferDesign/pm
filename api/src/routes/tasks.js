@@ -13,6 +13,12 @@ import { presentRun, statistics } from '../agent-runs.js';
 import { fail, text } from './inputs.js';
 import { staleDaysSetting } from './settings.js';
 
+/** The repository and number in the address of a GitHub pull request, or null for any other address. */
+const githubPullRequest = (url) => {
+  const found = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)/.exec(url);
+  return found ? { repo: found[1], number: Number(found[2]) } : null;
+};
+
 /** Who a task waits on: text up to 255 characters, null (or blank) for nobody; `keep` when it was not given. */
 const holdNote = (value, keep) => {
   if (value === undefined) return keep ?? null;
@@ -98,26 +104,35 @@ export function tasksRoutes({ credentialsNow, fetch, findClient, findProject, fi
     // Also the pull requests that name this task, and what the agent last saw of its threads.
     res.json({ ...await taskForLaunch(task), pull_requests: await store.listLinkedPullRequests(task), thread_states: await store.listThreads(task.id) });
   });
-  /** Reads a pull request live, with the account that reads its project. */
-  // Where a task's pull request stands, live: its checks, the review threads still open, and what was asked for.
+  // Where a task's pull request stands, live: what it is (who wrote it, its description and size, who reviews it), its checks, the review
+  // threads still open, and what was asked for. `url` picks one of the task's pull requests (the one it is, the ones that name it, the
+  // ones its agents opened); without it, the first. GitHub pull requests only: pm reads nothing else live.
   v1.get('/tasks/:id/pull-request', async (req, res) => {
-    const pull = await pullRequestOf(await findTask(req.params.id));
-    res.json(await readPullRequest(pull, ({ repo, number, token }) => pullRequestDetails(repo, number, { token, fetch })));
+    const task = await findTask(req.params.id);
+    const url = text(req.query.url);
+    if (!url) return res.json(await readPullRequest(await pullRequestOf(task), ({ repo, number, token }) => pullRequestDetails(repo, number, { token, fetch })));
+    if (!(await pullRequestUrls(task)).includes(url)) fail(404, 'That is not one of this task\'s pull requests');
+    const found = githubPullRequest(url) || fail(409, 'pm reads the details of GitHub pull requests only');
+    res.json(await readPullRequest({ external_id: `${found.repo}#${found.number}`, project_id: task.project_id }, ({ repo, number, token }) => pullRequestDetails(repo, number, { token, fetch })));
   });
+  /** Every pull request a task has: the task itself when it is one, the open ones that name it, and the ones its agents opened. */
+  const pullRequestUrls = async (task) => {
+    const urls = new Set((await store.listThreads(task.id)).map((thread) => thread.pr_url).filter(Boolean));
+    for (const pull of task.kind === 'pr' ? [task] : await store.listLinkedPullRequests(task)) if (pull.url) urls.add(pull.url);
+    return [...urls];
+  };
   // The screenshots on a task: the ones an agent sent in its thread (kept by pm) and the pictures in the description of each of the task's
   // GitHub pull requests (the threads' and the ones that name it), read live. `problem` says why a pull request's could not be read.
   v1.get('/tasks/:id/pictures', async (req, res) => {
     const task = await findTask(req.params.id);
-    const threads = await store.listThreads(task.id);
-    const pictures = threads.flatMap((thread) => (thread.images || []).map((image) => ({ ...image, from: 'thread', link: thread.link || null })));
-    const urls = new Set(threads.map((thread) => thread.pr_url).filter(Boolean));
-    for (const pull of task.kind === 'pr' ? [task] : await store.listLinkedPullRequests(task)) if (pull.url) urls.add(pull.url);
+    const pictures = (await store.listThreads(task.id)).flatMap((thread) => (thread.images || []).map((image) => ({ ...image, from: 'thread', link: thread.link || null })));
+    const urls = await pullRequestUrls(task);
     let problem = null;
     for (const url of urls) {
-      const found = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)/.exec(url);
+      const found = githubPullRequest(url);
       if (!found) continue;
       try {
-        const read = await readPullRequest({ external_id: `${found[1]}#${found[2]}`, project_id: task.project_id }, ({ repo, number, token }) => readPullPictures(repo, number, { token, fetch }));
+        const read = await readPullRequest({ external_id: `${found.repo}#${found.number}`, project_id: task.project_id }, ({ repo, number, token }) => readPullPictures(repo, number, { token, fetch }));
         pictures.push(...read.map((picture) => ({ ...picture, from: 'pull_request', link: url })));
       } catch (error) {
         problem = error.message;

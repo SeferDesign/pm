@@ -10,6 +10,7 @@ import { appLink, assignedLabel, canChangeDueDate, canChangeStatus, canDeleteTas
 import { copyBranch, copyPrompt, copyTaskUrl, launch } from '../lib/launch.js';
 import { importance, urgencyOf } from '../lib/agenda.js';
 import { standing } from '../lib/pullrequest.js';
+import PullRequestLink from './PullRequestLink.js';
 import { addDays, nextMonday } from '../lib/schedule.js';
 import { useTaskPreview } from './TaskPreview.js';
 import BrandIcon from './BrandIcon.js';
@@ -95,9 +96,9 @@ function Progress({ task, detail = false, agent = true, pullRequest = true }) {
         </a>
       ) : null}
       {hasPr ? (
-        <a href={task.pr_url || undefined} {...linkTarget(task.pr_url)} title={prText} aria-label={prText} className={`inline-flex items-center gap-1 hover:text-foreground ${prColor}`}>
+        <PullRequestLink task={task} url={task.kind === 'pr' ? task.url : task.pr_url} title={prText} aria-label={prText} className={`inline-flex items-center gap-1 hover:text-foreground ${prColor}`}>
           <GitPullRequest className="size-3.5" aria-hidden="true" />{detail ? prText : null}
-        </a>
+        </PullRequestLink>
       ) : null}
     </>
   );

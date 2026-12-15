@@ -39,7 +39,10 @@ struct TaskMarks: View {
 
     var body: some View {
         if preview.shows(.agent), let mark = task.agentMark { icon(mark) }
-        if preview.shows(.pullRequest), let mark = task.pullRequestMark { icon(mark) }
+        if preview.shows(.pullRequest), let mark = task.pullRequestMark {
+            // The pull request itself is its task's address; a task's own is the one that names it. It opens beside the page.
+            PullRequestButton(taskId: task.id, url: task.kind == "pr" ? task.url : task.prUrl) { icon(mark) }
+        }
     }
 
     private func icon(_ mark: TaskMark) -> some View {

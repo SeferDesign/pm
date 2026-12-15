@@ -183,10 +183,13 @@ private struct TaskPane: ViewModifier {
     private func pane(_ content: Content) -> some View {
         let tasks = router.taskOpening != .page
         return content.inspector(isPresented: Binding(
-            get: { (tasks && router.selectedTaskID != nil) || router.selectedEvent != nil },
-            set: { if !$0 { router.selectedTaskID = nil; router.selectedEvent = nil } }
+            get: { (tasks && router.selectedTaskID != nil) || router.selectedEvent != nil || router.selectedPullRequest != nil },
+            // A pull request closes alone, leaving the task it was opened from.
+            set: { if !$0 { if router.selectedPullRequest != nil { router.selectedPullRequest = nil } else { router.selectedTaskID = nil; router.selectedEvent = nil } } }
         )) {
-            if let entry = router.selectedEvent {
+            if let ref = router.selectedPullRequest {
+                PullRequestView(ref: ref).id(ref.id).inspectorColumnWidth(min: 320, ideal: 400, max: 560)
+            } else if let entry = router.selectedEvent {
                 EventDetailView(entry: entry).id(entry.id).inspectorColumnWidth(min: 320, ideal: 400, max: 560)
             } else if tasks, let id = router.selectedTaskID {
                 TaskDetailView(id: id).inspectorColumnWidth(min: 320, ideal: 400, max: 560)
