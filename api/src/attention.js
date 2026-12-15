@@ -1,8 +1,9 @@
 // What needs the person now (the Needs My Attention page, and its count in the sidebar): agents waiting on them (a question or approval
 // pending, or a thread gone idle until they reply), pull requests that need
 // something done, pull requests they were asked to review, mentions, answers to what they are waiting on, tasks assigned to them, follow-ups that have come due, overdue tasks and tasks
-// in review. Each shows once, in the first section it fits, and a section with nothing in it is left out.
-import { attentionOf, scheduledDay } from './holds.js';
+// in review. Each shows once, in the first section it fits, and a section with nothing in it is left out. A task marked waiting with a
+// follow-up day still ahead is set aside from all of them until that day.
+import { attentionOf, scheduledDay, snoozed } from './holds.js';
 
 export const sections = [
   { key: 'agents', title: 'Agents waiting on you' },
@@ -42,7 +43,8 @@ export async function readAttention({ store, reviews = [], mentions = [], today 
     store.listTasks({ attention: today, state: 'open', limit: 2000 })
   ]);
   const seen = new Set();
-  const fresh = (task) => !seen.has(task.id) && seen.add(task.id);
+  // A task waiting on someone until a later day is not yours to deal with yet: it shows nowhere here until that day (or a reply).
+  const fresh = (task) => !snoozed(task, today) && !seen.has(task.id) && seen.add(task.id);
   const lists = {
     // A question or approval waiting comes first, then a thread whose turn ended on a question, then one that is merely idle.
     agents: agents.filter((task) => task.state !== 'done' && ['needs_you', 'idle'].includes(task.thread_status))
