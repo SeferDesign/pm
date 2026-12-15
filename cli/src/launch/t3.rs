@@ -240,19 +240,27 @@ pub fn message_pictures(shown: &Value) -> Vec<(String, String)> {
     found.split_off(skip)
 }
 
-/// What pm keeps of a thread, from `t3 thread show --json`: working, needs_you (a question or approval is waiting),
-/// idle, or settled (done with, or archived), and its pull request if it has one.
+/// What pm keeps of a thread, from `t3 thread show --json`: working (also "waiting" in T3's words, on a command or a pull request
+/// watch it holds open), needs_you (a question or approval is waiting), idle, or settled (done with, or archived), and its pull request if it has one.
 pub fn thread_report(task_id: i64, thread_id: &str, link: &str, shown: &Value) -> Value {
     let thread = shown.get("thread").unwrap_or(shown);
     let pending = thread.get("pendingRequestCount").and_then(Value::as_i64).unwrap_or(0);
     let state = |flag: &str| thread.get(flag).and_then(Value::as_bool) == Some(true);
-    let status = if state("settled") || state("archived") { "settled" } else if pending > 0 { "needs_you" } else if thread.get("status").and_then(Value::as_str) == Some("running") { "working" } else { "idle" };
+    // T3 says "waiting" for a thread whose turn ended while it still awaits something it holds open: a background command or a
+    // monitor, such as the watch on its pull request (waiting for checks and reviews). That is not waiting on you.
+    let awaited: Vec<&Value> = thread.get("pendingBackgroundTasks").and_then(Value::as_array).map(|tasks| tasks.iter().filter(|task| task.get("awaited").and_then(Value::as_bool) != Some(false)).collect()).unwrap_or_default();
+    let t3_status = thread.get("status").and_then(Value::as_str);
+    let waits = t3_status == Some("waiting") || (t3_status != Some("running") && !awaited.is_empty());
+    let status = if state("settled") || state("archived") { "settled" } else if pending > 0 { "needs_you" } else if waits || t3_status == Some("running") { "working" } else { "idle" };
+    let watching = awaited.iter().any(|task| ["taskId", "description"].iter().any(|key| task.get(*key).and_then(Value::as_str).is_some_and(|text| text.to_lowercase().contains("pull-request-watch") || text.to_lowercase().contains("pull request"))));
     let pr = thread.get("linkedPullRequest").filter(|pr| !pr.is_null())
         .or_else(|| thread.get("pullRequests").and_then(Value::as_array).and_then(|list| list.first()));
     let pick = |names: &[&str]| pr.and_then(|pr| names.iter().find_map(|name| pr.get(*name).and_then(Value::as_str))).map(String::from);
     json!({
         "task_id": task_id, "thread_id": thread_id, "link": thread.get("link").and_then(Value::as_str).unwrap_or(link),
         "title": thread.get("title"), "status": status, "pending_requests": pending,
+        // Why a working thread is not working: it watches its pull request ("watch"), or waits on something else it started ("process").
+        "reason": if status == "working" && waits { Some(if watching { "watch" } else { "process" }) } else { None },
         // When T3 last touched the thread: how long it has been idle, or waiting.
         "status_since": thread.get("updatedAt").and_then(Value::as_str),
         "pr_url": pick(&["url", "htmlUrl", "html_url"]), "pr_state": pick(&["state", "status"]),

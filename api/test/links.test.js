@@ -73,6 +73,8 @@ test('the agent reports what it sees of a task\'s threads, and tasks show it', a
   await inject(app, { method: 'POST', url: '/v1/threads/report', headers: auth, payload: { threads: [{ task_id: 1, thread_id: 'mcp:thread-1', link: watch[0].link, status: 'working', reason: 'process', status_since: '2026-12-15T14:56:56.276Z' }] } });
   const busy = (await inject(app, { url: '/v1/tasks/1', headers: auth })).json();
   assert.deepEqual([busy.thread_status, busy.thread_reason, busy.thread_since], ['working', 'process', '2026-12-15T14:56:56Z']);
+  await inject(app, { method: 'POST', url: '/v1/threads/report', headers: auth, payload: { threads: [{ task_id: 1, thread_id: 'mcp:thread-1', link: watch[0].link, status: 'working', reason: 'watch', status_since: '2026-12-15T14:56:56.276Z' }] } });
+  assert.equal((await inject(app, { url: '/v1/tasks/1', headers: auth })).json().thread_reason, 'watch');
   await inject(app, { method: 'POST', url: '/v1/threads/report', headers: auth, payload: { threads: [{ task_id: 1, thread_id: 'mcp:thread-1', link: watch[0].link, status: 'idle', reason: 'bogus', status_since: 'yesterday' }] } });
   const odd = (await inject(app, { url: '/v1/tasks/1', headers: auth })).json();
   assert.deepEqual([odd.thread_reason, odd.thread_since], [null, null]);

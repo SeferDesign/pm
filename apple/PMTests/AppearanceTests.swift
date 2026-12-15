@@ -95,6 +95,8 @@ struct TaskPreviewTests {
         let now = try #require(ISO8601DateFormatter.moment("2026-12-15T12:00:00Z"))
         #expect(try task(#","thread_status":"working","thread_reason":"process""#).agentMark(now: now)?.text == "Agent waiting on a process")
         #expect(try task(#","thread_status":"working","thread_reason":"process""#).agentMark(now: now)?.badge == true)
+        #expect(try task(#","thread_status":"working","thread_reason":"watch""#).agentMark(now: now)?.text == "Agent watching its pull request")
+        #expect(try task(#","thread_status":"working","thread_reason":"watch""#).agentMark(now: now)?.badge == true)
         #expect(try task(#","thread_status":"idle","thread_since":"2026-12-15T09:10:00Z""#).agentMark(now: now)?.text == "Agent idle · 2h")
         #expect(try task(#","thread_status":"idle","thread_reason":"question","thread_since":"2026-12-15T11:55:00Z""#).agentMark(now: now)?.text == "Agent asked you · 5m")
         #expect(try task(#","thread_status":"idle","thread_since":"2026-12-15T11:59:30Z""#).agentMark(now: now)?.text == "Agent idle")

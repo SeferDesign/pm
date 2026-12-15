@@ -156,8 +156,8 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
         pending_requests: Math.max(0, Number(item.pending_requests) || 0), pr_url: text(item.pr_url), pr_state: text(item.pr_state),
         // Screenshots the agent sent in the thread, kept by pm (a report without any leaves what was kept).
         images: threadImages(item.images),
-        // Since when the thread has been as it is (T3's last update), and why: 'process' (a command it started is still running) or 'question' (its turn ended on one).
-        status_since: validTime(item.status_since), reason: ['process', 'question'].includes(item.reason) ? item.reason : null
+        // Since when the thread has been as it is (T3's last update), and why: 'process' (a command it started is still running), 'watch' (it watches its pull request for checks and reviews) or 'question' (its turn ended on one).
+        status_since: validTime(item.status_since), reason: ['process', 'watch', 'question'].includes(item.reason) ? item.reason : null
       };
       reports.push(report);
       const was = known.get(taskId).find((thread) => thread.thread_id === report.thread_id);

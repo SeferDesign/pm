@@ -46,10 +46,11 @@ export const threadStatuses = {
 
 /**
  * The status of a thread, whatever T3 reported (an unknown word is shown as it came). `reason` is what pm found behind it: a command
- * the agent started that is still running ('process', on a working thread) or a question its turn ended on ('question', on an idle one).
+ * the agent started that is still running ('process') or a pull request it watches for checks and reviews ('watch', both on a working thread), or a question its turn ended on ('question', on an idle one).
  */
 export function threadStatus(status, reason = null) {
   if (status === 'working' && reason === 'process') return { text: 'Waiting on a process', variant: 'info' };
+  if (status === 'working' && reason === 'watch') return { text: 'Watching its pull request', variant: 'info' };
   if (status === 'idle' && reason === 'question') return { text: 'Asked you', variant: 'warning' };
   return threadStatuses[status] || { text: status || 'Unknown', variant: 'outline' };
 }

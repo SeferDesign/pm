@@ -26,6 +26,7 @@ test('a connected thread says whether it is running, waiting, idle or done', () 
 
 test('a thread says what is behind its status: a command it waits on, or a question it ended on', () => {
   assert.equal(threadStatus('working', 'process').text, 'Waiting on a process');
+  assert.equal(threadStatus('working', 'watch').text, 'Watching its pull request');
   assert.equal(threadStatus('working', null).text, 'Running');
   assert.equal(threadStatus('idle', 'question').text, 'Asked you');
   assert.equal(threadStatus('idle', 'process').text, 'Idle');

@@ -17,15 +17,17 @@ extension PMTask {
     /// their name beside the icon). Nil with no agent.
     var agentMark: TaskMark? { agentMark(now: Date()) }
 
-    /// What pm found behind T3's status refines it: a working thread that waits on a command it started says so (it is not waiting on
-    /// you), an idle one whose turn ended on a question is a warning, and an idle one says for how long.
+    /// What pm found behind T3's status refines it: a working thread that waits on a command it started or on its pull request says so (it is not
+    /// waiting on you), an idle one whose turn ended on a question is a warning, and an idle one says for how long.
     func agentMark(now: Date) -> TaskMark? {
         switch threadStatus {
         case "needs_you": return TaskMark(icon: "message-square-warning", tint: Theme.inProgress, text: "Agent needs you", badge: true)
         case "working":
-            return threadReason == "process"
-                ? TaskMark(icon: "square-terminal", tint: Theme.accent, text: "Agent waiting on a process", badge: true, help: "a command it started is still running")
-                : TaskMark(icon: "sparkles", tint: Theme.accent, text: "Agent working")
+            switch threadReason {
+            case "process": return TaskMark(icon: "square-terminal", tint: Theme.accent, text: "Agent waiting on a process", badge: true, help: "a command it started is still running")
+            case "watch": return TaskMark(icon: "git-pull-request", tint: Theme.accent, text: "Agent watching its pull request", badge: true, help: "waiting for its checks and reviews")
+            default: return TaskMark(icon: "sparkles", tint: Theme.accent, text: "Agent working")
+            }
         case "idle":
             let asked = threadReason == "question"
             let text = [asked ? "Agent asked you" : "Agent idle", AgentTime.short(threadSince, now: now)].compactMap { $0 }.joined(separator: " · ")
