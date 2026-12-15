@@ -71,24 +71,50 @@ export async function launch({ taskId, projectId, action = 'agent', app, newThre
       });
       return;
     }
-    for (let attempt = 0; attempt < 40; attempt += 1) {
-      await wait(1000);
-      const current = await apiFetch(`/launches/${queued.id}`);
-      if (current.status === 'done') {
-        toast.success(current.message || `Started ${launchLabels[action]}`, {
-          id,
-          ...(current.result_url && { action: { label: 'Open', onClick: () => window.location.assign(appLink(current.result_url)) } })
-        });
-        return;
-      }
-      if (current.status === 'failed' || current.status === 'expired') {
-        toast.error(`Could not start ${launchLabels[action]}`, { id, description: current.message || current.status });
-        return;
-      }
-    }
-    progressToast('Still waiting for pm agent', { id, description: 'See Launches for the result.' });
+    await follow(queued.id, id, { failure: `Could not start ${launchLabels[action]}`, success: `Started ${launchLabels[action]}` });
   } catch (error) {
     toast.error(`Could not start ${launchLabels[action]}`, { id, description: error.message });
+  }
+}
+
+/** Follows a queued launch in the toast `id` until pm agent has run it (or given up), up to 40 seconds. */
+async function follow(launchId, id, { success, failure }) {
+  for (let attempt = 0; attempt < 40; attempt += 1) {
+    await wait(1000);
+    const current = await apiFetch(`/launches/${launchId}`);
+    if (current.status === 'done') {
+      toast.success(current.message || success, {
+        id,
+        ...(current.result_url && { action: { label: 'Open', onClick: () => window.location.assign(appLink(current.result_url)) } })
+      });
+      return;
+    }
+    if (current.status === 'failed' || current.status === 'expired') {
+      toast.error(failure, { id, description: current.message || current.status });
+      return;
+    }
+  }
+  progressToast('Still waiting for pm agent', { id, description: 'See Launches for the result.' });
+}
+
+/**
+ * Sends a message to an agent thread that is already open on a task. pm agent hands it to T3 Code as typed, so `/skill` lines work as
+ * they do in the agent's own prompt; a thread that is busy takes it as its next turn, and one waiting on a question as the answer.
+ */
+export async function sendThreadMessage({ taskId, threadId, text }) {
+  const id = toast.loading('Sending the message…');
+  try {
+    const { agent, launch: queued } = await apiFetch('/launches', { method: 'POST', body: { action: 'message', task_id: taskId, thread_id: threadId, text } });
+    if (!agent.online) {
+      toast.warning('Queued, but pm agent is not running', {
+        id,
+        description: 'Run `pm agent` on your Mac (or `pm agent install` to keep it running). Messages wait 10 minutes.'
+      });
+      return;
+    }
+    await follow(queued.id, id, { failure: 'Could not send the message', success: 'Sent the message' });
+  } catch (error) {
+    toast.error('Could not send the message', { id, description: error.message });
   }
 }
 

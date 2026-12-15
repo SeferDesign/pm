@@ -1,0 +1,59 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import inject from 'light-my-request';
+import { createApp } from '../src/app.js';
+import { MemoryStore } from '../test-support/memory-store.js';
+
+const auth = { authorization: 'Bearer t' };
+
+async function setup() {
+  const store = new MemoryStore();
+  const client = await store.createClient({ slug: 'acme', name: 'Acme' });
+  await store.upsertTask({ client_id: client.id, project_id: null, source: 'linear', scope: 's', seen_at: 'z', state: 'open', status: 'x', external_id: 'ENG-1', title: 'Fix', kind: 'issue' });
+  await store.saveThreads([
+    { task_id: 1, thread_id: 'live', link: 'https://app.t3.codes/threads/env/live', status: 'idle' },
+    { task_id: 1, thread_id: 'done', link: 'https://app.t3.codes/threads/env/done', status: 'settled' }
+  ]);
+  return { app: createApp({ store, apiAccessToken: 't', settings: {} }), store };
+}
+
+const send = (app, payload) => inject(app, { method: 'POST', url: '/v1/launches', headers: auth, payload: { action: 'message', task_id: 1, ...payload } });
+
+test('a message for an open thread is queued for the agent as typed, /skill lines and all', async () => {
+  const { app, store } = await setup();
+  const queued = await send(app, { thread_id: 'live', text: '  /simplify the diff\nthen push  ' });
+  assert.equal(queued.statusCode, 201);
+  assert.deepEqual([queued.json().launch.action, queued.json().launch.options], ['message', { thread_id: 'live', text: '/simplify the diff\nthen push', link: 'https://app.t3.codes/threads/env/live' }]);
+  // It needs neither a project nor a folder, and the agent is handed the task with it.
+  const claim = (await inject(app, { method: 'POST', url: '/v1/launches/claim', headers: auth, payload: { host: 'mac' } })).json();
+  assert.deepEqual([claim.launch.id, claim.launch.options.thread_id, claim.task.id], [1, 'live', 1]);
+  assert.equal(store.launches.length, 1);
+});
+
+test('a message needs a task, text and a thread pm follows that is not done', async () => {
+  const { app, store } = await setup();
+  assert.equal((await send(app, { thread_id: 'live', text: '   ' })).statusCode, 400);
+  assert.equal((await send(app, { text: 'hi' })).statusCode, 400);
+  assert.equal((await send(app, { thread_id: 'live', text: 'x'.repeat(20_001) })).statusCode, 400);
+  assert.equal((await inject(app, { method: 'POST', url: '/v1/launches', headers: auth, payload: { action: 'message', thread_id: 'live', text: 'hi' } })).statusCode, 400);
+  assert.equal((await send(app, { thread_id: 'elsewhere', text: 'hi' })).statusCode, 404);
+  assert.equal((await send(app, { thread_id: 'done', text: 'hi' })).statusCode, 409);
+  assert.equal(store.launches.length, 0);
+});
+
+test('the agent keeps the Mac\'s skills for message boxes to suggest', async () => {
+  const { app } = await setup();
+  assert.deepEqual((await inject(app, { url: '/v1/agent/skills', headers: auth })).json(), { skills: [] });
+  const saved = await inject(app, { method: 'PUT', url: '/v1/agent/skills', headers: auth, payload: { skills: [
+    { name: 'simplify', description: 'Review   changed code\nfor reuse' },
+    { name: 'figma:figma-use', description: 'Figma' },
+    { name: 'simplify', description: 'a duplicate' },
+    { name: 'has space', description: 'not a skill name' },
+    { description: 'no name' }
+  ] } });
+  assert.equal(saved.statusCode, 200);
+  const expected = { skills: [{ name: 'figma:figma-use', description: 'Figma' }, { name: 'simplify', description: 'Review changed code for reuse' }] };
+  assert.deepEqual(saved.json(), expected);
+  assert.deepEqual((await inject(app, { url: '/v1/agent/skills', headers: auth })).json(), expected);
+  assert.equal((await inject(app, { method: 'PUT', url: '/v1/agent/skills', headers: auth, payload: { skills: 'all' } })).statusCode, 400);
+});

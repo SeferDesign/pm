@@ -16,6 +16,11 @@ import { threadImages } from '../images.js';
 import { databaseCheckMs, launchWaiter, maxHoldSeconds, seenWriteMs } from '../launch-wait.js';
 import { fail, presentPick, text } from './inputs.js';
 
+const maxSkills = 500;
+const maxMessage = 20_000;
+/** What a skill is called: `name`, or `plugin:name`. */
+const skillName = /^[A-Za-z0-9][\w.:-]*$/;
+
 export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, findProject, findTask, followUpFor, google, latestRelease, oauth, pulse, store, sync, taskForLaunch, v1, writeAtSource }) {
   let agentHostWritten = null;
   let agentSeenWritten = 0;
@@ -166,9 +171,47 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
   });
   // Whether `pm agent` is running on the Mac (it checks in whenever it polls for launches).
   v1.get('/agent', async (req, res) => res.json(await agentStatus()));
+  // The skills on the Mac (`/name` in a message to an agent): `pm agent` reads them from its disk and keeps this list, so a message
+  // box can suggest them as you type without asking the Mac.
+  v1.get('/agent/skills', async (req, res) => res.json(await readSkills()));
+  v1.put('/agent/skills', async (req, res) => {
+    const list = Array.isArray(req.body?.skills) ? req.body.skills : fail(400, 'skills must be a list');
+    const seen = new Set();
+    const skills = [];
+    for (const item of list.slice(0, maxSkills)) {
+      const name = text(item?.name)?.slice(0, 100);
+      if (!name || !skillName.test(name) || seen.has(name)) continue;
+      seen.add(name);
+      skills.push({ name, description: (text(item.description) || '').replace(/\s+/g, ' ').slice(0, 300) });
+    }
+    skills.sort((a, b) => a.name.localeCompare(b.name));
+    await store.setSetting('agent_skills', JSON.stringify(skills));
+    res.json({ skills });
+  });
+  async function readSkills() {
+    const stored = await store.getSetting('agent_skills');
+    try {
+      return { skills: stored ? JSON.parse(stored) : [] };
+    } catch {
+      return { skills: [] };
+    }
+  }
+  // A message for a thread that is open (one pm follows for the task): queued for `pm agent`, which hands it to T3 Code on the Mac.
+  // Whatever you type goes as it is, including `/skill` lines; a busy thread takes it as its next turn, and one waiting on a question as the answer.
+  async function queueMessage(body) {
+    const task = body.task_id ? await findTask(body.task_id) : fail(400, 'A message needs a task');
+    const threadId = text(body.thread_id) || fail(400, 'A message needs a thread');
+    const message = text(body.text) || fail(400, 'Type a message first');
+    if (message.length > maxMessage) fail(400, `A message can be at most ${maxMessage} characters`);
+    const thread = (await store.listThreads(task.id)).find((row) => row.thread_id === threadId) || fail(404, 'pm does not follow that thread for this task');
+    if (thread.status === 'settled') fail(409, 'That thread is done. Start a new agent instead');
+    const launch = await store.createLaunch({ taskId: task.id, projectId: task.project_id ?? null, action: 'message', title: task.title, options: { thread_id: threadId, text: message, ...(thread.link && { link: thread.link }) } });
+    return { launch, agent: await agentStatus() };
+  }
   v1.post('/launches', async (req, res) => {
     const body = req.body || {};
     if (!launchActions.includes(body.action)) fail(400, `Action must be one of ${launchActions.join(', ')}`);
+    if (body.action === 'message') return res.status(201).json(await queueMessage(body));
     const task = body.task_id ? await findTask(body.task_id) : null;
     const project = task?.project_id ? await findProject(task.project_id) : body.project_id ? await findProject(body.project_id) : null;
     if (!task && !project) fail(400, 'A launch needs a task or a project');

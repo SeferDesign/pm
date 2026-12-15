@@ -67,6 +67,21 @@ pub(super) fn start_t3(repo: Option<&Path>, all: &[PathBuf], choices: &[String],
     })
 }
 
+/// Sends a message to a T3 thread that is already open (`t3 thread send`): a busy thread takes it as its next turn, one waiting on a
+/// question as the answer. It is handed over as typed, so a `/skill` line is the thread's agent's to understand. `link` is the thread's,
+/// for the one tap that opens it afterwards.
+pub fn send_message(thread_id: &str, message: &str, link: Option<&str>) -> Result<Outcome> {
+    let t3 = which("t3").ok_or_else(|| coded("launch_failed", "the t3 command is not on PATH. Install T3 Code's CLI"))?;
+    if message.trim().is_empty() {
+        bail!(coded("invalid_input", "there is no message to send"));
+    }
+    let ran = run_command(&t3, &["thread", "send", thread_id, "-"], None, Some(message))?;
+    if !ran.ok {
+        bail!(coded("launch_failed", format!("t3 thread send failed: {}", first_line(&ran.stderr).unwrap_or(first_line(&ran.stdout).unwrap_or("no output")))));
+    }
+    Ok(Outcome { message: "Sent the message to the thread".into(), url: link.map(String::from) })
+}
+
 /// T3 Code's desktop app, by bundle id (the same for its beta build).
 pub(super) const T3_APP_ID: &str = "com.t3tools.t3code";
 

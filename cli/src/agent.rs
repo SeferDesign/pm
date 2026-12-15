@@ -100,6 +100,13 @@ pub fn step(api: &Api, host: &str, editor: Option<&str>, out: &Out, poll: &Poll,
             }
         }
         return Ok(true);
+    } else if name == "message" {
+        // A message you wrote in pm for a thread that is open: T3 Code is handed it as typed.
+        let options = queued.get("options").unwrap_or(&Value::Null);
+        match (options["thread_id"].as_str(), options["text"].as_str()) {
+            (Some(thread), Some(message)) => launch::send_message(thread, message, options["link"].as_str()),
+            _ => Err(anyhow::anyhow!("the message has no thread or no text")),
+        }
     } else if name == "notes-sync" {
         // "Sync now" from the web app or an Apple app: the same sync the agent does when the notes change, and its result goes back.
         pm_notes::sync_folder(api, &pm_notes::today(), true)
@@ -241,7 +248,25 @@ pub fn run(api: &Api, editor: Option<&str>, once: bool, out: &Out) -> Result<()>
     let mut last_usage = Instant::now() - Duration::from_secs(3600);
     let mut usage_cache = crate::usage::Cache::default();
     let mut usage_error = String::new();
+    // The skills on this Mac (for the `/` suggestions in a message box) are read every ten minutes (every minute while an app is open),
+    // and sent to pm only when they changed.
+    let mut last_skills = Instant::now() - Duration::from_secs(3600);
+    let mut sent_skills: Option<Value> = None;
+    let mut skills_error = String::new();
     loop {
+        if last_skills.elapsed() >= every(viewing.get(), 600, 60) {
+            last_skills = Instant::now();
+            match crate::skills::sync(api, &mut sent_skills) {
+                Ok(_) => skills_error.clear(),
+                Err(error) => {
+                    let message = format!("{error:#}");
+                    if message != skills_error {
+                        eprintln!("pm agent: could not send skills: {message}");
+                        skills_error = message;
+                    }
+                }
+            }
+        }
         if last_usage.elapsed() >= every(viewing.get(), 600, 120) {
             last_usage = Instant::now();
             match crate::usage::sync(api, &mut usage_cache) {
@@ -290,7 +315,7 @@ pub fn run(api: &Api, editor: Option<&str>, once: bool, out: &Out) -> Result<()>
                 eprintln!("pm agent: could not check threads: {error:#}");
             }
         }
-        let wait = hold_for(viewing.get(), &[(600, 120, last_usage.elapsed()), (30, 5, last_own_notes.elapsed()), (30, 10, last_threads.elapsed())]);
+        let wait = hold_for(viewing.get(), &[(600, 120, last_usage.elapsed()), (600, 60, last_skills.elapsed()), (30, 5, last_own_notes.elapsed()), (30, 10, last_threads.elapsed())]);
         match step(api, &host, editor, out, &poll, wait) {
             Ok(true) => continue,
             Ok(false) => last_error.clear(),

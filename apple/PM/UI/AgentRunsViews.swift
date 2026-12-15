@@ -136,6 +136,8 @@ struct TaskThreadsSection: View {
     var threads: [TaskThread]
     /// Where the screenshots come from; a row shows its own.
     var pictures: TaskPicturesLoader? = nil
+    /// The thread being written to (see ThreadMessageView).
+    @State private var messaging: TaskThread?
 
     private func tone(_ status: String?) -> Color {
         switch status {
@@ -148,7 +150,9 @@ struct TaskThreadsSection: View {
 
     var body: some View {
         // A closed task with no agents has nothing to show, and nothing to start.
-        if !(task.isDone && threads.isEmpty) { content }
+        if !(task.isDone && threads.isEmpty) {
+            content.sheet(item: $messaging) { thread in ThreadMessageView(task: task, thread: thread).environment(session) }
+        }
     }
 
     private var content: some View {
@@ -174,11 +178,12 @@ struct TaskThreadsSection: View {
                             HStack(spacing: 10) {
                                 threadFacts(thread)
                                 Spacer(minLength: 8)
+                                messageButton(thread)
                                 openButton(thread)
                             }
                             VStack(alignment: .leading, spacing: 6) {
                                 FlowLayout(spacing: 8) { threadFacts(thread) }
-                                openButton(thread)
+                                HStack(spacing: 8) { messageButton(thread); openButton(thread) }
                             }
                         }
                         .font(Theme.small)
@@ -199,6 +204,15 @@ struct TaskThreadsSection: View {
         .foregroundStyle(tone(thread.status))
         if let checked = thread.checkedAt.flatMap(ISO8601DateFormatter.moment) {
             Text("checked \(checked.formatted(.relative(presentation: .named)))").foregroundStyle(Theme.tertiary).lineLimit(1)
+        }
+    }
+
+    /// Writes to the thread. A thread that is done takes no more messages: start a new agent instead.
+    @ViewBuilder private func messageButton(_ thread: TaskThread) -> some View {
+        if thread.threadId != nil, thread.status != "settled" {
+            Button { messaging = thread } label: { Label("Message", icon: "message-square") }
+                .buttonStyle(.quiet)
+                .help("Send the agent a message")
         }
     }
 
