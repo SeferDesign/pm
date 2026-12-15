@@ -159,12 +159,18 @@ final class AppSession {
 
     func loadOverview() async {
         do {
-            overview = try await get("/overview")
+            // The overview, the projects, the preferences and what needs attention are asked for together, not one after another: on a
+            // phone each round trip is most of what a refresh costs, and one happens at launch and on every change.
+            async let found: Overview = get("/overview")
+            async let foundProjects: [Project]? = try? get("/projects")
+            async let saved: TaskPreviewPreferences? = try? get("/preferences")
+            async let attention: Void = loadAttention()
+            overview = try await found
             overviewError = nil
             needsSignIn = false
-            if let found: [Project] = try? await get("/projects") { projects = found }
-            if let saved: TaskPreviewPreferences = try? await get("/preferences") { taskPreview = saved.preview }
-            await loadAttention()
+            if let foundProjects = await foundProjects { projects = foundProjects }
+            if let saved = await saved { taskPreview = saved.preview }
+            await attention
             refreshWidget()
         } catch {
             overviewError = error.localizedDescription

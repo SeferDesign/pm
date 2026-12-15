@@ -126,6 +126,8 @@ extension AppSession {
         async let capacity = capacityWarnings(from: Day.today(), to: Day.adding(13, to: Day.today()))
         async let limits: UsageLimits? = try? get("/usage/limits")
         let (found, foundPulls, foundWaiting, blocks, warnings, foundLimits) = await (tasks, pulls, waiting, plan, capacity, limits)
+        // Started alongside the overview, and given up with it when that fails: what was shown stays as it was.
+        guard !Task.isCancelled else { return }
         overbooked = warnings
         usageLimits = foundLimits
         if let found { todayTasks = found }
