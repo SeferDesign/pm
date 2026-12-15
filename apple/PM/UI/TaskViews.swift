@@ -333,13 +333,22 @@ extension TaskDetailView {
     }
 }
 
-private struct TaskDetailBody: View {
+struct TaskDetailBody: View {
     @Environment(AppSession.self) private var session
     @Environment(AppRouter.self) private var router
     var detail: TaskDetail
     /// On a page of its own the text stays a readable width, centered.
     var asPage = false
-    @State private var pictures = TaskPicturesLoader()
+    @State private var pictures: TaskPicturesLoader
+    /// Screenshots handed in (a snapshot test draws them without asking the server); otherwise they load when the task opens.
+    private let picturesGiven: Bool
+
+    init(detail: TaskDetail, asPage: Bool = false, pictures given: TaskPicturesLoader? = nil) {
+        self.detail = detail
+        self.asPage = asPage
+        _pictures = State(initialValue: given ?? TaskPicturesLoader())
+        picturesGiven = given != nil
+    }
     private var task: PMTask { detail.task }
 
     /// Start, finish and focus the task: its main buttons.
@@ -376,6 +385,13 @@ private struct TaskDetailBody: View {
         .menuStyle(.button).buttonStyle(.quiet).fixedSize()
     }
 
+    @ViewBuilder private var dueAndHistory: some View {
+        DueChip(task: task)
+        if let history = task.historyText {
+            Text(history).font(Theme.small).foregroundStyle(Theme.secondary).lineLimit(1)
+        }
+    }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
@@ -389,21 +405,31 @@ private struct TaskDetailBody: View {
                     .padding(10)
                     .background(Theme.raised, in: RoundedRectangle(cornerRadius: 6))
                 }
-                HStack(spacing: 8) {
-                    StatusIcon(state: task.shownState, size: 16)
-                    Text(task.status.map { $0.capitalized } ?? StatusIcon.name(task.shownState)).font(Theme.small).foregroundStyle(Theme.secondary)
+                // Its title, with its status at the end.
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    Text(task.title).font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.primary).textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    HStack(spacing: 6) {
+                        StatusIcon(state: task.shownState, size: 16)
+                        Text(task.status.map { $0.capitalized } ?? StatusIcon.name(task.shownState)).font(Theme.small).foregroundStyle(Theme.secondary)
+                    }
+                    .fixedSize()
                 }
-                Text(task.title).font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.primary).textSelection(.enabled)
 
-                // When it is due, then when it was last updated and started, beside it.
-                FlowLayout(spacing: 10) {
-                    DueChip(task: task)
-                    if let history = task.historyText {
-                        Text(history).font(Theme.small).foregroundStyle(Theme.secondary)
+                // When it is due, when it was last updated and started, with its client and project at the end.
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 10) {
+                        dueAndHistory
+                        Spacer(minLength: 12)
+                        ClientProjectChips(task: task)
+                    }
+                    VStack(alignment: .leading, spacing: 8) {
+                        FlowLayout(spacing: 10) { dueAndHistory }
+                        ClientProjectChips(task: task)
                     }
                 }
 
-                FlowChips(task: task)
+                if FlowChips.hasContent(task) { FlowChips(task: task) }
 
                 // With room, one row: what to do to the task, then its tools as icons at the end. Without, the buttons wrap onto a
                 // second line (no button is ever shortened) and the tools move into More.
@@ -420,8 +446,16 @@ private struct TaskDetailBody: View {
                     }
                 }
 
-                TaskThreadsSection(task: task, threads: detail.threadStates)
-                if TaskPicturesSection.hasContent(pictures) { TaskPicturesSection(loader: pictures) }
+                // Its pull requests first, then its agents.
+                if !detail.pulls.isEmpty {
+                    Divider().overlay(Theme.divider)
+                    TaskPullRequestsSection(task: task, pulls: detail.pulls, pictures: pictures)
+                }
+                if !(task.isDone && detail.threadStates.isEmpty) {
+                    Divider().overlay(Theme.divider)
+                    TaskThreadsSection(task: task, threads: detail.threadStates, pictures: pictures)
+                }
+                TaskPicturesNote(loader: pictures)
 
                 if task.canEditBody || !(task.body ?? "").isEmpty {
                     Divider().overlay(Theme.divider)
@@ -479,7 +513,7 @@ private struct TaskDetailBody: View {
             .frame(maxWidth: asPage ? 760 : .infinity, alignment: .leading)
             .frame(maxWidth: .infinity)
         }
-        .task(id: task.id) { await pictures.load(task.id, session: session) }
+        .task(id: task.id) { if !picturesGiven { await pictures.load(task.id, session: session) } }
     }
 }
 
@@ -558,8 +592,8 @@ private struct DoneBadge: View {
     }
 }
 
-/// The task's properties as chips: client and project, dates, source, assignee.
-private struct FlowChips: View {
+/// The task's client and project as chips that open their pages.
+private struct ClientProjectChips: View {
     @Environment(AppRouter.self) private var router
     var task: PMTask
 
@@ -571,7 +605,7 @@ private struct FlowChips: View {
     }
 
     var body: some View {
-        FlowLayout {
+        FlowLayout(spacing: 6) {
             if let name = task.clientName {
                 if let slug = task.clientSlug {
                     Button { go(.client(slug)) } label: { ClientChip(name: name, color: task.clientColorValue) }
@@ -588,18 +622,27 @@ private struct FlowChips: View {
                     ProjectChip(name: project)
                 }
             }
+        }
+    }
+}
+
+/// What else is true of the task, as chips: who assigned it, that it waits, when it is planned, what blocks it. (Its pull requests are
+/// not here: they have a section of their own.)
+private struct FlowChips: View {
+    var task: PMTask
+
+    static func hasContent(_ task: PMTask) -> Bool {
+        task.assignedLabel != nil || task.isWaiting || task.isInReview || task.plannedFor != nil || !(task.blockedBy ?? []).isEmpty || task.recurring == true || task.estimateMinutes != nil
+    }
+
+    var body: some View {
+        FlowLayout {
             if let label = task.assignedLabel { Chip(label, icon: "user-round", tint: Theme.accent).help(task.assignedText) }
             HoldChip(task: task, full: true)
             if let plan = task.plannedFor, !task.isWaiting { Chip("Planned \(Day.relative(plan))", icon: "calendar") }
             if let blockers = task.blockedBy, !blockers.isEmpty { Chip("Blocked by \(blockers.map(\.id).joined(separator: ", "))", icon: "ban", tint: Theme.danger) }
             if task.recurring == true { Chip("Recurring", icon: "repeat") }
             if let minutes = task.estimateMinutes { Chip(Clock.duration(minutes), icon: "clock") }
-            if let pr = task.prStatus {
-                if let text = pr.checksText { Chip(text, icon: pr.checksFailing ? "circle-x" : pr.checks == "passing" ? "circle-check" : "circle-dashed", tint: pr.checksFailing ? Theme.danger : pr.checks == "passing" ? Theme.success : Theme.secondary) }
-                if let text = pr.reviewText { Chip(text, icon: pr.changesRequested ? "message-square-warning" : pr.review == "approved" ? "badge-check" : "eye", tint: pr.changesRequested ? Theme.danger : pr.review == "approved" ? Theme.success : Theme.secondary) }
-                if let text = pr.threadsText { Chip(text, icon: "message-square", tint: Theme.danger) }
-                if let text = pr.conflictText { Chip(text, icon: "git-merge", tint: Theme.danger) }
-            }
         }
     }
 }

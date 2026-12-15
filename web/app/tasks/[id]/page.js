@@ -7,11 +7,11 @@ import BrandIcon from '../../../components/BrandIcon.js';
 import { Badge } from '../../../components/ui/badge.js';
 import CopyButton from '../../../components/CopyButton.js';
 import Notice from '../../../components/Notice.js';
-import PageHeading from '../../../components/PageHeading.js';
 import TaskDescription from '../../../components/TaskDescription.js';
 import TaskComments from '../../../components/TaskComments.js';
 import TaskLaunchButtons from '../../../components/TaskLaunchButtons.js';
-import TaskPictures from '../../../components/TaskPictures.js';
+import { TaskPicturesProvider } from '../../../components/TaskPictures.js';
+import TaskPullRequests from '../../../components/TaskPullRequests.js';
 import TaskThreads from '../../../components/TaskThreads.js';
 import AssignedToYou from '../../../components/AssignedToYou.js';
 import TaskList, { TaskRow } from '../../../components/TaskList.js';
@@ -30,21 +30,14 @@ export default async function TaskPage({ params }) {
 
   return (
     <>
-      <PageHeading title={task.title}>
-        <TaskLaunchButtons task={task} />
-      </PageHeading>
       <AssignedToYou task={task} />
-      <ul className="task-list"><TaskRow key={`${task.id}-${task.updated_at}`} task={task} links={links} detail /></ul>
-      <TaskThreads task={task} />
-      {mayHavePictures(task) ? <TaskPictures key={task.id} task={task} /> : null}
+      <ul className="task-list"><TaskRow key={`${task.id}-${task.updated_at}`} task={task} links={links} detail><TaskLaunchButtons task={task} /></TaskRow></ul>
+      <TaskPicturesProvider task={task} enabled={mayHavePictures(task)}>
+        <TaskPullRequests task={task} />
+        <TaskThreads task={task} />
+      </TaskPicturesProvider>
       <TaskDescription key={`${task.id}-${task.updated_at}`} task={task} />
       {canComment(task) ? <TaskComments key={task.id} task={task} /> : null}
-      <dl className="fact-list">
-        {task.blocked_by?.length ? <><dt>Blocked by</dt><dd>{task.blocked_by.map((blocker) => `${blocker.id} ${blocker.title}`).join('; ')}</dd></> : null}
-        {task.recurring ? <><dt>Repeats</dt><dd>{task.recurring_label || 'On a schedule'}</dd></> : null}
-        {task.section ? <><dt>Section</dt><dd>{task.section}</dd></> : null}
-      </dl>
-      <NotesSection notes={notes.data || []} new={<NewNoteButton task={task.id} />} empty="No notes on this task yet." />
       {task.subtasks?.length || canHaveSubtasks(task) ? (
         <section className="grid gap-2">
           <div className="section-heading">
@@ -54,6 +47,12 @@ export default async function TaskPage({ params }) {
           {task.subtasks?.length ? <TaskList tasks={task.subtasks} links={links} showClient={false} showProject={false} /> : null}
         </section>
       ) : null}
+      <NotesSection notes={notes.data || []} new={<NewNoteButton task={task.id} />} empty={null} />
+      <dl className="fact-list">
+        {task.blocked_by?.length ? <><dt>Blocked by</dt><dd>{task.blocked_by.map((blocker) => `${blocker.id} ${blocker.title}`).join('; ')}</dd></> : null}
+        {task.recurring ? <><dt>Repeats</dt><dd>{task.recurring_label || 'On a schedule'}</dd></> : null}
+        {task.section ? <><dt>Section</dt><dd>{task.section}</dd></> : null}
+      </dl>
       <section className="grid gap-2">
         <div className="section-heading"><h2>Prompt</h2><CopyButton text={task.prompt} label="Copy prompt" /></div>
         <pre className="prose-pre">{task.prompt}</pre>

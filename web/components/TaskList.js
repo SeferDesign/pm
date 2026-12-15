@@ -298,27 +298,45 @@ function TaskHistory({ task }) {
   const parts = [`Updated ${timeAgo(task.source_updated_at || task.updated_at)}`];
   if (task.start_date) parts.push(`${task.start_date > now ? 'Starts' : 'Started'} ${formatDate(task.start_date)}`);
   else if (task.source_created_at) parts.push(`Created ${formatDate(task.source_created_at)}`);
-  return <span className="text-xs text-muted-foreground">{parts.join(' · ')}</span>;
+  return <span>{parts.join(' · ')}</span>;
 }
 
 /**
- * A task's own page: what it is (state, client, project, where it comes from), then the fields you change (due day, plan, focus) as
- * labelled buttons that show their value, and the actions. The title is the page's heading, so it is not repeated here.
+ * A task's own page starts here, in three lines: its title with its status at the end; then its due day, when it was last updated and
+ * started, with its client and project at the end; then the buttons (the fields you change, the actions, and `children`, the ways to start
+ * work on it). What else is true of it (assigned to you, waiting, recurring, blocked, part of another, labels) sits between the second line
+ * and the buttons, only when it is. Its pull requests are not here: they have a section of their own.
  */
-function DetailHeader({ task, change, moreMenu, dialogs }) {
+function DetailHeader({ task, change, moreMenu, dialogs, children }) {
   const shown = shownState(task);
   const state = stateLabels[shown] || task.state;
   const status = task.status && task.status.toLowerCase().replace(/[ _]/g, '') !== state.toLowerCase().replace(/[ _]/g, '') ? task.status : null;
+  const held = Boolean(task.hold) && task.state !== 'done';
+  const also = assignedLabel(task) || held || task.recurring || task.blocked_by?.length || task.parent_title || task.labels?.length;
   return (
     <li className="task-row sm:flex-col sm:items-stretch sm:gap-3">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <div className="flex items-center gap-2 text-sm font-medium">
+      <div className="flex items-start justify-between gap-x-4">
+        <h1 className="min-w-0 flex-1 basis-0 text-xl font-semibold leading-tight sm:text-2xl" style={{ overflowWrap: 'anywhere' }}>{task.title}</h1>
+        <div className="flex shrink-0 items-center gap-2 pt-1 text-sm font-medium">
           <StateButton task={task} onChange={change} />
           <span>{state}{status ? <span className="font-normal text-muted-foreground"> · {status}</span> : null}</span>
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground">
+          {/* A closed task (done, or not planned) keeps its due day as text: there is nothing left to change. */}
+          {canChangeDueDate(task) && task.state !== 'done'
+            ? <DueMenu task={task} withDate onChange={(day) => change({ due_date: day })} />
+            : task.due_date ? <span className="inline-flex h-9 items-center gap-1.5 rounded-md border border-border px-3 text-xs" title={task.state === 'done' ? undefined : 'Set at its source'}><span className="text-muted-foreground">Due</span><span className="font-medium text-foreground">{dayWord(task.due_date)}</span></span> : null}
+          <TaskHistory task={task} />
         </div>
         <div className="task-meta mt-0 min-w-0 gap-x-2">
           {task.client_slug ? <ClientPill slug={task.client_slug} name={task.client_name} task={task} /> : null}
           {task.project_id ? <ProjectPill id={task.project_id} name={task.project_name} /> : null}
+        </div>
+      </div>
+      {also ? (
+        <div className="task-meta mt-0 gap-x-2">
           {assignedLabel(task) ? (
             <Badge variant="outline" className="gap-1 px-1.5 py-0 text-[11px] font-normal text-info" title={`${assignedLabel(task)}${task.assigned_at ? `, ${timeAgo(task.assigned_at)}` : ''}`}>
               <UserRound className="size-3" aria-hidden="true" />{assignedLabel(task)}
@@ -330,13 +348,8 @@ function DetailHeader({ task, change, moreMenu, dialogs }) {
           {task.parent_title ? (task.parent_id ? <Link href={`/tasks/${task.parent_id}`} className="hover:text-foreground">Part of {task.parent_title}</Link> : <span>Part of {task.parent_title}</span>) : null}
           {(task.labels || []).slice(0, 4).map((label) => <Badge key={label} variant="outline" className="px-1.5 py-0 text-[11px]">{label}</Badge>)}
         </div>
-      </div>
+      ) : null}
       <div className="flex flex-wrap items-center gap-2 border-t border-border pt-3">
-        {/* A closed task (done, or not planned) keeps its due day as text: there is nothing left to change. */}
-        {canChangeDueDate(task) && task.state !== 'done'
-          ? <DueMenu task={task} withDate onChange={(day) => change({ due_date: day })} />
-          : task.due_date ? <span className="inline-flex h-9 items-center gap-1.5 rounded-md border border-border px-3 text-xs" title={task.state === 'done' ? undefined : 'Set at its source'}><span className="text-muted-foreground">Due</span><span className="font-medium">{dayWord(task.due_date)}</span></span> : null}
-        <TaskHistory task={task} />
         {task.state === 'done' ? null : (
           <>
             <PlanMenu task={task} withDate onPlan={(day) => change({ planned_for: day })} />
@@ -346,6 +359,7 @@ function DetailHeader({ task, change, moreMenu, dialogs }) {
             </Button>
           </>
         )}
+        {children}
         <div className="flex items-center gap-1 sm:ml-auto">
           <DoneButton task={task} onChange={change} />
           {moreMenu}
@@ -357,11 +371,11 @@ function DetailHeader({ task, change, moreMenu, dialogs }) {
 }
 
 /**
- * `depth` indents a subtask under its parent; a subtask shown on its own says what it is part of instead. `detail` is the task's own page: Done and the due date are buttons there.
+ * `depth` indents a subtask under its parent; a subtask shown on its own says what it is part of instead. `detail` is the task's own page: Done and the due date are buttons there, and `children` (more buttons) go with them.
  * `compact` (a half-width column) drops the Start Agent button, which stays in the More menu.
  * `highlight` marks what needs attention (late in red, important in amber: Focus, Urgent or High priority), and Today's list also leaves out the day a task is planned for, and any time (the list is already by day, and where a task sits says it).
  */
-export function TaskRow({ task, links, showClient = true, showProject = true, depth = 0, detail = false, highlight = false, compact = false }) {
+export function TaskRow({ task, links, showClient = true, showProject = true, depth = 0, detail = false, highlight = false, compact = false, children }) {
   const { current, change, started, remove } = useTaskChange(task);
   const urgency = highlight ? urgencyOf(current, today()) : null;
   const reason = urgency === 'important' ? importance(current) : null;
@@ -425,7 +439,7 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
     </>
   );
 
-  if (detail) return <DetailHeader task={current} change={change} moreMenu={moreMenu} dialogs={dialogs} />;
+  if (detail) return <DetailHeader task={current} change={change} moreMenu={moreMenu} dialogs={dialogs}>{children}</DetailHeader>;
 
   return (
     <li className="task-row" data-urgency={urgency || undefined} style={depth ? { paddingLeft: `${1 + depth * 1.75}rem` } : undefined}>

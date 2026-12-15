@@ -41,6 +41,24 @@ struct ContractTests {
         #expect(detail.threadStates.count == 1 && detail.threadStates[0].statusText == "Done" && detail.threadStates[0].link == "https://t3.example.com/thread/abc")
         #expect(detail.threadStates[0].displayTitle == "Agent thread" && detail.threadStates[0].prUrl == "https://github.com/acme/site/pull/9")
         #expect(detail.threadStates[0].prText?.hasPrefix("Pull request #9") == true)
+        // The pull requests of the page: the agent's, once each, with what T3 last said.
+        #expect(detail.pulls.map(\.number) == ["#9"] && detail.pulls[0].state == "merged" && detail.pulls[0].checkedAt != nil)
+    }
+
+    @Test func aTaskListsEachPullRequestOnce() throws {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let detail = try decoder.decode(TaskDetail.self, from: Data(##"""
+        {"id":1,"title":"Fix","source":"github","state":"active","focus":false,"kind":"issue","pr_url":"https://github.com/acme/site/pull/9",
+         "pr_status":{"checks":"passing","review":"approved"},
+         "pull_requests":[{"id":2,"title":"PR 9","source":"github","state":"open","focus":false,"kind":"pr","url":"https://github.com/acme/site/pull/9","updated_at":"2026-01-03T00:00:00Z","pr_status":{"checks":"passing","review":"approved"}},
+                          {"id":3,"title":"PR 12","source":"github","state":"open","focus":false,"kind":"pr","url":"https://github.com/acme/site/pull/12","updated_at":"2026-01-03T00:00:00Z"}],
+         "thread_states":[{"id":1,"thread_id":"a","pr_url":"https://github.com/acme/site/pull/9","pr_state":"open","checked_at":"2026-01-02T00:00:00Z"},
+                          {"id":2,"thread_id":"b","pr_url":"https://github.com/acme/site/pull/5","pr_state":"merged","checked_at":"2026-01-01T00:00:00Z"},{"id":3,"thread_id":"c"}]}
+        """##.utf8))
+        #expect(detail.pulls.map(\.number) == ["#9", "#5", "#12"])
+        #expect(detail.pulls.map(\.state) == ["open", "merged", "open"])
+        #expect(detail.pulls[0].checkedAt == "2026-01-02T00:00:00Z" && detail.pulls[0].status?.review == "approved" && detail.pulls[2].checkedAt == "2026-01-03T00:00:00Z")
     }
 
     @Test func projectsAndClientsDecode() throws {
@@ -88,8 +106,8 @@ extension ContractTests {
         #expect(found.problem == nil && found.pictures.count == 1 && found.pictures[0].from == "thread")
         #expect(found.pictures[0].markdown == "![Desktop](https://cdn.example.com/images/a.png)")
         let mixed = try JSONDecoder().decode(TaskPictures.self, from: Data(##"{"pictures":[{"url":"https://c.example.com/1.png","alt":"A [b]","from":"pull_request","link":"https://github.com/acme/site/pull/9"},{"url":"https://c.example.com/2 (x).png","alt":null,"from":"thread","link":"https://t3.example.com/t"},{"url":"https://c.example.com/3.png","alt":"","from":"pull_request","link":"https://github.com/acme/site/pull/9"}],"problem":"Bad gateway"}"##.utf8))
-        #expect(mixed.groups.map(\.caption) == ["In the description of pull request #9", "Sent by the agent in its thread"])
-        #expect(mixed.groups[0].pictures.count == 2 && mixed.problem == "Bad gateway")
+        #expect(mixed.from("pull_request", link: "https://github.com/acme/site/pull/9").count == 2 && mixed.from("thread", link: "https://t3.example.com/t").count == 1)
+        #expect(mixed.from("thread", link: nil).isEmpty && mixed.problem == "Bad gateway")
         #expect(mixed.pictures[0].markdown == "![A (b)](https://c.example.com/1.png)")
         #expect(mixed.pictures[1].markdown == "![Screenshot](https://c.example.com/2%20(x%29.png)")
     }

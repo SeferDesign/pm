@@ -247,6 +247,8 @@ struct TaskChip: View {
 struct MarkdownImageThumb: View {
     var alt: String
     var address: String
+    /// A small thumbnail, for a row (the screenshots under a pull request or an agent).
+    var small = false
     /// The pictures shown together with this one (a text's own, or the ones a page gathers), which the lightbox steps through.
     @Environment(\.pictureGallery) private var gallery
     @State private var open = false
@@ -270,11 +272,11 @@ struct MarkdownImageThumb: View {
                         image.resizable().scaledToFit()
                             .clipShape(RoundedRectangle(cornerRadius: 6))
                             .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.divider))
-                            .frame(maxWidth: 280, maxHeight: 180, alignment: .leading)
+                            .frame(maxWidth: small ? 112 : 280, maxHeight: small ? 64 : 180, alignment: .leading)
                     case .failed:
                         Label(alt.isEmpty ? address : alt, icon: "external-link").font(Theme.body).foregroundStyle(Theme.accent).lineLimit(1)
                     case .loading:
-                        ProgressView().controlSize(.small).frame(width: 120, height: 80)
+                        ProgressView().controlSize(.small).frame(width: small ? 96 : 120, height: small ? 64 : 80)
                     }
                 }
             }
