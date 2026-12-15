@@ -392,29 +392,92 @@ struct TaskRow: View {
         .accessibilityElement(children: .combine)
     }
 
-    private var wideBody: some View {
+    /// On a wide row: the task's title, then the chips, all on one line.
+    private var title: some View {
+        Text(task.title).font(Theme.body).foregroundStyle(task.isDone ? Theme.secondary : Theme.primary).strikethrough(task.isDone).lineLimit(1)
+    }
+
+    /// The priority, the source and the status circle that open a wide row.
+    private var leading: some View {
         HStack(spacing: 10) {
             ZStack { PriorityIcon(priority: task.priority) }.frame(width: 14, height: 14)
             if preview.shows(.source) { SourceMark(task: task, plain: !preview.shows(.sourceLogo), size: 12).frame(width: 12).help(task.sourceName) }
             StatusIcon(state: task.shownState)
-            Text(task.title).font(Theme.body).foregroundStyle(task.isDone ? Theme.secondary : Theme.primary).strikethrough(task.isDone).lineLimit(1)
+        }
+    }
+
+    @ViewBuilder private var dateChips: some View {
+        if preview.shows(.dates) {
+            if let plan = shownPlan { Chip(Day.relative(plan), icon: "calendar") }
+            if let due = task.dueText { Chip(due, icon: "flag", tint: task.isOverdue ? Theme.danger : Theme.secondary) }
+            if let idle = task.idleText { Chip(idle, icon: "hourglass") }
+        }
+    }
+
+    @ViewBuilder private var whoAndWhere: some View {
+        if preview.shows(.assigned), let label = task.assignedLabel { Chip(label, icon: "user-round", tint: Theme.accent).help(task.assignedText) }
+        if showClient, preview.shows(.client), let client = task.clientName { ClientChip(name: client, color: task.clientColorValue) }
+        if showProject, preview.shows(.project), let project = task.projectName { ProjectChip(name: project) }
+    }
+
+    /// Whether the task has marks that can drop to a second line: waiting or in review, an agent, a pull request.
+    private var hasStatusMarks: Bool {
+        task.isWaiting || task.isInReview || (preview.shows(.agent) && task.agentMark != nil) || (preview.shows(.pullRequest) && task.pullRequestMark != nil)
+    }
+
+    /// One line, with the title cut short when it must be. `lowestTitle` is the least of the title the line may leave: below it the line does not fit.
+    private func oneLine(lowestTitle: CGFloat? = nil) -> some View {
+        HStack(spacing: 10) {
+            leading
+            Group {
+                if let lowestTitle { title.frame(minWidth: lowestTitle, idealWidth: lowestTitle, maxWidth: .infinity, alignment: .leading) } else { title }
+            }
             Spacer(minLength: 8)
             if task.focus, urgency != .important { Lucide("target", size: 10).foregroundStyle(Theme.inProgress).accessibilityLabel("Focus") }
             markers
             HoldChip(task: task)
-            if preview.shows(.dates) {
-                if let plan = shownPlan { Chip(Day.relative(plan), icon: "calendar") }
-                if let due = task.dueText { Chip(due, icon: "flag", tint: task.isOverdue ? Theme.danger : Theme.secondary) }
-                if let idle = task.idleText { Chip(idle, icon: "hourglass") }
-            }
+            dateChips
             RowFacts(task: task)
             TaskMarks(task: task, preview: preview)
-            if preview.shows(.assigned), let label = task.assignedLabel { Chip(label, icon: "user-round", tint: Theme.accent).help(task.assignedText) }
-            if showClient, preview.shows(.client), let client = task.clientName { ClientChip(name: client, color: task.clientColorValue) }
-            if showProject, preview.shows(.project), let project = task.projectName { ProjectChip(name: project) }
+            whoAndWhere
         }
         .padding(.horizontal, 14)
         .frame(height: 38)
+    }
+
+    /// When one line would squeeze the title and wrap the chips, the waiting or review mark, the agent and the pull request go under it.
+    private var twoLines: some View {
+        HStack(alignment: .top, spacing: 10) {
+            leading.frame(height: 22)
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 10) {
+                    title
+                    Spacer(minLength: 8)
+                    if task.focus, urgency != .important { Lucide("target", size: 10).foregroundStyle(Theme.inProgress).accessibilityLabel("Focus") }
+                    markers
+                    dateChips
+                    RowFacts(task: task)
+                    whoAndWhere
+                }
+                .frame(height: 22)
+                FlowLayout(spacing: 6) {
+                    HoldChip(task: task)
+                    TaskMarks(task: task, preview: preview)
+                }
+            }
+        }
+        .padding(.horizontal, 14).padding(.vertical, 8)
+    }
+
+    private var wideBody: some View {
+        Group {
+            if hasStatusMarks {
+                // The title keeps at least this much on a single line; short of it, the marks drop to a second line.
+                ViewThatFits(in: .horizontal) { oneLine(lowestTitle: 200); twoLines }
+            } else {
+                oneLine()
+            }
+        }
         .background(isSelected ? Theme.selected : hovering ? Theme.hover : .clear)
         .modifier(MarkedRow(tint: urgencyTint))
         .contentShape(Rectangle())

@@ -483,6 +483,29 @@ struct SnapshotTests {
         }
     }
 
+    /// A wide row with many chips keeps them on one line while the title has room, and moves the waiting mark and the agent under it when not.
+    @MainActor @Test func drawsCrowdedTaskRows() throws {
+        func task(_ id: Int, _ title: String, _ json: String) throws -> PMTask {
+            let decoder = JSONDecoder()
+            decoder.keyDecodingStrategy = .convertFromSnakeCase
+            let base = ##"{"id":\##(id),"title":"\##(title)","source":"linear","state":"active","focus":false,"client_name":"Sefer Design Co.","client_color":"#d9928f","project_name":"Centcom"\##(json)}"##
+            return try decoder.decode(PMTask.self, from: Data(base.utf8))
+        }
+        let crowded = [
+            try task(1, "Time Machine-compatible backups for the studio", #","hold":"waiting","hold_note":"Delivery of parts","due_date":"2026-12-27","thread_status":"working","thread_reason":"process""#),
+            try task(2, "SearchWP component/plugin", #","hold":"waiting","hold_note":"Review with Alex""#),
+            try task(3, "Time Machine-compatible backups for the studio", #","due_date":"2026-12-27""#)
+        ]
+        for dark in [true, false] {
+            for width in [900, 640] {
+                render(VStack(spacing: 0) {
+                    GroupHeader(title: "Waiting", count: 2, icon: "hourglass")
+                    ForEach(crowded) { TaskRow(task: $0) }
+                }, name: "crowded-rows-\(width)", dark: dark, size: CGSize(width: CGFloat(width), height: 220))
+            }
+        }
+    }
+
     /// The launcher's lines, drawn without its scroll view and text field (which a snapshot cannot draw).
     @MainActor @Test func drawsTheLauncher() {
         for dark in [true, false] {
