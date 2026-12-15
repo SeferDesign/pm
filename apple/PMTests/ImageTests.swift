@@ -68,6 +68,16 @@ struct ImageTests {
         }
     }
 
+    @Test func aFileInAGithubRepositoryIsReadThroughPm() {
+        for yes in ["https://github.com/acme/app/blob/716fe61/shots/a.png?raw=true", "https://github.com/acme/app/raw/main/a.png", "https://raw.githubusercontent.com/acme/app/main/a.png"] {
+            #expect(PictureSource.isGithubRepoFile(yes), "\(yes)")
+        }
+        for no in ["http://github.com/acme/app/blob/abc/a.png", "https://github.com/acme/app/pull/9", "https://github.com/acme/app/blob/abc", "https://github.com.evil.example/acme/app/blob/abc/a.png",
+                   "https://user@github.com/acme/app/blob/abc/a.png", "https://example.com/?u=github.com/acme/app/blob/abc/a.png", "nonsense"] {
+            #expect(!PictureSource.isGithubRepoFile(no), "\(no)")
+        }
+    }
+
     @Test func picturesBecomeTheirOwnBlocks() {
         let blocks = MarkdownParser.blocks("Look:\n![shot](https://example.com/a.png)\nhttps://example.com/b.gif\n\n- ![in a list](https://example.com/c.png)")
         #expect(blocks == [

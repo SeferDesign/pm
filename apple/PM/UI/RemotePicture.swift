@@ -15,6 +15,18 @@ nonisolated enum PictureSource {
         guard let url = URL(string: address) else { return false }
         return url.scheme == "https" && url.host() == "uploads.linear.app" && url.user == nil && url.port == nil
     }
+
+    /// A file in a GitHub repository (github.com/<owner>/<repo>/blob/<ref>/<file>, which is how an agent links the screenshots it commits):
+    /// in a private repository a plain request gets GitHub's sign-in page, so pm reads it with the connected GitHub account (GET /github-images).
+    static func isGithubRepoFile(_ address: String) -> Bool {
+        guard let url = URL(string: address), url.scheme == "https", url.user == nil, url.port == nil else { return false }
+        let parts = url.path.split(separator: "/")
+        switch url.host() {
+        case "github.com": return parts.count >= 5 && ["blob", "raw"].contains(parts[2])
+        case "raw.githubusercontent.com": return parts.count >= 4
+        default: return false
+        }
+    }
 }
 
 enum PicturePhase {
@@ -40,6 +52,9 @@ enum PictureLoader {
             let data: Data
             if PictureSource.isLinearUpload(address) {
                 data = try await Shared.session.client().bytes("/linear-images", query: ["url": address])
+            } else if PictureSource.isGithubRepoFile(address), let kept = try? await Shared.session.client().bytes("/github-images", query: ["url": address]) {
+                // Without a connected GitHub account that can read it (a public repository's file, say), it is asked for as it is below.
+                data = kept
             } else {
                 let (bytes, response) = try await URLSession.shared.data(from: url)
                 guard (response as? HTTPURLResponse).map({ (200..<300).contains($0.statusCode) }) ?? true else { return nil }

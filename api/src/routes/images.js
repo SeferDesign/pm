@@ -1,5 +1,6 @@
 import { decodeImage, imageLimits, newImageToken, parseImageFileName, sniffImage } from '../images.js';
 import { readWithCredentials } from '../accounts.js';
+import { fetchGithubImage, githubImageUrl } from '../github-images.js';
 import { fetchLinearImage, linearUploadUrl } from '../linear-images.js';
 import { linearAuthorization } from '../sources/linear.js';
 import { fail } from './inputs.js';
@@ -37,6 +38,18 @@ export function imagesRoutes({ credentialsNow, fetch, images, publicApiUrl, v1 }
       // Refused by every account, or not there: 404. Linear unreachable: 502.
       .catch((error) => fail(error.status ?? (['TypeError', 'TimeoutError', 'AbortError'].includes(error.name) ? 502 : 404), error.message));
     // Whatever Linear holds is shown as a picture and nothing else: a script inside an SVG opened on its own cannot run.
+    res.set({ 'Content-Type': image.type, 'Cache-Control': 'private, max-age=86400', 'Content-Security-Policy': "sandbox; default-src 'none'; style-src 'unsafe-inline'", 'Content-Disposition': 'inline' });
+    res.send(image.data);
+  });
+
+  // A picture committed to a GitHub repository (github.com/<owner>/<repo>/blob/<ref>/<file>, or raw.githubusercontent.com), read with the
+  // connected GitHub accounts: in a private repository only they can. The address stays as written in the text, as with Linear's.
+  v1.get('/github-images', async (req, res) => {
+    const found = githubImageUrl(req.query.url) || fail(400, 'Only pictures in a GitHub repository (github.com/<owner>/<repo>/blob/...) can be shown this way');
+    const { github } = await credentialsNow();
+    if (!github.length) fail(404, 'Connect GitHub under Accounts to see its pictures');
+    const image = await readWithCredentials(github, (token) => fetchGithubImage(found, token, { fetch }), { what: 'This picture' })
+      .catch((error) => fail(error.status ?? (['TypeError', 'TimeoutError', 'AbortError'].includes(error.name) ? 502 : 404), error.message));
     res.set({ 'Content-Type': image.type, 'Cache-Control': 'private, max-age=86400', 'Content-Security-Policy': "sandbox; default-src 'none'; style-src 'unsafe-inline'", 'Content-Disposition': 'inline' });
     res.send(image.data);
   });
