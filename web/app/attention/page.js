@@ -30,7 +30,7 @@ export default async function AttentionPage() {
   if (error) return <Notice>{error}</Notice>;
   return (
     <>
-      <PageHeading title="Needs My Attention" description="What is waiting on you: agents, pull requests, reviews, mentions, replies, new assignments, follow-ups, overdue tasks and tasks in review, most pressing first.">
+      <PageHeading title="Needs My Attention" description="What is waiting on you: agents, pull requests, reviews, mentions, replies, new assignments, follow-ups, overdue tasks and tasks in review, most pressing first. A task you marked as waiting stays off this list until its follow-up day.">
         <NewTaskDialog />
       </PageHeading>
       {data.sections.length ? data.sections.map((section) => (

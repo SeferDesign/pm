@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import inject from 'light-my-request';
 import { createApp } from '../src/app.js';
-import { attentionOf } from '../src/holds.js';
+import { attentionOf, snoozed } from '../src/holds.js';
 import { MemoryStore } from '../test-support/memory-store.js';
 
 const auth = { authorization: 'Bearer t' };
@@ -86,4 +86,28 @@ test('a waiting task is never overdue, a finished one needs nothing, and late co
   assert.equal(attentionOf({ state: 'done', hold: null, due_date: '2026-12-01' }, today), null);
   assert.equal(attentionOf({ state: 'active', hold: 'in_review', due_date: '2026-12-01' }, today), 'overdue');
   assert.equal(attentionOf({ state: 'active', hold: 'in_review' }, today), 'in_review');
+});
+
+test('a task waiting until a later day is set aside from every section, and comes back on the day or with a reply', async () => {
+  const store = new MemoryStore();
+  const client = await store.createClient({ slug: 'acme', name: 'Acme Co' });
+  const base = { client_id: client.id, source: 'linear', scope: 's', seen_at: 'z', status: 'Todo', kind: 'issue', state: 'open', hold: 'waiting', hold_status: 'Todo' };
+  const add = async (external_id, extra = {}) => (await store.upsertTask({ ...base, external_id, title: external_id, ...extra })).id;
+  const later = await add('ASSIGNED-LATER', { assigned_at: '2026-12-13T10:00:00Z', follow_up_on: '2026-12-20' });
+  const broken = await add('PR-LATER', { source: 'github', kind: 'pr', pr_checks: 'failing', follow_up_on: '2026-12-20' });
+  const agent = await add('AGENT-LATER', { follow_up_on: '2026-12-20' });
+  await add('ASSIGNED-TODAY', { assigned_at: '2026-12-13T10:00:00Z', follow_up_on: today });
+  await add('ASSIGNED-NO-DAY', { assigned_at: '2026-12-13T10:00:00Z' });
+  await store.saveThreads([{ task_id: agent, thread_id: 't1', link: 'https://t3.example.com/thread/t1', status: 'needs_you' }]);
+  const notifier = { reviewRequests: async () => [], delivery: {} };
+  const app = createApp({ store, notifier, apiAccessToken: 't', settings: {}, sync: async () => ({}) });
+  const found = (await inject(app, { method: 'GET', url: `/v1/attention?today=${today}`, headers: auth })).json();
+  assert.deepEqual(found.sections.map((section) => [section.key, names(section)]), [['assigned', ['ASSIGNED-TODAY', 'ASSIGNED-NO-DAY']]]);
+  assert.equal(found.count, 2);
+  assert.ok(![later, broken, agent].some((id) => found.sections.some((section) => section.items.some((item) => item.task.id === id))));
+  assert.equal(snoozed({ state: 'open', hold: 'waiting', follow_up_on: '2026-12-20' }, today), true);
+  assert.equal(snoozed({ state: 'open', hold: 'waiting', follow_up_on: '2026-12-20', new_reply: true }, today), false);
+  assert.equal(snoozed({ state: 'open', hold: 'waiting', follow_up_on: today }, today), false);
+  assert.equal(snoozed({ state: 'open', hold: 'waiting' }, today), false);
+  assert.equal(snoozed({ state: 'open', hold: null, follow_up_on: '2026-12-20' }, today), false);
 });
