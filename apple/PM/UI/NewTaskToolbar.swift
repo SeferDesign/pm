@@ -58,6 +58,27 @@ extension View {
     }
 }
 
+extension View {
+    /// The button that closes a pane (a task, an event, a pull request) in the Mac's window toolbar: the sidebar icon (the panel on the
+    /// right) and nothing else, last in the toolbar and a gap after Search and New task so it is not drawn as one of their group.
+    /// Esc does the same. Nothing on the iPad, whose pane has its own bar.
+    @ViewBuilder func paneToolbar(help: String, shown: Bool = true, close: @escaping () -> Void) -> some View {
+        #if os(macOS)
+        toolbar {
+            if shown {
+                ToolbarSpacer(.fixed, placement: .primaryAction)
+                ToolbarItem(placement: .primaryAction) {
+                    Button(action: close) { Lucide("panel-right", size: 16) }
+                        .keyboardShortcut(.cancelAction).help(help).accessibilityLabel("Close")
+                }
+            }
+        }
+        #else
+        self
+        #endif
+    }
+}
+
 #if os(macOS)
 /// The window toolbar on the Mac, on every page: Settings and Sync at the leading end (beside the Back button, when there is one) and
 /// Search (the launcher) and New task at the trailing end.
