@@ -122,9 +122,9 @@ export function runSync(store, options = {}) {
 }
 
 /** `sync github: 41 tasks, 7 requests, 2.4 s` for each source read, when SYNC_TIMING=1: the numbers to look at before making a sync cheaper. */
-function logTiming(source, { partial, count, requests, began, failed = false }) {
+function logTiming(source, { partial, count, requests, unchanged = 0, began, failed = false }) {
   if (process.env.SYNC_TIMING !== '1') return;
-  console.info(`sync ${source}${partial ? ' (some projects)' : ''}: ${count} tasks, ${requests} requests, ${((performance.now() - began) / 1000).toFixed(1)} s${failed ? ', failed' : ''}`);
+  console.info(`sync ${source}${partial ? ' (some projects)' : ''}: ${count} tasks, ${requests} requests${unchanged ? ` (${unchanged} not modified)` : ''}, ${((performance.now() - began) / 1000).toFixed(1)} s${failed ? ', failed' : ''}`);
 }
 
 async function runSyncNow(store, { sources = sourceNames, projectIds = null, settings = syncSettings(), fetch: baseFetch = globalThis.fetch, now = new Date() } = {}) {
@@ -134,7 +134,9 @@ async function runSyncNow(store, { sources = sourceNames, projectIds = null, set
   const rates = new Map();
   // How many requests each source took this sync, for the timing line (SYNC_TIMING=1).
   const requests = new Map();
-  const fetch = watchRateLimits(baseFetch, rates, requests);
+  // And how many of them a source answered "nothing changed" (304), which sends nothing and is not counted against GitHub's allowance.
+  const notModified = new Map();
+  const fetch = watchRateLimits(baseFetch, rates, requests, notModified);
   const remote = (await store.projectsWithRemoteSources()).filter((project) => !partial || projectIds.includes(project.id));
   const credentials = remote.length ? await loadCredentials(store, settings, { fetch }) : { github: [], clickup: [], linear: [], jira: [], bitbucket: [] };
   // The GitHub accounts' logins tell which pull requests are yours; what a change to a task means is recorded as a notification.
@@ -233,11 +235,11 @@ async function runSyncNow(store, { sources = sourceNames, projectIds = null, set
     const began = performance.now();
     try {
       const { count, message } = await jobs[source]();
-      logTiming(source, { partial, count, requests: requests.get(source) || 0, began });
+      logTiming(source, { partial, count, requests: requests.get(source) || 0, unchanged: notModified.get(source) || 0, began });
       if (!partial) await store.syncFinished(source, { ok: true, count, message, rate: rates.get(source) });
       results[source] = { ok: true, count, message };
     } catch (error) {
-      logTiming(source, { partial, count: error.count || 0, requests: requests.get(source) || 0, began, failed: true });
+      logTiming(source, { partial, count: error.count || 0, requests: requests.get(source) || 0, unchanged: notModified.get(source) || 0, began, failed: true });
       if (!partial) await store.syncFinished(source, { ok: false, count: error.count || 0, message: error.message, rate: rates.get(source) });
       results[source] = { ok: false, count: error.count || 0, message: error.message };
     }
