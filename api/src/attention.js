@@ -1,4 +1,5 @@
-// What needs the person now (the Needs My Attention page, and its count in the sidebar): agents waiting on them, pull requests that need
+// What needs the person now (the Needs My Attention page, and its count in the sidebar): agents waiting on them (a question or approval
+// pending, or a thread gone idle until they reply), pull requests that need
 // something done, pull requests they were asked to review, tasks assigned to them, follow-ups that have come due, overdue tasks and tasks
 // in review. Each shows once, in the first section it fits, and a section with nothing in it is left out.
 import { attentionOf, scheduledDay } from './holds.js';
@@ -28,7 +29,7 @@ const requestItem = (request) => ({ kind: 'review_request', key: `review:${reque
  */
 export async function readAttention({ store, reviews = [], today }) {
   const [agents, pulls, assigned, others] = await Promise.all([
-    store.listTasks({ agents: true, limit: 200 }),
+    store.listTasks({ agentsWaiting: true, limit: 200 }),
     store.listTasks({ kind: 'pr', limit: 200 }),
     store.listTasks({ assigned: true, limit: 200 }),
     store.listTasks({ attention: today, state: 'open', limit: 2000 })
@@ -36,7 +37,9 @@ export async function readAttention({ store, reviews = [], today }) {
   const seen = new Set();
   const fresh = (task) => !seen.has(task.id) && seen.add(task.id);
   const lists = {
-    agents: agents.filter((task) => task.state !== 'done' && task.thread_status === 'needs_you' && fresh(task)).map(taskItem),
+    // A question or approval waiting comes before a thread that is merely idle.
+    agents: agents.filter((task) => task.state !== 'done' && ['needs_you', 'idle'].includes(task.thread_status))
+      .sort((left, right) => Number(right.thread_status === 'needs_you') - Number(left.thread_status === 'needs_you')).filter(fresh).map(taskItem),
     pull_requests: pulls.filter((task) => pullRequestNeedsWork(task) && fresh(task)).map(taskItem),
     reviews: reviews.filter((request) => !request.draft).map(requestItem),
     assigned: assigned.filter((task) => task.state !== 'done' && fresh(task)).map(taskItem),

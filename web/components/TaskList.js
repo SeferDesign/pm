@@ -55,10 +55,12 @@ function StateButton({ task, onChange }) {
 }
 
 // What the agent is doing on a task, as a mark that is quiet in a list: its shape and colour differ, and its name is its tooltip and label.
+// An agent that waits on you (a question or approval pending, or idle until you reply) is a badge with its name beside the icon: it is
+// the one state that asks something of you.
 const agentMarks = {
-  needs_you: { Icon: MessageSquareWarning, color: 'text-warning', text: 'Agent needs you' },
+  needs_you: { Icon: MessageSquareWarning, color: 'text-warning', text: 'Agent needs you', badge: true },
   working: { Icon: Sparkles, color: 'text-info', text: 'Agent working' },
-  idle: { Icon: Bot, color: 'text-muted-foreground', text: 'Agent open' }
+  idle: { Icon: Bot, color: 'text-info', text: 'Agent idle', badge: true, hint: 'waiting for your reply' }
 };
 
 /** "Waiting on Dana · 3 days", "In review": the mark on a held task, with the follow-up day (red once it has come). */
@@ -91,8 +93,10 @@ function Progress({ task, detail = false, agent = true, pullRequest = true }) {
   return (
     <>
       {mark ? (
-        <a href={task.thread_link ? appLink(task.thread_link) : undefined} title={`${mark.text}: open it in T3 Code`} aria-label={mark.text} className={`inline-flex items-center gap-1 ${mark.color}`}>
-          <mark.Icon className="size-3.5" aria-hidden="true" />{detail ? mark.text : null}
+        <a href={task.thread_link ? appLink(task.thread_link) : undefined} title={`${mark.text}${mark.hint ? `, ${mark.hint}` : ''}: open it in T3 Code`} aria-label={mark.text} className={`inline-flex items-center gap-1 ${mark.color}`}>
+          {mark.badge && !detail
+            ? <Badge variant="outline" className={`gap-1 px-1.5 py-0 text-[11px] font-normal ${mark.color}`}><mark.Icon className="size-3" aria-hidden="true" />{mark.text}</Badge>
+            : <><mark.Icon className="size-3.5" aria-hidden="true" />{detail ? mark.text : null}</>}
         </a>
       ) : null}
       {hasPr ? (
