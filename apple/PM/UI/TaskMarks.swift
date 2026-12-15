@@ -7,17 +7,31 @@ struct TaskMark: Equatable {
     var text: String
     /// Drawn as a chip with its name beside the icon, not the icon alone: the marks that ask something of you.
     var badge = false
+    /// What the tooltip adds to the name, when the name alone does not say it.
+    var help: String?
+    var tooltip: String { [text, help].compactMap { $0 }.joined(separator: ": ") }
 }
 
 extension PMTask {
     /// What an agent is doing on the task: working, waiting on you (a question or approval pending, or idle until you reply, both shown with
     /// their name beside the icon). Nil with no agent.
-    var agentMark: TaskMark? {
+    var agentMark: TaskMark? { agentMark(now: Date()) }
+
+    /// What pm found behind T3's status refines it: a working thread that waits on a command it started says so (it is not waiting on
+    /// you), an idle one whose turn ended on a question is a warning, and an idle one says for how long.
+    func agentMark(now: Date) -> TaskMark? {
         switch threadStatus {
-        case "needs_you": TaskMark(icon: "message-square-warning", tint: Theme.inProgress, text: "Agent needs you", badge: true)
-        case "working": TaskMark(icon: "sparkles", tint: Theme.accent, text: "Agent working")
-        case "idle": TaskMark(icon: "bot", tint: Theme.accent, text: "Agent idle", badge: true)
-        default: nil
+        case "needs_you": return TaskMark(icon: "message-square-warning", tint: Theme.inProgress, text: "Agent needs you", badge: true)
+        case "working":
+            return threadReason == "process"
+                ? TaskMark(icon: "square-terminal", tint: Theme.accent, text: "Agent waiting on a process", badge: true, help: "a command it started is still running")
+                : TaskMark(icon: "sparkles", tint: Theme.accent, text: "Agent working")
+        case "idle":
+            let asked = threadReason == "question"
+            let text = [asked ? "Agent asked you" : "Agent idle", AgentTime.short(threadSince, now: now)].compactMap { $0 }.joined(separator: " · ")
+            return TaskMark(icon: asked ? "message-square" : "bot", tint: asked ? Theme.inProgress : Theme.accent, text: text, badge: true,
+                            help: asked ? "its last message ends on a question" : "waiting for your reply")
+        default: return nil
         }
     }
 
@@ -50,9 +64,9 @@ struct TaskMarks: View {
 
     @ViewBuilder private func icon(_ mark: TaskMark) -> some View {
         if mark.badge {
-            Chip(mark.text, icon: mark.icon, tint: mark.tint).help(mark.text == "Agent idle" ? "Agent idle, waiting for your reply" : mark.text).accessibilityLabel(mark.text)
+            Chip(mark.text, icon: mark.icon, tint: mark.tint).help(mark.tooltip).accessibilityLabel(mark.text)
         } else {
-            Lucide(mark.icon, size: 12).foregroundStyle(mark.tint).help(mark.text).accessibilityLabel(mark.text)
+            Lucide(mark.icon, size: 12).foregroundStyle(mark.tint).help(mark.tooltip).accessibilityLabel(mark.text)
         }
     }
 }

@@ -197,6 +197,7 @@ struct TaskThreadsSection: View {
             Text(thread.statusText).lineLimit(1)
         }
         .foregroundStyle(tone(thread.status))
+        if let duration = thread.statusDuration() { Text(duration).foregroundStyle(Theme.tertiary).lineLimit(1) }
         if let checked = thread.checkedAt.flatMap(ISO8601DateFormatter.moment) {
             Text("checked \(checked.formatted(.relative(presentation: .named)))").foregroundStyle(Theme.tertiary).lineLimit(1)
         }

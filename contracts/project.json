@@ -99,6 +99,8 @@
       "pr_url": null,
       "thread_status": null,
       "thread_link": null,
+      "thread_reason": null,
+      "thread_since": null,
       "project_repo_path": null,
       "pr_status": null,
       "outcome": null,

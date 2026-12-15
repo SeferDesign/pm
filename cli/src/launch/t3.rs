@@ -238,6 +238,8 @@ pub fn thread_report(task_id: i64, thread_id: &str, link: &str, shown: &Value) -
     json!({
         "task_id": task_id, "thread_id": thread_id, "link": thread.get("link").and_then(Value::as_str).unwrap_or(link),
         "title": thread.get("title"), "status": status, "pending_requests": pending,
+        // When T3 last touched the thread: how long it has been idle, or waiting.
+        "status_since": thread.get("updatedAt").and_then(Value::as_str),
         "pr_url": pick(&["url", "htmlUrl", "html_url"]), "pr_state": pick(&["state", "status"]),
     })
 }
@@ -290,4 +292,78 @@ pub fn t3_app_link(link: &str) -> Option<String> {
 
 pub(super) fn first_line(text: &str) -> Option<&str> {
     text.lines().map(str::trim).find(|line| !line.is_empty())
+}
+
+/// Whether the agent's last reply ends on a question for you: its latest message since your last one, whose last line ends in a
+/// question mark (Markdown emphasis, quotes and brackets after it do not count). A guess, but a good one: it only separates
+/// "asked you something" from "stopped", and never moves a thread out of idle.
+pub fn ends_on_question(shown: &Value) -> bool {
+    let messages = shown.get("messages").and_then(Value::as_array).cloned().unwrap_or_default();
+    let since = messages.iter().rposition(|message| message["role"] == "user").map_or(0, |at| at + 1);
+    messages[since..].iter().rev().find(|message| message["role"] == "assistant")
+        .and_then(|message| message["text"].as_str())
+        .and_then(|text| text.lines().rev().map(str::trim).find(|line| !line.is_empty()))
+        .is_some_and(|line| line.trim_end_matches(['*', '_', '`', '"', '\'', ')', ']', '>', ' ']).ends_with('?'))
+}
+
+/// The working directory of every process on this Mac, as `lsof` prints it (`-F`: p<pid>, c<command>, n<path> lines). None when
+/// `lsof` cannot be run.
+pub fn process_folders() -> Option<String> {
+    let ran = run_command("lsof", &["+c", "0", "-d", "cwd", "-Fpn"], None, None).ok()?;
+    Some(ran.stdout)
+}
+
+/// The process ids whose working directory is the folder or inside it.
+pub fn pids_in(folders: &str, worktree: &Path) -> Vec<String> {
+    let root = std::fs::canonicalize(worktree).unwrap_or_else(|_| worktree.to_path_buf());
+    let mut pid = "";
+    let mut found: Vec<String> = Vec::new();
+    for line in folders.lines() {
+        if let Some(id) = line.strip_prefix('p') {
+            pid = id;
+        } else if let Some(path) = line.strip_prefix('n')
+            && Path::new(path).starts_with(&root)
+            && !pid.is_empty()
+            && !found.iter().any(|known| known == pid)
+        {
+            found.push(pid.to_string());
+        }
+    }
+    found
+}
+
+/// Whether a command line is something an agent waits on (a build, a test run, a dev server, a sleep) rather than the agent's
+/// own program, a shell, or a helper it started for the session (an MCP server).
+pub fn is_awaited(command: &str) -> bool {
+    let lower = command.to_lowercase();
+    if lower.contains("mcp") {
+        return false;
+    }
+    let program = lower.split_whitespace().next().unwrap_or_default();
+    let name = program.rsplit('/').next().unwrap_or_default();
+    const NEVER: &[&str] = &["zsh", "bash", "sh", "fish", "dash", "login", "claude", "codex", "opencode", "gemini", "cursor-agent", "t3", "lsof", "ps", "agent-device", "pm"];
+    const WAITS: &[&str] = &["npm", "pnpm", "yarn", "bun", "cargo", "rustc", "make", "xcodebuild", "gradle", "mvn", "pytest", "jest", "vitest", "playwright", "docker", "sleep", "tail", "watch", "swift", "go", "dotnet", "gh", "vite", "next", "webpack", "tsc", "esbuild"];
+    const RUNTIMES: &[&str] = &["node", "python", "python3", "ruby", "deno"];
+    if NEVER.contains(&name) {
+        false
+    } else if WAITS.contains(&name) {
+        true
+    } else if RUNTIMES.contains(&name) {
+        let args = lower.split_whitespace().skip(1).collect::<Vec<_>>();
+        ["dev", "watch", "serve", "test", "build", "start", "vitest", "jest", "playwright", "next", "vite"].iter().any(|word| args.iter().any(|arg| arg.contains(word)))
+    } else {
+        false
+    }
+}
+
+/// Whether something the agent started is still running in its worktree: a process there that `is_awaited`. `folders` is
+/// `process_folders()`, read once for all threads.
+pub fn waits_on_a_process(folders: &str, worktree: &Path) -> bool {
+    let pids = pids_in(folders, worktree);
+    if pids.is_empty() {
+        return false;
+    }
+    let list = pids.iter().take(60).cloned().collect::<Vec<_>>().join(",");
+    let Some(ran) = run_command("ps", &["-o", "command=", "-p", &list], None, None).ok() else { return false };
+    ran.stdout.lines().any(is_awaited)
 }

@@ -568,7 +568,10 @@ export const migrations = [
   // written, and whether that was you (so a reply from the client is told from your own note).
   [83, `ALTER TABLE tasks ADD COLUMN author VARCHAR(255) NULL AFTER assignees, ADD COLUMN comment_count INT NULL AFTER source_updated_at,
     ADD COLUMN last_comment_at DATETIME NULL AFTER comment_count, ADD COLUMN last_comment_by VARCHAR(255) NULL AFTER last_comment_at,
-    ADD COLUMN last_comment_mine BOOLEAN NULL AFTER last_comment_by`]
+    ADD COLUMN last_comment_mine BOOLEAN NULL AFTER last_comment_by`],
+  // Since when a thread has been in its status (T3's last update), and what lies behind it: a command the agent started that is still
+  // running ('process', so the thread counts as working) or a question it ended its turn with ('question', while idle).
+  [84, 'ALTER TABLE task_threads ADD COLUMN status_since DATETIME NULL AFTER images, ADD COLUMN reason VARCHAR(16) NULL AFTER status_since']
 ];
 
 // A lock keeps two starting API containers (a blue/green rollout) from running the same migration at once.

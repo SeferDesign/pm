@@ -248,3 +248,16 @@ nonisolated enum SyncStatus {
         return "Last synced \(formatter.localizedString(for: date, relativeTo: now))"
     }
 }
+
+/// How long ago an agent thread last changed, in a word.
+nonisolated enum AgentTime {
+    /// "5m", "2h", "3d" for a moment the API wrote (ISO 8601); nil when it is not known or is under a minute ago.
+    static func short(_ moment: String?, now: Date = Date()) -> String? {
+        guard let moment, let date = ISO8601DateFormatter.moment(moment) else { return nil }
+        let seconds = Int(now.timeIntervalSince(date))
+        if seconds < 60 { return nil }
+        if seconds >= 86_400 { return "\(seconds / 86_400)d" }
+        if seconds >= 3_600 { return "\(seconds / 3_600)h" }
+        return "\(seconds / 60)m"
+    }
+}

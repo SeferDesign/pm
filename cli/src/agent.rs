@@ -153,10 +153,9 @@ static SENT: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
 
 /// The pictures an agent sent in its thread's last reply, kept by pm (`POST /images`): [{ url, alt }]. A file that is gone, too big
 /// (5 MB is what pm keeps) or refused is left out.
-fn thread_pictures(api: &Api, thread: &str) -> Vec<Value> {
-    let Some(shown) = launch::thread_messages(thread) else { return Vec::new() };
+fn thread_pictures(api: &Api, shown: &Value) -> Vec<Value> {
     let mut kept = Vec::new();
-    for (alt, path) in launch::message_pictures(&shown) {
+    for (alt, path) in launch::message_pictures(shown) {
         let Ok(meta) = std::fs::metadata(&path) else { continue };
         if !meta.is_file() || meta.len() == 0 || meta.len() > 5 * 1024 * 1024 {
             continue;
@@ -186,6 +185,8 @@ fn thread_pictures(api: &Api, thread: &str) -> Vec<Value> {
 pub fn watch_threads(api: &Api) -> Result<()> {
     let watch = api.get("/threads/watch")?;
     let mut reports = Vec::new();
+    // What every process on this Mac has as its working folder, read once, and only if a thread is idle.
+    let mut folders: Option<String> = None;
     for item in watch.as_array().cloned().unwrap_or_default() {
         let (Some(task), Some(thread), Some(link)) = (item["task_id"].as_i64(), item["thread_id"].as_str(), item["link"].as_str()) else { continue };
         match launch::thread_snapshot(thread) {
@@ -198,11 +199,26 @@ pub fn watch_threads(api: &Api) -> Result<()> {
                     report["pr_url"] = json!(url);
                     report["pr_state"] = json!(state);
                 }
+                // T3 calls a thread idle as soon as its turn ends. A command the agent started that is still running (a build, a test
+                // run, a dev server) is what it waits on then, not you: it counts as working, with that as the reason.
+                if report["status"] == "idle"
+                    && let Some(worktree) = shown["thread"]["worktreePath"].as_str()
+                    && launch::waits_on_a_process(folders.get_or_insert_with(|| launch::process_folders().unwrap_or_default()), std::path::Path::new(worktree))
+                {
+                    report["status"] = json!("working");
+                    report["reason"] = json!("process");
+                }
                 // What an agent sent is read once it has stopped (a turn that ended, or a question for you), not while it works.
-                if report["status"] != "working" {
-                    let images = thread_pictures(api, thread);
+                // The same messages say whether it ended on a question.
+                if report["status"] != "working"
+                    && let Some(messages) = launch::thread_messages(thread)
+                {
+                    let images = thread_pictures(api, &messages);
                     if !images.is_empty() {
                         report["images"] = json!(images);
+                    }
+                    if report["status"] == "idle" && launch::ends_on_question(&messages) {
+                        report["reason"] = json!("question");
                     }
                 }
                 reports.push(report);

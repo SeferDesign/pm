@@ -69,17 +69,18 @@ export const plansMethods = {
   async saveThreads(reports) {
     for (const report of reports) {
       // `images` is kept as it was when a report has none (a report that did not look at the messages must not wipe them).
-      await this.pool.query(`INSERT INTO task_threads (task_id, thread_id, link, title, status, pending_requests, pr_url, pr_state, images, checked_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP())
+      await this.pool.query(`INSERT INTO task_threads (task_id, thread_id, link, title, status, pending_requests, pr_url, pr_state, images, status_since, reason, checked_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP())
         ON DUPLICATE KEY UPDATE link = VALUES(link), title = VALUES(title), status = VALUES(status), pending_requests = VALUES(pending_requests),
-          pr_url = VALUES(pr_url), pr_state = VALUES(pr_state), images = COALESCE(VALUES(images), images), checked_at = UTC_TIMESTAMP()`,
+          pr_url = VALUES(pr_url), pr_state = VALUES(pr_state), images = COALESCE(VALUES(images), images),
+          status_since = VALUES(status_since), reason = VALUES(reason), checked_at = UTC_TIMESTAMP()`,
       [report.task_id, report.thread_id, report.link, report.title ?? null, report.status, report.pending_requests ?? 0, report.pr_url ?? null, report.pr_state ?? null,
-        report.images?.length ? JSON.stringify(report.images) : null]);
+        report.images?.length ? JSON.stringify(report.images) : null, report.status_since ?? null, report.reason ?? null]);
     }
   },
 
   async listThreads(taskId) {
-    return (await this.query('SELECT * FROM task_threads WHERE task_id = ? ORDER BY id DESC', [taskId])).map((row) => ({ ...row, images: json(row.images), checked_at: isoTime(row.checked_at), created_at: isoTime(row.created_at) }));
+    return (await this.query('SELECT * FROM task_threads WHERE task_id = ? ORDER BY id DESC', [taskId])).map((row) => ({ ...row, images: json(row.images), status_since: isoTime(row.status_since), checked_at: isoTime(row.checked_at), created_at: isoTime(row.created_at) }));
   },
 
   /** Open pull requests that name this task. */
