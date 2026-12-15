@@ -112,6 +112,7 @@ export function agentMarkOf(task, now = Date.now()) {
   const base = agentMarks[task.thread_status];
   if (!base) return null;
   if (task.thread_status === 'working' && task.thread_reason === 'process') return { ...base, Icon: SquareTerminal, text: 'Agent waiting on a process', badge: true, hint: 'a command it started is still running' };
+  if (task.thread_status === 'working' && task.thread_reason === 'watch') return { ...base, Icon: GitPullRequest, text: 'Agent watching its pull request', badge: true, hint: 'waiting for its checks and reviews' };
   if (task.thread_status !== 'idle') return base;
   const asked = task.thread_reason === 'question';
   const since = shortAgo(task.thread_since, now);

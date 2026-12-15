@@ -313,6 +313,22 @@ mod tests {
     }
 
     #[test]
+    fn a_thread_waiting_on_its_pull_request_or_a_command_is_working_not_idle() {
+        let watch = json!({ "taskId": "pull-request-watch:github.com/a/b#3", "kind": "monitor", "description": "Watching pull request #3", "awaited": true });
+        let build = json!({ "taskId": "bg-1", "kind": "command", "description": "npm test", "awaited": true });
+        let report = |status: &str, tasks: Value| thread_report(1, "t", "https://l", &json!({ "thread": { "threadId": "t", "status": status, "pendingRequestCount": 0, "pendingBackgroundTasks": tasks } }));
+        let watching = report("waiting", json!([watch.clone()]));
+        assert_eq!((watching["status"].as_str(), watching["reason"].as_str()), (Some("working"), Some("watch")));
+        let waiting = report("waiting", json!([build.clone()]));
+        assert_eq!((waiting["status"].as_str(), waiting["reason"].as_str()), (Some("working"), Some("process")));
+        // Nothing awaited is just idle; a thread that is running is working with no reason.
+        assert_eq!((report("completed", json!([]))["status"].as_str(), report("completed", json!([]))["reason"].as_str()), (Some("idle"), None));
+        assert_eq!((report("running", json!([watch]))["status"].as_str(), report("running", json!([build]))["reason"].as_str()), (Some("working"), None));
+        // A task T3 does not await (a monitor left running) does not hold the thread.
+        assert_eq!(report("completed", json!([{ "taskId": "m", "kind": "monitor", "awaited": false }]))["status"], "idle");
+    }
+
+    #[test]
     fn a_thread_report_says_since_when_the_thread_has_been_as_it_is() {
         let shown = json!({ "thread": { "threadId": "t", "status": "completed", "updatedAt": "2026-12-15T14:56:56.276Z" } });
         assert_eq!(thread_report(1, "t", "https://l", &shown)["status_since"], "2026-12-15T14:56:56.276Z");

@@ -10,14 +10,14 @@ nonisolated struct TaskThread: Codable, Hashable, Identifiable, Sendable {
     var prUrl: String?
     var prState: String?
     var checkedAt: String?
-    /// Since when the thread has been as it is (T3's last update), and what pm found behind its status ("process" or "question").
+    /// Since when the thread has been as it is (T3's last update), and what pm found behind its status ("process", "watch" or "question").
     var statusSince: String?
     var reason: String?
 
     /// "Running", "Waiting on you", "Idle", "Done": what the thread is doing, in a word.
     var statusText: String {
         switch status {
-        case "working": reason == "process" ? "Waiting on a process" : "Running"
+        case "working": reason == "process" ? "Waiting on a process" : reason == "watch" ? "Watching its pull request" : "Running"
         case "needs_you": "Waiting on you"
         case "idle": reason == "question" ? "Asked you" : "Idle"
         case "settled": "Done"
