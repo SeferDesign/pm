@@ -370,6 +370,9 @@ export class MemoryStore {
     return [...new Set(this.launches.filter((launch) => launch.task_id === taskId && launch.action === action && launch.status === 'done' && launch.result_url)
       .reverse().map((launch) => launch.result_url))];
   }
+  async recentMessageTexts(limit = 100) {
+    return this.launches.filter((launch) => launch.action === 'message').reverse().slice(0, limit).map((launch) => launch.options?.text).filter((text) => typeof text === 'string');
+  }
   async finishLaunch(id, { ok, message, url, output = null }) {
     Object.assign(await this.getLaunch(id), { status: ok ? 'done' : 'failed', message, result_url: url ?? null, output });
     return this.getLaunch(id);

@@ -136,6 +136,12 @@ struct TaskThreadsSection: View {
     var threads: [TaskThread]
     /// Where the screenshots come from; a row shows its own.
     var pictures: TaskPicturesLoader? = nil
+    /// The thread being written to (see ThreadMessageView).
+    @State private var messaging: TaskThread?
+    /// The skills on the Mac, for the Skill menu of each row; read when the section appears.
+    @State private var skills: AgentSkills?
+    /// The thread a skill is being searched for (see SkillPickerView).
+    @State private var pickingSkill: TaskThread?
 
     private func tone(_ status: String?) -> Color {
         switch status {
@@ -148,7 +154,16 @@ struct TaskThreadsSection: View {
 
     var body: some View {
         // A closed task with no agents has nothing to show, and nothing to start.
-        if !(task.isDone && threads.isEmpty) { content }
+        if !(task.isDone && threads.isEmpty) {
+            content
+                .sheet(item: $messaging) { thread in ThreadMessageView(task: task, thread: thread).environment(session) }
+                .sheet(item: $pickingSkill) { thread in
+                    SkillPickerView(skills: skills?.skills ?? []) { skill in runSkill(skill, in: thread) }
+                }
+                .task(id: threads.contains { $0.status != "settled" }) {
+                    if threads.contains(where: { $0.status != "settled" }) { skills = try? await session.get("/agent/skills") }
+                }
+        }
     }
 
     private var content: some View {
@@ -174,11 +189,13 @@ struct TaskThreadsSection: View {
                             HStack(spacing: 10) {
                                 threadFacts(thread)
                                 Spacer(minLength: 8)
+                                messageButton(thread)
+                                skillMenu(thread)
                                 openButton(thread)
                             }
                             VStack(alignment: .leading, spacing: 6) {
                                 FlowLayout(spacing: 8) { threadFacts(thread) }
-                                openButton(thread)
+                                HStack(spacing: 8) { messageButton(thread); skillMenu(thread); openButton(thread) }
                             }
                         }
                         .font(Theme.small)
@@ -200,6 +217,47 @@ struct TaskThreadsSection: View {
         if let duration = thread.statusDuration() { Text(duration).foregroundStyle(Theme.tertiary).lineLimit(1) }
         if let checked = thread.checkedAt.flatMap(ISO8601DateFormatter.moment) {
             Text("checked \(checked.formatted(.relative(presentation: .named)))").foregroundStyle(Theme.tertiary).lineLimit(1)
+        }
+    }
+
+    /// Writes to the thread. A thread that is done takes no more messages: start a new agent instead.
+    @ViewBuilder private func messageButton(_ thread: TaskThread) -> some View {
+        if thread.threadId != nil, thread.status != "settled" {
+            Button { messaging = thread } label: { Label("Message", icon: "message-square") }
+                .buttonStyle(.quiet)
+                .help("Send the agent a message")
+        }
+    }
+
+    private func runSkill(_ skill: AgentSkill, in thread: TaskThread) {
+        guard let threadId = thread.threadId else { return }
+        skills?.ran(skill.name)
+        Task { await session.sendThreadMessage(taskId: task.id, threadId: threadId, text: "/\(skill.name)") }
+    }
+
+    /// Runs a skill in the thread in two taps, without opening it: the ones run lately, then a searchable list of all of them. It sends `/name`; Message is for adding words.
+    @ViewBuilder private func skillMenu(_ thread: TaskThread) -> some View {
+        if thread.threadId != nil, thread.status != "settled" {
+            Menu {
+                if let skills, !skills.skills.isEmpty {
+                    let recent = skills.recentSkills
+                    if !recent.isEmpty {
+                        Section("Recent") {
+                            ForEach(recent) { skill in Button("/\(skill.name)", icon: "clock") { runSkill(skill, in: thread) } }
+                        }
+                    }
+                    Section {
+                        Button("All skills…", icon: "search") { pickingSkill = thread }
+                    }
+                } else {
+                    Text(skills == nil ? "Loading…" : "No skills yet: pm agent lists the ones on your Mac a minute after it starts.")
+                }
+            } label: { Label("Skill", icon: "slash") }
+                .menuIcons()
+                .buttonStyle(.quiet)
+                .fixedSize()
+                .help("Run a skill in this thread")
+                .accessibilityLabel("Run a skill")
         }
     }
 

@@ -19,6 +19,7 @@ mod out;
 mod pm_notes;
 mod project_cmd;
 mod render;
+mod skills;
 mod status_cmd;
 mod tasks_cmd;
 mod usage;

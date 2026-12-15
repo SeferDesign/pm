@@ -36,6 +36,14 @@ nonisolated struct LaunchBody: Encodable, Sendable {
     var repo: String?
 }
 
+/// A message for an agent thread that is open on a task (the `message` launch).
+nonisolated struct ThreadMessageBody: Encodable, Sendable {
+    var action = "message"
+    var taskId: Int
+    var threadId: String
+    var text: String
+}
+
 nonisolated struct RerunResult: Decodable, Sendable {
     var rerun: Int
     var message: String
@@ -409,6 +417,34 @@ final class AppSession {
                     show(.success, state.message ?? "Started \(name)", action: thread.map { link in BannerAction(label: "Open") { AgentLinks.open(link) } })
                     return
                 case "failed", "expired": show(.failure, state.message ?? "Could not start \(name)"); return
+                default: continue
+                }
+            }
+            show(.progress, "Still waiting for pm agent.")
+        } catch {
+            show(.failure, error.localizedDescription)
+        }
+    }
+
+    /// Sends a message to an agent thread that is open on a task: pm agent hands it to T3 Code as typed. A busy thread takes it as its
+    /// next turn, and one waiting on a question as the answer.
+    func sendThreadMessage(taskId: Int, threadId: String, text: String) async {
+        show(.progress, "Sending the message…")
+        do {
+            let queued: LaunchResult = try await client().send("POST", "/launches", body: ThreadMessageBody(taskId: taskId, threadId: threadId, text: text))
+            guard queued.agent.online else {
+                show(.failure, "Queued, but pm agent is not running. Run `pm agent install` on this Mac.")
+                return
+            }
+            for _ in 0..<40 {
+                try await Task.sleep(for: .seconds(1))
+                let state: LaunchState = try await get("/launches/\(queued.launch.id)")
+                switch state.status {
+                case "done":
+                    let thread = state.resultUrl.flatMap { $0.isEmpty ? nil : $0 }
+                    show(.success, state.message ?? "Sent the message", action: thread.map { link in BannerAction(label: "Open") { AgentLinks.open(link) } })
+                    return
+                case "failed", "expired": show(.failure, state.message ?? "Could not send the message"); return
                 default: continue
                 }
             }

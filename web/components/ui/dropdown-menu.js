@@ -32,6 +32,10 @@ function DropdownMenuItem({ className, inset, variant = 'default', ...props }) {
   );
 }
 
+function DropdownMenuLabel({ className, ...props }) {
+  return <DropdownMenuPrimitive.Label data-slot="dropdown-menu-label" className={cn('px-2 py-1.5 text-xs font-medium text-muted-foreground', className)} {...props} />;
+}
+
 function DropdownMenuSeparator({ className, ...props }) {
   return (
     <DropdownMenuPrimitive.Separator
@@ -56,4 +60,4 @@ function DropdownMenuGroups({ groups }) {
   ));
 }
 
-export { DropdownMenu, DropdownMenuContent, DropdownMenuGroups, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger };
+export { DropdownMenu, DropdownMenuContent, DropdownMenuGroups, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger };
