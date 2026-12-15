@@ -82,11 +82,24 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
   v1.get('/sync', async (req, res) => res.json(await store.listSyncRuns()));
   // What an app polls while it is open: `version` changes whenever something it shows did, so it reads again only then.
   // `?viewing=1` says it is on screen, which makes the timed sync (and `pm agent`) work faster while someone is looking.
+  // With `since` (the version it last had) and `wait` (seconds, 25 at most) the answer is held until the version moves, so an app hears of
+  // a change at once without asking every few seconds. `long_poll: true` says the server does that; an older one answers every time.
   v1.get('/pulse', async (req, res) => {
-    if (req.query.viewing === '1') pulse.view();
+    const viewing = req.query.viewing === '1';
+    if (viewing) pulse.view();
+    const since = text(req.query.since);
+    const seconds = Math.min(Math.max(Number(req.query.wait) || 0, 0), maxHoldSeconds);
+    if (since && seconds) {
+      const gone = new AbortController();
+      res.on('close', () => gone.abort());
+      await pulse.changedSince(since, { seconds, signal: gone.signal });
+      if (gone.signal.aborted) return;
+      // Someone who has been holding the line is still looking.
+      if (viewing) pulse.view();
+    }
     // The levels ride along because the apps ask this every few seconds anyway (see client-level.js).
     // And the newest release, so a build that is behind it can say so (release.js).
-    res.json({ version: pulse.version(), viewing: pulse.viewing(), synced_at: pulse.syncedAt(), api_level: apiLevel, min_client_level: minClientLevel, latest_release: latestRelease.current() });
+    res.json({ version: pulse.version(), long_poll: true, viewing: pulse.viewing(), synced_at: pulse.syncedAt(), api_level: apiLevel, min_client_level: minClientLevel, latest_release: latestRelease.current() });
   });
   v1.post('/sync', async (req, res) => {
     const requested = [req.body?.source, req.query.source].find(Boolean);

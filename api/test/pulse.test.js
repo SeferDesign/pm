@@ -88,3 +88,46 @@ test('a sync can be limited to one project, or to a client\'s projects', async (
   assert.deepEqual(runs[2].sources, ['github', 'clickup', 'linear', 'jira', 'bitbucket']);
   assert.equal((await post({ project: 'nope' })).statusCode, 404);
 });
+
+test('the pulse can be held until something changes, so an app hears of it at once instead of asking every few seconds', async () => {
+  const { app, get } = await setup();
+  const { version } = await get();
+  // No `since`, or one that is already behind, answers at once and says the server holds requests.
+  const began = Date.now();
+  const plain = await get();
+  assert.equal(plain.long_poll, true);
+  assert.equal((await get('?since=old.0&wait=20')).version, version);
+  assert.ok(Date.now() - began < 500);
+  // Held, it answers the moment a write is made.
+  const held = inject(app, { url: `/v1/pulse?since=${version}&wait=20`, headers: auth });
+  await wait(100);
+  const wrote = Date.now();
+  await inject(app, { method: 'POST', url: '/v1/clients', headers: auth, payload: { name: 'Acme' } });
+  const answer = (await held).json();
+  assert.notEqual(answer.version, version);
+  assert.ok(Date.now() - wrote < 500);
+});
+
+test('a held pulse gives up after the wait, counts as someone looking, and a stop releases it', async () => {
+  const { app, pulse, get } = await setup();
+  const { version } = await get();
+  const began = Date.now();
+  const quiet = (await inject(app, { url: `/v1/pulse?since=${version}&wait=1&viewing=1`, headers: auth })).json();
+  assert.equal(quiet.version, version);
+  assert.equal(quiet.viewing, true);
+  assert.ok(Date.now() - began >= 900);
+  // The longest it is held is bounded, and a stop does not wait for it.
+  const held = inject(app, { url: `/v1/pulse?since=${version}&wait=3600`, headers: auth });
+  await wait(50);
+  pulse.releaseAll();
+  assert.equal((await held).statusCode, 200);
+});
+
+test('a held pulse stops waiting when the caller leaves', async () => {
+  const pulse = createPulse();
+  const gone = new AbortController();
+  const held = pulse.changedSince(`${pulse.version()}`, { seconds: 3600, signal: gone.signal });
+  gone.abort();
+  await held;
+  await pulse.changedSince('something-else', { seconds: 3600 });
+});

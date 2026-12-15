@@ -1,5 +1,6 @@
 {
   "version": "run.0",
+  "long_poll": true,
   "viewing": false,
   "synced_at": null,
   "api_level": 1,
