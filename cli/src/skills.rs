@@ -108,7 +108,7 @@ pub fn list(home: &Path) -> Vec<Skill> {
     }
     let mut seen = std::collections::HashSet::new();
     found.retain(|skill| seen.insert(skill.name.clone()));
-    found.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+    found.sort_by_key(|skill| skill.name.to_lowercase());
     found
 }
 
