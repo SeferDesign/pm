@@ -34,7 +34,7 @@ const PORT = process.env.PORT || 3000;
 
 const server = serveWithShutdown(app, PORT, {
   onListening: () => console.log(`API listening on http://localhost:${PORT}`),
-  onStopping: () => launchWaiter.releaseAll(),
+  onStopping: () => { launchWaiter.releaseAll(); pulse.releaseAll(); },
   cleanup: async () => { stopSync(); stopNotifications(); stopAutoPlan(); await closePool(); }
 });
 process.removeAllListeners('unhandledRejection');

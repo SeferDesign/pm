@@ -1,7 +1,7 @@
 //! `pm agent`: the web app runs in Docker and cannot start anything on your Mac, so it queues launches and this loop,
 //! running on the Mac, claims each one, runs it, and reports back. `pm agent install` keeps it running with launchd.
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::sync::Mutex;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -49,6 +49,19 @@ pub struct Poll {
     pub viewing: Cell<bool>,
     /// Whether the API held the claim (a long poll). An older API answers at once, and the agent then pauses itself.
     pub held: Cell<bool>,
+    /// What pm's notes are at, as the API last said (it differs after any note is made, saved, moved or deleted). None from an older API.
+    pub notes: RefCell<Option<String>>,
+}
+
+/// Whether to look at the notes now: when the chore is due, or sooner when the claim says pm's notes changed since the last sync (not
+/// again within two seconds, and not while the last attempt failed: that waits for its turn).
+fn notes_turn(due: bool, since_last: Duration, failed: bool, seen: Option<&str>, synced: Option<&str>) -> bool {
+    due || (!failed && since_last >= Duration::from_secs(2) && seen.is_some() && seen != synced)
+}
+
+/// Whether the notes need reading from pm: its notes changed since the last sync (or it cannot say), or the files here did.
+fn notes_need_sync(seen: Option<&str>, synced: Option<&str>, files_in_step: bool) -> bool {
+    seen.is_none() || seen != synced || !files_in_step
 }
 
 /// Claims and runs at most one launch. Returns whether there was one. `poll` is set to what the API says. While nothing is queued
@@ -57,6 +70,7 @@ pub fn step(api: &Api, host: &str, editor: Option<&str>, out: &Out, poll: &Poll,
     let claim = api.post("/launches/claim", &json!({ "host": host, "wait": wait, "viewing": poll.viewing.get() }))?;
     poll.viewing.set(claim.get("viewing").and_then(Value::as_bool).unwrap_or(false));
     poll.held.set(claim.get("long_poll").and_then(Value::as_bool).unwrap_or(false));
+    poll.notes.replace(claim.get("notes").and_then(Value::as_str).map(String::from));
     let Some(queued) = claim.get("launch").filter(|launch| !launch.is_null()) else { return Ok(false) };
     let id = queued.get("id").and_then(Value::as_i64).context("the claimed launch has no id")?;
     let name = queued.get("action").and_then(Value::as_str).unwrap_or("");
@@ -87,7 +101,7 @@ pub fn step(api: &Api, host: &str, editor: Option<&str>, out: &Out, poll: &Poll,
         }
         return Ok(true);
     } else if name == "notes-sync" {
-        // "Sync now" from the web app or an Apple app: the same sync the agent does every 15 seconds, and its result goes back.
+        // "Sync now" from the web app or an Apple app: the same sync the agent does when the notes change, and its result goes back.
         pm_notes::sync_folder(api, &pm_notes::today(), true)
             .map(|report| launch::Outcome { message: report.summary(), url: None })
     } else if name == "plan" {
@@ -205,7 +219,7 @@ pub fn watch_threads(api: &Api) -> Result<()> {
 
 /// Asks the API for launches, forever (or once with `once`): the request is held until one is queued, up to 25 seconds or until the
 /// agent's next chore is due (an API that does not hold it is asked every two seconds). A dropped connection is retried, not fatal.
-/// While an app is open the notes are kept in step every 5 seconds (not 15) and threads are checked every 10 (not 30). The cloud keeps the sources themselves fresh (and more often while an app is open).
+/// While an app is open the notes are kept in step every 5 seconds (not 30) and threads are checked every 10 (not 30). The cloud keeps the sources themselves fresh (and more often while an app is open).
 pub fn run(api: &Api, editor: Option<&str>, once: bool, out: &Out) -> Result<()> {
     let host = hostname();
     if once {
@@ -218,6 +232,9 @@ pub fn run(api: &Api, editor: Option<&str>, once: bool, out: &Out) -> Result<()>
     let mut last_threads = Instant::now() - Duration::from_secs(60);
     let mut last_own_notes = Instant::now() - Duration::from_secs(3600);
     let mut own_notes_error = String::new();
+    // What pm's notes were at when they were last read, and whether the last try failed (so it waits for its turn rather than retrying at once).
+    let mut synced_notes: Option<String> = None;
+    let mut own_notes_failed = false;
     let poll = Poll::default();
     let viewing = &poll.viewing;
     // What agents used is read from this Mac's logs every ten minutes (every two while an app is open) and sent to pm.
@@ -239,21 +256,30 @@ pub fn run(api: &Api, editor: Option<&str>, once: bool, out: &Out) -> Result<()>
                 }
             }
         }
-        // Notes written in pm and `~/.pm/notes/` are kept in step, both ways.
-        if last_own_notes.elapsed() >= every(viewing.get(), 15, 5) {
+        // Notes written in pm and `~/.pm/notes/` are kept in step, both ways. pm's side is not read unless the claim says its notes changed
+        // (an older pm does not say, and is read every time); the files here are looked at on each turn, which costs no request.
+        let seen = poll.notes.borrow().clone();
+        if notes_turn(last_own_notes.elapsed() >= every(viewing.get(), 30, 5), last_own_notes.elapsed(), own_notes_failed, seen.as_deref(), synced_notes.as_deref()) {
             last_own_notes = Instant::now();
-            match pm_notes::sync_folder(api, &pm_notes::today(), false) {
-                Ok(report) => {
-                    own_notes_error.clear();
-                    if report.changed() {
-                        out.say(report.summary());
+            if !notes_need_sync(seen.as_deref(), synced_notes.as_deref(), pm_notes::files_in_step(api)) {
+                pm_notes::tell_in_step(api);
+            } else {
+                match pm_notes::sync_folder(api, &pm_notes::today(), false) {
+                    Ok(report) => {
+                        own_notes_error.clear();
+                        own_notes_failed = false;
+                        synced_notes = seen;
+                        if report.changed() {
+                            out.say(report.summary());
+                        }
                     }
-                }
-                Err(error) => {
-                    let message = format!("{error:#}");
-                    if message != own_notes_error {
-                        eprintln!("pm agent: could not sync pm notes: {message}");
-                        own_notes_error = message;
+                    Err(error) => {
+                        own_notes_failed = true;
+                        let message = format!("{error:#}");
+                        if message != own_notes_error {
+                            eprintln!("pm agent: could not sync pm notes: {message}");
+                            own_notes_error = message;
+                        }
                     }
                 }
             }
@@ -264,7 +290,7 @@ pub fn run(api: &Api, editor: Option<&str>, once: bool, out: &Out) -> Result<()>
                 eprintln!("pm agent: could not check threads: {error:#}");
             }
         }
-        let wait = hold_for(viewing.get(), &[(600, 120, last_usage.elapsed()), (15, 5, last_own_notes.elapsed()), (30, 10, last_threads.elapsed())]);
+        let wait = hold_for(viewing.get(), &[(600, 120, last_usage.elapsed()), (30, 5, last_own_notes.elapsed()), (30, 10, last_threads.elapsed())]);
         match step(api, &host, editor, out, &poll, wait) {
             Ok(true) => continue,
             Ok(false) => last_error.clear(),
@@ -386,6 +412,25 @@ mod tests {
     fn the_agent_works_faster_while_an_app_is_open() {
         assert_eq!(every(false, 15, 5), Duration::from_secs(15));
         assert_eq!(every(true, 15, 5), Duration::from_secs(5));
+    }
+
+    #[test]
+    fn the_notes_are_read_only_when_pm_says_they_changed_or_the_files_did() {
+        let secs = Duration::from_secs;
+        // Not due, and pm's notes are as they were: nothing to do. Not due, but they changed: now (not again within two seconds, or while failing).
+        assert!(!notes_turn(false, secs(10), false, Some("3.9"), Some("3.9")));
+        assert!(notes_turn(false, secs(10), false, Some("4.10"), Some("3.9")));
+        assert!(!notes_turn(false, secs(1), false, Some("4.10"), Some("3.9")));
+        assert!(!notes_turn(false, secs(10), true, Some("4.10"), Some("3.9")));
+        // An older pm does not say, so it is looked at on the chore's turn only.
+        assert!(!notes_turn(false, secs(10), false, None, None));
+        assert!(notes_turn(true, secs(30), true, None, None));
+        // On a turn: read pm's list unless its notes and the files are both as the last sync left them.
+        assert!(!notes_need_sync(Some("3.9"), Some("3.9"), true));
+        assert!(notes_need_sync(Some("3.9"), Some("3.9"), false));
+        assert!(notes_need_sync(Some("4.10"), Some("3.9"), true));
+        assert!(notes_need_sync(Some("3.9"), None, true));
+        assert!(notes_need_sync(None, None, true));
     }
 
     #[test]

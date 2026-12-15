@@ -215,6 +215,9 @@ struct ModelTests {
         #expect(!Pulse.moved(from: "ab12.4", to: pulse.version))
         #expect(Pulse.moved(from: "ab12.3", to: pulse.version))
         #expect(Pulse.moved(from: "cd34.0", to: pulse.version))
+        // A server that holds the question says so; an older one does not.
+        #expect(pulse.longPoll == nil)
+        #expect(try decoder.decode(Pulse.self, from: Data(#"{"version":"ab12.4","long_poll":true}"#.utf8)).longPoll == true)
     }
 
     @Test func syncStatusSaysWhetherTheMacCopyIsInStepWaitingFailingOrNotKept() throws {

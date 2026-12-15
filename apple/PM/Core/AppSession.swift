@@ -159,12 +159,18 @@ final class AppSession {
 
     func loadOverview() async {
         do {
-            overview = try await get("/overview")
+            // The overview, the projects, the preferences and what needs attention are asked for together, not one after another: on a
+            // phone each round trip is most of what a refresh costs, and one happens at launch and on every change.
+            async let found: Overview = get("/overview")
+            async let foundProjects: [Project]? = try? get("/projects")
+            async let saved: TaskPreviewPreferences? = try? get("/preferences")
+            async let attention: Void = loadAttention()
+            overview = try await found
             overviewError = nil
             needsSignIn = false
-            if let found: [Project] = try? await get("/projects") { projects = found }
-            if let saved: TaskPreviewPreferences = try? await get("/preferences") { taskPreview = saved.preview }
-            await loadAttention()
+            if let foundProjects = await foundProjects { projects = foundProjects }
+            if let saved = await saved { taskPreview = saved.preview }
+            await attention
             refreshWidget()
         } catch {
             overviewError = error.localizedDescription
@@ -179,23 +185,37 @@ final class AppSession {
 
     // MARK: Keeping up
 
-    /// How often the open app asks the server whether anything changed (a question that costs the server almost nothing).
+    /// How often the open app asks the server whether anything changed when the server cannot hold the question (an older one).
     static let pulseSeconds = 4
+    /// How long the server may hold the question before answering that nothing changed (kept under the request's 30 s timeout).
+    static let pulseWaitSeconds = 20
 
-    /// While the app is on screen, asks the server every few seconds whether anything changed and reloads every screen when it did,
-    /// so a task changed on the web, by a webhook or by a sync shows up within seconds. Saying it is on screen also makes the server
+    /// While the app is on screen, asks the server whether anything changed and reloads every screen when it did, so a task changed
+    /// on the web, by a webhook or by a sync shows up at once. A server that holds the question until something changes answers it
+    /// then (and every 20 seconds at most); an older one is asked every few seconds. Saying it is on screen also makes the server
     /// refresh the sources more often and `pm agent` work faster. Does nothing while the app is in the background; the first
     /// check after coming back reads again if anything changed meanwhile.
     func watchChanges(active: Bool) async {
         guard active else { return }
         while !Task.isCancelled {
-            await checkPulse()
-            try? await Task.sleep(for: .seconds(Self.pulseSeconds))
+            if await checkPulse() != .held {
+                try? await Task.sleep(for: .seconds(Self.pulseSeconds))
+            }
         }
     }
 
-    func checkPulse() async {
-        guard !needsSignIn, let pulse: Pulse = try? await get("/pulse", query: ["viewing": "1"]) else { return }
+    /// How a check of the pulse went: the server held the question and answered, or it answered at once (or not at all).
+    enum PulseCheck { case held, immediate }
+
+    @discardableResult
+    func checkPulse() async -> PulseCheck {
+        // With a version to compare to, the server may hold the answer until it moves.
+        var query = ["viewing": "1"]
+        if let pulseVersion {
+            query["since"] = pulseVersion
+            query["wait"] = String(Self.pulseWaitSeconds)
+        }
+        guard !needsSignIn, let pulse: Pulse = try? await get("/pulse", query: query) else { return .immediate }
         let moved = Pulse.moved(from: pulseVersion, to: pulse.version)
         pulseVersion = pulse.version
         // Said once each time it gets worse (and not again until it has changed), as a banner that can be dismissed.
@@ -205,6 +225,7 @@ final class AppSession {
         updateStatus = pulse.updateStatus
         buildStatus = BuildStatus.of(running: BuildStatus.running, latest: pulse.latestRelease)
         if moved { didChangeData() }
+        return pulse.longPoll == true && query["since"] != nil ? .held : .immediate
     }
 
     // MARK: Signing in

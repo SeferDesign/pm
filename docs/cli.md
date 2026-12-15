@@ -70,7 +70,7 @@ Notes live in pm; `pm agent` keeps the copies in `~/.pm/notes` in step.
 | `pm note ls [--task <id> \| --project <p> \| --client <c>] [-q <text>]` | Notes, newest first, with what each is tied to. A project's or client's include its tasks' notes. `-q` keeps notes whose title, text, client or project has the text. |
 | `pm note new <title> [--task <id> \| --project <p> \| --client <c>] [--content <markdown>]` | Start a note tied to a task, project or client (or standalone). |
 | `pm note show <id>`, `pm note rm <id>` | Print a note's Markdown; delete it (its file goes at the next sync). |
-| `pm note sync` | Sync `~/.pm/notes/` with pm now, both ways. `pm agent` does it every 15 seconds, and tells pm how it went. |
+| `pm note sync` | Sync `~/.pm/notes/` with pm now, both ways. `pm agent` does it when a note changes in pm (the claim says so, see below) or in the folder, looking at the folder every 30 seconds (5 while an app is open), and tells pm how it went. |
 | `pm note status` | The agent, how the last notes sync went, how many notes are waiting for the next one, and any conflict copies. |
 
 ## The agent
@@ -79,7 +79,7 @@ The web and Apple apps' launch buttons queue a launch; `pm agent` runs them on y
 
 | Command | |
 | --- | --- |
-| `pm agent` | Ask the API for launches and run them, until Ctrl-C. The request is a long poll: the API holds it (up to 25 seconds, or until the agent's next chore is due) and answers the moment a launch is queued, so a launch starts at once without the agent asking every two seconds; against an older API that answers at once, it asks every two seconds as before. Also shows the Finder dialogs behind the web app's **Choose…** buttons, runs AI questions, keeps notes in step and reads agent usage. While the Mac or iPhone app is open on screen (pm tells the agent in each answer, and answers early when an app is opened or closed) it keeps the Mac's side closer in step: `~/.pm/notes/` every 5 seconds instead of 15, and T3 threads checked every 10 instead of 30. |
+| `pm agent` | Ask the API for launches and run them, until Ctrl-C. The request is a long poll: the API holds it (up to 25 seconds, or until the agent's next chore is due) and answers the moment a launch is queued, so a launch starts at once without the agent asking every two seconds; against an older API that answers at once, it asks every two seconds as before. Also shows the Finder dialogs behind the web app's **Choose…** buttons, runs AI questions, keeps notes in step and reads agent usage. While the Mac or iPhone app is open on screen (pm tells the agent in each answer, and answers early when an app is opened or closed) it keeps the Mac's side closer in step: `~/.pm/notes/` looked at every 5 seconds instead of 30, and T3 threads checked every 10 instead of 30. Each answer carries a version of pm's notes (`notes`), and a held claim answers when a note is made, saved, moved or deleted in pm, so the agent reads pm's list of notes only when that version changed or a file in the folder did, not on every look; an older API says no version, and is read every time as before. |
 | `pm agent --once` | Run at most one queued launch. |
 | `pm agent install` | Run it in the background and at login (launchd job `com.seferdesign.pm-agent`, with your current PATH). Log: `~/.pm/agent.log`. Run it again after reinstalling pm or changing PATH. |
 | `pm agent uninstall` | Stop and remove it. |

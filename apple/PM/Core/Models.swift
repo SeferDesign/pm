@@ -541,6 +541,8 @@ nonisolated struct Counts: Codable, Hashable, Sendable {
 /// The server's answer to "has anything changed?": `version` is different whenever something an app shows did.
 nonisolated struct Pulse: Decodable, Sendable {
     var version: String
+    /// Whether the server holds a question that carries `since` and `wait` until something changes (an older one answers at once).
+    var longPoll: Bool?
     var viewing: Bool?
     var syncedAt: String?
     /// How far the server is ahead of the clients, and the oldest it still serves (see `UpdateStatus`).

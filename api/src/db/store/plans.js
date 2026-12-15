@@ -1,4 +1,4 @@
-import { json, sqlTime, isoTime, threadIdOf, externalKey, clientColorSql, presentTask, presentPlan, pick, taskSelect } from './shared.js';
+import { json, sqlTime, isoTime, threadIdOf, externalKey, clientColorSql, presentListedTask, presentPlan, pick, taskSelect } from './shared.js';
 
 // Plans: part of the flat MySqlStore API (see ../store.js).
 export const plansMethods = {
@@ -84,7 +84,7 @@ export const plansMethods = {
 
   /** Open pull requests that name this task. */
   async listLinkedPullRequests(task) {
-    return (await this.query(`${taskSelect} WHERE t.closes_key = ? AND t.state <> 'done' ORDER BY t.id DESC`, [task.external_key])).map(presentTask);
+    return (await this.query(`${taskSelect} WHERE t.closes_key = ? AND t.state <> 'done' ORDER BY t.id DESC`, [task.external_key])).map(presentListedTask);
   },
 
   /** The newest events first; `since` (an ISO time) keeps only later ones. */

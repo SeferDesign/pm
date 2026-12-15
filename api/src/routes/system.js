@@ -82,11 +82,24 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
   v1.get('/sync', async (req, res) => res.json(await store.listSyncRuns()));
   // What an app polls while it is open: `version` changes whenever something it shows did, so it reads again only then.
   // `?viewing=1` says it is on screen, which makes the timed sync (and `pm agent`) work faster while someone is looking.
+  // With `since` (the version it last had) and `wait` (seconds, 25 at most) the answer is held until the version moves, so an app hears of
+  // a change at once without asking every few seconds. `long_poll: true` says the server does that; an older one answers every time.
   v1.get('/pulse', async (req, res) => {
-    if (req.query.viewing === '1') pulse.view();
+    const viewing = req.query.viewing === '1';
+    if (viewing) pulse.view();
+    const since = text(req.query.since);
+    const seconds = Math.min(Math.max(Number(req.query.wait) || 0, 0), maxHoldSeconds);
+    if (since && seconds) {
+      const gone = new AbortController();
+      res.on('close', () => gone.abort());
+      await pulse.changedSince(since, { seconds, signal: gone.signal });
+      if (gone.signal.aborted) return;
+      // Someone who has been holding the line is still looking.
+      if (viewing) pulse.view();
+    }
     // The levels ride along because the apps ask this every few seconds anyway (see client-level.js).
     // And the newest release, so a build that is behind it can say so (release.js).
-    res.json({ version: pulse.version(), viewing: pulse.viewing(), synced_at: pulse.syncedAt(), api_level: apiLevel, min_client_level: minClientLevel, latest_release: latestRelease.current() });
+    res.json({ version: pulse.version(), long_poll: true, viewing: pulse.viewing(), synced_at: pulse.syncedAt(), api_level: apiLevel, min_client_level: minClientLevel, latest_release: latestRelease.current() });
   });
   v1.post('/sync', async (req, res) => {
     const requested = [req.body?.source, req.query.source].find(Boolean);
@@ -263,8 +276,10 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
       if (why === 'gone') return undefined;
       launch = await store.claimLaunch();
     }
-    // `viewing`: an app is open on someone's screen, so the agent keeps the Mac's side (notes, threads) closer in step.
-    if (!launch) return res.json({ launch: null, viewing: pulse.viewing(), long_poll: true });
+    // `viewing`: an app is open on someone's screen, so the agent keeps the Mac's side (notes, threads) closer in step. `notes` is
+    // what changes when pm's notes do, so the agent reads the list of them only when it has (a held claim answers when it changes).
+    const notes = await store.pmNotesVersion();
+    if (!launch) return res.json({ launch: null, viewing: pulse.viewing(), long_poll: true, notes });
     const task = launch.task_id ? await store.getTask(launch.task_id) : null;
     const project = launch.project_id ? await store.getProject(launch.project_id) : null;
     // A planning job carries the request for Claude (the facts, the rules, the answer's shape).
@@ -274,7 +289,7 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
     // The branch chosen when it was queued wins over one worked out from the title now, which a rename would have changed.
     const forLaunch = task && await taskForLaunch(task);
     if (forLaunch && launch.options?.branch) forLaunch.branch = launch.options.branch;
-    return res.json({ launch, viewing: pulse.viewing(), long_poll: true, task: forLaunch, project, ...(plan?.request && { plan: { id: plan.id, ...plan.request } }), ...(ai && { ai }) });
+    return res.json({ launch, viewing: pulse.viewing(), long_poll: true, notes, task: forLaunch, project, ...(plan?.request && { plan: { id: plan.id, ...plan.request } }), ...(ai && { ai }) });
   });
   v1.post('/launches/:id/finish', async (req, res) => {
     const launch = (await store.getLaunch(req.params.id)) || fail(404, 'Launch not found');

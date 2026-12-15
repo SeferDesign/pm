@@ -1,6 +1,7 @@
 // A cheap way for a client to ask "has anything changed?" without reading everything again, and for the server to know a client
 // is looking. Kept in memory: a restart starts a new run, which makes every client read again once, which is what it should do.
 import { randomBytes } from 'node:crypto';
+import { createLaunchWaiter } from './launch-wait.js';
 
 // A client that checked in with `viewing` this recently counts as open on someone's screen.
 export const viewingWindowMs = 45_000;
@@ -11,9 +12,21 @@ export function createPulse({ now = () => Date.now() } = {}) {
   let searched = 0;
   let viewedAt = 0;
   let syncedAt = null;
+  // Requests held until the version moves (`changedSince`), for apps that long poll instead of asking every few seconds.
+  const waiter = createLaunchWaiter();
   return {
     /** Something clients show changed (a write, a sync). `search: false` says what changed cannot change what search finds. */
-    bump({ search = true } = {}) { changes += 1; if (search) searched += 1; },
+    bump({ search = true } = {}) { changes += 1; if (search) searched += 1; waiter.wake(); },
+    /**
+     * Resolves when the version is no longer `since`, after `seconds` at most, when `signal` aborts (the caller left), or when the API
+     * stops. At once when `since` is not the current version, or not given.
+     */
+    async changedSince(since, { seconds, signal } = {}) {
+      if (!since || since !== `${run}.${changes}`) return;
+      await waiter.wait({ seconds, signal, ready: async () => since !== `${run}.${changes}` });
+    },
+    /** The API is stopping: held requests answer now, so the stop is not held up by them. */
+    releaseAll() { waiter.releaseAll(); },
     /** Like version(), but moves only when something search reads may have changed (so the search index is read again). */
     searchVersion() { return `${run}.${searched}`; },
     /** What clients compare: it differs whenever something changed since they last asked (and after a restart). */

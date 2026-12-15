@@ -6,9 +6,11 @@ same API as the web app. On the Mac it has two modes (below); iPhone and iPad ar
 
 ## Staying up to date
 
-While the app is on screen (the Mac window in front, or the iPhone or iPad app open) it asks the server every 4 seconds whether
-anything changed (`GET /v1/pulse`, which costs the server almost nothing) and reloads the open screens when it did: a task changed
-on the web, by a webhook or by a sync shows up within seconds, and coming back to the app checks straight away. The same question
+While the app is on screen (the Mac window in front, or the iPhone or iPad app open) it asks the server whether anything changed
+(`GET /v1/pulse`, which costs the server almost nothing) and reloads the open screens when it did: a task changed on the web, by a
+webhook or by a sync shows up at once, and coming back to the app checks straight away. The question carries the version the app last
+had (`since`) and how long the server may hold it (`wait`, 20 seconds), so the server answers the moment something changes and the app
+asks about 3 times a minute while nothing does, not 15; a server too old to hold the question is asked every 4 seconds, as before. The same question
 tells the server that someone is looking, so for as long as the app is open the sources without webhooks are read every 2 minutes
 (`SYNC_VIEWING_MINUTES`) instead of every 10, and `pm agent` keeps your notes and T3 threads closer in step (see [the CLI](cli.md)).
 In the background the app only refreshes the sidebar's counts every minute.
