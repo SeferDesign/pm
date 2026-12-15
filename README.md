@@ -182,7 +182,7 @@ Everything is in [docs/cli.md](docs/cli.md). Every command takes `--json`.
 ```bash
 npm test          # API
 npm run test:cli  # CLI
-npm run test:apple # Mac app (needs Xcode)
+npm run test:apple # Mac app (needs Xcode); `make -C apple test-contracts` runs only the decoding of contracts/
 npm run test:e2e  # the web app in a browser, at desktop and phone width (after `npm ci --prefix e2e`; see below)
 npm run lint
 npm run contracts # the API's answers against contracts/ (starts a throwaway MySQL in Docker)
@@ -197,8 +197,9 @@ other API tests use, because the two differ in places.
 The browser test (`e2e/`, Playwright) signs in to the built web app against the real API on an in-memory store and opens a task, at desktop and
 phone width. It is a project of its own (like `cdk/`), so the images never install it, and it uses ports 3190 and 3191 and builds into
 `web/.next-e2e`, so it never touches a running stack. One-time: `npm ci --prefix e2e && npx --prefix e2e playwright install chromium`.
-CI runs the CLI's tests (`cargo test`, `cargo clippy`) and this one on every pull request that touches what they cover; the Apple tests need a
-Mac and run by hand.
+CI runs the CLI's tests (`cargo test`, `cargo clippy`) and this one on every pull request that touches what they cover. It also runs the Apple
+app's unit tests (`make -C apple test`, on a macOS runner, unsigned, on the Mac only) for a pull request that changes `apple/` or `contracts/`, so
+a change to the API's answers that the app cannot read fails there. The iOS simulator tests (`make test-ios`) run by hand.
 
 ## Documentation
 

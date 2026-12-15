@@ -7,8 +7,8 @@ name: CI
 # A pull request that changes only files the checks never read (apple/, cli/, docs/, Markdown) still runs every job, so
 # the required `check` status is always reported, but each job stops after its first step and passes at once (see
 # .github/actions/changes). The Rust job is the exception the other way round: it runs for cli/ and contracts/ (the API's
-# answers the CLI is tested against) and skips everything else. The Apple app's tests need a Mac and run by hand
-# (`npm run test:apple`).
+# answers the CLI is tested against) and skips everything else. So does the Apple job, on a macOS runner (the costly one),
+# for apple/ and contracts/ (the answers its models are decoded from).
 on:
   pull_request:
   workflow_call:
@@ -137,6 +137,40 @@ jobs:
         if: steps.changes.outputs.cli == 'true'
         run: cargo clippy --manifest-path cli/Cargo.toml --locked --all-targets -- -D warnings
 
+  # The Apple app's unit tests (`npm run test:apple`), which include ContractTests: the Mac, iPhone and iPad models decoding
+  # contracts/*.json. They run on the Mac, unsigned, with no simulator or device. The iOS simulator tests (`make test-ios`)
+  # are not run here. The project targets the latest OS, so the job needs the runner image that carries Xcode 27 (the label
+  # `xcode-27`, macOS 27), and picks the same Xcode as the one the app is built with by hand.
+  apple:
+    runs-on: xcode-27
+    timeout-minutes: 30
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+
+      - id: changes
+        uses: ./.github/actions/changes
+
+      - if: steps.changes.outputs.apple == 'true'
+        run: xcodebuild -version
+
+      # What Xcode builds (apple/build/macos, see the Makefile). A new key every run saves this run's build; restore-keys
+      # loads the newest one, so a run that changes little only recompiles what changed.
+      - if: steps.changes.outputs.apple == 'true'
+        uses: actions/cache@v6
+        with:
+          path: apple/build/macos
+          key: xcode-${{ runner.os }}-${{ hashFiles('apple/PM.xcodeproj/project.pbxproj', 'apple/Config/*.xcconfig') }}-${{ github.sha }}
+          restore-keys: |
+            xcode-${{ runner.os }}-${{ hashFiles('apple/PM.xcodeproj/project.pbxproj', 'apple/Config/*.xcconfig') }}-
+
+      - name: Test the Mac app
+        if: steps.changes.outputs.apple == 'true'
+        run: make -C apple test
+
   # The web app in a real browser (e2e/): sign in against the API on an in-memory store, see what is due, open it, at desktop and
   # phone width. It builds the web app into a folder of its own.
   e2e:
@@ -184,11 +218,11 @@ jobs:
 
   # The one status to require in branch protection. The jobs run side by side; this passes only if all did.
   check:
-    needs: [lint, test, cli, e2e]
+    needs: [lint, test, cli, apple, e2e]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - name: Every job passed
         run: |
-          echo "lint: ${{ needs.lint.result }}, test: ${{ needs.test.result }}, cli: ${{ needs.cli.result }}, e2e: ${{ needs.e2e.result }}"
-          [[ "${{ needs.lint.result }}" == "success" && "${{ needs.test.result }}" == "success" && "${{ needs.cli.result }}" == "success" && "${{ needs.e2e.result }}" == "success" ]]
+          echo "lint: ${{ needs.lint.result }}, test: ${{ needs.test.result }}, cli: ${{ needs.cli.result }}, apple: ${{ needs.apple.result }}, e2e: ${{ needs.e2e.result }}"
+          [[ "${{ needs.lint.result }}" == "success" && "${{ needs.test.result }}" == "success" && "${{ needs.cli.result }}" == "success" && "${{ needs.apple.result }}" == "success" && "${{ needs.e2e.result }}" == "success" ]]

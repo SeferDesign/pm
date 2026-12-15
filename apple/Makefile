@@ -2,13 +2,14 @@ PROJECT := PM.xcodeproj
 SCHEME  := PM
 export DEVICE_ID SIMULATOR_ID
 
-.PHONY: help build-mac build-ios test test-ios run install-mac install-iphone send-iphone send-iphone-stop install-simulator dev simulators devices beta beta-ios check
+.PHONY: help build-mac build-ios test test-contracts test-ios run install-mac install-iphone send-iphone send-iphone-stop install-simulator dev simulators devices beta beta-ios check
 
 help:
 	@printf '%s\n' \
 		'make build-mac           Build Debug for macOS without installing' \
 		'make build-ios           Build Debug for the iOS Simulator without installing' \
 		'make test                Run the unit tests on the Mac (PM_LIVE_API=1 also reads the local stack)' \
+		'make test-contracts      Run only the check that the models decode the API's answers in contracts/ (the fast one)' \
 		'make test-ios            Run the unit tests in the configured simulator (SIMULATOR_ID)' \
 		'make run                 Build Debug for the Mac and open it' \
 		'make install-mac         Build Release, install it into /Applications (DESTINATION_DIR=... to change, OPEN=0 not to open it)' \
@@ -33,6 +34,10 @@ build-ios:
 test:
 	TEST_RUNNER_PM_LIVE_API=$(PM_LIVE_API) xcodebuild test -project $(PROJECT) -scheme $(SCHEME) -configuration Debug \
 		-destination 'platform=macOS' -derivedDataPath build/macos CODE_SIGNING_ALLOWED=NO
+
+test-contracts:
+	xcodebuild test -project $(PROJECT) -scheme $(SCHEME) -configuration Debug \
+		-destination 'platform=macOS' -derivedDataPath build/macos CODE_SIGNING_ALLOWED=NO -only-testing:PMTests/ContractTests
 
 test-ios:
 	bash ./scripts/test_simulator.sh

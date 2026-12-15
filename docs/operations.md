@@ -73,7 +73,10 @@ with every client; run the workflow by hand if you want a deploy anyway.
 How the pipeline stays fast:
 
 - **Pull requests that change only those files** (`apple/`, `cli/`, `docs/`, Markdown) pass CI in seconds: each job
-  detects it (`.github/actions/changes`) and skips its install and checks. The `check` status is still reported.
+  detects it (`.github/actions/changes`) and skips its install and checks. The `check` status is still reported. Two jobs
+  run for their own folders instead: `cli` (Rust) for `cli/` and `contracts/`, and `apple` for `apple/` and `contracts/`.
+  `apple` is the one macOS job (the `xcode-27` runner, Xcode 27.2, which bills at a higher rate): it runs `make -C apple test`
+  unsigned on the Mac, with Xcode's build folder cached, and skips its steps (a few seconds) for anything else.
 - **The image build context** is only what the Dockerfile copies (`.dockerignore` lists it), so a change to anything else
   does not change the image hash and cannot trigger a redeploy. A new `COPY` in the Dockerfile needs a matching line there.
 - **Layers and caches:** the Docker layers (`type=gha` cache, one scope per image; the runner's own Docker exports it, so no
