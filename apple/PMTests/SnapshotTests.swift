@@ -166,9 +166,9 @@ struct SnapshotTests {
         }
     }
 
-    /// The plan in a real window with a toolbar: the nav controls and the plan's own buttons (Unbook, Re-run, Approve & book, Discard) share it,
-    /// and while the AI plans nothing is drawn on the calendar, nor "Did not fit".
-    @MainActor @Test func drawsThePlanWithItsButtonsInTheToolbar() async throws {
+    /// The plan in a real window with a toolbar: the nav controls are in the toolbar, and the plan's own buttons (Unbook, Re-run, Approve & book,
+    /// Discard) are in its title row, right-aligned beside "Plan" and the day. While the AI plans nothing is drawn on the calendar, nor "Did not fit".
+    @MainActor @Test func drawsThePlanWithItsButtonsInTheTitleRow() async throws {
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
         func plan(_ status: String) throws -> Plan {
@@ -185,10 +185,13 @@ struct SnapshotTests {
         for status in ["proposed", "drafting", "locked"] {
             let body = try plan(status)
             let page = NavigationStack {
-                ScrollView { PlanBody(plan: body, onChange: { _ in }, onDiscard: {}) }
+                PlanBody(plan: body, onChange: { _ in }, onDiscard: {}, top: { actions in
+                    AnyView(VStack(spacing: 0) { PageTitle(title: "Plan", subtitle: "Mon, Dec 14") { actions }; Divider().overlay(Theme.divider) })
+                })
                     .toolbar {
                         ToolbarItemGroup(placement: .principal) {
-                            Picker("", selection: .constant("day")) { Text("Day").tag("day"); Text("Week").tag("week") }.pickerStyle(.segmented).labelsHidden().frame(width: 120)
+                            Button("Day") {}
+                            Button("Week") {}
                             Button {} label: { Lucide("chevron-left", size: 16) }.accessibilityLabel("Previous")
                             Button("Today") {}
                             Button {} label: { Lucide("chevron-right", size: 16) }.accessibilityLabel("Next")
@@ -196,7 +199,7 @@ struct SnapshotTests {
                     }
             }
             for dark in [false, true] {
-                await renderToolbarWindow(page, name: "plan-toolbar-\(status)", dark: dark, size: CGSize(width: 1000, height: 640))
+                await renderToolbarWindow(page, name: "plan-title-\(status)", dark: dark, size: CGSize(width: 1000, height: 640))
             }
         }
     }

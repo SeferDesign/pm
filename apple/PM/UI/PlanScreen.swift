@@ -36,42 +36,20 @@ struct PlanScreen: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            // On the Mac Day | Week and the arrows are in the window's toolbar; the iPhone and iPad keep them in the title row.
-            PageTitle(title: "Plan", subtitle: kind == "week" ? "Week of \(Day.label(start))" : Day.label(date)) {
-                #if !os(macOS)
-                HStack(spacing: 8) {
-                    kindPicker
-                    Button { step(-1) } label: { Lucide("chevron-left") }.buttonStyle(.quiet)
-                    Button("Today") { date = Day.today() }.buttonStyle(.quiet).disabled(onToday)
-                    Button { step(1) } label: { Lucide("chevron-right") }.buttonStyle(.quiet)
-                }
-                #endif
-            }
-            Divider().overlay(Theme.divider)
-            if !past {
-                // What is planned for the day (or week) against what it holds; the planner's own blocks are the plan, this is the tasks' days.
-                let week = Day.monday(of: start)
-                CapacityBannerLoader(from: start, to: kind == "week" ? Day.adding(6, to: start) : start, keep: { [kind, start] warning in
-                    kind == "week" ? warning.weekStart == start : warning.day == start || warning.weekStart == week
-                })
-            }
-            if plan == nil, loaded {
-                // A form, like the others (Meeting, a new client): it is the page, not something inside a scroll view.
-                PlanStart(kind: kind, date: start, past: past, selected: $date) { self.plan = $0 }
+            #if os(macOS)
+            if let plan {
+                // The plan's buttons go in the title row, at its right, so the plan draws that row itself (it owns what they act on).
+                PlanBody(plan: plan, onChange: { self.plan = $0 }, onDiscard: { self.plan = nil; session.didChangeData() }, top: { actions in AnyView(top(actions)) })
+                    .id("\(plan.id)-\(plan.revision ?? 0)-\(plan.status)")
                     .refreshable { await load() }
             } else {
-                ScrollView {
-                    if let plan {
-                        PlanBody(plan: plan, onChange: { self.plan = $0 }, onDiscard: { self.plan = nil; session.didChangeData() })
-                            .id("\(plan.id)-\(plan.revision ?? 0)-\(plan.status)")
-                    } else if let failure {
-                        EmptyNote(text: failure)
-                    } else {
-                        ProgressView().controlSize(.small).frame(maxWidth: .infinity).padding(40)
-                    }
-                }
-                .refreshable { await load() }
+                top(nil)
+                content
             }
+            #else
+            top(nil)
+            content
+            #endif
         }
         #if os(macOS)
         .toolbar {
@@ -92,6 +70,52 @@ struct PlanScreen: View {
                 date = request.date
                 router.planRequest = nil
             }
+        }
+    }
+
+    /// The title row, with the capacity banner under it. `actions` (the Mac's plan buttons) sit at the right of the title.
+    private func top(_ actions: AnyView?) -> some View {
+        VStack(spacing: 0) {
+            // On the Mac Day | Week and the arrows are in the window's toolbar; the iPhone and iPad keep them in the title row.
+            PageTitle(title: "Plan", subtitle: kind == "week" ? "Week of \(Day.label(start))" : Day.label(date)) {
+                #if !os(macOS)
+                HStack(spacing: 8) {
+                    kindPicker
+                    Button { step(-1) } label: { Lucide("chevron-left") }.buttonStyle(.quiet)
+                    Button("Today") { date = Day.today() }.buttonStyle(.quiet).disabled(onToday)
+                    Button { step(1) } label: { Lucide("chevron-right") }.buttonStyle(.quiet)
+                }
+                #endif
+                if let actions { actions }
+            }
+            Divider().overlay(Theme.divider)
+            if !past {
+                // What is planned for the day (or week) against what it holds; the planner's own blocks are the plan, this is the tasks' days.
+                let week = Day.monday(of: start)
+                CapacityBannerLoader(from: start, to: kind == "week" ? Day.adding(6, to: start) : start, keep: { [kind, start] warning in
+                    kind == "week" ? warning.weekStart == start : warning.day == start || warning.weekStart == week
+                })
+            }
+        }
+    }
+
+    @ViewBuilder private var content: some View {
+        if plan == nil, loaded {
+            // A form, like the others (Meeting, a new client): it is the page, not something inside a scroll view.
+            PlanStart(kind: kind, date: start, past: past, selected: $date) { self.plan = $0 }
+                .refreshable { await load() }
+        } else {
+            ScrollView {
+                if let plan {
+                    PlanBody(plan: plan, onChange: { self.plan = $0 }, onDiscard: { self.plan = nil; session.didChangeData() })
+                        .id("\(plan.id)-\(plan.revision ?? 0)-\(plan.status)")
+                } else if let failure {
+                    EmptyNote(text: failure)
+                } else {
+                    ProgressView().controlSize(.small).frame(maxWidth: .infinity).padding(40)
+                }
+            }
+            .refreshable { await load() }
         }
     }
 
@@ -233,6 +257,9 @@ struct PlanBody: View {
     var plan: Plan
     var onChange: (Plan) -> Void
     var onDiscard: () -> Void
+    /// On the Mac: draws the page's title row (and what sits above the plan), given the plan's buttons to put at its right, so they sit
+    /// beside "Plan" and the day. The plan then scrolls under it. Left out, the buttons are in the plan's own header.
+    var top: ((AnyView) -> AnyView)? = nil
     @State private var edits: [String: BlockChange] = [:]
     @State private var busy: String?
     @State private var instruction = ""
@@ -264,6 +291,17 @@ struct PlanBody: View {
     private var ignoredCount: Int { plan.days.reduce(0) { $0 + $1.events.filter { $0.ignored == true }.count } }
 
     var body: some View {
+        if let top {
+            VStack(spacing: 0) {
+                top(AnyView(HStack(spacing: 8) { actions(blocks, primaryFirst: false) }.disabled(busy != nil)))
+                ScrollView { content }
+            }
+        } else {
+            content
+        }
+    }
+
+    @ViewBuilder private var content: some View {
         let current = blocks
         // The quick plan that stands in while the AI works is not shown: its blocks and what did not fit appear once the plan is made.
         let shown = plan.isDrafting ? [] : current
@@ -335,15 +373,6 @@ struct PlanBody: View {
         }
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
-        #if os(macOS)
-        .toolbar {
-            ToolbarItemGroup(placement: .primaryAction) {
-                actions(current, primaryFirst: false, native: true)
-                    .labelStyle(.titleAndIcon)
-                    .disabled(busy != nil)
-            }
-        }
-        #endif
     }
 
     // MARK: Header
@@ -356,11 +385,10 @@ struct PlanBody: View {
             if plan.origin == "auto" { Label("Planned automatically", icon: "calendar-clock").font(Theme.small).foregroundStyle(Theme.secondary) }
         }
         return Group {
-            #if os(macOS)
-            // On the Mac Unbook, Re-run, Approve & book and the rest are in the window's toolbar, with the day and the arrows.
-            status
-            #else
-            if phone {
+            if top != nil {
+                // On the Mac Unbook, Re-run, Approve & book and the rest are in the title row, right-aligned beside "Plan" and the day.
+                status
+            } else if phone {
                 // The main action comes first and the rest wrap under it.
                 VStack(alignment: .leading, spacing: 10) {
                     status
@@ -373,34 +401,32 @@ struct PlanBody: View {
                     actions(current, primaryFirst: false)
                 }
             }
-            #endif
         }
         .disabled(busy != nil)
     }
 
-    /// The plan's buttons. In the Mac's toolbar (`native`) they are the toolbar's own buttons, not the app's quiet and prominent styles.
-    @ViewBuilder private func actions(_ current: [PlanBlock], primaryFirst: Bool, native: Bool = false) -> some View {
-        if primaryFirst && !plan.isLocked { bookButton(current, native: native) }
+    @ViewBuilder private func actions(_ current: [PlanBlock], primaryFirst: Bool) -> some View {
+        if primaryFirst && !plan.isLocked { bookButton(current) }
         if plan.isLocked {
-            Button { Task { await run("unlock") { try await session.client().send("POST", "/plans/\(plan.id)/unlock") } } } label: { Label("Unbook", icon: "calendar-x") }.planStyle(.quiet, native: native)
+            Button { Task { await run("unlock") { try await session.client().send("POST", "/plans/\(plan.id)/unlock") } } } label: { Label("Unbook", icon: "calendar-x") }.buttonStyle(.quiet)
                 .help("Take this plan's events off your calendar")
         } else {
             if dirty {
-                Button { edits = [:] } label: { Label("Undo", icon: "undo-2") }.planStyle(.quiet, native: native).help("Undo what you changed")
-                Button { Task { await run("save") { try await save(current) } } } label: { Label("Save", icon: "save") }.planStyle(.quiet, native: native).help("Save what you changed")
+                Button { edits = [:] } label: { Label("Undo", icon: "undo-2") }.buttonStyle(.quiet).help("Undo what you changed")
+                Button { Task { await run("save") { try await save(current) } } } label: { Label("Save", icon: "save") }.buttonStyle(.quiet).help("Save what you changed")
             }
-            Button { Task { await rerun() } } label: { Label(busy == "rerun" ? "Planning…" : "Re-run", icon: "rotate-cw") }.planStyle(.quiet, native: native)
+            Button { Task { await rerun() } } label: { Label(busy == "rerun" ? "Planning…" : "Re-run", icon: "rotate-cw") }.buttonStyle(.quiet)
                 .disabled(plan.isDrafting || past)
                 .help("Plan again from scratch with the same request, counting ignored events as free. Replaces every block that is not locked.")
-            if !primaryFirst { bookButton(current, native: native) }
+            if !primaryFirst { bookButton(current) }
         }
-        Button { Task { await discard() } } label: { Lucide("trash-2", size: native ? 16 : 14) }.planStyle(.quiet, native: native)
+        Button { Task { await discard() } } label: { Lucide("trash-2") }.buttonStyle(.quiet)
             .accessibilityLabel("Discard plan").help("Discard this plan")
     }
 
-    private func bookButton(_ current: [PlanBlock], native: Bool = false) -> some View {
+    private func bookButton(_ current: [PlanBlock]) -> some View {
         Button { Task { await lock(current) } } label: { Label(busy == "lock" ? "Booking…" : dirty ? "Save & book" : "Approve & book", icon: "calendar-plus") }
-            .planStyle(.prominent, native: native).keyboardShortcut(.return, modifiers: .command)
+            .buttonStyle(.prominent).keyboardShortcut(.return, modifiers: .command)
             .disabled(plan.isDrafting || current.isEmpty)
     }
 
@@ -617,13 +643,6 @@ struct PlanBody: View {
         } catch {
             session.show(.failure, error.localizedDescription)
         }
-    }
-}
-
-private extension View {
-    /// The app's own button style, or (in the Mac's toolbar) the toolbar's.
-    @ViewBuilder func planStyle(_ style: QuietButtonStyle, native: Bool) -> some View {
-        if native { self } else { buttonStyle(style) }
     }
 }
 
