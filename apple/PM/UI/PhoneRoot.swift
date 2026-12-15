@@ -1,7 +1,7 @@
 #if !os(macOS)
 import SwiftUI
 
-/// The iPhone layout: a tab bar for what you open most (Today, Plan, Tasks) and More for the rest, with New task as a separate round
+/// The iPhone layout: a tab bar for what you open most (Today, Needs My Attention while anything needs you, Plan while nothing does, Tasks) and More for the rest, with New task as a separate round
 /// button after it (a tab that opens a sheet) and the Launcher (search and the day's agenda) behind the search item in each page's
 /// toolbar. A task opens as a sheet. The iPad, which has room, uses the Mac's sidebar and inspector instead, and so does an iPhone Duo
 /// opened out, until its sidebar is hidden: it then gets these tabs too, with *Show sidebar* at the top leading corner of each.
@@ -14,18 +14,29 @@ struct PhoneRoot: View {
     /// The tab to go back to when New task, which opens a sheet rather than a page, is tapped.
     @State private var lastTab: PhoneTab = .home
 
-    enum PhoneTab: Hashable { case home, plan, tasks, more, newTask }
+    enum PhoneTab: Hashable { case home, attention, plan, tasks, more, newTask }
 
     /// More lists the sidebar's sections, under the sidebar's own names, leaving out the pages that are tabs (Today, Plan, Tasks).
     private var moreSections: [(title: String, routes: [Route])] {
         [("Work", Route.work(needsAttention: session.needsAttention, selected: moreRoute ?? .today)), ("Routine", Route.routine), ("Library", Route.library), ("System", Route.system)]
-            .map { ($0.0, $0.1.filter { ![.today, .plan, .tasks].contains($0) }) }
+            .map { ($0.0, $0.1.filter { ![.today, .tasks].contains($0) && !($0 == .plan && showsPlanTab) && !($0 == .attention && showsAttentionTab) }) }
     }
+
+    /// Needs My Attention is the second tab while anything needs you (with the count as its badge) and goes away when nothing does.
+    private var showsAttentionTab: Bool { session.needsAttention }
+
+    /// The tab bar holds four tabs and the round New task button. While Needs My Attention takes a tab, Plan moves to More (Today's *Plan my day* still opens it).
+    private var showsPlanTab: Bool { !showsAttentionTab }
 
     var body: some View {
         TabView(selection: tabSelection) {
             tabItem("Today", Route.today.icon, .home) { page { TodayScreen() } }
-            tabItem("Plan", Route.plan.icon, .plan) { page { PlanScreen() } }
+            Tab(value: PhoneTab.attention) { page { AttentionScreen() } } label: {
+                Label { Text("Attention") } icon: { Image(uiImage: Lucide.tabImage(Route.attention.icon)) }
+            }
+            .badge(session.attention.count)
+            .hidden(!showsAttentionTab)
+            tabItem("Plan", Route.plan.icon, .plan) { page { PlanScreen() } }.hidden(!showsPlanTab)
             tabItem("Tasks", Route.tasks.icon, .tasks) { page { TasksScreen() } }
             tabItem("More", "ellipsis", .more) { more }
             // A tab with the prominent role is drawn apart from the others, after the tab bar. More than four tabs besides it would
@@ -70,6 +81,11 @@ struct PhoneRoot: View {
         // A seferpm:// link, or something the launcher did, moves the router; follow it.
         .onChange(of: router.route) { _, route in follow(route) }
         .onChange(of: tab) { _, tab in report(tab) }
+        // The tab leaves when nothing needs you any more: go back to Today rather than stay on a page with no tab.
+        .onChange(of: showsAttentionTab) { _, shows in
+            if !shows, tab == .attention { tab = .home }
+            if shows, tab == .plan { moreRoute = .plan; tab = .more }
+        }
         .onAppear { follow(router.route) }
     }
 
@@ -205,6 +221,7 @@ struct PhoneRoot: View {
     @ViewBuilder private func screen(_ route: Route) -> some View {
         switch route {
         case .attention: AttentionScreen()
+        case .plan: PlanScreen()
         case .inProgress: InProgressScreen()
         case .notes: NotesScreen(stacked: false)
         case .projects: ProjectsScreen(stacked: false)
@@ -227,7 +244,8 @@ struct PhoneRoot: View {
     private func follow(_ route: Route) {
         switch route {
         case .today: tab = .home
-        case .plan: tab = .plan
+        case .attention where showsAttentionTab: tab = .attention
+        case .plan where showsPlanTab: tab = .plan
         case .tasks: tab = .tasks
         default:
             moreRoute = route
@@ -244,6 +262,7 @@ struct PhoneRoot: View {
         lastTab = tab
         switch tab {
         case .home: router.show(.today)
+        case .attention: router.show(.attention)
         case .plan: router.show(.plan)
         case .tasks: router.show(.tasks)
         case .more, .newTask: break
