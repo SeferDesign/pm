@@ -595,10 +595,19 @@ private struct FlowChips: View {
             if task.recurring == true { Chip("Recurring", icon: "repeat") }
             if let minutes = task.estimateMinutes { Chip(Clock.duration(minutes), icon: "clock") }
             if let pr = task.prStatus {
-                if let text = pr.checksText { Chip(text, icon: pr.checksFailing ? "circle-x" : pr.checks == "passing" ? "circle-check" : "circle-dashed", tint: pr.checksFailing ? Theme.danger : pr.checks == "passing" ? Theme.success : Theme.secondary) }
-                if let text = pr.reviewText { Chip(text, icon: pr.changesRequested ? "message-square-warning" : pr.review == "approved" ? "badge-check" : "eye", tint: pr.changesRequested ? Theme.danger : pr.review == "approved" ? Theme.success : Theme.secondary) }
-                if let text = pr.threadsText { Chip(text, icon: "message-square", tint: Theme.danger) }
-                if let text = pr.conflictText { Chip(text, icon: "git-merge", tint: Theme.danger) }
+                // Together they are the way into the pull request: it opens beside the page (a sheet on the iPhone).
+                let url = task.kind == "pr" ? task.url : task.prUrl
+                PullRequestButton(taskId: task.id, url: url) {
+                    HStack(spacing: 6) {
+                        Chip(PullRequestRef.label(url) == "Pull request" ? "Pull request" : "Pull request \(PullRequestRef.label(url))", icon: "git-pull-request")
+                        if let text = pr.checksText { Chip(text, icon: pr.checksFailing ? "circle-x" : pr.checks == "passing" ? "circle-check" : "circle-dashed", tint: pr.checksFailing ? Theme.danger : pr.checks == "passing" ? Theme.success : Theme.secondary) }
+                        if let text = pr.reviewText { Chip(text, icon: pr.changesRequested ? "message-square-warning" : pr.review == "approved" ? "badge-check" : "eye", tint: pr.changesRequested ? Theme.danger : pr.review == "approved" ? Theme.success : Theme.secondary) }
+                        if let text = pr.threadsText { Chip(text, icon: "message-square", tint: Theme.danger) }
+                        if let text = pr.conflictText { Chip(text, icon: "git-merge", tint: Theme.danger) }
+                    }
+                }
+                .help("Open the pull request")
+                .accessibilityHint("Opens the pull request beside the page")
             }
         }
     }
