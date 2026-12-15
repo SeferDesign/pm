@@ -36,6 +36,11 @@ nonisolated struct LaunchBody: Encodable, Sendable {
     var repo: String?
 }
 
+/// An existing agent thread to connect to a task, by its id or its link.
+nonisolated struct ConnectThreadBody: Encodable, Sendable {
+    var thread: String
+}
+
 /// A message for an agent thread that is open on a task (the `message` launch).
 nonisolated struct ThreadMessageBody: Encodable, Sendable {
     var action = "message"
@@ -436,6 +441,30 @@ final class AppSession {
                 }
             }
             show(.progress, "Still waiting for pm agent.")
+        } catch {
+            show(.failure, error.localizedDescription)
+        }
+    }
+
+    /// Connects an agent thread that already exists in T3 Code (its id or link) to the task, so pm follows it as one it started. Whether it went through.
+    func connectThread(taskId: Int, thread: String) async -> Bool {
+        do {
+            let added: ThreadConnected = try await client().send("POST", "/tasks/\(taskId)/threads", body: ConnectThreadBody(thread: thread))
+            didChangeData()
+            show(.success, added.message ?? "Connected the thread")
+            return true
+        } catch {
+            show(.failure, error.localizedDescription)
+            return false
+        }
+    }
+
+    /// Stops following a thread that was connected by hand (it stays in T3 Code).
+    func disconnectThread(taskId: Int, thread: TaskThread) async {
+        do {
+            try await client().delete("/tasks/\(taskId)/threads/\(thread.id)")
+            didChangeData()
+            show(.success, "Disconnected the thread")
         } catch {
             show(.failure, error.localizedDescription)
         }

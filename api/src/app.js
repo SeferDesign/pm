@@ -273,7 +273,7 @@ export function createApp({
     const subtasks = await store.listSubtasks(task);
     const project = task.project_id ? await store.getProject(task.project_id) : null;
     const agentApp = project?.agent_app || (await store.getSetting('agent_app')) || defaultAgentApp;
-    return { ...task, subtasks, ...promptFor({ ...task, subtasks }), threads: await store.launchResults(task.id, 't3'), agent_app: agentApps.includes(agentApp) ? agentApp : defaultAgentApp };
+    return { ...task, subtasks, ...promptFor({ ...task, subtasks }), threads: [...new Set([...await store.launchResults(task.id, 't3'), ...(await store.listThreads(task.id)).filter((thread) => thread.manual && thread.link).map((thread) => thread.link)])], agent_app: agentApps.includes(agentApp) ? agentApp : defaultAgentApp };
   };
   // `focus` and `planned_for` work for every task. `status` (open, in_progress, done, dropped), `due_date`, `body` (the description,
   // as Markdown) and `project` (the project to move it to: Linear only) change it at its source.

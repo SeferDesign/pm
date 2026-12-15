@@ -571,7 +571,10 @@ export const migrations = [
     ADD COLUMN last_comment_mine BOOLEAN NULL AFTER last_comment_by`],
   // Since when a thread has been in its status (T3's last update), and what lies behind it: a command the agent started that is still
   // running ('process', so the thread counts as working) or a question it ended its turn with ('question', while idle).
-  [84, 'ALTER TABLE task_threads ADD COLUMN status_since DATETIME NULL AFTER images, ADD COLUMN reason VARCHAR(16) NULL AFTER status_since']
+  [84, 'ALTER TABLE task_threads ADD COLUMN status_since DATETIME NULL AFTER images, ADD COLUMN reason VARCHAR(16) NULL AFTER status_since'],
+  // A thread connected to a task by hand (an existing agent thread, by its T3 id or link) rather than started by pm. pm watches it like
+  // the ones it started, until it is done; it can be disconnected again.
+  [85, 'ALTER TABLE task_threads ADD COLUMN manual TINYINT(1) NOT NULL DEFAULT 0 AFTER reason']
 ];
 
 // A lock keeps two starting API containers (a blue/green rollout) from running the same migration at once.

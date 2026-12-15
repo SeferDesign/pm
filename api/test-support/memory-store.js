@@ -281,8 +281,23 @@ export class MemoryStore {
     return changed;
   }
   async threadsToWatch() {
-    return this.launches.filter((launch) => launch.action === 't3' && launch.status === 'done' && launch.result_url && launch.task_id)
+    const started = this.launches.filter((launch) => launch.action === 't3' && launch.status === 'done' && launch.result_url && launch.task_id)
       .map((launch) => ({ task_id: launch.task_id, link: launch.result_url, thread_id: decodeURIComponent(launch.result_url.split('/').pop()) }));
+    const added = this.threads.filter((thread) => thread.manual && !(thread.status === 'settled' && String(thread.pr_state || '').toLowerCase() !== 'open'))
+      .map((thread) => ({ task_id: thread.task_id, link: thread.link, thread_id: thread.thread_id }));
+    return [...started, ...added.filter((row) => !started.some((item) => item.task_id === row.task_id && item.thread_id === row.thread_id))];
+  }
+  async addThread(taskId, { thread_id: threadId, link = '' }) {
+    if (this.threads.some((thread) => thread.task_id === taskId && thread.thread_id === threadId)) return null;
+    const thread = { id: this.threads.length + 1, task_id: taskId, thread_id: threadId, link, title: null, status: 'idle', pending_requests: 0, manual: true };
+    this.threads.push(thread);
+    return { ...thread, images: [] };
+  }
+  async removeThread(taskId, id) {
+    const at = this.threads.findIndex((thread) => thread.id === id && thread.task_id === taskId && thread.manual);
+    if (at < 0) return false;
+    this.threads.splice(at, 1);
+    return true;
   }
   async saveThreads(reports) {
     for (const report of reports) {
@@ -303,7 +318,7 @@ export class MemoryStore {
       .reverse();
   }
   async listThreads(taskId) {
-    return this.threads.filter((thread) => thread.task_id === taskId).map((thread) => ({ ...thread, images: thread.images || [] }));
+    return this.threads.filter((thread) => thread.task_id === taskId).map((thread) => ({ ...thread, manual: Boolean(thread.manual), images: thread.images || [] }));
   }
   async listLinkedPullRequests(task) {
     const key = externalKey(task.source, task.external_id);

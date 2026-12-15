@@ -142,6 +142,8 @@ struct TaskThreadsSection: View {
     @State private var skills: AgentSkills?
     /// The thread a skill is being searched for (see SkillPickerView).
     @State private var pickingSkill: TaskThread?
+    /// Connecting a thread that already exists (see ConnectThreadView).
+    @State private var connecting = false
 
     private func tone(_ status: String?) -> Color {
         switch status {
@@ -157,6 +159,7 @@ struct TaskThreadsSection: View {
         if !(task.isDone && threads.isEmpty) {
             content
                 .sheet(item: $messaging) { thread in ThreadMessageView(task: task, thread: thread).environment(session) }
+                .sheet(isPresented: $connecting) { ConnectThreadView(task: task).environment(session) }
                 .sheet(item: $pickingSkill) { thread in
                     SkillPickerView(skills: skills?.skills ?? []) { skill in runSkill(skill, in: thread) }
                 }
@@ -178,6 +181,10 @@ struct TaskThreadsSection: View {
                         .buttonStyle(.prominent)
                         .disabled(task.projectRepoPath == nil)
                         .help(task.projectRepoPath == nil ? "Set a repository folder on the project first (on the web: project settings)." : "\(threads.isEmpty ? "Starts an agent" : "Starts another agent") for this task in the app chosen in Settings or for the project")
+                    // An agent started in T3 Code, not from here, can be connected to the task by hand.
+                    Button { connecting = true } label: { Label("Add Existing Thread", icon: "link-2") }
+                        .buttonStyle(.quiet)
+                        .help("Connect an agent thread that already exists in T3 Code")
                 }
             }
             Group {
@@ -191,11 +198,12 @@ struct TaskThreadsSection: View {
                                 Spacer(minLength: 8)
                                 messageButton(thread)
                                 skillMenu(thread)
+                                disconnectButton(thread)
                                 openButton(thread)
                             }
                             VStack(alignment: .leading, spacing: 6) {
                                 FlowLayout(spacing: 8) { threadFacts(thread) }
-                                HStack(spacing: 8) { messageButton(thread); skillMenu(thread); openButton(thread) }
+                                HStack(spacing: 8) { messageButton(thread); skillMenu(thread); disconnectButton(thread); openButton(thread) }
                             }
                         }
                         .font(Theme.small)
@@ -258,6 +266,15 @@ struct TaskThreadsSection: View {
                 .fixedSize()
                 .help("Run a skill in this thread")
                 .accessibilityLabel("Run a skill")
+        }
+    }
+
+    /// Stops following a thread that was connected by hand; the ones pm started stay.
+    @ViewBuilder private func disconnectButton(_ thread: TaskThread) -> some View {
+        if thread.manual == true {
+            Button { Task { await session.disconnectThread(taskId: task.id, thread: thread) } } label: { Label("Disconnect", icon: "unlink") }
+                .buttonStyle(.quiet)
+                .help("Stop following this thread (it stays in T3 Code)")
         }
     }
 

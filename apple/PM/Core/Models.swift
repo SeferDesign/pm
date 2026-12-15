@@ -209,6 +209,11 @@ nonisolated struct TaskDeleted: Decodable, Sendable {
     var deleted: Bool
 }
 
+/// POST /tasks/:id/threads: the thread that was connected (the app only needs what was said).
+nonisolated struct ThreadConnected: Decodable, Sendable {
+    var message: String?
+}
+
 /// Where a task's pull request stands (the task is one, or has one open): its checks, its review, whether it merges, and open threads.
 nonisolated struct PRStatus: Codable, Hashable, Sendable {
     var checks: String?
