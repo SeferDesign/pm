@@ -44,7 +44,22 @@ export const threadStatuses = {
   settled: { text: 'Done', variant: 'success' }
 };
 
-/** The status of a thread, whatever T3 reported (an unknown word is shown as it came). */
-export function threadStatus(status) {
+/**
+ * The status of a thread, whatever T3 reported (an unknown word is shown as it came). `reason` is what pm found behind it: a command
+ * the agent started that is still running ('process', on a working thread) or a question its turn ended on ('question', on an idle one).
+ */
+export function threadStatus(status, reason = null) {
+  if (status === 'working' && reason === 'process') return { text: 'Waiting on a process', variant: 'info' };
+  if (status === 'idle' && reason === 'question') return { text: 'Asked you', variant: 'warning' };
   return threadStatuses[status] || { text: status || 'Unknown', variant: 'outline' };
+}
+
+/** How long ago, in a word: "5m", "2h", "3d". Empty when the time is not known. */
+export function shortAgo(value, now = Date.now()) {
+  const seconds = Math.round((now - Date.parse(value)) / 1000);
+  if (!value || !Number.isFinite(seconds)) return '';
+  if (seconds < 60) return 'now';
+  const units = [['d', 86_400], ['h', 3_600], ['m', 60]];
+  const [letter, size] = units.find(([, length]) => seconds >= length);
+  return `${Math.floor(seconds / size)}${letter}`;
 }

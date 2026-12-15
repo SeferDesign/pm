@@ -69,6 +69,14 @@ test('the agent reports what it sees of a task\'s threads, and tasks show it', a
     { task_id: 99, thread_id: 'ghost', status: 'working' }
   ] } });
   assert.equal(saved.json().saved, 1);
+  // Since when a thread is as it is, and why, are kept; anything else is dropped.
+  await inject(app, { method: 'POST', url: '/v1/threads/report', headers: auth, payload: { threads: [{ task_id: 1, thread_id: 'mcp:thread-1', link: watch[0].link, status: 'working', reason: 'process', status_since: '2026-12-15T14:56:56.276Z' }] } });
+  const busy = (await inject(app, { url: '/v1/tasks/1', headers: auth })).json();
+  assert.deepEqual([busy.thread_status, busy.thread_reason, busy.thread_since], ['working', 'process', '2026-12-15T14:56:56Z']);
+  await inject(app, { method: 'POST', url: '/v1/threads/report', headers: auth, payload: { threads: [{ task_id: 1, thread_id: 'mcp:thread-1', link: watch[0].link, status: 'idle', reason: 'bogus', status_since: 'yesterday' }] } });
+  const odd = (await inject(app, { url: '/v1/tasks/1', headers: auth })).json();
+  assert.deepEqual([odd.thread_reason, odd.thread_since], [null, null]);
+  await inject(app, { method: 'POST', url: '/v1/threads/report', headers: auth, payload: { threads: [{ task_id: 1, thread_id: 'mcp:thread-1', link: watch[0].link, status: 'needs_you', pending_requests: 1, pr_url: 'https://github.com/a/b/pull/3' }] } });
   const task = (await inject(app, { url: '/v1/tasks/1', headers: auth })).json();
   assert.deepEqual([task.thread_status, task.thread_link, task.thread_states.length], ['needs_you', watch[0].link, 1]);
   const overview = (await inject(app, { url: '/v1/overview', headers: auth })).json();

@@ -238,6 +238,8 @@ test('opening a pull request is off by default, can be turned on for a client, a
   const { app } = await setup();
   const prompt = async () => (await inject(app, { url: '/v1/tasks/1', headers: auth })).json().prompt;
   assert.match(await prompt(), /Do not push or open a pull request unless I ask\./);
+  // An agent that waits on a background command says so to T3, so its thread does not read as idle.
+  assert.match(await prompt(), /call the `t3_background_wait` tool/);
   const client = await inject(app, { method: 'PATCH', url: '/v1/clients/acme', headers: auth, payload: { auto_pr: true } });
   assert.equal(client.json().auto_pr, true);
   assert.match(await prompt(), /When the work is done, push the branch and open a pull request/);
