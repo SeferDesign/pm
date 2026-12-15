@@ -272,7 +272,13 @@ struct MarkdownImageThumb: View {
 
     var body: some View {
         if url != nil {
-            Button { open = true } label: {
+            Button {
+                #if os(macOS)
+                Shared.router.lightbox = LightboxRequest(pictures: shown, start: start)
+                #else
+                open = true
+                #endif
+            } label: {
                 RemotePicture(address: address) { phase in
                     switch phase {
                     case .loaded(let image, let size):
@@ -292,9 +298,7 @@ struct MarkdownImageThumb: View {
             .buttonStyle(.plain)
             .accessibilityLabel("\(label), show larger")
             .accessibilityAddTraits(.isImage)
-            #if os(macOS)
-            .sheet(isPresented: $open) { ImageLightbox(pictures: shown, start: start) }
-            #else
+            #if !os(macOS)
             .fullScreenCover(isPresented: $open) { ImageLightbox(pictures: shown, start: start) }
             #endif
         }
@@ -308,6 +312,28 @@ nonisolated struct GalleryPicture: Hashable, Sendable {
 
     var title: String { alt.isEmpty || alt == "image" ? "Picture" : alt }
 }
+
+/// A lightbox to show over the Mac's main window: the pictures and the one to start at.
+struct LightboxRequest: Identifiable {
+    let id = UUID()
+    var pictures: [GalleryPicture]
+    var start: Int
+}
+
+#if os(macOS)
+/// The lightbox on the Mac: over the whole window, not a sheet (a sheet keeps to a size of its own and cannot be as large as the window).
+struct LightboxOverlay: View {
+    @Environment(AppRouter.self) private var router
+
+    var body: some View {
+        if let request = router.lightbox {
+            ImageLightbox(pictures: request.pictures, start: request.start, close: { router.lightbox = nil })
+                .id(request.id)
+                .transition(.opacity)
+        }
+    }
+}
+#endif
 
 private struct PictureGalleryKey: EnvironmentKey {
     static let defaultValue: [GalleryPicture]? = nil
@@ -326,25 +352,22 @@ extension EnvironmentValues {
 /// left and right keys or a swipe go to the one before or after.
 struct ImageLightbox: View {
     var pictures: [GalleryPicture]
+    /// What closes it when it is not a sheet or a full-screen cover (the Mac's overlay); without it the presentation is dismissed.
+    var close: (() -> Void)?
     @State private var index: Int
     @Environment(\.dismiss) private var dismiss
     @State private var scale: CGFloat = 1
     @GestureState private var pinch: CGFloat = 1
 
-    init(pictures: [GalleryPicture], start: Int = 0) {
+    init(pictures: [GalleryPicture], start: Int = 0, close: (() -> Void)? = nil) {
         self.pictures = pictures
+        self.close = close
         _index = State(initialValue: min(max(start, 0), max(pictures.count - 1, 0)))
     }
 
     private var current: GalleryPicture { pictures[index] }
 
-    #if os(macOS)
-    /// The size the lightbox takes on the Mac: most of the window it opens over (or of the screen), never less than it used to be.
-    private static var idealSize: CGSize {
-        let area = NSApp.keyWindow?.contentLayoutRect.size ?? NSScreen.main?.visibleFrame.size ?? CGSize(width: 1100, height: 780)
-        return CGSize(width: max(960, area.width * 0.94), height: max(680, area.height * 0.94))
-    }
-    #endif
+    private func leave() { if let close { close() } else { dismiss() } }
 
     private func step(_ delta: Int) {
         let next = min(max(index + delta, 0), pictures.count - 1)
@@ -355,7 +378,7 @@ struct ImageLightbox: View {
 
     var body: some View {
         ZStack {
-            Color.black.opacity(0.92).ignoresSafeArea().onTapGesture { dismiss() }
+            Color.black.opacity(0.92).ignoresSafeArea().onTapGesture { leave() }
             RemotePicture(address: current.url) { phase in
                 switch phase {
                 case .loaded(let image, _):
@@ -388,7 +411,7 @@ struct ImageLightbox: View {
                     if let url = URL(string: current.url) {
                         Link(destination: url) { Lucide("external-link", size: 16).padding(10) }.accessibilityLabel("Open the original")
                     }
-                    Button { dismiss() } label: { Lucide("x", size: 16).padding(10) }.buttonStyle(.plain).accessibilityLabel("Close")
+                    Button { leave() } label: { Lucide("x", size: 16).padding(10) }.buttonStyle(.plain).accessibilityLabel("Close")
                         .keyboardShortcut(.cancelAction)
                 }
                 .foregroundStyle(.white)
@@ -397,8 +420,9 @@ struct ImageLightbox: View {
             .padding(6)
         }
         #if os(macOS)
-        // Nearly as big as the window it opens over, so a landscape picture fills a landscape window.
-        .frame(minWidth: 640, idealWidth: Self.idealSize.width, minHeight: 440, idealHeight: Self.idealSize.height)
+        // On the Mac it covers the whole window (see `LightboxOverlay`), so the picture is as large as the window allows. A size set here
+        // only matters where it is drawn on its own (the snapshot tests).
+        .frame(minWidth: 320, minHeight: 240)
         #endif
         .accessibilityElement(children: .contain)
         .accessibilityLabel(current.title)

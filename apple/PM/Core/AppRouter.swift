@@ -124,6 +124,9 @@ final class AppRouter {
         }
     }
 
+    /// The picture shown over the Mac's main window, with the ones it steps through (the iPhone and iPad present their own full-screen cover).
+    var lightbox: LightboxRequest?
+
     /// Whether the window is too narrow for a pane or a page (an iPad in a compact layout shows the iPhone's), so tasks are sheets.
     var compact = false
 
