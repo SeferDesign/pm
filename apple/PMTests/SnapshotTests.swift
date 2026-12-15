@@ -88,6 +88,27 @@ struct SnapshotTests {
         #endif
     }
 
+    /// The pull request pane, as the Mac and iPad draw it beside the page and the iPhone in a sheet.
+    @Test @MainActor func pullRequestPane() async throws {
+        let json = ##"""
+        {"number":9,"title":"Fix the footer on phones","url":"https://github.com/acme/site/pull/9","draft":false,"state":"open","author":"rob","head_ref":"SDC-1-fix-footer","base_ref":"main",
+         "created_at":"2026-12-13T10:00:00.000Z","additions":128,"deletions":34,"changed_files":6,"commit_count":4,"labels":["bug","mobile"],
+         "body":"Fixes #1.\n\n- The footer links wrap instead of overflowing at 390 px.\n- Padding follows the safe area on iPhone.",
+         "reviewers":[{"name":"sam","state":"changes_requested"},{"name":"kim","state":"approved"},{"name":"lee","state":"requested"}],
+         "checks":[{"name":"lint","state":"passing","url":null,"suite_id":1},{"name":"web tests","state":"failing","url":"https://example.com/web","suite_id":2},{"name":"e2e (phone)","state":"pending","url":null,"suite_id":3}],
+         "threads":[{"path":"web/components/Footer.js","line":42,"outdated":false,"comments":[{"author":"sam","body":"This still overflows on a 320 px screen, can the links stack?"}]}],
+         "pr_checks":"failing","pr_review":"changes_requested","pr_mergeable":"mergeable","pr_threads":1}
+        """##
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let details = try decoder.decode(PullRequestDetails.self, from: Data(json.utf8))
+        let pane = PullRequestBody(details: details, address: details.url)
+        // The Mac only: the image renderer leaves a ScrollView blank.
+        #if os(macOS)
+        for dark in [false, true] { await renderInWindow(pane, name: "pull-request", dark: dark, size: CGSize(width: 400, height: 860)) }
+        #endif
+    }
+
     @Test @MainActor func toastCard() {
         let card = BannerCard(kind: .success, text: "Created Fix checkout redirect", action: BannerAction(label: "Open") {}, dismiss: {}).padding(24)
         for dark in [false, true] { render(card, name: "toast", dark: dark, size: CGSize(width: 420, height: 100)) }

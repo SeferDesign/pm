@@ -142,11 +142,14 @@ final class AppRouter {
     /// The tab the Connections page shows (`seferpm://sources` and `seferpm://accounts` choose one).
     var connectionsTab = ConnectionsTab.sources
     var selectedTaskID: Int? {
-        didSet { if selectedTaskID != nil { selectedEvent = nil } }
+        didSet { if selectedTaskID != nil { selectedEvent = nil; selectedPullRequest = nil } }
     }
+    /// The pull request open in the pane beside the page (a sheet on the iPhone), in the place a task's is: it takes over the pane while it is
+    /// open, and closing it brings the task back. Opening another task or event closes it.
+    var selectedPullRequest: PullRequestRef?
     /// The calendar event open in the pane beside the page (a sheet on the iPhone), in the place a task's is: opening one closes the other.
     var selectedEvent: EventEntry? {
-        didSet { if selectedEvent != nil { selectedTaskID = nil } }
+        didSet { if selectedEvent != nil { selectedTaskID = nil; selectedPullRequest = nil } }
     }
     /// A plan to show when the Plan page opens (from the launcher).
     var planRequest: PlanRequest?

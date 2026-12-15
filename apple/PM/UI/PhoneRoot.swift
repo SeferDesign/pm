@@ -47,9 +47,13 @@ struct PhoneRoot: View {
                 }
                 // The banner lives on the page underneath, which a sheet covers: a change made here says what it did here too.
                 .overlay(alignment: .bottom) { BannerView().padding(.bottom, 14) }
+                // A pull request opened from the task is a sheet over it (the page under cannot present a second one while this is open).
+                .sheet(isPresented: pullRequestOpen) { pullRequestSheet }
                 .environment(session).environment(router)
             }
         }
+        // A pull request opened from a list, with no task sheet over it.
+        .sheet(isPresented: Binding(get: { router.selectedPullRequest != nil && router.selectedTaskID == nil }, set: { if !$0 { router.selectedPullRequest = nil } })) { pullRequestSheet }
         // A calendar event is a sheet too, with what the invitation says.
         .sheet(isPresented: Binding(get: { router.selectedEvent != nil }, set: { if !$0 { router.selectedEvent = nil } })) {
             if let entry = router.selectedEvent {
@@ -69,6 +73,22 @@ struct PhoneRoot: View {
     }
 
     /// Tapping the tab you are on again goes back to its top level: the More list, from a page of it and what that pushed.
+    private var pullRequestOpen: Binding<Bool> {
+        Binding(get: { router.selectedPullRequest != nil }, set: { if !$0 { router.selectedPullRequest = nil } })
+    }
+
+    @ViewBuilder private var pullRequestSheet: some View {
+        if let ref = router.selectedPullRequest {
+            NavigationStack {
+                PullRequestView(ref: ref)
+                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button(role: .close) { router.selectedPullRequest = nil } } }
+                    .navigationBarTitleDisplayMode(.inline)
+            }
+            .presentationDetents([.medium, .large])
+            .environment(session).environment(router)
+        }
+    }
+
     private var tabSelection: Binding<PhoneTab> {
         Binding(
             get: { tab },
