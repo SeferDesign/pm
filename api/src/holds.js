@@ -33,5 +33,18 @@ export function holdOf(row) {
 /** The day a task counts for in schedules: a waiting task's is its follow-up day (none when it has none), any other's is planned, else due. */
 export const scheduledDay = (task) => (task.hold === 'waiting' ? task.follow_up_on || null : task.planned_for || task.due_date || null);
 
+/**
+ * Why an open task needs you now, besides what an agent or a pull request says (see attention.js): `follow_up` (waiting, and its follow-up
+ * day has come), `overdue` (its planned or due day has passed; a waiting task is on someone else, so its follow-up day is its own) or
+ * `in_review`. Null for anything else. Overdue comes before in review: a late task in review is late.
+ */
+export function attentionOf(task, today) {
+  if (task.state === 'done') return null;
+  if (task.hold === 'waiting') return task.follow_up_on && task.follow_up_on <= today ? 'follow_up' : null;
+  const day = scheduledDay(task);
+  if (day && day < today) return 'overdue';
+  return task.hold === 'in_review' ? 'in_review' : null;
+}
+
 /** What clears a mark: set on a task whenever it is changed some other way. */
 export const clearedHold = { hold: null, hold_status: null, hold_note: null, hold_since: null, follow_up_on: null };

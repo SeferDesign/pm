@@ -3,12 +3,17 @@
  * Both are asked for at once, so the preferences cost no round trip of their own. They are only asked of someone with a session
  * cookie, and their answer is ignored unless the session says they are signed in. `get`, `token` and `locale` are the readers in
  * lib/api.js; they are passed in so a test can stand in for them.
+ *
+ * `attentionCount` is how many things need the person now (the sidebar's Needs My Attention, listed only while it is more than 0). It is
+ * asked for the same way, as a count alone, and only when `today` (a day, "2026-12-14") is given.
  */
-export async function readShellData({ get, token, locale }) {
-  const [session, language, asked] = await Promise.all([
+export async function readShellData({ get, token, locale, today }) {
+  const [session, language, asked, attention] = await Promise.all([
     get('/auth/session'),
     locale(),
-    Promise.resolve(token()).then((value) => (value ? get('/preferences') : {}))
+    Promise.resolve(token()).then((value) => (value ? get('/preferences') : {})),
+    Promise.resolve(token()).then((value) => (value && today ? get(`/attention?today=${today}&summary=true`) : {}))
   ]);
-  return { session, locale: language, preferences: session.data?.user ? asked : {} };
+  const signedIn = Boolean(session.data?.user);
+  return { session, locale: language, preferences: signedIn ? asked : {}, attentionCount: signedIn ? Number(attention.data?.count) || 0 : 0 };
 }

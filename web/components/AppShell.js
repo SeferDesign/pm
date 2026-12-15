@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { Bot, CalendarCheck, CalendarClock, CalendarDays, ChevronDown, ChevronsUpDown, CircleDot, ClipboardCheck, FolderKanban, Gauge, ListTodo, LogOut, NotebookPen, Plug, Sunset, UserRound, Users } from 'lucide-react';
+import { Bell, Bot, CalendarCheck, CalendarClock, CalendarDays, ChevronDown, ChevronsUpDown, CircleDot, ClipboardCheck, FolderKanban, Gauge, ListTodo, LogOut, NotebookPen, Plug, Sunset, UserRound, Users } from 'lucide-react';
 import {
   Sidebar,
   SidebarContent,
@@ -29,10 +29,14 @@ import SearchPalette from './SearchPalette.js';
 import BrowserNotifications from './BrowserNotifications.js';
 import SyncButton from './SyncButton.js';
 
+// Needs My Attention follows Today, and is only there while something needs you (agents, pull requests, reviews, overdue tasks and the like).
+const attentionItem = { href: '/attention', label: 'Needs My Attention', icon: Bell, iconColor: 'text-red-600 dark:text-red-400' };
+
+// What you do now, then what is under way, then what is coming.
 const work = [
   { href: '/', label: 'Today', icon: CalendarCheck, iconColor: 'text-sky-600 dark:text-sky-400' },
-  { href: '/upcoming', label: 'Upcoming', icon: CalendarDays, iconColor: 'text-rose-600 dark:text-rose-400' },
-  { href: '/in-progress', label: 'In Progress', icon: CircleDot, iconColor: 'text-amber-600 dark:text-amber-400' }
+  { href: '/in-progress', label: 'In Progress', icon: CircleDot, iconColor: 'text-amber-600 dark:text-amber-400' },
+  { href: '/upcoming', label: 'Upcoming', icon: CalendarDays, iconColor: 'text-rose-600 dark:text-rose-400' }
 ];
 
 // The day's rhythm: plan it in the morning, close it in the evening, look back over the week.
@@ -64,6 +68,7 @@ function NavItem({ pathname, item }) {
         <Link href={item.href} aria-current={active ? 'page' : undefined} onClick={() => setOpenMobile(false)}>
           <item.icon className={item.iconColor} {...item.iconProps} />
           <span>{item.label}</span>
+          {item.count ? <span className="ml-auto rounded-full bg-red-600 px-1.5 text-[11px] font-medium leading-5 text-white tabular-nums group-data-[collapsible=icon]:hidden" aria-label={`${item.count} need${item.count === 1 ? 's' : ''} you`}>{item.count}</span> : null}
         </Link>
       </SidebarMenuButton>
     </SidebarMenuItem>
@@ -143,7 +148,7 @@ function AccountMenu({ user, version }) {
   );
 }
 
-export default function AppShell({ children, version, user, brand, foldedSections = [] }) {
+export default function AppShell({ children, version, user, brand, foldedSections = [], attentionCount = 0 }) {
   const pathname = usePathname();
   // Which sections are folded away: saved with the person, so every browser and app of theirs shows the same.
   const [folded, setFolded] = useState(foldedSections);
@@ -158,6 +163,8 @@ export default function AppShell({ children, version, user, brand, foldedSection
       toast.error('Could not save the sidebar', { description: error.message });
     }
   }
+  // After Today. On its own page it stays listed even once the list is empty, so the page does not vanish from under you.
+  const workItems = attentionCount || pathname === attentionItem.href ? [work[0], { ...attentionItem, count: attentionCount }, ...work.slice(1)] : work;
   if (barePaths.some((path) => pathname === path || pathname.startsWith(`${path}/`)) || !user) return <BrandProvider value={brand}>{children}</BrandProvider>;
   return (
     <BrandProvider value={brand}>
@@ -170,7 +177,7 @@ export default function AppShell({ children, version, user, brand, foldedSection
         </SidebarHeader>
         <SidebarContent>
           <nav aria-label="Main navigation">
-            <NavGroup pathname={pathname} id="work" label="Work" items={work} folded={folded.includes('work')} onToggle={toggleSection} />
+            <NavGroup pathname={pathname} id="work" label="Work" items={workItems} folded={folded.includes('work')} onToggle={toggleSection} />
             <NavGroup pathname={pathname} id="routine" label="Routine" items={routine} folded={folded.includes('routine')} onToggle={toggleSection} />
             <NavGroup pathname={pathname} id="library" label="Library" items={library} folded={folded.includes('library')} onToggle={toggleSection} />
             <NavGroup pathname={pathname} id="system" label="System" items={system} folded={folded.includes('system')} onToggle={toggleSection} />

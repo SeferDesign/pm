@@ -1,0 +1,48 @@
+import Link from 'next/link';
+import { getApiData, getLinks, query } from '../../lib/api.js';
+import { today } from '../../lib/format.js';
+import AssignedToYou from '../../components/AssignedToYou.js';
+import CollapsibleSection from '../../components/CollapsibleSection.js';
+import Notice from '../../components/Notice.js';
+import NewTaskDialog from '../../components/NewTaskDialog.js';
+import PageHeading from '../../components/PageHeading.js';
+import ReviewRequests from '../../components/ReviewRequests.js';
+import TaskList from '../../components/TaskList.js';
+
+export const metadata = { title: 'Needs My Attention' };
+
+// What each section says to do, under its heading.
+const notes = {
+  agents: 'An agent is stuck until you answer.',
+  pull_requests: 'Failing checks, changes requested, open comments or a merge conflict.',
+  reviews: 'Pull requests someone asked you to review.',
+  assigned: 'Someone put these on your list.',
+  follow_up: 'Waiting on someone, and the day to follow up has come.',
+  overdue: 'The day it was planned for or due has passed.',
+  in_review: 'In review, by you or by someone else.'
+};
+
+export default async function AttentionPage() {
+  const [{ data, error }, links] = await Promise.all([getApiData(`/attention${query({ today: today() })}`), getLinks()]);
+  if (error) return <Notice>{error}</Notice>;
+  return (
+    <>
+      <PageHeading title="Needs My Attention" description="What is waiting on you: agents, pull requests, reviews, new assignments, follow-ups, overdue tasks and tasks in review, most pressing first.">
+        <NewTaskDialog />
+      </PageHeading>
+      {data.sections.length ? data.sections.map((section) => (
+        <CollapsibleSection key={section.key} id={`attention.${section.key}`} title={section.title} note={`${section.items.length} · ${notes[section.key]}`}
+          titleClassName={['agents', 'pull_requests', 'overdue'].includes(section.key) ? 'text-danger' : undefined}>
+          {section.key === 'reviews' ? <ReviewRequests requests={section.items.map((item) => item.request)} /> : (
+            <>
+              {section.key === 'assigned' ? section.items.map((item) => <AssignedToYou key={item.task.id} task={item.task} />) : null}
+              <TaskList tasks={section.items.map((item) => item.task)} links={links} />
+            </>
+          )}
+        </CollapsibleSection>
+      )) : (
+        <p className="text-sm text-muted-foreground">Nothing is waiting on you. See <Link href="/" className="underline underline-offset-4">Today</Link> for what is on for today.</p>
+      )}
+    </>
+  );
+}

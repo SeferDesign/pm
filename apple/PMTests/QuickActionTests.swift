@@ -35,3 +35,34 @@ struct QuickActionTests {
         #expect(router.route == .today && router.path.isEmpty)
     }
 }
+
+/// Needs My Attention: listed after Today only while something needs you (or while it is open), and decoded as the server answers it.
+struct AttentionRouteTests {
+    @Test func theSidebarListsItAfterTodayOnlyWhenThereIsSomething() {
+        #expect(Route.work(needsAttention: false, selected: .today) == [.today, .inProgress, .upcoming])
+        #expect(Route.work(needsAttention: true, selected: .today) == [.today, .attention, .inProgress, .upcoming])
+        // On its own page it stays listed, so the page does not vanish from under you.
+        #expect(Route.work(needsAttention: false, selected: .attention) == [.today, .attention, .inProgress, .upcoming])
+        // The Go menu's numbers do not shift as it comes and goes.
+        #expect(!Route.sidebarOrder.contains(.attention))
+    }
+
+    @Test func theAnswerHoldsTasksAndReviewRequestsBySection() throws {
+        let json = """
+        {"count": 2, "sections": [
+          {"key": "reviews", "title": "Review requested", "items": [
+            {"kind": "review_request", "key": "review:acme/site#12", "request": {"repo": "acme/site", "number": 12, "title": "Add the footer", "url": "https://github.com/acme/site/pull/12", "author": "dana", "draft": false}}]},
+          {"key": "overdue", "title": "Overdue", "items": [
+            {"kind": "task", "key": "task:7", "task": {"id": 7, "title": "Fix the table", "state": "open", "kind": "issue", "source": "linear", "focus": false}}]}
+        ]}
+        """
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let attention = try decoder.decode(Attention.self, from: Data(json.utf8))
+        #expect(attention.count == 2)
+        #expect(attention.sections.map(\.key) == ["reviews", "overdue"])
+        #expect(attention.sections[0].requests.map(\.id) == ["acme/site#12"])
+        #expect(attention.tasks.map(\.id) == [7])
+        #expect(attention.tasks(in: "overdue").count == 1 && attention.tasks(in: "agents").isEmpty)
+    }
+}
