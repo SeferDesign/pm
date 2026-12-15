@@ -1,6 +1,25 @@
+import { isDeepStrictEqual } from 'node:util';
 import { clearedHold } from '../../holds.js';
 import { notPlannedPattern } from '../../outcome.js';
 import { sqlTime, externalKey, presentTask, taskSelect, taskOrder, finishedOrder, hideLinkedPullRequests, taskActivitySql, idleDays } from './shared.js';
+
+// Columns that hold JSON: MySQL may write the same value back in another order or spacing, so they are compared by what they hold.
+const jsonColumns = new Set(['labels', 'assignees', 'blocked_by']);
+const parsed = (value) => (value === null || value === undefined ? null : typeof value === 'string' ? JSON.parse(value) : value);
+
+/** Whether what a task row holds already is `next` (what a source says now) in this column. When unsure, no: that only costs a write. */
+function sameColumn(column, held, next) {
+  try {
+    if (jsonColumns.has(column)) return isDeepStrictEqual(parsed(held), parsed(next));
+  } catch {
+    return false;
+  }
+  if (held === null || held === undefined || next === null || next === undefined) return (held ?? null) === (next ?? null);
+  return String(held) === String(next);
+}
+
+// What a sync sets about a task that is not about what the source says, or is the sync's own bookkeeping.
+const notCompared = new Set(['seen_at', 'vanished', 'completed_at']);
 
 // Tasks: part of the flat MySqlStore API (see ../store.js).
 export const tasksMethods = {
@@ -78,8 +97,26 @@ export const tasksMethods = {
     return presentTask(row);
   },
 
-  /** Inserts or refreshes one task from a source. Local fields (focus) are never touched by a sync. Says what it was before: `{ id, created, previous }`. */
-  async upsertTask(task, { quiet = false } = {}) {
+  /** What a scope holds now, by external key: one read for all its tasks, for `upsertTask`'s `known` (a sync reads a whole scope). */
+  async scopeTasks(scope) {
+    const rows = await this.query('SELECT * FROM tasks WHERE scope = ?', [scope]);
+    return new Map(rows.map((row) => [row.external_key, row]));
+  },
+
+  /** Says these tasks were seen in a sync (what `upsertTask` does for a task it did not need to write, said once for all of them). */
+  async touchTasks(ids, seenAt) {
+    for (let from = 0; from < ids.length; from += 1000) {
+      await this.pool.query('UPDATE tasks SET seen_at = ? WHERE id IN (?)', [seenAt, ids.slice(from, from + 1000)]);
+    }
+  },
+
+  /**
+   * Inserts or refreshes one task from a source. Local fields (focus) are never touched by a sync. Says what it was before: `{ id, created, previous }`.
+   *
+   * With `known` (from `scopeTasks`), a task already held is found without a query of its own, and one that already holds everything
+   * the source says is not written: the answer says `unchanged: true`, and the caller records it was seen with `touchTasks`.
+   */
+  async upsertTask(task, { quiet = false, known = null } = {}) {
     const row = {
       client_id: task.client_id,
       project_id: task.project_id ?? null,
@@ -120,8 +157,17 @@ export const tasksMethods = {
     // Update first and insert only new tasks: INSERT ... ON DUPLICATE KEY UPDATE would use up an id on every sync, and
     // task ids are what people type (`pm done 12`), so they should stay small and steady.
     const { external_key: key, ...changes } = row;
-    const [[old]] = await this.pool.query('SELECT id, state, status, vanished, hold, hold_status, pr_checks, pr_review, pr_threads FROM tasks WHERE external_key = ?', [key]);
+    // A task not in `known` may still be held under another scope (moved between projects), so it is looked for by its key.
+    const held = known?.get(key) ?? null;
+    known?.delete(key);
+    const old = held ?? (await this.pool.query('SELECT id, state, status, vanished, hold, hold_status, pr_checks, pr_review, pr_threads FROM tasks WHERE external_key = ?', [key]))[0][0];
     if (old) {
+      const previous = { state: old.state, status: old.status, vanished: Boolean(old.vanished), pr_checks: old.pr_checks ?? null, pr_review: old.pr_review ?? null, pr_threads: old.pr_threads ?? null };
+      // Nothing to write: it is as the source says, it was not marked gone, no mark of pm's is over, and it did not change state.
+      if (held && !old.vanished && !(old.hold && String(row.status) !== old.hold_status) && old.state === row.state
+        && Object.keys(changes).every((column) => notCompared.has(column) || sameColumn(column, old[column], changes[column]))) {
+        return { id: Number(old.id), created: false, previous, unchanged: true };
+      }
       // Seen again, so it is back on the list; and a change of state is noted when it came from outside pm.
       changes.vanished = false;
       // A mark from pm (in review, waiting) lasts while the source's status is the one it was made with: changed there, it is over.
@@ -133,7 +179,7 @@ export const tasksMethods = {
         const kind = old.state === row.state ? 'status' : row.state === 'done' ? 'finished' : row.state === 'active' ? 'started' : 'reopened';
         await this.recordEvent({ task_id: old.id, row, kind, detail: old.state === row.state ? `${old.status} → ${row.status}` : row.status });
       }
-      return { id: Number(old.id), created: false, previous: { state: old.state, status: old.status, vanished: Boolean(old.vanished), pr_checks: old.pr_checks ?? null, pr_review: old.pr_review ?? null, pr_threads: old.pr_threads ?? null } };
+      return { id: Number(old.id), created: false, previous };
     }
     const columns = Object.keys(row);
     const updates = columns.filter((column) => column !== 'external_key').map((column) => `${column} = VALUES(${column})`).join(', ');
@@ -156,12 +202,6 @@ export const tasksMethods = {
   /** You have seen who assigned it: it stops being listed as new. */
   async acknowledgeAssignment(id) {
     await this.pool.query('UPDATE tasks SET assigned_ack_at = UTC_TIMESTAMP() WHERE id = ? AND assigned_at IS NOT NULL', [id]);
-  },
-
-  /** How many tasks a scope has, so a project's first sync can be told apart from later ones. */
-  async scopeSize(scope) {
-    const [row] = await this.query('SELECT COUNT(*) AS count FROM tasks WHERE scope = ?', [scope]);
-    return Number(row.count);
   },
 
   /**

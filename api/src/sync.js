@@ -54,13 +54,19 @@ async function syncRemote(store, source, { projects, read, scopeOf, now, partial
       const { tasks, error: readError } = await reads[index];
       if (readError) throw readError;
       // A project's first read is not news: its tasks are not "new", they are just new to pm.
-      const quiet = (await store.scopeSize(scope)) === 0;
+      // What the scope holds is read once, so a task that has not changed is neither looked up nor written on its own.
+      const known = await store.scopeTasks(scope);
+      const quiet = known.size === 0;
+      const unchanged = [];
       for (const task of tasks) {
         const full = { ...task, client_id: project.client_id, project_id: project.id, source, scope, seen_at: seenAt };
-        const change = await store.upsertTask(full, { quiet });
+        const change = await store.upsertTask(full, { quiet, known });
+        if (change?.unchanged) unchanged.push(change.id);
         // What this change to the task means for someone (checks, a review, a new assignment). Telling them never fails the sync.
         if (!quiet && change && observe) await observe({ task: full, change, project }).catch(() => {});
       }
+      // The ones left alone were seen too: said once, before what was not seen is retired.
+      await store.touchTasks(unchanged, seenAt);
       // What left the list stays as done for a month, so "what did I finish" has an answer.
       await store.retireStaleTasks(scope, seenAt);
       count += tasks.length;
