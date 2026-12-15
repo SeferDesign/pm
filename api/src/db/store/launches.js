@@ -46,6 +46,10 @@ export const launchesMethods = {
     // Launches nobody picked up within ten minutes are stale: running them now would surprise you.
     await this.pool.query(`UPDATE launches SET status = 'expired', finished_at = UTC_TIMESTAMP()
       WHERE status = 'queued' AND created_at < UTC_TIMESTAMP() - INTERVAL 10 MINUTE`);
+    // A message that waits for a reply stays running until the agent has it. One still waiting after three hours was lost with its agent (the
+    // agent gives up on a reply after two): it ends here, so whoever sent it is told, and it can be pruned.
+    await this.pool.query(`UPDATE launches SET status = 'failed', message = 'pm agent stopped before the agent replied', finished_at = UTC_TIMESTAMP()
+      WHERE status = 'running' AND action = 'message' AND claimed_at < UTC_TIMESTAMP() - INTERVAL 3 HOUR`);
     for (let attempt = 0; attempt < 3; attempt += 1) {
       const [next] = await this.query("SELECT id FROM launches WHERE status = 'queued' ORDER BY id LIMIT 1");
       if (!next) return null;

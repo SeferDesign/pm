@@ -244,6 +244,20 @@ mod tests {
     }
 
     #[test]
+    fn t3_says_how_a_waited_message_went() {
+        let done = parse_reply(r#"{"threadId":"t1","runId":"r1","status":"completed","reply":" Fixed it. ","error":null}"#).unwrap();
+        assert_eq!((done.status.as_str(), done.reply.as_deref(), done.error), ("completed", Some("Fixed it."), None));
+        let waiting = parse_reply(r#"{"threadId":"t1","runId":"r1","status":"waiting","reply":null,"error":null,"output":{"a":1}}"#).unwrap();
+        assert_eq!((waiting.status.as_str(), waiting.reply), ("waiting", None));
+        let failed = parse_reply(r#"{"status":"failed","reply":"","error":"boom"}"#).unwrap();
+        assert_eq!((failed.reply, failed.error.as_deref()), (None, Some("boom")));
+        // The answer to a question the thread was waiting on has no run to follow.
+        assert_eq!(parse_reply(r#"{"threadId":"t1","requestId":"q","delivery":"answered"}"#).unwrap().status, "answered");
+        assert_eq!(parse_reply("Queued."), None);
+        assert_eq!(parse_reply(r#"{"delivery":"queued"}"#), None);
+    }
+
+    #[test]
     fn finder_dialogs_are_scripted_safely() {
         assert_eq!(pick_script("folder", "Choose the \"repo\"", Some("/Users/me/sites"), &[]), vec![
             "activate".to_string(),

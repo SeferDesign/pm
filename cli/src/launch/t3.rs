@@ -82,6 +82,60 @@ pub fn send_message(thread_id: &str, message: &str, link: Option<&str>) -> Resul
     Ok(Outcome { message: "Sent the message to the thread".into(), url: link.map(String::from) })
 }
 
+/// What a thread said to a message sent and waited on (`t3 thread send --wait --json`): how its run ended (`completed`, `waiting` for
+/// an answer from you, or a failure's status), what the agent replied, and why it failed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Reply {
+    pub status: String,
+    pub reply: Option<String>,
+    pub error: Option<String>,
+}
+
+/// Reads `t3 thread send --wait --json`'s output. T3 prints it before it exits 1 (the run failed) or 2 (it waits for an answer), so it
+/// is read whatever the exit code was. A message that answered a question the thread was waiting on, with no run to follow, prints
+/// `delivery: answered` instead.
+pub fn parse_reply(stdout: &str) -> Option<Reply> {
+    let value: Value = serde_json::from_str(stdout.trim()).ok()?;
+    let text = |field: &str| value.get(field).and_then(Value::as_str).map(str::trim).filter(|text| !text.is_empty()).map(String::from);
+    match value.get("status").and_then(Value::as_str) {
+        Some(status) => Some(Reply { status: status.to_string(), reply: text("reply"), error: text("error") }),
+        None if value.get("delivery").and_then(Value::as_str) == Some("answered") => Some(Reply { status: "answered".into(), reply: None, error: None }),
+        None => None,
+    }
+}
+
+/// A message sent to a thread whose reply is still to come: `t3 thread send --wait` runs on, with a thread of its own to read it, so
+/// the agent goes on with other launches. `reply` has the answer when it ends; `pid` is the t3 process, to stop it.
+pub struct Waiting {
+    pub pid: u32,
+    pub reply: std::sync::mpsc::Receiver<Result<Reply>>,
+}
+
+/// Sends a message as `send_message` does, and keeps waiting for the agent to finish its turn and reply (see `Waiting`).
+pub fn send_message_waiting(thread_id: &str, message: &str) -> Result<Waiting> {
+    let t3 = which("t3").ok_or_else(|| coded("launch_failed", "the t3 command is not on PATH. Install T3 Code's CLI"))?;
+    if message.trim().is_empty() {
+        bail!(coded("invalid_input", "there is no message to send"));
+    }
+    let mut child = Command::new(&t3).args(["thread", "send", "--wait", "--json", thread_id, "-"])
+        .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped())
+        .spawn().map_err(|error| coded("launch_failed", format!("could not run t3: {error}")))?;
+    child.stdin.take().context("no stdin")?.write_all(message.as_bytes())?;
+    let pid = child.id();
+    let (sender, reply) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let result = child.wait_with_output().map_err(anyhow::Error::from).and_then(|output| {
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            parse_reply(&stdout).ok_or_else(|| {
+                let stderr = String::from_utf8_lossy(&output.stderr);
+                coded("launch_failed", format!("t3 thread send failed: {}", first_line(&stderr).unwrap_or(first_line(&stdout).unwrap_or("no output"))))
+            })
+        });
+        let _ = sender.send(result);
+    });
+    Ok(Waiting { pid, reply })
+}
+
 /// T3 Code's desktop app, by bundle id (the same for its beta build).
 pub(super) const T3_APP_ID: &str = "com.t3tools.t3code";
 

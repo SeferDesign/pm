@@ -104,6 +104,16 @@ pub fn step(api: &Api, host: &str, editor: Option<&str>, out: &Out, poll: &Poll,
         // A message you wrote in pm for a thread that is open: T3 Code is handed it as typed.
         let options = queued.get("options").unwrap_or(&Value::Null);
         match (options["thread_id"].as_str(), options["text"].as_str()) {
+            // "Wait for the reply": the launch stays open, and finishes with what the agent said when its turn ends (see `finish_replies`).
+            (Some(thread), Some(message)) if options["wait"].as_bool() == Some(true) => match launch::send_message_waiting(thread, message) {
+                Ok(waiting) => {
+                    out.say(format!("[message] {title}: sent, waiting for the reply"));
+                    let link = options["link"].as_str().map(String::from);
+                    AWAITED.lock().unwrap_or_else(|error| error.into_inner()).push(Awaited { id, title: title.to_string(), link, since: Instant::now(), waiting });
+                    return Ok(true);
+                }
+                Err(error) => Err(error),
+            },
             (Some(thread), Some(message)) => launch::send_message(thread, message, options["link"].as_str()),
             _ => Err(anyhow::anyhow!("the message has no thread or no text")),
         }
@@ -127,6 +137,72 @@ pub fn step(api: &Api, host: &str, editor: Option<&str>, out: &Out, poll: &Poll,
     out.say(format!("[{name}] {title}: {}", report["message"].as_str().unwrap_or("")));
     api.post(&format!("/launches/{id}/finish"), &report)?;
     Ok(true)
+}
+
+/// A message sent with "wait for the reply" whose launch is still open: it finishes when the thread's run does.
+struct Awaited {
+    id: i64,
+    title: String,
+    link: Option<String>,
+    since: Instant,
+    waiting: launch::Waiting,
+}
+
+static AWAITED: Mutex<Vec<Awaited>> = Mutex::new(Vec::new());
+
+/// How long a reply is waited for before giving up (an agent's turn can run for a long while, but not forever).
+const REPLY_LIMIT: Duration = Duration::from_secs(2 * 60 * 60);
+/// The most of a reply pm keeps (the API keeps the same).
+const REPLY_CHARS: usize = 50_000;
+
+/// What goes back for a launch whose message was waited on: how the run ended, and what the agent said (or why it failed).
+fn reply_report(result: Result<launch::Reply>, link: Option<&str>) -> Value {
+    match result {
+        Ok(reply) => {
+            let ok = matches!(reply.status.as_str(), "completed" | "waiting" | "answered");
+            let message = match reply.status.as_str() {
+                "completed" => "The agent replied".to_string(),
+                "waiting" => "The agent is waiting for your answer".to_string(),
+                "answered" => "Answered the agent's question".to_string(),
+                status => reply.error.clone().unwrap_or_else(|| format!("The agent's run ended: {status}")),
+            };
+            let text = reply.reply.as_deref().map(|text| text.chars().take(REPLY_CHARS).collect::<String>());
+            json!({ "ok": ok, "message": message, "url": link, "output": { "status": reply.status, "reply": text, "error": reply.error } })
+        }
+        Err(error) => json!({ "ok": false, "message": format!("{error:#}"), "url": link }),
+    }
+}
+
+/// Finishes the messages whose replies have come (or been waited for too long), and returns how many are still waiting. The agent does
+/// this on each turn of its loop, so a long reply never holds up the launches queued behind it.
+fn finish_replies(api: &Api, out: &Out) -> usize {
+    use std::sync::mpsc::TryRecvError;
+    let mut ended = Vec::new();
+    let left = {
+        let mut list = AWAITED.lock().unwrap_or_else(|error| error.into_inner());
+        let mut still = Vec::new();
+        for item in list.drain(..) {
+            match item.waiting.reply.try_recv() {
+                Ok(result) => ended.push((item, result)),
+                Err(TryRecvError::Empty) if item.since.elapsed() < REPLY_LIMIT => still.push(item),
+                Err(TryRecvError::Empty) => {
+                    let _ = Command::new("kill").arg(item.waiting.pid.to_string()).output();
+                    ended.push((item, Err(anyhow::anyhow!("stopped waiting for the reply after two hours"))));
+                }
+                Err(TryRecvError::Disconnected) => ended.push((item, Err(anyhow::anyhow!("lost track of the reply")))),
+            }
+        }
+        *list = still;
+        list.len()
+    };
+    for (item, result) in ended {
+        let report = reply_report(result, item.link.as_deref());
+        out.say(format!("[message] {}: {}", item.title, report["message"].as_str().unwrap_or("")));
+        if let Err(error) = api.post(&format!("/launches/{}/finish", item.id), &report) {
+            eprintln!("pm agent: could not report a reply: {error:#}");
+        }
+    }
+    left
 }
 
 /// How an AI answer is reported: the number of tasks for tasks from a note, otherwise just that it answered.
@@ -247,6 +323,10 @@ pub fn run(api: &Api, editor: Option<&str>, once: bool, out: &Out) -> Result<()>
     let host = hostname();
     if once {
         let ran = step(api, &host, editor, out, &Poll::default(), 0)?;
+        // A message that waits for its reply is not done until the agent has replied.
+        while finish_replies(api, out) > 0 {
+            std::thread::sleep(Duration::from_secs(1));
+        }
         out.done(if ran { "" } else { "Nothing queued." }, json!({ "ran": ran }));
         return Ok(());
     }
@@ -270,6 +350,7 @@ pub fn run(api: &Api, editor: Option<&str>, once: bool, out: &Out) -> Result<()>
     let mut sent_skills: Option<Value> = None;
     let mut skills_error = String::new();
     loop {
+        let replies = finish_replies(api, out);
         if last_skills.elapsed() >= every(viewing.get(), 600, 60) {
             last_skills = Instant::now();
             match crate::skills::sync(api, &mut sent_skills) {
@@ -332,6 +413,8 @@ pub fn run(api: &Api, editor: Option<&str>, once: bool, out: &Out) -> Result<()>
             }
         }
         let wait = hold_for(viewing.get(), &[(600, 120, last_usage.elapsed()), (600, 60, last_skills.elapsed()), (30, 5, last_own_notes.elapsed()), (30, 10, last_threads.elapsed())]);
+        // Replies being waited for are looked at every couple of seconds, so a claim is not held longer than that meanwhile.
+        let wait = if replies > 0 { wait.min(2) } else { wait };
         match step(api, &host, editor, out, &poll, wait) {
             Ok(true) => continue,
             Ok(false) => last_error.clear(),
@@ -441,6 +524,24 @@ pub fn uninstall(out: &Out) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_reply_is_reported_by_how_the_run_ended() {
+        let reply = |status: &str, text: Option<&str>, error: Option<&str>| launch::Reply { status: status.into(), reply: text.map(String::from), error: error.map(String::from) };
+        let done = reply_report(Ok(reply("completed", Some("All done"), None)), Some("https://t3/x"));
+        assert_eq!((done["ok"].as_bool(), done["message"].as_str(), done["url"].as_str()), (Some(true), Some("The agent replied"), Some("https://t3/x")));
+        assert_eq!(done["output"], json!({ "status": "completed", "reply": "All done", "error": null }));
+        // A thread that asks you something is a good ending: the question is its reply.
+        let asked = reply_report(Ok(reply("waiting", None, None)), None);
+        assert_eq!((asked["ok"].as_bool(), asked["message"].as_str()), (Some(true), Some("The agent is waiting for your answer")));
+        let failed = reply_report(Ok(reply("failed", None, Some("out of credit"))), None);
+        assert_eq!((failed["ok"].as_bool(), failed["message"].as_str()), (Some(false), Some("out of credit")));
+        assert_eq!(reply_report(Ok(reply("interrupted", None, None)), None)["message"], "The agent's run ended: interrupted");
+        assert_eq!(reply_report(Err(anyhow::anyhow!("no t3")), None)["ok"], false);
+        // A long reply is cut where pm keeps it.
+        let long = reply_report(Ok(reply("completed", Some(&"x".repeat(REPLY_CHARS + 10)), None)), None);
+        assert_eq!(long["output"]["reply"].as_str().map(str::len), Some(REPLY_CHARS));
+    }
 
     #[test]
     fn ai_answers_are_reported_by_what_they_hold() {

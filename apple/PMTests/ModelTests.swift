@@ -9,6 +9,17 @@ struct ModelTests {
         return decoder
     }()
 
+    @Test func aMessagesReplyComesBackWithTheLaunchAndOtherOutputIsLeftAlone() throws {
+        let replied = try decoder.decode(LaunchState.self, from: Data(##"{"status":"done","message":"The agent replied","result_url":"https://app.t3.codes/threads/e/t","output":{"status":"completed","reply":"All **done**","error":null}}"##.utf8))
+        #expect(replied.output?.status == "completed" && replied.output?.reply == "All **done**" && replied.output?.error == nil)
+        #expect(replied.resultUrl == "https://app.t3.codes/threads/e/t")
+        // An AI answer holds tasks, not a reply; a plain launch holds nothing.
+        let ai = try decoder.decode(LaunchState.self, from: Data(##"{"status":"done","output":{"tasks":[{"title":"a"}],"status":3}}"##.utf8))
+        #expect(ai.output?.reply == nil && ai.output?.status == nil)
+        let plain = try decoder.decode(LaunchState.self, from: Data(##"{"status":"running","output":null}"##.utf8))
+        #expect(plain.output == nil)
+    }
+
     @Test func calendarEventsDecodeAndSayWhenTheyAre() throws {
         let found = try decoder.decode(CalendarEvents.self, from: Data(##"{"events":[{"key":"a@1","title":"Standup","all_day":false,"free":false,"days":["2026-12-10"],"location":null,"start":"2026-12-10T09:30:00.000Z","end":"2026-12-10T09:45:00.000Z","start_local":"2026-12-10T09:30","end_local":"2026-12-10T09:45","calendar":"Work","color":"#0b8043","video_url":"https://meet.google.com/x","description":"Agenda: roadmap","attendees":[{"email":"sam@example.com","name":"Sam"},{"email":"kit@example.com","name":null}]},{"key":"b@2","title":"Offsite","all_day":true,"free":false,"days":["2026-12-10","2026-12-11"],"location":"Hobart","start_local":"2026-12-10","end_local":"2026-12-11","calendar":"Personal","color":null,"video_url":null},{"key":"c@3","title":"Release","all_day":false,"days":["2026-12-10","2026-12-11"],"start_local":"2026-12-10T23:00","end_local":"2026-12-11T02:00"}],"problems":[],"zone":"UTC"}"##.utf8))
         let standup = found.events[0], offsite = found.events[1], release = found.events[2]

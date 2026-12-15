@@ -97,14 +97,58 @@ async function follow(launchId, id, { success, failure }) {
   progressToast('Still waiting for pm agent', { id, description: 'See Launches for the result.' });
 }
 
+// The dialog that shows an agent's reply is mounted once, in the layout (ThreadReplyViewer), like the folder question.
+let showReply = null;
+export function registerReplyViewer(show) {
+  showReply = show;
+  return () => { if (showReply === show) showReply = null; };
+}
+
+/** How long a message that waits for its reply is followed (pm agent gives up on it after two hours too). */
+const replyWaitMs = 2 * 60 * 60 * 1000;
+
+/** Follows a message sent with "wait for the reply" in the toast `id` until the agent has replied, while this page stays open. */
+async function followReply(launchId, id, label) {
+  toast.loading('Sent. Waiting for the agent to reply…', { id, description: label });
+  const until = Date.now() + replyWaitMs;
+  let failures = 0;
+  while (Date.now() < until) {
+    await wait(2000);
+    let current;
+    try {
+      current = await apiFetch(`/launches/${launchId}`);
+      failures = 0;
+    } catch (error) {
+      // A dropped connection is tried again; a few in a row are not.
+      failures += 1;
+      if (failures >= 5) throw error;
+      continue;
+    }
+    if (current.status === 'done') {
+      const output = current.output;
+      const open = current.result_url ? { label: 'Open thread', onClick: () => window.location.assign(appLink(current.result_url)) } : undefined;
+      const read = output?.reply ? { label: 'Read', onClick: () => showReply?.({ reply: output.reply, status: output.status, label, link: current.result_url }) } : undefined;
+      const action = read || open;
+      toast.success(current.message || 'The agent replied', { id, description: label, duration: 60_000, ...(action && { action }), ...(read && open && { cancel: open }) });
+      return;
+    }
+    if (current.status === 'failed' || current.status === 'expired') {
+      toast.error('The agent did not reply', { id, description: current.message || current.status, duration: 30_000 });
+      return;
+    }
+  }
+  progressToast('Still waiting for the agent to reply', { id, description: 'See the thread for what it says.' });
+}
+
 /**
  * Sends a message to an agent thread that is already open on a task. pm agent hands it to T3 Code as typed, so `/skill` lines work as
  * they do in the agent's own prompt; a thread that is busy takes it as its next turn, and one waiting on a question as the answer.
+ * With `waitForReply`, pm also waits for the agent to finish its turn and shows what it said.
  */
-export async function sendThreadMessage({ taskId, threadId, text }) {
+export async function sendThreadMessage({ taskId, threadId, text, waitForReply = false, label }) {
   const id = toast.loading('Sending the message…');
   try {
-    const { agent, launch: queued } = await apiFetch('/launches', { method: 'POST', body: { action: 'message', task_id: taskId, thread_id: threadId, text } });
+    const { agent, launch: queued } = await apiFetch('/launches', { method: 'POST', body: { action: 'message', task_id: taskId, thread_id: threadId, text, ...(waitForReply && { wait: true }) } });
     if (!agent.online) {
       toast.warning('Queued, but pm agent is not running', {
         id,
@@ -112,7 +156,8 @@ export async function sendThreadMessage({ taskId, threadId, text }) {
       });
       return;
     }
-    await follow(queued.id, id, { failure: 'Could not send the message', success: 'Sent the message' });
+    if (waitForReply) await followReply(queued.id, id, label);
+    else await follow(queued.id, id, { failure: 'Could not send the message', success: 'Sent the message' });
   } catch (error) {
     toast.error('Could not send the message', { id, description: error.message });
   }

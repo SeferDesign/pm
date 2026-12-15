@@ -37,6 +37,8 @@ function MessageDialog({ taskId, threadId, label, onOpenChange }) {
   const [active, setActive] = useState(0);
   // Esc closes the suggestions without touching what was typed, until the next character.
   const [dismissed, setDismissed] = useState(false);
+  // Wait for the agent to finish its turn, and show what it replied.
+  const [waitForReply, setWaitForReply] = useState(false);
 
   useEffect(() => {
     let live = true;
@@ -78,7 +80,7 @@ function MessageDialog({ taskId, threadId, label, onOpenChange }) {
   function send() {
     if (!ready) return;
     onOpenChange(false);
-    sendThreadMessage({ taskId, threadId, text: text.trim() });
+    sendThreadMessage({ taskId, threadId, text: text.trim(), waitForReply, label });
   }
 
   function onKeyDown(event) {
@@ -148,6 +150,13 @@ function MessageDialog({ taskId, threadId, label, onOpenChange }) {
         {skills && !skills.length ? (
           <p className="text-xs text-muted-foreground">No skills to suggest yet: pm agent lists the ones on your Mac a minute after it starts. You can still type /name yourself.</p>
         ) : null}
+        <label className="flex items-start gap-2 text-sm">
+          <input type="checkbox" className="mt-0.5 size-4 shrink-0" checked={waitForReply} onChange={(event) => setWaitForReply(event.target.checked)} />
+          <span>
+            Wait for the reply
+            <span className="block text-xs text-muted-foreground">pm shows what the agent says when it has finished its turn, while pm agent keeps running on your Mac.</span>
+          </span>
+        </label>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <Button type="button" variant="outline" size="sm" onClick={startSkill} disabled={skills ? !skills.length : false} title="Pick a skill to run">
             <Slash aria-hidden="true" />Skills

@@ -66,3 +66,27 @@ test('the skills you ran lately come first, newest first, once each, and only wh
   }
   assert.deepEqual((await inject(app, { url: '/v1/agent/skills', headers: auth })).json().recent, ['simplify', 'pm']);
 });
+
+test('a message can wait for the reply, which comes back with the finish', async () => {
+  const { app } = await setup();
+  const queued = (await send(app, { thread_id: 'live', text: 'status?', wait: true })).json();
+  assert.equal(queued.launch.options.wait, true);
+  // Without asking to wait, nothing is held.
+  assert.equal((await send(app, { thread_id: 'live', text: 'thanks', wait: 'yes' })).json().launch.options.wait, undefined);
+  const claim = (await inject(app, { method: 'POST', url: '/v1/launches/claim', headers: auth, payload: { host: 'mac' } })).json();
+  assert.equal(claim.launch.options.wait, true);
+  const reply = { status: 'completed', reply: `  Done.\n${'x'.repeat(60_000)}`, error: null };
+  await inject(app, { method: 'POST', url: `/v1/launches/${claim.launch.id}/finish`, headers: auth, payload: { ok: true, message: 'The agent replied', url: 'https://app.t3.codes/threads/env/live', output: reply } });
+  const finished = (await inject(app, { url: `/v1/launches/${claim.launch.id}`, headers: auth })).json();
+  assert.equal(finished.status, 'done');
+  assert.deepEqual([finished.output.status, finished.output.reply.length, finished.output.error], ['completed', 50_000, null]);
+  assert.equal(finished.output.reply.startsWith('Done.'), true);
+});
+
+test('only a message keeps a reply, and only one that says how the run ended', async () => {
+  const { app } = await setup();
+  await send(app, { thread_id: 'live', text: 'hi' });
+  const claim = (await inject(app, { method: 'POST', url: '/v1/launches/claim', headers: auth, payload: { host: 'mac' } })).json();
+  await inject(app, { method: 'POST', url: `/v1/launches/${claim.launch.id}/finish`, headers: auth, payload: { ok: true, output: { reply: 'no status' } } });
+  assert.equal((await inject(app, { url: `/v1/launches/${claim.launch.id}`, headers: auth })).json().output, null);
+});
