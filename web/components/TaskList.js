@@ -3,9 +3,10 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Bot, CalendarClock, CalendarPlus, Check, ChevronDown, Circle, CircleCheck, CircleDot, CircleX, Clipboard, Code, FolderInput, Link2, MessageSquareWarning, MoreHorizontal, Ban, Repeat, Rocket, RotateCcw, Sparkles, GitPullRequest, Target, SquareTerminal, Trash2, UserRound, Eye, Flag, GitBranch, Hourglass, Play, ListPlus, CornerDownRight } from 'lucide-react';
+import { Bot, CalendarClock, CalendarPlus, Check, ChevronDown, Circle, CircleCheck, CircleDot, CircleX, Clipboard, Code, FolderInput, Link2, MessageSquare, MessageSquareWarning, MoreHorizontal, Ban, Repeat, Rocket, RotateCcw, Sparkles, GitPullRequest, Target, SquareTerminal, Trash2, UserRound, Eye, Flag, GitBranch, Hourglass, Play, ListPlus, CornerDownRight } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
+import { shortAgo } from '../lib/agent-runs.js';
 import { appLink, assignedLabel, canChangeDueDate, canChangeStatus, canDeleteTask, canHaveSubtasks, canMoveProject, dayWord, deleteWarning, formatDate, heldFor, linkTarget, shownState, sourceLabels, sourceUrl, stateLabels, taskDates, timeAgo, today } from '../lib/format.js';
 import { copyBranch, copyPrompt, copyTaskUrl, launch } from '../lib/launch.js';
 import { importance, urgencyOf } from '../lib/agenda.js';
@@ -63,6 +64,21 @@ const agentMarks = {
   idle: { Icon: Bot, color: 'text-info', text: 'Agent idle', badge: true, hint: 'waiting for your reply' }
 };
 
+/**
+ * The mark for a task's agent. What pm found behind T3's status refines it: a working thread that waits on a command it started says
+ * so (it is not waiting on you), an idle one whose turn ended on a question is a warning, and an idle one says for how long.
+ */
+export function agentMarkOf(task, now = Date.now()) {
+  const base = agentMarks[task.thread_status];
+  if (!base) return null;
+  if (task.thread_status === 'working' && task.thread_reason === 'process') return { ...base, Icon: SquareTerminal, text: 'Agent waiting on a process', badge: true, hint: 'a command it started is still running' };
+  if (task.thread_status !== 'idle') return base;
+  const asked = task.thread_reason === 'question';
+  const since = shortAgo(task.thread_since, now);
+  const text = asked ? 'Agent asked you' : base.text;
+  return { ...base, Icon: asked ? MessageSquare : base.Icon, color: asked ? 'text-warning' : base.color, text: since && since !== 'now' ? `${text} · ${since}` : text, hint: asked ? 'its last message ends on a question' : base.hint };
+}
+
 /** "Waiting on Dana · 3 days", "In review": the mark on a held task, with the follow-up day (red once it has come). */
 export function HoldBadge({ task }) {
   if (!task.hold || task.state === 'done') return null;
@@ -85,7 +101,7 @@ export function HoldBadge({ task }) {
  * passing; the full standing is its tooltip. On a task's own page (`detail`) they are named in words as well.
  */
 function Progress({ task, detail = false, agent = true, pullRequest = true }) {
-  const mark = agent ? agentMarks[task.thread_status] : null;
+  const mark = agent ? agentMarkOf(task) : null;
   const { all, problems } = standing(task.pr_status);
   const hasPr = pullRequest && (task.pr_count || task.pr_status);
   const prText = [task.pr_count > 1 ? `${task.pr_count} pull requests` : 'Pull request open', ...all.map((item) => item.text)].join(' · ');

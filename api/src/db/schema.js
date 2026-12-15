@@ -563,7 +563,10 @@ export const migrations = [
   // Move a task to In Review once its pull request is merged (a per-project choice, off unless turned on; only for a task that merges when done).
   [81, 'ALTER TABLE projects ADD COLUMN review_on_merge BOOLEAN NOT NULL DEFAULT FALSE AFTER auto_merge'],
   // Screenshots an agent sent in a thread: [{ url, alt }], pictures `pm agent` read from the thread's messages and kept (images.js).
-  [82, 'ALTER TABLE task_threads ADD COLUMN images JSON NULL AFTER pr_state']
+  [82, 'ALTER TABLE task_threads ADD COLUMN images JSON NULL AFTER pr_state'],
+  // Since when a thread has been in its status (T3's last update), and what lies behind it: a command the agent started that is still
+  // running ('process', so the thread counts as working) or a question it ended its turn with ('question', while idle).
+  [83, 'ALTER TABLE task_threads ADD COLUMN status_since DATETIME NULL AFTER images, ADD COLUMN reason VARCHAR(16) NULL AFTER status_since']
 ];
 
 // A lock keeps two starting API containers (a blue/green rollout) from running the same migration at once.

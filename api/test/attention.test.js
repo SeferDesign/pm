@@ -21,6 +21,7 @@ async function setup({ reviews = [review] } = {}) {
     assigned: await add('ASSIGNED', { assigned_at: '2026-12-13T10:00:00Z', assigned_by: 'Dana' }),
     seen: await add('SEEN', { assigned_at: '2026-12-13T10:00:00Z', assigned_ack_at: '2026-12-13T11:00:00Z' }),
     idle: await add('IDLE-AGENT'),
+    asked: await add('ASKED-AGENT'),
     busy: await add('BUSY-AGENT'),
     done: await add('DONE-AGENT', { state: 'done' }),
     settled: await add('SETTLED-AGENT')
@@ -37,6 +38,7 @@ async function setup({ reviews = [review] } = {}) {
   await add('DONE-LATE', { state: 'done', due_date: '2026-12-01' });
   await store.saveThreads([{ task_id: ids.agent, thread_id: 't1', link: 'https://t3.example.com/thread/t1', status: 'needs_you' },
     { task_id: ids.idle, thread_id: 't2', link: 'https://t3.example.com/thread/t2', status: 'idle' },
+    { task_id: ids.asked, thread_id: 't6', link: 'https://t3.example.com/thread/t6', status: 'idle', reason: 'question', status_since: '2026-12-14 08:00:00' },
     { task_id: ids.busy, thread_id: 't3', link: 'https://t3.example.com/thread/t3', status: 'working' },
     { task_id: ids.done, thread_id: 't4', link: 'https://t3.example.com/thread/t4', status: 'idle' },
     { task_id: ids.settled, thread_id: 't5', link: 'https://t3.example.com/thread/t5', status: 'settled' }]);
@@ -47,11 +49,11 @@ async function setup({ reviews = [review] } = {}) {
 
 const names = (section) => section.items.map((item) => (item.task ? item.task.external_id : `${item.request.repo}#${item.request.number}`));
 
-test('what needs attention is grouped by why, most blocking first, each task once (an idle agent waits on you as a question does, after it)', async () => {
+test('what needs attention is grouped by why, most blocking first, each task once (an idle agent waits on you as a question does, after it; one whose turn ended on a question comes first)', async () => {
   const get = await setup();
   const found = (await get(`/attention?today=${today}`)).json();
   assert.deepEqual(found.sections.map((section) => [section.key, names(section)]), [
-    ['agents', ['AGENT', 'IDLE-AGENT']],
+    ['agents', ['AGENT', 'ASKED-AGENT', 'IDLE-AGENT']],
     ['pull_requests', ['BROKEN-PR']],
     ['reviews', ['acme/site#12']],
     ['assigned', ['ASSIGNED']],
@@ -59,7 +61,7 @@ test('what needs attention is grouped by why, most blocking first, each task onc
     ['overdue', ['LATEST', 'REVIEW-AND-LATE', 'LATE', 'PLANNED-LATE']],
     ['in_review', ['REVIEW', 'MARKED']]
   ]);
-  assert.equal(found.count, 12);
+  assert.equal(found.count, 13);
   assert.equal(found.sections[0].title, 'Agents waiting on you');
   // A day later, what was due today is overdue.
   const later = (await get('/attention?today=2026-12-15')).json();
@@ -70,7 +72,7 @@ test('the count alone is what the sidebar asks for, and drafts are not asked of 
   const get = await setup({ reviews: [{ ...review, draft: true }] });
   const summary = (await get(`/attention?today=${today}&summary=true`)).json();
   assert.deepEqual(Object.keys(summary), ['count']);
-  assert.equal(summary.count, 11);
+  assert.equal(summary.count, 12);
 });
 
 test('nothing needing attention is an empty list, and the day is required', async () => {

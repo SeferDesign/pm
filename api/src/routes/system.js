@@ -16,6 +16,12 @@ import { threadImages } from '../images.js';
 import { databaseCheckMs, launchWaiter, maxHoldSeconds, seenWriteMs } from '../launch-wait.js';
 import { fail, presentPick, text } from './inputs.js';
 
+/** An ISO time from `pm agent` as a UTC DATETIME ("2026-12-15 14:56:56"), or null when it is not one. */
+const validTime = (value) => {
+  const at = typeof value === 'string' ? Date.parse(value) : NaN;
+  return Number.isNaN(at) ? null : new Date(at).toISOString().slice(0, 19).replace('T', ' ');
+};
+
 export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, findProject, findTask, followUpFor, google, latestRelease, oauth, pulse, store, sync, taskForLaunch, v1, writeAtSource }) {
   let agentHostWritten = null;
   let agentSeenWritten = 0;
@@ -143,7 +149,9 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
         status: ['working', 'needs_you', 'idle', 'settled'].includes(item.status) ? item.status : 'idle',
         pending_requests: Math.max(0, Number(item.pending_requests) || 0), pr_url: text(item.pr_url), pr_state: text(item.pr_state),
         // Screenshots the agent sent in the thread, kept by pm (a report without any leaves what was kept).
-        images: threadImages(item.images)
+        images: threadImages(item.images),
+        // Since when the thread has been as it is (T3's last update), and why: 'process' (a command it started is still running) or 'question' (its turn ended on one).
+        status_since: validTime(item.status_since), reason: ['process', 'question'].includes(item.reason) ? item.reason : null
       };
       reports.push(report);
       const was = known.get(taskId).find((thread) => thread.thread_id === report.thread_id);

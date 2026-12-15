@@ -60,6 +60,9 @@ nonisolated struct PMTask: Codable, Hashable, Identifiable, Sendable {
     var prUrl: String?
     var threadStatus: String?
     var threadLink: String?
+    /// What pm found behind the thread's status: a command the agent started that is still running ("process", on a working thread) or a question its turn ended on ("question", on an idle one), and since when the thread has been as it is (ISO 8601).
+    var threadReason: String?
+    var threadSince: String?
     var assignees: [String]?
     /// Who put it on your list, when someone else did (nil when the source does not say), when, and when you said you had seen it (ISO 8601).
     var assignedBy: String?

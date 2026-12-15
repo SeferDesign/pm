@@ -27,6 +27,9 @@ const requestItem = (request) => ({ kind: 'review_request', key: `review:${reque
  * `{ count, sections: [{ key, title, items }] }` for `today` (a day). `reviews` are the pull requests asked of the person (the notifier's
  * last look at GitHub), not tasks: each is `{ repo, number, title, url, author, draft }`.
  */
+/** How soon an agent's task wants you: a pending question or approval, then an idle thread that ended on a question, then the rest. */
+const urgency = (task) => (task.thread_status === 'needs_you' ? 2 : task.thread_reason === 'question' ? 1 : 0);
+
 export async function readAttention({ store, reviews = [], today }) {
   const [agents, pulls, assigned, others] = await Promise.all([
     store.listTasks({ agentsWaiting: true, limit: 200 }),
@@ -37,9 +40,9 @@ export async function readAttention({ store, reviews = [], today }) {
   const seen = new Set();
   const fresh = (task) => !seen.has(task.id) && seen.add(task.id);
   const lists = {
-    // A question or approval waiting comes before a thread that is merely idle.
+    // A question or approval waiting comes first, then a thread whose turn ended on a question, then one that is merely idle.
     agents: agents.filter((task) => task.state !== 'done' && ['needs_you', 'idle'].includes(task.thread_status))
-      .sort((left, right) => Number(right.thread_status === 'needs_you') - Number(left.thread_status === 'needs_you')).filter(fresh).map(taskItem),
+      .sort((left, right) => urgency(right) - urgency(left)).filter(fresh).map(taskItem),
     pull_requests: pulls.filter((task) => pullRequestNeedsWork(task) && fresh(task)).map(taskItem),
     reviews: reviews.filter((request) => !request.draft).map(requestItem),
     assigned: assigned.filter((task) => task.state !== 'done' && fresh(task)).map(taskItem),

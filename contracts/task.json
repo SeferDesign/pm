@@ -60,6 +60,8 @@
   "pr_count": 0,
   "pr_url": null,
   "thread_status": null,
+  "thread_reason": null,
+  "thread_since": null,
   "thread_link": null,
   "project_repo_path": null,
   "pr_status": null,
@@ -84,6 +86,8 @@
       "pr_url": "https://github.com/acme/site/pull/9",
       "pr_state": "merged",
       "images": [],
+      "status_since": null,
+      "reason": null,
       "checked_at": "2026-01-01T00:00:00.000Z",
       "created_at": "2026-01-01T00:00:00.000Z"
     }
