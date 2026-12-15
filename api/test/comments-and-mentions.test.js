@@ -179,7 +179,7 @@ test('a ClickUp comment tags you by id or by @name, unless you wrote it', async 
   assert.equal((await clickupWebhookComment(bare, { credentials, fetch: reading })).mention.excerpt, 'hey @rob');
 });
 
-test('the notifier lists mentions on Needs My Attention, records one notification each, and lets you dismiss them', async () => {
+test('the notifier lists mentions on Needs Me, records one notification each, and lets you dismiss them', async () => {
   const store = new MemoryStore();
   store.users.push({ id: 1, email: 'u@example.test', encrypted_password: 'x', otp_required_for_login: false });
   await store.createApiKey(1, { label: 'test', key: 'user-key-1' });
@@ -240,7 +240,7 @@ test('the notifier lists mentions on Needs My Attention, records one notificatio
   assert.equal((await attention()).count, 1);
 });
 
-test('a waiting task that has been answered is on Needs My Attention before its follow-up day', async () => {
+test('a waiting task that has been answered is on Needs Me before its follow-up day', async () => {
   const store = new MemoryStore();
   const client = await store.createClient({ slug: 'acme', name: 'Acme' });
   const base = { client_id: client.id, source: 'linear', scope: 's', seen_at: 'z', status: 'Todo', kind: 'issue', state: 'open', hold: 'waiting', hold_status: 'Todo', hold_since: '2026-12-10T09:00:00.000Z', follow_up_on: '2026-12-20' };

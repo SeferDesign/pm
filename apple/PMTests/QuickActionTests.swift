@@ -36,7 +36,7 @@ struct QuickActionTests {
     }
 }
 
-/// Needs My Attention: listed after Today only while something needs you (or while it is open), and decoded as the server answers it.
+/// Needs Me: listed after Today only while something needs you (or while it is open), and decoded as the server answers it.
 struct AttentionRouteTests {
     @Test func theSidebarListsItAfterTodayOnlyWhenThereIsSomething() {
         #expect(Route.work(needsAttention: false, selected: .today) == [.today, .inProgress, .upcoming])

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Needs My Attention: what is waiting on you, by reason (agents, pull requests, reviews, mentions, replies, assignments, follow-ups, overdue and in review),
+/// Needs Me: what is waiting on you, by reason (agents, pull requests, reviews, mentions, replies, assignments, follow-ups, overdue and in review),
 /// most pressing first. The same answer as the web app's page (`GET /attention`); the sidebar lists it, with a count, only while there is something.
 struct AttentionScreen: View {
     private static let icons = ["agents": "sparkles", "pull_requests": "git-pull-request", "reviews": "eye", "mentions": "message-square", "replies": "message-square", "assigned": "user-round-plus", "follow_up": "hourglass", "overdue": "circle-alert", "in_review": "eye"]
@@ -8,7 +8,7 @@ struct AttentionScreen: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            PageTitle(title: "Needs My Attention", subtitle: "Agents, pull requests, reviews, mentions, replies, assignments, follow-ups and overdue tasks.") { EmptyView() }.syncToolbar()
+            PageTitle(title: "Needs Me", subtitle: "Agents, pull requests, reviews, mentions, replies, assignments, follow-ups and overdue tasks.") { EmptyView() }.syncToolbar()
             Divider().overlay(Theme.divider)
             Loaded(load: { session in try await session.get("/attention", query: ["today": Day.today()]) as Attention }) { attention, _ in
                 ScrollView {

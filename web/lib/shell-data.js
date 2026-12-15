@@ -4,7 +4,7 @@
  * cookie, and their answer is ignored unless the session says they are signed in. `get`, `token` and `locale` are the readers in
  * lib/api.js; they are passed in so a test can stand in for them.
  *
- * `attentionCount` is how many things need the person now (the sidebar's Needs My Attention, listed only while it is more than 0). It is
+ * `attentionCount` is how many things need the person now (the sidebar's Needs Me, listed only while it is more than 0). It is
  * asked for the same way, as a count alone, and only when `today` (a day, "2026-12-14") is given.
  */
 export async function readShellData({ get, token, locale, today }) {

@@ -1,7 +1,7 @@
 #if !os(macOS)
 import SwiftUI
 
-/// The iPhone layout: a tab bar for what you open most (Today, Needs My Attention while anything needs you, Tasks while nothing does) and More for the rest, with New task as a separate round
+/// The iPhone layout: a tab bar for what you open most (Today, Needs Me while anything needs you, Tasks while nothing does) and More for the rest, with New task as a separate round
 /// button after it (a tab that opens a sheet) and the Launcher (search and the day's agenda) behind the search item in each page's
 /// toolbar. A task opens as a sheet. The iPad, which has room, uses the Mac's sidebar and inspector instead, and so does an iPhone Duo
 /// opened out, until its sidebar is hidden: it then gets these tabs too, with *Show sidebar* at the top leading corner of each.
@@ -16,23 +16,23 @@ struct PhoneRoot: View {
 
     enum PhoneTab: Hashable { case home, attention, plan, tasks, more, newTask }
 
-    /// More lists the sidebar's sections, under the sidebar's own names, leaving out the pages that are tabs (Today, Plan, and Tasks while Needs My Attention is not a tab).
+    /// More lists the sidebar's sections, under the sidebar's own names, leaving out the pages that are tabs (Today, Plan, and Tasks while Needs Me is not a tab).
     private var moreSections: [(title: String, routes: [Route])] {
         [("Work", Route.work(needsAttention: session.needsAttention, selected: moreRoute ?? .today)), ("Routine", Route.routine), ("Library", Route.library), ("System", Route.system)]
             .map { ($0.0, $0.1.filter { ![.today, .plan].contains($0) && !($0 == .tasks && showsTasksTab) && !($0 == .attention && showsAttentionTab) }) }
     }
 
-    /// Needs My Attention is the second tab while anything needs you (with the count as its badge) and goes away when nothing does.
+    /// Needs Me is the second tab while anything needs you (with the count as its badge) and goes away when nothing does.
     private var showsAttentionTab: Bool { session.needsAttention }
 
-    /// The tab bar holds four tabs and the round New task button. While Needs My Attention takes a tab, Tasks moves to More.
+    /// The tab bar holds four tabs and the round New task button. While Needs Me takes a tab, Tasks moves to More.
     private var showsTasksTab: Bool { !showsAttentionTab }
 
     var body: some View {
         TabView(selection: tabSelection) {
             tabItem("Today", Route.today.icon, .home) { page { TodayScreen() } }
             Tab(value: PhoneTab.attention) { page { AttentionScreen() } } label: {
-                Label { Text("Attention") } icon: { Image(uiImage: Lucide.tabImage(Route.attention.icon)) }
+                Label { Text("Needs Me") } icon: { Image(uiImage: Lucide.tabImage(Route.attention.icon)) }
             }
             .badge(session.attention.count)
             .hidden(!showsAttentionTab)
@@ -44,6 +44,9 @@ struct PhoneRoot: View {
             Tab("New task", image: Lucide.asset("plus-bold"), value: PhoneTab.newTask, role: .prominent) { Color.clear }
         }
         .tint(Theme.accent)
+        // Needs Me joins the bar (and Tasks leaves it) when the first read of the server finishes. Swapping the tabs without animation keeps
+        // the bar from drawing the old and the new item over each other for a few seconds while it settles.
+        .transaction(value: showsAttentionTab) { $0.animation = nil }
         .repoChooser()
         .dueDateChooser()
         .waitingChooser()

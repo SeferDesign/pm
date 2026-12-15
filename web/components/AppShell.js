@@ -29,8 +29,8 @@ import SearchPalette from './SearchPalette.js';
 import BrowserNotifications from './BrowserNotifications.js';
 import SyncButton from './SyncButton.js';
 
-// Needs My Attention follows Today, and is only there while something needs you (agents, pull requests, reviews, overdue tasks and the like).
-const attentionItem = { href: '/attention', label: 'Needs My Attention', icon: Bell, iconColor: 'text-red-600 dark:text-red-400' };
+// Needs Me follows Today, and is only there while something needs you (agents, pull requests, reviews, overdue tasks and the like).
+const attentionItem = { href: '/attention', label: 'Needs Me', icon: Bell, iconColor: 'text-red-600 dark:text-red-400' };
 
 // What you do now, then what is under way, then what is coming.
 const work = [

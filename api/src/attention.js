@@ -1,4 +1,4 @@
-// What needs the person now (the Needs My Attention page, and its count in the sidebar): agents waiting on them (a question or approval
+// What needs the person now (the Needs Me page, and its count in the sidebar): agents waiting on them (a question or approval
 // pending, or a thread gone idle until they reply), pull requests that need
 // something done, pull requests they were asked to review, mentions, answers to what they are waiting on, tasks assigned to them, follow-ups that have come due, overdue tasks and tasks
 // in review. Each shows once, in the first section it fits, and a section with nothing in it is left out.
