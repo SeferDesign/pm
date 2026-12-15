@@ -290,14 +290,14 @@ final class LauncherModel {
             var seen = Set<Int>()
             func unique(_ tasks: [PMTask]) -> [PMTask] { tasks.filter { seen.insert($0.id).inserted } }
             let overview = session.overview
-            // Agents waiting on you: a question or approval pending, or idle until you reply (the same as Needs My Attention's first section).
+            // Agents waiting on you: a question or approval pending, or idle until you reply (the same as Needs Me's first section).
             list += unique(session.attention.tasks(in: "agents")).map { taskItem($0, section: "Needs you") }
             list += unique(overview?.assigned ?? []).map { taskItem($0, section: "Assigned to you") }
             list += unique(session.pullRequests.filter(PullRequestList.needsAttention)).prefix(5).map { taskItem($0, section: "Pull requests to fix") }
             list += unique(overview?.focus ?? []).map { taskItem($0, section: "Focus") }
             list += unique(session.waitingTasks.filter { $0.followUpDue() }).prefix(5).map { taskItem($0, section: "Follow up") }
             list += unique(session.todayTasks.filter { ($0.scheduledDay ?? "9999") <= Day.today() && !$0.isDone && !$0.isWaiting }).prefix(8).map { taskItem($0, section: "Due or planned") }
-            // Pull requests you were asked to review, and what is in review (the overdue ones are above): the rest of what Needs My Attention lists.
+            // Pull requests you were asked to review, and what is in review (the overdue ones are above): the rest of what Needs Me lists.
             list += (session.attention.sections.first { $0.key == "reviews" }?.requests ?? []).prefix(5).map { request in
                 LauncherItem(id: "review-\(request.id)", section: "Review requested", title: request.title, subtitle: [request.id, request.author.map { "by \($0)" }].compactMap { $0 }.joined(separator: " · "),
                              icon: "git-pull-request", tint: Theme.accent, kind: .command(.openLink(request.url)))

@@ -59,7 +59,7 @@ client. Cost is the extra API work, with rate limits in mind (ClickUp 100 a minu
 
 | # | Data point | Source | Why it helps | Cost |
 |---|---|---|---|---|
-| 1 | **Comment activity** (count, last comment's time and author) | GitHub `comments` (already in the issues list), Linear `comments(last: 1)`, Jira `comment.total`, ClickUp per-task call | Today comments are only read live, so pm cannot say "the client replied". That is the signal for a *Waiting* task to come back and for Needs My Attention. The webhooks already fire on comments (`affectedProjects`), then throw the news away. | Free for GitHub and Jira, one more field on Linear, a call per task on ClickUp (webhook-only there) |
+| 1 | **Comment activity** (count, last comment's time and author) | GitHub `comments` (already in the issues list), Linear `comments(last: 1)`, Jira `comment.total`, ClickUp per-task call | Today comments are only read live, so pm cannot say "the client replied". That is the signal for a *Waiting* task to come back and for Needs Me. The webhooks already fire on comments (`affectedProjects`), then throw the news away. | Free for GitHub and Jira, one more field on Linear, a call per task on ClickUp (webhook-only there) |
 | 2 | **@mentions of you** | GitHub notifications (`/notifications`, reasons `mention`, `review_requested`, `team_mention`, `assign`), Linear's notifications query | The biggest blind spot: pm only sees what is assigned to you or your own pull requests, so being asked a question on someone else's issue never surfaces. ClickUp and Jira have no inbox API (comments through webhooks only). | One cheap poll per account (GitHub allows `If-Modified-Since`); a new notification kind; token scope `notifications` |
 | 3 | **Linear estimate and cycle** (`estimate`, `cycle { name startsAt endsAt }`) | Linear | Linear issues have no estimate in pm, so the planner treats every one as the default length. The cycle's end is a real deadline most Linear issues lack (due date is rarely set). | Two fields on the query pm already makes. Estimates are points: a points-to-minutes setting per team is the work |
 | 4 | **GitHub milestone name and issue type** | GitHub | GitHub tasks have *no section* today (`mapIssue` never sets one) and only use the milestone's due date. The milestone name is the natural section; the issue type (bug, feature) is the natural kind. | In the response pm already reads |
@@ -95,7 +95,7 @@ client. Cost is the extra API work, with rate limits in mind (ClickUp 100 a minu
 
 1. Web row: priority, estimate and assignees (items 1 and 2 under *Already in hand*), with the author column (3). Keeps the web
    level with the Apple app, and answers "who" and "how long" without any new API.
-2. Comment activity (1) and mentions (2) together: they feed the same *Needs My Attention* list and the Waiting follow-up.
+2. Comment activity (1) and mentions (2) together: they feed the same *Needs Me* list and the Waiting follow-up.
 3. The cheap source fields in one pass: Linear estimate and cycle (3), GitHub milestone and type (4), Jira type and remaining
    estimate (5), pull request size (6).
 4. The rest as a client asks for it (sprints, dependencies, checklists, project health).

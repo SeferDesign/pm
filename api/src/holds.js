@@ -49,7 +49,7 @@ export function attentionOf(task, today) {
 }
 
 /**
- * Whether a task is set aside until its follow-up day: waiting, with that day still ahead and nobody having answered. Needs My Attention
+ * Whether a task is set aside until its follow-up day: waiting, with that day still ahead and nobody having answered. Needs Me
  * leaves it out whatever else it is (an assigned task, a pull request to fix, an agent waiting on you) and brings it back on the day.
  */
 export const snoozed = (task, today) => task.state !== 'done' && task.hold === 'waiting' && Boolean(task.follow_up_on) && task.follow_up_on > today && !task.new_reply;
