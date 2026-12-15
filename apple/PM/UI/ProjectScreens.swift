@@ -107,7 +107,7 @@ struct ProjectDetailScreen: View {
     var body: some View {
         Loaded(load: { [ref, state] session in try await session.get("/projects/\(APIClient.segment(ref))", query: ["state": state]) as ProjectDetail }, syncScope: { ["project": String($0.project.id)] }) { detail, _ in
             VStack(spacing: 0) {
-                PageTitle(title: detail.project.name, subtitle: [detail.project.clientName, (detail.project.githubRepos ?? []).isEmpty ? detail.project.githubRepo : (detail.project.githubRepos ?? []).joined(separator: ", "), (detail.project.repos ?? []).isEmpty ? detail.project.repoPath : (detail.project.repos ?? []).joined(separator: ", ")].compactMap { $0 }.joined(separator: " · ")) {
+                PageTitle(title: detail.project.name, subtitle: [(detail.project.status ?? "active") == "active" ? nil : detail.project.status?.capitalized, detail.project.description?.nilIfEmpty].compactMap { $0 }.joined(separator: " · ").nilIfEmpty) {
                     // On the Mac these are in the window's toolbar.
                     #if !os(macOS)
                     HStack(spacing: 8) {
@@ -116,6 +116,10 @@ struct ProjectDetailScreen: View {
                         Button(role: .destructive) { deleting = detail.project } label: { Label("Delete", icon: "trash-2") }.buttonStyle(.quiet)
                     }
                     #endif
+                }
+                // The client, and where the project lives at each source, each a link (as on the web).
+                QuickLinksRow(links: QuickLinks.build(for: [detail.project])) {
+                    ClientLinkChip(project: detail.project) { slug in router.open(.client(slug)) }
                 }
                 Divider().overlay(Theme.divider)
                 ScrollView {
@@ -237,6 +241,8 @@ struct ClientDetailScreen: View {
                     }
                     #endif
                 }
+                // Where its active projects live at each source; with several projects each link says which.
+                QuickLinksRow(links: QuickLinks.build(for: detail.projects.filter { ($0.status ?? "active") == "active" }, prefix: detail.projects.count > 1))
                 Divider().overlay(Theme.divider)
                 ScrollView {
                     VStack(spacing: 0) {

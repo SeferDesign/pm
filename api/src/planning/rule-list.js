@@ -43,7 +43,7 @@ export function describeRules(settings, locale = 'en-US') {
       settings.auto_day && settings.auto_day_days.length ? `plans the next working day on ${dayList(settings.auto_day_days)} at ${at(settings.auto_day_time)}` : null,
       settings.auto_week ? `plans next week on ${dayNames[settings.auto_week_day]} at ${at(settings.auto_week_time)}` : null
     ].filter(Boolean);
-    if (parts.length) rules.push({ id: 'auto', text: `pm ${parts.join(' and ')}, as a proposal for you to review: a day or week that already has a plan is adjusted, never replaced, and what changed is noted on it.` });
+    if (parts.length) rules.push({ id: 'auto', text: `pm ${parts.join(' and ')}, as a proposal for you to review: a day or week that already has a plan is adjusted, never replaced.` });
   }
   rules.push({ id: 'booking', text: 'Nothing reaches your calendar until you approve and book the plan.' });
   return rules;

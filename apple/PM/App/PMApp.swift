@@ -13,20 +13,22 @@ struct PMApp: App {
     #if os(macOS)
     init() {
         ShortcutSettings.shared.registerAll()
+        // One window is the app: no tabs to open a second one into (also not from View ▸ Show Tab Bar).
+        NSWindow.allowsAutomaticWindowTabbing = false
         // Offers to record a meeting with a video call as it starts (needs the menu bar app to be running, not its window).
         Task { @MainActor in MeetingSuggester.shared.start() }
     }
 
     var body: some Scene {
-        WindowGroup {
+        // One window, never a second window or tab: a `WindowGroup` makes a new one for each seferpm:// link (the one in a calendar event,
+        // a notification), where a `Window` hands the link to the window that is open (or opens it again if it was closed).
+        Window("pm", id: "main") {
             RootView()
                 .environment(session)
                 .environment(router)
                 .appliesAppearance()
                 .frame(minWidth: 900, minHeight: 560)
         }
-        // A seferpm:// link goes to the open window instead of making a new one.
-        .handlesExternalEvents(matching: ["*"])
         .defaultSize(width: 1280, height: 800)
         .windowToolbarStyle(.unified(showsTitle: false))
         .commands {

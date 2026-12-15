@@ -265,10 +265,11 @@ struct PlanBody: View {
 
     var body: some View {
         let current = blocks
+        // The quick plan that stands in while the AI works is not shown: its blocks and what did not fit appear once the plan is made.
+        let shown = plan.isDrafting ? [] : current
         VStack(alignment: .leading, spacing: 14) {
             header(current)
-            if let note = plan.note { Text(Clock.localize(note)).font(Theme.small).foregroundStyle(Theme.secondary) }
-            if let summary = plan.summary { Text(Clock.localize(summary)).font(Theme.body) }
+            if let summary = plan.summary, !plan.isDrafting { Text(Clock.localize(summary)).font(Theme.body) }
             if !plan.problems.isEmpty {
                 VStack(alignment: .leading, spacing: 2) {
                     ForEach(plan.problems, id: \.self) { Text(Clock.localize($0)).font(Theme.small).foregroundStyle(Theme.secondary) }
@@ -280,7 +281,7 @@ struct PlanBody: View {
                     .font(Theme.small).foregroundStyle(Theme.secondary)
             }
             // What could not be planned, where it is seen: not at the bottom of a long list.
-            if !plan.deferred.isEmpty {
+            if !plan.deferred.isEmpty && !plan.isDrafting {
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Did not fit (\(plan.deferred.count))").font(Theme.small.weight(.semibold))
                     ForEach(plan.deferred, id: \.taskId) { item in
@@ -311,29 +312,38 @@ struct PlanBody: View {
                 }
                 .padding(10).background(Theme.raised, in: RoundedRectangle(cornerRadius: 6))
             }
-            if plan.isDrafting { Text(plan.deviceRequest == nil ? "A quick plan is shown while AI works. It needs `pm agent` running." : "A quick plan is shown while the AI model on this device works.").font(Theme.small).foregroundStyle(Theme.secondary) }
+            if plan.isDrafting { Text(plan.deviceRequest == nil ? "AI is planning: the blocks appear when it is done. It needs `pm agent` running." : "The AI model on this device is planning: the blocks appear when it is done.").font(Theme.small).foregroundStyle(Theme.secondary) }
             if current.isEmpty && !plan.isDrafting { Text("Nothing fits. Add a task, or free up time and re-run.").font(Theme.body).foregroundStyle(Theme.secondary) }
 
             if phone {
                 // One column, so each day gets the full width and its hour labels.
-                ForEach(plan.days) { day in dayColumn(day, current) }
-                blockList(current)
+                ForEach(plan.days) { day in dayColumn(day, shown) }
+                blockList(shown, current)
             } else if plan.kind == "week" {
                 ScrollView(.horizontal) {
                     HStack(alignment: .top, spacing: 10) {
-                        ForEach(plan.days) { day in dayColumn(day, current).frame(width: 190) }
+                        ForEach(plan.days) { day in dayColumn(day, shown).frame(width: 190) }
                     }
                 }
-                blockList(current)
+                blockList(shown, current)
             } else {
                 HStack(alignment: .top, spacing: 20) {
-                    ForEach(plan.days) { day in dayColumn(day, current) }
-                    blockList(current).frame(width: 340)
+                    ForEach(plan.days) { day in dayColumn(day, shown) }
+                    blockList(shown, current).frame(width: 340)
                 }
             }
         }
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
+        #if os(macOS)
+        .toolbar {
+            ToolbarItemGroup(placement: .primaryAction) {
+                actions(current, primaryFirst: false, native: true)
+                    .labelStyle(.titleAndIcon)
+                    .disabled(busy != nil)
+            }
+        }
+        #endif
     }
 
     // MARK: Header
@@ -346,6 +356,10 @@ struct PlanBody: View {
             if plan.origin == "auto" { Label("Planned automatically", icon: "calendar-clock").font(Theme.small).foregroundStyle(Theme.secondary) }
         }
         return Group {
+            #if os(macOS)
+            // On the Mac Unbook, Re-run, Approve & book and the rest are in the window's toolbar, with the day and the arrows.
+            status
+            #else
             if phone {
                 // The main action comes first and the rest wrap under it.
                 VStack(alignment: .leading, spacing: 10) {
@@ -359,31 +373,34 @@ struct PlanBody: View {
                     actions(current, primaryFirst: false)
                 }
             }
+            #endif
         }
         .disabled(busy != nil)
     }
 
-    @ViewBuilder private func actions(_ current: [PlanBlock], primaryFirst: Bool) -> some View {
-        if primaryFirst && !plan.isLocked { bookButton(current) }
+    /// The plan's buttons. In the Mac's toolbar (`native`) they are the toolbar's own buttons, not the app's quiet and prominent styles.
+    @ViewBuilder private func actions(_ current: [PlanBlock], primaryFirst: Bool, native: Bool = false) -> some View {
+        if primaryFirst && !plan.isLocked { bookButton(current, native: native) }
         if plan.isLocked {
-            Button { Task { await run("unlock") { try await session.client().send("POST", "/plans/\(plan.id)/unlock") } } } label: { Label("Unbook", icon: "calendar-x") }.buttonStyle(.quiet)
+            Button { Task { await run("unlock") { try await session.client().send("POST", "/plans/\(plan.id)/unlock") } } } label: { Label("Unbook", icon: "calendar-x") }.planStyle(.quiet, native: native)
+                .help("Take this plan's events off your calendar")
         } else {
             if dirty {
-                Button { edits = [:] } label: { Label("Undo", icon: "undo-2") }.buttonStyle(.quiet)
-                Button { Task { await run("save") { try await save(current) } } } label: { Label("Save", icon: "save") }.buttonStyle(.quiet)
+                Button { edits = [:] } label: { Label("Undo", icon: "undo-2") }.planStyle(.quiet, native: native).help("Undo what you changed")
+                Button { Task { await run("save") { try await save(current) } } } label: { Label("Save", icon: "save") }.planStyle(.quiet, native: native).help("Save what you changed")
             }
-            Button { Task { await rerun() } } label: { Label(busy == "rerun" ? "Planning…" : "Re-run", icon: "rotate-cw") }.buttonStyle(.quiet)
+            Button { Task { await rerun() } } label: { Label(busy == "rerun" ? "Planning…" : "Re-run", icon: "rotate-cw") }.planStyle(.quiet, native: native)
                 .disabled(plan.isDrafting || past)
                 .help("Plan again from scratch with the same request, counting ignored events as free. Replaces every block that is not locked.")
-            if !primaryFirst { bookButton(current) }
+            if !primaryFirst { bookButton(current, native: native) }
         }
-        Button { Task { await discard() } } label: { Lucide("trash-2") }.buttonStyle(.quiet)
+        Button { Task { await discard() } } label: { Lucide("trash-2", size: native ? 16 : 14) }.planStyle(.quiet, native: native)
             .accessibilityLabel("Discard plan").help("Discard this plan")
     }
 
-    private func bookButton(_ current: [PlanBlock]) -> some View {
+    private func bookButton(_ current: [PlanBlock], native: Bool = false) -> some View {
         Button { Task { await lock(current) } } label: { Label(busy == "lock" ? "Booking…" : dirty ? "Save & book" : "Approve & book", icon: "calendar-plus") }
-            .buttonStyle(.prominent).keyboardShortcut(.return, modifiers: .command)
+            .planStyle(.prominent, native: native).keyboardShortcut(.return, modifiers: .command)
             .disabled(plan.isDrafting || current.isEmpty)
     }
 
@@ -395,7 +412,7 @@ struct PlanBody: View {
             HStack {
                 Text(Day.label(day.day)).font(Theme.heading)
                 Spacer()
-                Text("\(Clock.duration(dayBlocks.reduce(0) { $0 + $1.minutes })) planned").font(Theme.small).foregroundStyle(Theme.secondary)
+                if !plan.isDrafting { Text("\(Clock.duration(dayBlocks.reduce(0) { $0 + $1.minutes })) planned").font(Theme.small).foregroundStyle(Theme.secondary) }
             }
             let ignored = day.events.filter { $0.ignored == true }
             if !ignored.isEmpty {
@@ -427,9 +444,10 @@ struct PlanBody: View {
         .frame(maxWidth: plan.kind == "week" && !phone ? nil : .infinity)
     }
 
-    private func blockList(_ current: [PlanBlock]) -> some View {
+    /// `shown` is what is listed (nothing while the AI plans); `current` is every block, which what can still be added is measured against.
+    private func blockList(_ shown: [PlanBlock], _ current: [PlanBlock]) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            GroupHeaderPlain(title: "Blocks", count: current.count)
+            GroupHeaderPlain(title: "Blocks", count: shown.count)
             if !plan.isLocked {
                 // Above the blocks: it changes the whole plan, not one block. Locked blocks stay.
                 VStack(alignment: .leading, spacing: 4) {
@@ -442,14 +460,14 @@ struct PlanBody: View {
                     }
                 }
             }
-            ForEach(current) { block in
+            ForEach(shown) { block in
                 BlockRow(block: block, locked: plan.isLocked, showDay: plan.kind == "week", note: placementNote(block, current), lockEnabled: busy == nil && !plan.isDrafting, toggleLock: { Task { await setLock(block, !(block.pinned ?? false), current) } }) { change in
                     var edit = edits[block.id] ?? BlockChange()
                     change(&edit)
                     edits[block.id] = edit
                 }
             }
-            if !plan.isLocked, !availableCandidates(current).isEmpty {
+            if !plan.isLocked, !plan.isDrafting, !availableCandidates(current).isEmpty {
                 HStack {
                     Picker("Add a task", selection: $addID) {
                         Text("Add a task…").tag(Int?.none)
@@ -599,6 +617,13 @@ struct PlanBody: View {
         } catch {
             session.show(.failure, error.localizedDescription)
         }
+    }
+}
+
+private extension View {
+    /// The app's own button style, or (in the Mac's toolbar) the toolbar's.
+    @ViewBuilder func planStyle(_ style: QuietButtonStyle, native: Bool) -> some View {
+        if native { self } else { buttonStyle(style) }
     }
 }
 
