@@ -158,10 +158,11 @@ struct TaskThreadsSection: View {
                 Spacer(minLength: 8)
                 // A closed task (done, or not planned) has no work to start.
                 if !task.isDone {
-                    Button { Task { await session.launch(task: task) } } label: { Label("Start Agent", icon: "sparkles") }
+                    // With an agent already on the task (each has its own Open button below), this starts another.
+                    Button { Task { await session.launch(task: task, newThread: !threads.isEmpty) } } label: { Label(threads.isEmpty ? "Start Agent" : "Start a New Agent", icon: "sparkles") }
                         .buttonStyle(.prominent)
                         .disabled(task.projectRepoPath == nil)
-                        .help(task.projectRepoPath == nil ? "Set a repository folder on the project first (on the web: project settings)." : "Starts an agent for this task in the app chosen in Settings or for the project, or opens the T3 Code thread already working on it")
+                        .help(task.projectRepoPath == nil ? "Set a repository folder on the project first (on the web: project settings)." : "\(threads.isEmpty ? "Starts an agent" : "Starts another agent") for this task in the app chosen in Settings or for the project")
                 }
             }
             Group {
