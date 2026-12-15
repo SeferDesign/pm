@@ -150,20 +150,6 @@ struct LimitsView: View {
     }
 }
 
-/// What agents used on a task (everything run on the branch pm started its agent on), under its description. Nothing while there is none.
-struct TaskUsageSection: View {
-    var usage: ItemUsage
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Divider().overlay(Theme.divider)
-            Text("Agent usage").font(Theme.heading)
-            Text("\(usage.totals.costText) estimated cost · \(usage.totals.tokensText) tokens (\(Usage.tokens(usage.totals.inputTokens)) in, \(Usage.tokens(usage.totals.outputTokens)) out, \(Usage.tokens(usage.totals.cachedTokens)) cached)")
-                .font(Theme.small).foregroundStyle(Theme.secondary)
-        }
-    }
-}
-
 /// What agents used for a client over the last 90 days, and the tasks they used it on.
 struct ClientUsageSection: View {
     @Environment(AppSession.self) private var session

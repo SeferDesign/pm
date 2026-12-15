@@ -340,10 +340,6 @@ private struct TaskDetailBody: View {
     /// On a page of its own the text stays a readable width, centered.
     var asPage = false
     @State private var pictures = TaskPicturesLoader()
-    // What the page reads about the task's agents. They are read here, from a view that is always there: a section that draws nothing until it
-    // has something is an empty view, and SwiftUI never starts a `.task` on an empty view in a stack.
-    @State private var usage: ItemUsage?
-    @State private var runs: [AgentRun] = []
     private var task: PMTask { detail.task }
 
     /// Start, finish and focus the task: its main buttons.
@@ -437,9 +433,6 @@ private struct TaskDetailBody: View {
                     TaskCommentsSection(task: task)
                 }
 
-                if let usage, usage.totals.totalTokens > 0 { TaskUsageSection(usage: usage) }
-                if !runs.isEmpty { AgentRunsSection(runs: runs) }
-
                 if !detail.subtasks.isEmpty || task.canHaveSubtasks {
                     Divider().overlay(Theme.divider)
                     HStack {
@@ -487,10 +480,6 @@ private struct TaskDetailBody: View {
             .frame(maxWidth: .infinity)
         }
         .task(id: task.id) { await pictures.load(task.id, session: session) }
-        .task(id: "\(task.id)-\(session.revision)") {
-            usage = try? await session.get("/tasks/\(task.id)/usage") as ItemUsage
-            runs = (try? await session.get("/tasks/\(task.id)/runs")) ?? []
-        }
     }
 }
 

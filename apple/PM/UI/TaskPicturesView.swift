@@ -45,7 +45,10 @@ struct TaskPicturesSection: View {
                         } else {
                             Label(group.caption, icon: "images").foregroundStyle(Theme.secondary)
                         }
-                        MarkdownView(source: group.pictures.map(\.markdown).joined(separator: "\n\n"), taskChips: false)
+                        // Side by side, as many as fit the width, then the next row (not one under another).
+                        FlowLayout(spacing: 8) {
+                            ForEach(group.pictures, id: \.url) { picture in MarkdownImageThumb(alt: picture.alt ?? "Screenshot", address: picture.url) }
+                        }
                     }
                     .font(Theme.small)
                 }
