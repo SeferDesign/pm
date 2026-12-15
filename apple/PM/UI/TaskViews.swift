@@ -388,7 +388,7 @@ struct TaskDetailBody: View {
     @ViewBuilder private var dueAndHistory: some View {
         DueChip(task: task)
         if let history = task.historyText {
-            Text(history).font(Theme.small).foregroundStyle(Theme.secondary).lineLimit(1)
+            Text(history).font(Theme.small).foregroundStyle(Theme.secondary).lineLimit(1).fixedSize()
         }
     }
 
@@ -605,7 +605,8 @@ private struct ClientProjectChips: View {
     }
 
     var body: some View {
-        FlowLayout(spacing: 6) {
+        // A row of its own width (not a flow), so it sits at the end of a line beside the due date.
+        HStack(spacing: 6) {
             if let name = task.clientName {
                 if let slug = task.clientSlug {
                     Button { go(.client(slug)) } label: { ClientChip(name: name, color: task.clientColorValue) }
@@ -623,7 +624,13 @@ private struct ClientProjectChips: View {
                 }
             }
         }
+        .fixedSize()
     }
+}
+
+/// The status at the top already says "In review", so a chip saying it again is left out.
+private func statusSaysInReview(_ task: PMTask) -> Bool {
+    task.isInReview && (task.status ?? "").lowercased().filter(\.isLetter) == "inreview"
 }
 
 /// What else is true of the task, as chips: who assigned it, that it waits, when it is planned, what blocks it. (Its pull requests are
@@ -632,13 +639,13 @@ private struct FlowChips: View {
     var task: PMTask
 
     static func hasContent(_ task: PMTask) -> Bool {
-        task.assignedLabel != nil || task.isWaiting || task.isInReview || task.plannedFor != nil || !(task.blockedBy ?? []).isEmpty || task.recurring == true || task.estimateMinutes != nil
+        task.assignedLabel != nil || task.isWaiting || (task.isInReview && !statusSaysInReview(task)) || task.plannedFor != nil || !(task.blockedBy ?? []).isEmpty || task.recurring == true || task.estimateMinutes != nil
     }
 
     var body: some View {
         FlowLayout {
             if let label = task.assignedLabel { Chip(label, icon: "user-round", tint: Theme.accent).help(task.assignedText) }
-            HoldChip(task: task, full: true)
+            if !statusSaysInReview(task) { HoldChip(task: task, full: true) }
             if let plan = task.plannedFor, !task.isWaiting { Chip("Planned \(Day.relative(plan))", icon: "calendar") }
             if let blockers = task.blockedBy, !blockers.isEmpty { Chip("Blocked by \(blockers.map(\.id).joined(separator: ", "))", icon: "ban", tint: Theme.danger) }
             if task.recurring == true { Chip("Recurring", icon: "repeat") }

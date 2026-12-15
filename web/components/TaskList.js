@@ -311,7 +311,9 @@ function DetailHeader({ task, change, moreMenu, dialogs, children }) {
   const shown = shownState(task);
   const state = stateLabels[shown] || task.state;
   const status = task.status && task.status.toLowerCase().replace(/[ _]/g, '') !== state.toLowerCase().replace(/[ _]/g, '') ? task.status : null;
-  const held = Boolean(task.hold) && task.state !== 'done';
+  // A task in review says so in its status above: the badge is left out rather than say it twice.
+  const saysInReview = task.hold === 'in_review' && String(task.status || '').toLowerCase().replace(/[^a-z]/g, '') === 'inreview';
+  const held = Boolean(task.hold) && task.state !== 'done' && !saysInReview;
   const also = assignedLabel(task) || held || task.recurring || task.blocked_by?.length || task.parent_title || task.labels?.length;
   return (
     <li className="task-row sm:flex-col sm:items-stretch sm:gap-3">
@@ -342,7 +344,7 @@ function DetailHeader({ task, change, moreMenu, dialogs, children }) {
               <UserRound className="size-3" aria-hidden="true" />{assignedLabel(task)}
             </Badge>
           ) : null}
-          <HoldBadge task={task} />
+          {held ? <HoldBadge task={task} /> : null}
           {task.recurring ? <span title={task.recurring_label ? `Repeats: ${task.recurring_label}` : 'Repeats on a schedule'} className="inline-flex items-center gap-1"><Repeat className="size-3" aria-hidden="true" />Recurring</span> : null}
           {task.blocked_by?.length ? <span title={`Waiting on ${task.blocked_by.map((blocker) => `${blocker.id} ${blocker.title}`).join('; ')}`} className="inline-flex items-center gap-1 text-warning"><Ban className="size-3" aria-hidden="true" />Blocked by {task.blocked_by.map((blocker) => blocker.id).join(', ')}</span> : null}
           {task.parent_title ? (task.parent_id ? <Link href={`/tasks/${task.parent_id}`} className="hover:text-foreground">Part of {task.parent_title}</Link> : <span>Part of {task.parent_title}</span>) : null}

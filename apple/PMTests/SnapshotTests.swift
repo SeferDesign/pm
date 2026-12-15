@@ -268,7 +268,7 @@ struct SnapshotTests {
         decoder.keyDecodingStrategy = .convertFromSnakeCase
         let day = { (offset: Int) in Day.string(Calendar.current.date(byAdding: .day, value: offset, to: .now) ?? .now) }
         let detail = try decoder.decode(TaskDetail.self, from: Data("""
-        {"id":1,"title":"Fix the checkout redirect","body":"Customers who sign in during checkout land on the home page.\\n\\n* keep the cart\\n* return to the step they were on","source":"github","state":"active","status":"open","focus":false,"kind":"issue",
+        {"id":987654,"title":"Fix the checkout redirect","body":"Customers who sign in during checkout land on the home page.\\n\\n* keep the cart\\n* return to the step they were on","source":"github","state":"active","status":"In Review","hold":"in_review","focus":false,"kind":"issue",
          "client_name":"Globex","client_slug":"globex","client_color":"#c0392b","project_name":"Shop","project_slug":"shop","project_id":1,"project_repo_path":"/Users/example/shop",
          "due_date":"\(day(3))","start_date":"\(day(-2))","source_updated_at":"\(ISO8601DateFormatter().string(from: .now.addingTimeInterval(-10_800)))","pr_url":"https://github.com/globex/shop/pull/412",
          "pr_status":{"checks":"passing","review":"approved"},
@@ -276,12 +276,25 @@ struct SnapshotTests {
          "thread_states":[{"id":1,"thread_id":"t1","link":"https://app.t3.codes/threads/e/t1","status":"working","pr_url":"https://github.com/globex/shop/pull/412","pr_state":"open","checked_at":"\(ISO8601DateFormatter().string(from: .now.addingTimeInterval(-600)))"},
                           {"id":2,"thread_id":"t2","link":"https://app.t3.codes/threads/e/t2","status":"settled","pr_url":"https://github.com/globex/shop/pull/398","pr_state":"merged","checked_at":"\(ISO8601DateFormatter().string(from: .now.addingTimeInterval(-86_400)))"}]}
         """.utf8))
+        // Pictures of different proportions, put in the cache first (no network).
+        let space = CGColorSpaceCreateDeviceRGB()
+        func picture(_ width: Int, _ height: Int, hue: CGFloat) -> Data {
+            let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+            context.setFillColor(NSColor(hue: hue, saturation: 0.45, brightness: 0.92, alpha: 1).cgColor)
+            context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+            context.setFillColor(NSColor.white.withAlphaComponent(0.6).cgColor)
+            context.fill(CGRect(x: width / 8, y: height / 8, width: width / 3, height: height / 3))
+            return NSBitmapImageRep(cgImage: context.makeImage()!).representation(using: .png, properties: [:])!
+        }
+        PictureLoader.remember(picture(1440, 900, hue: 0.58), for: "https://example.invalid/1.png")
+        PictureLoader.remember(picture(390, 844, hue: 0.38), for: "https://example.invalid/2.png")
+        PictureLoader.remember(picture(800, 800, hue: 0.08), for: "https://example.invalid/3.png")
         let pictures = TaskPicturesLoader()
         pictures.found = try decoder.decode(TaskPictures.self, from: Data(##"""
-        {"pictures":[{"url":"https://example.invalid/1.png","alt":"Phone","from":"pull_request","link":"https://github.com/globex/shop/pull/412"},{"url":"https://example.invalid/2.png","alt":"Desktop","from":"pull_request","link":"https://github.com/globex/shop/pull/412"}]}
+        {"pictures":[{"url":"https://example.invalid/1.png","alt":"Desktop","from":"pull_request","link":"https://github.com/globex/shop/pull/412"},{"url":"https://example.invalid/2.png","alt":"Phone","from":"pull_request","link":"https://github.com/globex/shop/pull/412"},{"url":"https://example.invalid/3.png","alt":"Square","from":"pull_request","link":"https://github.com/globex/shop/pull/412"}]}
         """##.utf8))
         for dark in [false, true] {
-            await renderInWindow(TaskDetailBody(detail: detail, pictures: pictures), name: "task-page", dark: dark, size: CGSize(width: 520, height: 900))
+            await renderInWindow(TaskDetailBody(detail: detail, pictures: pictures), name: "task-page-wide", dark: dark, size: CGSize(width: 800, height: 760))
             await renderInWindow(TaskDetailBody(detail: detail, pictures: pictures), name: "task-page-narrow", dark: dark, size: CGSize(width: 360, height: 1100))
         }
     }

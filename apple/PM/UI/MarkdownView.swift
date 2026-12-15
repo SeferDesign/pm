@@ -262,17 +262,26 @@ struct MarkdownImageThumb: View {
     }
     private var start: Int { shown.firstIndex { $0.url == address } ?? 0 }
 
+    /// The picture's size as a thumbnail: its own proportions, no taller than 180 (64 for a small one) and no wider than 280 (240), and never
+    /// larger than the picture itself.
+    static func fit(_ size: CGSize, small: Bool) -> CGSize {
+        guard size.width > 0, size.height > 0 else { return CGSize(width: 120, height: 80) }
+        let scale = min(1, (small ? 64 : 180) / size.height, (small ? 240 : 280) / size.width)
+        return CGSize(width: (size.width * scale).rounded(), height: (size.height * scale).rounded())
+    }
+
     var body: some View {
         if url != nil {
             Button { open = true } label: {
                 RemotePicture(address: address) { phase in
                     switch phase {
-                    case .loaded(let image):
-                        // The border goes on the picture itself (sized to fit), so it hugs the picture and not the box it is allowed to fill.
-                        image.resizable().scaledToFit()
+                    case .loaded(let image, let size):
+                        // As wide as the picture is at its height, so the border hugs it with no empty room beside a tall one.
+                        let fit = Self.fit(size, small: small)
+                        image.resizable()
+                            .frame(width: fit.width, height: fit.height)
                             .clipShape(RoundedRectangle(cornerRadius: 6))
                             .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.divider))
-                            .frame(maxWidth: small ? 112 : 280, maxHeight: small ? 64 : 180, alignment: .leading)
                     case .failed:
                         Label(alt.isEmpty ? address : alt, icon: "external-link").font(Theme.body).foregroundStyle(Theme.accent).lineLimit(1)
                     case .loading:
@@ -341,7 +350,7 @@ struct ImageLightbox: View {
             Color.black.opacity(0.92).ignoresSafeArea().onTapGesture { dismiss() }
             RemotePicture(address: current.url) { phase in
                 switch phase {
-                case .loaded(let image):
+                case .loaded(let image, _):
                     image.resizable().scaledToFit().scaleEffect(max(1, scale * pinch))
                         .gesture(MagnifyGesture().updating($pinch) { value, state, _ in state = value.magnification }.onEnded { scale = max(1, scale * $0.magnification) })
                         .padding(16)
