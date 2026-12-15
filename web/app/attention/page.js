@@ -13,7 +13,7 @@ export const metadata = { title: 'Needs My Attention' };
 
 // What each section says to do, under its heading.
 const notes = {
-  agents: 'An agent is stuck until you answer.',
+  agents: 'An agent is waiting on a question or approval, or idle until you reply.',
   pull_requests: 'Failing checks, changes requested, open comments or a merge conflict.',
   reviews: 'Pull requests someone asked you to review.',
   assigned: 'Someone put these on your list.',
