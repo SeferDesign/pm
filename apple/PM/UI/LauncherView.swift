@@ -218,12 +218,14 @@ final class LauncherModel {
     private func taskItem(_ task: PMTask, section: String) -> LauncherItem {
         let problem = task.kind == "pr" ? PullRequestList.problem(task) : nil
         let assigned = section == "Assigned to you" ? task.assignedBy.map { "by \($0)" } : nil
+        // An agent waiting on you says which way: a question or approval pending, or idle until you reply.
+        let agent = section == "Needs you" ? task.agentMark?.text : nil
         // The date is at the right: when it is done, the day it was; otherwise the due date, red when it has gone by.
         let date = task.isDone ? task.doneText : task.dueText
         // Where it stands: who it waits on, or in review, else the status its source gives it (not once it is done: the date says so).
         let hold: String? = task.isWaiting ? task.waitingText() : task.isInReview ? "In review" : task.isDone ? nil : task.status?.capitalized
         return LauncherItem(id: "task-\(section)-\(task.id)", section: section, title: task.title,
-                            subtitle: [problem, assigned, task.clientName, task.projectName, hold].compactMap { $0 }.joined(separator: " · "),
+                            subtitle: [problem, assigned, agent, task.clientName, task.projectName, hold].compactMap { $0 }.joined(separator: " · "),
                             trailing: date, icon: task.sourceIcon, tint: problem != nil || task.isOverdue ? Theme.danger : Theme.secondary,
                             state: task.shownState, trailingTint: task.isOverdue ? Theme.danger : nil, kind: .task(task))
     }
@@ -288,7 +290,8 @@ final class LauncherModel {
             var seen = Set<Int>()
             func unique(_ tasks: [PMTask]) -> [PMTask] { tasks.filter { seen.insert($0.id).inserted } }
             let overview = session.overview
-            list += unique((overview?.agents ?? []).filter { $0.threadStatus == "needs_you" }).map { taskItem($0, section: "Needs you") }
+            // Agents waiting on you: a question or approval pending, or idle until you reply (the same as Needs My Attention's first section).
+            list += unique(session.attention.tasks(in: "agents")).map { taskItem($0, section: "Needs you") }
             list += unique(overview?.assigned ?? []).map { taskItem($0, section: "Assigned to you") }
             list += unique(session.pullRequests.filter(PullRequestList.needsAttention)).prefix(5).map { taskItem($0, section: "Pull requests to fix") }
             list += unique(overview?.focus ?? []).map { taskItem($0, section: "Focus") }

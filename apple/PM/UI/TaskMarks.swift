@@ -5,15 +5,18 @@ struct TaskMark: Equatable {
     var icon: String
     var tint: Color
     var text: String
+    /// Drawn as a chip with its name beside the icon, not the icon alone: the marks that ask something of you.
+    var badge = false
 }
 
 extension PMTask {
-    /// What an agent is doing on the task: working, waiting on you, or open and idle. Nil with no agent.
+    /// What an agent is doing on the task: working, waiting on you (a question or approval pending, or idle until you reply, both shown with
+    /// their name beside the icon). Nil with no agent.
     var agentMark: TaskMark? {
         switch threadStatus {
-        case "needs_you": TaskMark(icon: "message-square-warning", tint: Theme.inProgress, text: "Agent needs you")
+        case "needs_you": TaskMark(icon: "message-square-warning", tint: Theme.inProgress, text: "Agent needs you", badge: true)
         case "working": TaskMark(icon: "sparkles", tint: Theme.accent, text: "Agent working")
-        case "idle": TaskMark(icon: "bot", tint: Theme.tertiary, text: "Agent open")
+        case "idle": TaskMark(icon: "bot", tint: Theme.accent, text: "Agent idle", badge: true)
         default: nil
         }
     }
@@ -45,7 +48,11 @@ struct TaskMarks: View {
         }
     }
 
-    private func icon(_ mark: TaskMark) -> some View {
-        Lucide(mark.icon, size: 12).foregroundStyle(mark.tint).help(mark.text).accessibilityLabel(mark.text)
+    @ViewBuilder private func icon(_ mark: TaskMark) -> some View {
+        if mark.badge {
+            Chip(mark.text, icon: mark.icon, tint: mark.tint).help(mark.text == "Agent idle" ? "Agent idle, waiting for your reply" : mark.text).accessibilityLabel(mark.text)
+        } else {
+            Lucide(mark.icon, size: 12).foregroundStyle(mark.tint).help(mark.text).accessibilityLabel(mark.text)
+        }
     }
 }

@@ -33,7 +33,7 @@ export const tasksMethods = {
    * (by pm's mark or a status that reads so), with a planned or due day before it, or waiting with the follow-up day come. That is a little
    * wider than the truth (a waiting task is not overdue): attention.js narrows it with `attentionOf`.
    */
-  async listTasks({ clientId, projectId, source, state = 'open', focus, q, scheduled, finishedSince, kind, linkedPullRequests = false, agents = false, assigned = false, attention = null, stale = null, limit = 500 } = {}) {
+  async listTasks({ clientId, projectId, source, state = 'open', focus, q, scheduled, finishedSince, kind, linkedPullRequests = false, agents = false, agentsWaiting = false, assigned = false, attention = null, stale = null, limit = 500 } = {}) {
     const where = ['c.archived = FALSE', "(p.id IS NULL OR p.status <> 'done')"];
     const values = [];
     if (attention) {
@@ -42,6 +42,8 @@ export const tasksMethods = {
     }
     if (!linkedPullRequests) where.push(hideLinkedPullRequests);
     if (agents) where.push("EXISTS (SELECT 1 FROM task_threads th WHERE th.task_id = t.id AND th.status IN ('needs_you', 'working'))");
+    // An agent that is waiting on you: a question or approval pending (needs_you), or its turn over and the thread idle until you reply.
+    if (agentsWaiting) where.push("EXISTS (SELECT 1 FROM task_threads th WHERE th.task_id = t.id AND th.status IN ('needs_you', 'idle'))");
     if (assigned) where.push("t.assigned_at IS NOT NULL AND t.assigned_ack_at IS NULL AND t.state IN ('open', 'active')");
     if (scheduled) where.push("t.state IN ('open', 'active') AND (t.planned_for IS NOT NULL OR t.due_date IS NOT NULL OR t.follow_up_on IS NOT NULL)");
     if (finishedSince) { where.push("t.state = 'done' AND t.completed_at >= ?"); values.push(sqlTime(new Date(finishedSince))); }

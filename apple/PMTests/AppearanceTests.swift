@@ -90,7 +90,7 @@ struct TaskPreviewTests {
         #expect(try task("").pullRequestMark == nil)
         #expect(try task(#","thread_status":"needs_you""#).agentMark?.text == "Agent needs you")
         #expect(try task(#","thread_status":"working""#).agentMark?.icon == "sparkles")
-        #expect(try task(#","thread_status":"idle""#).agentMark?.text == "Agent open")
+        #expect(try task(#","thread_status":"idle""#).agentMark?.text == "Agent idle")
         let failing = try #require(try task(#","pr_count":1,"pr_status":{"checks":"failing","review":"changes_requested"}"#).pullRequestMark)
         #expect(failing.tint == Theme.danger)
         #expect(failing.text == "Pull request open · CI failing · Changes requested")
