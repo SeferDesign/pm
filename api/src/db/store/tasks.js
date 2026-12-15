@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import { clearedHold } from '../../holds.js';
 import { notPlannedPattern } from '../../outcome.js';
-import { sqlTime, externalKey, presentTask, taskSelect, taskOrder, finishedOrder, hideLinkedPullRequests, taskActivitySql, idleDays } from './shared.js';
+import { sqlTime, externalKey, presentTask, presentListedTask, taskSelect, taskOrder, finishedOrder, hideLinkedPullRequests, taskActivitySql, idleDays } from './shared.js';
 
 // Columns that hold JSON: MySQL may write the same value back in another order or spacing, so they are compared by what they hold.
 const jsonColumns = new Set(['labels', 'assignees', 'blocked_by']);
@@ -66,7 +66,7 @@ export const tasksMethods = {
     values.push(Math.min(Number(limit) || 500, 2000));
     const finished = ['done', 'completed', 'not_planned'].includes(state);
     const rows = await this.query(`${taskSelect} WHERE ${where.join(' AND ')} ${finished ? finishedOrder : stale ? `ORDER BY ${taskActivitySql}, t.id` : taskOrder} LIMIT ?`, values);
-    return rows.map(presentTask).map((task) => (stale ? { ...task, idle_days: idleDays(task) } : task));
+    return rows.map(presentListedTask).map((task) => (stale ? { ...task, idle_days: idleDays(task) } : task));
   },
 
   /** What search matches tasks on (id, title, external id, section), every task listTasks would show, in its order. Cheap to read. */
@@ -78,7 +78,7 @@ export const tasksMethods = {
   /** These tasks, as listTasks shows them, in the order of `ids`. */
   async tasksByIds(ids) {
     if (!ids.length) return [];
-    const rows = (await this.query(`${taskSelect} WHERE t.id IN (?)`, [ids])).map(presentTask);
+    const rows = (await this.query(`${taskSelect} WHERE t.id IN (?)`, [ids])).map(presentListedTask);
     return ids.map((id) => rows.find((task) => task.id === id)).filter(Boolean);
   },
 
@@ -89,7 +89,7 @@ export const tasksMethods = {
 
   /** A task's subtasks (open and done), in the usual order. */
   async listSubtasks(task) {
-    return (await this.query(`${taskSelect} WHERE t.parent_key = ? ${taskOrder}`, [task.external_key])).map(presentTask);
+    return (await this.query(`${taskSelect} WHERE t.parent_key = ? ${taskOrder}`, [task.external_key])).map(presentListedTask);
   },
 
   async getTaskByExternalId(source, externalId) {

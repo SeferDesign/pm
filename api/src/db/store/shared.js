@@ -153,6 +153,16 @@ export function presentTask(row) {
   };
 }
 
+/**
+ * A task as a list shows it: without its description and the standing instructions (a page of tasks never shows them, and they are
+ * about half of what a list answer weighs). One task's own answer (getTask, `GET /tasks/:id`) keeps them.
+ */
+export function presentListedTask(row) {
+  if (!row) return null;
+  const { body: _body, client_instructions: _client, project_instructions: _project, ...task } = presentTask(row);
+  return task;
+}
+
 export function clientRow(input) {
   const fields = pick(input, clientFields);
   for (const field of ['linear_initiative', 'clickup_workspace', 'rhythm']) {

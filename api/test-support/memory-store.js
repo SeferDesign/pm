@@ -180,9 +180,11 @@ export class MemoryStore {
       && (!stale || this.isStale(task, Number(stale)))
       && (!finishedSince || (task.state === 'done' && task.completed_at && task.completed_at >= finishedSince))
       && (linkedPullRequests || !(task.kind === 'pr' && task.closes_key && decorated.some((other) => other.external_key === task.closes_key && other.state !== 'done'))));
+    // A list leaves out each task's description and instructions, as the database's answer does (getTask keeps them).
+    const listed = found.map(({ body: _body, client_instructions: _client, project_instructions: _project, ...task }) => task);
     // The stalest first, each saying how long it has been (as the database's answer does).
-    if (!stale) return found;
-    return found.map((task) => ({ ...task, idle_days: idleDays(task) })).sort((a, b) => b.idle_days - a.idle_days || a.id - b.id);
+    if (!stale) return listed;
+    return listed.map((task) => ({ ...task, idle_days: idleDays(task) })).sort((a, b) => b.idle_days - a.idle_days || a.id - b.id);
   }
   /** Open, last touched at its source before `days` ago, and not starred, planned, started or given an agent since (as the database says it). */
   isStale(task, days) {
