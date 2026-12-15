@@ -58,12 +58,7 @@ struct EventDetailView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Theme.canvas)
         #if os(macOS)
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Button { router.selectedEvent = nil } label: { Label("Close", icon: "x").labelStyle(.titleAndIcon) }
-                    .keyboardShortcut(.cancelAction).help("Close the event (Esc)")
-            }
-        }
+        .paneToolbar(help: "Close the event (Esc)") { router.selectedEvent = nil }
         #endif
     }
 
@@ -99,8 +94,8 @@ struct EventDetailView: View {
         HStack {
             Text("Event").font(Theme.small.weight(.medium)).foregroundStyle(Theme.secondary)
             Spacer()
-            Button { router.selectedEvent = nil } label: { Label("Close", icon: "x").labelStyle(.titleAndIcon) }
-                .buttonStyle(.quiet).keyboardShortcut(.cancelAction).help("Close the event (Esc)")
+            Button { router.selectedEvent = nil } label: { Lucide("panel-right", size: 16) }
+                .buttonStyle(.quiet).accessibilityLabel("Close").keyboardShortcut(.cancelAction).help("Close the event (Esc)")
         }
         .padding(.horizontal, 14).padding(.vertical, 8)
         .overlay(alignment: .bottom) { Divider().overlay(Theme.divider) }

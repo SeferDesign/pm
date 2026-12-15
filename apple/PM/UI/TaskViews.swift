@@ -303,14 +303,7 @@ struct TaskDetailView: View {
         .background(Theme.canvas)
         #if os(macOS)
         .onExitCommand { if pushed, !router.path.isEmpty { router.path.removeLast() } }
-        .toolbar {
-            if !pushed {
-                ToolbarItem(placement: .primaryAction) {
-                    Button { router.selectedTaskID = nil } label: { Label("Close", icon: "x").labelStyle(.titleAndIcon) }
-                        .keyboardShortcut(.cancelAction).help("Close the task (Esc)")
-                }
-            }
-        }
+        .paneToolbar(help: "Close the task (Esc)", shown: !pushed) { router.selectedTaskID = nil }
         #endif
     }
 }
@@ -321,10 +314,9 @@ extension TaskDetailView {
         HStack {
             Text("Task").font(Theme.small.weight(.medium)).foregroundStyle(Theme.secondary)
             Spacer()
-            Button { router.selectedTaskID = nil } label: {
-                Label("Close", icon: "x").labelStyle(.titleAndIcon)
-            }
+            Button { router.selectedTaskID = nil } label: { Lucide("panel-right", size: 16) }
             .buttonStyle(.quiet)
+            .accessibilityLabel("Close")
             .keyboardShortcut(.cancelAction)
             .help("Close the task (Esc)")
         }

@@ -493,7 +493,8 @@ struct DestinationView: View {
         case .client(let slug): ClientDetailScreen(slug: slug).taskPane()
         // On the Mac New task stays in the toolbar on these too (the iPad and iPhone have their own).
         case .note(let id): NoteEditorScreen(id: id).id(id).macNewTaskToolbar(relatedTasksToggle: true)
-        case .task(let id): TaskDetailView(id: id, pushed: true).macNewTaskToolbar()
+        // A task page holds only the pull request's pane: the task is the page.
+        case .task(let id): TaskDetailView(id: id, pushed: true).taskPane().macNewTaskToolbar()
         // Pages the sidebar does not list, opened from a button on another page (Onboard Client, New Meeting, Linear).
         case .route(let route): RoutePage(route: route)
         }
