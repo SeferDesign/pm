@@ -233,7 +233,8 @@ struct SnapshotTests {
         let task = PMTask(id: 1, title: "Fix the checkout redirect", body: nil, source: "github", state: "active", focus: false, clientName: "Globex", clientColor: "#c0392b", projectName: "Shop", projectRepoPath: "/Users/example/shop")
         let threads = try decoder.decode([TaskThread].self, from: Data(##"""
         [{"id":1,"thread_id":"t1","link":"https://app.t3.codes/threads/e/t1","title":"Fix the checkout redirect","status":"working","pr_url":"https://github.com/globex/shop/pull/412","pr_state":"open","checked_at":"2026-12-14T08:00:00Z"},
-         {"id":2,"thread_id":"t2","link":"https://app.t3.codes/threads/e/t2","title":"Fix the checkout redirect","status":"settled","pr_url":"https://github.com/globex/shop/pull/398","pr_state":"merged","checked_at":"2026-12-13T08:00:00Z"}]
+         {"id":2,"thread_id":"t2","link":"https://app.t3.codes/threads/e/t2","title":"Fix the checkout redirect","status":"settled","pr_url":"https://github.com/globex/shop/pull/398","pr_state":"merged","checked_at":"2026-12-13T08:00:00Z"},
+         {"id":3,"thread_id":"t3","link":"https://app.t3.codes/threads/e/t3","title":"Checkout edge cases","status":"idle","manual":true,"checked_at":"2026-12-14T08:00:00Z"}]
         """##.utf8))
         let notes = try decoder.decode([PMNote].self, from: Data(##"""
         [{"id":1,"path":"a.md","title":"Call with Globex about the redirect","version":1,"tie":"task","task":{"id":1,"title":"Fix the checkout redirect","external_id":"#412","source":"github"},"updated_at":"2026-12-12T09:00:00Z"},
@@ -257,7 +258,15 @@ struct SnapshotTests {
             .padding(20)
         }
         for dark in [false, true] {
-            await renderInWindow(page, name: "task-sections", dark: dark, size: CGSize(width: 440, height: 480))
+            await renderInWindow(page, name: "task-sections", dark: dark, size: CGSize(width: 440, height: 560))
+        }
+    }
+
+    /// The sheet that connects an agent thread that already exists to a task.
+    @MainActor @Test func drawsTheConnectThreadSheet() async throws {
+        let task = PMTask(id: 1, title: "Fix the checkout redirect", body: nil, source: "github", state: "active", focus: false, clientName: "Globex", clientColor: "#c0392b", projectName: "Shop", projectRepoPath: "/Users/example/shop")
+        for dark in [false, true] {
+            await renderInWindow(ConnectThreadView(task: task), name: "connect-thread", dark: dark, size: CGSize(width: 480, height: 230))
         }
     }
 

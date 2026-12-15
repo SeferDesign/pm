@@ -13,6 +13,8 @@ nonisolated struct TaskThread: Codable, Hashable, Identifiable, Sendable {
     /// Since when the thread has been as it is (T3's last update), and what pm found behind its status ("process", "watch" or "question").
     var statusSince: String?
     var reason: String?
+    /// Connected to the task by hand (an existing thread), rather than started by pm: it can be disconnected again.
+    var manual: Bool?
 
     /// "Running", "Waiting on you", "Idle", "Done": what the thread is doing, in a word.
     var statusText: String {

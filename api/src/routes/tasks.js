@@ -4,7 +4,7 @@ import { providerLabels } from '../accounts.js';
 import { readPullPictures } from '../pull-pictures.js';
 import { commentLimit, commentReaders, commentWriters } from '../comments.js';
 import { pullRequestDetails, rerunFailedChecks } from '../pulls.js';
-import { sqlTime } from '../db/store.js';
+import { sqlTime, threadIdOf } from '../db/store.js';
 import { keptStatus } from '../outcome.js';
 import { clearedHold, holdKinds, holdOf } from '../holds.js';
 import { taskForLink } from '../task-links.js';
@@ -103,6 +103,26 @@ export function tasksRoutes({ credentialsNow, fetch, findClient, findProject, fi
     const task = await findTask(req.params.id);
     // Also the pull requests that name this task, and what the agent last saw of its threads.
     res.json({ ...await taskForLaunch(task), pull_requests: await store.listLinkedPullRequests(task), thread_states: await store.listThreads(task.id) });
+  });
+  // Connects an agent thread that already exists (started in T3 Code, not by pm) to a task: `thread` is its id or its link. pm then follows it as
+  // it does the ones it started: `pm agent` reads its state, its pull request and its screenshots, and a notification comes when it needs you.
+  v1.post('/tasks/:id/threads', async (req, res) => {
+    const task = await findTask(req.params.id);
+    const given = text(req.body?.thread) || fail(400, 'Give the thread\'s id or link');
+    const isLink = /^[a-z][a-z0-9+.-]*:\/\//i.test(given);
+    // A link is T3's: .../threads/<environment>/<thread>, which the web app and the T3 Code app (t3code://) both use.
+    if (isLink && !/\/threads\/[^/?#]+\/[^/?#]+\/?(?:[?#].*)?$/.test(given)) fail(400, 'That is not a T3 Code thread link: copy the thread\'s id or link from T3 Code');
+    const threadId = isLink ? threadIdOf(given) : given;
+    if (!/^[\w.:@-]{1,64}$/.test(threadId)) fail(400, 'That is not a thread id or link: copy it from T3 Code');
+    if (isLink && given.length > 1000) fail(400, 'That link is too long');
+    const thread = await store.addThread(task.id, { thread_id: threadId, link: isLink ? given : '' }) || fail(409, 'pm already follows that thread for this task');
+    res.status(201).json({ ...thread, message: 'Connected the thread. pm agent will look at it shortly' });
+  });
+  // Disconnects a thread that was connected by hand (`id`: its row in the task's `thread_states`).
+  v1.delete('/tasks/:id/threads/:thread', async (req, res) => {
+    const task = await findTask(req.params.id);
+    if (!await store.removeThread(task.id, Number(req.params.thread))) fail(404, 'That thread was not connected by hand');
+    res.json({ id: Number(req.params.thread), removed: true });
   });
   // Where a task's pull request stands, live: what it is (who wrote it, its description and size, who reviews it), its checks, the review
   // threads still open, and what was asked for. `url` picks one of the task's pull requests (the one it is, the ones that name it, the

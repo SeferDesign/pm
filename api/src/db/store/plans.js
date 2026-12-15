@@ -55,14 +55,30 @@ export const plansMethods = {
     return changed;
   },
 
-  /** Every T3 thread pm started for a task in the last two weeks: what `pm agent` checks. A settled thread drops out, unless its pull
-   *  request is still open (the merge, and the move to In Review it can cause, comes after the thread is done). */
+  /** Every T3 thread pm started for a task in the last two weeks, and every one connected by hand: what `pm agent` checks. A settled
+   *  thread drops out, unless its pull request is still open (the merge, and the move to In Review it can cause, comes after the thread is done). */
   async threadsToWatch() {
     const rows = await this.query(`SELECT DISTINCT l.task_id, l.result_url AS link FROM launches l
       WHERE l.action = 't3' AND l.status = 'done' AND l.result_url IS NOT NULL AND l.task_id IS NOT NULL
         AND l.finished_at > UTC_TIMESTAMP() - INTERVAL 14 DAY
       AND NOT EXISTS (SELECT 1 FROM task_threads th WHERE th.task_id = l.task_id AND th.link = l.result_url AND th.status = 'settled' AND LOWER(COALESCE(th.pr_state, '')) <> 'open')`);
-    return rows.map((row) => ({ task_id: row.task_id, link: row.link, thread_id: threadIdOf(row.link) }));
+    const started = rows.map((row) => ({ task_id: row.task_id, link: row.link, thread_id: threadIdOf(row.link) }));
+    const added = await this.query(`SELECT task_id, thread_id, link FROM task_threads
+      WHERE manual = 1 AND NOT (status = 'settled' AND LOWER(COALESCE(pr_state, '')) <> 'open')`);
+    return [...started, ...added.filter((row) => !started.some((item) => item.task_id === row.task_id && item.thread_id === row.thread_id))];
+  },
+
+  /** Connects an existing agent thread to a task (`link` may be empty: `pm agent` finds it when it first looks). Null if it already is. */
+  async addThread(taskId, { thread_id: threadId, link = '' }) {
+    const [result] = await this.pool.query("INSERT IGNORE INTO task_threads (task_id, thread_id, link, status, manual) VALUES (?, ?, ?, 'idle', 1)", [taskId, threadId, link]);
+    if (!result.affectedRows) return null;
+    return (await this.listThreads(taskId)).find((thread) => thread.id === result.insertId);
+  },
+
+  /** Disconnects a thread that was connected by hand. The ones pm started stay (pm would find them again). */
+  async removeThread(taskId, id) {
+    const [result] = await this.pool.query('DELETE FROM task_threads WHERE id = ? AND task_id = ? AND manual = 1', [id, taskId]);
+    return result.affectedRows > 0;
   },
 
   /** What `pm agent` saw of a task's threads. */
@@ -80,7 +96,7 @@ export const plansMethods = {
   },
 
   async listThreads(taskId) {
-    return (await this.query('SELECT * FROM task_threads WHERE task_id = ? ORDER BY id DESC', [taskId])).map((row) => ({ ...row, images: json(row.images), status_since: isoTime(row.status_since), checked_at: isoTime(row.checked_at), created_at: isoTime(row.created_at) }));
+    return (await this.query('SELECT * FROM task_threads WHERE task_id = ? ORDER BY id DESC', [taskId])).map((row) => ({ ...row, manual: Boolean(row.manual), images: json(row.images), status_since: isoTime(row.status_since), checked_at: isoTime(row.checked_at), created_at: isoTime(row.created_at) }));
   },
 
   /** Open pull requests that name this task. */

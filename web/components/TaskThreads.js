@@ -5,6 +5,7 @@ import { agentAppLabels } from './agentApps.js';
 import { Badge } from './ui/badge.js';
 import { Button } from './ui/button.js';
 import { PictureStrip } from './TaskPictures.js';
+import { ConnectThreadButton, DisconnectThreadButton } from './ConnectThread.js';
 import StartAgentButtons from './StartAgentButtons.js';
 import ThreadMessage from './ThreadMessage.js';
 import ThreadSkillMenu from './ThreadSkillMenu.js';
@@ -13,7 +14,7 @@ import ThreadSkillMenu from './ThreadSkillMenu.js';
  * The agents working on a task, the second section of its page. pm follows threads in T3 Code only, so that is the app of every row. Each
  * row says which app, what the thread is doing, when pm last looked, and opens the thread; the screenshots the agent sent in its thread
  * are small thumbnails under it. (Its pull requests are the section above.) The section is always there for an open task: it holds the
- * button that starts an agent (or opens the one already on the task).
+ * button that starts an agent (or opens the one already on the task) and the one that connects a thread that already exists.
  */
 export default function TaskThreads({ task }) {
   const threads = task.thread_states || [];
@@ -23,7 +24,11 @@ export default function TaskThreads({ task }) {
     <section className="grid gap-2" data-testid="task-threads">
       <div className="section-heading">
         <h2>Agents</h2>
-        <div className="flex flex-wrap items-center gap-2"><StartAgentButtons task={task} /></div>
+        <div className="flex flex-wrap items-center gap-2">
+          <StartAgentButtons task={task} />
+          {/* An agent that was started in T3 Code, not from here, can be connected to the task by hand. */}
+          {task.state !== 'done' ? <ConnectThreadButton taskId={task.id} /> : null}
+        </div>
       </div>
       {threads.length ? (
         <ul className="task-list">
@@ -43,10 +48,11 @@ export default function TaskThreads({ task }) {
                       <span>checked {timeAgo(thread.checked_at)}</span>
                     </div>
                   </div>
-                  <div className="flex shrink-0 flex-wrap items-center gap-2">
+                  <div className="flex max-w-full shrink-0 flex-wrap items-center gap-2">
                     {/* A thread that is done takes no more messages; start a new agent instead. */}
                     {thread.thread_id && thread.status !== 'settled' ? <ThreadMessage taskId={task.id} threadId={thread.thread_id} label={thread.title} /> : null}
                     {thread.thread_id && thread.status !== 'settled' ? <ThreadSkillMenu taskId={task.id} threadId={thread.thread_id} /> : null}
+                    {thread.manual ? <DisconnectThreadButton taskId={task.id} id={thread.id} /> : null}
                     {open ? (
                       <Button asChild variant="outline" size="sm" className="shrink-0">
                         <a href={open} title="Open the thread in T3 Code"><ExternalLink aria-hidden="true" />Open thread</a>

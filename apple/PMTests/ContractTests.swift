@@ -41,6 +41,8 @@ struct ContractTests {
         #expect(detail.threadStates.count == 1 && detail.threadStates[0].statusText == "Done" && detail.threadStates[0].link == "https://t3.example.com/thread/abc")
         #expect(detail.threadStates[0].displayTitle == "Agent thread" && detail.threadStates[0].prUrl == "https://github.com/acme/site/pull/9")
         #expect(detail.threadStates[0].prText?.hasPrefix("Pull request #9") == true)
+        // A thread pm started was not connected by hand: it has no Disconnect.
+        #expect(detail.threadStates[0].manual == false)
         // The pull requests of the page: the agent's, once each, with what T3 last said.
         #expect(detail.pulls.map(\.number) == ["#9"] && detail.pulls[0].state == "merged" && detail.pulls[0].checkedAt != nil)
     }
