@@ -10,7 +10,7 @@ import PageHeading from '../../components/PageHeading.js';
 import ReviewRequests from '../../components/ReviewRequests.js';
 import TaskList from '../../components/TaskList.js';
 
-export const metadata = { title: 'Needs My Attention' };
+export const metadata = { title: 'Needs Me' };
 
 // What each section says to do, under its heading.
 const notes = {
@@ -30,7 +30,7 @@ export default async function AttentionPage() {
   if (error) return <Notice>{error}</Notice>;
   return (
     <>
-      <PageHeading title="Needs My Attention" description="What is waiting on you: agents, pull requests, reviews, mentions, replies, new assignments, follow-ups, overdue tasks and tasks in review, most pressing first. A task you marked as waiting stays off this list until its follow-up day.">
+      <PageHeading title="Needs Me" description="What is waiting on you: agents, pull requests, reviews, mentions, replies, new assignments, follow-ups, overdue tasks and tasks in review, most pressing first. A task you marked as waiting stays off this list until its follow-up day.">
         <NewTaskDialog />
       </PageHeading>
       {data.sections.length ? data.sections.map((section) => (

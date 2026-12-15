@@ -98,7 +98,7 @@ final class AppSession {
     /// What Today lists, the open pull requests (those that need something done first) and today's plan: read with the overview.
     var todayTasks: [PMTask] = []
     var pullRequests: [PMTask] = []
-    /// What needs you now (what Needs My Attention lists), read with the rest: the sidebar shows the page, with the count, only while there is something.
+    /// What needs you now (what Needs Me lists), read with the rest: the sidebar shows the page, with the count, only while there is something.
     var attention = Attention.empty
     var attentionTasks: [PMTask] { attention.tasks }
     var needsAttention: Bool { attention.count > 0 }
