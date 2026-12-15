@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Delivery sketch</title>
+<style>
+  :root { --ok: var(--success, #2f9e5b); --bad: var(--destructive, #d1453b); --wait: var(--warning, #c58a1b); }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 13px/1.45 var(--font-sans, system-ui); }
+  h2 { font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted-foreground, #888); margin: 22px 0 8px; font-weight: 600; }
+  .note { color: var(--muted-foreground, #888); font-size: 12px; margin: 6px 0 0; }
+  .card { border: 1px solid var(--border); border-radius: var(--radius, 8px); overflow: hidden; }
+  .row { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border-top: 1px solid var(--border); }
+  .row:first-child { border-top: 0; }
+  .grow { flex: 1; min-width: 0; }
+  .title { font-weight: 500; }
+  .meta { display: flex; flex-wrap: wrap; gap: 4px 10px; color: var(--muted-foreground, #888); font-size: 12px; margin-top: 3px; align-items: center; }
+  .chip { display: inline-flex; align-items: center; gap: 4px; padding: 0 7px; border: 1px solid var(--border); border-radius: 999px; font-size: 11.5px; line-height: 20px; white-space: nowrap; }
+  .chip.ok { color: var(--ok); } .chip.bad { color: var(--bad); border-color: currentColor; } .chip.wait { color: var(--wait); } .chip.info { color: var(--info, #3b6fd1); }
+  .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: none; margin-top: 5px; }
+  .dot.ok { background: var(--ok); } .dot.bad { background: var(--bad); } .dot.wait { background: var(--wait); } .dot.idle { background: var(--border); box-shadow: inset 0 0 0 1px var(--muted-foreground, #888); }
+  .mono { font-family: var(--font-mono, monospace); font-size: 12px; }
+  .steps { display: flex; gap: 0; padding: 12px; overflow-x: auto; }
+  .step { flex: 1; min-width: 92px; position: relative; padding-top: 18px; text-align: center; font-size: 12px; }
+  .step::before { content: ""; position: absolute; top: 5px; left: 0; right: 0; height: 2px; background: var(--border); }
+  .step::after { content: ""; position: absolute; top: 0; left: calc(50% - 6px); width: 12px; height: 12px; border-radius: 50%; background: var(--card, #fff); border: 2px solid var(--border); }
+  .step:first-child::before { left: 50%; } .step:last-child::before { right: 50%; }
+  .step.ok::after { background: var(--ok); border-color: var(--ok); } .step.ok::before { background: var(--ok); }
+  .step.bad::after { background: var(--bad); border-color: var(--bad); }
+  .step.wait::after { border-color: var(--wait); }
+  .step small { display: block; color: var(--muted-foreground, #888); font-size: 11px; }
+  .btn { border: 1px solid var(--border); border-radius: 6px; padding: 2px 9px; font-size: 12px; background: transparent; color: inherit; white-space: nowrap; }
+  .cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 10px; }
+  .env { border: 1px solid var(--border); border-radius: var(--radius, 8px); padding: 10px 12px; }
+  .env b { display: flex; align-items: center; gap: 6px; }
+  .tag { font-size: 10.5px; padding: 0 6px; border-radius: 4px; border: 1px solid var(--border); color: var(--muted-foreground, #888); }
+  .src { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 8px; }
+  .src div { border: 1px solid var(--border); border-radius: 6px; padding: 8px 10px; font-size: 12px; }
+  .src b { display: block; margin-bottom: 2px; }
+  .legend { color: var(--muted-foreground, #888); font-size: 12px; }
+</style>
+</head>
+<body>
+
+<h2>1 · On the task row, next to the pull request pm already shows</h2>
+<div class="card">
+  <div class="row">
+    <span class="dot idle"></span>
+    <div class="grow">
+      <div class="title">Move DNS to the new host</div>
+      <div class="meta">
+        <span class="chip">Acme Co</span><span class="chip">Site</span>
+        <span class="chip ok">PR #42 · checks passing</span>
+        <span class="chip info">Preview ready</span>
+        <span>Due Dec 15</span>
+      </div>
+    </div>
+  </div>
+  <div class="row">
+    <span class="dot idle"></span>
+    <div class="grow">
+      <div class="title">Fix the footer on mobile</div>
+      <div class="meta">
+        <span class="chip">Acme Co</span><span class="chip">Site</span>
+        <span class="chip ok">PR #41 merged</span>
+        <span class="chip wait">Deploying to production…</span>
+      </div>
+    </div>
+  </div>
+  <div class="row">
+    <span class="dot idle"></span>
+    <div class="grow">
+      <div class="title">Checkout total is wrong on mobile</div>
+      <div class="meta">
+        <span class="chip">Acme Co</span><span class="chip">Shop</span>
+        <span class="chip ok">PR #38 merged</span>
+        <span class="chip bad">Production deploy failed</span>
+      </div>
+    </div>
+  </div>
+  <div class="row">
+    <span class="dot idle"></span>
+    <div class="grow">
+      <div class="title">Cookie banner wording</div>
+      <div class="meta">
+        <span class="chip">Acme Co</span><span class="chip">Site</span>
+        <span class="chip ok">PR #36 merged</span>
+        <span class="chip ok">Live · 2 days ago</span>
+      </div>
+    </div>
+  </div>
+</div>
+<p class="note">One chip says how far a change has got. It is the furthest stage reached, and red if that stage failed.</p>
+
+<h2>2 · On the pull request's page: a delivery panel under the existing checks</h2>
+<div class="card">
+  <div class="steps">
+    <div class="step ok">Checks<small>passed · 3m 12s</small></div>
+    <div class="step ok">Preview<small>ready · 11:02</small></div>
+    <div class="step ok">Merged<small>by dana · 11:40</small></div>
+    <div class="step ok">Staging<small>deployed · 11:46</small></div>
+    <div class="step bad">Production<small>failed · 11:52</small></div>
+  </div>
+  <div class="row">
+    <span class="dot bad"></span>
+    <div class="grow">
+      <div class="title">Deploy · production <span class="tag">main @ 3f9c2ab</span></div>
+      <div class="meta"><span>Failed at "Run migrations" after 1m 48s</span><span>triggered by dana</span></div>
+    </div>
+    <button class="btn" type="button">View log</button><button class="btn" type="button">Re-run</button><button class="btn" type="button">Fix with agent</button>
+  </div>
+  <div class="row">
+    <span class="dot ok"></span>
+    <div class="grow">
+      <div class="title">Deploy · staging <span class="tag">main @ 3f9c2ab</span></div>
+      <div class="meta"><span>Succeeded in 2m 04s</span><a class="mono">staging.example.com</a></div>
+    </div>
+    <button class="btn" type="button">Open</button>
+  </div>
+  <div class="row">
+    <span class="dot ok"></span>
+    <div class="grow">
+      <div class="title">Preview · pr-42 <span class="tag">feature/dns @ 81be07d</span></div>
+      <div class="meta"><span>Ready · destroyed when the pull request closes</span><a class="mono">pr-42.preview.example.com</a></div>
+    </div>
+    <button class="btn" type="button">Open</button>
+  </div>
+  <div class="row">
+    <span class="dot ok"></span>
+    <div class="grow">
+      <div class="title">Workflows <span class="tag">3 runs on 81be07d</span></div>
+      <div class="meta"><span>lint ✓ 41s</span><span>test ✓ 2m 31s</span><span>build ✓ 3m 12s</span></div>
+    </div>
+  </div>
+</div>
+<p class="note">Re-run is the button pm already has for failed checks (it re-requests the check suite). "Fix with agent" sends the failing step's log into the existing fix-CI prompt.</p>
+
+<h2>3 · On the project and in Needs My Attention</h2>
+<div class="cols">
+  <div class="env"><b><span class="dot ok"></span>Production <span class="tag">main</span></b><div class="meta">Live since Dec 14, 09:20<br>3f9c2ab · Fix the footer</div></div>
+  <div class="env"><b><span class="dot bad"></span>Staging <span class="tag">main</span></b><div class="meta">Deploy failed 8 min ago<br>c41d7e0 · Checkout total</div></div>
+  <div class="env"><b><span class="dot wait"></span>Preview <span class="tag">2 open</span></b><div class="meta">pr-42 ready · pr-44 building</div></div>
+</div>
+<div class="card" style="margin-top:10px">
+  <div class="row"><span class="dot bad"></span><div class="grow"><div class="title">Production deploy failed: Checkout total is wrong on mobile</div><div class="meta"><span>acme/shop#38</span><span>11 min ago</span></div></div></div>
+  <div class="row"><span class="dot wait"></span><div class="grow"><div class="title">Merged, not deployed: Cookie banner wording</div><div class="meta"><span>acme/site#36</span><span>merged 3 h ago, no deploy since</span></div></div></div>
+  <div class="row"><span class="dot bad"></span><div class="grow"><div class="title">Workflow failing on main: nightly-e2e</div><div class="meta"><span>acme/site</span><span>failed 3 nights running</span></div></div></div>
+</div>
+
+<h2>What it would read, and what it would cost</h2>
+<div class="src">
+  <div><b>Checks (already read)</b>the pull request's check rollup. Unchanged.</div>
+  <div><b>Workflow runs</b>REST <span class="mono">/actions/runs?head_sha=</span>, only for open and just-merged pull requests. Name, status, duration, log link.</div>
+  <div><b>Deployments</b>GraphQL <span class="mono">deployments(environments, last)</span> with <span class="mono">latestStatus</span>: environment, state, URL, who, when. Added to the batch pm already sends.</div>
+  <div><b>Not covered</b>Vercel, Netlify and others that deploy without GitHub's deployment API: they show only if they report back as GitHub deployments or statuses.</div>
+</div>
+<p class="legend" style="margin-top:10px">Token scope: <span class="mono">actions:read</span> and <span class="mono">deployments:read</span> (a classic token's <span class="mono">repo</span> covers both). Merged pull requests are followed for 7 days, then dropped from the lookup.</p>
+</body>
+</html>
