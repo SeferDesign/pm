@@ -37,7 +37,7 @@ export const tasksMethods = {
     const where = ['c.archived = FALSE', "(p.id IS NULL OR p.status <> 'done')"];
     const values = [];
     if (attention) {
-      where.push("t.state IN ('open', 'active') AND (t.hold = 'in_review' OR t.status LIKE '%review%' OR t.status LIKE '%qa%' OR t.status LIKE '%approval%' OR t.planned_for < ? OR t.due_date < ? OR t.follow_up_on <= ?)");
+      where.push("t.state IN ('open', 'active') AND (t.hold = 'in_review' OR t.status LIKE '%review%' OR t.status LIKE '%qa%' OR t.status LIKE '%approval%' OR t.planned_for < ? OR t.due_date < ? OR t.follow_up_on <= ? OR (t.hold = 'waiting' AND t.hold_since IS NOT NULL AND t.last_comment_at > t.hold_since AND NOT COALESCE(t.last_comment_mine, FALSE)))");
       values.push(attention, attention, attention);
     }
     if (!linkedPullRequests) where.push(hideLinkedPullRequests);
@@ -117,6 +117,23 @@ export const tasksMethods = {
   },
 
   /**
+   * A comment written at the source, told by a webhook (ClickUp's list does not say): kept as the task's latest, and counted when
+   * the task already had a count. Answers the task it belongs to (`{ id, ... }`), or null when pm does not hold it.
+   */
+  async recordComment(source, externalId, { at, by = null, mine = false }) {
+    const key = externalKey(source, externalId);
+    const [rows] = await this.pool.query('SELECT id, client_id, project_id, last_comment_at, comment_count FROM tasks WHERE external_key = ?', [key]);
+    const task = rows[0];
+    if (!task) return null;
+    const when = sqlTime(new Date(at));
+    // An older comment (a retried delivery, or one read late) never replaces a newer one.
+    if (task.last_comment_at && String(task.last_comment_at) >= when) return { id: Number(task.id), client_id: task.client_id, project_id: task.project_id, newer: false };
+    await this.pool.query('UPDATE tasks SET last_comment_at = ?, last_comment_by = ?, last_comment_mine = ?, comment_count = ? WHERE id = ?',
+      [when, by ? String(by).slice(0, 255) : null, mine ? 1 : 0, (task.comment_count ?? 0) + 1, task.id]);
+    return { id: Number(task.id), client_id: task.client_id, project_id: task.project_id, newer: true };
+  },
+
+  /**
    * Inserts or refreshes one task from a source. Local fields (focus) are never touched by a sync. Says what it was before: `{ id, created, previous }`.
    *
    * With `known` (from `scopeTasks`), a task already held is found without a query of its own, and one that already holds everything
@@ -158,8 +175,17 @@ export const tasksMethods = {
       start_date: task.start_date ?? null,
       source_created_at: task.source_created_at ? sqlTime(new Date(task.source_created_at)) : null,
       source_updated_at: task.source_updated_at ? sqlTime(new Date(task.source_updated_at)) : null,
+      author: task.author ? String(task.author).slice(0, 255) : null,
       seen_at: task.seen_at
     };
+    // Comment activity is written only by a source that reads it (not ClickUp's list, which cannot): a sync of the others leaves what
+    // a webhook (`recordComment`) kept alone.
+    if ('last_comment_at' in task) {
+      row.comment_count = task.comment_count ?? null;
+      row.last_comment_at = task.last_comment_at ? sqlTime(new Date(task.last_comment_at)) : null;
+      row.last_comment_by = task.last_comment_by ? String(task.last_comment_by).slice(0, 255) : null;
+      row.last_comment_mine = task.last_comment_at ? Boolean(task.last_comment_mine) : null;
+    }
     // Update first and insert only new tasks: INSERT ... ON DUPLICATE KEY UPDATE would use up an id on every sync, and
     // task ids are what people type (`pm done 12`), so they should stay small and steady.
     const { external_key: key, ...changes } = row;

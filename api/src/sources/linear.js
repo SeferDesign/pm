@@ -55,6 +55,17 @@ export async function linearQuery(query, variables, { token, fetch = globalThis.
 
 const dayOf = (value) => (value ? new Date(value).toLocaleDateString('en-CA', { timeZone: process.env.TZ || undefined }) : null);
 
+function linearComment(issue) {
+  const last = issue.comments?.nodes?.[0];
+  const who = last?.user || last?.botActor;
+  return {
+    comment_count: null,
+    last_comment_at: last?.createdAt || null,
+    last_comment_by: who ? who.displayName || who.name || null : null,
+    comment_author_id: last?.user?.id || null
+  };
+}
+
 export function mapIssue(issue) {
   const type = issue.state?.type;
   return {
@@ -76,6 +87,9 @@ export function mapIssue(issue) {
     section: issue.project?.name || issue.team?.name || null,
     parent_external_id: issue.parent?.identifier || null,
     parent_title: issue.parent?.title || null,
+    author: issue.creator ? issue.creator.displayName || issue.creator.name || null : null,
+    // The newest comment (Linear does not count them in this query).
+    ...linearComment(issue),
     // Made by a recurring template: Linear opens the next one when this one is done or due.
     recurring: Boolean(issue.recurringIssueTemplate),
     recurring_label: issue.recurringIssueTemplate?.name || null,
@@ -88,7 +102,8 @@ export function mapIssue(issue) {
 
 export const issueFields = `id identifier title description url priority priorityLabel dueDate createdAt updatedAt startedAt
   state { name type } labels { nodes { name } } assignee { name displayName } team { key name } project { name }
-  parent { identifier title } recurringIssueTemplate { name }
+  parent { identifier title } recurringIssueTemplate { name } creator { name displayName }
+  comments(last: 1) { nodes { createdAt user { id name displayName } botActor { name } } }
   inverseRelations(first: 10) { nodes { type issue { identifier title state { type } } } }`;
 
 /** A filter for the open issues of these teams and projects, optionally only those assigned to one user. */
