@@ -10,6 +10,10 @@ description: >-
   (contracts/), so the Rust job can skip its build; it is 'true' for anything else, including every run that is not a pull
   request.
 
+  The output `apple` is 'false' when a pull request changes neither the Apple app (apple/) nor the API contracts its tests decode
+  (contracts/), so the macOS job, the costly one, can skip everything; it is 'true' for anything else, including every run that is
+  not a pull request.
+
 outputs:
   code:
     description: "'true' when something other than the ignored files changed."
@@ -17,6 +21,9 @@ outputs:
   cli:
     description: "'true' when the CLI or the API contracts changed."
     value: ${{ steps.diff.outputs.cli }}
+  apple:
+    description: "'true' when the Apple app or the API contracts changed."
+    value: ${{ steps.diff.outputs.apple }}
 
 runs:
   using: composite
@@ -26,10 +33,13 @@ runs:
       run: |
         code=true
         cli=true
+        apple=true
         if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]] && files="$(git diff --name-only HEAD^1 HEAD)" && [[ -n "$files" ]]; then
           if ! grep -qvE '^(apple|cli|docs)/|\.md$' <<<"$files"; then code=false; fi
           if ! grep -qE '^(cli|contracts)/' <<<"$files"; then cli=false; fi
+          if ! grep -qE '^(apple|contracts)/' <<<"$files"; then apple=false; fi
         fi
         echo "code=$code" >> "$GITHUB_OUTPUT"
         echo "cli=$cli" >> "$GITHUB_OUTPUT"
-        echo "Needs checking: $code (CLI: $cli)" >> "$GITHUB_STEP_SUMMARY"
+        echo "apple=$apple" >> "$GITHUB_OUTPUT"
+        echo "Needs checking: $code (CLI: $cli, Apple: $apple)" >> "$GITHUB_STEP_SUMMARY"
