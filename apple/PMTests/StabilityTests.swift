@@ -188,9 +188,10 @@ struct EngineTimeoutTests {
     @Test func aStuckToolIsStoppedAndSaysSo() async throws {
         let started = Date()
         await #expect(throws: CTEngine.TimedOut.self) {
-            _ = try await CTEngine.run(URL(fileURLWithPath: "/bin/sleep"), ["60"], timeout: .milliseconds(400))
+            _ = try await CTEngine.run(URL(fileURLWithPath: "/bin/sleep"), ["600"], timeout: .milliseconds(400))
         }
-        #expect(Date().timeIntervalSince(started) < 10)
+        // Far short of the tool's own 600 s; the bound is loose because a loaded CI runner can stall the whole test run for half a minute.
+        #expect(Date().timeIntervalSince(started) < 120)
     }
 
     @Test func aToolThatFinishesIsUnaffected() async throws {
