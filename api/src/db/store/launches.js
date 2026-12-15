@@ -68,6 +68,12 @@ export const launchesMethods = {
     return [...new Set(rows.map((row) => row.result_url))];
   },
 
+  /** The text of the latest messages sent to agent threads (newest first), for the skills used lately. */
+  async recentMessageTexts(limit = 100) {
+    const rows = await this.query("SELECT options FROM launches WHERE action = 'message' ORDER BY id DESC LIMIT ?", [Number(limit)]);
+    return rows.map((row) => (row.options ? json(row.options) : null)?.text).filter((text) => typeof text === 'string');
+  },
+
   async finishLaunch(id, { ok, message, url, output = null }) {
     await this.pool.query("UPDATE launches SET status = ?, message = ?, result_url = ?, output = ?, finished_at = UTC_TIMESTAMP() WHERE id = ? AND status IN ('running', 'queued')",
       [ok ? 'done' : 'failed', message ? String(message).slice(0, 4000) : null, url || null, output == null ? null : JSON.stringify(output), id]);

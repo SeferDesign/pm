@@ -53,4 +53,16 @@ struct SkillSuggestionsTests {
         let listed = try decoder.decode(AgentSkills.self, from: Data(##"{"skills":[{"name":"pm","description":"Talk to pm"},{"name":"bare","description":""}]}"##.utf8))
         #expect(listed.skills.map(\.name) == ["pm", "bare"])
     }
+
+    @Test func recentSkillsAreTheListedOnesNewestFirstAndARunMovesToTheFront() throws {
+        let decoder = JSONDecoder()
+        var listed = try decoder.decode(AgentSkills.self, from: Data(##"{"skills":[{"name":"pm"},{"name":"simplify"},{"name":"loop"}],"recent":["simplify","gone","pm"]}"##.utf8))
+        #expect(listed.recentSkills.map(\.name) == ["simplify", "pm"])
+        listed.ran("loop")
+        listed.ran("pm")
+        #expect(listed.recentSkills.map(\.name) == ["pm", "loop", "simplify"])
+        // An older API says nothing about recent ones.
+        let older = try decoder.decode(AgentSkills.self, from: Data(##"{"skills":[{"name":"pm"}]}"##.utf8))
+        #expect(older.recentSkills.isEmpty)
+    }
 }

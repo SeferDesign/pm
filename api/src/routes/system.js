@@ -18,6 +18,7 @@ import { fail, presentPick, text } from './inputs.js';
 
 const maxSkills = 500;
 const maxMessage = 20_000;
+const maxRecentSkills = 5;
 /** What a skill is called: `name`, or `plugin:name`. */
 const skillName = /^[A-Za-z0-9][\w.:-]*$/;
 
@@ -188,13 +189,21 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
     await store.setSetting('agent_skills', JSON.stringify(skills));
     res.json({ skills });
   });
+  // `recent`: the skills you ran lately, newest first (a message that starts with `/name`, for a skill that is still listed).
   async function readSkills() {
     const stored = await store.getSetting('agent_skills');
+    let skills = [];
     try {
-      return { skills: stored ? JSON.parse(stored) : [] };
-    } catch {
-      return { skills: [] };
+      skills = stored ? JSON.parse(stored) : [];
+    } catch { /* an unreadable list is an empty one */ }
+    const listed = new Set(skills.map((skill) => skill.name));
+    const recent = [];
+    for (const message of await store.recentMessageTexts()) {
+      const name = /^\/([\w.:-]+)/.exec(message)?.[1];
+      if (name && listed.has(name) && !recent.includes(name)) recent.push(name);
+      if (recent.length === maxRecentSkills) break;
     }
+    return { skills, recent };
   }
   // A message for a thread that is open (one pm follows for the task): queued for `pm agent`, which hands it to T3 Code on the Mac.
   // Whatever you type goes as it is, including `/skill` lines; a busy thread takes it as its next turn, and one waiting on a question as the answer.

@@ -9,6 +9,18 @@ nonisolated struct AgentSkill: Codable, Hashable, Identifiable, Sendable {
 
 nonisolated struct AgentSkills: Decodable, Sendable {
     var skills: [AgentSkill]
+    /// The names of the skills run lately, newest first (an older API has none).
+    var recent: [String]?
+
+    /// The recent skills that are still listed, newest first.
+    var recentSkills: [AgentSkill] {
+        (recent ?? []).compactMap { name in skills.first { $0.name == name } }
+    }
+
+    /// Notes that `name` was just run, so the menu shows it first before pm has been asked again.
+    mutating func ran(_ name: String) {
+        recent = Array(([name] + (recent ?? []).filter { $0 != name }).prefix(5))
+    }
 }
 
 /// Suggesting skills while a message is typed: a `/` starts a name, as in Claude Code. The web app's `lib/skills.js` follows the same rules.

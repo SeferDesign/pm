@@ -43,7 +43,7 @@ test('a message needs a task, text and a thread pm follows that is not done', as
 
 test('the agent keeps the Mac\'s skills for message boxes to suggest', async () => {
   const { app } = await setup();
-  assert.deepEqual((await inject(app, { url: '/v1/agent/skills', headers: auth })).json(), { skills: [] });
+  assert.deepEqual((await inject(app, { url: '/v1/agent/skills', headers: auth })).json(), { skills: [], recent: [] });
   const saved = await inject(app, { method: 'PUT', url: '/v1/agent/skills', headers: auth, payload: { skills: [
     { name: 'simplify', description: 'Review   changed code\nfor reuse' },
     { name: 'figma:figma-use', description: 'Figma' },
@@ -54,6 +54,15 @@ test('the agent keeps the Mac\'s skills for message boxes to suggest', async () 
   assert.equal(saved.statusCode, 200);
   const expected = { skills: [{ name: 'figma:figma-use', description: 'Figma' }, { name: 'simplify', description: 'Review changed code for reuse' }] };
   assert.deepEqual(saved.json(), expected);
-  assert.deepEqual((await inject(app, { url: '/v1/agent/skills', headers: auth })).json(), expected);
+  assert.deepEqual((await inject(app, { url: '/v1/agent/skills', headers: auth })).json(), { ...expected, recent: [] });
   assert.equal((await inject(app, { method: 'PUT', url: '/v1/agent/skills', headers: auth, payload: { skills: 'all' } })).statusCode, 400);
+});
+
+test('the skills you ran lately come first, newest first, once each, and only while they are still listed', async () => {
+  const { app } = await setup();
+  await inject(app, { method: 'PUT', url: '/v1/agent/skills', headers: auth, payload: { skills: ['simplify', 'pm', 'loop'].map((name) => ({ name })) } });
+  for (const text of ['/simplify', 'looks good, thanks', '/pm list my tasks', '/gone', '/simplify the diff', 'see /loop']) {
+    assert.equal((await send(app, { thread_id: 'live', text })).statusCode, 201);
+  }
+  assert.deepEqual((await inject(app, { url: '/v1/agent/skills', headers: auth })).json().recent, ['simplify', 'pm']);
 });

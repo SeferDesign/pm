@@ -7,6 +7,7 @@ import { Button } from './ui/button.js';
 import { PictureStrip } from './TaskPictures.js';
 import StartAgentButtons from './StartAgentButtons.js';
 import ThreadMessage from './ThreadMessage.js';
+import ThreadSkillMenu from './ThreadSkillMenu.js';
 
 /**
  * The agents working on a task, the second section of its page. pm follows threads in T3 Code only, so that is the app of every row. Each
@@ -43,6 +44,7 @@ export default function TaskThreads({ task }) {
                   <div className="flex shrink-0 flex-wrap items-center gap-2">
                     {/* A thread that is done takes no more messages; start a new agent instead. */}
                     {thread.thread_id && thread.status !== 'settled' ? <ThreadMessage taskId={task.id} threadId={thread.thread_id} label={thread.title} /> : null}
+                    {thread.thread_id && thread.status !== 'settled' ? <ThreadSkillMenu taskId={task.id} threadId={thread.thread_id} /> : null}
                     {open ? (
                       <Button asChild variant="outline" size="sm" className="shrink-0">
                         <a href={open} title="Open the thread in T3 Code"><ExternalLink aria-hidden="true" />Open thread</a>
