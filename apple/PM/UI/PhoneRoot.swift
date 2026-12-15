@@ -17,9 +17,10 @@ struct PhoneRoot: View {
     enum PhoneTab: Hashable { case home, plan, tasks, more, newTask }
 
     /// More lists the sidebar's sections, under the sidebar's own names, leaving out the pages that are tabs (Today, Plan, Tasks).
-    private static let moreSections: [(title: String, routes: [Route])] = [
-        ("Work", Route.work), ("Routine", Route.routine), ("Library", Route.library), ("System", Route.system),
-    ].map { ($0.0, $0.1.filter { ![.today, .plan, .tasks].contains($0) }) }
+    private var moreSections: [(title: String, routes: [Route])] {
+        [("Work", Route.work(needsAttention: session.needsAttention, selected: moreRoute ?? .today)), ("Routine", Route.routine), ("Library", Route.library), ("System", Route.system)]
+            .map { ($0.0, $0.1.filter { ![.today, .plan, .tasks].contains($0) }) }
+    }
 
     var body: some View {
         TabView(selection: tabSelection) {
@@ -157,7 +158,7 @@ struct PhoneRoot: View {
             Divider().overlay(Theme.divider)
             ScrollView {
                 VStack(spacing: 0) {
-                    ForEach(Self.moreSections, id: \.title) { section in
+                    ForEach(moreSections, id: \.title) { section in
                         sectionHeader(section.title)
                         ForEach(section.routes) { route in
                             row(route.title, route.icon) { moreRoute = route; router.show(route) }
@@ -203,6 +204,7 @@ struct PhoneRoot: View {
 
     @ViewBuilder private func screen(_ route: Route) -> some View {
         switch route {
+        case .attention: AttentionScreen()
         case .inProgress: InProgressScreen()
         case .notes: NotesScreen(stacked: false)
         case .projects: ProjectsScreen(stacked: false)

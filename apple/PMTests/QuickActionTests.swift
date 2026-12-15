@@ -35,3 +35,15 @@ struct QuickActionTests {
         #expect(router.route == .today && router.path.isEmpty)
     }
 }
+
+/// Needs My Attention: listed after Today only while something is overdue or in review (or while it is open).
+struct AttentionRouteTests {
+    @Test func theSidebarListsItAfterTodayOnlyWhenThereIsSomething() {
+        #expect(Route.work(needsAttention: false, selected: .today) == [.today, .upcoming, .inProgress])
+        #expect(Route.work(needsAttention: true, selected: .today) == [.today, .attention, .upcoming, .inProgress])
+        // On its own page it stays listed, so the page does not vanish from under you.
+        #expect(Route.work(needsAttention: false, selected: .attention) == [.today, .attention, .upcoming, .inProgress])
+        // The Go menu's numbers do not shift as it comes and goes.
+        #expect(!Route.sidebarOrder.contains(.attention))
+    }
+}

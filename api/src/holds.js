@@ -33,5 +33,16 @@ export function holdOf(row) {
 /** The day a task counts for in schedules: a waiting task's is its follow-up day (none when it has none), any other's is planned, else due. */
 export const scheduledDay = (task) => (task.hold === 'waiting' ? task.follow_up_on || null : task.planned_for || task.due_date || null);
 
+/**
+ * Whether a task needs you now (the "Needs My Attention" view): open and in review, or overdue (the day it is planned for or due has
+ * passed). A waiting task is not overdue: it is on someone else, and its follow-up day is its own.
+ */
+export const needsAttention = (task, today) => {
+  if (task.state === 'done') return false;
+  if (task.hold === 'in_review') return true;
+  const day = task.hold === 'waiting' ? null : scheduledDay(task);
+  return Boolean(day) && day < today;
+};
+
 /** What clears a mark: set on a task whenever it is changed some other way. */
 export const clearedHold = { hold: null, hold_status: null, hold_note: null, hold_since: null, follow_up_on: null };

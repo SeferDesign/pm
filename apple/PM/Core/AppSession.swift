@@ -98,6 +98,9 @@ final class AppSession {
     /// What Today lists, the open pull requests (those that need something done first) and today's plan: read with the overview.
     var todayTasks: [PMTask] = []
     var pullRequests: [PMTask] = []
+    /// The open tasks that are overdue or in review (what Needs My Attention lists), read with the rest: the sidebar shows the page only while there are some.
+    var attentionTasks: [PMTask] = []
+    var needsAttention: Bool { !attentionTasks.isEmpty }
     /// The tasks waiting on someone else, with their follow-up days, kept for the launcher's follow-up line.
     var waitingTasks: [PMTask] = []
     var todayPlan: [PlanBlock] = []

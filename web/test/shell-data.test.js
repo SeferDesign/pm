@@ -33,3 +33,21 @@ test('the preferences of someone who is signed out are not used, and not asked f
   assert.deepEqual((await readShellData(none)).preferences, {});
   assert.deepEqual(none.log, ['start /auth/session', 'end /auth/session']);
 });
+
+test('whether something needs attention is asked for with the rest, only for someone signed in', async () => {
+  const asked = (answer) => {
+    const reader = api();
+    const get = async (path) => (path.startsWith('/tasks?') ? { data: answer } : reader.get(path));
+    return { reader, shell: readShellData({ ...reader, get, today: '2026-12-14' }) };
+  };
+  assert.equal((await asked([{ id: 1 }]).shell).needsAttention, true);
+  assert.equal((await asked([]).shell).needsAttention, false);
+  // An answer the API could not give (an error, or an older server that ignores the question) shows nothing.
+  assert.equal((await asked({ error: 'x' }).shell).needsAttention, false);
+  // Signed out, or no day to ask for: not asked.
+  const reader = api({ user: null });
+  assert.equal((await readShellData({ ...reader, today: '2026-12-14' })).needsAttention, false);
+  const noDay = api();
+  assert.equal((await readShellData(noDay)).needsAttention, false);
+  assert.equal(noDay.log.some((line) => line.includes('/tasks')), false);
+});

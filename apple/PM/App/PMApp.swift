@@ -52,6 +52,7 @@ struct PMApp: App {
                     ForEach(Array(Route.sidebarOrder.prefix(9).enumerated()), id: \.element) { index, route in
                         Button(route.title, icon: route.icon) { router.show(route) }.keyboardShortcut(KeyEquivalent(Character("\(index + 1)")), modifiers: .command)
                     }
+                    if session.needsAttention { Button("Needs My Attention", icon: Route.attention.icon) { router.show(.attention) } }
                     Divider()
                     // On the Plan page and Upcoming's calendar: back to today, from any day, week or month.
                     Button("Jump to Today", icon: "calendar-check") { router.jumpToToday() }.keyboardShortcut("t", modifiers: .command)

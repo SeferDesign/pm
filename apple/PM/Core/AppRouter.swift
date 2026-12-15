@@ -15,12 +15,17 @@ enum ConnectionsTab: String, CaseIterable, Identifiable {
 }
 
 enum Route: String, CaseIterable, Hashable, Identifiable {
-    case today, inProgress, plan, upcoming, review, wrapup, agentRuns, usage, tasks, notes, projects, clients, onboarding, meeting, connections, linear
+    case today, attention, inProgress, plan, upcoming, review, wrapup, agentRuns, usage, tasks, notes, projects, clients, onboarding, meeting, connections, linear
 
     var id: String { rawValue }
 
     /// The sidebar's sections, in the order shown. The Go menu's ⌘1–⌘9 follow the same order.
     static let work: [Route] = [.today, .upcoming, .inProgress]
+    /// What the sidebar and More list under Work: Needs My Attention follows Today while something is overdue or in review (and while it is open,
+    /// so the page does not vanish from under you). The Go menu's numbers stay as they are, so they do not shift as it comes and goes.
+    static func work(needsAttention: Bool, selected: Route) -> [Route] {
+        needsAttention || selected == .attention ? [.today, .attention, .upcoming, .inProgress] : work
+    }
     static let routine: [Route] = [.plan, .wrapup, .review]
     static let library: [Route] = [.tasks, .projects, .clients, .notes]
     static let system: [Route] = [.agentRuns, .usage, .connections]
@@ -29,6 +34,7 @@ enum Route: String, CaseIterable, Hashable, Identifiable {
     var title: String {
         switch self {
         case .today: "Today"
+        case .attention: "Needs My Attention"
         case .inProgress: "In Progress"
         case .plan: "Plan"
         case .upcoming: "Upcoming"
@@ -50,6 +56,7 @@ enum Route: String, CaseIterable, Hashable, Identifiable {
     var icon: String {
         switch self {
         case .today: "calendar-check"
+        case .attention: "bell"
         case .inProgress: "circle-dot"
         case .plan: "calendar-clock"
         case .upcoming: "calendar-days"

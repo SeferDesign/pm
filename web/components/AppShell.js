@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { Bot, CalendarCheck, CalendarClock, CalendarDays, ChevronDown, ChevronsUpDown, CircleDot, ClipboardCheck, FolderKanban, Gauge, ListTodo, LogOut, NotebookPen, Plug, Sunset, UserRound, Users } from 'lucide-react';
+import { Bell, Bot, CalendarCheck, CalendarClock, CalendarDays, ChevronDown, ChevronsUpDown, CircleDot, ClipboardCheck, FolderKanban, Gauge, ListTodo, LogOut, NotebookPen, Plug, Sunset, UserRound, Users } from 'lucide-react';
 import {
   Sidebar,
   SidebarContent,
@@ -28,6 +28,9 @@ import { BrandLockup, BrandProvider } from './Brand.js';
 import SearchPalette from './SearchPalette.js';
 import BrowserNotifications from './BrowserNotifications.js';
 import SyncButton from './SyncButton.js';
+
+// Needs My Attention follows Today, and is only there while a task is overdue or in review.
+const attentionItem = { href: '/attention', label: 'Needs My Attention', icon: Bell, iconColor: 'text-red-600 dark:text-red-400' };
 
 const work = [
   { href: '/', label: 'Today', icon: CalendarCheck, iconColor: 'text-sky-600 dark:text-sky-400' },
@@ -143,7 +146,7 @@ function AccountMenu({ user, version }) {
   );
 }
 
-export default function AppShell({ children, version, user, brand, foldedSections = [] }) {
+export default function AppShell({ children, version, user, brand, foldedSections = [], needsAttention = false }) {
   const pathname = usePathname();
   // Which sections are folded away: saved with the person, so every browser and app of theirs shows the same.
   const [folded, setFolded] = useState(foldedSections);
@@ -158,6 +161,8 @@ export default function AppShell({ children, version, user, brand, foldedSection
       toast.error('Could not save the sidebar', { description: error.message });
     }
   }
+  // After Today. On its own page it stays listed even once the list is empty, so the page does not vanish from under you.
+  const workItems = needsAttention || pathname === attentionItem.href ? [work[0], attentionItem, ...work.slice(1)] : work;
   if (barePaths.some((path) => pathname === path || pathname.startsWith(`${path}/`)) || !user) return <BrandProvider value={brand}>{children}</BrandProvider>;
   return (
     <BrandProvider value={brand}>
@@ -170,7 +175,7 @@ export default function AppShell({ children, version, user, brand, foldedSection
         </SidebarHeader>
         <SidebarContent>
           <nav aria-label="Main navigation">
-            <NavGroup pathname={pathname} id="work" label="Work" items={work} folded={folded.includes('work')} onToggle={toggleSection} />
+            <NavGroup pathname={pathname} id="work" label="Work" items={workItems} folded={folded.includes('work')} onToggle={toggleSection} />
             <NavGroup pathname={pathname} id="routine" label="Routine" items={routine} folded={folded.includes('routine')} onToggle={toggleSection} />
             <NavGroup pathname={pathname} id="library" label="Library" items={library} folded={folded.includes('library')} onToggle={toggleSection} />
             <NavGroup pathname={pathname} id="system" label="System" items={system} folded={folded.includes('system')} onToggle={toggleSection} />

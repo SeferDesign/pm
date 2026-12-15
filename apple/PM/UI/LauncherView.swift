@@ -199,7 +199,7 @@ final class LauncherModel {
     /// The pages of the app, for typing a name and going there. Not listed until you type.
     private var pages: [LauncherItem] {
         // New Meeting and Onboard Client are Create commands above.
-        (Route.sidebarOrder + [.linear]).map { route in
+        (Route.sidebarOrder + [.linear] + (Shared.session.needsAttention ? [.attention] : [])).map { route in
             LauncherItem(id: "page-\(route.rawValue)", section: "Go to", title: route.title, subtitle: "Open the page", icon: route.icon, kind: .command(.goTo(route)))
         }
     }
@@ -239,7 +239,7 @@ final class LauncherModel {
     private func localTasks(_ text: String) -> [PMTask] {
         let session = Shared.session
         let overview = session.overview
-        let pool = (overview?.agents ?? []) + (overview?.focus ?? []) + (overview?.active ?? []) + session.todayTasks + session.waitingTasks + session.pullRequests
+        let pool = (overview?.agents ?? []) + (overview?.focus ?? []) + (overview?.active ?? []) + session.todayTasks + session.attentionTasks + session.waitingTasks + session.pullRequests
         var seen = Set<Int>()
         return Array(pool.filter { task in
             seen.insert(task.id).inserted && [task.title, task.clientName, task.projectName].compactMap { $0 }.joined(separator: " ").lowercased().contains(text)
@@ -292,6 +292,8 @@ final class LauncherModel {
             list += unique(overview?.focus ?? []).map { taskItem($0, section: "Focus") }
             list += unique(session.waitingTasks.filter { $0.followUpDue() }).prefix(5).map { taskItem($0, section: "Follow up") }
             list += unique(session.todayTasks.filter { ($0.scheduledDay ?? "9999") <= Day.today() && !$0.isDone && !$0.isWaiting }).prefix(8).map { taskItem($0, section: "Due or planned") }
+            // What is in review (the overdue ones are above): the rest of what Needs My Attention lists.
+            list += unique(session.attentionTasks.filter(\.isInReview)).prefix(5).map { taskItem($0, section: "In review") }
             list += unique(overview?.active ?? []).prefix(8).map { taskItem($0, section: "In progress") }
             items = list
             return

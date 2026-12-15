@@ -144,6 +144,7 @@ private struct Detail: View {
     @ViewBuilder private var page: some View {
         switch router.route {
         case .today: TodayScreen()
+        case .attention: AttentionScreen()
         case .inProgress: InProgressScreen()
         case .plan: PlanScreen()
         case .upcoming: UpcomingScreen()
@@ -206,7 +207,7 @@ private struct Sidebar: View {
     @Environment(AppSession.self) private var session
     @Environment(AppRouter.self) private var router
 
-    private let work = Route.work
+    private var work: [Route] { Route.work(needsAttention: session.needsAttention, selected: router.route) }
     private let routine = Route.routine
     private let library = Route.library
     private let system = Route.system
