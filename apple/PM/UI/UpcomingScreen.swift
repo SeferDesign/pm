@@ -102,8 +102,9 @@ struct UpcomingScreen: View {
         #if os(macOS)
         .toolbar {
             ToolbarItemGroup(placement: .principal) {
-                viewPicker.frame(width: 150)
-                showPicker.frame(width: 190)
+                // Natural width, not a fixed one: a fixed width squeezed "Calendar" against the edge of its capsule.
+                viewPicker.fixedSize()
+                showPicker.fixedSize()
             }
         }
         #endif
