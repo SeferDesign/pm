@@ -26,12 +26,7 @@ struct PullRequestView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Theme.canvas)
         #if os(macOS)
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Button { router.selectedPullRequest = nil } label: { Label("Close", icon: "x").labelStyle(.titleAndIcon) }
-                    .keyboardShortcut(.cancelAction).help("Close the pull request (Esc)")
-            }
-        }
+        .paneToolbar(help: "Close the pull request (Esc)") { router.selectedPullRequest = nil }
         #endif
     }
 
@@ -40,8 +35,8 @@ struct PullRequestView: View {
         HStack {
             Text("Pull request").font(Theme.small.weight(.medium)).foregroundStyle(Theme.secondary)
             Spacer()
-            Button { router.selectedPullRequest = nil } label: { Label("Close", icon: "x").labelStyle(.titleAndIcon) }
-                .buttonStyle(.quiet).keyboardShortcut(.cancelAction).help("Close the pull request (Esc)")
+            Button { router.selectedPullRequest = nil } label: { Lucide("panel-right", size: 16) }
+                .buttonStyle(.quiet).accessibilityLabel("Close").keyboardShortcut(.cancelAction).help("Close the pull request (Esc)")
         }
         .padding(.horizontal, 14).padding(.vertical, 8)
         .overlay(alignment: .bottom) { Divider().overlay(Theme.divider) }

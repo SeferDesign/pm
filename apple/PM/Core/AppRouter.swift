@@ -134,18 +134,22 @@ final class AppRouter {
     var route: Route = .today {
         didSet {
             guard route != oldValue else { return }
+            // A pull request belongs to the page it was opened from, as a task page does.
+            selectedPullRequest = nil
             // A task page belongs to the page it was opened from, so it goes with the path; a task in the sidebar stays open as you move around.
             path = []
         }
     }
-    var path: [Destination] = []
+    var path: [Destination] = [] {
+        didSet { if path != oldValue { selectedPullRequest = nil } }
+    }
     /// The tab the Connections page shows (`seferpm://sources` and `seferpm://accounts` choose one).
     var connectionsTab = ConnectionsTab.sources
     var selectedTaskID: Int? {
         didSet { if selectedTaskID != nil { selectedEvent = nil; selectedPullRequest = nil } }
     }
     /// The pull request open in the pane beside the page (a sheet on the iPhone), in the place a task's is: it takes over the pane while it is
-    /// open, and closing it brings the task back. Opening another task or event closes it.
+    /// open, and closing it brings the task back. Opening another task or event closes it, and so does going to another page.
     var selectedPullRequest: PullRequestRef?
     /// The calendar event open in the pane beside the page (a sheet on the iPhone), in the place a task's is: opening one closes the other.
     var selectedEvent: EventEntry? {

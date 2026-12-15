@@ -58,4 +58,16 @@ struct NewTaskLinkTests {
         #expect(router.newTaskText == "Look into this")
         #endif
     }
+
+    @Test @MainActor func aPullRequestStaysWithThePageItWasOpenedOn() {
+        let router = AppRouter()
+        let ref = PullRequestRef(taskId: 9, url: "https://github.com/acme/site/pull/9")
+        router.path = [.task(9)]
+        router.selectedPullRequest = ref
+        router.path = []
+        #expect(router.selectedPullRequest == nil)
+        router.selectedPullRequest = ref
+        router.route = .tasks
+        #expect(router.selectedPullRequest == nil)
+    }
 }
