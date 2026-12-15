@@ -33,15 +33,15 @@ async function dayPlan(day, whole) {
 }
 
 /**
- * The list under the heading: the day's tasks and, once they have been read, its calendar events among them. `calendar` is the
+ * The list under the heading: the day's tasks and, once they have been read, its calendar events among them (unless `showEvents` is off: Separate). `calendar` is the
  * pending read of the events and plan times (`{ events, problems, times }`); without it (`loading`) the tasks are listed alone, as the
  * page's first paint, and this is drawn again with the events when they arrive.
  */
-async function Listing({ day, now, open, held, finished, links, plan = null, combined = false, showFreeTime = false, calendar = null, loading = false }) {
+async function Listing({ day, now, open, held, finished, links, plan = null, combined = false, showEvents = true, showFreeTime = false, calendar = null, loading = false }) {
   const { events, problems, times } = calendar ? await calendar : { events: [], problems: [], times: {} };
   const isToday = day === now;
   const tomorrow = addDays(now, 1);
-  const agenda = (forDay, tasks) => dayAgenda({ day: forDay, today: now, tasks, events: events.filter((event) => event.days.includes(forDay)), times });
+  const agenda = (forDay, tasks) => dayAgenda({ day: forDay, today: now, tasks, events: showEvents ? events.filter((event) => event.days.includes(forDay)) : [], times });
   const onDay = (forDay) => open.filter((task) => scheduledDay(task) === forDay);
 
   // Today: what is late, then today and tomorrow with their events among the tasks. Another day: that day alone, and what was finished on it.
@@ -132,7 +132,8 @@ export default async function TodayPage({ searchParams }) {
   const canCombine = day >= now && isPlanned(plan, day);
   // Show free time (Plan → Planning settings): on unless turned off.
   const showFreeTime = planningSettings.data?.show_free_time !== false;
-  const listing = { day, now, open, held, finished, links, plan, combined: canCombine && layout === 'combined', showFreeTime };
+  // Separate, chosen on a day that could have been Combined, is the tasks alone: the events are in Combined (a day with no plan has no choice, so it keeps them).
+  const listing = { day, now, open, held, finished, links, plan, combined: canCombine && layout === 'combined', showEvents: !(canCombine && layout === 'separate'), showFreeTime };
   return (
     <>
       <PageHeading title={pageTitle(day, now)} detail={pageTitleDate(day, now)} description={isToday ? 'What needs your attention now: overdue tasks and the ones planned for or due today and tomorrow, among your calendar events.' : `Tasks and events for ${dayLabel(day)}. Go back to Today to see what needs you now.`}>
