@@ -26,14 +26,14 @@ export function generateMetadata() {
 export default async function RootLayout({ children }) {
   // The session and the preferences are asked for together (lib/shell-data.js); the sidebar simply opens unfolded if they cannot be
   // read. The page's own fetches do not wait for this: Next.js renders a page alongside its layout.
-  const { session, locale, preferences, needsAttention } = await readShellData({ get: getApiData, token: sessionToken, locale: requestLocale, today: today() });
+  const { session, locale, preferences, attentionCount } = await readShellData({ get: getApiData, token: sessionToken, locale: requestLocale, today: today() });
   const theme = themeOf((await cookies()).get(themeCookie)?.value);
   return (
     <html lang="en" data-theme={theme === 'system' ? undefined : theme}>
       <body>
         <LocaleProvider locale={locale}>
           <TaskPreviewProvider preview={preferences.data?.task_preview}>
-            <AppShell version={process.env.APP_VERSION || 'dev'} user={session.data?.user ?? null} brand={brand()} foldedSections={preferences.data?.collapsed_sections ?? []} needsAttention={needsAttention}>{children}</AppShell>
+            <AppShell version={process.env.APP_VERSION || 'dev'} user={session.data?.user ?? null} brand={brand()} foldedSections={preferences.data?.collapsed_sections ?? []} attentionCount={attentionCount}>{children}</AppShell>
           </TaskPreviewProvider>
         </LocaleProvider>
         <Toaster />

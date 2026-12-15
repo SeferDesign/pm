@@ -25,6 +25,7 @@ import { projectsRoutes } from './routes/projects.js';
 import { imageStorageFromEnv } from './images.js';
 import { imagesRoutes } from './routes/images.js';
 import { notesRoutes } from './routes/notes.js';
+import { attentionRoutes } from './routes/attention.js';
 import { notificationsRoutes } from './routes/notifications.js';
 import { createNotifier } from './notifications/service.js';
 import { createAutoPlanner } from './planning/auto.js';
@@ -312,6 +313,7 @@ export function createApp({
   clientsRoutes({ credentialsNow, fetch, findClient, makeRepo, oauth, prepareRepo, repoLabel, store, sync, useBiz, v1 });
   projectsRoutes({ accountInput, findClient, findProject, store, sync, v1 });
   notificationsRoutes({ agentStatus, notifier, store, v1 });
+  attentionRoutes({ notifier, store, v1 });
   imagesRoutes({ credentialsNow, fetch, images, publicApiUrl, v1 });
   notesRoutes({ agentStatus, findClient, findProject, findTask, store, v1 });
   usageRoutes({ findClient, findTask, store, v1 });

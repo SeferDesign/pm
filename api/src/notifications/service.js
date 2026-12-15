@@ -138,6 +138,10 @@ export function createNotifier({
 
   return {
     delivery,
+    /** The pull requests GitHub last said you were asked to review (for the pull requests pm follows): `{ repo, number, title, url, author, draft }`. */
+    async reviewRequests() {
+      return (await readState()).reviews || [];
+    },
     /** The digest this person would get now, without sending it. */
     async previewDigest(userId) {
       const zone = planningZone(await loadPlanning(store, userId).catch(() => ({})));

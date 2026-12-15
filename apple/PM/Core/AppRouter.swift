@@ -20,11 +20,11 @@ enum Route: String, CaseIterable, Hashable, Identifiable {
     var id: String { rawValue }
 
     /// The sidebar's sections, in the order shown. The Go menu's ⌘1–⌘9 follow the same order.
-    static let work: [Route] = [.today, .upcoming, .inProgress]
-    /// What the sidebar and More list under Work: Needs My Attention follows Today while something is overdue or in review (and while it is open,
-    /// so the page does not vanish from under you). The Go menu's numbers stay as they are, so they do not shift as it comes and goes.
+    static let work: [Route] = [.today, .inProgress, .upcoming]
+    /// What the sidebar and More list under Work: Needs My Attention follows Today while something needs you (and while it is open, so the page
+    /// does not vanish from under you). The Go menu's numbers stay as they are, so they do not shift as it comes and goes.
     static func work(needsAttention: Bool, selected: Route) -> [Route] {
-        needsAttention || selected == .attention ? [.today, .attention, .upcoming, .inProgress] : work
+        needsAttention || selected == .attention ? [.today, .attention, .inProgress, .upcoming] : work
     }
     static let routine: [Route] = [.plan, .wrapup, .review]
     static let library: [Route] = [.tasks, .projects, .clients, .notes]

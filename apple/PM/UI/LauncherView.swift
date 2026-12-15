@@ -23,6 +23,8 @@ struct LauncherItem: Identifiable, Hashable {
         case recordMeeting
         /// Opens the newest release on GitHub, when this build is behind it.
         case openRelease
+        /// A pull request you were asked to review, at GitHub.
+        case openLink(String)
         /// iPhone and iPad: installs the newer build your Mac is serving over Tailscale (`make send-iphone`).
         case installBuild
     }
@@ -292,8 +294,12 @@ final class LauncherModel {
             list += unique(overview?.focus ?? []).map { taskItem($0, section: "Focus") }
             list += unique(session.waitingTasks.filter { $0.followUpDue() }).prefix(5).map { taskItem($0, section: "Follow up") }
             list += unique(session.todayTasks.filter { ($0.scheduledDay ?? "9999") <= Day.today() && !$0.isDone && !$0.isWaiting }).prefix(8).map { taskItem($0, section: "Due or planned") }
-            // What is in review (the overdue ones are above): the rest of what Needs My Attention lists.
-            list += unique(session.attentionTasks.filter(\.isInReview)).prefix(5).map { taskItem($0, section: "In review") }
+            // Pull requests you were asked to review, and what is in review (the overdue ones are above): the rest of what Needs My Attention lists.
+            list += (session.attention.sections.first { $0.key == "reviews" }?.requests ?? []).prefix(5).map { request in
+                LauncherItem(id: "review-\(request.id)", section: "Review requested", title: request.title, subtitle: [request.id, request.author.map { "by \($0)" }].compactMap { $0 }.joined(separator: " · "),
+                             icon: "git-pull-request", tint: Theme.accent, kind: .command(.openLink(request.url)))
+            }
+            list += unique(session.attention.tasks(in: "in_review")).prefix(5).map { taskItem($0, section: "In review") }
             list += unique(overview?.active ?? []).prefix(8).map { taskItem($0, section: "In progress") }
             items = list
             return
@@ -475,6 +481,9 @@ final class LauncherModel {
         case .openApp:
             close()
             MainWindow.show()
+        case .openLink(let link):
+            close()
+            if let url = URL(string: link) { Platform.open(url) }
         case .openRelease:
             close()
             if let link = session.buildStatus.latest?.link { Platform.open(link) }

@@ -30,15 +30,15 @@ export const tasksMethods = {
    * own, unless `linkedPullRequests` asks for them. `stale` (a number of days) keeps open tasks with no activity for that long, the
    * stalest first: the source last touched them (else when it made them, else when pm first saw them) before then, and you have not
    * since focused, planned, started or put an agent on them. `attention` (today, as a day) keeps open tasks that might need you: in review
-   * (by pm's mark or a status that reads so) or with a planned or due day before it. That is a little wider than the truth (a waiting
-   * task is not overdue): the route narrows it with `needsAttention`.
+   * (by pm's mark or a status that reads so), with a planned or due day before it, or waiting with the follow-up day come. That is a little
+   * wider than the truth (a waiting task is not overdue): attention.js narrows it with `attentionOf`.
    */
   async listTasks({ clientId, projectId, source, state = 'open', focus, q, scheduled, finishedSince, kind, linkedPullRequests = false, agents = false, assigned = false, attention = null, stale = null, limit = 500 } = {}) {
     const where = ['c.archived = FALSE', "(p.id IS NULL OR p.status <> 'done')"];
     const values = [];
     if (attention) {
-      where.push("t.state IN ('open', 'active') AND (t.hold = 'in_review' OR t.status LIKE '%review%' OR t.status LIKE '%qa%' OR t.status LIKE '%approval%' OR t.planned_for < ? OR t.due_date < ?)");
-      values.push(attention, attention);
+      where.push("t.state IN ('open', 'active') AND (t.hold = 'in_review' OR t.status LIKE '%review%' OR t.status LIKE '%qa%' OR t.status LIKE '%approval%' OR t.planned_for < ? OR t.due_date < ? OR t.follow_up_on <= ?)");
+      values.push(attention, attention, attention);
     }
     if (!linkedPullRequests) where.push(hideLinkedPullRequests);
     if (agents) where.push("EXISTS (SELECT 1 FROM task_threads th WHERE th.task_id = t.id AND th.status IN ('needs_you', 'working'))");

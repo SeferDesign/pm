@@ -1,0 +1,54 @@
+// What needs the person now (the Needs My Attention page, and its count in the sidebar): agents waiting on them, pull requests that need
+// something done, pull requests they were asked to review, tasks assigned to them, follow-ups that have come due, overdue tasks and tasks
+// in review. Each shows once, in the first section it fits, and a section with nothing in it is left out.
+import { attentionOf, scheduledDay } from './holds.js';
+
+export const sections = [
+  { key: 'agents', title: 'Agents waiting on you' },
+  { key: 'pull_requests', title: 'Pull requests to fix' },
+  { key: 'reviews', title: 'Review requested' },
+  { key: 'assigned', title: 'Assigned to you' },
+  { key: 'follow_up', title: 'Follow up' },
+  { key: 'overdue', title: 'Overdue' },
+  { key: 'in_review', title: 'In review' }
+];
+
+/** Failing checks, changes requested, open review comments or a merge conflict. */
+export const pullRequestNeedsWork = (task) => {
+  const status = task.pr_status;
+  return task.kind === 'pr' && task.state !== 'done' && Boolean(status) && (status.checks === 'failing' || status.review === 'changes_requested' || Number(status.threads) > 0 || status.mergeable === 'conflicting');
+};
+
+const taskItem = (task) => ({ kind: 'task', key: `task:${task.id}`, task });
+const requestItem = (request) => ({ kind: 'review_request', key: `review:${request.repo}#${request.number}`, request });
+
+/**
+ * `{ count, sections: [{ key, title, items }] }` for `today` (a day). `reviews` are the pull requests asked of the person (the notifier's
+ * last look at GitHub), not tasks: each is `{ repo, number, title, url, author, draft }`.
+ */
+export async function readAttention({ store, reviews = [], today }) {
+  const [agents, pulls, assigned, others] = await Promise.all([
+    store.listTasks({ agents: true, limit: 200 }),
+    store.listTasks({ kind: 'pr', limit: 200 }),
+    store.listTasks({ assigned: true, limit: 200 }),
+    store.listTasks({ attention: today, state: 'open', limit: 2000 })
+  ]);
+  const seen = new Set();
+  const fresh = (task) => !seen.has(task.id) && seen.add(task.id);
+  const lists = {
+    agents: agents.filter((task) => task.state !== 'done' && task.thread_status === 'needs_you' && fresh(task)).map(taskItem),
+    pull_requests: pulls.filter((task) => pullRequestNeedsWork(task) && fresh(task)).map(taskItem),
+    reviews: reviews.filter((request) => !request.draft).map(requestItem),
+    assigned: assigned.filter((task) => task.state !== 'done' && fresh(task)).map(taskItem),
+    follow_up: [], overdue: [], in_review: []
+  };
+  for (const task of others) {
+    const why = attentionOf(task, today);
+    if (why && fresh(task)) lists[why].push(taskItem(task));
+  }
+  // The earliest day first: what has waited longest.
+  lists.follow_up.sort((left, right) => left.task.follow_up_on.localeCompare(right.task.follow_up_on));
+  lists.overdue.sort((left, right) => scheduledDay(left.task).localeCompare(scheduledDay(right.task)));
+  const found = sections.map(({ key, title }) => ({ key, title, items: lists[key] })).filter((section) => section.items.length);
+  return { count: found.reduce((sum, section) => sum + section.items.length, 0), sections: found };
+}

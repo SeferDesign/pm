@@ -34,15 +34,17 @@ export function holdOf(row) {
 export const scheduledDay = (task) => (task.hold === 'waiting' ? task.follow_up_on || null : task.planned_for || task.due_date || null);
 
 /**
- * Whether a task needs you now (the "Needs My Attention" view): open and in review, or overdue (the day it is planned for or due has
- * passed). A waiting task is not overdue: it is on someone else, and its follow-up day is its own.
+ * Why an open task needs you now, besides what an agent or a pull request says (see attention.js): `follow_up` (waiting, and its follow-up
+ * day has come), `overdue` (its planned or due day has passed; a waiting task is on someone else, so its follow-up day is its own) or
+ * `in_review`. Null for anything else. Overdue comes before in review: a late task in review is late.
  */
-export const needsAttention = (task, today) => {
-  if (task.state === 'done') return false;
-  if (task.hold === 'in_review') return true;
-  const day = task.hold === 'waiting' ? null : scheduledDay(task);
-  return Boolean(day) && day < today;
-};
+export function attentionOf(task, today) {
+  if (task.state === 'done') return null;
+  if (task.hold === 'waiting') return task.follow_up_on && task.follow_up_on <= today ? 'follow_up' : null;
+  const day = scheduledDay(task);
+  if (day && day < today) return 'overdue';
+  return task.hold === 'in_review' ? 'in_review' : null;
+}
 
 /** What clears a mark: set on a task whenever it is changed some other way. */
 export const clearedHold = { hold: null, hold_status: null, hold_note: null, hold_since: null, follow_up_on: null };

@@ -2,51 +2,80 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import inject from 'light-my-request';
 import { createApp } from '../src/app.js';
-import { needsAttention } from '../src/holds.js';
+import { attentionOf } from '../src/holds.js';
 import { MemoryStore } from '../test-support/memory-store.js';
 
 const auth = { authorization: 'Bearer t' };
+const today = '2026-12-14';
+const review = { repo: 'acme/site', number: 12, title: 'Add the footer', url: 'https://github.com/acme/site/pull/12', author: 'dana', draft: false };
 
-async function setup() {
+async function setup({ reviews = [review] } = {}) {
   const store = new MemoryStore();
   const client = await store.createClient({ slug: 'acme', name: 'Acme Co' });
   const base = { client_id: client.id, source: 'linear', scope: 's', seen_at: 'z', status: 'Todo', kind: 'issue', state: 'open' };
   const add = async (external_id, extra = {}) => (await store.upsertTask({ ...base, external_id, title: external_id, ...extra })).id;
+  const ids = {
+    agent: await add('AGENT', { due_date: '2026-12-01' }),
+    broken: await add('BROKEN-PR', { source: 'github', kind: 'pr', pr_checks: 'failing' }),
+    fine: await add('FINE-PR', { source: 'github', kind: 'pr', pr_checks: 'passing', pr_review: 'approved' }),
+    assigned: await add('ASSIGNED', { assigned_at: '2026-12-13T10:00:00Z', assigned_by: 'Dana' }),
+    seen: await add('SEEN', { assigned_at: '2026-12-13T10:00:00Z', assigned_ack_at: '2026-12-13T11:00:00Z' })
+  };
+  await add('FOLLOW-UP', { hold: 'waiting', hold_status: 'Todo', follow_up_on: '2026-12-14', due_date: '2026-12-01' });
+  await add('WAITING', { hold: 'waiting', hold_status: 'Todo', follow_up_on: '2026-12-20', due_date: '2026-12-01' });
   await add('LATE', { due_date: '2026-12-10' });
   await add('LATEST', { due_date: '2026-12-01' });
   await add('PLANNED-LATE', { due_date: '2026-12-20', planned_for: '2026-12-12' });
-  await add('TODAY', { due_date: '2026-12-14' });
-  await add('SOON', { due_date: '2026-12-20' });
-  await add('NO-DATE');
+  await add('TODAY', { due_date: today });
   await add('REVIEW', { status: 'In Review' });
   await add('MARKED', { hold: 'in_review', hold_status: 'Todo' });
   await add('REVIEW-AND-LATE', { status: 'In Review', due_date: '2026-12-05' });
-  await add('WAITING-LATE', { hold: 'waiting', hold_status: 'Todo', due_date: '2026-12-01', follow_up_on: '2026-12-20' });
   await add('DONE-LATE', { state: 'done', due_date: '2026-12-01' });
-  const app = createApp({ store, apiAccessToken: 't', settings: {}, sync: async () => ({}) });
+  await store.saveThreads([{ task_id: ids.agent, thread_id: 't1', link: 'https://t3.example.com/thread/t1', status: 'needs_you' }]);
+  const notifier = { reviewRequests: async () => reviews, delivery: {} };
+  const app = createApp({ store, notifier, apiAccessToken: 't', settings: {}, sync: async () => ({}) });
   return (url) => inject(app, { method: 'GET', url: `/v1${url}`, headers: auth });
 }
 
-test('what needs attention is open tasks that are overdue or in review, the longest overdue first', async () => {
+const names = (section) => section.items.map((item) => (item.task ? item.task.external_id : `${item.request.repo}#${item.request.number}`));
+
+test('what needs attention is grouped by why, most blocking first, each task once', async () => {
   const get = await setup();
-  const found = (await get('/tasks?attention=true&today=2026-12-14')).json();
-  assert.deepEqual(found.map((task) => task.external_id), ['LATEST', 'REVIEW-AND-LATE', 'LATE', 'PLANNED-LATE', 'REVIEW', 'MARKED']);
-  assert.equal((await get('/tasks?attention=true&today=2026-12-14&limit=1')).json().length, 1);
+  const found = (await get(`/attention?today=${today}`)).json();
+  assert.deepEqual(found.sections.map((section) => [section.key, names(section)]), [
+    ['agents', ['AGENT']],
+    ['pull_requests', ['BROKEN-PR']],
+    ['reviews', ['acme/site#12']],
+    ['assigned', ['ASSIGNED']],
+    ['follow_up', ['FOLLOW-UP']],
+    ['overdue', ['LATEST', 'REVIEW-AND-LATE', 'LATE', 'PLANNED-LATE']],
+    ['in_review', ['REVIEW', 'MARKED']]
+  ]);
+  assert.equal(found.count, 11);
+  assert.equal(found.sections[0].title, 'Agents waiting on you');
   // A day later, what was due today is overdue.
-  assert.ok((await get('/tasks?attention=true&today=2026-12-15')).json().some((task) => task.external_id === 'TODAY'));
-  // Nothing is overdue or in review: an empty list, which is what hides the sidebar's item.
-  assert.equal((await get('/tasks?attention=true&today=2026-11-01&state=all')).json().filter((task) => task.hold !== 'in_review').length, 0);
+  const later = (await get('/attention?today=2026-12-15')).json();
+  assert.ok(later.sections.find((section) => section.key === 'overdue').items.some((item) => item.task.external_id === 'TODAY'));
 });
 
-test('attention needs the day it is today', async () => {
-  const get = await setup();
-  assert.equal((await get('/tasks?attention=true')).statusCode, 400);
-  assert.equal((await get('/tasks?attention=true&today=soon')).statusCode, 400);
+test('the count alone is what the sidebar asks for, and drafts are not asked of you', async () => {
+  const get = await setup({ reviews: [{ ...review, draft: true }] });
+  const summary = (await get(`/attention?today=${today}&summary=true`)).json();
+  assert.deepEqual(Object.keys(summary), ['count']);
+  assert.equal(summary.count, 10);
 });
 
-test('a waiting task is never overdue, and a finished one needs nothing', () => {
-  assert.equal(needsAttention({ state: 'open', hold: 'waiting', due_date: '2026-12-01', follow_up_on: '2026-12-20' }, '2026-12-14'), false);
-  assert.equal(needsAttention({ state: 'open', hold: 'waiting', follow_up_on: '2026-12-10' }, '2026-12-14'), false);
-  assert.equal(needsAttention({ state: 'done', hold: null, due_date: '2026-12-01' }, '2026-12-14'), false);
-  assert.equal(needsAttention({ state: 'active', hold: 'in_review' }, '2026-12-14'), true);
+test('nothing needing attention is an empty list, and the day is required', async () => {
+  const get = await setup({ reviews: [] });
+  assert.equal((await get('/attention?today=2020-01-01')).json().sections.some((section) => section.key === 'overdue'), false);
+  assert.equal((await get('/attention')).statusCode, 400);
+  assert.equal((await get('/attention?today=soon')).statusCode, 400);
+});
+
+test('a waiting task is never overdue, a finished one needs nothing, and late comes before in review', () => {
+  assert.equal(attentionOf({ state: 'open', hold: 'waiting', due_date: '2026-12-01', follow_up_on: '2026-12-20' }, today), null);
+  assert.equal(attentionOf({ state: 'open', hold: 'waiting', follow_up_on: '2026-12-14' }, today), 'follow_up');
+  assert.equal(attentionOf({ state: 'done', hold: null, due_date: '2026-12-01' }, today), null);
+  assert.equal(attentionOf({ state: 'active', hold: 'in_review', due_date: '2026-12-01' }, today), 'overdue');
+  assert.equal(attentionOf({ state: 'active', hold: 'in_review' }, today), 'in_review');
 });

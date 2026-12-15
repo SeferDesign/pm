@@ -296,7 +296,13 @@ private struct Sidebar: View {
             HStack(spacing: 10) {
                 Lucide(route.icon, size: 14 * Theme.scale).frame(width: 20).foregroundStyle(selected ? Theme.primary : Theme.secondary)
                 Text(route.title).font(.system(size: 14 * Theme.scale)).foregroundStyle(selected ? Theme.primary : Theme.secondary)
-                Spacer()
+                    .lineLimit(1).minimumScaleFactor(0.8)
+                Spacer(minLength: 4)
+                if route == .attention, session.attention.count > 0 {
+                    Text("\(session.attention.count)").font(.system(size: 11 * Theme.scale, weight: .medium)).monospacedDigit().foregroundStyle(.white)
+                        .padding(.horizontal, 5).padding(.vertical, 1).background(Theme.danger, in: Capsule())
+                        .accessibilityLabel("\(session.attention.count) \(session.attention.count == 1 ? "needs" : "need") you")
+                }
             }
             .padding(.horizontal, 10).frame(height: 32)
             .contentShape(Rectangle())

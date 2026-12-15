@@ -34,20 +34,20 @@ test('the preferences of someone who is signed out are not used, and not asked f
   assert.deepEqual(none.log, ['start /auth/session', 'end /auth/session']);
 });
 
-test('whether something needs attention is asked for with the rest, only for someone signed in', async () => {
+test('how many things need attention is asked for with the rest, only for someone signed in', async () => {
   const asked = (answer) => {
     const reader = api();
-    const get = async (path) => (path.startsWith('/tasks?') ? { data: answer } : reader.get(path));
-    return { reader, shell: readShellData({ ...reader, get, today: '2026-12-14' }) };
+    const get = async (path) => (path.startsWith('/attention?') ? answer : reader.get(path));
+    return readShellData({ ...reader, get, today: '2026-12-14' });
   };
-  assert.equal((await asked([{ id: 1 }]).shell).needsAttention, true);
-  assert.equal((await asked([]).shell).needsAttention, false);
-  // An answer the API could not give (an error, or an older server that ignores the question) shows nothing.
-  assert.equal((await asked({ error: 'x' }).shell).needsAttention, false);
+  assert.equal((await asked({ data: { count: 3 } })).attentionCount, 3);
+  assert.equal((await asked({ data: { count: 0 } })).attentionCount, 0);
+  // An answer the API could not give (an error, or an older server that does not know the question) shows nothing.
+  assert.equal((await asked({ error: 'x' })).attentionCount, 0);
   // Signed out, or no day to ask for: not asked.
   const reader = api({ user: null });
-  assert.equal((await readShellData({ ...reader, today: '2026-12-14' })).needsAttention, false);
+  assert.equal((await readShellData({ ...reader, today: '2026-12-14' })).attentionCount, 0);
   const noDay = api();
-  assert.equal((await readShellData(noDay)).needsAttention, false);
-  assert.equal(noDay.log.some((line) => line.includes('/tasks')), false);
+  assert.equal((await readShellData(noDay)).attentionCount, 0);
+  assert.equal(noDay.log.some((line) => line.includes('/attention')), false);
 });

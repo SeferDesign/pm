@@ -6,7 +6,7 @@ import { commentLimit, commentReaders, commentWriters } from '../comments.js';
 import { pullRequestDetails, rerunFailedChecks } from '../pulls.js';
 import { sqlTime } from '../db/store.js';
 import { keptStatus } from '../outcome.js';
-import { clearedHold, holdKinds, holdOf, needsAttention, scheduledDay } from '../holds.js';
+import { clearedHold, holdKinds, holdOf } from '../holds.js';
 import { taskForLink } from '../task-links.js';
 import { refreshOf, sourceNames } from '../sync.js';
 import { presentRun, statistics } from '../agent-runs.js';
@@ -42,16 +42,7 @@ export function tasksRoutes({ credentialsNow, fetch, findClient, findProject, fi
     const days = Number(value);
     return Number.isInteger(days) && days >= 1 && days <= 3650 ? days : fail(400, 'stale must be true, or a number of days from 1 to 3650');
   };
-  /** The open tasks that are overdue or in review, the longest overdue first; `limit` applies once they are narrowed (the store's read is a little wider). */
-  const attentionTasks = async (req) => {
-    const today = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.today || '')) ? String(req.query.today) : fail(400, 'attention needs today, as a day like 2026-12-14');
-    const found = (await store.listTasks({ attention: today, state: 'open', limit: 2000 })).filter((task) => needsAttention(task, today));
-    const overdueDay = (task) => (task.hold !== 'waiting' && scheduledDay(task) < today ? scheduledDay(task) : '9');
-    return found.sort((left, right) => overdueDay(left).localeCompare(overdueDay(right))).slice(0, Math.min(Math.max(Math.trunc(Number(req.query.limit)) || 500, 1), 2000));
-  };
   v1.get('/tasks', async (req, res) => {
-    // `attention=true&today=2026-12-14`: what needs you now, overdue first (oldest first) and then what is in review (see `needsAttention`).
-    if (req.query.attention === 'true') return res.json(await attentionTasks(req));
     const client = req.query.client ? await findClient(req.query.client) : null;
     const project = req.query.project && req.query.project !== 'none' ? await findProject(req.query.project) : null;
     const found = await store.listTasks({
