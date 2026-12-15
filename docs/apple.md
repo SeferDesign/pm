@@ -82,7 +82,7 @@ you review what it suggests (untick, edit, give any a due date, switch **Somewhe
 
 **Pictures in Markdown**: paste a picture into a note's or a description's text (a screenshot, or an image file copied in Finder; on iPhone and iPad the **Paste** in the text's menu) and it is shrunk
 (longest side 1600 pt, JPEG, or PNG when it has transparency), kept by pm and written into the text as `![image](address)`. A picture on a line of its own in any
-Markdown (`![alt](address)`, or just the address of one) shows as a thumbnail; tap it to see the whole picture, pinch to zoom, and **Open the original** from there. When the text has more than one picture, the lightbox steps between them (arrows at its sides, a swipe, or the left and right keys, with "2 of 3" at the top); a task's screenshots, which come from several places, are one gallery. The web app's lightbox does the same. One that cannot be loaded (behind another
+Markdown (`![alt](address)`, or just the address of one) shows as a thumbnail; tap it to see the whole picture (as large as the window allows), pinch to zoom, and **Open the original** from there. When the text has more than one picture, the lightbox steps between them (arrows at its sides, a swipe, or the left and right keys, with "2 of 3" at the top); a task's screenshots, which come from several places, are one gallery. The web app's lightbox does the same. One that cannot be loaded (behind another
 system's sign-in) shows as a link. The web app does the same, and also takes pictures dropped into the editor.
 
 A picture that lives in **Linear's own storage** (`https://uploads.linear.app/...`, what Linear makes of a picture pasted into an issue there, or re-hosts from an address) is private to Linear, so the apps

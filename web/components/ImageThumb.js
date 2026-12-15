@@ -41,7 +41,7 @@ export default function ImageThumb({ src, alt = '' }) {
       </button>
       <Dialog open={Boolean(gallery)} onOpenChange={(open) => !open && setGallery(null)}>
         <DialogContent
-          className="w-max max-w-[min(96vw,72rem)] gap-2 bg-black/90 p-3 text-white"
+          className="h-[96vh] max-h-[96vh] w-[96vw] max-w-none grid-rows-[minmax(0,1fr)_auto] gap-2 bg-black/90 p-3 text-white"
           onKeyDown={(event) => {
             if (event.key === 'ArrowLeft') { event.preventDefault(); step(-1); }
             if (event.key === 'ArrowRight') { event.preventDefault(); step(1); }
@@ -51,8 +51,8 @@ export default function ImageThumb({ src, alt = '' }) {
           <DialogDescription className="sr-only">The picture at its full size.</DialogDescription>
           {gallery ? (
             <>
-              <div className="relative">
-                <img key={shown} src={shown} alt={current.alt} referrerPolicy="no-referrer" className="mx-auto max-h-[80vh] max-w-full rounded object-contain" />
+              <div className="relative min-h-0">
+                <img key={shown} src={shown} alt={current.alt} referrerPolicy="no-referrer" className="size-full rounded object-contain" />
                 {gallery.items.length > 1 ? (
                   <>
                     <button type="button" aria-label="Previous picture" disabled={gallery.index === 0} onClick={() => step(-1)}

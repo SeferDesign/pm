@@ -338,6 +338,14 @@ struct ImageLightbox: View {
 
     private var current: GalleryPicture { pictures[index] }
 
+    #if os(macOS)
+    /// The size the lightbox takes on the Mac: most of the window it opens over (or of the screen), never less than it used to be.
+    private static var idealSize: CGSize {
+        let area = NSApp.keyWindow?.contentLayoutRect.size ?? NSScreen.main?.visibleFrame.size ?? CGSize(width: 1100, height: 780)
+        return CGSize(width: max(960, area.width * 0.94), height: max(680, area.height * 0.94))
+    }
+    #endif
+
     private func step(_ delta: Int) {
         let next = min(max(index + delta, 0), pictures.count - 1)
         guard next != index else { return }
@@ -389,7 +397,8 @@ struct ImageLightbox: View {
             .padding(6)
         }
         #if os(macOS)
-        .frame(minWidth: 640, idealWidth: 960, minHeight: 440, idealHeight: 680)
+        // Nearly as big as the window it opens over, so a landscape picture fills a landscape window.
+        .frame(minWidth: 640, idealWidth: Self.idealSize.width, minHeight: 440, idealHeight: Self.idealSize.height)
         #endif
         .accessibilityElement(children: .contain)
         .accessibilityLabel(current.title)
