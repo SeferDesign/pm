@@ -40,7 +40,7 @@ export default function TaskPictures({ task }) {
               ? <span>In the description of <a href={group.link} {...linkTarget(group.link)} className="hover:text-foreground hover:underline">pull request {pullRequestLabel(group.link)}</a></span>
               : <span>Sent by the agent in its thread</span>}
           </p>
-          <div className="markdown">
+          <div className="markdown flex flex-wrap items-start gap-2">
             {group.pictures.map((picture) => <ImageThumb key={picture.url} src={picture.url} alt={picture.alt} />)}
           </div>
         </div>

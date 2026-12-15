@@ -2,7 +2,7 @@ import { getApiData, getLinks } from '../../../lib/api.js';
 import NewNoteButton from '../../../components/NewNoteButton.js';
 import { NotesSection } from '../../../components/PmNotesList.js';
 import { Folder } from 'lucide-react';
-import { canComment, canHaveSubtasks, costText, linkTarget, mayHavePictures, plural, sourceLabels, sourceUrl, tokensText } from '../../../lib/format.js';
+import { canComment, canHaveSubtasks, linkTarget, mayHavePictures, sourceLabels, sourceUrl } from '../../../lib/format.js';
 import BrandIcon from '../../../components/BrandIcon.js';
 import { Badge } from '../../../components/ui/badge.js';
 import CopyButton from '../../../components/CopyButton.js';
@@ -13,7 +13,6 @@ import TaskComments from '../../../components/TaskComments.js';
 import TaskLaunchButtons from '../../../components/TaskLaunchButtons.js';
 import TaskPictures from '../../../components/TaskPictures.js';
 import TaskThreads from '../../../components/TaskThreads.js';
-import AgentRuns from '../../../components/AgentRuns.js';
 import AssignedToYou from '../../../components/AssignedToYou.js';
 import TaskList, { TaskRow } from '../../../components/TaskList.js';
 import NewTaskDialog from '../../../components/NewTaskDialog.js';
@@ -25,7 +24,7 @@ const repoName = (path) => String(path).replace(/\/+$/, '').split('/').pop() || 
 
 export default async function TaskPage({ params }) {
   const { id } = await params;
-  const [{ data: task, error }, links, notes, runs, usage] = await Promise.all([getApiData(`/tasks/${id}`), getLinks(), getApiData(`/notes/pm?task=${encodeURIComponent(id)}`), getApiData(`/tasks/${id}/runs`), getApiData(`/tasks/${id}/usage`)]);
+  const [{ data: task, error }, links, notes] = await Promise.all([getApiData(`/tasks/${id}`), getLinks(), getApiData(`/notes/pm?task=${encodeURIComponent(id)}`)]);
   if (error) return <Notice>{error}</Notice>;
   const href = sourceUrl(task, links);
 
@@ -46,21 +45,6 @@ export default async function TaskPage({ params }) {
         {task.section ? <><dt>Section</dt><dd>{task.section}</dd></> : null}
       </dl>
       <NotesSection notes={notes.data || []} new={<NewNoteButton task={task.id} />} empty="No notes on this task yet." />
-      {usage.data?.totals.total_tokens ? (
-        <section className="grid gap-1" data-testid="task-usage">
-          <h2 className="text-lg font-semibold">Agent usage</h2>
-          <p className="text-sm">
-            <span className="font-medium tabular-nums">{costText(usage.data.totals)}</span> estimated cost · {tokensText(usage.data.totals.total_tokens)} tokens
-            <span className="text-muted-foreground"> ({tokensText(usage.data.totals.input_tokens)} in, {tokensText(usage.data.totals.output_tokens)} out, {tokensText(usage.data.totals.cache_read_tokens + usage.data.totals.cache_creation_tokens)} cached) on <code>{usage.data.branch}</code>, over {plural(usage.data.by_day.length, 'day')}.</span>
-          </p>
-        </section>
-      ) : null}
-      {runs.data?.length ? (
-        <section className="grid gap-2">
-          <h2 className="text-lg font-semibold">Agent runs</h2>
-          <AgentRuns runs={runs.data} />
-        </section>
-      ) : null}
       {task.subtasks?.length || canHaveSubtasks(task) ? (
         <section className="grid gap-2">
           <div className="section-heading">

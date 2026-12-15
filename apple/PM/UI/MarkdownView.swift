@@ -244,7 +244,7 @@ struct TaskChip: View {
 
 /// A picture in Markdown as a thumbnail; tapping it opens the whole picture in a lightbox. One that will not load (behind another
 /// system's sign-in, say) shows as a link to where it is.
-private struct MarkdownImageThumb: View {
+struct MarkdownImageThumb: View {
     var alt: String
     var address: String
     /// The pictures shown together with this one (a text's own, or the ones a page gathers), which the lightbox steps through.

@@ -137,22 +137,6 @@ struct TaskThreadsSection: View {
     }
 }
 
-/// The runs made on a task, under its description. Nothing at all while it has none.
-struct AgentRunsSection: View {
-    var runs: [AgentRun]
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Divider().overlay(Theme.divider)
-            Text("Agent runs").font(Theme.heading)
-            ForEach(runs) { run in
-                AgentRunRow(run: run)
-                if run.id != runs.last?.id { Divider().overlay(Theme.divider) }
-            }
-        }
-    }
-}
-
 /// How agents did: the totals, runs by app, model and kind, and the latest runs.
 struct AgentRunsScreen: View {
     @State private var days = 90
