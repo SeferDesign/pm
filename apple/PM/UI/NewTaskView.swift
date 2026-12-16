@@ -399,6 +399,8 @@ struct NewTaskView: View {
         if session.projects.isEmpty {
             do {
                 projects = try await session.get("/projects") as [Project]
+            } catch is CancellationError {
+                return
             } catch {
                 self.error = error.localizedDescription
                 ready = true
@@ -444,6 +446,8 @@ struct NewTaskView: View {
             guard id == project else { return }
             use(found)
             if found.destinations.isEmpty, let problem = found.problems?.first { error = problem }
+        } catch is CancellationError {
+            // Choosing a project restarts this load, which cancels the one in flight: that is not a problem to show.
         } catch {
             if destinations == nil { self.error = error.localizedDescription }
         }
@@ -494,6 +498,7 @@ struct NewTaskView: View {
             session.show(.success, said, action: open)
             #endif
             close()
+        } catch is CancellationError {
         } catch {
             self.error = error.localizedDescription
         }
