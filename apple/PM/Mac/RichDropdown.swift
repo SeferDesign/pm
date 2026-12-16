@@ -24,8 +24,9 @@ private struct DropdownAnchor: NSViewRepresentable {
         let coordinator = context.coordinator
         coordinator.close = { isPresented = false }
         if isPresented {
-            if coordinator.panel == nil { coordinator.show(from: view, content: content) }
+            if coordinator.panel == nil && !coordinator.replaced { coordinator.show(from: view, content: content) }
         } else {
+            coordinator.replaced = false
             coordinator.hide()
         }
     }
@@ -35,10 +36,20 @@ private struct DropdownAnchor: NSViewRepresentable {
     final class Coordinator: NSObject {
         var panel: DropdownPanel?
         var close: () -> Void = {}
+        /// Another dropdown opened and took this one's place: it stays closed until its `isPresented` has been set back to false.
+        var replaced = false
         private var observer: NSObjectProtocol?
+        /// The list that is open, of which there is only ever one: opening another closes it.
+        private static weak var open: Coordinator?
 
         func show(from anchor: NSView, content: AnyView) {
             guard let window = anchor.window else { return }
+            if let other = Self.open, other !== self {
+                other.replaced = true
+                other.hide()
+                DispatchQueue.main.async { other.close() }
+            }
+            Self.open = self
             let host = NSHostingView(rootView: AnyView(
                 content
                     .background(Theme.raised)
@@ -82,6 +93,7 @@ private struct DropdownAnchor: NSViewRepresentable {
             observer = nil
             guard let panel else { return }
             self.panel = nil
+            if Self.open === self { Self.open = nil }
             panel.parent?.removeChildWindow(panel)
             panel.orderOut(nil)
         }

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ChevronDown, Plus, Rocket, UserRound, UserRoundX, X } from 'lucide-react';
 import { toast } from 'sonner';
@@ -15,7 +15,7 @@ import { Button } from './ui/button.js';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from './ui/dropdown-menu.js';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog.js';
 import { Input } from './ui/input.js';
-import MarkdownField from './MarkdownField.js';
+import MarkdownField, { PreviewToggle } from './MarkdownField.js';
 
 const remembered = 'pm.newTask';
 // A small field for the row of options: the dialog is as compact as Linear's.
@@ -54,6 +54,7 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
   const [body, setBody] = useState('');
   // The editor keeps its own text; a new key empties it after a task is made.
   const [bodyKey, setBodyKey] = useState(0);
+  const [previewing, setPreviewing] = useState(false);
   const [assignToMe, setAssignToMe] = useState(true);
   const [dueDate, setDueDate] = useState('');
   // What happens when an agent finishes this task: they start as the project's settings and can be changed for this one.
@@ -61,6 +62,16 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
   const [autoMerge, setAutoMerge] = useState(false);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState(null);
+  // The form is drawn invisible until its fields are in place (the client, project and place, the pull request boxes), so nothing is
+  // seen filling in; a slow answer shows it anyway after a moment.
+  const [loaded, setLoaded] = useState(false);
+  const [waited, setWaited] = useState(false);
+
+  useEffect(() => {
+    if (!open) { setLoaded(false); setWaited(false); return undefined; }
+    const timer = setTimeout(() => setWaited(true), 1200);
+    return () => clearTimeout(timer);
+  }, [open]);
 
   useEffect(() => {
     if (!open || parent) return undefined;
@@ -79,6 +90,7 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
       const wantedProject = own?.id ?? (fixedClient && fixedClient !== last.client ? null : last.project);
       setProjectId(String(options.find((item) => item.id === wantedProject)?.id ?? (options.length === 1 ? options[0].id : '')));
       setProblem(null);
+      setLoaded(true);
     }).catch((failure) => live && setProblem(failure.message));
     return () => { live = false; };
   }, [open, parent, fixedClient, fixedProject]);
@@ -155,6 +167,7 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
       setTitle('');
       setBody('');
       setBodyKey((key) => key + 1);
+      setPreviewing(false);
       setDueDate('');
       router.refresh();
       // The task is made either way: the launch reports its own result (and asks which folder, if the project has several).
@@ -166,7 +179,22 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
     }
   }
 
+  const ready = parent ? true : waited || (loaded && (!projectId || destinations !== null));
   const cannotCreate = busy || !title.trim() || (!parent && (!projectId || (destinations !== null && !destination)));
+
+  // ⌘↩ (Ctrl+↩) makes the task from anywhere in the form, the description included (where ↩ is a new line), as the main button does.
+  const formRef = useRef(null);
+  useEffect(() => {
+    if (!open || cannotCreate) return undefined;
+    const onKey = (event) => {
+      if (!(event.metaKey || event.ctrlKey) || event.key !== 'Enter') return;
+      event.preventDefault();
+      event.stopPropagation();
+      formRef.current?.requestSubmit();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [open, cannotCreate]);
 
   return (
     <>
@@ -175,7 +203,7 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
         <DialogContent className="max-w-2xl gap-0 p-0">
           <DialogTitle className="sr-only">{parent ? 'New Subtask' : 'New Task'}</DialogTitle>
           <DialogDescription className="sr-only">{parent ? 'Created at the same source as the task, next to it, as its subtask.' : 'Created at GitHub, ClickUp or Linear, wherever the project follows its tasks.'}</DialogDescription>
-          <form className="grid" onSubmit={(event) => create(event, true)}>
+          <form ref={formRef} className={cn('grid', !ready && 'pointer-events-none opacity-0')} onSubmit={(event) => create(event, true)}>
             <div className="grid gap-3 px-4 pb-3 pt-4">
               <div className="flex flex-wrap items-center gap-1.5 pr-6">
                 {parent ? (
@@ -190,7 +218,8 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
                   <RichSelect aria-label="Project" value={projectId} onValueChange={setProjectId} placeholder="Project" disabled={!clientSlug} className={chip}
                     options={projectOptions.map((item) => ({ value: String(item.id), label: item.name, icon: <ColorDot color={clientColor[clientSlug]} /> }))} />
                   {destinations?.length ? (
-                    <RichSelect aria-label="Create in" value={destination} onValueChange={setDestination} className={chip}
+                    // Rarely changed from here (it starts on where this project's tasks were last made): small grey text, no box until it is pointed at.
+                    <RichSelect aria-label="Create in" value={destination} onValueChange={setDestination} className={cn(chip, 'border-transparent bg-transparent text-muted-foreground shadow-none hover:border-input')}
                       options={destinations.map((item) => {
                         const { text, kind } = destinationParts(item);
                         return { value: keyOf(item), label: text, description: kind, icon: <BrandIcon source={item.source} title={sourceLabels[item.source]} /> };
@@ -200,7 +229,7 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
               </div>
               <Input value={title} onChange={(event) => setTitle(event.target.value)} autoFocus required maxLength={500} aria-label="Title" placeholder="Task title"
                 className="h-auto border-0 px-1 py-0 text-lg font-medium shadow-none focus-visible:ring-0" />
-              <MarkdownField key={bodyKey} value={body} onChange={setBody} ariaLabel="Description" placeholder="Add a description…" minHeight="8rem" compact />
+              <MarkdownField key={bodyKey} value={body} onChange={setBody} ariaLabel="Description" placeholder="Add a description…" minHeight="8rem" compact preview={previewing} />
               {problem ? <p className="text-sm text-danger" role="alert">{problem}</p> : null}
               {open && !parent && clients.length === 0 && !problem ? <p className="text-xs text-muted-foreground">Connect a project to GitHub, ClickUp or Linear first, and it will be listed here.</p> : null}
               <div className="flex flex-wrap items-center gap-1.5">
@@ -215,6 +244,7 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
                   <label className="flex items-center gap-1.5 px-1 text-xs" title="Open a pull request when an agent finishes this task. It starts as the project's setting."><input type="checkbox" checked={openPr} onChange={(event) => setOpenPr(event.target.checked)} /> Open a PR</label>
                   <label className="flex items-center gap-1.5 px-1 text-xs" title="Merge when an agent finishes this task. It starts as the project's setting."><input type="checkbox" checked={autoMerge} onChange={(event) => setAutoMerge(event.target.checked)} /> Merge</label>
                 </>}
+                <PreviewToggle preview={previewing} onChange={setPreviewing} className="ml-auto" />
               </div>
             </div>
             <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border px-3 py-2">

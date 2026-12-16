@@ -757,7 +757,12 @@ private struct DueChip: View {
             } label: {
                 DueField(task: task, editable: true, bordered: bordered)
             }
+            #if os(macOS)
+            // The system's borderless menu draws its label as a picture of itself (an oversized, soft icon); a button's menu draws it as it is.
+            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+            #else
             .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+            #endif
             .help("Change or remove the due date")
             .accessibilityLabel(DueField.value(task).map { "Due \($0). Change the due date" } ?? "Set a due date")
         } else if DueField.value(task) != nil {
@@ -811,6 +816,7 @@ private struct TaskDescription: View {
     @State private var saving = false
     @State private var text = ""
     @State private var selection = ""
+    @State private var previewing = false
     /// The text with a checkbox just ticked, shown at once while it is saved.
     @State private var ticked: String?
 
@@ -821,19 +827,27 @@ private struct TaskDescription: View {
         return { line in tick(line) }
     }
 
-    private func edit() { text = source; selection = ""; editing = true }
+    private func edit() { text = source; selection = ""; previewing = false; editing = true }
 
     /// No heading: the text follows the title, as in Linear. Edit is a pencil at its end; with nothing written there is a line to add it.
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if editing {
                 HStack {
+                    PreviewEye(on: $previewing)
                     Spacer()
                     Button("Cancel") { editing = false }.buttonStyle(.quiet).disabled(saving)
                     Button { save() } label: { Label("Save", icon: "check") }.buttonStyle(.prominent).disabled(saving || text == source)
                 }
-                MarkdownTextEditor(text: $text, selection: $selection)
-                    .frame(minHeight: 200)
+                Group {
+                    if previewing {
+                        ScrollView { if text.isBlank { Text("Nothing written yet.").font(Theme.small).foregroundStyle(Theme.secondary) } else { MarkdownView(source: text) } }
+                            .frame(maxWidth: .infinity, alignment: .leading).padding(12)
+                    } else {
+                        MarkdownTextEditor(text: $text, selection: $selection)
+                    }
+                }
+                .frame(minHeight: 200)
                     .clipShape(RoundedRectangle(cornerRadius: 6))
                     .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.divider))
             } else if source.isEmpty {

@@ -6,7 +6,7 @@ export DEVICE_ID SIMULATOR_ID
 
 help:
 	@printf '%s\n' \
-		'make build-mac           Build Debug for macOS without installing' \
+		'make build-mac           Build Debug for macOS without installing (signed with your team, so macOS keeps its permissions)' \
 		'make build-ios           Build Debug for the iOS Simulator without installing' \
 		'make test                Run the unit tests on the Mac (PM_LIVE_API=1 also reads the local stack)' \
 		'make test-contracts      Run only the check that the models decode the API's answers in contracts/ (the fast one)' \
@@ -24,8 +24,7 @@ help:
 		'make check               Check script syntax'
 
 build-mac:
-	xcodebuild -project $(PROJECT) -scheme $(SCHEME) -configuration Debug \
-		-destination 'platform=macOS' -derivedDataPath build/macos CODE_SIGNING_ALLOWED=NO build
+	./scripts/build_mac.sh
 
 build-ios:
 	xcodebuild -project $(PROJECT) -scheme $(SCHEME) -configuration Debug \
@@ -77,6 +76,8 @@ beta-ios:
 
 check:
 	bash -n scripts/install_mac.sh
+	bash -n scripts/build_mac.sh
+	bash -n scripts/local_signing.sh
 	bash -n scripts/install_simulator.sh
 	bash -n scripts/install_iphone.sh
 	bash -n scripts/load_env.sh

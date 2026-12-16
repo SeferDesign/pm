@@ -68,8 +68,8 @@ struct RootView: View {
         .onChange(of: sizeClass, initial: true) { _, size in router.compact = size == .compact }
         // "Show sidebar" on the iPhone's tabs brings the split view back with its sidebar open.
         .onChange(of: router.sidebarHidden) { _, hidden in if !hidden { columns = .all } }
-        .sheet(isPresented: $router.showNewTask, onDismiss: { router.newTaskText = ""; router.newTaskTitle = ""; router.newTaskSource = ""; router.newTaskClient = nil; router.newTaskProjectRef = nil; router.newTaskProjectId = nil }) {
-            NewTaskView(clientSlug: router.newTaskClient, projectId: router.newTaskProjectId, projectRef: router.newTaskProjectRef, prefill: router.newTaskText, prefillTitle: router.newTaskTitle, sourceText: router.newTaskSource).environment(session)
+        .sheet(isPresented: $router.showNewTask, onDismiss: { router.newTaskText = ""; router.newTaskTitle = ""; router.newTaskClient = nil; router.newTaskProjectRef = nil; router.newTaskProjectId = nil }) {
+            NewTaskView(clientSlug: router.newTaskClient, projectId: router.newTaskProjectId, projectRef: router.newTaskProjectRef, prefill: router.newTaskText, prefillTitle: router.newTaskTitle).environment(session)
         }
         #endif
     }

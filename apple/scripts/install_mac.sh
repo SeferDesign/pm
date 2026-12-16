@@ -9,6 +9,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 APPLE_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 source "$SCRIPT_DIR/version.sh"
 source "$SCRIPT_DIR/quiet.sh"
+source "$SCRIPT_DIR/local_signing.sh"
+use_local_signing "$APPLE_DIR"
 DESTINATION_DIR="${DESTINATION_DIR:-/Applications}"
 
 if ! command -v xcodebuild >/dev/null 2>&1; then
@@ -25,8 +27,10 @@ release_version_settings
 # 35s for whole-module). It gives up some cross-file inlining, which a local install does not need; `make beta` keeps whole-module.
 SPEED=(SWIFT_COMPILATION_MODE=incremental)
 SIGNING=(CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO)
-if grep -qs '^DEVELOPMENT_TEAM *= *[A-Z0-9]' "$APPLE_DIR/PM/LocalSigning.xcconfig"; then
+if has_signing_team "$APPLE_DIR"; then
   SIGNING=(-allowProvisioningUpdates)
+else
+  echo "No DEVELOPMENT_TEAM in PM/LocalSigning.xcconfig: this install is signed ad hoc, so macOS will ask for its permissions again (Accessibility, microphone...) after each install." >&2
 fi
 
 run_quiet "Building PM (Release)" xcodebuild \
