@@ -42,7 +42,7 @@ struct NoteTasksView: View {
     @State private var saving = false
     @State private var error: String?
 
-    /// Set when the tasks come from text rather than a note (New task's "Make tasks from text"): called with what to tell the person once they are made, so the form behind confirms them and closes.
+    /// Set when the tasks come from text rather than a note (New task's "Detect Tasks"): called with what to tell the person once they are made, so the form behind confirms them and closes.
     var onCreated: ((String) -> Void)?
     private var fromNote: Bool { onCreated == nil }
 

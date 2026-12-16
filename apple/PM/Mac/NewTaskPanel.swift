@@ -2,7 +2,7 @@
 import AppKit
 import SwiftUI
 
-/// The New task form in a window of its own that floats above other apps: opened by its global shortcut (or from the launcher) so a
+/// The New task form in a window of its own that floats above other apps, with no title bar or buttons, like the launcher: opened by its global shortcut (or from the launcher) so a
 /// task can be made without switching to pm. It starts empty each time, on the last client and project you used, except that
 /// the shortcut starts it from the text you had selected in the other app: a short selection is the title, a longer one the
 /// description (with a title written for it).
@@ -10,14 +10,18 @@ final class NewTaskPanel: NSPanel {
     static let shared = NewTaskPanel()
 
     private init() {
-        super.init(contentRect: NSRect(x: 0, y: 0, width: 480, height: 560),
-                   styleMask: [.titled, .closable, .nonactivatingPanel, .utilityWindow],
+        super.init(contentRect: NSRect(x: 0, y: 0, width: 620, height: 340),
+                   styleMask: [.borderless, .nonactivatingPanel, .fullSizeContentView],
                    backing: .buffered, defer: true)
         title = "New task"
         isFloatingPanel = true
         level = .floating
         collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        isOpaque = false
+        backgroundColor = .clear
+        hasShadow = true
         hidesOnDeactivate = false
+        isMovableByWindowBackground = true
         isReleasedWhenClosed = false
     }
 
@@ -66,10 +70,10 @@ final class NewTaskPanel: NSPanel {
         // A fresh form each time, not what was left in it.
         contentView = NSHostingView(rootView: NewTaskView(clientSlug: clientSlug, projectId: projectId, projectRef: projectRef, prefill: details, prefillTitle: title, writeTitle: writeTitle, sourceText: sourceText, onClose: { [weak self] in self?.close() })
             .environment(Shared.session).environment(Shared.router).softFocus())
-        setContentSize(NSSize(width: 480, height: 560))
+        setContentSize(NSSize(width: 620, height: 340))
         let screen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
         if let frame = screen?.visibleFrame {
-            setFrameOrigin(NSPoint(x: frame.midX - self.frame.width / 2, y: frame.maxY - frame.height * 0.12 - self.frame.height))
+            setFrameOrigin(NSPoint(x: frame.midX - self.frame.width / 2, y: frame.maxY - frame.height * 0.2 - self.frame.height))
         }
         makeKeyAndOrderFront(nil)
     }

@@ -79,14 +79,14 @@ struct SnapshotTests {
         #endif
     }
 
-    /// New task opened from selected text offers "Make tasks from text"; what AI proposed is then reviewed like a note's tasks (the Mac only).
+    /// New task opened from selected text offers "Detect Tasks"; what AI proposed is then reviewed like a note's tasks (the Mac only).
     @Test @MainActor func newTaskFromSelectedText() async {
         #if os(macOS)
         let text = "- Call Dana about the invoice\n- Send the revised quote by Friday\n- Book the venue for the kickoff"
-        let form = NewTaskView(prefill: text, sourceText: text)
+        let form = NewTaskView(prefill: text, prefillTitle: "Follow up on the kickoff", sourceText: text)
         let proposed = NoteTasksView(tasks: [.init(title: "Call Dana about the invoice", body: nil), .init(title: "Send the revised quote by Friday", body: "Dana wants it before the kickoff."), .init(title: "Book the venue for the kickoff", body: nil)], projectId: nil, onCreated: { _ in })
         for dark in [false, true] {
-            await renderInWindow(form, name: "new-task-from-text", dark: dark, size: CGSize(width: 640, height: 700))
+            await renderInWindow(form, name: "new-task-from-text", dark: dark, size: CGSize(width: 620, height: 340))
             await renderInWindow(proposed, name: "tasks-from-text", dark: dark, size: CGSize(width: 540, height: 600))
         }
         #endif

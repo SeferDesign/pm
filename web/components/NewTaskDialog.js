@@ -2,20 +2,24 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Plus, Rocket, UserRound, UserRoundX, X } from 'lucide-react';
+import { ChevronDown, Plus, Rocket, UserRound, UserRoundX, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { sourceLabels, today } from '../lib/format.js';
 import { launch } from '../lib/launch.js';
+import { cn } from '../lib/utils.js';
 import BrandIcon from './BrandIcon.js';
 import RichSelect, { ColorDot } from './RichSelect.js';
 import { destinationKey as keyOf, destinationParts, supportsDueDate } from '../lib/destinations.js';
 import { Button } from './ui/button.js';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from './ui/dropdown-menu.js';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog.js';
 import { Input } from './ui/input.js';
 import MarkdownField from './MarkdownField.js';
 
 const remembered = 'pm.newTask';
+// A small field for the row of options: the dialog is as compact as Linear's.
+const chip = 'h-7 w-auto max-w-56 gap-1.5 px-2 text-xs [&_svg]:size-3.5';
 const connected = (project) => Boolean(project.github_repo || project.clickup_targets?.length || project.linear_targets?.length);
 
 function lastChoice() {
@@ -121,11 +125,11 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
     setProjectId(options.length === 1 ? String(options[0].id) : '');
   }
 
-  async function create(event) {
+  // `start` says whether an agent starts too: the main button's, or the menu's "Create task" (false).
+  async function create(event, start) {
     event.preventDefault();
     const chosen = destinations?.find((item) => keyOf(item) === destination);
-    // The button that submitted the form says whether an agent starts too.
-    const startAgent = !parent && canStartAgent && event.nativeEvent?.submitter?.value === 'start';
+    const startAgent = !parent && canStartAgent && start;
     const repos = chosenProject?.repos;
     setBusy(true);
     setProblem(null);
@@ -168,81 +172,70 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
     <>
       {controlled ? null : <Button type="button" variant={variant} size={size} onClick={() => setOpen(true)}><Plus aria-hidden="true" /> {label}</Button>}
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-w-4xl">
-          <DialogTitle>{parent ? 'New Subtask' : 'New Task'}</DialogTitle>
-          <DialogDescription>{parent ? 'Created at the same source as the task, next to it, as its subtask.' : 'Created at GitHub, ClickUp or Linear, wherever the project follows its tasks.'}</DialogDescription>
-          <form className="grid gap-3" onSubmit={create}>
-            {parent ? (
-              <p className="flex items-center gap-2 text-sm">
-                <span className="form-label">Subtask of</span>
-                <BrandIcon source={parent.source} title={sourceLabels[parent.source]} className="size-3.5" />
-                <span className="min-w-0 truncate">{parent.title}</span>
-              </p>
-            ) : <>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="grid gap-1 text-sm">
-                <span className="form-label">Client</span>
-                <RichSelect aria-label="Client" value={clientSlug} onValueChange={chooseClient} placeholder="Choose a client…"
-                  options={clients.map((item) => ({ value: item.slug, label: item.name, icon: <ColorDot color={item.color} /> }))} />
+        <DialogContent className="max-w-2xl gap-0 p-0">
+          <DialogTitle className="sr-only">{parent ? 'New Subtask' : 'New Task'}</DialogTitle>
+          <DialogDescription className="sr-only">{parent ? 'Created at the same source as the task, next to it, as its subtask.' : 'Created at GitHub, ClickUp or Linear, wherever the project follows its tasks.'}</DialogDescription>
+          <form className="grid" onSubmit={(event) => create(event, true)}>
+            <div className="grid gap-3 px-4 pb-3 pt-4">
+              <div className="flex flex-wrap items-center gap-1.5 pr-6">
+                {parent ? (
+                  <p className="flex min-w-0 items-center gap-2 text-sm">
+                    <span className="text-muted-foreground">Subtask of</span>
+                    <BrandIcon source={parent.source} title={sourceLabels[parent.source]} className="size-3.5" />
+                    <span className="min-w-0 truncate">{parent.title}</span>
+                  </p>
+                ) : <>
+                  <RichSelect aria-label="Client" value={clientSlug} onValueChange={chooseClient} placeholder="Client" className={chip}
+                    options={clients.map((item) => ({ value: item.slug, label: item.name, icon: <ColorDot color={item.color} /> }))} />
+                  <RichSelect aria-label="Project" value={projectId} onValueChange={setProjectId} placeholder="Project" disabled={!clientSlug} className={chip}
+                    options={projectOptions.map((item) => ({ value: String(item.id), label: item.name, icon: <ColorDot color={clientColor[clientSlug]} /> }))} />
+                  {destinations?.length ? (
+                    <RichSelect aria-label="Create in" value={destination} onValueChange={setDestination} className={chip}
+                      options={destinations.map((item) => {
+                        const { text, kind } = destinationParts(item);
+                        return { value: keyOf(item), label: text, description: kind, icon: <BrandIcon source={item.source} title={sourceLabels[item.source]} /> };
+                      })} />
+                  ) : null}
+                </>}
               </div>
-              <div className="grid gap-1 text-sm">
-                <span className="form-label">Project</span>
-                <RichSelect aria-label="Project" value={projectId} onValueChange={setProjectId} placeholder="Choose a project…" disabled={!clientSlug}
-                  options={projectOptions.map((item) => ({ value: String(item.id), label: item.name, icon: <ColorDot color={clientColor[clientSlug]} /> }))} />
-              </div>
-            </div>
-            {destinations && destinations.length > 1 ? (
-              <div className="grid gap-1 text-sm">
-                <span className="form-label">Create in</span>
-                <RichSelect aria-label="Create in" value={destination} onValueChange={setDestination}
-                  options={destinations.map((item) => {
-                    const { text, kind } = destinationParts(item);
-                    return { value: keyOf(item), label: text, description: kind, icon: <BrandIcon source={item.source} title={sourceLabels[item.source]} /> };
-                  })} />
-              </div>
-            ) : destinations?.length === 1 ? (
-              <p className="flex items-center gap-2 text-xs text-muted-foreground">
-                <BrandIcon source={destinations[0].source} title={sourceLabels[destinations[0].source]} className="size-3.5" /> Created in {destinationParts(destinations[0]).text}
-              </p>
-            ) : null}
-            </>}
-            <label className="grid gap-1 text-sm">
-              <span className="form-label">Title</span>
-              <Input value={title} onChange={(event) => setTitle(event.target.value)} autoFocus required maxLength={500} />
-            </label>
-            <div className="grid gap-1 text-sm">
-              <span className="form-label">Description</span>
-              <MarkdownField key={bodyKey} value={body} onChange={setBody} ariaLabel="Description" placeholder="What needs doing, and why?" />
-            </div>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="grid gap-1 text-sm">
-                <span className="form-label">Assign to</span>
-                <RichSelect aria-label="Assign to" value={assignToMe ? 'me' : 'nobody'} onValueChange={(next) => setAssignToMe(next === 'me')}
+              <Input value={title} onChange={(event) => setTitle(event.target.value)} autoFocus required maxLength={500} aria-label="Title" placeholder="Task title"
+                className="h-auto border-0 px-1 py-0 text-lg font-medium shadow-none focus-visible:ring-0" />
+              <MarkdownField key={bodyKey} value={body} onChange={setBody} ariaLabel="Description" placeholder="Add a description…" minHeight="8rem" compact />
+              {problem ? <p className="text-sm text-danger" role="alert">{problem}</p> : null}
+              {open && !parent && clients.length === 0 && !problem ? <p className="text-xs text-muted-foreground">Connect a project to GitHub, ClickUp or Linear first, and it will be listed here.</p> : null}
+              <div className="flex flex-wrap items-center gap-1.5">
+                <RichSelect aria-label="Assign to" value={assignToMe ? 'me' : 'nobody'} onValueChange={(next) => setAssignToMe(next === 'me')} className={chip}
                   options={[{ value: 'me', label: meName ? `Me (${meName})` : 'Me', icon: <UserRound /> }, { value: 'nobody', label: 'Nobody', icon: <UserRoundX /> }]} />
-              </div>
-              <label className="grid gap-1 text-sm">
-                <span className="form-label">Due date <span className="font-normal text-muted-foreground">(optional)</span></span>
-                <span className="flex gap-2">
-                  <Input type="date" value={dueDateAllowed ? dueDate : ''} onChange={(event) => setDueDate(event.target.value)} disabled={!dueDateAllowed} aria-label="Due date" />
-                  <Button type="button" variant="outline" onClick={() => setDueDate(today())} disabled={!dueDateAllowed || dueDate === today()}>Today</Button>
+                <span className="flex items-center gap-1">
+                  <input type="date" value={dueDateAllowed ? dueDate : ''} onChange={(event) => setDueDate(event.target.value)} disabled={!dueDateAllowed} aria-label="Due date"
+                    title={dueDateAllowed ? undefined : 'GitHub issues have no due date.'} className={cn(chip, 'rounded-md border border-input bg-background disabled:cursor-not-allowed disabled:opacity-50')} />
+                  <Button type="button" variant="ghost" size="sm" className="h-7 px-2" onClick={() => setDueDate(today())} disabled={!dueDateAllowed || dueDate === today()}>Today</Button>
                 </span>
-                {!dueDateAllowed ? <span className="text-xs text-muted-foreground">GitHub issues have no due date.</span> : null}
-              </label>
+                {parent ? null : <>
+                  <label className="flex items-center gap-1.5 px-1 text-xs" title="Open a pull request when an agent finishes this task. It starts as the project's setting."><input type="checkbox" checked={openPr} onChange={(event) => setOpenPr(event.target.checked)} /> Open a PR</label>
+                  <label className="flex items-center gap-1.5 px-1 text-xs" title="Merge when an agent finishes this task. It starts as the project's setting."><input type="checkbox" checked={autoMerge} onChange={(event) => setAutoMerge(event.target.checked)} /> Merge</label>
+                </>}
+              </div>
             </div>
-            {parent ? null : <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
-              <label className="flex items-center gap-2"><input type="checkbox" checked={openPr} onChange={(event) => setOpenPr(event.target.checked)} /> Open a pull request when done</label>
-              <label className="flex items-center gap-2"><input type="checkbox" checked={autoMerge} onChange={(event) => setAutoMerge(event.target.checked)} /> Merge when done</label>
-            </div>}
-            {problem ? <p className="text-sm text-danger" role="alert">{problem}</p> : null}
-            {open && !parent && clients.length === 0 && !problem ? <p className="text-xs text-muted-foreground">Connect a project to GitHub, ClickUp or Linear first, and it will be listed here.</p> : null}
-            <div className="flex flex-wrap justify-end gap-2">
-              <Button type="button" variant="ghost" onClick={() => setOpen(false)}><X aria-hidden="true" /> Cancel</Button>
-              <Button type="submit" name="intent" value="create" disabled={cannotCreate}><Plus aria-hidden="true" /> {busy ? 'Creating…' : parent ? 'Create subtask' : 'Create task'}</Button>
-              {parent ? null : (
-                <Button type="submit" name="intent" value="start" variant="outline" disabled={cannotCreate || !canStartAgent}
-                  title={canStartAgent ? 'Make the task and start an agent on it' : 'Set the project\'s repository folder first, so an agent has somewhere to work'}>
-                  <Rocket aria-hidden="true" /> Create task &amp; start agent
-                </Button>
+            <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border px-3 py-2">
+              <Button type="button" variant="ghost" size="sm" onClick={() => setOpen(false)}><X aria-hidden="true" /> Cancel</Button>
+              {!parent && canStartAgent ? (
+                // One button, as Gmail's Send: "Create & start" (a task and an agent on it), with an arrow at its end that drops down "Create task" alone.
+                <div className="flex">
+                  <Button type="submit" size="sm" className="rounded-r-none" disabled={cannotCreate} title="Make the task and start an agent on it">
+                    <Rocket aria-hidden="true" /> {busy ? 'Creating…' : 'Create & start'}
+                  </Button>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild disabled={cannotCreate}>
+                      <Button type="button" size="sm" className="rounded-l-none border-l border-primary-foreground/30 px-2" aria-label="More ways to create"><ChevronDown aria-hidden="true" /></Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem onSelect={(event) => create(event, false)}><Plus aria-hidden="true" /> Create task <span className="ml-3 text-xs text-muted-foreground">No agent</span></DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </div>
+              ) : (
+                <Button type="submit" size="sm" disabled={cannotCreate}><Plus aria-hidden="true" /> {busy ? 'Creating…' : parent ? 'Create subtask' : 'Create task'}</Button>
               )}
             </div>
           </form>
