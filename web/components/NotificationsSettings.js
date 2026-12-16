@@ -1,13 +1,14 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { BellOff, BellRing, Eye, Laptop, Mail, Send, Smartphone } from 'lucide-react';
+import { BellOff, BellRing, Eye, Laptop, Mail, Send, Smartphone, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
+import { clientColor } from '../lib/format.js';
 import {
-  ago, browserChangeEvent, browserStorageKey, channelLabels, newestId, readBrowserSetting, sectionCount, setupProblem, testLines, wantsPush
+  ago, applyProjectSkips, browserChangeEvent, browserStorageKey, channelLabels, newestId, readBrowserSetting, sectionCount, setupProblem, testLines, toggleSkip, wantsPush
 } from '../lib/notifications.js';
-import RichSelect from './RichSelect.js';
+import RichSelect, { ColorDot } from './RichSelect.js';
 import { Alert, AlertDescription } from './ui/alert.js';
 import { Badge } from './ui/badge.js';
 import { Button } from './ui/button.js';
@@ -61,7 +62,56 @@ function DigestView({ digest }) {
   );
 }
 
-export default function NotificationsSettings({ initial, initialInbox }) {
+/** Per project: which kinds of notification to skip for it. A project added here shows its row even before anything is ticked. */
+function ProjectSkips({ settings, projects, onChange }) {
+  const [added, setAdded] = useState([]);
+  const skips = settings.project_skips || {};
+  const ids = [...new Set([...Object.keys(skips), ...added])];
+  const byId = new Map(projects.map((project) => [String(project.id), project]));
+  const types = settings.project_event_types || [];
+  const options = projects.filter((project) => !ids.includes(String(project.id))).map((project) => ({
+    value: String(project.id), label: project.name, description: project.client_name, icon: <ColorDot color={clientColor({ client_color: project.client_color })} />
+  }));
+  return (
+    <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-2">
+      <span className="form-label">Skip for a project</span>
+      <p className="text-sm text-muted-foreground">Turn off some kinds of notification for one project (mentions on a noisy repository, say) and keep hearing about the rest.</p>
+      {ids.map((id) => {
+        const project = byId.get(id);
+        const skipped = skips[id] || [];
+        const name = project ? project.name : `Project ${id}`;
+        return (
+          <div key={id} className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1.5 rounded-md border p-3" role="group" aria-label={`Skip for ${name}`}>
+            <div className="flex min-w-0 items-center gap-2">
+              <ColorDot color={clientColor({ client_color: project?.client_color })} />
+              <span className="min-w-0 flex-1 truncate text-sm font-medium">{name}{project?.client_name ? <span className="font-normal text-muted-foreground"> · {project.client_name}</span> : null}</span>
+              <Button type="button" variant="ghost" size="icon" aria-label={`Stop skipping anything for ${name}`}
+                onClick={() => { setAdded(added.filter((other) => other !== id)); if (skipped.length) onChange({ [id]: [] }); }}>
+                <X />
+              </Button>
+            </div>
+            <div className="flex flex-wrap gap-x-4 gap-y-1">
+              {types.map((type) => (
+                <label key={type.key} className="flex items-center gap-2 text-sm" title={type.description}>
+                  <input type="checkbox" className="size-4" checked={skipped.includes(type.key)}
+                    onChange={(event) => onChange({ [id]: toggleSkip(skipped, type.key, event.target.checked) })} />
+                  {type.label}
+                </label>
+              ))}
+            </div>
+          </div>
+        );
+      })}
+      {!ids.length ? <p className="text-sm text-muted-foreground">Nothing is skipped for any project.</p> : null}
+      {options.length ? (
+        <RichSelect className="w-full sm:w-72" aria-label="Add a project to skip notifications for" value="" placeholder="Add a project…" options={options}
+          onValueChange={(id) => setAdded([...added, id])} />
+      ) : null}
+    </div>
+  );
+}
+
+export default function NotificationsSettings({ initial, initialInbox, projects = [] }) {
   const [settings, setSettings] = useState(initial);
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
@@ -88,7 +138,7 @@ export default function NotificationsSettings({ initial, initialInbox }) {
 
   async function save(changes) {
     const before = settings;
-    setSettings({ ...settings, ...changes, events: { ...settings.events, ...changes.events } });
+    setSettings({ ...settings, ...changes, events: { ...settings.events, ...changes.events }, project_skips: applyProjectSkips(settings.project_skips, changes.project_skips) });
     setSaving(true);
     try {
       setSettings(await apiFetch('/notifications/settings', { method: 'PATCH', body: changes }));
@@ -182,6 +232,8 @@ export default function NotificationsSettings({ initial, initialInbox }) {
               ))}
             </div>
           </div>
+
+          <ProjectSkips settings={settings} projects={projects} onChange={(project_skips) => save({ project_skips })} />
 
           <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-1">
             <Toggle label="Morning digest" description="One message with today's plan, what is overdue, pull requests waiting on you and what changed overnight. Nothing is sent on a morning with nothing in it."

@@ -380,7 +380,8 @@ When **Start Agent** (or **Start a new agent**) starts or reopens a T3 Code thre
 *Settings → Notifications* (a topic of Settings on the Mac, the iPhone and the iPad) holds
 your choices, which are the same ones the web app changes ([notifications.md](notifications.md)): **how** you are
 told (push, email, both or neither; nothing is sent until you choose), **what** (review requests, your pull requests, overdue
-tasks, assignments, agents, failing sources), the **daily digest** and its time, and **quiet hours**. *Send a test* sends to the
+tasks, assignments, agents, failing sources), which of those to **skip for a project** (*Skip for a project*: add a project, tick
+what to skip for it), the **daily digest** and its time, and **quiet hours**. *Send a test* sends to the
 channels you chose and says what happened to each, *Preview* and *Send now* show or send the morning digest, and **Recent** lists
 what pm has told you (the new ones marked; tap one to open its task or page, or a pull request in the browser).
 

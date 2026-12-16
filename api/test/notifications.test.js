@@ -261,6 +261,37 @@ test('event types can be switched off, and several at once are one message', asy
   assert.deepEqual(messagesFor([{ id: 1, kind: 'agent', title: 'a', created_at: 'x' }]).map((message) => message.title), ['a']);
 });
 
+test('an event type can be skipped for one project, and the rest of that project is still told', async () => {
+  const { store, notifier, one, two, mail, project } = await setup();
+  await choose(one, { channel: 'email' });
+  await choose(two, { channel: 'email' });
+  assert.deepEqual((await one('GET', '/notifications/settings')).json().project_skips, {});
+  const saved = (await choose(one, { project_skips: { [project.id]: ['mention', 'agent'] } })).json();
+  assert.deepEqual(saved.project_skips, { [project.id]: ['mention', 'agent'] });
+  assert.deepEqual(saved.project_event_types.map((type) => type.key), ['review_requested', 'mention', 'pr_update', 'overdue', 'assigned', 'agent']);
+  await store.recordNotification({ kind: 'mention', title: 'Sam mentioned you', key: 'm1', project_id: project.id });
+  await store.recordNotification({ kind: 'mention', title: 'Sam mentioned you elsewhere', key: 'm2', project_id: project.id + 1 });
+  await store.recordNotification({ kind: 'overdue', title: 'Overdue: x', key: 'o1', project_id: project.id });
+  await notifier.tick();
+  const titles = (to) => mail.filter((sent) => sent.to === to).flatMap((sent) => sent.message.items.map((item) => item.title));
+  assert.deepEqual(titles('user1@example.test'), ['Sam mentioned you elsewhere', 'Overdue: x'], 'skipped for the project, told for the others');
+  assert.equal(titles('user2@example.test').length, 3, 'a skip is one person\'s choice');
+  const inbox = (await one('GET', '/notifications')).json();
+  assert.deepEqual(inbox.notifications.map((item) => item.title).sort(), ['Overdue: x', 'Sam mentioned you elsewhere']);
+  // Naming a project again replaces its list, an empty list takes it off, and a project not named keeps its own.
+  await choose(one, { project_skips: { [project.id + 1]: ['overdue'] } });
+  assert.deepEqual((await choose(one, { project_skips: { [project.id]: [] } })).json().project_skips, { [project.id + 1]: ['overdue'] });
+  assert.equal((await choose(one, { channel: 'both' })).json().project_skips[project.id + 1][0], 'overdue', 'other changes leave the skips alone');
+});
+
+test('project skips are checked', () => {
+  assert.throws(() => normalizeNotificationSettings({ project_skips: { abc: ['mention'] } }), /not a project id/);
+  assert.throws(() => normalizeNotificationSettings({ project_skips: { 3: ['source'] } }), /cannot be skipped for a project/);
+  assert.throws(() => normalizeNotificationSettings({ project_skips: { 3: 'mention' } }), /needs a list/);
+  assert.throws(() => normalizeNotificationSettings({ project_skips: [] }), /must be an object/);
+  assert.deepEqual(normalizeNotificationSettings({ project_skips: { 3: ['agent', 'mention', 'agent'] } }).project_skips, { 3: ['mention', 'agent'] });
+});
+
 test('quiet hours hold notifications until they end; a stale one is dropped', async () => {
   const { store, notifier, one, mail, clock } = await setup({ now: new Date('2026-12-08T23:00:00Z') });
   await choose(one, { channel: 'email' });
