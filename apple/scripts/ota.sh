@@ -14,7 +14,7 @@
 # is signed for development, so it installs only on registered devices, with the sandbox push service like any Xcode run.
 # When it is up, pm also pushes a notification to the iPhone; tapping it opens the install prompt (OTA_NOTIFY=0 skips that).
 # It stops serving by itself after OTA_MINUTES (default 10; 0 keeps it up), and each send starts the time again.
-# OTA_PORT (default 38443) is the HTTPS port on your tailnet name. The files come from a small web server on 127.0.0.1
+# OTA_PORT (default 38443; never 443, which is left alone) is the HTTPS port on your tailnet name. The files come from a small web server on 127.0.0.1
 # (OTA_LOCAL_PORT, default 38444) because the Tailscale app is sandboxed and cannot read your folders itself. The Mac has to be
 # awake and online while the phone installs; after a restart, run this again with OTA_BUILD=0 to serve the last build.
 set -euo pipefail
@@ -41,6 +41,12 @@ if [[ ! "$PORT" =~ ^[0-9]+$ || ! "$LOCAL_PORT" =~ ^[0-9]+$ ]]; then
   echo "OTA_PORT and OTA_LOCAL_PORT must be port numbers." >&2
   exit 64
 fi
+# 443 is the tailnet name's default HTTPS port, which pm, or anything else already served with `tailscale serve`, may be using.
+# This script never takes it over (not to serve, and not to turn off on stop).
+if [[ "$PORT" == "443" ]]; then
+  echo "OTA_PORT cannot be 443: that port is left alone so it never conflicts with anything else on your tailnet. Use another (default 38443)." >&2
+  exit 64
+fi
 
 # The App Store build of Tailscale keeps its command inside the app.
 TAILSCALE="$(command -v tailscale || true)"
@@ -62,8 +68,7 @@ if [[ -z "$HOST" ]]; then
   echo "Tailscale is not connected, or HTTPS certificates are off for your tailnet (admin console -> DNS -> HTTPS Certificates)." >&2
   exit 1
 fi
-URL="https://$HOST"
-[[ "$PORT" == "443" ]] || URL="$URL:$PORT"
+URL="https://$HOST:$PORT"
 
 # Stops this script's local server, whichever checkout started it (a worktree and the main checkout share the port, and each keeps
 # its own pid file): the one in the pid file, and anything on the port that is one of ours (it has "ipa_downloads" in its command).

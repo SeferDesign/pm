@@ -326,7 +326,7 @@ Tailscale on, open the address it prints (`https://<this-mac>.<tailnet>.ts.net:3
 the one already there, with no cable, no TestFlight and no waiting for processing (seconds to build, seconds to install).
 Add that page to the Home Screen once and it is the same two taps every time. Needs Tailscale on the Mac with **HTTPS Certificates**
 turned on (admin console, DNS), the phone registered on your developer account (a first `make install-iphone` does that), and the
-Mac awake and online. Like `make install-iphone` it is a development build, so push uses the sandbox service. `OTA_PORT` (38443) and
+Mac awake and online. Like `make install-iphone` it is a development build, so push uses the sandbox service. `OTA_PORT` (38443; the script refuses 443, so it never takes over a port something else serves) and
 `OTA_LOCAL_PORT` change the ports; `OTA_BUILD=0 make send-iphone` serves the last build again (after a restart); `make
 send-iphone-stop` stops serving. It does so by itself after `OTA_MINUTES` (10; 0 keeps it up), since a build is only needed for a few
 minutes and is on your tailnet while it is served: each `make send-iphone` starts the time again, and once it is over the page and
