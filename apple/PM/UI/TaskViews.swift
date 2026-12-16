@@ -60,6 +60,14 @@ struct TaskMenu: View {
                 Button("Make a subtask of…", icon: "corner-down-right") { session.parentChoiceTask = task }
             }
         }
+        // A note about the task, or a recording of a call about it, is rare, so the task's page has no button for either: they are here.
+        Section {
+            Button("New note…", icon: "notebook-pen") { session.noteTask = task }
+            #if os(macOS)
+            Button("Record meeting…", icon: "mic") { CallTranscription.shared.recordRequest = CTRecordRequest(task: task.id) }
+                .disabled(CallTranscription.shared.recorder.isRecording)
+            #endif
+        }
         // A task with an agent already has a thread: the first button opens it, the second starts another. Without one they would
         // be the same thing, so there is one.
         let hasThread = task.threadStatus != nil

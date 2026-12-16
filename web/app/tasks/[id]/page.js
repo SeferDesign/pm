@@ -44,7 +44,8 @@ export default async function TaskPage({ params }) {
               <TaskPullRequests task={task} />
               <TaskThreads task={task} />
             </TaskPicturesProvider>
-            <NotesSection notes={notes.data || []} new={<NewNoteButton task={task.id} />} empty={null} />
+            {/* Making a note from a task is rare: with none, there is no section, and New note is in the More menu. */}
+            {notes.data?.length ? <NotesSection notes={notes.data} new={<NewNoteButton task={task.id} iconOnly />} empty={null} /> : null}
             {canComment(task) ? <TaskComments key={task.id} task={task} /> : null}
             <details className="group grid gap-2">
               <summary className="flex w-fit cursor-pointer list-none items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-foreground">

@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
-import { ChevronDown, Clock, Search, Slash } from 'lucide-react';
+import { Clock, Search, Slash } from 'lucide-react';
 import { apiFetch } from '../lib/client-api.js';
 import { sendThreadMessage } from '../lib/launch.js';
 import { matchSkills } from '../lib/skills.js';
@@ -40,8 +40,8 @@ export default function ThreadSkillMenu({ taskId, threadId }) {
     <>
       <DropdownMenu onOpenChange={opened}>
         <DropdownMenuTrigger asChild>
-          <Button type="button" variant="outline" size="sm" className="shrink-0" title="Run a skill in this thread">
-            <Slash aria-hidden="true" />Skill<ChevronDown aria-hidden="true" />
+          <Button type="button" variant="ghost" size="icon" className="size-8 shrink-0 text-muted-foreground" title="Run a skill in this thread" aria-label="Run a skill in this thread">
+            <Slash aria-hidden="true" />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-64">
