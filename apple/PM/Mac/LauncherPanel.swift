@@ -22,7 +22,7 @@ final class LauncherPanel: NSPanel {
         hidesOnDeactivate = false
         isMovableByWindowBackground = false
         contentView = NSHostingView(rootView: LauncherView(model: model, close: { [weak self] in self?.close() })
-            .environment(Shared.session).environment(Shared.router))
+            .environment(Shared.session).environment(Shared.router).softFocus())
     }
 
     override var canBecomeKey: Bool { true }

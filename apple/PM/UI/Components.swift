@@ -177,8 +177,8 @@ struct RichMenuPicker<Value: Hashable>: View {
     @Binding var selection: Value
     var options: [Option]
     var placeholder = "Choose…"
-    /// A list this long (or longer) gets a search field; a short one is just the choices.
-    var searchFrom = 7
+    /// A list this long (or longer) gets a search field; four choices or fewer are just the rows.
+    var searchFrom = 5
 
     @Environment(\.isEnabled) private var enabled
     @State private var open = false
@@ -219,6 +219,7 @@ struct RichMenuPicker<Value: Hashable>: View {
             .contentShape(RoundedRectangle(cornerRadius: 6))
         }
         .buttonStyle(FieldStyle())
+        .softFocus()
         .opacity(enabled ? 1 : 0.4)
         .accessibilityValue(chosen?.title ?? placeholder)
         .accessibilityHint("Opens a list to choose from")
@@ -227,8 +228,11 @@ struct RichMenuPicker<Value: Hashable>: View {
                 selection = value
                 open = false
             }
+            .softFocus()
             #if !os(macOS)
-            .presentationDetents([.medium, .large])
+            // On the iPhone a sheet, as in Linear: tall when there is a search field (the keyboard takes half of it), else as high as its rows.
+            .presentationDetents(options.count >= searchFrom ? [.large] : [.medium, .large])
+            .presentationDragIndicator(.visible)
             #endif
         }
     }
@@ -241,11 +245,12 @@ struct RichMenuPicker<Value: Hashable>: View {
 
         private struct Lit: View {
             var configuration: ButtonStyleConfiguration
+            @Environment(\.isFocused) private var focused
             @State private var hovering = false
 
             var body: some View {
                 configuration.label
-                    .background(configuration.isPressed || hovering ? Theme.selected : Theme.hover, in: RoundedRectangle(cornerRadius: 6))
+                    .background(configuration.isPressed || hovering || focused ? Theme.selected : Theme.hover, in: RoundedRectangle(cornerRadius: 6))
                     .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.divider, lineWidth: 1))
                     .onHover { hovering = $0 }
             }
@@ -261,6 +266,8 @@ struct RichMenuPicker<Value: Hashable>: View {
         @State private var query = ""
         @State private var lit = 0
         @FocusState private var searching: Bool
+        @Environment(\.horizontalSizeClass) private var sizeClass
+        private var compact: Bool { sizeClass == .compact }
 
         private var shown: [Option] {
             let text = query.trimmingCharacters(in: .whitespaces)
@@ -305,12 +312,13 @@ struct RichMenuPicker<Value: Hashable>: View {
                                 Text(options.isEmpty ? "Nothing to choose" : "No matches").font(Theme.small).foregroundStyle(Theme.secondary).padding(8)
                             }
                             ForEach(Array(shown.enumerated()), id: \.offset) { index, option in
-                                row(option, lit: index == lit).id(index).onHover { if $0 { lit = index } }
+                                row(option, index: index).id(index).onHover { if $0 { lit = index } }
                             }
                         }
                         .padding(4)
                     }
-                    .frame(maxHeight: 300)
+                    // The Mac's popover and the iPad's are a fixed size; the iPhone's is a sheet, so the list takes what it has.
+                    .frame(maxHeight: compact ? .infinity : 300)
                 }
                 .frame(minWidth: 280, idealWidth: 340)
                 .onChange(of: query) { lit = 0 }
@@ -323,25 +331,48 @@ struct RichMenuPicker<Value: Hashable>: View {
             }
         }
 
-        private func row(_ option: Option, lit: Bool) -> some View {
+        private func row(_ option: Option, index: Int) -> some View {
             let isSelected = option.value == selection
             return Button { choose(option.value) } label: {
-                HStack(spacing: 8) {
-                    RichMenuPicker.markView(option.mark).frame(minWidth: 14)
-                    Text(option.title).lineLimit(1)
-                    Spacer(minLength: 8)
-                    if let detail = option.detail { Text(detail).font(Theme.small).foregroundStyle(Theme.secondary).lineLimit(1) }
-                    Lucide("check", size: 12).foregroundStyle(Theme.accent).opacity(isSelected ? 1 : 0)
-                }
-                .font(Theme.body)
-                .foregroundStyle(Theme.primary)
-                .padding(.horizontal, 8)
-                .frame(minHeight: 28)
-                .background(lit ? Theme.selected : .clear, in: RoundedRectangle(cornerRadius: 5))
-                .contentShape(Rectangle())
+                Row(isSelected: isSelected, lit: index == lit, option: option) { lit = index }
             }
             .buttonStyle(.plain)
             .accessibilityAddTraits(isSelected ? .isSelected : [])
+        }
+    }
+
+    /// One row of the list. The pointer or the arrow keys light it with a soft rounded fill; so does keyboard focus, in place of the
+    /// system's square ring.
+    private struct Row: View {
+        var isSelected: Bool
+        var lit: Bool
+        var option: Option
+        /// Keyboard focus arrived on this row (Tab): it becomes the lit one, so only one row is ever lit.
+        var focusedIn: () -> Void
+        private static var height: CGFloat {
+            #if os(macOS)
+            28
+            #else
+            44
+            #endif
+        }
+        @Environment(\.isFocused) private var focused
+
+        var body: some View {
+            HStack(spacing: 8) {
+                RichMenuPicker.markView(option.mark).frame(minWidth: 14)
+                Text(option.title).lineLimit(1)
+                Spacer(minLength: 8)
+                if let detail = option.detail { Text(detail).font(Theme.small).foregroundStyle(Theme.secondary).lineLimit(1) }
+                Lucide("check", size: 12).foregroundStyle(Theme.accent).opacity(isSelected ? 1 : 0)
+            }
+            .font(Theme.body)
+            .foregroundStyle(Theme.primary)
+            .padding(.horizontal, 8)
+            .frame(minHeight: Self.height)
+            .background(lit ? Theme.selected : .clear, in: RoundedRectangle(cornerRadius: 6))
+            .contentShape(Rectangle())
+            .onChange(of: focused) { if focused { focusedIn() } }
         }
     }
 }
@@ -733,12 +764,13 @@ struct HoverFill: ViewModifier {
     var inset: CGFloat = 0
     var pressed = false
     @Environment(\.isEnabled) private var enabled
+    @Environment(\.isFocused) private var focused
     @State private var hovering = false
 
     func body(content: Content) -> some View {
         content
             .background {
-                RoundedRectangle(cornerRadius: radius).fill(pressed ? Theme.selected : hovering && enabled ? Theme.hover : .clear).padding(-inset)
+                RoundedRectangle(cornerRadius: radius).fill(pressed ? Theme.selected : (hovering || focused) && enabled ? Theme.hover : .clear).padding(-inset)
             }
             .onHover { hovering = $0 }
     }
@@ -779,10 +811,11 @@ struct QuietButtonStyle: ButtonStyle {
         var configuration: ButtonStyleConfiguration
         var prominent: Bool
         @Environment(\.isEnabled) private var enabled
+        @Environment(\.isFocused) private var focused
         @State private var hovering = false
 
         var body: some View {
-            let lit = hovering && enabled
+            let lit = (hovering || focused) && enabled
             configuration.label
                 // A Label in a list or form row on iOS is drawn as its icon alone, which left buttons blank: always show both.
                 .labelStyle(.titleAndIcon)
@@ -817,6 +850,7 @@ struct TintedButtonStyle: ButtonStyle {
         var configuration: ButtonStyleConfiguration
         var tint: Color
         @Environment(\.isEnabled) private var enabled
+        @Environment(\.isFocused) private var focused
         @State private var hovering = false
 
         var body: some View {
@@ -828,7 +862,7 @@ struct TintedButtonStyle: ButtonStyle {
                 .foregroundStyle(tint)
                 .padding(.horizontal, 10)
                 .frame(height: 26)
-                .background(tint.opacity(configuration.isPressed ? 0.24 : hovering && enabled ? 0.12 : 0), in: RoundedRectangle(cornerRadius: 6))
+                .background(tint.opacity(configuration.isPressed ? 0.24 : (hovering || focused) && enabled ? 0.12 : 0), in: RoundedRectangle(cornerRadius: 6))
                 .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(tint.opacity(0.45), lineWidth: 1))
                 .opacity(enabled ? 1 : 0.4)
                 .onHover { hovering = $0 }
@@ -1016,5 +1050,17 @@ struct StatusText: View {
             Text(text)
         }
         .font(Theme.small).foregroundStyle(color)
+    }
+}
+
+extension View {
+    /// No system focus ring on the Mac (a square teal outline that sits badly with the rounded fills): the app's own buttons, fields and
+    /// rows light up with a soft rounded fill when the keyboard reaches them instead. Applied at the root of each window.
+    func softFocus() -> some View {
+        #if os(macOS)
+        focusEffectDisabled()
+        #else
+        self
+        #endif
     }
 }

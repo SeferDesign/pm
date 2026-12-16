@@ -27,6 +27,7 @@ struct PMApp: App {
                 .environment(session)
                 .environment(router)
                 .appliesAppearance()
+                .softFocus()
                 .frame(minWidth: 900, minHeight: 560)
         }
         .defaultSize(width: 1280, height: 800)
@@ -96,7 +97,7 @@ struct PMApp: App {
         }
 
         Settings {
-            SettingsView().environment(session).environment(router).appliesAppearance()
+            SettingsView().environment(session).environment(router).appliesAppearance().softFocus()
         }
     }
 

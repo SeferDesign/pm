@@ -65,7 +65,7 @@ final class NewTaskPanel: NSPanel {
         if !isVisible { openedOverPM = NSWorkspace.shared.frontmostApplication?.processIdentifier == ProcessInfo.processInfo.processIdentifier }
         // A fresh form each time, not what was left in it.
         contentView = NSHostingView(rootView: NewTaskView(clientSlug: clientSlug, projectId: projectId, projectRef: projectRef, prefill: details, prefillTitle: title, writeTitle: writeTitle, onClose: { [weak self] in self?.close() })
-            .environment(Shared.session).environment(Shared.router))
+            .environment(Shared.session).environment(Shared.router).softFocus())
         setContentSize(NSSize(width: 480, height: 560))
         let screen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
         if let frame = screen?.visibleFrame {
