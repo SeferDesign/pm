@@ -38,7 +38,7 @@ final class NewTaskPanel: NSPanel {
             let selected = await SelectedText.read()
             reading = false
             let draft = SelectionDraft.make(from: selected ?? "")
-            show(details: draft.details, title: draft.title, writeTitle: draft.needsTitle)
+            show(details: draft.details, title: draft.title, writeTitle: draft.needsTitle, sourceText: selected ?? "")
             warnAboutAccess()
         }
     }
@@ -61,10 +61,10 @@ final class NewTaskPanel: NSPanel {
     /// window appears so the window itself cannot change the answer.
     private(set) var openedOverPM = false
 
-    func show(details: String = "", title: String = "", writeTitle: Bool = false, clientSlug: String? = nil, projectId: Int? = nil, projectRef: String? = nil) {
+    func show(details: String = "", title: String = "", writeTitle: Bool = false, clientSlug: String? = nil, projectId: Int? = nil, projectRef: String? = nil, sourceText: String = "") {
         if !isVisible { openedOverPM = NSWorkspace.shared.frontmostApplication?.processIdentifier == ProcessInfo.processInfo.processIdentifier }
         // A fresh form each time, not what was left in it.
-        contentView = NSHostingView(rootView: NewTaskView(clientSlug: clientSlug, projectId: projectId, projectRef: projectRef, prefill: details, prefillTitle: title, writeTitle: writeTitle, onClose: { [weak self] in self?.close() })
+        contentView = NSHostingView(rootView: NewTaskView(clientSlug: clientSlug, projectId: projectId, projectRef: projectRef, prefill: details, prefillTitle: title, writeTitle: writeTitle, sourceText: sourceText, onClose: { [weak self] in self?.close() })
             .environment(Shared.session).environment(Shared.router).softFocus())
         setContentSize(NSSize(width: 480, height: 560))
         let screen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
