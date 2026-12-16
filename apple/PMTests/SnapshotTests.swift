@@ -300,7 +300,7 @@ struct SnapshotTests {
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
         let day = { (offset: Int) in Day.string(Calendar.current.date(byAdding: .day, value: offset, to: .now) ?? .now) }
-        let detail = try decoder.decode(TaskDetail.self, from: Data("""
+        let json = """
         {"id":987654,"title":"Fix the checkout redirect","body":"Customers who sign in during checkout land on the home page.\\n\\n* keep the cart\\n* return to the step they were on","source":"github","state":"active","status":"In Review","hold":"in_review","focus":false,"kind":"issue",
          "client_name":"Globex","client_slug":"globex","client_color":"#c0392b","project_name":"Shop","project_slug":"shop","project_id":1,"project_repo_path":"/Users/example/shop",
          "due_date":"\(day(3))","start_date":"\(day(-2))","source_updated_at":"\(ISO8601DateFormatter().string(from: .now.addingTimeInterval(-10_800)))","pr_url":"https://github.com/globex/shop/pull/412",
@@ -308,7 +308,8 @@ struct SnapshotTests {
          "pull_requests":[{"id":2,"title":"Fix redirect","source":"github","state":"open","focus":false,"kind":"pr","url":"https://github.com/globex/shop/pull/412","updated_at":"\(ISO8601DateFormatter().string(from: .now.addingTimeInterval(-600)))","pr_status":{"checks":"passing","review":"approved"}}],
          "thread_states":[{"id":1,"thread_id":"t1","link":"https://app.t3.codes/threads/e/t1","status":"working","pr_url":"https://github.com/globex/shop/pull/412","pr_state":"open","checked_at":"\(ISO8601DateFormatter().string(from: .now.addingTimeInterval(-600)))"},
                           {"id":2,"thread_id":"t2","link":"https://app.t3.codes/threads/e/t2","status":"settled","pr_url":"https://github.com/globex/shop/pull/398","pr_state":"merged","checked_at":"\(ISO8601DateFormatter().string(from: .now.addingTimeInterval(-86_400)))"}]}
-        """.utf8))
+        """
+        let detail = try decoder.decode(TaskDetail.self, from: Data(json.utf8))
         // Pictures of different proportions, put in the cache first (no network).
         let space = CGColorSpaceCreateDeviceRGB()
         func picture(_ width: Int, _ height: Int, hue: CGFloat) -> Data {
@@ -326,6 +327,9 @@ struct SnapshotTests {
         pictures.found = try decoder.decode(TaskPictures.self, from: Data(##"""
         {"pictures":[{"url":"https://example.invalid/1.png","alt":"Desktop","from":"pull_request","link":"https://github.com/globex/shop/pull/412"},{"url":"https://example.invalid/2.png","alt":"Phone","from":"pull_request","link":"https://github.com/globex/shop/pull/412"},{"url":"https://example.invalid/3.png","alt":"Square","from":"pull_request","link":"https://github.com/globex/shop/pull/412"}]}
         """##.utf8))
+        // A source where pm can change the due date shows it as a menu: its icon and text are the size of the rows around it.
+        let linear = try decoder.decode(TaskDetail.self, from: Data(json.replacingOccurrences(of: "\"source\":\"github\"", with: "\"source\":\"linear\"").utf8))
+        await renderInWindow(TaskDetailBody(detail: linear, pictures: pictures), name: "task-page-linear-wide", dark: false, size: CGSize(width: 1040, height: 420))
         for dark in [false, true] {
             await renderInWindow(TaskDetailBody(detail: detail, pictures: pictures), name: "task-page-wide", dark: dark, size: CGSize(width: 1040, height: 760))
             await renderInWindow(TaskDetailBody(detail: detail, pictures: pictures), name: "task-page-pane", dark: dark, size: CGSize(width: 440, height: 1100))

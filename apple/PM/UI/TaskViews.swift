@@ -757,7 +757,12 @@ private struct DueChip: View {
             } label: {
                 DueField(task: task, editable: true, bordered: bordered)
             }
+            #if os(macOS)
+            // The system's borderless menu draws its label as a picture of itself (an oversized, soft icon); a button's menu draws it as it is.
+            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+            #else
             .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+            #endif
             .help("Change or remove the due date")
             .accessibilityLabel(DueField.value(task).map { "Due \($0). Change the due date" } ?? "Set a due date")
         } else if DueField.value(task) != nil {

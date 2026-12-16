@@ -101,6 +101,8 @@ esac
 
 source "$SCRIPT_DIR/version.sh"
 source "$SCRIPT_DIR/quiet.sh"
+source "$SCRIPT_DIR/local_signing.sh"
+use_local_signing "$APPLE_DIR"
 
 if [[ "${OTA_BUILD:-1}" != "0" ]]; then
   release_version_settings

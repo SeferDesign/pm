@@ -21,6 +21,8 @@ fi
 source "$SCRIPT_DIR/load_env.sh"
 source "$SCRIPT_DIR/version.sh"
 source "$SCRIPT_DIR/quiet.sh"
+source "$SCRIPT_DIR/local_signing.sh"
+use_local_signing "$APPLE_DIR"
 load_device_env "$CONFIG_PATH"
 release_version_settings
 
