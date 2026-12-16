@@ -830,3 +830,24 @@ extension View {
         #endif
     }
 }
+
+#if os(macOS)
+/// The window toolbar's `‹ Today ›`: one native group (a single capsule with hairlines between the three), as Calendar's, not three
+/// buttons each wrapped on its own. Today is dimmed when the page already shows today.
+struct StepControl: View {
+    var previousHelp: String
+    var nextHelp: String
+    var atToday: Bool
+    var previous: () -> Void
+    var today: () -> Void
+    var next: () -> Void
+
+    var body: some View {
+        ControlGroup {
+            Button(action: previous) { Lucide("chevron-left", size: 16) }.help(previousHelp).accessibilityLabel(previousHelp)
+            Button("Today", action: today).disabled(atToday).help("Back to today")
+            Button(action: next) { Lucide("chevron-right", size: 16) }.help(nextHelp).accessibilityLabel(nextHelp)
+        }
+    }
+}
+#endif

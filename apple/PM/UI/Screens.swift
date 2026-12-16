@@ -33,7 +33,8 @@ struct TodayScreen: View {
     /// Whether `plan` is the shown day's (it is not until that day has loaded), so the status line says nothing rather than something wrong.
     @State private var planKnown = false
 
-    /// The previous and next day, and back to today: with the day's name, under the title on a narrow screen.
+    #if !os(macOS)
+    /// The previous and next day, and back to today: with the day's name, under the title on a narrow screen. On the Mac they are in the window's toolbar.
     private var dayButtons: some View {
         HStack(spacing: 8) {
             if !phone {
@@ -49,11 +50,14 @@ struct TodayScreen: View {
             Button { day = Day.adding(1, to: day) } label: { Lucide("chevron-right") }.buttonStyle(.quiet).help("Next day").accessibilityLabel("Next day")
         }
     }
+    #endif
 
     private var titleActions: some View {
         HStack(spacing: 16) {
             if showsPlanInTitle { PlanActions(day: day, plan: plan) }
+            #if !os(macOS)
             dayButtons
+            #endif
         }
     }
 
@@ -70,6 +74,21 @@ struct TodayScreen: View {
             // Another day is read again (its events, plan and tasks).
             .id(day)
         }
+        #if os(macOS)
+        // The layout switch and `‹ Today ›` are in the window's toolbar; the plan's own buttons stay in the title row.
+        .toolbar {
+            ToolbarItemGroup(placement: .principal) {
+                Picker("Layout", selection: $layout) {
+                    ForEach(TodayLayout.allCases, id: \.rawValue) { Text($0.title).tag($0.rawValue) }
+                }
+                .pickerStyle(.segmented).labelsHidden().fixedSize()
+                .disabled(!combinable)
+                .help(combinable ? "Tasks and the plan side by side, or the plan in a sidebar" : "Plan the day to see the tasks and the plan side by side")
+                StepControl(previousHelp: "Previous day", nextHelp: "Next day", atToday: day == Day.today(),
+                            previous: { day = Day.adding(-1, to: day) }, today: { day = Day.today() }, next: { day = Day.adding(1, to: day) })
+            }
+        }
+        #endif
         .onChange(of: day) { planKnown = false }
         .onChange(of: router.todayRequests) { day = Day.today() }
         .onDisappear { day = Day.today() }
