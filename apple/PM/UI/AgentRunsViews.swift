@@ -200,14 +200,11 @@ struct TaskThreadsSection: View {
                             HStack(spacing: 10) {
                                 threadFacts(thread)
                                 Spacer(minLength: 8)
-                                messageButton(thread)
-                                skillMenu(thread)
-                                disconnectButton(thread)
-                                openButton(thread)
+                                HStack(spacing: 2) { messageButton(thread); skillMenu(thread); disconnectButton(thread); openButton(thread) }
                             }
                             VStack(alignment: .leading, spacing: 6) {
                                 FlowLayout(spacing: 8) { threadFacts(thread) }
-                                HStack(spacing: 8) { messageButton(thread); skillMenu(thread); disconnectButton(thread); openButton(thread) }
+                                HStack(spacing: 2) { messageButton(thread); skillMenu(thread); disconnectButton(thread); openButton(thread) }
                             }
                         }
                         .font(Theme.small)
@@ -235,9 +232,11 @@ struct TaskThreadsSection: View {
     /// Writes to the thread. A thread that is done takes no more messages: start a new agent instead.
     @ViewBuilder private func messageButton(_ thread: TaskThread) -> some View {
         if thread.threadId != nil, thread.status != "settled" {
-            Button { messaging = thread } label: { Label("Message", icon: "message-square") }
-                .buttonStyle(.quiet)
-                .help("Send the agent a message")
+            // Icon-only, like the row's other buttons: there can be several agents, and these are the quiet ones.
+            Button { messaging = thread } label: { Lucide("message-square").frame(width: 26, height: 22).contentShape(Rectangle()) }
+                .buttonStyle(.hoverIcon).foregroundStyle(Theme.secondary)
+                .accessibilityLabel("Message the agent")
+                .help("Message the agent")
         }
     }
 
@@ -264,10 +263,9 @@ struct TaskThreadsSection: View {
                 } else {
                     Text(skills == nil ? "Loading…" : "No skills yet: pm agent lists the ones on your Mac a minute after it starts.")
                 }
-            } label: { Label("Skill", icon: "slash") }
-                .menuIcons()
-                .buttonStyle(.quiet)
-                .fixedSize()
+            } label: { Lucide("slash").frame(width: 26, height: 22).contentShape(Rectangle()) }
+                .menuStyle(.borderlessButton).menuIndicator(.hidden).menuIcons().fixedSize()
+                .foregroundStyle(Theme.secondary)
                 .help("Run a skill in this thread")
                 .accessibilityLabel("Run a skill")
         }
@@ -276,9 +274,10 @@ struct TaskThreadsSection: View {
     /// Stops following a thread that was connected by hand; the ones pm started stay.
     @ViewBuilder private func disconnectButton(_ thread: TaskThread) -> some View {
         if thread.manual == true {
-            Button { Task { await session.disconnectThread(taskId: task.id, thread: thread) } } label: { Label("Disconnect", icon: "unlink") }
-                .buttonStyle(.quiet)
-                .help("Stop following this thread (it stays in T3 Code)")
+            Button { Task { await session.disconnectThread(taskId: task.id, thread: thread) } } label: { Lucide("unlink").frame(width: 26, height: 22).contentShape(Rectangle()) }
+                .buttonStyle(.hoverIcon).foregroundStyle(Theme.secondary)
+                .accessibilityLabel("Disconnect the thread")
+                .help("Disconnect: stop following this thread (it stays in T3 Code)")
         }
     }
 

@@ -75,12 +75,13 @@ struct ParentPickerView: View {
 }
 
 extension View {
-    /// Shows the sheets that a task's menu asks for: a subtask's title (the New task form, under a parent), and the parent to make a task a subtask of.
+    /// Shows the sheets that a task's menu asks for: a subtask's title (the New task form, under a parent), the parent to make a task a subtask of, and a note's title.
     func subtaskChoosers() -> some View { modifier(SubtaskChoosersModifier()) }
 }
 
 private struct SubtaskChoosersModifier: ViewModifier {
     @Environment(AppSession.self) private var session
+    @Environment(AppRouter.self) private var router
 
     func body(content: Content) -> some View {
         content
@@ -89,6 +90,14 @@ private struct SubtaskChoosersModifier: ViewModifier {
             }
             .sheet(item: Binding(get: { session.parentChoiceTask }, set: { session.parentChoiceTask = $0 })) { task in
                 ParentPickerView(task: task).environment(session)
+            }
+            // A note about a task: from its menu, since the task's page has no button for it until it has one (it is rare).
+            .sheet(item: Binding(get: { session.noteTask }, set: { session.noteTask = $0 })) { task in
+                NewNoteView(projectId: nil, clientSlug: nil, taskId: task.id) { note in
+                    router.selectedTaskID = nil
+                    router.open(.note(note.id))
+                }
+                .environment(session)
             }
     }
 }

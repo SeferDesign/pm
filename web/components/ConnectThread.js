@@ -11,21 +11,9 @@ import { Input } from './ui/input.js';
 
 /**
  * Connects an agent thread that already exists in T3 Code to the task: paste its id or its link. pm then follows it as it does the ones it
- * started (what it is doing, its pull request, its screenshots, a notification when it needs you).
+ * started (what it is doing, its pull request, its screenshots, a notification when it needs you). Opened from the Agents section's menu.
  */
-export function ConnectThreadButton({ taskId }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <>
-      <Button type="button" variant="outline" size="sm" onClick={() => setOpen(true)} title="Connect an agent thread that already exists in T3 Code">
-        <Link2 aria-hidden="true" />Add Existing Thread
-      </Button>
-      {open ? <ConnectDialog taskId={taskId} onOpenChange={setOpen} /> : null}
-    </>
-  );
-}
-
-function ConnectDialog({ taskId, onOpenChange }) {
+export function ConnectDialog({ taskId, onOpenChange }) {
   const router = useRouter();
   const [thread, setThread] = useState('');
   const [busy, setBusy] = useState(false);
@@ -93,8 +81,8 @@ export function DisconnectThreadButton({ taskId, id }) {
     }
   }
   return (
-    <Button type="button" variant="ghost" size="sm" className="shrink-0 text-muted-foreground" onClick={disconnect} title="Stop following this thread (it stays in T3 Code)">
-      <Unlink aria-hidden="true" />Disconnect
+    <Button type="button" variant="ghost" size="icon" className="size-8 shrink-0 text-muted-foreground" onClick={disconnect} title="Disconnect: stop following this thread (it stays in T3 Code)" aria-label="Disconnect the thread">
+      <Unlink aria-hidden="true" />
     </Button>
   );
 }

@@ -207,8 +207,9 @@ struct NotesScreen: View {
     }
 }
 
-/// A task's notes, laid out like the task's other sections (Subtasks, Comments): a plain heading with the buttons at its end, and the
-/// notes in a bordered box under it, not a raised bar like a list's group header.
+/// A task's notes, laid out like the task's other sections (Subtasks, Comments): a plain heading with a quiet plus at its end, and the
+/// notes in a bordered box under it, not a raised bar like a list's group header. A task with no notes shows nothing: making a note
+/// or recording a meeting about a task is rare, so both are in its More menu.
 struct TaskNotesBlock: View {
     var taskId: Int
     var notes: [PMNote]
@@ -218,28 +219,22 @@ struct TaskNotesBlock: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
-                // With no notes there is no heading to show, only the two ways to make one.
-                if !notes.isEmpty {
-                    Text("Notes").font(Theme.heading)
-                    Text("\(notes.count)").font(Theme.small).foregroundStyle(Theme.secondary)
-                }
-                if !notes.isEmpty { Spacer(minLength: 8) }
-                #if os(macOS)
-                RecordMeetingButton(task: taskId)
-                #endif
-                Button(action: new) { Label("New note", icon: "plus") }.buttonStyle(.quiet)
-                if notes.isEmpty { Spacer(minLength: 0) }
+                Text("Notes").font(Theme.heading)
+                Text("\(notes.count)").font(Theme.small).foregroundStyle(Theme.secondary)
+                Spacer(minLength: 8)
+                Button(action: new) { Lucide("plus").frame(width: 26, height: 22).contentShape(Rectangle()) }
+                    .buttonStyle(.hoverIcon).foregroundStyle(Theme.secondary)
+                    .accessibilityLabel("New note")
+                    .help("New note")
             }
-            if !notes.isEmpty {
-                VStack(spacing: 0) {
-                    ForEach(notes) { note in
-                        Button { open(note.id) } label: { NoteRow(note: note, showOwner: false, showTask: false) }.buttonStyle(.plain)
-                        if note.id != notes.last?.id { Divider().overlay(Theme.divider) }
-                    }
+            VStack(spacing: 0) {
+                ForEach(notes) { note in
+                    Button { open(note.id) } label: { NoteRow(note: note, showOwner: false, showTask: false) }.buttonStyle(.plain)
+                    if note.id != notes.last?.id { Divider().overlay(Theme.divider) }
                 }
-                .clipShape(RoundedRectangle(cornerRadius: 6))
-                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.divider))
             }
+            .clipShape(RoundedRectangle(cornerRadius: 6))
+            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.divider))
         }
     }
 }
@@ -271,7 +266,7 @@ struct NotesSection: View {
             try await session.get("/notes/pm", query: query) as [PMNote]
         }) { notes, _ in
             if let taskId {
-                TaskNotesBlock(taskId: taskId, notes: notes, new: { creating = true }, open: openFromTask)
+                if !notes.isEmpty { TaskNotesBlock(taskId: taskId, notes: notes, new: { creating = true }, open: openFromTask) }
             } else {
                 VStack(spacing: 0) {
                     ZStack(alignment: .trailing) {

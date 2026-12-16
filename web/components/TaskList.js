@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Bot, CalendarClock, CalendarPlus, Check, ChevronDown, Circle, CircleCheck, CircleDot, CircleX, Clipboard, Code, FolderInput, Link2, MessageSquare, MessageSquareWarning, MoreHorizontal, Ban, Repeat, Rocket, RotateCcw, Sparkles, GitPullRequest, Target, SquareTerminal, Trash2, UserRound, Eye, Flag, GitBranch, Hourglass, Play, ListPlus, CornerDownRight, CircleAlert, Clock, MessageSquareReply, Users, Folder } from 'lucide-react';
+import { Bot, CalendarClock, CalendarPlus, Check, ChevronDown, Circle, CircleCheck, CircleDot, CircleX, Clipboard, Code, FolderInput, Link2, MessageSquare, MessageSquareWarning, MoreHorizontal, Ban, Repeat, Rocket, RotateCcw, Sparkles, GitPullRequest, Target, SquareTerminal, Trash2, UserRound, Eye, Flag, GitBranch, Hourglass, Play, ListPlus, CornerDownRight, CircleAlert, Clock, MessageSquareReply, Users, Folder, NotebookPen } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { shortAgo } from '../lib/agent-runs.js';
@@ -20,6 +20,7 @@ import CopyButton from './CopyButton.js';
 import { ClientPill, ProjectPill } from './EntityPills.js';
 import LaunchDialog from './LaunchDialog.js';
 import MoveDialog from './MoveDialog.js';
+import { NewNoteDialog } from './NewNoteButton.js';
 import NewTaskDialog from './NewTaskDialog.js';
 import ParentDialog from './ParentDialog.js';
 import WaitingDialog from './WaitingDialog.js';
@@ -491,6 +492,7 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
   const [parenting, setParenting] = useState(false);
   const [subtasking, setSubtasking] = useState(false);
   const [waiting, setWaiting] = useState(false);
+  const [noting, setNoting] = useState(false);
   const canLaunch = Boolean(current.project_repos?.length);
   const repos = current.project_repos;
   const hasThread = Boolean(current.thread_status);
@@ -530,6 +532,8 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
             canHaveSubtasks(current) ? <DropdownMenuItem key="subtask" onSelect={() => setSubtasking(true)}><ListPlus /> Add subtask…</DropdownMenuItem> : null,
             canHaveSubtasks(current) ? <DropdownMenuItem key="parent" onSelect={() => setParenting(true)}><CornerDownRight /> Make a subtask of…</DropdownMenuItem> : null,
           ],
+          // A note about the task is rare, so it has no button of its own: the task's Notes section appears once it has one.
+          [<DropdownMenuItem key="note" onSelect={() => setNoting(true)}><NotebookPen /> New note…</DropdownMenuItem>],
           [current.url ? <DropdownMenuItem key="source" asChild><a href={sourceUrl(current, links)} {...linkTarget(sourceUrl(current, links))}><BrandIcon source={current.source} /> Open in {sourceLabels[current.source]}</a></DropdownMenuItem> : null],
           [canDeleteTask(current) ? <DropdownMenuItem key="delete" variant="destructive" onSelect={() => remove({ leave: detail })}><Trash2 /> {current.source === 'github' ? 'Close as not planned…' : 'Delete task…'}</DropdownMenuItem> : null],
         ]} />
@@ -542,6 +546,7 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
       {waiting ? <WaitingDialog task={current} open={waiting} onOpenChange={setWaiting} onSave={(fields) => change({ status: 'waiting', ...fields })} /> : null}
       {subtasking ? <NewTaskDialog parent={current} open={subtasking} onOpenChange={setSubtasking} /> : null}
       {parenting ? <ParentDialog task={current} open={parenting} onOpenChange={setParenting} onChoose={(parent) => change({ parent_id: parent })} /> : null}
+      {noting ? <NewNoteDialog task={current.id} open={noting} onOpenChange={setNoting} /> : null}
       {moving ? <MoveDialog task={current} open={moving} onOpenChange={setMoving} onMove={(project) => change({ project })} /> : null}
     </>
   );

@@ -20,8 +20,8 @@ export default function ThreadMessage({ taskId, threadId, label }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <Button type="button" variant="outline" size="sm" className="shrink-0" onClick={() => setOpen(true)} title="Send the agent a message">
-        <MessageSquare aria-hidden="true" />Message
+      <Button type="button" variant="ghost" size="icon" className="size-8 shrink-0 text-muted-foreground" onClick={() => setOpen(true)} title="Message the agent" aria-label="Message the agent">
+        <MessageSquare aria-hidden="true" />
       </Button>
       {open ? <MessageDialog taskId={taskId} threadId={threadId} label={label} onOpenChange={setOpen} /> : null}
     </>
