@@ -62,14 +62,9 @@ export default function TaskDescription({ task }) {
     }
   }
 
+  // No heading: the text follows the title, as in Linear. Edit is a pencil at its end; with nothing written there is a button to add it.
   return (
     <section className="grid gap-2">
-      <div className="section-heading">
-        <h2>Details</h2>
-        {editable && draft === null ? (
-          <Button type="button" variant="ghost" size="sm" onClick={() => setDraft(body)}><Pencil aria-hidden="true" /> Edit</Button>
-        ) : null}
-      </div>
       {draft !== null ? (
         <>
           <MarkdownField value={draft} onChange={setDraft} ariaLabel="Description" placeholder="Describe the task…" />
@@ -79,9 +74,16 @@ export default function TaskDescription({ task }) {
           </div>
         </>
       ) : body ? (
-        <Markdown className="rounded-md border border-border bg-muted/20 p-4" onToggleCheckbox={editable ? toggle : null}>{body}</Markdown>
+        <div className="flex items-start gap-2">
+          <Markdown className="min-w-0 flex-1" onToggleCheckbox={editable ? toggle : null}>{body}</Markdown>
+          {editable ? (
+            <Button type="button" variant="ghost" size="icon" className="size-8 shrink-0 text-muted-foreground" aria-label="Edit the description" title="Edit the description" onClick={() => setDraft(body)}>
+              <Pencil aria-hidden="true" />
+            </Button>
+          ) : null}
+        </div>
       ) : (
-        <p className="rounded-md border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">No description yet.</p>
+        <Button type="button" variant="outline" size="sm" className="w-fit" onClick={() => setDraft('')}><Pencil aria-hidden="true" /> Add a description</Button>
       )}
     </section>
   );

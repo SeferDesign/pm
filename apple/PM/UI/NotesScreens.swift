@@ -218,13 +218,17 @@ struct TaskNotesBlock: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
-                Text("Notes").font(Theme.heading)
-                if !notes.isEmpty { Text("\(notes.count)").font(Theme.small).foregroundStyle(Theme.secondary) }
-                Spacer(minLength: 8)
+                // With no notes there is no heading to show, only the two ways to make one.
+                if !notes.isEmpty {
+                    Text("Notes").font(Theme.heading)
+                    Text("\(notes.count)").font(Theme.small).foregroundStyle(Theme.secondary)
+                }
+                if !notes.isEmpty { Spacer(minLength: 8) }
                 #if os(macOS)
                 RecordMeetingButton(task: taskId)
                 #endif
                 Button(action: new) { Label("New note", icon: "plus") }.buttonStyle(.quiet)
+                if notes.isEmpty { Spacer(minLength: 0) }
             }
             if !notes.isEmpty {
                 VStack(spacing: 0) {

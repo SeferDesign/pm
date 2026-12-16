@@ -380,138 +380,233 @@ struct TaskDetailBody: View {
         .menuStyle(.button).buttonStyle(.quiet).fixedSize()
     }
 
-    @ViewBuilder private var dueAndHistory: some View {
-        DueChip(task: task)
-        if let history = task.historyText {
-            Text(history).font(Theme.small).foregroundStyle(Theme.secondary).lineLimit(1).fixedSize()
+    private var statusName: String { task.status.map { $0.capitalized } ?? StatusIcon.name(task.shownState) }
+
+    /// How wide the page is, which decides its layout: with room, the properties stand in a column beside the text (as Linear's do);
+    /// without it (the pane beside a list, a phone), a line under the title says the few that matter and the rest are Details at the end.
+    @State private var width: CGFloat = 0
+    private static let sidebarFrom: CGFloat = 760
+
+    /// Who assigned it: shown above everything, until you say you have seen it.
+    @ViewBuilder private var assignedBanner: some View {
+        if task.isNewlyAssigned {
+            HStack(spacing: 8) {
+                Lucide("user-round", size: 14).foregroundStyle(Theme.accent)
+                Text(task.assignedText).font(Theme.small.weight(.medium)).foregroundStyle(Theme.primary)
+                Spacer(minLength: 8)
+                Button { Task { await session.markAssignmentSeen(task) } } label: { Label("Got it", icon: "check") }.buttonStyle(.quiet)
+            }
+            .padding(10)
+            .background(Theme.raised, in: RoundedRectangle(cornerRadius: 6))
         }
-        if let facts = task.sourceFactsText {
-            Text(facts).font(Theme.small).foregroundStyle(Theme.secondary).lineLimit(1).fixedSize()
+    }
+
+    /// With room, one row: what to do to the task, then its tools as icons at the end. Without, the buttons wrap onto a second line (no
+    /// button is ever shortened) and the tools move into More.
+    private var actionBar: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 6) {
+                primaryButtons
+                Spacer(minLength: 12)
+                toolButtons
+                moreMenu(toolButtons: true)
+            }
+            FlowLayout(spacing: 6) {
+                primaryButtons
+                moreMenu(toolButtons: false)
+            }
+        }
+    }
+
+    /// Where it stands and who it is for, as one line under the title (without the sidebar).
+    private var summary: some View {
+        FlowLayout(spacing: 8) {
+            HStack(spacing: 6) {
+                StatusIcon(state: task.shownState, size: 14)
+                Text(statusName).font(Theme.small).foregroundStyle(Theme.secondary)
+            }
+            .fixedSize()
+            DueChip(task: task)
+            ClientProjectChips(task: task)
+        }
+    }
+
+    private func subtasks(_ subtasks: [PMTask]) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 6) {
+                Text("Subtasks").font(Theme.heading)
+                Text("\(subtasks.count)").font(Theme.small).foregroundStyle(Theme.secondary)
+                Spacer(minLength: 8)
+                if task.canHaveSubtasks {
+                    Button { session.subtaskParent = task } label: { Label("Add subtask", icon: "list-plus") }.buttonStyle(.quiet)
+                }
+            }
+            VStack(spacing: 0) {
+                ForEach(subtasks) { subtask in
+                    TaskRow(task: subtask, showClient: false, showProject: false).onTapGesture { router.select(subtask) }
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 6))
+            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.divider))
+        }
+    }
+
+    /// Everything but the buttons, the description and the other sections: the text column.
+    private func column(sidebar: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 22) {
+            assignedBanner
+            VStack(alignment: .leading, spacing: 12) {
+                Text(task.title).font(.system(size: 20, weight: .semibold)).foregroundStyle(Theme.primary).textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if !sidebar { summary }
+                actionBar
+            }
+
+            if task.canEditBody || !(task.body ?? "").isEmpty { TaskDescription(task: task) }
+
+            if !detail.subtasks.isEmpty {
+                subtasks(detail.subtasks)
+            } else if task.canHaveSubtasks {
+                Button { session.subtaskParent = task } label: { Label("Add subtask", icon: "list-plus") }.buttonStyle(.quiet)
+            }
+
+            // Its pull requests first, then its agents.
+            if !detail.pulls.isEmpty { TaskPullRequestsSection(task: task, pulls: detail.pulls, pictures: pictures) }
+            if !(task.isDone && detail.threadStates.isEmpty) { TaskThreadsSection(task: task, threads: detail.threadStates, pictures: pictures) }
+            TaskPicturesNote(loader: pictures)
+
+            NotesSection(taskId: task.id)
+
+            if task.canComment {
+                Divider().overlay(Theme.divider)
+                TaskCommentsSection(task: task)
+            }
+
+            if !sidebar { TaskProperties(task: task, summaryShown: true) }
         }
     }
 
     var body: some View {
+        let sidebar = width >= Self.sidebarFrom
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                if task.isNewlyAssigned {
-                    HStack(spacing: 8) {
-                        Lucide("user-round", size: 14).foregroundStyle(Theme.accent)
-                        Text(task.assignedText).font(Theme.small.weight(.medium)).foregroundStyle(Theme.primary)
-                        Spacer(minLength: 8)
-                        Button { Task { await session.markAssignmentSeen(task) } } label: { Label("Got it", icon: "check") }.buttonStyle(.quiet)
+            Group {
+                if sidebar {
+                    HStack(alignment: .top, spacing: 22) {
+                        column(sidebar: true).frame(maxWidth: .infinity, alignment: .leading)
+                        Divider().overlay(Theme.divider)
+                        TaskProperties(task: task, summaryShown: false).frame(width: 236, alignment: .leading)
                     }
-                    .padding(10)
-                    .background(Theme.raised, in: RoundedRectangle(cornerRadius: 6))
+                } else {
+                    column(sidebar: false)
                 }
-                // Its title, with its status at the end.
-                HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    Text(task.title).font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.primary).textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    HStack(spacing: 6) {
-                        StatusIcon(state: task.shownState, size: 16)
-                        Text(task.status.map { $0.capitalized } ?? StatusIcon.name(task.shownState)).font(Theme.small).foregroundStyle(Theme.secondary)
-                    }
-                    .fixedSize()
-                }
-
-                // When it is due, when it was last updated and started, with its client and project at the end.
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 10) {
-                        dueAndHistory
-                        Spacer(minLength: 12)
-                        ClientProjectChips(task: task)
-                    }
-                    VStack(alignment: .leading, spacing: 8) {
-                        FlowLayout(spacing: 10) { dueAndHistory }
-                        ClientProjectChips(task: task)
-                    }
-                }
-
-                if FlowChips.hasContent(task) { FlowChips(task: task) }
-
-                // With room, one row: what to do to the task, then its tools as icons at the end. Without, the buttons wrap onto a
-                // second line (no button is ever shortened) and the tools move into More.
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 6) {
-                        primaryButtons
-                        Spacer(minLength: 12)
-                        toolButtons
-                        moreMenu(toolButtons: true)
-                    }
-                    FlowLayout(spacing: 6) {
-                        primaryButtons
-                        moreMenu(toolButtons: false)
-                    }
-                }
-
-                // Its pull requests first, then its agents.
-                if !detail.pulls.isEmpty {
-                    Divider().overlay(Theme.divider)
-                    TaskPullRequestsSection(task: task, pulls: detail.pulls, pictures: pictures)
-                }
-                if !(task.isDone && detail.threadStates.isEmpty) {
-                    Divider().overlay(Theme.divider)
-                    TaskThreadsSection(task: task, threads: detail.threadStates, pictures: pictures)
-                }
-                TaskPicturesNote(loader: pictures)
-
-                if task.canEditBody || !(task.body ?? "").isEmpty {
-                    Divider().overlay(Theme.divider)
-                    TaskDescription(task: task)
-                }
-
-                if task.canComment {
-                    Divider().overlay(Theme.divider)
-                    TaskCommentsSection(task: task)
-                }
-
-                if !detail.subtasks.isEmpty || task.canHaveSubtasks {
-                    Divider().overlay(Theme.divider)
-                    HStack {
-                        Text("Subtasks").font(Theme.heading)
-                        Spacer()
-                        if task.canHaveSubtasks {
-                            Button { session.subtaskParent = task } label: { Label("Add subtask", icon: "list-plus") }.buttonStyle(.quiet)
-                        }
-                    }
-                    if !detail.subtasks.isEmpty {
-                        VStack(spacing: 0) {
-                            ForEach(detail.subtasks) { subtask in
-                                TaskRow(task: subtask, showClient: false, showProject: false).onTapGesture { router.select(subtask) }
-                            }
-                        }
-                        .clipShape(RoundedRectangle(cornerRadius: 6))
-                        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.divider))
-                    }
-                }
-
-                Divider().overlay(Theme.divider)
-                NotesSection(taskId: task.id)
-
-                Divider().overlay(Theme.divider)
-                // The source and its id, with what you copy (the project's folders on this Mac) at the other end of the line.
-                #if os(macOS)
-                let folders = task.projectRepos ?? task.projectRepoPath.map { [$0] } ?? []
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 12) {
-                        SourceLine(task: task)
-                        Spacer(minLength: 12)
-                        RepoFolders(paths: folders, wraps: false)
-                    }
-                    VStack(alignment: .leading, spacing: 8) {
-                        SourceLine(task: task)
-                        RepoFolders(paths: folders, wraps: true)
-                    }
-                }
-                #else
-                SourceLine(task: task)
-                #endif
             }
             .padding(18)
-            .frame(maxWidth: asPage ? 760 : .infinity, alignment: .leading)
+            .frame(maxWidth: asPage ? (sidebar ? 1080 : 760) : .infinity, alignment: .leading)
             .frame(maxWidth: .infinity)
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .task(id: task.id) { if !picturesGiven { await pictures.load(task.id, session: session) } }
+    }
+}
+
+/// The task's properties as labelled rows, the way Linear lists them beside an issue: its status, due day, client and project, then who
+/// it is for, when, how long, where it lives and which folders it is worked on in. A row with nothing to say is left out. Beside the text
+/// it is the sidebar (all of it); where the page is narrow the first four are already in the line under the title (`summaryShown`), and
+/// the rest come last, under "Details".
+private struct TaskProperties: View {
+    @Environment(AppSession.self) private var session
+    @Environment(AppRouter.self) private var router
+    var task: PMTask
+    var summaryShown: Bool
+
+    private func go(_ destination: AppRouter.Destination) {
+        if router.compact { router.selectedTaskID = nil }
+        router.open(destination)
+    }
+
+    private var statusName: String { task.status.map { $0.capitalized } ?? StatusIcon.name(task.shownState) }
+
+    private var showsHold: Bool { task.isWaiting || (task.isInReview && !statusSaysInReview(task)) }
+    private var showsDue: Bool { task.canChangeDueDate || DueField.value(task) != nil }
+
+    var body: some View {
+        let first = !summaryShown
+        VStack(alignment: .leading, spacing: 9) {
+            if summaryShown {
+                Divider().overlay(Theme.divider)
+                Text("Details").font(Theme.heading)
+            } else {
+                Text("Properties").font(Theme.heading)
+            }
+            if first {
+                PropertyRow("Status") {
+                    HStack(spacing: 6) { StatusIcon(state: task.shownState, size: 14); Text(statusName) }
+                }
+                if showsDue { PropertyRow("Due") { DueChip(task: task, bordered: false) } }
+                if let name = task.clientName {
+                    PropertyRow("Client") {
+                        if let slug = task.clientSlug {
+                            Button { go(.client(slug)) } label: { propertyLabel(name, icon: "users", tint: task.clientColorValue) }
+                                .buttonStyle(.hover).help("Open \(name)").accessibilityHint("Opens the client")
+                        } else { propertyLabel(name, icon: "users", tint: task.clientColorValue) }
+                    }
+                }
+                if let project = task.projectName {
+                    PropertyRow("Project") {
+                        if let clientSlug = task.clientSlug, let slug = task.projectSlug {
+                            Button { go(.project("\(clientSlug)/\(slug)")) } label: { propertyLabel(project, icon: "folder-kanban", tint: nil) }
+                                .buttonStyle(.hover).help("Open \(project)").accessibilityHint("Opens the project")
+                        } else { propertyLabel(project, icon: "folder-kanban", tint: nil) }
+                    }
+                }
+            }
+            if showsHold { PropertyRow("Waiting") { HoldChip(task: task, full: true) } }
+            if let plan = task.plannedFor, !task.isWaiting { PropertyRow("Planned") { Text(Day.relative(plan)) } }
+            if task.assignedLabel != nil { PropertyRow("Assigned") { Text(task.assignedBy.map { "By \($0)" } ?? "To you").help(task.assignedText) } }
+            if let names = task.assigneeText { PropertyRow("Assignees") { Text(names).help((task.assignees ?? []).joined(separator: ", ")) } }
+            if PriorityIcon(priority: task.priority).level > 0 {
+                PropertyRow("Priority") { HStack(spacing: 6) { PriorityIcon(priority: task.priority); Text((task.priority ?? "").capitalized) } }
+            }
+            if let minutes = task.shownEstimate { PropertyRow("Estimate") { Text(Clock.duration(minutes)) } }
+            if let blockers = task.blockedBy, !blockers.isEmpty { PropertyRow("Blocked by") { Text(blockers.map(\.id).joined(separator: ", ")).foregroundStyle(Theme.danger) } }
+            if task.recurring == true { PropertyRow("Repeats") { Text("On a schedule") } }
+            if let moment = task.lastUpdated { PropertyRow("Updated") { Text(moment.formatted(.relative(presentation: .named, unitsStyle: .wide))) } }
+            if let start = task.startDate, start <= Day.today() { PropertyRow("Started") { Text(Day.short(start)) } }
+            if let author = task.author { PropertyRow("Opened by") { Text(author) } }
+            PropertyRow("Source") { SourceLine(task: task) }
+            #if os(macOS)
+            let folders = task.projectRepos ?? task.projectRepoPath.map { [$0] } ?? []
+            if !folders.isEmpty { PropertyRow("Folders") { RepoFolders(paths: folders, wraps: true) } }
+            #endif
+        }
+    }
+
+    private func propertyLabel(_ text: String, icon: String, tint: Color?) -> some View {
+        HStack(spacing: 6) {
+            Lucide(icon, size: 12).foregroundStyle(tint ?? Theme.secondary)
+            Text(text).foregroundStyle(Theme.primary)
+        }
+    }
+}
+
+/// One line of the properties: its name in grey, its value beside it.
+private struct PropertyRow<Value: View>: View {
+    var label: String
+    var value: Value
+
+    init(_ label: String, @ViewBuilder value: () -> Value) {
+        self.label = label
+        self.value = value()
+    }
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(label).foregroundStyle(Theme.secondary).frame(width: 78, alignment: .leading)
+            value.frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .font(Theme.small)
+        .foregroundStyle(Theme.primary)
+        .accessibilityElement(children: .contain)
     }
 }
 
@@ -548,19 +643,13 @@ private struct RepoFolders: View {
 }
 #endif
 
-/// Where the task lives: its source (GitHub, ClickUp, Linear or Jira) and its id there, which opens it.
+/// Where the task lives: its source's logo and its id there, which opens it (the source's name when it has none).
 private struct SourceLine: View {
     var task: PMTask
 
     var body: some View {
-        HStack(spacing: 8) {
-            HStack(spacing: 5) {
-                SourceLogo(source: task.source, size: 13)
-                Text(task.sourceName).font(Theme.small)
-            }
-            .foregroundStyle(Theme.secondary)
-            .padding(.horizontal, 8).frame(height: 24)
-            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.divider))
+        HStack(spacing: 6) {
+            SourceLogo(source: task.source, size: 13)
             if let key = task.externalId {
                 if let url = task.url.flatMap(URL.init(string:)) {
                     Link(key, destination: SourceLinks.destination(for: url, source: task.source)).font(Theme.mono)
@@ -568,6 +657,7 @@ private struct SourceLine: View {
                     Text(key).font(Theme.mono).foregroundStyle(Theme.secondary).textSelection(.enabled)
                 }
             }
+            Text(task.sourceName + (task.kind == "pr" ? " pull request" : "")).foregroundStyle(Theme.secondary)
         }
     }
 }
@@ -631,49 +721,26 @@ private func statusSaysInReview(_ task: PMTask) -> Bool {
     task.isInReview && (task.status ?? "").lowercased().filter(\.isLetter) == "inreview"
 }
 
-/// What else is true of the task, as chips: who assigned it, that it waits, when it is planned, what blocks it. (Its pull requests are
-/// not here: they have a section of their own.)
-private struct FlowChips: View {
-    var task: PMTask
-
-    static func hasContent(_ task: PMTask) -> Bool {
-        task.assignedLabel != nil || task.isWaiting || (task.isInReview && !statusSaysInReview(task)) || task.plannedFor != nil || !(task.blockedBy ?? []).isEmpty || task.recurring == true || task.shownEstimate != nil || !(task.assignees ?? []).isEmpty || task.commentChipText != nil
-    }
-
-    var body: some View {
-        FlowLayout {
-            if let label = task.assignedLabel { Chip(label, icon: "user-round", tint: Theme.accent).help(task.assignedText) }
-            if !statusSaysInReview(task) { HoldChip(task: task, full: true) }
-            if let plan = task.plannedFor, !task.isWaiting { Chip("Planned \(Day.relative(plan))", icon: "calendar") }
-            if let blockers = task.blockedBy, !blockers.isEmpty { Chip("Blocked by \(blockers.map(\.id).joined(separator: ", "))", icon: "ban", tint: Theme.danger) }
-            if task.recurring == true { Chip("Recurring", icon: "repeat") }
-            if let minutes = task.shownEstimate { Chip(Clock.duration(minutes), icon: "clock") }
-            if let names = task.assigneeText { Chip(names, icon: "users").help("Assigned to \((task.assignees ?? []).joined(separator: ", "))") }
-            if let text = task.commentChipText {
-                Chip(text, icon: "message-square", tint: task.newReply == true ? Theme.accent : Theme.secondary).help(task.lastCommentText ?? "")
-            }
-        }
-    }
-}
-
 /// The due date, directly under the title: "Due today" with a calendar and a chevron, in the text color (red once late), in an
 /// outlined button so it reads as something to change. Where the task can change it, it opens the day choices and a task with none
 /// shows a dashed "Set a due date"; where it cannot (GitHub, Bitbucket) the day shows without the chevron.
 private struct DueChip: View {
     var task: PMTask
+    /// In the properties list the value stands without the outline.
+    var bordered = true
 
     var body: some View {
         if task.canChangeDueDate {
             Menu {
                 DueDateMenuItems(task: task)
             } label: {
-                DueField(task: task, editable: true)
+                DueField(task: task, editable: true, bordered: bordered)
             }
             .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
             .help("Change or remove the due date")
             .accessibilityLabel(DueField.value(task).map { "Due \($0). Change the due date" } ?? "Set a due date")
         } else if DueField.value(task) != nil {
-            DueField(task: task, editable: false)
+            DueField(task: task, editable: false, bordered: bordered)
         }
     }
 }
@@ -681,6 +748,7 @@ private struct DueChip: View {
 struct DueField: View {
     var task: PMTask
     var editable: Bool
+    var bordered = true
 
     /// "today", "tomorrow", "Dec 23" or "Dec 11 · overdue"; nil when there is no due date.
     static func value(_ task: PMTask) -> String? {
@@ -698,7 +766,8 @@ struct DueField: View {
         HStack(spacing: 5) {
             Lucide("calendar", size: 12)
             if let value {
-                Text("Due").foregroundStyle(task.isOverdue ? Theme.danger : Theme.secondary)
+                // In the properties list the row's own name says "Due".
+                if bordered { Text("Due").foregroundStyle(task.isOverdue ? Theme.danger : Theme.secondary) }
                 Text(value).fontWeight(.medium)
             } else {
                 Text("Set a due date")
@@ -707,8 +776,8 @@ struct DueField: View {
         }
         .font(Theme.small)
         .foregroundStyle(value == nil ? Theme.secondary : tint)
-        .padding(.horizontal, 8).padding(.vertical, 4)
-        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(task.isOverdue ? Theme.danger.opacity(0.6) : Theme.divider.opacity(2.5), style: StrokeStyle(lineWidth: 1, dash: value == nil ? [3, 2] : [])))
+        .padding(.horizontal, bordered ? 8 : 0).padding(.vertical, bordered ? 4 : 0)
+        .overlay { if bordered { RoundedRectangle(cornerRadius: 6).strokeBorder(task.isOverdue ? Theme.danger.opacity(0.6) : Theme.divider.opacity(2.5), style: StrokeStyle(lineWidth: 1, dash: value == nil ? [3, 2] : [])) } }
     }
 }
 
@@ -731,29 +800,35 @@ private struct TaskDescription: View {
         return { line in tick(line) }
     }
 
+    private func edit() { text = source; selection = ""; editing = true }
+
+    /// No heading: the text follows the title, as in Linear. Edit is a pencil at its end; with nothing written there is a line to add it.
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text("Description").font(Theme.heading)
-                Spacer()
-                if editing {
+            if editing {
+                HStack {
+                    Spacer()
                     Button("Cancel") { editing = false }.buttonStyle(.quiet).disabled(saving)
                     Button { save() } label: { Label("Save", icon: "check") }.buttonStyle(.prominent).disabled(saving || text == source)
-                } else if task.canEditBody {
-                    Button { text = source; selection = ""; editing = true } label: { Label("Edit", icon: "pencil") }
-                        .buttonStyle(.quiet)
-                        .help("Edit the description")
                 }
-            }
-            if editing {
                 MarkdownTextEditor(text: $text, selection: $selection)
                     .frame(minHeight: 200)
                     .clipShape(RoundedRectangle(cornerRadius: 6))
                     .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.divider))
             } else if source.isEmpty {
-                Text("No description yet.").font(Theme.small).foregroundStyle(Theme.secondary)
+                Button { edit() } label: { Label("Add a description", icon: "pencil") }
+                    .buttonStyle(.quiet)
+                    .help("Write the description")
             } else {
-                MarkdownView(source: source, onToggle: toggle)
+                HStack(alignment: .top, spacing: 6) {
+                    MarkdownView(source: source, onToggle: toggle).frame(maxWidth: .infinity, alignment: .leading)
+                    if task.canEditBody {
+                        Button { edit() } label: { Lucide("pencil").frame(width: 26, height: 22).contentShape(Rectangle()) }
+                            .buttonStyle(.hoverIcon).foregroundStyle(Theme.secondary)
+                            .accessibilityLabel("Edit the description")
+                            .help("Edit the description")
+                    }
+                }
             }
         }
         .onChange(of: task.id) { editing = false; ticked = nil }

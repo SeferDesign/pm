@@ -63,18 +63,17 @@ struct TaskPullRequestsSection: View {
     var body: some View {
         if !pulls.isEmpty {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Pull requests").font(Theme.heading).padding(.top, 2)
-                // What to do about a failing or reviewed pull request. Following checks and review comments is GitHub's; a Bitbucket
-                // pull request is only shown.
-                if task.source == "github", let pr = task.prStatus {
-                    FlowLayout(spacing: 6) {
-                        Button("Re-run failed checks") { Task { await session.rerunChecks(task) } }.buttonStyle(.quiet).disabled(!pr.checksFailing)
+                // What to do about a failing or reviewed pull request (re-running its checks is the menu's first item). Following checks and
+                // review comments is GitHub's; a Bitbucket pull request is only shown.
+                HStack {
+                    Text("Pull requests").font(Theme.heading)
+                    Spacer(minLength: 8)
+                    if task.source == "github", let pr = task.prStatus {
                         Menu {
                             PullRequestMenuItems(task: task, status: pr)
                         } label: { Label("Follow up", icon: "redo-2") }
                         .menuStyle(.button).buttonStyle(.quiet).fixedSize()
                     }
-                    .padding(.vertical, 2)
                 }
                 ForEach(pulls) { pull in
                     VStack(alignment: .leading, spacing: 6) {
@@ -176,14 +175,19 @@ struct TaskThreadsSection: View {
                 Spacer(minLength: 8)
                 // A closed task (done, or not planned) has no work to start.
                 if !task.isDone {
-                    // With an agent already on the task (each has its own Open button below), this starts another.
-                    Button { Task { await session.launch(task: task, newThread: !threads.isEmpty) } } label: { Label(threads.isEmpty ? "Start Agent" : "Start a New Agent", icon: "sparkles") }
-                        .buttonStyle(.prominent)
+                    // With an agent already on the task (each has its own Open button below), this starts another. It is the page's one
+                    // filled button, while there is no agent to look at.
+                    Button { Task { await session.launch(task: task, newThread: !threads.isEmpty) } } label: { Label(threads.isEmpty ? "Start Agent" : "New agent", icon: "sparkles") }
+                        .buttonStyle(QuietButtonStyle(prominent: threads.isEmpty))
                         .disabled(task.projectRepoPath == nil)
                         .help(task.projectRepoPath == nil ? "Set a repository folder on the project first (on the web: project settings)." : "\(threads.isEmpty ? "Starts an agent" : "Starts another agent") for this task in the app chosen in Settings or for the project")
                     // An agent started in T3 Code, not from here, can be connected to the task by hand.
-                    Button { connecting = true } label: { Label("Add Existing Thread", icon: "link-2") }
-                        .buttonStyle(.quiet)
+                    Menu {
+                        Button("Add existing thread…", icon: "link-2") { connecting = true }
+                    } label: { Lucide("ellipsis").frame(width: 26, height: 22).contentShape(Rectangle()) }
+                        .menuStyle(.borderlessButton).menuIndicator(.hidden).menuIcons().fixedSize()
+                        .foregroundStyle(Theme.secondary)
+                        .accessibilityLabel("More about agents")
                         .help("Connect an agent thread that already exists in T3 Code")
                 }
             }

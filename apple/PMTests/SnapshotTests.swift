@@ -270,8 +270,9 @@ struct SnapshotTests {
         }
     }
 
-    /// A task's whole page on the Mac: the title with its status, the due day and history with the client and project, the buttons, then the
-    /// pull requests (each with its screenshots), the agents, the description and the rest, in that order.
+    /// A task's whole page on the Mac: the title and its buttons, then the description, the pull requests (each with its screenshots), the agents
+    /// and the rest; the properties (status, due day, client, project, history, source) in a column beside the text when the page is wide, and
+    /// as a line under the title and Details at the end when it is not.
     @MainActor @Test func drawsATasksPage() async throws {
         let decoder = JSONDecoder()
         decoder.keyDecodingStrategy = .convertFromSnakeCase
@@ -303,7 +304,8 @@ struct SnapshotTests {
         {"pictures":[{"url":"https://example.invalid/1.png","alt":"Desktop","from":"pull_request","link":"https://github.com/globex/shop/pull/412"},{"url":"https://example.invalid/2.png","alt":"Phone","from":"pull_request","link":"https://github.com/globex/shop/pull/412"},{"url":"https://example.invalid/3.png","alt":"Square","from":"pull_request","link":"https://github.com/globex/shop/pull/412"}]}
         """##.utf8))
         for dark in [false, true] {
-            await renderInWindow(TaskDetailBody(detail: detail, pictures: pictures), name: "task-page-wide", dark: dark, size: CGSize(width: 800, height: 760))
+            await renderInWindow(TaskDetailBody(detail: detail, pictures: pictures), name: "task-page-wide", dark: dark, size: CGSize(width: 1040, height: 760))
+            await renderInWindow(TaskDetailBody(detail: detail, pictures: pictures), name: "task-page-pane", dark: dark, size: CGSize(width: 440, height: 1100))
             await renderInWindow(TaskDetailBody(detail: detail, pictures: pictures), name: "task-page-narrow", dark: dark, size: CGSize(width: 360, height: 1100))
         }
     }
