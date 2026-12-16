@@ -99,6 +99,7 @@ struct UpcomingScreen: View {
             .id("\(show.rawValue)-\(style.rawValue)-\(style == .calendar ? month : "")")
         }
         #if os(macOS)
+        .macTrailingToolbar()
         .toolbar {
             ToolbarItemGroup(placement: .principal) {
                 // Natural width, not a fixed one: a fixed width squeezed "Calendar" against the edge of its capsule.

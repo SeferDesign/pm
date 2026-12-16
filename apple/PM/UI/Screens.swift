@@ -33,18 +33,21 @@ struct TodayScreen: View {
     /// Whether `plan` is the shown day's (it is not until that day has loaded), so the status line says nothing rather than something wrong.
     @State private var planKnown = false
 
+    /// The Combined | Separate switch (Mac and iPad: the iPhone has one column).
+    private var layoutPicker: some View {
+        Picker("Layout", selection: $layout) {
+            ForEach(TodayLayout.allCases, id: \.rawValue) { Text($0.title).tag($0.rawValue) }
+        }
+        .pickerStyle(.segmented).labelsHidden().frame(width: 180)
+        .disabled(!combinable)
+        .help(combinable ? "Tasks and the plan side by side, or the plan in a sidebar" : "Plan the day to see the tasks and the plan side by side")
+    }
+
     #if !os(macOS)
-    /// The previous and next day, and back to today: with the day's name, under the title on a narrow screen. On the Mac they are in the window's toolbar.
+    /// The previous and next day, and back to today: with the day's name, under the title on a narrow screen. (On the Mac they are in the window's toolbar.)
     private var dayButtons: some View {
         HStack(spacing: 8) {
-            if !phone {
-                Picker("Layout", selection: $layout) {
-                    ForEach(TodayLayout.allCases, id: \.rawValue) { Text($0.title).tag($0.rawValue) }
-                }
-                .pickerStyle(.segmented).labelsHidden().frame(width: 180)
-                .disabled(!combinable)
-                .help(combinable ? "Tasks and the plan side by side, or the plan in a sidebar" : "Plan the day to see the tasks and the plan side by side")
-            }
+            if !phone { layoutPicker }
             Button { day = Day.adding(-1, to: day) } label: { Lucide("chevron-left") }.buttonStyle(.quiet).help("Previous day").accessibilityLabel("Previous day")
             Button("Today") { day = Day.today() }.buttonStyle(.quiet).disabled(day == Day.today())
             Button { day = Day.adding(1, to: day) } label: { Lucide("chevron-right") }.buttonStyle(.quiet).help("Next day").accessibilityLabel("Next day")
@@ -75,15 +78,11 @@ struct TodayScreen: View {
             .id(day)
         }
         #if os(macOS)
-        // The layout switch and `‹ Today ›` are in the window's toolbar; the plan's own buttons stay in the title row.
+        // The switch and the day's arrows are in the window's toolbar, as Plan's and Upcoming's are; the plan's buttons stay in the title row.
+        .macTrailingToolbar()
         .toolbar {
             ToolbarItemGroup(placement: .principal) {
-                Picker("Layout", selection: $layout) {
-                    ForEach(TodayLayout.allCases, id: \.rawValue) { Text($0.title).tag($0.rawValue) }
-                }
-                .pickerStyle(.segmented).labelsHidden().fixedSize()
-                .disabled(!combinable)
-                .help(combinable ? "Tasks and the plan side by side, or the plan in a sidebar" : "Plan the day to see the tasks and the plan side by side")
+                layoutPicker
                 StepControl(previousHelp: "Previous day", nextHelp: "Next day", atToday: day == Day.today(),
                             previous: { day = Day.adding(-1, to: day) }, today: { day = Day.today() }, next: { day = Day.adding(1, to: day) })
             }
