@@ -25,12 +25,13 @@ to a pm, so everyone sees the same events; only the choices below differ.
 
 ## Choosing how you hear
 
-Each person picks, in **Settings → Notifications** (web and Mac/iPhone/iPad) or `PATCH /v1/notifications/settings`:
+Each person picks, in **Settings → Notifications** (web and Mac/iPhone/iPad; *Skip for a project* is below *Tell me about*) or `PATCH /v1/notifications/settings`:
 
 | Setting | |
 | --- | --- |
 | `channel` | `push`, `email`, `both` or `neither`. **`neither` until you choose**: nothing is sent, and turning a channel on does not send the past. |
 | `events` | Which of the event types above are on. All but `assigned` are on once a channel is chosen. |
+| `project_skips` | Event types to skip for one project, by project id (`{ "12": ["mention"] }`): that project's notifications of those types are not sent or listed for you, and everything else about it still is. Only the types that belong to a project can be skipped (`review_requested`, `mention`, `pr_update`, `overdue`, `assigned`, `agent`; `project_event_types` lists them). A `PATCH` names the projects it changes: each gets exactly the list given, and an empty list takes it off. The morning digest and the Needs Me lists are not notifications and are unchanged. |
 | `digest`, `digest_time` | The morning digest, off by default, at `08:00` (in your planning time zone; sent up to six hours late if pm was down or it was quiet hours). |
 | `quiet_hours`, `quiet_start`, `quiet_end` | `21:00` to `07:00` by default. Notifications wait until quiet hours end (and are dropped if they are then a day old). |
 
@@ -86,7 +87,7 @@ person to hold choices).
 | --- | --- |
 | `GET /notifications?after=<id>&limit=` | The inbox (what you have switched on, newest first) with `unseen`, `seen_id` and `latest_id`. |
 | `POST /notifications/seen` | Everything so far is seen. |
-| `GET`, `PATCH /notifications/settings` | Your choices, with the lists a screen needs (`channels`, `event_types`, `email`, `timezone`, `devices`, `email_available`, `push_available`, `agent_online`, `delivery_error`). |
+| `GET`, `PATCH /notifications/settings` | Your choices, with the lists a screen needs (`channels`, `event_types`, `project_event_types`, `email`, `timezone`, `devices`, `email_available`, `push_available`, `agent_online`, `delivery_error`). |
 | `POST /notifications/test` | Send a test to your channels. |
 | `POST /notifications/build` | `make send-iphone` says a build is ready: `{ url, version, build }`, where `url` is the `https://<mac>.<tailnet>.ts.net:<port>` it is served on (anything else is refused). A push goes straight to your iPhones and iPads (not held by quiet hours, not in the inbox or on the Mac, needs push chosen), and a tap opens iOS's install prompt for that build. See [apple.md](apple.md#setup). |
 | `GET`, `POST /notifications/digest` | Preview the digest, or send it now. |

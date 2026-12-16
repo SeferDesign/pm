@@ -3,7 +3,7 @@
 // goes out once, in order, and not at all while it is quiet hours (it waits for them to end, unless it has got stale).
 import { getTransporter } from '../email/password-reset-mailer.js';
 import { loadPlanning, planningZone } from '../planning/settings.js';
-import { defaultNotificationSettings, inQuietHours, wantsEmail, wantsPush } from './settings.js';
+import { inQuietHours, wantsEmail, wantsItem, wantsPush } from './settings.js';
 
 // A notification this old when its channel gets to it (quiet hours, or the server was down) is no longer news.
 export const staleAfterMs = 24 * 3_600_000;
@@ -17,9 +17,9 @@ export function absoluteUrl(url, appUrl) {
   return appUrl ? `${String(appUrl).replace(/\/+$/, '')}${url}` : null;
 }
 
-/** What a person has asked to hear: the event types they switched on (and the digest if it is on), still fresh at `now`. */
+/** What a person has asked to hear: the event types they switched on (and the digest if it is on) that they have not skipped for its project, still fresh at `now`. */
 export function wanted(items, settings, now) {
-  return items.filter((item) => (item.kind === 'digest' ? settings.digest : item.kind === 'test' || ({ ...defaultNotificationSettings.events, ...settings.events })[item.kind]) && now - Date.parse(item.created_at) < staleAfterMs);
+  return items.filter((item) => wantsItem(settings, item) && now - Date.parse(item.created_at) < staleAfterMs);
 }
 
 /** Notifications as the messages to send: the digest and anything else on its own, and several ordinary ones as one. */

@@ -18,6 +18,8 @@ struct NotificationsSection: View {
     @State private var testResult: String?
     @State private var digest: DigestPreview?
     @State private var working = false
+    /// Projects picked to skip things for that have nothing ticked yet, so their row stays until it has.
+    @State private var addedProjects: Set<Int> = []
     private let push = PushRegistration.shared
 
     var body: some View {
@@ -25,6 +27,7 @@ struct NotificationsSection: View {
             if let settings {
                 choices(settings)
                 events(settings)
+                projectSkipsSection(settings)
                 digestSection(settings)
                 quietSection(settings)
                 trySection(settings)
@@ -91,6 +94,49 @@ struct NotificationsSection: View {
                         Text(type.label)
                         Text(type.description).font(Theme.small).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
                     }
+                }
+            }
+        }
+    }
+
+    /// Which kinds of notification to skip for a project (mentions on a noisy repository, say), the rest still being told.
+    @ViewBuilder private func projectSkipsSection(_ settings: NotificationSettings) -> some View {
+        let types = settings.projectEventTypes ?? []
+        if !types.isEmpty {
+            let shown = (Set(settings.skippedProjectIds).union(addedProjects)).sorted()
+            let projects = session.projects
+            SettingsSection("Skip for a project") {
+                Text("Turn off some kinds of notification for one project and keep hearing about the rest.").font(Theme.small).foregroundStyle(Theme.secondary)
+                ForEach(shown, id: \.self) { id in
+                    let project = projects.first { $0.id == id }
+                    VStack(alignment: .leading, spacing: 4) {
+                        HStack(spacing: 6) {
+                            Circle().fill(Color(hex: project?.clientColor) ?? Theme.tertiary).frame(width: 9, height: 9)
+                            Text(project?.name ?? "Project \(id)").font(Theme.body.weight(.medium)).lineLimit(1)
+                            if let client = project?.clientName { Text(client).font(Theme.small).foregroundStyle(Theme.secondary).lineLimit(1) }
+                            Spacer(minLength: 0)
+                            Button {
+                                addedProjects.remove(id)
+                                if !settings.skipped(for: id).isEmpty { editSkips(settings, id, []) }
+                            } label: { Lucide("x", size: 14) }
+                            .buttonStyle(.plain).accessibilityLabel("Stop skipping anything for \(project?.name ?? "this project")")
+                        }
+                        ForEach(types) { type in
+                            Toggle(type.label, isOn: Binding(get: { settings.skipped(for: id).contains(type.key) }, set: { on in
+                                var next = settings.skipped(for: id).filter { $0 != type.key }
+                                if on { next.append(type.key) }
+                                editSkips(settings, id, next)
+                            }))
+                        }
+                    }
+                    .padding(.vertical, 2)
+                }
+                if shown.isEmpty { Text("Nothing is skipped for any project.").font(Theme.small).foregroundStyle(Theme.secondary) }
+                let options = projects.filter { !shown.contains($0.id) }
+                if !options.isEmpty {
+                    RichMenuPicker(selection: Binding<Int?>(get: { nil }, set: { if let id = $0 { addedProjects.insert(id) } }),
+                                   options: options.map { .init(Int?.some($0.id), $0.name, detail: $0.clientName, mark: .color(Color(hex: $0.clientColor))) },
+                                   placeholder: "Add a project…")
                 }
             }
         }
@@ -227,6 +273,12 @@ struct NotificationsSection: View {
                 session.show(.failure, error.localizedDescription)
             }
         }
+    }
+
+    /// Sets the event types skipped for one project (an empty list takes it off).
+    private func editSkips(_ settings: NotificationSettings, _ id: Int, _ skipped: [String]) {
+        edit({ $0.projectSkips = ($0.projectSkips ?? [:]).merging([String(id): skipped]) { _, new in new }.filter { !$0.value.isEmpty } },
+             NotificationSettingsChange(projectSkips: [String(id): skipped]))
     }
 
     private func sendTest() async {

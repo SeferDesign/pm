@@ -26,6 +26,10 @@ nonisolated struct NotificationSettings: Decodable, Equatable, Sendable {
     var channel: String
     /// Which event types are on, by key. (The decoder's snake_case conversion also renames dictionary keys, so ask with `isOn`.)
     var events: [String: Bool]
+    /// The event types skipped for a project, by project id ("12": ["mention"]). Absent from an older server.
+    var projectSkips: [String: [String]]?
+    /// The event types that can be skipped for a project. Absent from an older server.
+    var projectEventTypes: [NotificationEventType]?
     var digest: Bool
     /// "08:00".
     var digestTime: String
@@ -53,6 +57,12 @@ nonisolated struct NotificationSettings: Decodable, Equatable, Sendable {
         return (parts.first ?? "") + parts.dropFirst().map(\.capitalized).joined()
     }
 
+    /// The event types skipped for a project (by the server's names).
+    func skipped(for projectId: Int) -> [String] { projectSkips?[String(projectId)] ?? [] }
+
+    /// The projects with something skipped, by id.
+    var skippedProjectIds: [Int] { (projectSkips ?? [:]).filter { !$0.value.isEmpty }.keys.compactMap(Int.init).sorted() }
+
     var wantsPush: Bool { channel == "push" || channel == "both" }
     var wantsEmail: Bool { channel == "email" || channel == "both" }
 
@@ -73,6 +83,8 @@ nonisolated struct NotificationSettings: Decodable, Equatable, Sendable {
 nonisolated struct NotificationSettingsChange: Encodable, Sendable {
     var channel: String?
     var events: [String: Bool]?
+    /// A project's skipped event types, replacing its list (an empty list takes the project off).
+    var projectSkips: [String: [String]]?
     var digest: Bool?
     var digestTime: String?
     var quietHours: Bool?

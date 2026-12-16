@@ -26,6 +26,19 @@ struct NotificationTests {
         #expect(NotificationSettings.camel("review_requested") == "reviewRequested" && NotificationSettings.camel("agent") == "agent")
     }
 
+    @Test func skipsForAProjectAreReadByProjectIdAndSentAsAReplacement() throws {
+        let found = try settings(sample.replacingOccurrences(of: #""digest":true"#, with: #""project_skips":{"12":["mention","agent"],"7":[]},"project_event_types":[{"key":"mention","label":"Mentions","description":"x"}],"digest":true"#))
+        #expect(found.skipped(for: 12) == ["mention", "agent"] && found.skipped(for: 3).isEmpty)
+        #expect(found.skippedProjectIds == [12])
+        #expect(found.projectEventTypes?.first?.key == "mention")
+        // An older server says nothing about them.
+        let older = try settings(sample)
+        #expect(older.skippedProjectIds.isEmpty && older.projectEventTypes == nil)
+        let encoder = JSONEncoder()
+        encoder.keyEncodingStrategy = .convertToSnakeCase
+        #expect(String(decoding: try encoder.encode(NotificationSettingsChange(projectSkips: ["12": ["mention"]])), as: UTF8.self) == #"{"project_skips":{"12":["mention"]}}"#)
+    }
+
     @Test func eachChannelSaysWhetherItPushesOrEmails() throws {
         var found = try settings(sample)
         for (channel, push, email) in [("push", true, false), ("email", false, true), ("both", true, true), ("neither", false, false)] {

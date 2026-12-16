@@ -70,3 +70,16 @@ export function setupProblem(settings) {
 
 /** The count in a digest section's heading: "3". */
 export const sectionCount = (section) => (section.count ?? section.items?.length ?? 0);
+
+/** The projects' skips (`{ "12": ["mention"] }`) with a change laid over them, as the API does: a project in `change` gets the list given, and an empty list takes it off. */
+export function applyProjectSkips(current, change) {
+  const next = { ...(current || {}) };
+  for (const [id, list] of Object.entries(change || {})) {
+    if (list.length) next[id] = [...list];
+    else delete next[id];
+  }
+  return next;
+}
+
+/** The event types skipped for a project, with `key` skipped (`on`) or told about again. */
+export const toggleSkip = (list, key, on) => (on ? [...new Set([...(list || []), key])] : (list || []).filter((item) => item !== key));

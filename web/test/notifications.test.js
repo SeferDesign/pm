@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ago, newestId, notificationLink, notificationsToShow, readBrowserSetting, setupProblem, testLines } from '../lib/notifications.js';
+import { ago, applyProjectSkips, newestId, notificationLink, notificationsToShow, readBrowserSetting, setupProblem, testLines, toggleSkip } from '../lib/notifications.js';
 
 test('a browser notification is shown once: only unseen ones after the last shown, oldest first', () => {
   const inbox = [{ id: 9, unseen: true }, { id: 8, unseen: false }, { id: 7, unseen: true }, { id: 4, unseen: true }];
@@ -45,4 +45,13 @@ test('it says plainly when the channel chosen is not set up on the server', () =
   assert.match(setupProblem({ channel: 'email', email_available: false })[0], /Email is not set up/);
   assert.match(setupProblem({ channel: 'push', push_available: false })[0], /Push to iPhone and iPad is not set up.*PM app/);
   assert.equal(setupProblem({ channel: 'both', email_available: false, push_available: false }).length, 2);
+});
+
+test('skips for a project are laid over the ones kept, and an empty list takes the project off', () => {
+  assert.deepEqual(applyProjectSkips({ 3: ['mention'] }, { 4: ['agent'] }), { 3: ['mention'], 4: ['agent'] });
+  assert.deepEqual(applyProjectSkips({ 3: ['mention'] }, { 3: [] }), {});
+  assert.deepEqual(applyProjectSkips(undefined, { 3: ['agent'] }), { 3: ['agent'] });
+  assert.deepEqual(toggleSkip(['mention'], 'agent', true), ['mention', 'agent']);
+  assert.deepEqual(toggleSkip(['mention'], 'mention', true), ['mention']);
+  assert.deepEqual(toggleSkip(['mention', 'agent'], 'mention', false), ['agent']);
 });
