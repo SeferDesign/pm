@@ -40,8 +40,8 @@ struct UpcomingScreen: View {
         .pickerStyle(.segmented).labelsHidden()
     }
 
-    /// The month's buttons: they act on the calendar, so they sit with it (in the page's title row on the Mac, under the title on
-    /// the iPhone and iPad), not in the window's toolbar.
+    #if !os(macOS)
+    /// The month's buttons, under the title on the iPhone and iPad (on the Mac they are in the window's toolbar).
     private var monthButtons: some View {
         HStack(spacing: 8) {
             Button { step(-1) } label: { Lucide("chevron-left") }.buttonStyle(.quiet).help("Previous month").accessibilityLabel("Previous month")
@@ -50,6 +50,7 @@ struct UpcomingScreen: View {
             Button { step(1) } label: { Lucide("chevron-right") }.buttonStyle(.quiet).help("Next month").accessibilityLabel("Next month")
         }
     }
+    #endif
 
     #if !os(macOS)
     /// On the iPhone and iPad the page's controls sit under its title, in the width the screen has: the two switches share one line
@@ -75,11 +76,9 @@ struct UpcomingScreen: View {
         let from = style == .calendar ? weeks.first?.first ?? Day.today() : Day.today()
         let to = style == .calendar ? weeks.last?.last ?? Day.today() : Day.adding(Self.eventDaysAhead, to: Day.today())
         VStack(spacing: 0) {
-            // On the Mac the switches are in the window's toolbar; the month's buttons stay with the calendar, in the title row.
+            // On the Mac the switches and the calendar's month arrows are in the window's toolbar.
             #if os(macOS)
-            PageTitle(title: "Upcoming", subtitle: style == .calendar ? Day.monthLabel(month) : nil) {
-                if style == .calendar { monthButtons }
-            }
+            PageTitle("Upcoming", subtitle: style == .calendar ? Day.monthLabel(month) : nil)
             #else
             PageTitle("Upcoming", subtitle: style == .calendar ? Day.monthLabel(month) : nil)
             controls
@@ -106,6 +105,11 @@ struct UpcomingScreen: View {
                 // Natural width, not a fixed one: a fixed width squeezed "Calendar" against the edge of its capsule.
                 viewPicker.fixedSize()
                 showPicker.fixedSize()
+                if style == .calendar {
+                    let thisMonth = month == String(Day.today().prefix(7)) && selected == Day.today()
+                    StepControl(previousHelp: "Previous month", nextHelp: "Next month", atToday: thisMonth,
+                                previous: { step(-1) }, today: { month = String(Day.today().prefix(7)); selected = Day.today() }, next: { step(1) })
+                }
             }
         }
         #endif

@@ -56,9 +56,8 @@ struct PlanScreen: View {
         .toolbar {
             ToolbarItemGroup(placement: .principal) {
                 kindPicker
-                Button { step(-1) } label: { Lucide("chevron-left", size: 16) }.help(kind == "week" ? "Previous week" : "Previous day").accessibilityLabel("Previous")
-                Button("Today") { date = Day.today() }.disabled(onToday)
-                Button { step(1) } label: { Lucide("chevron-right", size: 16) }.help(kind == "week" ? "Next week" : "Next day").accessibilityLabel("Next")
+                StepControl(previousHelp: kind == "week" ? "Previous week" : "Previous day", nextHelp: kind == "week" ? "Next week" : "Next day", atToday: onToday,
+                            previous: { step(-1) }, today: { date = Day.today() }, next: { step(1) })
             }
         }
         #endif

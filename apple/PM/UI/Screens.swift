@@ -83,9 +83,8 @@ struct TodayScreen: View {
         .toolbar {
             ToolbarItemGroup(placement: .principal) {
                 layoutPicker
-                Button { day = Day.adding(-1, to: day) } label: { Lucide("chevron-left", size: 16) }.help("Previous day").accessibilityLabel("Previous day")
-                Button("Today") { day = Day.today() }.disabled(day == Day.today())
-                Button { day = Day.adding(1, to: day) } label: { Lucide("chevron-right", size: 16) }.help("Next day").accessibilityLabel("Next day")
+                StepControl(previousHelp: "Previous day", nextHelp: "Next day", atToday: day == Day.today(),
+                            previous: { day = Day.adding(-1, to: day) }, today: { day = Day.today() }, next: { day = Day.adding(1, to: day) })
             }
         }
         #endif
