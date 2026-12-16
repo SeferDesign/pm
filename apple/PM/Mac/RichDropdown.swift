@@ -13,13 +13,6 @@ extension View {
     }
 }
 
-/// The radius of a dropdown's panel: a row's, plus the gap around the rows.
-enum DropdownShape {
-    static let rowRadius: CGFloat = 6
-    static let gap: CGFloat = 4
-    static var panelRadius: CGFloat { rowRadius + gap }
-}
-
 private struct DropdownAnchor: NSViewRepresentable {
     @Binding var isPresented: Bool
     var content: AnyView

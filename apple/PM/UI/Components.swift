@@ -143,6 +143,14 @@ struct SourceMark: View {
     }
 }
 
+/// The radius of a list that floats over the page (the Mac's dropdown, the iPhone's sheet): a row's, plus the gap around the rows, so the
+/// panel's corners and the highlight inside it are concentric.
+enum DropdownShape {
+    static let rowRadius: CGFloat = 6
+    static let gap: CGFloat = 4
+    static var panelRadius: CGFloat { rowRadius + gap }
+}
+
 /// A field to pick one of several things, where each row can carry a mark (a source's logo, a client's color, an icon) and a
 /// second piece of text, and the closed field shows the choice's mark in full color. It opens a list in a popover, as the web's
 /// `RichSelect` does, and a long list (clients, projects, tasks) gets a search field: type to narrow it, arrows to move, Return to
@@ -233,6 +241,7 @@ struct RichMenuPicker<Value: Hashable>: View {
             // On the iPhone a sheet, as in Linear: tall when there is a search field (the keyboard takes half of it), else as high as its rows.
             .presentationDetents(options.count >= searchFrom ? [.large] : [.medium, .large])
             .presentationDragIndicator(.visible)
+            .presentationCornerRadius(DropdownShape.panelRadius)
             #endif
         }
     }
