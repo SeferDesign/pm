@@ -303,7 +303,7 @@ struct RichMenuPicker<Value: Hashable>: View {
                                     .buttonStyle(.plain).accessibilityLabel("Clear search")
                             }
                         }
-                        .padding(.horizontal, 12).padding(.vertical, 9)
+                        .padding(.horizontal, 12).padding(.bottom, 9).padding(.top, compact ? 26 : 9)
                         Divider().overlay(Theme.divider)
                     }
                     ScrollView {

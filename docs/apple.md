@@ -471,9 +471,9 @@ A calendar or chat app often makes only `https` addresses clickable, so pm's web
 
 Every choice of one thing (a client, a project, a source or its account, a destination, a task to add to a plan, a setting) is a `RichMenuPicker`:
 a field that opens a popover, as the web's `RichSelect` does, with each row carrying its mark (a client's color, a source's logo, an account's picture,
-an icon) and a second piece of text, and a check on the current choice. A list of seven or more also has a **Search** field, focused as it opens: type to
+an icon) and a second piece of text, and a check on the current choice. A list of five or more also has a **Search** field, focused as it opens: type to
 narrow it (case and accents ignored, the title or the second text), **↑ ↓** to move, **Return** to choose the lit row, **Esc** to close. A short list is just
-the rows. On iPhone and iPad the popover is a sheet. Menus that run an action (More, Add a source, a task's context menu) stay native menus.
+the rows. On the iPhone it is a tall bottom sheet, as in Linear's app, with the search field at the top and larger rows; on the iPad a popover. The Mac has no system focus ring on the app's own controls: the keyboard lights a row or button with the same soft rounded fill as the pointer. Menus that run an action (More, Add a source, a task's context menu) stay native menus.
 
 ## How it is built
 
