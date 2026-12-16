@@ -18,6 +18,22 @@ function sameColumn(column, held, next) {
   return String(held) === String(next);
 }
 
+const dayOf = (value) => (value ? String(value).slice(0, 10) : null);
+const localToday = () => new Date().toLocaleDateString('en-CA', { timeZone: process.env.TZ || undefined });
+
+/**
+ * Whether the source says a task is on its next round (a recurring ClickUp or Linear task starts again once it is finished), so the
+ * day pm planned for the last round no longer means anything: it was reopened after it was finished, or its due date moved past
+ * a plan that is already over. Left alone, the old plan would list the task as overdue with a due date weeks away.
+ */
+function startsNewRound(old, row, today = localToday()) {
+  if (old.vanished) return false;
+  if (old.state === 'done' && row.state !== 'done') return true;
+  const was = dayOf(old.due_date);
+  const now = dayOf(row.due_date);
+  return Boolean(was && now && now > was && dayOf(old.planned_for) < today);
+}
+
 // What a sync sets about a task that is not about what the source says, or is the sync's own bookkeeping.
 const notCompared = new Set(['seen_at', 'vanished', 'completed_at']);
 
@@ -194,7 +210,7 @@ export const tasksMethods = {
     // A task not in `known` may still be held under another scope (moved between projects), so it is looked for by its key.
     const held = known?.get(key) ?? null;
     known?.delete(key);
-    const old = held ?? (await this.pool.query('SELECT id, state, status, vanished, hold, hold_status, pr_checks, pr_review, pr_threads FROM tasks WHERE external_key = ?', [key]))[0][0];
+    const old = held ?? (await this.pool.query('SELECT id, state, status, vanished, hold, hold_status, planned_for, due_date, pr_checks, pr_review, pr_threads FROM tasks WHERE external_key = ?', [key]))[0][0];
     if (old) {
       const previous = { state: old.state, status: old.status, vanished: Boolean(old.vanished), pr_checks: old.pr_checks ?? null, pr_review: old.pr_review ?? null, pr_threads: old.pr_threads ?? null };
       // Nothing to write: it is as the source says, it was not marked gone, no mark of pm's is over, and it did not change state.
@@ -208,6 +224,7 @@ export const tasksMethods = {
       if (old.hold && String(row.status) !== old.hold_status) Object.assign(changes, clearedHold);
       if (row.state === 'done' && old.state !== 'done') changes.completed_at = sqlTime();
       if (row.state !== 'done' && old.state === 'done') changes.completed_at = null;
+      if (old.planned_for && startsNewRound(old, row)) changes.planned_for = null;
       await this.pool.query('UPDATE tasks SET ? WHERE id = ?', [changes, old.id]);
       if (old.state !== row.state || old.status !== row.status) {
         const kind = old.state === row.state ? 'status' : row.state === 'done' ? 'finished' : row.state === 'active' ? 'started' : 'reopened';
