@@ -122,6 +122,8 @@ test('text selected in another app becomes a question for AI too, with no note',
   const asked = await call('POST', '/v1/tasks/from-text', { text: '- Call Dana\n- Send the quote', project: project.id });
   assert.equal(asked.statusCode, 202, asked.body);
   const claim = (await call('POST', '/v1/launches/claim', { host: 'mac' })).json();
+  assert.match(claim.ai.system, /chose to split it/);
+  assert.doesNotMatch(claim.ai.system, /passage asks for nothing/);
   assert.equal(claim.ai.prompt, 'Project: Site rebuild (client Acme Co)\n\nPassage:\n"""\n- Call Dana\n- Send the quote\n"""');
   await call('POST', `/v1/launches/${claim.launch.id}/finish`, { ok: true, message: 'AI proposed 2 tasks', output: { tasks: [{ title: 'Call Dana' }, { title: 'Send the quote' }] } });
   const answer = (await call('GET', `/v1/notes/pm/suggestions/${asked.json().id}`)).json();
