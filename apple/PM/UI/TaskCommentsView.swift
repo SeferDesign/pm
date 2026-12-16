@@ -10,6 +10,7 @@ struct TaskCommentsSection: View {
     @State private var problem: String?
     @State private var text = ""
     @State private var selection = ""
+    @State private var previewing = false
     @State private var sending = false
     /// Folded away until it has a comment, or until you open it (then it stays as you left it for this task).
     @State private var opened: Bool?
@@ -59,12 +60,20 @@ struct TaskCommentsSection: View {
             } else {
                 ProgressView().controlSize(.small)
             }
-            MarkdownTextEditor(text: $text, selection: $selection)
-                .frame(minHeight: 100)
-                .clipShape(RoundedRectangle(cornerRadius: 6))
-                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.divider))
-                .accessibilityLabel("New comment")
+            Group {
+                if previewing {
+                    ScrollView { if text.isBlank { Text("Nothing written yet.").font(Theme.small).foregroundStyle(Theme.secondary) } else { MarkdownView(source: text) } }
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(12)
+                } else {
+                    MarkdownTextEditor(text: $text, selection: $selection)
+                }
+            }
+            .frame(minHeight: 100)
+            .clipShape(RoundedRectangle(cornerRadius: 6))
+            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.divider))
+            .accessibilityLabel("New comment")
             HStack {
+                PreviewEye(on: $previewing, what: "the comment")
                 Spacer()
                 Button { send() } label: { Label(sending ? "Sending…" : "Comment", icon: "message-square") }
                     .buttonStyle(.prominent)

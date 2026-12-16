@@ -64,7 +64,6 @@ struct NewTaskLinkTests {
         #expect(router.showNewTask)
         #expect(router.newTaskTitle == "A page title")
         #expect(router.newTaskText == "https://example.com/a")
-        #expect(router.newTaskSource == "A page title\n\nhttps://example.com/a")
         #endif
     }
 

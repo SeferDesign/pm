@@ -2,13 +2,14 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Eye, PencilLine, Sparkles, Trash2 } from 'lucide-react';
+import { Sparkles, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { toggleCheckbox } from '../lib/checklist.js';
 import { cn } from '../lib/utils.js';
 import Markdown from './LazyMarkdown.js';
 import MarkdownEditor from './LazyMarkdownEditor.js';
+import { PreviewToggle } from './MarkdownField.js';
 import NoteTasksDialog from './NoteTasksDialog.js';
 import NoteTiePicker, { tieBody } from './NoteTiePicker.js';
 import { NoteSyncBadge } from './NoteSyncBadge.js';
@@ -161,14 +162,7 @@ export default function NoteEditor({ note: initial }) {
   return (
     <div className="grid gap-3">
       <div className="flex flex-wrap items-center gap-2">
-        <div className="inline-flex rounded-md border border-border p-0.5" role="tablist" aria-label="View">
-          {[['write', 'Write', PencilLine], ['preview', 'Preview', Eye]].map(([value, label, Icon]) => (
-            <button key={value} type="button" role="tab" aria-selected={mode === value} onClick={() => setMode(value)}
-              className={cn('inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-sm', mode === value ? 'bg-muted font-medium text-foreground' : 'text-muted-foreground hover:text-foreground')}>
-              <Icon className="size-3.5" aria-hidden="true" />{label}
-            </button>
-          ))}
-        </div>
+        <PreviewToggle preview={mode === 'preview'} onChange={(on) => setMode(on ? 'preview' : 'write')} what="the note" />
         <Button type="button" size="sm" variant="outline" disabled={!(selection.trim() || text.trim()) || mode !== 'write'} onClick={() => setAsking(selection)}
           title={selection.trim() ? 'Ask AI to turn the highlighted text into tasks' : 'Ask AI to turn the whole note into tasks (highlight text to use just that)'}>
           <Sparkles aria-hidden="true" /> Make tasks with AI

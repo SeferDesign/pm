@@ -44,6 +44,8 @@ struct RichMenuPicker<Value: Hashable>: View {
     var placeholder = "Choose…"
     /// A list this long (or longer) gets a search field; four choices or fewer are just the rows.
     var searchFrom = 5
+    /// A field that is rarely changed: small grey text with no box until the pointer is over it (New task's "Create in").
+    var quiet = false
 
     @Environment(\.isEnabled) private var enabled
     @State private var open = false
@@ -71,19 +73,19 @@ struct RichMenuPicker<Value: Hashable>: View {
                 if let chosen {
                     Self.markView(chosen.mark)
                     Text(chosen.title).lineLimit(1)
-                    if let detail = chosen.detail { Text(detail).font(Theme.small).foregroundStyle(Theme.secondary).lineLimit(1) }
+                    if let detail = chosen.detail, !quiet { Text(detail).font(Theme.small).foregroundStyle(Theme.secondary).lineLimit(1) }
                 } else {
                     Text(placeholder).foregroundStyle(Theme.secondary).lineLimit(1)
                 }
                 Lucide("chevron-down", size: 12).foregroundStyle(Theme.tertiary)
             }
-            .font(Theme.body)
-            .foregroundStyle(Theme.primary)
+            .font(quiet ? Theme.small : Theme.body)
+            .foregroundStyle(quiet ? Theme.secondary : Theme.primary)
             .padding(.horizontal, 8)
             .frame(minHeight: 24)
             .contentShape(RoundedRectangle(cornerRadius: 6))
         }
-        .buttonStyle(FieldStyle())
+        .buttonStyle(FieldStyle(quiet: quiet))
         .softFocus()
         .opacity(enabled ? 1 : 0.4)
         .accessibilityValue(chosen?.title ?? placeholder)
@@ -105,19 +107,22 @@ struct RichMenuPicker<Value: Hashable>: View {
 
     /// The closed field: a hairline box that lights up under the pointer, like the quiet buttons.
     private struct FieldStyle: ButtonStyle {
+        var quiet = false
+
         func makeBody(configuration: Configuration) -> some View {
-            Lit(configuration: configuration)
+            Lit(configuration: configuration, quiet: quiet)
         }
 
         private struct Lit: View {
             var configuration: ButtonStyleConfiguration
+            var quiet: Bool
             @Environment(\.isFocused) private var focused
             @State private var hovering = false
 
             var body: some View {
                 configuration.label
-                    .background(configuration.isPressed || hovering || focused ? Theme.selected : Theme.hover, in: RoundedRectangle(cornerRadius: 6))
-                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.divider, lineWidth: 1))
+                    .background(configuration.isPressed || hovering || focused ? Theme.selected : quiet ? .clear : Theme.hover, in: RoundedRectangle(cornerRadius: 6))
+                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(quiet && !hovering && !focused ? .clear : Theme.divider, lineWidth: 1))
                     .onHover { hovering = $0 }
             }
         }

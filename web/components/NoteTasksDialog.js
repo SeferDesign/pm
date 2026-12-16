@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Sparkles } from 'lucide-react';
+import { Circle, CircleCheck, Sparkles } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { sourceLabels, today } from '../lib/format.js';
@@ -13,9 +13,13 @@ import { Button } from './ui/button.js';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog.js';
 import { Input } from './ui/input.js';
 import { Spinner } from './ui/spinner.js';
-import { Textarea } from './ui/textarea.js';
+import { cn } from '../lib/utils.js';
+import MarkdownField, { PreviewToggle } from './MarkdownField.js';
 
 const connected = (project) => Boolean(project.github_repo || project.clickup_targets?.length || project.linear_targets?.length);
+// A small field for a row of options, as New task's; the place is quieter still.
+const chip = 'h-7 w-auto max-w-56 gap-1.5 px-2 text-xs [&_svg]:size-3.5';
+const quiet = 'border-transparent bg-transparent text-muted-foreground shadow-none hover:border-input';
 const pollEvery = 2000;
 const giveUpAfter = 4 * 60 * 1000;
 
@@ -51,7 +55,7 @@ export default function NoteTasksDialog({ note, selection, onClose }) {
         const answer = await apiFetch(`/notes/pm/suggestions/${id}`);
         if (!live) return;
         if (answer.status === 'done') {
-          setTasks(answer.tasks.map((task) => ({ ...task, keep: true, due: '', custom: false, projectId: '', destination: '' })));
+          setTasks(answer.tasks.map((task, id) => ({ ...task, id, body: task.body || '', keep: true, preview: false, due: '', custom: false, projectId: '', destination: '' })));
           setPhase(answer.tasks.length ? 'review' : 'none');
         } else if (answer.status === 'failed' || answer.status === 'expired') {
           setProblem(answer.message || 'AI could not answer');
@@ -157,7 +161,7 @@ export default function NoteTasksDialog({ note, selection, onClose }) {
 
   return (
     <Dialog open={open} onOpenChange={(next) => { if (!next && phase !== 'creating') onClose(); }}>
-      <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-2xl">
+      <DialogContent className="max-h-[90dvh] gap-3 overflow-y-auto sm:max-w-2xl">
         <DialogTitle className="flex items-center gap-2"><Sparkles className="size-4" aria-hidden="true" /> Tasks from your note</DialogTitle>
         <DialogDescription>AI suggests tasks from the text you highlighted, or the whole note. Nothing is created until you say so.</DialogDescription>
 
@@ -167,77 +171,66 @@ export default function NoteTasksDialog({ note, selection, onClose }) {
         {phase === 'none' ? <p className="py-4 text-sm text-muted-foreground">AI found nothing to do in that text.</p> : null}
 
         {phase === 'review' || phase === 'creating' ? (
-          <div className="grid gap-4">
-            <ul className="grid gap-3">
+          <div className="grid gap-3">
+            {/* Where they go, along the top; the place is small grey text, since it rarely changes. */}
+            <div className="flex flex-wrap items-center gap-1.5">
+              <RichSelect aria-label="Project" value={projectId} onValueChange={setProjectId} placeholder="Project" options={projectOptions} className={chip} />
+              {destinations && destinations.length > 1 ? (
+                <RichSelect aria-label="Create in" value={destination} onValueChange={setDestination} options={destinations.map(placeOption)} className={cn(chip, quiet)} />
+              ) : destinations?.length === 1 ? (
+                <p className="flex items-center gap-1.5 px-2 text-xs text-muted-foreground">
+                  <BrandIcon source={destinations[0].source} title={sourceLabels[destinations[0].source]} className="size-3.5" /> {destinationParts(destinations[0]).text}
+                </p>
+              ) : null}
+            </div>
+            <ul className="grid gap-2">
               {tasks.map((task, index) => (
-                <li key={index} className={`grid gap-2 rounded-lg border border-border p-3 ${task.keep ? '' : 'opacity-60'}`}>
-                  <label className="flex items-center gap-2 text-sm">
-                    <input type="checkbox" className="size-4" checked={task.keep} onChange={(event) => edit(index, { keep: event.target.checked })} />
-                    <span className="sr-only">Create this task</span>
-                    <Input value={task.title} onChange={(event) => edit(index, { title: event.target.value })} maxLength={500} aria-label="Title" disabled={!task.keep} />
-                  </label>
+                <li key={task.id} className={cn('grid gap-1.5 rounded-lg border border-border bg-muted/30 p-2.5', !task.keep && 'opacity-60')}>
+                  <div className="flex items-center gap-2">
+                    <button type="button" role="checkbox" aria-checked={task.keep} aria-label="Create this task" onClick={() => edit(index, { keep: !task.keep })}
+                      className={cn('shrink-0 rounded-full focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50', task.keep ? 'text-primary' : 'text-muted-foreground')}>
+                      {task.keep ? <CircleCheck className="size-4" aria-hidden="true" /> : <Circle className="size-4" aria-hidden="true" />}
+                    </button>
+                    <Input value={task.title} onChange={(event) => edit(index, { title: event.target.value })} maxLength={500} aria-label="Title" disabled={!task.keep}
+                      className="h-auto border-0 bg-transparent px-1 py-0 text-sm font-medium shadow-none focus-visible:ring-0" />
+                    {task.keep ? <PreviewToggle preview={task.preview} onChange={(on) => edit(index, { preview: on })} what="this description" /> : null}
+                  </div>
                   {task.keep ? (
-                    <Textarea value={task.body} onChange={(event) => edit(index, { body: event.target.value })} rows={task.body ? 3 : 1}
-                      placeholder="Description" aria-label="Description" className="text-sm" />
+                    <MarkdownField key={task.id} value={task.body} onChange={(text) => edit(index, { body: text })} ariaLabel="Description" placeholder="Add a description…" minHeight="3rem" compact
+                      preview={task.preview} />
                   ) : null}
                   {task.keep ? (
-                    <div className="flex flex-wrap items-center gap-2 text-sm">
-                      <span className="form-label">Due date <span className="font-normal text-muted-foreground">(optional)</span></span>
-                      <Input type="date" value={dueAllowed(task) ? task.due : ''} onChange={(event) => edit(index, { due: event.target.value })}
-                        disabled={!dueAllowed(task)} aria-label="Due date" className="w-auto" />
-                      <Button type="button" variant="outline" size="sm" onClick={() => edit(index, { due: today() })} disabled={!dueAllowed(task) || task.due === today()}>Today</Button>
-                      {!dueAllowed(task) ? <span className="text-xs text-muted-foreground">GitHub issues have no due date.</span> : null}
-                    </div>
-                  ) : null}
-                  {task.keep ? (
-                    <div className="grid gap-2">
-                      <label className="flex items-center gap-2 text-sm">
-                        <input type="checkbox" className="size-4" checked={task.custom}
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="flex items-center gap-1">
+                        <input type="date" value={dueAllowed(task) ? task.due : ''} onChange={(event) => edit(index, { due: event.target.value })}
+                          disabled={!dueAllowed(task)} aria-label="Due date" title={dueAllowed(task) ? undefined : 'GitHub issues have no due date.'}
+                          className={cn(chip, 'rounded-md border border-input bg-background disabled:cursor-not-allowed disabled:opacity-50')} />
+                        <Button type="button" variant="ghost" size="sm" className="h-7 px-2" onClick={() => edit(index, { due: today() })} disabled={!dueAllowed(task) || task.due === today()}>Today</Button>
+                      </span>
+                      <label className="flex items-center gap-1.5 px-1 text-xs" title="Make this one in another project, or another place, than the rest">
+                        <input type="checkbox" checked={task.custom}
                           onChange={(event) => edit(index, event.target.checked ? { custom: true, projectId: task.projectId || projectId, destination: task.destination || destination } : { custom: false })} />
-                        Make this one somewhere else
+                        Somewhere else
                       </label>
                       {task.custom ? (
-                        <div className="grid gap-3 sm:grid-cols-2">
-                          <div className="grid gap-1 text-sm">
-                            <span className="form-label">Project</span>
-                            <RichSelect aria-label="Project for this task" value={task.projectId} onValueChange={(next) => edit(index, { projectId: next, destination: '' })} placeholder="Choose a project…"
-                              options={projectOptions} />
-                          </div>
+                        <>
+                          <RichSelect aria-label="Project for this task" value={task.projectId} onValueChange={(next) => edit(index, { projectId: next, destination: '' })} placeholder="Project"
+                            options={projectOptions} className={chip} />
                           {placeOf(task).list?.length > 1 ? (
-                            <div className="grid gap-1 text-sm">
-                              <span className="form-label">Create in</span>
-                              <RichSelect aria-label="Create this task in" value={placeOf(task).chosen ? keyOf(placeOf(task).chosen) : ''} onValueChange={(next) => edit(index, { destination: next })}
-                                options={placeOf(task).list.map(placeOption)} />
-                            </div>
+                            <RichSelect aria-label="Create this task in" value={placeOf(task).chosen ? keyOf(placeOf(task).chosen) : ''} onValueChange={(next) => edit(index, { destination: next })}
+                              options={placeOf(task).list.map(placeOption)} className={cn(chip, quiet)} />
                           ) : placeOf(task).list?.length === 1 ? (
-                            <p className="flex items-center gap-2 self-end pb-2 text-xs text-muted-foreground">
-                              <BrandIcon source={placeOf(task).list[0].source} title={sourceLabels[placeOf(task).list[0].source]} className="size-3.5" /> Created in {destinationParts(placeOf(task).list[0]).text}
+                            <p className="flex items-center gap-1.5 px-2 text-xs text-muted-foreground">
+                              <BrandIcon source={placeOf(task).list[0].source} title={sourceLabels[placeOf(task).list[0].source]} className="size-3.5" /> {destinationParts(placeOf(task).list[0]).text}
                             </p>
                           ) : null}
-                        </div>
+                        </>
                       ) : null}
                     </div>
                   ) : null}
                 </li>
               ))}
             </ul>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="grid gap-1 text-sm">
-                <span className="form-label">Project</span>
-                <RichSelect aria-label="Project" value={projectId} onValueChange={setProjectId} placeholder="Choose a project…" options={projectOptions} />
-              </div>
-              {destinations && destinations.length > 1 ? (
-                <div className="grid gap-1 text-sm">
-                  <span className="form-label">Create in</span>
-                  <RichSelect aria-label="Create in" value={destination} onValueChange={setDestination}
-                    options={destinations.map(placeOption)} />
-                </div>
-              ) : destinations?.length === 1 ? (
-                <p className="flex items-center gap-2 self-end pb-2 text-xs text-muted-foreground">
-                  <BrandIcon source={destinations[0].source} title={sourceLabels[destinations[0].source]} className="size-3.5" /> Created in {destinationParts(destinations[0]).text}
-                </p>
-              ) : null}
-            </div>
           </div>
         ) : null}
 

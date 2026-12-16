@@ -15,8 +15,6 @@ struct NewTaskView: View {
     /// Text to start the title with (a short selection), and whether to write one from `prefill` (a longer selection).
     var prefillTitle = ""
     var writeTitle = false
-    /// The text this form was started from (selected in another app, or shared into pm), when it should be offered as several tasks: "Detect Tasks".
-    var sourceText = ""
     /// Set when the form is not a sheet (the Mac's floating window): what closes it.
     var onClose: (() -> Void)?
     /// Makes a subtask of this task instead: it goes where the task is (its project, and its repository, list or team), so there is no client, project or place to choose.
@@ -41,12 +39,15 @@ struct NewTaskView: View {
     @State private var openPr = false
     @State private var autoMerge = false
     @State private var hasDue = false
-    @State private var dueOpen = false
     @State private var createMenuOpen = false
     @State private var due = Date()
     @State private var saving = false
     @State private var writingTitle = false
     @State private var error: String?
+    /// The form is shown once its fields are in place (the client, project and place, the pull request switches): until then it is drawn
+    /// but invisible, so nothing is seen filling in. `loaded` is the projects having been read; a slow answer shows the form anyway after a moment.
+    @State private var ready = false
+    @State private var loaded = false
     /// "Detect Tasks": asking AI, and what it proposed (shown in a sheet over the form).
     @State private var splitting = false
     @State private var proposed: Proposal?
@@ -96,6 +97,7 @@ struct NewTaskView: View {
     /// What either layout does around its fields: loads the projects and where tasks can go, starts the title, follows the choices.
     private func behaviors<Content: View>(_ content: Content) -> some View {
         content
+            .opacity(ready ? 1 : 0)
             .sheet(item: $proposed) { found in
                 NoteTasksView(tasks: found.tasks, projectId: project == 0 ? nil : project, onCreated: tasksMade).environment(session)
             }
@@ -106,9 +108,14 @@ struct NewTaskView: View {
                 // The keyboard is up on the title, as on the Mac, unless the title came with the text that was shared.
                 if title.isEmpty { titleFocused = true }
                 #endif
-                if parent == nil { await load() }
+                if parent == nil { await load() } else { loaded = true; ready = true }
             }
             .task { await suggestTitle() }
+            .task {
+                // A slow server must not keep the form from showing.
+                try? await Task.sleep(for: .seconds(1.2))
+                ready = true
+            }
             #if os(macOS)
             .onAppear { titleFocused = true }
             #endif
@@ -117,8 +124,15 @@ struct NewTaskView: View {
             }
             .task(id: project) { await loadDestinations() }
             .onChange(of: project) { useProjectDefaults() }
+            .onChange(of: previewDetails) { detailsSelection = "" }
     }
 
+
+    /// "Detect Tasks" takes what is highlighted in the description, or all of it when nothing is.
+    private var detectText: String {
+        let highlighted = previewDetails ? "" : detailsSelection
+        return (highlighted.isBlank ? details : highlighted).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
 
     /// The layout on every platform, as compact as Linear's new issue: where it goes along the top, a large title, the description, the task's
     /// options as small chips, and the buttons on one line. On the Mac, in the floating window it has no frame of its own (the launcher's
@@ -164,12 +178,12 @@ struct NewTaskView: View {
     /// The buttons on one line under the form: asking AI to split the text on the left, cancel and create on the right (the sheet has its own Cancel).
     private var actions: some View {
         HStack(spacing: 8) {
-            if parent == nil && !sourceText.isBlank {
+            if parent == nil && !details.isBlank {
                 Button { Task { await makeTasks() } } label: {
                     Label(splitting ? "Asking AI…" : "Detect Tasks", icon: splitting ? "hourglass" : "sparkles")
                 }
                 .buttonStyle(.quiet).disabled(splitting || saving)
-                .help("Selected a list or several paragraphs? Ask AI to split it into separate tasks to review, instead of making this one")
+                .help("Ask AI to split the highlighted text, or the whole description when nothing is highlighted, into separate tasks to review, instead of making this one")
             }
             Spacer()
             #if os(macOS)
@@ -189,6 +203,16 @@ struct NewTaskView: View {
     /// One button, as Gmail's Send: "Create & start" (a task and an agent on it) when the project has a folder for an agent, with an arrow at its
     /// end that drops down "Create task" alone. Where an agent cannot start (a subtask, a project with no folder) it is just "Create task".
     @ViewBuilder private var createButtons: some View {
+        createButtonsBody
+            // ⌘↩ makes the task from anywhere in the form, the description included (where ↩ is a new line), with what the main button does.
+            .background {
+                Button("") { Task { await create(startAgent: parent == nil && canStartAgent) } }
+                    .keyboardShortcut(.return, modifiers: .command)
+                    .disabled(!canCreate).opacity(0).frame(width: 0, height: 0).accessibilityHidden(true)
+            }
+    }
+
+    @ViewBuilder private var createButtonsBody: some View {
         if parent == nil && canStartAgent {
             HStack(spacing: 0) {
                 Button { Task { await create(startAgent: true) } } label: { Label(saving ? "Creating…" : "Create & start", icon: "rocket") }
@@ -242,11 +266,19 @@ struct NewTaskView: View {
                 RichMenuPicker(selection: $project, options: options.map { .init($0.id, $0.name, mark: .color(Color(hex: $0.clientColor))) }, placeholder: "Project")
                     .disabled(client.isEmpty)
                 if let destinations, !destinations.isEmpty {
-                    RichMenuPicker(selection: $destination, options: destinations.map { .init($0.key, $0.place, detail: $0.kindLabel, mark: .source($0.source)) })
+                    // Rarely changed from here (it starts on where this project's tasks were last made), so on the Mac it is small grey text, with no box.
+                    RichMenuPicker(selection: $destination, options: destinations.map { .init($0.key, $0.place, detail: $0.kindLabel, mark: .source($0.source)) }, quiet: Self.quietPlace)
+                        .help("Where the task is made")
                 }
             }
         }
     }
+
+    #if os(macOS)
+    private static let quietPlace = true
+    #else
+    private static let quietPlace = false
+    #endif
 
     private var descriptionField: some View {
         Group {
@@ -282,15 +314,7 @@ struct NewTaskView: View {
         HStack(alignment: .top, spacing: 6) {
             FlowLayout(spacing: 6) {
                 RichMenuPicker(selection: $assignToMe, options: [.init(true, meLabel, mark: .symbol("user-round")), .init(false, "Nobody", mark: .symbol("user-round-x"))])
-                OptionChip(title: hasDue && dueDateAllowed ? Self.dayLabel(due) : "Due date", icon: "calendar", on: hasDue && dueDateAllowed) { dueOpen = true }
-                    .disabled(!dueDateAllowed)
-                    .help(dueDateAllowed ? "Set a due date" : "GitHub issues have no due date.")
-                    .picking(isPresented: $dueOpen) {
-                        duePicker
-                        #if !os(macOS)
-                            .presentationDetents([.height(440)]).presentationDragIndicator(.visible)
-                        #endif
-                    }
+                DueDateChip(hasDue: $hasDue, due: $due, allowed: dueDateAllowed)
                 if parent == nil {
                     #if os(macOS)
                     // The system's own switches, small, as they were in the grouped form.
@@ -307,29 +331,8 @@ struct NewTaskView: View {
                     #endif
                 }
             }
-            OptionChip(title: nil, icon: "eye", on: previewDetails, label: "Preview the description") { previewDetails.toggle() }
-                .help(previewDetails ? "Back to writing" : "Preview the description")
+            PreviewEye(on: $previewDetails)
         }
-    }
-
-    private static func dayLabel(_ date: Date) -> String { date.formatted(.dateTime.month(.abbreviated).day()) }
-
-    private var duePicker: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            DatePicker("Due", selection: $due, displayedComponents: .date).datePickerStyle(.graphical).labelsHidden()
-                .onChange(of: due) { hasDue = true }
-            HStack {
-                Button("Today") { hasDue = true; due = Day.date(Day.today()) ?? Date(); dueOpen = false }.buttonStyle(.quiet)
-                if hasDue { Button("No due date") { hasDue = false; dueOpen = false }.buttonStyle(.quiet) }
-                Spacer()
-                Button("Done") { hasDue = true; dueOpen = false }.buttonStyle(.prominent)
-            }
-        }
-        #if os(macOS)
-        .padding(12).frame(width: 260)
-        #else
-        .padding(16)
-        #endif
     }
 
     private var rememberedDestinations: [String: String] {
@@ -352,7 +355,7 @@ struct NewTaskView: View {
         splitProblem = nil
         defer { splitting = false }
         do {
-            let question: NoteQuestion = try await session.client().send("POST", "/tasks/from-text", body: TextTasksBody(text: sourceText.trimmingCharacters(in: .whitespacesAndNewlines), project: project == 0 ? nil : project))
+            let question: NoteQuestion = try await session.client().send("POST", "/tasks/from-text", body: TextTasksBody(text: detectText, project: project == 0 ? nil : project))
             for _ in 0..<120 {
                 try await Task.sleep(for: .seconds(2))
                 let answer: NoteSuggestion = try await session.get("/notes/pm/suggestions/\(question.id)")
@@ -392,11 +395,17 @@ struct NewTaskView: View {
     }
 
     private func load() async {
-        do {
-            projects = try await session.get("/projects") as [Project]
-        } catch {
-            self.error = error.localizedDescription
-            return
+        // The projects the app already keeps are used at once; only an app that has not read them yet asks.
+        if session.projects.isEmpty {
+            do {
+                projects = try await session.get("/projects") as [Project]
+            } catch {
+                self.error = error.localizedDescription
+                ready = true
+                return
+            }
+        } else {
+            projects = session.projects
         }
         let own = projectId.flatMap { id in usable.first { $0.id == id } }
             ?? projectRef.flatMap { ref in usable.first { "\($0.clientSlug ?? "")/\($0.slug)" == ref } }
@@ -405,6 +414,10 @@ struct NewTaskView: View {
         let pool = options
         let remembered = (own?.id ?? (clientSlug == nil || clientSlug == lastClient ? lastProject : 0))
         project = pool.first { $0.id == remembered }?.id ?? (pool.count == 1 ? pool[0].id : 0)
+        useProjectDefaults()
+        loaded = true
+        // With a project chosen the form waits for its places (below); with none there is nothing more to wait for.
+        if project == 0 { ready = true }
     }
 
     /// The boxes start as the chosen project's settings.
@@ -414,21 +427,34 @@ struct NewTaskView: View {
         autoMerge = chosen?.autoMerge ?? false
     }
 
+    /// Where each project's tasks can be made, kept for the next time the form opens: it shows them at once, and what the server says then replaces them.
+    private static var destinationCache: [Int: TaskDestinations] = [:]
+
     private func loadDestinations() async {
+        defer { if loaded { ready = true } }
         destinations = nil
         destination = ""
         assignees = [:]
         guard project != 0 else { return }
+        let id = project
+        if let cached = Self.destinationCache[id] { use(cached) }
         do {
-            let found: TaskDestinations = try await session.get("/projects/\(project)/destinations")
-            destinations = found.destinations
-            assignees = found.assignees ?? [:]
-            let remembered = rememberedDestinations[String(project)]
-            destination = found.destinations.first { $0.key == remembered }?.key ?? found.destinations.first?.key ?? ""
+            let found: TaskDestinations = try await session.get("/projects/\(id)/destinations")
+            Self.destinationCache[id] = found
+            guard id == project else { return }
+            use(found)
             if found.destinations.isEmpty, let problem = found.problems?.first { error = problem }
         } catch {
-            self.error = error.localizedDescription
+            if destinations == nil { self.error = error.localizedDescription }
         }
+    }
+
+    /// Keeps the place already chosen, else the one this project's tasks were last made in, else the first.
+    private func use(_ found: TaskDestinations) {
+        destinations = found.destinations
+        assignees = found.assignees ?? [:]
+        let wanted = destination.isEmpty ? rememberedDestinations[String(project)] : destination
+        destination = found.destinations.first { $0.key == wanted }?.key ?? found.destinations.first?.key ?? ""
     }
 
     private func create(startAgent: Bool = false) async {
@@ -471,37 +497,6 @@ struct NewTaskView: View {
         } catch {
             self.error = error.localizedDescription
         }
-    }
-}
-
-/// A small option of the new task: a hairline chip that is lit in the accent color when it is on. With no title it is an icon alone.
-private struct OptionChip: View {
-    var title: String?
-    var icon: String
-    var on: Bool
-    var label: String?
-    var action: () -> Void
-    @Environment(\.isEnabled) private var enabled
-    @State private var hovering = false
-
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 6) {
-                Lucide(icon, size: 13).foregroundStyle(on ? Theme.accent : Theme.secondary)
-                if let title { Text(title).lineLimit(1) }
-            }
-            .font(Theme.body).foregroundStyle(Theme.primary)
-            .padding(.horizontal, 8).frame(minHeight: 24)
-            .background(hovering ? Theme.selected : on ? Theme.accent.opacity(0.12) : Theme.hover, in: RoundedRectangle(cornerRadius: 6))
-            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(on ? Theme.accent.opacity(0.45) : Theme.divider, lineWidth: 1))
-            .contentShape(RoundedRectangle(cornerRadius: 6))
-        }
-        .buttonStyle(.plain)
-        .onHover { hovering = $0 }
-        .opacity(enabled ? 1 : 0.4)
-        .accessibilityLabel(label ?? title ?? "")
-        .accessibilityValue(on ? "On" : "Off")
-        .accessibilityAddTraits(.isToggle)
     }
 }
 

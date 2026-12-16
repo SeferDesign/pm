@@ -72,20 +72,23 @@ struct NoteTasksView: View {
     var body: some View {
         #if os(macOS)
         VStack(spacing: 0) {
-            form
+            content
             Divider().overlay(Theme.divider)
-            HStack {
-                if let error { Text(error).font(Theme.small).foregroundStyle(Theme.danger).lineLimit(2) }
+            HStack(spacing: 8) {
+                if let error { Label(error, icon: "triangle-alert").font(Theme.small).foregroundStyle(Theme.danger).lineLimit(2) }
                 Spacer()
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.quiet)
-                Button(createLabel) { Task { await create() } }.keyboardShortcut(.defaultAction).buttonStyle(.prominent).disabled(!canCreate)
+                Button { Task { await create() } } label: { Label(createLabel, icon: "plus") }
+                    .keyboardShortcut(.defaultAction).buttonStyle(.prominent).disabled(!canCreate)
+                    // ⌘↩ too, as in New task: the description's own ↩ is a new line.
+                    .background { Button("") { Task { await create() } }.keyboardShortcut(.return, modifiers: .command).disabled(!canCreate).opacity(0).frame(width: 0, height: 0).accessibilityHidden(true) }
             }
-            .padding(12)
+            .padding(.horizontal, 12).frame(height: 44)
         }
-        .frame(width: 540, height: 600)
+        .frame(width: 560, height: 560)
         #else
         NavigationStack {
-            form
+            content
                 .navigationTitle(fromNote ? "Tasks from the note" : "Tasks from text").navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
@@ -95,92 +98,34 @@ struct NoteTasksView: View {
         #endif
     }
 
-    private var form: some View {
-        Form {
-            Section {
-                LabeledContent("Project") {
-                    RichMenuPicker(selection: $project, options: usable.map { .init($0.id, $0.name, detail: $0.clientName, mark: .color(Color(hex: $0.clientColor))) })
-                }
-                if let destinations, !destinations.isEmpty {
-                    LabeledContent("Create in") {
-                        RichMenuPicker(selection: $destination, options: destinations.map { .init($0.key, $0.place, detail: $0.kindLabel, mark: .source($0.source)) })
+    /// Where they go along the top, then one small card per task: tick, title, description, and chips for the due date and a different place.
+    private var content: some View {
+        VStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 6) {
+                FlowLayout(spacing: 6) {
+                    RichMenuPicker(selection: $project, options: usable.map { .init($0.id, $0.name, detail: $0.clientName, mark: .color(Color(hex: $0.clientColor))) }, placeholder: "Project")
+                    if let destinations, !destinations.isEmpty {
+                        RichMenuPicker(selection: $destination, options: destinations.map { .init($0.key, $0.place, detail: $0.kindLabel, mark: .source($0.source)) }, quiet: Self.quietPlace)
+                            .help("Where the tasks are made")
                     }
                 }
-            } footer: {
-                Text("AI suggested these from \(fromNote ? "the text you highlighted, or the whole note" : "the text you selected"). Untick any you don't want, give one a due date, or send one somewhere else; they're assigned to you.").font(Theme.small).foregroundStyle(Theme.secondary)
+                Text("AI suggested these from \(fromNote ? "the text you highlighted, or the whole note" : "the text you selected"). Untick any you don't want, give one a due date, or send one somewhere else; they're assigned to you.")
+                    .font(Theme.small).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
             }
-            ForEach($drafts) { $draft in
-                Section {
-                    Toggle(isOn: $draft.include) {
-                        TextField("Title", text: $draft.title)
-                    }
-                    if draft.include {
-                        let there = place(draft)
-                        if there.dueDateAllowed {
-                            HStack(spacing: 10) {
-                                Toggle("Due date", isOn: $draft.hasDue)
-                                Button("Today") { draft.hasDue = true; draft.due = Day.date(Day.today()) ?? Date() }
-                                    .buttonStyle(.quiet)
-                                    .help("Make it due today")
-                            }
-                            if draft.hasDue { DatePicker("Due", selection: $draft.due, displayedComponents: .date) }
-                        } else {
-                            Text("GitHub issues have no due date.").font(Theme.small).foregroundStyle(Theme.secondary)
-                        }
-                        Toggle("Somewhere else", isOn: Binding(get: { draft.custom }, set: { on in
-                            draft.custom = on
-                            if on && draft.project == 0 { draft.project = project; draft.destination = destination }
-                        }))
-                        .help("Make this one in another project, or another place, than the rest")
-                        if draft.custom {
-                            LabeledContent("Project") {
-                                RichMenuPicker(selection: Binding(get: { draft.project }, set: { draft.project = $0; draft.destination = "" }),
-                                               options: usable.map { .init($0.id, $0.name, detail: $0.clientName, mark: .color(Color(hex: $0.clientColor))) })
-                            }
-                            if let list = there.list, !list.isEmpty {
-                                LabeledContent("Create in") {
-                                    RichMenuPicker(selection: Binding(get: { there.chosen?.key ?? "" }, set: { draft.destination = $0 }),
-                                                   options: list.map { .init($0.key, $0.place, detail: $0.kindLabel, mark: .source($0.source)) })
-                                }
-                            }
-                        }
-                    }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 12).padding(.vertical, 10)
+            Divider().overlay(Theme.divider)
+            ScrollView {
+                LazyVStack(spacing: 8) {
+                    ForEach($drafts) { $draft in card($draft) }
+                    #if !os(macOS)
+                    if let error { Label(error, icon: "triangle-alert").font(Theme.small).foregroundStyle(Theme.danger).frame(maxWidth: .infinity, alignment: .leading) }
+                    #endif
                 }
-                if draft.include {
-                    // Written and previewed as Markdown, full width, as New task's description is.
-                    Section {
-                        Group {
-                            if draft.preview {
-                                ScrollView {
-                                    if draft.body.isBlank {
-                                        Text("Nothing written yet.").font(Theme.small).foregroundStyle(Theme.secondary).frame(maxWidth: .infinity, alignment: .leading)
-                                    } else {
-                                        MarkdownView(source: draft.body)
-                                    }
-                                }
-                            } else {
-                                MarkdownTextEditor(text: $draft.body, selection: $ignoredSelection, selectionAction: nil)
-                            }
-                        }
-                        .frame(minHeight: 140)
-                    } header: {
-                        HStack {
-                            Text("Description")
-                            Spacer()
-                            Picker("Mode", selection: $draft.preview) {
-                                Text("Write").tag(false)
-                                Text("Preview").tag(true)
-                            }
-                            .pickerStyle(.segmented).labelsHidden().fixedSize()
-                        }
-                    }
-                }
+                .padding(12)
             }
-            #if !os(macOS)
-            if let error { Section { Text(error).font(Theme.small).foregroundStyle(Theme.danger) } }
-            #endif
         }
-        .formStyle(.grouped)
+        .background(Theme.canvas)
         .task {
             do {
                 projects = try await session.get("/projects") as [Project]
@@ -192,6 +137,69 @@ struct NoteTasksView: View {
         }
         .task(id: project) { await loadDestinations() }
         .task(id: otherProjects) { await loadOtherPlaces() }
+    }
+
+    #if os(macOS)
+    private static let quietPlace = true
+    /// The editor insets its text 16 and 14 pt; pulled back to line up with the title above it.
+    private static let editorShift = CGSize(width: -12, height: -10)
+    #else
+    private static let quietPlace = false
+    private static let editorShift = CGSize(width: -10, height: -9)
+    #endif
+
+    private func card(_ draft: Binding<Draft>) -> some View {
+        let there = place(draft.wrappedValue)
+        let on = draft.wrappedValue.include
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Button { draft.wrappedValue.include.toggle() } label: { Lucide(on ? "circle-check" : "circle", size: 16).foregroundStyle(on ? Theme.accent : Theme.tertiary) }
+                    .buttonStyle(.plain).accessibilityLabel("Create this task").accessibilityValue(on ? "On" : "Off").accessibilityAddTraits(.isToggle)
+                TextField("Title", text: draft.title)
+                    .textFieldStyle(.plain).font(.system(size: 14, weight: .medium)).disabled(!on)
+                if on { PreviewEye(on: draft.preview) }
+            }
+            if on {
+                Group {
+                    if draft.wrappedValue.preview {
+                        ScrollView {
+                            if draft.wrappedValue.body.isBlank {
+                                Text("Nothing written yet.").font(Theme.small).foregroundStyle(Theme.secondary).frame(maxWidth: .infinity, alignment: .leading)
+                            } else {
+                                MarkdownView(source: draft.wrappedValue.body).frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                        }
+                    } else {
+                        MarkdownTextEditor(text: draft.body, selection: $ignoredSelection, selectionAction: nil)
+                            .overlay(alignment: .topLeading) {
+                                if draft.wrappedValue.body.isEmpty { Text("Add a description…").font(Theme.body).foregroundStyle(Theme.tertiary).padding(.leading, 21).padding(.top, 14).allowsHitTesting(false) }
+                            }
+                            .padding(.leading, Self.editorShift.width).padding(.top, Self.editorShift.height)
+                    }
+                }
+                .frame(minHeight: 48, maxHeight: 140)
+                FlowLayout(spacing: 6) {
+                    DueDateChip(hasDue: draft.hasDue, due: draft.due, allowed: there.dueDateAllowed)
+                    OptionChip(title: "Somewhere else", icon: "folder-input", on: draft.wrappedValue.custom) {
+                        draft.wrappedValue.custom.toggle()
+                        if draft.wrappedValue.custom && draft.wrappedValue.project == 0 { draft.wrappedValue.project = project; draft.wrappedValue.destination = destination }
+                    }
+                    .help("Make this one in another project, or another place, than the rest")
+                    if draft.wrappedValue.custom {
+                        RichMenuPicker(selection: Binding(get: { draft.wrappedValue.project }, set: { draft.wrappedValue.project = $0; draft.wrappedValue.destination = "" }),
+                                       options: usable.map { .init($0.id, $0.name, detail: $0.clientName, mark: .color(Color(hex: $0.clientColor))) }, placeholder: "Project")
+                        if let list = there.list, !list.isEmpty {
+                            RichMenuPicker(selection: Binding(get: { there.chosen?.key ?? "" }, set: { draft.wrappedValue.destination = $0 }),
+                                           options: list.map { .init($0.key, $0.place, detail: $0.kindLabel, mark: .source($0.source)) }, quiet: Self.quietPlace)
+                        }
+                    }
+                }
+            }
+        }
+        .padding(10)
+        .background(Theme.hover.opacity(on ? 1 : 0.5), in: RoundedRectangle(cornerRadius: 8))
+        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.divider, lineWidth: 1))
+        .opacity(on ? 1 : 0.7)
     }
 
     private func loadOtherPlaces() async {

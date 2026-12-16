@@ -211,11 +211,7 @@ struct NoteEditorScreen: View {
         VStack(spacing: 0) {
             PageTitle(title: note.title, subtitle: "\(note.path) · \(statusText)") {
                 HStack(spacing: 8) {
-                    Picker("Mode", selection: $preview) {
-                        Text("Edit").tag(false)
-                        Text("Preview").tag(true)
-                    }
-                    .pickerStyle(.segmented).labelsHidden().fixedSize()
+                    PreviewEye(on: $preview, what: "the note")
                     Button { Task { await askAI() } } label: {
                         if asking { Label("Asking AI…", icon: "hourglass") } else { Label("Make tasks with AI", icon: "sparkles") }
                     }
