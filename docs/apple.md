@@ -467,6 +467,14 @@ name of any page (`seferpm://upcoming`). On the Mac pm has **one window** (a `Wi
 
 A calendar or chat app often makes only `https` addresses clickable, so pm's web app answers `/open/<the same path>` (`https://pm.example.com/open/project/acme/site?to=/projects/1`): it opens the app, and goes to the web page named by `to` (a path on pm's own site) when the app does not take over. It needs no sign-in. Booked plans link to the app with `seferpm://` directly; this page is the way in for anything that only accepts `https` links.
 
+## Choosing from a list
+
+Every choice of one thing (a client, a project, a source or its account, a destination, a task to add to a plan, a setting) is a `RichMenuPicker`:
+a field that opens a popover, as the web's `RichSelect` does, with each row carrying its mark (a client's color, a source's logo, an account's picture,
+an icon) and a second piece of text, and a check on the current choice. A list of seven or more also has a **Search** field, focused as it opens: type to
+narrow it (case and accents ignored, the title or the second text), **↑ ↓** to move, **Return** to choose the lit row, **Esc** to close. A short list is just
+the rows. On iPhone and iPad the popover is a sheet. Menus that run an action (More, Add a source, a task's context menu) stay native menus.
+
 ## How it is built
 
 `apple/PM.xcodeproj` uses synchronised folders, so a new Swift file in `PM/` is part of the app with no project edits.

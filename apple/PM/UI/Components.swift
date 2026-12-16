@@ -143,8 +143,10 @@ struct SourceMark: View {
     }
 }
 
-/// A menu to pick one of several things, where each row can carry a mark (a source's logo, a client's color, an icon) and a
-/// second piece of text, and the closed menu shows the choice's mark in full color. Use it where a plain `Picker` would lose that.
+/// A field to pick one of several things, where each row can carry a mark (a source's logo, a client's color, an icon) and a
+/// second piece of text, and the closed field shows the choice's mark in full color. It opens a list in a popover, as the web's
+/// `RichSelect` does, and a long list (clients, projects, tasks) gets a search field: type to narrow it, arrows to move, Return to
+/// choose. Use it where a plain `Picker` would lose the marks.
 struct RichMenuPicker<Value: Hashable>: View {
     enum Mark {
         case none
@@ -175,10 +177,15 @@ struct RichMenuPicker<Value: Hashable>: View {
     @Binding var selection: Value
     var options: [Option]
     var placeholder = "Choose…"
+    /// A list this long (or longer) gets a search field; a short one is just the choices.
+    var searchFrom = 7
+
+    @Environment(\.isEnabled) private var enabled
+    @State private var open = false
 
     private var chosen: Option? { options.first { $0.value == selection } }
 
-    @ViewBuilder private func markView(_ mark: Mark) -> some View {
+    @ViewBuilder fileprivate static func markView(_ mark: Mark) -> some View {
         switch mark {
         case .none: EmptyView()
         case .source(let source): SourceLogo(source: source)
@@ -194,22 +201,147 @@ struct RichMenuPicker<Value: Hashable>: View {
     }
 
     var body: some View {
-        Menu {
-            ForEach(Array(options.enumerated()), id: \.offset) { _, option in
-                Button { selection = option.value } label: {
-                    Label { Text(option.detail.map { "\(option.title) · \($0)" } ?? option.title) } icon: { markView(option.mark) }
-                }
-            }
-        } label: {
+        Button { open = true } label: {
             HStack(spacing: 6) {
                 if let chosen {
-                    markView(chosen.mark)
+                    Self.markView(chosen.mark)
                     Text(chosen.title).lineLimit(1)
-                    if let detail = chosen.detail { Text(detail).font(Theme.small).foregroundStyle(Theme.secondary) }
+                    if let detail = chosen.detail { Text(detail).font(Theme.small).foregroundStyle(Theme.secondary).lineLimit(1) }
                 } else {
-                    Text(placeholder).foregroundStyle(Theme.secondary)
+                    Text(placeholder).foregroundStyle(Theme.secondary).lineLimit(1)
+                }
+                Lucide("chevron-down", size: 12).foregroundStyle(Theme.tertiary)
+            }
+            .font(Theme.body)
+            .foregroundStyle(Theme.primary)
+            .padding(.horizontal, 8)
+            .frame(minHeight: 24)
+            .contentShape(RoundedRectangle(cornerRadius: 6))
+        }
+        .buttonStyle(FieldStyle())
+        .opacity(enabled ? 1 : 0.4)
+        .accessibilityValue(chosen?.title ?? placeholder)
+        .accessibilityHint("Opens a list to choose from")
+        .popover(isPresented: $open, arrowEdge: .bottom) {
+            Chooser(options: options, selection: selection, searchable: options.count >= searchFrom) { value in
+                selection = value
+                open = false
+            }
+            #if !os(macOS)
+            .presentationDetents([.medium, .large])
+            #endif
+        }
+    }
+
+    /// The closed field: a hairline box that lights up under the pointer, like the quiet buttons.
+    private struct FieldStyle: ButtonStyle {
+        func makeBody(configuration: Configuration) -> some View {
+            Lit(configuration: configuration)
+        }
+
+        private struct Lit: View {
+            var configuration: ButtonStyleConfiguration
+            @State private var hovering = false
+
+            var body: some View {
+                configuration.label
+                    .background(configuration.isPressed || hovering ? Theme.selected : Theme.hover, in: RoundedRectangle(cornerRadius: 6))
+                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.divider, lineWidth: 1))
+                    .onHover { hovering = $0 }
+            }
+        }
+    }
+
+    /// The list in the popover: an optional search field over the rows. The first match is lit as you type, so Return chooses it.
+    private struct Chooser: View {
+        var options: [Option]
+        var selection: Value
+        var searchable: Bool
+        var choose: (Value) -> Void
+        @State private var query = ""
+        @State private var lit = 0
+        @FocusState private var searching: Bool
+
+        private var shown: [Option] {
+            let text = query.trimmingCharacters(in: .whitespaces)
+            if text.isEmpty { return options }
+            return options.filter { $0.title.localizedStandardContains(text) || ($0.detail?.localizedStandardContains(text) ?? false) }
+        }
+
+        private func move(_ step: Int, _ proxy: ScrollViewProxy) {
+            guard !shown.isEmpty else { return }
+            lit = min(max(lit + step, 0), shown.count - 1)
+            proxy.scrollTo(lit)
+        }
+
+        private func chooseLit() {
+            if shown.indices.contains(lit) { choose(shown[lit].value) }
+        }
+
+        var body: some View {
+            ScrollViewReader { proxy in
+                VStack(spacing: 0) {
+                    if searchable {
+                        HStack(spacing: 6) {
+                            Lucide("search", size: 13).foregroundStyle(Theme.tertiary)
+                            TextField("Search", text: $query)
+                                .textFieldStyle(.plain).font(Theme.body).labelsHidden()
+                                .focused($searching)
+                                .autocorrectionDisabled().textInputAutocapitalizationNever()
+                                .onSubmit { chooseLit() }
+                                .onKeyPress(.downArrow) { move(1, proxy); return .handled }
+                                .onKeyPress(.upArrow) { move(-1, proxy); return .handled }
+                            if !query.isEmpty {
+                                Button { query = "" } label: { Lucide("x", size: 12).foregroundStyle(Theme.tertiary) }
+                                    .buttonStyle(.plain).accessibilityLabel("Clear search")
+                            }
+                        }
+                        .padding(.horizontal, 12).padding(.vertical, 9)
+                        Divider().overlay(Theme.divider)
+                    }
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 0) {
+                            if shown.isEmpty {
+                                Text(options.isEmpty ? "Nothing to choose" : "No matches").font(Theme.small).foregroundStyle(Theme.secondary).padding(8)
+                            }
+                            ForEach(Array(shown.enumerated()), id: \.offset) { index, option in
+                                row(option, lit: index == lit).id(index).onHover { if $0 { lit = index } }
+                            }
+                        }
+                        .padding(4)
+                    }
+                    .frame(maxHeight: 300)
+                }
+                .frame(minWidth: 280, idealWidth: 340)
+                .onChange(of: query) { lit = 0 }
+                .onAppear {
+                    lit = options.firstIndex { $0.value == selection } ?? 0
+                    searching = searchable
+                    // Show the current choice when it is far down a long list.
+                    if lit > 4 { DispatchQueue.main.async { proxy.scrollTo(lit, anchor: .center) } }
                 }
             }
+        }
+
+        private func row(_ option: Option, lit: Bool) -> some View {
+            let isSelected = option.value == selection
+            return Button { choose(option.value) } label: {
+                HStack(spacing: 8) {
+                    RichMenuPicker.markView(option.mark).frame(minWidth: 14)
+                    Text(option.title).lineLimit(1)
+                    Spacer(minLength: 8)
+                    if let detail = option.detail { Text(detail).font(Theme.small).foregroundStyle(Theme.secondary).lineLimit(1) }
+                    Lucide("check", size: 12).foregroundStyle(Theme.accent).opacity(isSelected ? 1 : 0)
+                }
+                .font(Theme.body)
+                .foregroundStyle(Theme.primary)
+                .padding(.horizontal, 8)
+                .frame(minHeight: 28)
+                .background(lit ? Theme.selected : .clear, in: RoundedRectangle(cornerRadius: 5))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(isSelected ? .isSelected : [])
         }
     }
 }

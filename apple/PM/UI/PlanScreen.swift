@@ -495,11 +495,8 @@ struct PlanBody: View {
             }
             if !plan.isLocked, !plan.isDrafting, !availableCandidates(current).isEmpty {
                 HStack {
-                    Picker("Add a task", selection: $addID) {
-                        Text("Add a task…").tag(Int?.none)
-                        ForEach(availableCandidates(current)) { Text($0.title).tag(Int?.some($0.id)) }
-                    }
-                    .labelsHidden()
+                    RichMenuPicker(selection: $addID, options: availableCandidates(current).map { .init(Int?.some($0.id), $0.title) }, placeholder: "Add a task…")
+                        .accessibilityLabel("Add a task")
                     Button("Add") { Task { await add() } }.buttonStyle(.quiet).disabled(addID == nil || busy != nil)
                 }
             }
