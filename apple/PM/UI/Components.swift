@@ -223,7 +223,7 @@ struct RichMenuPicker<Value: Hashable>: View {
         .opacity(enabled ? 1 : 0.4)
         .accessibilityValue(chosen?.title ?? placeholder)
         .accessibilityHint("Opens a list to choose from")
-        .popover(isPresented: $open, arrowEdge: .bottom) {
+        .picking(isPresented: $open) {
             Chooser(options: options, selection: selection, searchable: options.count >= searchFrom) { value in
                 selection = value
                 open = false
@@ -1061,6 +1061,18 @@ extension View {
         focusEffectDisabled()
         #else
         self
+        #endif
+    }
+}
+
+private extension View {
+    /// The Mac drops the list down from the field in the app's own panel (`RichDropdown`, corners to match the rows); the iPhone and iPad
+    /// use the system's sheet and popover.
+    @ViewBuilder func picking<Content: View>(isPresented: Binding<Bool>, @ViewBuilder content: @escaping () -> Content) -> some View {
+        #if os(macOS)
+        dropdown(isPresented: isPresented, content: content)
+        #else
+        popover(isPresented: isPresented, arrowEdge: .bottom, content: content)
         #endif
     }
 }

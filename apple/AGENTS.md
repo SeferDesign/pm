@@ -13,6 +13,7 @@ Guide for the Apple app in this folder. See [docs/apple.md](../docs/apple.md) fo
 - Icons are Lucide's, as on the web: `Lucide("name")` or `Label("Title", icon: "name")` (`PM/UI/Icon.swift`), never an SF Symbol. A new
   icon goes in the list in `scripts/lucide.py`, which you run from `apple/` to rebuild the asset catalog.
 - Accessibility: an icon-only button gets an `.accessibilityLabel`, a custom control that is not a `Button` or `Toggle` says what it is with `.accessibilityAddTraits`, and information is never carried by color alone (pair it with an icon or text). Motion respects `accessibilityReduceMotion`. The web side is checked by `jsx-a11y` in `npm run lint`; see the root `AGENTS.md`.
+- A list that drops down from a control uses `RichMenuPicker`, which on the Mac is `RichDropdown`, not the system popover: its corner radius is a row's plus the gap around the rows (`DropdownShape`), so the panel and the highlight inside it are concentric. Another floating list takes its corners the same way (the launcher's 14 is 7 + 6).
 - A color field uses `ColorField` (swatches, none, any color, a hex field), never a bare text box.
 - Models and `APIClient` are `nonisolated`; UI is main-actor by default. Models decode snake_case, leave out fields the app does not
   use, and make anything that might be absent optional.
