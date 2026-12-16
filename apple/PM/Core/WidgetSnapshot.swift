@@ -74,29 +74,6 @@ nonisolated struct WidgetSnapshot: Codable, Equatable, Sendable {
     ]))
 }
 
-/// A project a task can be made in, as the Share extension lists it.
-nonisolated struct ProjectChoice: Codable, Equatable, Identifiable, Sendable {
-    var id: Int
-    var name: String
-    var client: String?
-}
-
-/// The projects the Share extension offers: written by the app (it has the sign-in), read by the extension (it has none).
-nonisolated enum ProjectChoices {
-    static let fileName = "share-projects.json"
-
-    static func read() -> [ProjectChoice] { SharedContainer.read(fileName) ?? [] }
-
-    @discardableResult
-    static func write(_ projects: [ProjectChoice]) -> Bool { SharedContainer.write(projects, to: fileName) }
-
-    /// The project last chosen in the extension, listed first the next time.
-    static var lastChosen: Int? {
-        get { SharedContainer.defaults?.object(forKey: "shareLastProject") as? Int }
-        set { SharedContainer.defaults?.set(newValue, forKey: "shareLastProject") }
-    }
-}
-
 /// The container the app, the widgets and the Share extension share. Not a secret; a bundle-style identifier like the app's own.
 nonisolated enum SharedContainer {
     static let group = "group.com.seferdesign.pm"

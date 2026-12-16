@@ -26,12 +26,9 @@ struct NewTaskLinkTests {
         #expect(NewTaskLink.text(in: url)?.count == NewTaskLink.maxLength)
     }
 
-    @Test func aProjectInTheLinkSaysToMakeTheTaskThere() throws {
-        let url = try #require(NewTaskLink.url(text: "Look & see", addingTo: 12))
-        #expect(NewTaskLink.project(in: url) == 12)
-        #expect(NewTaskLink.text(in: url) == "Look & see")
-        #expect(NewTaskLink.project(in: try #require(NewTaskLink.url(text: "Look"))) == nil)
-        #expect(NewTaskLink.project(in: try #require(URL(string: "seferpm://tasks?project=3"))) == nil)
+    @Test func specialCharactersSurviveTheTrip() throws {
+        let url = try #require(NewTaskLink.url(text: "Look & see = 100%\n#1"))
+        #expect(NewTaskLink.text(in: url) == "Look & see = 100%\n#1")
     }
 
     @Test func sharedTextBecomesATitleAndADescription() {
@@ -55,7 +52,19 @@ struct NewTaskLinkTests {
         let router = AppRouter()
         router.handle(try #require(NewTaskLink.url(text: "Look into this")))
         #expect(router.showNewTask)
-        #expect(router.newTaskText == "Look into this")
+        #expect(router.newTaskTitle == "Look into this")
+        #expect(router.newTaskText == "")
+        #endif
+    }
+
+    @Test @MainActor func aSharedPageStartsTheTitleAndTheDescription() throws {
+        #if !os(macOS)
+        let router = AppRouter()
+        router.handle(try #require(NewTaskLink.url(text: "A page title\n\nhttps://example.com/a")))
+        #expect(router.showNewTask)
+        #expect(router.newTaskTitle == "A page title")
+        #expect(router.newTaskText == "https://example.com/a")
+        #expect(router.newTaskSource == "A page title\n\nhttps://example.com/a")
         #endif
     }
 

@@ -103,20 +103,6 @@ extension AppSession {
         return made
     }
 
-    /// A task shared into pm with a project already chosen (the Share extension's one-tap): the first line is its title, the rest its description.
-    func addShared(text: String, projectId: Int) async {
-        let (title, body) = NewTaskLink.split(text)
-        guard !title.isEmpty else { return }
-        let place = projects.first { $0.id == projectId }?.name ?? "the project"
-        show(.progress, "Adding to \(place)…")
-        do {
-            let made = try await addTask(projectId: projectId, title: title, body: body)
-            show(.success, made.message ?? "Added “\(title)” to \(place).", action: BannerAction(label: "Open") { Shared.router.openTask(made.id) })
-        } catch {
-            show(.failure, error.localizedDescription)
-        }
-    }
-
     /// Today's tasks, the open pull requests and today's plan, kept for what shows them without opening a page: the widgets and the menu bar.
     func loadAttention() async {
         async let tasks: [PMTask]? = try? get("/tasks", query: ["scheduled": "true", "limit": "500"])

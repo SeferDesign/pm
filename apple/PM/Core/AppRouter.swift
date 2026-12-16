@@ -179,6 +179,9 @@ final class AppRouter {
     var showSettings = false
     /// What the New task sheet starts its description with (text shared to pm); empty for a plain New task.
     var newTaskText = ""
+    /// What it starts its title with, and the whole text it was started from (for "Detect Tasks"), when text was shared.
+    var newTaskTitle = ""
+    var newTaskSource = ""
     /// The client and project (as client/project) the New task sheet starts on, when it is asked for from a client's or a project's page.
     var newTaskClient: String?
     var newTaskProjectRef: String?
@@ -226,7 +229,8 @@ final class AppRouter {
     /// Opens the New task form: a window of its own on the Mac, a sheet on iPhone and iPad. `text` starts the description, and from a
     /// project's or a client's page the form starts on it.
     /// A note's sidebar names its client and project itself (`client`, `projectId`), and the new task is made without leaving the note.
-    func startNewTask(text: String = "", client explicitClient: String? = nil, projectId: Int? = nil) {
+    /// `title` starts the title, and `source` is the text the form came from when that was more than the description (a shared page's title and address).
+    func startNewTask(text: String = "", title: String = "", source: String? = nil, client explicitClient: String? = nil, projectId: Int? = nil) {
         let (client, project): (String?, String?)
         switch (route, path.last) {
         case _ where explicitClient != nil: (client, project) = (explicitClient, nil)
@@ -235,9 +239,11 @@ final class AppRouter {
         default: (client, project) = (nil, nil)
         }
         #if os(macOS)
-        NewTaskPanel.shared.show(details: text, clientSlug: client, projectId: projectId, projectRef: project, sourceText: text)
+        NewTaskPanel.shared.show(details: text, title: title, clientSlug: client, projectId: projectId, projectRef: project, sourceText: source ?? text)
         #else
         newTaskText = text
+        newTaskTitle = title
+        newTaskSource = source ?? text
         newTaskClient = client
         newTaskProjectRef = project
         newTaskProjectId = projectId
@@ -252,15 +258,13 @@ final class AppRouter {
         route = .plan
     }
 
-    /// seferpm://new-task?text=… (the Share extension's; with &project=12 it makes the task there at once), seferpm://tasks, seferpm://plan/week, seferpm://task/12, seferpm://project/acme/site, seferpm://client/acme, seferpm://note/4, seferpm://sources, seferpm://accounts, seferpm://linear.
+    /// seferpm://new-task?text=… (the Share extension's), seferpm://tasks, seferpm://plan/week, seferpm://task/12, seferpm://project/acme/site, seferpm://client/acme, seferpm://note/4, seferpm://sources, seferpm://accounts, seferpm://linear.
     func handle(_ url: URL) {
         guard url.scheme == AppLink.scheme else { return }
         if let text = NewTaskLink.text(in: url) {
-            if let project = NewTaskLink.project(in: url), !NewTaskLink.split(text).title.isEmpty {
-                Task { await Shared.session.addShared(text: text, projectId: project) }
-            } else {
-                startNewTask(text: text)
-            }
+            // The New task form as any other, with what was shared in it: the first line the title, the rest the description.
+            let (title, body) = NewTaskLink.split(text)
+            startNewTask(text: body ?? "", title: title, source: text)
             return
         }
         let parts = ([url.host()].compactMap { $0 } + url.pathComponents.filter { $0 != "/" })
