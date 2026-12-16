@@ -84,15 +84,10 @@ struct NewTaskView: View {
         behaviors(compact)
         #else
         NavigationStack {
-            behaviors(form)
+            behaviors(compact)
                 .navigationTitle("New task").navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button { close() } label: { Label("Cancel", icon: "x") } }
-                    ToolbarItem(placement: .primaryAction) {
-                        Button { previewDetails.toggle() } label: { Label(previewDetails ? "Write" : "Preview", icon: previewDetails ? "pencil" : "eye") }
-                            .accessibilityLabel(previewDetails ? "Back to writing the description" : "Preview the description")
-                    }
-                    ToolbarItem(placement: .confirmationAction) { Button { Task { await create() } } label: { Label(saving ? "Creating…" : "Create", icon: "plus") }.disabled(!canCreate) }
                 }
         }
         #endif
@@ -107,6 +102,10 @@ struct NewTaskView: View {
             .task {
                 if details.isEmpty { details = prefill }
                 if title.isEmpty { title = prefillTitle }
+                #if !os(macOS)
+                // The keyboard is up on the title, as on the Mac, unless the title came with the text that was shared.
+                if title.isEmpty { titleFocused = true }
+                #endif
                 if parent == nil { await load() }
             }
             .task { await suggestTitle() }
@@ -120,129 +119,15 @@ struct NewTaskView: View {
             .onChange(of: project) { useProjectDefaults() }
     }
 
-    #if !os(macOS)
-    private var form: some View {
-        Form {
-            if let parent {
-                Section {
-                    LabeledContent("Subtask of") {
-                        HStack(spacing: 6) {
-                            SourceLogo(source: parent.source).frame(width: 14, height: 14)
-                            Text(parent.title).lineLimit(1)
-                        }
-                    }
-                }
-            } else {
-            Section {
-                LabeledContent("Client") {
-                    RichMenuPicker(selection: $client, options: clients.map { .init($0.slug, $0.name, mark: .color(Color(hex: $0.color))) })
-                }
-                LabeledContent("Project") {
-                    RichMenuPicker(selection: $project, options: options.map { .init($0.id, $0.name, mark: .color(Color(hex: $0.clientColor))) })
-                        .disabled(client.isEmpty)
-                }
-                if let destinations, destinations.count > 1 {
-                    LabeledContent("Create in") {
-                        RichMenuPicker(selection: $destination, options: destinations.map { .init($0.key, $0.place, detail: $0.kindLabel, mark: .source($0.source)) })
-                    }
-                } else if let only = destinations?.first {
-                    LabeledContent("Create in") { RichMenuPicker(selection: $destination, options: [.init(only.key, only.place, detail: only.kindLabel, mark: .source(only.source))]) }
-                }
-            }
-            }
-            if parent == nil && !sourceText.isBlank {
-                Section {
-                    Button { Task { await makeTasks() } } label: {
-                        if splitting { Label("Asking AI…", icon: "hourglass") } else { Label("Detect Tasks", icon: "sparkles") }
-                    }
-                    .disabled(splitting || saving)
-                    .help("Ask AI to split the text you selected into several tasks, instead of making this one")
-                } footer: {
-                    // A problem with asking AI is said here, beside the button, not only in the bar at the bottom.
-                    if let splitProblem {
-                        Label(splitProblem, icon: "triangle-alert").font(Theme.small).foregroundStyle(Theme.danger)
-                    } else {
-                        Text("Selected a list or several paragraphs? AI can split it into separate tasks to review.").font(Theme.small).foregroundStyle(Theme.secondary)
-                    }
-                }
-            }
-            // The title and the description are one card, with no heading of their own: Linear's compact new issue.
-            Section {
-                TextField(writingTitle ? "Writing a title…" : "Title", text: $title).font(.system(size: 17 * Theme.scale / 1.15, weight: .medium)).focused($titleFocused)
-                Group {
-                    if previewDetails {
-                        ScrollView {
-                            if details.isBlank {
-                                Text("Nothing written yet.").font(Theme.small).foregroundStyle(Theme.secondary).frame(maxWidth: .infinity, alignment: .leading)
-                            } else {
-                                MarkdownView(source: details)
-                            }
-                        }
-                    } else {
-                        MarkdownTextEditor(text: $details, selection: $detailsSelection, selectionAction: nil)
-                            .overlay(alignment: .topLeading) {
-                                if details.isEmpty { Text("Add a description…").font(Theme.body).foregroundStyle(Theme.tertiary).padding(.top, 12).padding(.leading, 17).allowsHitTesting(false) }
-                            }
-                    }
-                }
-                .frame(minHeight: 140)
-            }
-            // Who it is for, when it is due and what an agent does when it finishes, together.
-            Section {
-                LabeledContent("Assign to") {
-                    RichMenuPicker(selection: $assignToMe, options: [.init(true, meLabel, mark: .symbol("user-round")), .init(false, "Nobody", mark: .symbol("user-round-x"))])
-                }
-                LabeledContent("Due date") {
-                    HStack(spacing: 8) {
-                        if hasDue && dueDateAllowed {
-                            DatePicker("Due", selection: $due, displayedComponents: .date).labelsHidden()
-                            Button { hasDue = false } label: { Lucide("x", size: 13).foregroundStyle(Theme.secondary) }
-                                .buttonStyle(.plain).accessibilityLabel("Remove the due date")
-                        } else {
-                            Button("Today") { hasDue = true; due = Day.date(Day.today()) ?? Date() }.buttonStyle(.quiet).disabled(!dueDateAllowed)
-                            Button("Pick a day") { hasDue = true }.buttonStyle(.quiet).disabled(!dueDateAllowed)
-                        }
-                    }
-                }
-                // A subtask belongs to its parent's project, so it follows that project's settings.
-                if parent == nil {
-                    Toggle("Open a pull request when done", isOn: $openPr)
-                    Toggle("Merge when done", isOn: $autoMerge)
-                }
-            } footer: {
-                if !dueDateAllowed {
-                    Text("GitHub issues have no due date.")
-                } else if parent == nil {
-                    Text("An agent opens a pull request or merges when it finishes this task. They start as the project's settings.")
-                }
-            }
-            if parent == nil && clients.isEmpty && error == nil && !projects.isEmpty {
-                Section { Text("Connect a project to GitHub, ClickUp or Linear first, and it will be listed here.").font(Theme.small).foregroundStyle(Theme.secondary) }
-            }
-            if let error { Section { Text(error).font(Theme.small).foregroundStyle(Theme.danger) } }
-            if parent == nil {
-                Section {
-                    Button { Task { await create(startAgent: true) } } label: { Label("Create task & start agent", icon: "rocket") }
-                        .disabled(!canCreate || !canStartAgent)
-                } footer: {
-                    if !canStartAgent { Text("Set the project's repository folder first, so an agent has somewhere to work.") }
-                }
-            }
-        }
-        .formStyle(.grouped)
-    }
-    #endif
 
-    #if os(macOS)
-    /// The Mac's layout, as compact as Linear's new issue: where it goes along the top, a large title, the description, the task's
-    /// options as small chips, and the buttons on one line. In the floating window it has no frame of its own (the launcher's look).
+    /// The layout on every platform, as compact as Linear's new issue: where it goes along the top, a large title, the description, the task's
+    /// options as small chips, and the buttons on one line. On the Mac, in the floating window it has no frame of its own (the launcher's
+    /// look); on the iPhone and iPad it is a sheet, with the buttons at the bottom above the keyboard and the chips wrapping to the width.
     private var compact: some View {
         VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 10) {
                 whereChips
-                TextField(writingTitle ? "Writing a title…" : "Task title", text: $title)
-                    .textFieldStyle(.plain).font(.system(size: 17, weight: .medium)).focused($titleFocused)
-                    .padding(.horizontal, 4)
+                titleField
                 descriptionField
                 if let problem = splitProblem ?? error {
                     Label(problem, icon: "triangle-alert").font(Theme.small).foregroundStyle(Theme.danger).lineLimit(2)
@@ -253,23 +138,53 @@ struct NewTaskView: View {
             }
             .padding(.horizontal, 12).padding(.top, 12).padding(.bottom, 10)
             Divider().overlay(Theme.divider)
-            HStack(spacing: 8) {
-                if parent == nil && !sourceText.isBlank {
-                    Button { Task { await makeTasks() } } label: {
-                        Label(splitting ? "Asking AI…" : "Detect Tasks", icon: splitting ? "hourglass" : "sparkles")
-                    }
-                    .buttonStyle(.quiet).disabled(splitting || saving)
-                    .help("Selected a list or several paragraphs? Ask AI to split it into separate tasks to review, instead of making this one")
-                }
-                Spacer()
-                Button { close() } label: { Label("Cancel", icon: "x") }.keyboardShortcut(.cancelAction).buttonStyle(.quiet)
-                createButtons
-            }
-            .padding(.horizontal, 12).frame(height: 44)
+            actions
         }
+        #if os(macOS)
         .frame(width: 620, height: 340)
         .modifier(FloatingCard(floating: onClose != nil))
+        #else
+        .background(Theme.canvas)
+        #endif
     }
+
+    @ViewBuilder private var titleField: some View {
+        #if os(macOS)
+        TextField(writingTitle ? "Writing a title…" : "Task title", text: $title)
+            .textFieldStyle(.plain).font(.system(size: 17, weight: .medium)).focused($titleFocused)
+            .padding(.horizontal, 4)
+        #else
+        // A shared page's title can be long: it wraps over a few lines rather than running off the edge.
+        TextField(writingTitle ? "Writing a title…" : "Task title", text: $title, axis: .vertical)
+            .lineLimit(1...4).font(.system(size: 20, weight: .medium)).focused($titleFocused)
+            .padding(.horizontal, 4)
+        #endif
+    }
+
+    /// The buttons on one line under the form: asking AI to split the text on the left, cancel and create on the right (the sheet has its own Cancel).
+    private var actions: some View {
+        HStack(spacing: 8) {
+            if parent == nil && !sourceText.isBlank {
+                Button { Task { await makeTasks() } } label: {
+                    Label(splitting ? "Asking AI…" : "Detect Tasks", icon: splitting ? "hourglass" : "sparkles")
+                }
+                .buttonStyle(.quiet).disabled(splitting || saving)
+                .help("Selected a list or several paragraphs? Ask AI to split it into separate tasks to review, instead of making this one")
+            }
+            Spacer()
+            #if os(macOS)
+            Button { close() } label: { Label("Cancel", icon: "x") }.keyboardShortcut(.cancelAction).buttonStyle(.quiet)
+            #endif
+            createButtons
+        }
+        .padding(.horizontal, 12).frame(height: Self.barHeight)
+    }
+
+    #if os(macOS)
+    private static let barHeight: CGFloat = 44
+    #else
+    private static let barHeight: CGFloat = 52
+    #endif
 
     /// One button, as Gmail's Send: "Create & start" (a task and an agent on it) when the project has a folder for an agent, with an arrow at its
     /// end that drops down "Create task" alone. Where an agent cannot start (a subtask, a project with no folder) it is just "Create task".
@@ -280,6 +195,7 @@ struct NewTaskView: View {
                     .buttonStyle(SplitButtonStyle(leading: true)).keyboardShortcut(.defaultAction)
                     .help("Make the task and start an agent on it")
                 Rectangle().fill(Theme.onAccent.opacity(0.3)).frame(width: 1, height: 26)
+                #if os(macOS)
                 Button { createMenuOpen = true } label: { Lucide("chevron-down", size: 12) }
                     .buttonStyle(SplitButtonStyle(leading: false))
                     .accessibilityLabel("More ways to create")
@@ -296,6 +212,13 @@ struct NewTaskView: View {
                         }
                         .buttonStyle(.hover).padding(DropdownShape.gap).frame(minWidth: 200)
                     }
+                #else
+                Menu {
+                    Button("Create task", icon: "plus") { Task { await create() } }
+                } label: { Lucide("chevron-down", size: 12) }
+                    .menuStyle(.button).buttonStyle(SplitButtonStyle(leading: false))
+                    .accessibilityLabel("More ways to create")
+                #endif
             }
             .disabled(!canCreate)
         } else {
@@ -339,13 +262,20 @@ struct NewTaskView: View {
                 // The editor insets its text 16 and 14 pt (and 5 more at the line's start); the title above it is 4 in, so pull it back to line up.
                 MarkdownTextEditor(text: $details, selection: $detailsSelection, selectionAction: nil)
                     .overlay(alignment: .topLeading) {
-                        if details.isEmpty { Text("Add a description…").font(Theme.body).foregroundStyle(Theme.tertiary).padding(.leading, 21).padding(.top, 14).allowsHitTesting(false) }
+                        if details.isEmpty { Text("Add a description…").font(Theme.body).foregroundStyle(Theme.tertiary).padding(.leading, Self.editorInset.x).padding(.top, Self.editorInset.y).allowsHitTesting(false) }
                     }
                     .padding(.leading, -12).padding(.top, -10)
             }
         }
         .frame(minHeight: 100, maxHeight: .infinity)
     }
+
+    #if os(macOS)
+    /// Where the editor's own text starts, for the placeholder over it.
+    private static let editorInset = CGPoint(x: 21, y: 14)
+    #else
+    private static let editorInset = CGPoint(x: 17, y: 12)
+    #endif
 
     /// Who it is for, when it is due, and what an agent does when it finishes (small switches).
     private var optionChips: some View {
@@ -355,8 +285,14 @@ struct NewTaskView: View {
                 OptionChip(title: hasDue && dueDateAllowed ? Self.dayLabel(due) : "Due date", icon: "calendar", on: hasDue && dueDateAllowed) { dueOpen = true }
                     .disabled(!dueDateAllowed)
                     .help(dueDateAllowed ? "Set a due date" : "GitHub issues have no due date.")
-                    .dropdown(isPresented: $dueOpen) { duePicker }
+                    .picking(isPresented: $dueOpen) {
+                        duePicker
+                        #if !os(macOS)
+                            .presentationDetents([.height(440)]).presentationDragIndicator(.visible)
+                        #endif
+                    }
                 if parent == nil {
+                    #if os(macOS)
                     // The system's own switches, small, as they were in the grouped form.
                     Toggle("Open a PR", isOn: $openPr).toggleStyle(.switch).controlSize(.mini).font(Theme.small)
                         .help("Open a pull request when an agent finishes this task. It starts as the project's setting.")
@@ -364,6 +300,11 @@ struct NewTaskView: View {
                     Toggle("Merge", isOn: $autoMerge).toggleStyle(.switch).controlSize(.mini).font(Theme.small)
                         .help("Merge when an agent finishes this task. It starts as the project's setting.")
                         .padding(.leading, 4).frame(minHeight: 24)
+                    #else
+                    // A finger wants chips it can tap, lit when on, rather than two small switches.
+                    OptionChip(title: "Open a PR", icon: "git-pull-request", on: openPr) { openPr.toggle() }
+                    OptionChip(title: "Merge", icon: "git-merge", on: autoMerge) { autoMerge.toggle() }
+                    #endif
                 }
             }
             OptionChip(title: nil, icon: "eye", on: previewDetails, label: "Preview the description") { previewDetails.toggle() }
@@ -384,9 +325,12 @@ struct NewTaskView: View {
                 Button("Done") { hasDue = true; dueOpen = false }.buttonStyle(.prominent)
             }
         }
+        #if os(macOS)
         .padding(12).frame(width: 260)
+        #else
+        .padding(16)
+        #endif
     }
-    #endif
 
     private var rememberedDestinations: [String: String] {
         (try? JSONDecoder().decode([String: String].self, from: Data(lastDestinations.utf8))) ?? [:]
@@ -530,8 +474,7 @@ struct NewTaskView: View {
     }
 }
 
-#if os(macOS)
-/// A small option of the new task on the Mac: a hairline chip that is lit in the accent color when it is on. With no title it is an icon alone.
+/// A small option of the new task: a hairline chip that is lit in the accent color when it is on. With no title it is an icon alone.
 private struct OptionChip: View {
     var title: String?
     var icon: String
@@ -562,6 +505,7 @@ private struct OptionChip: View {
     }
 }
 
+#if os(macOS)
 /// The floating New task window has no chrome: its own rounded card, like the launcher's. A sheet (a subtask's form) is drawn by the system.
 private struct FloatingCard: ViewModifier {
     var floating: Bool
@@ -578,7 +522,9 @@ private struct FloatingCard: ViewModifier {
     }
 }
 
-/// One half of the Mac's split "Create" button: the accent fill, rounded only on its outer end.
+#endif
+
+/// One half of the split "Create" button: the accent fill, rounded only on its outer end.
 private struct SplitButtonStyle: ButtonStyle {
     var leading: Bool
     @Environment(\.isEnabled) private var enabled
@@ -595,4 +541,3 @@ private struct SplitButtonStyle: ButtonStyle {
             .onHover { hovering = $0 }
     }
 }
-#endif

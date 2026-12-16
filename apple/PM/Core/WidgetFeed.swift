@@ -23,12 +23,9 @@ extension WidgetSnapshot {
 }
 
 extension AppSession {
-    /// Gives the iPhone and iPad widgets the current lists (a widget has no sign-in of its own) and the Share extension the projects
-    /// to choose from, and asks the widgets to redraw. Does nothing on the Mac, which has no widgets or share sheet.
+    /// Gives the iPhone and iPad widgets the current lists (a widget has no sign-in of its own), and asks them to redraw. Does nothing on the Mac, which has no widgets or share sheet.
     func refreshWidget() {
         #if os(iOS)
-        let usable = projects.filter { $0.canCreateTasks && $0.status != "done" }
-        ProjectChoices.write(usable.map { ProjectChoice(id: $0.id, name: $0.name, client: $0.clientName) })
         let snapshot = WidgetSnapshot.make(from: todayTasks, plan: todayPlan, pullRequests: pullRequests)
         if snapshot.write() { WidgetCenter.shared.reloadAllTimelines() }
         #endif

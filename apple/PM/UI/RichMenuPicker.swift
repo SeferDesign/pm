@@ -243,7 +243,7 @@ struct RichMenuPicker<Value: Hashable>: View {
     }
 }
 
-private extension View {
+extension View {
     /// The Mac drops the list down from the field in the app's own panel (`RichDropdown`, corners to match the rows); the iPhone and iPad
     /// use the system's sheet and popover.
     @ViewBuilder func picking<Content: View>(isPresented: Binding<Bool>, @ViewBuilder content: @escaping () -> Content) -> some View {

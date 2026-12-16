@@ -274,7 +274,7 @@ wrap):
   A task opens as a sheet, where every action works, including **Start Agent**: it is queued in the cloud and
   `pm agent` on your Mac starts it, so you can start work from your phone.
 - **Home Screen actions**: touch and hold the PM icon (3D Touch on older phones) for **New Task**, **Today** and **Plan Day**: the first opens the New task form, the second the Today page, the third the Plan page on today's plan. They are declared in `Info.plist`, so they are there from the first install, and each opens the matching `seferpm://` link (`QuickAction`, `PM/Core/QuickActions.swift`). The Mac has no Home Screen; its menu bar item and the launcher offer New task and Plan my day.
-- **Share sheet**: *PM* appears in the share sheet of any app (Safari, Mail, Notes, Messages…). Sharing text or a page opens pm on the New task form with what you shared (the text, or the page's address) in the description; add a title, pick the project and create it. If it is missing from the row, scroll to **More** and turn it on. It is the `PMShare` extension, which hands the text to the app through a `seferpm://new-task?text=…` link, since an extension has no sign-in of its own.
+- **Share sheet**: *PM* appears in the share sheet of any app (Safari, Mail, Notes, Messages…). Sharing text or a page opens pm on the New task form, the same one as anywhere else, with what you shared in it: the first line (a page's title) is the task's title and the rest (the text, or the page's address) its description. Pick the project and create it. If it is missing from the row, scroll to **More** and turn it on. It is the `PMShare` extension, which hands the text to the app through a `seferpm://new-task?text=…` link, since an extension has no sign-in of its own.
 - **iPad**: the Mac's sidebar, page and open-task panel side by side, laid out like the Mac's: a **Search** field at the top of the sidebar that opens the launcher as a sheet, *Last synced …* (tap to sync) above the agent status, and in every page's toolbar *Settings* and *Sync* at the leading end and a **+** for *New task* at the trailing end. A project's or client's page starts the form on it.
 - Sign in from the sign-in page it shows when there is no server to reach (an iPhone has no local stack): enter the server
   address, or build with `PM_DEFAULT_SERVER` set (below), and it opens pm's sign-in page in a secure sheet.
@@ -455,10 +455,10 @@ Until the app has run once they say to open it.
 
 ## Quick capture
 
-- **iPhone and iPad:** *New task in PM* in the share sheet lists your projects (the one you used last first). One tap on a project
-  opens pm and makes the task there at once: the first line of what you shared is its title, the rest its description, and a banner
-  offers **Open**. **Edit first…** opens the New task form with the text in it instead. The projects are the ones the app last read,
-  so before pm has run once the share sheet opens the form.
+- **iPhone and iPad:** *New task in PM* in the share sheet opens pm on the New task form (the same one as the **+** button) with what you shared in it:
+  the first line is the title and the rest the description. The form is laid out as the Mac's is, as far as the width allows: where the task goes
+  (client, project, place) as chips along the top, a large title, the description, then chips for who it is for, the due date, the pull-request
+  switches and a preview, and under them **Detect Tasks** and **Create & start** (the arrow beside it has **Create task** alone), above the keyboard.
 - **Mac:** the global shortcut for New task (⌃⌥N by default, changeable in Settings → Keyboard Shortcuts) opens the form over any
   app, from the text you had selected (ten words or fewer is the title, longer is the description with a written title), on the project you used last, and **⏎** makes the task, with a toast over the app in front to say so.
 
