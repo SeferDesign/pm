@@ -145,6 +145,7 @@ struct ProjectDetailScreen: View {
                             TaskSection(title: state == "completed" ? "Completed" : state == "not_planned" ? "Not planned" : state == "done" ? "Closed" : "All", tasks: detail.tasks)
                         ], showClient: false, showProject: false, empty: state == "open" ? "No open tasks." : "No tasks.")
                         NotesSection(projectId: detail.project.id)
+                        ProjectNotificationsSection(project: detail.project)
                     }
                 }
             }
