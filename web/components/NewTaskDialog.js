@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Plus, Rocket, UserRound, UserRoundX, X } from 'lucide-react';
+import { ChevronDown, Plus, Rocket, UserRound, UserRoundX, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { sourceLabels, today } from '../lib/format.js';
@@ -12,6 +12,7 @@ import BrandIcon from './BrandIcon.js';
 import RichSelect, { ColorDot } from './RichSelect.js';
 import { destinationKey as keyOf, destinationParts, supportsDueDate } from '../lib/destinations.js';
 import { Button } from './ui/button.js';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from './ui/dropdown-menu.js';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog.js';
 import { Input } from './ui/input.js';
 import MarkdownField from './MarkdownField.js';
@@ -124,11 +125,11 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
     setProjectId(options.length === 1 ? String(options[0].id) : '');
   }
 
-  async function create(event) {
+  // `start` says whether an agent starts too: the main button's, or the menu's "Create task" (false).
+  async function create(event, start) {
     event.preventDefault();
     const chosen = destinations?.find((item) => keyOf(item) === destination);
-    // The button that submitted the form says whether an agent starts too.
-    const startAgent = !parent && canStartAgent && event.nativeEvent?.submitter?.value === 'start';
+    const startAgent = !parent && canStartAgent && start;
     const repos = chosenProject?.repos;
     setBusy(true);
     setProblem(null);
@@ -174,7 +175,7 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
         <DialogContent className="max-w-2xl gap-0 p-0">
           <DialogTitle className="sr-only">{parent ? 'New Subtask' : 'New Task'}</DialogTitle>
           <DialogDescription className="sr-only">{parent ? 'Created at the same source as the task, next to it, as its subtask.' : 'Created at GitHub, ClickUp or Linear, wherever the project follows its tasks.'}</DialogDescription>
-          <form className="grid" onSubmit={create}>
+          <form className="grid" onSubmit={(event) => create(event, true)}>
             <div className="grid gap-3 px-4 pb-3 pt-4">
               <div className="flex flex-wrap items-center gap-1.5 pr-6">
                 {parent ? (
@@ -218,13 +219,24 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
             </div>
             <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border px-3 py-2">
               <Button type="button" variant="ghost" size="sm" onClick={() => setOpen(false)}><X aria-hidden="true" /> Cancel</Button>
-              {parent ? null : (
-                <Button type="submit" name="intent" value="start" variant="outline" size="sm" disabled={cannotCreate || !canStartAgent}
-                  title={canStartAgent ? 'Make the task and start an agent on it' : 'Set the project\'s repository folder first, so an agent has somewhere to work'}>
-                  <Rocket aria-hidden="true" /> Create &amp; start agent
-                </Button>
+              {!parent && canStartAgent ? (
+                // One button, as Gmail's Send: "Create & start" (a task and an agent on it), with an arrow at its end that drops down "Create task" alone.
+                <div className="flex">
+                  <Button type="submit" size="sm" className="rounded-r-none" disabled={cannotCreate} title="Make the task and start an agent on it">
+                    <Rocket aria-hidden="true" /> {busy ? 'Creating…' : 'Create & start'}
+                  </Button>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild disabled={cannotCreate}>
+                      <Button type="button" size="sm" className="rounded-l-none border-l border-primary-foreground/30 px-2" aria-label="More ways to create"><ChevronDown aria-hidden="true" /></Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem onSelect={(event) => create(event, false)}><Plus aria-hidden="true" /> Create task <span className="ml-3 text-xs text-muted-foreground">No agent</span></DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </div>
+              ) : (
+                <Button type="submit" size="sm" disabled={cannotCreate}><Plus aria-hidden="true" /> {busy ? 'Creating…' : parent ? 'Create subtask' : 'Create task'}</Button>
               )}
-              <Button type="submit" name="intent" value="create" size="sm" disabled={cannotCreate}><Plus aria-hidden="true" /> {busy ? 'Creating…' : parent ? 'Create subtask' : 'Create task'}</Button>
             </div>
           </form>
         </DialogContent>

@@ -42,6 +42,7 @@ struct NewTaskView: View {
     @State private var autoMerge = false
     @State private var hasDue = false
     @State private var dueOpen = false
+    @State private var createMenuOpen = false
     @State private var due = Date()
     @State private var saving = false
     @State private var writingTitle = false
@@ -262,18 +263,45 @@ struct NewTaskView: View {
                 }
                 Spacer()
                 Button { close() } label: { Label("Cancel", icon: "x") }.keyboardShortcut(.cancelAction).buttonStyle(.quiet)
-                if parent == nil {
-                    Button { Task { await create(startAgent: true) } } label: { Label("Create & start agent", icon: "rocket") }
-                        .buttonStyle(.quiet).disabled(!canCreate || !canStartAgent)
-                        .help(canStartAgent ? "Make the task and start an agent on it" : "Set the project's repository folder first, so an agent has somewhere to work")
-                }
-                Button { Task { await create() } } label: { Label(saving ? "Creating…" : "Create task", icon: "plus") }
-                    .keyboardShortcut(.defaultAction).buttonStyle(.prominent).disabled(!canCreate)
+                createButtons
             }
             .padding(.horizontal, 12).frame(height: 44)
         }
         .frame(width: 620, height: 340)
         .modifier(FloatingCard(floating: onClose != nil))
+    }
+
+    /// One button, as Gmail's Send: "Create & start" (a task and an agent on it) when the project has a folder for an agent, with an arrow at its
+    /// end that drops down "Create task" alone. Where an agent cannot start (a subtask, a project with no folder) it is just "Create task".
+    @ViewBuilder private var createButtons: some View {
+        if parent == nil && canStartAgent {
+            HStack(spacing: 0) {
+                Button { Task { await create(startAgent: true) } } label: { Label(saving ? "Creating…" : "Create & start", icon: "rocket") }
+                    .buttonStyle(SplitButtonStyle(leading: true)).keyboardShortcut(.defaultAction)
+                    .help("Make the task and start an agent on it")
+                Rectangle().fill(Theme.onAccent.opacity(0.3)).frame(width: 1, height: 26)
+                Button { createMenuOpen = true } label: { Lucide("chevron-down", size: 12) }
+                    .buttonStyle(SplitButtonStyle(leading: false))
+                    .accessibilityLabel("More ways to create")
+                    .dropdown(isPresented: $createMenuOpen) {
+                        Button { createMenuOpen = false; Task { await create() } } label: {
+                            HStack(spacing: 8) {
+                                Lucide("plus", size: 14).foregroundStyle(Theme.secondary)
+                                Text("Create task")
+                                Spacer(minLength: 12)
+                                Text("No agent").font(Theme.small).foregroundStyle(Theme.secondary)
+                            }
+                            .font(Theme.body).foregroundStyle(Theme.primary)
+                            .padding(.horizontal, 8).frame(minHeight: 28).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.hover).padding(DropdownShape.gap).frame(minWidth: 200)
+                    }
+            }
+            .disabled(!canCreate)
+        } else {
+            Button { Task { await create() } } label: { Label(saving ? "Creating…" : "Create task", icon: "plus") }
+                .keyboardShortcut(.defaultAction).buttonStyle(.prominent).disabled(!canCreate)
+        }
     }
 
     /// Client, project and where the task is made, or the task a subtask belongs to.
@@ -547,6 +575,24 @@ private struct FloatingCard: ViewModifier {
         } else {
             content.background(Theme.canvas)
         }
+    }
+}
+
+/// One half of the Mac's split "Create" button: the accent fill, rounded only on its outer end.
+private struct SplitButtonStyle: ButtonStyle {
+    var leading: Bool
+    @Environment(\.isEnabled) private var enabled
+    @State private var hovering = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .labelStyle(.titleAndIcon)
+            .font(Theme.small.weight(.medium)).lineLimit(1).fixedSize()
+            .foregroundStyle(Theme.onAccent)
+            .padding(.horizontal, leading ? 10 : 7).frame(height: 26)
+            .background(Theme.accent, in: UnevenRoundedRectangle(topLeadingRadius: leading ? 6 : 0, bottomLeadingRadius: leading ? 6 : 0, bottomTrailingRadius: leading ? 0 : 6, topTrailingRadius: leading ? 0 : 6))
+            .opacity(!enabled ? 0.4 : configuration.isPressed ? 0.8 : hovering ? 0.9 : 1)
+            .onHover { hovering = $0 }
     }
 }
 #endif
