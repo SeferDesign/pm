@@ -402,7 +402,7 @@ function TaskProperties({ task, links, change, className = '' }) {
         {/* A closed task (done, or not planned) keeps its due day as text: there is nothing left to change. */}
         {canChangeDueDate(task) && task.state !== 'done'
           ? <Property label="Due"><DueMenu task={task} withDate bare onChange={(day) => change({ due_date: day })} /></Property>
-          : task.due_date ? <Property label="Due"><span className="font-medium" title={task.state === 'done' ? undefined : 'Set at its source'}>{dayWord(task.due_date)}</span></Property> : null}
+          : task.due_date ? <Property label="Due"><span title={task.state === 'done' ? undefined : 'Set at its source'}>{dayWord(task.due_date)}</span></Property> : null}
         {task.client_slug ? <Property label="Client"><ClientPill slug={task.client_slug} name={task.client_name} task={task} /></Property> : null}
         {task.project_id ? <Property label="Project"><ProjectPill id={task.project_id} name={task.project_name} /></Property> : null}
         <Property label="Updated">{timeAgo(task.source_updated_at || task.updated_at)}</Property>

@@ -781,7 +781,7 @@ struct DueField: View {
             if let value {
                 // In the properties list the row's own name says "Due".
                 if bordered { Text("Due").foregroundStyle(task.isOverdue ? Theme.danger : Theme.secondary) }
-                Text(value).fontWeight(.medium)
+                Text(value).fontWeight(bordered ? .medium : .regular)
             } else {
                 Text("Set a due date")
             }
