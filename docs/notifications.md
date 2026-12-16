@@ -25,7 +25,7 @@ to a pm, so everyone sees the same events; only the choices below differ.
 
 ## Choosing how you hear
 
-Each person picks, in **Settings → Notifications** (web and Mac/iPhone/iPad; *Skip for a project* is below *Tell me about*) or `PATCH /v1/notifications/settings`:
+Each person picks, in **Settings → Notifications** (web and Mac/iPhone/iPad; *Skip for a project* is below *Tell me about*, and a project's own page has *Your notifications*, the same choice for that one project) or `PATCH /v1/notifications/settings`:
 
 | Setting | |
 | --- | --- |

@@ -8,6 +8,7 @@ import Notice from '../../../components/Notice.js';
 import NewTaskDialog from '../../../components/NewTaskDialog.js';
 import PageHeading from '../../../components/PageHeading.js';
 import ProjectForm from '../../../components/ProjectForm.js';
+import ProjectNotifications from '../../../components/ProjectNotifications.js';
 import ProjectLaunchButtons from '../../../components/ProjectLaunchButtons.js';
 import TaskList from '../../../components/TaskList.js';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../../components/ui/tabs.js';
@@ -17,7 +18,7 @@ export const metadata = { title: 'Project' };
 export default async function ProjectPage({ params, searchParams }) {
   const { id } = await params;
   const { state = 'open', tab = 'tasks' } = await searchParams;
-  const [{ data: project, error }, links, accountData, pmNotes] = await Promise.all([getApiData(`/projects/${id}?state=${state}`), getLinks(), getApiData('/accounts'), getApiData(`/notes/pm?project=${id}`)]);
+  const [{ data: project, error }, links, accountData, pmNotes, notificationChoices] = await Promise.all([getApiData(`/projects/${id}?state=${state}`), getLinks(), getApiData('/accounts'), getApiData(`/notes/pm?project=${id}`), getApiData('/notifications/settings')]);
   if (error) return <Notice>{error}</Notice>;
   const accounts = accountData.data?.accounts || [];
 
@@ -57,6 +58,7 @@ export default async function ProjectPage({ params, searchParams }) {
           <NotesSection title="Written in pm" empty="No notes on this project or its tasks yet." notes={pmNotes.data || []} new={<NewNoteButton project={project.id} />} />
         </TabsContent>
         <TabsContent value="settings" className="pt-2">
+          {notificationChoices.data?.project_event_types?.length ? <ProjectNotifications project={project} initial={notificationChoices.data} /> : null}
           <ProjectForm project={project} accounts={accounts} />
         </TabsContent>
       </Tabs>
