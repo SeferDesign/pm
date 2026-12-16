@@ -67,19 +67,24 @@ struct DueDateChip: View {
             }
     }
 
-    private var picker: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            DatePicker("Due", selection: $due, displayedComponents: .date).datePickerStyle(.graphical).labelsHidden()
-                .onChange(of: due) { hasDue = true }
+    /// The app's own month, as the plan's: choosing a day sets it and closes the list.
+    var picker: some View {
+        let day = Binding(get: { Day.string(due) }, set: { chosen in
+            due = Day.date(chosen) ?? due
+            hasDue = true
+            open = false
+        })
+        return VStack(alignment: .leading, spacing: 8) {
+            MiniCalendar(selected: day)
+            Divider().overlay(Theme.divider)
             HStack {
                 Button("Today") { hasDue = true; due = Day.date(Day.today()) ?? Date(); open = false }.buttonStyle(.quiet)
-                if hasDue { Button("No due date") { hasDue = false; open = false }.buttonStyle(.quiet) }
                 Spacer()
-                Button("Done") { hasDue = true; open = false }.buttonStyle(.prominent)
+                if hasDue { Button("No due date") { hasDue = false; open = false }.buttonStyle(.quiet) }
             }
         }
         #if os(macOS)
-        .padding(12).frame(width: 260)
+        .padding(12).frame(width: 280)
         #else
         .padding(16)
         #endif

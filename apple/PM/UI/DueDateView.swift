@@ -22,9 +22,7 @@ struct DueDateView: View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Due date").font(Theme.heading)
             Text(task.title).font(Theme.small).foregroundStyle(Theme.secondary).lineLimit(2)
-            DatePicker("Due", selection: $day, displayedComponents: .date)
-                .datePickerStyle(.graphical)
-                .labelsHidden()
+            MiniCalendar(selected: Binding(get: { Day.string(day) }, set: { day = Day.date($0) ?? day }))
             HStack {
                 if task.dueDate != nil { Button("Remove") { save(nil) }.foregroundStyle(Theme.danger) }
                 Spacer()

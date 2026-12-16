@@ -92,6 +92,16 @@ struct SnapshotTests {
         #endif
     }
 
+    /// The due date chip's list: the app's own month (as the plan's), not the system's graphical date picker (the Mac only).
+    @Test @MainActor func dueDatePicker() async {
+        #if os(macOS)
+        let list = DueDateChip(hasDue: .constant(true), due: .constant(Day.date("2026-12-18") ?? Date())).picker
+            .background(Theme.raised).clipShape(RoundedRectangle(cornerRadius: DropdownShape.panelRadius, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: DropdownShape.panelRadius, style: .continuous).strokeBorder(Theme.divider, lineWidth: 1)).padding(16)
+        for dark in [false, true] { await renderInWindow(list, name: "due-date-picker", dark: dark, size: CGSize(width: 320, height: 380)) }
+        #endif
+    }
+
     @Test @MainActor func appearanceSettings() async {
         let form = Form { AppearanceSection(); TaskPreviewSection() }.formStyle(.grouped)
         #if os(macOS)
