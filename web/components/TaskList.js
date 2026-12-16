@@ -395,19 +395,22 @@ function TaskProperties({ task, links, change, className = '' }) {
   const history = task.start_date ? [`${task.start_date > now ? 'Starts' : 'Started'}`, formatDate(task.start_date)] : task.source_created_at ? ['Created', formatDate(task.source_created_at)] : null;
   return (
     <aside aria-label="Properties" className={className}>
-      <h2 className="mb-3 hidden text-sm font-semibold lg:block">Properties</h2>
       <dl className="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3 lg:grid-cols-1 lg:gap-y-2.5">
         <Property label="Status">
           <span className="inline-flex items-center gap-2"><StateButton task={task} onChange={change} /><span>{state}{status ? <span className="text-muted-foreground"> · {status}</span> : null}</span></span>
         </Property>
-        {priorityLevel(task.priority) ? <Property label="Priority"><PriorityMark priority={task.priority} />{priorityLabel(task.priority)}</Property> : null}
         {/* A closed task (done, or not planned) keeps its due day as text: there is nothing left to change. */}
         {canChangeDueDate(task) && task.state !== 'done'
           ? <Property label="Due"><DueMenu task={task} withDate bare onChange={(day) => change({ due_date: day })} /></Property>
           : task.due_date ? <Property label="Due"><span className="font-medium" title={task.state === 'done' ? undefined : 'Set at its source'}>{dayWord(task.due_date)}</span></Property> : null}
-        {task.state === 'done' ? null : <Property label="Planned"><PlanMenu task={task} withDate bare onPlan={(day) => change({ planned_for: day })} /></Property>}
         {task.client_slug ? <Property label="Client"><ClientPill slug={task.client_slug} name={task.client_name} task={task} /></Property> : null}
         {task.project_id ? <Property label="Project"><ProjectPill id={task.project_id} name={task.project_name} /></Property> : null}
+        <Property label="Updated">{timeAgo(task.source_updated_at || task.updated_at)}</Property>
+      </dl>
+      {/* The rest, quieter: grey values after a hairline. */}
+      <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 border-t border-border pt-4 sm:grid-cols-3 lg:grid-cols-1 lg:gap-y-2.5 [&_dd]:text-muted-foreground">
+        {priorityLevel(task.priority) ? <Property label="Priority"><PriorityMark priority={task.priority} />{priorityLabel(task.priority)}</Property> : null}
+        {task.state === 'done' ? null : <Property label="Planned"><PlanMenu task={task} withDate bare onPlan={(day) => change({ planned_for: day })} /></Property>}
         {assignedLabel(task) ? (
           <Property label="Assigned">
             <Badge variant="outline" className="gap-1 px-1.5 py-0 text-[11px] font-normal text-info" title={`${assignedLabel(task)}${task.assigned_at ? `, ${timeAgo(task.assigned_at)}` : ''}`}>
@@ -423,7 +426,6 @@ function TaskProperties({ task, links, change, className = '' }) {
         {task.parent_title ? <Property label="Part of">{task.parent_id ? <Link href={`/tasks/${task.parent_id}`} className="hover:underline">{task.parent_title}</Link> : task.parent_title}</Property> : null}
         {task.section ? <Property label="Section">{task.section}</Property> : null}
         {(task.labels || []).length ? <Property label="Labels">{task.labels.slice(0, 6).map((label) => <Badge key={label} variant="outline" className="px-1.5 py-0 text-[11px]">{label}</Badge>)}</Property> : null}
-        <Property label="Updated">{timeAgo(task.source_updated_at || task.updated_at)}</Property>
         {history ? <Property label={history[0]}>{history[1]}</Property> : null}
         {task.author ? <Property label="Opened by">{task.author}</Property> : null}
         <Property label="Source">

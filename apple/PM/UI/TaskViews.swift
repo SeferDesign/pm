@@ -511,7 +511,7 @@ struct TaskDetailBody: View {
 
 /// The task's properties as labelled rows, the way Linear lists them beside an issue: its status, due day, client and project, then who
 /// it is for, when, how long, where it lives and which folders it is worked on in. A row with nothing to say is left out. Beside the text
-/// it is the sidebar (all of it); where the page is narrow the first four are already in the line under the title (`summaryShown`), and
+/// it is the sidebar (all of it, in two groups); where the page is narrow the first four are already in the line under the title (`summaryShown`), and
 /// the rest come last, under "Details".
 private struct TaskProperties: View {
     @Environment(AppSession.self) private var session
@@ -529,55 +529,60 @@ private struct TaskProperties: View {
     private var showsHold: Bool { task.isWaiting || (task.isInReview && !statusSaysInReview(task)) }
     private var showsDue: Bool { task.canChangeDueDate || DueField.value(task) != nil }
 
+    /// Two groups: the ones you look at (status, due day, client, project, when it changed), then the rest, quieter, after a gap and a
+    /// hairline. In the sidebar there is no heading; on a narrow page, where they come last, "Details" says what they are, and the
+    /// first four are already in the line under the title.
     var body: some View {
-        let first = !summaryShown
-        VStack(alignment: .leading, spacing: 9) {
+        VStack(alignment: .leading, spacing: 14) {
             if summaryShown {
                 Divider().overlay(Theme.divider)
                 Text("Details").font(Theme.heading)
-            } else {
-                Text("Properties").font(Theme.heading)
             }
-            if first {
-                PropertyRow("Status") {
-                    HStack(spacing: 6) { StatusIcon(state: task.shownState, size: 14); Text(statusName) }
-                }
-                if showsDue { PropertyRow("Due") { DueChip(task: task, bordered: false) } }
-                if let name = task.clientName {
-                    PropertyRow("Client") {
-                        if let slug = task.clientSlug {
-                            Button { go(.client(slug)) } label: { propertyLabel(name, icon: "users", tint: task.clientColorValue) }
-                                .buttonStyle(.hover).help("Open \(name)").accessibilityHint("Opens the client")
-                        } else { propertyLabel(name, icon: "users", tint: task.clientColorValue) }
+            VStack(alignment: .leading, spacing: 9) {
+                if !summaryShown {
+                    PropertyRow("Status") {
+                        HStack(spacing: 6) { StatusIcon(state: task.shownState, size: 14); Text(statusName) }
+                    }
+                    if showsDue { PropertyRow("Due") { DueChip(task: task, bordered: false) } }
+                    if let name = task.clientName {
+                        PropertyRow("Client") {
+                            if let slug = task.clientSlug {
+                                Button { go(.client(slug)) } label: { propertyLabel(name, icon: "users", tint: task.clientColorValue) }
+                                    .buttonStyle(.hover).help("Open \(name)").accessibilityHint("Opens the client")
+                            } else { propertyLabel(name, icon: "users", tint: task.clientColorValue) }
+                        }
+                    }
+                    if let project = task.projectName {
+                        PropertyRow("Project") {
+                            if let clientSlug = task.clientSlug, let slug = task.projectSlug {
+                                Button { go(.project("\(clientSlug)/\(slug)")) } label: { propertyLabel(project, icon: "folder-kanban", tint: nil) }
+                                    .buttonStyle(.hover).help("Open \(project)").accessibilityHint("Opens the project")
+                            } else { propertyLabel(project, icon: "folder-kanban", tint: nil) }
+                        }
                     }
                 }
-                if let project = task.projectName {
-                    PropertyRow("Project") {
-                        if let clientSlug = task.clientSlug, let slug = task.projectSlug {
-                            Button { go(.project("\(clientSlug)/\(slug)")) } label: { propertyLabel(project, icon: "folder-kanban", tint: nil) }
-                                .buttonStyle(.hover).help("Open \(project)").accessibilityHint("Opens the project")
-                        } else { propertyLabel(project, icon: "folder-kanban", tint: nil) }
-                    }
+                if let moment = task.lastUpdated { PropertyRow("Updated") { Text(moment.formatted(.relative(presentation: .named, unitsStyle: .wide))) } }
+            }
+            if !summaryShown { Divider().overlay(Theme.divider) }
+            VStack(alignment: .leading, spacing: 8) {
+                if PriorityIcon(priority: task.priority).level > 0 {
+                    PropertyRow("Priority", quiet: true) { HStack(spacing: 6) { PriorityIcon(priority: task.priority); Text((task.priority ?? "").capitalized) } }
                 }
+                if showsHold { PropertyRow("Waiting", quiet: true) { HoldChip(task: task, full: true) } }
+                if let plan = task.plannedFor, !task.isWaiting { PropertyRow("Planned", quiet: true) { Text(Day.relative(plan)) } }
+                if task.assignedLabel != nil { PropertyRow("Assigned", quiet: true) { Text(task.assignedBy.map { "By \($0)" } ?? "To you").help(task.assignedText) } }
+                if let names = task.assigneeText { PropertyRow("Assignees", quiet: true) { Text(names).help((task.assignees ?? []).joined(separator: ", ")) } }
+                if let minutes = task.shownEstimate { PropertyRow("Estimate", quiet: true) { Text(Clock.duration(minutes)) } }
+                if let blockers = task.blockedBy, !blockers.isEmpty { PropertyRow("Blocked by", quiet: true) { Text(blockers.map(\.id).joined(separator: ", ")).foregroundStyle(Theme.danger) } }
+                if task.recurring == true { PropertyRow("Repeats", quiet: true) { Text("On a schedule") } }
+                if let start = task.startDate, start <= Day.today() { PropertyRow("Started", quiet: true) { Text(Day.short(start)) } }
+                if let author = task.author { PropertyRow("Opened by", quiet: true) { Text(author) } }
+                PropertyRow("Source", quiet: true) { SourceLine(task: task) }
+                #if os(macOS)
+                let folders = task.projectRepos ?? task.projectRepoPath.map { [$0] } ?? []
+                if !folders.isEmpty { PropertyRow("Folders", quiet: true) { RepoFolders(paths: folders, wraps: true) } }
+                #endif
             }
-            if showsHold { PropertyRow("Waiting") { HoldChip(task: task, full: true) } }
-            if let plan = task.plannedFor, !task.isWaiting { PropertyRow("Planned") { Text(Day.relative(plan)) } }
-            if task.assignedLabel != nil { PropertyRow("Assigned") { Text(task.assignedBy.map { "By \($0)" } ?? "To you").help(task.assignedText) } }
-            if let names = task.assigneeText { PropertyRow("Assignees") { Text(names).help((task.assignees ?? []).joined(separator: ", ")) } }
-            if PriorityIcon(priority: task.priority).level > 0 {
-                PropertyRow("Priority") { HStack(spacing: 6) { PriorityIcon(priority: task.priority); Text((task.priority ?? "").capitalized) } }
-            }
-            if let minutes = task.shownEstimate { PropertyRow("Estimate") { Text(Clock.duration(minutes)) } }
-            if let blockers = task.blockedBy, !blockers.isEmpty { PropertyRow("Blocked by") { Text(blockers.map(\.id).joined(separator: ", ")).foregroundStyle(Theme.danger) } }
-            if task.recurring == true { PropertyRow("Repeats") { Text("On a schedule") } }
-            if let moment = task.lastUpdated { PropertyRow("Updated") { Text(moment.formatted(.relative(presentation: .named, unitsStyle: .wide))) } }
-            if let start = task.startDate, start <= Day.today() { PropertyRow("Started") { Text(Day.short(start)) } }
-            if let author = task.author { PropertyRow("Opened by") { Text(author) } }
-            PropertyRow("Source") { SourceLine(task: task) }
-            #if os(macOS)
-            let folders = task.projectRepos ?? task.projectRepoPath.map { [$0] } ?? []
-            if !folders.isEmpty { PropertyRow("Folders") { RepoFolders(paths: folders, wraps: true) } }
-            #endif
         }
     }
 
@@ -593,9 +598,12 @@ private struct TaskProperties: View {
 private struct PropertyRow<Value: View>: View {
     var label: String
     var value: Value
+    /// The second group's rows: the value is grey too, so the first group stands out.
+    var quiet: Bool
 
-    init(_ label: String, @ViewBuilder value: () -> Value) {
+    init(_ label: String, quiet: Bool = false, @ViewBuilder value: () -> Value) {
         self.label = label
+        self.quiet = quiet
         self.value = value()
     }
 
@@ -605,7 +613,7 @@ private struct PropertyRow<Value: View>: View {
             value.frame(maxWidth: .infinity, alignment: .leading)
         }
         .font(Theme.small)
-        .foregroundStyle(Theme.primary)
+        .foregroundStyle(quiet ? Theme.secondary : Theme.primary)
         .accessibilityElement(children: .contain)
     }
 }
