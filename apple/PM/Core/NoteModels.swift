@@ -162,6 +162,12 @@ nonisolated struct NoteSelectionBody: Encodable, Sendable {
     var selection: String
 }
 
+/// POST /tasks/from-text: text from outside a note (what was selected in another app), with the project it may belong to as context.
+nonisolated struct TextTasksBody: Encodable, Sendable {
+    var text: String
+    var project: Int?
+}
+
 /// What POST /notes/sync queued for pm agent; GET /launches/:id says how it went.
 nonisolated struct QueuedNotesSync: Decodable, Sendable {
     var id: Int
