@@ -173,7 +173,7 @@ function FieldButton({ label, value, tone, empty, title, bare = false, ...props 
   if (bare) {
     return (
       <Button type="button" variant="ghost" size="sm" title={title} className={`-ml-2 h-7 px-2 ${empty ? 'text-muted-foreground' : tone === 'danger' ? 'text-danger' : tone === 'warning' ? 'text-warning' : ''}`} {...props}>
-        <span className="font-medium">{value}</span>
+        <span className="font-normal">{value}</span>
         <ChevronDown className="opacity-60" aria-hidden="true" />
       </Button>
     );
@@ -366,8 +366,8 @@ export function useTaskChange(task) {
 /** One row of a task's properties: its name, and its value (below the name where the list is two columns, beside it in the sidebar). */
 function Property({ label, children }) {
   return (
-    <div className="grid min-w-0 gap-0.5 lg:grid-cols-[4.75rem_minmax(0,1fr)] lg:items-center lg:gap-2">
-      <dt className="text-xs text-muted-foreground">{label}</dt>
+    <div className="grid min-w-0 gap-0.5 lg:grid-cols-[5rem_minmax(0,1fr)] lg:items-center lg:gap-2">
+      <dt className="text-sm text-muted-foreground">{label}</dt>
       <dd className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sm" style={{ overflowWrap: 'anywhere' }}>{children}</dd>
     </div>
   );
@@ -431,12 +431,12 @@ function TaskProperties({ task, links, change, className = '' }) {
         <Property label="Source">
           <span className="inline-flex min-w-0 items-center gap-1.5" title={`${sourceLabels[task.source] || task.source}${task.kind === 'pr' ? ' pull request' : ''}`}>
             <BrandIcon source={task.source} className="size-3.5 shrink-0" />
-            {task.external_id ? (href ? <a href={href} {...linkTarget(href)} className="font-mono text-xs hover:underline">{task.external_id}</a> : <span className="font-mono text-xs">{task.external_id}</span>) : <span className="text-muted-foreground">{sourceLabels[task.source] || task.source}</span>}
+            {task.external_id ? (href ? <a href={href} {...linkTarget(href)} className="font-mono text-sm hover:underline">{task.external_id}</a> : <span className="font-mono text-sm">{task.external_id}</span>) : <span className="text-muted-foreground">{sourceLabels[task.source] || task.source}</span>}
           </span>
         </Property>
-        <div className="col-span-full grid min-w-0 gap-0.5 lg:grid-cols-[4.75rem_minmax(0,1fr)] lg:gap-2" data-testid="task-repos">
-          <dt className="text-xs text-muted-foreground">Folders</dt>
-          <dd className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 font-mono text-xs">
+        <div className="col-span-full grid min-w-0 gap-0.5 lg:grid-cols-[5rem_minmax(0,1fr)] lg:gap-2" data-testid="task-repos">
+          <dt className="text-sm text-muted-foreground">Folders</dt>
+          <dd className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 font-mono text-sm">
             {task.project_repos?.length
               ? task.project_repos.map((repo) => <span key={repo} className="inline-flex items-center gap-1" title={repo}><Folder className="size-3" aria-hidden="true" />{repoName(repo)}<CopyButton text={repo} label={`Copy the path of ${repoName(repo)}`} iconOnly /></span>)
               : <span className="font-sans text-muted-foreground">No repository set. Add one on the project to launch work.</span>}

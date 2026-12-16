@@ -533,7 +533,7 @@ private struct TaskProperties: View {
     /// hairline. In the sidebar there is no heading; on a narrow page, where they come last, "Details" says what they are, and the
     /// first four are already in the line under the title.
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 16) {
             if summaryShown {
                 Divider().overlay(Theme.divider)
                 Text("Details").font(Theme.heading)
@@ -594,6 +594,11 @@ private struct TaskProperties: View {
     }
 }
 
+extension Theme {
+    /// The properties list is one size: the monospaced ids and folder names match the text beside them.
+    fileprivate static let propertyMono = Font.system(size: 12 * scale, design: .monospaced)
+}
+
 /// One line of the properties: its name in grey, its value beside it.
 private struct PropertyRow<Value: View>: View {
     var label: String
@@ -637,7 +642,7 @@ private struct RepoFolders: View {
             ForEach(paths, id: \.self) { path in
                 HStack(spacing: 4) {
                     Lucide("folder", size: 12)
-                    Text((path as NSString).lastPathComponent).font(Theme.mono).textSelection(.enabled)
+                    Text((path as NSString).lastPathComponent).font(Theme.propertyMono).textSelection(.enabled)
                     Button { Pasteboard.copy(path); session.show(.success, "Copied the folder's path") } label: { Lucide("copy", size: 12) }
                         .buttonStyle(.hover)
                         .frame(width: 22, height: 22).contentShape(Rectangle())
@@ -660,9 +665,9 @@ private struct SourceLine: View {
             SourceLogo(source: task.source, size: 13)
             if let key = task.externalId {
                 if let url = task.url.flatMap(URL.init(string:)) {
-                    Link(key, destination: SourceLinks.destination(for: url, source: task.source)).font(Theme.mono)
+                    Link(key, destination: SourceLinks.destination(for: url, source: task.source)).font(Theme.propertyMono)
                 } else {
-                    Text(key).font(Theme.mono).foregroundStyle(Theme.secondary).textSelection(.enabled)
+                    Text(key).font(Theme.propertyMono).foregroundStyle(Theme.secondary).textSelection(.enabled)
                 }
             }
             Text(task.sourceName + (task.kind == "pr" ? " pull request" : "")).foregroundStyle(Theme.secondary)
