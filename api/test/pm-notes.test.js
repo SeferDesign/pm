@@ -114,6 +114,20 @@ test('highlighted text becomes a question for AI, answered through pm agent', as
   assert.deepEqual([answer.status, answer.tasks, answer.project.id], ['done', [{ title: 'Send Dana the quote', body: '' }], project.id]);
 });
 
+test('text selected in another app becomes a question for AI too, with no note', async () => {
+  const { store, project, call } = await setup();
+  assert.equal((await call('POST', '/v1/tasks/from-text', { text: '- Call Dana\n- Send the quote' })).statusCode, 409); // no agent
+  await store.setSetting('agent_seen_at', new Date().toISOString());
+  assert.equal((await call('POST', '/v1/tasks/from-text', { text: '  ' })).statusCode, 400);
+  const asked = await call('POST', '/v1/tasks/from-text', { text: '- Call Dana\n- Send the quote', project: project.id });
+  assert.equal(asked.statusCode, 202, asked.body);
+  const claim = (await call('POST', '/v1/launches/claim', { host: 'mac' })).json();
+  assert.equal(claim.ai.prompt, 'Project: Site rebuild (client Acme Co)\n\nPassage:\n"""\n- Call Dana\n- Send the quote\n"""');
+  await call('POST', `/v1/launches/${claim.launch.id}/finish`, { ok: true, message: 'AI proposed 2 tasks', output: { tasks: [{ title: 'Call Dana' }, { title: 'Send the quote' }] } });
+  const answer = (await call('GET', `/v1/notes/pm/suggestions/${asked.json().id}`)).json();
+  assert.deepEqual([answer.status, answer.tasks.map((task) => task.title), answer.project.id], ['done', ['Call Dana', 'Send the quote'], project.id]);
+});
+
 test('a call transcript gets an AI summary and speaker-name suggestions through pm agent', async () => {
   const { store, project, call } = await setup();
   const content = '# Meeting with Example Co\n\n**You** (10:02): Thanks for joining, Dana.\n**Speaker 1** (10:02): Happy to be here.\n**Speaker 2** (10:03): Morning.\n';

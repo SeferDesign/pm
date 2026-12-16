@@ -212,11 +212,14 @@ export function actionSections(text) {
   return [...String(text ?? '').matchAll(actionHeading)].map((match) => match[0].replace(/^ {0,3}#{1,6}[ \t]+/, '').replace(/\*\*/g, '').trim());
 }
 
-/** The request the agent hands to AI: the passage (the whole note when nothing was highlighted), with the note's title and project for context. */
-export function noteTasksRequest({ selection, note, project = null, model = null, whole = false }) {
+/**
+ * The request the agent hands to AI: the passage (the whole note when nothing was highlighted), with the note's title and project for context.
+ * Text that is not in a note (selected in another app) has no `note`.
+ */
+export function noteTasksRequest({ selection, note = null, project = null, model = null, whole = false }) {
   const sections = actionSections(selection);
   const lines = [
-    `Note: ${note.title}`,
+    note ? `Note: ${note.title}` : null,
     project ? `Project: ${project.name}${project.client_name ? ` (client ${project.client_name})` : ''}` : null,
     sections.length ? `Action item sections in the passage: ${sections.map((heading) => `"${heading}"`).join(', ')}` : null,
     '',

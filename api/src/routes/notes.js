@@ -193,6 +193,18 @@ export function notesRoutes({ agentStatus, findClient, findProject, findTask, st
     const launch = await store.createLaunch({ projectId: project?.id ?? null, action: 'ai', title: `Tasks from ${note.title}`, options: { purpose: 'note-tasks', note_id: note.id, request } });
     res.status(202).json({ id: launch.id, status: launch.status });
   });
+  // The same for text that is not in a note (what was selected in another app, from the Mac's New task shortcut): { text, project? }. `project` is only
+  // context for AI. It is read with GET /notes/pm/suggestions/:launch too (no note_id).
+  v1.post('/tasks/from-text', async (req, res) => {
+    const passage = String(req.body?.text ?? '').trim() || fail(400, 'There is no text to make tasks from');
+    if (passage.length > noteTasksLimit) fail(400, 'Use less text: up to 100,000 characters');
+    if (!(await agentStatus()).online) fail(409, 'AI runs through pm agent on your Mac, and it is not running. Start it with `pm agent install`');
+    const project = req.body?.project ? await findProject(req.body.project) : null;
+    const planning = await loadPlanning(store, req.authUserId ?? null).catch(() => ({}));
+    const request = noteTasksRequest({ selection: passage, project, model: planning.claude_model || null });
+    const launch = await store.createLaunch({ projectId: project?.id ?? null, action: 'ai', title: 'Tasks from text', options: { purpose: 'note-tasks', request } });
+    res.status(202).json({ id: launch.id, status: launch.status });
+  });
   v1.get('/notes/pm/suggestions/:launch', async (req, res) => {
     const launch = await store.getLaunch(req.params.launch);
     if (!launch || launch.action !== 'ai' || launch.options?.purpose !== 'note-tasks') fail(404, 'Suggestion not found');
