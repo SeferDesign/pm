@@ -15,6 +15,8 @@ struct NewTaskView: View {
     /// Text to start the title with (a short selection), and whether to write one from `prefill` (a longer selection).
     var prefillTitle = ""
     var writeTitle = false
+    /// The text this form was started from (selected in another app, or shared into pm), when it should be offered as several tasks: "Make tasks from text".
+    var sourceText = ""
     /// Set when the form is not a sheet (the Mac's floating window): what closes it.
     var onClose: (() -> Void)?
     /// Makes a subtask of this task instead: it goes where the task is (its project, and its repository, list or team), so there is no client, project or place to choose.
@@ -43,7 +45,15 @@ struct NewTaskView: View {
     @State private var saving = false
     @State private var writingTitle = false
     @State private var error: String?
+    /// "Make tasks from text": asking AI, and what it proposed (shown in a sheet over the form).
+    @State private var splitting = false
+    @State private var proposed: Proposal?
     @FocusState private var titleFocused: Bool
+
+    struct Proposal: Identifiable {
+        let id = UUID()
+        var tasks: [NoteSuggestion.Suggested]
+    }
 
     private var usable: [Project] { projects.filter(\.canCreateTasks) }
     private var clients: [(slug: String, name: String, color: String?)] {
@@ -127,6 +137,17 @@ struct NewTaskView: View {
                 }
             }
             }
+            if parent == nil && !sourceText.isBlank {
+                Section {
+                    Button { Task { await makeTasks() } } label: {
+                        if splitting { Label("Asking AI…", icon: "hourglass") } else { Label("Make tasks from text", icon: "sparkles") }
+                    }
+                    .disabled(splitting || saving)
+                    .help("Ask AI to split the text you selected into several tasks, instead of making this one")
+                } footer: {
+                    Text("Selected a list or several paragraphs? AI can split it into separate tasks to review.").font(Theme.small).foregroundStyle(Theme.secondary)
+                }
+            }
             Section {
                 TextField(writingTitle ? "Writing a title…" : "Title", text: $title).focused($titleFocused)
             }
@@ -195,6 +216,9 @@ struct NewTaskView: View {
             #endif
         }
         .formStyle(.grouped)
+        .sheet(item: $proposed) { found in
+            NoteTasksView(tasks: found.tasks, projectId: project == 0 ? nil : project, onCreated: tasksMade).environment(session)
+        }
         .task {
             if details.isEmpty { details = prefill }
             if title.isEmpty { title = prefillTitle }
@@ -222,6 +246,48 @@ struct NewTaskView: View {
         let written = await TaskTitleWriter.title(for: prefill)
         writingTitle = false
         if title.isEmpty { title = written }
+    }
+
+    /// Hands the selected text to AI (through pm agent), waits for its answer (up to four minutes), then shows the tasks it found to review.
+    private func makeTasks() async {
+        guard !splitting else { return }
+        splitting = true
+        error = nil
+        defer { splitting = false }
+        do {
+            let question: NoteQuestion = try await session.client().send("POST", "/tasks/from-text", body: TextTasksBody(text: sourceText.trimmingCharacters(in: .whitespacesAndNewlines), project: project == 0 ? nil : project))
+            for _ in 0..<120 {
+                try await Task.sleep(for: .seconds(2))
+                let answer: NoteSuggestion = try await session.get("/notes/pm/suggestions/\(question.id)")
+                guard answer.isFinished else { continue }
+                if answer.status != "done" {
+                    error = answer.message ?? "AI could not answer."
+                } else if answer.tasks.isEmpty {
+                    error = "AI found no tasks in that text."
+                } else {
+                    proposed = Proposal(tasks: answer.tasks)
+                }
+                return
+            }
+            error = "AI did not answer within four minutes. Is pm agent running?"
+        } catch is CancellationError {
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    /// The tasks proposed from the text were made: confirm them as a single task is, and close the form.
+    private func tasksMade(_ said: String) {
+        if parent == nil {
+            lastClient = client
+            lastProject = project
+        }
+        #if os(macOS)
+        ToastPanel.confirm(said, action: BannerAction(label: "Open") { MainWindow.show() }, session: session, inSheet: onClose == nil)
+        #else
+        session.show(.success, said)
+        #endif
+        close()
     }
 
     private func close() {

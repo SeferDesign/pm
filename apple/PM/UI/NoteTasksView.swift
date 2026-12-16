@@ -42,7 +42,12 @@ struct NoteTasksView: View {
     @State private var saving = false
     @State private var error: String?
 
-    init(tasks: [NoteSuggestion.Suggested], projectId: Int?) {
+    /// Set when the tasks come from text rather than a note (New task's "Make tasks from text"): called with what to tell the person once they are made, so the form behind confirms them and closes.
+    var onCreated: ((String) -> Void)?
+    private var fromNote: Bool { onCreated == nil }
+
+    init(tasks: [NoteSuggestion.Suggested], projectId: Int?, onCreated: ((String) -> Void)? = nil) {
+        self.onCreated = onCreated
         _drafts = State(initialValue: tasks.map { Draft(title: $0.title, body: $0.body ?? "") })
         _project = State(initialValue: projectId ?? 0)
     }
@@ -81,7 +86,7 @@ struct NoteTasksView: View {
         #else
         NavigationStack {
             form
-                .navigationTitle("Tasks from the note").navigationBarTitleDisplayMode(.inline)
+                .navigationTitle(fromNote ? "Tasks from the note" : "Tasks from text").navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                     ToolbarItem(placement: .confirmationAction) { Button(saving ? "Creating…" : "Create") { Task { await create() } }.disabled(!canCreate) }
@@ -102,7 +107,7 @@ struct NoteTasksView: View {
                     }
                 }
             } footer: {
-                Text("AI suggested these from the text you highlighted, or the whole note. Untick any you don't want, give one a due date, or send one somewhere else; they're assigned to you.").font(Theme.small).foregroundStyle(Theme.secondary)
+                Text("AI suggested these from \(fromNote ? "the text you highlighted, or the whole note" : "the text you selected"). Untick any you don't want, give one a due date, or send one somewhere else; they're assigned to you.").font(Theme.small).foregroundStyle(Theme.secondary)
             }
             ForEach($drafts) { $draft in
                 Section {
@@ -238,7 +243,8 @@ struct NoteTasksView: View {
             }
         }
         session.didChangeData()
-        session.show(.success, made == 1 ? "Created 1 task" : "Created \(made) tasks")
+        let said = made == 1 ? "Created 1 task" : "Created \(made) tasks"
+        if let onCreated { onCreated(said) } else { session.show(.success, said) }
         dismiss()
     }
 }
