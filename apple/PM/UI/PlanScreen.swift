@@ -52,6 +52,7 @@ struct PlanScreen: View {
             #endif
         }
         #if os(macOS)
+        .macTrailingToolbar()
         .toolbar {
             ToolbarItemGroup(placement: .principal) {
                 kindPicker

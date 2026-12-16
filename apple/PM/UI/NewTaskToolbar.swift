@@ -5,9 +5,9 @@ extension View {
     /// floating over the page), with Settings and Sync at the leading end. On the iPhone New task is the separate button after the tab bar instead (PhoneRoot), so this does
     /// nothing there. On the Mac it is a button at the trailing end of the window's toolbar, opposite the Back button, so New task is
     /// always one click away (and ⌘N), with Settings and Sync at the leading end. Attach it inside the `NavigationStack` (or split view).
-    @ViewBuilder func newTaskToolbar() -> some View {
+    @ViewBuilder func newTaskToolbar(centered: Bool = false) -> some View {
         #if os(macOS)
-        modifier(MacNewTaskToolbar())
+        modifier(MacNewTaskToolbar(leadingOnly: centered))
         #else
         modifier(NewTaskToolbar())
         #endif
@@ -18,6 +18,18 @@ extension View {
     @ViewBuilder func macNewTaskToolbar(relatedTasksToggle: Bool = false) -> some View {
         #if os(macOS)
         modifier(MacNewTaskToolbar(relatedTasksToggle: relatedTasksToggle))
+        #else
+        self
+        #endif
+    }
+
+    /// On the Mac, the pages that centre their own controls in the window's toolbar (Today, Plan, Upcoming: `.principal`) take Search and
+    /// New task from here instead of `newTaskToolbar`, which then draws only Settings and Sync. The toolbar lays items out in the order they
+    /// are declared, the page's last, so Search and New task would otherwise end up to the left of those controls; declared here, inside the
+    /// page and before its own `.toolbar`, they come after them, at the trailing end. Attach it to the page's content, before `.toolbar`.
+    @ViewBuilder func macTrailingToolbar() -> some View {
+        #if os(macOS)
+        modifier(MacTrailingToolbar())
         #else
         self
         #endif
@@ -81,9 +93,11 @@ extension View {
 
 #if os(macOS)
 /// The window toolbar on the Mac, on every page: Settings and Sync at the leading end (beside the Back button, when there is one) and
-/// Search (the launcher) and New task at the trailing end.
+/// Search (the launcher) and New task at the trailing end. A page with controls of its own in the middle (`macTrailingToolbar`) draws
+/// the trailing buttons itself, and `leadingOnly` leaves them out here.
 private struct MacNewTaskToolbar: ViewModifier {
     var relatedTasksToggle = false
+    var leadingOnly = false
     @Environment(AppRouter.self) private var router
     @Environment(AppSession.self) private var session
     @Environment(\.openSettings) private var openSettings
@@ -103,19 +117,7 @@ private struct MacNewTaskToolbar: ViewModifier {
                     .help("Refresh every source now (\(ShortcutSettings.shared.shortcut(.syncInApp)?.display ?? "no shortcut"))")
                     .accessibilityLabel(session.isSyncing ? "Syncing" : "Sync")
             }
-            // The spacer pushes New task to the trailing end.
-            ToolbarSpacer(.flexible, placement: .automatic)
-            ToolbarItem(placement: .automatic) {
-                Button { LauncherPanel.shared.toggle() } label: { Lucide("search", size: 16) }
-                    .help("Search, plan and run commands (\(ShortcutSettings.shared.shortcut(.launcherInApp)?.display ?? "no shortcut"))")
-                    .accessibilityLabel("Search")
-            }
-            ToolbarSpacer(.fixed, placement: .automatic)
-            ToolbarItem(placement: .automatic) {
-                Button { router.startNewTask() } label: { Lucide("plus-bold", size: 16) }
-                    .help("New task (\(ShortcutSettings.shared.shortcut(.newTaskInApp)?.display ?? "no shortcut"))")
-                    .accessibilityLabel("New task")
-            }
+            if !leadingOnly { trailingItems }
             // The sidebar toggle is its own button, a gap after New task.
             if relatedTasksToggle {
                 ToolbarSpacer(.fixed, placement: .automatic)
@@ -125,6 +127,37 @@ private struct MacNewTaskToolbar: ViewModifier {
                         .accessibilityLabel("Related tasks")
                 }
             }
+        }
+    }
+
+    @ToolbarContentBuilder private var trailingItems: some ToolbarContent {
+        MacTrailingItems.content(router: router)
+    }
+}
+
+/// Search and New task at the trailing end of the window's toolbar (see `macTrailingToolbar`).
+private struct MacTrailingToolbar: ViewModifier {
+    @Environment(AppRouter.self) private var router
+
+    func body(content: Content) -> some View {
+        content.toolbar { MacTrailingItems.content(router: router) }
+    }
+}
+
+private enum MacTrailingItems {
+    @ToolbarContentBuilder static func content(router: AppRouter) -> some ToolbarContent {
+        // The spacer pushes Search and New task to the trailing end.
+        ToolbarSpacer(.flexible, placement: .automatic)
+        ToolbarItem(placement: .automatic) {
+            Button { LauncherPanel.shared.toggle() } label: { Lucide("search", size: 16) }
+                .help("Search, plan and run commands (\(ShortcutSettings.shared.shortcut(.launcherInApp)?.display ?? "no shortcut"))")
+                .accessibilityLabel("Search")
+        }
+        ToolbarSpacer(.fixed, placement: .automatic)
+        ToolbarItem(placement: .automatic) {
+            Button { router.startNewTask() } label: { Lucide("plus-bold", size: 16) }
+                .help("New task (\(ShortcutSettings.shared.shortcut(.newTaskInApp)?.display ?? "no shortcut"))")
+                .accessibilityLabel("New task")
         }
     }
 }
