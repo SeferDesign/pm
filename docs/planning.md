@@ -132,6 +132,8 @@ and **Plan** opens that day's plan, to book what is left of it.
 Carrying only changes the day pm keeps for a task (`planned_for`). Nothing changes at the task's source, and the events a booked plan put on your calendar stay as the record of the day.
 Nothing is planned in the past: a day before today is refused (409).
 
+A task its source starts again (a monthly ClickUp task, or a Linear one made by a recurring template, which reopen when finished) begins a new round, so the day pm planned for the last round is cleared when a sync sees it reopened after being finished, or its due date moved past a plan that is already over. Otherwise it would be listed as overdue with a due date weeks away. A plan for a day still to come stays.
+
 `GET /wrapup?day=YYYY-MM-DD` (today when not given) answers `day`, `today`, `next_day`, `zone`, `done`, `unfinished` (tasks, each with a `reason`: `planned`, `due` or `earlier`), `next_plan`
 (the plan already made for `next_day`, if any) and `markdown`. `POST /wrapup/carry` takes `{ "task_ids": [12, 13], "to": "2026-12-14" }` (`to` defaults to the next working day) and answers
 `{ "to", "moved" }`.

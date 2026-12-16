@@ -125,3 +125,40 @@ test('a whole sync on MySQL reads each project once, writes nothing when nothing
   assert.deepEqual((await pool.query("SELECT COUNT(*) AS n FROM tasks WHERE state = 'done' AND vanished = TRUE"))[0][0].n, 2);
   assert.equal(Number((await pool.query('SELECT MAX(id) AS id FROM tasks'))[0][0].id), 40);
 });
+
+test('a task the source starts again (a recurring one) loses the day pm planned for its last round', { skip: !serverUrl && 'TEST_DATABASE_URL is not set' }, async (t) => {
+  const { store } = await database(t);
+  const client = await store.createClient({ slug: 'acme', name: 'Acme' });
+  const project = await store.createProject({ client_id: client.id, slug: 'site', name: 'Site' });
+  const scope = 'clickup:list:1';
+  const base = (id, fields = {}) => ({
+    client_id: client.id, project_id: project.id, source: 'clickup', scope, kind: 'task', external_id: id, title: `Monthly ${id}`,
+    status: 'open', state: 'open', due_date: '2026-12-10', seen_at: '2026-12-10 10:00:00', ...fields
+  });
+  const sync = async (task) => store.upsertTask(task, { known: await store.scopeTasks(scope) });
+  const plannedFor = async (change) => (await store.getTask(change.id)).planned_for;
+
+  // Finished in pm, and ClickUp starts the next round: open again, due a month on. The plan for the last round goes.
+  const finished = await sync(base('a'));
+  await store.updateTask(finished.id, { planned_for: '2026-12-10' });
+  await sync(base('a', { state: 'done', status: 'complete' }));
+  assert.equal(await plannedFor(finished), '2026-12-10', 'finished, the plan is kept for the history');
+  await sync(base('a', { due_date: '2027-01-09' }));
+  assert.equal(await plannedFor(finished), null);
+
+  // Finished at ClickUp and reset before pm looked: the due date moved past a plan that is over.
+  const reset = await sync(base('b'));
+  await store.updateTask(reset.id, { planned_for: '2026-12-10' });
+  await sync(base('b', { due_date: '2027-01-09' }));
+  assert.equal(await plannedFor(reset), null);
+
+  // A plan for a day to come survives a later due date, and so does one when the due date did not move.
+  const later = await sync(base('c', { due_date: '2026-12-31' }));
+  await store.updateTask(later.id, { planned_for: '2999-01-01' });
+  await sync(base('c', { due_date: '2027-01-15' }));
+  assert.equal(await plannedFor(later), '2999-01-01');
+  const same = await sync(base('d'));
+  await store.updateTask(same.id, { planned_for: '2026-12-10' });
+  await sync(base('d', { title: 'Renamed' }));
+  assert.equal(await plannedFor(same), '2026-12-10');
+});
