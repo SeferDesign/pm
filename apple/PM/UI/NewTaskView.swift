@@ -48,6 +48,7 @@ struct NewTaskView: View {
     /// "Make tasks from text": asking AI, and what it proposed (shown in a sheet over the form).
     @State private var splitting = false
     @State private var proposed: Proposal?
+    @State private var splitProblem: String?
     @FocusState private var titleFocused: Bool
 
     struct Proposal: Identifiable {
@@ -145,7 +146,12 @@ struct NewTaskView: View {
                     .disabled(splitting || saving)
                     .help("Ask AI to split the text you selected into several tasks, instead of making this one")
                 } footer: {
-                    Text("Selected a list or several paragraphs? AI can split it into separate tasks to review.").font(Theme.small).foregroundStyle(Theme.secondary)
+                    // A problem with asking AI is said here, beside the button, not only in the bar at the bottom.
+                    if let splitProblem {
+                        Label(splitProblem, icon: "triangle-alert").font(Theme.small).foregroundStyle(Theme.danger)
+                    } else {
+                        Text("Selected a list or several paragraphs? AI can split it into separate tasks to review.").font(Theme.small).foregroundStyle(Theme.secondary)
+                    }
                 }
             }
             Section {
@@ -252,7 +258,7 @@ struct NewTaskView: View {
     private func makeTasks() async {
         guard !splitting else { return }
         splitting = true
-        error = nil
+        splitProblem = nil
         defer { splitting = false }
         do {
             let question: NoteQuestion = try await session.client().send("POST", "/tasks/from-text", body: TextTasksBody(text: sourceText.trimmingCharacters(in: .whitespacesAndNewlines), project: project == 0 ? nil : project))
@@ -261,18 +267,18 @@ struct NewTaskView: View {
                 let answer: NoteSuggestion = try await session.get("/notes/pm/suggestions/\(question.id)")
                 guard answer.isFinished else { continue }
                 if answer.status != "done" {
-                    error = answer.message ?? "AI could not answer."
+                    splitProblem = answer.message ?? "AI could not answer."
                 } else if answer.tasks.isEmpty {
-                    error = "AI found no tasks in that text."
+                    splitProblem = "AI found no tasks in that text."
                 } else {
                     proposed = Proposal(tasks: answer.tasks)
                 }
                 return
             }
-            error = "AI did not answer within four minutes. Is pm agent running?"
+            splitProblem = "AI did not answer within four minutes. Is pm agent running?"
         } catch is CancellationError {
         } catch {
-            self.error = error.localizedDescription
+            splitProblem = error.localizedDescription
         }
     }
 

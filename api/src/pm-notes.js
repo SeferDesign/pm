@@ -204,6 +204,18 @@ note's title, project or client in it (the task already lives there). Never inve
 passage does not ask for, and never add dates or people it does not name. Skip work that is already done (a ticked
 "- [x]" item, or one the text says is finished) and background that is only information. When the passage asks for nothing, return no tasks.`;
 
+// Text someone selected in another app and chose to split into tasks. Unlike a note, it need not ask for anything: choosing to split it is the
+// request, so a list's items (or a text's separate points) are the tasks even when they read as ideas, bugs or topics rather than to-dos.
+const textTasksSystem = `Someone selected this text in another app and asked for it to be split into separate tasks for their task tracker.
+They chose to split it, so do not ask whether it "needs" tasks: make them. When the text is a list (bullets, numbers, checkboxes, or one item per
+line), make one task per item, in order, keeping its wording. When it is paragraphs or prose, make one task per distinct thing it says needs
+attention, doing or deciding (a request, a bug, a question to answer, an idea to try), in the order it appears. An item that is only a heading
+or a label for the list below it is not a task.
+Titles are short and imperative ("Fix the footer on phones"); rewrite a title only to make it read as something to do. A body holds only extra detail
+from the text that the task needs (names, links, numbers, sub-points of that item), as Markdown; leave it empty otherwise. Never invent work the text
+does not contain, never add dates or people it does not name, and return each piece of work once. Skip an item that is ticked ("- [x]") or that the text
+says is finished. Return no tasks only when the text is empty of anything that could be a task.`;
+
 // A heading that opens a list of what to do. Its items win over the same work mentioned elsewhere in the note.
 const actionHeading = /^ {0,3}#{1,6}[ \t]+(?:\*\*)?(?:action[ -]?items?|actions?|next[ -]steps?|to-?do'?s?|follow[ -]?ups?|tasks)(?:\*\*)?[ \t]*:?[ \t]*(?:\*\*)?[ \t]*$/gim;
 
@@ -228,7 +240,7 @@ export function noteTasksRequest({ selection, note = null, project = null, model
     selection,
     '"""'
   ].filter((line) => line !== null);
-  return { system: noteTasksSystem, prompt: lines.join('\n'), schema: noteTasksSchema, model };
+  return { system: note ? noteTasksSystem : textTasksSystem, prompt: lines.join('\n'), schema: noteTasksSchema, model };
 }
 
 // What makes two titles the same work: the words, ignoring case, punctuation and a few filler words.

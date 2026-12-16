@@ -235,7 +235,7 @@ final class AppRouter {
         default: (client, project) = (nil, nil)
         }
         #if os(macOS)
-        NewTaskPanel.shared.show(details: text, clientSlug: client, projectId: projectId, projectRef: project)
+        NewTaskPanel.shared.show(details: text, clientSlug: client, projectId: projectId, projectRef: project, sourceText: text)
         #else
         newTaskText = text
         newTaskClient = client
