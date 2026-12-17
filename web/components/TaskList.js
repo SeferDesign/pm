@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Bot, CalendarClock, CalendarPlus, Check, ChevronDown, Circle, CircleCheck, CircleDot, CircleX, Clipboard, Code, FolderInput, Link2, MessageSquare, MessageSquareWarning, MoreHorizontal, Ban, Repeat, Rocket, RotateCcw, Sparkles, GitPullRequest, Target, SquareTerminal, Trash2, UserRound, Eye, Flag, GitBranch, Hourglass, Play, ListPlus, CornerDownRight, CircleAlert, Clock, MessageSquareReply, Users, Folder, NotebookPen, Moon, ListChecks, Search } from 'lucide-react';
+import { Bot, CalendarClock, CalendarPlus, Check, ChevronDown, Circle, CircleCheck, CircleDot, CircleX, Clipboard, Code, FolderInput, Link2, MessageSquare, MessageSquareWarning, MoreHorizontal, Ban, Repeat, Rocket, RotateCcw, Sparkles, GitPullRequest, Target, SquareTerminal, Trash2, UserRound, Eye, Flag, GitBranch, Hourglass, Play, ListPlus, CornerDownRight, CircleAlert, Clock, MessageSquareReply, Users, Folder, NotebookPen, Moon, ListChecks, Pencil, Search } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { shortAgo } from '../lib/agent-runs.js';
@@ -26,7 +26,7 @@ import ParentDialog from './ParentDialog.js';
 import ReplyOutcomes from './ReplyOutcomes.js';
 import SnoozeMenu from './SnoozeMenu.js';
 import WaitingDialog from './WaitingDialog.js';
-import EditableTitle from './EditableTitle.js';
+import EditTitleDialog from './EditTitleDialog.js';
 import { Badge } from './ui/badge.js';
 import { Button } from './ui/button.js';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroups, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from './ui/dropdown-menu.js';
@@ -492,7 +492,7 @@ function DetailHeader({ task, links, change, moreMenu, dialogs, body, children }
   return (
     <div className="grid gap-x-8 gap-y-5 lg:grid-cols-[minmax(0,1fr)_16rem]">
       <header className="grid min-w-0 gap-3 lg:col-start-1">
-        <EditableTitle title={task.title} editable={canEditTitle(task)} onSave={(title) => change({ title })} />
+        <h1 className="min-w-0 text-xl font-semibold leading-tight sm:text-2xl" style={{ overflowWrap: 'anywhere' }}>{task.title}</h1>
         <div className="flex flex-wrap items-center gap-2">
           <DoneButton task={task} onChange={change} />
           {task.state === 'done' ? null : (
@@ -526,6 +526,7 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
   const reason = urgency === 'important' ? importance(current) : null;
   const [editing, setEditing] = useState(false);
   const [moving, setMoving] = useState(false);
+  const [renaming, setRenaming] = useState(false);
   const [parenting, setParenting] = useState(false);
   const [subtasking, setSubtasking] = useState(false);
   const [waiting, setWaiting] = useState(false);
@@ -566,6 +567,7 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
             current.hold ? <DropdownMenuItem key="back" onSelect={() => change({ status: 'in_progress' })}><Play /> Back to work</DropdownMenuItem> : null,
           ] : [],
           [
+            canEditTitle(current) ? <DropdownMenuItem key="rename" onSelect={() => setRenaming(true)}><Pencil /> Edit title…</DropdownMenuItem> : null,
             canMoveProject(current) ? <DropdownMenuItem key="move" onSelect={() => setMoving(true)}><FolderInput /> Move to another project…</DropdownMenuItem> : null,
             canHaveSubtasks(current) ? <DropdownMenuItem key="subtask" onSelect={() => setSubtasking(true)}><ListPlus /> Add subtask…</DropdownMenuItem> : null,
             canHaveSubtasks(current) ? <DropdownMenuItem key="parent" onSelect={() => setParenting(true)}><CornerDownRight /> Make a subtask of…</DropdownMenuItem> : null,
@@ -585,6 +587,7 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
       {subtasking ? <NewTaskDialog parent={current} open={subtasking} onOpenChange={setSubtasking} /> : null}
       {parenting ? <ParentDialog task={current} open={parenting} onOpenChange={setParenting} onChoose={(parent) => change({ parent_id: parent })} /> : null}
       {noting ? <NewNoteDialog task={current.id} open={noting} onOpenChange={setNoting} /> : null}
+      {renaming ? <EditTitleDialog task={current} open={renaming} onOpenChange={setRenaming} onSave={(title) => change({ title })} /> : null}
       {moving ? <MoveDialog task={current} open={moving} onOpenChange={setMoving} onMove={(project) => change({ project })} /> : null}
     </>
   );
