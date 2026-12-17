@@ -1,15 +1,19 @@
 'use client';
 
-import { useCallback, useEffect, useId, useState } from 'react';
-import { Bot, ChevronDown, MessageSquare } from 'lucide-react';
+import { useCallback, useEffect, useId, useMemo, useState } from 'react';
+import { Bot, ChevronDown, ListPlus, MessageSquare, MoreHorizontal, Plus, Rocket } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
-import { linkTarget, plural, timeAgo } from '../lib/format.js';
+import { canHaveSubtasks, linkTarget, plural, timeAgo } from '../lib/format.js';
+import { commentDraft } from '../lib/comment-draft.js';
+import { launch } from '../lib/launch.js';
 import Markdown from './Markdown.js';
 import MarkdownField from './MarkdownField.js';
+import NewTaskDialog from './NewTaskDialog.js';
 import { cn } from '../lib/utils.js';
 import { Badge } from './ui/badge.js';
 import { Button } from './ui/button.js';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroups, DropdownMenuItem, DropdownMenuTrigger } from './ui/dropdown-menu.js';
 
 /** A round picture of who wrote it, or their first letter where the source gave none. */
 function Avatar({ comment }) {
@@ -19,11 +23,39 @@ function Avatar({ comment }) {
 }
 
 /**
+ * What can be made of a comment (SDC-219), most useful on the AI's answer to a research: an agent started on it (a new thread of this task,
+ * so it shows in the task's Agents section) and a task or subtask made from it (the New task form, started with its text).
+ */
+function CommentMenu({ task, comment, onTask, onSubtask }) {
+  const canCode = Boolean(task.project_repos?.length);
+  const open = task.state !== 'done';
+  const agent = () => launch({ taskId: task.id, newThread: true, comment: { body: comment.body, author: comment.author }, repos: task.project_repos });
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button type="button" variant="ghost" size="icon" className="ml-auto size-7 shrink-0 text-muted-foreground" title="Start an agent or make a task from this comment" aria-label="Actions for this comment">
+          <MoreHorizontal aria-hidden="true" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuGroups groups={[
+          open ? [<DropdownMenuItem key="agent" disabled={!canCode} onSelect={agent} title={canCode ? 'An agent in a new worktree, with this comment in its prompt' : 'Set the project\'s repository folder first'}><Rocket aria-hidden="true" /> Start an agent from this comment</DropdownMenuItem>] : [],
+          [
+            <DropdownMenuItem key="task" onSelect={onTask}><Plus aria-hidden="true" /> New task from this comment…</DropdownMenuItem>,
+            canHaveSubtasks(task) ? <DropdownMenuItem key="subtask" onSelect={onSubtask}><ListPlus aria-hidden="true" /> New subtask from this comment…</DropdownMenuItem> : null
+          ]
+        ]} />
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/**
  * One comment. One the AI wrote (`by_ai`: it is posted with your account, so the source names you) is set apart so it is not taken for
  * you: a colored border, a robot in place of your picture, "AI" with an Agent badge in place of your name, and a note that it was sent
  * from your account.
  */
-function Comment({ comment }) {
+function Comment({ task, comment, onTask, onSubtask }) {
   const ai = comment.by_ai;
   const when = comment.url
     ? <a href={comment.url} {...linkTarget(comment.url)} className="text-xs text-muted-foreground hover:text-foreground hover:underline" title="Open at its source">{timeAgo(comment.created_at)}</a>
@@ -45,6 +77,7 @@ function Comment({ comment }) {
           </>
         )}
         {when}
+        {comment.body.trim() ? <CommentMenu task={task} comment={comment} onTask={onTask} onSubtask={onSubtask} /> : null}
       </div>
       {comment.body.trim() ? <Markdown>{comment.body}</Markdown> : <p className="text-sm text-muted-foreground">No text.</p>}
     </li>
@@ -65,8 +98,11 @@ export default function TaskComments({ task }) {
   const [sending, setSending] = useState(false);
   // Until the heading is pressed, the section is open when there are comments and folded when there are none.
   const [chosen, setChosen] = useState(null);
+  // The New task form made from a comment: which kind, and the text it starts with.
+  const [making, setMaking] = useState(null);
   const body = useId();
   const open = chosen ?? Boolean(comments?.length || problem);
+  const made = useMemo(() => (making ? commentDraft(making.comment.body) : null), [making]);
 
   const load = useCallback(async () => {
     setProblem(null);
@@ -113,7 +149,7 @@ export default function TaskComments({ task }) {
         ) : comments === null ? (
           <p className="text-sm text-muted-foreground" role="status">Loading the comments…</p>
         ) : comments.length ? (
-          <ul className="grid gap-2" aria-label={plural(comments.length, 'comment')}>{comments.map((comment) => <Comment key={comment.id} comment={comment} />)}</ul>
+          <ul className="grid gap-2" aria-label={plural(comments.length, 'comment')}>{comments.map((comment) => <Comment key={comment.id} task={task} comment={comment} onTask={() => setMaking({ kind: 'task', comment })} onSubtask={() => setMaking({ kind: 'subtask', comment })} />)}</ul>
         ) : (
           <p className="flex items-center justify-center gap-2 rounded-md border border-dashed border-border px-4 py-6 text-sm text-muted-foreground"><MessageSquare className="size-4" aria-hidden="true" />No comments yet.</p>
         )}
@@ -122,6 +158,12 @@ export default function TaskComments({ task }) {
           <Button type="button" onClick={send} disabled={sending || !draft.trim()}><MessageSquare aria-hidden="true" /> {sending ? 'Sending…' : 'Comment'}</Button>
         </div>
       </div>
+      {making ? (
+        <NewTaskDialog key={making.kind} open onOpenChange={(next) => { if (!next) setMaking(null); }} initial={made}
+          {...(making.kind === 'subtask'
+            ? { parent: { id: task.id, title: task.title, source: task.source } }
+            : { client: task.client_slug ? { slug: task.client_slug } : null, project: task.project_id ? { id: task.project_id } : null })} />
+      ) : null}
     </section>
   );
 }

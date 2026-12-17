@@ -5,8 +5,11 @@ import SwiftUI
 /// the source answers in its own time and may be out of reach.
 struct TaskCommentsSection: View {
     @Environment(AppSession.self) private var session
+    @Environment(AppRouter.self) private var router
     var task: PMTask
     @State private var comments: [TaskComment]?
+    /// A comment a subtask is being made from (the New task form under this task, started with its text).
+    @State private var subtaskFrom: TaskComment?
     @State private var problem: String?
     @State private var text = ""
     @State private var selection = ""
@@ -40,6 +43,16 @@ struct TaskCommentsSection: View {
             opened = nil
             await load()
         }
+        .sheet(item: $subtaskFrom) { comment in
+            let draft = CommentDraft.make(from: comment.body)
+            NewTaskView(prefill: draft.details, prefillTitle: draft.title, parent: task).environment(session)
+        }
+    }
+
+    /// The New task form (a window of its own on the Mac, a sheet on iPhone and iPad) on this task's client and project, started with the comment's text.
+    private func newTask(from comment: TaskComment) {
+        let draft = CommentDraft.make(from: comment.body)
+        router.startNewTask(text: draft.details, title: draft.title, client: task.clientSlug, projectId: task.projectId)
     }
 
     @ViewBuilder private var thread: some View {
@@ -54,7 +67,9 @@ struct TaskCommentsSection: View {
                     Text("No comments yet.").font(Theme.small).foregroundStyle(Theme.secondary)
                 } else {
                     VStack(alignment: .leading, spacing: 8) {
-                        ForEach(comments) { comment in TaskCommentRow(comment: comment) }
+                        ForEach(comments) { comment in
+                            TaskCommentRow(task: task, comment: comment, onTask: { newTask(from: comment) }, onSubtask: { subtaskFrom = comment })
+                        }
                     }
                 }
             } else {
@@ -111,7 +126,13 @@ struct TaskCommentsSection: View {
 /// One comment: who wrote it and when, then its Markdown. One the AI wrote is set apart so it is not taken for you: an accent border, a
 /// robot in place of your picture, "AI" with an Agent badge in place of your name, and a note that it was sent from your account.
 private struct TaskCommentRow: View {
+    @Environment(AppSession.self) private var session
+    var task: PMTask
     var comment: TaskComment
+    var onTask: () -> Void
+    var onSubtask: () -> Void
+
+    private var hasText: Bool { !comment.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -135,9 +156,11 @@ private struct TaskCommentRow: View {
                         Text(date, format: .relative(presentation: .named)).foregroundStyle(Theme.tertiary)
                     }
                 }
+                Spacer(minLength: 0)
+                if hasText { actions }
             }
             .font(Theme.small)
-            if comment.body.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            if !hasText {
                 Text("No text.").font(Theme.small).foregroundStyle(Theme.secondary)
             } else {
                 MarkdownView(source: comment.body)
@@ -148,6 +171,31 @@ private struct TaskCommentRow: View {
         .background(comment.isAi ? Theme.accent.opacity(0.06) : .clear, in: RoundedRectangle(cornerRadius: 6))
         .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(comment.isAi ? Theme.accent.opacity(0.5) : Theme.divider))
         .accessibilityElement(children: .contain)
+    }
+
+    /// What can be made of a comment (SDC-219), most useful on the AI's answer to a research: an agent started on it (a new thread of this
+    /// task, so it shows in the task's Agents section) and a task or subtask made from it, started with its text.
+    private var actions: some View {
+        Menu {
+            if !task.isDone {
+                Section {
+                    Button("Start an agent from this comment", icon: "rocket") {
+                        Task { await session.launch(task: task, newThread: true, comment: LaunchComment(body: comment.body, author: comment.author)) }
+                    }
+                    .disabled((task.projectRepos ?? []).isEmpty)
+                }
+            }
+            Section {
+                Button("New task from this comment…", icon: "plus", action: onTask)
+                if task.canHaveSubtasks { Button("New subtask from this comment…", icon: "list-plus", action: onSubtask) }
+            }
+        } label: { Lucide("ellipsis", size: 14).foregroundStyle(Theme.secondary) }
+            .menuIcons()
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .help("Start an agent or make a task from this comment")
+            .accessibilityLabel("Actions for this comment")
     }
 
     /// Their picture where the source gave one, else their first letter.

@@ -81,6 +81,15 @@ function finishing(task, ref) {
   ];
 }
 
+/**
+ * A task's prompt with one of its comments added as what to work from (an agent started from a comment, such as the AI's answer to a
+ * research): the task is the context and the comment is the work. `comment` is `{ body, author }`.
+ */
+export function promptWithComment(prompt, comment) {
+  const by = comment.author ? ` (by ${comment.author})` : '';
+  return `${String(prompt).trimEnd()}\n\n## A comment on this task to work from${by}\n\n${comment.body}\n\nStart from that comment: the task above is its context.\n`;
+}
+
 export function promptFor(task) {
   const branch = branchFor(task);
   const ref = reference(task);

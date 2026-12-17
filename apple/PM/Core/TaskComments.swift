@@ -25,3 +25,42 @@ nonisolated struct TaskComment: Decodable, Hashable, Identifiable, Sendable {
 nonisolated struct NewTaskComment: Encodable, Sendable {
     var body: String
 }
+
+/// The `comment` of a launch that starts an agent from one of the task's comments (SDC-219): the server puts it in the agent's prompt.
+nonisolated struct LaunchComment: Encodable, Sendable {
+    var body: String
+    var author: String?
+}
+
+/// What a task made from a comment starts with (as the web app's `commentDraft`): the comment's text is the description and its first
+/// line the title. The AI's comments carry a line before the answer and the hint on how to reply after it; neither belongs in a task.
+nonisolated enum CommentDraft {
+    private static let rule = "(?:---|\\*\\*\\*|___)"
+    private static let maxTitle = 100
+
+    /// What a comment says, without the AI's lead-in and reply hint (a comment of anyone else comes back trimmed, as it is).
+    static func text(_ body: String) -> String {
+        var text = body.trimmingCharacters(in: .whitespacesAndNewlines)
+        text = text.replacingOccurrences(of: "^[\\s\\S]{0,300}?\\bThe AI (?:replied:|finished researching this task\\. Here is what it found:)[ \\t]*\\n+[ \\t]*\(rule)[ \\t]*\\n+", with: "", options: .regularExpression)
+        text = text.replacingOccurrences(of: "(?:\\n+[ \\t]*\(rule)[ \\t]*)?\\n+[ \\t]*_?Start a reply with[^\\n]*to ask the AI more\\.?_?\\s*$", with: "", options: .regularExpression)
+        return text.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    /// A short title from the first line: no Markdown marks, cut at a word.
+    static func title(of text: String) -> String {
+        let line = text.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.first { !$0.isEmpty && !["---", "***", "___"].contains($0) } ?? ""
+        var plain = line.replacingOccurrences(of: "^(?:#{1,6}\\s+|>\\s*|[-*+]\\s+(?:\\[[ x/]\\]\\s+)?|\\d+[.)]\\s+)+", with: "", options: .regularExpression)
+        plain = plain.replacingOccurrences(of: "!?\\[([^\\]]*)\\]\\([^)]*\\)", with: "$1", options: .regularExpression)
+        plain = plain.replacingOccurrences(of: "[*_`~]", with: "", options: .regularExpression)
+        plain = plain.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        guard plain.count > maxTitle else { return plain }
+        let cut = String(plain.prefix(maxTitle))
+        let at = cut.lastIndex(of: " ").map { cut.distance(from: cut.startIndex, to: $0) } ?? 0
+        return String(cut.prefix(max(at, maxTitle / 2))).trimmingCharacters(in: CharacterSet(charactersIn: " \t.,;:")) + "…"
+    }
+
+    static func make(from body: String) -> (title: String, details: String) {
+        let text = text(body)
+        return (title(of: text), text)
+    }
+}
