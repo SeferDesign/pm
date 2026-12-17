@@ -49,6 +49,14 @@ struct LinearScreen: View {
         return ScrollView {
             LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
                 if let problem = overview.problems?.first { Text(problem).font(Theme.small).foregroundStyle(Theme.danger).padding(14).frame(maxWidth: .infinity, alignment: .leading) }
+                if let limits = overview.limits, !limits.isEmpty {
+                    Section {
+                        ForEach(limits) { workspace in
+                            LinearLimitsRow(workspace: workspace, showAccount: limits.count > 1)
+                            Hairline()
+                        }
+                    } header: { GroupHeader(title: "Limits", count: nil, icon: "gauge") }
+                }
                 Section {
                     if projects.isEmpty { EmptyNote(text: waitingOnly ? "Every Linear project is followed by a pm project." : "No projects.") }
                     ForEach(projects) { project in
@@ -151,5 +159,78 @@ struct LinearScreen: View {
         } catch {
             session.show(.failure, error.localizedDescription)
         }
+    }
+}
+
+/// A workspace's plan and how full its issue limit is, with Linear's other limits folded under it.
+private struct LinearLimitsRow: View {
+    var workspace: LinearWorkspaceLimits
+    var showAccount: Bool
+    @State private var showQuotas = false
+
+    private var tint: Color {
+        switch workspace.level {
+        case .ok: Theme.accent
+        case .near: Theme.inProgress
+        case .full: Theme.danger
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                SourceLogo(source: "linear")
+                Text(workspace.workspace).font(Theme.body.weight(.medium)).lineLimit(2)
+                Chip("\(workspace.planName) plan")
+                Spacer(minLength: 0)
+            }
+            if let limit = workspace.issueLimit, let fraction = workspace.fraction, let left = workspace.left {
+                HStack(alignment: .firstTextBaseline) {
+                    Text("\(workspace.issueCount) of \(limit) open issues").font(Theme.body)
+                    Spacer(minLength: 8)
+                    // Never by color alone: a full workspace says so, a near one counts what is left.
+                    if workspace.level == .full {
+                        Label("At the limit", icon: "triangle-alert").font(Theme.small).foregroundStyle(tint)
+                    } else {
+                        Text("\(left) left").font(Theme.small).foregroundStyle(workspace.level == .near ? tint : Theme.secondary)
+                    }
+                }
+                GeometryReader { proxy in
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Theme.hover)
+                        Capsule().fill(tint).frame(width: proxy.size.width * fraction)
+                    }
+                }
+                .frame(height: 6)
+                .accessibilityElement()
+                .accessibilityLabel("\(workspace.workspace) open issues")
+                .accessibilityValue("\(workspace.issueCount) of \(limit)")
+                Text("Archived issues do not count." + (workspace.issuesCreated.map { " \($0) made in all." } ?? ""))
+                    .font(Theme.small).foregroundStyle(Theme.secondary)
+            } else {
+                Text((workspace.issueCount == 1 ? "1 open issue" : "\(workspace.issueCount) open issues") + ". This plan has no issue limit.")
+                    .font(Theme.small).foregroundStyle(Theme.secondary)
+            }
+            if showAccount, let account = workspace.account { Text(account).font(Theme.small).foregroundStyle(Theme.secondary) }
+            if !workspace.quotas.isEmpty {
+                Button { showQuotas.toggle() } label: {
+                    Label("Other limits (\(workspace.quotas.count))", icon: showQuotas ? "chevron-down" : "chevron-right")
+                }
+                .buttonStyle(.quiet)
+                if showQuotas {
+                    ForEach(workspace.quotas) { quota in
+                        HStack(alignment: .firstTextBaseline) {
+                            Text(quota.name).font(Theme.small)
+                            Text(quota.scopeLabel).font(Theme.tiny).foregroundStyle(Theme.tertiary)
+                            Spacer(minLength: 8)
+                            Text(Int(quota.limit).formatted()).font(Theme.small).foregroundStyle(Theme.secondary).monospacedDigit()
+                        }
+                    }
+                }
+            }
+            if let note = workspace.note { Text("Other limits could not be read: \(note)").font(Theme.small).foregroundStyle(Theme.secondary) }
+        }
+        .padding(.horizontal, 14).padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

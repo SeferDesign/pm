@@ -32,3 +32,18 @@ export function clientSeed(query) {
   if (!query.linear_initiative) return null;
   return { id: query.linear_initiative, name: query.name || null, url: query.linear_url || null };
 }
+
+/** "free" as "Free", "business" as "Business". */
+export const planName = (plan) => (plan ? plan.charAt(0).toUpperCase() + plan.slice(1) : 'Unknown');
+
+/**
+ * How full a workspace's issue limit is: `{ percent, level, left }`, null when its plan has no limit. `level` is "ok", "near"
+ * (90% or more) or "full". The Mac and iPhone apps work it out the same way.
+ */
+export function issueUsage(workspace) {
+  if (!workspace.issue_limit) return null;
+  const used = workspace.issue_count ?? 0;
+  const percent = Math.min(100, Math.round((used / workspace.issue_limit) * 100));
+  const left = Math.max(0, workspace.issue_limit - used);
+  return { percent, left, level: used >= workspace.issue_limit ? 'full' : used >= workspace.issue_limit * 0.9 ? 'near' : 'ok' };
+}

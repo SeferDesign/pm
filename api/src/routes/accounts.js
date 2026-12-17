@@ -4,7 +4,7 @@ import { completeGoogleSignIn, defaultGoogleRedirect, googleAuthorizeUrl, google
 import { isDatabaseUnavailable } from '../db/pool.js';
 import { bitbucketCredential, bitbucketRequest } from '../sources/bitbucket.js';
 import { jiraCredential, jiraRequest, normalizeSite } from '../sources/jira.js';
-import { listBitbucketRepos, listClickupLocations, listClickupWorkspaces, listGithubOwners, listGithubRepos, listJiraLocations, listLinearInitiatives, listLinearLocations, listLinearProjects } from '../directory.js';
+import { listBitbucketRepos, listClickupLocations, listClickupWorkspaces, listGithubOwners, listGithubRepos, listJiraLocations, listLinearInitiatives, listLinearLimits, listLinearLocations, listLinearProjects } from '../directory.js';
 import { syncCalendars } from '../planning/service.js';
 import { fail, text } from './inputs.js';
 
@@ -208,14 +208,16 @@ export function accountsRoutes({ agentStatus, credentialsNow, fetch, findProject
   });
   // Which Linear projects and initiatives pm is tied to: every project and initiative the connected Linear accounts can
   // see, with the pm projects that follow each project (or its team), the pm client tied to each initiative, and, for a
-  // project not followed yet, the client its initiative is tied to (so a new pm project can start with it).
+  // project not followed yet, the client its initiative is tied to (so a new pm project can start with it), and each workspace's
+  // plan and limits (`limits`).
   v1.get('/linear/overview', async (req, res) => {
     const credentials = await credentialsNow();
     const refresh = req.query.refresh === 'true';
-    if (!credentials.linear.length) return res.json({ connected: false, projects: [], initiatives: [], problems: [] });
-    const [found, foundInitiatives, ours, clients] = await Promise.all([
+    if (!credentials.linear.length) return res.json({ connected: false, projects: [], initiatives: [], limits: [], problems: [] });
+    const [found, foundInitiatives, foundLimits, ours, clients] = await Promise.all([
       listLinearProjects(credentials.linear, { fetch, refresh }),
       listLinearInitiatives(credentials.linear, { fetch, refresh }),
+      listLinearLimits(credentials.linear, { fetch, refresh }),
       store.listProjects({ status: 'all' }),
       store.listClients({ status: 'all' })
     ]);
@@ -234,7 +236,7 @@ export function accountsRoutes({ agentStatus, credentialsNow, fetch, findProject
       id: initiative.id, name: initiative.name, url: initiative.url, status: initiative.status, color: initiative.color, project_count: initiative.project_ids.length,
       account_id: initiative.account_id, account: initiative.account, client: clientMention(tiedClients.get(initiative.id))
     }));
-    res.json({ connected: true, projects, initiatives, problems: [...found.problems, ...foundInitiatives.problems] });
+    res.json({ connected: true, projects, initiatives, limits: foundLimits.limits, problems: [...new Set([...found.problems, ...foundInitiatives.problems, ...foundLimits.problems])] });
   });
   v1.delete('/accounts/:id', async (req, res) => {
     const account = (await store.getAccount(req.params.id)) || fail(404, 'Account not found');

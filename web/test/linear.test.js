@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { clientSeed, newClientHref, newProjectHref, projectSeed } from '../lib/linear.js';
+import { clientSeed, issueUsage, newClientHref, newProjectHref, planName, projectSeed } from '../lib/linear.js';
 
 const read = (href) => Object.fromEntries(new URL(href, 'http://pm').searchParams);
 
@@ -29,4 +29,13 @@ test('a Linear initiative starts a pm client tied to it', () => {
   assert.equal(query.name, 'Acme 2026');
   assert.deepEqual(clientSeed(query), { id: 'i-1', name: 'Acme 2026', url: 'https://linear.app/x/initiative/acme' });
   assert.equal(clientSeed({ name: 'Acme' }), null);
+});
+
+test('a Free workspace says how full its issue limit is, and a paid one has none', () => {
+  assert.deepEqual(issueUsage({ issue_count: 202, issue_limit: 250 }), { percent: 81, left: 48, level: 'ok' });
+  assert.deepEqual(issueUsage({ issue_count: 225, issue_limit: 250 }), { percent: 90, left: 25, level: 'near' });
+  assert.deepEqual(issueUsage({ issue_count: 251, issue_limit: 250 }), { percent: 100, left: 0, level: 'full' });
+  assert.equal(issueUsage({ issue_count: 600, issue_limit: null }), null);
+  assert.equal(planName('free'), 'Free');
+  assert.equal(planName(null), 'Unknown');
 });

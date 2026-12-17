@@ -134,7 +134,7 @@ export const tools = [
   },
   {
     name: 'get_linear_ties', access: 'read', annotations: read, title: 'Linear projects and initiatives in pm',
-    description: 'Every project and initiative the connected Linear accounts can see, with the pm projects that follow each Linear project (or read it through its team), the client its initiative is tied to, and the pm client tied to each initiative. Shows what in Linear pm does not follow yet.',
+    description: 'Every project and initiative the connected Linear accounts can see, with the pm projects that follow each Linear project (or read it through its team), the client its initiative is tied to, and the pm client tied to each initiative. Shows what in Linear pm does not follow yet. Also each workspace plan and issue limit (limits: open issues against the Free plan 250) and Linear other limits.',
     input: {},
     request: () => ({ path: '/linear/overview' })
   },
