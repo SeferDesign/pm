@@ -4,52 +4,78 @@ import SwiftUI
 nonisolated enum MarkdownBlock: Equatable, Sendable {
     case heading(level: Int, text: String)
     case paragraph(String)
-    case code(String)
+    /// A fenced block, with the language written after its fence (empty when it has none).
+    case code(String, language: String = "")
     case quote(String)
+    /// GitHub's alert, a quote whose first line is `[!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]` or `[!CAUTION]`: its kind (lower case) and text.
+    case alert(kind: String, text: String)
     case item(marker: String, text: String, indent: Int)
     /// A checklist item: `line` is its (1-based) line of the source, so ticking it can change that line.
     case task(checked: Bool, text: String, indent: Int, line: Int)
-    case table([String])
+    /// A pipe table: its header cells, how each column is aligned, and its rows (each as many cells as there are columns).
+    case table(header: [String], aligns: [MarkdownAlign], rows: [[String]])
     /// A picture on a line of its own (`![alt](address)`, or the address of one): a thumbnail that opens in a lightbox.
     case image(alt: String, url: String)
     case rule
 }
 
+/// How a table's column is aligned (`:--`, `:-:`, `--:`; none is leading).
+nonisolated enum MarkdownAlign: Equatable, Sendable { case leading, center, trailing }
+
 /// A small Markdown reader for text that comes from other systems (an issue body, a description): headings, paragraphs,
-/// lists and checklists, quotes, fenced code, tables (shown as aligned text) and rules. Inline styling (bold, italic, code,
+/// lists and checklists, quotes and GitHub's alerts, fenced code, tables (a grid, as the web app draws them) and rules. Inline styling (bold, italic, code,
 /// links) is left to `AttributedString`. HTML is not interpreted.
 nonisolated enum MarkdownParser {
     static func blocks(_ source: String) -> [MarkdownBlock] {
         var blocks: [MarkdownBlock] = []
         var paragraph: [String] = []
         var quote: [String] = []
-        var table: [String] = []
+        var header: [String]?
+        var aligns: [MarkdownAlign] = []
+        var rows: [[String]] = []
         var code: [String]?
         var fence = ""
+        var language = ""
+        // The line holding a table's |---|---| row, which was read along with the header above it.
+        var delimiter = -1
         // The widths of the indents of the lists being nested (2 or 4 spaces, or a tab, each step in one level).
         var levels: [Int] = []
 
         func flush() {
             if !paragraph.isEmpty { blocks.append(.paragraph(paragraph.joined(separator: " "))); paragraph = [] }
-            if !quote.isEmpty { blocks.append(.quote(quote.joined(separator: "\n"))); quote = [] }
-            if !table.isEmpty { blocks.append(.table(table)); table = [] }
+            if !quote.isEmpty { blocks.append(alert(in: quote) ?? .quote(quote.joined(separator: "\n"))); quote = [] }
+            if let head = header { blocks.append(.table(header: head, aligns: aligns, rows: rows)); header = nil; rows = [] }
         }
 
-        for (index, rawLine) in source.replacingOccurrences(of: "\r\n", with: "\n").split(separator: "\n", omittingEmptySubsequences: false).enumerated() {
-            let line = String(rawLine)
+        let lines = source.replacingOccurrences(of: "\r\n", with: "\n").split(separator: "\n", omittingEmptySubsequences: false).map(String.init)
+        for (index, line) in lines.enumerated() {
+            if index == delimiter { continue }
             let trimmed = line.trimmingCharacters(in: .whitespaces)
             if var open = code {
-                if trimmed.hasPrefix(fence) { blocks.append(.code(open.joined(separator: "\n"))); code = nil } else { open.append(line); code = open }
+                if trimmed.hasPrefix(fence) { blocks.append(.code(open.joined(separator: "\n"), language: language)); code = nil } else { open.append(line); code = open }
                 continue
             }
             if trimmed.hasPrefix("```") || trimmed.hasPrefix("~~~") {
                 flush()
                 fence = String(trimmed.prefix(3))
+                language = String(trimmed.drop(while: { $0 == "`" || $0 == "~" }).prefix(while: { !$0.isWhitespace && $0 != "{" }))
                 code = []
                 continue
             }
             if trimmed.isEmpty { flush(); continue }
             if listItem(line, number: index + 1) == nil { levels = [] }
+            if header != nil, trimmed.contains("|") {
+                // A row of the table: as many cells as it has columns, the extra ones dropped and the missing ones empty.
+                rows.append((cells(trimmed) + Array(repeating: "", count: aligns.count)).prefix(aligns.count).map { $0 })
+                continue
+            }
+            if trimmed.contains("|"), lines.indices.contains(index + 1), let columns = alignments(lines[index + 1]), cells(trimmed).count == columns.count {
+                flush()
+                header = cells(trimmed)
+                aligns = columns
+                delimiter = index + 1
+                continue
+            }
             if let level = headingLevel(trimmed) {
                 flush()
                 blocks.append(.heading(level: level, text: String(trimmed.drop(while: { $0 == "#" })).trimmingCharacters(in: .whitespaces)))
@@ -57,12 +83,8 @@ nonisolated enum MarkdownParser {
                 flush()
                 blocks.append(.rule)
             } else if trimmed.hasPrefix(">") {
-                if !paragraph.isEmpty || !table.isEmpty { flush() }
+                if !paragraph.isEmpty || header != nil { flush() }
                 quote.append(String(trimmed.dropFirst()).trimmingCharacters(in: .whitespaces))
-            } else if trimmed.hasPrefix("|") {
-                if !paragraph.isEmpty || !quote.isEmpty { flush() }
-                // The |---|---| line under the header only separates it.
-                if !trimmed.allSatisfy({ "|-: ".contains($0) }) { table.append(trimmed) }
             } else if let item = listItem(line, number: index + 1) {
                 flush()
                 blocks.append(nested(item, levels: &levels))
@@ -70,13 +92,62 @@ nonisolated enum MarkdownParser {
                 flush()
                 blocks.append(.image(alt: picture.alt, url: picture.url))
             } else {
-                if !quote.isEmpty || !table.isEmpty { flush() }
+                if !quote.isEmpty || header != nil { flush() }
                 paragraph.append(trimmed)
             }
         }
-        if let open = code { blocks.append(.code(open.joined(separator: "\n"))) }
+        if let open = code { blocks.append(.code(open.joined(separator: "\n"), language: language)) }
         flush()
         return blocks
+    }
+
+    /// The alert a quote's lines open with (`> [!NOTE]`), or nil for an ordinary quote.
+    private static func alert(in quote: [String]) -> MarkdownBlock? {
+        guard let first = quote.first?.trimmingCharacters(in: .whitespaces), first.hasPrefix("[!"), first.hasSuffix("]") else { return nil }
+        let kind = first.dropFirst(2).dropLast().lowercased()
+        guard alertKinds.contains(kind) else { return nil }
+        return .alert(kind: kind, text: quote.dropFirst().joined(separator: "\n"))
+    }
+
+    static let alertKinds = ["note", "tip", "important", "warning", "caution"]
+
+    /// A table row's cells: the outer pipes dropped, split at the pipes that are not escaped (`\|`).
+    static func cells(_ line: String) -> [String] {
+        var text = line.trimmingCharacters(in: .whitespaces)
+        if text.hasPrefix("|") { text.removeFirst() }
+        if text.hasSuffix("|"), !text.hasSuffix("\\|") { text.removeLast() }
+        var cells: [String] = []
+        var current = ""
+        var escaped = false
+        for character in text {
+            if escaped {
+                // An escaped pipe is a pipe in the cell; any other escape stays for the inline reader.
+                current += character == "|" ? "|" : "\\\(character)"
+                escaped = false
+            } else if character == "\\" {
+                escaped = true
+            } else if character == "|" {
+                cells.append(current.trimmingCharacters(in: .whitespaces)); current = ""
+            } else {
+                current.append(character)
+            }
+        }
+        if escaped { current += "\\" }
+        cells.append(current.trimmingCharacters(in: .whitespaces))
+        return cells
+    }
+
+    /// The columns' alignment when this is a table's |---|:-:|--:| line, else nil.
+    static func alignments(_ line: String) -> [MarkdownAlign]? {
+        let trimmed = line.trimmingCharacters(in: .whitespaces)
+        guard trimmed.contains("|"), trimmed.contains("-"), trimmed.allSatisfy({ "|-: ".contains($0) }) else { return nil }
+        var aligns: [MarkdownAlign] = []
+        for cell in cells(trimmed) {
+            let dashes = cell.drop(while: { $0 == ":" }).reversed().drop(while: { $0 == ":" })
+            guard !dashes.isEmpty, dashes.allSatisfy({ $0 == "-" }) else { return nil }
+            aligns.append(cell.hasPrefix(":") ? (cell.hasSuffix(":") ? .center : .leading) : (cell.hasSuffix(":") ? .trailing : .leading))
+        }
+        return aligns
     }
 
     /// The item with `indent` as how deep it is nested (0 for the top level), however many spaces each step is written with.
@@ -441,6 +512,53 @@ struct ImageLightbox: View {
     }
 }
 
+/// A fenced block in monospace, with its language at the top right beside a button that copies the code.
+private struct CodeBlock: View {
+    var text: String
+    var language: String
+    @State private var copied = false
+
+    var body: some View {
+        Text(text).font(.system(size: 11, design: .monospaced)).foregroundStyle(Theme.primary)
+            .padding(8).padding(.trailing, language.isEmpty ? 22 : 0).frame(maxWidth: .infinity, alignment: .leading)
+            .background(Theme.raised, in: RoundedRectangle(cornerRadius: 6))
+            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.divider))
+            .overlay(alignment: .topTrailing) {
+                HStack(spacing: 2) {
+                    if !language.isEmpty { Text(language).font(.system(size: 10, design: .monospaced)).foregroundStyle(Theme.tertiary) }
+                    Button {
+                        Pasteboard.copy(text)
+                        copied = true
+                        Task { try? await Task.sleep(for: .seconds(1.5)); copied = false }
+                    } label: { Lucide(copied ? "check" : "copy", size: 12).frame(width: 22, height: 20).contentShape(Rectangle()) }
+                        .buttonStyle(.hoverIcon).foregroundStyle(Theme.secondary)
+                        .accessibilityLabel("Copy the code")
+                        .help("Copy the code")
+                }
+                .padding(2)
+            }
+    }
+}
+
+/// What a Markdown field shows when its eye is on: the text as it will read, or "Nothing written yet." One preview for every editor (a
+/// description, a comment, a note, a new task), so a change to how Markdown looks is made once, in `MarkdownView`. It scrolls; the screen
+/// that uses it pads it.
+struct MarkdownPreview: View {
+    var source: String
+    var onToggle: ((Int) -> Void)?
+    var taskChips = true
+
+    var body: some View {
+        ScrollView {
+            if source.isBlank {
+                Text("Nothing written yet.").font(Theme.small).foregroundStyle(Theme.secondary).frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                MarkdownView(source: source, onToggle: onToggle, taskChips: taskChips).frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+}
+
 /// Markdown from another system, shown formatted in the app's type.
 struct MarkdownView: View {
     var source: String
@@ -534,21 +652,68 @@ struct MarkdownView: View {
                 Text(inline(text)).font(Theme.body).foregroundStyle(Theme.secondary).fixedSize(horizontal: false, vertical: true)
             }
             .fixedSize(horizontal: false, vertical: true)
-        case .code(let text):
-            Text(text).font(.system(size: 11, design: .monospaced)).foregroundStyle(Theme.primary)
-                .padding(8).frame(maxWidth: .infinity, alignment: .leading)
-                .background(Theme.raised, in: RoundedRectangle(cornerRadius: 6))
-                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.divider))
-        case .table(let rows):
-            Text(rows.map { $0.split(separator: "|", omittingEmptySubsequences: true).map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: "   ") }.joined(separator: "\n"))
-                .font(.system(size: 11, design: .monospaced)).foregroundStyle(Theme.primary)
-                .padding(8).frame(maxWidth: .infinity, alignment: .leading)
-                .background(Theme.raised, in: RoundedRectangle(cornerRadius: 6))
+        case .alert(let kind, let text):
+            alert(kind, text)
+        case .code(let text, let language):
+            CodeBlock(text: text, language: language)
+        case .table(let header, let aligns, let rows):
+            table(header: header, aligns: aligns, rows: rows)
         case .image(let alt, let url):
             MarkdownImageThumb(alt: alt, address: url)
         case .rule:
             Hairline()
         }
+    }
+
+    /// GitHub's alert: a colored edge, its kind as a title with an icon (color is never the only sign), then its text.
+    private func alert(_ kind: String, _ text: String) -> some View {
+        let look: (title: String, icon: String, color: Color) = switch kind {
+        case "tip": ("Tip", "sparkles", Theme.success)
+        case "important": ("Important", "message-square-warning", Theme.primary)
+        case "warning": ("Warning", "triangle-alert", Theme.inProgress)
+        case "caution": ("Caution", "circle-alert", Theme.danger)
+        default: ("Note", "info", Theme.accent)
+        }
+        return HStack(spacing: 0) {
+            Rectangle().fill(look.color).frame(width: 3)
+            VStack(alignment: .leading, spacing: 4) {
+                Label(look.title, icon: look.icon).font(Theme.small.weight(.semibold)).foregroundStyle(look.color)
+                if !text.isEmpty { Text(inline(text)).font(Theme.body).foregroundStyle(Theme.primary).fixedSize(horizontal: false, vertical: true) }
+            }
+            .padding(.horizontal, 10).padding(.vertical, 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        // The edge is a Rectangle, which would take all the height it is offered.
+        .fixedSize(horizontal: false, vertical: true)
+        .background(Theme.raised)
+        .clipShape(RoundedRectangle(cornerRadius: 6))
+        .accessibilityElement(children: .combine)
+    }
+
+    /// A pipe table as a grid in a rounded box: a quiet header, hairlines between rows, columns aligned as written. Its cells share the width and
+    /// wrap (a sideways scroll would not: a text's height is measured at its unwrapped width there).
+    private func table(header: [String], aligns: [MarkdownAlign], rows: [[String]]) -> some View {
+        func cell(_ text: String, _ column: Int, head: Bool) -> some View {
+            let align = aligns.indices.contains(column) ? aligns[column] : .leading
+            return Text(inline(text))
+                .font(head ? Theme.small.weight(.medium) : Theme.body)
+                .foregroundStyle(head ? Theme.secondary : Theme.primary)
+                .multilineTextAlignment(align == .trailing ? .trailing : align == .center ? .center : .leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 10).padding(.vertical, 6)
+                .frame(minWidth: 56, maxWidth: .infinity, alignment: align == .trailing ? .topTrailing : align == .center ? .top : .topLeading)
+        }
+        return Grid(alignment: .topLeading, horizontalSpacing: 0, verticalSpacing: 0) {
+            GridRow { ForEach(Array(header.enumerated()), id: \.offset) { column, text in cell(text, column, head: true) } }
+                .background(Theme.raised)
+            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                Hairline()
+                GridRow { ForEach(Array(row.enumerated()), id: \.offset) { column, text in cell(text, column, head: false) } }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .clipShape(RoundedRectangle(cornerRadius: 6))
+        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.divider))
     }
 
     private func inline(_ text: String) -> AttributedString {

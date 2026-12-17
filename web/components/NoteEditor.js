@@ -7,7 +7,7 @@ import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { toggleCheckbox } from '../lib/checklist.js';
 import { cn } from '../lib/utils.js';
-import Markdown from './LazyMarkdown.js';
+import MarkdownPreview from './MarkdownPreview.js';
 import MarkdownEditor from './LazyMarkdownEditor.js';
 import { PreviewToggle } from './MarkdownField.js';
 import NoteTasksDialog from './NoteTasksDialog.js';
@@ -198,7 +198,7 @@ export default function NoteEditor({ note: initial }) {
       </div>
       {mode === 'preview' ? (
         <div className="rounded-lg border border-border bg-card px-4 py-4 sm:px-6">
-          {text.trim() ? <Markdown onToggleCheckbox={tick}>{text}</Markdown> : <p className="text-sm text-muted-foreground">Nothing written yet.</p>}
+          <MarkdownPreview value={text} onToggleCheckbox={tick} />
         </div>
       ) : null}
       <p className="text-xs text-muted-foreground">

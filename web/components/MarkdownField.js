@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { Eye } from 'lucide-react';
 import { cn } from '../lib/utils.js';
-import Markdown from './LazyMarkdown.js';
+import MarkdownPreview from './MarkdownPreview.js';
 import MarkdownEditor from './LazyMarkdownEditor.js';
 
 /**
@@ -37,7 +37,7 @@ export default function MarkdownField({ value, onChange, ariaLabel, placeholder 
       </div>
       {preview ? (
         <div className={cn('rounded-md border border-border bg-card px-3 py-3', compact && 'border-transparent bg-transparent px-0', controlled === undefined && 'pr-10')} style={{ minHeight }}>
-          {value.trim() ? <Markdown>{value}</Markdown> : <p className="text-sm text-muted-foreground">Nothing written yet.</p>}
+          <MarkdownPreview value={value} />
         </div>
       ) : null}
       {controlled === undefined ? <PreviewToggle preview={preview} onChange={setOwn} what={ariaLabel ? `the ${ariaLabel.toLowerCase()}` : 'the text'} className="absolute right-1.5 top-1.5" /> : null}
