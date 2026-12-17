@@ -392,3 +392,55 @@ test('a merged pull request moves a merge-when-done task to In Review, only when
   await report('merged');
   assert.equal(puts().length, 1);
 });
+
+test('a batch changes each task as a PATCH would, answers for each, and carries on past one the source refuses', async () => {
+  const { store, calls, app } = await setup('github', { external_id: 'acme/app#7', kind: 'issue', title: 'Bug' }, { githubToken: 'gh' });
+  const other = await store.upsertTask({ client_id: 1, project_id: 1, source: 'github', scope: 'github:project:1', state: 'open', seen_at: 'z', external_id: 'acme/app#8', kind: 'issue', title: 'Chore' });
+  const pull = await store.upsertTask({ client_id: 1, project_id: 1, source: 'github', scope: 'github:project:1', state: 'open', seen_at: 'z', external_id: 'acme/app#9', kind: 'pr', title: 'Fix' });
+  const server = app(async (url) => ok(url.endsWith('/user') ? { id: 1, login: 'rob' } : {}));
+  const batch = (payload) => inject(server, { method: 'POST', url: '/v1/tasks/batch', headers: auth, payload });
+
+  // pm's own changes touch nothing at the source.
+  const before = calls.length;
+  const planned = (await batch({ ids: [1, other.id, 1], action: 'plan', planned_for: '2026-12-21' })).json();
+  assert.deepEqual([planned.total, planned.succeeded, planned.failed], [2, 2, 0]);
+  assert.deepEqual(planned.results.map((result) => [result.id, result.ok, result.task.planned_for]), [[1, true, '2026-12-21'], [other.id, true, '2026-12-21']]);
+  assert.equal(calls.length, before);
+  assert.deepEqual((await batch({ ids: [1], action: 'plan', planned_for: null })).json().results[0].task.planned_for, null);
+  const snoozed = (await batch({ ids: [other.id], action: 'snooze', snooze: '2026-12-24' })).json();
+  assert.deepEqual([snoozed.results[0].task.snoozed, snoozed.results[0].task.follow_up_on], [true, '2026-12-24']);
+  assert.equal((await batch({ ids: [other.id], action: 'snooze', snooze: null })).json().results[0].task.snoozed, false);
+  assert.equal((await batch({ ids: [1], action: 'focus' })).json().results[0].task.focus, true);
+  assert.equal((await batch({ ids: [1], action: 'focus', focus: false })).json().results[0].task.focus, false);
+  const waiting = (await batch({ ids: [1], action: 'waiting', waiting_on: 'Dana' })).json().results[0].task;
+  assert.deepEqual([waiting.hold, waiting.hold_note], ['waiting', 'Dana']);
+
+  // Done goes to the source for each; a pull request, a task that is not there and a refusal are shown, and the rest go through.
+  const done = (await batch({ ids: [1, pull.id, 404, other.id], action: 'done' })).json();
+  assert.deepEqual([done.total, done.succeeded, done.failed], [4, 2, 2]);
+  assert.deepEqual(done.results.map((result) => [result.id, result.ok, result.status || 200]), [[1, true, 200], [pull.id, false, 409], [404, false, 404], [other.id, true, 200]]);
+  assert.equal(done.results[1].error, 'Merge or close pull requests on GitHub');
+  assert.deepEqual([store.tasks[0].state, store.tasks[1].state, store.tasks[2].state], ['done', 'done', 'open']);
+  assert.equal((await batch({ ids: [1], action: 'status', status: 'open' })).json().results[0].task.state, 'open');
+});
+
+test('a batch is refused up front when it is not sound', async () => {
+  const { app } = await setup('github', { external_id: 'acme/app#7', kind: 'issue', title: 'Bug' }, {});
+  const server = app(async () => { throw new Error('reached the source'); });
+  const batch = (payload) => inject(server, { method: 'POST', url: '/v1/tasks/batch', headers: auth, payload });
+  const refused = async (payload) => (await batch(payload)).statusCode;
+  assert.equal(await refused({ action: 'plan', planned_for: null }), 400);
+  assert.equal(await refused({ ids: [], action: 'focus' }), 400);
+  assert.equal(await refused({ ids: ['1'], action: 'focus' }), 400);
+  assert.equal(await refused({ ids: Array.from({ length: 201 }, (_, index) => index + 1), action: 'focus' }), 400);
+  assert.equal(await refused({ ids: [1], action: 'delete' }), 400);
+  assert.equal(await refused({ ids: [1], action: 'plan' }), 400);
+  assert.equal(await refused({ ids: [1], action: 'plan', planned_for: 'tomorrow' }), 400);
+  assert.equal(await refused({ ids: [1], action: 'snooze' }), 400);
+  assert.equal(await refused({ ids: [1], action: 'move' }), 400);
+  assert.equal(await refused({ ids: [1], action: 'status', status: 'finished' }), 400);
+  // Without a source account the write fails for that task only; the request itself was fine.
+  const noAccount = await batch({ ids: [1], action: 'done' });
+  assert.equal(noAccount.statusCode, 200);
+  assert.deepEqual([noAccount.json().failed, noAccount.json().results[0].ok], [1, false]);
+});

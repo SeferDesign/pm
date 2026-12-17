@@ -37,7 +37,7 @@ test('every tool is named once, described, and annotated for what it does', () =
 });
 
 test('what reaches outside pm (a source, a calendar, GitHub, the Mac) is flagged open-world so a client asks first', () => {
-  for (const name of ['update_task', 'create_task', 'start_task_thread', 'rerun_pull_request_checks', 'lock_plan', 'unlock_plan']) {
+  for (const name of ['update_task', 'update_tasks', 'create_task', 'start_task_thread', 'rerun_pull_request_checks', 'lock_plan', 'unlock_plan']) {
     assert.equal(tools.find((tool) => tool.name === name).annotations.openWorldHint, true, name);
   }
 });
@@ -50,7 +50,7 @@ test('a full-access connection sees every tool, and a read-only one only the rea
   const readOnly = await connect({ scopes: ['read'] });
   const readNames = await names(readOnly.client);
   assert.deepEqual(readNames.sort(), toolsFor(['read']).map((tool) => tool.name).sort());
-  for (const write of ['update_task', 'create_task', 'start_task_thread', 'lock_plan', 'sync']) assert.ok(!readNames.includes(write), write);
+  for (const write of ['update_task', 'update_tasks', 'create_task', 'start_task_thread', 'lock_plan', 'sync']) assert.ok(!readNames.includes(write), write);
   assert.ok(readNames.includes('list_tasks') && readNames.includes('get_pull_request'));
   await readOnly.close();
 });
@@ -74,6 +74,9 @@ test('tools call the API the way a person would: paths, filters and bodies', asy
 
   await client.callTool({ name: 'get_client', arguments: { client: 'a b/c' } });
   assert.equal(requests[5].url.pathname, '/v1/clients/a%20b%2Fc');
+
+  await client.callTool({ name: 'update_tasks', arguments: { ids: [1, 2], action: 'plan', planned_for: '2026-12-21' } });
+  assert.deepEqual([requests[6].method, requests[6].url.pathname, requests[6].body], ['POST', '/v1/tasks/batch', { ids: [1, 2], action: 'plan', planned_for: '2026-12-21' }]);
   await close();
 });
 

@@ -568,6 +568,35 @@ struct SnapshotTests {
         }
     }
 
+    /// Select mode: a checkbox on each row, and the bar with the count and what to do to the ticked tasks, wide and narrow.
+    @MainActor @Test func drawsSelectMode() async throws {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        func task(_ id: Int, _ title: String, due: String) throws -> PMTask {
+            try decoder.decode(PMTask.self, from: Data(##"{"id":\##(id),"title":"\##(title)","source":"linear","state":"open","focus":false,"client_name":"Acme Co","client_color":"#3b82f6","project_name":"Site Rebuild","due_date":"\##(due)"}"##.utf8))
+        }
+        let tasks = [try task(1, "Fix the broken footer links", due: "2026-12-11"), try task(2, "Update the pricing page copy", due: "2026-12-13"), try task(3, "Renew the domain", due: "2026-12-14"), try task(4, "Compress the hero images", due: "2026-12-15")]
+        let bulk = Shared.session.bulk
+        bulk.begin(tasks)
+        bulk.toggle(tasks[0])
+        bulk.toggle(tasks[2])
+        defer { bulk.stop() }
+        for dark in [false, true] {
+            for width in [900, 390] {
+                let page = VStack(spacing: 8) {
+                    TaskSections(sections: [TaskSection(title: "Overdue", tasks: tasks, tint: Theme.danger)])
+                    BulkBar()
+                }
+                // The bar's menus are system controls, which only a real window draws.
+                #if os(macOS)
+                await renderInWindow(page, name: "select-mode-\(width)", dark: dark, size: CGSize(width: CGFloat(width), height: width == 900 ? 330 : 520))
+                #else
+                render(page, name: "select-mode-\(width)", dark: dark, size: CGSize(width: CGFloat(width), height: width == 900 ? 330 : 520))
+                #endif
+            }
+        }
+    }
+
     /// A snoozed task stays in the list, dimmed with a moon; once its day comes it is a normal row that says the snooze ended.
     @MainActor @Test func drawsSnoozedRows() async throws {
         func task(_ id: Int, _ title: String, _ day: String) throws -> PMTask {

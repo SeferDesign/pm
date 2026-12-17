@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { Hourglass } from 'lucide-react';
 import { addDays, nextMonday } from '../lib/schedule.js';
-import { today } from '../lib/format.js';
+import { plural, today } from '../lib/format.js';
 import { Button } from './ui/button.js';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog.js';
 import { Input } from './ui/input.js';
@@ -11,8 +11,9 @@ import { Input } from './ui/input.js';
 /**
  * Mark a task as waiting: on whom (optional) and the day to follow up (optional). It leaves your schedule until that day.
  * `onSave({ waiting_on, follow_up_on })` makes the change and returns whether it worked. Also edits a task that is already waiting.
+ * `count` (a bulk change: `task` is then only a stand-in) says how many tasks are marked.
  */
-export default function WaitingDialog({ task, open, onOpenChange, onSave }) {
+export default function WaitingDialog({ task, open, onOpenChange, onSave, count = 0 }) {
   const now = today();
   const [who, setWho] = useState(task.hold === 'waiting' ? task.hold_note || '' : '');
   const [day, setDay] = useState(task.hold === 'waiting' ? task.follow_up_on || '' : '');
@@ -30,7 +31,7 @@ export default function WaitingDialog({ task, open, onOpenChange, onSave }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent>
-        <DialogTitle>{task.hold === 'waiting' ? 'Waiting on…' : 'Mark as waiting'}</DialogTitle>
+        <DialogTitle>{count ? `Mark ${plural(count, 'task')} as waiting` : task.hold === 'waiting' ? 'Waiting on…' : 'Mark as waiting'}</DialogTitle>
         <DialogDescription>
           Waiting means the next move is someone else's. The task leaves Today and your plans until the follow-up day, and comes back then with a reminder.
         </DialogDescription>

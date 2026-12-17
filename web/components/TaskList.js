@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Bot, CalendarClock, CalendarPlus, Check, ChevronDown, Circle, CircleCheck, CircleDot, CircleX, Clipboard, Code, FolderInput, Link2, MessageSquare, MessageSquareWarning, MoreHorizontal, Ban, Repeat, Rocket, RotateCcw, Sparkles, GitPullRequest, Target, SquareTerminal, Trash2, UserRound, Eye, Flag, GitBranch, Hourglass, Play, ListPlus, CornerDownRight, CircleAlert, Clock, MessageSquareReply, Users, Folder, NotebookPen, Moon, ListChecks, Pencil, Search } from 'lucide-react';
+import { Bot, CalendarClock, CalendarPlus, Check, ChevronDown, Circle, CircleCheck, CircleDot, CircleX, Clipboard, Code, FolderInput, Link2, MessageSquare, MessageSquareWarning, MoreHorizontal, Ban, Repeat, Rocket, RotateCcw, Sparkles, GitPullRequest, Target, SquareTerminal, Trash2, UserRound, Eye, Flag, GitBranch, Hourglass, Play, ListPlus, CornerDownRight, Folder, NotebookPen, Moon, Pencil, Search } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { shortAgo } from '../lib/agent-runs.js';
@@ -11,13 +11,15 @@ import { appLink, assignedLabel, canChangeDueDate, canChangeStatus, canDeleteTas
 import { canResearch, copyBranch, copyPrompt, copyTaskUrl, launch, research } from '../lib/launch.js';
 import { importance, urgencyOf } from '../lib/agenda.js';
 import { standing } from '../lib/pullrequest.js';
-import { assigneesText, commentChip, estimateText, priorityLabel, priorityLevel, progressChip } from '../lib/task-facts.js';
+import { assigneesText, estimateText, priorityLabel, priorityLevel, progressChip } from '../lib/task-facts.js';
 import PullRequestLink from './PullRequestLink.js';
+import { PriorityMark, TaskFacts } from './TaskFacts.js';
 import { addDays, nextMonday } from '../lib/schedule.js';
 import { useTaskPreview } from './TaskPreview.js';
 import BrandIcon from './BrandIcon.js';
 import CopyButton from './CopyButton.js';
 import { ClientPill, ProjectPill } from './EntityPills.js';
+import { useTaskSelection } from './BulkBar.js';
 import LaunchDialog from './LaunchDialog.js';
 import MoveDialog from './MoveDialog.js';
 import { NewNoteDialog } from './NewNoteButton.js';
@@ -37,47 +39,6 @@ export function SourceBadge({ task, plain }) {
       <BrandIcon source={task.source} plain={plain} className="size-3" />
       {sourceLabels[task.source] || task.source}{task.kind === 'pr' ? ' pull request' : ''}
     </span>
-  );
-}
-
-/** Priority as Linear draws it, and the Apple app: three bars filled up to the level, and a red alert for urgent. Nothing for no priority. */
-function PriorityMark({ priority }) {
-  const level = priorityLevel(priority);
-  const label = priorityLabel(priority);
-  if (!level) return null;
-  if (level === 4) return <CircleAlert className="size-3.5 shrink-0 text-danger" role="img" aria-label={label} />;
-  return (
-    <svg viewBox="0 0 12 12" className="size-3.5 shrink-0" role="img" aria-label={label}>
-      <title>{label}</title>
-      {[1, 2, 3].map((bar) => (
-        <rect key={bar} x={1 + (bar - 1) * 3.75} y={12 - (3 + bar * 2.5) - 0.5} width="2.5" height={3 + bar * 2.5} rx="0.5" fill="currentColor" className={bar <= level ? 'text-foreground/70' : 'text-muted-foreground/40'} />
-      ))}
-    </svg>
-  );
-}
-
-/**
- * What a row says about the work around a task, each only when it is true: its estimate, who it is assigned to and its latest comment (a waiting
- * task that was answered says "Reply from X" in the info tone, with its own icon, so it does not rest on colour).
- */
-function TaskFacts({ task, detail = false }) {
-  const estimate = estimateText(task);
-  const assignees = assigneesText(task, { always: detail });
-  const comment = commentChip(task);
-  const progress = progressChip(task);
-  return (
-    <>
-      {progress ? <span title={progress.title} className={`inline-flex items-center gap-1 ${progress.complete ? 'text-success' : ''}`}><ListChecks className="size-3" aria-hidden="true" />{progress.text}<span className="sr-only"> {progress.title}</span></span> : null}
-      {estimate ? <span title="Estimate" className="inline-flex items-center gap-1"><Clock className="size-3" aria-hidden="true" /><span className="sr-only">Estimate </span>{estimate}</span> : null}
-      {assignees ? <span title={`Assigned to ${(task.assignees || []).join(', ')}`} className="inline-flex items-center gap-1"><Users className="size-3" aria-hidden="true" /><span className="sr-only">Assigned to </span>{assignees}</span> : null}
-      {comment ? (
-        <span title={comment.title} className={`inline-flex items-center gap-1 ${comment.reply ? 'font-medium text-info' : ''}`}>
-          {comment.reply ? <MessageSquareReply className="size-3" aria-hidden="true" /> : <MessageSquare className="size-3" aria-hidden="true" />}
-          {comment.text ? <span>{comment.text}</span> : null}
-          <span className="sr-only">{comment.title}</span>
-        </span>
-      ) : null}
-    </>
   );
 }
 
@@ -527,10 +488,11 @@ function DetailHeader({ task, links, change, moreMenu, dialogs, body, children }
 /**
  * `depth` indents a subtask under its parent; a subtask shown on its own says what it is part of instead. `detail` is the task's own page: it lays out the title, `children` (more buttons) with Done and Focus, its properties and `body` (the sections under them).
  * `compact` (a half-width column) drops the Start Agent button, which stays in the More menu.
- * `lead` is a control placed before the status circle (End of Day's carry-over checkbox) and `note` a line of meta added after the chips (why the task is listed).
+ * `lead` is a control placed before the status circle (End of Day's carry-over checkbox, a list's select mode) and `note` a line of meta added after the chips (why the task is listed).
+ * `selecting` (a list in select mode) leaves out the row's own buttons, which the bar of the selection takes over.
  * `highlight` marks what needs attention (late in red, important in amber: Focus, Urgent or High priority), and Today's list also leaves out the day a task is planned for, and any time (the list is already by day, and where a task sits says it).
  */
-export function TaskRow({ task, links, showClient = true, showProject = true, depth = 0, detail = false, highlight = false, compact = false, lead = null, note = null, body = null, children }) {
+export function TaskRow({ task, links, showClient = true, showProject = true, depth = 0, detail = false, highlight = false, compact = false, selecting = false, lead = null, note = null, body = null, children }) {
   const { current, change, started, remove } = useTaskChange(task, { leaveOnDone: detail });
   const urgency = highlight ? urgencyOf(current, today()) : null;
   const reason = urgency === 'important' ? importance(current) : null;
@@ -646,7 +608,7 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
           {current.new_reply ? <div className="mt-2"><ReplyOutcomes task={current} change={change} /></div> : null}
         </div>
       </div>
-      <div className={`task-actions${detail ? ' flex-wrap' : ''}`}>
+      {selecting ? null : <div className={`task-actions${detail ? ' flex-wrap' : ''}`}>
         {detail ? <DoneButton task={current} onChange={change} /> : null}
         {closed ? null : (
           <Button type="button" variant="ghost" size="icon" className="size-8" onClick={() => change({ focus: !current.focus })}
@@ -665,7 +627,7 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
           </Button>
         )}
         {moreMenu}
-      </div>
+      </div>}
       {dialogs}
     </li>
   );
@@ -695,13 +657,18 @@ export function nestTasks(tasks) {
   return rows;
 }
 
-export default function TaskList({ tasks, links, showClient, showProject, highlight = false, empty = 'Nothing here.' }) {
+export default function TaskList({ tasks, links, showClient, showProject, highlight = false, empty = 'Nothing here.', selectable = true }) {
+  const { selecting, lead, startButton, bar } = useTaskSelection(tasks ?? []);
   if (!tasks?.length) return <p className="rounded-lg border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">{empty}</p>;
   return (
-    <ul className="task-list">
-      {nestTasks(tasks).map(({ task, depth }) => (
-        <TaskRow key={`${task.id}-${task.updated_at}`} task={task} links={links} showClient={showClient} showProject={showProject} depth={depth} highlight={highlight} />
-      ))}
-    </ul>
+    <div className="grid gap-2">
+      {selectable ? startButton : null}
+      <ul className="task-list">
+        {nestTasks(tasks).map(({ task, depth }) => (
+          <TaskRow key={`${task.id}-${task.updated_at}`} task={task} links={links} showClient={showClient} showProject={showProject} depth={depth} highlight={highlight} selecting={selecting} lead={lead(task)} />
+        ))}
+      </ul>
+      {bar}
+    </div>
   );
 }

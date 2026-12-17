@@ -106,7 +106,7 @@ struct RootView: View {
         #if os(macOS)
         .background(ClearsInitialFocus())
         #endif
-        .overlay(alignment: .bottom) { BannerView().padding(.bottom, 14) }
+        .overlay(alignment: .bottom) { VStack(spacing: 8) { BulkBar(); BannerView() }.padding(.bottom, 14) }
         .repoChooser()
         .threadReplyViewer()
         .dueDateChooser()

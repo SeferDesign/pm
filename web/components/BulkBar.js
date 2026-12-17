@@ -1,0 +1,156 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { CalendarCheck, CalendarDays, CalendarPlus, Check, FolderInput, Hourglass, ListChecks, Moon, Sunrise, Target, X } from 'lucide-react';
+import { toast } from 'sonner';
+import { apiFetch } from '../lib/client-api.js';
+import { batchSummary, changedIds, eligible, undoBatches } from '../lib/bulk.js';
+import { plural, today } from '../lib/format.js';
+import { addDays, nextMonday } from '../lib/schedule.js';
+import MoveDialog from './MoveDialog.js';
+import WaitingDialog from './WaitingDialog.js';
+import { Button } from './ui/button.js';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroups, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from './ui/dropdown-menu.js';
+
+/** A menu of days: a few near ones, a day to pick, and what else the action offers (`extra`, such as clearing the plan). */
+function DayMenu({ label, icon: Icon, options, disabled, onPick, min, hint, extra = [] }) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button type="button" variant="outline" size="sm" disabled={disabled}><Icon aria-hidden="true" /> {label}</Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        {hint ? <DropdownMenuLabel className="font-normal">{hint}</DropdownMenuLabel> : null}
+        <DropdownMenuGroups groups={[
+          [
+            ...options.map(([name, day, ItemIcon]) => <DropdownMenuItem key={name} onSelect={() => onPick(day)}><ItemIcon /> {name}</DropdownMenuItem>),
+            <DropdownMenuItem key="pick" onSelect={(event) => event.preventDefault()} className="p-0">
+              <label className="flex w-full cursor-pointer items-center gap-2 px-2 py-1.5 text-sm">
+                <CalendarDays aria-hidden="true" /> Pick a day
+                <input type="date" className="ml-auto rounded border border-input bg-transparent px-1 text-xs" min={min} aria-label={`${label}: pick a day`}
+                  onChange={(event) => event.target.value && onPick(event.target.value)} />
+              </label>
+            </DropdownMenuItem>
+          ],
+          extra
+        ]} />
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/**
+ * The bar of a task list in select mode: how many are selected and what to do to them all (plan, snooze, focus, mark waiting, move, mark
+ * done). One request, `POST /v1/tasks/batch`, changes them each as the task's own menu would; the answer says what became of each, so a task
+ * its source refuses is named and stays selected for another try. Done and move write at the source, so they ask first; the ones that only
+ * change pm offer Undo in the toast. `tasks` is the selection, `onFinish(failedIds)` takes what is left to select (nothing: select mode ends).
+ */
+export default function BulkBar({ tasks, everyone, onToggleAll, onFinish, onCancel }) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const [waiting, setWaiting] = useState(false);
+  const [moving, setMoving] = useState(false);
+  const now = today();
+  const count = tasks.length;
+  const ready = (action) => eligible(action, tasks);
+  const off = (action) => busy || !ready(action).length;
+  const focusing = !ready('focus').every((task) => task.focus);
+
+  async function undo(batches) {
+    try {
+      for (const body of batches) await apiFetch('/tasks/batch', { method: 'POST', body });
+      toast.success('Put back');
+    } catch (error) {
+      toast.error('Could not undo that', { description: error.message });
+    }
+    router.refresh();
+  }
+
+  /** Runs the action on the tasks it applies to and says how it went. Returns whether anything changed. */
+  async function run(action, fields = {}) {
+    const targets = ready(action);
+    if (!targets.length) {
+      toast.info('None of the selected tasks can be changed that way');
+      return false;
+    }
+    const skipped = count - targets.length;
+    // Done writes at each task's source, so it asks first (a move asks in its dialog); the rest only change what pm keeps.
+    if (action === 'done'
+      && !window.confirm(`Mark ${plural(targets.length, 'task')} done? Each one is closed at its source (GitHub, ClickUp, Linear or Jira), where others will see it.${skipped ? `\n\n${plural(skipped, 'selected task')} cannot be marked done and will be left alone.` : ''}`)) return false;
+    setBusy(true);
+    try {
+      const answer = await apiFetch('/tasks/batch', { method: 'POST', body: { ids: targets.map((task) => task.id), action, ...fields } });
+      const summary = batchSummary(action, answer, targets, { focus: fields.focus, plan: fields.planned_for });
+      const changed = new Set(changedIds(answer));
+      const back = undoBatches(action, targets.filter((task) => changed.has(task.id)));
+      const undoable = changed.size && back?.length ? { action: { label: 'Undo', onClick: () => undo(back) } } : {};
+      if (summary.ok) toast.success(summary.text, undoable);
+      else toast.warning(summary.text, { description: <span className="whitespace-pre-line">{summary.detail}</span>, ...undoable });
+      onFinish(answer.results.filter((result) => !result.ok).map((result) => result.id));
+      router.refresh();
+      return changed.size > 0;
+    } catch (error) {
+      toast.error('Could not change the tasks', { description: error.message });
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const days = [['Today', now, CalendarCheck], ['Tomorrow', addDays(now, 1), Sunrise], ['Next Monday', nextMonday(now), CalendarDays], ['In a week', addDays(now, 7), CalendarDays]];
+  return (
+    <div role="region" aria-label="Actions for the selected tasks" className="sticky bottom-3 z-20 flex flex-wrap items-center gap-2 rounded-lg border border-border bg-popover px-3 py-2 text-popover-foreground shadow-lg">
+      <span className="text-sm font-medium" role="status" aria-live="polite">{count ? `${count} selected` : 'Select tasks'}</span>
+      <Button type="button" variant="ghost" size="sm" onClick={onToggleAll}>{everyone ? 'Select none' : 'Select all'}</Button>
+      <div className="flex flex-wrap items-center gap-1.5 sm:ml-auto">
+        <DayMenu label="Plan" icon={CalendarPlus} options={days} disabled={off('plan')} min={now} onPick={(day) => run('plan', { planned_for: day })}
+          extra={[<DropdownMenuItem key="clear" onSelect={() => run('plan', { planned_for: null })}><X /> Clear the plan</DropdownMenuItem>]} />
+        <DayMenu label="Snooze" icon={Moon} options={days.slice(1, 3).map(([name, day, icon]) => [name === 'Next Monday' ? 'Next week' : name, day, icon])} disabled={off('snooze')} min={addDays(now, 1)}
+          hint="Set aside until… Only in pm: nothing changes at the source." onPick={(day) => run('snooze', { snooze: day })} />
+        <Button type="button" variant="outline" size="sm" disabled={off('focus')} onClick={() => run('focus', { focus: focusing })}>
+          <Target aria-hidden="true" /> {focusing ? 'Focus' : 'Remove focus'}
+        </Button>
+        <Button type="button" variant="outline" size="sm" disabled={off('waiting')} onClick={() => setWaiting(true)}><Hourglass aria-hidden="true" /> Waiting…</Button>
+        <Button type="button" variant="outline" size="sm" disabled={off('move')} onClick={() => setMoving(true)}><FolderInput aria-hidden="true" /> Move…</Button>
+        <Button type="button" size="sm" disabled={off('done')} onClick={() => run('done')} className="bg-success text-background hover:bg-success/90"><Check aria-hidden="true" /> Mark done</Button>
+        <Button type="button" variant="ghost" size="sm" onClick={onCancel}>Cancel</Button>
+      </div>
+      {waiting ? <WaitingDialog task={{ hold: null }} count={ready('waiting').length} open={waiting} onOpenChange={setWaiting} onSave={(fields) => run('waiting', fields)} /> : null}
+      {moving ? <MoveDialog task={{ project_id: null }} count={ready('move').length} open={moving} onOpenChange={setMoving} onMove={(project) => run('move', { project })} /> : null}
+    </div>
+  );
+}
+
+/**
+ * Select mode for a list of `tasks`: `start` turns it on (`startButton` is the quiet button that does, offered when there is more than one
+ * task to select), `lead(task)` is the checkbox for a row while it is on, and `bar` the bar under the list. Esc or Cancel ends it, and so
+ * does a batch that changed everything; the tasks that were refused stay selected for another try.
+ */
+export function useTaskSelection(tasks) {
+  const [selecting, setSelecting] = useState(false);
+  const [chosen, setChosen] = useState(() => new Set());
+  const open = tasks.filter((task) => task.state !== 'done');
+  const stop = () => { setSelecting(false); setChosen(new Set()); };
+  useEffect(() => {
+    if (!selecting) return undefined;
+    const onKey = (event) => { if (event.key === 'Escape' && !event.defaultPrevented && !document.querySelector('[role="dialog"], [role="menu"]')) { setSelecting(false); setChosen(new Set()); } };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [selecting]);
+  const toggle = (id) => setChosen((previous) => { const next = new Set(previous); if (!next.delete(id)) next.add(id); return next; });
+  const everyone = open.length > 0 && open.every((task) => chosen.has(task.id));
+  return {
+    selecting,
+    lead: (task) => (selecting ? <input type="checkbox" className="size-4" checked={chosen.has(task.id)} onChange={() => toggle(task.id)} aria-label={`Select ${task.title}`} /> : null),
+    startButton: !selecting && open.length > 1 ? (
+      <div className="-mb-1 flex justify-end">
+        <Button type="button" variant="ghost" size="sm" className="h-7 text-muted-foreground" onClick={() => setSelecting(true)} title="Select tasks to change several at once"><ListChecks aria-hidden="true" /> Select</Button>
+      </div>
+    ) : null,
+    bar: selecting ? (
+      <BulkBar tasks={tasks.filter((task) => chosen.has(task.id))} everyone={everyone} onToggleAll={() => setChosen(everyone ? new Set() : new Set(open.map((task) => task.id)))}
+        onFinish={(failed) => (failed.length ? setChosen(new Set(failed)) : stop())} onCancel={stop} />
+    ) : null
+  };
+}

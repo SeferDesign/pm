@@ -2,7 +2,7 @@ import Foundation
 import Observation
 
 /// A value for a JSON body, for the few calls that need an explicit null (clearing a planned day).
-nonisolated enum JSONValue: Encodable, Sendable {
+nonisolated enum JSONValue: Encodable, Equatable, Sendable {
     case string(String)
     case bool(Bool)
     case int(Int)
@@ -149,6 +149,8 @@ final class AppSession {
     /// Who is signed in, when the server said.
     private(set) var email: String? = UserDefaults.standard.string(forKey: "signedInEmail")
     var banner: Banner?
+    /// Select mode on a task list: which tasks are ticked, for the rows and the bar that changes them together.
+    let bulk = BulkSelection()
     /// A launch waiting to be told which of a project's folders to use; the app shows the question.
     var repoChoice: RepoChoice?
     /// What an agent replied to a message that waited for it; the app shows it in a sheet.

@@ -36,6 +36,7 @@ client can let the read tools run without asking and ask before the others.
 | To | Tools |
 | --- | --- |
 | Change a task | `update_task` (focus it, plan it for a day, change its due date or description, move a Linear task to another project, make it a subtask of another task, start, finish, reopen or drop it at its source, or mark it in review or waiting with who and a follow-up day) |
+| Change many tasks | `update_tasks` (up to 200 at once: plan, snooze, focus, mark waiting, move, finish, or set a status; each is changed as `update_task` would, and the answer says what happened to each, so one the source refuses does not stop the rest) |
 | Plan a client's work | `update_client` (the weekdays, and halves of the day, a client's work is planned on, and its retainer hours and period) |
 | Make a task | `create_task` (at Linear, ClickUp or GitHub; pm cannot make Jira or Bitbucket issues; with `parent_id` it is made as a subtask of another task) |
 | Put an agent on it | `start_task_thread` (an agent on your Mac, in the app you chose: T3 Code, Claude Code or Codex, or with `followup` back onto the task's pull request to fix CI or answer its review) |

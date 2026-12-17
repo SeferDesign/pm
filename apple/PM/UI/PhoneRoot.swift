@@ -282,7 +282,7 @@ private extension View {
     /// which holds the tab bar wherever the device draws it (the bottom of an iPhone, the top or a floating bar on a larger or folding
     /// screen), instead of on a guess at the tab bar's height.
     func banner() -> some View {
-        overlay(alignment: .bottom) { BannerView().padding(.bottom, 14) }
+        overlay(alignment: .bottom) { VStack(spacing: 8) { BulkBar(); BannerView() }.padding(.bottom, 14) }
     }
 }
 #endif
