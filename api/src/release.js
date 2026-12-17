@@ -1,14 +1,17 @@
 // The newest release of pm on GitHub, so the clients (`pm`, the Mac and iPhone app) can say when they are behind it.
 //
 // The repository comes from GITHUB_REPOSITORY (`owner/name`), which the cloud deploy sets for the API and a local .env can; with
-// none the answer is null and clients say nothing. It is read through GitHub's public API without a token, at most once an hour,
-// and never while a request waits: a request gets what was read last (null until the first read finishes) and starts a new
-// read when that one is old. A failed read keeps what was known and is tried again on the next request after a minute.
-const hour = 60 * 60 * 1000;
+// none the answer is null and clients say nothing. It is read through GitHub's public API without a token, at most once every
+// five minutes, and only because an app is open on someone's screen (`current({ refresh: true })`, from a pulse that says
+// `viewing=1`): a Mac that sleeps, or an app that is closed or in the background, asks for nothing, so nothing is read for it.
+// A read never makes a request wait: a request gets what was read last (null until the first read finishes) and starts a new
+// read when that one is old. A request that is not from a screen (`pm status`) gets what is known and starts nothing. A failed
+// read keeps what was known and is tried again on the next request after a minute.
+const fiveMinutes = 5 * 60 * 1000;
 const retryAfterFailure = 60 * 1000;
 const releasePattern = /^[0-9]{4}\.(0[1-9]|1[0-2])\.[0-9]{3}$/;
 
-export function createLatestRelease({ fetch = globalThis.fetch, repository = process.env.GITHUB_REPOSITORY, now = () => Date.now(), ttlMs = hour } = {}) {
+export function createLatestRelease({ fetch = globalThis.fetch, repository = process.env.GITHUB_REPOSITORY, now = () => Date.now(), ttlMs = fiveMinutes } = {}) {
   const repo = /^[\w.-]+\/[\w.-]+$/.test(repository ?? '') ? repository : null;
   let latest = null;
   let readAt = null;
@@ -35,9 +38,9 @@ export function createLatestRelease({ fetch = globalThis.fetch, repository = pro
   }
 
   return {
-    /** `{ version, url, published_at }`, or null when the repository is not known or nothing has been read yet. */
-    current() {
-      if (repo && !reading && now() >= nextTry && (readAt === null || now() - readAt > ttlMs)) reading = read();
+    /** `{ version, url, published_at }`, or null when the repository is not known or nothing has been read yet. `refresh` lets a request that comes from an open screen start a new read when the last is old. */
+    current({ refresh = false } = {}) {
+      if (refresh && repo && !reading && now() >= nextTry && (readAt === null || now() - readAt > ttlMs)) reading = read();
       return latest;
     },
     /** Resolves when a read that is under way has finished (for tests). */

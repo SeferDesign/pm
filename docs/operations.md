@@ -175,7 +175,7 @@ Every deploy of `main`, and every push to `main` that changes only the Apple app
 `dev-<commit>` and tags nothing. Unlike Biz there are no prebuilt `pm` or Mac app downloads yet.
 
 **Saying when a client is behind.** The API reads the newest release from GitHub (`api/src/release.js`, from the repository in `GITHUB_REPOSITORY`: the
-deploy passes the one it runs in, and a local `.env` can set it) at most once an hour, and puts it on `GET /v1/pulse` as `latest_release`
+deploy passes the one it runs in, and a local `.env` can set it) at most once every five minutes, and only while an app is open on someone's screen (a pulse with `viewing=1`; a Mac that is asleep, or an app that is closed or in the background, asks for nothing, and `pm status` only reads what is known), and puts it on `GET /v1/pulse` as `latest_release`
 (`version`, `url`, `published_at`; `null` where the repository is not known). A client compares it with its own number: `pm status` adds *out of date* with the
 release's address, and the Mac and iPhone app show *Update available: 2026.12.092* at the bottom of the sidebar (More on the iPhone), under Settings → About and
 in the launcher, each opening the release. A development build (`dev`, `dev-<commit>`) is not a release, so it is never called out of date. This is separate from the
