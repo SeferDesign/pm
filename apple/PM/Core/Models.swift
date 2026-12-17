@@ -361,28 +361,6 @@ nonisolated struct Project: Codable, Hashable, Identifiable, Sendable {
     var followsLinear: Bool { !(linearTargets ?? []).isEmpty }
 }
 
-/// A dated mark on a project's timeline. `id` is set for the ones made in pm (the only ones that can be changed); `source` is "pm", "github" or "linear".
-nonisolated struct ProjectMilestone: Codable, Hashable, Sendable {
-    var id: Int?
-    var name: String
-    var date: String
-    var source: String?
-    var url: String?
-
-    var isOwn: Bool { id != nil }
-    /// Unique among a project's marks, for lists.
-    var identity: String { "\(source ?? "pm")-\(id ?? 0)-\(date)-\(name)" }
-}
-
-/// The tasks a project has done and open. Finished tasks are dropped from pm a month after they were last seen, so the server counts them from its history.
-nonisolated struct ProjectProgress: Codable, Hashable, Sendable {
-    var done: Int
-    var open: Int
-    var total: Int
-    /// nil when the project has no tasks.
-    var percent: Int?
-}
-
 /// A ClickUp list, folder or space, a Linear team or project, or a Jira project, a project reads tasks from.
 nonisolated struct SourceTarget: Codable, Hashable, Sendable {
     var kind: String?

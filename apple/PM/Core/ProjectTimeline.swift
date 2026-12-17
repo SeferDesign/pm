@@ -1,5 +1,27 @@
 import Foundation
 
+/// A dated mark on a project's timeline. `id` is set for the ones made in pm (the only ones that can be changed); `source` is "pm", "github" or "linear".
+nonisolated struct ProjectMilestone: Codable, Hashable, Sendable {
+    var id: Int?
+    var name: String
+    var date: String
+    var source: String?
+    var url: String?
+
+    var isOwn: Bool { id != nil }
+    /// Unique among a project's marks, for lists.
+    var identity: String { "\(source ?? "pm")-\(id ?? 0)-\(date)-\(name)" }
+}
+
+/// The tasks a project has done and open. Finished tasks are dropped from pm a month after they were last seen, so the server counts them from its history.
+nonisolated struct ProjectProgress: Codable, Hashable, Sendable {
+    var done: Int
+    var open: Int
+    var total: Int
+    /// nil when the project has no tasks.
+    var percent: Int?
+}
+
 /// The layout of a project's timeline (SDC-231), as the web app's `lib/timeline.js` has it: where a start, a target, milestones and today fall on a
 /// line, as fractions of its width. Days are "YYYY-MM-DD" text. Only dates and counts: nothing here judges whether a project is on track.
 nonisolated enum Timeline {
