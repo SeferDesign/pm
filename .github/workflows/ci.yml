@@ -14,7 +14,9 @@ name: CI
 # What each job needs is decided once, up front, by `changes` (see changes.yml): a job the change does not concern is skipped
 # without a runner, so a pull request that changes only the docs passes in seconds, and one that changes only `web/` never waits for
 # a macOS runner. The Rust job runs for cli/ and contracts/ (the API's answers the CLI is tested against); the Apple job, on a
-# macOS runner (the costly one), for apple/ and contracts/ (the answers its models are decoded from).
+# macOS runner (the costly, scarce one), for apple/ and contracts/ (the answers its models are decoded from). The Apple job is
+# not part of `check`: a macOS runner can queue for ten minutes, and that must not hold up a merge. It still runs, on pull
+# requests and on the default branch, and its failure shows on the run.
 on:
   pull_request:
   push:
@@ -154,7 +156,8 @@ jobs:
           key: ${{ steps.cargo.outputs.cache-primary-key }}
 
   # The Apple app's unit tests (`npm run test:apple`), which include ContractTests: the Mac, iPhone and iPad models decoding
-  # contracts/*.json. They run on the Mac, unsigned, with no simulator or device. The iOS simulator tests (`make test-ios`)
+  # contracts/*.json. They run on the Mac, unsigned, with no simulator or device. A change to contracts/ alone (the app itself
+  # untouched) runs only ContractTests, since that is what it can break; a change to apple/ runs the whole suite. The iOS simulator tests (`make test-ios`)
   # are not run here. The project targets the latest OS, so the job needs the runner image that carries Xcode 27 (the label
   # `xcode-27`, macOS 27), and picks the same Xcode as the one the app is built with by hand.
   apple:
@@ -180,7 +183,14 @@ jobs:
             xcode-${{ runner.os }}-${{ hashFiles('apple/PM.xcodeproj/project.pbxproj', 'apple/Config/*.xcconfig') }}-
 
       - name: Test the Mac app
-        run: make -C apple test
+        env:
+          APP_CHANGED: ${{ needs.changes.outputs.apple_app }}
+        run: |
+          if [[ "$APP_CHANGED" == "false" ]]; then
+            make -C apple test-contracts
+          else
+            make -C apple test
+          fi
 
       - if: ${{ success() && github.event_name != 'pull_request' }}
         uses: actions/cache/save@v6
@@ -247,9 +257,9 @@ jobs:
         run: npm --prefix e2e test
 
   # The one status to require in branch protection. The jobs run side by side; this passes only if `changes` did and every job
-  # either passed or was skipped because the change does not concern it.
+  # either passed or was skipped because the change does not concern it. `apple` is left out on purpose (see the top of this file).
   check:
-    needs: [changes, lint, test, cli, apple, e2e]
+    needs: [changes, lint, test, cli, e2e]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
