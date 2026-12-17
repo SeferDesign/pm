@@ -104,6 +104,8 @@ final class LauncherModel {
         let session = Shared.session
         rebuild()
         if selection == nil { selection = items.first?.id }
+        // Biz is read in the background (never before the first frame) for the line about retainers; the lines are built again when it answers.
+        Task { await session.refreshRetainersIfStale(); rebuild() }
         if let loadedAt, loadedRevision == session.revision, Date().timeIntervalSince(loadedAt) < 20 { return }
         let revision = session.revision
         async let plan = Self.plan(session)
@@ -205,6 +207,7 @@ final class LauncherModel {
         list.append(line("wrapup", "Agenda", "End of Day", "What got done, and carry the rest to tomorrow", icon: "sunset", keywords: "agenda wrap up end evening close carry over tomorrow shutdown", .goTo(.wrapup)))
         list.append(line("weekly-review", "Agenda", "Weekly Review", "Done, slipped and coming up, across clients", icon: "clipboard-check", keywords: "agenda summary week slipped last done", .goTo(.review)))
         list.append(line("snooze", "Commands", "Snooze…", "Set a task aside until tomorrow, next week or a day. Only in pm", icon: "moon", keywords: "snooze later postpone defer hide wake remind", .snoozePick))
+        list.append(line("retainers", "Commands", "Retainers", "Every client's hours used this period, pace and where it ends, behind pace first", icon: "timer", keywords: "retainer hours pace biz budget overrun clients time", .goTo(.retainers)))
         list.append(line("sync", "Commands", "Sync All Sources", icon: "refresh-cw", keywords: "refresh update github clickup linear jira bitbucket", .sync))
         #if os(macOS)
         list.append(line("record", "Commands", "Record a Meeting", "Transcribe the call on this Mac", icon: "mic", keywords: "call transcript notes", .recordMeeting))
@@ -218,8 +221,8 @@ final class LauncherModel {
 
     /// The pages of the app, for typing a name and going there. Not listed until you type.
     private var pages: [LauncherItem] {
-        // New Meeting and Onboard Client are Create commands above.
-        (Route.sidebarOrder + [.linear] + (Shared.session.needsAttention ? [.attention] : [])).map { route in
+        // New Meeting and Onboard Client are Create commands above, and Retainers is one of the Commands.
+        (Route.sidebarOrder.filter { $0 != .retainers } + [.linear] + (Shared.session.needsAttention ? [.attention] : [])).map { route in
             LauncherItem(id: "page-\(route.rawValue)", section: "Go to", title: route.title, subtitle: "Open the page", icon: route.icon, kind: .command(.goTo(route)))
         }
     }
@@ -290,6 +293,10 @@ final class LauncherModel {
             if let limits = session.usageLimits, let percent = limits.claudeHighest, percent >= 80 {
                 let window = (limits.claude.fiveHour?.percent ?? 0) >= (limits.claude.sevenDay?.percent ?? 0) ? "5-hour" : "weekly"
                 list.append(LauncherItem(id: "usage-limit", section: "Usage", title: "Claude's \(window) limit is at \(percent)%", subtitle: "Open usage", icon: "gauge", tint: percent >= 90 ? Theme.danger : Theme.inProgress, kind: .command(.goTo(.usage))))
+            }
+            // Clients behind pace or heading for an overrun, from the last read of Biz (read in the background when the launcher opens).
+            if let line = session.retainers.flatMap(RetainerOverview.attention) {
+                list.append(LauncherItem(id: "retainers-attention", section: "Retainers", title: "Retainers: \(line)", subtitle: "Open retainers", icon: "timer", tint: Theme.inProgress, kind: .command(.goTo(.retainers))))
             }
             if let release = session.buildStatus.latest {
                 list.append(LauncherItem(id: "update-available", section: "Update", title: "Update available: \(release.version)", subtitle: "You have \(BuildStatus.running). Open the release on GitHub",

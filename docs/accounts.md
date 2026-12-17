@@ -173,6 +173,14 @@ in the client's form (web and the Apple Edit sheet: **Retainer**), (`0` clears i
   points of the retainer it is **on track**; further used than the period is gone, **ahead** (using the hours faster than the time passes);
   less, **behind**. The **projected** total is hours used scaled up to the whole period, and it says how far over or under the retainer that
   is. *Over the retainer* shows once the hours used pass the retainer.
+- **Retainers** (a page under Library on the web, and in the Mac, iPhone and iPad apps; `GET /v1/retainers`, MCP `list_retainers`) lists every client with a
+  retainer on one page, read from Biz together: hours used, pace and where the period ends at that pace. **Behind pace comes first** (furthest behind
+  first), then the clients ahead of pace or over the retainer, then on track, then any Biz could not read (with the reason). A line over the list
+  counts them. The launcher has a **Retainers** command, and its empty state a line when a client is behind pace or heading for an overrun.
+- A client **heading for an overrun** (over the retainer already, or ahead of pace and on course to finish more than 10% over, once a quarter of the
+  period is gone) or **for under-use** (behind pace and on course to finish more than 20% short, once half of it is gone) shows a warning badge, and
+  is told once per period as a `retainer` [notification](notifications.md#what-is-notable) (on by default once you choose a channel).
+- The planners do not weigh retainer pace: a client's weekly rhythm is the only client setting they read. Retainers are for seeing, and warning.
 - When pm cannot ask (no retainer set, the client is not tied to a Biz client, Biz is not connected, or Biz does not answer) the page says why in
   words instead of showing a number.
 

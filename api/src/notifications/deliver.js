@@ -46,7 +46,7 @@ export function pushBody(message) {
 export const installLink = (origin) => `itms-services://?action=download-manifest&url=${origin}/manifest.plist`;
 
 // The pm pages the app opens itself (seferpm://). A page the app has no screen for is left to the web link.
-const appPages = ['plan', 'upcoming', 'tasks', 'notes', 'projects', 'clients', 'changes', 'sources', 'linear', 'accounts', 'agents', 'meeting', 'onboarding'];
+const appPages = ['plan', 'upcoming', 'tasks', 'notes', 'projects', 'clients', 'retainers', 'changes', 'sources', 'linear', 'accounts', 'agents', 'meeting', 'onboarding'];
 
 /** A pm web path (`/tasks/12`) as the link that opens it in the app (`seferpm://task/12`), or null for anything else (another address, a page the app lacks). */
 export function appLink(url) {

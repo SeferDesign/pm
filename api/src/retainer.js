@@ -34,7 +34,7 @@ function countDays(start, end, workdays) {
   return working || all;
 }
 
-const hours = (minutes) => `${Math.round(minutes / 6) / 10}h`.replace(/\.0h$/, 'h');
+export const hours = (minutes) => `${Math.round(minutes / 6) / 10}h`.replace(/\.0h$/, 'h');
 
 /**
  * How a retainer stands. `usedMinutes` is the unarchived time logged in the period so far; `today` is the day it is now. The share of

@@ -2,6 +2,7 @@
 // delivers what has built up. What a sync notices about a task as it reads it (checks, reviews, a new assignment) and what agents
 // report are recorded where they are seen (observe.js); this is the rest, run on a timer.
 import { loadCredentials, oauthSettings, providerLabels } from '../accounts.js';
+import { bizEndpoints } from '../biz.js';
 import { clickupWebhookComment, fetchGithubMentions, fetchLinearMentions, mentionWindowMs } from '../mentions.js';
 import { dayOf, minutesOf, toMinutes } from '../planning/time.js';
 import { loadPlanning, planningZone } from '../planning/settings.js';
@@ -9,8 +10,9 @@ import { syncSettings } from '../sync.js';
 import { buildDigest } from './digest.js';
 import { createDelivery } from './deliver.js';
 import { createApnsSender } from './apns.js';
-import { accountBrokenNotification, followUpNotification, followUpTasks, overdueNotification, overdueSummary, overdueTasks, mentionNotification, reviewRequestNotification, sourceFailingNotification } from './detect.js';
+import { accountBrokenNotification, followUpNotification, followUpTasks, overdueNotification, overdueSummary, overdueTasks, mentionNotification, retainerNotification, reviewRequestNotification, sourceFailingNotification } from './detect.js';
 import { fetchReviewRequests } from './reviews.js';
+import { readRetainers } from '../retainers.js';
 
 // A source has to fail this many syncs in a row before it is worth a message; a blip is not.
 export const failingStreak = 3;
@@ -21,6 +23,8 @@ const reviewCheckMs = 5 * 60_000;
 // And about mentions, and how many are kept (the newest).
 const mentionCheckMs = 5 * 60_000;
 const mentionsKept = 100;
+// Retainers are read from Biz this often (each client is two requests there).
+const retainerCheckMs = 30 * 60_000;
 // A digest is still sent this long after its time (the server was down, or quiet hours held it).
 const digestWindowMinutes = 360;
 const stateName = 'notifications_state';
@@ -32,7 +36,7 @@ export function createNotifier({
   const delivery = createDelivery({ store, sender, ...(mailer && { mailer }), appUrl, now, log });
   let lastPrune = 0;
 
-  const freshState = () => ({ runs: {}, failing: {}, broken: {}, baselined: [], reviews: [], reviews_checked_at: 0, mentions: [], mentions_checked_at: 0, mentions_modified: {}, mentions_dismissed: [] });
+  const freshState = () => ({ runs: {}, failing: {}, broken: {}, baselined: [], reviews: [], reviews_checked_at: 0, mentions: [], mentions_checked_at: 0, retainers_checked_at: 0, mentions_modified: {}, mentions_dismissed: [] });
 
   async function readState() {
     try {
@@ -107,6 +111,23 @@ export function createNotifier({
     const today = dayOf(now(), planningZone(await loadPlanning(store).catch(() => ({}))));
     const due = followUpTasks(await scheduledTasks(), today);
     return announce(state, 'follow_up', due.map(followUpNotification));
+  }
+
+  /** Clients whose retainer is heading for an overrun or for under-use (see `retainerWarning`), told once per client, period and kind. */
+  async function scanRetainers(state, { force = false } = {}) {
+    if (!force && now().getTime() - (state.retainers_checked_at || 0) < retainerCheckMs) return 0;
+    const clients = (await store.listClients()).filter((client) => client.retainer_hours && client.biz_client_id);
+    if (!clients.length) return 0;
+    const chosen = await store.getSetting('biz_environment');
+    if (chosen || !oauth.biz) oauth.biz = bizEndpoints(chosen);
+    const credentials = await loadCredentials(store, settings, { oauth, fetch });
+    if (!credentials.biz.length) return 0;
+    const planning = await loadPlanning(store).catch(() => ({ workdays: [] }));
+    const items = await readRetainers(clients, { credentials, oauth, fetch, today: dayOf(now(), planningZone(planning)), workdays: planning.workdays?.length ? planning.workdays : [1, 2, 3, 4, 5] });
+    // Biz not answering for anyone is not a reading: try again next tick.
+    if (!items.some((item) => item.available)) return 0;
+    state.retainers_checked_at = now().getTime();
+    return announce(state, 'retainer', items.filter((item) => item.warning).map(retainerNotification));
   }
 
   async function scanReviewRequests(state, { force = false } = {}) {
@@ -235,7 +256,7 @@ export function createNotifier({
       // The scheduled tasks are the heaviest read of a tick, and the overdue and follow-up scans both want them: read them once.
       let scheduled;
       const scheduledTasks = () => (scheduled ||= store.listTasks({ scheduled: true, limit: 2000 }));
-      for (const [name, run] of [['sources', scanSources], ['accounts', scanAccounts], ['overdue', scanOverdue], ['follow_up', scanFollowUps], ['reviews', scanReviewRequests], ['mentions', scanMentions], ['digest', createDigests]]) {
+      for (const [name, run] of [['sources', scanSources], ['accounts', scanAccounts], ['overdue', scanOverdue], ['follow_up', scanFollowUps], ['retainers', scanRetainers], ['reviews', scanReviewRequests], ['mentions', scanMentions], ['digest', createDigests]]) {
         try {
           recorded += await run(state, { scheduledTasks });
         } catch (error) {

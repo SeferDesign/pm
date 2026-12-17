@@ -185,7 +185,15 @@ test('agent usage is kept and replaced per day, model and branch in the database
   assert.equal((await store.listUsage({ from: day(-5), to: today })).length, 0);
 });
 
-const contractNames = [...endpoints.map(([name]) => name), 'capacity', 'retainer'];
+// The overview of them: the same client, with Biz unable to say.
+test('the retainers overview is the one the clients are tested against', { skip }, async (t) => {
+  const { app, store } = await seeded(await mysqlStore(t));
+  await store.updateClient(1, { retainer_hours: 20, retainer_period: 'monthly' });
+  const actual = await contract(app, 'retainers', '/v1/retainers');
+  assert.deepEqual(actual.items.map((item) => [item.client, item.available]), [['acme', false]]);
+});
+
+const contractNames = [...endpoints.map(([name]) => name), 'capacity', 'retainer', 'retainers'];
 
 test('stale tasks are found in the database too: old, not starred, planned, started or given an agent lately, the stalest first', { skip }, async (t) => {
   const { app, store } = await seeded(await mysqlStore(t));

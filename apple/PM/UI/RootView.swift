@@ -155,6 +155,7 @@ private struct Detail: View {
         case .wrapup: WrapupScreen()
         case .agentRuns: AgentRunsScreen()
         case .usage: UsageScreen()
+        case .retainers: RetainersScreen()
         case .tasks: TasksScreen()
         case .notes: NotesScreen()
         case .onboarding: OnboardingScreen()

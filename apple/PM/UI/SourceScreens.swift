@@ -227,7 +227,7 @@ struct RetainerSection: View {
                     Text(Retainer.duration(used)).font(.system(size: 22, weight: .semibold)).monospacedDigit()
                     Text("of \(Retainer.duration(total)) this \(retainer.periodName) (\(retainer.percent ?? 0)%)").font(Theme.small).foregroundStyle(Theme.secondary)
                     Spacer()
-                    Chip(retainer.paceLabel, icon: retainer.over == true ? "triangle-alert" : retainer.pace == "ahead" ? "gauge" : "circle-check", tint: retainer.over == true ? Theme.danger : retainer.pace == "ahead" ? Theme.inProgress : Theme.secondary)
+                    RetainerPaceChip(retainer: retainer)
                 }
                 PaceBar(fill: Double(used) / Double(max(total, 1)), elapsedPercent: retainer.elapsedPercent ?? 0, tint: retainer.over == true ? Theme.danger : Theme.accent)
                     .accessibilityElement(children: .ignore)

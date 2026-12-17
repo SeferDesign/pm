@@ -613,6 +613,24 @@ struct SnapshotTests {
         }
     }
 
+    /// Every client's retainer: behind pace first, a warning on the ones heading for an overrun or under-use, wide (two columns) and narrow.
+    @MainActor @Test func drawsRetainerOverview() async throws {
+        let items = try RetainerSamples.items()
+        for width in [900, 390] {
+            let page = VStack(spacing: 0) {
+                PageTitle("Retainers", subtitle: "Each client's hours used this period against what it pays for, the ones behind pace first")
+                Divider().overlay(Theme.divider)
+                RetainersContent(items: items)
+            }
+            let size = CGSize(width: CGFloat(width), height: width == 900 ? 700 : 1260)
+            #if os(macOS)
+            await renderInWindow(page, name: "retainers-overview-\(width)", dark: false, size: size)
+            #else
+            render(page, name: "retainers-overview-\(width)", dark: false, size: size)
+            #endif
+        }
+    }
+
     /// The launcher's lines, drawn without its scroll view and text field (which a snapshot cannot draw).
     @MainActor @Test func drawsTheLauncher() {
         for dark in [true, false] {
