@@ -185,7 +185,7 @@ export function tasksRoutes({ afterComment, credentialsNow, fetch, findClient, f
   });
   /** Every pull request a task has: the task itself when it is one, the open ones that name it, and the ones its agents opened. */
   const pullRequestUrls = async (task) => {
-    const urls = new Set((await store.listThreads(task.id)).map((thread) => thread.pr_url).filter(Boolean));
+    const urls = new Set((await store.listThreads(task.id)).flatMap((thread) => [thread.pr_url, ...(thread.pulls || []).map((pull) => pull.url)]).filter(Boolean));
     for (const pull of task.kind === 'pr' ? [task] : await store.listLinkedPullRequests(task)) if (pull.url) urls.add(pull.url);
     return [...urls];
   };

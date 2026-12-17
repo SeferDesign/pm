@@ -16,6 +16,7 @@ import { finishResearch, researchPrompt } from '../research.js';
 import { createResearchReplies } from '../research-replies.js';
 import { readPreferences } from '../preferences.js';
 import { threadImages } from '../images.js';
+import { threadPulls } from '../thread-pulls.js';
 import { databaseCheckMs, launchWaiter, maxHoldSeconds, seenWriteMs } from '../launch-wait.js';
 import { fail, presentPick, text } from './inputs.js';
 
@@ -169,6 +170,8 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
         pending_requests: Math.max(0, Number(item.pending_requests) || 0), pr_url: text(item.pr_url), pr_state: text(item.pr_state),
         // Screenshots the agent sent in the thread, kept by pm (a report without any leaves what was kept).
         images: threadImages(item.images),
+        // Every pull request the thread opened (follow-ups after the first), newest first; a report without any leaves what was kept.
+        pulls: threadPulls(item.pulls),
         // Since when the thread has been as it is (T3's last update), and why: 'process' (a command it started is still running), 'watch' (it watches its pull request for checks and reviews) or 'question' (its turn ended on one).
         status_since: validTime(item.status_since), reason: ['process', 'watch', 'question'].includes(item.reason) ? item.reason : null,
         // The thread this one was spawned off (a fork, or a thread an agent started from it): `pm agent` finds those in T3 and reports them for the same task.

@@ -45,6 +45,10 @@ test('a task lists each of its pull requests once, whether an agent opened it, i
     [['9', 'open', '2026-01-02T00:00:00Z'], ['5', 'merged', '2026-01-01T00:00:00Z'], ['12', 'open', '2026-01-03T00:00:00Z']]);
   assert.equal(pullRequestsOf(task)[0].status, status);
   assert.deepEqual(pullRequestsOf({ kind: 'issue', thread_states: [], pull_requests: [] }), []);
+  // Follow-ups made in a thread after its first pull request merged: all of them, newest first, each once.
+  const pulls = [{ url: 'https://github.com/acme/site/pull/14', state: 'open' }, { url: 'https://github.com/acme/site/pull/9', state: 'merged' }];
+  assert.deepEqual(pullRequestsOf({ kind: 'issue', thread_states: [{ pr_url: 'https://github.com/acme/site/pull/9', pr_state: 'merged', pulls, checked_at: '2026-01-02T00:00:00Z' }] }).map((pull) => [pull.url.split('/').pop(), pull.state]),
+    [['14', 'open'], ['9', 'merged']]);
   const own = pullRequestsOf({ kind: 'pr', url: 'https://github.com/acme/site/pull/3', state: 'done', status: 'merged', pr_status: null, updated_at: '2026-01-04T00:00:00Z' });
   assert.deepEqual(own.map((pull) => [pull.state, pull.checked_at]), [['merged', '2026-01-04T00:00:00Z']]);
 });

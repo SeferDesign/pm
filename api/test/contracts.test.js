@@ -73,7 +73,8 @@ async function seeded(store) {
   // An agent run that ended in a merged pull request, and one that failed.
   const run = await store.createLaunch({ taskId: 1, projectId: project.id, action: 't3', title: 'Move DNS', options: { model: 'gpt-5.5', provider: 'codex' } });
   await store.finishLaunch(run.id, { ok: true, message: 'Started', url: 'https://t3.example.com/thread/abc' });
-  await store.saveThreads([{ task_id: 1, thread_id: 'abc', link: 'https://t3.example.com/thread/abc', status: 'settled', pr_url: 'https://github.com/acme/site/pull/9', pr_state: 'merged' }]);
+  await store.saveThreads([{ task_id: 1, thread_id: 'abc', link: 'https://t3.example.com/thread/abc', status: 'settled', pr_url: 'https://github.com/acme/site/pull/9', pr_state: 'merged',
+    pulls: [{ url: 'https://github.com/acme/site/pull/14', state: 'open' }, { url: 'https://github.com/acme/site/pull/9', state: 'merged' }] }]);
   // Screenshots the agent of the Linear task sent in its thread.
   await store.saveThreads([{ task_id: 2, thread_id: 'def', link: 'https://t3.example.com/thread/def', status: 'idle', images: [{ url: 'https://cdn.example.com/images/a.png', alt: 'Desktop' }] }]);
   const failed = await store.createLaunch({ taskId: 1, projectId: project.id, action: 'claude', title: 'Move DNS' });

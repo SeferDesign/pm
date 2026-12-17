@@ -420,6 +420,25 @@ mod tests {
     }
 
     #[test]
+    fn the_pull_requests_an_agent_names_are_its_follow_ups() {
+        let shown = json!({ "messages": [
+            { "role": "user", "text": "see https://github.com/other/repo/pull/1" },
+            { "role": "assistant", "text": "Opened https://github.com/acme/site/pull/222. Next [PR](https://github.com/acme/site/pull/230)." },
+            { "role": "assistant", "text": "Done: https://github.com/acme/site/pull/230, https://github.com/acme/site/pull/231/files and https://github.com/Acme/Other/pull/5 (see https://github.com/acme/site/issues/4)" }
+        ] });
+        let mentioned = mentioned_pulls(&shown);
+        assert_eq!(mentioned, ["https://github.com/acme/site/pull/222", "https://github.com/acme/site/pull/230", "https://github.com/acme/site/pull/231", "https://github.com/Acme/Other/pull/5"]);
+        // Only the thread's repo counts, and no more than T3 counted (the latest named kept), with its own pull request always in.
+        let primary = "https://github.com/acme/site/pull/231";
+        assert_eq!(thread_pull_urls(&mentioned, primary, 3), ["https://github.com/acme/site/pull/222", "https://github.com/acme/site/pull/230", primary]);
+        assert_eq!(thread_pull_urls(&mentioned, primary, 2), ["https://github.com/acme/site/pull/230", primary]);
+        assert_eq!(thread_pull_urls(&[], primary, 3), [primary]);
+        // One pull request, or none to go on: nothing to add.
+        assert!(thread_pulls("t", &json!({ "thread": { "pullRequestCount": 1 } }), Some((primary, "open"))).is_empty());
+        assert!(thread_pulls("t", &json!({ "thread": { "pullRequestCount": 3 } }), None).is_empty());
+    }
+
+    #[test]
     fn a_follow_up_prompt_is_copied_when_its_thread_is_reused() {
         let open = OpenThread { link: "l".into(), title: "Fix footer".into(), branch: "eng-1".into() };
         assert_eq!(reused_thread_message(&open, true, false, false), "Opened the T3 thread already working on this (Fix footer, eng-1)");
