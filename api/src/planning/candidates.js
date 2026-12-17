@@ -73,7 +73,7 @@ export function rankCandidates(tasks, { days, today, limit = 40 }) {
     if (priorityBonus(task.priority) >= 20) why.push(`${String(task.priority).toLowerCase()} priority`);
     const estimate = task.estimate_minutes ?? task.source_estimate_minutes ?? null;
     found.push({
-      id: task.id, title: task.title, client: task.client_name || null, project: task.project_name || null, client_id: task.client_id ?? null, project_id: task.project_id ?? null, state: task.state,
+      id: task.id, title: task.title, client: task.client_name || null, project: task.project_name || null, client_id: task.client_id ?? null, client_color: task.client_color ?? null, project_id: task.project_id ?? null, state: task.state,
       due, planned, priority: task.priority || null, source: task.source, url: task.url || null,
       estimate, estimated: estimate === null, subtasks: Number(task.subtask_count || 0),
       // No estimate and no subtasks: its time can stretch or shrink to the gap it is planned in.
@@ -103,7 +103,7 @@ export function groupByProject(candidates, { defaultMinutes, maxMinutes }) {
     const [lead] = tasks; // candidates arrive best first
     const minutes = tasks.reduce((sum, task) => sum + (task.estimate ?? defaultMinutes), 0);
     return {
-      id: lead.id, title: projectLabel(lead), client: lead.client, project: lead.project, client_id: lead.client_id, project_id: lead.project_id,
+      id: lead.id, title: projectLabel(lead), client: lead.client, project: lead.project, client_id: lead.client_id, client_color: lead.client_color ?? null, project_id: lead.project_id,
       state: tasks.some((task) => task.state === 'active') ? 'active' : lead.state,
       due: earliest(tasks.map((task) => task.due)), planned: earliest(tasks.map((task) => task.planned)), priority: lead.priority,
       source: lead.source, url: null, rhythm: lead.rhythm ?? null,
@@ -115,4 +115,31 @@ export function groupByProject(candidates, { defaultMinutes, maxMinutes }) {
     };
   });
   return units.sort((a, b) => b.score - a.score || String(a.due || '9').localeCompare(String(b.due || '9')) || a.id - b.id);
+}
+
+/**
+ * Every project (or, for a task with none, client) that has work to plan, whether or not it ranks: what "add a project" offers,
+ * so a project the plan has not weighed can still be put in it. Each item is a project's unit as `groupByProject` makes it, with
+ * `task_ids` (all of its open tasks, not only the ones it lists), best task first: in progress, then the soonest due date.
+ */
+export function projectUnits(tasks, { defaultMinutes, maxMinutes }) {
+  const open = tasks
+    .filter((task) => task.state !== 'done' && task.kind !== 'pr' && (task.hold ?? holdOf(task)) !== 'waiting')
+    .map((task) => {
+      const estimate = task.estimate_minutes ?? task.source_estimate_minutes ?? null;
+      return {
+        id: task.id, title: task.title, client: task.client_name || null, project: task.project_name || null, client_id: task.client_id ?? null, client_color: task.client_color ?? null, project_id: task.project_id ?? null,
+        state: task.state, due: task.due_date || null, planned: task.planned_for || null, priority: task.priority || null, source: task.source, url: task.url || null,
+        estimate, estimated: estimate === null, flexible: estimate === null && !Number(task.subtask_count || 0), score: 0, why: ['added by you']
+      };
+    })
+    .sort((a, b) => (b.state === 'active') - (a.state === 'active') || String(a.due || '9').localeCompare(String(b.due || '9')) || a.id - b.id);
+  const groups = new Map();
+  for (const task of open) {
+    const key = task.project_id ? `p${task.project_id}` : `c${task.client_id ?? task.client ?? 0}`;
+    groups.set(key, [...(groups.get(key) || []), task]);
+  }
+  return [...groups.values()]
+    .map((tasks) => ({ ...groupByProject(tasks, { defaultMinutes, maxMinutes })[0], task_ids: tasks.map((task) => task.id) }))
+    .sort((a, b) => projectLabel(a).localeCompare(projectLabel(b)) || a.id - b.id);
 }

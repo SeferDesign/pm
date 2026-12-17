@@ -39,7 +39,8 @@ export default function PlanView({ initial, past = false }) {
   const dirty = Object.keys(edits).length > 0;
   const blocks = useMemo(() => applyEdits(plan.blocks, edits), [plan.blocks, edits]);
   // The quick plan that stands in while AI works is not shown: its blocks and what did not fit appear once the plan is made.
-  const shown = drafting ? [] : blocks;
+  // Locked blocks are not part of it: they stay where they are, so they stay on screen.
+  const shown = drafting ? blocks.filter((block) => block.pinned) : blocks;
 
   // While the AI works, look every few seconds. The API settles a plan that waits too long on its own.
   useEffect(() => {
@@ -110,6 +111,19 @@ export default function PlanView({ initial, past = false }) {
   const byDay = (list, day) => list.filter((item) => dayOfLocal(item.start_local) === day);
   const emptyPlan = !blocks.length && !drafting;
 
+  // What can be added: in a plan by project, any project with work that has no block yet (ranked or not, so one that was not weighed can
+  // still be put in); in a plan by task, the tasks worth planning that it has no block for.
+  const byProject = plan.by === 'project';
+  const addable = byProject
+    ? (plan.projects || []).map((project) => ({
+      value: project.key, label: project.title, description: project.open === 1 ? '1 open task' : `${project.open} open tasks`, icon: <ColorDot color={project.client_color} />
+    }))
+    : plan.candidates.filter((task) => !blocks.some((block) => block.task_id === task.id)).map((task) => ({
+      value: String(task.id), label: task.title, description: task.client || undefined,
+      icon: task.source ? <BrandIcon source={task.source} /> : <ColorDot color={task.client_color} />
+    }));
+  const addBody = (value) => (byProject ? (value.startsWith('p') ? { project_id: Number(value.slice(1)) } : { client_id: Number(value.slice(1)) }) : { task_id: Number(value) });
+
   return (
     <div className="grid gap-5">
       <div className="flex flex-wrap items-center gap-3">
@@ -156,7 +170,7 @@ export default function PlanView({ initial, past = false }) {
         </div>
       ) : null}
 
-      {drafting ? <p className="text-sm text-muted-foreground">AI is planning: the blocks appear when it is done.{plan.device_request ? '' : <> It needs <code>pm agent</code> running.</>}</p> : null}
+      {drafting ? <p className="text-sm text-muted-foreground">AI is planning: {shown.length ? 'the other blocks' : 'the blocks'} appear when it is done.{plan.device_request ? '' : <> It needs <code>pm agent</code> running.</>}</p> : null}
       {!locked && ignoredCount ? <p className="text-sm text-muted-foreground">Ignoring {ignoredCount} {ignoredCount === 1 ? 'event' : 'events'}. Re-run to use the free time. Your calendar is unchanged.</p> : null}
       {emptyPlan ? <p className="text-sm text-muted-foreground">Nothing fits. Add a task, or free up time and re-run.</p> : null}
 
@@ -236,14 +250,10 @@ export default function PlanView({ initial, past = false }) {
             </div>
           ))}
 
-          {!locked && plan.candidates.length ? (
-            <form className="flex gap-2" onSubmit={(event) => { event.preventDefault(); if (addId) run('add', afterSaving(() => apiFetch(`/plans/${plan.id}/tasks`, { method: 'POST', body: { task_id: Number(addId) } })), 'Added'); setAddId(''); }}>
-              <RichSelect className="min-w-0 flex-1" aria-label={plan.by === 'project' ? 'Add a project' : 'Add a task'} value={addId} onValueChange={setAddId}
-                placeholder={plan.by === 'project' ? 'Add a project…' : 'Add a task…'}
-                options={plan.candidates.filter((task) => !blocks.some((block) => block.task_id === task.id)).map((task) => ({
-                  value: String(task.id), label: task.title, description: task.client_name || undefined,
-                  icon: plan.by === 'project' || !task.source ? <ColorDot color={task.client_color} /> : <BrandIcon source={task.source} />
-                }))} />
+          {!locked && !drafting && addable.length ? (
+            <form className="flex gap-2" onSubmit={(event) => { event.preventDefault(); if (addId) run('add', afterSaving(() => apiFetch(`/plans/${plan.id}/tasks`, { method: 'POST', body: addBody(addId) })), 'Added'); setAddId(''); }}>
+              <RichSelect className="min-w-0 flex-1" aria-label={byProject ? 'Add a project' : 'Add a task'} value={addId} onValueChange={setAddId}
+                placeholder={byProject ? 'Add a project…' : 'Add a task…'} options={addable} />
               <Button type="submit" variant="outline" size="sm" disabled={!addId || busy}><Plus aria-hidden="true" /> Add</Button>
             </form>
           ) : null}

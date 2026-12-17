@@ -76,6 +76,18 @@ nonisolated struct PlanCandidate: Codable, Hashable, Identifiable, Sendable {
     var tasks: [TaskRef]? = nil
 }
 
+/// A project (or, for work with no project, a client) that has work to plan and no block in the plan yet, ranked or not: what "Add a project" offers.
+nonisolated struct PlanProject: Codable, Hashable, Identifiable, Sendable {
+    /// "p12" for project 12, "c3" for client 3's work that has no project.
+    var key: String
+    var projectId: Int?
+    var clientId: Int?
+    var title: String
+    var clientColor: String?
+    var open: Int
+    var id: String { key }
+}
+
 nonisolated struct Deferred: Codable, Hashable, Sendable {
     var taskId: Int
     var title: String?
@@ -107,6 +119,8 @@ nonisolated struct Plan: Codable, Hashable, Identifiable, Sendable {
     var deferred: [Deferred]
     var days: [PlanDay]
     var candidates: [PlanCandidate]
+    /// In a plan by project: every project with work that has no block yet (an older server leaves it out).
+    var projects: [PlanProject]? = nil
     var problems: [String]
     /// Set while the plan waits on the AI model of the device that asked for it (see `DevicePlanner`).
     var deviceRequest: DeviceRequest? = nil
