@@ -60,6 +60,7 @@
 ## Show your work
 - When I ask for a new feature or a change to how something looks, send me a screenshot of it working (at phone width too if the screen has a compact layout), not just a description.
 - When a new feature is ready for review, include one or more screenshots in your response automatically, without waiting to be asked. Show only as many as I need to judge the work (usually one per distinct layout or state); don't pad with extras unless I ask for something specific.
+- Don't commit screenshots to this repo (no `docs/screenshots/`) and don't embed them in pull request descriptions. Show them in the reply only; keep the files in the scratchpad.
 
 ## What you need from me
 - End every turn where you're blocked on me, or where the next step needs me, with a short
