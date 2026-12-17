@@ -28,7 +28,7 @@ what it costs, before building on it.
 | Repeats | Linear only | yes | yes | yes |
 | Section | ClickUp list, Linear project/team, Jira project | yes | task page only | yes |
 | Priority | ClickUp, Linear, Jira, Bitbucket | yes | **only as an amber tint for Urgent/High** | icon on every row |
-| Estimate | ClickUp, Jira; your own size (XS to XL, pm only) | yes | chip, and the size pills on the task's page | chip, and the size pills on the task's page |
+| Estimate | ClickUp, Jira; your own size (XS to XL, pm only) | yes | chip, and the Estimate chip on the task's page | chip, and the Estimate chip on the task's page |
 | Assignees | all | yes | **no** | assigned-to-you marks only |
 | Author | GitHub | **no** (read, used once at sync, dropped) | no | no |
 | Pull request checks, review, mergeable, open threads, branch | GitHub (Bitbucket: checks, review, branch) | yes | yes (branch: no) | yes |
