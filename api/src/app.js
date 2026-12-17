@@ -324,7 +324,7 @@ export function createApp({
   notesRoutes({ agentStatus, findClient, findProject, findTask, store, v1 });
   workflowsRoutes({ store, v1 });
   usageRoutes({ findClient, findTask, store, v1 });
-  const { changeTask } = tasksRoutes({ afterComment: (...args) => researchReplies?.afterComment(...args), credentialsNow, fetch, findClient, findProject, findTask, followUpFor, pullRequestOf, readPullRequest, store, sync, taskForLaunch, v1, writeAtSource });
+  const { changeTask } = tasksRoutes({ afterComment: (...args) => researchReplies?.afterComment(...args), agentStatus, credentialsNow, fetch, findClient, findProject, findTask, followUpFor, pullRequestOf, readPullRequest, store, sync, taskForLaunch, v1, writeAtSource });
   clientPauseRoutes({ agentStatus, changeTask, credentialsNow, fetch, findClient, google, store, v1 });
   wrapUpRoutes({ agentStatus, fetch, findTask, readPullRequest, store, sync, v1, writeAtSource });
   ({ researchReplies } = systemRoutes({ agentStatus, credentialsNow, fetch, findClient, findProject, findTask, followUpFor, google, latestRelease, oauth, pulse, store, sync, taskForLaunch, v1, writeAtSource }));

@@ -8,6 +8,8 @@ import { githubPullRequest, pullRequestDetails, rerunFailedChecks } from '../pul
 import { sqlTime, threadIdOf } from '../db/store.js';
 import { keptStatus } from '../outcome.js';
 import { clearedHold, holdKinds, holdOf } from '../holds.js';
+import { fallbackNudge, nudgeRequest, readNudge } from '../nudge.js';
+import { loadPlanning } from '../planning/settings.js';
 import { dueFilters, isDay, priorityFilters, taskSorts } from '../task-filters.js';
 import { taskForLink } from '../task-links.js';
 import { refreshOf, sourceNames } from '../sync.js';
@@ -58,7 +60,7 @@ export function batchPatch(body) {
   }
 }
 
-export function tasksRoutes({ afterComment, credentialsNow, fetch, findClient, findProject, findTask, followUpFor, pullRequestOf, readPullRequest, store, sync, taskForLaunch, v1, writeAtSource }) {
+export function tasksRoutes({ afterComment, agentStatus, credentialsNow, fetch, findClient, findProject, findTask, followUpFor, pullRequestOf, readPullRequest, store, sync, taskForLaunch, v1, writeAtSource }) {
   // ----------------------------------------------------------------------------------------------------------- tasks
 
   // `stale=true` is the stale setting's number of days; a number of days says its own.
@@ -102,6 +104,36 @@ export function tasksRoutes({ afterComment, credentialsNow, fetch, findClient, f
   });
   // Who open tasks are assigned to, with how many each has: what the assignee filter offers.
   v1.get('/tasks/assignees', async (req, res) => res.json(await store.listAssignees()));
+  // The Waiting-on sweep's Nudge: the AI (run by `pm agent`, like the notes' summaries) drafts a chaser to whoever a waiting task waits on.
+  // POST starts it (202 `{ id, status }`; poll GET /tasks/nudges/:launch). When the AI cannot run (no agent, or AI switched off in the planning
+  // settings) the answer is at once, with a plain template: 200 `{ status: 'done', fallback: true, message, note }`. pm sends nothing.
+  v1.post('/tasks/:id/nudge', async (req, res) => {
+    const task = await findTask(req.params.id);
+    if (task.state === 'done' || holdOf(task) !== 'waiting') fail(409, 'Only a task that is waiting on someone has a chaser to write');
+    const given = req.body?.today;
+    if (given !== undefined && !isDay(given)) fail(400, 'today must be a day like 2026-12-17');
+    const planning = await loadPlanning(store, req.authUserId ?? null).catch(() => ({}));
+    const note = planning.use_claude === false ? 'AI is switched off in the planning settings, so this is a plain template.'
+      : !(await agentStatus()).online ? 'AI runs through pm agent on your Mac, and it is not running, so this is a plain template. Start it with `pm agent install`.' : null;
+    if (note) return res.json({ id: null, status: 'done', task_id: task.id, fallback: true, message: fallbackNudge(task), note });
+    const request = nudgeRequest({ task, today: given || new Date().toISOString().slice(0, 10), model: planning.claude_model || null });
+    const launch = await store.createLaunch({ projectId: task.project_id ?? null, action: 'ai', title: `Chaser for ${task.title}`.slice(0, 200), options: { purpose: 'nudge', task_id: task.id, request } });
+    res.status(202).json({ id: launch.id, status: launch.status });
+  });
+  v1.get('/tasks/nudges/:launch', async (req, res) => {
+    const launch = await store.getLaunch(req.params.launch);
+    if (!launch || launch.action !== 'ai' || launch.options?.purpose !== 'nudge') fail(404, 'Chaser not found');
+    const task = await store.getTask(launch.options.task_id);
+    const settled = ['done', 'failed', 'expired'].includes(launch.status);
+    const written = launch.status === 'done' ? readNudge(launch.output) : '';
+    const reason = launch.status === 'failed' ? launch.message || 'AI could not answer' : launch.status === 'expired' ? 'pm agent did not pick this up. Is it running?' : !written && launch.status === 'done' ? 'AI wrote nothing' : null;
+    // A chaser the AI could not write is still given, as the template, with why.
+    res.json({
+      id: launch.id, status: settled ? 'done' : launch.status, task_id: launch.options.task_id,
+      message: settled ? (written || (task ? fallbackNudge(task) : '')) : null,
+      fallback: settled && !written, note: settled && !written ? `${reason.replace(/[.\s]+$/, '')}, so this is a plain template.` : null
+    });
+  });
   // The task pm holds for a link to an issue at its source (`?url=https://github.com/acme/site/issues/7`): what a chip shows.
   v1.get('/tasks/lookup', async (req, res) => {
     res.json((await taskForLink(store, text(req.query.url))) || fail(404, 'pm has no task for that link'));

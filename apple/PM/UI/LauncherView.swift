@@ -257,6 +257,10 @@ final class LauncherModel {
         list.append(line("onboard-client", "Create", "Onboard Client", "Set up a new client or project, in Linear too", icon: "rocket", keywords: "add create new project onboarding", .goTo(.onboarding)))
         list.append(line("wrap-up", "Create", "Wrap Up a Merged PR", "Mark the task done, record the outcome, tell the client", icon: "package-check",
                             keywords: "add create wrap up merged release shipped outcome client update done close", .goTo(.prWrapUp)))
+        // A workflow like the two above: the follow-ups that are due, one at a time. Its line says how many, from the waiting tasks the session holds.
+        let sweepDue = WaitingSweep.summary(session.waitingTasks)
+        list.append(line("sweep", "Create", "Sweep Follow-ups", sweepDue.map { "\($0.title): chase, snooze, resolve or drop" } ?? "Chase, snooze or close what you are waiting on", icon: "hourglass",
+                            keywords: "waiting follow up chase nudge overdue client hold sweep workflow", .goTo(.waitingSweep)))
         list.append(line("hand-off", "Create", "Hand Off or Pause a Client", "Going away: decide each open task, leave a note", icon: "circle-pause", keywords: "away holiday vacation leave pause handover hand over cover status note", .handOff(nil)))
         let waitingFollowUps = session.overview?.workflows?.followUps
         list.append(line("follow-up", "Create", "Follow Up on a Meeting", waitingFollowUps.flatMap { $0.count > 0 ? "\($0.count) waiting: \($0.notes.first?.title ?? "")" : nil } ?? "Action items to tasks, and a recap email",
@@ -307,7 +311,7 @@ final class LauncherModel {
 
     /// The pages of the app, for typing a name and going there. Not listed until you type.
     private var pages: [LauncherItem] {
-        // New Meeting and Onboard Client are Create commands above, and Retainers is one of the Commands.
+        // New Meeting, Onboard Client and Sweep Follow-ups are Create commands above, and Retainers is one of the Commands.
         (Route.sidebarOrder + [.linear] + (Shared.session.needsAttention ? [.attention] : [])).map { route in
             LauncherItem(id: "page-\(route.rawValue)", section: "Go to", title: route.title, subtitle: "Open the page", icon: route.icon, kind: .command(.goTo(route)))
         }
@@ -418,20 +422,15 @@ final class LauncherModel {
             let overview = session.overview
             // Agents waiting on you: a question or approval pending, or idle until you reply (the same as Needs Me's first section).
             list += unique(session.attention.tasks(in: "agents")).map { taskItem($0, section: "Needs you") }
-            // Merged pull requests whose task is not wrapped up: one line to the list, then the first few.
-            let toWrapUp = session.attention.tasks(in: "wrap_up")
-            if !toWrapUp.isEmpty {
-                let count = toWrapUp.count
-                list.append(LauncherItem(id: "wrap-up-summary", section: "To wrap up", title: "\(count) merged \(count == 1 ? "PR" : "PRs") to wrap up",
-                                         subtitle: toWrapUp.prefix(2).map(\.title).joined(separator: " · "), icon: "package-check", tint: Theme.accent, kind: .command(.goTo(.prWrapUp))))
-                list += unique(toWrapUp).prefix(3).map { task in
-                    LauncherItem(id: "wrap-up-\(task.id)", section: "To wrap up", title: "Wrap up \(task.title)",
-                                 subtitle: [task.clientName, task.projectName].compactMap { $0 }.joined(separator: " · ").nilIfEmpty, icon: "package-check", kind: .command(.wrapUp(task)))
-                }
-            }
+            list += LauncherItem.toWrapUp(unique(session.attention.tasks(in: "wrap_up")))
             list += unique(overview?.assigned ?? []).map { taskItem($0, section: "Assigned to you") }
             list += unique(session.pullRequests.filter(PullRequestList.needsAttention)).prefix(5).map { taskItem($0, section: "Pull requests to fix") }
             list += unique(overview?.focus ?? []).map { taskItem($0, section: "Focus") }
+            // One line first for the whole pile ("3 follow-ups overdue"), which opens the sweep; then the first few tasks themselves.
+            if let sweep = WaitingSweep.summary(session.waitingTasks) {
+                list.append(LauncherItem(id: "sweep-due", section: "Follow up", title: sweep.title, subtitle: sweep.subtitle, icon: "hourglass",
+                                         tint: sweep.overdue ? Theme.danger : Theme.accent, kind: .command(.goTo(.waitingSweep))))
+            }
             list += unique(session.waitingTasks.filter { $0.followUpDue() }).prefix(5).map { taskItem($0, section: "Follow up") }
             list += unique(session.todayTasks.filter { ($0.scheduledDay ?? "9999") <= Day.today() && !$0.isDone && !$0.isWaiting }).prefix(8).map { taskItem($0, section: "Due or planned") }
             // Pull requests you were asked to review, and what is in review (the overdue ones are above): the rest of what Needs Me lists.
@@ -454,10 +453,7 @@ final class LauncherModel {
         let matching = (commands + resumeCommands + pages).filter { ($0.title + " " + ($0.subtitle ?? "") + " " + $0.keywords).lowercased().contains(text) }
         // The ones that start with what you typed come first.
         var list = matching.filter { $0.title.lowercased().hasPrefix(text) } + matching.filter { !$0.title.lowercased().hasPrefix(text) }
-        // Merged work to wrap up whose title, client or project matches.
-        list += session.attention.tasks(in: "wrap_up").filter { [$0.title, $0.clientName, $0.projectName].compactMap { $0 }.joined(separator: " ").lowercased().contains(text) }.prefix(5).map { task in
-            LauncherItem(id: "wrap-up-\(task.id)", section: "Wrap up", title: "Wrap up \(task.title)", subtitle: "Merged PR", icon: "package-check", tint: Theme.accent, kind: .command(.wrapUp(task)))
-        }
+        list += LauncherItem.wrapUpMatches(session.attention.tasks(in: "wrap_up"), text)
         list += upNext.filter { $0.title.lowercased().contains(text) }.map { eventItem($0, section: "Today's events") }
         let answered = resultsQuery == text
         list += (answered ? results.tasks : localTasks(text)).map { taskItem($0, section: "Tasks") }

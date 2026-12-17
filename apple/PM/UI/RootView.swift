@@ -164,6 +164,7 @@ private struct Detail: View {
         case .clientPause: ClientHandoffScreen()
         case .meeting: MeetingScreen()
         case .prWrapUp: PRWrapUpScreen()
+        case .waitingSweep: WaitingSweepScreen()
         case .connections: ConnectionsScreen()
         case .linear: LinearScreen()
         case .projects, .clients: EmptyView()
@@ -544,6 +545,7 @@ struct RoutePage: View {
         case .clientPause: ClientHandoffScreen()
         case .meeting: MeetingScreen()
         case .prWrapUp: PRWrapUpScreen()
+        case .waitingSweep: WaitingSweepScreen()
         case .linear: LinearScreen()
         default: EmptyView()
         }

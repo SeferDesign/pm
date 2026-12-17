@@ -10,7 +10,7 @@ struct AttentionScreen: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            PageTitle(title: "Needs Me", subtitle: "Agents, pull requests, reviews, mentions, replies, assignments, merged work to wrap up, follow-ups and overdue tasks.") { decideButton }.syncToolbar()
+            PageTitle(title: "Needs Me", subtitle: "Agents, pull requests, reviews, mentions, replies, assignments, merged work to wrap up, follow-ups and overdue tasks.") { decideButton; sweepButton }.syncToolbar()
             Hairline()
             Loaded(load: { session in try await session.get("/attention", query: ["today": Day.today()]) as Attention }) { attention, _ in
                 ScrollView {
@@ -45,6 +45,14 @@ struct AttentionScreen: View {
                     }
                 }
             }
+        }
+    }
+
+    /// The Waiting-on sweep: the follow-ups that are due, one at a time, with a chaser the AI drafts. Only while one is due.
+    @ViewBuilder private var sweepButton: some View {
+        if session.attention.sections.contains(where: { $0.key == "follow_up" }) {
+            Button { router.show(.waitingSweep) } label: { Label("Sweep follow-ups", icon: "hourglass") }
+                .buttonStyle(.quiet).help("Go through the follow-ups that are due, one at a time")
         }
     }
 

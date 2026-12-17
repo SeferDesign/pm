@@ -412,10 +412,7 @@ final class AppSession {
 
     /// The reply was read and the wait goes on: still waiting, to follow up in `days` days; the reply stops being new.
     @discardableResult func waitAgain(_ task: PMTask, days: Int) async -> Bool {
-        let day = Day.adding(days, to: Day.today())
-        guard await update(task, followUpOn: .some(day), waitAgain: true) != nil else { return false }
-        show(.success, "Still waiting. Follow up \(Day.short(day))")
-        return true
+        await waitAgain(task, until: Day.adding(days, to: Day.today()))
     }
 
     /// Sets the task aside until `day` (nil wakes it now). pm only: nothing changes at the source, and the banner says so.

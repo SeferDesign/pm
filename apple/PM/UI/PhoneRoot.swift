@@ -246,6 +246,7 @@ struct PhoneRoot: View {
         case .clientPause: ClientHandoffScreen()
         case .meeting: MeetingScreen()
         case .prWrapUp: PRWrapUpScreen()
+        case .waitingSweep: WaitingSweepScreen()
         case .connections: ConnectionsScreen()
         case .linear: LinearScreen()
         default: EmptyView()

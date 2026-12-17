@@ -159,6 +159,28 @@ days with their meetings and due tasks, the days that are overbooked, what is ov
 and the retainers behind pace, then a button to the week planner. See [workflows.md](workflows.md#start-of-week). On a Monday the Mac launcher's
 empty state says *It's Monday: plan the week* until the week has a plan.
 
+## Sweeping follow-ups
+
+**Sweep Follow-ups** (web: `/workflows/waiting-sweep`; Mac, iPhone and iPad: the page of the same name) goes through every task you are waiting on whose follow-up day has come
+(today or earlier; a snooze waits on nobody, and a waiting task with no follow-up day has none to come), the longest overdue first, one at a time.
+The list is taken when the page opens, so acting on one does not reshuffle the rest. Open it from **Needs Me** (while a *Follow up* section is
+there), the **Tasks** page's *Waiting* view, the search palette or the launcher (*Sweep Follow-ups*, under *Create* with the other workflows; the Apple launcher's
+empty state also opens with a line such as *3 follow-ups overdue*). For each task you choose:
+
+- **Nudge**: the AI writes a short message to whoever the task waits on (the *Waiting on* note), which you edit and **Copy**. **Copy & wait again** copies it
+  and sets the next follow-up day (in 3 days to start with, so the task does not come straight back). pm sends nothing.
+- **Snooze**: a new follow-up day. The task keeps who it waits on, and it counts as waiting from now (it is the lists' *Wait again*, not the Snooze that sets a task aside).
+- **Resolve**: no longer waiting, back to active (the source's own status where it has one, as *Handled* does).
+- **Drop**: closes it as not planned at its source, after asking.
+- **Skip** (⌘→ on the web and Mac) leaves it as it is.
+
+It ends with a one-line recap, *Swept 5 follow-ups: 2 nudged, 1 snoozed, 1 resolved, 1 skipped.*, to copy. A waiting task someone has replied to is in the sweep, marked *They replied*.
+
+**The chaser, and the AI.** `POST /tasks/:id/nudge` queues the question for the AI through `pm agent`, like a call's summary, and `GET /tasks/nudges/:launch` is read until it
+answers. The AI is given the task's title, its client and project, the first 1,500 characters of its description, who it waits on, and how long (days since it was marked, and
+days past the follow-up day); nothing else leaves the machine. When the agent is not running, or **Let AI propose plans** is off in the planning settings, or the AI fails or
+takes too long, the answer is a plain template (*Hi Dana, just checking in on…*) with a note saying why, so Nudge always gives you something to start from.
+
 ## The rules in force
 
 The rules a plan follows are listed in the app, worked out from your settings so the list is always the one in use:
