@@ -36,11 +36,11 @@ const followUp = (value, keep) => {
 
 /** The most tasks one batch changes. */
 export const batchLimit = 200;
-export const batchActions = ['plan', 'snooze', 'focus', 'priority', 'waiting', 'move', 'done', 'status'];
+export const batchActions = ['plan', 'snooze', 'due', 'focus', 'priority', 'waiting', 'move', 'done', 'status'];
 
 /**
  * What a batch action does to each task, as the body PATCH /tasks/:id takes. plan: `planned_for` (a day, or null to clear it); snooze:
- * `snooze` (a day, or null to wake); focus: `focus` (true unless said); priority: `priority` (urgent, high, medium, low or none);
+ * `snooze` (a day, or null to wake); due: `due_date` (a day, or null to clear it; at the source, so not GitHub); focus: `focus` (true unless said); priority: `priority` (urgent, high, medium, low or none);
  * waiting: `waiting_on` and `follow_up_on`; move: `project`;
  * done; status: `status`, to put tasks back as they were. The day's shape and the rest are checked again for each task by the PATCH.
  */
@@ -53,6 +53,7 @@ export function batchPatch(body) {
   switch (body.action) {
     case 'plan': return { planned_for: day(body.planned_for, 'planned_for') };
     case 'snooze': return { snooze: day(body.snooze, 'snooze') };
+    case 'due': return { due_date: day(body.due_date, 'due_date') };
     case 'focus': return { focus: body.focus === undefined ? true : Boolean(body.focus) };
     case 'priority': return { priority: body.priority === undefined ? fail(400, `priority is required: ${priorityLevels.join(', ')}`) : body.priority };
     case 'waiting': return { status: 'waiting', ...(body.waiting_on !== undefined && { waiting_on: body.waiting_on }), ...(body.follow_up_on !== undefined && { follow_up_on: body.follow_up_on }) };

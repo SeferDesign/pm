@@ -66,6 +66,13 @@ with the MCP server's `update_client`. With none, a client's work can go on any 
   so say in the plan's instruction if it should be strict. The quick plan is always the baseline.
 - A task you add to a plan by hand goes where there is room: the rhythm is for what the planner chooses.
 
+## Paused clients
+
+A client whose status is **Paused** (set by hand, or by the Hand off / pause a client workflow, see [workflows.md](workflows.md)) is not planned: its tasks are
+left out of the planner's candidates, of the overbooking warnings (so they hold no time in a day or week) and of the retainer notifications (a retainer
+behind pace is not news while the client is paused). Nothing is hidden: its tasks are still listed on Tasks, Upcoming and the client's page, and a task you
+add to a plan by hand is planned as usual. Set the client back to Active and it is planned again.
+
 ## Overbooking
 
 pm warns when a day (or a week) has more planned in it than the working day holds, for example *Thursday has 9h planned in a 6h day, and

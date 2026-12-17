@@ -3,6 +3,7 @@
  * you type, what needs you now (the Mac launcher's lists, from the same data).
  */
 import { bucketTasks } from './schedule.js';
+import { workflowItems } from './workflows.js';
 
 export const pages = [
   ['Today', '/'], ['Needs Me', '/attention'], ['In Progress', '/in-progress'], ['Upcoming', '/upcoming'], ['Plan', '/plan'], ['End of Day', '/wrapup'], ['Weekly Review', '/review'], ['Tasks', '/tasks'], ['Projects', '/projects'],
@@ -18,6 +19,7 @@ const commands = [
   { key: 'waiting', label: 'Waiting on Others', hint: 'Tasks with the client or someone else', href: '/tasks?state=waiting', words: 'client follow up with hold blocked' },
   { key: 'wrapup', label: 'End of Day', hint: 'What got done, and carry the rest to tomorrow', href: '/wrapup', words: 'end evening close carry over tomorrow shutdown done' },
   { key: 'review', label: 'Weekly Review', hint: 'What got done and what slipped', href: '/review', words: 'week summary slipped done last' },
+  ...workflowItems('Commands'),
   { key: 'new-note', label: 'Notes', hint: 'Write or open a note', href: '/notes', words: 'new note write meeting' },
   { key: 'settings', label: 'Settings', hint: 'Your account and preferences', href: '/settings/account', words: 'preferences account password security api keys notifications' }
 ];
@@ -27,8 +29,7 @@ export function paletteCommands(query) {
   const text = String(query || '').trim().toLowerCase();
   const create = [
     { key: 'new-task', label: 'New Task', hint: 'At GitHub, ClickUp or Linear', action: 'new-task' },
-    { key: 'new-meeting', label: 'New Meeting', hint: 'Start a note for a meeting', href: '/workflows/meeting', words: 'agenda call notes' },
-    { key: 'onboard-client', label: 'Onboard Client', hint: 'Set up a new client or project', href: '/workflows/onboarding', words: 'onboarding setup' }
+    ...workflowItems('Create')
   ];
   const goTo = pages.map(([label, href]) => ({ key: `page${href}`, label, hint: '', href }));
   if (!text) return { Create: create, Commands: commands, 'Go to': [] };
