@@ -208,6 +208,7 @@ struct ClientsScreen: View {
         PageStack(stacked: stacked) {
             VStack(spacing: 0) {
                 PageTitle(title: "Clients") {
+                    Button { router.clientPauseSlug = nil; router.push(.clientPause) } label: { Label("Hand Off or Pause", icon: "circle-pause") }.buttonStyle(.quiet)
                     Button { router.push(.onboarding) } label: { Label("Onboard Client", icon: "rocket") }.buttonStyle(.quiet)
                     Button { creating = true } label: { Label("Add client", icon: "plus") }.buttonStyle(.quiet)
                 }
@@ -284,6 +285,7 @@ struct ClientDetailScreen: View {
     @State private var summary: String?
     @State private var editing: Client?
     @State private var showingSummary = false
+    @Environment(AppRouter.self) private var router
 
     var body: some View {
         Loaded(load: { [slug] session in try await session.get("/clients/\(slug)") as ClientDetail }, syncScope: { _ in ["client": slug] }) { detail, _ in
@@ -293,6 +295,7 @@ struct ClientDetailScreen: View {
                     #if !os(macOS)
                     HStack(spacing: 8) {
                         Button { editing = detail.client } label: { Label("Edit", icon: "pencil") }.buttonStyle(.quiet)
+                        Button { router.clientPauseSlug = slug; router.push(.clientPause) } label: { Label(detail.client.status == "paused" ? "Resume or Hand Off" : "Hand Off or Pause", icon: "circle-pause") }.buttonStyle(.quiet)
                         Button { showingSummary = true } label: { Label("Week's summary", icon: "file-text") }.buttonStyle(.quiet)
                         Button { Task { await copySummary() } } label: { Label("Copy the week's summary", icon: "clipboard") }.buttonStyle(.quiet)
                     }
@@ -320,6 +323,7 @@ struct ClientDetailScreen: View {
             .toolbar {
                 ToolbarItemGroup(placement: .primaryAction) {
                     Button { editing = detail.client } label: { Label("Edit", icon: "pencil").labelStyle(.titleAndIcon) }.help("Edit the client")
+                    Button { router.clientPauseSlug = slug; router.push(.clientPause) } label: { Label(detail.client.status == "paused" ? "Resume or Hand Off" : "Hand Off or Pause", icon: "circle-pause").labelStyle(.titleAndIcon) }.help("Going away, or handing the client over")
                     Button { showingSummary = true } label: { Label("Week's summary", icon: "file-text").labelStyle(.titleAndIcon) }.help("Read the week's summary")
                     Button { Task { await copySummary() } } label: { Label("Copy the week's summary", icon: "clipboard").labelStyle(.titleAndIcon) }
                 }

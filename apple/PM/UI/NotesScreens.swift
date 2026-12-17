@@ -26,6 +26,7 @@ struct NoteRow: View {
                     if showOwner, let client = note.client { ClientChip(name: client.name, color: Color(hex: client.color)) }
                     if showOwner, let project = note.project { ProjectChip(name: project.name) }
                     // In a list the ones in step are the norm, so only the exceptions are marked.
+                    if note.followUp == "pending" { Chip("Follow up", icon: "list-checks", tint: Theme.inProgress).help("Go through this meeting's action items") }
                     if let mark = note.syncMark, mark.tone != .ok { NoteSyncChip(mark: mark) }
                     if let edited = note.editedText { Text(edited).font(Theme.small).foregroundStyle(Theme.secondary) }
                 }

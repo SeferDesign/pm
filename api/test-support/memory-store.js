@@ -216,9 +216,10 @@ export class MemoryStore {
   async deleteStaleScopes(source, liveScopes) {
     this.tasks = this.tasks.filter((task) => task.source !== source || liveScopes.includes(task.scope));
   }
-  async listTasks({ projectId, clientId, state = 'open', scheduled, finishedSince, kind, linkedPullRequests = false, agents = false, agentsWaiting = false, assigned = false, stale = null, q, due, today = new Date().toISOString().slice(0, 10), priority, assignee, unplanned = false, sort } = {}) {
+  async listTasks({ projectId, clientId, state = 'open', scheduled, finishedSince, kind, linkedPullRequests = false, agents = false, agentsWaiting = false, assigned = false, stale = null, q, due, today = new Date().toISOString().slice(0, 10), priority, assignee, unplanned = false, sort, activeClients = false } = {}) {
     const decorated = this.tasks.map((task) => this.decorate(task));
     const found = decorated.filter((task) => (!projectId || task.project_id === projectId) && (!clientId || task.client_id === clientId)
+      && (!activeClients || (this.clients.find((client) => client.id === task.client_id)?.status ?? 'active') === 'active')
       && (state === 'all' || (state === 'open' ? task.state !== 'done' : task.state === state))
       && (!q || [task.title, task.external_id, task.section].some((value) => String(value || '').toLowerCase().includes(String(q).toLowerCase())))
       && (!kind || task.kind === kind)
@@ -492,6 +493,47 @@ export class MemoryStore {
     return this.images?.get(token) ?? null;
   }
 
+  async createClientPause({ client_id, kind, starts_on, ends_on = null, handed_to = null, note_id = null, decisions = [] }) {
+    this.clientPauses ||= [];
+    const row = { id: this.clientPauses.length + 1, client_id: Number(client_id), kind, starts_on, ends_on, handed_to, note_id, status: 'open', decisions: JSON.parse(JSON.stringify(decisions)), created_at: this.clock(), resumed_at: null };
+    this.clientPauses.push(row);
+    return { ...row };
+  }
+  async getClientPause(id) {
+    const row = (this.clientPauses || []).find((item) => item.id === Number(id));
+    return row ? { ...row, decisions: JSON.parse(JSON.stringify(row.decisions)) } : null;
+  }
+  async listClientPauses({ clientId, status } = {}) {
+    return (this.clientPauses || []).filter((row) => (clientId == null || row.client_id === Number(clientId)) && (!status || row.status === status))
+      .map((row) => ({ ...row })).sort((left, right) => right.id - left.id);
+  }
+  async resumeClientPause(id) {
+    const row = (this.clientPauses || []).find((item) => item.id === Number(id) && item.status === 'open');
+    if (row) Object.assign(row, { status: 'resumed', resumed_at: this.clock() });
+    return this.getClientPause(id);
+  }
+  async listMeetingFollowUps({ status } = {}) {
+    const live = new Set((this.pmNotes || []).filter((note) => !note.deleted).map((note) => note.id));
+    return (this.meetingFollowUps || []).filter((row) => live.has(row.note_id) && (!status || row.status === status))
+      .map((row) => ({ ...row })).sort((left, right) => right.created_at.localeCompare(left.created_at) || right.note_id - left.note_id);
+  }
+  async getMeetingFollowUp(noteId) {
+    const row = (this.meetingFollowUps || []).find((item) => item.note_id === Number(noteId));
+    return row ? { ...row } : null;
+  }
+  async ensureMeetingFollowUp(noteId) {
+    this.meetingFollowUps ||= [];
+    if (!this.meetingFollowUps.some((item) => item.note_id === Number(noteId))) {
+      this.meetingFollowUps.push({ note_id: Number(noteId), status: 'pending', tasks_created: 0, recap_at: null, created_at: this.clock(), done_at: null });
+    }
+    return this.getMeetingFollowUp(noteId);
+  }
+  async finishMeetingFollowUp(noteId, { status, tasks_created = 0, recap = false }) {
+    await this.ensureMeetingFollowUp(noteId);
+    const row = this.meetingFollowUps.find((item) => item.note_id === Number(noteId));
+    Object.assign(row, { status, tasks_created: row.tasks_created + (Number(tasks_created) || 0), done_at: status === 'pending' ? null : this.clock(), ...(recap && { recap_at: this.clock() }) });
+    return this.getMeetingFollowUp(noteId);
+  }
   async listPmNotes({ includeDeleted = false, clientId, projectId, taskId } = {}) {
     this.pmNotes ||= [];
     const wanted = (value, against) => value === undefined || value === null || against === Number(value);

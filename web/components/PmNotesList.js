@@ -4,6 +4,7 @@ import { timeAgo } from '../lib/format.js';
 import BrandIcon from './BrandIcon.js';
 import { ClientPill, ProjectPill } from './EntityPills.js';
 import { NoteSyncBadge } from './NoteSyncBadge.js';
+import { Badge } from './ui/badge.js';
 import { badgeVariants } from './ui/badge.js';
 
 const pill = `${badgeVariants({ variant: 'outline' })} px-1.5 py-0 text-[11px] font-normal text-muted-foreground hover:text-foreground`;
@@ -30,6 +31,9 @@ export default function PmNotesList({ notes, pills = true, empty = 'No notes yet
               {pills && note.client ? <ClientPill slug={note.client.slug} name={note.client.name} color={note.client.color} /> : null}
               {pills && note.project ? <ProjectPill id={note.project.id} name={note.project.name} /> : null}
               {note.task ? <TaskPill task={note.task} /> : null}
+              {note.follow_up === 'pending' ? (
+                <Link href={`/workflows/meeting/${note.id}/follow-up`} title="Go through this meeting's action items"><Badge variant="warning" className="px-1.5 py-0 text-[11px] font-normal">Follow up</Badge></Link>
+              ) : null}
               <NoteSyncBadge note={note} quiet />
               <span className="truncate font-mono">{note.path}</span>
             </div>

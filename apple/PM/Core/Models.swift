@@ -656,6 +656,8 @@ nonisolated struct Overview: Decodable, Sendable {
     var agent: AgentStatus
     /// Tasks someone else assigned to you that you have not marked seen.
     var assigned: [PMTask]?
+    /// What the Workflows have to say (the launcher's empty state); an older server leaves it out.
+    var workflows: WorkflowNotices?
 }
 
 nonisolated struct SearchResults: Decodable, Sendable {

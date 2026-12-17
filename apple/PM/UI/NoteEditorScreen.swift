@@ -218,6 +218,9 @@ struct NoteEditorScreen: View {
                     .buttonStyle(.quiet)
                     .disabled(asking || preview || (selection.isBlank && paneSelection.isBlank && text.isBlank))
                     .help("Ask AI to turn the highlighted text into tasks, or the whole note when nothing is highlighted")
+                    Button { router.path.append(.followUp(id)) } label: { Label("Follow up", icon: "list-checks") }
+                        .buttonStyle(note.followUp == "pending" ? .prominent : .quiet)
+                        .help("Go through this meeting's action items and draft a recap")
                     #if os(macOS)
                     if !CTTranscript.speakers(in: text, samples: 0, you: CallTranscription.shared.accountName).isEmpty {
                         Button { renaming = true } label: { Label("Rename speakers", icon: "users") }.buttonStyle(.quiet)

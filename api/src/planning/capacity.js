@@ -175,8 +175,8 @@ export function capacityReport({ tasks, settings, today, from = today, to = addD
   return { today, from: first, to, days, weeks, warnings };
 }
 
-/** The tasks the report needs: open, with a day. */
-export const capacityTasks = (store) => store.listTasks({ scheduled: true, state: 'open', limit: 2000 });
+/** The tasks the report needs: open, with a day, and not a paused client's (it is not being worked on, so it holds no time). */
+export const capacityTasks = (store) => store.listTasks({ scheduled: true, state: 'open', limit: 2000, activeClients: true });
 
 /**
  * Pushes the lowest-ranked work off an overbooked day (`scope` 'day') or week (`scope` 'week', `day` any day in it) to the next day with
