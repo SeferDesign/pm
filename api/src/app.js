@@ -27,6 +27,7 @@ import { imagesRoutes } from './routes/images.js';
 import { notesRoutes } from './routes/notes.js';
 import { clientPauseRoutes } from './routes/client-pause.js';
 import { workflowsRoutes } from './routes/workflows.js';
+import { scopeRoutes } from './routes/scope.js';
 import { attentionRoutes } from './routes/attention.js';
 import { notificationsRoutes } from './routes/notifications.js';
 import { createNotifier } from './notifications/service.js';
@@ -323,6 +324,7 @@ export function createApp({
   imagesRoutes({ credentialsNow, fetch, images, publicApiUrl, v1 });
   notesRoutes({ agentStatus, findClient, findProject, findTask, store, v1 });
   workflowsRoutes({ store, v1 });
+  scopeRoutes({ agentStatus, credentialsNow, fetch, findClient, findProject, makeRepo, prepareRepo, repoLabel, store, sync, v1 });
   usageRoutes({ findClient, findTask, store, v1 });
   const { changeTask } = tasksRoutes({ afterComment: (...args) => researchReplies?.afterComment(...args), agentStatus, credentialsNow, fetch, findClient, findProject, findTask, followUpFor, pullRequestOf, readPullRequest, store, sync, taskForLaunch, v1, writeAtSource });
   clientPauseRoutes({ agentStatus, changeTask, credentialsNow, fetch, findClient, google, store, v1 });

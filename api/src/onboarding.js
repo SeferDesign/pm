@@ -2,6 +2,9 @@
 // for; a project for a client already tied to an initiative gets a project in that initiative. The pm client and project
 // are made by the route, tied to what this returns.
 import { linearColor, linearQuery } from './sources/linear.js';
+import { listLinearInitiatives } from './directory.js';
+import { readWithCredentials } from './accounts.js';
+import { fail } from './http-error.js';
 
 export const managements = ['internal', 'external'];
 export const onboardingKinds = ['client', 'project'];
@@ -87,3 +90,20 @@ export async function createProjectInLinear({ initiativeId, projectName, teamKey
 }
 
 const initiativeOf = (initiative) => ({ id: initiative.id, name: initiative.name, url: initiative.url || null, ...(linearColor(initiative.color) && { color: linearColor(initiative.color) }) });
+
+/**
+ * Makes (or finds) the Linear project `projectName` in the team `teamKey`, inside the client's `initiative`, with the Linear account that has the
+ * initiative (it lives in one account, so not another that the team key might also fit); `account` (an id or login) narrows it further. Fails, before
+ * making anything, when no account can. Returns { initiative, project, reused, accountId }.
+ */
+export async function linearProjectInInitiative({ initiative, projectName, teamKey, account: wanted = null }, { credentialsNow, fetch, store }) {
+  const credentials = await credentialsNow();
+  if (!credentials.linear.length) fail(409, 'Connect a Linear account under Accounts first: the project is made in Linear');
+  const known = (await listLinearInitiatives(credentials.linear, { fetch }).catch(() => ({ initiatives: [] }))).initiatives.find((item) => item.id === initiative.id);
+  const only = known?.account_id ?? null;
+  const account = wanted !== undefined && wanted !== null && wanted !== '' ? await store.findAccount('linear', wanted) || fail(400, `No connected Linear account ${wanted}`) : null;
+  const candidates = credentials.linear.filter((credential) => (!account || credential.accountId === account.id) && (only === null || credential.accountId === only));
+  if (!candidates.length) fail(409, known ? `Connect the Linear account that has ${initiative.name || 'the initiative'} again under Accounts` : `Linear does not show the initiative ${initiative.name || initiative.id}: has it been deleted, or is its account disconnected?`);
+  return readWithCredentials(candidates, async (token, credential) => ({ ...await createProjectInLinear({ initiativeId: initiative.id, projectName, teamKey }, { token, fetch }), accountId: credential.accountId }),
+    { what: 'Linear' }).catch((error) => fail([400, 409].includes(error.status) ? error.status : 502, error.message));
+}

@@ -6,7 +6,7 @@ project is at risk or on track, and it raises no warning from them (nothing abou
 ## What is on it
 
 - **Target date** (optional): the day the project is due. Set in the project's **Settings → Timeline**.
-- **Milestones**: a name and a day, kept in pm only (nothing is written to a source), added, changed and removed in the same place.
+- **Milestones**: a name and a day, kept in pm only (nothing is written to a source), added, changed and removed in the same place. **Scope a Project** ([workflows.md](workflows.md)) can fill the target date and milestones from a brief, an email or a call, after you review them.
 - **Progress**: tasks done of tasks done and open. Pull requests are not counted.
 
 Where the sources have dates, they are pulled in and shown beside pm's own (read only):

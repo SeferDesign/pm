@@ -246,7 +246,7 @@ export function noteTasksRequest({ selection, note = null, project = null, model
 }
 
 // What makes two titles the same work: the words, ignoring case, punctuation and a few filler words.
-const sameWork = (title) => title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').replace(/\b(?:the|a|an|to|please)\b/g, ' ').replace(/\s+/g, ' ').trim();
+export const sameWork = (title) => title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').replace(/\b(?:the|a|an|to|please)\b/g, ' ').replace(/\s+/g, ' ').trim();
 
 const dayOrNull = (value) => (/^\d{4}-\d{2}-\d{2}$/.test(String(value ?? '')) && !Number.isNaN(Date.parse(`${value}T12:00:00Z`)) ? String(value) : null);
 
