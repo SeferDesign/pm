@@ -243,6 +243,7 @@ struct PhoneRoot: View {
         case .usage: UsageScreen()
         case .clients: ClientsScreen(stacked: false)
         case .onboarding: OnboardingScreen()
+        case .clientPause: ClientHandoffScreen()
         case .meeting: MeetingScreen()
         case .connections: ConnectionsScreen()
         case .linear: LinearScreen()

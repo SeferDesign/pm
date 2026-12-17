@@ -621,6 +621,24 @@ export const migrations = [
     done_at DATETIME NULL,
     CONSTRAINT meeting_followups_note_fk FOREIGN KEY (note_id) REFERENCES pm_notes(id) ON DELETE CASCADE,
     INDEX meeting_followups_status_idx (status, created_at)
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`],
+  // Hand off / pause a client (the Workflows): one row per time a client was handed over or paused, with what was decided about each open task
+  // (`decisions`: task, action, the day it was set aside until, and what it was before), so resuming puts back exactly what this pause changed.
+  [97, `CREATE TABLE IF NOT EXISTS client_pauses (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    client_id BIGINT UNSIGNED NOT NULL,
+    kind ENUM('away', 'handoff', 'pause') NOT NULL DEFAULT 'pause',
+    starts_on DATE NOT NULL,
+    ends_on DATE NULL,
+    handed_to VARCHAR(120) NULL,
+    note_id BIGINT UNSIGNED NULL,
+    status ENUM('open', 'resumed') NOT NULL DEFAULT 'open',
+    decisions JSON NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    resumed_at DATETIME NULL,
+    CONSTRAINT client_pauses_client_fk FOREIGN KEY (client_id) REFERENCES clients(id) ON DELETE CASCADE,
+    CONSTRAINT client_pauses_note_fk FOREIGN KEY (note_id) REFERENCES pm_notes(id) ON DELETE SET NULL,
+    INDEX client_pauses_status_idx (status, client_id)
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`]
 ];
 

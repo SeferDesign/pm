@@ -74,5 +74,5 @@ test('a client\'s open work is grouped so a task is in exactly one of open, wait
 test('the overview carries what the workflows have to say', async () => {
   const { call } = await setup();
   // Each Workflow adds its own key (meeting follow-ups so far); a quiet account has counts of nothing.
-  assert.deepEqual((await call('GET', '/overview')).json().workflows, { follow_ups: { count: 0, notes: [] } });
+  assert.deepEqual((await call('GET', '/overview')).json().workflows, { follow_ups: { count: 0, notes: [] }, paused: [] });
 });

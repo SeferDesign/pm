@@ -469,6 +469,25 @@ export class MemoryStore {
     return this.images?.get(token) ?? null;
   }
 
+  async createClientPause({ client_id, kind, starts_on, ends_on = null, handed_to = null, note_id = null, decisions = [] }) {
+    this.clientPauses ||= [];
+    const row = { id: this.clientPauses.length + 1, client_id: Number(client_id), kind, starts_on, ends_on, handed_to, note_id, status: 'open', decisions: JSON.parse(JSON.stringify(decisions)), created_at: this.clock(), resumed_at: null };
+    this.clientPauses.push(row);
+    return { ...row };
+  }
+  async getClientPause(id) {
+    const row = (this.clientPauses || []).find((item) => item.id === Number(id));
+    return row ? { ...row, decisions: JSON.parse(JSON.stringify(row.decisions)) } : null;
+  }
+  async listClientPauses({ clientId, status } = {}) {
+    return (this.clientPauses || []).filter((row) => (clientId == null || row.client_id === Number(clientId)) && (!status || row.status === status))
+      .map((row) => ({ ...row })).sort((left, right) => right.id - left.id);
+  }
+  async resumeClientPause(id) {
+    const row = (this.clientPauses || []).find((item) => item.id === Number(id) && item.status === 'open');
+    if (row) Object.assign(row, { status: 'resumed', resumed_at: this.clock() });
+    return this.getClientPause(id);
+  }
   async listMeetingFollowUps({ status } = {}) {
     const live = new Set((this.pmNotes || []).filter((note) => !note.deleted).map((note) => note.id));
     return (this.meetingFollowUps || []).filter((row) => live.has(row.note_id) && (!status || row.status === status))
