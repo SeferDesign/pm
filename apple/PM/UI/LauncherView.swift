@@ -27,6 +27,10 @@ struct LauncherItem: Identifiable, Hashable {
         case openLink(String)
         /// iPhone and iPad: installs the newer build your Mac is serving over Tailscale (`make send-iphone`).
         case installBuild
+        /// Starts "Snooze which task?": the launcher lists tasks to choose from, then Tomorrow and Next week.
+        case snoozePick
+        /// Sets the task aside until a day (nil wakes it), pm only.
+        case snoozeUntil(PMTask, String?)
     }
 
     var id: String
@@ -63,6 +67,9 @@ final class LauncherModel {
     private var todaysPlan: Plan?
     private var todaysEvents: [CalendarEvent] = []
     private(set) var message: String?
+    /// Where "Snooze…" is: choosing the task, then the day. Reset with the launcher.
+    private(set) var snooze: SnoozeStep = .none
+    enum SnoozeStep: Hashable { case none, pick, when(PMTask) }
     /// Counts the times the launcher was brought up, so the view can put the cursor in the field each time.
     private(set) var focusRequests = 0
     private var searchTask: Task<Void, Never>?
@@ -78,8 +85,18 @@ final class LauncherModel {
         results = .empty
         resultsQuery = ""
         message = nil
+        snooze = .none
         rebuild()
         selection = items.first?.id
+    }
+
+    /// What the field asks for.
+    var prompt: String {
+        switch snooze {
+        case .none: "Search tasks and projects, or plan your day"
+        case .pick: "Snooze which task?"
+        case .when(let task): "Snooze “\(task.title)” until…"
+        }
     }
 
     /// Shows what the session already has at once, then reads today's plan and events (together) unless they were read moments ago.
@@ -187,6 +204,7 @@ final class LauncherModel {
         list.append(line("waiting", "Agenda", "Waiting on Others", "Tasks with the client or someone else, and when to follow up", icon: "hourglass", keywords: "agenda client waiting follow up review blocked", .waitingOnOthers))
         list.append(line("wrapup", "Agenda", "End of Day", "What got done, and carry the rest to tomorrow", icon: "sunset", keywords: "agenda wrap up end evening close carry over tomorrow shutdown", .goTo(.wrapup)))
         list.append(line("weekly-review", "Agenda", "Weekly Review", "Done, slipped and coming up, across clients", icon: "clipboard-check", keywords: "agenda summary week slipped last done", .goTo(.review)))
+        list.append(line("snooze", "Commands", "Snooze…", "Set a task aside until tomorrow, next week or a day. Only in pm", icon: "moon", keywords: "snooze later postpone defer hide wake remind", .snoozePick))
         list.append(line("sync", "Commands", "Sync All Sources", icon: "refresh-cw", keywords: "refresh update github clickup linear jira bitbucket", .sync))
         #if os(macOS)
         list.append(line("record", "Commands", "Record a Meeting", "Transcribe the call on this Mac", icon: "mic", keywords: "call transcript notes", .recordMeeting))
@@ -258,6 +276,7 @@ final class LauncherModel {
     func rebuild() {
         let session = Shared.session
         let text = query.trimmingCharacters(in: .whitespaces).lowercased()
+        if snooze != .none { items = snoozeItems(text); return }
         if text.isEmpty {
             var list: [LauncherItem] = []
             let meetings = upNext.prefix(2)
@@ -307,6 +326,7 @@ final class LauncherModel {
                 LauncherItem(id: "mention-\(mention.key)", section: "Mentioned you", title: mention.title, subtitle: [mention.by.map { "by \($0)" }, mention.ref].compactMap { $0 }.joined(separator: " · "),
                              icon: "message-square", tint: Theme.accent, kind: .command(.openLink(mention.url)))
             }
+            list += unique(session.attention.tasks(in: "woke")).prefix(5).map { taskItem($0, section: "Snooze ended") }
             list += unique(session.attention.tasks(in: "replies")).prefix(5).map { taskItem($0, section: "New replies") }
             list += unique(session.attention.tasks(in: "in_review")).prefix(5).map { taskItem($0, section: "In review") }
             list += unique(overview?.active ?? []).prefix(8).map { taskItem($0, section: "In progress") }
@@ -324,6 +344,33 @@ final class LauncherModel {
         items = list
     }
 
+    /// The lines of "Snooze…": which task (what needs you and today's, or what you type), then which day.
+    private func snoozeItems(_ text: String) -> [LauncherItem] {
+        let session = Shared.session
+        switch snooze {
+        case .none:
+            return []
+        case .pick:
+            var seen = Set<Int>()
+            let pool: [PMTask]
+            if text.isEmpty {
+                let overview = session.overview
+                pool = session.todayTasks + (overview?.focus ?? []) + (overview?.active ?? []) + session.attentionTasks
+            } else {
+                pool = resultsQuery == text ? results.tasks : localTasks(text)
+            }
+            return pool.filter { !$0.isDone && $0.kind != "pr" && seen.insert($0.id).inserted }.prefix(12).map { taskItem($0, section: "Snooze which task?") }
+        case .when(let task):
+            func line(_ id: String, _ title: String, _ subtitle: String, _ icon: String, _ day: String?) -> LauncherItem {
+                LauncherItem(id: "snooze-\(id)", section: "Snooze until…", title: title, subtitle: subtitle, icon: icon, kind: .command(.snoozeUntil(task, day)))
+            }
+            var list = [line("tomorrow", "Tomorrow", Day.label(SnoozeDays.tomorrow), "sunrise", SnoozeDays.tomorrow),
+                        line("week", "Next week", Day.label(SnoozeDays.nextWeek), "calendar-days", SnoozeDays.nextWeek)]
+            if task.isSnoozed { list.append(line("wake", "Wake now", "Back on your lists at once", "sun", nil)) }
+            return list
+        }
+    }
+
     func move(_ offset: Int) {
         guard !items.isEmpty else { return }
         let index = items.firstIndex { $0.id == selection } ?? (offset > 0 ? -1 : items.count)
@@ -339,6 +386,11 @@ final class LauncherModel {
         let session = Shared.session
         let router = Shared.router
         switch item.kind {
+        case .task(let task) where snooze == .pick:
+            snooze = .when(task)
+            query = ""
+            rebuild()
+            selection = items.first?.id
         case .task(let task):
             close()
             // The question about which folder is asked in the main window.
@@ -386,6 +438,7 @@ final class LauncherModel {
             case .waitingOnOthers: router.tasksState = "waiting"; router.show(.tasks)
             case .planWeek: router.openPlan(kind: "week", date: Day.today())
             case .planTomorrow: router.openPlan(kind: "day", date: Day.adding(1, to: Day.today()))
+            case .snoozePick, .snoozeUntil: return
             default: router.openPlan(kind: "day", date: Day.today())
             }
         }
@@ -499,6 +552,14 @@ final class LauncherModel {
         case .installBuild:
             close()
             BuildUpdates.shared.install()
+        case .snoozePick:
+            snooze = .pick
+            query = ""
+            rebuild()
+            selection = items.first?.id
+        case .snoozeUntil(let task, let day):
+            close()
+            await session.snooze(task, until: day)
         }
     }
 }
@@ -516,7 +577,7 @@ struct LauncherView: View {
         VStack(spacing: 0) {
             HStack(spacing: 10) {
                 Lucide("search").foregroundStyle(Theme.secondary)
-                TextField("Search tasks and projects, or plan your day", text: $model.query)
+                TextField(model.prompt, text: $model.query)
                     .textFieldStyle(.plain).font(.system(size: 17)).focused($focused)
                     .onSubmit { if let item = model.selected { Task { await model.run(item, close: close) } } }
                 if session.overviewError != nil { Chip("API not reachable", tint: Theme.danger) }
@@ -597,10 +658,12 @@ struct LauncherView: View {
 
     private func hintForReturn(_ item: LauncherItem?) -> String {
         switch item?.kind {
-        case .task: "Start Agent"
+        case .task: model.snooze == .pick ? "Choose" : "Start Agent"
         case .event(let event): event.videoUrl == nil ? "Open" : "Join"
         case .command(.lockDay): "Book"
         case .command(.newTask): "Create"
+        case .command(.snoozePick): "Choose"
+        case .command(.snoozeUntil): "Snooze"
         case .command(.startNext): "Start"
         case .command(.goTo): "Open"
         case .command: "Run"

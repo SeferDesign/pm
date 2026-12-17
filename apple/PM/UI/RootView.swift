@@ -111,6 +111,7 @@ struct RootView: View {
         .threadReplyViewer()
         .dueDateChooser()
         .waitingChooser()
+        .snoozeChooser()
         .subtaskChoosers()
         .taskDeleteConfirmation()
     }

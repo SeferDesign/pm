@@ -88,6 +88,8 @@ nonisolated struct PMTask: Codable, Hashable, Identifiable, Sendable {
     var holdNote: String?
     var holdSince: String?
     var followUpOn: String?
+    /// A snooze: set aside in pm until `followUpOn`, nothing changed at the source.
+    var snoozed: Bool?
     /// What a change made at the source said ("Moved ENG-5 to Site"); only on the answer to a change.
     var message: String?
 
@@ -168,8 +170,13 @@ nonisolated struct PMTask: Codable, Hashable, Identifiable, Sendable {
     var isInReview: Bool { hold == "in_review" && !isDone }
     /// A waiting task whose follow-up day has come.
     func followUpDue(today: String = Day.today()) -> Bool { isWaiting && (followUpOn ?? "9999") <= today }
+    /// Set aside in pm until a day (the moon): the waiting mark, with nobody to wait on. Asleep: its day has not come, so rows show it dimmed.
+    var isSnoozed: Bool { snoozed == true && hold == "waiting" && !isDone }
+    var isAsleep: Bool { asleep(on: Day.today()) }
+    func asleep(on today: String) -> Bool { isSnoozed && (followUpOn ?? "") > today }
     /// "Waiting on Dana · 3 days · follow up Dec 18": who it waits on, for how long and when to follow up, as far as pm knows.
     func waitingText(today: String = Day.today()) -> String {
+        if isSnoozed { return asleep(on: today) ? "Snoozed until \(Day.short(followUpOn ?? today))" : "Snooze ended" }
         var parts = [holdNote.map { "Waiting on \($0)" } ?? "Waiting"]
         if let since = holdSince.flatMap(ISO8601DateFormatter.moment) {
             let days = max(0, Calendar.current.dateComponents([.day], from: Calendar.current.startOfDay(for: since), to: Day.date(today) ?? .now).day ?? 0)

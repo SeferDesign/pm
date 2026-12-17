@@ -40,8 +40,8 @@ struct TaskMenu: View {
             }
             if !task.isDone && task.kind != "pr" && task.canChangeStatus {
                 // With someone else, or being checked. Both go to the source's own status where it has one, else only pm marks the task.
-                if task.isWaiting || task.isInReview { Button("Back to work", icon: "circle-dot") { Task { await session.update(task, status: "in_progress") } } }
-                Button(task.isWaiting ? "Change who it's waiting on…" : "Waiting…", icon: "hourglass") { session.waitingTask = task }
+                if (task.isWaiting && !task.isSnoozed) || task.isInReview { Button("Back to work", icon: "circle-dot") { Task { await session.update(task, status: "in_progress") } } }
+                Button(task.isWaiting && !task.isSnoozed ? "Change who it's waiting on…" : "Waiting…", icon: "hourglass") { session.waitingTask = task }
                 if !task.isInReview { Button("In review", icon: "eye") { Task { await session.update(task, status: "in_review") } } }
             }
         }
@@ -56,6 +56,7 @@ struct TaskMenu: View {
             if task.canChangeDueDate && !onPage {
                 Menu { DueDateMenuItems(task: task) } label: { Label("Due date", menuIcon: "calendar-clock") }
             }
+            SnoozeMenu(task: task)
             if task.canMoveProject { MoveToProjectMenu(task: task) }
             if task.canHaveSubtasks {
                 Button("Add subtask…", icon: "list-plus") { session.subtaskParent = task }
@@ -470,7 +471,6 @@ struct TaskDetailBody: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if !sidebar { summary }
                 actionBar
-                // Someone answered what the task was waiting on: handled, or wait again.
                 ReplyOutcomes(task: task)
             }
 
@@ -580,7 +580,7 @@ private struct TaskProperties: View {
                 if PriorityIcon(priority: task.priority).level > 0 {
                     PropertyRow("Priority", quiet: true) { HStack(spacing: 6) { PriorityIcon(priority: task.priority); Text((task.priority ?? "").capitalized) } }
                 }
-                if showsHold { PropertyRow("Waiting", quiet: true) { HoldChip(task: task, full: true) } }
+                if showsHold { PropertyRow(task.isSnoozed ? "Snoozed" : "Waiting", quiet: true) { HoldChip(task: task, full: true) } }
                 if let plan = task.plannedFor, !task.isWaiting { PropertyRow("Planned", quiet: true) { Text(Day.relative(plan)) } }
                 if task.assignedLabel != nil { PropertyRow("Assigned", quiet: true) { Text(task.assignedBy.map { "By \($0)" } ?? "To you").help(task.assignedText) } }
                 if let names = task.assigneeText { PropertyRow("Assignees", quiet: true) { Text(names).help((task.assignees ?? []).joined(separator: ", ")) } }

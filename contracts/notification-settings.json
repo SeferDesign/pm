@@ -41,7 +41,7 @@
     {
       "key": "overdue",
       "label": "Overdue",
-      "description": "A task you planned, or that was due, is now overdue, or a follow-up you set is due"
+      "description": "A task you planned, or that was due, is now overdue, a follow-up you set is due, or a snooze has ended"
     },
     {
       "key": "assigned",
@@ -83,7 +83,7 @@
     {
       "key": "overdue",
       "label": "Overdue",
-      "description": "A task you planned, or that was due, is now overdue, or a follow-up you set is due"
+      "description": "A task you planned, or that was due, is now overdue, a follow-up you set is due, or a snooze has ended"
     },
     {
       "key": "assigned",

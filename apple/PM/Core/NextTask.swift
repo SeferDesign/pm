@@ -119,7 +119,7 @@ extension AppSession {
         usageLimits = foundLimits
         if let found { todayTasks = found }
         if let foundNeeding { attention = foundNeeding }
-        if let foundWaiting { waitingTasks = foundWaiting.filter(\.isWaiting) }
+        if let foundWaiting { waitingTasks = foundWaiting.filter { $0.isWaiting && !$0.isSnoozed } }
         if let foundPulls { pullRequests = PullRequestList.open(foundPulls) }
         todayPlan = blocks
     }

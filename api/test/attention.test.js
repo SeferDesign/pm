@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import inject from 'light-my-request';
 import { createApp } from '../src/app.js';
-import { attentionOf, snoozed } from '../src/holds.js';
+import { attentionOf, setAside } from '../src/holds.js';
 import { MemoryStore } from '../test-support/memory-store.js';
 
 const auth = { authorization: 'Bearer t' };
@@ -107,11 +107,11 @@ test('a task waiting until a later day is set aside from every section, and come
   assert.deepEqual(found.sections.map((section) => [section.key, names(section)]), [['assigned', ['ASSIGNED-TODAY', 'ASSIGNED-NO-DAY']]]);
   assert.equal(found.count, 2);
   assert.ok(![later, broken, agent].some((id) => found.sections.some((section) => section.items.some((item) => item.task.id === id))));
-  assert.equal(snoozed({ state: 'open', hold: 'waiting', follow_up_on: '2026-12-20' }, today), true);
-  assert.equal(snoozed({ state: 'open', hold: 'waiting', follow_up_on: '2026-12-20', new_reply: true }, today), false);
-  assert.equal(snoozed({ state: 'open', hold: 'waiting', follow_up_on: today }, today), false);
-  assert.equal(snoozed({ state: 'open', hold: 'waiting' }, today), false);
-  assert.equal(snoozed({ state: 'open', hold: null, follow_up_on: '2026-12-20' }, today), false);
+  assert.equal(setAside({ state: 'open', hold: 'waiting', follow_up_on: '2026-12-20' }, today), true);
+  assert.equal(setAside({ state: 'open', hold: 'waiting', follow_up_on: '2026-12-20', new_reply: true }, today), false);
+  assert.equal(setAside({ state: 'open', hold: 'waiting', follow_up_on: today }, today), false);
+  assert.equal(setAside({ state: 'open', hold: 'waiting' }, today), false);
+  assert.equal(setAside({ state: 'open', hold: null, follow_up_on: '2026-12-20' }, today), false);
 });
 
 test('wait again keeps a replied-to task waiting: the reply stops being new and the follow-up moves out', async () => {
@@ -133,4 +133,43 @@ test('wait again keeps a replied-to task waiting: the reply stops being new and 
   // A newer comment afterwards is a new reply again.
   await store.recordComment('linear', 'W-1', { at: new Date(Date.now() + 60_000).toISOString(), by: 'Dana', mine: false });
   assert.equal((await inject(app, { method: 'GET', url: `/v1/tasks/${id}`, headers: auth })).json().new_reply, true);
+});
+
+test('snoozing sets a task aside in pm only, a comment does not wake it, and its day says so', async () => {
+  const store = new MemoryStore();
+  const client = await store.createClient({ slug: 'acme', name: 'Acme Co' });
+  const { id } = await store.upsertTask({
+    client_id: client.id, source: 'linear', scope: 's', seen_at: 'z', status: 'Todo', kind: 'issue', state: 'open', external_id: 'S-1', title: 'Renew the domain', assigned_at: '2026-12-13T10:00:00Z'
+  });
+  // Nothing may be written at the source: a fetch would be a failure.
+  const app = createApp({ store, apiAccessToken: 't', settings: {}, sync: async () => ({}), fetch: async () => { throw new Error('snooze reached the source'); } });
+  const send = (payload) => inject(app, { method: 'PATCH', url: `/v1/tasks/${id}`, headers: auth, payload });
+  const read = async () => (await inject(app, { method: 'GET', url: `/v1/tasks/${id}`, headers: auth })).json();
+  const needs = async (day) => (await inject(app, { method: 'GET', url: `/v1/attention?today=${day}`, headers: auth })).json();
+
+  assert.equal((await send({ snooze: 'next week' })).statusCode, 400);
+  assert.equal((await send({ snooze: null })).statusCode, 409);
+  const snoozedTask = (await send({ snooze: '2026-12-20' })).json();
+  assert.deepEqual([snoozedTask.snoozed, snoozedTask.hold, snoozedTask.hold_note, snoozedTask.follow_up_on, snoozedTask.status], [true, 'waiting', null, '2026-12-20', 'Todo']);
+  // It is set aside from Needs Me, even though it was assigned to you, and a comment from someone else does not make it a reply.
+  assert.equal((await needs('2026-12-14')).count, 0);
+  await store.recordComment('linear', 'S-1', { at: new Date(Date.now() + 60_000).toISOString(), by: 'Dana', mine: false });
+  assert.equal((await read()).new_reply, false);
+  // It is not "waiting" on anyone, so the waiting list leaves it out and its own list has it.
+  const listed = async (hold) => (await inject(app, { method: 'GET', url: `/v1/tasks?hold=${hold}`, headers: auth })).json().map((task) => task.id);
+  assert.deepEqual([await listed('waiting'), await listed('snoozed')], [[], [id]]);
+  // On its day it comes back (here as assigned to you, the first heading it fits), and with nothing else to say, under its own.
+  assert.equal((await needs('2026-12-20')).count, 1);
+  await store.updateTask(id, { assigned_ack_at: '2026-12-13T11:00:00Z' });
+  assert.deepEqual((await needs('2026-12-20')).sections.map((section) => [section.key, section.items.length]), [['woke', 1]]);
+  // Waking it, or any other change to the task, ends the snooze.
+  const awake = (await send({ snooze: null })).json();
+  assert.deepEqual([awake.snoozed, awake.hold, awake.follow_up_on], [false, null, null]);
+});
+
+test('a snooze that has ended is told as one, not as a follow-up', async () => {
+  const { followUpNotification } = await import('../src/notifications/detect.js');
+  const task = { id: 4, title: 'Renew the domain', follow_up_on: '2026-12-20', hold: 'waiting', client_name: 'Acme Co' };
+  assert.match(followUpNotification({ ...task, snoozed: true }).title, /^Snooze ended: Renew the domain/);
+  assert.match(followUpNotification(task).title, /^Follow up: /);
 });

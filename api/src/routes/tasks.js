@@ -61,7 +61,9 @@ export function tasksRoutes({ credentialsNow, fetch, findClient, findProject, fi
       limit: req.query.limit
     });
     // `hold=waiting` or `in_review`: tasks that are one (pm's mark, or what their source's status says).
-    res.json(holdKinds.includes(req.query.hold) ? found.filter((task) => task.hold === req.query.hold) : found);
+    // `hold=snoozed`: the ones set aside in pm; `waiting` leaves those out, as they wait on nobody.
+    const asked = req.query.hold;
+    res.json(asked === 'snoozed' ? found.filter((task) => task.snoozed) : holdKinds.includes(asked) ? found.filter((task) => task.hold === asked && !task.snoozed) : found);
   });
   // The task pm holds for a link to an issue at its source (`?url=https://github.com/acme/site/issues/7`): what a chip shows.
   v1.get('/tasks/lookup', async (req, res) => {
@@ -198,6 +200,17 @@ export function tasksRoutes({ credentialsNow, fetch, findClient, findProject, fi
       if (body.planned_for !== null && !/^\d{4}-\d{2}-\d{2}$/.test(body.planned_for)) fail(400, 'planned_for must be a day like 2026-12-31, or null to clear it');
       await store.updateTask(task.id, { planned_for: body.planned_for });
     }
+    // Snoozing sets a task aside until a day (YYYY-MM-DD), or wakes it now (null). pm's own: nothing is written at the source.
+    if (body.snooze !== undefined) {
+      if (body.snooze !== null && !/^\d{4}-\d{2}-\d{2}$/.test(body.snooze)) fail(400, 'snooze must be a day like 2026-12-31, or null to wake the task');
+      if (task.state === 'done') fail(409, 'A finished task cannot be snoozed');
+      if (body.snooze === null) {
+        if (!task.snoozed) fail(409, 'Only a snoozed task can be woken');
+        await store.updateTask(task.id, clearedHold);
+      } else {
+        await store.updateTask(task.id, { hold: 'waiting', hold_status: task.status, hold_note: null, hold_since: new Date().toISOString(), follow_up_on: body.snooze, snoozed: true });
+      }
+    }
     const atSource = (write) => writeAtSource(task, write);
     let message = null;
     if (body.status !== undefined) {
@@ -210,7 +223,7 @@ export function tasksRoutes({ credentialsNow, fetch, findClient, findProject, fi
         const kept = result.pmOnly ? {} : { status: String(result.status).slice(0, 64), state: stateForStatus.in_progress };
         const again = holdOf(task) === body.status && task.hold_since;
         await store.updateTask(task.id, {
-          ...kept, hold: body.status, hold_status: result.pmOnly ? task.status : kept.status, hold_since: again ? task.hold_since : new Date().toISOString(),
+          ...kept, snoozed: false, hold: body.status, hold_status: result.pmOnly ? task.status : kept.status, hold_since: again ? task.hold_since : new Date().toISOString(),
           hold_note: body.status === 'waiting' ? holdNote(body.waiting_on, task.hold_note) : null, follow_up_on: body.status === 'waiting' ? followUp(body.follow_up_on, task.follow_up_on) : null
         });
       } else {

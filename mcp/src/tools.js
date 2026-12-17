@@ -80,7 +80,7 @@ export const tools = [
       source: z.enum(['github', 'clickup', 'linear', 'jira', 'bitbucket']).optional(),
       state: z.enum(['open', 'active', 'done', 'completed', 'not_planned', 'all']).default('open').describe('done is every finished task; completed and not_planned (closed without doing it) split it'),
       focus: z.boolean().optional().describe('Only starred tasks'),
-      hold: z.enum(['waiting', 'in_review']).optional().describe('Only tasks that are waiting (on the client or someone else) or in review'),
+      hold: z.enum(['waiting', 'in_review', 'snoozed']).optional().describe('Only tasks that are waiting (on the client or someone else), in review, or snoozed (set aside in pm until a day)'),
       scheduled: z.boolean().optional().describe('Only tasks planned for a day or with a due date'),
       assigned: z.boolean().optional().describe('Only tasks someone else assigned to the person that they have not marked as seen; each has assigned_by (null when the source does not say) and assigned_at'),
       stale: z.union([z.boolean(), z.number().int().min(1).max(3650)]).optional().describe('Only stale tasks: open ones with no activity for this many days (true: the person\'s stale setting, 30 by default), the stalest first, each with idle_days. A task the person starred, planned, started or put an agent on lately is not stale'),
@@ -173,6 +173,7 @@ export const tools = [
       status: z.enum(['open', 'in_progress', 'done', 'dropped', 'in_review', 'waiting']).optional().describe('Change it at its source (GitHub, ClickUp, Linear or Jira). in_review and waiting (with the client, or on someone else) move it to the source\'s matching status where there is one, and otherwise only mark it in pm; any other status ends the mark'),
       waiting_on: z.string().max(255).nullable().optional().describe('With status waiting (or on a task that is waiting): who it is waiting on, or null for nobody'),
       follow_up_on: day('The day to follow up').nullable().optional().describe('With status waiting (or on a task that is waiting): the day to follow up (YYYY-MM-DD), or null for none. The task leaves the schedule until then'),
+      snooze: day('The day to snooze it until').nullable().optional().describe('Set the task aside in pm until this day (YYYY-MM-DD), or null to wake it now. Only in pm: nothing changes at the source. It leaves Today, plans and Needs Me until then'),
       body: z.string().max(100000).nullable().optional().describe('Replace the description, as Markdown (GitHub, ClickUp and Linear), or null to remove it'),
       project: z.union([z.string().min(1), z.number().int()]).optional().describe('Move a Linear task to this project (slug or id, as listed by the list tools), in Linear too'),
       parent_id: id('task').optional().describe('Make this task a subtask of this one (pm\'s id), at the source. It must be a task of the same source and project, not one of this task\'s own subtasks')

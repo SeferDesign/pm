@@ -206,7 +206,11 @@ struct HoldChip: View {
     var full = false
 
     var body: some View {
-        if task.isWaiting {
+        if task.isSnoozed {
+            // Its own mark (a moon) and words, and no one to wait on.
+            Chip(task.waitingText(), icon: "moon", tint: Theme.accent)
+                .help("Set aside in pm until its day. Nothing changed in \(task.sourceName).").accessibilityLabel(task.waitingText())
+        } else if task.isWaiting {
             let due = task.followUpDue()
             Chip(full ? task.waitingText() : (task.holdNote.map { "Waiting on \($0)" } ?? "Waiting"), icon: "hourglass", tint: due ? Theme.danger : Theme.secondary)
                 .help(task.waitingText()).accessibilityLabel(task.waitingText() + (due ? ", time to follow up" : ""))
@@ -287,6 +291,8 @@ struct TaskRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Group { if isNarrow { phoneBody } else { wideBody } }
+                // A snoozed task stays in the list, dimmed, until its day.
+                .opacity(task.isAsleep ? 0.55 : 1)
             // A reply to what a task was waiting on: its outcomes under the row (outside the row's combined VoiceOver element, so each is its own button).
             if ReplyOutcomes.applies(to: task) {
                 ReplyOutcomes(task: task)
@@ -299,7 +305,7 @@ struct TaskRow: View {
     /// In a narrow column (the iPhone, a narrow iPad pane) a task is two lines: its title (which may wrap), then what it belongs to and when.
     private var phoneBody: some View {
         HStack(alignment: .top, spacing: 10) {
-            StatusIcon(state: task.shownState).padding(.top, 2)
+            RowStatusIcon(task: task).padding(.top, 2)
             VStack(alignment: .leading, spacing: 5) {
                 Text(task.title).font(Theme.body).foregroundStyle(task.isDone ? Theme.secondary : Theme.primary).strikethrough(task.isDone)
                     .lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
@@ -338,7 +344,7 @@ struct TaskRow: View {
         HStack(spacing: 10) {
             ZStack { PriorityIcon(priority: task.priority) }.frame(width: 14, height: 14)
             if preview.shows(.source) { SourceMark(task: task, plain: !preview.shows(.sourceLogo), size: 12).frame(width: 12).help(task.sourceName) }
-            StatusIcon(state: task.shownState)
+            RowStatusIcon(task: task)
         }
     }
 

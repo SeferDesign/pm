@@ -33,7 +33,7 @@ export function rankCandidates(tasks, { days, today, limit = 40 }) {
     const due = waiting ? null : task.due_date;
     if (waiting) {
       score += 100;
-      why.push(`time to follow up${task.hold_note ? ` with ${task.hold_note}` : ''}`);
+      why.push(task.snoozed ? 'snooze ended' : `time to follow up${task.hold_note ? ` with ${task.hold_note}` : ''}`);
     }
     const lateDue = due && due < first;
     const missedPlan = planned && planned < first;
