@@ -1,0 +1,59 @@
+name: Changes
+
+# Says which parts of the repository a change touches, so the workflows that call this one can skip the jobs it does not need
+# before a runner is started for them (a skipped job costs nothing; a job that starts only to find nothing to do still waits for
+# a runner, and a macOS one is the slowest to get). Called by CI (every pull request and every push to the default branch) and by
+# Deploy (is there anything the cloud runs?). It reads the list of changed files from the GitHub API, so it needs no checkout.
+#
+# Every output is 'true' unless the changed files are known and none of them is one the output is about, so any doubt (a manual
+# run, a branch that was force-pushed, a list too long to trust) runs everything.
+#
+# It sets no permissions of its own: it uses the caller's, which need `pull-requests: read`.
+on:
+  workflow_call:
+    outputs:
+      code:
+        description: "'false' when only the Apple app, the CLI, the docs and Markdown files changed: nothing the lint, the API and web tests, the browser test or the cloud's images read."
+        value: ${{ jobs.detect.outputs.code }}
+      cli:
+        description: "'false' when neither the CLI (cli/) nor the API contracts it is tested against (contracts/) changed."
+        value: ${{ jobs.detect.outputs.cli }}
+      apple:
+        description: "'false' when neither the Apple app (apple/) nor the API contracts its tests decode (contracts/) changed."
+        value: ${{ jobs.detect.outputs.apple }}
+
+jobs:
+  detect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+      cli: ${{ steps.diff.outputs.cli }}
+      apple: ${{ steps.diff.outputs.apple }}
+    steps:
+      - id: diff
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PULL_REQUEST: ${{ github.event.pull_request.number }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          code=true
+          cli=true
+          apple=true
+          files=''
+          # A pull request: its own files (a renamed file counts under both names). A push: what it added to the branch.
+          if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
+            files="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PULL_REQUEST/files" --paginate --jq '.[] | .filename, (.previous_filename // empty)')" || files=''
+          elif [[ "$GITHUB_EVENT_NAME" == "push" && "$BEFORE" =~ [1-9a-f] ]]; then
+            files="$(gh api "repos/$GITHUB_REPOSITORY/compare/$BEFORE...$GITHUB_SHA" --paginate --jq '.files[] | .filename, (.previous_filename // empty)')" || files=''
+          fi
+          # GitHub lists at most 3000 files of a pull request, so a list that long may be missing some.
+          if [[ -n "$files" && "$(wc -l <<<"$files")" -lt 3000 ]]; then
+            if ! grep -qvE '^(apple|cli|docs)/|\.md$' <<<"$files"; then code=false; fi
+            if ! grep -qE '^(cli|contracts)/' <<<"$files"; then cli=false; fi
+            if ! grep -qE '^(apple|contracts)/' <<<"$files"; then apple=false; fi
+          fi
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "cli=$cli" >> "$GITHUB_OUTPUT"
+          echo "apple=$apple" >> "$GITHUB_OUTPUT"
+          echo "Needs checking: $code (CLI: $cli, Apple: $apple)" >> "$GITHUB_STEP_SUMMARY"
