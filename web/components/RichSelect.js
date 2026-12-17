@@ -14,17 +14,20 @@ export function ColorDot({ color, className }) {
  * works from the keyboard (arrows, type to jump, Enter, Escape). `options` is [{ value, label, description?, icon?, disabled? }],
  * where `icon` is any element (BrandIcon, ColorDot, a lucide icon). Use it where a plain <select> would drop that.
  */
-export default function RichSelect({ value, onValueChange, options, placeholder = 'Choose…', disabled = false, id, 'aria-label': ariaLabel, className }) {
+export default function RichSelect({ value, onValueChange, options, placeholder = 'Choose…', disabled = false, id, 'aria-label': ariaLabel, className, compactValue }) {
   const selected = options.find((option) => option.value === value) || null;
+  // In a row of filters: while `compactValue` (no filter) is chosen the select is just its icon, and opens into its value once another is.
+  const compact = compactValue !== undefined && value === compactValue && Boolean(selected?.icon);
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild disabled={disabled}>
         <button type="button" id={id} aria-label={ariaLabel} aria-haspopup="listbox"
-          className={cn('form-select flex items-center gap-2 text-left disabled:cursor-not-allowed disabled:opacity-50', className)}>
+          title={compact ? ariaLabel : undefined}
+          className={cn('form-select flex items-center gap-2 text-left disabled:cursor-not-allowed disabled:opacity-50', className, compact && 'w-auto px-2.5 sm:w-auto')}>
           {selected?.icon}
-          <span className={cn('min-w-0 flex-1 truncate', !selected && 'text-muted-foreground')}>{selected ? selected.label : placeholder}</span>
-          {selected?.description ? <span className="shrink-0 text-xs text-muted-foreground">{selected.description}</span> : null}
-          <ChevronDown className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+          {compact ? null : <span className={cn('min-w-0 flex-1 truncate', !selected && 'text-muted-foreground')}>{selected ? selected.label : placeholder}</span>}
+          {selected?.description && !compact ? <span className="shrink-0 text-xs text-muted-foreground">{selected.description}</span> : null}
+          {compact ? null : <ChevronDown className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />}
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-(--radix-dropdown-menu-trigger-width) min-w-56">
