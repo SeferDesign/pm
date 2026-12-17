@@ -2,6 +2,7 @@
 
 # Builds the Release macOS app and installs it into /Applications (or DESTINATION_DIR), then opens it unless OPEN=0.
 # Signed with your team if PM/LocalSigning.xcconfig sets DEVELOPMENT_TEAM, else ad hoc, which is enough to run on this Mac.
+# If the installed app already has exactly the version this would install, it says so and stops before building (FORCE=1 installs anyway).
 
 set -euo pipefail
 
@@ -23,6 +24,20 @@ if [[ ! -d "$DESTINATION_DIR" ]]; then
 fi
 
 release_version_settings
+
+DEST_APP="$DESTINATION_DIR/PM.app"
+# A release tag or dev-<commit> names the commit, not uncommitted edits, so a dirty checkout never counts as the installed version.
+INSTALLED_VERSION="$(/usr/libexec/PlistBuddy -c 'Print :PMVersion' "$DEST_APP/Contents/Info.plist" 2>/dev/null || true)"
+NEW_VERSION="${VERSION_SETTINGS[0]#PM_VERSION=}"
+REPO_DIR="$(cd "$APPLE_DIR/.." && pwd)"
+if [[ "${FORCE:-0}" != "1" && -n "$INSTALLED_VERSION" && "$INSTALLED_VERSION" == "$NEW_VERSION" && "$NEW_VERSION" != "dev" ]] \
+  && [[ -z "$(git -C "$REPO_DIR" status --porcelain --untracked-files=no 2>/dev/null)" ]]; then
+  echo "Skipped: $DEST_APP is already version $INSTALLED_VERSION, the same as this install. Nothing was built or replaced (FORCE=1 installs anyway)."
+  exit 0
+fi
+if [[ -n "$INSTALLED_VERSION" ]]; then
+  echo "Installed version: $INSTALLED_VERSION; installing: $NEW_VERSION"
+fi
 # Incremental Swift compilation keeps -O but uses every core and only rebuilds what changed (about 4s after an edit, against
 # 35s for whole-module). It gives up some cross-file inlining, which a local install does not need; `make beta` keeps whole-module.
 SPEED=(SWIFT_COMPILATION_MODE=incremental)
@@ -50,7 +65,6 @@ if [[ ! -d "$SOURCE_APP" ]]; then
   exit 1
 fi
 
-DEST_APP="$DESTINATION_DIR/PM.app"
 # A running copy keeps the old binary open; quit it first so the new one launches. It is asked to quit, not killed, so a recording
 # in progress asks first; if it stays running, the install stops here and the old copy is left alone.
 "$SCRIPT_DIR/quit_mac.sh"
