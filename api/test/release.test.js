@@ -8,20 +8,35 @@ import { MemoryStore } from '../test-support/memory-store.js';
 const answer = (body, status = 200) => ({ ok: status < 400, status, json: async () => body });
 const release = { tag_name: '2026.12.092', html_url: 'https://github.com/example/pm/releases/tag/2026.12.092', published_at: '2026-12-13T17:11:58Z' };
 
-test('the newest release is read once, never while a request waits, and again only when it is old', async () => {
+test('the newest release is read once, never while a request waits, and again only when it is five minutes old', async () => {
   let time = 0;
   const calls = [];
   const reader = createLatestRelease({ repository: 'example/pm', now: () => time, fetch: async (url) => { calls.push(url); return answer(release); } });
-  assert.equal(reader.current(), null, 'the first request gets nothing and starts the read');
+  assert.equal(reader.current({ refresh: true }), null, 'the first request gets nothing and starts the read');
   await reader.settled();
-  assert.deepEqual(reader.current(), { version: '2026.12.092', url: release.html_url, published_at: release.published_at });
-  time += 30 * 60 * 1000;
-  reader.current();
-  assert.deepEqual(calls, ['https://api.github.com/repos/example/pm/releases/latest']);
-  time += 31 * 60 * 1000;
-  reader.current();
+  assert.deepEqual(reader.current({ refresh: true }), { version: '2026.12.092', url: release.html_url, published_at: release.published_at });
+  time += 4 * 60 * 1000;
+  reader.current({ refresh: true });
+  assert.deepEqual(calls, ['https://api.github.com/repos/example/pm/releases/latest'], 'not read again inside five minutes');
+  time += 61 * 1000;
+  reader.current({ refresh: true });
   await reader.settled();
   assert.equal(calls.length, 2);
+});
+
+test('nothing is read for a request that is not from an open screen', async () => {
+  let time = 0;
+  let calls = 0;
+  const reader = createLatestRelease({ repository: 'example/pm', now: () => time, fetch: async () => { calls += 1; return answer(release); } });
+  assert.equal(reader.current(), null);
+  await reader.settled();
+  assert.equal(calls, 0, 'a request with no screen behind it (pm status) never starts a read');
+  reader.current({ refresh: true });
+  await reader.settled();
+  time += 60 * 60 * 1000;
+  assert.equal(reader.current()?.version, '2026.12.092', 'it still gets what is known, however old');
+  await reader.settled();
+  assert.equal(calls, 1, 'and an old answer is not renewed for it either');
 });
 
 test('a failed read keeps what was known and waits a minute; a repository that is not named is never asked', async () => {
@@ -29,30 +44,30 @@ test('a failed read keeps what was known and waits a minute; a repository that i
   let fails = false;
   let calls = 0;
   const reader = createLatestRelease({ repository: 'example/pm', now: () => time, ttlMs: 1000, fetch: async () => { calls += 1; return fails ? answer({}, 500) : answer(release); } });
-  reader.current();
+  reader.current({ refresh: true });
   await reader.settled();
   fails = true;
   time += 2000;
-  reader.current();
+  reader.current({ refresh: true });
   await reader.settled();
-  assert.equal(reader.current()?.version, '2026.12.092');
+  assert.equal(reader.current({ refresh: true })?.version, '2026.12.092');
   assert.equal(calls, 2, 'not asked again straight after a failure');
   time += 61 * 1000;
-  reader.current();
+  reader.current({ refresh: true });
   await reader.settled();
   assert.equal(calls, 3);
 
   for (const repository of [undefined, '', 'not a repository', 'a/b/c']) {
     const unnamed = createLatestRelease({ repository, fetch: async () => { throw new Error('should not be asked'); } });
-    assert.equal(unnamed.current(), null);
+    assert.equal(unnamed.current({ refresh: true }), null);
   }
 });
 
 test('a tag that is not a numbered release is ignored', async () => {
   const reader = createLatestRelease({ repository: 'example/pm', fetch: async () => answer({ tag_name: 'v2-beta', html_url: 'https://example.com' }) });
-  reader.current();
+  reader.current({ refresh: true });
   await reader.settled();
-  assert.equal(reader.current(), null);
+  assert.equal(reader.current({ refresh: true }), null);
 });
 
 test('the pulse carries the newest release, and null where it is not known', async () => {
@@ -62,4 +77,10 @@ test('the pulse carries the newest release, and null where it is not known', asy
   const known = { version: '2026.12.092', url: release.html_url, published_at: null };
   const app = createApp({ store: new MemoryStore(), apiAccessToken: 't', settings: {}, sync: async () => ({}), latestRelease: { current: () => known } });
   assert.deepEqual((await get(app)).latest_release, known);
+
+  const asked = [];
+  const watching = createApp({ store: new MemoryStore(), apiAccessToken: 't', settings: {}, sync: async () => ({}), latestRelease: { current: (options) => { asked.push(Boolean(options?.refresh)); return known; } } });
+  await get(watching);
+  await inject(watching, { method: 'GET', url: '/v1/pulse?viewing=1', headers: { authorization: 'Bearer t' } });
+  assert.deepEqual(asked, [false, true], 'only a pulse from an open screen lets the server read the release again');
 });
