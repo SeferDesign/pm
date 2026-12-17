@@ -28,7 +28,8 @@ export function paletteCommands(query) {
   const create = [
     { key: 'new-task', label: 'New Task', hint: 'At GitHub, ClickUp or Linear', action: 'new-task' },
     { key: 'new-meeting', label: 'New Meeting', hint: 'Start a note for a meeting', href: '/workflows/meeting', words: 'agenda call notes' },
-    { key: 'onboard-client', label: 'Onboard Client', hint: 'Set up a new client or project', href: '/workflows/onboarding', words: 'onboarding setup' }
+    { key: 'onboard-client', label: 'Onboard Client', hint: 'Set up a new client or project', href: '/workflows/onboarding', words: 'onboarding setup' },
+    { key: 'sweep-follow-ups', label: 'Sweep Follow-ups', hint: 'Chase, snooze or close what you are waiting on', href: '/workflows/waiting-sweep', words: 'waiting follow up chase nudge overdue client hold workflow' }
   ];
   const goTo = pages.map(([label, href]) => ({ key: `page${href}`, label, hint: '', href }));
   if (!text) return { Create: create, Commands: commands, 'Go to': [] };

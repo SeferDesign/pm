@@ -320,7 +320,7 @@ export function createApp({
   imagesRoutes({ credentialsNow, fetch, images, publicApiUrl, v1 });
   notesRoutes({ agentStatus, findClient, findProject, findTask, store, v1 });
   usageRoutes({ findClient, findTask, store, v1 });
-  tasksRoutes({ afterComment: (...args) => researchReplies?.afterComment(...args), credentialsNow, fetch, findClient, findProject, findTask, followUpFor, pullRequestOf, readPullRequest, store, sync, taskForLaunch, v1, writeAtSource });
+  tasksRoutes({ afterComment: (...args) => researchReplies?.afterComment(...args), agentStatus, credentialsNow, fetch, findClient, findProject, findTask, followUpFor, pullRequestOf, readPullRequest, store, sync, taskForLaunch, v1, writeAtSource });
   ({ researchReplies } = systemRoutes({ agentStatus, credentialsNow, fetch, findClient, findProject, findTask, followUpFor, google, latestRelease, oauth, pulse, store, sync, taskForLaunch, v1, writeAtSource }));
 
   // Plans the next day or week on the schedules people set (planning/auto.js); the server runs its `tick` on a timer.

@@ -15,7 +15,7 @@ enum ConnectionsTab: String, CaseIterable, Identifiable {
 }
 
 enum Route: String, CaseIterable, Hashable, Identifiable {
-    case today, attention, inProgress, plan, upcoming, review, wrapup, agentRuns, usage, tasks, notes, projects, clients, onboarding, meeting, connections, linear
+    case today, attention, inProgress, plan, upcoming, review, wrapup, agentRuns, usage, tasks, notes, projects, clients, onboarding, meeting, waitingSweep, connections, linear
 
     var id: String { rawValue }
 
@@ -48,6 +48,7 @@ enum Route: String, CaseIterable, Hashable, Identifiable {
         case .clients: "Clients"
         case .onboarding: "Onboard Client"
         case .meeting: "New Meeting"
+        case .waitingSweep: "Sweep Follow-ups"
         case .connections: "Connections"
         case .linear: "Linear"
         }
@@ -70,17 +71,19 @@ enum Route: String, CaseIterable, Hashable, Identifiable {
         case .clients: "users"
         case .onboarding: "rocket"
         case .meeting: "handshake"
+        case .waitingSweep: "hourglass"
         case .connections: "plug"
         case .linear: "link-2"
         }
     }
 
-    /// The sidebar item that stays selected on a page the sidebar does not list: Onboard Client belongs to Clients, New Meeting to Notes
-    /// and Linear to Connections.
+    /// The sidebar item that stays selected on a page the sidebar does not list: Onboard Client belongs to Clients, New Meeting to Notes,
+    /// Sweep Follow-ups to Needs Me and Linear to Connections.
     var sidebarItem: Route {
         switch self {
         case .onboarding: .clients
         case .meeting: .notes
+        case .waitingSweep: .attention
         case .linear: .connections
         default: self
         }

@@ -93,8 +93,8 @@ struct DecisionView: View {
     }
 }
 
-/// One thing to do about an item. They are numbered in the order they are listed, and ⌘1, ⌘2… do them.
-private struct DecisionAction: Identifiable {
+/// One thing to do about an item (also the Waiting-on sweep's). They are numbered in the order they are listed, and ⌘1, ⌘2… do them.
+struct DecisionAction: Identifiable {
     var title: String
     var icon: String
     var enabled = true
@@ -104,7 +104,7 @@ private struct DecisionAction: Identifiable {
 }
 
 /// A shortcut as a small quiet label ("⌘1"), on the Mac and wherever a keyboard is likely (not the iPhone).
-private struct ShortcutHint: View {
+struct ShortcutHint: View {
     var text: String
 
     var body: some View {
@@ -121,7 +121,7 @@ private struct ShortcutHint: View {
 }
 
 /// The actions of a card as a grid of equal buttons, two to a row: the label on the left, its ⌘ number (⌘1 to ⌘9) on the right.
-private struct ActionGrid: View {
+struct ActionGrid: View {
     var actions: [DecisionAction]
 
     var body: some View {
@@ -142,7 +142,7 @@ private struct ActionGrid: View {
 }
 
 /// The big title and the reason a card is on the list.
-private struct CardHeading<Meta: View>: View {
+struct CardHeading<Meta: View>: View {
     var reason: String
     var title: String
     var priority: String?
