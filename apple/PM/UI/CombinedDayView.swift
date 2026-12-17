@@ -84,13 +84,14 @@ private struct BlockCell: View {
 private struct LunchRow: View {
     var span: PlanSpan
     @Environment(AppRouter.self) private var router
+    @Environment(AppSession.self) private var session
     #if os(macOS)
     @Environment(\.openSettings) private var openSettings
     #endif
 
     var body: some View {
         HStack(spacing: 10) {
-            Color.clear.frame(width: TaskRow.leadingColumns, height: 1)
+            Color.clear.frame(width: TaskRow.leadingColumns(source: session.taskPreview.shows(.source)), height: 1)
             Lucide("utensils", size: 14).foregroundStyle(Theme.tertiary).frame(width: 14, height: 14)
             Text("Lunch").font(Theme.body).foregroundStyle(Theme.secondary)
             Spacer(minLength: 8)

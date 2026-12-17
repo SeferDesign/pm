@@ -14,7 +14,7 @@ import { standing } from '../lib/pullrequest.js';
 import { assigneesText, commentChip, estimateText, priorityLabel, priorityLevel, priorityName, progressChip } from '../lib/task-facts.js';
 import { EstimateField } from './EstimateField.js';
 import PullRequestLink from './PullRequestLink.js';
-import { useTaskSelection } from './BulkBar.js';
+import { useListSelection } from './BulkBar.js';
 import { markActed, useFold, useLeaving } from './useLeaving.js';
 import { PriorityItems, PriorityMark, PriorityMenu } from './PriorityMenu.js';
 import { addDays, nextMonday } from '../lib/schedule.js';
@@ -693,13 +693,13 @@ export function nestTasks(tasks) {
 }
 
 export default function TaskList({ tasks, links, showClient, showProject, highlight = false, empty = 'Nothing here.', selectable = true }) {
-  const { selecting, lead, startButton, bar } = useTaskSelection(tasks ?? []);
+  const { selecting, lead, startButton, bar, shared } = useListSelection(tasks ?? []);
   const shown = useLeaving(tasks ?? []);
   if (!shown.length) return <p className="rounded-lg border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">{empty}</p>;
   const leavingIds = new Set(shown.filter((row) => row.leaving).map((row) => row.item.id));
   return (
     <div className="grid gap-2">
-      {selectable ? startButton : null}
+      {selectable && !shared ? startButton : null}
       <ul className="task-list">
         {nestTasks(shown.map((row) => row.item)).map(({ task, depth }) => (
           <TaskRow key={`${task.id}-${task.updated_at}`} task={task} links={links} showClient={showClient} showProject={showProject} depth={depth} highlight={highlight} selecting={selecting} lead={lead(task)} leaving={leavingIds.has(task.id)} />

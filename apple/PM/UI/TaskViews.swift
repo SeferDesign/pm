@@ -190,6 +190,8 @@ struct TaskSections: View {
     var showClient = true
     var showProject = true
     var empty = "Nothing here."
+    /// Whether the list carries its own Select button above the rows (the Tasks page puts it in its filter row instead).
+    var selectButton = true
     /// The titles of the sections folded away: tap a header to fold or unfold its group.
     @State private var folded: Set<String> = []
     /// The sections that start folded and have been opened since.
@@ -224,10 +226,12 @@ struct TaskSections: View {
             let selectable = visible.flatMap(\.allTasks)
             VStack(spacing: 0) {
                 // Select mode: tick tasks and change them together (the bar is the window's, above the page).
-                // The button is above the rows, outlined, and filled in while select mode is on; pressing it again ends it.
-                if selectable.filter({ !$0.isDone }).count > 1 {
+                // The button is above the rows, outlined, and filled in while select mode is on; pressing it again ends it. Its checkbox icon sits
+                // in the column of the rows' own checkboxes (`SelectModeButton.inLine`).
+                if selectButton, selectable.filter({ !$0.isDone }).count > 1 {
                     HStack {
                         SelectModeButton(on: session.bulk.selecting) { if session.bulk.selecting { session.bulk.stop() } else { session.bulk.begin(selectable) } }
+                            .inLine()
                         Spacer()
                     }
                     .padding(.leading, 14).padding(.vertical, 6)

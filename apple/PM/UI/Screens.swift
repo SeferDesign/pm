@@ -317,6 +317,8 @@ struct TasksScreen: View {
     @State private var assignees: [TaskAssignee] = []
     @State private var naming = false
     @State private var viewName = ""
+    /// The tasks the list shows now, as the list reports them: what select mode ticks, and whether there is more than one to select.
+    @State private var listed: [PMTask] = []
 
     private var statePicker: some View {
         RichMenuPicker(selection: $filters.state, label: "State", options: [
@@ -451,33 +453,45 @@ struct TasksScreen: View {
         assignees = await people ?? assignees
     }
 
-    /// Every filter, in one row that scrolls sideways (so it fits a phone and a Mac window alike). A filter with nothing chosen is just its
-    /// icon and opens into its value once one is chosen; the search is one too, and opens into its field.
-    private var filterRow: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                SearchChip(prompt: "Filter tasks", text: $filters.query)
-                statePicker
-                sourcePicker
-                clientPicker
-                projectPicker
-                duePicker
-                priorityPicker
-                assigneePicker
-                sortPicker
-                OptionChip(title: filters.focusOnly ? "Focus" : nil, icon: "target", on: filters.focusOnly, label: "Focus tasks only") { filters.focusOnly.toggle() }
-                    .help("Focus tasks only")
-                OptionChip(title: filters.staleOnly ? "Stale" : nil, icon: "hourglass", on: filters.staleOnly, label: "Stale tasks only") { filters.staleOnly.toggle() }
-                    .help("Stale tasks only: no activity for a while")
-                OptionChip(title: filters.unplanned ? "Unplanned" : nil, icon: "calendar-off", on: filters.unplanned, label: "Unplanned tasks only") { filters.unplanned.toggle() }
-                    .help("Only tasks with no day planned")
-                viewsMenu
-                if filters.isSet {
-                    Button("Clear") { filters = TaskFilters() }.buttonStyle(.quiet)
-                }
+    /// Every filter, as chips: a filter with nothing chosen is just its icon and opens into its value once one is chosen; the search is one too,
+    /// and opens into its field.
+    private var chips: some View {
+        HStack(spacing: 8) {
+            SearchChip(prompt: "Filter tasks", text: $filters.query)
+            statePicker
+            sourcePicker
+            clientPicker
+            projectPicker
+            duePicker
+            priorityPicker
+            assigneePicker
+            sortPicker
+            OptionChip(title: filters.focusOnly ? "Focus" : nil, icon: "target", on: filters.focusOnly, label: "Focus tasks only") { filters.focusOnly.toggle() }
+                .help("Focus tasks only")
+            OptionChip(title: filters.staleOnly ? "Stale" : nil, icon: "hourglass", on: filters.staleOnly, label: "Stale tasks only") { filters.staleOnly.toggle() }
+                .help("Stale tasks only: no activity for a while")
+            OptionChip(title: filters.unplanned ? "Unplanned" : nil, icon: "calendar-off", on: filters.unplanned, label: "Unplanned tasks only") { filters.unplanned.toggle() }
+                .help("Only tasks with no day planned")
+            viewsMenu
+            if filters.isSet {
+                Button("Clear") { filters = TaskFilters() }.buttonStyle(.quiet)
             }
-            .padding(.horizontal, 14).padding(.vertical, 8)
         }
+    }
+
+    /// One row: Select at the left and every filter at the right. When the filters do not fit beside it (a phone, a narrow window) they scroll sideways instead.
+    private var filterRow: some View {
+        HStack(spacing: 8) {
+            if listed.filter({ !$0.isDone }).count > 1 {
+                SelectModeButton(on: session.bulk.selecting) { if session.bulk.selecting { session.bulk.stop() } else { session.bulk.begin(listed) } }
+                    .inLine()
+            }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 0) { Spacer(minLength: 0); chips }
+                ScrollView(.horizontal, showsIndicators: false) { chips }
+            }
+        }
+        .padding(.horizontal, 14).padding(.vertical, 8)
     }
 
     var body: some View {
@@ -487,12 +501,13 @@ struct TasksScreen: View {
             Hairline()
             filterRow
             Hairline()
-            TaskQuery(filters: filters)
+            TaskQuery(filters: filters, listed: $listed)
         }
         .task(id: session.revision) { await loadChoices() }
         .onAppear { takeRequested() }
         .onChange(of: router.tasksState) { takeRequested() }
         .onChange(of: router.tasksRequest) { takeRequested() }
+        .onChange(of: filters) { listed = [] }
         .alert("Save view", isPresented: $naming) {
             TextField("Name", text: $viewName)
             Button("Save") { Task { await saveView() } }
@@ -505,6 +520,8 @@ struct TasksScreen: View {
 
 private struct TaskQuery: View {
     var filters: TaskFilters
+    /// Told which tasks are listed once they are, for the Select button in the filter row.
+    @Binding var listed: [PMTask]
 
     private static let sortTitles = ["due": "By due date", "updated": "By last updated", "priority": "By priority", "title": "By title"]
 
@@ -513,10 +530,13 @@ private struct TaskQuery: View {
             let found: [PMTask] = try await session.get("/tasks", query: filters.parameters(today: Day.today()))
             return filters.keeping(found)
         }) { tasks, _ in
+            let shown = sections(tasks)
             ScrollView {
                 // A sort, and stale ones (stalest first, as the server sends them), are listed as the server sends them, not by client.
-                TaskSections(sections: sections(tasks), showClient: filters.staleOnly || filters.sort != "usual", empty: filters.staleOnly ? "No stale tasks." : "No tasks match.")
+                TaskSections(sections: shown, showClient: filters.staleOnly || filters.sort != "usual", empty: filters.staleOnly ? "No stale tasks." : "No tasks match.", selectButton: false)
             }
+            .onAppear { listed = shown.flatMap(\.allTasks) }
+            .onChange(of: tasks.map(\.id)) { listed = shown.flatMap(\.allTasks) }
         }
         .id(filters)
     }

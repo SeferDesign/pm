@@ -11,6 +11,7 @@ extension CalendarEvent {
 struct EventRow: View {
     var entry: EventEntry
     @Environment(AppRouter.self) private var router
+    @Environment(AppSession.self) private var session
     /// How wide the row is, which decides its layout, as in `TaskRow`.
     @State private var width: CGFloat?
     #if !os(macOS)
@@ -89,7 +90,7 @@ struct EventRow: View {
     /// then the title, with the details under it, and the time and Join where a task's chips are.
     private func wideBody(ended: Bool) -> some View {
         HStack(spacing: 10) {
-            Color.clear.frame(width: TaskRow.leadingColumns, height: 1)
+            Color.clear.frame(width: TaskRow.leadingColumns(source: session.taskPreview.shows(.source)), height: 1)
             icon(ended: ended)
             VStack(alignment: .leading, spacing: 3) {
                 title(ended: ended).lineLimit(1)
