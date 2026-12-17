@@ -6,20 +6,52 @@ import { commentLimit, commentWriters } from './comments.js';
 import { moveToReview } from './review-on-merge.js';
 import { taskMarkdown } from './launch.js';
 
+const howToAnswer = [
+  'It is not a coding task: use web search and reading pages, and do not write code or change any files.',
+  'Look things up rather than answering from memory, and cite each source as a Markdown link.',
+  'Your whole reply is posted as a comment on the task, so write it as Markdown, start with a short summary of the answer or recommendation, then the detail (a table is good for comparing options), and add no preface or sign-off.',
+  'If the task is ambiguous, say what you assumed. If part of it cannot be done from the web, say which part.'
+].join(' ');
+
 /** What the AI is asked: the task as a document, and how to answer it. Its whole reply becomes the comment. */
 export function researchPrompt(task) {
-  const intro = [
-    'Do this task for me. It is not a coding task: use web search and reading pages, and do not write code or change any files.',
-    'Look things up rather than answering from memory, and cite each source as a Markdown link.',
-    'Your whole reply is posted as a comment on the task, so write it as Markdown, start with a short summary of the answer or recommendation, then the detail (a table is good for comparing options), and add no preface or sign-off.',
-    'If the task is ambiguous, say what you assumed. If part of it cannot be done from the web, say which part.'
-  ].join(' ');
-  return `> ${intro}\n\n${taskMarkdown(task)}\n`;
+  return `> Do this task for me. ${howToAnswer}\n\n${taskMarkdown(task)}\n`;
 }
 
-/** The comment: a line saying what it is (after the mention the source adds), then the AI's answer. */
-export function researchComment(report) {
-  return `The AI finished researching this task. Here is what it found:\n\n---\n\n${String(report).trim()}`.slice(0, commentLimit);
+/** The end of every comment the AI posts: it says how to reply, and is how pm knows a comment is the AI's (not yours, though it is posted as you). */
+export const aiSignature = 'to ask the AI more';
+const signature = `_Start a reply with \`/ai\` ${aiSignature}._`;
+
+/** Whether a comment is one the AI posted. */
+export const isAiComment = (body) => String(body || '').includes(aiSignature);
+
+const conversationKept = 12;
+const commentKept = 4000;
+
+/**
+ * What the AI is asked when you replied to it: the task, the conversation so far (its own comments as "You (the AI)", the others by
+ * their authors, the newest ones), and your message to answer now. `comments` is as a reader answers (oldest first, without the one
+ * being answered).
+ */
+export function researchReplyPrompt(task, { comments, question }) {
+  const lines = comments.slice(-conversationKept).map((comment) => {
+    const who = isAiComment(comment.body) ? 'You (the AI)' : comment.author || 'Someone';
+    const body = String(comment.body || '').trim();
+    return `### ${who}\n\n${body.length > commentKept ? `${body.slice(0, commentKept)}…` : body}`;
+  });
+  return [
+    `> You are continuing a conversation on a task. Answer the latest message below. ${howToAnswer}`,
+    taskMarkdown(task),
+    ...(lines.length ? ['## The conversation so far (oldest first)', ...lines] : []),
+    `## The message to answer now\n\n${question}`
+  ].join('\n\n') + '\n';
+}
+
+/** The comment: a line saying what it is (after the mention the source adds), then the AI's answer, then how to reply. */
+export function researchComment(report, { reply = false } = {}) {
+  const head = `${reply ? 'The AI replied:' : 'The AI finished researching this task. Here is what it found:'}\n\n---\n\n`;
+  const tail = `\n\n---\n\n${signature}`;
+  return `${head}${String(report).trim().slice(0, commentLimit - head.length - tail.length)}${tail}`;
 }
 
 /**
@@ -27,16 +59,16 @@ export function researchComment(report) {
  * the task moves to In Review. Returns what to store for the launch: `{ ok, message, url, output }`. The answer is kept either way,
  * so a comment that could not be posted still leaves it readable with the launch.
  */
-export async function finishResearch({ report, task, writeAtSource, store, fetch }) {
-  const reply = typeof report === 'string' ? report.trim() : '';
-  const output = reply ? { status: 'completed', reply } : null;
-  if (!reply) return { ok: false, message: 'The AI did not write anything', output };
+export async function finishResearch({ report, task, writeAtSource, store, fetch, reply = false }) {
+  const answer = typeof report === 'string' ? report.trim() : '';
+  const output = answer ? { status: 'completed', reply: answer } : null;
+  if (!answer) return { ok: false, message: 'The AI did not write anything', output };
   if (!task) return { ok: false, message: 'The task is gone, so there is nowhere to post the research', output };
   const add = commentWriters[task.source];
   if (!add) return { ok: false, message: `Researched, but pm cannot comment on ${task.source} tasks. The answer is kept with this launch`, output };
   let comment;
   try {
-    comment = await writeAtSource(task, async (token, credential) => add(task, researchComment(reply), { token, fetch, mention: await identify(task.source, credential, fetch).catch(() => null) }));
+    comment = await writeAtSource(task, async (token, credential) => add(task, researchComment(answer, { reply }), { token, fetch, mention: await identify(task.source, credential, fetch).catch(() => null) }));
   } catch (error) {
     return { ok: false, message: `Researched, but the comment was not posted: ${error.message}`, output };
   }
@@ -44,6 +76,6 @@ export async function finishResearch({ report, task, writeAtSource, store, fetch
   const moved = task.state === 'done' ? null : await moveToReview({ task, store, writeAtSource, fetch, markInPm: true }).catch(() => null);
   return {
     ok: true, url: comment?.url || null, output,
-    message: `Posted the research on ${task.external_id}${moved ? ' and marked it In Review' : ''}`
+    message: `Posted ${reply ? 'the reply' : 'the research'} on ${task.external_id}${moved ? ' and marked it In Review' : ''}`
   };
 }

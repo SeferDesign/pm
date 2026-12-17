@@ -393,6 +393,9 @@ export class MemoryStore {
     for (const launch of this.launches) if (launch.project_id != null && agentTypeOfAction[launch.action]) found.set(launch.project_id, agentTypeOfAction[launch.action]);
     return found;
   }
+  async hasReplyLaunch(taskId, commentId) {
+    return this.launches.some((launch) => launch.task_id === taskId && launch.action === 'research' && launch.options?.reply_to === String(commentId));
+  }
   async hasOpenLaunch(taskId, action) {
     return this.launches.some((item) => item.task_id === taskId && item.action === action && ['queued', 'running'].includes(item.status));
   }

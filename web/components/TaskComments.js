@@ -98,7 +98,7 @@ export default function TaskComments({ task }) {
         ) : (
           <p className="flex items-center justify-center gap-2 rounded-md border border-dashed border-border px-4 py-6 text-sm text-muted-foreground"><MessageSquare className="size-4" aria-hidden="true" />No comments yet.</p>
         )}
-        <MarkdownField key={round} value={draft} onChange={setDraft} ariaLabel="New comment" placeholder="Write a comment… paste a picture to add it" minHeight="6rem" />
+        <MarkdownField key={round} value={draft} onChange={setDraft} ariaLabel="New comment" placeholder="Write a comment… paste a picture to add it. Start with /ai to ask the AI" minHeight="6rem" />
         <div className="flex justify-end">
           <Button type="button" onClick={send} disabled={sending || !draft.trim()}><MessageSquare aria-hidden="true" /> {sending ? 'Sending…' : 'Comment'}</Button>
         </div>
