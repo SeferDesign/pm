@@ -4,6 +4,7 @@ import { readWithCredentials } from '../accounts.js';
 import { dayOf } from '../planning/time.js';
 import { loadPlanning, planningZone } from '../planning/settings.js';
 import { readRetainer, readRetainers } from '../retainers.js';
+import { clientSummary } from '../summary.js';
 import { clientStatuses } from '../db/store.js';
 import { clientInput, fail, projectInput, text } from './inputs.js';
 
@@ -52,6 +53,13 @@ export function clientsRoutes({ credentialsNow, fetch, findClient, makeRepo, oau
   v1.get('/clients/:ref/retainer', async (req, res) => {
     const client = await findClient(req.params.ref);
     res.json(await readRetainer(client, await retainerContext(req)));
+  });
+  // The client's week as text: done, in progress, waiting, coming up, and one line on the retainer's hours when Biz can be read. `days` is
+  // how far back (and ahead) to look.
+  v1.get('/clients/:ref/summary', async (req, res) => {
+    const client = await findClient(req.params.ref);
+    const retainer = client.retainer_hours ? await retainerContext(req).then((context) => readRetainer(client, context)).catch(() => null) : null;
+    res.json(await clientSummary(store, client, { days: Math.min(Math.max(Number(req.query.days) || 7, 1), 90), retainer }));
   });
   // Every client's retainer at once, behind pace first, each with the `warning` worth a notification (`overrun` or `under`). Clients without
   // a retainer are not listed; one Biz cannot say anything about is, last, with its `reason`.

@@ -281,6 +281,7 @@ struct ClientDetailScreen: View {
     var slug: String
     @State private var summary: String?
     @State private var editing: Client?
+    @State private var showingSummary = false
 
     var body: some View {
         Loaded(load: { [slug] session in try await session.get("/clients/\(slug)") as ClientDetail }, syncScope: { _ in ["client": slug] }) { detail, _ in
@@ -290,6 +291,7 @@ struct ClientDetailScreen: View {
                     #if !os(macOS)
                     HStack(spacing: 8) {
                         Button { editing = detail.client } label: { Label("Edit", icon: "pencil") }.buttonStyle(.quiet)
+                        Button { showingSummary = true } label: { Label("Week's summary", icon: "file-text") }.buttonStyle(.quiet)
                         Button { Task { await copySummary() } } label: { Label("Copy the week's summary", icon: "clipboard") }.buttonStyle(.quiet)
                     }
                     #endif
@@ -315,6 +317,7 @@ struct ClientDetailScreen: View {
             .toolbar {
                 ToolbarItemGroup(placement: .primaryAction) {
                     Button { editing = detail.client } label: { Label("Edit", icon: "pencil").labelStyle(.titleAndIcon) }.help("Edit the client")
+                    Button { showingSummary = true } label: { Label("Week's summary", icon: "file-text").labelStyle(.titleAndIcon) }.help("Read the week's summary")
                     Button { Task { await copySummary() } } label: { Label("Copy the week's summary", icon: "clipboard").labelStyle(.titleAndIcon) }
                 }
             }
@@ -322,6 +325,7 @@ struct ClientDetailScreen: View {
         }
         .newTaskToolbar()
         .sheet(item: $editing) { client in ClientFormView(client: client).environment(session) }
+        .sheet(isPresented: $showingSummary) { ClientSummarySheet(slug: slug).environment(session) }
     }
 
     private func copySummary() async {
@@ -332,5 +336,65 @@ struct ClientDetailScreen: View {
         } catch {
             session.show(.failure, error.localizedDescription)
         }
+    }
+}
+
+/// A client's week as the update the web app's Summary tab shows and copies: done, in progress, waiting, coming up, and one line on the
+/// retainer's hours when Biz could be read. The text is the server's, so what you read here is what you paste.
+struct ClientSummarySheet: View {
+    @Environment(AppSession.self) private var session
+    @Environment(\.dismiss) private var dismiss
+    var slug: String
+    @State private var days = 7
+    @State private var summary: ClientSummary?
+    @State private var failure: String?
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 10) {
+                Text("Week's summary").font(Theme.heading).foregroundStyle(Theme.primary)
+                Spacer()
+                Picker("Look back", selection: $days) {
+                    Text("7 days").tag(7)
+                    Text("14 days").tag(14)
+                    Text("30 days").tag(30)
+                }
+                .pickerStyle(.segmented).labelsHidden().fixedSize()
+                Button { copy() } label: { Label("Copy as markdown", icon: "clipboard").labelStyle(.titleAndIcon) }
+                    .buttonStyle(.quiet).disabled(summary == nil)
+                Button("Done") { dismiss() }.keyboardShortcut(.cancelAction).buttonStyle(.quiet)
+            }
+            .padding(12)
+            Hairline()
+            ScrollView {
+                Group {
+                    if let summary {
+                        Text(summary.markdown).font(Theme.mono).foregroundStyle(Theme.primary).textSelection(.enabled)
+                    } else if let failure {
+                        Text(failure).font(Theme.small).foregroundStyle(Theme.danger)
+                    } else {
+                        ProgressView().controlSize(.small)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading).padding(16)
+            }
+        }
+        #if os(macOS)
+        .frame(width: 560, height: 560)
+        #endif
+        .task(id: days) {
+            do {
+                summary = try await session.get("/clients/\(APIClient.segment(slug))/summary", query: ["days": String(days)])
+                failure = nil
+            } catch {
+                failure = error.localizedDescription
+            }
+        }
+    }
+
+    private func copy() {
+        guard let summary else { return }
+        Pasteboard.copy(summary.markdown)
+        session.show(.success, "Copied the week's summary")
     }
 }

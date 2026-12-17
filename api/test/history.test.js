@@ -93,8 +93,38 @@ test('a client\'s week reads as an update: what finished, what is under way, wha
   assert.deepEqual(summary.finished.map((task) => task.title), ['Shipped it']);
   assert.equal(summary.markdown, [
     '# Acme Co: Dec 2 to Dec 9', '', '## Done', '', '- Shipped it (Site)', '', '## In progress', '', '- Working on it', '',
-    '## Coming up', '', '- Later (Site) (due Dec 12)', ''
+    '## Waiting', '', '- Nothing', '', '## Coming up', '', '- Later (Site) (due Dec 12)', ''
   ].join('\n'));
+});
+
+test('a client\'s summary lists what is waiting (on whom, since when, follow-up day) and one retainer line when Biz was read', async () => {
+  const { clientSummary, summaryMarkdown, retainerLine } = await import('../src/summary.js');
+  const store = new MemoryStore();
+  const client = await store.createClient({ slug: 'acme', name: 'Acme Co' });
+  await store.createProject({ client_id: client.id, slug: 'site', name: 'Site' });
+  const now = new Date('2026-12-09T12:00:00Z');
+  const base = { client_id: client.id, source: 'linear', scope: 's', seen_at: 'zzz', status: 'Todo', state: 'open' };
+  await store.upsertTask({ ...base, external_id: 'A-1', title: 'Quote sent', project_id: 1, due_date: '2026-12-10' });
+  await store.upsertTask({ ...base, external_id: 'A-2', title: 'Working on it', project_id: null, state: 'active' });
+  await store.updateTask(1, { hold: 'waiting', hold_status: 'Todo', hold_note: 'Dana', hold_since: '2026-12-08T10:00:00Z', follow_up_on: '2026-12-14' });
+  const pace = { available: true, period: 'monthly', used_minutes: 22 * 60, retainer_minutes: 30 * 60, pace: 'on_track', over: false };
+  const summary = await clientSummary(store, client, { now, retainer: pace });
+  assert.deepEqual(summary.waiting.map((task) => task.title), ['Quote sent']);
+  assert.deepEqual(summary.active.map((task) => task.title), ['Working on it']);
+  assert.deepEqual(summary.upcoming, []);
+  assert.equal(summary.retainer, pace);
+  assert.equal(summary.markdown, [
+    '# Acme Co: Dec 2 to Dec 9', '', 'Hours: 22h of 30h used this month, on track', '', '## Done', '', '- Nothing', '', '## In progress', '', '- Working on it', '',
+    '## Waiting', '', '- Quote sent (Site) (on Dana, since Dec 8, follow up Dec 14)', '', '## Coming up', '', '- Nothing', ''
+  ].join('\n'));
+  // No line when Biz could not be read, nothing waiting prints "Nothing", and the pace reads in words.
+  const unread = await clientSummary(store, client, { now, retainer: { available: false, reason: 'Connect Biz' } });
+  assert.equal(unread.retainer, null);
+  assert.doesNotMatch(unread.markdown, /Hours:/);
+  assert.equal(retainerLine({ ...pace, period: 'weekly', pace: 'behind', used_minutes: 90, retainer_minutes: 1200 }), 'Hours: 1.5h of 20h used this week, behind pace');
+  assert.equal(retainerLine({ ...pace, used_minutes: 36 * 60, over: true }), 'Hours: 36h of 30h used this month, over the retainer');
+  assert.equal(retainerLine(null), null);
+  assert.match(summaryMarkdown({ client, since: '2026-12-02', until: '2026-12-09', finished: [], active: [], upcoming: [] }), /## Waiting\n\n- Nothing\n/);
 });
 
 test('pull requests can be listed on their own', async () => {
