@@ -1,0 +1,14 @@
+/**
+ * The Workflows, in one list: what the palette offers, what the buttons on other pages say and where they go. A new Workflow is one
+ * line here (and its page), so the palette, the pages and the docs say the same thing. `group` is where the palette lists it: `Create`
+ * (starts something) or `Commands` (opens a routine).
+ */
+export const workflows = [
+  { key: 'new-meeting', label: 'New Meeting', hint: 'Start a note for a meeting', href: '/workflows/meeting', words: 'agenda call notes', group: 'Create' },
+  { key: 'onboard-client', label: 'Onboard Client', hint: 'Set up a new client or project', href: '/workflows/onboarding', words: 'onboarding setup', group: 'Create' }
+];
+
+export const workflowByKey = (key) => workflows.find((item) => item.key === key) || null;
+
+/** The Workflows the palette lists in `group`, as palette items. */
+export const workflowItems = (group) => workflows.filter((item) => item.group === group).map(({ group: _group, ...item }) => item);

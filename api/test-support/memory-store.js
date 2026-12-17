@@ -216,9 +216,10 @@ export class MemoryStore {
   async deleteStaleScopes(source, liveScopes) {
     this.tasks = this.tasks.filter((task) => task.source !== source || liveScopes.includes(task.scope));
   }
-  async listTasks({ projectId, clientId, state = 'open', scheduled, finishedSince, kind, linkedPullRequests = false, agents = false, agentsWaiting = false, assigned = false, stale = null, q, due, today = new Date().toISOString().slice(0, 10), priority, assignee, unplanned = false, sort } = {}) {
+  async listTasks({ projectId, clientId, state = 'open', scheduled, finishedSince, kind, linkedPullRequests = false, agents = false, agentsWaiting = false, assigned = false, stale = null, q, due, today = new Date().toISOString().slice(0, 10), priority, assignee, unplanned = false, sort, activeClients = false } = {}) {
     const decorated = this.tasks.map((task) => this.decorate(task));
     const found = decorated.filter((task) => (!projectId || task.project_id === projectId) && (!clientId || task.client_id === clientId)
+      && (!activeClients || (this.clients.find((client) => client.id === task.client_id)?.status ?? 'active') === 'active')
       && (state === 'all' || (state === 'open' ? task.state !== 'done' : task.state === state))
       && (!q || [task.title, task.external_id, task.section].some((value) => String(value || '').toLowerCase().includes(String(q).toLowerCase())))
       && (!kind || task.kind === kind)

@@ -116,7 +116,8 @@ export function createNotifier({
   /** Clients whose retainer is heading for an overrun or for under-use (see `retainerWarning`), told once per client, period and kind. */
   async function scanRetainers(state, { force = false } = {}) {
     if (!force && now().getTime() - (state.retainers_checked_at || 0) < retainerCheckMs) return 0;
-    const clients = (await store.listClients()).filter((client) => client.retainer_hours && client.biz_client_id);
+    // A paused client is not worked on, so it being behind pace is not a warning.
+    const clients = (await store.listClients({ status: 'active' })).filter((client) => client.retainer_hours && client.biz_client_id);
     if (!clients.length) return 0;
     const chosen = await store.getSetting('biz_environment');
     if (chosen || !oauth.biz) oauth.biz = bizEndpoints(chosen);
