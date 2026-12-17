@@ -220,6 +220,14 @@ struct TaskSection: Identifiable {
     var count: Int { entries?.count ?? tasks.count + events.count }
 }
 
+/// A row's identity within its section. A task can be listed under two headers at once (an agent's task is also In progress or in Focus),
+/// and a lazy stack that sees one id twice draws one of the rows as blank space, so each row's id carries its section's.
+private struct Scoped<Item: Identifiable>: Identifiable {
+    var section: String
+    var item: Item
+    var id: String { "\(section)/\(item.id)" }
+}
+
 struct TaskSections: View {
     @Environment(AppRouter.self) private var router
     var sections: [TaskSection]
@@ -249,8 +257,8 @@ struct TaskSections: View {
                     Section {
                         if !isFolded(section) {
                             if let entries = section.entries {
-                                ForEach(entries) { entry in
-                                    switch entry {
+                                ForEach(entries.map { Scoped(section: section.id, item: $0) }) { scoped in
+                                    switch scoped.item {
                                     case .event(let event):
                                         EventRow(entry: event)
                                     case .task(let task, _):
@@ -261,11 +269,12 @@ struct TaskSections: View {
                                     Divider().overlay(Theme.divider)
                                 }
                             }
-                            ForEach(section.events) { entry in
-                                EventRow(entry: entry)
+                            ForEach(section.events.map { Scoped(section: section.id, item: $0) }) { scoped in
+                                EventRow(entry: scoped.item)
                                 Divider().overlay(Theme.divider)
                             }
-                            ForEach(section.tasks) { task in
+                            ForEach(section.tasks.map { Scoped(section: section.id, item: $0) }) { scoped in
+                                let task = scoped.item
                                 TaskRow(task: task, showClient: showClient, showProject: showProject, isSelected: router.selectedTaskID == task.id)
                                     .onTapGesture { router.select(task) }
                                     .contextMenu { TaskMenu(task: task) }
