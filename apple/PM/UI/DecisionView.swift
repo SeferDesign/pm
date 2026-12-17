@@ -66,7 +66,7 @@ struct DecisionView: View {
             Button { queue.goBack() } label: { HStack(spacing: 6) { Lucide("chevron-left", size: 12); Text("Back"); ShortcutHint(text: "⌘←") } }
                 .buttonStyle(.quiet).disabled(!queue.canMove).keyboardShortcut(.leftArrow, modifiers: .command).help("Previous item (⌘←)")
             Spacer()
-            Button { queue.skip() } label: { HStack(spacing: 6) { Text("Skip"); ShortcutHint(text: "⌘→"); Lucide("chevron-right", size: 12) } }
+            Button { queue.skip() } label: { HStack(spacing: 6) { ShortcutHint(text: "⌘→"); Text("Skip"); Lucide("chevron-right", size: 12) } }
                 .buttonStyle(.quiet).disabled(!queue.canMove).keyboardShortcut(.rightArrow, modifiers: .command).help("Skip: it comes back at the end (⌘→)")
                 .accessibilityLabel("Skip to the next item")
         }

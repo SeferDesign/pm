@@ -252,7 +252,7 @@ export default function DecisionMode({ sections, autoStart = false }) {
               <div key={front.key} aria-live="polite"><Card item={front} onDecided={() => setQueue(decided)} /></div>
               <div className="flex items-center justify-between border-t border-border pt-3">
                 <Button type="button" variant="ghost" size="sm" disabled={left < 2} onClick={() => setQueue(wentBack)} aria-label="Previous item" title="Previous item (⌘←)"><ChevronLeft aria-hidden="true" /> Back <Kbd>⌘←</Kbd></Button>
-                <Button type="button" variant="ghost" size="sm" disabled={left < 2} onClick={() => setQueue(skipped)} aria-label="Skip to the next item" title="Skip: it comes back at the end (⌘→)">Skip <Kbd>⌘→</Kbd><ChevronRight aria-hidden="true" /></Button>
+                <Button type="button" variant="ghost" size="sm" disabled={left < 2} onClick={() => setQueue(skipped)} aria-label="Skip to the next item" title="Skip: it comes back at the end (⌘→)"><Kbd>⌘→</Kbd> Skip<ChevronRight aria-hidden="true" /></Button>
               </div>
             </>
           ) : (
