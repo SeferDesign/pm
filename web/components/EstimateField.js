@@ -6,7 +6,7 @@ import { durationText } from '../lib/format.js';
 import RichSelect from './RichSelect.js';
 
 /**
- * A task's own page: one small chip, as New Task has it, saying the size ("M") or "Estimate" while there is none, with the sizes (XS 15
+ * A task's own page: one small chip, as New Task has it, saying the size ("M") or "None" while there is none (the row's label already says Estimate), with the sizes (XS 15
  * minutes to XL 240) and **No estimate** in its menu. A length that is no size (the planner's, or the source's, which is said) is the chip's
  * text. `onChange` gets the new minutes, or null for none.
  */
@@ -14,7 +14,7 @@ export function EstimateField({ task, onChange }) {
   const minutes = task.estimate_minutes || null;
   const size = estimateSizeOf(minutes);
   const other = size === null ? estimateText(task) : null;
-  const placeholder = other ? `${other}${minutes ? '' : ' · source'}` : 'Estimate';
+  const placeholder = other ? `${other}${minutes ? '' : ' · source'}` : 'None';
   const options = [
     ...estimateSizes.map((item) => ({ value: item.size, label: item.size, description: durationText(item.minutes), icon: <Clock /> })),
     ...(minutes ? [{ value: 'none', label: 'No estimate', icon: <X /> }] : [])

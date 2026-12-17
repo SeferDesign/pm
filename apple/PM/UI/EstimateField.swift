@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// A task's own page: one small chip, as New Task has it, saying the size ("M") or "Estimate" while there is none, with the sizes (XS 15
+/// A task's own page: one small chip, as New Task has it, saying the size ("M") or "None" while there is none (the row's label already says Estimate), with the sizes (XS 15
 /// minutes to XL 240) and *No estimate* in its menu. A length that is no size (the planner's own, or the source's, which is said) is the
 /// chip's text. Only in pm.
 struct EstimateField: View {
@@ -17,7 +17,7 @@ struct EstimateField: View {
                                           set: { minutes in Task { _ = await session.update(task, estimateMinutes: .some(minutes > 0 ? minutes : nil)) } }),
                        options: EstimateSize.allCases.map { .init($0.minutes, $0.title, detail: Clock.duration($0.minutes), mark: .symbol("clock")) }
                            + (task.estimateMinutes == nil ? [] : [.init(-1, "No estimate", mark: .symbol("x"))]),
-                       placeholder: other ?? "Estimate")
+                       placeholder: other ?? "None")
             .fixedSize()
             .help(task.estimateMinutes == nil && other != nil ? "Estimated at its source" : "How long it is expected to take. Only in pm.")
     }
