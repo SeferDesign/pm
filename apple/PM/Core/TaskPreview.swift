@@ -67,8 +67,10 @@ nonisolated struct TaskPreview: Equatable, Sendable {
     }
 }
 
-/// `GET` and `PATCH /preferences`, as far as the task preview goes.
+/// `GET` and `PATCH /preferences`, as far as the task preview and the saved Tasks views go.
 nonisolated struct TaskPreviewPreferences: Decodable, Sendable {
     var taskPreview: [String: Bool]?
+    /// The Tasks page's saved views (a server that does not know them leaves this out).
+    var savedViews: [SavedTaskView]?
     var preview: TaskPreview { TaskPreview(taskPreview) }
 }

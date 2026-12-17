@@ -1,5 +1,5 @@
 // How each person has pm set up, saved with them (one setting per person, `preferences_user_<id>`): which sidebar sections
-// are folded away, which terminal and editor open on their Mac, where their Mac serves iPhone builds, and what a task's row shows.
+// are folded away, which terminal and editor open on their Mac, where their Mac serves iPhone builds, what a task's row shows, and the Tasks page views they saved.
 // A shared token with no person behind it uses one shared set.
 
 /** The sidebar's sections, as the web app and the Apple apps name them. */
@@ -15,6 +15,9 @@ export const taskPreviewItems = ['agent', 'pull_request', 'client', 'project', '
 
 /** Every item with its choice: on unless the person turned it off. */
 export const taskPreviewOf = (saved) => Object.fromEntries(taskPreviewItems.map((item) => [item, saved?.[item] !== false]));
+
+/** The saved views as kept: only well-formed ones (a stored list can be from an older build, or damaged). */
+const savedViewsOf = (saved) => (Array.isArray(saved) ? saved.filter((view) => view && typeof view.id === 'string' && typeof view.name === 'string' && view.filters && typeof view.filters === 'object').map(({ id, name, filters }) => ({ id, name, filters })) : []);
 
 /**
  * The origin of a build served on a tailnet (`https://my-mac.my-tailnet.ts.net:38443`) from what a client sent, or null for anything
@@ -52,6 +55,8 @@ export async function readPreferences(store, userId) {
     // Where this person's Mac serves iPhone builds on the tailnet (`make send-iphone` tells pm), or null.
     build_url: tailnetOrigin(saved.build_url),
     task_preview: taskPreviewOf(saved.task_preview),
+    // The Tasks page's filters and sort, kept under a name: [{ id, name, filters }] (task-filters.js).
+    saved_views: savedViewsOf(saved.saved_views),
     task_preview_items: taskPreviewItems
   };
 }
@@ -65,6 +70,7 @@ export async function savePreferences(store, userId, changes) {
     editor_app: saved.editor_app,
     build_url: saved.build_url,
     task_preview: saved.task_preview,
+    saved_views: saved.saved_views,
     ...changes
   };
   await store.setSetting(preferencesName(userId), JSON.stringify(Object.fromEntries(Object.entries(next).filter(([, value]) => value !== undefined))));

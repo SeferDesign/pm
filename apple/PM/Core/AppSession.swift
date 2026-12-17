@@ -172,6 +172,8 @@ final class AppSession {
     var deleteRequest: PMTask?
     /// What a task's row shows, as the person chose (Settings → Appearance → Tasks → Preview); read with the overview.
     var taskPreview = TaskPreview()
+    /// The Tasks page's saved views, kept for the person at the server (read with the preferences, listed on Tasks and in the launcher).
+    var savedViews: [SavedTaskView] = []
     /// The projects, for the menu that moves a task to another one.
     private(set) var projects: [Project] = []
     /// A sync is running, so the sidebar shows it in progress and a second one is not started.
@@ -202,6 +204,18 @@ final class AppSession {
         try await client().get(path, query: query)
     }
 
+    /// Keeps the Tasks page's views (the whole list, as the server replaces it) and shows what it saved; a failure says so and keeps the old list.
+    func saveViews(_ views: [SavedTaskView]) async -> Bool {
+        do {
+            let saved: TaskPreviewPreferences = try await client().send("PATCH", "/preferences", body: ["saved_views": views])
+            if let kept = saved.savedViews { savedViews = kept }
+            return true
+        } catch {
+            show(.failure, error.localizedDescription)
+            return false
+        }
+    }
+
     func loadOverview() async {
         do {
             // The overview, the projects, the preferences and what needs attention are asked for together, not one after another: on a
@@ -214,7 +228,10 @@ final class AppSession {
             overviewError = nil
             needsSignIn = false
             if let foundProjects = await foundProjects { projects = foundProjects }
-            if let saved = await saved { taskPreview = saved.preview }
+            if let saved = await saved {
+                taskPreview = saved.preview
+                if let views = saved.savedViews { savedViews = views }
+            }
             await attention
             refreshWidget()
         } catch {

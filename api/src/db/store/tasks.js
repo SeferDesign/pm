@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import { clearedHold } from '../../holds.js';
 import { notPlannedPattern } from '../../outcome.js';
+import { dueSql, prioritySql, sortSql } from '../../task-filters.js';
 import { sqlTime, externalKey, presentTask, presentListedTask, taskSelect, taskOrder, finishedOrder, hideLinkedPullRequests, taskActivitySql, idleDays } from './shared.js';
 
 // Columns that hold JSON: MySQL may write the same value back in another order or spacing, so they are compared by what they hold.
@@ -48,8 +49,10 @@ export const tasksMethods = {
    * since focused, planned, started or put an agent on them. `attention` (today, as a day) keeps open tasks that might need you: in review
    * (by pm's mark or a status that reads so), with a planned or due day before it, or waiting with the follow-up day come. That is a little
    * wider than the truth (a waiting task is not overdue): attention.js narrows it with `attentionOf`.
+   * The Tasks page's own filters (task-filters.js): `due` (overdue, today, week or none, as of `today`, a day), `priority`, `assignee` (a name,
+   * or `none`), `unplanned` (no day planned for it) and `sort` (due, updated, priority or title, which replaces the usual order).
    */
-  async listTasks({ clientId, projectId, source, state = 'open', focus, q, scheduled, finishedSince, kind, linkedPullRequests = false, agents = false, agentsWaiting = false, assigned = false, attention = null, stale = null, limit = 500 } = {}) {
+  async listTasks({ clientId, projectId, source, state = 'open', focus, q, scheduled, finishedSince, kind, linkedPullRequests = false, agents = false, agentsWaiting = false, assigned = false, attention = null, stale = null, due, today = localToday(), priority, assignee, unplanned = false, sort, limit = 500 } = {}) {
     const where = ["c.status <> 'done'", "(p.id IS NULL OR p.status <> 'done')"];
     const values = [];
     if (attention) {
@@ -75,6 +78,11 @@ export const tasksMethods = {
       values.push(notPlannedPattern);
     } else if (state && state !== 'all') { where.push('t.state = ?'); values.push(state); }
     if (focus) where.push('t.focus = TRUE');
+    if (due) { const found = dueSql(due, today); where.push(found.sql); values.push(...found.values); }
+    if (priority) { const found = prioritySql(priority); where.push(found.sql); values.push(...found.values); }
+    if (assignee === 'none') where.push('(t.assignees IS NULL OR JSON_LENGTH(t.assignees) = 0)');
+    else if (assignee) { where.push('JSON_CONTAINS(t.assignees, JSON_QUOTE(?))'); values.push(String(assignee)); }
+    if (unplanned) where.push('t.planned_for IS NULL');
     if (stale) {
       const cutoff = new Date(Date.now() - Number(stale) * 86_400_000);
       where.push("t.state IN ('open', 'active')", 't.focus = FALSE', `${taskActivitySql} < ?`, '(t.planned_for IS NULL OR t.planned_for < ?)',
@@ -89,8 +97,17 @@ export const tasksMethods = {
     }
     values.push(Math.min(Number(limit) || 500, 2000));
     const finished = ['done', 'completed', 'not_planned'].includes(state);
-    const rows = await this.query(`${taskSelect} WHERE ${where.join(' AND ')} ${finished ? finishedOrder : stale ? `ORDER BY ${taskActivitySql}, t.id` : taskOrder} LIMIT ?`, values);
+    const rows = await this.query(`${taskSelect} WHERE ${where.join(' AND ')} ${sort ? sortSql(sort, taskActivitySql) : finished ? finishedOrder : stale ? `ORDER BY ${taskActivitySql}, t.id` : taskOrder} LIMIT ?`, values);
     return rows.map(presentListedTask).map((task) => (stale ? { ...task, idle_days: idleDays(task) } : task));
+  },
+
+  /** Who open tasks are assigned to, with how many each has, the most first: what the Tasks page's assignee filter offers. */
+  async listAssignees() {
+    const rows = await this.query(`SELECT who.name AS name, COUNT(*) AS count FROM tasks t JOIN clients c ON c.id = t.client_id LEFT JOIN projects p ON p.id = t.project_id,
+      JSON_TABLE(t.assignees, '$[*]' COLUMNS (name VARCHAR(255) PATH '$')) who
+      WHERE c.status <> 'done' AND (p.id IS NULL OR p.status <> 'done') AND t.state IN ('open', 'active') AND who.name IS NOT NULL AND who.name <> '' AND ${hideLinkedPullRequests}
+      GROUP BY who.name ORDER BY count DESC, who.name`);
+    return rows.map((row) => ({ name: row.name, count: Number(row.count) }));
   },
 
   /** What search matches tasks on (id, title, external id, section), every task listTasks would show, in its order. Cheap to read. */

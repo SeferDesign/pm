@@ -312,14 +312,14 @@ struct TodayPlanCard: View {
 struct TasksScreen: View {
     @Environment(AppSession.self) private var session
     @Environment(AppRouter.self) private var router
-    @State private var state = "open"
-    @State private var source = "all"
-    @State private var focusOnly = false
-    @State private var staleOnly = false
-    @State private var query = ""
+    @State private var filters = TaskFilters()
+    @State private var clients: [Client] = []
+    @State private var assignees: [TaskAssignee] = []
+    @State private var naming = false
+    @State private var viewName = ""
 
     private var statePicker: some View {
-        RichMenuPicker(selection: $state, options: [
+        RichMenuPicker(selection: $filters.state, options: [
             .init("open", "Open", mark: .symbol("circle")), .init("active", "In progress", mark: .symbol("circle-dot", Theme.accent)),
             .init("waiting", "Waiting", mark: .symbol("hourglass", Theme.secondary)), .init("snoozed", "Snoozed", mark: .symbol("moon", Theme.accent)), .init("in_review", "In review", mark: .symbol("eye", Theme.accent)),
             .init("done", "Closed", mark: .symbol("circle-check", Theme.success)),
@@ -329,42 +329,180 @@ struct TasksScreen: View {
     }
 
     private var sourcePicker: some View {
-        RichMenuPicker(selection: $source, options: [
+        RichMenuPicker(selection: $filters.source, options: [
             .init("all", "Every source", mark: .symbol("layers")), .init("github", "GitHub", mark: .source("github")),
             .init("clickup", "ClickUp", mark: .source("clickup")), .init("linear", "Linear", mark: .source("linear")),
             .init("jira", "Jira", mark: .source("jira")), .init("bitbucket", "Bitbucket", mark: .source("bitbucket"))
         ]).fixedSize()
     }
 
-    /// The launcher's "Waiting on others" opens this page on that state.
-    private func takeRequestedState() {
+    private var clientPicker: some View {
+        RichMenuPicker(selection: $filters.client, options: [.init("all", "Every client", mark: .symbol("users"))]
+                       + clients.map { .init($0.slug, $0.name, mark: .color(Color(hex: $0.color))) }).fixedSize()
+    }
+
+    private var projectPicker: some View {
+        // A client's own projects once one is chosen.
+        let projects = session.projects.filter { filters.client == "all" || $0.clientSlug == filters.client }
+        return RichMenuPicker(selection: $filters.project, options: [.init("all", "Every project", mark: .symbol("folder-kanban"))]
+                              + projects.map { .init(String($0.id), $0.name, detail: filters.client == "all" ? $0.clientName : nil, mark: .color(Color(hex: $0.clientColor))) }).fixedSize()
+    }
+
+    private var duePicker: some View {
+        RichMenuPicker(selection: $filters.due, options: [
+            .init("all", "Any due date", mark: .symbol("calendar-clock")), .init("overdue", "Overdue", mark: .symbol("calendar-x", Theme.danger)),
+            .init("today", "Due today", mark: .symbol("calendar-check")), .init("week", "Due this week", mark: .symbol("calendar-range")),
+            .init("none", "No due date", mark: .symbol("calendar-off"))
+        ]).fixedSize()
+    }
+
+    private var priorityPicker: some View {
+        RichMenuPicker(selection: $filters.priority, options: [
+            .init("all", "Any priority", mark: .symbol("signal-high")), .init("urgent", "Urgent", mark: .symbol("siren", Theme.danger)),
+            .init("high", "High", mark: .symbol("signal-high", Theme.inProgress)), .init("medium", "Medium", mark: .symbol("signal-medium")),
+            .init("low", "Low", mark: .symbol("signal-low")), .init("none", "No priority", mark: .symbol("signal-zero", Theme.tertiary))
+        ]).fixedSize()
+    }
+
+    private var assigneePicker: some View {
+        // The one chosen stays in the list even when nobody has open tasks for them now (a saved view can name them).
+        var names = assignees.map(\.name)
+        if filters.assignee != "all", filters.assignee != "none", !names.contains(filters.assignee) { names.insert(filters.assignee, at: 0) }
+        return RichMenuPicker(selection: $filters.assignee, options: [.init("all", "Anyone", mark: .symbol("user")), .init("none", "Unassigned", mark: .symbol("user-round-x"))]
+                              + names.map { .init($0, $0, mark: .symbol("user-round")) }).fixedSize()
+    }
+
+    private var sortPicker: some View {
+        RichMenuPicker(selection: $filters.sort, options: [
+            .init("usual", "Usual order", mark: .symbol("arrow-up-down")), .init("due", "By due date", mark: .symbol("calendar-clock")),
+            .init("updated", "By last updated", mark: .symbol("clock")), .init("priority", "By priority", mark: .symbol("signal-high")),
+            .init("title", "By title", mark: .symbol("arrow-down-a-z"))
+        ]).fixedSize()
+    }
+
+    /// The saved views: choose one to apply it, save what is showing, or delete one. Its title is the view the filters are exactly, when they are.
+    private var viewsMenu: some View {
+        let current = session.savedViews.first { filters.matches($0) }
+        return Menu {
+            if !session.savedViews.isEmpty {
+                Section {
+                    ForEach(session.savedViews) { view in
+                        Button(view.name, icon: view.id == current?.id ? "check" : "bookmark") { filters = TaskFilters(saved: view.filters) }
+                    }
+                }
+            }
+            Section {
+                Button("Save view…", icon: "bookmark-plus") { viewName = ""; naming = true }.disabled(!filters.isSet)
+                if !session.savedViews.isEmpty {
+                    Menu {
+                        ForEach(session.savedViews) { view in
+                            Button(view.name, icon: "trash-2", role: .destructive) { Task { _ = await session.saveViews(session.savedViews.filter { $0.id != view.id }) } }
+                        }
+                    } label: { Label("Delete view", menuIcon: "trash-2") }
+                }
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Lucide("bookmark", size: 14).foregroundStyle(Theme.secondary)
+                Text(current?.name ?? "Views").lineLimit(1)
+                Lucide("chevron-down", size: 12).foregroundStyle(Theme.tertiary)
+            }
+            // Drawn as the pickers beside it are, a hairline box.
+            .font(Theme.body).foregroundStyle(Theme.primary)
+            .padding(.horizontal, 8).frame(minHeight: 24)
+            .background(current != nil ? Theme.accent.opacity(0.12) : Theme.hover, in: RoundedRectangle(cornerRadius: 6))
+            .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(current != nil ? Theme.accent.opacity(0.45) : Theme.divider, lineWidth: 1))
+        }
+        .menuStyle(.borderlessButton).menuIndicator(.hidden).menuIcons().fixedSize()
+        .accessibilityLabel("Saved views")
+    }
+
+    /// Saves what is showing under the name (a name already used is replaced, as on the web).
+    private func saveView() async {
+        let name = viewName.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        guard !name.isEmpty else { return }
+        var views = session.savedViews
+        if let same = views.firstIndex(where: { $0.name.lowercased() == name.lowercased() }) {
+            views[same].name = name
+            views[same].filters = filters.saved
+        } else {
+            views.append(SavedTaskView(id: "", name: name, filters: filters.saved))
+        }
+        if await session.saveViews(views) { session.show(.success, "Saved \(name)") }
+    }
+
+    /// The launcher's saved views, and "Waiting on Others", open this page on filters.
+    private func takeRequested() {
+        if let request = router.tasksRequest {
+            filters = request
+            router.tasksRequest = nil
+        }
         guard let requested = router.tasksState else { return }
-        state = requested
+        filters.state = requested
         router.tasksState = nil
+    }
+
+    private func loadChoices() async {
+        async let found: [Client]? = try? session.get("/clients")
+        async let people: [TaskAssignee]? = try? session.get("/tasks/assignees")
+        clients = await found ?? clients
+        assignees = await people ?? assignees
+    }
+
+    /// The filters beyond state and source: one row that scrolls sideways, so it fits a phone and a Mac window alike.
+    private var filterRow: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 10) {
+                clientPicker
+                projectPicker
+                duePicker
+                priorityPicker
+                assigneePicker
+                OptionChip(title: "Unplanned", icon: "calendar-off", on: filters.unplanned, label: "Unplanned tasks only") { filters.unplanned.toggle() }
+                    .help("Only tasks with no day planned")
+                sortPicker
+                viewsMenu
+                if filters.isSet {
+                    Button("Clear") { filters = TaskFilters() }.buttonStyle(.quiet)
+                }
+            }
+            .padding(.horizontal, 14).padding(.vertical, 8)
+        }
     }
 
     var body: some View {
         VStack(spacing: 0) {
-            // On the Mac the filters are in the window's toolbar; the iPhone and iPad keep them in the title row.
+            // On the Mac the state and source filters are in the window's toolbar; the iPhone and iPad keep them in the title row.
             PageTitle(title: "Tasks") {
                 #if !os(macOS)
                 HStack(spacing: 8) {
                     statePicker
                     sourcePicker
-                    Toggle(isOn: $focusOnly) { Lucide("target") }.toggleStyle(.button).help("Focus tasks only").accessibilityLabel("Focus tasks only")
-                    Toggle(isOn: $staleOnly) { Lucide("hourglass") }.toggleStyle(.button).help("Stale tasks only: no activity for a while").accessibilityLabel("Stale tasks only")
+                    Toggle(isOn: $filters.focusOnly) { Lucide("target") }.toggleStyle(.button).help("Focus tasks only").accessibilityLabel("Focus tasks only")
+                    Toggle(isOn: $filters.staleOnly) { Lucide("hourglass") }.toggleStyle(.button).help("Stale tasks only: no activity for a while").accessibilityLabel("Stale tasks only")
                 }
                 #endif
             }
             Hairline()
             // The filter box is the app's own, in a row of its own as Projects' and Notes' are, not the system's search field in the toolbar
             // (which sat after Search and New task and read as a second Search).
-            SearchField(prompt: "Filter tasks", text: $query).padding(.horizontal, 14).padding(.vertical, 8)
+            SearchField(prompt: "Filter tasks", text: $filters.query).padding(.horizontal, 14).padding(.vertical, 8)
             Hairline()
-            TaskQuery(state: state, source: source, focusOnly: focusOnly, staleOnly: staleOnly, query: query)
+            filterRow
+            Hairline()
+            TaskQuery(filters: filters)
         }
-        .onAppear { takeRequestedState() }
-        .onChange(of: router.tasksState) { takeRequestedState() }
+        .task(id: session.revision) { await loadChoices() }
+        .onAppear { takeRequested() }
+        .onChange(of: router.tasksState) { takeRequested() }
+        .onChange(of: router.tasksRequest) { takeRequested() }
+        .alert("Save view", isPresented: $naming) {
+            TextField("Name", text: $viewName)
+            Button("Save") { Task { await saveView() } }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("Keeps these filters and this sort under a name, here, in the launcher and on the web. A name you already use is replaced.")
+        }
         #if os(macOS)
         .macTrailingToolbar()
         .toolbar {
@@ -375,9 +513,9 @@ struct TasksScreen: View {
                     sourcePicker
                 }
                 ControlGroup {
-                    Toggle(isOn: $focusOnly) { Lucide("target", size: 16) }
+                    Toggle(isOn: $filters.focusOnly) { Lucide("target", size: 16) }
                         .help("Focus tasks only").accessibilityLabel("Focus tasks only")
-                    Toggle(isOn: $staleOnly) { Lucide("hourglass", size: 16) }
+                    Toggle(isOn: $filters.staleOnly) { Lucide("hourglass", size: 16) }
                         .help("Stale tasks only: no activity for a while").accessibilityLabel("Stale tasks only")
                 }
             }
@@ -387,32 +525,27 @@ struct TasksScreen: View {
 }
 
 private struct TaskQuery: View {
-    var state: String
-    var source: String
-    var focusOnly: Bool
-    var staleOnly: Bool
-    var query: String
+    var filters: TaskFilters
+
+    private static let sortTitles = ["due": "By due date", "updated": "By last updated", "priority": "By priority", "title": "By title"]
 
     var body: some View {
-        Loaded(load: { [state, source, focusOnly, staleOnly, query] session in
-            // Waiting and In review are marks on open tasks, not states of their own.
-            let held = ["waiting", "snoozed", "in_review"].contains(state)
-            var parameters = ["state": held ? "open" : state, "limit": "500"]
-            if held { parameters["hold"] = state }
-            if source != "all" { parameters["source"] = source }
-            if focusOnly { parameters["focus"] = "true" }
-            if staleOnly { parameters["stale"] = "true" }
-            if !query.trimmingCharacters(in: .whitespaces).isEmpty { parameters["q"] = query }
-            let found: [PMTask] = try await session.get("/tasks", query: parameters)
-            // A server that does not know the filter answers with every open task, and none of them carries the mark.
-            return held ? found.filter { state == "waiting" ? ($0.isWaiting && !$0.isSnoozed) : state == "snoozed" ? $0.isSnoozed : $0.isInReview } : found
+        Loaded(load: { [filters] session in
+            let found: [PMTask] = try await session.get("/tasks", query: filters.parameters(today: Day.today()))
+            return filters.keeping(found)
         }) { tasks, _ in
             ScrollView {
-                // Stale ones are listed stalest first, as the server sends them, not by client.
-                TaskSections(sections: staleOnly ? [TaskSection(title: "Stale", tasks: tasks, icon: "hourglass")] : grouped(tasks), showClient: staleOnly, empty: staleOnly ? "No stale tasks." : "No tasks match.")
+                // A sort, and stale ones (stalest first, as the server sends them), are listed as the server sends them, not by client.
+                TaskSections(sections: sections(tasks), showClient: filters.staleOnly || filters.sort != "usual", empty: filters.staleOnly ? "No stale tasks." : "No tasks match.")
             }
         }
-        .id("\(state)-\(source)-\(focusOnly)-\(staleOnly)-\(query)")
+        .id(filters)
+    }
+
+    private func sections(_ tasks: [PMTask]) -> [TaskSection] {
+        if filters.sort != "usual" { return [TaskSection(title: Self.sortTitles[filters.sort] ?? "Tasks", tasks: tasks, icon: "arrow-up-down")] }
+        if filters.staleOnly { return [TaskSection(title: "Stale", tasks: tasks, icon: "hourglass")] }
+        return grouped(tasks)
     }
 
     /// By client, the ones with something in progress first.

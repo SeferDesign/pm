@@ -35,6 +35,17 @@ export function paletteCommands(query) {
   return { Create: create.filter(match), Commands: commands.filter(match), 'Go to': goTo.filter((item) => item.label.toLowerCase().includes(text)) };
 }
 
+/**
+ * The saved Tasks views (Tasks → Save view) as commands that open the page that way: all of them before you type, and the ones whose name
+ * (or "saved view", "tasks", "filter") matches what you type.
+ */
+export function viewCommands(views, query) {
+  const text = String(query || '').trim().toLowerCase();
+  return (views || [])
+    .map((view) => ({ key: `view-${view.id}`, label: view.name, hint: 'Saved view of Tasks', href: `/tasks?view=${view.id}` }))
+    .filter((item) => !text || `${item.label} ${item.hint} filter`.toLowerCase().includes(text));
+}
+
 const taskItem = (prefix) => (task) => ({
   key: `${prefix}${task.id}`,
   label: task.title,

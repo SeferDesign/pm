@@ -2,11 +2,11 @@
 
 import { useEffect, useId, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowRight, BellRing, CalendarClock, CircleDot, FolderKanban, ListTodo, Plus, Search, Target, Terminal, Users } from 'lucide-react';
+import { ArrowRight, BellRing, Bookmark, CalendarClock, CircleDot, FolderKanban, ListTodo, Plus, Search, Target, Terminal, Users } from 'lucide-react';
 import { apiFetch } from '../lib/client-api.js';
 import { syncSources } from '../lib/client-sync.js';
 import { formatDate, today } from '../lib/format.js';
-import { attentionLists, paletteCommands } from '../lib/palette-commands.js';
+import { attentionLists, paletteCommands, viewCommands } from '../lib/palette-commands.js';
 import NewTaskDialog from './NewTaskDialog.js';
 import { Button } from './ui/button.js';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog.js';
@@ -26,6 +26,7 @@ export default function SearchPalette() {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState(null);
   const [attention, setAttention] = useState([]);
+  const [views, setViews] = useState([]);
   const [newTask, setNewTask] = useState(false);
   const [active, setActive] = useState(0);
 
@@ -47,6 +48,8 @@ export default function SearchPalette() {
     Promise.all([apiFetch('/overview'), apiFetch('/tasks?scheduled=true&limit=200')])
       .then(([overview, scheduled]) => live && setAttention(attentionLists({ overview, scheduled, today: today() })))
       .catch(() => {});
+    // Read again each time, so a view saved a moment ago (or on another device) is here.
+    apiFetch('/preferences').then((preferences) => live && setViews(preferences?.saved_views || [])).catch(() => {});
     return () => { live = false; };
   }, [open]);
 
@@ -66,6 +69,7 @@ export default function SearchPalette() {
   ] : [];
   const groups = [
     ['Create', Plus, commands.Create],
+    ['Saved views', Bookmark, viewCommands(views, query)],
     ['Commands', Terminal, commands.Commands],
     ...(query.trim() ? [['Go to', ArrowRight, commands['Go to']]] : attention.map(([title, items]) => [title, attentionIcons[title], items])),
     ...found
