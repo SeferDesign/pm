@@ -59,8 +59,13 @@ struct LauncherItem: Identifiable, Hashable {
 final class LauncherModel {
     var query = "" { didSet { if query != oldValue { queryChanged() } } }
     var selection: String?
-    /// The lines shown, built by `rebuild()` whenever what they are made from changes.
-    private(set) var items: [LauncherItem] = []
+    /// The lines shown, built by `rebuild()` whenever what they are made from changes. Kept in the order they are drawn (a section's
+    /// lines together), so the arrows, ⇥ and ⌘1–9 all go down the list as it looks.
+    private(set) var items: [LauncherItem] = [] { didSet { let ordered = Self.grouped(items); if ordered.map(\.id) != items.map(\.id) { items = ordered } } }
+    /// ⇥ has moved from the field into the list: the line chosen is outlined, and ⇥ and ⇧⇥ step through it. Typing goes back to the field.
+    private(set) var listMode = false
+    /// ⌘ is down, so the first nine lines show the number that runs them.
+    var commandHeld = false
     private var results: SearchResults = .empty
     /// What `results` is the answer to, so an answer for an earlier query is not shown against a later one.
     private var resultsQuery = ""
@@ -86,8 +91,46 @@ final class LauncherModel {
         resultsQuery = ""
         message = nil
         snooze = .none
+        listMode = false
+        commandHeld = false
         rebuild()
         selection = items.first?.id
+    }
+
+    /// Lines of one section next to each other, sections in the order they first appear.
+    private static func grouped(_ items: [LauncherItem]) -> [LauncherItem] {
+        var order: [String] = []
+        var bySection: [String: [LauncherItem]] = [:]
+        for item in items {
+            if bySection[item.section] == nil { order.append(item.section) }
+            bySection[item.section, default: []].append(item)
+        }
+        return order.flatMap { bySection[$0] ?? [] }
+    }
+
+    /// ⇥ (or ⇧⇥) from the field goes to the first line, then the next, and so on; ⇧⇥ on the first goes back to the field.
+    func tab(back: Bool) {
+        guard !items.isEmpty else { return }
+        if back {
+            guard listMode else { return }
+            if items.first?.id == selection { listMode = false } else { move(-1) }
+        } else if listMode {
+            move(1)
+        } else {
+            listMode = true
+            selection = items.first?.id
+        }
+    }
+
+    /// The line ⌘1–⌘9 runs: the first nine as they are drawn.
+    func item(numbered number: Int) -> LauncherItem? {
+        (1...9).contains(number) && number <= items.count ? items[number - 1] : nil
+    }
+
+    /// The number to show beside a line while ⌘ is down.
+    func number(of item: LauncherItem) -> Int? {
+        guard let index = items.prefix(9).firstIndex(where: { $0.id == item.id }) else { return nil }
+        return index + 1
     }
 
     /// What the field asks for.
@@ -139,6 +182,7 @@ final class LauncherModel {
     private func queryChanged() {
         let text = query.trimmingCharacters(in: .whitespaces)
         searchTask?.cancel()
+        listMode = false
         // What the session has matches at once; the server's answer replaces it when it arrives.
         rebuild()
         selection = items.first?.id
@@ -598,7 +642,8 @@ struct LauncherView: View {
                         ForEach(sections(items), id: \.title) { section in
                             Text(section.title).font(Theme.tiny.weight(.medium)).foregroundStyle(Theme.tertiary).padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 4)
                             ForEach(section.items) { item in
-                                LauncherRow(item: item, selected: item.id == model.selection)
+                                LauncherRow(item: item, selected: item.id == model.selection, outlined: model.listMode && item.id == model.selection,
+                                            number: model.commandHeld ? model.number(of: item) : nil)
                                     .id(item.id)
                                     .onTapGesture { Task { await model.run(item, close: close) } }
                                     .onHover { if $0 { model.selection = item.id } }
@@ -619,6 +664,7 @@ struct LauncherView: View {
                 } else {
                     Hint(keys: "↩", text: hintForReturn(selected))
                     Hint(keys: "⌘↩", text: "Open in pm")
+                    Hint(keys: "⇥", text: "Next")
                     if case .task = selected?.kind { Hint(keys: "⌘P", text: "Copy prompt") }
                 }
                 Spacer()
@@ -692,6 +738,10 @@ struct LauncherView: View {
 struct LauncherRow: View {
     var item: LauncherItem
     var selected: Bool
+    /// ⇥ is on this line (as opposed to it being the one ↩ would choose from the field).
+    var outlined = false
+    /// The ⌘ number that runs this line, shown while ⌘ is held (Mac).
+    var number: Int?
 
     var body: some View {
         HStack(spacing: 10) {
@@ -705,6 +755,7 @@ struct LauncherRow: View {
             if let subtitle = item.subtitle, !subtitle.isEmpty { Text(subtitle).font(Theme.small).foregroundStyle(Theme.secondary).lineLimit(1) }
             Spacer(minLength: 8)
             if let trailing = item.trailing { Text(trailing).font(Theme.small).foregroundStyle(item.trailingTint ?? Theme.tertiary).lineLimit(1).fixedSize() }
+            if let number { Text("⌘\(number)").font(Theme.tiny.weight(.medium)).foregroundStyle(Theme.secondary).padding(.horizontal, 5).padding(.vertical, 1).background(Theme.hover, in: RoundedRectangle(cornerRadius: 4)).fixedSize() }
             #else
             // A phone has no room for both on one line: the title, then what it is; the date at the right.
             VStack(alignment: .leading, spacing: 1) {
@@ -717,6 +768,7 @@ struct LauncherRow: View {
         }
         .padding(.horizontal, 10).frame(minHeight: Theme.scale > 1 ? 46 : 34)
         .background(selected ? Theme.selected : .clear, in: RoundedRectangle(cornerRadius: 7))
+        .overlay { if outlined { RoundedRectangle(cornerRadius: 7).strokeBorder(Theme.accent.opacity(0.7), lineWidth: 1) } }
         .padding(.horizontal, 6)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)

@@ -672,10 +672,12 @@ struct SnapshotTests {
     /// The launcher's lines, drawn without its scroll view and text field (which a snapshot cannot draw).
     @MainActor @Test func drawsTheLauncher() {
         for dark in [true, false] {
-            for query in ["", "task"] {
+            // The last one is ⇥ pressed twice (the second line outlined) with ⌘ held (the numbers).
+            for (query, held) in [("", false), ("task", false), ("", true)] {
                 let model = LauncherModel()
                 model.query = query
                 model.rebuild()
+                if held { model.tab(back: false); model.tab(back: false); model.commandHeld = true }
                 var sections: [(title: String, items: [LauncherItem])] = []
                 for item in model.items {
                     if let index = sections.firstIndex(where: { $0.title == item.section }) { sections[index].items.append(item) } else { sections.append((item.section, [item])) }
@@ -690,11 +692,14 @@ struct SnapshotTests {
                     Divider().overlay(Theme.divider)
                     ForEach(sections, id: \.title) { section in
                         Text(section.title).font(Theme.tiny.weight(.medium)).foregroundStyle(Theme.tertiary).padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 4)
-                        ForEach(section.items) { LauncherRow(item: $0, selected: $0.id == model.items.first?.id) }
+                        ForEach(section.items) { item in
+                            LauncherRow(item: item, selected: held ? item.id == model.selection : item.id == model.items.first?.id, outlined: held && item.id == model.selection,
+                                        number: held ? model.number(of: item) : nil)
+                        }
                     }
                 }
                 #if os(macOS)
-                render(list, name: "launcher\(query.isEmpty ? "" : "-typed")", dark: dark, size: CGSize(width: 680, height: 380))
+                render(list, name: "launcher\(held ? "-numbers" : query.isEmpty ? "" : "-typed")", dark: dark, size: CGSize(width: 680, height: 380))
                 #else
                 render(list, name: "launcher-phone\(query.isEmpty ? "" : "-typed")", dark: dark, size: CGSize(width: 390, height: 420))
                 #endif
