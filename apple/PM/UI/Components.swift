@@ -603,7 +603,7 @@ extension ButtonStyle where Self == HoverButtonStyle {
 /// A button with Linear's quiet look: grey text and a hairline, accent when it is the main action. It darkens under the pointer.
 struct QuietButtonStyle: ButtonStyle {
     var prominent = false
-    /// Fills the width it is given and is a little taller (the buttons of a grid, as in Decision mode).
+    /// Fills the width it is given, with its label at the leading edge, and is a little taller (the buttons of a grid, as in Decision mode).
     var fill = false
 
     func makeBody(configuration: Configuration) -> some View {
@@ -624,9 +624,9 @@ struct QuietButtonStyle: ButtonStyle {
                 // A Label in a list or form row on iOS is drawn as its icon alone, which left buttons blank: always show both.
                 .labelStyle(.titleAndIcon)
                 .font(Theme.small.weight(.medium))
-                .lineLimit(1).fixedSize()
+                .lineLimit(1).fixedSize(horizontal: !fill, vertical: true)
                 .foregroundStyle(prominent ? Theme.onAccent : Theme.primary)
-                .frame(maxWidth: fill ? .infinity : nil)
+                .frame(maxWidth: fill ? .infinity : nil, alignment: .leading)
                 .padding(.horizontal, 10)
                 .frame(height: fill ? 34 : 26)
                 .background(prominent ? Theme.accent : configuration.isPressed || lit ? Theme.selected : Theme.hover, in: RoundedRectangle(cornerRadius: 6))

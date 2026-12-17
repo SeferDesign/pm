@@ -24,8 +24,9 @@ import { Button } from './ui/button.js';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog.js';
 import { Kbd } from './ui/kbd.js';
 
-// The actions as a grid of equal buttons, two to a row.
-const actions = 'grid grid-cols-2 gap-2 [&>*]:w-full';
+// The actions as a grid of equal buttons, two to a row: the label on the left, its ⌘ number on the right.
+// Each child is numbered by a CSS counter (`.decision-actions` in globals.css), and ⌘1, ⌘2… press them in that order (`keys` below).
+const actions = 'decision-actions grid grid-cols-2 gap-2 [&>*]:w-full [&>*]:justify-start';
 
 /** What a card is about, as a small badge above its title. */
 function Reason({ children }) {
@@ -213,11 +214,22 @@ export default function DecisionMode({ sections, autoStart = false }) {
   const left = queue?.length || 0;
   const done = total.current - left;
 
-  // ← and → go through the loop, unless you are typing (a date, a field).
+  // ⌘← and ⌘→ go through the loop, and ⌘1 to ⌘9 press the card's actions in the order they are listed (a menu opens), unless you are typing
+  // (a date, a field). Ctrl does the same off the Mac.
   function keys(event) {
+    if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return;
     if (event.target.closest?.('input, textarea, select, [contenteditable="true"], [role="menu"]')) return;
-    if (event.key === 'ArrowRight') { event.preventDefault(); setQueue(skipped); }
-    if (event.key === 'ArrowLeft') { event.preventDefault(); setQueue(wentBack); }
+    if (event.key === 'ArrowRight') { event.preventDefault(); setQueue(skipped); return; }
+    if (event.key === 'ArrowLeft') { event.preventDefault(); setQueue(wentBack); return; }
+    if (!/^[1-9]$/.test(event.key)) return;
+    const action = event.currentTarget.querySelector('.decision-actions')?.children[Number(event.key) - 1];
+    if (!action) return;
+    event.preventDefault();
+    if (action.disabled || action.getAttribute('aria-disabled') === 'true') return;
+    if (action.getAttribute('aria-haspopup') === 'menu') {
+      action.focus();
+      action.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    } else action.click();
   }
 
   if (items.length < 2 && !open) return null;
@@ -239,8 +251,8 @@ export default function DecisionMode({ sections, autoStart = false }) {
             <>
               <div key={front.key} aria-live="polite"><Card item={front} onDecided={() => setQueue(decided)} /></div>
               <div className="flex items-center justify-between border-t border-border pt-3">
-                <Button type="button" variant="ghost" size="sm" disabled={left < 2} onClick={() => setQueue(wentBack)} aria-label="Previous item" title="Previous item (←)"><ChevronLeft aria-hidden="true" /> Back <Kbd>←</Kbd></Button>
-                <Button type="button" variant="ghost" size="sm" disabled={left < 2} onClick={() => setQueue(skipped)} aria-label="Skip to the next item" title="Skip: it comes back at the end (→)">Skip <Kbd>→</Kbd><ChevronRight aria-hidden="true" /></Button>
+                <Button type="button" variant="ghost" size="sm" disabled={left < 2} onClick={() => setQueue(wentBack)} aria-label="Previous item" title="Previous item (⌘←)"><ChevronLeft aria-hidden="true" /> Back <Kbd>⌘←</Kbd></Button>
+                <Button type="button" variant="ghost" size="sm" disabled={left < 2} onClick={() => setQueue(skipped)} aria-label="Skip to the next item" title="Skip: it comes back at the end (⌘→)">Skip <Kbd>⌘→</Kbd><ChevronRight aria-hidden="true" /></Button>
               </div>
             </>
           ) : (

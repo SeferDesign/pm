@@ -63,11 +63,11 @@ struct DecisionView: View {
 
     private var footer: some View {
         HStack {
-            Button { queue.goBack() } label: { Label("Back", icon: "chevron-left") }
-                .buttonStyle(.quiet).disabled(!queue.canMove).keyboardShortcut(.leftArrow, modifiers: []).help("Previous item (←)")
+            Button { queue.goBack() } label: { HStack(spacing: 6) { Lucide("chevron-left", size: 12); Text("Back"); ShortcutHint(text: "⌘←") } }
+                .buttonStyle(.quiet).disabled(!queue.canMove).keyboardShortcut(.leftArrow, modifiers: .command).help("Previous item (⌘←)")
             Spacer()
-            Button { queue.skip() } label: { HStack(spacing: 4) { Text("Skip"); Lucide("chevron-right", size: 12) } }
-                .buttonStyle(.quiet).disabled(!queue.canMove).keyboardShortcut(.rightArrow, modifiers: []).help("Skip: it comes back at the end (→)")
+            Button { queue.skip() } label: { HStack(spacing: 6) { Text("Skip"); ShortcutHint(text: "⌘→"); Lucide("chevron-right", size: 12) } }
+                .buttonStyle(.quiet).disabled(!queue.canMove).keyboardShortcut(.rightArrow, modifiers: .command).help("Skip: it comes back at the end (⌘→)")
                 .accessibilityLabel("Skip to the next item")
         }
         .padding(.horizontal, 18).padding(.vertical, 10)
@@ -94,12 +94,51 @@ struct DecisionView: View {
     }
 }
 
-/// The actions of a card as a grid of equal buttons, two to a row.
-private struct ActionGrid<Content: View>: View {
-    @ViewBuilder var content: Content
+/// One thing to do about an item. They are numbered in the order they are listed, and ⌘1, ⌘2… do them.
+private struct DecisionAction: Identifiable {
+    var title: String
+    var icon: String
+    var enabled = true
+    var help: String?
+    var run: () -> Void
+    var id: String { title }
+}
+
+/// A shortcut as a small quiet label ("⌘1"), on the Mac and wherever a keyboard is likely (not the iPhone).
+private struct ShortcutHint: View {
+    var text: String
 
     var body: some View {
-        LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) { content }
+        #if os(iOS)
+        if UIDevice.current.userInterfaceIdiom != .phone { label }
+        #else
+        label
+        #endif
+    }
+
+    private var label: some View {
+        Text(text).font(Theme.small).foregroundStyle(Theme.tertiary).accessibilityHidden(true)
+    }
+}
+
+/// The actions of a card as a grid of equal buttons, two to a row: the label on the left, its ⌘ number (⌘1 to ⌘9) on the right.
+private struct ActionGrid: View {
+    var actions: [DecisionAction]
+
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+            ForEach(Array(actions.enumerated()), id: \.element.id) { index, action in
+                let button = Button(action: action.run) {
+                    HStack(spacing: 6) {
+                        Label(action.title, icon: action.icon)
+                        Spacer(minLength: 8)
+                        if index < 9 { ShortcutHint(text: "⌘\(index + 1)") }
+                    }
+                }
+                .buttonStyle(.quietFill).disabled(!action.enabled).help(action.help ?? action.title)
+                if index < 9, let key = "\(index + 1)".first { button.keyboardShortcut(KeyEquivalent(key), modifiers: .command) } else { button }
+            }
+        }
     }
 }
 
@@ -163,57 +202,55 @@ private struct TaskDecisionCard: View {
             if task.isNewlyAssigned {
                 HStack(spacing: 6) { Lucide("user-round-plus", size: 13).foregroundStyle(Theme.accent); Text(task.assignedText).font(Theme.small).foregroundStyle(Theme.secondary) }
             }
-            ActionGrid {
-                if statusChangeable {
-                    Button { decide { await session.complete(task) } } label: { Label("Mark done", icon: "check") }.buttonStyle(.quietFill)
-                }
-                if task.isNewlyAssigned {
-                    Button { decide { await session.markAssignmentSeen(task) } } label: { Label("Got it", icon: "check") }.buttonStyle(.quietFill)
-                }
-                if ReplyOutcomes.applies(to: task), task.canChangeStatus {
-                    Button { decide { await session.handled(task) } } label: { Label("Handled", icon: "check-check") }.buttonStyle(.quietFill)
-                    Button { decide { await session.waitAgain(task, days: 3) } } label: { Label("Wait 3 days", icon: "hourglass") }.buttonStyle(.quietFill)
-                }
-                if !task.isDone { snoozeMenu }
-                agentButton
-                if statusChangeable && task.hold != "waiting" { waitingMenu }
-            }
+            ActionGrid(actions: actions)
         }
     }
 
-    private var snoozeMenu: some View {
-        Menu {
-            Button("Tomorrow", icon: "sunrise") { decide { await session.snooze(task, until: SnoozeDays.tomorrow) } }
-            Button("Next week", icon: "calendar-days") { decide { await session.snooze(task, until: SnoozeDays.nextWeek) } }
-        } label: { Label("Snooze", icon: "moon") }
-            .menuStyle(.button).buttonStyle(.quietFill).menuIndicator(.hidden).menuIcons().frame(maxWidth: .infinity)
-            .help("Snooze: set aside until a day. Only in pm")
-    }
+    /// The two ways of choosing a day (a snooze, a follow-up) replace the actions until one is picked or it is cancelled, so each has its number too.
+    private enum Choosing { case snooze, waiting }
+    @State private var choosing: Choosing?
 
-    private var waitingMenu: some View {
-        Menu {
-            Button("Follow up tomorrow", icon: "sunrise") { waiting(days: 1) }
-            Button("Follow up in 3 days", icon: "calendar-days") { waiting(days: 3) }
-            Button("Follow up next week", icon: "calendar-days") { waiting(days: 7) }
-        } label: { Label("Waiting…", icon: "hourglass") }
-            .menuStyle(.button).buttonStyle(.quietFill).menuIndicator(.hidden).menuIcons().frame(maxWidth: .infinity)
-            .help("Mark it as waiting on someone else")
+    private var actions: [DecisionAction] {
+        switch choosing {
+        case .snooze:
+            return [
+                DecisionAction(title: "Tomorrow", icon: "sunrise") { decide { await session.snooze(task, until: SnoozeDays.tomorrow) } },
+                DecisionAction(title: "Next week", icon: "calendar-days") { decide { await session.snooze(task, until: SnoozeDays.nextWeek) } },
+                DecisionAction(title: "Cancel", icon: "x") { choosing = nil }
+            ]
+        case .waiting:
+            return [
+                DecisionAction(title: "Follow up tomorrow", icon: "sunrise") { waiting(days: 1) },
+                DecisionAction(title: "In 3 days", icon: "calendar-days") { waiting(days: 3) },
+                DecisionAction(title: "Next week", icon: "calendar-days") { waiting(days: 7) },
+                DecisionAction(title: "Cancel", icon: "x") { choosing = nil }
+            ]
+        case nil:
+            var list: [DecisionAction] = []
+            if statusChangeable { list.append(DecisionAction(title: "Mark done", icon: "check") { decide { await session.complete(task) } }) }
+            if task.isNewlyAssigned { list.append(DecisionAction(title: "Got it", icon: "check") { decide { await session.markAssignmentSeen(task) } }) }
+            if ReplyOutcomes.applies(to: task), task.canChangeStatus {
+                list.append(DecisionAction(title: "Handled", icon: "check-check") { decide { await session.handled(task) } })
+                list.append(DecisionAction(title: "Wait 3 days", icon: "hourglass") { decide { await session.waitAgain(task, days: 3) } })
+            }
+            if !task.isDone { list.append(DecisionAction(title: "Snooze", icon: "moon", help: "Snooze: set aside until a day. Only in pm") { choosing = .snooze }) }
+            if task.threadStatus != nil, let link = task.threadLink {
+                list.append(DecisionAction(title: "Chat with the agent", icon: "message-square") { AgentLinks.open(link); decided() })
+            } else if !task.isDone {
+                list.append(DecisionAction(title: "Start an agent", icon: "rocket", enabled: task.projectRepoPath != nil,
+                                           help: task.projectRepoPath == nil ? "Set the project's repository folder to launch work" : "Start an agent for this task in a new worktree") {
+                    Task { await session.launch(task: task) }
+                    decided()
+                })
+            }
+            if statusChangeable && task.hold != "waiting" { list.append(DecisionAction(title: "Waiting…", icon: "hourglass", help: "Mark it as waiting on someone else") { choosing = .waiting }) }
+            return list
+        }
     }
 
     private func waiting(days: Int) {
         let day = Day.adding(days, to: Day.today())
         decide { await session.update(task, status: "waiting", followUpOn: .some(day)) != nil }
-    }
-
-    /// With an agent on the task, a thread to talk to; else one to start (where the project has a folder to work in).
-    @ViewBuilder private var agentButton: some View {
-        if task.threadStatus != nil, let link = task.threadLink {
-            Button { AgentLinks.open(link); decided() } label: { Label("Chat with the agent", icon: "message-square") }.buttonStyle(.quietFill)
-        } else if !task.isDone {
-            Button { Task { await session.launch(task: task) }; decided() } label: { Label("Start an agent", icon: "rocket") }
-                .buttonStyle(.quietFill).disabled(task.projectRepoPath == nil)
-                .help(task.projectRepoPath == nil ? "Set the project's repository folder to launch work" : "Start an agent for this task in a new worktree")
-        }
     }
 
     /// The task's own page, behind the sheet.
@@ -235,12 +272,12 @@ private struct ReviewDecisionCard: View {
                 Chip(request.id, icon: "git-pull-request", tint: Theme.accent)
                 if let author = request.author { Chip("by \(author)") }
             }
-            ActionGrid {
-                Button {
+            ActionGrid(actions: [
+                DecisionAction(title: "Review at GitHub", icon: "git-pull-request") {
                     if let url = URL(string: request.url) { Platform.open(url) }
                     decided()
-                } label: { Label("Review at GitHub", icon: "git-pull-request") }.buttonStyle(.quietFill)
-            }
+                }
+            ])
         }
     }
 }
@@ -262,9 +299,9 @@ private struct MentionDecisionCard: View {
             if let excerpt = mention.excerpt, !excerpt.isEmpty {
                 Text(excerpt).font(Theme.body).foregroundStyle(Theme.secondary).lineLimit(5)
             }
-            ActionGrid {
-                Button { Task { if await session.dismissMention(mention) { decided() } } } label: { Label("Got it", icon: "check") }.buttonStyle(.quietFill)
-            }
+            ActionGrid(actions: [
+                DecisionAction(title: "Got it", icon: "check") { Task { if await session.dismissMention(mention) { decided() } } }
+            ])
         }
     }
 }
