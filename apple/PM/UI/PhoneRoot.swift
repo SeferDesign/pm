@@ -14,7 +14,9 @@ struct PhoneRoot: View {
     /// The tab to go back to when New task, which opens a sheet rather than a page, is tapped.
     @State private var lastTab: PhoneTab = .home
 
-    enum PhoneTab: Hashable { case home, attention, plan, tasks, more, newTask }
+    /// `second` is one tab whose page, title, icon and badge follow `showsAttentionTab` (Needs Me, or Tasks while nothing needs you). The tab bar
+    /// always holds the same items: adding and removing one as the first read of the server lands left two items drawn on top of each other.
+    enum PhoneTab: Hashable { case home, second, plan, more, newTask }
 
     /// More lists the sidebar's sections, under the sidebar's own names, leaving out the pages that are tabs (Today, Plan, and Tasks while Needs Me is not a tab).
     private var moreSections: [(title: String, routes: [Route])] {
@@ -31,21 +33,22 @@ struct PhoneRoot: View {
     var body: some View {
         TabView(selection: tabSelection) {
             tabItem("Today", Route.today.icon, .home) { page { TodayScreen() } }
-            Tab(value: PhoneTab.attention) { page { AttentionScreen() } } label: {
-                Label { Text("Needs Me") } icon: { Image(uiImage: Lucide.tabImage(Route.attention.icon)) }
+            Tab(value: PhoneTab.second) {
+                page { if showsAttentionTab { AttentionScreen() } else { TasksScreen() } }
+            } label: {
+                let route: Route = showsAttentionTab ? .attention : .tasks
+                Label { Text(showsAttentionTab ? "Needs Me" : "Tasks") } icon: { Image(uiImage: Lucide.tabImage(route.icon)) }
             }
-            .badge(session.attention.count)
-            .hidden(!showsAttentionTab)
+            .badge(showsAttentionTab ? session.attention.count : 0)
             tabItem("Plan", Route.plan.icon, .plan) { page { PlanScreen() } }
-            tabItem("Tasks", Route.tasks.icon, .tasks) { page { TasksScreen() } }.hidden(!showsTasksTab)
             tabItem("More", "ellipsis", .more) { more }
             // A tab with the prominent role is drawn apart from the others, after the tab bar. More than four tabs besides it would
             // push the tab bar into iOS's own More tab, which is why the Launcher is a toolbar item rather than a tab.
             Tab("New task", image: Lucide.asset("plus-bold"), value: PhoneTab.newTask, role: .prominent) { Color.clear }
         }
         .tint(Theme.accent)
-        // Needs Me joins the bar (and Tasks leaves it) when the first read of the server finishes. Swapping the tabs without animation keeps
-        // the bar from drawing the old and the new item over each other for a few seconds while it settles.
+        // Needs Me takes Tasks' place in the bar when the first read of the server finishes. The item stays and only its label changes,
+        // without animation, so the bar never has two items settle into one place.
         .transaction(value: showsAttentionTab) { $0.animation = nil }
         .repoChooser()
         .threadReplyViewer()
@@ -88,8 +91,8 @@ struct PhoneRoot: View {
         .onChange(of: tab) { _, tab in report(tab) }
         // The tab leaves when nothing needs you any more: go back to Today rather than stay on a page with no tab.
         .onChange(of: showsAttentionTab) { _, shows in
-            if !shows, tab == .attention { tab = .home }
-            if shows, tab == .tasks { moreRoute = .tasks; tab = .more }
+            guard tab == .second else { return }
+            if shows { moreRoute = .tasks; tab = .more } else { tab = .home }
         }
         .onAppear { follow(router.route) }
     }
@@ -249,9 +252,9 @@ struct PhoneRoot: View {
     private func follow(_ route: Route) {
         switch route {
         case .today: tab = .home
-        case .attention where showsAttentionTab: tab = .attention
+        case .attention where showsAttentionTab: tab = .second
         case .plan: tab = .plan
-        case .tasks where showsTasksTab: tab = .tasks
+        case .tasks where showsTasksTab: tab = .second
         default:
             moreRoute = route
             tab = .more
@@ -267,9 +270,8 @@ struct PhoneRoot: View {
         lastTab = tab
         switch tab {
         case .home: router.show(.today)
-        case .attention: router.show(.attention)
+        case .second: router.show(showsAttentionTab ? .attention : .tasks)
         case .plan: router.show(.plan)
-        case .tasks: router.show(.tasks)
         case .more, .newTask: break
         }
     }
