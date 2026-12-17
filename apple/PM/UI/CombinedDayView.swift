@@ -24,6 +24,7 @@ struct CombinedDayView: View {
                 Hairline()
             }
         }
+        .rowsLeaving(rows.map(\.id))
     }
 
     /// The row's two halves, equally wide; the right one is as tall as the left, whatever it holds.
@@ -45,6 +46,7 @@ struct CombinedDayView: View {
                     .contextMenu { TaskMenu(task: task) }
             }
         }
+        .rowsLeaving(tasks.map(\.id))
     }
 }
 

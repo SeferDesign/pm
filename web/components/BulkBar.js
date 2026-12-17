@@ -11,6 +11,7 @@ import { addDays, nextMonday } from '../lib/schedule.js';
 import { priorityChoices } from '../lib/task-facts.js';
 import { PriorityMark } from './PriorityMenu.js';
 import MoveDialog from './MoveDialog.js';
+import { markActed } from './useLeaving.js';
 import WaitingDialog from './WaitingDialog.js';
 import { Button } from './ui/button.js';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroups, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from './ui/dropdown-menu.js';
@@ -112,6 +113,7 @@ export default function BulkBar({ tasks, everyone, onToggleAll, onFinish, onCanc
       if (summary.ok) toast.success(summary.text, undoable);
       else toast.warning(summary.text, { description: <span className="whitespace-pre-line">{summary.detail}</span>, ...undoable });
       onFinish(answer.results.filter((result) => !result.ok).map((result) => result.id));
+      markActed(changed);
       router.refresh();
       return changed.size > 0;
     } catch (error) {
