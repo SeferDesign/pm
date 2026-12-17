@@ -232,6 +232,8 @@ struct TodayScreen: View {
 struct InProgressScreen: View {
     @Environment(AppSession.self) private var session
     @Environment(AppRouter.self) private var router
+    /// Active projects start folded: the page is about what is in progress.
+    @State private var projectsFolded = true
 
     var body: some View {
         Loaded(load: { session in try await session.get("/overview") as Overview }) { overview, _ in
@@ -243,54 +245,25 @@ struct InProgressScreen: View {
                         if !overview.agent.online {
                             Text("pm agent is not running, so launches will wait. Run `pm agent install` on this Mac.").font(Theme.small).foregroundStyle(Theme.secondary).padding(.horizontal, 20).padding(.top, 12)
                         }
-                        TodayPlanCard().padding(.horizontal, 20).padding(.top, 12)
-                        Grid(horizontalSpacing: 10, verticalSpacing: 10) {
-                            GridRow {
-                                Stat(label: "Focus", value: overview.counts.focus)
-                                Stat(label: "In progress", value: overview.counts.active)
-                                #if os(macOS)
-                                Stat(label: "Open tasks", value: overview.counts.open)
-                                Stat(label: "Active projects", value: overview.projects.count)
-                                #endif
-                            }
-                            #if !os(macOS)
-                            GridRow {
-                                Stat(label: "Open tasks", value: overview.counts.open)
-                                Stat(label: "Active projects", value: overview.projects.count)
-                            }
-                            #endif
-                        }
-                        .padding(20)
+                        TodayPlanCard().padding(.horizontal, 20).padding(.vertical, 12)
                         TaskSections(sections: [
                             TaskSection(title: "Agents", tasks: (overview.agents ?? []).sorted { ($0.threadStatus == "needs_you" ? 0 : 1) < ($1.threadStatus == "needs_you" ? 0 : 1) }, icon: "sparkles"),
                             TaskSection(title: "Focus", tasks: overview.focus, tint: Theme.inProgress, icon: "target"),
                             TaskSection(title: "In progress", tasks: overview.active.filter { !$0.focus }, icon: "circle-dot")
                         ], empty: "Nothing in progress. Focus a task to pin it here.")
                         if !overview.projects.isEmpty {
-                            GroupHeader(title: "Active projects", count: overview.projects.count, icon: "folder-kanban")
-                            ForEach(overview.projects) { project in
-                                ProjectRow(project: project).onTapGesture { router.open(.project("\(project.clientSlug ?? "")/\(project.slug)")) }
-                                Divider().overlay(Theme.divider)
+                            GroupHeader(title: "Active projects", count: overview.projects.count, icon: "folder-kanban", collapsed: $projectsFolded)
+                            if !projectsFolded {
+                                ForEach(overview.projects) { project in
+                                    ProjectRow(project: project).onTapGesture { router.open(.project("\(project.clientSlug ?? "")/\(project.slug)")) }
+                                    Divider().overlay(Theme.divider)
+                                }
                             }
                         }
                     }
                 }
             }
         }
-    }
-}
-
-private struct Stat: View {
-    var label: String
-    var value: Int
-    var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text("\(value)").font(.system(size: 22, weight: .semibold)).monospacedDigit()
-            Text(label).font(Theme.small).foregroundStyle(Theme.secondary)
-        }
-        .padding(.horizontal, 14).padding(.vertical, 10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Theme.raised, in: RoundedRectangle(cornerRadius: 8))
     }
 }
 
