@@ -11,21 +11,12 @@ import ProjectCard from '../../components/ProjectCard.js';
 
 export const metadata = { title: 'In Progress' };
 
-function Stat({ label, value, href }) {
-  return (
-    <Link href={href} className="rounded-lg border border-border bg-card px-4 py-3 hover:bg-accent/50">
-      <div className="stat-value">{value}</div>
-      <div className="stat-label">{label}</div>
-    </Link>
-  );
-}
-
 export default async function OverviewPage() {
   const [{ data, error }, links, todaysPlans, locale] = await Promise.all([getApiData('/overview'), getLinks(), getApiData(`/plans?date=${today()}&kind=day`), requestLocale()]);
   if (error) return <Notice>{error}</Notice>;
   const planned = todaysPlans.data?.filter((plan) => plan.status !== 'discarded').sort((a, b) => b.id - a.id)[0];
   const todaysPlan = planned ? (await getApiData(`/plans/${planned.id}`)).data : null;
-  const { counts, projects, focus, active, sync, agent } = data;
+  const { projects, focus, active, sync, agent } = data;
   const lastSync = sync.map((run) => run.finished_at).filter(Boolean).sort().at(-1);
   const failing = sync.filter((run) => !run.ok && run.finished_at);
 
@@ -56,13 +47,6 @@ export default async function OverviewPage() {
       ) : !planned ? (
         <p className="text-sm"><Link href="/plan" className="font-medium underline-offset-4 hover:underline">Plan {dayLabel(today())}</Link> from your calendar and tasks.</p>
       ) : null}
-      <div className="stat-grid">
-        <Stat label="Focus" value={counts.focus} href="/tasks?focus=true" />
-        <Stat label="In progress" value={counts.active} href="/tasks?state=active" />
-        <Stat label="Open tasks" value={counts.open} href="/tasks" />
-        <Stat label="Active projects" value={projects.length} href="/projects" />
-      </div>
-
       {data.agents?.length ? (
         <CollapsibleSection id="in-progress.agents" title="Agents" note="Threads pm started that are working or waiting for you.">
           <TaskList tasks={[...data.agents].sort((left, right) => Number(right.thread_status === 'needs_you') - Number(left.thread_status === 'needs_you'))} links={links} />
@@ -77,14 +61,13 @@ export default async function OverviewPage() {
         <TaskList tasks={active.filter((task) => !task.focus)} links={links} empty="Nothing in progress." />
       </CollapsibleSection>
 
-      <section className="grid gap-3">
-        <div className="section-heading"><h2>Active projects</h2><Link href="/projects/new" className="text-sm underline-offset-4 hover:underline">Add a project</Link></div>
+      <CollapsibleSection id="in-progress.projects" title="Active projects" note={<>{projects.length ? `${projects.length} · ` : ''}<Link href="/projects/new" className="underline-offset-4 hover:underline">Add a project</Link></>} defaultCollapsed>
         {projects.length ? (
           <div className="project-grid">{projects.map((project) => <ProjectCard key={project.id} project={project} links={links} />)}</div>
         ) : (
-          <p className="text-sm text-muted-foreground">No projects yet. Add a project.</p>
+          <p className="text-sm text-muted-foreground">No projects yet.</p>
         )}
-      </section>
+      </CollapsibleSection>
     </>
   );
 }
