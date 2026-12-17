@@ -109,3 +109,13 @@ test('a comment the AI posted (it ends with the AI\'s own line) says by_ai; one 
   ]));
   assert.deepEqual((await list(server)).json().map((comment) => comment.by_ai), [true, false, false]);
 });
+
+test('a comment the AI posted is still told when the source rewrote its Markdown (Linear: *italic*, a *** rule, a mention first)', async () => {
+  const { app } = await setup('linear', { external_id: 'ENG-5', title: 'Fix' }, { linearToken: 'lin_api_1' });
+  const rewritten = '[@rob](https://linear.app/u/rob)\n\nThe AI replied:\n\n***\n\nTry Twenty\n\n***\n\n*Start a reply with `/ai` to ask the AI more.*\n';
+  const server = app(async () => ok({ data: { issue: { id: 'i', comments: { nodes: [
+    { id: 'c1', body: rewritten, createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z', user: { name: 'Rob' } },
+    { id: 'c2', body: 'Start a reply with `/ai` to ask the AI more. is what it says; thanks', createdAt: '2026-01-02T00:00:00Z', updatedAt: '2026-01-02T00:00:00Z', user: { name: 'Rob' } }
+  ] } } } }));
+  assert.deepEqual((await list(server)).json().map((comment) => comment.by_ai), [true, false]);
+});

@@ -25,8 +25,12 @@ const signature = `_Start a reply with \`/ai\` ${aiSignature}._`;
 /** Whether a comment is one the AI posted. */
 export const isAiComment = (body) => String(body || '').includes(aiSignature);
 
+// The source may rewrite the Markdown it keeps (Linear turns _italic_ into *italic* and a --- rule into ***), so the line is found by its
+// words, as the last line, with or without the emphasis marks.
+const signatureLine = /(?:^|\n)[ \t]*[_*]?Start a reply with[^\n]*to ask the AI more\.?[_*]?[ \t]*$/;
+
 /** Whether a comment is certainly one the AI posted: it ends with the AI's own line, which a comment that merely quotes one does not. */
-export const postedByAi = (body) => String(body || '').trimEnd().endsWith(signature);
+export const postedByAi = (body) => signatureLine.test(String(body || '').trimEnd());
 
 const conversationKept = 12;
 const commentKept = 4000;
