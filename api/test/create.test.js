@@ -168,3 +168,25 @@ test('the pull request and merge boxes are kept for the task only when they diff
   assert.match(await promptOf(both), /open a pull request.* Then, on success, if you don't need further input from me, wait for its checks to pass and merge the pull request\./);
   assert.equal((await post({ title: 'Bad', open_pr: 'yes' })).statusCode, 400);
 });
+
+test('a size estimate is kept in pm only: made with the task, changed or cleared later, and never sent to the source', async () => {
+  const { calls, store, app, post } = await setup(everywhere, allTokens, answerEverywhere);
+  assert.equal((await post({ title: 'Copy', estimate_minutes: 'long' })).statusCode, 400);
+  assert.equal((await post({ title: 'Copy', estimate_minutes: 0 })).statusCode, 400);
+  assert.equal((await post({ title: 'Copy', estimate_minutes: 90.5 })).statusCode, 400);
+  // Without one, the task has none, as before.
+  assert.ok(!(await post({ title: 'Copy' })).json().estimate_minutes);
+  const sized = await post({ title: 'Copy', estimate_minutes: 120 });
+  assert.equal(sized.statusCode, 201);
+  assert.equal(sized.json().estimate_minutes, 120);
+  assert.equal(JSON.stringify(calls.at(-1).body).includes('120'), false);
+  const id = sized.json().id;
+  const patch = (payload) => inject(app, { method: 'PATCH', url: `/v1/tasks/${id}`, headers: auth, payload });
+  const before = calls.length;
+  assert.equal((await patch({ estimate_minutes: 45 })).json().estimate_minutes, 45);
+  assert.equal((await patch({ estimate_minutes: 2000 })).statusCode, 400);
+  assert.equal((await patch({ estimate_minutes: '45' })).json().estimate_minutes, 45);
+  assert.equal((await patch({ estimate_minutes: null })).json().estimate_minutes, null);
+  assert.equal(store.tasks.find((task) => task.id === id).estimate_minutes, null);
+  assert.equal(calls.length, before);
+});

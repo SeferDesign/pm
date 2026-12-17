@@ -26,6 +26,14 @@ export const priorityName = (value) => ({ urgent: 'Urgent', high: 'High', medium
 /** The estimate to show, in minutes: your own, else the source's; null when there is none. */
 export const estimateMinutes = (task) => task?.estimate_minutes ?? task?.source_estimate_minutes ?? null;
 
+/** The sizes a task can be given, with the minutes the planner books for each (keep in step with the Apple app's `EstimateSize`). */
+export const estimateSizes = [
+  { size: 'XS', minutes: 15 }, { size: 'S', minutes: 45 }, { size: 'M', minutes: 60 }, { size: 'L', minutes: 120 }, { size: 'XL', minutes: 240 }
+];
+
+/** The size ("XS" to "XL") a number of minutes is, or null for any other length (the planner's own, or a source's). */
+export const estimateSizeOf = (minutes) => estimateSizes.find((item) => item.minutes === minutes)?.size ?? null;
+
 /** "1h 30m" for a task with an estimate, else null. */
 export function estimateText(task) {
   const minutes = estimateMinutes(task);

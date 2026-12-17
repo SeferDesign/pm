@@ -1,4 +1,4 @@
-import { assigneesFor, createSubtask, createTask, destinationsFor, dueDateInput, newTaskTitle, scopeFor } from '../create.js';
+import { assigneesFor, createSubtask, createTask, destinationsFor, dueDateInput, estimateInput, newTaskTitle, scopeFor } from '../create.js';
 import { bodyWriters, deleters, dueWriters, linearTargetOf, moveWriters, parentWriters, priorityChoices, priorityInput, priorityLevels, priorityNames, priorityWriters, stateForStatus, taskStatuses, titleWriters, writers } from '../writes.js';
 import { providerLabels } from '../accounts.js';
 import { readPullPictures } from '../pull-pictures.js';
@@ -205,6 +205,12 @@ export function tasksRoutes({ afterComment, credentialsNow, fetch, findClient, f
       if (body.planned_for !== null && !/^\d{4}-\d{2}-\d{2}$/.test(body.planned_for)) fail(400, 'planned_for must be a day like 2026-12-31, or null to clear it');
       await store.updateTask(task.id, { planned_for: body.planned_for });
     }
+    // How long it is expected to take, in minutes (null clears it): pm's own, so it never changes at the source. The planner prefers it over the source's.
+    if (body.estimate_minutes !== undefined) {
+      const estimate = estimateInput(body.estimate_minutes);
+      if (estimate.error) fail(400, estimate.error);
+      await store.updateTask(task.id, { estimate_minutes: estimate.minutes });
+    }
     // Snoozing sets a task aside until a day (YYYY-MM-DD), or wakes it now (null). pm's own: nothing is written at the source.
     if (body.snooze !== undefined) {
       if (body.snooze !== null && !/^\d{4}-\d{2}-\d{2}$/.test(body.snooze)) fail(400, 'snooze must be a day like 2026-12-31, or null to wake the task');
@@ -340,7 +346,7 @@ export function tasksRoutes({ afterComment, credentialsNow, fetch, findClient, f
     const found = await destinationsFor(project, credentials, { fetch });
     res.json({ ...found, assignees: await assigneesFor(project, found.destinations, credentials, { fetch }) });
   });
-  // Makes a task at its source: { project, title, body?, due_date?, destination?: { source, kind, id }, assign_to_me? (default true) }, or, with `parent_id` (instead of project and destination), a subtask of that task.
+  // Makes a task at its source: { project, title, body?, due_date?, estimate_minutes? (pm's own), destination?: { source, kind, id }, assign_to_me? (default true) }, or, with `parent_id` (instead of project and destination), a subtask of that task.
   // Without a destination, the project's first is used (Linear, then ClickUp, then GitHub). due_date (YYYY-MM-DD) is for ClickUp and Linear. The new task is added to pm straight away.
   v1.post('/tasks', async (req, res) => {
     const body = req.body || {};
@@ -349,6 +355,8 @@ export function tasksRoutes({ afterComment, credentialsNow, fetch, findClient, f
     if (title.length > 500) fail(400, 'Keep the title under 500 characters');
     const due = dueDateInput(body.due_date);
     if (due.error) fail(400, due.error);
+    const estimate = estimateInput(body.estimate_minutes);
+    if (estimate.error) fail(400, estimate.error);
     // Made inside another task (`parent_id`): it goes where the parent is, at the same source, in the parent's project.
     if (body.parent_id !== undefined && body.parent_id !== null) {
       const parent = await findTask(body.parent_id);
@@ -358,7 +366,8 @@ export function tasksRoutes({ afterComment, credentialsNow, fetch, findClient, f
       const home = parent.project_id ? await findProject(parent.project_id) : fail(409, 'The task is not in a project, so a subtask cannot be made under it');
       const made = await createSubtask(home, parent, { title, body: String(body.body ?? '').trim() || null, assignToMe: body.assign_to_me !== false, dueDate: due.day }, await credentialsNow(), { fetch })
         .catch((error) => fail([400, 409].includes(error.status) ? error.status : 502, error.message));
-      await store.upsertTask({ ...made, client_id: parent.client_id, project_id: home.id, source: parent.source, scope: parent.scope, parent_external_id: parent.external_id, parent_title: parent.title, seen_at: sqlTime() }, { quiet: true });
+      const kept = await store.upsertTask({ ...made, client_id: parent.client_id, project_id: home.id, source: parent.source, scope: parent.scope, parent_external_id: parent.external_id, parent_title: parent.title, seen_at: sqlTime() }, { quiet: true });
+      if (estimate.minutes) await store.updateTask(kept.id, { estimate_minutes: estimate.minutes });
       sync(refreshOf(parent)).catch(() => {});
       return res.status(201).json({ ...await store.getTaskByExternalId(parent.source, made.external_id), message: `Created ${made.external_id} under ${parent.external_id}` });
     }
@@ -381,6 +390,7 @@ export function tasksRoutes({ afterComment, credentialsNow, fetch, findClient, f
       ...(body.open_pr !== undefined && body.open_pr !== Boolean(project.auto_pr ?? clientOpensPr) && { open_pr_override: body.open_pr }),
       ...(body.auto_merge !== undefined && body.auto_merge !== Boolean(project.auto_merge) && { auto_merge_override: body.auto_merge })
     };
+    if (estimate.minutes) choices.estimate_minutes = estimate.minutes;
     if (Object.keys(choices).length) await store.updateTask(saved.id, choices);
     sync({ sources: [destination.source], projectIds: [project.id] }).catch(() => {});
     res.status(201).json({ ...await store.getTaskByExternalId(destination.source, created.external_id), message: `Created ${created.external_id} in ${destination.label.replace(/^[^·]+· /, '')}` });
