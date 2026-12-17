@@ -1,7 +1,7 @@
-import { Bot, ExternalLink, GitFork } from 'lucide-react';
+import { ExternalLink, GitFork } from 'lucide-react';
 import { appLink, timeAgo } from '../lib/format.js';
 import { shortAgo, threadStatus } from '../lib/agent-runs.js';
-import { agentAppLabels } from './agentApps.js';
+import { AppIcon, agentAppLabels } from './agentApps.js';
 import { Badge } from './ui/badge.js';
 import { Button } from './ui/button.js';
 import { PictureStrip } from './TaskPictures.js';
@@ -42,7 +42,7 @@ export default function TaskThreads({ task }) {
                   <div className="grid min-w-0 flex-1 gap-1">
                     <span className="task-title">{thread.title || 'Agent thread'}</span>
                     <div className="task-meta mt-0">
-                      <span className="inline-flex items-center gap-1"><Bot className="size-3.5" aria-hidden="true" />{agentAppLabels.t3}</span>
+                      <span className="inline-flex items-center gap-1"><AppIcon app="t3" className="size-3.5" />{agentAppLabels.t3}</span>
                       {thread.parent_thread_id ? <span className="inline-flex items-center gap-1" title="Spawned off another thread on this task"><GitFork className="size-3.5" aria-hidden="true" />Spawned{parent?.title ? ` from ${parent.title}` : ' off another thread'}</span> : null}
                       <Badge variant={status.variant} className="px-1.5 py-0 text-[11px]">{status.text}</Badge>
                       {since && since !== 'now' ? <span>for {since}</span> : null}

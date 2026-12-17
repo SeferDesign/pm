@@ -2,25 +2,26 @@ import SwiftUI
 
 /// The apps an agent can start in, as the API lists them (`agent_apps`). T3 Code is the default, and the only one pm follows afterwards.
 enum AgentApp {
-    static let all: [(id: String, name: String, symbol: String)] = [
-        ("t3", "T3 Code", "bot"),
-        ("claude", "Claude Code", "sparkles"),
-        ("codex", "Codex", "square-terminal")
+    /// Each app's own logo is in the asset catalog (`AppT3`, `AppClaude`, `AppCodex`). Claude Code uses Claude's mark.
+    static let all: [(id: String, name: String, asset: String)] = [
+        ("t3", "T3 Code", "AppT3"),
+        ("claude", "Claude Code", "AppClaude"),
+        ("codex", "Codex", "AppCodex")
     ]
 
     /// The apps a research agent runs in (`research_apps`): it looks a task up and comments the answer on it. Claude so far.
-    static let research: [(id: String, name: String, symbol: String)] = [("claude", "Claude", "sparkles")]
+    static let research: [(id: String, name: String, asset: String)] = [("claude", "Claude", "AppClaude")]
 
     static func name(_ id: String) -> String { all.first { $0.id == id }?.name ?? id }
 
     /// The research apps as menu rows, with an optional first row that follows another setting.
     static func researchOptions(first: RichMenuPicker<String>.Option? = nil) -> [RichMenuPicker<String>.Option] {
-        (first.map { [$0] } ?? []) + research.map { .init($0.id, $0.name, mark: .symbol($0.symbol)) }
+        (first.map { [$0] } ?? []) + research.map { .init($0.id, $0.name, mark: .app($0.asset)) }
     }
 
     /// The apps as menu rows, with an optional first row that follows another setting.
     static func options(first: RichMenuPicker<String>.Option? = nil) -> [RichMenuPicker<String>.Option] {
-        (first.map { [$0] } ?? []) + all.map { .init($0.id, $0.name, mark: .symbol($0.symbol)) }
+        (first.map { [$0] } ?? []) + all.map { .init($0.id, $0.name, mark: .app($0.asset)) }
     }
 }
 
