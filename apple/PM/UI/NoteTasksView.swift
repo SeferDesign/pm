@@ -162,13 +162,7 @@ struct NoteTasksView: View {
             if on {
                 Group {
                     if draft.wrappedValue.preview {
-                        ScrollView {
-                            if draft.wrappedValue.body.isBlank {
-                                Text("Nothing written yet.").font(Theme.small).foregroundStyle(Theme.secondary).frame(maxWidth: .infinity, alignment: .leading)
-                            } else {
-                                MarkdownView(source: draft.wrappedValue.body).frame(maxWidth: .infinity, alignment: .leading)
-                            }
-                        }
+                        MarkdownPreview(source: draft.wrappedValue.body)
                     } else {
                         MarkdownTextEditor(text: draft.body, selection: $ignoredSelection, selectionAction: nil)
                             .overlay(alignment: .topLeading) {

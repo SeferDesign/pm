@@ -358,11 +358,40 @@ struct LogicTests {
             .item(marker: "•", text: "nested", indent: 1),
             .task(checked: true, text: "done", indent: 0, line: 8),
             .item(marker: "1.", text: "first", indent: 0),
-            .code("let a = 1\n\nlet b = 2"),
+            .code("let a = 1\n\nlet b = 2", language: "swift"),
             .quote("quoted"),
-            .table(["| a | b |", "| 1 | 2 |"]),
+            .table(header: ["a", "b"], aligns: [.leading, .leading], rows: [["1", "2"]]),
             .rule
         ])
+    }
+
+    @Test func tables() {
+        let source = """
+        Before
+        | Name | Qty | Note |
+        |:-----|----:|:----:|
+        | **Ink** | 3 | a \\| b |
+        | Paper | 12 |
+        | Tape | 1 | x | extra |
+        After
+        """
+        #expect(MarkdownParser.blocks(source) == [
+            .paragraph("Before"),
+            .table(header: ["Name", "Qty", "Note"], aligns: [.leading, .trailing, .center],
+                   rows: [["**Ink**", "3", "a | b"], ["Paper", "12", ""], ["Tape", "1", "x"]]),
+            .paragraph("After")
+        ])
+        // Without the outer pipes, and one that is not a table.
+        #expect(MarkdownParser.blocks("a | b\n--|--\n1 | 2") == [.table(header: ["a", "b"], aligns: [.leading, .leading], rows: [["1", "2"]])])
+        #expect(MarkdownParser.blocks("a | b\n---\nnot a table") == [.paragraph("a | b"), .rule, .paragraph("not a table")])
+        #expect(MarkdownParser.blocks("| a | b |\n|---|\n") == [.paragraph("| a | b | |---|")])
+    }
+
+    @Test func alerts() {
+        #expect(MarkdownParser.blocks("> [!WARNING]\n> Mind the **gap**\n> second line") == [.alert(kind: "warning", text: "Mind the **gap**\nsecond line")])
+        #expect(MarkdownParser.blocks("> [!tip]") == [.alert(kind: "tip", text: "")])
+        #expect(MarkdownParser.blocks("> [!INFO]\n> not a kind") == [.quote("[!INFO]\nnot a kind")])
+        #expect(MarkdownParser.blocks("> plain") == [.quote("plain")])
     }
 
     @Test func tickingACheckboxFlipsThatLineOnly() {

@@ -439,9 +439,9 @@ struct SnapshotTests {
     #endif
 
     @MainActor @Test func drawsMarkdown() {
-        let source = "## Steps\n\nRedirect fails on **checkout** when the cart has a `coupon`. See [the ticket](https://example.com/412).\n\n- [x] Reproduce\n- [ ] Fix the redirect\n  - check the `Location` header\n1. Ship it\n\n> Not urgent, but customers notice.\n\n```\nwp cache flush\n```\n\n| a | b |\n|---|---|\n| 1 | 2 |"
+        let source = "## Steps\n\nRedirect fails on **checkout** when the cart has a `coupon`. See [the ticket](https://example.com/412).\n\n- [x] Reproduce\n- [ ] Fix the redirect\n  - check the `Location` header\n1. Ship it\n\n> Not urgent, but customers notice.\n\n```\nwp cache flush\n```\n\n| Item | Qty | Note |\n|:--|--:|:-:|\n| **Ink** | 3 | on order |\n| Paper | 12 | a long note that has to wrap onto a second line in its cell |\n\n> [!WARNING]\n> Mind the **gap**."
         for dark in [true, false] {
-            render(MarkdownView(source: source).padding(16), name: "markdown", dark: dark, size: CGSize(width: 520, height: 420))
+            render(MarkdownView(source: source).padding(16), name: "markdown", dark: dark, size: CGSize(width: 520, height: 640))
         }
     }
 

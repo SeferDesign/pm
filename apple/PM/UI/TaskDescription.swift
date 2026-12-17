@@ -34,8 +34,7 @@ struct TaskDescription: View {
                 }
                 Group {
                     if previewing {
-                        ScrollView { if text.isBlank { Text("Nothing written yet.").font(Theme.small).foregroundStyle(Theme.secondary) } else { MarkdownView(source: text) } }
-                            .frame(maxWidth: .infinity, alignment: .leading).padding(12)
+                        MarkdownPreview(source: text).padding(12)
                     } else {
                         MarkdownTextEditor(text: $text, selection: $selection)
                     }

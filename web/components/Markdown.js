@@ -5,6 +5,8 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { isImageUrl } from '../lib/images.js';
 import ImageThumb from './ImageThumb.js';
+import remarkAlerts from '../lib/markdown-alerts.js';
+import CopyButton from './CopyButton.js';
 import { PmTaskLink } from './TaskChip.js';
 
 const isExternal = (href = '') => /^https?:\/\//.test(href);
@@ -19,6 +21,24 @@ function Checkbox({ node: _node, ...props }) {
 }
 
 const anchor = (href, children) => <a href={href} {...(isExternal(href) ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>{children}</a>;
+
+// The plain text of a parsed (hast) element, for the code a block's button copies.
+const textOf = (node) => (node?.type === 'text' ? node.value : (node?.children || []).map(textOf).join(''));
+
+// A fenced block: its language (when it has one) at the top right, and a button to copy the code, which shows on hover and focus.
+function CodeBlock({ node, children }) {
+  const code = node?.children?.find((child) => child.tagName === 'code');
+  const language = [].concat(code?.properties?.className || []).map(String).find((name) => name.startsWith('language-'))?.slice(9);
+  return (
+    <div className="md-code group">
+      <pre>{children}</pre>
+      <div className="md-code-tools">
+        {language ? <span className="md-code-language">{language}</span> : null}
+        <span className="md-code-copy"><CopyButton text={textOf(code).replace(/\n$/, '')} label="Copy the code" iconOnly /></span>
+      </div>
+    </div>
+  );
+}
 
 function componentsFor(onToggle, taskChips) {
   return {
@@ -37,6 +57,9 @@ function componentsFor(onToggle, taskChips) {
       if (!/^https?:\/\//i.test(src)) return alt ? <span>{alt}</span> : null;
       return <ImageThumb src={src} alt={alt} />;
     },
+    // A table scrolls sideways inside its own rounded box when it is wider than the text.
+    table: ({ children }) => <div className="md-table"><table>{children}</table></div>,
+    pre: CodeBlock,
     li({ node, children, className }) {
       const line = node?.position?.start?.line ?? null;
       return <li className={className}><ItemLine.Provider value={{ line, onToggle }}>{children}</ItemLine.Provider></li>;
@@ -52,6 +75,10 @@ function componentsFor(onToggle, taskChips) {
  * With `onToggleCheckbox(line)` its checkboxes can be ticked: it gets the (1-based) line of the text the box is on, and
  * changes the text itself (see lib/checklist.js). Without it they only show.
  *
+ * Tables (GitHub's pipe tables, with their column alignment) show in a box that scrolls sideways when wide; a fenced block shows its
+ * language and a button to copy it; and a quote opening with `[!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]` or `[!CAUTION]` is a callout
+ * (lib/markdown-alerts.js). Strikethrough, autolinks and footnotes come with GitHub's flavour.
+ *
  * Pictures (`![alt](address)`, or an address of a picture on a line of its own) show as thumbnails; tapping one opens it in a lightbox.
  *
  * A pasted link to one of pm's own tasks (https://pm.example.com/tasks/51) shows as a chip: the task's state as a circle and its
@@ -61,7 +88,7 @@ function componentsFor(onToggle, taskChips) {
 export default function Markdown({ children, className = '', onToggleCheckbox = null, taskChips = true }) {
   return (
     <div className={`markdown ${className}`} data-image-gallery="">
-      <ReactMarkdown remarkPlugins={[remarkGfm]} components={componentsFor(onToggleCheckbox, taskChips)}>{String(children || '')}</ReactMarkdown>
+      <ReactMarkdown remarkPlugins={[remarkGfm, remarkAlerts]} components={componentsFor(onToggleCheckbox, taskChips)}>{String(children || '')}</ReactMarkdown>
     </div>
   );
 }

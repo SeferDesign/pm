@@ -353,7 +353,7 @@
   .markdown { @apply max-h-[40rem] overflow-auto text-sm leading-relaxed break-words; }
   .markdown > :first-child { @apply mt-0; }
   .markdown > :last-child { @apply mb-0; }
-  .markdown :where(p, ul, ol, pre, blockquote, table, hr) { @apply my-3; }
+  .markdown :where(p, ul, ol, pre, blockquote, hr, .md-table, .md-code, .md-alert) { @apply my-3; }
   .markdown :where(h1, h2, h3, h4, h5, h6) { @apply mt-5 mb-2 font-semibold leading-snug; }
   .markdown h1 { @apply text-lg; }
   .markdown h2 { @apply text-base; }
@@ -371,17 +371,35 @@
   .markdown a.task-chip { @apply inline-flex max-w-full items-center gap-1.5 rounded-full border border-border bg-muted/50 px-2 py-0.5 align-middle text-[0.85em] leading-snug font-medium text-foreground no-underline hover:bg-muted; }
   .markdown a.task-chip .task-chip-title { @apply min-w-0 truncate; }
   .markdown code { @apply rounded bg-muted px-1 py-0.5 font-mono text-[0.85em]; }
-  .markdown pre { @apply overflow-auto rounded-md border border-border bg-muted/50 p-3; }
+  .markdown pre { @apply my-0 overflow-auto rounded-md border border-border bg-muted/50 p-3; }
   .markdown pre code { @apply bg-transparent p-0 text-xs; }
+  .markdown .md-code pre { @apply pr-[4.5rem]; }
+  /* A fenced block: its language and a copy button sit in the top corner, the button showing on hover and focus. */
+  .markdown .md-code { @apply relative; }
+  .markdown .md-code-tools { @apply absolute right-1.5 top-1.5 flex items-center gap-1; }
+  .markdown .md-code-language { @apply rounded px-1.5 font-mono text-[0.7rem] text-muted-foreground; }
+  .markdown .md-code-copy { @apply opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100; }
   .markdown blockquote { @apply border-l-2 border-border pl-3 text-muted-foreground; }
   .markdown img { @apply my-2 h-auto max-w-full rounded-md; }
   .markdown .thumb { @apply my-1 mr-2 inline-block max-w-full cursor-zoom-in rounded-md border border-border bg-muted/30 p-0 align-top; }
   .markdown .thumb img { @apply my-0 block max-h-44 w-auto max-w-full rounded-md object-cover; }
   .markdown.thumbs-small .thumb { @apply m-0; }
   .markdown.thumbs-small .thumb img { @apply max-h-16; }
-  .markdown table { @apply block w-full overflow-auto border-collapse text-xs; }
-  .markdown :where(th, td) { @apply border border-border px-2 py-1 text-left align-top; }
-  .markdown th { @apply bg-muted/50 font-medium; }
+  /* A pipe table: a rounded box with hairline rows and a quiet header, scrolling sideways when it is wider than the text. */
+  .markdown .md-table { @apply overflow-x-auto rounded-md border border-border; }
+  .markdown table { @apply w-max min-w-full border-collapse text-[0.92em]; }
+  .markdown :where(th, td) { @apply min-w-20 max-w-[20rem] border-b border-border px-3 py-1.5 text-left align-top; }
+  .markdown thead th { @apply whitespace-nowrap bg-muted/50 text-xs font-medium text-muted-foreground; }
+  .markdown tbody tr:last-child td { @apply border-b-0; }
+  .markdown tbody tr:nth-child(even) td { @apply bg-muted/25; }
+  /* GitHub's alerts (> [!NOTE]): a quote with a colored edge and its kind as a title. */
+  .markdown .md-alert { @apply rounded-md border-l-[3px] bg-muted/40 py-2 pl-3 pr-3 text-foreground; border-color: var(--alert, var(--info)); }
+  .markdown .md-alert > * { @apply my-1; }
+  .markdown .md-alert-title { @apply text-xs font-semibold uppercase tracking-wide; color: var(--alert, var(--info)); }
+  .markdown .md-alert-tip { --alert: var(--success); }
+  .markdown .md-alert-important { --alert: var(--primary); }
+  .markdown .md-alert-warning { --alert: var(--warning); }
+  .markdown .md-alert-caution { --alert: var(--destructive); }
   .markdown hr { @apply border-border; }
   .prose-pre {
     @apply max-h-96 overflow-auto whitespace-pre-wrap rounded-md border border-border bg-muted/40 p-3 font-mono text-xs leading-relaxed;

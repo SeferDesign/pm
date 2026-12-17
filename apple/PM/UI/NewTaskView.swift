@@ -315,13 +315,7 @@ struct NewTaskView: View {
     private var descriptionField: some View {
         Group {
             if previewDetails {
-                ScrollView {
-                    if details.isBlank {
-                        Text("Nothing written yet.").font(Theme.small).foregroundStyle(Theme.secondary).frame(maxWidth: .infinity, alignment: .leading)
-                    } else {
-                        MarkdownView(source: details)
-                    }
-                }
+                MarkdownPreview(source: details)
             } else {
                 // The editor insets its text 16 and 14 pt (and 5 more at the line's start); the title above it is 4 in, so pull it back to line up.
                 MarkdownTextEditor(text: $details, selection: $detailsSelection, selectionAction: nil)
