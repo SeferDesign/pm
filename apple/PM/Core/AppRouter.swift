@@ -15,7 +15,7 @@ enum ConnectionsTab: String, CaseIterable, Identifiable {
 }
 
 enum Route: String, CaseIterable, Hashable, Identifiable {
-    case today, attention, inProgress, startOfWeek, plan, upcoming, review, wrapup, agentRuns, usage, tasks, notes, projects, clients, onboarding, meeting, connections, linear
+    case today, attention, inProgress, startOfWeek, clientPause, plan, upcoming, review, wrapup, agentRuns, usage, tasks, notes, projects, clients, onboarding, meeting, connections, linear
 
     var id: String { rawValue }
 
@@ -48,6 +48,7 @@ enum Route: String, CaseIterable, Hashable, Identifiable {
         case .projects: "Projects"
         case .clients: "Clients"
         case .onboarding: "Onboard Client"
+        case .clientPause: "Hand Off or Pause a Client"
         case .meeting: "New Meeting"
         case .connections: "Connections"
         case .linear: "Linear"
@@ -71,6 +72,7 @@ enum Route: String, CaseIterable, Hashable, Identifiable {
         case .projects: "folder-kanban"
         case .clients: "users"
         case .onboarding: "rocket"
+        case .clientPause: "circle-pause"
         case .meeting: "handshake"
         case .connections: "plug"
         case .linear: "link-2"
@@ -81,7 +83,7 @@ enum Route: String, CaseIterable, Hashable, Identifiable {
     /// and Linear to Connections.
     var sidebarItem: Route {
         switch self {
-        case .onboarding: .clients
+        case .onboarding, .clientPause: .clients
         case .meeting: .notes
         case .linear: .connections
         default: self
@@ -157,6 +159,8 @@ final class AppRouter {
     var path: [Destination] = [] {
         didSet { if path != oldValue { selectedPullRequest = nil } }
     }
+    /// The client the Hand Off or Pause a Client page starts on (a client's page, the launcher). Whatever opens the page sets it, or clears it; the page only reads it, so it survives the page being drawn again.
+    var clientPauseSlug: String?
     /// The tab the Connections page shows (`seferpm://sources` and `seferpm://accounts` choose one).
     var connectionsTab = ConnectionsTab.sources
     var selectedTaskID: Int? {

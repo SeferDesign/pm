@@ -23,6 +23,7 @@ How they behave, for all of them:
 | **Onboard Client** | Clients → Onboard Client, `/workflows/onboarding` | Sets up a client or project in pm, in Linear when you manage the work there, and a GitHub repository. |
 | **New Meeting** | Notes → New Meeting, `/workflows/meeting` | Starts a note for a meeting, tied to a client or project, with room for an agenda, notes and action items. |
 | **Meeting Follow-up** | Notes → a note's **Follow up** button, `/workflows/meeting/<note>/follow-up`; the list of waiting meetings at `/workflows/meeting/follow-up` | Turns a meeting's action items into tasks you tick, and drafts a recap email. |
+| **Hand Off or Pause a Client** | A client's page, Clients, `/workflows/client-pause` | Going away or handing a client over: a decision for each open task, a status note, an away message, and the client out of planning until you are back. |
 | **Start of Week** | Routine → Start of Week, `/workflows/start-of-week` | A Monday kickoff: the week ahead, what needs a decision, then the week's plan. |
 
 The launcher (⌘K on the web, ⌃⌥Space on the Mac, the search sheet on iPhone and iPad) has a command for each, and the web palette lists them
@@ -74,9 +75,34 @@ The launcher has a **Follow Up on a Meeting** command (Create) and, while meetin
 follow-up yet (2)*, which opens the newest. The Apple apps' follow-up makes every task in the one project and place chosen at the top
 (the web page also lets one task go *Somewhere else*).
 
+## Hand Off or Pause a Client
+
+Five steps, the last of which is the only one that writes:
+
+1. **Who and when**: the client, whether you are *away*, *handing it over* (to someone you name) or *pausing* it, the first day and the day you are back (optional).
+2. **Everything open**: the client's open tasks in three groups (open, waiting on someone, in review), each with a choice: **Leave as it is**,
+   **Set aside until…** (a day, the one after you are back to start with; pm's own snooze, nothing is written at the source), **Hand over**
+   (marks it *waiting on* whoever covers, with a follow-up day, in pm only; needs a name on step 1) or **Drop** (closes it at its source: GitHub
+   issues are closed as not planned). **Set all** does a whole group at once. Meetings in the time that may involve the client are listed
+   (matched by its name, or a project's, in the title, text or guests: a guess, and read-only; pm never changes your calendar).
+3. **Status note**: AI drafts a note from your decisions for whoever covers, or for you on your return. It is saved as a **note on the
+   client** when you apply (and `pm agent` syncs it to your Mac like any note), unless you untick it.
+4. **Away message** (optional): AI drafts a message for the client. Copy only; pm sends nothing.
+5. **Review and apply**: lists every change. Dropping needs its own tick. Applying changes the tasks one by one (one a source refuses is shown
+   with its reason, and the rest still go through), saves the note, sets the client to **Paused** (unless you untick it) and keeps a record of
+   what *this* pause changed.
+
+A paused client is **not planned**: see [planning.md](planning.md#paused-clients). It does not end by itself: on the day you said you are back
+the launcher says *Acme's pause ended: resume*, and the client's page keeps saying it is paused.
+
+**Resume** (the client's page, the launcher's *Resume Acme*, or this page with the client chosen) puts back what the pause changed: a task still
+set aside *by this pause* is woken and given back the hold it had (waiting on someone, in review); one you changed in the meantime is left
+alone and listed; what was **handed over stays handed over** (the person may be working on it); dropped tasks can be opened again by ticking
+them. The client is set back to Active.
+
 ## For developers
 
-- API: `api/src/routes/workflows.js` (`GET /workflows/drafts/:launch`), `api/src/routes/notes.js` (`/workflows/meeting-followup/…`, `meeting_followups` table, `follow_up` on a note), shared helpers in `api/src/workflows/` (`drafts.js`, `open-work.js`,
+- API: `api/src/routes/client-pause.js` and `api/src/workflows/client-pause.js` (`/workflows/client-pause/:client` with `/draft`, `/apply`, `/resume`; the `client_pauses` table), `api/src/routes/workflows.js` (`GET /workflows/drafts/:launch`), `api/src/routes/notes.js` (`/workflows/meeting-followup/…`, `meeting_followups` table, `follow_up` on a note), shared helpers in `api/src/workflows/` (`drafts.js`, `open-work.js`,
   `notices.js`). Anything a Workflow changes goes through the routes everything else uses (`PATCH /tasks/:id`, `POST /tasks/batch`,
   `POST /tasks`), so a write behaves the same wherever it starts.
 - `GET /overview` carries `workflows`: the few lines the launcher's empty state shows, read with what the apps already read.

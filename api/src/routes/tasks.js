@@ -459,4 +459,6 @@ export function tasksRoutes({ afterComment, credentialsNow, fetch, findClient, f
     sync({ sources: [destination.source], projectIds: [project.id] }).catch(() => {});
     res.status(201).json({ ...await store.getTaskByExternalId(destination.source, created.external_id), message: `Created ${created.external_id} in ${destination.label.replace(/^[^·]+· /, '')}` });
   });
+  // What the Workflows change tasks with: the same as PATCH /tasks/:id, so a task is changed one way wherever the change starts.
+  return { changeTask };
 }

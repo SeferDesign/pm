@@ -34,6 +34,23 @@ nonisolated struct WorkflowNotices: Decodable, Sendable {
         var notes: [Item]
     }
     var followUps: FollowUps?
+    /// Clients that are paused or handed off, each with the day it ends (`ended`: that day has come, time to resume).
+    nonisolated struct Paused: Decodable, Hashable, Identifiable, Sendable {
+        nonisolated struct Who: Decodable, Hashable, Sendable {
+            var id: Int
+            var slug: String
+            var name: String
+        }
+        var pauseId: Int
+        var client: Who
+        var kind: String
+        var startsOn: String
+        var endsOn: String?
+        var handedTo: String?
+        var ended: Bool
+        var id: Int { pauseId }
+    }
+    var paused: [Paused]?
 }
 
 /// `GET /workflows/meeting-followup/:note`: the note, how its follow-up stands, who was there and the day.
@@ -145,4 +162,114 @@ nonisolated enum StartOfWeekLine {
     static func title(now: Date = .now) -> String {
         Day.today(now: now) == week(now: now) ? "It's Monday: plan the week" : "Tomorrow is Monday: plan the week"
     }
+}
+
+// MARK: Hand off or pause a client
+
+/// What was decided about one task of a client that is paused or handed off.
+nonisolated struct PauseDecision: Codable, Hashable, Sendable {
+    var taskId: Int
+    var action: String
+    var until: String?
+    var title: String?
+}
+
+/// A time a client was paused or handed off, as the server keeps it for resuming.
+nonisolated struct ClientPauseRecord: Decodable, Hashable, Sendable {
+    var id: Int
+    var kind: String
+    var startsOn: String
+    var endsOn: String?
+    var handedTo: String?
+    var status: String
+    var decisions: [PauseDecision]
+}
+
+/// `GET /workflows/client-pause/:client`: what there is to decide for a client.
+nonisolated struct ClientPauseChecklist: Decodable, Sendable {
+    nonisolated struct Who: Decodable, Hashable, Sendable {
+        var id: Int
+        var slug: String
+        var name: String
+        var color: String?
+        var status: String?
+    }
+    nonisolated struct Tasks: Decodable, Sendable {
+        var open: [PMTask]
+        var waiting: [PMTask]
+        var inReview: [PMTask]
+        var total: Int
+        var truncated: Bool?
+    }
+    var client: Who
+    var from: String
+    var to: String?
+    var tasks: Tasks
+    var events: [CalendarEvent]
+    var pause: ClientPauseRecord?
+}
+
+/// `?brief=true`: the client and its open pause, without reading calendars.
+nonisolated struct ClientPauseBrief: Decodable, Sendable {
+    var client: ClientPauseChecklist.Who
+    var pause: ClientPauseRecord?
+}
+
+nonisolated struct PauseDraftBody: Encodable, Sendable {
+    var purpose: String
+    var kind: String
+    var from: String
+    var to: String?
+    var handedTo: String?
+    var decisions: [PauseDecision]
+}
+
+nonisolated struct PauseNote: Encodable, Sendable {
+    var title: String
+    var content: String
+}
+
+nonisolated struct PauseApply: Encodable, Sendable {
+    var kind: String
+    var from: String
+    var to: String?
+    var handedTo: String?
+    var decisions: [PauseDecision]
+    var confirmDrops: Bool
+    var setStatus: Bool
+    var note: PauseNote?
+}
+
+nonisolated struct PauseApplied: Decodable, Sendable {
+    nonisolated struct Result: Decodable, Identifiable, Sendable {
+        var taskId: Int
+        var action: String
+        var ok: Bool
+        var error: String?
+        var id: Int { taskId }
+    }
+    nonisolated struct NoteRef: Decodable, Sendable {
+        var id: Int
+        var path: String
+    }
+    var results: [Result]
+    var failed: Int
+    var note: NoteRef?
+}
+
+nonisolated struct PauseResume: Encodable, Sendable {
+    var reopen: [Int]
+}
+
+nonisolated struct PauseResumed: Decodable, Sendable {
+    nonisolated struct Item: Decodable, Hashable, Sendable {
+        var taskId: Int
+        var title: String?
+        var handedTo: String?
+        var why: String?
+    }
+    var woke: [Item]
+    var skipped: [Item]
+    var handedOver: [Item]
+    var reopened: [Item]
 }

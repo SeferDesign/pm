@@ -19,6 +19,8 @@ struct LauncherItem: Identifiable, Hashable {
         case goTo(Route)
         /// A meeting's follow-through (its action items, a recap): the note given, else the Notes page.
         case followUp(Int?)
+        /// Hand Off or Pause a Client: on the client given, else one to choose (a paused client opens on Resume).
+        case handOff(String?)
         /// Decision mode (SDC-241): Needs Me one item at a time, in a sheet.
         case decide
         /// Push the lowest-ranked work off an overbooked day or week to the next day with room.
@@ -237,6 +239,13 @@ final class LauncherModel {
         LauncherItem(id: "cmd-\(id)", section: section, title: title, subtitle: subtitle, trailing: trailing, icon: icon, tint: tint, kind: .command(command), keywords: keywords)
     }
 
+    /// "Resume Acme" for each client that is paused or handed off (listed when you type, since the empty state has its own line for the ones that ended).
+    private var resumeCommands: [LauncherItem] {
+        (Shared.session.overview?.workflows?.paused ?? []).map { pause in
+            line("resume-\(pause.client.slug)", "Create", "Resume \(pause.client.name)", pause.endsOn.map { "Paused until \(Day.short($0))" } ?? "Paused", icon: "play", keywords: "pause paused away back handover", .handOff(pause.client.slug))
+        }
+    }
+
     private var commands: [LauncherItem] {
         let session = Shared.session
         let planned = todaysPlan.map { !$0.isDrafting } ?? false
@@ -244,6 +253,7 @@ final class LauncherModel {
         list.append(line("new-task", "Create", "New Task", "At GitHub, ClickUp or Linear", icon: "circle-plus", tint: Theme.accent, trailing: newTaskShortcut, keywords: "add create issue", .newTask))
         list.append(line("new-meeting", "Create", "New Meeting", "A note for the meeting, tied to the client or project", icon: "handshake", keywords: "add create note agenda call", .goTo(.meeting)))
         list.append(line("onboard-client", "Create", "Onboard Client", "Set up a new client or project, in Linear too", icon: "rocket", keywords: "add create new project onboarding", .goTo(.onboarding)))
+        list.append(line("hand-off", "Create", "Hand Off or Pause a Client", "Going away: decide each open task, leave a note", icon: "circle-pause", keywords: "away holiday vacation leave pause handover hand over cover status note", .handOff(nil)))
         let waitingFollowUps = session.overview?.workflows?.followUps
         list.append(line("follow-up", "Create", "Follow Up on a Meeting", waitingFollowUps.flatMap { $0.count > 0 ? "\($0.count) waiting: \($0.notes.first?.title ?? "")" : nil } ?? "Action items to tasks, and a recap email",
                          icon: "list-checks", keywords: "meeting notes action items recap email after call", .followUp(waitingFollowUps?.notes.first?.id)))
@@ -356,6 +366,11 @@ final class LauncherModel {
             var list: [LauncherItem] = []
             let meetings = upNext.prefix(2)
             list += meetings.map { eventItem($0, section: "Up next") }
+            // A pause whose last day has come: time to resume the client.
+            list += (session.overview?.workflows?.paused ?? []).filter(\.ended).prefix(3).map { pause in
+                LauncherItem(id: "pause-ended-\(pause.pauseId)", section: "Paused clients", title: "\(pause.client.name)'s pause ended: resume", subtitle: pause.endsOn.map { "Paused until \(Day.short($0))" }, icon: "play", tint: Theme.inProgress,
+                             kind: .command(.handOff(pause.client.slug)))
+            }
             // Meeting notes whose action items have not been gone through.
             if let waiting = session.overview?.workflows?.followUps, waiting.count > 0 {
                 list.append(LauncherItem(id: "follow-ups-line", section: "Meetings", title: "Meeting notes with no follow-up yet (\(waiting.count))", subtitle: waiting.notes.first?.title, icon: "list-checks", tint: Theme.inProgress,
@@ -421,15 +436,20 @@ final class LauncherModel {
             items = list
             return
         }
-        let matching = (commands + pages).filter { ($0.title + " " + ($0.subtitle ?? "") + " " + $0.keywords).lowercased().contains(text) }
+        let matching = (commands + resumeCommands + pages).filter { ($0.title + " " + ($0.subtitle ?? "") + " " + $0.keywords).lowercased().contains(text) }
         // The ones that start with what you typed come first.
         var list = matching.filter { $0.title.lowercased().hasPrefix(text) } + matching.filter { !$0.title.lowercased().hasPrefix(text) }
         list += upNext.filter { $0.title.lowercased().contains(text) }.map { eventItem($0, section: "Today's events") }
         let answered = resultsQuery == text
         list += (answered ? results.tasks : localTasks(text)).map { taskItem($0, section: "Tasks") }
         list += (answered ? results.projects : localProjects(text)).map { LauncherItem(id: "project-\($0.id)", section: "Projects", title: $0.name, subtitle: [$0.clientName, $0.targetDate.map { "Target \(Day.short($0))" }].compactMap { $0 }.joined(separator: " · ").nilIfEmpty, icon: "folder-kanban", kind: .project($0)) }
-        if answered { list += results.clients.map { LauncherItem(id: "client-\($0.id)", section: "Clients", title: $0.name, subtitle: nil, icon: "users", kind: .client($0)) } }
+        if answered { list += results.clients.map { LauncherItem(id: "client-\($0.id)", section: "Clients", title: $0.name, subtitle: pausedNote($0.id), icon: "users", kind: .client($0)) } }
         items = list
+    }
+
+    /// "Paused until Dec 24" for a client that is paused or handed off.
+    private func pausedNote(_ clientId: Int) -> String? {
+        Shared.session.overview?.workflows?.paused?.first { $0.client.id == clientId }.map { $0.endsOn.map { "Paused until \(Day.short($0))" } ?? "Paused" }
     }
 
     /// The lines of "Snooze…": which task (what needs you and today's, or what you type), then which day.
@@ -523,6 +543,7 @@ final class LauncherModel {
             case .newTask: close(); presentNewTask(); return
             case .goTo(let route): router.show(route)
             case .followUp(let note): if let note { router.open(.followUp(note)) } else { router.show(.notes) }
+            case .handOff(let slug): router.clientPauseSlug = slug; router.show(.clientPause)
             case .decide: router.show(.attention); Shared.session.deciding = true
             case .relieve(let warning): router.openPlan(kind: warning.kind == "week" ? "week" : "day", date: warning.day)
             case .waitingOnOthers: router.tasksState = "waiting"; router.show(.tasks)
@@ -564,6 +585,11 @@ final class LauncherModel {
             MainWindow.show()
         case .followUp(let note):
             if let note { router.open(.followUp(note)) } else { router.show(.notes) }
+            close()
+            MainWindow.show()
+        case .handOff(let slug):
+            router.clientPauseSlug = slug
+            router.show(.clientPause)
             close()
             MainWindow.show()
         case .decide:
