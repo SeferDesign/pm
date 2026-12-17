@@ -12,7 +12,7 @@ import { canResearch, copyBranch, copyPrompt, copyTaskUrl, launch, research } fr
 import { importance, urgencyOf } from '../lib/agenda.js';
 import { standing } from '../lib/pullrequest.js';
 import { assigneesText, commentChip, estimateText, priorityLabel, priorityLevel, priorityName, progressChip } from '../lib/task-facts.js';
-import { EstimateField } from './EstimatePills.js';
+import { EstimateField } from './EstimateField.js';
 import PullRequestLink from './PullRequestLink.js';
 import { useTaskSelection } from './BulkBar.js';
 import { PriorityItems, PriorityMark, PriorityMenu } from './PriorityMenu.js';
