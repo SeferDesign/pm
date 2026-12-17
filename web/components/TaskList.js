@@ -337,8 +337,11 @@ function expected(body) {
   return { ...status, ...fields };
 }
 
-/** A task you can change: what it is now, and `change` to send an edit to the API (and say what it did, with Undo for a status). */
-export function useTaskChange(task) {
+/**
+ * A task you can change: what it is now, and `change` to send an edit to the API (and say what it did, with Undo for a status).
+ * `leaveOnDone` (a task's own page) goes to Today once the task is marked done, and its toast goes with you.
+ */
+export function useTaskChange(task, { leaveOnDone = false } = {}) {
   const router = useRouter();
   const [current, setCurrent] = useState(task);
 
@@ -354,12 +357,16 @@ export function useTaskChange(task) {
       if (updated.deleted) toast.info('That task is no longer at its source');
       else setCurrent((previous) => ({ ...previous, ...updated }));
       // A change made in GitHub, ClickUp or Linear says what it did, and can be taken back.
-      if (updated.message) {
-        toast.success(updated.message, undoable && body.status && before !== body.status
+      const leaving = leaveOnDone && body.status === 'done' && !updated.deleted;
+      // Leaving the page always says what happened (pm's own tasks have no message from a source).
+      const said = updated.message || (leaving ? `Marked ${current.title} done` : null);
+      if (said) {
+        toast.success(said, undoable && body.status && before !== body.status
           ? { action: { label: 'Undo', onClick: () => change({ status: before }, { undoable: false }) } }
           : undefined);
       }
-      router.refresh();
+      if (leaving) router.push('/');
+      else router.refresh();
       return true;
     } catch (error) {
       setCurrent((previous) => ({ ...previous, ...undo }));
@@ -512,7 +519,7 @@ function DetailHeader({ task, links, change, moreMenu, dialogs, body, children }
  * `highlight` marks what needs attention (late in red, important in amber: Focus, Urgent or High priority), and Today's list also leaves out the day a task is planned for, and any time (the list is already by day, and where a task sits says it).
  */
 export function TaskRow({ task, links, showClient = true, showProject = true, depth = 0, detail = false, highlight = false, compact = false, lead = null, note = null, body = null, children }) {
-  const { current, change, started, remove } = useTaskChange(task);
+  const { current, change, started, remove } = useTaskChange(task, { leaveOnDone: detail });
   const urgency = highlight ? urgencyOf(current, today()) : null;
   const reason = urgency === 'important' ? importance(current) : null;
   const [editing, setEditing] = useState(false);
