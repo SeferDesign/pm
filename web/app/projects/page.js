@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { CircleCheck, CircleDot, CirclePause, Layers, Plus, Users } from 'lucide-react';
+import { CircleCheck, CircleDot, CirclePause, Layers, Plus, Ruler, Users } from 'lucide-react';
 import { getApiData, getLinks, query } from '../../lib/api.js';
 import Notice from '../../components/Notice.js';
 import PageHeading from '../../components/PageHeading.js';
@@ -22,6 +22,7 @@ export default async function ProjectsPage({ searchParams }) {
   return (
     <>
       <PageHeading title="Projects" description="A project gathers a client's GitHub repositories, ClickUp lists and other task sources, plus the folder where its code lives.">
+        <Button asChild size="sm" variant="outline"><Link href="/workflows/scope"><Ruler aria-hidden="true" /> Scope a Project</Link></Button>
         <Button asChild size="sm"><Link href="/projects/new"><Plus aria-hidden="true" /> Add Project</Link></Button>
       </PageHeading>
       <form className="filter-row" action="/projects">
