@@ -94,6 +94,17 @@ test('the retainer reads the unarchived time this period from Biz and says how i
   assert.ok(biz.calls.every((path) => path.includes('client_id=7') && path.includes('archived=false') && path.includes(`from=${monday}`)), biz.calls.join('\n'));
 });
 
+test('the client summary carries the retainer line when Biz can be read, and goes without it when not', async () => {
+  const today = dayOf(Date.now(), 'UTC');
+  const monday = periodOf('weekly', today).start;
+  const { call } = await setup({ entries: [{ client_id: 7, date: monday, minutes: 300, billable: true }] });
+  const read = (await call('GET', '/clients/acme/summary')).json();
+  assert.match(read.markdown, /\nHours: 5h of 20h used this week, (on track|ahead of pace|behind pace)\n/);
+  assert.deepEqual([read.retainer.used_minutes, read.waiting], [300, []]);
+  const unconnected = (await (await setup({ connect: false })).call('GET', '/clients/acme/summary')).json();
+  assert.deepEqual([unconnected.retainer, /Hours:/.test(unconnected.markdown)], [null, false]);
+});
+
 test('without a retainer, a tie to Biz or a connection, it says what is missing instead of guessing', async () => {
   const none = await setup();
   await none.call('PATCH', '/clients/acme', { retainer_hours: null });

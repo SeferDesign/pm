@@ -437,6 +437,7 @@ nonisolated struct ClientDetail: Decodable, Sendable {
     }
 }
 
+/// GET /clients/:ref/summary: the client's week as text (done, in progress, waiting, coming up, and a retainer's hours line when Biz was read).
 nonisolated struct ClientSummary: Decodable, Sendable {
     var markdown: String
 }

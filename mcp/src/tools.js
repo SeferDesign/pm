@@ -50,7 +50,7 @@ export const tools = [
   },
   {
     name: 'get_client_summary', access: 'read', annotations: read, title: 'Summarize a client\'s week',
-    description: 'What was finished, what is in progress and what is coming up for one client, as text ready to send as an update.',
+    description: 'What was finished, what is in progress, what is waiting (on whom, since when, follow-up day) and what is coming up for one client, with one line on the retainer\'s hours used this period when the client has a retainer and Biz could be read, as text ready to send as an update.',
     input: { client: ref('client'), days: z.number().int().min(1).max(90).default(7).describe('How many days back (and ahead) to look') },
     request: ({ client, days }) => ({ path: `/clients/${encodeURIComponent(client)}/summary`, query: { days } })
   },

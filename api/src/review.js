@@ -4,6 +4,7 @@
 
 import { scheduledDay } from './holds.js';
 import { addDays as addToDay } from './planning/time.js';
+import { waitingNote } from './summary.js';
 
 const day = (value) => String(value).slice(0, 10);
 const label = (value) => new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(new Date(`${day(value)}T12:00:00Z`));
@@ -26,7 +27,7 @@ export function reviewMarkdown({ since, today, until, clients, totals, truncated
     section('Done', client.finished);
     section('Slipped', client.slipped, (task) => ` (${task.planned_for ? 'planned' : 'due'} ${label(scheduledOn(task))})`);
     section('In progress', client.active);
-    section('Waiting', client.waiting, (task) => ` (${[task.hold_note ? `on ${task.hold_note}` : null, task.hold_since ? `since ${label(task.hold_since)}` : null, task.follow_up_on ? `follow up ${label(task.follow_up_on)}` : null].filter(Boolean).join(', ')})`.replace(' ()', ''));
+    section('Waiting', client.waiting, waitingNote);
     section('Coming up', client.upcoming, (task) => ` (${task.planned_for ? 'planned' : 'due'} ${label(scheduledOn(task))})`);
   }
   if (!clients.length) lines.push('Nothing to report.', '');

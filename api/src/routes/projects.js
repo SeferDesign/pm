@@ -1,4 +1,3 @@
-import { clientSummary } from '../summary.js';
 import { weeklyReview } from '../review.js';
 import { sourceNames } from '../sync.js';
 import { fail, projectInput, text } from './inputs.js';
@@ -41,11 +40,6 @@ export function projectsRoutes({ accountInput, findClient, findProject, store, s
     const project = await findProject(req.params.ref);
     await store.deleteProject(project.id);
     res.status(204).end();
-  });
-  // The client's week as text: done, in progress, coming up. `days` is how far back (and ahead) to look.
-  v1.get('/clients/:ref/summary', async (req, res) => {
-    const client = await findClient(req.params.ref);
-    res.json(await clientSummary(store, client, { days: Math.min(Math.max(Number(req.query.days) || 7, 1), 90) }));
   });
   // Every client's week at once: done, slipped, in progress, coming up. `days` is how far back (and ahead) to look; `today` is the
   // caller's day (YYYY-MM-DD), so "slipped" follows the person's time zone, not the server's.
