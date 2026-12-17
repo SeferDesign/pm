@@ -171,13 +171,13 @@ export function useTaskSelection(tasks) {
   return {
     selecting,
     lead: (task) => (selecting ? <input type="checkbox" className="size-4" checked={chosen.has(task.id)} onChange={() => toggle(task.id)} aria-label={`Select ${task.title}`} /> : null),
-    // The checkbox of a row, above the rows' own and in line with them: empty, and checked while select mode is on (pressing it ends the mode).
+    // A button above the rows, at their left edge: outlined and "Select"; filled in while select mode is on (pressing it ends the mode).
     startButton: open.length > 1 ? (
-      <div className="-mb-1 px-[calc(1rem+1px)]">
-        <button type="button" role="switch" aria-checked={selecting} aria-label="Select tasks" onClick={() => (selecting ? stop() : setSelecting(true))}
-          title={selecting ? 'Stop selecting' : 'Select tasks to change several at once'} className="block rounded-sm text-muted-foreground hover:text-foreground">
-          {selecting ? <SquareCheck className="size-4 text-primary" aria-hidden="true" /> : <Square className="size-4" aria-hidden="true" />}
-        </button>
+      <div>
+        <Button type="button" variant={selecting ? 'default' : 'outline'} size="sm" aria-pressed={selecting} onClick={() => (selecting ? stop() : setSelecting(true))}
+          title={selecting ? 'Stop selecting' : 'Select tasks to change several at once'}>
+          {selecting ? <SquareCheck aria-hidden="true" /> : <Square aria-hidden="true" />} Select
+        </Button>
       </div>
     ) : null,
     bar: selecting ? (
