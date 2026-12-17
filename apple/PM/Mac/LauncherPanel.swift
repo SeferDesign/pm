@@ -8,6 +8,7 @@ final class LauncherPanel: NSPanel {
     static let shared = LauncherPanel()
 
     private let model = LauncherModel()
+    private var flagsMonitor: Any?
 
     private init() {
         super.init(contentRect: NSRect(x: 0, y: 0, width: 680, height: 460),
@@ -34,6 +35,32 @@ final class LauncherPanel: NSPanel {
 
     override func cancelOperation(_ sender: Any?) { close() }
 
+    override func close() {
+        if let flagsMonitor { NSEvent.removeMonitor(flagsMonitor) }
+        flagsMonitor = nil
+        model.commandHeld = false
+        super.close()
+    }
+
+    /// ⇥ and ⇧⇥ step through the lines instead of leaving the field for the next control. Taken here, before the field sees it.
+    override func sendEvent(_ event: NSEvent) {
+        if event.type == .keyDown, event.keyCode == 48, event.modifierFlags.intersection([.command, .control, .option]).isEmpty {
+            model.tab(back: event.modifierFlags.contains(.shift))
+            return
+        }
+        super.sendEvent(event)
+    }
+
+    /// ⌘1–⌘9 run the numbered lines. Taken here so they win over the menu's ⌘1… (the pages), which pm's own window has.
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        let held = event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting(.numericPad)
+        if held == .command, let number = Int(event.charactersIgnoringModifiers ?? ""), let item = model.item(numbered: number) {
+            Task { await model.run(item, close: { [weak self] in self?.close() }) }
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
+    }
+
     func toggle() {
         isVisible ? close() : show()
     }
@@ -46,7 +73,36 @@ final class LauncherPanel: NSPanel {
         model.reset()
         makeKeyAndOrderFront(nil)
         model.requestFocus()
+        ensureFieldFocus()
+        // ⌘ held shows each line's number.
+        if flagsMonitor == nil {
+            flagsMonitor = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { [weak self] event in
+                self?.model.commandHeld = event.modifierFlags.contains(.command)
+                return event
+            }
+        }
         Task { await model.refresh() }
+    }
+
+    /// The field takes the cursor through SwiftUI's focus, but that does not always land (the window is key before its first layout,
+    /// or the app behind it is the active one), so check a moment later and, if the cursor is not in a field, put it there.
+    private func ensureFieldFocus() {
+        for delay in [0.03, 0.12, 0.35] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                guard let self, isVisible, isKeyWindow else { return }
+                if (firstResponder as? NSTextView)?.isFieldEditor == true { return }
+                if let field = contentView?.firstEditableField() { makeFirstResponder(field) }
+            }
+        }
+    }
+}
+
+private extension NSView {
+    /// The first text field in this view's tree that can be typed in.
+    func firstEditableField() -> NSTextField? {
+        if let field = self as? NSTextField, field.isEditable, !field.isHidden { return field }
+        for view in subviews { if let found = view.firstEditableField() { return found } }
+        return nil
     }
 }
 
