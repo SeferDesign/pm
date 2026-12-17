@@ -13,9 +13,12 @@ on:
       - '**/*.md'
   workflow_dispatch:
 
+# `pull-requests: read` is for the CI workflow that `verify` calls (it asks for it, and a called workflow cannot have more than
+# its caller).
 permissions:
   id-token: write
   contents: read
+  pull-requests: read
 
 concurrency:
   group: deploy-pm-prod
@@ -24,26 +27,9 @@ concurrency:
 jobs:
   # Whether the push changes anything the cloud runs. Only the Apple app (apple/), the CLI (cli/), the docs and Markdown
   # files do not, and a push of only those is released without a deploy. Any doubt (a manual run, an unreadable
-  # comparison) says it does, so the deploy is never skipped by mistake.
+  # comparison) says it does, so the deploy is never skipped by mistake. Its `code` output is that answer (changes.yml).
   changes:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      server: ${{ steps.diff.outputs.server }}
-    steps:
-      - id: diff
-        env:
-          GH_TOKEN: ${{ github.token }}
-          BEFORE: ${{ github.event.before }}
-        run: |
-          server=true
-          if [[ "$GITHUB_EVENT_NAME" == "push" && "$BEFORE" =~ [1-9a-f] ]] \
-            && files="$(gh api "repos/$GITHUB_REPOSITORY/compare/$BEFORE...$GITHUB_SHA" --paginate --jq '.files[].filename')" \
-            && [[ -n "$files" ]]; then
-            if ! grep -qvE '^(apple|cli|docs)/|\.md$' <<<"$files"; then server=false; fi
-          fi
-          echo "server=$server" >> "$GITHUB_OUTPUT"
-          echo "Changes something the cloud runs: $server" >> "$GITHUB_STEP_SUMMARY"
+    uses: ./.github/workflows/changes.yml
 
   # The same lint (with the CDK type-check) and tests that run on pull requests, including the MySQL store tests.
   # A push to the default branch skips it: master only takes pull requests whose `check` passed on a branch that was up
@@ -57,7 +43,7 @@ jobs:
     needs: [changes, verify]
     # verify is skipped on the default branch, which would skip this job too; only a failure should stop it. A push that
     # changes nothing the cloud runs is not deployed (it is still released, below).
-    if: ${{ !cancelled() && !failure() && needs.changes.outputs.server == 'true' }}
+    if: ${{ !cancelled() && !failure() && needs.changes.outputs.code == 'true' }}
     # Native arm64 so the t4g images build without QEMU emulation.
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 45
@@ -144,7 +130,7 @@ jobs:
     # branch (as deploy notes), so each job after deploy checks for cancellation and failure itself.
     if: >-
       ${{ !cancelled() && !failure() && (needs.deploy.outputs.release == 'true' ||
-      (needs.changes.outputs.server == 'false' && github.ref_name == github.event.repository.default_branch)) }}
+      (needs.changes.outputs.code == 'false' && github.ref_name == github.event.repository.default_branch)) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

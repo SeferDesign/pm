@@ -72,15 +72,25 @@ with every client; run the workflow by hand if you want a deploy anyway.
 
 How the pipeline stays fast:
 
-- **Pull requests that change only those files** (`apple/`, `cli/`, `docs/`, Markdown) pass CI in seconds: each job
-  detects it (`.github/actions/changes`) and skips its install and checks. The `check` status is still reported. Two jobs
-  run for their own folders instead: `cli` (Rust) for `cli/` and `contracts/`, and `apple` for `apple/` and `contracts/`.
-  `apple` is the one macOS job (the `xcode-27` runner, Xcode 27.2, which bills at a higher rate): it runs `make -C apple test`
-  unsigned on the Mac, with Xcode's build folder cached, and skips its steps (a few seconds) for anything else.
+- **Pull requests that change only those files** (`apple/`, `cli/`, `docs/`, Markdown) pass CI in seconds: the `changes` job
+  (`.github/workflows/changes.yml`, which reads the pull request's file list from the GitHub API, with no checkout) decides which
+  jobs the change concerns, and the others are skipped without starting a runner. The `check` status is still reported: it passes
+  when every job passed or was skipped. Two jobs run for their own folders instead: `cli` (Rust) for `cli/` and `contracts/`, and
+  `apple` for `apple/` and `contracts/`. `apple` is the one macOS job (the `xcode-27` runner, Xcode 27.2, which bills at a higher
+  rate): it runs `make -C apple test` unsigned on the Mac, with Xcode's build folder cached, and does not start for anything else.
+  The deploy asks `changes` the same question (is there anything the cloud runs?).
+- **Caches are filled on `main`.** A cache saved by a pull request can only be read by that pull request, so a new pull request
+  would start cold every time; one saved on `main` is read by all of them. CI therefore also runs on every push to `main` (apart
+  from the deploy, which does not wait for it), where the jobs *save* ESLint's, Cargo's, Xcode's, Next.js's and Playwright's
+  caches, and pull requests only *restore* them (and save nothing, which also keeps them from filling the repository's 10 GB and
+  pushing `main`'s caches out). If a pull request is slow, check that the latest CI run on `main` passed.
+- **The API tests' MySQL** is started in the first step of the `test` job, so it boots while Node installs, on memory (`--tmpfs`) and
+  without the safety the tests do not need (no binary log, no flush to disk at each commit): the tests create a database
+  and run all the migrations for each of a few dozen cases, which is DDL and disk-bound. Its version is `MYSQL_VERSION` in `build.env`.
 - **The image build context** is only what the Dockerfile copies (`.dockerignore` lists it), so a change to anything else
   does not change the image hash and cannot trigger a redeploy. A new `COPY` in the Dockerfile needs a matching line there.
 - **Layers and caches:** the Docker layers (`type=gha` cache, one scope per image; the runner's own Docker exports it, so no
-  separate buildx builder is started), npm's download cache, ESLint's cache and CDK's lookup answers (`cdk.context.json`) are
+  separate buildx builder is started), npm's download cache, ESLint's cache (by file content, since a fresh checkout gives every file a new modified time) and CDK's lookup answers (`cdk.context.json`) are
   restored between runs.
 - **The deploy** builds the api and web images at once, audits dependencies in the same job instead of waiting for another
   runner, skips the CDK app's type-check (CI has already done it) and updates the stack without a change set.

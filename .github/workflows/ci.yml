@@ -1,50 +1,57 @@
 name: CI
 
-# Lint and test every pull request, so a broken change is caught before it is merged and deployed. Master requires this
-# check on an up-to-date branch, so it is not repeated on merge; the deploy workflow calls this same workflow only for a
+# Lint and test every pull request, so a broken change is caught before it is merged and deployed. Master requires the `check`
+# job on an up-to-date branch, so the deploy workflow does not repeat this on merge; it calls this same workflow only for a
 # manual run on another branch.
 #
-# A pull request that changes only files the checks never read (apple/, cli/, docs/, Markdown) still runs every job, so
-# the required `check` status is always reported, but each job stops after its first step and passes at once (see
-# .github/actions/changes). The Rust job is the exception the other way round: it runs for cli/ and contracts/ (the API's
-# answers the CLI is tested against) and skips everything else. So does the Apple job, on a macOS runner (the costly one),
-# for apple/ and contracts/ (the answers its models are decoded from).
+# It also runs on every push to the default branch, off the deploy's way (they are separate workflows, and the deploy does not
+# wait for this one). That run is not for its verdict: it is what fills the caches. A cache saved by a pull request can be read
+# by that pull request only, but one saved on the default branch can be read by every pull request, so a new pull request starts
+# warm only because of the run on the default branch. Pull requests only read the caches (`actions/cache/restore`), and the
+# default branch saves them (`actions/cache/save`), which also keeps them from pushing the default branch's own caches out of the
+# repository's 10 GB.
+#
+# What each job needs is decided once, up front, by `changes` (see changes.yml): a job the change does not concern is skipped
+# without a runner, so a pull request that changes only the docs passes in seconds, and one that changes only `web/` never waits for
+# a macOS runner. The Rust job runs for cli/ and contracts/ (the API's answers the CLI is tested against); the Apple job, on a
+# macOS runner (the costly one), for apple/ and contracts/ (the answers its models are decoded from).
 on:
   pull_request:
+  push:
+    branches: [main, master]
   workflow_call:
   workflow_dispatch:
 
+# `pull-requests: read` is for `changes`, which lists the pull request's files.
 permissions:
   contents: read
+  pull-requests: read
 
-# A newer push to a pull request cancels its older run. Runs for anything else (the deploy workflow calling this one)
-# get a group of their own, so they are never cancelled.
+# A newer push to a pull request cancels its older run. Runs for anything else (a push to the default branch, the deploy
+# workflow calling this one) get a group of their own, so they are never cancelled.
 concurrency:
   group: ${{ github.event_name == 'pull_request' && format('ci-{0}', github.ref) || format('ci-{0}', github.run_id) }}
   cancel-in-progress: true
 
 jobs:
+  changes:
+    uses: ./.github/workflows/changes.yml
+
   lint:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      # Two commits deep, for the change detection.
       - uses: actions/checkout@v7
-        with:
-          fetch-depth: 2
 
-      - id: changes
-        uses: ./.github/actions/changes
-
-      - if: steps.changes.outputs.code == 'true'
-        uses: ./.github/actions/setup
+      - uses: ./.github/actions/setup
         with:
           cdk: 'true'
 
-      # ESLint's own cache (see the lint script) holds the result for each file that has not changed. A new key every run
-      # saves the updated cache; restore-keys loads the newest one.
-      - if: steps.changes.outputs.code == 'true'
-        uses: actions/cache@v6
+      # ESLint's own cache (see the lint script) holds the result for each file that has not changed.
+      - id: eslint
+        uses: actions/cache/restore@v6
         with:
           path: .cache/eslint
           key: eslint-${{ runner.os }}-${{ hashFiles('package-lock.json', 'eslint.config.js') }}-${{ github.sha }}
@@ -52,68 +59,71 @@ jobs:
             eslint-${{ runner.os }}-${{ hashFiles('package-lock.json', 'eslint.config.js') }}-
 
       - name: Lint
-        if: steps.changes.outputs.code == 'true'
         run: npm run lint
+
+      - if: ${{ !cancelled() && github.event_name != 'pull_request' }}
+        uses: actions/cache/save@v6
+        with:
+          path: .cache/eslint
+          key: ${{ steps.eslint.outputs.cache-primary-key }}
 
       # Type-checks the CDK app, so a mistake in it fails the pull request instead of the deploy.
       - name: Type-check the CDK app
-        if: steps.changes.outputs.code == 'true'
         run: npm --prefix cdk run build
 
   test:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    services:
-      # Keep in step with MYSQL_VERSION in build.env.
-      mysql:
-        image: mysql:8.4
-        env:
-          MYSQL_ROOT_PASSWORD: ci-root-only
-        ports:
-          - 3306:3306
-        options: >-
-          --health-cmd "mysqladmin ping -h 127.0.0.1 -uroot -pci-root-only --silent"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 20
     steps:
       - uses: actions/checkout@v7
-        with:
-          fetch-depth: 2
 
-      - id: changes
-        uses: ./.github/actions/changes
+      # MySQL is started first and left to start while Node is set up (its first start takes longer than the setup does), where a
+      # service container would be waited for before the first step. It runs on memory (--tmpfs) and without the safety the tests do
+      # not need (no binary log, no flushing to disk at each commit), which more than halves the time of the many throwaway databases
+      # the API tests create. The version is the one in build.env, as for the stack.
+      - name: Start MySQL
+        run: |
+          version="$(sed -n 's/^MYSQL_VERSION=//p' build.env)"
+          (docker run --detach --name mysql --tmpfs /var/lib/mysql -e MYSQL_ROOT_PASSWORD=ci-root-only -p 127.0.0.1:3306:3306 \
+            "mysql:$version" --skip-log-bin --skip-performance-schema --innodb-flush-log-at-trx-commit=0 \
+            --innodb-doublewrite=0 --innodb-flush-method=nosync --innodb-buffer-pool-size=256M >/dev/null 2>&1 &)
 
-      - if: steps.changes.outputs.code == 'true'
-        uses: ./.github/actions/setup
+      - uses: ./.github/actions/setup
+
+      - name: Wait for MySQL
+        run: |
+          for _ in $(seq 1 60); do
+            if docker exec mysql mysqladmin ping -h 127.0.0.1 -uroot -pci-root-only --silent >/dev/null 2>&1; then exit 0; fi
+            sleep 2
+          done
+          docker ps --all
+          docker logs mysql || true
+          exit 1
 
       # Runs the api and web suites, the release-numbering tests, and the CDK deploy-provider tests.
       - name: Test
-        if: steps.changes.outputs.code == 'true'
         run: npm test
         env:
           TEST_DATABASE_URL: mysql://root:ci-root-only@127.0.0.1:3306
 
   # The CLI's own tests (`npm run test:cli`), which include the check of its models against contracts/*.json.
   cli:
+    needs: changes
+    if: needs.changes.outputs.cli == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
-        with:
-          fetch-depth: 2
-
-      - id: changes
-        uses: ./.github/actions/changes
 
       # The runner's own Rust is used (rust-version in cli/Cargo.toml is the minimum); stable is brought up to date first.
-      - if: steps.changes.outputs.cli == 'true'
-        run: rustup update stable --no-self-update && rustc --version
+      - run: rustup update stable --no-self-update && rustc --version
 
-      # Cargo's downloaded crates and the compiled dependencies. A new key every run saves what this run built;
-      # restore-keys loads the newest one, so only the changed crates are rebuilt.
-      - if: steps.changes.outputs.cli == 'true'
-        uses: actions/cache@v6
+      # Cargo's downloaded crates and the compiled dependencies. restore-keys loads the newest one (the default branch's), so only
+      # the changed crates are rebuilt.
+      - id: cargo
+        uses: actions/cache/restore@v6
         with:
           path: |
             ~/.cargo/registry
@@ -124,43 +134,45 @@ jobs:
             cargo-${{ runner.os }}-${{ hashFiles('cli/Cargo.lock') }}-
 
       - name: Test the CLI
-        if: steps.changes.outputs.cli == 'true'
         run: cargo test --manifest-path cli/Cargo.toml --locked
 
       # No Rust file over 900 lines (the Swift and the rest of the limit run with `npm test`).
       - name: File sizes
-        if: steps.changes.outputs.cli == 'true'
         run: node --test scripts/file-size.test.mjs
 
       # Warnings are errors here, as they should be for a tool that runs in the background on your Mac.
       - name: Clippy
-        if: steps.changes.outputs.cli == 'true'
         run: cargo clippy --manifest-path cli/Cargo.toml --locked --all-targets -- -D warnings
+
+      - if: ${{ success() && github.event_name != 'pull_request' }}
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            cli/target
+          key: ${{ steps.cargo.outputs.cache-primary-key }}
 
   # The Apple app's unit tests (`npm run test:apple`), which include ContractTests: the Mac, iPhone and iPad models decoding
   # contracts/*.json. They run on the Mac, unsigned, with no simulator or device. The iOS simulator tests (`make test-ios`)
   # are not run here. The project targets the latest OS, so the job needs the runner image that carries Xcode 27 (the label
   # `xcode-27`, macOS 27), and picks the same Xcode as the one the app is built with by hand.
   apple:
+    needs: changes
+    if: needs.changes.outputs.apple == 'true'
     runs-on: xcode-27
     timeout-minutes: 30
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
     steps:
       - uses: actions/checkout@v7
-        with:
-          fetch-depth: 2
 
-      - id: changes
-        uses: ./.github/actions/changes
+      - run: xcodebuild -version
 
-      - if: steps.changes.outputs.apple == 'true'
-        run: xcodebuild -version
-
-      # What Xcode builds (apple/build/macos, see the Makefile). A new key every run saves this run's build; restore-keys
-      # loads the newest one, so a run that changes little only recompiles what changed.
-      - if: steps.changes.outputs.apple == 'true'
-        uses: actions/cache@v6
+      # What Xcode builds (apple/build/macos, see the Makefile). restore-keys loads the newest one (the default branch's), so a run
+      # that changes little only recompiles what changed.
+      - id: xcode
+        uses: actions/cache/restore@v6
         with:
           path: apple/build/macos
           key: xcode-${{ runner.os }}-${{ hashFiles('apple/PM.xcodeproj/project.pbxproj', 'apple/Config/*.xcconfig') }}-${{ github.sha }}
@@ -168,39 +180,37 @@ jobs:
             xcode-${{ runner.os }}-${{ hashFiles('apple/PM.xcodeproj/project.pbxproj', 'apple/Config/*.xcconfig') }}-
 
       - name: Test the Mac app
-        if: steps.changes.outputs.apple == 'true'
         run: make -C apple test
+
+      - if: ${{ success() && github.event_name != 'pull_request' }}
+        uses: actions/cache/save@v6
+        with:
+          path: apple/build/macos
+          key: ${{ steps.xcode.outputs.cache-primary-key }}
 
   # The web app in a real browser (e2e/): sign in against the API on an in-memory store, see what is due, open it, at desktop and
   # phone width. It builds the web app into a folder of its own.
   e2e:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
-        with:
-          fetch-depth: 2
 
-      - id: changes
-        uses: ./.github/actions/changes
-
-      - if: steps.changes.outputs.code == 'true'
-        uses: ./.github/actions/setup
+      - uses: ./.github/actions/setup
 
       - name: Install the browser test
-        if: steps.changes.outputs.code == 'true'
         run: npm ci --prefix e2e --prefer-offline --no-audit --no-fund
 
       # The browser itself (about 100 MB), kept between runs; its libraries are installed every time.
-      - if: steps.changes.outputs.code == 'true'
-        id: browsers
-        uses: actions/cache@v6
+      - id: browsers
+        uses: actions/cache/restore@v6
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ hashFiles('e2e/package-lock.json') }}
 
       - name: Install the browser
-        if: steps.changes.outputs.code == 'true'
         run: |
           if [[ "${{ steps.browsers.outputs.cache-hit }}" == "true" ]]; then
             npx --prefix e2e playwright install-deps chromium
@@ -208,10 +218,16 @@ jobs:
             npx --prefix e2e playwright install --with-deps chromium
           fi
 
-      # Next.js's build cache for the e2e build (web/.next-e2e/cache), so a pull request that changes little recompiles little.
-      # A new key every run saves this run's cache; restore-keys loads the newest one for the same lockfile.
-      - if: steps.changes.outputs.code == 'true'
-        uses: actions/cache@v6
+      - if: ${{ steps.browsers.outputs.cache-hit != 'true' && github.event_name != 'pull_request' }}
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ steps.browsers.outputs.cache-primary-key }}
+
+      # Next.js's build cache for the e2e build (web/.next-e2e/cache), so a change that touches little recompiles little. restore-keys
+      # loads the newest one (the default branch's) for the same lockfile.
+      - id: next
+        uses: actions/cache/restore@v6
         with:
           path: web/.next-e2e/cache
           key: next-e2e-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-${{ github.sha }}
@@ -219,20 +235,28 @@ jobs:
             next-e2e-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-
 
       - name: Build the web app
-        if: steps.changes.outputs.code == 'true'
         run: npm --prefix e2e run build:e2e
 
+      - if: ${{ github.event_name != 'pull_request' }}
+        uses: actions/cache/save@v6
+        with:
+          path: web/.next-e2e/cache
+          key: ${{ steps.next.outputs.cache-primary-key }}
+
       - name: Test
-        if: steps.changes.outputs.code == 'true'
         run: npm --prefix e2e test
 
-  # The one status to require in branch protection. The jobs run side by side; this passes only if all did.
+  # The one status to require in branch protection. The jobs run side by side; this passes only if `changes` did and every job
+  # either passed or was skipped because the change does not concern it.
   check:
-    needs: [lint, test, cli, apple, e2e]
+    needs: [changes, lint, test, cli, apple, e2e]
     if: always()
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - name: Every job passed
+        env:
+          NEEDS: ${{ toJSON(needs) }}
         run: |
-          echo "lint: ${{ needs.lint.result }}, test: ${{ needs.test.result }}, cli: ${{ needs.cli.result }}, apple: ${{ needs.apple.result }}, e2e: ${{ needs.e2e.result }}"
-          [[ "${{ needs.lint.result }}" == "success" && "${{ needs.test.result }}" == "success" && "${{ needs.cli.result }}" == "success" && "${{ needs.apple.result }}" == "success" && "${{ needs.e2e.result }}" == "success" ]]
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<<"$NEEDS"
+          jq -e '.changes.result == "success" and all(.[]; .result == "success" or .result == "skipped")' <<<"$NEEDS" >/dev/null
