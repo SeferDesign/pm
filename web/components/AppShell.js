@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { Bell, Bot, CalendarCheck, CalendarClock, CalendarDays, ChevronDown, ChevronsUpDown, CircleDot, ClipboardCheck, FolderKanban, Gauge, ListTodo, LogOut, NotebookPen, Plug, Sunset, Timer, UserRound, Users } from 'lucide-react';
+import { Bell, Bot, CalendarCheck, CalendarClock, CalendarDays, ChevronDown, ChevronsUpDown, CircleDot, ClipboardCheck, FolderKanban, Gauge, ListTodo, LogOut, NotebookPen, Plug, Sunset, UserRound, Users } from 'lucide-react';
 import {
   Sidebar,
   SidebarContent,
@@ -50,7 +50,6 @@ const library = [
   { href: '/tasks', label: 'Tasks', icon: ListTodo, iconColor: 'text-blue-600 dark:text-blue-400' },
   { href: '/projects', label: 'Projects', icon: FolderKanban, iconColor: 'text-violet-600 dark:text-violet-400' },
   { href: '/clients', label: 'Clients', icon: Users, iconColor: 'text-teal-600 dark:text-teal-400' },
-  { href: '/retainers', label: 'Retainers', icon: Timer, iconColor: 'text-cyan-600 dark:text-cyan-400' },
   { href: '/notes', label: 'Notes', icon: NotebookPen, iconColor: 'text-yellow-600 dark:text-yellow-400' }
 ];
 

@@ -15,7 +15,7 @@ enum ConnectionsTab: String, CaseIterable, Identifiable {
 }
 
 enum Route: String, CaseIterable, Hashable, Identifiable {
-    case today, attention, inProgress, plan, upcoming, review, wrapup, agentRuns, usage, tasks, notes, projects, clients, retainers, onboarding, meeting, connections, linear
+    case today, attention, inProgress, plan, upcoming, review, wrapup, agentRuns, usage, tasks, notes, projects, clients, onboarding, meeting, connections, linear
 
     var id: String { rawValue }
 
@@ -27,7 +27,7 @@ enum Route: String, CaseIterable, Hashable, Identifiable {
         needsAttention || selected == .attention ? [.today, .attention, .inProgress, .upcoming] : work
     }
     static let routine: [Route] = [.plan, .wrapup, .review]
-    static let library: [Route] = [.tasks, .projects, .clients, .retainers, .notes]
+    static let library: [Route] = [.tasks, .projects, .clients, .notes]
     static let system: [Route] = [.agentRuns, .usage, .connections]
     static let sidebarOrder: [Route] = work + routine + library + system
 
@@ -46,7 +46,6 @@ enum Route: String, CaseIterable, Hashable, Identifiable {
         case .notes: "Notes"
         case .projects: "Projects"
         case .clients: "Clients"
-        case .retainers: "Retainers"
         case .onboarding: "Onboard Client"
         case .meeting: "New Meeting"
         case .connections: "Connections"
@@ -69,7 +68,6 @@ enum Route: String, CaseIterable, Hashable, Identifiable {
         case .notes: "notebook-pen"
         case .projects: "folder-kanban"
         case .clients: "users"
-        case .retainers: "timer"
         case .onboarding: "rocket"
         case .meeting: "handshake"
         case .connections: "plug"
@@ -258,7 +256,7 @@ final class AppRouter {
         route = .plan
     }
 
-    /// seferpm://new-task?text=… (the Share extension's), seferpm://tasks, seferpm://plan/week, seferpm://task/12, seferpm://project/acme/site, seferpm://client/acme, seferpm://retainers, seferpm://note/4, seferpm://sources, seferpm://accounts, seferpm://linear.
+    /// seferpm://new-task?text=… (the Share extension's), seferpm://tasks, seferpm://plan/week, seferpm://task/12, seferpm://project/acme/site, seferpm://client/acme, seferpm://note/4, seferpm://sources, seferpm://accounts, seferpm://linear.
     func handle(_ url: URL) {
         guard url.scheme == AppLink.scheme else { return }
         if let text = NewTaskLink.text(in: url) {
@@ -273,6 +271,8 @@ final class AppRouter {
         case ("plan", let kind?): openPlan(kind: kind == "week" ? "week" : "day", date: Day.today())
         case ("project", _?): open(.project(parts.dropFirst().joined(separator: "/")))
         case ("client", let slug?): open(.client(slug))
+        // The retainers are on the Clients page now; an old link still lands there.
+        case ("retainers", _): show(.clients)
         case ("note", let id?): if let id = Int(id) { open(.note(id)) }
         case ("sources", _): connectionsTab = .sources; show(.connections)
         case ("accounts", _): connectionsTab = .accounts; show(.connections)

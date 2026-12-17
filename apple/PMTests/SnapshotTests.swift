@@ -613,20 +613,23 @@ struct SnapshotTests {
         }
     }
 
-    /// Every client's retainer: behind pace first, a warning on the ones heading for an overrun or under-use, wide (two columns) and narrow.
-    @MainActor @Test func drawsRetainerOverview() async throws {
+    /// The Clients list with each client's retainer under it: hours used out of the total, the slim bar with the pace line, and a chip for behind, on or ahead of pace.
+    @MainActor @Test func drawsClientsWithRetainers() async throws {
         let items = try RetainerSamples.items()
+        let clients = items.enumerated().map { index, item in
+            Client(id: item.clientId, slug: item.client, name: item.clientName, color: item.clientColor, projectCount: index + 1, openCount: 3 * index + 2, retainerHours: item.retainer.hours, retainerPeriod: item.retainer.period)
+        } + [Client(id: 9, slug: "plain", name: "No Retainer Ltd", color: "#6b7280", projectCount: 1, openCount: 4)]
         for width in [900, 390] {
             let page = VStack(spacing: 0) {
-                PageTitle("Retainers", subtitle: "Each client's hours used this period against what it pays for, the ones behind pace first")
+                PageTitle("Clients")
                 Divider().overlay(Theme.divider)
-                RetainersContent(items: items)
+                ClientsList(clients: clients, retainers: items)
             }
-            let size = CGSize(width: CGFloat(width), height: width == 900 ? 700 : 1260)
+            let size = CGSize(width: CGFloat(width), height: width == 900 ? 380 : 440)
             #if os(macOS)
-            await renderInWindow(page, name: "retainers-overview-\(width)", dark: false, size: size)
+            await renderInWindow(page, name: "clients-retainers-\(width)", dark: false, size: size)
             #else
-            render(page, name: "retainers-overview-\(width)", dark: false, size: size)
+            render(page, name: "clients-retainers-\(width)", dark: false, size: size)
             #endif
         }
     }

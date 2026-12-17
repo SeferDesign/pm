@@ -24,14 +24,6 @@ nonisolated struct RetainerItem: Decodable, Sendable, Identifiable {
         retainer = try Retainer(from: decoder)
     }
 
-    var warningLabel: String? { ["overrun": "Heading for an overrun", "under": "Using less than it pays for"][warning ?? ""] }
-
-    /// "Heading for 30h, 10h over" or "Heading for 7h 30m of 20h": where the period ends at this pace.
-    var outlook: String? {
-        guard retainer.available, let projected = retainer.projectedMinutes, let total = retainer.retainerMinutes else { return nil }
-        return projected > total ? "Heading for \(Retainer.duration(projected)), \(Retainer.duration(projected - total)) over" : "Heading for \(Retainer.duration(projected)) of \(Retainer.duration(total))"
-    }
-
     /// Behind pace and not over: what the overview counts as behind.
     var isBehind: Bool { retainer.available && retainer.pace == "behind" && retainer.over != true }
 }
@@ -39,25 +31,16 @@ nonisolated struct RetainerItem: Decodable, Sendable, Identifiable {
 nonisolated struct RetainerOverview: Decodable, Sendable {
     var items: [RetainerItem]
 
-    /// "5 retainers: 1 behind pace, 2 heading for an overrun, 1 Biz could not read." (or "2 retainers, all on track."), as the web page says it.
-    static func summary(_ items: [RetainerItem]) -> String {
-        let count = "\(items.count) \(items.count == 1 ? "retainer" : "retainers")"
-        let parts = parts(items, unread: true)
-        return parts.isEmpty ? "\(count), all on track." : "\(count): \(parts.joined(separator: ", "))."
-    }
-
     /// "1 behind pace, 2 heading for an overrun", or nil when none is: the launcher's line, which says nothing when all is well.
     static func attention(_ items: [RetainerItem]) -> String? {
-        let parts = parts(items, unread: false)
+        let parts = parts(items)
         return parts.isEmpty ? nil : parts.joined(separator: ", ")
     }
 
-    private static func parts(_ items: [RetainerItem], unread: Bool) -> [String] {
+    private static func parts(_ items: [RetainerItem]) -> [String] {
         let behind = items.filter(\.isBehind).count
         let overrun = items.filter { $0.warning == "overrun" }.count
-        let unreadCount = items.filter { !$0.retainer.available }.count
-        return [behind > 0 ? "\(behind) behind pace" : nil, overrun > 0 ? "\(overrun) heading for an overrun" : nil,
-                unread && unreadCount > 0 ? "\(unreadCount) Biz could not read" : nil].compactMap { $0 }
+        return [behind > 0 ? "\(behind) behind pace" : nil, overrun > 0 ? "\(overrun) heading for an overrun" : nil].compactMap { $0 }
     }
 }
 

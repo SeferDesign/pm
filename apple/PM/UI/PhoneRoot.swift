@@ -238,7 +238,6 @@ struct PhoneRoot: View {
         case .wrapup: WrapupScreen()
         case .agentRuns: AgentRunsScreen()
         case .usage: UsageScreen()
-        case .retainers: RetainersScreen()
         case .clients: ClientsScreen(stacked: false)
         case .onboarding: OnboardingScreen()
         case .meeting: MeetingScreen()

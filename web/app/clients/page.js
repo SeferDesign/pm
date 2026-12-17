@@ -1,8 +1,10 @@
+import { Suspense } from 'react';
 import Link from 'next/link';
 import { Plus, Rocket } from 'lucide-react';
 import { getApiData } from '../../lib/api.js';
 import { clientColor, plural } from '../../lib/format.js';
 import BizClients from '../../components/BizClients.js';
+import ClientRetainer from '../../components/ClientRetainer.js';
 import Notice from '../../components/Notice.js';
 import PageHeading from '../../components/PageHeading.js';
 import { Button } from '../../components/ui/button.js';
@@ -11,6 +13,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '.
 export const metadata = { title: 'Clients' };
 
 export default async function ClientsPage() {
+  // Biz is read for the retainers (two reads a client), so the list draws first and each retainer fills in when they arrive.
+  const retainers = getApiData('/retainers');
   const [{ data, error }, biz] = await Promise.all([getApiData('/clients'), getApiData('/biz/clients')]);
   if (error) return <Notice>{error}</Notice>;
   return (
@@ -21,7 +25,7 @@ export default async function ClientsPage() {
       </PageHeading>
       <Table>
         <TableHeader>
-          <TableRow><TableHead>Client</TableHead><TableHead>Projects</TableHead><TableHead>Open</TableHead><TableHead>In progress</TableHead></TableRow>
+          <TableRow><TableHead>Client</TableHead><TableHead>Projects</TableHead><TableHead>Open</TableHead><TableHead>In progress</TableHead><TableHead>Retainer</TableHead></TableRow>
         </TableHeader>
         <TableBody>
           {data.map((client) => (
@@ -34,6 +38,11 @@ export default async function ClientsPage() {
               <TableCell>{plural(Number(client.project_count), 'project')}</TableCell>
               <TableCell className="tabular-nums">{client.open_count}</TableCell>
               <TableCell className="tabular-nums">{client.active_count}</TableCell>
+              <TableCell>
+                {client.retainer_hours ? (
+                  <Suspense fallback={<span className="text-sm text-muted-foreground">Reading Biz…</span>}><ClientRetainer retainers={retainers} slug={client.slug} /></Suspense>
+                ) : <span className="text-muted-foreground" aria-label="No retainer">–</span>}
+              </TableCell>
             </TableRow>
           ))}
         </TableBody>

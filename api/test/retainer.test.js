@@ -158,7 +158,7 @@ test('a retainer heading for an overrun is told once for the period, and what wa
   clock.now = new Date(clock.now.getTime() + 31 * 60_000);
   assert.equal((await notifier.tick()).recorded, 1);
   const [told] = await store.listNotifications();
-  assert.deepEqual([told.kind, told.title, told.url], ['retainer', "Acme Co's retainer is heading for an overrun", '/retainers']);
+  assert.deepEqual([told.kind, told.title, told.url], ['retainer', "Acme Co's retainer is heading for an overrun", '/clients']);
   assert.match(told.body, /^25h of 20h used with \d+% of the week gone, heading for \d+h?(?:\.\d)?h?, \S+ over$/);
   clock.now = new Date(clock.now.getTime() + 31 * 60_000);
   assert.equal((await notifier.tick()).recorded, 0);
