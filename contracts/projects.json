@@ -37,6 +37,7 @@
     "active_count": 0,
     "last_activity_at": "2026-01-01T00:00:00.000Z",
     "repo_path": null,
-    "github_repo": null
+    "github_repo": null,
+    "last_agent_type": "coding"
   }
 ]

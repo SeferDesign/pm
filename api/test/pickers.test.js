@@ -89,6 +89,6 @@ test('finished launches are pruned after 30 days, except the agents\' (kept for 
   const queries = [];
   const store = new MySqlStore({ query: async (sql) => { queries.push(sql); return [{ affectedRows: 3 }]; } });
   assert.equal(await store.pruneLaunches(), 3);
-  assert.match(queries[0], /INTERVAL 30 DAY AND action NOT IN \('t3', 'claude', 'codex'\)/);
+  assert.match(queries[0], /INTERVAL 30 DAY AND action NOT IN \('t3', 'claude', 'codex', 'research'\)/);
   assert.match(queries[0], /INTERVAL 365 DAY/);
 });

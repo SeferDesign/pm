@@ -1,4 +1,4 @@
-import { isoTime, json, presentLaunch } from './shared.js';
+import { agentTypeOfAction, isoTime, json, presentLaunch } from './shared.js';
 import { launchWaiter } from '../../launch-wait.js';
 
 // Launches: part of the flat MySqlStore API (see ../store.js).
@@ -17,13 +17,13 @@ export const launchesMethods = {
   },
 
   /**
-   * Launches are a queue, not a history: finished ones go after 30 days. The exceptions are the agents' (T3 Code, Claude Code
-   * and Codex), which are the history of what was tried on a task and how it went, and a T3 thread's link is how pm finds the
+   * Launches are a queue, not a history: finished ones go after 30 days. The exceptions are the agents' (T3 Code, Claude Code,
+   * Codex and research), which are the history of what was tried on a task and how it went, and a T3 thread's link is how pm finds the
    * thread for a task again: those are kept for a year.
    */
   async pruneLaunches() {
     const [result] = await this.pool.query(`DELETE FROM launches WHERE status IN ('done', 'failed', 'expired') AND (
-      (finished_at < UTC_TIMESTAMP() - INTERVAL 30 DAY AND action NOT IN ('t3', 'claude', 'codex'))
+      (finished_at < UTC_TIMESTAMP() - INTERVAL 30 DAY AND action NOT IN ('t3', 'claude', 'codex', 'research'))
       OR finished_at < UTC_TIMESTAMP() - INTERVAL 365 DAY)`);
     return result.affectedRows;
   },
@@ -76,6 +76,19 @@ export const launchesMethods = {
   async hasOpenLaunch(taskId, action) {
     const [row] = await this.query("SELECT 1 AS open FROM launches WHERE task_id = ? AND action = ? AND status IN ('queued', 'running') LIMIT 1", [taskId, action]);
     return Boolean(row);
+  },
+
+  /** The type of agent ('coding' or 'research') the task's latest launch was, or null when it has had none. */
+  async lastAgentType(taskId) {
+    const [row] = await this.query("SELECT action FROM launches WHERE task_id = ? AND action IN ('t3', 'claude', 'codex', 'research') ORDER BY id DESC LIMIT 1", [taskId]);
+    return row ? agentTypeOfAction[row.action] ?? null : null;
+  },
+
+  /** The same for each project (the latest launch on any of its tasks): a Map of project id to 'coding' or 'research'. */
+  async lastAgentTypes() {
+    const rows = await this.query(`SELECT l.project_id, l.action FROM launches l
+      JOIN (SELECT MAX(id) AS id FROM launches WHERE project_id IS NOT NULL AND action IN ('t3', 'claude', 'codex', 'research') GROUP BY project_id) latest ON latest.id = l.id`);
+    return new Map(rows.map((row) => [Number(row.project_id), agentTypeOfAction[row.action]]));
   },
 
   /** The text of the latest messages sent to agent threads (newest first), for the skills used lately. */

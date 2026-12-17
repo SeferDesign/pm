@@ -274,7 +274,7 @@ export function createApp({
     const project = task.project_id ? await store.getProject(task.project_id) : null;
     const agentApp = project?.agent_app || (await store.getSetting('agent_app')) || defaultAgentApp;
     const researchApp = project?.research_app || (await store.getSetting('research_app')) || defaultResearchApp;
-    return { ...task, subtasks, ...promptFor({ ...task, subtasks }), threads: [...new Set([...await store.launchResults(task.id, 't3'), ...(await store.listThreads(task.id)).filter((thread) => thread.manual && thread.link).map((thread) => thread.link)])], agent_app: agentApps.includes(agentApp) ? agentApp : defaultAgentApp, research_app: researchApps.includes(researchApp) ? researchApp : defaultResearchApp };
+    return { ...task, subtasks, last_agent_type: await store.lastAgentType(task.id), ...promptFor({ ...task, subtasks }), threads: [...new Set([...await store.launchResults(task.id, 't3'), ...(await store.listThreads(task.id)).filter((thread) => thread.manual && thread.link).map((thread) => thread.link)])], agent_app: agentApps.includes(agentApp) ? agentApp : defaultAgentApp, research_app: researchApps.includes(researchApp) ? researchApp : defaultResearchApp };
   };
   // `focus` and `planned_for` work for every task. `status` (open, in_progress, done, dropped), `due_date`, `body` (the description,
   // as Markdown) and `project` (the project to move it to: Linear only) change it at its source.

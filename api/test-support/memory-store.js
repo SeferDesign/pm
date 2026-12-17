@@ -1,6 +1,6 @@
 // An in-memory stand-in for MySqlStore with just enough behavior for the sync and route tests.
 import { externalKey, prStatus } from '../src/db/store.js';
-import { idleDays, newReply } from '../src/db/store/shared.js';
+import { agentTypeOfAction, idleDays, newReply } from '../src/db/store/shared.js';
 import { clearedHold, holdOf } from '../src/holds.js';
 import { isDeepStrictEqual } from 'node:util';
 import { launchWaiter } from '../src/launch-wait.js';
@@ -383,6 +383,15 @@ export class MemoryStore {
     const launch = this.launches.find((item) => item.status === 'queued');
     if (launch) launch.status = 'running';
     return launch ?? null;
+  }
+  async lastAgentType(taskId) {
+    const last = [...this.launches].reverse().find((launch) => launch.task_id === taskId && agentTypeOfAction[launch.action]);
+    return last ? agentTypeOfAction[last.action] : null;
+  }
+  async lastAgentTypes() {
+    const found = new Map();
+    for (const launch of this.launches) if (launch.project_id != null && agentTypeOfAction[launch.action]) found.set(launch.project_id, agentTypeOfAction[launch.action]);
+    return found;
   }
   async hasOpenLaunch(taskId, action) {
     return this.launches.some((item) => item.task_id === taskId && item.action === action && ['queued', 'running'].includes(item.status));

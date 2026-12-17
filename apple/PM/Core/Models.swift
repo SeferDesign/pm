@@ -59,6 +59,8 @@ nonisolated struct PMTask: Codable, Hashable, Identifiable, Sendable {
     var prCount: Int?
     var prUrl: String?
     var threadStatus: String?
+    /// The type of agent last started on this task ("coding" or "research"), when the page loads it: the one its button offers first.
+    var lastAgentType: String?
     var threadLink: String?
     /// What pm found behind the thread's status: a command the agent started that is still running ("process") or a pull request it watches for checks and reviews ("watch"), both on a working thread, or a question its turn ended on ("question", on an idle one), and since when the thread has been as it is (ISO 8601).
     var threadReason: String?
@@ -315,6 +317,8 @@ nonisolated struct Project: Codable, Hashable, Identifiable, Sendable {
     var agentModel: String?
     /// The app this project's agents start in ("t3", "claude" or "codex"); nil follows the choice in Settings.
     var agentApp: String?
+    /// The type of agent last started on this project's tasks ("coding" or "research"): the one a new task offers first.
+    var lastAgentType: String?
     /// The app this project's research agents run in ("claude"); nil follows the choice in Settings.
     var researchApp: String?
     /// Open a pull request when the work is done: true, false, or nil to follow the client.

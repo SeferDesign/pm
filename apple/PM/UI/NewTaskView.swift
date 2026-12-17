@@ -42,7 +42,6 @@ struct NewTaskView: View {
     @State private var openPr = false
     @State private var autoMerge = false
     @State private var hasDue = false
-    @State private var createMenuOpen = false
     @State private var due = Date()
     @State private var saving = false
     @State private var writingTitle = false
@@ -78,7 +77,7 @@ struct NewTaskView: View {
     /// "Me (rob)": the account that makes the task at the chosen place.
     private var meLabel: String { (parent.map { Optional($0.source) } ?? chosen?.source).flatMap { assignees[$0] }.map { "Me (\($0))" } ?? "Me" }
     private var dueDateAllowed: Bool { parent.map { $0.source != "github" } ?? chosen?.supportsDueDate ?? true }
-    /// "Create task & start agent" needs a folder to work in: the chosen project's repository on this Mac.
+    /// "Create & Code" needs a folder to work in: the chosen project's repository on this Mac. "Create & Research" needs none.
     private var chosenProject: Project? { projects.first { $0.id == project } }
     private var canStartAgent: Bool { parent == nil && !(chosenProject?.repos ?? []).isEmpty }
     private var canCreate: Bool {
@@ -232,53 +231,47 @@ struct NewTaskView: View {
     private static let barHeight: CGFloat = 52
     #endif
 
-    /// One button, as Gmail's Send: "Create & start" (a task and an agent on it) when the project has a folder for an agent, with an arrow at its
-    /// end that drops down "Create task" alone. Where an agent cannot start (a subtask, a project with no folder) it is just "Create task".
+    /// One button, as Gmail's Send: its main action is the type of agent last started on this project ("Create & Code" or "Create & Research"; just
+    /// "Create" with no history and no folder for a coding agent), with an arrow at its end that drops down the others. A subtask is just "Create subtask".
     @ViewBuilder private var createButtons: some View {
         createButtonsBody
             // ⌘↩ makes the task from anywhere in the form, the description included (where ↩ is a new line), with what the main button does.
             .background {
-                Button("") { Task { await create(startAgent: parent == nil && canStartAgent) } }
+                Button("") { Task { await create(agent: mainType) } }
                     .keyboardShortcut(.return, modifiers: .command)
                     .disabled(!canCreate).opacity(0).frame(width: 0, height: 0).accessibilityHidden(true)
             }
     }
 
+    /// What the main button starts besides making the task: nil for nothing.
+    private var mainType: AgentType? {
+        guard parent == nil else { return nil }
+        return AgentType.suggested(last: chosenProject?.lastAgentType, canCode: canStartAgent, canResearch: chosenProject?.lastAgentType == "research")
+    }
+
     @ViewBuilder private var createButtonsBody: some View {
-        if parent == nil && canStartAgent {
-            HStack(spacing: 0) {
-                Button { Task { await create(startAgent: true) } } label: { Label(saving ? "Creating…" : "Create & start", icon: "rocket") }
-                    .buttonStyle(SplitButtonStyle(leading: true)).keyboardShortcut(.defaultAction)
-                    .help("Make the task and start an agent on it")
-                Rectangle().fill(Theme.onAccent.opacity(0.3)).frame(width: 1, height: 26)
-                #if os(macOS)
-                Button { createMenuOpen = true } label: { Lucide("chevron-down", size: 12) }
-                    .buttonStyle(SplitButtonStyle(leading: false))
-                    .accessibilityLabel("More ways to create")
-                    .dropdown(isPresented: $createMenuOpen) {
-                        Button { createMenuOpen = false; Task { await create() } } label: {
-                            HStack(spacing: 8) {
-                                Lucide("plus", size: 14).foregroundStyle(Theme.secondary)
-                                Text("Create task")
-                                Spacer(minLength: 12)
-                                Text("No agent").font(Theme.small).foregroundStyle(Theme.secondary)
-                            }
-                            .font(Theme.body).foregroundStyle(Theme.primary)
-                            .padding(.horizontal, 8).frame(minHeight: 28).contentShape(Rectangle())
-                        }
-                        .buttonStyle(.hover).padding(DropdownShape.gap).frame(minWidth: 200)
+        if parent == nil {
+            let main = mainType
+            AgentSplitButton(
+                title: saving ? "Creating…" : main.map { "Create & \($0.title)" } ?? "Create", icon: main?.icon ?? "plus",
+                help: main == .coding ? "Make the task and start a coding agent on it" : main == .research ? "Make the task and have the AI research it" : "Make the task",
+                defaultAction: true,
+                groups: [[
+                    .init(id: "code", title: "Create & Code", icon: "rocket", detail: "An agent in a worktree", enabled: true) { Task { await create(agent: .coding) } },
+                    .init(id: "research", title: "Create & Research", icon: "search", detail: "The AI looks it up") { Task { await create(agent: .research) } },
+                    .init(id: "plain", title: "Create", icon: "plus", detail: "No agent") { Task { await create() } }
+                ].filter { item in
+                    switch item.id {
+                    case "code": main != .coding && canStartAgent
+                    case "research": main != .research
+                    default: main != nil
                     }
-                #else
-                Menu {
-                    Button("Create task", icon: "plus") { Task { await create() } }
-                } label: { Lucide("chevron-down", size: 12) }
-                    .menuStyle(.button).buttonStyle(SplitButtonStyle(leading: false))
-                    .accessibilityLabel("More ways to create")
-                #endif
-            }
+                }],
+                menuLabel: "More ways to create"
+            ) { Task { await create(agent: main) } }
             .disabled(!canCreate)
         } else {
-            Button { Task { await create() } } label: { Label(saving ? "Creating…" : "Create task", icon: "plus") }
+            Button { Task { await create() } } label: { Label(saving ? "Creating…" : "Create subtask", icon: "plus") }
                 .keyboardShortcut(.defaultAction).buttonStyle(.prominent).disabled(!canCreate)
         }
     }
@@ -493,7 +486,7 @@ struct NewTaskView: View {
         destination = found.destinations.first { $0.key == wanted }?.key ?? found.destinations.first?.key ?? ""
     }
 
-    private func create(startAgent: Bool = false) async {
+    private func create(agent: AgentType? = nil) async {
         saving = true
         error = nil
         defer { saving = false }
@@ -514,8 +507,10 @@ struct NewTaskView: View {
             }
             session.didChangeData()
             // The task is made either way: the launch reports its own result, and asks which folder if the project has several.
-            if startAgent, parent == nil, let repos = chosenProject?.repos, !repos.isEmpty {
+            if parent == nil, agent == .coding, let repos = chosenProject?.repos, !repos.isEmpty {
                 Task { await session.launch(taskId: made.id, projectRepos: repos) }
+            } else if parent == nil, agent == .research {
+                Task { await session.research(taskId: made.id) }
             }
             // The new task is one tap away: the banner opens it (in the main window on the Mac).
             let open = BannerAction(label: "Open") {
@@ -556,21 +551,3 @@ private struct FloatingCard: ViewModifier {
 }
 
 #endif
-
-/// One half of the split "Create" button: the accent fill, rounded only on its outer end.
-private struct SplitButtonStyle: ButtonStyle {
-    var leading: Bool
-    @Environment(\.isEnabled) private var enabled
-    @State private var hovering = false
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .labelStyle(.titleAndIcon)
-            .font(Theme.small.weight(.medium)).lineLimit(1).fixedSize()
-            .foregroundStyle(Theme.onAccent)
-            .padding(.horizontal, leading ? 10 : 7).frame(height: 26)
-            .background(Theme.accent, in: UnevenRoundedRectangle(topLeadingRadius: leading ? 6 : 0, bottomLeadingRadius: leading ? 6 : 0, bottomTrailingRadius: leading ? 0 : 6, topTrailingRadius: leading ? 0 : 6))
-            .opacity(!enabled ? 0.4 : configuration.isPressed ? 0.8 : hovering ? 0.9 : 1)
-            .onHover { hovering = $0 }
-    }
-}

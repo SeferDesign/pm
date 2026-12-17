@@ -168,30 +168,37 @@ struct TaskThreadsSection: View {
         }
     }
 
+    /// One split button, as the new task form has: its main action is the type of agent last started on this task (else its project, else coding
+    /// where there is a folder), with the other type, another coding agent and connecting a thread in the arrow's menu. With an agent already on
+    /// the task (each has its own Open button below) Code starts another, and the button is quiet, since the page's one filled button is for
+    /// when there is no agent to look at.
+    @ViewBuilder private var agentButton: some View {
+        let canCode = task.projectRepoPath != nil
+        let type = AgentType.suggested(last: task.lastAgentType, canCode: canCode, canResearch: task.canResearch) ?? .coding
+        let code = SplitMenuItem(id: "code", title: "Code", icon: "rocket", enabled: canCode) { Task { await session.launch(task: task, newThread: !threads.isEmpty) } }
+        let research = SplitMenuItem(id: "research", title: "Research", icon: "search") { Task { await session.research(task: task) } }
+        let noFolder = "Set a repository folder on the project first (on the web: project settings)."
+        AgentSplitButton(
+            title: type.title, icon: type.icon,
+            help: type == .research ? "The AI looks this task up on the web, comments the answer on it and moves it to In Review"
+                : canCode ? "\(threads.isEmpty ? "Starts an agent" : "Starts another agent") for this task in the app chosen in Settings or for the project" : noFolder,
+            prominent: threads.isEmpty,
+            groups: [
+                [type == .research ? code : (task.canResearch ? research : nil)].compactMap { $0 },
+                [.init(id: "connect", title: "Add existing thread…", icon: "link-2") { connecting = true }]
+            ],
+            menuLabel: "More about agents"
+        ) { if type == .research { Task { await session.research(task: task) } } else { Task { await session.launch(task: task, newThread: !threads.isEmpty) } } }
+            .disabled(type == .coding && !canCode)
+    }
+
     private var content: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
                 Text("Agents").font(Theme.heading)
                 Spacer(minLength: 8)
                 // A closed task (done, or not planned) has no work to start.
-                if !task.isDone {
-                    // With an agent already on the task (each has its own Open button below), this starts another. It is the page's one
-                    // filled button, while there is no agent to look at.
-                    Button { Task { await session.launch(task: task, newThread: !threads.isEmpty) } } label: { Label(threads.isEmpty ? "Start Agent" : "New agent", icon: "sparkles") }
-                        .buttonStyle(QuietButtonStyle(prominent: threads.isEmpty))
-                        .disabled(task.projectRepoPath == nil)
-                        .help(task.projectRepoPath == nil ? "Set a repository folder on the project first (on the web: project settings)." : "\(threads.isEmpty ? "Starts an agent" : "Starts another agent") for this task in the app chosen in Settings or for the project")
-                    // An agent started in T3 Code, not from here, can be connected to the task by hand.
-                    Menu {
-                        // For a task that is not code: the AI looks it up on the web, comments the answer on the task and moves it to In Review.
-                        if task.canResearch { Button("Research with AI", icon: "search") { Task { await session.research(task: task) } } }
-                        Button("Add existing thread…", icon: "link-2") { connecting = true }
-                    } label: { Lucide("ellipsis").frame(width: 26, height: 22).contentShape(Rectangle()) }
-                        .menuStyle(.borderlessButton).menuIndicator(.hidden).menuIcons().fixedSize()
-                        .foregroundStyle(Theme.secondary)
-                        .accessibilityLabel("More about agents")
-                        .help("Research this task with AI, or connect an agent thread that already exists in T3 Code")
-                }
+                if !task.isDone { agentButton }
             }
             Group {
                 ForEach(threads) { thread in
