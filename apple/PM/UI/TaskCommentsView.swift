@@ -163,7 +163,7 @@ private struct TaskCommentRow: View {
             if !hasText {
                 Text("No text.").font(Theme.small).foregroundStyle(Theme.secondary)
             } else {
-                MarkdownView(source: comment.body)
+                MarkdownView(source: comment.shownBody)
             }
         }
         .padding(10)

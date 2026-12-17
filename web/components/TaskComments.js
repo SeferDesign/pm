@@ -5,7 +5,7 @@ import { Bot, ChevronDown, ListPlus, MessageSquare, MoreHorizontal, Plus, Rocket
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { canHaveSubtasks, linkTarget, plural, timeAgo } from '../lib/format.js';
-import { commentDraft } from '../lib/comment-draft.js';
+import { commentDraft, withoutLeadIn } from '../lib/comment-draft.js';
 import { launch } from '../lib/launch.js';
 import Markdown from './Markdown.js';
 import MarkdownField from './MarkdownField.js';
@@ -79,7 +79,7 @@ function Comment({ task, comment, onTask, onSubtask }) {
         {when}
         {comment.body.trim() ? <CommentMenu task={task} comment={comment} onTask={onTask} onSubtask={onSubtask} /> : null}
       </div>
-      {comment.body.trim() ? <Markdown>{comment.body}</Markdown> : <p className="text-sm text-muted-foreground">No text.</p>}
+      {comment.body.trim() ? <Markdown>{ai ? withoutLeadIn(comment.body) : comment.body}</Markdown> : <p className="text-sm text-muted-foreground">No text.</p>}
     </li>
   );
 }

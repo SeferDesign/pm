@@ -4,6 +4,11 @@ const rule = String.raw`(?:---|\*\*\*|___)`;
 const head = new RegExp(String.raw`^[\s\S]{0,300}?\bThe AI (?:replied:|finished researching this task\. Here is what it found:)[ \t]*\n+[ \t]*${rule}[ \t]*\n+`);
 const tail = new RegExp(String.raw`(?:\n+[ \t]*${rule}[ \t]*)?\n+[ \t]*_?Start a reply with[^\n]*to ask the AI more\.?_?\s*$`);
 
+/** The AI's comment as it is shown: without the line that says what it is (and the mention the source put before it), which its style already says. */
+export function withoutLeadIn(body) {
+  return String(body ?? '').trim().replace(head, '').trim();
+}
+
 /** What a comment says, without the AI's lead-in and reply hint (a comment of anyone else comes back trimmed, as it is). */
 export function commentText(body) {
   const text = String(body ?? '').trim();

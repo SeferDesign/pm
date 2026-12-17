@@ -18,6 +18,8 @@ nonisolated struct TaskComment: Decodable, Hashable, Identifiable, Sendable {
     var createdDate: Date? { createdAt.flatMap(ISO8601DateFormatter.moment) }
     var authorName: String { author ?? "Someone" }
     var isAi: Bool { byAi == true }
+    /// The text to show: the AI's comments lose the line that says what they are (and the mention before it), which their style already says.
+    var shownBody: String { isAi ? CommentDraft.withoutLeadIn(body) : body }
     var link: URL? { url.flatMap(URL.init(string:)) }
 }
 
@@ -38,10 +40,17 @@ nonisolated enum CommentDraft {
     private static let rule = "(?:---|\\*\\*\\*|___)"
     private static let maxTitle = 100
 
+    /// The AI's comment as it is shown: without the line that says what it is (and the mention the source put before it).
+    static func withoutLeadIn(_ body: String) -> String {
+        body.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: leadIn, with: "", options: .regularExpression).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private static let leadIn = "^[\\s\\S]{0,300}?\\bThe AI (?:replied:|finished researching this task\\. Here is what it found:)[ \\t]*\\n+[ \\t]*\(rule)[ \\t]*\\n+"
+
     /// What a comment says, without the AI's lead-in and reply hint (a comment of anyone else comes back trimmed, as it is).
     static func text(_ body: String) -> String {
         var text = body.trimmingCharacters(in: .whitespacesAndNewlines)
-        text = text.replacingOccurrences(of: "^[\\s\\S]{0,300}?\\bThe AI (?:replied:|finished researching this task\\. Here is what it found:)[ \\t]*\\n+[ \\t]*\(rule)[ \\t]*\\n+", with: "", options: .regularExpression)
+        text = text.replacingOccurrences(of: leadIn, with: "", options: .regularExpression)
         text = text.replacingOccurrences(of: "(?:\\n+[ \\t]*\(rule)[ \\t]*)?\\n+[ \\t]*_?Start a reply with[^\\n]*to ask the AI more\\.?_?\\s*$", with: "", options: .regularExpression)
         return text.trimmingCharacters(in: .whitespacesAndNewlines)
     }

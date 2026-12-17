@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { commentDraft, commentText } from '../lib/comment-draft.js';
+import { commentDraft, commentText, withoutLeadIn } from '../lib/comment-draft.js';
 
 const research = 'The AI finished researching this task. Here is what it found:\n\n---\n\n## Use **Postgres**\n\nIt has [better JSON](https://example.com) support.\n\n---\n\n_Start a reply with `/ai` to ask the AI more._';
 
@@ -17,4 +17,9 @@ test('the title is the first line without its Markdown, cut at a word', () => {
   const long = commentDraft(`${'word '.repeat(40)}end`).title;
   assert.ok(long.length <= 101 && long.endsWith('…'), long);
   assert.equal(commentDraft('   ').title, '');
+});
+
+test('the AI\'s comment is shown without its lead-in, but keeps its reply hint', () => {
+  assert.equal(withoutLeadIn(`@rob\n\n${research}`), '## Use **Postgres**\n\nIt has [better JSON](https://example.com) support.\n\n---\n\n_Start a reply with `/ai` to ask the AI more._');
+  assert.equal(withoutLeadIn('Looks fine to me.'), 'Looks fine to me.');
 });
