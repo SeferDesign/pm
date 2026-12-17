@@ -2,10 +2,10 @@
 // and the prompts that send an agent back to fix them. GitHub only (a pull request is a GitHub thing).
 
 import { mapLimit } from './sources/limits.js';
+import { githubHeaders } from './github-headers.js';
 import { commentFields } from './sources/comments.js';
 
 const endpoint = 'https://api.github.com';
-const headersFor = (token) => ({ Accept: 'application/vnd.github+json', Authorization: `Bearer ${token}`, 'User-Agent': 'seferpm', 'X-GitHub-Api-Version': '2022-11-28' });
 
 const checkStates = { SUCCESS: 'passing', FAILURE: 'failing', ERROR: 'failing', PENDING: 'pending', EXPECTED: 'pending' };
 const reviewerStates = { APPROVED: 'approved', CHANGES_REQUESTED: 'changes_requested', COMMENTED: 'commented' };
@@ -27,7 +27,7 @@ export function statusFields(node) {
 /** `errors` (optional) collects what GitHub said went wrong with part of an answer that still came back with data. */
 async function graphql(query, variables, { token, fetch, errors = null }) {
   const response = await fetch(`${endpoint}/graphql`, {
-    method: 'POST', headers: { ...headersFor(token), 'Content-Type': 'application/json' }, body: JSON.stringify({ query, variables }), signal: AbortSignal.timeout(20_000)
+    method: 'POST', headers: { ...githubHeaders(token), 'Content-Type': 'application/json' }, body: JSON.stringify({ query, variables }), signal: AbortSignal.timeout(20_000)
   });
   const body = await response.json().catch(() => null);
   if (!response.ok || body?.errors?.length && !body?.data) throw Object.assign(new Error(`GitHub: ${body?.errors?.[0]?.message || body?.message || `HTTP ${response.status}`}`), { status: response.status });
@@ -130,7 +130,7 @@ export async function pullRequestDetails(repo, number, { token, fetch = globalTh
 export async function rerunFailedChecks(details, { token, fetch = globalThis.fetch }) {
   const suites = [...new Set(details.checks.filter((check) => check.state === 'failing' && check.suite_id).map((check) => check.suite_id))];
   for (const suite of suites) {
-    const response = await fetch(`${endpoint}/repos/${details.repo}/check-suites/${suite}/rerequest`, { method: 'POST', headers: headersFor(token), signal: AbortSignal.timeout(20_000) });
+    const response = await fetch(`${endpoint}/repos/${details.repo}/check-suites/${suite}/rerequest`, { method: 'POST', headers: githubHeaders(token), signal: AbortSignal.timeout(20_000) });
     if (!response.ok) {
       const body = await response.json().catch(() => null);
       throw Object.assign(new Error(`GitHub ${details.repo}: ${body?.message || `HTTP ${response.status}`}`), { status: response.status });

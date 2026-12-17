@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { githubHeaders } from '../github-headers.js';
 import { addPullRequestStatus } from '../pulls.js';
 import { mapLimit, tooMany } from './limits.js';
 import { commentFields } from './comments.js';
@@ -98,7 +99,7 @@ const tokenKey = (token) => createHash('sha256').update(token).digest('hex').sli
 async function getList(url, { token, fetch, etags, repo }) {
   const key = etags ? `${createHash('sha256').update(token).digest('hex').slice(0, 16)} ${url}` : null;
   const held = key ? etags.get(key) : null;
-  const headers = { ...headersFor(token), ...(held && { 'If-None-Match': held.etag }) };
+  const headers = { ...githubHeaders(token), ...(held && { 'If-None-Match': held.etag }) };
   const response = await fetch(url, { headers, signal: AbortSignal.timeout(20_000) });
   if (held && response.status === 304) {
     // Kept in use, with the time it was last read in full.
@@ -115,7 +116,6 @@ async function getList(url, { token, fetch, etags, repo }) {
   return body;
 }
 
-const headersFor = (token) => ({ Accept: 'application/vnd.github+json', Authorization: `Bearer ${token}`, 'User-Agent': 'seferpm', 'X-GitHub-Api-Version': '2022-11-28' });
 
 /**
  * Open issues and pull requests; with `assignee` (a login), those assigned to that person, plus the pull requests that person wrote or

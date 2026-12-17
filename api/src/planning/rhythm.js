@@ -1,13 +1,13 @@
 // A client's rhythm: the weekdays (and, if wanted, the half of the day) its work is planned on, such as Tuesdays and Thursday
 // mornings. Stored on the client as [{ day: 2 }, { day: 4, part: 'morning' }] (day 0 is Sunday); no list means any day.
 import { instantAt, weekdayOf } from './time.js';
+import { badRequest as fail } from '../http-error.js';
 
 export const rhythmParts = ['morning', 'afternoon'];
 const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 // Morning is before noon, afternoon is from noon on.
 const NOON = 12 * 60;
 
-const fail = (message) => { throw Object.assign(new Error(message), { status: 400 }); };
 
 /**
  * Checks a rhythm from a request and returns it in its stored shape: one entry per weekday, in week order. Each entry is a weekday

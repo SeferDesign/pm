@@ -1,6 +1,7 @@
 // Each person's notification choices: how they hear (push, email, both or neither), about what, the morning digest and quiet hours.
 // Conservative until chosen: nothing is sent at all, and when it is, only what needs you.
 import { canonicalTime, minutesOf, toMinutes } from '../planning/time.js';
+import { badRequest as fail } from '../http-error.js';
 
 export const channels = ['neither', 'push', 'email', 'both'];
 
@@ -32,7 +33,6 @@ export const defaultNotificationSettings = {
   quiet_end: '07:00'
 };
 
-const fail = (message) => { throw Object.assign(new Error(message), { status: 400 }); };
 
 /**
  * The projects' skips with `input` laid over `current`: each project in `input` gets the list given (an empty list takes the project

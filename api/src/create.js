@@ -2,6 +2,7 @@
 // pm project follows (its repository, its ClickUp lists, folders and spaces, its Linear teams and projects), so the
 // client and project you pick decide where it goes. Assigning to yourself is the default, as starting a task is.
 import { mapIssue as githubIssue } from './sources/github.js';
+import { githubHeaders } from './github-headers.js';
 import { clickupAuthorization, mapTask as clickupTask, resolveTarget } from './sources/clickup.js';
 import { issueFields, linearQuery, mapIssue as linearIssue } from './sources/linear.js';
 import { identify, credentialsFor, readWithCredentials } from './accounts.js';
@@ -62,7 +63,7 @@ async function send(url, { headers, body, fetch, what }) {
 }
 
 async function createGithub(destination, { title, body, assignToMe, parent }, { token, credential, fetch }) {
-  const headers = { Accept: 'application/vnd.github+json', Authorization: `Bearer ${token}`, 'User-Agent': 'seferpm', 'X-GitHub-Api-Version': '2022-11-28' };
+  const headers = githubHeaders(token);
   const assignees = assignToMe ? [(await identify('github', credential, fetch)).login] : [];
   // A subtask is made in its parent's repository.
   const [parentRepo, parentNumber] = parent ? String(parent.external_id).split('#') : [];

@@ -3,10 +3,11 @@
 // still open.
 
 import { scheduledDay } from './holds.js';
+import { addDays as addToDay } from './planning/time.js';
 
 const day = (value) => String(value).slice(0, 10);
 const label = (value) => new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(new Date(`${day(value)}T12:00:00Z`));
-const addDays = (value, count) => new Date(Date.parse(`${day(value)}T12:00:00Z`) + count * 86_400_000).toISOString().slice(0, 10);
+const addDays = (value, count) => addToDay(day(value), count);
 const scheduledOn = (task) => day(scheduledDay(task));
 // How many tasks a review reads of each kind. A list never gives more than 2000.
 const doneLimit = 1000;

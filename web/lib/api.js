@@ -1,4 +1,5 @@
 import 'server-only';
+import { cache } from 'react';
 import { cookies, headers } from 'next/headers';
 
 export const apiBaseUrl = (process.env.API_INTERNAL_URL || 'http://localhost:3001').replace(/\/+$/, '');
@@ -27,11 +28,10 @@ export async function requestLocale() {
   return undefined;
 }
 
-/** A GET from a server component, as the signed-in person: `{ data }` on success, `{ error, status }` otherwise. */
-export async function getApiData(path) {
+// One GET per address, token and language for each page request: the layout and the page (or two parts of a page) that ask for the
+// same thing share one answer instead of each making a round trip. React keeps this for the request only, so nothing is held between them.
+const readApi = cache(async (path, token, language) => {
   try {
-    const token = await sessionToken();
-    const language = await acceptLanguage();
     const response = await fetch(`${apiBaseUrl}/v1${path.startsWith('/') ? path : `/${path}`}`, {
       cache: 'no-store',
       headers: { ...(token && { Authorization: `Bearer ${token}` }), ...(language && { 'Accept-Language': language }) }
@@ -42,6 +42,11 @@ export async function getApiData(path) {
   } catch {
     return { error: 'The API is not reachable. Check that the API service is running.' };
   }
+});
+
+/** A GET from a server component, as the signed-in person: `{ data }` on success, `{ error, status }` otherwise. The same GET twice in one page request is made once; treat the answer as read-only. */
+export async function getApiData(path) {
+  return readApi(path, await sessionToken(), await acceptLanguage());
 }
 
 /** The query string for a set of filters, leaving out empty ones. */

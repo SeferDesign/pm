@@ -1,6 +1,8 @@
 // Making a GitHub repository, in the signed-in account or in an organization it belongs to. Private unless asked otherwise.
 // Reading them is in sources/github.js and directory.js; this is the one place pm creates one.
 
+import { githubHeaders } from './github-headers.js';
+
 const namePattern = /^[A-Za-z0-9._-]{1,100}$/;
 const ownerPattern = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
 
@@ -13,13 +15,7 @@ export const validOwner = (owner) => ownerPattern.test(owner);
 async function request(path, { token, fetch, method = 'GET', body }) {
   const response = await fetch(`https://api.github.com${path}`, {
     method,
-    headers: {
-      Accept: 'application/vnd.github+json',
-      Authorization: `Bearer ${token}`,
-      'User-Agent': 'seferpm',
-      'X-GitHub-Api-Version': '2022-11-28',
-      ...(body && { 'Content-Type': 'application/json' })
-    },
+    headers: { ...githubHeaders(token), ...(body && { 'Content-Type': 'application/json' }) },
     ...(body && { body: JSON.stringify(body) }),
     signal: AbortSignal.timeout(20_000)
   });

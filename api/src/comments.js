@@ -5,6 +5,7 @@
 // Every reader answers a list, oldest first, of { id, author, avatar_url, body, created_at, updated_at, url }: `body` is Markdown
 // (ClickUp's is the plain text it keeps).
 import { clickupAuthorization } from './sources/clickup.js';
+import { githubHeaders } from './github-headers.js';
 import { linearQuery } from './sources/linear.js';
 import { readOnlyHint } from './writes.js';
 
@@ -39,8 +40,6 @@ const iso = (value) => {
 const byTime = (left, right) => String(left.created_at).localeCompare(String(right.created_at));
 
 // --------------------------------------------------------------------------------------------------------- GitHub
-
-const githubHeaders = (token) => ({ Accept: 'application/vnd.github+json', Authorization: `Bearer ${token}`, 'User-Agent': 'seferpm', 'X-GitHub-Api-Version': '2022-11-28' });
 
 export function githubComment(comment) {
   return {

@@ -3,12 +3,6 @@ import { cn } from '../lib/utils.js';
 /** The apps an agent can start in, as the API lists them (`agent_apps`). T3 is the only one pm follows afterwards. */
 export const agentAppLabels = { t3: 'T3 Code', claude: 'Claude Code', codex: 'Codex' };
 
-export const agentAppDescriptions = {
-  t3: 'A thread in the T3 Code app, in a new worktree',
-  claude: 'The claude command in a terminal tab, in a new worktree',
-  codex: 'The codex command in a terminal tab, in a new worktree'
-};
-
 /** The apps a research agent can run in (`research_apps`): it looks a task up and comments the answer on it. */
 export const researchAppLabels = { claude: 'Claude' };
 

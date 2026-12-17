@@ -9,6 +9,7 @@ import { calendarsFor, loadPlanning, planningZone } from './settings.js';
 import { describeRules } from './rule-list.js';
 import { addDays, dayOf, formatLocal, instantAt, localizeTimes, mondayOf, toMinutes, weekdayOf } from './time.js';
 import { validateBlocks } from './validate.js';
+import { fail } from '../http-error.js';
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
@@ -64,7 +65,6 @@ async function calendarEventsIn(read, { from, to }, { staleOk = false } = {}) {
   return readCalendar(read, { from, to });
 }
 
-const fail = (status, message) => { throw Object.assign(new Error(message), { status }); };
 
 // -------------------------------------------------------------------------------------------------------- calendars
 
