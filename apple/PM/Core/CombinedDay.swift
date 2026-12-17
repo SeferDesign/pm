@@ -72,6 +72,13 @@ nonisolated enum CombinedDay {
         return same && !parts.isEmpty ? parts.joined(separator: " - ") : block.title
     }
 
+    /// The project a block is time for, as the address the app opens a project by ("client/project"): the one its tasks share. Nil when they have none or
+    /// span several projects (the cell then opens the block's own task).
+    static func projectRoute(_ tasks: [PMTask]) -> String? {
+        guard let first = tasks.first, let id = first.projectId, let slug = first.projectSlug, let client = first.clientSlug else { return nil }
+        return tasks.allSatisfy({ $0.projectId == id }) ? "\(client)/\(slug)" : nil
+    }
+
     /// The stretches of the working day (`workStart` to `workEnd`, "HH:MM") with nothing in them: not an event that blocks time (a Free one, and an all-day one, do not),
     /// not a block of the plan, not the lunch it kept clear. Only gaps of `shortest` minutes or more; on today `after` (minutes since midnight, now) leaves out
     /// what is already over.

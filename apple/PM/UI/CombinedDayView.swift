@@ -19,7 +19,7 @@ struct CombinedDayView: View {
                 case .task(let task):
                     columns(left: { tasks([task]) }, right: { Color.clear })
                 case .slot(let block, let tasks):
-                    columns(left: { self.tasks(tasks) }, right: { BlockCell(block: block, label: CombinedDay.label(block, tasks: tasks)) })
+                    columns(left: { self.tasks(tasks) }, right: { BlockCell(block: block, label: CombinedDay.label(block, tasks: tasks), project: CombinedDay.projectRoute(tasks)) })
                 }
                 Divider().overlay(Theme.divider)
             }
@@ -48,12 +48,14 @@ struct CombinedDayView: View {
     }
 }
 
-/// A block of the plan: when it is (and for how long), and what it is time for.
+/// A block of the plan: when it is (and for how long), and what it is time for. Tapping it opens that project.
 private struct BlockCell: View {
     @Environment(AppRouter.self) private var router
     var block: PlanBlock
     /// "Client - Project", or the block's title.
     var label: String
+    /// The project the block is time for, as the address the app opens it by; tapping the cell opens it (else the block's own task).
+    var project: String?
 
     var body: some View {
         // As tall as a task's row, so a block beside one task lines up with it; its title first, then when and for how long, as a task has its chips.
@@ -67,7 +69,9 @@ private struct BlockCell: View {
         .frame(height: 38)
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .contentShape(Rectangle())
-        .onTapGesture { if let id = block.taskId { router.openTask(id) } }
+        .onTapGesture {
+            if let project { router.open(.project(project)) } else if let id = block.taskId { router.openTask(id) }
+        }
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Planned: \(label), \(Clock.label(block.startLocal)) to \(Clock.label(block.endLocal))")
     }

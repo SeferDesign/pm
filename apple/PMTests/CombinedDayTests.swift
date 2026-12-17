@@ -95,6 +95,16 @@ struct CombinedDayTests {
         #expect(CombinedDay.label(plain, tasks: []) == "Code Audit")
     }
 
+    @Test func aBlockOpensTheProjectItsTasksShare() {
+        func task(_ id: Int, project: Int?) -> PMTask {
+            PMTask(id: id, title: "Task \(id)", source: "linear", state: "open", focus: false, clientSlug: "rachel-paul", projectId: project, projectSlug: project.map { "project-\($0)" })
+        }
+        #expect(CombinedDay.projectRoute([task(1, project: 7), task(2, project: 7)]) == "rachel-paul/project-7")
+        #expect(CombinedDay.projectRoute([task(1, project: 7), task(2, project: 8)]) == nil)
+        #expect(CombinedDay.projectRoute([task(1, project: nil)]) == nil)
+        #expect(CombinedDay.projectRoute([]) == nil)
+    }
+
     @Test func noPlanMeansNothingToCombine() {
         #expect(CombinedDay.isPlanned(nil, day: day) == false)
     }
