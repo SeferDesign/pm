@@ -94,6 +94,15 @@ struct DecisionView: View {
     }
 }
 
+/// The actions of a card as a grid of equal buttons, two to a row.
+private struct ActionGrid<Content: View>: View {
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) { content }
+    }
+}
+
 /// The big title and the reason a card is on the list.
 private struct CardHeading<Meta: View>: View {
     var reason: String
@@ -143,21 +152,21 @@ private struct TaskDecisionCard: View {
             if task.isNewlyAssigned {
                 HStack(spacing: 6) { Lucide("user-round-plus", size: 13).foregroundStyle(Theme.accent); Text(task.assignedText).font(Theme.small).foregroundStyle(Theme.secondary) }
             }
-            FlowLayout(spacing: 8) {
+            ActionGrid {
                 if statusChangeable {
-                    Button { decide { await session.complete(task) } } label: { Label("Mark done", icon: "check") }.buttonStyle(.quiet)
+                    Button { decide { await session.complete(task) } } label: { Label("Mark done", icon: "check") }.buttonStyle(.quietFill)
                 }
                 if task.isNewlyAssigned {
-                    Button { decide { await session.markAssignmentSeen(task) } } label: { Label("Got it", icon: "check") }.buttonStyle(.quiet)
+                    Button { decide { await session.markAssignmentSeen(task) } } label: { Label("Got it", icon: "check") }.buttonStyle(.quietFill)
                 }
                 if ReplyOutcomes.applies(to: task), task.canChangeStatus {
-                    Button { decide { await session.handled(task) } } label: { Label("Handled", icon: "check-check") }.buttonStyle(.quiet)
-                    Button { decide { await session.waitAgain(task, days: 3) } } label: { Label("Wait 3 days", icon: "hourglass") }.buttonStyle(.quiet)
+                    Button { decide { await session.handled(task) } } label: { Label("Handled", icon: "check-check") }.buttonStyle(.quietFill)
+                    Button { decide { await session.waitAgain(task, days: 3) } } label: { Label("Wait 3 days", icon: "hourglass") }.buttonStyle(.quietFill)
                 }
                 if !task.isDone { snoozeMenu }
                 agentButton
                 if statusChangeable && task.hold != "waiting" { waitingMenu }
-                Button { open() } label: { Label("Open", icon: "external-link") }.buttonStyle(.quiet)
+                Button { open() } label: { Label("Open", icon: "external-link") }.buttonStyle(.quietFill)
             }
         }
     }
@@ -167,7 +176,7 @@ private struct TaskDecisionCard: View {
             Button("Tomorrow", icon: "sunrise") { decide { await session.snooze(task, until: SnoozeDays.tomorrow) } }
             Button("Next week", icon: "calendar-days") { decide { await session.snooze(task, until: SnoozeDays.nextWeek) } }
         } label: { Label("Snooze", icon: "moon") }
-            .menuStyle(.button).buttonStyle(.quiet).menuIndicator(.hidden).menuIcons().fixedSize()
+            .menuStyle(.button).buttonStyle(.quietFill).menuIndicator(.hidden).menuIcons().frame(maxWidth: .infinity)
             .help("Snooze: set aside until a day. Only in pm")
     }
 
@@ -177,7 +186,7 @@ private struct TaskDecisionCard: View {
             Button("Follow up in 3 days", icon: "calendar-days") { waiting(days: 3) }
             Button("Follow up next week", icon: "calendar-days") { waiting(days: 7) }
         } label: { Label("Waiting…", icon: "hourglass") }
-            .menuStyle(.button).buttonStyle(.quiet).menuIndicator(.hidden).menuIcons().fixedSize()
+            .menuStyle(.button).buttonStyle(.quietFill).menuIndicator(.hidden).menuIcons().frame(maxWidth: .infinity)
             .help("Mark it as waiting on someone else")
     }
 
@@ -189,10 +198,10 @@ private struct TaskDecisionCard: View {
     /// With an agent on the task, a thread to talk to; else one to start (where the project has a folder to work in).
     @ViewBuilder private var agentButton: some View {
         if task.threadStatus != nil, let link = task.threadLink {
-            Button { AgentLinks.open(link); decided() } label: { Label("Chat with the agent", icon: "message-square") }.buttonStyle(.quiet)
+            Button { AgentLinks.open(link); decided() } label: { Label("Chat with the agent", icon: "message-square") }.buttonStyle(.quietFill)
         } else if !task.isDone {
             Button { Task { await session.launch(task: task) }; decided() } label: { Label("Start an agent", icon: "rocket") }
-                .buttonStyle(.quiet).disabled(task.projectRepoPath == nil)
+                .buttonStyle(.quietFill).disabled(task.projectRepoPath == nil)
                 .help(task.projectRepoPath == nil ? "Set the project's repository folder to launch work" : "Start an agent for this task in a new worktree")
         }
     }
@@ -216,11 +225,11 @@ private struct ReviewDecisionCard: View {
                 Chip(request.id, icon: "git-pull-request", tint: Theme.accent)
                 if let author = request.author { Chip("by \(author)") }
             }
-            FlowLayout(spacing: 8) {
+            ActionGrid {
                 Button {
                     if let url = URL(string: request.url) { Platform.open(url) }
                     decided()
-                } label: { Label("Review at GitHub", icon: "git-pull-request") }.buttonStyle(.quiet)
+                } label: { Label("Review at GitHub", icon: "git-pull-request") }.buttonStyle(.quietFill)
             }
         }
     }
@@ -243,9 +252,9 @@ private struct MentionDecisionCard: View {
             if let excerpt = mention.excerpt, !excerpt.isEmpty {
                 Text(excerpt).font(Theme.body).foregroundStyle(Theme.secondary).lineLimit(5)
             }
-            FlowLayout(spacing: 8) {
-                Button { Task { if await session.dismissMention(mention) { decided() } } } label: { Label("Got it", icon: "check") }.buttonStyle(.quiet)
-                Button { if let url = URL(string: mention.url) { Platform.open(url) } } label: { Label("Open at \(mention.source.capitalized)", icon: "external-link") }.buttonStyle(.quiet)
+            ActionGrid {
+                Button { Task { if await session.dismissMention(mention) { decided() } } } label: { Label("Got it", icon: "check") }.buttonStyle(.quietFill)
+                Button { if let url = URL(string: mention.url) { Platform.open(url) } } label: { Label("Open at \(mention.source.capitalized)", icon: "external-link") }.buttonStyle(.quietFill)
             }
         }
     }

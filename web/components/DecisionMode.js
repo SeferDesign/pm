@@ -24,6 +24,9 @@ import { Button } from './ui/button.js';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog.js';
 import { Kbd } from './ui/kbd.js';
 
+// The actions as a grid of equal buttons, two to a row.
+const actions = 'grid grid-cols-2 gap-2 [&>*]:w-full';
+
 /** What a card is about, as a small badge above its title. */
 function Reason({ children }) {
   return <Badge variant="outline" className="w-fit gap-1 px-1.5 py-0 text-[11px] font-normal text-muted-foreground">{children}</Badge>;
@@ -87,7 +90,7 @@ function TaskCard({ item, onDecided }) {
         <p className="flex items-center gap-1.5 text-sm text-muted-foreground"><UserRoundPlus className="size-4 text-info" aria-hidden="true" />{current.assigned_by ? `Assigned by ${current.assigned_by}` : 'Assigned to you'} {timeAgo(current.assigned_at)}</p>
       ) : null}
       <Excerpt id={current.id} />
-      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Decide">
+      <div className={actions} role="group" aria-label="Decide">
         {statusChangeable ? (
           <Button type="button" variant="outline" className="border-success/60 text-success hover:bg-success hover:text-background" onClick={() => act({ status: 'done' })}><Check aria-hidden="true" /> Mark done</Button>
         ) : null}
@@ -108,7 +111,7 @@ function TaskCard({ item, onDecided }) {
             onClick={() => { launch({ taskId: current.id, repos: current.project_repos }); onDecided(); }}><Rocket aria-hidden="true" /> Start an agent</Button>
         )}
         {statusChangeable && current.hold !== 'waiting' ? <Button type="button" variant="outline" onClick={() => setWaiting(true)}><Hourglass aria-hidden="true" /> Waiting…</Button> : null}
-        <Button asChild variant="ghost"><Link href={`/tasks/${current.id}`}><ExternalLink aria-hidden="true" /> Open</Link></Button>
+        <Button asChild variant="outline"><Link href={`/tasks/${current.id}`}><ExternalLink aria-hidden="true" /> Open</Link></Button>
       </div>
       {waiting ? <WaitingDialog task={current} open={waiting} onOpenChange={setWaiting} onSave={async (fields) => { const worked = await change({ status: 'waiting', ...fields }); if (worked) onDecided(); return worked; }} /> : null}
     </div>
@@ -128,7 +131,7 @@ function ReviewCard({ item, onDecided }) {
           {request.author ? <span>by {request.author}</span> : null}
         </div>
       </div>
-      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Decide">
+      <div className={actions} role="group" aria-label="Decide">
         <Button asChild variant="outline"><a href={request.url} target="_blank" rel="noreferrer" onClick={onDecided}><GitPullRequest aria-hidden="true" /> Review at GitHub</a></Button>
       </div>
     </div>
@@ -163,9 +166,9 @@ function MentionCard({ item, onDecided }) {
           <span>{timeAgo(mention.at)}</span>
         </div>
       </div>
-      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Decide">
+      <div className={actions} role="group" aria-label="Decide">
         <Button type="button" variant="outline" disabled={busy} onClick={dismiss}><Check aria-hidden="true" /> Got it</Button>
-        <Button asChild variant="ghost"><a href={mention.url} target="_blank" rel="noopener noreferrer"><ExternalLink aria-hidden="true" /> Open at {sourceLabels[mention.source] || mention.source}</a></Button>
+        <Button asChild variant="outline"><a href={mention.url} target="_blank" rel="noopener noreferrer"><ExternalLink aria-hidden="true" /> Open at {sourceLabels[mention.source] || mention.source}</a></Button>
       </div>
     </div>
   );

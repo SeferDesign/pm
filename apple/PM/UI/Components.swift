@@ -603,14 +603,17 @@ extension ButtonStyle where Self == HoverButtonStyle {
 /// A button with Linear's quiet look: grey text and a hairline, accent when it is the main action. It darkens under the pointer.
 struct QuietButtonStyle: ButtonStyle {
     var prominent = false
+    /// Fills the width it is given and is a little taller (the buttons of a grid, as in Decision mode).
+    var fill = false
 
     func makeBody(configuration: Configuration) -> some View {
-        Lit(configuration: configuration, prominent: prominent)
+        Lit(configuration: configuration, prominent: prominent, fill: fill)
     }
 
     private struct Lit: View {
         var configuration: ButtonStyleConfiguration
         var prominent: Bool
+        var fill: Bool
         @Environment(\.isEnabled) private var enabled
         @Environment(\.isFocused) private var focused
         @State private var hovering = false
@@ -623,8 +626,9 @@ struct QuietButtonStyle: ButtonStyle {
                 .font(Theme.small.weight(.medium))
                 .lineLimit(1).fixedSize()
                 .foregroundStyle(prominent ? Theme.onAccent : Theme.primary)
+                .frame(maxWidth: fill ? .infinity : nil)
                 .padding(.horizontal, 10)
-                .frame(height: 26)
+                .frame(height: fill ? 34 : 26)
                 .background(prominent ? Theme.accent : configuration.isPressed || lit ? Theme.selected : Theme.hover, in: RoundedRectangle(cornerRadius: 6))
                 .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(prominent ? .clear : Theme.divider, lineWidth: 1))
                 .opacity(!enabled ? 0.4 : configuration.isPressed ? 0.85 : prominent && lit ? 0.9 : 1)
@@ -636,6 +640,8 @@ struct QuietButtonStyle: ButtonStyle {
 extension ButtonStyle where Self == QuietButtonStyle {
     static var quiet: QuietButtonStyle { QuietButtonStyle() }
     static var prominent: QuietButtonStyle { QuietButtonStyle(prominent: true) }
+    /// Quiet, as wide as the cell it is in.
+    static var quietFill: QuietButtonStyle { QuietButtonStyle(fill: true) }
 }
 
 /// An outlined button in a color (a task's "Mark done" is green), so the main way to finish something stands apart from the quiet ones.
