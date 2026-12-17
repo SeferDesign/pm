@@ -169,6 +169,15 @@ export function dueDateInput(value) {
   return real ? { day } : { error: 'The due date must be a day like 2026-12-31' };
 }
 
+/** An estimate (pm's own) as whole minutes from 1 to 1,440 (a day), or null to have none; an error message otherwise. Not given is `{ minutes: undefined }`. */
+export function estimateInput(value) {
+  if (value === undefined) return { minutes: undefined };
+  if (value === null || value === '') return { minutes: null };
+  const minutes = Number(value);
+  if (!Number.isInteger(minutes) || minutes < 1 || minutes > 1440) return { error: 'estimate_minutes must be a whole number of minutes from 1 to 1440, or null to clear it' };
+  return { minutes };
+}
+
 const creators = { github: createGithub, clickup: createClickup, linear: createLinear };
 
 /** The scope a sync files a task made in this destination under (a GitHub repository, or a project's list for the others), so it is not retired as stale. */

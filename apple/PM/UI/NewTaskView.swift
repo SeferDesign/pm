@@ -43,6 +43,8 @@ struct NewTaskView: View {
     @State private var autoMerge = false
     @State private var hasDue = false
     @State private var due = Date()
+    /// The size (XS to XL) as minutes: none unless chosen, and then the task has no estimate.
+    @State private var estimate: Int?
     @State private var saving = false
     @State private var writingTitle = false
     @State private var error: String?
@@ -334,6 +336,7 @@ struct NewTaskView: View {
             FlowLayout(spacing: 6) {
                 RichMenuPicker(selection: $assignToMe, options: [.init(true, meLabel, mark: .symbol("user-round")), .init(false, "Nobody", mark: .symbol("user-round-x"))])
                 DueDateChip(hasDue: $hasDue, due: $due, allowed: dueDateAllowed)
+                EstimatePills(minutes: estimate) { estimate = $0 }
                 if parent == nil {
                     #if os(macOS)
                     // The system's own switches, small, as they were in the grouped form.
@@ -489,7 +492,7 @@ struct NewTaskView: View {
             let made: CreatedTask = try await session.client().send("POST", "/tasks", body: NewTaskBody(
                 project: parent == nil ? project : nil, title: title.trimmingCharacters(in: .whitespaces), body: text.isEmpty ? nil : text,
                 dueDate: hasDue && dueDateAllowed ? Day.string(due) : nil,
-                destination: parent == nil ? chosen.map { .init(source: $0.source, kind: $0.kind, id: $0.id) } : nil, assignToMe: assignToMe, openPr: parent == nil ? openPr : nil, autoMerge: parent == nil ? autoMerge : nil, parentId: parent?.id))
+                destination: parent == nil ? chosen.map { .init(source: $0.source, kind: $0.kind, id: $0.id) } : nil, assignToMe: assignToMe, openPr: parent == nil ? openPr : nil, autoMerge: parent == nil ? autoMerge : nil, parentId: parent?.id, estimateMinutes: estimate))
             if parent == nil {
                 lastClient = client
                 lastProject = project

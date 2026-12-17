@@ -731,6 +731,8 @@ nonisolated struct NewTaskBody: Encodable, Sendable {
     var autoMerge: Bool?
     /// The task (pm's id) to make this one a subtask of.
     var parentId: Int?
+    /// How long it is expected to take, in minutes (a size); left out, it has no estimate. Kept in pm only.
+    var estimateMinutes: Int?
 }
 
 nonisolated struct CreatedTask: Decodable, Sendable {
