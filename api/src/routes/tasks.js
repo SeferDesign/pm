@@ -1,5 +1,5 @@
 import { assigneesFor, createSubtask, createTask, destinationsFor, dueDateInput, estimateInput, newTaskTitle, scopeFor } from '../create.js';
-import { bodyWriters, deleters, dueWriters, linearTargetOf, moveWriters, parentWriters, stateForStatus, taskStatuses, titleWriters, writers } from '../writes.js';
+import { bodyWriters, deleters, dueWriters, linearTargetOf, moveWriters, parentWriters, priorityChoices, priorityInput, priorityLevels, priorityNames, priorityWriters, stateForStatus, taskStatuses, titleWriters, writers } from '../writes.js';
 import { providerLabels } from '../accounts.js';
 import { readPullPictures } from '../pull-pictures.js';
 import { commentLimit, commentReaders, commentWriters } from '../comments.js';
@@ -263,6 +263,19 @@ export function tasksRoutes({ afterComment, credentialsNow, fetch, findClient, f
       await atSource((token, credential) => write(task, due.day, { token, credential, fetch }));
       await store.updateTask(task.id, { due_date: due.day });
       message = due.day ? `Due ${task.external_id} on ${due.day}` : `Cleared the due date of ${task.external_id}`;
+      sync(refreshOf(task)).catch(() => {});
+    }
+    // The priority (urgent, high, medium, low or none/null) is the source's, so it is changed there: ClickUp, Linear and Jira.
+    if (body.priority !== undefined) {
+      const level = priorityInput(body.priority) || fail(400, `priority must be one of ${priorityLevels.join(', ')}`);
+      const sourceName = providerLabels[task.source] || task.source;
+      if (task.source === 'github') fail(409, 'GitHub issues have no priority. Use a label there');
+      const write = priorityWriters[task.source] || fail(409, `pm can't change the priority of ${sourceName} tasks`);
+      if (task.kind === 'pr') fail(409, 'Pull requests have no priority');
+      if (!priorityChoices[task.source].includes(level)) fail(409, `${sourceName} tasks always have a priority: choose ${priorityChoices[task.source].join(', ')}`);
+      await atSource((token, credential) => write(task, level, { token, credential, fetch }));
+      await store.updateTask(task.id, { priority: priorityNames[level] });
+      message = level === 'none' ? `Cleared the priority of ${task.external_id}` : `Set the priority of ${task.external_id} to ${priorityNames[level]}`;
       sync(refreshOf(task)).catch(() => {});
     }
     // The title is the source's, so it is changed there: GitHub, ClickUp, Linear and Jira. The same title is no change.

@@ -14,6 +14,15 @@ export function priorityLabel(priority) {
   return level === 4 ? 'Urgent' : `${String(priority).replace(/^./, (letter) => letter.toUpperCase())} priority`;
 }
 
+/** The levels a task's source lets pm choose, as `[value, label]`: Jira always has a priority, so it has no "None". The API says the same (`priorityChoices`). */
+export function priorityChoices(task) {
+  const levels = [['urgent', 'Urgent'], ['high', 'High'], ['medium', 'Medium'], ['low', 'Low']];
+  return task?.source === 'jira' ? levels : [...levels, ['none', 'None']];
+}
+
+/** What pm keeps as a task's priority once a level is chosen, until the next sync brings the source's own wording. */
+export const priorityName = (value) => ({ urgent: 'Urgent', high: 'High', medium: 'Medium', low: 'Low' })[value] ?? null;
+
 /** The estimate to show, in minutes: your own, else the source's; null when there is none. */
 export const estimateMinutes = (task) => task?.estimate_minutes ?? task?.source_estimate_minutes ?? null;
 

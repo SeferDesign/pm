@@ -3,17 +3,18 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Bot, CalendarClock, CalendarPlus, Check, ChevronDown, Circle, CircleCheck, CircleDot, CircleX, Clipboard, Code, FolderInput, Link2, MessageSquare, MessageSquareWarning, MoreHorizontal, Ban, Repeat, Rocket, RotateCcw, Sparkles, GitPullRequest, Target, SquareTerminal, Trash2, UserRound, Eye, Flag, GitBranch, Hourglass, Play, ListPlus, CornerDownRight, CircleAlert, Clock, MessageSquareReply, Users, Folder, NotebookPen, Moon, ListChecks, Pencil, Search } from 'lucide-react';
+import { Bot, CalendarClock, CalendarPlus, Check, ChevronDown, Circle, CircleCheck, CircleDot, CircleX, Clipboard, Code, FolderInput, Link2, MessageSquare, MessageSquareWarning, MoreHorizontal, Ban, Repeat, Rocket, RotateCcw, Sparkles, GitPullRequest, Target, SquareTerminal, Trash2, UserRound, Eye, Flag, GitBranch, Hourglass, Play, ListPlus, CornerDownRight, Clock, MessageSquareReply, Users, Folder, NotebookPen, Moon, ListChecks, Pencil, Search, SignalHigh } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { shortAgo } from '../lib/agent-runs.js';
-import { appLink, assignedLabel, canChangeDueDate, canChangeStatus, canDeleteTask, canEditTitle, canHaveSubtasks, canMoveProject, asleep, dayWord, deleteWarning, formatDate, heldFor, linkTarget, shownState, sourceLabels, sourceUrl, stateLabels, taskDates, timeAgo, today } from '../lib/format.js';
+import { appLink, assignedLabel, canChangeDueDate, canChangePriority, canChangeStatus, canDeleteTask, canEditTitle, canHaveSubtasks, canMoveProject, asleep, dayWord, deleteWarning, formatDate, heldFor, linkTarget, shownState, sourceLabels, sourceUrl, stateLabels, taskDates, timeAgo, today } from '../lib/format.js';
 import { canResearch, copyBranch, copyPrompt, copyTaskUrl, launch, research } from '../lib/launch.js';
 import { importance, urgencyOf } from '../lib/agenda.js';
 import { standing } from '../lib/pullrequest.js';
-import { assigneesText, commentChip, estimateText, priorityLabel, priorityLevel, progressChip } from '../lib/task-facts.js';
+import { assigneesText, commentChip, estimateText, priorityLabel, priorityLevel, priorityName, progressChip } from '../lib/task-facts.js';
 import { EstimateField } from './EstimatePills.js';
 import PullRequestLink from './PullRequestLink.js';
+import { PriorityItems, PriorityMark, PriorityMenu } from './PriorityMenu.js';
 import { addDays, nextMonday } from '../lib/schedule.js';
 import { useTaskPreview } from './TaskPreview.js';
 import BrandIcon from './BrandIcon.js';
@@ -30,7 +31,7 @@ import WaitingDialog from './WaitingDialog.js';
 import EditTitleDialog from './EditTitleDialog.js';
 import { Badge } from './ui/badge.js';
 import { Button } from './ui/button.js';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuGroups, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from './ui/dropdown-menu.js';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroups, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from './ui/dropdown-menu.js';
 
 export function SourceBadge({ task, plain }) {
   return (
@@ -38,22 +39,6 @@ export function SourceBadge({ task, plain }) {
       <BrandIcon source={task.source} plain={plain} className="size-3" />
       {sourceLabels[task.source] || task.source}{task.kind === 'pr' ? ' pull request' : ''}
     </span>
-  );
-}
-
-/** Priority as Linear draws it, and the Apple app: three bars filled up to the level, and a red alert for urgent. Nothing for no priority. */
-function PriorityMark({ priority }) {
-  const level = priorityLevel(priority);
-  const label = priorityLabel(priority);
-  if (!level) return null;
-  if (level === 4) return <CircleAlert className="size-3.5 shrink-0 text-danger" role="img" aria-label={label} />;
-  return (
-    <svg viewBox="0 0 12 12" className="size-3.5 shrink-0" role="img" aria-label={label}>
-      <title>{label}</title>
-      {[1, 2, 3].map((bar) => (
-        <rect key={bar} x={1 + (bar - 1) * 3.75} y={12 - (3 + bar * 2.5) - 0.5} width="2.5" height={3 + bar * 2.5} rx="0.5" fill="currentColor" className={bar <= level ? 'text-foreground/70' : 'text-muted-foreground/40'} />
-      ))}
-    </svg>
   );
 }
 
@@ -323,6 +308,7 @@ function expected(body) {
   if (body.title !== undefined) fields.title = body.title;
   if (body.planned_for !== undefined) fields.planned_for = body.planned_for;
   if (body.due_date !== undefined) fields.due_date = body.due_date;
+  if (body.priority !== undefined) fields.priority = priorityName(body.priority);
   if (body.estimate_minutes !== undefined) fields.estimate_minutes = body.estimate_minutes;
   if (body.waiting_on !== undefined) fields.hold_note = body.waiting_on;
   if (body.follow_up_on !== undefined) fields.follow_up_on = body.follow_up_on;
@@ -446,7 +432,9 @@ function TaskProperties({ task, links, change, className = '' }) {
       </dl>
       {/* The rest, quieter: grey values after a hairline. */}
       <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 border-t border-border pt-4 sm:grid-cols-3 lg:grid-cols-1 lg:gap-y-2.5 [&_dd]:text-muted-foreground">
-        {priorityLevel(task.priority) ? <Property label="Priority"><PriorityMark priority={task.priority} />{priorityLabel(task.priority)}</Property> : null}
+        {canChangePriority(task) && task.state !== 'done'
+          ? <Property label="Priority"><PriorityMenu task={task} onChange={(priority) => change({ priority })} /></Property>
+          : priorityLevel(task.priority) ? <Property label="Priority"><PriorityMark priority={task.priority} />{priorityLabel(task.priority)}</Property> : null}
         {task.state === 'done' ? null : <Property label="Planned"><PlanMenu task={task} withDate bare onPlan={(day) => change({ planned_for: day })} /></Property>}
         {assignedLabel(task) ? (
           <Property label="Assigned">
@@ -580,6 +568,12 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
           ] : [],
           [
             canEditTitle(current) ? <DropdownMenuItem key="rename" onSelect={() => setRenaming(true)}><Pencil /> Edit title…</DropdownMenuItem> : null,
+            canChangePriority(current) && !closed ? (
+              <DropdownMenuSub key="priority">
+                <DropdownMenuSubTrigger><SignalHigh /> Priority</DropdownMenuSubTrigger>
+                <DropdownMenuSubContent><PriorityItems task={current} onChange={(priority) => change({ priority })} /></DropdownMenuSubContent>
+              </DropdownMenuSub>
+            ) : null,
             canMoveProject(current) ? <DropdownMenuItem key="move" onSelect={() => setMoving(true)}><FolderInput /> Move to another project…</DropdownMenuItem> : null,
             canHaveSubtasks(current) ? <DropdownMenuItem key="subtask" onSelect={() => setSubtasking(true)}><ListPlus /> Add subtask…</DropdownMenuItem> : null,
             canHaveSubtasks(current) ? <DropdownMenuItem key="parent" onSelect={() => setParenting(true)}><CornerDownRight /> Make a subtask of…</DropdownMenuItem> : null,

@@ -58,6 +58,9 @@ struct TaskMenu: View {
             }
             SnoozeMenu(task: task)
             if task.canEditTitle { Button("Edit title…", icon: "pencil") { session.titleTask = task } }
+            if task.canChangePriority && !task.isDone {
+                Menu { PriorityMenuItems(task: task) } label: { Label("Priority", menuIcon: "signal-high") }
+            }
             if task.canMoveProject { MoveToProjectMenu(task: task) }
             if task.canHaveSubtasks {
                 Button("Add subtask…", icon: "list-plus") { session.subtaskParent = task }
@@ -551,7 +554,9 @@ private struct TaskProperties: View {
             }
             if !summaryShown { Hairline() }
             VStack(alignment: .leading, spacing: 8) {
-                if PriorityIcon(priority: task.priority).level > 0 {
+                if task.canChangePriority && !task.isDone {
+                    PropertyRow("Priority", quiet: true) { PriorityField(task: task) }
+                } else if PriorityIcon(priority: task.priority).level > 0 {
                     PropertyRow("Priority", quiet: true) { HStack(spacing: 6) { PriorityIcon(priority: task.priority); Text((task.priority ?? "").capitalized) } }
                 }
                 if showsHold { PropertyRow(task.isSnoozed ? "Snoozed" : "Waiting", quiet: true) { HoldChip(task: task, full: true) } }
@@ -748,6 +753,39 @@ private struct DueChip: View {
         } else if DueField.value(task) != nil {
             DueField(task: task, editable: false, bordered: bordered)
         }
+    }
+}
+
+/// The priority in the properties list: its level (or "No priority") with a chevron, opening the levels the source offers.
+private struct PriorityField: View {
+    var task: PMTask
+
+    private var name: String? {
+        PriorityChoice.choices(for: task).first { $0.level == PriorityIcon.level(of: task.priority) && $0.level > 0 }?.title
+    }
+
+    var body: some View {
+        Menu {
+            PriorityMenuItems(task: task)
+        } label: {
+            HStack(spacing: 6) {
+                if let name {
+                    PriorityIcon(priority: task.priority)
+                    Text(name).foregroundStyle(Theme.primary)
+                } else {
+                    Text("No priority").foregroundStyle(Theme.secondary)
+                }
+                Lucide("chevron-down", size: 10).opacity(0.7)
+            }
+            .font(Theme.small)
+        }
+        #if os(macOS)
+        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+        #else
+        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+        #endif
+        .help("Change the priority")
+        .accessibilityLabel(name.map { "Priority \($0). Change the priority" } ?? "Set a priority")
     }
 }
 
