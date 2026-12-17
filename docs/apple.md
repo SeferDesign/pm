@@ -289,7 +289,7 @@ cd apple
 make test           # unit tests on the Mac (PM_LIVE_API=1 make test also decodes the local stack's real answers)
 make test-contracts # only the decoding of the API's answers saved in contracts/ (what CI's apple job also runs, with the rest)
 make run            # build Debug for the Mac and open it
-make install-mac    # build Release, install /Applications/PM.app and open it
+make install-mac    # build Release, install /Applications/PM.app and open it (skipped if that exact version is already installed; FORCE=1 installs anyway)
 
 cp .env.sample .env                 # then set SIMULATOR_ID (make simulators) and, for a phone, DEVICE_ID (make devices)
 make test-ios                       # the unit tests in the simulator
@@ -306,7 +306,9 @@ is not sandboxed, because it reads `~/.pm/config.json` (what `pm login` saved).
 **Set `DEVELOPMENT_TEAM` for the Mac too**: macOS keeps the permissions you grant pm (Accessibility, to read the text selected in another app;
 the microphone; notifications) against the app's code signature. An ad hoc build has a new signature every time it is built, so macOS treats each
 install as a different app and asks again; a build signed with your team keeps one identity, so the permissions stay. `make install-mac` and
-`make build-mac` / `make run` therefore sign with the team when there is one, and say so when there is not. In a git worktree (where the git-ignored
+`make build-mac` / `make run` therefore sign with the team when there is one, and say so when there is not. `make install-mac` also compares the
+installed app's version (`PMVersion` in its Info.plist) with the one it would build (a release tag, or `dev-<commit>`): when they are the same and the checkout has no
+uncommitted changes, it logs that it skipped the install and builds nothing; `FORCE=1 make install-mac` installs anyway. In a git worktree (where the git-ignored
 `LocalSigning.xcconfig` is not copied) the scripts link the main checkout's, so a worktree's build is signed the same way.
 
 Everything specific to you stays out of the repository. In that same git-ignored file you can name the server the iPhone offers on

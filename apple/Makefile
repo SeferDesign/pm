@@ -12,7 +12,7 @@ help:
 		'make test-contracts      Run only the check that the models decode the API's answers in contracts/ (the fast one)' \
 		'make test-ios            Run the unit tests in the configured simulator (SIMULATOR_ID)' \
 		'make run                 Build Debug for the Mac and open it' \
-		'make install-mac         Build Release, install it into /Applications (DESTINATION_DIR=... to change, OPEN=0 not to open it)' \
+		'make install-mac         Build Release, install it into /Applications (DESTINATION_DIR=... to change, OPEN=0 not to open it); skipped if that version is already installed (FORCE=1 installs anyway)' \
 		'make install-simulator   Build, install and launch in the iOS Simulator (SIMULATOR_ID from `make simulators`)' \
 		'make dev                 Watch edits, rebuild and relaunch in the configured simulator' \
 		'make install-iphone      Build, install and launch on every configured iPhone or iPad (DEVICE_ID, comma-separated)' \
