@@ -1,5 +1,6 @@
 // An in-memory stand-in for MySqlStore with just enough behavior for the sync and route tests.
 import { externalKey, prStatus } from '../src/db/store.js';
+import { dueMatches, priorityLevelOf, sortTasks } from '../src/task-filters.js';
 import { agentTypeOfAction, idleDays, newReply } from '../src/db/store/shared.js';
 import { clearedHold, holdOf } from '../src/holds.js';
 import { isDeepStrictEqual } from 'node:util';
@@ -215,7 +216,7 @@ export class MemoryStore {
   async deleteStaleScopes(source, liveScopes) {
     this.tasks = this.tasks.filter((task) => task.source !== source || liveScopes.includes(task.scope));
   }
-  async listTasks({ projectId, clientId, state = 'open', scheduled, finishedSince, kind, linkedPullRequests = false, agents = false, agentsWaiting = false, assigned = false, stale = null, q } = {}) {
+  async listTasks({ projectId, clientId, state = 'open', scheduled, finishedSince, kind, linkedPullRequests = false, agents = false, agentsWaiting = false, assigned = false, stale = null, q, due, today = new Date().toISOString().slice(0, 10), priority, assignee, unplanned = false, sort } = {}) {
     const decorated = this.tasks.map((task) => this.decorate(task));
     const found = decorated.filter((task) => (!projectId || task.project_id === projectId) && (!clientId || task.client_id === clientId)
       && (state === 'all' || (state === 'open' ? task.state !== 'done' : task.state === state))
@@ -226,11 +227,16 @@ export class MemoryStore {
       && (!assigned || (task.assigned_at && !task.assigned_ack_at && task.state !== 'done'))
       && (!scheduled || (task.state !== 'done' && (task.planned_for || task.due_date || task.follow_up_on)))
       && (!stale || this.isStale(task, Number(stale)))
+      && (!due || dueMatches(task, due, today))
+      && (!priority || priorityLevelOf(task.priority) === priority)
+      && (!assignee || (assignee === 'none' ? !(task.assignees || []).length : (task.assignees || []).includes(assignee)))
+      && (!unplanned || !task.planned_for)
       && (!finishedSince || (task.state === 'done' && task.completed_at && task.completed_at >= finishedSince))
       && (linkedPullRequests || !(task.kind === 'pr' && task.closes_key && decorated.some((other) => other.external_key === task.closes_key && other.state !== 'done'))));
     // A list leaves out each task's description and instructions, as the database's answer does (getTask keeps them).
     const listed = found.map(({ body: _body, client_instructions: _client, project_instructions: _project, ...task }) => task);
     // The stalest first, each saying how long it has been (as the database's answer does).
+    if (sort) return sortTasks(listed, sort);
     if (!stale) return listed;
     return listed.map((task) => ({ ...task, idle_days: idleDays(task) })).sort((a, b) => b.idle_days - a.idle_days || a.id - b.id);
   }
@@ -249,6 +255,11 @@ export class MemoryStore {
   }
   async listUsage({ from, to }) {
     return (this.usage ?? []).filter((row) => row.day >= from && row.day <= to).sort((a, b) => a.day.localeCompare(b.day));
+  }
+  async listAssignees() {
+    const counts = new Map();
+    for (const task of this.tasks.filter((item) => item.state !== 'done')) for (const name of task.assignees || []) counts.set(name, (counts.get(name) || 0) + 1);
+    return [...counts].map(([name, count]) => ({ name, count })).sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
   }
   async searchableTasks() {
     return this.listTasks({ state: 'all' });

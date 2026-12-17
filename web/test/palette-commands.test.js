@@ -39,3 +39,13 @@ test('before you type, what needs you is listed once, most urgent first', () => 
   assert.equal(lists[0][1][0].hint, 'Acme · Site');
   assert.deepEqual(attentionLists({ overview: {}, scheduled: [], today: '2026-12-12' }), []);
 });
+
+test('saved Tasks views are commands that open the page that way', async () => {
+  const { viewCommands } = await import('../lib/palette-commands.js');
+  const views = [{ id: 'a1', name: 'Overdue for Dana', filters: { due: 'overdue' } }, { id: 'b2', name: 'Focus', filters: { focus: 'true' } }];
+  assert.deepEqual(viewCommands(views, '').map((item) => [item.label, item.href]), [['Overdue for Dana', '/tasks?view=a1'], ['Focus', '/tasks?view=b2']]);
+  assert.deepEqual(viewCommands(views, 'dana').map((item) => item.key), ['view-a1']);
+  assert.deepEqual(viewCommands(views, 'saved view').length, 2);
+  assert.deepEqual(viewCommands(views, 'zzz'), []);
+  assert.deepEqual(viewCommands(undefined, ''), []);
+});

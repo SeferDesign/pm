@@ -31,6 +31,8 @@ struct LauncherItem: Identifiable, Hashable {
         case snoozePick
         /// Sets the task aside until a day (nil wakes it), pm only.
         case snoozeUntil(PMTask, String?)
+        /// The Tasks page, on a saved view's filters and sort.
+        case openView(SavedTaskView)
     }
 
     var id: String
@@ -250,6 +252,10 @@ final class LauncherModel {
         list.append(line("waiting", "Agenda", "Waiting on Others", "Tasks with the client or someone else, and when to follow up", icon: "hourglass", keywords: "agenda client waiting follow up review blocked", .waitingOnOthers))
         list.append(line("wrapup", "Agenda", "End of Day", "What got done, and carry the rest to tomorrow", icon: "sunset", keywords: "agenda wrap up end evening close carry over tomorrow shutdown", .goTo(.wrapup)))
         list.append(line("weekly-review", "Agenda", "Weekly Review", "Done, slipped and coming up, across clients", icon: "clipboard-check", keywords: "agenda summary week slipped last done", .goTo(.review)))
+        // The Tasks page's saved views (Tasks → Views), each a command that opens it that way.
+        for view in session.savedViews {
+            list.append(line("view-\(view.id)", "Views", view.name, "Saved view of Tasks", icon: "bookmark", keywords: "saved view tasks filter", .openView(view)))
+        }
         list.append(line("snooze", "Commands", "Snooze…", "Set a task aside until tomorrow, next week or a day. Only in pm", icon: "moon", keywords: "snooze later postpone defer hide wake remind", .snoozePick))
         list.append(line("retainers", "Commands", "Retainers", "Each client's hours used this period and its pace, on the Clients page", icon: "timer", keywords: "retainer hours pace biz budget overrun clients time", .goTo(.clients)))
         list.append(line("sync", "Commands", "Sync All Sources", icon: "refresh-cw", keywords: "refresh update github clickup linear jira bitbucket", .sync))
@@ -487,6 +493,7 @@ final class LauncherModel {
             case .goTo(let route): router.show(route)
             case .relieve(let warning): router.openPlan(kind: warning.kind == "week" ? "week" : "day", date: warning.day)
             case .waitingOnOthers: router.tasksState = "waiting"; router.show(.tasks)
+            case .openView(let view): router.tasksRequest = TaskFilters(saved: view.filters); router.show(.tasks)
             case .planWeek: router.openPlan(kind: "week", date: Day.today())
             case .planTomorrow: router.openPlan(kind: "day", date: Day.adding(1, to: Day.today()))
             case .snoozePick, .snoozeUntil: return
@@ -524,6 +531,11 @@ final class LauncherModel {
             MainWindow.show()
         case .waitingOnOthers:
             router.tasksState = "waiting"
+            router.show(.tasks)
+            close()
+            MainWindow.show()
+        case .openView(let view):
+            router.tasksRequest = TaskFilters(saved: view.filters)
             router.show(.tasks)
             close()
             MainWindow.show()

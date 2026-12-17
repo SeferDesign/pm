@@ -8,6 +8,7 @@ import { pullRequestDetails, rerunFailedChecks } from '../pulls.js';
 import { sqlTime, threadIdOf } from '../db/store.js';
 import { keptStatus } from '../outcome.js';
 import { clearedHold, holdKinds, holdOf } from '../holds.js';
+import { dueFilters, isDay, priorityFilters, taskSorts } from '../task-filters.js';
 import { taskForLink } from '../task-links.js';
 import { refreshOf, sourceNames } from '../sync.js';
 import { presentRun, statistics } from '../agent-runs.js';
@@ -72,6 +73,8 @@ export function tasksRoutes({ afterComment, credentialsNow, fetch, findClient, f
     const days = Number(value);
     return Number.isInteger(days) && days >= 1 && days <= 3650 ? days : fail(400, 'stale must be true, or a number of days from 1 to 3650');
   };
+  // One of a fixed set of words (`due=overdue`), or nothing; anything else is refused rather than silently ignored.
+  const choice = (name, value, allowed) => (value === undefined || value === '' ? undefined : allowed.includes(value) ? value : fail(400, `${name} must be one of ${allowed.join(', ')}`));
   v1.get('/tasks', async (req, res) => {
     const client = req.query.client ? await findClient(req.query.client) : null;
     const project = req.query.project && req.query.project !== 'none' ? await findProject(req.query.project) : null;
@@ -88,6 +91,13 @@ export function tasksRoutes({ afterComment, credentialsNow, fetch, findClient, f
       linkedPullRequests: req.query.linked_prs === 'true' || req.query.kind === 'pr',
       kind: ['pr', 'issue', 'task'].includes(req.query.kind) ? req.query.kind : undefined,
       q: text(req.query.q),
+      // The Tasks page's filters: `today` is the day it is for them (YYYY-MM-DD, the server's own when not given).
+      due: choice('due', req.query.due, dueFilters),
+      today: isDay(req.query.today) ? String(req.query.today) : undefined,
+      priority: choice('priority', req.query.priority, priorityFilters),
+      assignee: text(req.query.assignee),
+      unplanned: req.query.unplanned === 'true',
+      sort: choice('sort', req.query.sort, taskSorts),
       limit: req.query.limit
     });
     // `hold=waiting` or `in_review`: tasks that are one (pm's mark, or what their source's status says).
@@ -95,6 +105,8 @@ export function tasksRoutes({ afterComment, credentialsNow, fetch, findClient, f
     const asked = req.query.hold;
     res.json(asked === 'snoozed' ? found.filter((task) => task.snoozed) : holdKinds.includes(asked) ? found.filter((task) => task.hold === asked && !task.snoozed) : found);
   });
+  // Who open tasks are assigned to, with how many each has: what the assignee filter offers.
+  v1.get('/tasks/assignees', async (req, res) => res.json(await store.listAssignees()));
   // The task pm holds for a link to an issue at its source (`?url=https://github.com/acme/site/issues/7`): what a chip shows.
   v1.get('/tasks/lookup', async (req, res) => {
     res.json((await taskForLink(store, text(req.query.url))) || fail(404, 'pm has no task for that link'));
