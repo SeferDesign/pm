@@ -245,6 +245,7 @@ struct PhoneRoot: View {
         case .onboarding: OnboardingScreen()
         case .clientPause: ClientHandoffScreen()
         case .meeting: MeetingScreen()
+        case .prWrapUp: PRWrapUpScreen()
         case .scope: ScopeProjectScreen()
         case .waitingSweep: WaitingSweepScreen()
         case .connections: ConnectionsScreen()

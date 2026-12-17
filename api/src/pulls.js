@@ -7,6 +7,12 @@ import { commentFields } from './sources/comments.js';
 
 const endpoint = 'https://api.github.com';
 
+/** The repository and number in the address of a GitHub pull request, or null for any other address. */
+export const githubPullRequest = (url) => {
+  const found = /^https:\/\/github\.com\/([^/]+\/[^/]+)\/pull\/(\d+)/.exec(url);
+  return found ? { repo: found[1], number: Number(found[2]) } : null;
+};
+
 const checkStates = { SUCCESS: 'passing', FAILURE: 'failing', ERROR: 'failing', PENDING: 'pending', EXPECTED: 'pending' };
 const reviewerStates = { APPROVED: 'approved', CHANGES_REQUESTED: 'changes_requested', COMMENTED: 'commented' };
 const reviewStates = { APPROVED: 'approved', CHANGES_REQUESTED: 'changes_requested', REVIEW_REQUIRED: 'review_required' };

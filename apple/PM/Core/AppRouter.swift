@@ -15,7 +15,7 @@ enum ConnectionsTab: String, CaseIterable, Identifiable {
 }
 
 enum Route: String, CaseIterable, Hashable, Identifiable {
-    case today, attention, inProgress, startOfWeek, clientPause, plan, upcoming, review, wrapup, agentRuns, usage, tasks, notes, projects, clients, onboarding, meeting, scope, waitingSweep, connections, linear
+    case today, attention, inProgress, startOfWeek, clientPause, plan, upcoming, review, wrapup, agentRuns, usage, tasks, notes, projects, clients, onboarding, meeting, prWrapUp, scope, waitingSweep, connections, linear
 
     var id: String { rawValue }
 
@@ -50,6 +50,7 @@ enum Route: String, CaseIterable, Hashable, Identifiable {
         case .onboarding: "Onboard Client"
         case .clientPause: "Hand Off or Pause a Client"
         case .meeting: "New Meeting"
+        case .prWrapUp: "Wrap Up"
         case .scope: "Scope a Project"
         case .waitingSweep: "Sweep Follow-ups"
         case .connections: "Connections"
@@ -76,6 +77,7 @@ enum Route: String, CaseIterable, Hashable, Identifiable {
         case .onboarding: "rocket"
         case .clientPause: "circle-pause"
         case .meeting: "handshake"
+        case .prWrapUp: "package-check"
         case .scope: "ruler"
         case .waitingSweep: "hourglass"
         case .connections: "plug"
@@ -84,11 +86,12 @@ enum Route: String, CaseIterable, Hashable, Identifiable {
     }
 
     /// The sidebar item that stays selected on a page the sidebar does not list: Onboard Client belongs to Clients, New Meeting to Notes,
-    /// Sweep Follow-ups to Needs Me and Linear to Connections.
+    /// Wrap Up and Sweep Follow-ups to Needs Me and Linear to Connections.
     var sidebarItem: Route {
         switch self {
         case .onboarding, .clientPause: .clients
         case .meeting: .notes
+        case .prWrapUp: .attention
         case .scope: .projects
         case .waitingSweep: .attention
         case .linear: .connections
@@ -183,6 +186,8 @@ final class AppRouter {
     var planRequest: PlanRequest?
     /// What Scope a Project starts on (a project's or a note's "Scope work", Onboard Client's last step); the page takes it and clears it.
     var scopeRequest: ScopeRequest?
+    /// The task the Wrap Up page opens on (the launcher's and Needs Me's "Wrap up"); nil is the list of merged work. The page takes it and clears it.
+    var wrapUpTaskID: Int?
     /// A state for the Tasks page to open on ("waiting", from the launcher); the page takes it and clears it.
     var tasksState: String?
     /// Filters for the Tasks page to open with (a saved view, from the launcher); the page takes them and clears them.
@@ -282,6 +287,12 @@ final class AppRouter {
     }
 
     func jumpToToday() { todayRequests += 1 }
+
+    /// Opens the Wrap Up workflow on one task whose pull request merged.
+    func wrapUp(_ taskID: Int) {
+        wrapUpTaskID = taskID
+        show(.prWrapUp)
+    }
 
     func openPlan(kind: String, date: String) {
         planRequest = PlanRequest(kind: kind, date: date)

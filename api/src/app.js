@@ -33,6 +33,7 @@ import { notificationsRoutes } from './routes/notifications.js';
 import { createNotifier } from './notifications/service.js';
 import { createAutoPlanner } from './planning/auto.js';
 import { tasksRoutes } from './routes/tasks.js';
+import { wrapUpRoutes } from './routes/wrap-up.js';
 import { usageRoutes } from './routes/usage.js';
 import { systemRoutes } from './routes/system.js';
 
@@ -327,6 +328,7 @@ export function createApp({
   usageRoutes({ findClient, findTask, store, v1 });
   const { changeTask } = tasksRoutes({ afterComment: (...args) => researchReplies?.afterComment(...args), agentStatus, credentialsNow, fetch, findClient, findProject, findTask, followUpFor, pullRequestOf, readPullRequest, store, sync, taskForLaunch, v1, writeAtSource });
   clientPauseRoutes({ agentStatus, changeTask, credentialsNow, fetch, findClient, google, store, v1 });
+  wrapUpRoutes({ agentStatus, fetch, findTask, readPullRequest, store, sync, v1, writeAtSource });
   ({ researchReplies } = systemRoutes({ agentStatus, credentialsNow, fetch, findClient, findProject, findTask, followUpFor, google, latestRelease, oauth, pulse, store, sync, taskForLaunch, v1, writeAtSource }));
 
   // Plans the next day or week on the schedules people set (planning/auto.js); the server runs its `tick` on a timer.

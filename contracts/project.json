@@ -16,6 +16,7 @@
   "auto_pr": null,
   "auto_merge": false,
   "review_on_merge": false,
+  "finish_on_merge": false,
   "github_account_id": null,
   "github_repos": [],
   "clickup_targets": [],

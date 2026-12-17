@@ -14,7 +14,7 @@ import { Input } from './ui/input.js';
 import { Textarea } from './ui/textarea.js';
 import { TargetsField, GithubReposField, AccountSelect, ReposField, FormSection, taskSources, SourceGroup, AddSource } from './ProjectFormFields.js';
 
-const fields = ['name', 'status', 'description', 'target_date', 'repos', 'base_branch', 'instructions', 'agent_provider', 'agent_model', 'agent_app', 'research_app', 'auto_pr', 'auto_merge', 'review_on_merge', 'github_repos', 'github_account_id', 'clickup_targets', 'clickup_account_id', 'linear_targets', 'linear_account_id', 'jira_targets', 'jira_account_id', 'bitbucket_repos', 'bitbucket_account_id', 'assigned_only'];
+const fields = ['name', 'status', 'description', 'target_date', 'repos', 'base_branch', 'instructions', 'agent_provider', 'agent_model', 'agent_app', 'research_app', 'auto_pr', 'auto_merge', 'review_on_merge', 'finish_on_merge', 'github_repos', 'github_account_id', 'clickup_targets', 'clickup_account_id', 'linear_targets', 'linear_account_id', 'jira_targets', 'jira_account_id', 'bitbucket_repos', 'bitbucket_account_id', 'assigned_only'];
 
 
 
@@ -36,6 +36,7 @@ export default function ProjectForm({ project, clients, defaultClient, accounts 
     auto_pr: project?.auto_pr === true ? 'true' : project?.auto_pr === false ? 'false' : 'client',
     auto_merge: project?.auto_merge ?? false,
     review_on_merge: project?.review_on_merge ?? false,
+    finish_on_merge: project?.finish_on_merge ?? false,
     assigned_only: project?.assigned_only ?? true,
     // A new project can start with values (the Linear project it follows, from the Linear page).
     ...(!project && initial)
@@ -187,11 +188,19 @@ export default function ProjectForm({ project, clients, defaultClient, accounts 
         </label>
         <label className="form-field form-field-wide">
           <span className="flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={Boolean(values.review_on_merge)} disabled={!values.auto_merge}
+            <input type="checkbox" checked={Boolean(values.review_on_merge) && !values.finish_on_merge} disabled={!values.auto_merge || Boolean(values.finish_on_merge)}
               onChange={(event) => setValues((previous) => ({ ...previous, review_on_merge: event.target.checked }))} />
             Move to In Review when the pull request is merged
           </span>
           <span className="form-help">Off by default, and for tasks that merge when done. Once the agent&apos;s pull request is merged, the task moves to its In Review status at Linear, ClickUp or Jira (when the team or list has one). GitHub issues have no statuses, so nothing changes there.</span>
+        </label>
+        <label className="form-field form-field-wide">
+          <span className="flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={Boolean(values.finish_on_merge)} disabled={!values.auto_merge}
+              onChange={(event) => setValues((previous) => ({ ...previous, finish_on_merge: event.target.checked }))} />
+            Mark the task done when the pull request is merged
+          </span>
+          <span className="form-help">Off by default, and for tasks that merge when done. Once the agent&apos;s pull request is merged, the task is marked done at its source (a GitHub issue is closed). It takes the place of moving the task to In Review. The task stays on Needs Me under <em>Merged, to wrap up</em>, where you can record what shipped and tell the client.</span>
         </label>
         <label className="form-field form-field-wide">
           <span className="form-label">Standing instructions for agents</span>

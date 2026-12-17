@@ -39,6 +39,8 @@ struct LauncherItem: Identifiable, Hashable {
         case snoozeUntil(PMTask, String?)
         /// The Tasks page, on a saved view's filters and sort.
         case openView(SavedTaskView)
+        /// Wrap Up for a task whose pull request merged (its outcome, a line for the client).
+        case wrapUp(PMTask)
     }
 
     var id: String
@@ -254,6 +256,8 @@ final class LauncherModel {
         list.append(line("new-meeting", "Create", "New Meeting", "A note for the meeting, tied to the client or project", icon: "handshake", keywords: "add create note agenda call", .goTo(.meeting)))
         list.append(line("scope-project", "Create", "Scope a Project", "AI proposes tasks and milestones from a brief", icon: "ruler", keywords: "brief email transcript call estimate milestones proposal plan project tasks", .goTo(.scope)))
         list.append(line("onboard-client", "Create", "Onboard Client", "Set up a new client or project, in Linear too", icon: "rocket", keywords: "add create new project onboarding", .goTo(.onboarding)))
+        list.append(line("wrap-up", "Create", "Wrap Up a Merged PR", "Mark the task done, record the outcome, tell the client", icon: "package-check",
+                            keywords: "add create wrap up merged release shipped outcome client update done close", .goTo(.prWrapUp)))
         // A workflow like the two above: the follow-ups that are due, one at a time. Its line says how many, from the waiting tasks the session holds.
         let sweepDue = WaitingSweep.summary(session.waitingTasks)
         list.append(line("sweep", "Create", "Sweep Follow-ups", sweepDue.map { "\($0.title): chase, snooze, resolve or drop" } ?? "Chase, snooze or close what you are waiting on", icon: "hourglass",
@@ -421,6 +425,7 @@ final class LauncherModel {
             let overview = session.overview
             // Agents waiting on you: a question or approval pending, or idle until you reply (the same as Needs Me's first section).
             list += unique(session.attention.tasks(in: "agents")).map { taskItem($0, section: "Needs you") }
+            list += LauncherItem.toWrapUp(unique(session.attention.tasks(in: "wrap_up")))
             list += unique(overview?.assigned ?? []).map { taskItem($0, section: "Assigned to you") }
             list += unique(session.pullRequests.filter(PullRequestList.needsAttention)).prefix(5).map { taskItem($0, section: "Pull requests to fix") }
             list += unique(overview?.focus ?? []).map { taskItem($0, section: "Focus") }
@@ -451,6 +456,7 @@ final class LauncherModel {
         let matching = (commands + resumeCommands + pages).filter { ($0.title + " " + ($0.subtitle ?? "") + " " + $0.keywords).lowercased().contains(text) }
         // The ones that start with what you typed come first.
         var list = matching.filter { $0.title.lowercased().hasPrefix(text) } + matching.filter { !$0.title.lowercased().hasPrefix(text) }
+        list += LauncherItem.wrapUpMatches(session.attention.tasks(in: "wrap_up"), text)
         list += upNext.filter { $0.title.lowercased().contains(text) }.map { eventItem($0, section: "Today's events") }
         let answered = resultsQuery == text
         list += (answered ? results.tasks : localTasks(text)).map { taskItem($0, section: "Tasks") }
@@ -562,6 +568,7 @@ final class LauncherModel {
             case .openView(let view): router.tasksRequest = TaskFilters(saved: view.filters); router.show(.tasks)
             case .planWeek: router.openPlan(kind: "week", date: Day.today())
             case .planTomorrow: router.openPlan(kind: "day", date: Day.adding(1, to: Day.today()))
+            case .wrapUp(let task): router.wrapUp(task.id)
             case .snoozePick, .snoozeUntil: return
             default: router.openPlan(kind: "day", date: Day.today())
             }
@@ -607,6 +614,10 @@ final class LauncherModel {
         case .decide:
             router.show(.attention)
             session.deciding = true
+            close()
+            MainWindow.show()
+        case .wrapUp(let task):
+            router.wrapUp(task.id)
             close()
             MainWindow.show()
         case .waitingOnOthers:
@@ -814,6 +825,7 @@ struct LauncherView: View {
         case .command(.startNext): "Start"
         case .command(.goTo): "Open"
         case .command(.decide): "Decide"
+        case .command(.wrapUp): "Wrap Up"
         case .command: "Run"
         case .some: "Open"
         case nil: "Run"

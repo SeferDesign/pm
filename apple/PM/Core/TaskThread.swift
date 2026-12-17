@@ -12,6 +12,8 @@ nonisolated struct TaskThread: Codable, Hashable, Identifiable, Sendable {
     /// Every pull request the thread opened, newest first (follow-ups made in it after the first was merged, SDC-237). `prUrl` is the one T3 links to it.
     var pulls: [Pull]?
     var checkedAt: String?
+    /// When pm first saw one of its pull requests merged (ISO 8601).
+    var mergedAt: String?
     /// Since when the thread has been as it is (T3's last update), and what pm found behind its status ("process", "watch" or "question").
     var statusSince: String?
     var reason: String?

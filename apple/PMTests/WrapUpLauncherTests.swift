@@ -1,0 +1,70 @@
+import Foundation
+import Testing
+@testable import PM
+
+/// The launcher's part of Wrap Up: a command, a summary line and the first tasks when there is merged work to wrap up, and a search result.
+@MainActor
+struct WrapUpLauncherTests {
+    private static let folder = URL(fileURLWithPath: #filePath)
+        .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("contracts")
+
+    /// Needs Me with `count` merged tasks in its wrap-up section, made from the contract's task.
+    private func attention(_ count: Int) throws -> Attention {
+        let data = try Data(contentsOf: Self.folder.appendingPathComponent("wrap-ups.json"))
+        let queue = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let first = try #require((queue["items"] as? [[String: Any]])?.first)
+        var items: [[String: Any]] = []
+        for index in 0..<count {
+            var task = try #require(first["task"] as? [String: Any])
+            task["id"] = 100 + index
+            task["title"] = "Move DNS \(index + 1)"
+            items.append(["kind": "task", "key": "task:\(100 + index)", "task": task, "merged_at": "2026-12-16T10:00:00.000Z"])
+        }
+        let sections: [[String: Any]] = count == 0 ? [] : [["key": "wrap_up", "title": "Merged, to wrap up", "items": items]]
+        let body = try JSONSerialization.data(withJSONObject: ["count": count, "sections": sections])
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        return try decoder.decode(Attention.self, from: body)
+    }
+
+    private func lines(_ query: String = "", merged count: Int) throws -> [LauncherItem] {
+        let session = Shared.session
+        let before = session.attention
+        defer { session.attention = before }
+        session.attention = try attention(count)
+        let model = LauncherModel()
+        model.reset()
+        model.query = query
+        model.rebuild()
+        return model.items
+    }
+
+    @Test func thereIsACommandToWrapUpAMergedPR() throws {
+        let command = try #require(try lines(merged: 0).first { $0.title == "Wrap Up a Merged PR" })
+        #expect(command.section == "Create" && command.icon == "package-check")
+        if case .command(.goTo(let route)) = command.kind { #expect(route == .prWrapUp) } else { Issue.record("not a goTo command") }
+        #expect(try lines("wrap up", merged: 0).contains { $0.title == "Wrap Up a Merged PR" })
+    }
+
+    @Test func nothingIsListedWhenNothingMerged() throws {
+        #expect(try lines(merged: 0).allSatisfy { $0.section != "To wrap up" })
+    }
+
+    @Test func oneMergedPRSaysSoWithItsTask() throws {
+        let section = try lines(merged: 1).filter { $0.section == "To wrap up" }
+        #expect(section.map(\.title) == ["1 merged PR to wrap up", "Wrap up Move DNS 1"])
+        if case .command(.wrapUp(let task)) = section[1].kind { #expect(task.id == 100) } else { Issue.record("not a wrapUp command") }
+    }
+
+    @Test func manyMergedPRsAreCountedAndOnlyTheFirstThreeListed() throws {
+        let section = try lines(merged: 5).filter { $0.section == "To wrap up" }
+        #expect(section.first?.title == "5 merged PRs to wrap up")
+        #expect(section.first?.subtitle == "Move DNS 1 · Move DNS 2")
+        #expect(section.count == 4)
+    }
+
+    @Test func searchFindsAMergedTaskToWrapUp() throws {
+        let found = try lines("dns 2", merged: 3).filter { $0.section == "Wrap up" }
+        #expect(found.map(\.title) == ["Wrap up Move DNS 2"] && found.first?.subtitle == "Merged PR")
+    }
+}

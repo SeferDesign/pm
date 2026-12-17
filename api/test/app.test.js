@@ -312,4 +312,8 @@ test('moving to In Review when merged is off by default and is a per-project cho
   assert.equal(on.json().review_on_merge, true);
   const off = await inject(app, { method: 'PATCH', url: '/v1/projects/site', headers: auth, payload: { review_on_merge: false } });
   assert.equal(off.json().review_on_merge, false);
+  // Finishing the task on merge is off unless turned on, and is its own switch.
+  assert.equal((await inject(app, { url: '/v1/projects/site', headers: auth })).json().finish_on_merge ?? false, false);
+  const finish = await inject(app, { method: 'PATCH', url: '/v1/projects/site', headers: auth, payload: { finish_on_merge: true } });
+  assert.deepEqual([finish.json().finish_on_merge, finish.json().review_on_merge], [true, false]);
 });
