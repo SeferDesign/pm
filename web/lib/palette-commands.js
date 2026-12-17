@@ -6,7 +6,7 @@ import { bucketTasks } from './schedule.js';
 import { workflowItems } from './workflows.js';
 
 export const pages = [
-  ['Today', '/'], ['Needs Me', '/attention'], ['In Progress', '/in-progress'], ['Upcoming', '/upcoming'], ['Plan', '/plan'], ['End of Day', '/wrapup'], ['Weekly Review', '/review'], ['Tasks', '/tasks'], ['Projects', '/projects'],
+  ['Today', '/'], ['Needs Me', '/attention'], ['In Progress', '/in-progress'], ['Upcoming', '/upcoming'], ['Start of Week', '/workflows/start-of-week'], ['Plan', '/plan'], ['End of Day', '/wrapup'], ['Weekly Review', '/review'], ['Tasks', '/tasks'], ['Projects', '/projects'],
   ['Clients', '/clients'], ['Notes', '/notes'], ['Agent Runs', '/agents'], ['Usage', '/usage'],
   ['Connections: Sources', '/connections/sources'], ['Connections: Accounts', '/connections/accounts'], ['Connections: Linear', '/connections/linear']
 ];

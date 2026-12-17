@@ -74,6 +74,8 @@ final class LauncherModel {
     /// What `results` is the answer to, so an answer for an earlier query is not shown against a later one.
     private var resultsQuery = ""
     private var todaysPlan: Plan?
+    /// Whether a week plan exists for the week the Start of Week line is about (read only on the days that line can show).
+    private var weekPlanned = true
     private var todaysEvents: [CalendarEvent] = []
     private(set) var message: String?
     /// Where "Snooze…" is: choosing the task, then the day. Reset with the launcher.
@@ -157,9 +159,11 @@ final class LauncherModel {
         let revision = session.revision
         async let plan = Self.plan(session)
         async let events = Self.events(session)
-        let (foundPlan, foundEvents) = await (plan, events)
+        async let weekPlan = Self.weekPlanned(session)
+        let (foundPlan, foundEvents, foundWeek) = await (plan, events, weekPlan)
         todaysPlan = foundPlan
         todaysEvents = foundEvents
+        weekPlanned = foundWeek
         loadedAt = .now
         loadedRevision = revision
         rebuild()
@@ -172,6 +176,13 @@ final class LauncherModel {
         guard let listing = try? await session.get("/plans", query: ["date": today, "kind": "day"]) as [PlanListing],
               let newest = listing.filter({ $0.status != "discarded" }).max(by: { $0.id < $1.id }) else { return nil }
         return try? await session.get("/plans/\(newest.id)") as Plan
+    }
+
+    /// Whether the week the Start of Week line is about already has a plan. True (so no line) on the days the line does not show, with no request.
+    private static func weekPlanned(_ session: AppSession) async -> Bool {
+        guard let monday = StartOfWeekLine.week() else { return true }
+        let listing = (try? await session.get("/plans", query: ["date": monday, "kind": "week"]) as [PlanListing]) ?? []
+        return listing.contains { $0.status != "discarded" }
     }
 
     /// Today's events on the calendars you plan with, the earliest first.
@@ -249,6 +260,7 @@ final class LauncherModel {
             list.append(line("plan-day", "Agenda", todaysPlan?.isDrafting == true ? "AI is planning today…" : "Plan My Day", "From your calendars and tasks, with AI",
                                 icon: "sparkles", tint: Theme.accent, keywords: "agenda schedule today", .planDay))
         }
+        list.append(line("start-of-week", "Agenda", "Start of Week", "Look ahead, settle what needs a decision, then plan", icon: "sunrise", keywords: "agenda monday kickoff week ahead overbooked retainers", .goTo(.startOfWeek)))
         list.append(line("plan-week", "Agenda", "Plan My Week", "Monday to Friday, around your meetings", icon: "calendar", keywords: "agenda schedule", .planWeek))
         list.append(line("plan-tomorrow", "Agenda", "Plan Tomorrow", icon: "sunrise", keywords: "agenda schedule", .planTomorrow))
         list.append(line("waiting", "Agenda", "Waiting on Others", "Tasks with the client or someone else, and when to follow up", icon: "hourglass", keywords: "agenda client waiting follow up review blocked", .waitingOnOthers))
@@ -339,6 +351,10 @@ final class LauncherModel {
             var list: [LauncherItem] = []
             let meetings = upNext.prefix(2)
             list += meetings.map { eventItem($0, section: "Up next") }
+            // Monday (or Sunday evening) with no week plan yet.
+            if !weekPlanned, StartOfWeekLine.week() != nil {
+                list.append(LauncherItem(id: "start-of-week-line", section: "Start of week", title: StartOfWeekLine.title(), subtitle: "Look ahead, decide, then plan", icon: "sunrise", tint: Theme.accent, kind: .command(.goTo(.startOfWeek))))
+            }
             // Days booked past what the working day holds, with the one-step fix.
             list += session.overbooked.prefix(2).map { warning in
                 LauncherItem(id: "overbooked-\(warning.id)", section: "Overbooked", title: warning.message, subtitle: warning.suggestion, icon: warning.canMove ? "calendar-arrow-down" : "triangle-alert",

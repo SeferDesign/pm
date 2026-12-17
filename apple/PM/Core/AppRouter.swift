@@ -15,7 +15,7 @@ enum ConnectionsTab: String, CaseIterable, Identifiable {
 }
 
 enum Route: String, CaseIterable, Hashable, Identifiable {
-    case today, attention, inProgress, plan, upcoming, review, wrapup, agentRuns, usage, tasks, notes, projects, clients, onboarding, meeting, connections, linear
+    case today, attention, inProgress, startOfWeek, plan, upcoming, review, wrapup, agentRuns, usage, tasks, notes, projects, clients, onboarding, meeting, connections, linear
 
     var id: String { rawValue }
 
@@ -26,7 +26,7 @@ enum Route: String, CaseIterable, Hashable, Identifiable {
     static func work(needsAttention: Bool, selected: Route) -> [Route] {
         needsAttention || selected == .attention ? [.today, .attention, .inProgress, .upcoming] : work
     }
-    static let routine: [Route] = [.plan, .wrapup, .review]
+    static let routine: [Route] = [.startOfWeek, .plan, .wrapup, .review]
     static let library: [Route] = [.tasks, .projects, .clients, .notes]
     static let system: [Route] = [.agentRuns, .usage, .connections]
     static let sidebarOrder: [Route] = work + routine + library + system
@@ -36,6 +36,7 @@ enum Route: String, CaseIterable, Hashable, Identifiable {
         case .today: "Today"
         case .attention: "Needs Me"
         case .inProgress: "In Progress"
+        case .startOfWeek: "Start of Week"
         case .plan: "Plan"
         case .upcoming: "Upcoming"
         case .review: "Weekly Review"
@@ -58,6 +59,7 @@ enum Route: String, CaseIterable, Hashable, Identifiable {
         case .today: "calendar-check"
         case .attention: "bell"
         case .inProgress: "circle-dot"
+        case .startOfWeek: "sunrise"
         case .plan: "calendar-clock"
         case .upcoming: "calendar-days"
         case .review: "clipboard-check"

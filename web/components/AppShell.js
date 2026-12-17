@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { Bell, Bot, CalendarCheck, CalendarClock, CalendarDays, ChevronDown, ChevronsUpDown, CircleDot, ClipboardCheck, FolderKanban, Gauge, ListTodo, LogOut, NotebookPen, Plug, Sunset, UserRound, Users } from 'lucide-react';
+import { Bell, Bot, CalendarCheck, CalendarClock, CalendarDays, ChevronDown, ChevronsUpDown, CircleDot, ClipboardCheck, FolderKanban, Gauge, ListTodo, LogOut, NotebookPen, Plug, Sunrise, Sunset, UserRound, Users } from 'lucide-react';
 import {
   Sidebar,
   SidebarContent,
@@ -41,6 +41,7 @@ const work = [
 
 // The day's rhythm: plan it in the morning, close it in the evening, look back over the week.
 const routine = [
+  { href: '/workflows/start-of-week', label: 'Start of Week', icon: Sunrise, iconColor: 'text-cyan-600 dark:text-cyan-400' },
   { href: '/plan', label: 'Plan', icon: CalendarClock, iconColor: 'text-emerald-600 dark:text-emerald-400' },
   { href: '/wrapup', label: 'End of Day', icon: Sunset, iconColor: 'text-fuchsia-600 dark:text-fuchsia-400' },
   { href: '/review', label: 'Weekly Review', icon: ClipboardCheck, iconColor: 'text-orange-600 dark:text-orange-400' }

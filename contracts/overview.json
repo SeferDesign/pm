@@ -162,5 +162,6 @@
     "host": null
   },
   "agents": [],
-  "assigned": []
+  "assigned": [],
+  "workflows": {}
 }

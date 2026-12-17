@@ -5,7 +5,7 @@ import { attentionLists, paletteCommands } from '../lib/palette-commands.js';
 test('New Task and the commands are offered as soon as the palette opens, without the pages', () => {
   const found = paletteCommands('');
   assert.deepEqual(found.Create.map((item) => item.label), ['New Task', 'New Meeting', 'Onboard Client']);
-  assert.deepEqual(found.Commands.map((item) => item.label), ['Sync All Sources', 'Plan My Day', 'Decide What Needs Me', 'Waiting on Others', 'End of Day', 'Weekly Review', 'Notes', 'Settings']);
+  assert.deepEqual(found.Commands.map((item) => item.label), ['Sync All Sources', 'Plan My Day', 'Decide What Needs Me', 'Waiting on Others', 'End of Day', 'Weekly Review', 'Start of Week', 'Notes', 'Settings']);
   assert.deepEqual(found['Go to'], []);
 });
 

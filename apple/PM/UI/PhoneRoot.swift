@@ -230,6 +230,7 @@ struct PhoneRoot: View {
 
     @ViewBuilder private func screen(_ route: Route) -> some View {
         switch route {
+        case .startOfWeek: StartOfWeekScreen()
         case .attention: AttentionScreen()
         case .tasks: TasksScreen()
         case .inProgress: InProgressScreen()
