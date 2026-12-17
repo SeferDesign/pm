@@ -181,3 +181,15 @@ test('a waiting task leaves the schedule (its day is its follow-up day), shows u
   const moved = await store.getTask(1);
   assert.deepEqual([moved.hold, moved.follow_up_on, moved.hold_note], [null, null, null]);
 });
+
+test('a review or summary that hit the most tasks it reads says it may be missing some', async () => {
+  const { reviewMarkdown } = await import('../src/review.js');
+  const { summaryMarkdown } = await import('../src/summary.js');
+  const totals = { finished: 0, slipped: 0, active: 0, waiting: 0, upcoming: 0 };
+  const review = { since: '2026-12-05', today: '2026-12-12', until: '2026-12-19', clients: [], totals };
+  assert.doesNotMatch(reviewMarkdown(review), /may be missing/);
+  assert.match(reviewMarkdown({ ...review, truncated: true }), /may be missing some/);
+  const summary = { client: { name: 'Acme' }, since: '2026-12-05', until: '2026-12-12', finished: [], active: [], upcoming: [] };
+  assert.doesNotMatch(summaryMarkdown(summary), /may be missing/);
+  assert.match(summaryMarkdown({ ...summary, truncated: true }), /may be missing some/);
+});

@@ -208,6 +208,16 @@ jobs:
             npx --prefix e2e playwright install --with-deps chromium
           fi
 
+      # Next.js's build cache for the e2e build (web/.next-e2e/cache), so a pull request that changes little recompiles little.
+      # A new key every run saves this run's cache; restore-keys loads the newest one for the same lockfile.
+      - if: steps.changes.outputs.code == 'true'
+        uses: actions/cache@v6
+        with:
+          path: web/.next-e2e/cache
+          key: next-e2e-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-${{ github.sha }}
+          restore-keys: |
+            next-e2e-${{ runner.os }}-${{ hashFiles('package-lock.json') }}-
+
       - name: Build the web app
         if: steps.changes.outputs.code == 'true'
         run: npm --prefix e2e run build:e2e
