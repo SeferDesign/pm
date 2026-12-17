@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { CalendarCheck, CalendarDays, CalendarPlus, Check, FolderInput, Hourglass, ListChecks, Minus, Moon, SignalHigh, Sunrise, Target, X } from 'lucide-react';
+import { CalendarCheck, CalendarDays, CalendarPlus, Check, FolderInput, Hourglass, Minus, Moon, SignalHigh, Square, SquareCheck, Sunrise, Target, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { batchSummary, changedIds, eligible, undoBatches } from '../lib/bulk.js';
@@ -151,7 +151,7 @@ export default function BulkBar({ tasks, everyone, onToggleAll, onFinish, onCanc
 }
 
 /**
- * Select mode for a list of `tasks`: `start` turns it on (`startButton` is the quiet button that does, offered when there is more than one
+ * Select mode for a list of `tasks`: `startButton` is the checkbox that turns it on and off (offered when there is more than one
  * task to select), `lead(task)` is the checkbox for a row while it is on, and `bar` the bar under the list. Esc or Cancel ends it, and so
  * does a batch that changed everything; the tasks that were refused stay selected for another try.
  */
@@ -171,9 +171,13 @@ export function useTaskSelection(tasks) {
   return {
     selecting,
     lead: (task) => (selecting ? <input type="checkbox" className="size-4" checked={chosen.has(task.id)} onChange={() => toggle(task.id)} aria-label={`Select ${task.title}`} /> : null),
-    startButton: !selecting && open.length > 1 ? (
-      <div className="-mb-1 flex justify-end">
-        <Button type="button" variant="ghost" size="sm" className="h-7 text-muted-foreground" onClick={() => setSelecting(true)} title="Select tasks to change several at once"><ListChecks aria-hidden="true" /> Select</Button>
+    // The checkbox of a row, above the rows' own and in line with them: empty, and checked while select mode is on (pressing it ends the mode).
+    startButton: open.length > 1 ? (
+      <div className="-mb-1 px-[calc(1rem+1px)]">
+        <button type="button" role="switch" aria-checked={selecting} aria-label="Select tasks" onClick={() => (selecting ? stop() : setSelecting(true))}
+          title={selecting ? 'Stop selecting' : 'Select tasks to change several at once'} className="block rounded-sm text-muted-foreground hover:text-foreground">
+          {selecting ? <SquareCheck className="size-4 text-primary" aria-hidden="true" /> : <Square className="size-4" aria-hidden="true" />}
+        </button>
       </div>
     ) : null,
     bar: selecting ? (

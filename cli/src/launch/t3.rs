@@ -331,7 +331,11 @@ pub fn thread_report(task_id: i64, thread_id: &str, link: &str, shown: &Value) -
     let awaited: Vec<&Value> = thread.get("pendingBackgroundTasks").and_then(Value::as_array).map(|tasks| tasks.iter().filter(|task| task.get("awaited").and_then(Value::as_bool) != Some(false)).collect()).unwrap_or_default();
     let t3_status = thread.get("status").and_then(Value::as_str);
     let waits = t3_status == Some("waiting") || (t3_status != Some("running") && !awaited.is_empty());
-    let status = if state("settled") || state("archived") { "settled" } else if pending > 0 { "needs_you" } else if waits || t3_status == Some("running") { "working" } else { "idle" };
+    // A thread that was settled and is used again (a follow-up question, SDC-237) is running while T3 may still call it settled:
+    // what it is doing counts, not the flag ("waiting" does not: a finished thread can still hold the watch on its pull request).
+    // An archived one stays done.
+    let in_use = t3_status == Some("running");
+    let status = if state("archived") || (state("settled") && !in_use) { "settled" } else if pending > 0 { "needs_you" } else if waits || t3_status == Some("running") { "working" } else { "idle" };
     let watching = awaited.iter().any(|task| ["taskId", "description"].iter().any(|key| task.get(*key).and_then(Value::as_str).is_some_and(|text| text.to_lowercase().contains("pull-request-watch") || text.to_lowercase().contains("pull request"))));
     let pr = thread.get("linkedPullRequest").filter(|pr| !pr.is_null())
         .or_else(|| thread.get("pullRequests").and_then(Value::as_array).and_then(|list| list.first()));

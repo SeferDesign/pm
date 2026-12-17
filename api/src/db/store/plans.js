@@ -55,18 +55,20 @@ export const plansMethods = {
     return changed;
   },
 
-  /** Every T3 thread pm started for a task in the last two weeks, and every one connected by hand: what `pm agent` checks. A settled
-   *  thread drops out, unless its pull request is still open (the merge, and the move to In Review it can cause, comes after the thread is done).
-   *  The threads T3 spawned off those (`parent_thread_id`) are watched like the ones connected by hand, so their pull requests are followed too. */
+  /** Every T3 thread pm started for a task in the last month, and every one connected by hand: what `pm agent` checks. A thread that is done
+   *  (settled, and its pull requests merged or closed) is still listed, as `settled: true`: `pm agent` looks at those only now and then, to see
+   *  that it was used again (SDC-237: a follow-up question in a finished thread). The threads T3 spawned off those (`parent_thread_id`) are
+   *  watched like the ones connected by hand, so their pull requests are followed too. */
   async threadsToWatch() {
-    const rows = await this.query(`SELECT DISTINCT l.task_id, l.result_url AS link FROM launches l
+    const done = (alias) => `${alias}.status = 'settled' AND LOWER(COALESCE(${alias}.pr_state, '')) <> 'open' AND JSON_SEARCH(${alias}.pulls, 'one', 'open', NULL, '$[*].state') IS NULL`;
+    const rows = await this.query(`SELECT DISTINCT l.task_id, l.result_url AS link,
+        EXISTS (SELECT 1 FROM task_threads th WHERE th.task_id = l.task_id AND th.link = l.result_url AND ${done('th')}) AS settled
+      FROM launches l
       WHERE l.action = 't3' AND l.status = 'done' AND l.result_url IS NOT NULL AND l.task_id IS NOT NULL
-        AND l.finished_at > UTC_TIMESTAMP() - INTERVAL 14 DAY
-      AND NOT EXISTS (SELECT 1 FROM task_threads th WHERE th.task_id = l.task_id AND th.link = l.result_url AND th.status = 'settled' AND LOWER(COALESCE(th.pr_state, '')) <> 'open' AND JSON_SEARCH(th.pulls, 'one', 'open', NULL, '$[*].state') IS NULL)`);
-    const started = rows.map((row) => ({ task_id: row.task_id, link: row.link, thread_id: threadIdOf(row.link) }));
-    const added = await this.query(`SELECT task_id, thread_id, link FROM task_threads
-      WHERE (manual = 1 OR parent_thread_id IS NOT NULL) AND NOT (status = 'settled' AND LOWER(COALESCE(pr_state, '')) <> 'open' AND JSON_SEARCH(pulls, 'one', 'open', NULL, '$[*].state') IS NULL)`);
-    return [...started, ...added.filter((row) => !started.some((item) => item.task_id === row.task_id && item.thread_id === row.thread_id))];
+        AND l.finished_at > UTC_TIMESTAMP() - INTERVAL 30 DAY`);
+    const started = rows.map((row) => ({ task_id: row.task_id, link: row.link, thread_id: threadIdOf(row.link), settled: Boolean(row.settled) }));
+    const added = await this.query(`SELECT task_id, thread_id, link, (${done('task_threads')}) AS settled FROM task_threads WHERE manual = 1 OR parent_thread_id IS NOT NULL`);
+    return [...started, ...added.filter((row) => !started.some((item) => item.task_id === row.task_id && item.thread_id === row.thread_id)).map((row) => ({ ...row, settled: Boolean(row.settled) }))];
   },
 
   /** Connects an existing agent thread to a task (`link` may be empty: `pm agent` finds it when it first looks). Null if it already is. */

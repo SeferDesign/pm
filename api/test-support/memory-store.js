@@ -328,10 +328,11 @@ export class MemoryStore {
     return changed;
   }
   async threadsToWatch() {
+    const done = (thread) => Boolean(thread) && thread.status === 'settled' && String(thread.pr_state || '').toLowerCase() !== 'open' && !(thread.pulls || []).some((pull) => pull.state === 'open');
     const started = this.launches.filter((launch) => launch.action === 't3' && launch.status === 'done' && launch.result_url && launch.task_id)
-      .map((launch) => ({ task_id: launch.task_id, link: launch.result_url, thread_id: decodeURIComponent(launch.result_url.split('/').pop()) }));
-    const added = this.threads.filter((thread) => (thread.manual || thread.parent_thread_id) && !(thread.status === 'settled' && String(thread.pr_state || '').toLowerCase() !== 'open'))
-      .map((thread) => ({ task_id: thread.task_id, link: thread.link, thread_id: thread.thread_id }));
+      .map((launch) => ({ task_id: launch.task_id, link: launch.result_url, thread_id: decodeURIComponent(launch.result_url.split('/').pop()), settled: done(this.threads.find((thread) => thread.task_id === launch.task_id && thread.link === launch.result_url)) }));
+    const added = this.threads.filter((thread) => thread.manual || thread.parent_thread_id)
+      .map((thread) => ({ task_id: thread.task_id, link: thread.link, thread_id: thread.thread_id, settled: done(thread) }));
     return [...started, ...added.filter((row) => !started.some((item) => item.task_id === row.task_id && item.thread_id === row.thread_id))];
   }
   async addThread(taskId, { thread_id: threadId, link = '' }) {

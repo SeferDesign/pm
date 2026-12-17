@@ -65,21 +65,21 @@ export default async function TasksPage({ searchParams }) {
       <SavedViews views={views} activeId={view?.id} filters={current} />
       <form key={JSON.stringify(current)} className="filter-row" action="/tasks">
         <Input name="q" defaultValue={params.q || ''} placeholder="Search…" className="w-full sm:w-56" aria-label="Search" />
-        <FilterSelect name="client" defaultValue={params.client || ''} className="w-[calc(50%-0.5rem)] sm:w-48" aria-label="Client"
+        <FilterSelect name="client" compactValue="" defaultValue={params.client || ''} className="w-[calc(50%-0.5rem)] sm:w-48" aria-label="Client"
           options={[{ value: '', label: 'All clients', icon: <Users /> }, ...(clients.data || []).map((client) => ({ value: client.slug, label: client.name, icon: <ColorDot color={client.color} /> }))]} />
-        <FilterSelect name="project" defaultValue={params.project || ''} className="w-[calc(50%-0.5rem)] sm:w-48" aria-label="Project"
+        <FilterSelect name="project" compactValue="" defaultValue={params.project || ''} className="w-[calc(50%-0.5rem)] sm:w-48" aria-label="Project"
           options={[{ value: '', label: 'All projects', icon: <FolderKanban /> }, ...(projects.data || []).map((project) => ({ value: String(project.id), label: project.name, icon: <ColorDot color={project.client_color} /> }))]} />
-        <FilterSelect name="source" defaultValue={params.source || ''} className="w-[calc(50%-0.5rem)] sm:w-40" aria-label="Source"
+        <FilterSelect name="source" compactValue="" defaultValue={params.source || ''} className="w-[calc(50%-0.5rem)] sm:w-40" aria-label="Source"
           options={[{ value: '', label: 'All sources', icon: <Layers /> }, ...Object.entries(sourceLabels).map(([value, label]) => ({ value, label, icon: <BrandIcon source={value} /> }))]} />
         <FilterSelect name="state" defaultValue={picked} className="w-[calc(50%-0.5rem)] sm:w-48" aria-label="State"
           options={Object.entries(states).map(([value, label]) => ({ value, label, icon: stateIcons[value] }))} />
-        <FilterSelect name="due" defaultValue={params.due || ''} className="w-[calc(50%-0.5rem)] sm:w-44" aria-label="Due"
+        <FilterSelect name="due" compactValue="" defaultValue={params.due || ''} className="w-[calc(50%-0.5rem)] sm:w-44" aria-label="Due"
           options={[{ value: '', label: 'Any due date', icon: dueIcons[''] }, ...Object.entries(dues).map(([value, label]) => ({ value, label, icon: dueIcons[value] }))]} />
-        <FilterSelect name="priority" defaultValue={params.priority || ''} className="w-[calc(50%-0.5rem)] sm:w-44" aria-label="Priority"
+        <FilterSelect name="priority" compactValue="" defaultValue={params.priority || ''} className="w-[calc(50%-0.5rem)] sm:w-44" aria-label="Priority"
           options={[{ value: '', label: 'Any priority', icon: priorityIcons[''] }, ...Object.entries(priorities).map(([value, label]) => ({ value, label, icon: priorityIcons[value] }))]} />
-        <FilterSelect name="assignee" defaultValue={params.assignee || ''} className="w-[calc(50%-0.5rem)] sm:w-44" aria-label="Assignee"
+        <FilterSelect name="assignee" compactValue="" defaultValue={params.assignee || ''} className="w-[calc(50%-0.5rem)] sm:w-44" aria-label="Assignee"
           options={[{ value: '', label: 'Anyone', icon: <User /> }, { value: 'none', label: 'Unassigned', icon: <UserX /> }, ...(params.assignee && params.assignee !== 'none' && !people.some((person) => person.name === params.assignee) ? [{ name: params.assignee }] : []).concat(people).map((person) => ({ value: person.name, label: person.name, icon: <User /> }))]} />
-        <FilterSelect name="sort" defaultValue={params.sort || ''} className="w-[calc(50%-0.5rem)] sm:w-44" aria-label="Sort by"
+        <FilterSelect name="sort" compactValue="" defaultValue={params.sort || ''} className="w-[calc(50%-0.5rem)] sm:w-44" aria-label="Sort by"
           options={[{ value: '', label: 'Usual order', icon: sortIcons[''] }, ...Object.entries(sorts).map(([value, label]) => ({ value, label: `By ${label.toLowerCase()}`, icon: sortIcons[value] }))]} />
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="unplanned" value="true" defaultChecked={params.unplanned === 'true'} /> Unplanned only</label>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="focus" value="true" defaultChecked={params.focus === 'true'} /> Focus only</label>
