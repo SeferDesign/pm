@@ -190,6 +190,23 @@ export const tools = [
     request: ({ id: taskId, ...body }) => ({ method: 'PATCH', path: `/tasks/${taskId}`, body })
   },
   {
+    name: 'update_tasks', access: 'write', annotations: external, title: 'Change many tasks at once',
+    description: 'Do one thing to many tasks (up to 200) in a single call, each changed exactly as update_task would change it, one after the other. The answer lists what happened to each task, so one the source refuses (a pull request, a read-only account) is reported without stopping the rest. action: plan (planned_for: a day, or null to clear), snooze (snooze: a day to set them aside until, or null to wake them; only pm\'s own), focus (focus: true or false, default true), priority (urgent, high, medium, low or none, set at ClickUp, Linear and Jira; GitHub tasks and pull requests are reported as refused), waiting (mark them waiting, with waiting_on and follow_up_on if given), move (project: Linear tasks only, moved at Linear too), done (finish them at their source), or status (status: open, in_progress, done, dropped, in_review or waiting, for putting them back). plan, snooze and focus change only pm; priority, waiting, move, done and status write at each task\'s source, so confirm with the person before using them on a long list.',
+    input: {
+      ids: z.array(id('task')).min(1).max(200).describe('The tasks to change (pm\'s ids)'),
+      action: z.enum(['plan', 'snooze', 'focus', 'priority', 'waiting', 'move', 'done', 'status']),
+      planned_for: day('The day to plan them for').nullable().optional().describe('With plan: a day (YYYY-MM-DD), or null to clear the plan'),
+      snooze: day('The day to snooze them until').nullable().optional().describe('With snooze: a day (YYYY-MM-DD), or null to wake them'),
+      focus: z.boolean().optional().describe('With focus: star (true, the default) or unstar (false)'),
+      priority: z.enum(['urgent', 'high', 'medium', 'low', 'none']).optional().describe('With priority: the level to give each (none clears it, except on Jira)'),
+      waiting_on: z.string().max(255).nullable().optional().describe('With waiting: who they are waiting on'),
+      follow_up_on: day('The day to follow up').nullable().optional().describe('With waiting: the day to follow up'),
+      project: z.union([z.string().min(1), z.number().int()]).optional().describe('With move: the project (slug or id, as listed by the list tools) to move them to'),
+      status: z.enum(['open', 'in_progress', 'done', 'dropped', 'in_review', 'waiting']).optional().describe('With status: the status to give each')
+    },
+    request: (body) => ({ method: 'POST', path: '/tasks/batch', body })
+  },
+  {
     name: 'update_client', access: 'write', annotations: additive, title: 'Change a client\'s planning and retainer settings',
     description: 'Change how a client is planned and what its retainer is (retainer_hours a retainer_period, which get_client_retainer reads against the time logged in Biz). Planning: rhythm lists the weekdays (day: 0 is Sunday to 6 Saturday) and, if wanted, only the morning or afternoon that the client\'s work is planned on, such as Tuesdays and Thursday mornings: [{"day":2},{"day":4,"part":"morning"}]. The day and week planners prefer those slots and group the client\'s tasks there, but use other days when those are full, and for anything late, due before the next one, or planned for another day. null (or an empty list) clears it: any day. Only pm\'s own setting changes; nothing at a source.',
     input: {

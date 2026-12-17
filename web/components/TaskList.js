@@ -14,6 +14,7 @@ import { standing } from '../lib/pullrequest.js';
 import { assigneesText, commentChip, estimateText, priorityLabel, priorityLevel, priorityName, progressChip } from '../lib/task-facts.js';
 import { EstimateField } from './EstimatePills.js';
 import PullRequestLink from './PullRequestLink.js';
+import { useTaskSelection } from './BulkBar.js';
 import { PriorityItems, PriorityMark, PriorityMenu } from './PriorityMenu.js';
 import { addDays, nextMonday } from '../lib/schedule.js';
 import { useTaskPreview } from './TaskPreview.js';
@@ -516,11 +517,11 @@ function DetailHeader({ task, links, change, moreMenu, dialogs, body, children }
 
 /**
  * `depth` indents a subtask under its parent; a subtask shown on its own says what it is part of instead. `detail` is the task's own page: it lays out the title, `children` (more buttons) with Done and Focus, its properties and `body` (the sections under them).
- * `compact` (a half-width column) drops the Start Agent button, which stays in the More menu.
- * `lead` is a control placed before the status circle (End of Day's carry-over checkbox) and `note` a line of meta added after the chips (why the task is listed).
+ * `compact` (a half-width column) drops the Start Agent button, which stays in the More menu. `selecting` (a list in select mode) leaves out the row's own buttons: the bar of the selection takes over.
+ * `lead` is a control placed before the status circle (End of Day's carry-over checkbox, a list's select mode) and `note` a line of meta added after the chips (why the task is listed).
  * `highlight` marks what needs attention (late in red, important in amber: Focus, Urgent or High priority), and Today's list also leaves out the day a task is planned for, and any time (the list is already by day, and where a task sits says it).
  */
-export function TaskRow({ task, links, showClient = true, showProject = true, depth = 0, detail = false, highlight = false, compact = false, lead = null, note = null, body = null, children }) {
+export function TaskRow({ task, links, showClient = true, showProject = true, depth = 0, detail = false, highlight = false, compact = false, selecting = false, lead = null, note = null, body = null, children }) {
   const { current, change, started, remove } = useTaskChange(task, { leaveOnDone: detail });
   const urgency = highlight ? urgencyOf(current, today()) : null;
   const reason = urgency === 'important' ? importance(current) : null;
@@ -642,7 +643,7 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
           {current.new_reply ? <div className="mt-2"><ReplyOutcomes task={current} change={change} /></div> : null}
         </div>
       </div>
-      <div className={`task-actions${detail ? ' flex-wrap' : ''}`}>
+      {selecting ? null : <div className={`task-actions${detail ? ' flex-wrap' : ''}`}>
         {detail ? <DoneButton task={current} onChange={change} /> : null}
         {closed ? null : (
           <Button type="button" variant="ghost" size="icon" className="size-8" onClick={() => change({ focus: !current.focus })}
@@ -661,7 +662,7 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
           </Button>
         )}
         {moreMenu}
-      </div>
+      </div>}
       {dialogs}
     </li>
   );
@@ -691,13 +692,18 @@ export function nestTasks(tasks) {
   return rows;
 }
 
-export default function TaskList({ tasks, links, showClient, showProject, highlight = false, empty = 'Nothing here.' }) {
+export default function TaskList({ tasks, links, showClient, showProject, highlight = false, empty = 'Nothing here.', selectable = true }) {
+  const { selecting, lead, startButton, bar } = useTaskSelection(tasks ?? []);
   if (!tasks?.length) return <p className="rounded-lg border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">{empty}</p>;
   return (
-    <ul className="task-list">
-      {nestTasks(tasks).map(({ task, depth }) => (
-        <TaskRow key={`${task.id}-${task.updated_at}`} task={task} links={links} showClient={showClient} showProject={showProject} depth={depth} highlight={highlight} />
-      ))}
-    </ul>
+    <div className="grid gap-2">
+      {selectable ? startButton : null}
+      <ul className="task-list">
+        {nestTasks(tasks).map(({ task, depth }) => (
+          <TaskRow key={`${task.id}-${task.updated_at}`} task={task} links={links} showClient={showClient} showProject={showProject} depth={depth} highlight={highlight} selecting={selecting} lead={lead(task)} />
+        ))}
+      </ul>
+      {bar}
+    </div>
   );
 }

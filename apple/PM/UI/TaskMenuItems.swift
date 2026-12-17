@@ -31,14 +31,17 @@ struct PriorityChoice: Identifiable {
     var level: Int { PriorityIcon.level(of: value) }
 
     /// Urgent to none. Jira always has a priority, so there it stops at low (the API says the same).
-    static func choices(for task: PMTask) -> [PriorityChoice] {
+    static func choices(for task: PMTask) -> [PriorityChoice] { choices(includingNone: task.source != "jira") }
+
+    /// The same, with or without None.
+    static func choices(includingNone: Bool) -> [PriorityChoice] {
         let levels = [
             PriorityChoice(value: "urgent", title: "Urgent", icon: "circle-alert"),
             PriorityChoice(value: "high", title: "High", icon: "signal-high"),
             PriorityChoice(value: "medium", title: "Medium", icon: "signal-medium"),
             PriorityChoice(value: "low", title: "Low", icon: "signal-low")
         ]
-        return task.source == "jira" ? levels : levels + [PriorityChoice(value: "none", title: "None", icon: "minus")]
+        return includingNone ? levels + [PriorityChoice(value: "none", title: "None", icon: "minus")] : levels
     }
 }
 

@@ -33,6 +33,35 @@ const followUp = (value, keep) => {
   return value;
 };
 
+/** The most tasks one batch changes. */
+export const batchLimit = 200;
+export const batchActions = ['plan', 'snooze', 'focus', 'priority', 'waiting', 'move', 'done', 'status'];
+
+/**
+ * What a batch action does to each task, as the body PATCH /tasks/:id takes. plan: `planned_for` (a day, or null to clear it); snooze:
+ * `snooze` (a day, or null to wake); focus: `focus` (true unless said); priority: `priority` (urgent, high, medium, low or none);
+ * waiting: `waiting_on` and `follow_up_on`; move: `project`;
+ * done; status: `status`, to put tasks back as they were. The day's shape and the rest are checked again for each task by the PATCH.
+ */
+export function batchPatch(body) {
+  const day = (value, name) => {
+    if (value === undefined) fail(400, `${name} is required: a day like 2026-12-31${name === 'planned_for' ? ', or null to clear the plan' : ', or null to wake the tasks'}`);
+    if (value !== null && !/^\d{4}-\d{2}-\d{2}$/.test(value)) fail(400, `${name} must be a day like 2026-12-31, or null`);
+    return value;
+  };
+  switch (body.action) {
+    case 'plan': return { planned_for: day(body.planned_for, 'planned_for') };
+    case 'snooze': return { snooze: day(body.snooze, 'snooze') };
+    case 'focus': return { focus: body.focus === undefined ? true : Boolean(body.focus) };
+    case 'priority': return { priority: body.priority === undefined ? fail(400, `priority is required: ${priorityLevels.join(', ')}`) : body.priority };
+    case 'waiting': return { status: 'waiting', ...(body.waiting_on !== undefined && { waiting_on: body.waiting_on }), ...(body.follow_up_on !== undefined && { follow_up_on: body.follow_up_on }) };
+    case 'move': return { project: body.project ?? body.project_id ?? fail(400, 'project is required: the project to move the tasks to') };
+    case 'done': return { status: 'done' };
+    case 'status': return { status: taskStatuses.includes(body.status) ? body.status : fail(400, `status must be one of ${taskStatuses.join(', ')}`) };
+    default: return fail(400, `action must be one of ${batchActions.join(', ')}`);
+  }
+}
+
 export function tasksRoutes({ afterComment, credentialsNow, fetch, findClient, findProject, findTask, followUpFor, pullRequestOf, readPullRequest, store, sync, taskForLaunch, v1, writeAtSource }) {
   // ----------------------------------------------------------------------------------------------------------- tasks
 
@@ -194,9 +223,8 @@ export function tasksRoutes({ afterComment, credentialsNow, fetch, findClient, f
     await store.deleteTask(task.id);
     res.json({ id: task.id, deleted: true, dropped: false, message: result.message });
   });
-  v1.patch('/tasks/:id', async (req, res) => {
-    const task = await findTask(req.params.id);
-    const body = req.body || {};
+  // Changes one task as the body says (PATCH /tasks/:id, and each task of POST /tasks/batch): what it did, or the error it failed with.
+  const changeTask = async (task, body) => {
     if (body.focus !== undefined) await store.updateTask(task.id, { focus: Boolean(body.focus) });
     // Said you have seen that someone assigned it to you: it is no longer listed as new.
     if (body.assignment_seen === true) await store.acknowledgeAssignment(task.id);
@@ -336,7 +364,30 @@ export function tasksRoutes({ afterComment, credentialsNow, fetch, findClient, f
       sync(refreshOf(task, target.id)).catch(() => {});
     }
     const updated = await store.getTask(task.id);
-    res.json(updated ? { ...updated, ...(message && { message }) } : { ...task, deleted: true });
+    return updated ? { ...updated, ...(message && { message }) } : { ...task, deleted: true };
+  };
+  v1.patch('/tasks/:id', async (req, res) => res.json(await changeTask(await findTask(req.params.id), req.body || {})));
+  // Changes many tasks at once: { ids, action, ... }, the action naming what to do to each, with the same fields PATCH /tasks/:id takes.
+  // Each task is changed as PATCH would change it, one after the other, and each answers for itself, so one the source refuses is shown
+  // without stopping the rest. The answer is 200 when the request was sound, whatever became of each task.
+  v1.post('/tasks/batch', async (req, res) => {
+    const body = req.body || {};
+    const ids = body.ids;
+    if (!Array.isArray(ids) || !ids.length || !ids.every((id) => Number.isInteger(id) && id > 0)) fail(400, 'ids is required: a list of task ids');
+    if (ids.length > batchLimit) fail(400, `Change at most ${batchLimit} tasks at a time`);
+    const patch = batchPatch(body);
+    const results = [];
+    for (const id of new Set(ids)) {
+      try {
+        const task = await findTask(id);
+        const updated = await changeTask(task, patch);
+        results.push({ id, ok: true, task: updated, message: updated.message || null });
+      } catch (error) {
+        results.push({ id, ok: false, status: error.status || 500, error: error.status ? error.message : 'Could not change the task' });
+      }
+    }
+    const succeeded = results.filter((result) => result.ok).length;
+    res.json({ action: body.action, total: results.length, succeeded, failed: results.length - succeeded, results });
   });
   // Where a project's new tasks can go (its repository, ClickUp lists, Linear teams and projects), the first being the default,
   // and `assignees`: who "me" is at each of those sources (the login of the account that makes the task).

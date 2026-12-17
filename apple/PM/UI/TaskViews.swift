@@ -153,6 +153,11 @@ struct TaskSection: Identifiable {
     var foldedAtStart = false
     var id: String { title }
     var count: Int { entries?.count ?? tasks.count + events.count + targets.count }
+    /// Every task of the section, however it is listed (select mode ticks them).
+    var allTasks: [PMTask] {
+        let listed = entries?.compactMap { entry -> PMTask? in if case .task(let task, _) = entry { return task } else { return nil } } ?? []
+        return listed + tasks
+    }
 }
 
 /// A row's identity within its section. A task can be listed under two headers at once (an agent's task is also In progress or in Focus),
@@ -165,6 +170,7 @@ private struct Scoped<Item: Identifiable>: Identifiable {
 
 struct TaskSections: View {
     @Environment(AppRouter.self) private var router
+    @Environment(AppSession.self) private var session
     var sections: [TaskSection]
     var showClient = true
     var showProject = true
@@ -182,49 +188,73 @@ struct TaskSections: View {
         } else if value { folded.insert(section.id) } else { folded.remove(section.id) }
     }
 
+    /// A task's row, with a checkbox in select mode (a tap ticks it instead of opening it).
+    @ViewBuilder private func row(_ task: PMTask, highlight: Bool = false) -> some View {
+        let selecting = session.bulk.selecting
+        HStack(alignment: .top, spacing: 0) {
+            if selecting { SelectionBox(checked: session.bulk.contains(task.id)).padding(.leading, 14).padding(.top, 12) }
+            TaskRow(task: task, showClient: showClient, showProject: showProject, isSelected: !selecting && router.selectedTaskID == task.id, highlight: highlight)
+        }
+        .contentShape(Rectangle())
+        .onTapGesture { if selecting { session.bulk.toggle(task) } else { router.select(task) } }
+        .contextMenu { if !selecting { TaskMenu(task: task) } }
+        .accessibilityAddTraits(selecting && session.bulk.contains(task.id) ? .isSelected : [])
+    }
+
     var body: some View {
         let visible = sections.filter { $0.count > 0 }
         if visible.isEmpty {
             EmptyNote(text: empty)
         } else {
-            LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
-                ForEach(visible) { section in
-                    Section {
-                        if !isFolded(section) {
-                            if let entries = section.entries {
-                                ForEach(entries.map { Scoped(section: section.id, item: $0) }) { scoped in
-                                    switch scoped.item {
-                                    case .event(let event):
-                                        EventRow(entry: event)
-                                    case .task(let task, _):
-                                        TaskRow(task: task, showClient: showClient, showProject: showProject, isSelected: router.selectedTaskID == task.id, highlight: true)
-                                            .onTapGesture { router.select(task) }
-                                            .contextMenu { TaskMenu(task: task) }
-                                    }
-                                    Hairline()
+            let selectable = visible.flatMap(\.allTasks)
+            VStack(spacing: 0) {
+                // Select mode: tick tasks and change them together (the bar is the window's, above the page).
+                if !session.bulk.selecting && selectable.filter({ !$0.isDone }).count > 1 {
+                    HStack {
+                        Spacer()
+                        Button { session.bulk.begin(selectable) } label: { Label("Select", icon: "list-checks") }
+                            .buttonStyle(.quiet).help("Select tasks to change several at once")
+                    }
+                    .padding(.horizontal, 10).padding(.vertical, 2)
+                }
+                list(visible)
+            }
+        }
+    }
+
+    private func list(_ visible: [TaskSection]) -> some View {
+        LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
+            ForEach(visible) { section in
+                Section {
+                    if !isFolded(section) {
+                        if let entries = section.entries {
+                            ForEach(entries.map { Scoped(section: section.id, item: $0) }) { scoped in
+                                switch scoped.item {
+                                case .event(let event):
+                                    EventRow(entry: event)
+                                case .task(let task, _):
+                                    row(task, highlight: true)
                                 }
-                            }
-                            ForEach(section.targets.map { Scoped(section: section.id, item: $0) }) { scoped in
-                                ProjectTargetRow(project: scoped.item)
-                                Hairline()
-                            }
-                            ForEach(section.events.map { Scoped(section: section.id, item: $0) }) { scoped in
-                                EventRow(entry: scoped.item)
-                                Hairline()
-                            }
-                            ForEach(section.tasks.map { Scoped(section: section.id, item: $0) }) { scoped in
-                                let task = scoped.item
-                                TaskRow(task: task, showClient: showClient, showProject: showProject, isSelected: router.selectedTaskID == task.id)
-                                    .onTapGesture { router.select(task) }
-                                    .contextMenu { TaskMenu(task: task) }
                                 Hairline()
                             }
                         }
-                    } header: {
-                        if !section.headerless {
-                            GroupHeader(title: section.title, count: section.count, tint: section.tint, icon: section.icon,
-                                        collapsed: Binding(get: { isFolded(section) }, set: { setFolded(section, $0) }))
+                        ForEach(section.targets.map { Scoped(section: section.id, item: $0) }) { scoped in
+                            ProjectTargetRow(project: scoped.item)
+                            Hairline()
                         }
+                        ForEach(section.events.map { Scoped(section: section.id, item: $0) }) { scoped in
+                            EventRow(entry: scoped.item)
+                            Hairline()
+                        }
+                        ForEach(section.tasks.map { Scoped(section: section.id, item: $0) }) { scoped in
+                            row(scoped.item)
+                            Hairline()
+                        }
+                    }
+                } header: {
+                    if !section.headerless {
+                        GroupHeader(title: section.title, count: section.count, tint: section.tint, icon: section.icon,
+                                    collapsed: Binding(get: { isFolded(section) }, set: { setFolded(section, $0) }))
                     }
                 }
             }
