@@ -144,10 +144,13 @@ private struct TaskDecisionCard: View {
                 if let client = task.clientName { ClientChip(name: client, color: task.clientColorValue) }
                 if let project = task.projectName { ProjectChip(name: project) }
                 SourceMark(task: task, plain: false, size: 12)
-                HoldChip(task: task)
-                if let mark = task.agentMark { Chip(mark.text, icon: mark.icon, tint: mark.tint) }
+                // The reason is the badge above the title, so what a pill would say again is left out: the agent's mark in the agents section,
+                // the hold chip where it is the reason (a snooze that ended, in review), and "Overdue" (the day stays).
+                if !["woke", "in_review"].contains(item.section) { HoldChip(task: task) }
+                if item.section != "agents", let mark = task.agentMark { Chip(mark.text, icon: mark.icon, tint: mark.tint) }
                 ForEach(task.prStatus?.problemTexts ?? [], id: \.self) { Chip($0, tint: Theme.danger) }
-                if let due = task.dueText { Chip(due, icon: "flag", tint: task.isOverdue ? Theme.danger : Theme.secondary) }
+                if item.section == "overdue", let due = task.dueDate { Chip("Due \(Day.short(due))", icon: "flag", tint: Theme.danger) }
+                else if let due = task.dueText { Chip(due, icon: "flag", tint: task.isOverdue ? Theme.danger : Theme.secondary) }
             }
             if task.isNewlyAssigned {
                 HStack(spacing: 6) { Lucide("user-round-plus", size: 13).foregroundStyle(Theme.accent); Text(task.assignedText).font(Theme.small).foregroundStyle(Theme.secondary) }
@@ -245,7 +248,7 @@ private struct MentionDecisionCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             CardHeading(reason: item.reason, title: mention.title, priority: nil) {
-                Chip(mention.by.map { "\($0) mentioned you" } ?? "You were mentioned", icon: "message-square", tint: Theme.accent)
+                if let by = mention.by { Chip("by \(by)", icon: "message-square", tint: Theme.accent) }
                 if let ref = mention.ref { Chip(ref) }
                 if let when = mention.whenText { Chip(when) }
             }

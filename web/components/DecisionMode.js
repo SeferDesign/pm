@@ -52,8 +52,11 @@ function Excerpt({ id }) {
 function TaskCard({ item, onDecided }) {
   const { current, change } = useTaskChange(item.task);
   const [waiting, setWaiting] = useState(false);
-  const agent = agentMarkOf(current);
-  const dates = taskDates(current);
+  // The reason is the badge above the title, so what the pills would say again is left out: the agent's mark in the agents section, the
+  // hold badge where it is the reason (a snooze that ended, in review), and "Overdue" (the day stays).
+  const agent = item.section === 'agents' ? null : agentMarkOf(current);
+  const dates = taskDates(current).map((date) => (item.section === 'overdue' && date.kind === 'overdue' ? { ...date, text: date.text.replace(/^Overdue/, 'Due') } : date));
+  const showsHold = !['woke', 'in_review'].includes(item.section);
   const { all: standings } = standing(current.pr_status);
   const closed = current.state === 'done';
   const canLaunch = Boolean(current.project_repos?.length);
@@ -78,7 +81,7 @@ function TaskCard({ item, onDecided }) {
           {current.client_slug ? <ClientPill slug={current.client_slug} name={current.client_name} task={current} /> : null}
           {current.project_id ? <ProjectPill id={current.project_id} name={current.project_name} /> : null}
           <SourceBadge task={current} />
-          <HoldBadge task={current} />
+          {showsHold ? <HoldBadge task={current} /> : null}
           {agent ? <Badge variant="outline" className={`gap-1 px-1.5 py-0 text-[11px] font-normal ${agent.color}`}><agent.Icon className="size-3" aria-hidden="true" />{agent.text}</Badge> : null}
           {standings.map((entry) => <span key={entry.key} className={entry.tone === 'bad' ? 'font-medium text-danger' : entry.tone === 'good' ? 'text-success' : undefined}>{entry.text}</span>)}
           {dates.filter((date) => date.kind === 'overdue' || date.kind === 'due' || date.kind === 'planned' || date.kind === 'missed').map((date) => (
@@ -160,7 +163,7 @@ function MentionCard({ item, onDecided }) {
         <a href={mention.url} target="_blank" rel="noopener noreferrer" className="text-xl font-semibold leading-snug hover:underline">{mention.title}</a>
         {mention.excerpt ? <p className="line-clamp-4 text-sm text-muted-foreground">{mention.excerpt}</p> : null}
         <div className="task-meta">
-          <span>{mention.by ? `${mention.by} mentioned you` : 'You were mentioned'}</span>
+          {mention.by ? <span>by {mention.by}</span> : null}
           {mention.ref ? <span>{mention.ref}</span> : null}
           <span>{sourceLabels[mention.source] || mention.source}</span>
           <span>{timeAgo(mention.at)}</span>
