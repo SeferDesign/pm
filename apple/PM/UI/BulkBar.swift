@@ -11,20 +11,18 @@ struct SelectionBox: View {
     }
 }
 
-/// Turns select mode on and off: the checkbox of a row, empty, and checked while the mode is on. It sits above the rows, in line with theirs.
+/// Turns select mode on and off: an outlined "Select" button above the rows, filled in while the mode is on (press it again to end the mode).
 struct SelectModeButton: View {
     var on: Bool
     var action: () -> Void
 
     var body: some View {
-        Button(action: action) {
-            Lucide(on ? "square-check" : "square", size: 16).foregroundStyle(on ? Theme.accent : Theme.secondary).frame(minWidth: 16, minHeight: 20)
-        }
-        .buttonStyle(.plain)
-        .help(on ? "Stop selecting" : "Select tasks to change several at once")
-        .accessibilityLabel("Select tasks")
-        .accessibilityValue(on ? "On" : "Off")
-        .accessibilityAddTraits(.isToggle)
+        Button("Select", icon: on ? "square-check" : "square", action: action)
+            .buttonStyle(QuietButtonStyle(prominent: on))
+            .help(on ? "Stop selecting" : "Select tasks to change several at once")
+            .accessibilityLabel("Select tasks")
+            .accessibilityValue(on ? "On" : "Off")
+            .accessibilityAddTraits(.isToggle)
     }
 }
 
