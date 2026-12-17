@@ -108,6 +108,7 @@ struct RootView: View {
         #endif
         .overlay(alignment: .bottom) { VStack(spacing: 8) { BulkBar(); BannerView() }.padding(.bottom, 14) }
         .repoChooser()
+        .updateSwitchAlert()
         .threadReplyViewer()
         .dueDateChooser()
         .waitingChooser()
@@ -362,25 +363,36 @@ private struct SidebarSearchField: View {
     }
 }
 
-/// "Update available: 2026.12.092", when this build is older than the newest release; it opens that release on GitHub. Nothing for a
-/// build that is current, a development build, or a server that does not know where the releases are.
+/// "Update available: 2026.12.092", when this build is older than the newest release. With pm's repository set in Settings, a tap has pm agent
+/// update from it (check out main, pull, install: `make install-mac`, or `make install-iphone` from an iPhone or iPad); without one it opens the
+/// release on GitHub. Nothing for a build that is current, a development build, or a server that does not know where the releases are.
 struct UpdateAvailableButton: View {
     @Environment(AppSession.self) private var session
 
     var body: some View {
-        if let release = session.buildStatus.latest { UpdateAvailableLine(release: release) }
+        if let release = session.buildStatus.latest {
+            UpdateAvailableLine(release: release, fromRepo: session.updatesFromRepo, updating: session.updating) { Task { await session.installUpdate() } }
+        }
     }
 }
 
 struct UpdateAvailableLine: View {
     var release: LatestRelease
+    /// Whether a tap installs from pm's repository (else it opens the release).
+    var fromRepo = false
+    var updating = false
+    /// What a tap does; the release opens when there is nothing else.
+    var perform: (() -> Void)?
 
     var body: some View {
         if let link = release.link {
-            Button { Platform.open(link) } label: {
+            Button { if let perform { perform() } else { Platform.open(link) } } label: {
                 HStack(spacing: 6) {
-                    Lucide("download", size: 10 * Theme.scale).frame(width: 7 * Theme.scale)
-                    Text("Update available: \(release.version)").font(Theme.tiny)
+                    Group {
+                        if updating { ProgressView().controlSize(.mini).scaleEffect(0.8) } else { Lucide("download", size: 10 * Theme.scale) }
+                    }
+                    .frame(width: 7 * Theme.scale)
+                    Text(updating ? "Updating…" : "Update available: \(release.version)").font(Theme.tiny)
                     Spacer()
                 }
                 .foregroundStyle(Theme.inProgress)
@@ -388,8 +400,9 @@ struct UpdateAvailableLine: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.hover)
-            .help("You have \(BuildStatus.running). Open \(release.version) on GitHub")
-            .accessibilityLabel("Update available, \(release.version). You have \(BuildStatus.running). Opens the release on GitHub")
+            .disabled(updating)
+            .help(fromRepo ? "You have \(BuildStatus.running). Update to \(release.version) from your pm repository" : "You have \(BuildStatus.running). Open \(release.version) on GitHub")
+            .accessibilityLabel(updating ? "Updating" : "Update available, \(release.version). You have \(BuildStatus.running). \(fromRepo ? "Updates from your pm repository" : "Opens the release on GitHub")")
         }
     }
 }

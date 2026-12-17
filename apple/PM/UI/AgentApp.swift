@@ -30,6 +30,8 @@ enum AgentApp {
 nonisolated struct AgentAppSetting: Codable, Sendable {
     var agentApp: String?
     var researchApp: String?
+    /// Where pm's own repository is on the Mac, which "Update available" installs from (empty clears it).
+    var pmRepo: String?
 }
 
 /// The terminal and the editor "Open in terminal" and "Open in editor" use, saved with the person (`GET` and `PATCH /preferences`), so the
@@ -72,6 +74,7 @@ struct AgentAppSection: View {
             }
             Text("Your own choices, used by Open in terminal and Open in editor on every task. Ghostty, iTerm 2 and Terminal open a new window or tab each time; Rex keeps one session per project.")
                 .font(Theme.small).foregroundStyle(Theme.secondary)
+            PMRepoField()
         }
         .task { await load() }
     }

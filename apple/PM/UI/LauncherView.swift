@@ -21,8 +21,8 @@ struct LauncherItem: Identifiable, Hashable {
         case relieve(CapacityWarning)
         /// Mac only: records the call you are on.
         case recordMeeting
-        /// Opens the newest release on GitHub, when this build is behind it.
-        case openRelease
+        /// Updates from pm's repository through pm agent when one is set in Settings, else opens the newest release on GitHub; when this build is behind it.
+        case updateApp
         /// A pull request you were asked to review, at GitHub.
         case openLink(String)
         /// iPhone and iPad: installs the newer build your Mac is serving over Tailscale (`make send-iphone`).
@@ -349,8 +349,8 @@ final class LauncherModel {
                 list.append(LauncherItem(id: "retainers-attention", section: "Retainers", title: "Retainers: \(line)", subtitle: "Open clients", icon: "timer", tint: Theme.inProgress, kind: .command(.goTo(.clients))))
             }
             if let release = session.buildStatus.latest {
-                list.append(LauncherItem(id: "update-available", section: "Update", title: "Update available: \(release.version)", subtitle: "You have \(BuildStatus.running). Open the release on GitHub",
-                                         icon: "download", tint: Theme.inProgress, kind: .command(.openRelease)))
+                list.append(LauncherItem(id: "update-available", section: "Update", title: "Update available: \(release.version)", subtitle: session.updatesFromRepo ? "You have \(BuildStatus.running). Install it from your pm repository" : "You have \(BuildStatus.running). Open the release on GitHub",
+                                         icon: "download", tint: Theme.inProgress, kind: .command(.updateApp)))
             }
             if let build = BuildUpdates.shared.available {
                 list.append(LauncherItem(id: "mac-build", section: "Update", title: "Install the new build from your Mac", subtitle: "\(build.version), build \(build.build). You have \(MacBuildAddress.running)",
@@ -609,9 +609,10 @@ final class LauncherModel {
         case .openLink(let link):
             close()
             if let url = URL(string: link) { Platform.open(url) }
-        case .openRelease:
+        case .updateApp:
             close()
-            if let link = session.buildStatus.latest?.link { Platform.open(link) }
+            // Its own task: the update goes on after the launcher is gone.
+            Task { await session.installUpdate() }
         case .installBuild:
             close()
             BuildUpdates.shared.install()

@@ -102,6 +102,18 @@ struct SnapshotTests {
         #endif
     }
 
+    /// Settings → Apps and Agents, with where pm's repository is (SDC-239).
+    @Test @MainActor func appsAndAgentsSettings() async {
+        Shared.session.updateRepo = "/Users/you/sites/pm"
+        defer { Shared.session.updateRepo = nil }
+        let form = Form { AgentAppSection() }.formStyle(.grouped)
+        #if os(macOS)
+        for dark in [false, true] { await renderInWindow(form, name: "apps-and-agents", dark: dark, size: CGSize(width: 620, height: 520)) }
+        #else
+        for dark in [false, true] { render(form, name: "apps-and-agents-phone", dark: dark, size: CGSize(width: 390, height: 640)) }
+        #endif
+    }
+
     @Test @MainActor func appearanceSettings() async {
         let form = Form { AppearanceSection(); TaskPreviewSection() }.formStyle(.grouped)
         #if os(macOS)
@@ -143,7 +155,7 @@ struct SnapshotTests {
         func footer(width: CGFloat) -> some View {
             VStack(alignment: .leading, spacing: 0) {
                 SyncStatusButton().padding(.horizontal, 8)
-                UpdateAvailableLine(release: release).padding(.horizontal, 8)
+                UpdateAvailableLine(release: release, fromRepo: true) {}.padding(.horizontal, 8)
                 HStack(spacing: 6) {
                     Circle().fill(Theme.success).frame(width: 7, height: 7)
                     Text("pm agent online").font(Theme.tiny).foregroundStyle(Theme.secondary)

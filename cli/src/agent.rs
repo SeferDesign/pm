@@ -109,7 +109,7 @@ pub fn step(api: &Api, host: &str, editor: Option<&str>, out: &Out, poll: &Poll,
                 Ok(waiting) => {
                     out.say(format!("[message] {title}: sent, waiting for the reply"));
                     let link = options["link"].as_str().map(String::from);
-                    AWAITED.lock().unwrap_or_else(|error| error.into_inner()).push(Awaited { id, title: title.to_string(), link, since: Instant::now(), waiting });
+                    AWAITED.lock().unwrap_or_else(|error| error.into_inner()).push(Awaited { id, title: title.to_string(), link, since: Instant::now(), waiting, update: None });
                     return Ok(true);
                 }
                 Err(error) => Err(error),
@@ -129,7 +129,28 @@ pub fn step(api: &Api, host: &str, editor: Option<&str>, out: &Out, poll: &Poll,
         match started {
             Ok(waiting) => {
                 out.say(format!("[research] {title}: started"));
-                AWAITED.lock().unwrap_or_else(|error| error.into_inner()).push(Awaited { id, title: title.to_string(), link: None, since: Instant::now(), waiting });
+                AWAITED.lock().unwrap_or_else(|error| error.into_inner()).push(Awaited { id, title: title.to_string(), link: None, since: Instant::now(), waiting, update: None });
+                return Ok(true);
+            }
+            Err(error) => Err(error),
+        }
+    } else if name == "update" {
+        // "Update available" in an app: pm's own repository on this Mac is brought up to date and installed (`make install-mac` or
+        // `make install-iphone`), which takes minutes, so it runs on and finishes later (see `finish_replies`). A repository on another
+        // branch finishes at once, asking the person whether it may be switched to main.
+        let options = queued.get("options").unwrap_or(&Value::Null);
+        let target = options["target"].as_str().unwrap_or("mac").to_string();
+        let repo = options["repo"].as_str().context("the update has no repository folder")?;
+        match launch::update::start(repo, &target, options["switch"].as_bool() == Some(true)) {
+            Ok(launch::update::Update::Running(waiting)) => {
+                out.say(format!("[update] {title}: started"));
+                AWAITED.lock().unwrap_or_else(|error| error.into_inner()).push(Awaited { id, title: title.to_string(), link: None, since: Instant::now(), waiting, update: Some(target) });
+                return Ok(true);
+            }
+            Ok(launch::update::Update::NeedsSwitch(branch)) => {
+                let report = json!({ "ok": true, "message": format!("The repository is on {branch}, not main"), "output": { "state": "needs_switch", "branch": branch } });
+                out.say(format!("[update] {title}: on {branch}, asking"));
+                api.post(&format!("/launches/{id}/finish"), &report)?;
                 return Ok(true);
             }
             Err(error) => Err(error),
@@ -163,6 +184,8 @@ struct Awaited {
     link: Option<String>,
     since: Instant,
     waiting: launch::Waiting,
+    /// Set for an update (where it installs: `mac` or `iphone`) rather than a message or a research.
+    update: Option<String>,
 }
 
 static AWAITED: Mutex<Vec<Awaited>> = Mutex::new(Vec::new());
@@ -190,6 +213,18 @@ fn reply_report(result: Result<launch::Reply>, link: Option<&str>) -> Value {
     }
 }
 
+/// What goes back for an update that ran to its end: that it installed, or the last of what it said when it did not.
+fn update_report(result: Result<launch::Reply>, target: &str) -> Value {
+    match result {
+        Ok(reply) if reply.status == "completed" => {
+            let device = if target == "iphone" { "your iPhone" } else { "this Mac" };
+            json!({ "ok": true, "message": format!("Updated pm and installed it on {device}"), "output": { "state": "installed" } })
+        }
+        Ok(reply) => json!({ "ok": false, "message": reply.error.unwrap_or_else(|| format!("The update ended: {}", reply.status)) }),
+        Err(error) => json!({ "ok": false, "message": format!("{error:#}") }),
+    }
+}
+
 /// Finishes the messages whose replies have come (or been waited for too long), and returns how many are still waiting. The agent does
 /// this on each turn of its loop, so a long reply never holds up the launches queued behind it.
 fn finish_replies(api: &Api, out: &Out) -> usize {
@@ -213,8 +248,11 @@ fn finish_replies(api: &Api, out: &Out) -> usize {
         list.len()
     };
     for (item, result) in ended {
-        let report = reply_report(result, item.link.as_deref());
-        out.say(format!("[message] {}: {}", item.title, report["message"].as_str().unwrap_or("")));
+        let (label, report) = match &item.update {
+            Some(target) => ("update", update_report(result, target)),
+            None => ("message", reply_report(result, item.link.as_deref())),
+        };
+        out.say(format!("[{label}] {}: {}", item.title, report["message"].as_str().unwrap_or("")));
         if let Err(error) = api.post(&format!("/launches/{}/finish", item.id), &report) {
             eprintln!("pm agent: could not report a reply: {error:#}");
         }
@@ -591,6 +629,15 @@ mod tests {
         // A long reply is cut where pm keeps it.
         let long = reply_report(Ok(reply("completed", Some(&"x".repeat(REPLY_CHARS + 10)), None)), None);
         assert_eq!(long["output"]["reply"].as_str().map(str::len), Some(REPLY_CHARS));
+    }
+
+    #[test]
+    fn an_update_is_reported_as_installed_or_by_what_it_said() {
+        let done = update_report(Ok(launch::Reply { status: "completed".into(), reply: None, error: None }), "iphone");
+        assert_eq!((done["ok"].as_bool(), done["output"]["state"].as_str(), done["message"].as_str()), (Some(true), Some("installed"), Some("Updated pm and installed it on your iPhone")));
+        let failed = update_report(Ok(launch::Reply { status: "failed".into(), reply: None, error: Some("make: *** [install-mac] Error 2".into()) }), "mac");
+        assert_eq!((failed["ok"].as_bool(), failed["message"].as_str()), (Some(false), Some("make: *** [install-mac] Error 2")));
+        assert_eq!(update_report(Err(anyhow::anyhow!("lost track")), "mac")["message"], "lost track");
     }
 
     #[test]

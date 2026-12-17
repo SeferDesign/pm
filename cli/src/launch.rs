@@ -15,6 +15,7 @@ mod desktop;
 mod rex;
 mod t3;
 mod terminal;
+pub mod update;
 
 // What the modules hold is reached as `launch::name` and by the tests below, as before.
 pub use desktop::*;
