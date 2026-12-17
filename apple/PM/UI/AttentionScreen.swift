@@ -3,12 +3,13 @@ import SwiftUI
 /// Needs Me: what is waiting on you, by reason (agents, pull requests, reviews, mentions, replies, assignments, snoozes that ended, follow-ups, overdue and in review),
 /// most pressing first. The same answer as the web app's page (`GET /attention`); the sidebar lists it, with a count, only while there is something.
 struct AttentionScreen: View {
+    @Environment(AppSession.self) private var session
     private static let icons = ["agents": "sparkles", "pull_requests": "git-pull-request", "reviews": "eye", "mentions": "message-square", "replies": "message-square", "assigned": "user-round-plus", "woke": "moon", "follow_up": "hourglass", "overdue": "circle-alert", "in_review": "eye"]
     private static let urgent: Set<String> = ["agents", "pull_requests", "overdue"]
 
     var body: some View {
         VStack(spacing: 0) {
-            PageTitle(title: "Needs Me", subtitle: "Agents, pull requests, reviews, mentions, replies, assignments, follow-ups and overdue tasks.") { EmptyView() }.syncToolbar()
+            PageTitle(title: "Needs Me", subtitle: "Agents, pull requests, reviews, mentions, replies, assignments, follow-ups and overdue tasks.") { decideButton }.syncToolbar()
             Hairline()
             Loaded(load: { session in try await session.get("/attention", query: ["today": Day.today()]) as Attention }) { attention, _ in
                 ScrollView {
@@ -37,6 +38,14 @@ struct AttentionScreen: View {
                     }
                 }
             }
+        }
+    }
+
+    /// Decision mode: one item at a time. Only worth it with more than one thing waiting. In the page's title row on every device, not in the Mac's toolbar.
+    @ViewBuilder private var decideButton: some View {
+        if session.attention.count > 1 {
+            Button { session.deciding = true } label: { Label("Decide", icon: "layers") }
+                .buttonStyle(.quiet).help("Go through what needs you, one item at a time")
         }
     }
 }

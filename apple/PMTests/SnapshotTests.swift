@@ -102,6 +102,18 @@ struct SnapshotTests {
         #endif
     }
 
+    /// Settings → Apps and Agents, with where pm's repository is (SDC-239).
+    @Test @MainActor func appsAndAgentsSettings() async {
+        Shared.session.updateRepo = "/Users/you/sites/pm"
+        defer { Shared.session.updateRepo = nil }
+        let form = Form { AgentAppSection() }.formStyle(.grouped)
+        #if os(macOS)
+        for dark in [false, true] { await renderInWindow(form, name: "apps-and-agents", dark: dark, size: CGSize(width: 620, height: 520)) }
+        #else
+        for dark in [false, true] { render(form, name: "apps-and-agents-phone", dark: dark, size: CGSize(width: 390, height: 640)) }
+        #endif
+    }
+
     /// The split button of the Agents section, quiet (an agent is already on the task) and filled: one rule between the halves, not two.
     @Test @MainActor func agentSplitButton() async {
         func button(_ prominent: Bool) -> some View {
@@ -112,6 +124,33 @@ struct SnapshotTests {
         for dark in [false, true] { await renderInWindow(both, name: "agent-split-button", dark: dark, size: CGSize(width: 260, height: 70)) }
         #else
         for dark in [false, true] { render(both, name: "agent-split-button", dark: dark, size: CGSize(width: 260, height: 70)) }
+        #endif
+    }
+
+    /// Needs Me's Decision mode (SDC-241): one item of what is waiting on you, with what to decide about it.
+    @Test @MainActor func decisionMode() async throws {
+        let json = ##"""
+        {"count":3,"sections":[
+          {"key":"agents","title":"Agents waiting on you","items":[{"kind":"task","key":"task:1","task":{"id":1,"title":"Crash on launch with iOS 18.2","source":"linear","state":"open","focus":false,"priority":"urgent","due_date":"2026-12-15","client_name":"Northwind","project_name":"Mobile app","thread_status":"needs_you","thread_link":"https://t3.example.com/threads/env/t2","project_repo_path":"/tmp/app"}}]},
+          {"key":"reviews","title":"Review requested","items":[{"kind":"review_request","key":"review:acme/site#31","request":{"repo":"acme/site","number":31,"title":"Add the new footer and legal links","url":"https://github.com/acme/site/pull/31","author":"dana"}}]},
+          {"key":"assigned","title":"Assigned to you","items":[{"kind":"task","key":"task:2","task":{"id":2,"title":"Push notifications opt-in copy","source":"linear","state":"open","focus":false,"client_name":"Northwind","project_name":"Mobile app","assigned_by":"Dana","assigned_at":"2026-12-16T10:00:00Z"}}]}
+        ]}
+        """##
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let attention = try decoder.decode(Attention.self, from: Data(json.utf8))
+        #if os(macOS)
+        for dark in [false, true] {
+            await renderInWindow(DecisionView(attention: attention), name: "decision-mode", dark: dark, size: CGSize(width: 480, height: 440))
+            await renderInWindow(DecisionView(attention: attention), name: "decision-mode-phone", dark: dark, size: CGSize(width: 390, height: 560))
+        }
+        // On the Mac it is a card over the dimmed page, not a sheet, so the window stays resizable.
+        Shared.session.attention = attention
+        Shared.session.deciding = true
+        await renderInWindow(Color.clear.decisionSheet(), name: "decision-mode-window", dark: false, size: CGSize(width: 900, height: 660))
+        Shared.session.deciding = false
+        #else
+        for dark in [false, true] { render(DecisionView(attention: attention), name: "decision-mode-phone", dark: dark, size: CGSize(width: 390, height: 560)) }
         #endif
     }
 
@@ -156,7 +195,7 @@ struct SnapshotTests {
         func footer(width: CGFloat) -> some View {
             VStack(alignment: .leading, spacing: 0) {
                 SyncStatusButton().padding(.horizontal, 8)
-                UpdateAvailableLine(release: release).padding(.horizontal, 8)
+                UpdateAvailableLine(release: release, fromRepo: true) {}.padding(.horizontal, 8)
                 HStack(spacing: 6) {
                     Circle().fill(Theme.success).frame(width: 7, height: 7)
                     Text("pm agent online").font(Theme.tiny).foregroundStyle(Theme.secondary)

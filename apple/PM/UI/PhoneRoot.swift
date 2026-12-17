@@ -51,10 +51,12 @@ struct PhoneRoot: View {
         // without animation, so the bar never has two items settle into one place.
         .transaction(value: showsAttentionTab) { $0.animation = nil }
         .repoChooser()
+        .updateSwitchAlert()
         .threadReplyViewer()
         .dueDateChooser()
         .waitingChooser()
         .snoozeChooser()
+        .decisionSheet()
         .subtaskChoosers()
         .taskDeleteConfirmation()
         .sheet(isPresented: Binding(get: { router.selectedTaskID != nil }, set: { if !$0 { router.selectedTaskID = nil } })) {

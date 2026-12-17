@@ -1,0 +1,68 @@
+import Foundation
+
+/// One thing waiting on you in Decision mode: a task, a pull request to review or a mention, with the Needs Me section it came from.
+nonisolated struct DecisionItem: Identifiable, Sendable {
+    enum Kind: Sendable {
+        case task(PMTask)
+        case review(ReviewRequest)
+        case mention(Mention)
+    }
+
+    var key: String
+    var kind: Kind
+    /// The section's key ("agents", "overdue", …) and its title ("Agents waiting on you"): why it needs you.
+    var section: String
+    var reason: String
+    var id: String { key }
+}
+
+/// Needs Me's Decision mode (SDC-241): what is waiting on you, one item at a time, as a loop. Deciding an item (done, snoozed, handled, opened to act
+/// on) takes it out; skipping moves it to the back, so the loop only ends when every item has been decided; going back brings the last skipped one
+/// forward again. The web app's `lib/decision.js` does the same.
+nonisolated struct DecisionQueue: Sendable {
+    private(set) var items: [DecisionItem]
+    /// How many items the loop started with.
+    let total: Int
+
+    init(items: [DecisionItem]) {
+        self.items = items
+        total = items.count
+    }
+
+    /// Needs Me's items in the order of its sections, each once.
+    init(attention: Attention) {
+        var seen = Set<String>()
+        var items: [DecisionItem] = []
+        for section in attention.sections {
+            for item in section.items where seen.insert(item.key).inserted {
+                let kind: DecisionItem.Kind
+                if let task = item.task { kind = .task(task) } else if let request = item.request { kind = .review(request) } else if let mention = item.mention { kind = .mention(mention) } else { continue }
+                items.append(DecisionItem(key: item.key, kind: kind, section: section.key, reason: section.title))
+            }
+        }
+        self.init(items: items)
+    }
+
+    var front: DecisionItem? { items.first }
+    var left: Int { items.count }
+    var decidedCount: Int { total - items.count }
+    var canMove: Bool { items.count > 1 }
+
+    /// Skip: the one in front goes to the back.
+    mutating func skip() {
+        guard canMove else { return }
+        items.append(items.removeFirst())
+    }
+
+    /// Back: the one at the back comes to the front (undoes a skip).
+    mutating func goBack() {
+        guard canMove else { return }
+        items.insert(items.removeLast(), at: 0)
+    }
+
+    /// Decided: the one in front leaves the loop.
+    mutating func decide() {
+        guard !items.isEmpty else { return }
+        items.removeFirst()
+    }
+}

@@ -10,6 +10,10 @@ nonisolated struct LaunchResult: Decodable, Sendable {
     var message: String?
 }
 
+nonisolated struct QueuedUpdate: Decodable, Sendable {
+    var id: Int
+}
+
 nonisolated struct LaunchState: Decodable, Sendable {
     var status: String
     var message: String?
@@ -24,13 +28,18 @@ nonisolated struct LaunchReply: Decodable, Sendable {
     var status: String?
     var reply: String?
     var error: String?
+    /// For an update: `installed`, or `needs_switch` with the `branch` the repository is on (it may be switched to main once you agree).
+    var state: String?
+    var branch: String?
 
-    private enum Keys: String, CodingKey { case status, reply, error }
+    private enum Keys: String, CodingKey { case status, reply, error, state, branch }
 
     init(from decoder: Decoder) throws {
         let values = try? decoder.container(keyedBy: Keys.self)
         status = (try? values?.decodeIfPresent(String.self, forKey: .status)) ?? nil
         reply = (try? values?.decodeIfPresent(String.self, forKey: .reply)) ?? nil
         error = (try? values?.decodeIfPresent(String.self, forKey: .error)) ?? nil
+        state = (try? values?.decodeIfPresent(String.self, forKey: .state)) ?? nil
+        branch = (try? values?.decodeIfPresent(String.self, forKey: .branch)) ?? nil
     }
 }

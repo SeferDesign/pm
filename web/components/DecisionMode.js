@@ -1,0 +1,270 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
+import { Check, CheckCheck, ChevronLeft, ChevronRight, CircleCheck, ExternalLink, GitPullRequest, Hourglass, Layers, MessageSquare, Rocket, UserRoundPlus } from 'lucide-react';
+import { toast } from 'sonner';
+import { apiFetch } from '../lib/client-api.js';
+import { decided, decisionQueue, skipped, wentBack } from '../lib/decision.js';
+import { appLink, canChangeStatus, formatDate, sourceLabels, taskDates, timeAgo, today } from '../lib/format.js';
+import { launch } from '../lib/launch.js';
+import { standing } from '../lib/pullrequest.js';
+import { addDays } from '../lib/schedule.js';
+import { PriorityMark } from './PriorityMenu.js';
+import { priorityLevel } from '../lib/task-facts.js';
+import BrandIcon from './BrandIcon.js';
+import { ClientPill, ProjectPill } from './EntityPills.js';
+import LazyMarkdown from './LazyMarkdown.js';
+import SnoozeMenu from './SnoozeMenu.js';
+import { agentMarkOf, HoldBadge, SourceBadge, useTaskChange } from './TaskList.js';
+import WaitingDialog from './WaitingDialog.js';
+import { Badge } from './ui/badge.js';
+import { Button } from './ui/button.js';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog.js';
+import { Kbd } from './ui/kbd.js';
+
+// The actions as a grid of equal buttons, two to a row: the label on the left, its ⌘ number on the right.
+// Each child is numbered by a CSS counter (`.decision-actions` in globals.css), and ⌘1, ⌘2… press them in that order (`keys` below).
+const actions = 'decision-actions grid grid-cols-2 gap-2 [&>*]:w-full [&>*]:justify-start';
+
+/** What a card is about, as a small badge above its title. */
+function Reason({ children }) {
+  return <Badge variant="outline" className="w-fit gap-1 px-1.5 py-0 text-[11px] font-normal text-muted-foreground">{children}</Badge>;
+}
+
+/** The task's own description, a few lines of it, read when the card shows (the lists do not carry it). */
+function Excerpt({ id }) {
+  const [body, setBody] = useState('');
+  useEffect(() => {
+    let alive = true;
+    apiFetch(`/tasks/${id}`).then((task) => { if (alive) setBody(String(task.body || '').trim()); }).catch(() => {});
+    return () => { alive = false; };
+  }, [id]);
+  if (!body) return null;
+  return (
+    <div className="max-h-32 overflow-hidden rounded-md border border-border bg-muted/30 px-3 py-2 text-sm [mask-image:linear-gradient(to_bottom,black_70%,transparent)]">
+      <LazyMarkdown taskChips={false}>{body.slice(0, 600)}</LazyMarkdown>
+    </div>
+  );
+}
+
+/** A task that needs you: its facts, and what you can decide about it. `onDecided` takes it out of the loop. */
+function TaskCard({ item, onDecided }) {
+  const { current, change } = useTaskChange(item.task);
+  const [waiting, setWaiting] = useState(false);
+  // The reason is the badge above the title, so what the pills would say again is left out: the agent's mark in the agents section, the
+  // hold badge where it is the reason (a snooze that ended, in review), and "Overdue" (the day stays).
+  const agent = item.section === 'agents' ? null : agentMarkOf(current);
+  const dates = taskDates(current).map((date) => (item.section === 'overdue' && date.kind === 'overdue' ? { ...date, text: date.text.replace(/^Overdue/, 'Due') } : date));
+  const showsHold = !['woke', 'in_review'].includes(item.section);
+  const { all: standings } = standing(current.pr_status);
+  const closed = current.state === 'done';
+  const canLaunch = Boolean(current.project_repos?.length);
+  const hasThread = Boolean(current.thread_status);
+  const act = async (body) => { if (await change(body)) onDecided(); };
+  // Planned in the usual way: three days later, as in the lists' Wait again.
+  const waitAgain = async () => {
+    const day = addDays(today(), 3);
+    if (await change({ wait_again: true, follow_up_on: day })) { toast.success(`Still waiting. Follow up ${formatDate(day)}`); onDecided(); }
+  };
+  const statusChangeable = current.kind !== 'pr' && canChangeStatus(current) && !closed;
+
+  return (
+    <div className="grid gap-4">
+      <div className="grid gap-2">
+        <Reason>{item.reason}</Reason>
+        <div className="flex items-start gap-2">
+          {priorityLevel(current.priority) && !closed ? <span className="pt-2"><PriorityMark priority={current.priority} /></span> : null}
+          <Link href={`/tasks/${current.id}`} className="text-xl font-semibold leading-snug hover:underline">{current.title}</Link>
+          <Button asChild variant="ghost" size="icon" className="ml-auto size-7 shrink-0 text-muted-foreground"><Link href={`/tasks/${current.id}`} aria-label="Open the task" title="Open the task"><ExternalLink aria-hidden="true" /></Link></Button>
+        </div>
+        <div className="task-meta">
+          {current.client_slug ? <ClientPill slug={current.client_slug} name={current.client_name} task={current} /> : null}
+          {current.project_id ? <ProjectPill id={current.project_id} name={current.project_name} /> : null}
+          <SourceBadge task={current} />
+          {showsHold ? <HoldBadge task={current} /> : null}
+          {agent ? <Badge variant="outline" className={`gap-1 px-1.5 py-0 text-[11px] font-normal ${agent.color}`}><agent.Icon className="size-3" aria-hidden="true" />{agent.text}</Badge> : null}
+          {standings.map((entry) => <span key={entry.key} className={entry.tone === 'bad' ? 'font-medium text-danger' : entry.tone === 'good' ? 'text-success' : undefined}>{entry.text}</span>)}
+          {dates.filter((date) => date.kind === 'overdue' || date.kind === 'due' || date.kind === 'planned' || date.kind === 'missed').map((date) => (
+            <span key={date.kind} className={date.kind === 'overdue' || date.kind === 'missed' ? 'font-medium text-danger' : undefined}>{date.text}</span>
+          ))}
+        </div>
+      </div>
+      {item.section === 'assigned' && current.assigned_at ? (
+        <p className="flex items-center gap-1.5 text-sm text-muted-foreground"><UserRoundPlus className="size-4 text-info" aria-hidden="true" />{current.assigned_by ? `Assigned by ${current.assigned_by}` : 'Assigned to you'} {timeAgo(current.assigned_at)}</p>
+      ) : null}
+      <Excerpt id={current.id} />
+      <div className={actions} role="group" aria-label="Decide">
+        {statusChangeable ? (
+          <Button type="button" variant="outline" className="border-success/60 text-success hover:bg-success hover:text-background" onClick={() => act({ status: 'done' })}><Check aria-hidden="true" /> Mark done</Button>
+        ) : null}
+        {item.section === 'assigned' ? (
+          <Button type="button" variant="outline" onClick={async () => { if (await change({ assignment_seen: true })) onDecided(); }}><Check aria-hidden="true" /> Got it</Button>
+        ) : null}
+        {current.new_reply && statusChangeable ? (
+          <>
+            <Button type="button" variant="outline" onClick={() => act({ status: 'in_progress' })}><CheckCheck aria-hidden="true" /> Handled</Button>
+            <Button type="button" variant="outline" onClick={waitAgain}><Hourglass aria-hidden="true" /> Wait 3 days</Button>
+          </>
+        ) : null}
+        {closed ? null : <SnoozeMenu task={current} labeled onSnooze={(day) => act({ snooze: day })} />}
+        {hasThread && current.thread_link ? (
+          <Button asChild variant="outline"><a href={appLink(current.thread_link)} onClick={onDecided}><MessageSquare aria-hidden="true" /> Chat with the agent</a></Button>
+        ) : closed ? null : (
+          <Button type="button" variant="outline" disabled={!canLaunch} title={canLaunch ? 'Start an agent for this task in a new worktree' : 'Set the project\'s repository folder to launch work'}
+            onClick={() => { launch({ taskId: current.id, repos: current.project_repos }); onDecided(); }}><Rocket aria-hidden="true" /> Start an agent</Button>
+        )}
+        {statusChangeable && current.hold !== 'waiting' ? <Button type="button" variant="outline" onClick={() => setWaiting(true)}><Hourglass aria-hidden="true" /> Waiting…</Button> : null}
+      </div>
+      {waiting ? <WaitingDialog task={current} open={waiting} onOpenChange={setWaiting} onSave={async (fields) => { const worked = await change({ status: 'waiting', ...fields }); if (worked) onDecided(); return worked; }} /> : null}
+    </div>
+  );
+}
+
+/** A pull request someone asked you to review: it is read at GitHub, so deciding is going there. */
+function ReviewCard({ item, onDecided }) {
+  const { request } = item;
+  return (
+    <div className="grid gap-4">
+      <div className="grid gap-2">
+        <Reason><GitPullRequest className="size-3" aria-hidden="true" />{item.reason}</Reason>
+        <a href={request.url} target="_blank" rel="noreferrer" className="text-xl font-semibold leading-snug hover:underline">{request.title}</a>
+        <div className="task-meta">
+          <span>{request.repo}#{request.number}</span>
+          {request.author ? <span>by {request.author}</span> : null}
+        </div>
+      </div>
+      <div className={actions} role="group" aria-label="Decide">
+        <Button asChild variant="outline"><a href={request.url} target="_blank" rel="noreferrer" onClick={onDecided}><GitPullRequest aria-hidden="true" /> Review at GitHub</a></Button>
+      </div>
+    </div>
+  );
+}
+
+/** An @-mention at GitHub, Linear or ClickUp: read at its source, and Got it takes it off the list. */
+function MentionCard({ item, onDecided }) {
+  const { mention } = item;
+  const [busy, setBusy] = useState(false);
+  async function dismiss() {
+    setBusy(true);
+    try {
+      await apiFetch('/attention/mentions/dismiss', { method: 'POST', body: { key: mention.key } });
+      onDecided();
+    } catch (error) {
+      toast.error('Could not dismiss that', { description: error.message });
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="grid gap-4">
+      <div className="grid gap-2">
+        <Reason><BrandIcon source={mention.source} className="size-3" />{item.reason}</Reason>
+        <div className="flex items-start gap-2">
+          <a href={mention.url} target="_blank" rel="noopener noreferrer" className="text-xl font-semibold leading-snug hover:underline">{mention.title}</a>
+          <Button asChild variant="ghost" size="icon" className="ml-auto size-7 shrink-0 text-muted-foreground">
+            <a href={mention.url} target="_blank" rel="noopener noreferrer" aria-label={`Open at ${sourceLabels[mention.source] || mention.source}`} title={`Open at ${sourceLabels[mention.source] || mention.source}`}><ExternalLink aria-hidden="true" /></a>
+          </Button>
+        </div>
+        {mention.excerpt ? <p className="line-clamp-4 text-sm text-muted-foreground">{mention.excerpt}</p> : null}
+        <div className="task-meta">
+          {mention.by ? <span>by {mention.by}</span> : null}
+          {mention.ref ? <span>{mention.ref}</span> : null}
+          <span>{sourceLabels[mention.source] || mention.source}</span>
+          <span>{timeAgo(mention.at)}</span>
+        </div>
+      </div>
+      <div className={actions} role="group" aria-label="Decide">
+        <Button type="button" variant="outline" disabled={busy} onClick={dismiss}><Check aria-hidden="true" /> Got it</Button>
+      </div>
+    </div>
+  );
+}
+
+const cards = { task: TaskCard, review_request: ReviewCard, mention: MentionCard };
+
+/**
+ * Needs Me's "Decide" button (SDC-241): a modal that goes through what is waiting on you one item at a time, with the few things you can do about
+ * it (mark done, snooze, chat with the agent, got it…). The arrows (and ← →) skip: a skipped item goes to the back of the loop, and ‹ brings it
+ * forward again. It loops until every item has been decided; closing is always allowed. `autoStart` opens it at once (the palette's command).
+ */
+export default function DecisionMode({ sections, autoStart = false }) {
+  const router = useRouter();
+  const [queue, setQueue] = useState(null);
+  const total = useRef(0);
+  const items = decisionQueue(sections);
+  const open = queue !== null;
+
+  const start = () => { total.current = items.length; setQueue(items); };
+  const close = () => {
+    setQueue(null);
+    if (autoStart && window.location.search.includes('decide')) router.replace('/attention');
+  };
+  const started = useRef(false);
+  useEffect(() => {
+    if (!autoStart || started.current || !items.length) return;
+    started.current = true;
+    start();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoStart]);
+
+  const front = queue?.[0];
+  const Card = front ? cards[front.kind] : null;
+  const left = queue?.length || 0;
+  const done = total.current - left;
+
+  // ⌘← and ⌘→ go through the loop, and ⌘1 to ⌘9 press the card's actions in the order they are listed (a menu opens), unless you are typing
+  // (a date, a field). Ctrl does the same off the Mac.
+  function keys(event) {
+    if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey) return;
+    if (event.target.closest?.('input, textarea, select, [contenteditable="true"], [role="menu"]')) return;
+    if (event.key === 'ArrowRight') { event.preventDefault(); setQueue(skipped); return; }
+    if (event.key === 'ArrowLeft') { event.preventDefault(); setQueue(wentBack); return; }
+    if (!/^[1-9]$/.test(event.key)) return;
+    const action = event.currentTarget.querySelector('.decision-actions')?.children[Number(event.key) - 1];
+    if (!action) return;
+    event.preventDefault();
+    if (action.disabled || action.getAttribute('aria-disabled') === 'true') return;
+    if (action.getAttribute('aria-haspopup') === 'menu') {
+      action.focus();
+      action.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+    } else action.click();
+  }
+
+  if (items.length < 2 && !open) return null;
+  return (
+    <>
+      <Button type="button" variant="outline" size="sm" onClick={start}><Layers aria-hidden="true" /> Decide</Button>
+      <Dialog open={open} onOpenChange={(next) => { if (!next) close(); }}>
+        <DialogContent className="max-w-xl" onKeyDown={keys}>
+          <div className="grid gap-1 pr-6">
+            <DialogTitle>Decide</DialogTitle>
+            <DialogDescription>
+              {left ? `${left} of ${total.current} left. Skipped items come back at the end.` : 'Every item has been decided.'}
+            </DialogDescription>
+            <div className="mt-1 h-1 overflow-hidden rounded-full bg-muted" role="progressbar" aria-label="Decided" aria-valuemin={0} aria-valuemax={total.current} aria-valuenow={done}>
+              <div className="h-full bg-success transition-[width] motion-reduce:transition-none" style={{ width: `${total.current ? (done / total.current) * 100 : 0}%` }} />
+            </div>
+          </div>
+          {front ? (
+            <>
+              <div key={front.key} aria-live="polite"><Card item={front} onDecided={() => setQueue(decided)} /></div>
+              <div className="flex items-center justify-between border-t border-border pt-3">
+                <Button type="button" variant="ghost" size="sm" disabled={left < 2} onClick={() => setQueue(wentBack)} aria-label="Previous item" title="Previous item (⌘←)"><ChevronLeft aria-hidden="true" /> Back <Kbd>⌘←</Kbd></Button>
+                <Button type="button" variant="ghost" size="sm" disabled={left < 2} onClick={() => setQueue(skipped)} aria-label="Skip to the next item" title="Skip: it comes back at the end (⌘→)"><Kbd>⌘→</Kbd> Skip<ChevronRight aria-hidden="true" /></Button>
+              </div>
+            </>
+          ) : (
+            <div className="grid justify-items-center gap-3 py-6 text-center">
+              <CircleCheck className="size-10 text-success" aria-hidden="true" />
+              <p className="text-lg font-medium">All decided</p>
+              <p className="text-sm text-muted-foreground">Nothing is left in the loop.</p>
+              <Button type="button" onClick={close}>Close</Button>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}

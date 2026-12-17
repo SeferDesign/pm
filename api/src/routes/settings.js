@@ -12,6 +12,14 @@ export async function staleDaysSetting(store) {
   return Number.isInteger(days) && days >= 1 && days <= 3650 ? days : defaultStaleDays;
 }
 
+/** Where pm's own repository is on the Mac (the setting `pm_repo`): an absolute path, or one under `~`. Empty clears it. */
+export function repoPathInput(value) {
+  if (value === null || value === '') return '';
+  const path = typeof value === 'string' ? value.trim() : '';
+  if (!path || path.length > 1024 || /[\0\r\n]/.test(path) || !(path.startsWith('/') || path.startsWith('~/'))) fail(400, 'pm_repo must be the full path of the folder on your Mac, such as /Users/you/sites/pm (empty for none)');
+  return path.replace(/\/+$/, '') || '/';
+}
+
 export function settingsRoutes({ oauth, store, useBiz, v1 }) {
   // -------------------------------------------------------------------------------------------------------- settings
 
@@ -25,7 +33,9 @@ export function settingsRoutes({ oauth, store, useBiz, v1 }) {
     clickup_links: (await store.getSetting('clickup_links')) || defaultClickupLinks,
     clickup_link_targets: clickupLinkTargets,
     linear_links: (await store.getSetting('linear_links')) || defaultLinearLinks,
-    stale_days: await staleDaysSetting(store)
+    stale_days: await staleDaysSetting(store),
+    // Where pm's own repository is on the Mac, which the apps' "Update available" installs from (through pm agent), or null.
+    pm_repo: (await store.getSetting('pm_repo')) || null
   });
   // How each person has the apps set up: theirs alone, so one setting per person (see ../preferences.js).
   v1.get('/preferences', async (req, res) => res.json(await readPreferences(store, req.authUserId)));
@@ -92,6 +102,7 @@ export function settingsRoutes({ oauth, store, useBiz, v1 }) {
       if (!Number.isInteger(days) || days < 1 || days > 3650) fail(400, 'stale_days must be a whole number of days from 1 to 3650');
       await store.setSetting('stale_days', String(days));
     }
+    if (req.body?.pm_repo !== undefined) await store.setSetting('pm_repo', repoPathInput(req.body.pm_repo));
     for (const name of ['clickup_links', 'linear_links']) {
       if (req.body?.[name] === undefined) continue;
       if (!clickupLinkTargets.includes(req.body[name])) fail(400, `${name} must be one of ${clickupLinkTargets.join(', ')}`);

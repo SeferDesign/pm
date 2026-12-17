@@ -97,6 +97,13 @@ struct BannerAction {
     var perform: @MainActor () -> Void
 }
 
+/// An update that found pm's repository on a branch other than main, asking whether it may switch to main.
+struct UpdateSwitchAsk: Identifiable {
+    let id = UUID()
+    var branch: String
+    var answer: CheckedContinuation<Bool, Never>
+}
+
 /// A launch asking which of a project's folders to start in.
 struct RepoChoice: Identifiable {
     let id = UUID()
@@ -149,6 +156,14 @@ final class AppSession {
     /// Who is signed in, when the server said.
     private(set) var email: String? = UserDefaults.standard.string(forKey: "signedInEmail")
     var banner: Banner?
+    /// Where pm's own repository is on the Mac (`pm_repo` in `GET /settings`), which "Update available" installs from through pm agent. Nil
+    /// until one is set in Settings, and then the release is opened instead. Read when this build is found to be behind.
+    var updateRepo: String?
+    var updateRepoLoaded = false
+    /// An update is running: its button waits.
+    var updating = false
+    /// An update waiting to hear whether it may switch the repository to main.
+    var updateSwitch: UpdateSwitchAsk?
     /// Select mode on a task list: which tasks are ticked, for the rows and the bar that changes them together.
     let bulk = BulkSelection()
     /// A launch waiting to be told which of a project's folders to use; the app shows the question.
@@ -159,6 +174,8 @@ final class AppSession {
     var dueDateTask: PMTask?
     /// A task being marked waiting (who, and the day to follow up); the app shows the sheet.
     var waitingTask: PMTask?
+    /// Decision mode (SDC-241) is open: Needs Me one item at a time, in a sheet over whatever page it was asked from.
+    var deciding = false
     /// The task whose "Snooze until…" day is being picked.
     var snoozeTask: PMTask?
     /// A task a subtask is being made under (the New task form, asked for its title), and one being made a subtask of another (the parent is chosen); the app shows the sheets.
@@ -286,6 +303,7 @@ final class AppSession {
         }
         updateStatus = pulse.updateStatus
         buildStatus = BuildStatus.of(running: BuildStatus.running, latest: pulse.latestRelease)
+        if buildStatus.latest != nil && !updateRepoLoaded { Task { await loadUpdateRepo() } }
         if moved { didChangeData() }
         return pulse.longPoll == true && query["since"] != nil ? .held : .immediate
     }
@@ -388,30 +406,35 @@ final class AppSession {
     }
 
     /// The reply to a waiting task was dealt with: back to work (the same as Back to work).
-    func handled(_ task: PMTask) async {
-        _ = await update(task, status: "in_progress")
+    @discardableResult func handled(_ task: PMTask) async -> Bool {
+        await update(task, status: "in_progress") != nil
     }
 
     /// The reply was read and the wait goes on: still waiting, to follow up in `days` days; the reply stops being new.
-    func waitAgain(_ task: PMTask, days: Int) async {
+    @discardableResult func waitAgain(_ task: PMTask, days: Int) async -> Bool {
         let day = Day.adding(days, to: Day.today())
-        if await update(task, followUpOn: .some(day), waitAgain: true) != nil { show(.success, "Still waiting. Follow up \(Day.short(day))") }
+        guard await update(task, followUpOn: .some(day), waitAgain: true) != nil else { return false }
+        show(.success, "Still waiting. Follow up \(Day.short(day))")
+        return true
     }
 
     /// Sets the task aside until `day` (nil wakes it now). pm only: nothing changes at the source, and the banner says so.
-    func snooze(_ task: PMTask, until day: String?) async {
-        guard await update(task, snooze: .some(day)) != nil else { return }
+    @discardableResult func snooze(_ task: PMTask, until day: String?) async -> Bool {
+        guard await update(task, snooze: .some(day)) != nil else { return false }
         if let day { show(.success, "Snoozed until \(Day.short(day)). Only in pm: nothing changed in \(task.sourceName).") } else { show(.success, "Woke \(task.title)") }
+        return true
     }
 
     /// Says you have seen that someone assigned this task to you: it stops being listed as new.
-    func markAssignmentSeen(_ task: PMTask) async {
+    @discardableResult func markAssignmentSeen(_ task: PMTask) async -> Bool {
         do {
             let _: PMTask = try await client().send("PATCH", "/tasks/\(task.id)", body: ["assignment_seen": true])
             didChangeData()
             await loadOverview()
+            return true
         } catch {
             show(.failure, error.localizedDescription)
+            return false
         }
     }
 

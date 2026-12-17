@@ -17,12 +17,14 @@ struct LauncherItem: Identifiable, Hashable {
         /// The Tasks page, showing what is waiting on someone else.
         case waitingOnOthers
         case goTo(Route)
+        /// Decision mode (SDC-241): Needs Me one item at a time, in a sheet.
+        case decide
         /// Push the lowest-ranked work off an overbooked day or week to the next day with room.
         case relieve(CapacityWarning)
         /// Mac only: records the call you are on.
         case recordMeeting
-        /// Opens the newest release on GitHub, when this build is behind it.
-        case openRelease
+        /// Updates from pm's repository through pm agent when one is set in Settings, else opens the newest release on GitHub; when this build is behind it.
+        case updateApp
         /// A pull request you were asked to review, at GitHub.
         case openLink(String)
         /// iPhone and iPad: installs the newer build your Mac is serving over Tailscale (`make send-iphone`).
@@ -256,6 +258,9 @@ final class LauncherModel {
         for view in session.savedViews {
             list.append(line("view-\(view.id)", "Views", view.name, "Saved view of Tasks", icon: "bookmark", keywords: "saved view tasks filter", .openView(view)))
         }
+        if session.attention.count > 0 {
+            list.append(line("decide", "Commands", "Decide What Needs Me", "Go through Needs Me one item at a time: done, snooze, chat, skip", icon: "layers", tint: Theme.accent, keywords: "decision mode needs me attention triage inbox snooze done", .decide))
+        }
         list.append(line("snooze", "Commands", "Snooze…", "Set a task aside until tomorrow, next week or a day. Only in pm", icon: "moon", keywords: "snooze later postpone defer hide wake remind", .snoozePick))
         list.append(line("retainers", "Commands", "Retainers", "Each client's hours used this period and its pace, on the Clients page", icon: "timer", keywords: "retainer hours pace biz budget overrun clients time", .goTo(.clients)))
         list.append(line("sync", "Commands", "Sync All Sources", icon: "refresh-cw", keywords: "refresh update github clickup linear jira bitbucket", .sync))
@@ -349,8 +354,8 @@ final class LauncherModel {
                 list.append(LauncherItem(id: "retainers-attention", section: "Retainers", title: "Retainers: \(line)", subtitle: "Open clients", icon: "timer", tint: Theme.inProgress, kind: .command(.goTo(.clients))))
             }
             if let release = session.buildStatus.latest {
-                list.append(LauncherItem(id: "update-available", section: "Update", title: "Update available: \(release.version)", subtitle: "You have \(BuildStatus.running). Open the release on GitHub",
-                                         icon: "download", tint: Theme.inProgress, kind: .command(.openRelease)))
+                list.append(LauncherItem(id: "update-available", section: "Update", title: "Update available: \(release.version)", subtitle: session.updatesFromRepo ? "You have \(BuildStatus.running). Install it from your pm repository" : "You have \(BuildStatus.running). Open the release on GitHub",
+                                         icon: "download", tint: Theme.inProgress, kind: .command(.updateApp)))
             }
             if let build = BuildUpdates.shared.available {
                 list.append(LauncherItem(id: "mac-build", section: "Update", title: "Install the new build from your Mac", subtitle: "\(build.version), build \(build.build). You have \(MacBuildAddress.running)",
@@ -491,6 +496,7 @@ final class LauncherModel {
             switch command {
             case .newTask: close(); presentNewTask(); return
             case .goTo(let route): router.show(route)
+            case .decide: router.show(.attention); Shared.session.deciding = true
             case .relieve(let warning): router.openPlan(kind: warning.kind == "week" ? "week" : "day", date: warning.day)
             case .waitingOnOthers: router.tasksState = "waiting"; router.show(.tasks)
             case .openView(let view): router.tasksRequest = TaskFilters(saved: view.filters); router.show(.tasks)
@@ -527,6 +533,11 @@ final class LauncherModel {
             _ = await session.startNextTask()
         case .goTo(let route):
             router.show(route)
+            close()
+            MainWindow.show()
+        case .decide:
+            router.show(.attention)
+            session.deciding = true
             close()
             MainWindow.show()
         case .waitingOnOthers:
@@ -609,9 +620,10 @@ final class LauncherModel {
         case .openLink(let link):
             close()
             if let url = URL(string: link) { Platform.open(url) }
-        case .openRelease:
+        case .updateApp:
             close()
-            if let link = session.buildStatus.latest?.link { Platform.open(link) }
+            // Its own task: the update goes on after the launcher is gone.
+            Task { await session.installUpdate() }
         case .installBuild:
             close()
             BuildUpdates.shared.install()
@@ -732,6 +744,7 @@ struct LauncherView: View {
         case .command(.snoozeUntil): "Snooze"
         case .command(.startNext): "Start"
         case .command(.goTo): "Open"
+        case .command(.decide): "Decide"
         case .command: "Run"
         case .some: "Open"
         case nil: "Run"
