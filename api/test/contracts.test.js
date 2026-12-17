@@ -14,7 +14,7 @@ import { runSync } from '../src/sync.js';
 import { randomBytes } from 'node:crypto';
 import { createPool } from '../src/db/pool.js';
 import { initializeSchema } from '../src/db/schema.js';
-import { MySqlStore } from '../src/db/store.js';
+import { MySqlStore, sqlTime as nowSql } from '../src/db/store.js';
 
 const folder = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../contracts');
 const token = 'test-token';
@@ -74,7 +74,7 @@ async function seeded(store) {
   const run = await store.createLaunch({ taskId: 1, projectId: project.id, action: 't3', title: 'Move DNS', options: { model: 'gpt-5.5', provider: 'codex' } });
   await store.finishLaunch(run.id, { ok: true, message: 'Started', url: 'https://t3.example.com/thread/abc' });
   await store.saveThreads([{ task_id: 1, thread_id: 'abc', link: 'https://t3.example.com/thread/abc', status: 'settled', pr_url: 'https://github.com/acme/site/pull/9', pr_state: 'merged',
-    pulls: [{ url: 'https://github.com/acme/site/pull/14', state: 'open' }, { url: 'https://github.com/acme/site/pull/9', state: 'merged' }] }]);
+    pulls: [{ url: 'https://github.com/acme/site/pull/14', state: 'open' }, { url: 'https://github.com/acme/site/pull/9', state: 'merged' }], merged_at: nowSql() }]);
   // Screenshots the agent of the Linear task sent in its thread.
   await store.saveThreads([{ task_id: 2, thread_id: 'def', link: 'https://t3.example.com/thread/def', status: 'idle', images: [{ url: 'https://cdn.example.com/images/a.png', alt: 'Desktop' }] }]);
   const failed = await store.createLaunch({ taskId: 1, projectId: project.id, action: 'claude', title: 'Move DNS' });
@@ -119,6 +119,9 @@ const endpoints = [
   ['runs', '/v1/tasks/1/runs'],
   ['pictures', '/v1/tasks/2/pictures'],
   ['agent-runs', '/v1/agent-runs'],
+  // The Wrap up workflow: the merged tasks waiting for it, and one task's wrap-up (its pull request cannot be read from here, which it says).
+  ['wrap-ups', '/v1/wrap-ups'],
+  ['wrap-up', '/v1/tasks/1/wrap-up'],
   ['notifications', '/v1/notifications'],
   // Choices are a person's own, so this one is asked for with a person's key rather than the shared token.
   ['notification-settings', '/v1/notifications/settings', { authorization: 'Bearer contract-user-key' }]

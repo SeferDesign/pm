@@ -35,6 +35,8 @@ struct LauncherItem: Identifiable, Hashable {
         case snoozeUntil(PMTask, String?)
         /// The Tasks page, on a saved view's filters and sort.
         case openView(SavedTaskView)
+        /// Wrap Up for a task whose pull request merged (its outcome, a line for the client).
+        case wrapUp(PMTask)
     }
 
     var id: String
@@ -231,6 +233,8 @@ final class LauncherModel {
         list.append(line("new-task", "Create", "New Task", "At GitHub, ClickUp or Linear", icon: "circle-plus", tint: Theme.accent, trailing: newTaskShortcut, keywords: "add create issue", .newTask))
         list.append(line("new-meeting", "Create", "New Meeting", "A note for the meeting, tied to the client or project", icon: "handshake", keywords: "add create note agenda call", .goTo(.meeting)))
         list.append(line("onboard-client", "Create", "Onboard Client", "Set up a new client or project, in Linear too", icon: "rocket", keywords: "add create new project onboarding", .goTo(.onboarding)))
+        list.append(line("wrap-up", "Create", "Wrap Up a Merged PR", "Mark the task done, record the outcome, tell the client", icon: "package-check",
+                            keywords: "add create wrap up merged release shipped outcome client update done close", .goTo(.prWrapUp)))
         if let next = NextTask.pick(session.todayTasks) {
             list.append(line("start-next", "Create", "Start Next Task", next.title, icon: "sparkles", tint: Theme.accent, keywords: "agent work begin go", .startNext))
         }
@@ -373,6 +377,17 @@ final class LauncherModel {
             let overview = session.overview
             // Agents waiting on you: a question or approval pending, or idle until you reply (the same as Needs Me's first section).
             list += unique(session.attention.tasks(in: "agents")).map { taskItem($0, section: "Needs you") }
+            // Merged pull requests whose task is not wrapped up: one line to the list, then the first few.
+            let toWrapUp = session.attention.tasks(in: "wrap_up")
+            if !toWrapUp.isEmpty {
+                let count = toWrapUp.count
+                list.append(LauncherItem(id: "wrap-up-summary", section: "To wrap up", title: "\(count) merged \(count == 1 ? "PR" : "PRs") to wrap up",
+                                         subtitle: toWrapUp.prefix(2).map(\.title).joined(separator: " · "), icon: "package-check", tint: Theme.accent, kind: .command(.goTo(.prWrapUp))))
+                list += unique(toWrapUp).prefix(3).map { task in
+                    LauncherItem(id: "wrap-up-\(task.id)", section: "To wrap up", title: "Wrap up \(task.title)",
+                                 subtitle: [task.clientName, task.projectName].compactMap { $0 }.joined(separator: " · ").nilIfEmpty, icon: "package-check", kind: .command(.wrapUp(task)))
+                }
+            }
             list += unique(overview?.assigned ?? []).map { taskItem($0, section: "Assigned to you") }
             list += unique(session.pullRequests.filter(PullRequestList.needsAttention)).prefix(5).map { taskItem($0, section: "Pull requests to fix") }
             list += unique(overview?.focus ?? []).map { taskItem($0, section: "Focus") }
@@ -398,6 +413,10 @@ final class LauncherModel {
         let matching = (commands + pages).filter { ($0.title + " " + ($0.subtitle ?? "") + " " + $0.keywords).lowercased().contains(text) }
         // The ones that start with what you typed come first.
         var list = matching.filter { $0.title.lowercased().hasPrefix(text) } + matching.filter { !$0.title.lowercased().hasPrefix(text) }
+        // Merged work to wrap up whose title, client or project matches.
+        list += session.attention.tasks(in: "wrap_up").filter { [$0.title, $0.clientName, $0.projectName].compactMap { $0 }.joined(separator: " ").lowercased().contains(text) }.prefix(5).map { task in
+            LauncherItem(id: "wrap-up-\(task.id)", section: "Wrap up", title: "Wrap up \(task.title)", subtitle: "Merged PR", icon: "package-check", tint: Theme.accent, kind: .command(.wrapUp(task)))
+        }
         list += upNext.filter { $0.title.lowercased().contains(text) }.map { eventItem($0, section: "Today's events") }
         let answered = resultsQuery == text
         list += (answered ? results.tasks : localTasks(text)).map { taskItem($0, section: "Tasks") }
@@ -502,6 +521,7 @@ final class LauncherModel {
             case .openView(let view): router.tasksRequest = TaskFilters(saved: view.filters); router.show(.tasks)
             case .planWeek: router.openPlan(kind: "week", date: Day.today())
             case .planTomorrow: router.openPlan(kind: "day", date: Day.adding(1, to: Day.today()))
+            case .wrapUp(let task): router.wrapUp(task.id)
             case .snoozePick, .snoozeUntil: return
             default: router.openPlan(kind: "day", date: Day.today())
             }
@@ -538,6 +558,10 @@ final class LauncherModel {
         case .decide:
             router.show(.attention)
             session.deciding = true
+            close()
+            MainWindow.show()
+        case .wrapUp(let task):
+            router.wrapUp(task.id)
             close()
             MainWindow.show()
         case .waitingOnOthers:
@@ -745,6 +769,7 @@ struct LauncherView: View {
         case .command(.startNext): "Start"
         case .command(.goTo): "Open"
         case .command(.decide): "Decide"
+        case .command(.wrapUp): "Wrap Up"
         case .command: "Run"
         case .some: "Open"
         case nil: "Run"

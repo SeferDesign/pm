@@ -4,12 +4,13 @@ import SwiftUI
 /// most pressing first. The same answer as the web app's page (`GET /attention`); the sidebar lists it, with a count, only while there is something.
 struct AttentionScreen: View {
     @Environment(AppSession.self) private var session
-    private static let icons = ["agents": "sparkles", "pull_requests": "git-pull-request", "reviews": "eye", "mentions": "message-square", "replies": "message-square", "assigned": "user-round-plus", "woke": "moon", "follow_up": "hourglass", "overdue": "circle-alert", "in_review": "eye"]
+    @Environment(AppRouter.self) private var router
+    private static let icons = ["agents": "sparkles", "pull_requests": "git-pull-request", "reviews": "eye", "mentions": "message-square", "replies": "message-square", "assigned": "user-round-plus", "wrap_up": "git-merge", "woke": "moon", "follow_up": "hourglass", "overdue": "circle-alert", "in_review": "eye"]
     private static let urgent: Set<String> = ["agents", "pull_requests", "overdue"]
 
     var body: some View {
         VStack(spacing: 0) {
-            PageTitle(title: "Needs Me", subtitle: "Agents, pull requests, reviews, mentions, replies, assignments, follow-ups and overdue tasks.") { decideButton }.syncToolbar()
+            PageTitle(title: "Needs Me", subtitle: "Agents, pull requests, reviews, mentions, replies, assignments, merged work to wrap up, follow-ups and overdue tasks.") { decideButton }.syncToolbar()
             Hairline()
             Loaded(load: { session in try await session.get("/attention", query: ["today": Day.today()]) as Attention }) { attention, _ in
                 ScrollView {
@@ -28,6 +29,12 @@ struct AttentionScreen: View {
                                     GroupHeader(title: section.title, count: section.items.count, icon: Self.icons[section.key])
                                     ForEach(section.mentions) { mention in
                                         MentionRow(mention: mention)
+                                        Hairline()
+                                    }
+                                } else if section.key == "wrap_up" {
+                                    GroupHeader(title: section.title, count: section.items.count, icon: Self.icons[section.key])
+                                    ForEach(section.wrapUps) { item in
+                                        WrapUpRow(item: item) { router.wrapUp(item.id) }
                                         Hairline()
                                     }
                                 } else {

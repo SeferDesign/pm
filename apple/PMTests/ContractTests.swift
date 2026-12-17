@@ -29,6 +29,20 @@ struct ContractTests {
         #expect(overview.focus.map(\.title) == ["Move DNS"])
     }
 
+    @Test func theWrapUpQueueAndOneTasksWrapUpDecode() throws {
+        let queue: WrapUpQueue = try contract("wrap-ups")
+        #expect(queue.count == 1 && queue.items.map(\.task.title) == ["Move DNS"])
+        #expect(queue.items[0].mergedAt != nil)
+        let details: WrapUpDetails = try contract("wrap-up")
+        #expect(details.task.title == "Move DNS")
+        #expect(details.client?.slug == "acme")
+        #expect(details.canFinish && !details.finishOnMerge && !details.agentOnline)
+        #expect(details.wrapUp == nil)
+        // A pull request pm could not read at GitHub says why, with no details to show.
+        let pull = try #require(details.pulls.first)
+        #expect(pull.details == nil && pull.problem != nil)
+    }
+
     @Test func tasksDecodeInTheListAndAsOne() throws {
         let tasks: [PMTask] = try contract("tasks")
         #expect(Set(tasks.map(\.title)) == ["Move DNS", "Hero image"])

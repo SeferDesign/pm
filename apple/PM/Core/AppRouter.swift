@@ -15,7 +15,7 @@ enum ConnectionsTab: String, CaseIterable, Identifiable {
 }
 
 enum Route: String, CaseIterable, Hashable, Identifiable {
-    case today, attention, inProgress, plan, upcoming, review, wrapup, agentRuns, usage, tasks, notes, projects, clients, onboarding, meeting, connections, linear
+    case today, attention, inProgress, plan, upcoming, review, wrapup, agentRuns, usage, tasks, notes, projects, clients, onboarding, meeting, prWrapUp, connections, linear
 
     var id: String { rawValue }
 
@@ -48,6 +48,7 @@ enum Route: String, CaseIterable, Hashable, Identifiable {
         case .clients: "Clients"
         case .onboarding: "Onboard Client"
         case .meeting: "New Meeting"
+        case .prWrapUp: "Wrap Up"
         case .connections: "Connections"
         case .linear: "Linear"
         }
@@ -70,17 +71,19 @@ enum Route: String, CaseIterable, Hashable, Identifiable {
         case .clients: "users"
         case .onboarding: "rocket"
         case .meeting: "handshake"
+        case .prWrapUp: "package-check"
         case .connections: "plug"
         case .linear: "link-2"
         }
     }
 
-    /// The sidebar item that stays selected on a page the sidebar does not list: Onboard Client belongs to Clients, New Meeting to Notes
-    /// and Linear to Connections.
+    /// The sidebar item that stays selected on a page the sidebar does not list: Onboard Client belongs to Clients, New Meeting to Notes,
+    /// Wrap Up to Needs Me and Linear to Connections.
     var sidebarItem: Route {
         switch self {
         case .onboarding: .clients
         case .meeting: .notes
+        case .prWrapUp: .attention
         case .linear: .connections
         default: self
         }
@@ -167,6 +170,8 @@ final class AppRouter {
     }
     /// A plan to show when the Plan page opens (from the launcher).
     var planRequest: PlanRequest?
+    /// The task the Wrap Up page opens on (the launcher's and Needs Me's "Wrap up"); nil is the list of merged work. The page takes it and clears it.
+    var wrapUpTaskID: Int?
     /// A state for the Tasks page to open on ("waiting", from the launcher); the page takes it and clears it.
     var tasksState: String?
     /// Filters for the Tasks page to open with (a saved view, from the launcher); the page takes them and clears them.
@@ -252,6 +257,12 @@ final class AppRouter {
     }
 
     func jumpToToday() { todayRequests += 1 }
+
+    /// Opens the Wrap Up workflow on one task whose pull request merged.
+    func wrapUp(_ taskID: Int) {
+        wrapUpTaskID = taskID
+        show(.prWrapUp)
+    }
 
     func openPlan(kind: String, date: String) {
         planRequest = PlanRequest(kind: kind, date: date)

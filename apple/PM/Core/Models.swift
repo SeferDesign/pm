@@ -279,11 +279,13 @@ nonisolated struct TaskDetail: Decodable, Sendable {
     var threadStates: [TaskThread]
     /// The open pull requests that name the task (the ones its agents opened are in `threadStates`).
     var pullRequests: [PMTask]
+    /// How it was wrapped up once its pull request merged (nil until then).
+    var wrapUp: WrapUpRecord?
 
     /// Every pull request the task has, once each (see `TaskPullRequest.of`).
     var pulls: [TaskPullRequest] { TaskPullRequest.of(self) }
 
-    private enum Keys: String, CodingKey { case prompt, branch, subtasks, threadStates, pullRequests }
+    private enum Keys: String, CodingKey { case prompt, branch, subtasks, threadStates, pullRequests, wrapUp }
 
     init(from decoder: Decoder) throws {
         task = try PMTask(from: decoder)
@@ -293,6 +295,7 @@ nonisolated struct TaskDetail: Decodable, Sendable {
         subtasks = try container.decodeIfPresent([PMTask].self, forKey: .subtasks) ?? []
         threadStates = try container.decodeIfPresent([TaskThread].self, forKey: .threadStates) ?? []
         pullRequests = try container.decodeIfPresent([PMTask].self, forKey: .pullRequests) ?? []
+        wrapUp = try container.decodeIfPresent(WrapUpRecord.self, forKey: .wrapUp)
     }
 }
 
@@ -334,6 +337,8 @@ nonisolated struct Project: Codable, Hashable, Identifiable, Sendable {
     var autoMerge: Bool?
     /// Move the task to In Review at its source once its pull request is merged (needs `autoMerge`): off unless turned on.
     var reviewOnMerge: Bool?
+    /// Mark the task done at its source once its pull request is merged (needs `autoMerge`): off unless turned on.
+    var finishOnMerge: Bool?
     var assignedOnly: Bool?
     var clickupTargets: [SourceTarget]?
     var linearTargets: [SourceTarget]?

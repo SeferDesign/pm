@@ -575,6 +575,26 @@ struct SnapshotTests {
     }
 
     /// A wide row with many chips keeps them on one line while the title has room, and moves the waiting mark and the agent under it when not.
+    /// Merged work waiting to be wrapped up, as Needs Me and the Wrap Up page list it, wide and narrow.
+    @MainActor @Test func drawsTheWrapUpRows() throws {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        func item(_ id: Int, _ title: String, state: String, hoursAgo: Double) throws -> WrapUpItem {
+            let merged = ISO8601DateFormatter().string(from: Date().addingTimeInterval(-hoursAgo * 3600))
+            let json = ##"{"task":{"id":\##(id),"title":"\##(title)","source":"github","state":"\##(state)","focus":false,"client_name":"Acme Co","client_color":"#2f7dd1","project_name":"Online Shop"},"merged_at":"\##(merged)"}"##
+            return try decoder.decode(WrapUpItem.self, from: Data(json.utf8))
+        }
+        let items = [try item(1, "Rebuild the checkout page", state: "active", hoursAgo: 2), try item(2, "Faster product search with filters for every category in the catalogue", state: "done", hoursAgo: 30)]
+        for dark in [true, false] {
+            for width in [760, 390] {
+                render(VStack(spacing: 0) {
+                    GroupHeader(title: "Merged, to wrap up", count: items.count, icon: "git-merge")
+                    ForEach(items) { WrapUpRow(item: $0) {}; Hairline() }
+                }, name: "wrap-up-rows-\(width)", dark: dark, size: CGSize(width: CGFloat(width), height: 220))
+            }
+        }
+    }
+
     @MainActor @Test func drawsCrowdedTaskRows() throws {
         func task(_ id: Int, _ title: String, _ json: String) throws -> PMTask {
             let decoder = JSONDecoder()

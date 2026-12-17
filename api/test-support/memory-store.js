@@ -350,7 +350,7 @@ export class MemoryStore {
   async saveThreads(reports) {
     for (const report of reports) {
       const existing = this.threads.find((thread) => thread.task_id === report.task_id && thread.thread_id === report.thread_id);
-      if (existing) Object.assign(existing, report, { images: report.images?.length ? report.images : existing.images || [], pulls: report.pulls?.length ? report.pulls : existing.pulls || [], parent_thread_id: report.parent_thread_id ?? existing.parent_thread_id ?? null });
+      if (existing) Object.assign(existing, report, { images: report.images?.length ? report.images : existing.images || [], pulls: report.pulls?.length ? report.pulls : existing.pulls || [], parent_thread_id: report.parent_thread_id ?? existing.parent_thread_id ?? null, merged_at: existing.merged_at ?? report.merged_at ?? null });
       else this.threads.push({ id: this.threads.length + 1, ...report });
     }
   }
@@ -367,6 +367,30 @@ export class MemoryStore {
   }
   async listThreads(taskId) {
     return this.threads.filter((thread) => thread.task_id === taskId).map((thread) => ({ ...thread, manual: Boolean(thread.manual), parent_thread_id: thread.parent_thread_id ?? null, images: thread.images || [], pulls: thread.pulls || [] }));
+  }
+  async listWrapUpCandidates({ days = 30, limit = 100 } = {}) {
+    const since = Date.parse(this.clock()) - days * 86_400_000;
+    const merged = new Map();
+    for (const thread of this.threads) {
+      const at = thread.merged_at ? Date.parse(String(thread.merged_at).includes('T') ? thread.merged_at : `${String(thread.merged_at).replace(' ', 'T')}Z`) : 0;
+      const task = this.tasks.find((item) => item.id === thread.task_id);
+      if (at > since && task && task.kind !== 'pr' && !(this.wrapUps || []).some((item) => item.task_id === thread.task_id)) merged.set(thread.task_id, Math.max(merged.get(thread.task_id) || 0, at));
+    }
+    return [...merged].sort((left, right) => right[1] - left[1]).slice(0, limit).map(([task_id, at]) => ({ task_id, merged_at: new Date(at).toISOString() }));
+  }
+  async getWrapUp(taskId) {
+    const found = (this.wrapUps || []).find((item) => item.task_id === Number(taskId));
+    return found ? { ...found } : null;
+  }
+  async saveWrapUp(taskId, { status = 'done', outcome_note = null, client_update = null, client_note_id = null, pr_urls = [] }) {
+    this.wrapUps ||= [];
+    this.wrapUps = this.wrapUps.filter((item) => item.task_id !== Number(taskId));
+    this.wrapUps.push({ task_id: Number(taskId), status, outcome_note, client_update, client_note_id, pr_urls, created_at: this.clock() });
+    return this.getWrapUp(taskId);
+  }
+  async listDependents(task) {
+    if (!task.external_id) return [];
+    return (await this.listTasks({ state: 'open', limit: 2000 })).filter((item) => item.source === task.source && item.id !== task.id && (item.blocked_by || []).some((blocker) => blocker.id === task.external_id));
   }
   async listLinkedPullRequests(task) {
     const key = externalKey(task.source, task.external_id);

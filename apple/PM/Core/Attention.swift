@@ -24,6 +24,8 @@ nonisolated struct Attention: Decodable, Sendable {
         var task: PMTask?
         var request: ReviewRequest?
         var mention: Mention?
+        /// In the wrap-up section: when its pull request merged (ISO 8601).
+        var mergedAt: String?
     }
 
     static let empty = Attention(count: 0, sections: [])

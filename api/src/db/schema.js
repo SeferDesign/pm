@@ -608,7 +608,25 @@ export const migrations = [
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`],
   // Every pull request a thread opened (SDC-237), [{ url, state }] newest first: follow-up questions in a thread that already made and merged
   // one make more. `pr_url` stays the one T3 links to the thread.
-  [95, 'ALTER TABLE task_threads ADD COLUMN pulls JSON NULL AFTER pr_state']
+  [95, 'ALTER TABLE task_threads ADD COLUMN pulls JSON NULL AFTER pr_state'],
+  // When pm first saw a thread's pull request merged (the Wrap up workflow lists merged work from the last 30 days). Threads that were
+  // already merged are dated by their last check.
+  [96, 'ALTER TABLE task_threads ADD COLUMN merged_at DATETIME NULL AFTER pulls'],
+  [97, "UPDATE task_threads SET merged_at = COALESCE(checked_at, created_at) WHERE merged_at IS NULL AND (LOWER(COALESCE(pr_state, '')) = 'merged' OR JSON_SEARCH(pulls, 'one', 'merged', NULL, '$[*].state') IS NOT NULL)"],
+  // What was said when a merged task was wrapped up (the Wrap up workflow): the outcome note, the line for the client and where it went.
+  // One row per task; `skipped` takes a task off the list without a note.
+  [98, `CREATE TABLE IF NOT EXISTS task_wrapups (
+    task_id BIGINT UNSIGNED NOT NULL PRIMARY KEY,
+    status VARCHAR(8) NOT NULL DEFAULT 'done',
+    outcome_note TEXT NULL,
+    client_update VARCHAR(500) NULL,
+    client_note_id BIGINT UNSIGNED NULL,
+    pr_urls JSON NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT task_wrapups_task_fk FOREIGN KEY (task_id) REFERENCES tasks(id) ON DELETE CASCADE
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`],
+  // A project can finish a task when its pull request merges (off unless turned on), as `review_on_merge` moves it to In Review.
+  [99, 'ALTER TABLE projects ADD COLUMN finish_on_merge BOOLEAN NOT NULL DEFAULT FALSE AFTER review_on_merge']
 ];
 
 // A lock keeps two starting API containers (a blue/green rollout) from running the same migration at once.

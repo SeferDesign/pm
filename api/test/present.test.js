@@ -12,6 +12,7 @@ test('a project says auto_pr and client_auto_pr as booleans (or null to follow t
   assert.equal(presentProject({ id: 1, auto_merge: 1 }).auto_merge, true);
   assert.equal(presentProject({ id: 1, auto_merge: 0 }).auto_merge, false);
   assert.equal(presentProject({ id: 1, review_on_merge: 1 }).review_on_merge, true);
+  assert.equal(presentProject({ id: 1, finish_on_merge: 1 }).finish_on_merge, true);
 });
 
 test('a client says auto_pr as a boolean and keeps its status', () => {

@@ -4,9 +4,15 @@ import { attentionLists, paletteCommands } from '../lib/palette-commands.js';
 
 test('New Task and the commands are offered as soon as the palette opens, without the pages', () => {
   const found = paletteCommands('');
-  assert.deepEqual(found.Create.map((item) => item.label), ['New Task', 'New Meeting', 'Onboard Client']);
+  assert.deepEqual(found.Create.map((item) => item.label), ['New Task', 'New Meeting', 'Onboard Client', 'Wrap Up a Merged PR']);
   assert.deepEqual(found.Commands.map((item) => item.label), ['Sync All Sources', 'Plan My Day', 'Decide What Needs Me', 'Waiting on Others', 'End of Day', 'Weekly Review', 'Notes', 'Settings']);
   assert.deepEqual(found['Go to'], []);
+});
+
+test('Wrap Up a Merged PR opens its workflow and is found by what it does', () => {
+  const [wrapUp] = paletteCommands('shipped').Create;
+  assert.deepEqual([wrapUp.label, wrapUp.href], ['Wrap Up a Merged PR', '/workflows/wrap-up']);
+  assert.deepEqual(paletteCommands('release').Create.map((item) => item.key), ['wrap-up']);
 });
 
 test('a command is found by what it does', () => {
