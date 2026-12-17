@@ -319,7 +319,7 @@ struct TasksScreen: View {
     @State private var viewName = ""
 
     private var statePicker: some View {
-        RichMenuPicker(selection: $filters.state, options: [
+        RichMenuPicker(selection: $filters.state, label: "State", options: [
             .init("open", "Open", mark: .symbol("circle")), .init("active", "In progress", mark: .symbol("circle-dot", Theme.accent)),
             .init("waiting", "Waiting", mark: .symbol("hourglass", Theme.secondary)), .init("snoozed", "Snoozed", mark: .symbol("moon", Theme.accent)), .init("in_review", "In review", mark: .symbol("eye", Theme.accent)),
             .init("done", "Closed", mark: .symbol("circle-check", Theme.success)),
@@ -329,7 +329,7 @@ struct TasksScreen: View {
     }
 
     private var sourcePicker: some View {
-        RichMenuPicker(selection: $filters.source, options: [
+        RichMenuPicker(selection: $filters.source, collapsedAt: "all", label: "Source", options: [
             .init("all", "Every source", mark: .symbol("layers")), .init("github", "GitHub", mark: .source("github")),
             .init("clickup", "ClickUp", mark: .source("clickup")), .init("linear", "Linear", mark: .source("linear")),
             .init("jira", "Jira", mark: .source("jira")), .init("bitbucket", "Bitbucket", mark: .source("bitbucket"))
@@ -337,19 +337,19 @@ struct TasksScreen: View {
     }
 
     private var clientPicker: some View {
-        RichMenuPicker(selection: $filters.client, options: [.init("all", "Every client", mark: .symbol("users"))]
+        RichMenuPicker(selection: $filters.client, collapsedAt: "all", label: "Client", options: [.init("all", "Every client", mark: .symbol("users"))]
                        + clients.map { .init($0.slug, $0.name, mark: .color(Color(hex: $0.color))) }).fixedSize()
     }
 
     private var projectPicker: some View {
         // A client's own projects once one is chosen.
         let projects = session.projects.filter { filters.client == "all" || $0.clientSlug == filters.client }
-        return RichMenuPicker(selection: $filters.project, options: [.init("all", "Every project", mark: .symbol("folder-kanban"))]
+        return RichMenuPicker(selection: $filters.project, collapsedAt: "all", label: "Project", options: [.init("all", "Every project", mark: .symbol("folder-kanban"))]
                               + projects.map { .init(String($0.id), $0.name, detail: filters.client == "all" ? $0.clientName : nil, mark: .color(Color(hex: $0.clientColor))) }).fixedSize()
     }
 
     private var duePicker: some View {
-        RichMenuPicker(selection: $filters.due, options: [
+        RichMenuPicker(selection: $filters.due, collapsedAt: "all", label: "Due date", options: [
             .init("all", "Any due date", mark: .symbol("calendar-clock")), .init("overdue", "Overdue", mark: .symbol("calendar-x", Theme.danger)),
             .init("today", "Due today", mark: .symbol("calendar-check")), .init("week", "Due this week", mark: .symbol("calendar-range")),
             .init("none", "No due date", mark: .symbol("calendar-off"))
@@ -357,7 +357,7 @@ struct TasksScreen: View {
     }
 
     private var priorityPicker: some View {
-        RichMenuPicker(selection: $filters.priority, options: [
+        RichMenuPicker(selection: $filters.priority, collapsedAt: "all", label: "Priority", options: [
             .init("all", "Any priority", mark: .symbol("signal-high")), .init("urgent", "Urgent", mark: .symbol("siren", Theme.danger)),
             .init("high", "High", mark: .symbol("signal-high", Theme.inProgress)), .init("medium", "Medium", mark: .symbol("signal-medium")),
             .init("low", "Low", mark: .symbol("signal-low")), .init("none", "No priority", mark: .symbol("signal-zero", Theme.tertiary))
@@ -368,12 +368,12 @@ struct TasksScreen: View {
         // The one chosen stays in the list even when nobody has open tasks for them now (a saved view can name them).
         var names = assignees.map(\.name)
         if filters.assignee != "all", filters.assignee != "none", !names.contains(filters.assignee) { names.insert(filters.assignee, at: 0) }
-        return RichMenuPicker(selection: $filters.assignee, options: [.init("all", "Anyone", mark: .symbol("user")), .init("none", "Unassigned", mark: .symbol("user-round-x"))]
+        return RichMenuPicker(selection: $filters.assignee, collapsedAt: "all", label: "Assignee", options: [.init("all", "Anyone", mark: .symbol("user-round")), .init("none", "Unassigned", mark: .symbol("user-round-x"))]
                               + names.map { .init($0, $0, mark: .symbol("user-round")) }).fixedSize()
     }
 
     private var sortPicker: some View {
-        RichMenuPicker(selection: $filters.sort, options: [
+        RichMenuPicker(selection: $filters.sort, collapsedAt: "usual", label: "Sort", options: [
             .init("usual", "Usual order", mark: .symbol("arrow-up-down")), .init("due", "By due date", mark: .symbol("calendar-clock")),
             .init("updated", "By last updated", mark: .symbol("clock")), .init("priority", "By priority", mark: .symbol("signal-high")),
             .init("title", "By title", mark: .symbol("arrow-down-a-z"))
@@ -404,8 +404,10 @@ struct TasksScreen: View {
         } label: {
             HStack(spacing: 6) {
                 Lucide("bookmark", size: 14).foregroundStyle(Theme.secondary)
-                Text(current?.name ?? "Views").lineLimit(1)
-                Lucide("chevron-down", size: 12).foregroundStyle(Theme.tertiary)
+                if let current {
+                    Text(current.name).lineLimit(1)
+                    Lucide("chevron-down", size: 12).foregroundStyle(Theme.tertiary)
+                }
             }
             // Drawn as the pickers beside it are, a hairline box.
             .font(Theme.body).foregroundStyle(Theme.primary)
@@ -449,18 +451,26 @@ struct TasksScreen: View {
         assignees = await people ?? assignees
     }
 
-    /// The filters beyond state and source: one row that scrolls sideways, so it fits a phone and a Mac window alike.
+    /// Every filter, in one row that scrolls sideways (so it fits a phone and a Mac window alike). A filter with nothing chosen is just its
+    /// icon and opens into its value once one is chosen; the search is one too, and opens into its field.
     private var filterRow: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
+                SearchChip(prompt: "Filter tasks", text: $filters.query)
+                statePicker
+                sourcePicker
                 clientPicker
                 projectPicker
                 duePicker
                 priorityPicker
                 assigneePicker
-                OptionChip(title: "Unplanned", icon: "calendar-off", on: filters.unplanned, label: "Unplanned tasks only") { filters.unplanned.toggle() }
-                    .help("Only tasks with no day planned")
                 sortPicker
+                OptionChip(title: filters.focusOnly ? "Focus" : nil, icon: "target", on: filters.focusOnly, label: "Focus tasks only") { filters.focusOnly.toggle() }
+                    .help("Focus tasks only")
+                OptionChip(title: filters.staleOnly ? "Stale" : nil, icon: "hourglass", on: filters.staleOnly, label: "Stale tasks only") { filters.staleOnly.toggle() }
+                    .help("Stale tasks only: no activity for a while")
+                OptionChip(title: filters.unplanned ? "Unplanned" : nil, icon: "calendar-off", on: filters.unplanned, label: "Unplanned tasks only") { filters.unplanned.toggle() }
+                    .help("Only tasks with no day planned")
                 viewsMenu
                 if filters.isSet {
                     Button("Clear") { filters = TaskFilters() }.buttonStyle(.quiet)
@@ -472,21 +482,8 @@ struct TasksScreen: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            // On the Mac the state and source filters are in the window's toolbar; the iPhone and iPad keep them in the title row.
-            PageTitle(title: "Tasks") {
-                #if !os(macOS)
-                HStack(spacing: 8) {
-                    statePicker
-                    sourcePicker
-                    Toggle(isOn: $filters.focusOnly) { Lucide("target") }.toggleStyle(.button).help("Focus tasks only").accessibilityLabel("Focus tasks only")
-                    Toggle(isOn: $filters.staleOnly) { Lucide("hourglass") }.toggleStyle(.button).help("Stale tasks only: no activity for a while").accessibilityLabel("Stale tasks only")
-                }
-                #endif
-            }
-            Hairline()
-            // The filter box is the app's own, in a row of its own as Projects' and Notes' are, not the system's search field in the toolbar
-            // (which sat after Search and New task and read as a second Search).
-            SearchField(prompt: "Filter tasks", text: $filters.query).padding(.horizontal, 14).padding(.vertical, 8)
+            // The title, then one row of filters: the search, state, source and the rest are all in it, on the Mac, the iPad and the iPhone.
+            PageTitle(title: "Tasks") {}
             Hairline()
             filterRow
             Hairline()
@@ -503,24 +500,6 @@ struct TasksScreen: View {
         } message: {
             Text("Keeps these filters and this sort under a name, here, in the launcher and on the web. A name you already use is replaced.")
         }
-        #if os(macOS)
-        .macTrailingToolbar()
-        .toolbar {
-            // Two native groups, each one capsule with hairlines between its parts, as Upcoming's pickers and `‹ Today ›` are: the menus, then the filters.
-            ToolbarItemGroup(placement: .principal) {
-                ControlGroup {
-                    statePicker
-                    sourcePicker
-                }
-                ControlGroup {
-                    Toggle(isOn: $filters.focusOnly) { Lucide("target", size: 16) }
-                        .help("Focus tasks only").accessibilityLabel("Focus tasks only")
-                    Toggle(isOn: $filters.staleOnly) { Lucide("hourglass", size: 16) }
-                        .help("Stale tasks only: no activity for a while").accessibilityLabel("Stale tasks only")
-                }
-            }
-        }
-        #endif
     }
 }
 

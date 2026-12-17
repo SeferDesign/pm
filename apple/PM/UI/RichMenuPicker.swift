@@ -40,6 +40,10 @@ struct RichMenuPicker<Value: Hashable>: View {
     }
 
     @Binding var selection: Value
+    /// The value that means "no filter" in a row of filters: while it is chosen the field shrinks to the mark of that choice alone (no title, no
+    /// arrow), and opens into the full field once something else is. `label` names the field for VoiceOver and the tooltip ("Client").
+    var collapsedAt: Value?
+    var label: String?
     var options: [Option]
     var placeholder = "Choose…"
     /// A list this long (or longer) gets a search field; four choices or fewer are just the rows.
@@ -51,6 +55,7 @@ struct RichMenuPicker<Value: Hashable>: View {
     @State private var open = false
 
     private var chosen: Option? { options.first { $0.value == selection } }
+    private var collapsed: Bool { collapsedAt != nil && collapsedAt == selection && chosen != nil }
 
     @ViewBuilder fileprivate static func markView(_ mark: Mark) -> some View {
         switch mark {
@@ -72,12 +77,12 @@ struct RichMenuPicker<Value: Hashable>: View {
             HStack(spacing: 6) {
                 if let chosen {
                     Self.markView(chosen.mark)
-                    Text(chosen.title).lineLimit(1)
-                    if let detail = chosen.detail, !quiet { Text(detail).font(Theme.small).foregroundStyle(Theme.secondary).lineLimit(1) }
+                    if !collapsed { Text(chosen.title).lineLimit(1) }
+                    if let detail = chosen.detail, !quiet, !collapsed { Text(detail).font(Theme.small).foregroundStyle(Theme.secondary).lineLimit(1) }
                 } else {
                     Text(placeholder).foregroundStyle(Theme.secondary).lineLimit(1)
                 }
-                Lucide("chevron-down", size: 12).foregroundStyle(Theme.tertiary)
+                if !collapsed { Lucide("chevron-down", size: 12).foregroundStyle(Theme.tertiary) }
             }
             .font(quiet ? Theme.small : Theme.body)
             .foregroundStyle(quiet ? Theme.secondary : Theme.primary)
@@ -88,7 +93,9 @@ struct RichMenuPicker<Value: Hashable>: View {
         .buttonStyle(FieldStyle(quiet: quiet))
         .softFocus()
         .opacity(enabled ? 1 : 0.4)
+        .accessibilityLabel(label ?? chosen?.title ?? placeholder)
         .accessibilityValue(chosen?.title ?? placeholder)
+        .help(collapsed ? (label ?? chosen?.title ?? "") : "")
         .accessibilityHint("Opens a list to choose from")
         .picking(isPresented: $open) {
             Chooser(options: options, selection: selection, searchable: options.count >= searchFrom) { value in
