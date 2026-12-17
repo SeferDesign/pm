@@ -3,6 +3,7 @@
 // account making the change, so "start" means "I'm on it". Each change uses the account that reads the project, with
 // the same fallback to other accounts as a sync.
 import { clickupAuthorization } from './sources/clickup.js';
+import { githubHeaders } from './github-headers.js';
 import { linearQuery } from './sources/linear.js';
 import { identify } from './accounts.js';
 import { jiraRequest } from './sources/jira.js';
@@ -33,7 +34,7 @@ async function send(url, { method = 'GET', headers, body, fetch, what }) {
 async function githubChange(task, status, { token, credential, fetch }) {
   if (task.kind === 'pr') throw Object.assign(new Error('Merge or close pull requests on GitHub'), { status: 409, final: true });
   const [repo, number] = String(task.external_id).split('#');
-  const headers = { Accept: 'application/vnd.github+json', Authorization: `Bearer ${token}`, 'User-Agent': 'seferpm', 'X-GitHub-Api-Version': '2022-11-28' };
+  const headers = githubHeaders(token);
   const url = `https://api.github.com/repos/${repo}/issues/${number}`;
   const what = `GitHub ${task.external_id}`;
   if (holdKinds.includes(status)) return pmOnly(task, status, 'GitHub issues have no statuses');
@@ -224,7 +225,7 @@ export const dueWriters = { clickup: clickupDue, linear: linearDue, jira: jiraDu
 
 async function githubBody(task, text, { token, fetch }) {
   const [repo, number] = String(task.external_id).split('#');
-  const headers = { Accept: 'application/vnd.github+json', Authorization: `Bearer ${token}`, 'User-Agent': 'seferpm', 'X-GitHub-Api-Version': '2022-11-28' };
+  const headers = githubHeaders(token);
   await send(`https://api.github.com/repos/${repo}/issues/${number}`, { method: 'PATCH', headers, body: { body: text }, fetch, what: `GitHub ${task.external_id}` });
 }
 
@@ -261,7 +262,7 @@ export const bodyWriters = { github: githubBody, clickup: clickupBody, linear: l
 
 async function githubTitle(task, title, { token, fetch }) {
   const [repo, number] = String(task.external_id).split('#');
-  const headers = { Accept: 'application/vnd.github+json', Authorization: `Bearer ${token}`, 'User-Agent': 'seferpm', 'X-GitHub-Api-Version': '2022-11-28' };
+  const headers = githubHeaders(token);
   await send(`https://api.github.com/repos/${repo}/issues/${number}`, { method: 'PATCH', headers, body: { title }, fetch, what: `GitHub ${task.external_id}` });
 }
 
@@ -333,7 +334,7 @@ export function linearTargetOf(project) {
 
 /** GitHub: the issue joins the parent's sub-issues (it leaves any parent it had, as an issue has only one). Both are issues of repositories the account can write to. */
 async function githubParent(task, parent, { token, fetch }) {
-  const headers = { Accept: 'application/vnd.github+json', Authorization: `Bearer ${token}`, 'User-Agent': 'seferpm', 'X-GitHub-Api-Version': '2022-11-28' };
+  const headers = githubHeaders(token);
   const [repo, number] = String(task.external_id).split('#');
   const [parentRepo, parentNumber] = String(parent.external_id).split('#');
   // The sub-issues API takes the issue's own id, not its number.

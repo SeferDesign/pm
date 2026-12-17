@@ -5,9 +5,9 @@ import { describeRules } from './rule-list.js';
 import { carryOver, dayWrapup } from './wrapup.js';
 import { calendarsFor, loadPlanning, planningZone, savePlanning } from './settings.js';
 import { capacityReport, capacityTasks, relieve } from './capacity.js';
+import { fail } from '../http-error.js';
 import { addProjectToPlan, addTaskToPlan, applyProposal, settleDrafting, createPlan, describePlan, editBlocks, ignoreEvents, rerunPlan, lockPlan, revisePlan, syncCalendars, unlockPlan, clearEventCache, upcomingMeetings, calendarEvents, completedTasks } from './service.js';
 
-const fail = (status, message) => { throw Object.assign(new Error(message), { status }); };
 
 export function planningRoutes({ store, credentialsNow, fetch, google, agentStatus }) {
   const router = Router();

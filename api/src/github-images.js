@@ -3,6 +3,7 @@
 // signed in to GitHub, which the web app's browser often is and the apps never are. pm reads the file with the connected GitHub
 // account (the contents API) and passes it on as a picture, like Linear's (linear-images.js). Only these two kinds of address count.
 import { sniffImage } from './images.js';
+import { githubHeaders } from './github-headers.js';
 
 export const githubImageLimits = { bytes: 15 * 1024 * 1024 };
 
@@ -30,7 +31,7 @@ export function githubImageUrl(value) {
 export async function fetchGithubImage({ repo, ref, path }, token, { fetch = globalThis.fetch } = {}) {
   const address = `https://api.github.com/repos/${repo}/contents/${path.split('/').map(encodeURIComponent).join('/')}?ref=${encodeURIComponent(ref)}`;
   const response = await fetch(address, {
-    headers: { Accept: 'application/vnd.github.raw+json', Authorization: `Bearer ${token}`, 'User-Agent': 'seferpm', 'X-GitHub-Api-Version': '2022-11-28' },
+    headers: githubHeaders(token, 'application/vnd.github.raw+json'),
     signal: AbortSignal.timeout(20_000)
   });
   const fail = (status, message) => Object.assign(new Error(message), { status });

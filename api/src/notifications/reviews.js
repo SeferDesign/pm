@@ -1,6 +1,7 @@
 // Pull requests where someone asked you to review, read with GitHub's search (one request per connected account). pm's own sync
 // only reads what is assigned to you, so a review request, which assigns nothing, has to be asked for.
 import { identify } from '../accounts.js';
+import { githubHeaders } from '../github-headers.js';
 
 const lower = (value) => String(value || '').toLowerCase();
 
@@ -16,7 +17,7 @@ export async function fetchReviewRequests(credentials, repos, { fetch = globalTh
       const { login } = await identify('github', credential, fetch);
       const query = new URLSearchParams({ q: `is:pr is:open archived:false review-requested:${login}`, per_page: '50', sort: 'updated' });
       const response = await fetch(`https://api.github.com/search/issues?${query}`, {
-        headers: { Accept: 'application/vnd.github+json', Authorization: `Bearer ${credential.token}`, 'User-Agent': 'seferpm', 'X-GitHub-Api-Version': '2022-11-28' },
+        headers: githubHeaders(credential.token),
         signal: AbortSignal.timeout(20_000)
       });
       if (!response.ok) continue;

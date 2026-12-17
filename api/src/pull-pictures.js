@@ -2,6 +2,8 @@
 // account that reads the project, like a pull request's standing: they are not kept in pm. A repository's own pictures need GitHub's
 // rendering of the description (`body_html`), which signs their addresses for a few minutes, so they are read when a page opens.
 
+import { githubHeaders } from './github-headers.js';
+
 const entities = { '&amp;': '&', '&lt;': '<', '&gt;': '>', '&quot;': '"', '&#39;': "'" };
 const decode = (text) => String(text).replace(/&(amp|lt|gt|quot|#39);/g, (match) => entities[match]);
 
@@ -26,7 +28,7 @@ export function picturesIn({ body_html: html, body }) {
 /** A pull request's description's pictures, read from GitHub: [{ url, alt }]. */
 export async function readPullPictures(repo, number, { token, fetch = globalThis.fetch }) {
   const response = await fetch(`https://api.github.com/repos/${repo}/pulls/${number}`, {
-    headers: { Accept: 'application/vnd.github.full+json', Authorization: `Bearer ${token}`, 'User-Agent': 'seferpm', 'X-GitHub-Api-Version': '2022-11-28' },
+    headers: githubHeaders(token, 'application/vnd.github.full+json'),
     signal: AbortSignal.timeout(20_000)
   });
   const data = await response.json().catch(() => null);

@@ -8,6 +8,7 @@
 // Every reader answers a list of `{ key, source, ref, title, url, by, excerpt, at, ... }`: `key` is the same for the same mention
 // (and changes when there is a newer one on the same thread), so it can be recorded, announced and dismissed once.
 import { identify } from './accounts.js';
+import { githubHeaders } from './github-headers.js';
 import { linearQuery } from './sources/linear.js';
 import { clickupAuthorization } from './sources/clickup.js';
 
@@ -18,8 +19,6 @@ const clip = (text, length) => (String(text).length > length ? `${String(text).s
 
 /** A comment's text for a line under a title: Markdown noise and runs of blanks gone, shortened. */
 export const excerptOf = (text, length = 240) => clip(String(text || '').replace(/```[\s\S]*?```/g, ' ').replace(/[#>*_`]/g, '').replace(/\s+/g, ' ').trim(), length);
-
-const githubHeaders = (token) => ({ Accept: 'application/vnd.github+json', Authorization: `Bearer ${token}`, 'User-Agent': 'seferpm', 'X-GitHub-Api-Version': '2022-11-28' });
 
 /** The page on github.com for an API address of an issue or a pull request ("…/repos/o/r/pulls/4" is "…/o/r/pull/4"). */
 export function githubPage(apiUrl) {

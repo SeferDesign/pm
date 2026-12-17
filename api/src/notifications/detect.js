@@ -4,11 +4,11 @@
 import { hours } from '../retainer.js';
 
 const clip = (text, length) => (String(text).length > length ? `${String(text).slice(0, length - 1)}…` : String(text));
-const taskUrl = (id) => (id ? `/tasks/${id}` : null);
-const dayLabel = (day) => new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(new Date(`${day}T12:00:00Z`));
-const plural = (count, one, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
+export const taskUrl = (id) => (id ? `/tasks/${id}` : null);
+export const dayLabel = (day) => new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(new Date(`${day}T12:00:00Z`));
+export const plural = (count, one, many = `${one}s`) => `${count} ${count === 1 ? one : many}`;
 /** "Client · Project" for the end of a notification's text. */
-const whereOf = (row) => [row.client_name, row.project_name].filter(Boolean).join(' · ');
+export const whereOf = (row) => [row.client_name, row.project_name].filter(Boolean).join(' · ');
 
 /** A pull request's lowercase logins: who wrote it and who it is assigned to. */
 const peopleOf = (task) => [task.author, ...(task.assignees || [])].filter(Boolean).map((login) => String(login).toLowerCase());

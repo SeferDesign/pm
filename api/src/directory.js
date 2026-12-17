@@ -2,6 +2,7 @@
 // and lists. Read live from GitHub and ClickUp and kept for five minutes, since walking a ClickUp workspace takes a
 // few dozen requests.
 import { clickupAuthorization } from './sources/clickup.js';
+import { githubHeaders } from './github-headers.js';
 import { linearColor, linearQuery } from './sources/linear.js';
 import { jiraRequest, parseJiraToken } from './sources/jira.js';
 import { bitbucketRequest } from './sources/bitbucket.js';
@@ -52,7 +53,7 @@ async function gather(credentials, provider, refresh, load, keyOf) {
 
 export async function listGithubRepos(credentials, { fetch = globalThis.fetch, refresh = false } = {}) {
   const load = async (token) => {
-    const headers = { Accept: 'application/vnd.github+json', Authorization: `Bearer ${token}`, 'User-Agent': 'seferpm', 'X-GitHub-Api-Version': '2022-11-28' };
+    const headers = githubHeaders(token);
     const repos = [];
     for (let page = 1; page <= 10; page += 1) {
       const query = new URLSearchParams({ per_page: '100', page: String(page), sort: 'pushed', affiliation: 'owner,collaborator,organization_member' });
@@ -94,7 +95,7 @@ export async function listBitbucketRepos(credentials, { fetch = globalThis.fetch
  */
 export async function listGithubOwners(credentials, { fetch = globalThis.fetch, refresh = false } = {}) {
   const load = async (token) => {
-    const headers = { Accept: 'application/vnd.github+json', Authorization: `Bearer ${token}`, 'User-Agent': 'seferpm', 'X-GitHub-Api-Version': '2022-11-28' };
+    const headers = githubHeaders(token);
     const me = await getJson('https://api.github.com/user', headers, fetch, 'GitHub account');
     const owners = [{ login: me.login, kind: 'user', avatar_url: me.avatar_url || null }];
     for (let page = 1; page <= 5; page += 1) {

@@ -3,6 +3,7 @@
 // instructions and the rest); until they save one they plan with the shared values, which a credential with no person behind
 // it (the development token) reads and writes.
 import { canonicalTime, toMinutes } from './time.js';
+import { badRequest as fail } from '../http-error.js';
 
 export const defaultPlanning = {
   work_start: '08:30',
@@ -54,7 +55,6 @@ export const defaultPlanning = {
   auto_week_time: '15:00'
 };
 
-const fail = (message) => { throw Object.assign(new Error(message), { status: 400 }); };
 
 /** Fills in what is missing and checks what is there. Throws a 400 for anything that cannot work. */
 export function normalizePlanning(input = {}, { strict = true } = {}) {

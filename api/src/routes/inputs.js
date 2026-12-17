@@ -9,6 +9,7 @@ import { slugify } from '../sources/markdown.js';
 import { validOwner, validRepoName } from '../github-repos.js';
 import { normalizeRhythm } from '../planning/rhythm.js';
 import { retainerPeriods } from '../retainer.js';
+import { HttpError, fail } from '../http-error.js';
 
 // Where ClickUp and Linear task links open: the desktop app (clickup:// or linear://) or the browser.
 export const clickupLinkTargets = ['app', 'web'];
@@ -21,14 +22,7 @@ export const agentOnlineSeconds = 60;
 /** A pick as the web app sees it: the chosen path once there is one. */
 export const presentPick = (launch) => ({ id: launch.id, status: launch.status, path: launch.status === 'done' ? launch.result_url : null, message: launch.message || null });
 
-export class HttpError extends Error {
-  constructor(status, message) {
-    super(message);
-    this.status = status;
-  }
-}
-
-export const fail = (status, message) => { throw new HttpError(status, message); };
+export { HttpError, fail };
 export const text = (value) => (typeof value === 'string' && value.trim() ? value.trim() : null);
 
 export function clientInput(body, { creating }) {

@@ -72,9 +72,17 @@ ENTRYPOINT ["/usr/local/bin/pm-entrypoint.sh"]
 # Invoked directly rather than through npm so Next.js receives container signals.
 CMD ["node", "/app/node_modules/next/dist/bin/next", "dev", "--hostname", "0.0.0.0"]
 
-FROM deps AS web-builder
-ENV NEXT_TELEMETRY_DISABLED=1
+# The build needs only the web app's own packages (dev ones included), not the API's, the MCP server's or the lint tools'.
+FROM node-base AS web-deps
 COPY package.json package-lock.json ./
+COPY api/package.json ./api/package.json
+COPY web/package.json ./web/package.json
+COPY mcp/package.json ./mcp/package.json
+RUN --mount=type=cache,target=/root/.npm \
+	npm ci --include=dev --workspace @seferpm/web --no-audit --no-fund
+
+FROM web-deps AS web-builder
+ENV NEXT_TELEMETRY_DISABLED=1
 COPY web ./web
 WORKDIR /app/web
 RUN --mount=type=cache,target=/app/web/.next/cache \
