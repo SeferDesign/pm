@@ -189,6 +189,8 @@ struct ModelTests {
         let cleared = try json(AppSession.changeBody(status: "waiting", waitingOn: .some(nil), followUpOn: .some(nil)))
         #expect(cleared["waiting_on"] is NSNull && cleared["follow_up_on"] is NSNull)
         #expect(try json(AppSession.changeBody(status: "in_review")).keys.sorted() == ["status"])
+        let again = try json(AppSession.changeBody(followUpOn: .some("2026-12-21"), waitAgain: true))
+        #expect(again.keys.sorted() == ["follow_up_on", "wait_again"] && again["wait_again"] as? Bool == true && again["follow_up_on"] as? String == "2026-12-21")
     }
 
     @Test func theWrapupDecodesWhatIsLeftOverAndWhy() throws {

@@ -23,6 +23,8 @@ struct TaskMenu: View {
         if !onPage {
             Section { Button("Open", icon: "panel-right") { router.select(task) } }
         }
+        // A reply to what the task was waiting on: handled, or wait again.
+        if ReplyOutcomes.applies(to: task) { Section { ReplyMenuItems(task: task) } }
         Section {
             if !task.canChangeStatus {
                 // pm only reads Bitbucket: nothing here changes the task at its source.
@@ -468,6 +470,8 @@ struct TaskDetailBody: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if !sidebar { summary }
                 actionBar
+                // Someone answered what the task was waiting on: handled, or wait again.
+                ReplyOutcomes(task: task)
             }
 
             if task.canEditBody || !(task.body ?? "").isEmpty { TaskDescription(task: task) }

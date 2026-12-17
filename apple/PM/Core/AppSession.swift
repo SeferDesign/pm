@@ -332,8 +332,8 @@ final class AppSession {
         }
     }
 
-    func update(_ task: PMTask, status: String? = nil, focus: Bool? = nil, plannedFor: String?? = nil, dueDate: String?? = nil, body: String?? = nil, project: Int? = nil, parent: Int? = nil, waitingOn: String?? = nil, followUpOn: String?? = nil) async -> PMTask? {
-        let payload = Self.changeBody(status: status, focus: focus, plannedFor: plannedFor, dueDate: dueDate, body: body, project: project, parent: parent, waitingOn: waitingOn, followUpOn: followUpOn)
+    func update(_ task: PMTask, status: String? = nil, focus: Bool? = nil, plannedFor: String?? = nil, dueDate: String?? = nil, body: String?? = nil, project: Int? = nil, parent: Int? = nil, waitingOn: String?? = nil, followUpOn: String?? = nil, waitAgain: Bool = false) async -> PMTask? {
+        let payload = Self.changeBody(status: status, focus: focus, plannedFor: plannedFor, dueDate: dueDate, body: body, project: project, parent: parent, waitingOn: waitingOn, followUpOn: followUpOn, waitAgain: waitAgain)
         do {
             let updated: PMTask = try await client().send("PATCH", "/tasks/\(task.id)", body: payload)
             didChangeData()
@@ -349,6 +349,17 @@ final class AppSession {
             show(.failure, error.localizedDescription)
             return nil
         }
+    }
+
+    /// The reply to a waiting task was dealt with: back to work (the same as Back to work).
+    func handled(_ task: PMTask) async {
+        _ = await update(task, status: "in_progress")
+    }
+
+    /// The reply was read and the wait goes on: still waiting, to follow up in `days` days; the reply stops being new.
+    func waitAgain(_ task: PMTask, days: Int) async {
+        let day = Day.adding(days, to: Day.today())
+        if await update(task, followUpOn: .some(day), waitAgain: true) != nil { show(.success, "Still waiting. Follow up \(Day.short(day))") }
     }
 
     /// Says you have seen that someone assigned this task to you: it stops being listed as new.
@@ -379,8 +390,9 @@ final class AppSession {
     nonisolated static let holdStatuses = ["waiting", "in_review"]
 
     /// The JSON a task change sends: only what is being changed, with `.some(nil)` sent as null.
-    nonisolated static func changeBody(status: String? = nil, focus: Bool? = nil, plannedFor: String?? = nil, dueDate: String?? = nil, body: String?? = nil, project: Int? = nil, parent: Int? = nil, waitingOn: String?? = nil, followUpOn: String?? = nil) -> [String: JSONValue] {
+    nonisolated static func changeBody(status: String? = nil, focus: Bool? = nil, plannedFor: String?? = nil, dueDate: String?? = nil, body: String?? = nil, project: Int? = nil, parent: Int? = nil, waitingOn: String?? = nil, followUpOn: String?? = nil, waitAgain: Bool = false) -> [String: JSONValue] {
         var payload: [String: JSONValue] = [:]
+        if waitAgain { payload["wait_again"] = .bool(true) }
         if let waitingOn { payload["waiting_on"] = waitingOn.map(JSONValue.string) ?? .null }
         if let followUpOn { payload["follow_up_on"] = followUpOn.map(JSONValue.string) ?? .null }
         if let status { payload["status"] = .string(status) }

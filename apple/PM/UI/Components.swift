@@ -285,8 +285,15 @@ struct TaskRow: View {
     }
 
     var body: some View {
-        Group { if isNarrow { phoneBody } else { wideBody } }
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+        VStack(alignment: .leading, spacing: 0) {
+            Group { if isNarrow { phoneBody } else { wideBody } }
+            // A reply to what a task was waiting on: its outcomes under the row (outside the row's combined VoiceOver element, so each is its own button).
+            if ReplyOutcomes.applies(to: task) {
+                ReplyOutcomes(task: task)
+                    .padding(.leading, 14 + (isNarrow ? 22 : TaskRow.leadingColumns + 10)).padding(.trailing, 14).padding(.bottom, 8)
+            }
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
     }
 
     /// In a narrow column (the iPhone, a narrow iPad pane) a task is two lines: its title (which may wrap), then what it belongs to and when.

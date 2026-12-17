@@ -219,11 +219,13 @@ export function tasksRoutes({ credentialsNow, fetch, findClient, findProject, fi
       }
       message = result.message;
       sync(refreshOf(task)).catch(() => {});
-    } else if (body.waiting_on !== undefined || body.follow_up_on !== undefined) {
+    } else if (body.waiting_on !== undefined || body.follow_up_on !== undefined || body.wait_again !== undefined) {
       // Who a waiting task is waiting on, or the day to follow up: pm's own, nothing at the source.
       if (holdOf(task) !== 'waiting') fail(409, 'Only a waiting task has someone it waits on or a day to follow up');
+      // `wait_again` (with the new follow-up day): the reply was read and the wait goes on, so it counts from now and the reply is no longer new.
+      if (body.wait_again !== undefined && (body.wait_again !== true || typeof body.follow_up_on !== 'string')) fail(400, 'wait_again is true, with the follow_up_on day to wait until');
       await store.updateTask(task.id, {
-        hold: 'waiting', ...(!task.hold && { hold_status: task.status }), hold_since: task.hold_since || new Date().toISOString(),
+        hold: 'waiting', ...(!task.hold && { hold_status: task.status }), hold_since: body.wait_again || !task.hold_since ? new Date().toISOString() : task.hold_since,
         ...(body.waiting_on !== undefined && { hold_note: holdNote(body.waiting_on, null) }), ...(body.follow_up_on !== undefined && { follow_up_on: followUp(body.follow_up_on, null) })
       });
     }

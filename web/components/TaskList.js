@@ -23,6 +23,7 @@ import MoveDialog from './MoveDialog.js';
 import { NewNoteDialog } from './NewNoteButton.js';
 import NewTaskDialog from './NewTaskDialog.js';
 import ParentDialog from './ParentDialog.js';
+import ReplyOutcomes from './ReplyOutcomes.js';
 import WaitingDialog from './WaitingDialog.js';
 import { Badge } from './ui/badge.js';
 import { Button } from './ui/button.js';
@@ -301,6 +302,8 @@ function expected(body) {
   if (body.due_date !== undefined) fields.due_date = body.due_date;
   if (body.waiting_on !== undefined) fields.hold_note = body.waiting_on;
   if (body.follow_up_on !== undefined) fields.follow_up_on = body.follow_up_on;
+  // Waiting again after a reply: still waiting, and the reply is no longer new.
+  if (body.wait_again) { fields.hold = 'waiting'; fields.new_reply = false; }
   const status = {
     open: { state: 'open', outcome: null, hold: null },
     in_progress: { state: 'active', hold: null },
@@ -467,6 +470,7 @@ function DetailHeader({ task, links, change, moreMenu, dialogs, body, children }
             </Button>
           )}
           {children}
+          <ReplyOutcomes task={task} change={change} />
           <div className="ml-auto flex items-center gap-1">{moreMenu}</div>
         </div>
       </header>
@@ -592,6 +596,7 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
             {(current.labels || []).slice(0, 4).map((label) => <Badge key={label} variant="outline" className="px-1.5 py-0 text-[11px]">{label}</Badge>)}
             {note}
           </div>
+          {current.new_reply ? <div className="mt-2"><ReplyOutcomes task={current} change={change} /></div> : null}
         </div>
       </div>
       <div className={`task-actions${detail ? ' flex-wrap' : ''}`}>
