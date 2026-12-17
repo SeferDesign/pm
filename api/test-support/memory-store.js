@@ -349,7 +349,7 @@ export class MemoryStore {
   async saveThreads(reports) {
     for (const report of reports) {
       const existing = this.threads.find((thread) => thread.task_id === report.task_id && thread.thread_id === report.thread_id);
-      if (existing) Object.assign(existing, report, { images: report.images?.length ? report.images : existing.images || [], parent_thread_id: report.parent_thread_id ?? existing.parent_thread_id ?? null });
+      if (existing) Object.assign(existing, report, { images: report.images?.length ? report.images : existing.images || [], pulls: report.pulls?.length ? report.pulls : existing.pulls || [], parent_thread_id: report.parent_thread_id ?? existing.parent_thread_id ?? null });
       else this.threads.push({ id: this.threads.length + 1, ...report });
     }
   }
@@ -365,7 +365,7 @@ export class MemoryStore {
       .reverse();
   }
   async listThreads(taskId) {
-    return this.threads.filter((thread) => thread.task_id === taskId).map((thread) => ({ ...thread, manual: Boolean(thread.manual), parent_thread_id: thread.parent_thread_id ?? null, images: thread.images || [] }));
+    return this.threads.filter((thread) => thread.task_id === taskId).map((thread) => ({ ...thread, manual: Boolean(thread.manual), parent_thread_id: thread.parent_thread_id ?? null, images: thread.images || [], pulls: thread.pulls || [] }));
   }
   async listLinkedPullRequests(task) {
     const key = externalKey(task.source, task.external_id);

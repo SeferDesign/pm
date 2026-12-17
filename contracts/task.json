@@ -97,6 +97,16 @@
       "pending_requests": 0,
       "pr_url": "https://github.com/acme/site/pull/9",
       "pr_state": "merged",
+      "pulls": [
+        {
+          "url": "https://github.com/acme/site/pull/14",
+          "state": "open"
+        },
+        {
+          "url": "https://github.com/acme/site/pull/9",
+          "state": "merged"
+        }
+      ],
       "images": [],
       "status_since": null,
       "reason": null,

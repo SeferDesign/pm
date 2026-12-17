@@ -365,6 +365,106 @@ pub fn github_pull_request(shown: &Value) -> Option<(String, String)> {
     Some((pr.get("url")?.as_str()?.to_string(), pr.get("state")?.as_str()?.to_lowercase()))
 }
 
+/// The GitHub pull requests an agent named in its messages, once each, as "https://github.com/owner/repo/pull/N" in the order they were
+/// first mentioned. Only the agent's own messages count: what you wrote may quote anyone's.
+pub fn mentioned_pulls(shown: &Value) -> Vec<String> {
+    const PREFIX: &str = "https://github.com/";
+    let mut found: Vec<String> = Vec::new();
+    for message in shown.get("messages").and_then(Value::as_array).into_iter().flatten().filter(|message| message["role"] == "assistant") {
+        let text = message["text"].as_str().unwrap_or_default();
+        for (at, _) in text.match_indices(PREFIX) {
+            let word: &str = text[at + PREFIX.len()..].split(|c: char| !(c.is_ascii_alphanumeric() || "-_./".contains(c))).next().unwrap_or_default();
+            let parts: Vec<&str> = word.split('/').collect();
+            let number: String = parts.get(3).map(|part| part.chars().take_while(char::is_ascii_digit).collect()).unwrap_or_default();
+            if parts.len() >= 4 && parts[2] == "pull" && !parts[0].is_empty() && !parts[1].is_empty() && !number.is_empty() {
+                let url = format!("{PREFIX}{}/{}/pull/{number}", parts[0], parts[1]);
+                if !found.contains(&url) {
+                    found.push(url);
+                }
+            }
+        }
+    }
+    found
+}
+
+/// "owner/repo" of a GitHub pull request's address, in lower case.
+fn pull_repo(url: &str) -> Option<String> {
+    let rest = url.strip_prefix("https://github.com/")?;
+    let mut parts = rest.split('/');
+    Some(format!("{}/{}", parts.next()?, parts.next()?).to_lowercase())
+}
+
+/// Which of the pull requests an agent named are the thread's own: those in the repo of its pull request (the one T3 or GitHub gave
+/// for the thread), `count` at most (the number T3 says the thread opened), the latest named kept, and always `primary`.
+pub fn thread_pull_urls(mentioned: &[String], primary: &str, count: usize) -> Vec<String> {
+    let repo = pull_repo(primary);
+    let others: Vec<&String> = mentioned.iter().filter(|url| url.as_str() != primary && pull_repo(url) == repo).collect();
+    let keep = count.saturating_sub(1).min(others.len());
+    let mut urls: Vec<String> = others[others.len() - keep..].iter().map(|url| url.to_string()).collect();
+    urls.push(primary.to_string());
+    urls
+}
+
+/// The newest `count` messages of a thread (`t3 thread show --json --messages N`). None when T3 cannot be asked.
+fn thread_messages_of(thread_id: &str, count: usize) -> Option<Value> {
+    let t3 = which("t3")?;
+    let ran = run_command(&t3, &["thread", "show", thread_id, "--json", "--messages", &count.to_string()], None, None).ok()?;
+    serde_json::from_str(ran.stdout.trim()).ok()
+}
+
+/// The pull requests an agent named, by thread, count and the time T3 last touched it.
+static MENTIONED_PULLS: std::sync::Mutex<Vec<(String, Vec<String>)>> = std::sync::Mutex::new(Vec::new());
+
+/// A pull request that is merged or closed stays that way: asked for once.
+static SETTLED_PULLS: std::sync::Mutex<Vec<(String, String)>> = std::sync::Mutex::new(Vec::new());
+
+/// A GitHub pull request's state in lower case ("open", "merged", "closed"), as `gh` reads it. None when `gh` cannot say.
+fn github_pull_state(url: &str) -> Option<String> {
+    if let Some(state) = SETTLED_PULLS.lock().ok().and_then(|known| known.iter().find(|(known, _)| known == url).map(|(_, state)| state.clone())) {
+        return Some(state);
+    }
+    let ran = run_command(which("gh")?, &["pr", "view", url, "--json", "state"], None, None).ok().filter(|ran| ran.ok)?;
+    let state = serde_json::from_str::<Value>(ran.stdout.trim()).ok()?.get("state")?.as_str()?.to_lowercase();
+    if state != "open" && let Ok(mut known) = SETTLED_PULLS.lock() {
+        known.push((url.to_string(), state.clone()));
+    }
+    Some(state)
+}
+
+/// Every pull request a thread opened, as [{ url, state }], newest first: its first one, and the follow-ups made in the same thread
+/// (changes asked for after it was merged). T3 only counts them (`pullRequestCount`), so they are found in what the agent said, and
+/// read at GitHub. Empty when the thread has one at most, or none could be read.
+pub fn thread_pulls(thread_id: &str, shown: &Value, primary: Option<(&str, &str)>) -> Vec<Value> {
+    let thread = shown.get("thread").unwrap_or(shown);
+    let count = thread.get("pullRequestCount").and_then(Value::as_i64).unwrap_or(0);
+    let Some((primary_url, primary_state)) = primary.filter(|_| count > 1) else { return Vec::new() };
+    // What the agent said only changes when T3 touches the thread, so it is read again then and not on every look. 200 messages go back far enough.
+    let key = format!("{thread_id}|{count}|{}", thread.get("updatedAt").and_then(Value::as_str).unwrap_or_default());
+    let known = MENTIONED_PULLS.lock().ok().and_then(|known| known.iter().find(|(known, _)| *known == key).map(|(_, urls)| urls.clone()));
+    let mentioned = match known {
+        Some(urls) => urls,
+        None => {
+            let Some(messages) = thread_messages_of(thread_id, 200) else { return Vec::new() };
+            let urls = mentioned_pulls(&messages);
+            if let Ok(mut known) = MENTIONED_PULLS.lock() {
+                known.retain(|(known, _)| !known.starts_with(&format!("{thread_id}|")));
+                known.push((key, urls.clone()));
+            }
+            urls
+        }
+    };
+    let mut pulls: Vec<(u64, Value)> = Vec::new();
+    for url in thread_pull_urls(&mentioned, primary_url, count as usize) {
+        let state = if url == primary_url { Some(primary_state.to_lowercase()) } else { github_pull_state(&url) };
+        let number = url.rsplit('/').next().and_then(|number| number.parse().ok()).unwrap_or(0);
+        if let Some(state) = state {
+            pulls.push((number, json!({ "url": url, "state": state })));
+        }
+    }
+    pulls.sort_by_key(|(number, _)| std::cmp::Reverse(*number));
+    if pulls.len() < 2 { Vec::new() } else { pulls.into_iter().map(|(_, pull)| pull).collect() }
+}
+
 /// The thread's web link in `t3 thread start --json` output, if it has one.
 pub fn thread_link(output: &str) -> Option<String> {
     let value: Value = serde_json::from_str(output.trim()).ok()?;

@@ -43,16 +43,19 @@ export const reviewerState = (reviewer) => reviewerText[reviewer.state] || 'Revi
 export const pullState = (details) => (details.state === 'merged' ? 'Merged' : details.state === 'closed' ? 'Closed' : details.draft ? 'Draft' : 'Open');
 
 /**
- * Every pull request a task has, once each, for its page: the task itself when it is one, the ones its agents opened (as T3 last
- * said: open, merged or closed) and the open ones that name it. [{ url, state, status, checked_at }], `status` being the checks and
+ * Every pull request a task has, once each, for its page: the task itself when it is one, the ones its agents opened (every one of a
+ * thread's, follow-ups included, as pm last saw them: open, merged or closed) and the open ones that name it. [{ url, state, status, checked_at }], `status` being the checks and
  * review (see `standing`) where pm knows them.
  */
 export function pullRequestsOf(task) {
   const items = new Map();
   const add = (url, fields) => { if (url) items.set(url, { url, state: 'open', status: null, checked_at: null, ...items.get(url), ...fields }); };
   if (task.kind === 'pr') add(task.url, { state: task.state !== 'done' ? 'open' : /merg/i.test(task.status || '') ? 'merged' : 'closed', status: task.pr_status, checked_at: task.updated_at });
+  const stateOf = (state) => (['open', 'merged', 'closed'].includes(state) ? state : 'open');
   for (const thread of task.thread_states || []) {
-    add(thread.pr_url, { state: ['open', 'merged', 'closed'].includes(thread.pr_state) ? thread.pr_state : 'open', checked_at: thread.checked_at });
+    // A thread that was asked for more after its first pull request was merged has opened others: newest first, then the one T3 links to it.
+    for (const pull of thread.pulls || []) add(pull.url, { state: stateOf(pull.state), checked_at: thread.checked_at });
+    add(thread.pr_url, { state: stateOf(thread.pr_state), checked_at: thread.checked_at });
   }
   for (const pull of task.pull_requests || []) add(pull.url, { status: pull.pr_status, checked_at: items.get(pull.url)?.checked_at || pull.updated_at });
   // The task's own view of the one pull request it follows, where the pull request itself is not a task pm keeps.

@@ -9,6 +9,8 @@ nonisolated struct TaskThread: Codable, Hashable, Identifiable, Sendable {
     var status: String?
     var prUrl: String?
     var prState: String?
+    /// Every pull request the thread opened, newest first (follow-ups made in it after the first was merged, SDC-237). `prUrl` is the one T3 links to it.
+    var pulls: [Pull]?
     var checkedAt: String?
     /// Since when the thread has been as it is (T3's last update), and what pm found behind its status ("process", "watch" or "question").
     var statusSince: String?
@@ -17,6 +19,12 @@ nonisolated struct TaskThread: Codable, Hashable, Identifiable, Sendable {
     var manual: Bool?
     /// The thread T3 spawned this one off (a fork, or one an agent started from it, SDC-209): pm follows it for the same task.
     var parentThreadId: String?
+
+    /// One of a thread's pull requests: its address and state ("open", "merged" or "closed").
+    struct Pull: Codable, Hashable, Sendable {
+        var url: String
+        var state: String?
+    }
 
     /// "Running", "Waiting on you", "Idle", "Done": what the thread is doing, in a word.
     var statusText: String {

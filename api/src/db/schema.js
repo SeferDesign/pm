@@ -605,7 +605,10 @@ export const migrations = [
     INDEX project_milestones_project_idx (project_id, due_date),
     INDEX project_milestones_scope_idx (source, scope),
     CONSTRAINT project_milestones_project_fk FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
-  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`]
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`],
+  // Every pull request a thread opened (SDC-237), [{ url, state }] newest first: follow-up questions in a thread that already made and merged
+  // one make more. `pr_url` stays the one T3 links to the thread.
+  [95, 'ALTER TABLE task_threads ADD COLUMN pulls JSON NULL AFTER pr_state']
 ];
 
 // A lock keeps two starting API containers (a blue/green rollout) from running the same migration at once.

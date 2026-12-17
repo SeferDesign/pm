@@ -43,8 +43,8 @@ struct ContractTests {
         #expect(detail.threadStates[0].prText?.hasPrefix("Pull request #9") == true)
         // A thread pm started was not connected by hand: it has no Disconnect.
         #expect(detail.threadStates[0].manual == false)
-        // The pull requests of the page: the agent's, once each, with what T3 last said.
-        #expect(detail.pulls.map(\.number) == ["#9"] && detail.pulls[0].state == "merged" && detail.pulls[0].checkedAt != nil)
+        // The pull requests of the page: the agent's, follow-ups included, once each, newest first, with what pm last saw.
+        #expect(detail.pulls.map(\.number) == ["#14", "#9"] && detail.pulls.map(\.state) == ["open", "merged"] && detail.pulls[0].checkedAt != nil)
     }
 
     @Test func aTaskListsEachPullRequestOnce() throws {
@@ -61,6 +61,18 @@ struct ContractTests {
         #expect(detail.pulls.map(\.number) == ["#9", "#5", "#12"])
         #expect(detail.pulls.map(\.state) == ["open", "merged", "open"])
         #expect(detail.pulls[0].checkedAt == "2026-01-02T00:00:00Z" && detail.pulls[0].status?.review == "approved" && detail.pulls[2].checkedAt == "2026-01-03T00:00:00Z")
+    }
+
+    @Test func aThreadsFollowUpPullRequestsAreListedNewestFirst() throws {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let detail = try decoder.decode(TaskDetail.self, from: Data(##"""
+        {"id":1,"title":"Fix","source":"github","state":"active","focus":false,"kind":"issue",
+         "thread_states":[{"id":1,"thread_id":"a","pr_url":"https://github.com/acme/site/pull/9","pr_state":"merged","checked_at":"2026-01-02T00:00:00Z",
+                           "pulls":[{"url":"https://github.com/acme/site/pull/14","state":"open"},{"url":"https://github.com/acme/site/pull/9","state":"merged"}]}]}
+        """##.utf8))
+        #expect(detail.pulls.map(\.number) == ["#14", "#9"])
+        #expect(detail.pulls.map(\.state) == ["open", "merged"])
     }
 
     @Test func projectsAndClientsDecode() throws {

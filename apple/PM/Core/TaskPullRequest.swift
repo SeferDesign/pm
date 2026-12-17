@@ -17,7 +17,7 @@ nonisolated struct TaskPullRequest: Hashable, Identifiable, Sendable {
 
     var stateText: String { state == "merged" ? "Merged" : state == "closed" ? "Closed" : "Open" }
 
-    /// Every pull request a task has, once each: the task itself when it is one, the ones its agents opened (as T3 last said) and the open
+    /// Every pull request a task has, once each: the task itself when it is one, the ones its agents opened (every one of a thread's, follow-ups included, as pm last saw them) and the open
     /// ones that name it. The same list the web page shows.
     static func of(_ detail: TaskDetail) -> [TaskPullRequest] {
         let task = detail.task
@@ -33,9 +33,17 @@ nonisolated struct TaskPullRequest: Hashable, Identifiable, Sendable {
                 $0.checkedAt = task.updatedAt
             }
         }
+        func known(_ state: String?) -> String { ["open", "merged", "closed"].contains(state ?? "") ? state! : "open" }
         for thread in detail.threadStates {
+            // A thread asked for more after its first pull request was merged has opened others: newest first, then the one T3 links to it.
+            for pull in thread.pulls ?? [] {
+                add(pull.url) {
+                    $0.state = known(pull.state)
+                    $0.checkedAt = thread.checkedAt
+                }
+            }
             add(thread.prUrl) {
-                $0.state = ["open", "merged", "closed"].contains(thread.prState ?? "") ? thread.prState! : "open"
+                $0.state = known(thread.prState)
                 $0.checkedAt = thread.checkedAt
             }
         }

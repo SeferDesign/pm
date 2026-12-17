@@ -87,6 +87,22 @@ test('the agent reports what it sees of a task\'s threads, and tasks show it', a
   assert.equal((await inject(app, { url: '/v1/tasks/1', headers: auth })).json().thread_status, null);
 });
 
+test('every pull request a thread opened is kept and offered with the task, a report without any leaving them as they were', async () => {
+  const { default: inject } = await import('light-my-request');
+  const { createApp } = await import('../src/app.js');
+  const store = new MemoryStore();
+  const client = await store.createClient({ slug: 'acme', name: 'Acme' });
+  await store.upsertTask({ client_id: client.id, project_id: null, source: 'linear', scope: 's', seen_at: 'z', state: 'open', status: 'x', external_id: 'ENG-1', title: 'Fix', kind: 'issue' });
+  const app = createApp({ store, apiAccessToken: 't', settings: {} });
+  const auth = { authorization: 'Bearer t' };
+  const report = (extra) => inject(app, { method: 'POST', url: '/v1/threads/report', headers: auth, payload: { threads: [{ task_id: 1, thread_id: 'th', link: 'https://app.t3.codes/threads/env/th', status: 'idle', pr_url: 'https://github.com/acme/site/pull/14', pr_state: 'open', ...extra }] } });
+  const pulls = async () => (await inject(app, { url: '/v1/tasks/1', headers: auth })).json().thread_states[0].pulls;
+  await report({ pulls: [{ url: 'https://github.com/acme/site/pull/14', state: 'OPEN' }, { url: 'https://github.com/acme/site/pull/9', state: 'merged' }, { url: 'https://github.com/acme/site/pull/9', state: 'closed' }, { url: 'javascript:alert(1)', state: 'open' }, { url: 'https://github.com/acme/site/pull/2', state: 'odd' }] });
+  assert.deepEqual(await pulls(), [{ url: 'https://github.com/acme/site/pull/14', state: 'open' }, { url: 'https://github.com/acme/site/pull/9', state: 'merged' }, { url: 'https://github.com/acme/site/pull/2', state: 'open' }]);
+  await report({});
+  assert.equal((await pulls()).length, 3);
+});
+
 test('a thread T3 spawned off one pm follows is followed for the same task, with the thread it came from', async () => {
   const { default: inject } = await import('light-my-request');
   const { createApp } = await import('../src/app.js');

@@ -291,6 +291,13 @@ fn thread_state(api: &Api, task: i64, thread: &str, link: &str, shown: &Value, f
         report["pr_url"] = json!(url);
         report["pr_state"] = json!(state);
     }
+    // Follow-up questions in a thread that already made a pull request make more of them: all of the thread's, newest first.
+    if let (Some(url), Some(state)) = (report["pr_url"].as_str(), report["pr_state"].as_str()) {
+        let pulls = launch::thread_pulls(thread, shown, Some((url, state)));
+        if !pulls.is_empty() {
+            report["pulls"] = json!(pulls);
+        }
+    }
     // T3 calls a thread idle as soon as its turn ends. A command the agent started that is still running (a build, a test
     // run, a dev server) is what it waits on then, not you: it counts as working, with that as the reason.
     if report["status"] == "idle"
