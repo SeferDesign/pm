@@ -86,4 +86,86 @@ export const pmNotesMethods = {
     if (result.affectedRows) launchWaiter.wake();
     return result.affectedRows > 0;
   },
+
+  // ---- Meeting follow-through (the Workflows): which meeting notes still wait for their action items to be gone through.
+
+  /** The follow-up row of live notes, newest first. `status` narrows it to `pending`, `done` or `skipped`. */
+  async listMeetingFollowUps({ status } = {}) {
+    const rows = await this.query(`SELECT f.* FROM meeting_followups f JOIN pm_notes n ON n.id = f.note_id AND n.deleted = FALSE
+      ${status ? 'WHERE f.status = ?' : ''} ORDER BY f.created_at DESC, f.note_id DESC`, status ? [status] : []);
+    return rows.map(presentFollowUp);
+  },
+
+  async getMeetingFollowUp(noteId) {
+    const [row] = await this.query('SELECT * FROM meeting_followups WHERE note_id = ?', [Number(noteId) || 0]);
+    return row ? presentFollowUp(row) : null;
+  },
+
+  /**
+   * Makes the note one that waits for a follow-up (`pending`) when it has no row; a row that is there is kept as it is, so a meeting
+   * already followed up on is not asked about again. `finish` sets how it ended.
+   */
+  async ensureMeetingFollowUp(noteId) {
+    await this.pool.query('INSERT IGNORE INTO meeting_followups (note_id) VALUES (?)', [Number(noteId)]);
+    return this.getMeetingFollowUp(noteId);
+  },
+
+  async finishMeetingFollowUp(noteId, { status, tasks_created = 0, recap = false }) {
+    await this.ensureMeetingFollowUp(noteId);
+    await this.pool.query(`UPDATE meeting_followups SET status = ?, tasks_created = tasks_created + ?, recap_at = IF(?, UTC_TIMESTAMP(), recap_at),
+      done_at = IF(? = 'pending', NULL, UTC_TIMESTAMP()) WHERE note_id = ?`, [status, Number(tasks_created) || 0, recap ? 1 : 0, status, Number(noteId)]);
+    return this.getMeetingFollowUp(noteId);
+  },
 };
+
+// ---- Hand off / pause a client (the Workflows): the record of each pause, so resuming knows what it changed.
+
+const presentPause = (row) => ({
+  id: Number(row.id),
+  client_id: Number(row.client_id),
+  kind: row.kind,
+  starts_on: row.starts_on instanceof Date ? row.starts_on.toISOString().slice(0, 10) : String(row.starts_on).slice(0, 10),
+  ends_on: row.ends_on ? (row.ends_on instanceof Date ? row.ends_on.toISOString().slice(0, 10) : String(row.ends_on).slice(0, 10)) : null,
+  handed_to: row.handed_to ?? null,
+  note_id: row.note_id == null ? null : Number(row.note_id),
+  status: row.status,
+  decisions: typeof row.decisions === 'string' ? JSON.parse(row.decisions) : row.decisions ?? [],
+  created_at: row.created_at,
+  resumed_at: row.resumed_at ?? null
+});
+
+Object.assign(pmNotesMethods, {
+  async createClientPause({ client_id, kind, starts_on, ends_on = null, handed_to = null, note_id = null, decisions = [] }) {
+    const [result] = await this.pool.query(`INSERT INTO client_pauses (client_id, kind, starts_on, ends_on, handed_to, note_id, decisions, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP())`, [client_id, kind, starts_on, ends_on, handed_to, note_id, JSON.stringify(decisions)]);
+    return this.getClientPause(result.insertId);
+  },
+
+  async getClientPause(id) {
+    const [row] = await this.query('SELECT * FROM client_pauses WHERE id = ?', [Number(id) || 0]);
+    return row ? presentPause(row) : null;
+  },
+
+  /** Newest first. `status` is `open` or `resumed`; `clientId` narrows it to one client. */
+  async listClientPauses({ clientId, status } = {}) {
+    const where = [];
+    const values = [];
+    if (clientId !== undefined && clientId !== null) { where.push('client_id = ?'); values.push(Number(clientId)); }
+    if (status) { where.push('status = ?'); values.push(status); }
+    return (await this.query(`SELECT * FROM client_pauses ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY created_at DESC, id DESC`, values)).map(presentPause);
+  },
+
+  async resumeClientPause(id) {
+    await this.pool.query("UPDATE client_pauses SET status = 'resumed', resumed_at = UTC_TIMESTAMP() WHERE id = ? AND status = 'open'", [Number(id) || 0]);
+    return this.getClientPause(id);
+  }
+});
+
+const presentFollowUp = (row) => ({
+  note_id: Number(row.note_id),
+  status: row.status,
+  tasks_created: Number(row.tasks_created),
+  recap_at: row.recap_at ?? null,
+  created_at: row.created_at,
+  done_at: row.done_at ?? null
+});

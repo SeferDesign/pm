@@ -110,7 +110,7 @@ export function readSyncReport(body, now = new Date()) {
 }
 
 /** A note as the API shows it, with its ties. `content` only when asked for (lists leave it out). */
-export function presentNote(note, { clients = [], projects = [], tasks = [], content = true, synced = null } = {}) {
+export function presentNote(note, { clients = [], projects = [], tasks = [], content = true, synced = null, followUps = null } = {}) {
   const client = note.client_id ? clients.find((item) => item.id === Number(note.client_id)) : null;
   const project = note.project_id ? projects.find((item) => item.id === Number(note.project_id)) : null;
   const task = note.task_id ? tasks.find((item) => item.id === Number(note.task_id)) : null;
@@ -128,6 +128,8 @@ export function presentNote(note, { clients = [], projects = [], tasks = [], con
     client: client ? { id: client.id, slug: client.slug, name: client.name, color: client.color ?? null } : null,
     project: project ? { id: project.id, name: project.name } : null,
     task: task ? { id: task.id, title: task.title, external_id: task.external_id, source: task.source } : null,
+    // A meeting note's follow-through: `pending` until its action items have been gone through (`done`) or skipped. Null for every other note.
+    follow_up: followUps?.get(Number(note.id))?.status ?? null,
     created_at: note.created_at,
     updated_at: note.updated_at
   };
@@ -190,7 +192,7 @@ export const noteTasksSchema = {
   }
 };
 
-const noteTasksSystem = `You turn a passage from someone's working notes into tasks for their task tracker.
+export const noteTasksSystem = `You turn a passage from someone's working notes into tasks for their task tracker.
 Read the whole passage and find every distinct piece of work it asks for, wherever it appears: a task list, a checkbox, a line in
 a discussion ("I'll send the quote"), a decision that needs doing. One task per piece of work; one is fine when there is one.
 The same work is often said more than once (discussed in the notes, then listed under Action items). Return it once, never twice.
@@ -246,6 +248,8 @@ export function noteTasksRequest({ selection, note = null, project = null, model
 // What makes two titles the same work: the words, ignoring case, punctuation and a few filler words.
 export const sameWork = (title) => title.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').replace(/\b(?:the|a|an|to|please)\b/g, ' ').replace(/\s+/g, ' ').trim();
 
+const dayOrNull = (value) => (/^\d{4}-\d{2}-\d{2}$/.test(String(value ?? '')) && !Number.isNaN(Date.parse(`${value}T12:00:00Z`)) ? String(value) : null);
+
 const mergedBody = (first, second) => {
   if (!second || first.includes(second)) return first;
   if (!first || second.includes(first)) return second;
@@ -262,15 +266,17 @@ export function readNoteTasks(output) {
   for (const item of list) {
     const title = String(item?.title ?? '').replace(/\s+/g, ' ').trim().slice(0, 500);
     if (!title) continue;
-    const task = { title, body: String(item?.body ?? '').trim(), action: item?.from_action_items === true };
+    const task = { title, body: String(item?.body ?? '').trim(), action: item?.from_action_items === true, due_date: dayOrNull(item?.due_date), waiting_on: String(item?.waiting_on ?? '').replace(/\s+/g, ' ').trim().slice(0, 120) };
     const key = sameWork(title) || title.toLowerCase();
     const earlier = kept.get(key);
     if (!earlier) { kept.set(key, task); continue; }
     const [winner, other] = task.action && !earlier.action ? [task, earlier] : [earlier, task];
-    kept.set(key, { ...winner, body: mergedBody(winner.body, other.body) });
+    kept.set(key, { ...winner, body: mergedBody(winner.body, other.body), due_date: winner.due_date ?? other.due_date, waiting_on: winner.waiting_on || other.waiting_on });
   }
   const tasks = [...kept.values()];
-  return [...tasks.filter((task) => task.action), ...tasks.filter((task) => !task.action)].slice(0, noteTasksMost).map(({ title, body }) => ({ title, body }));
+  // `due_date` and `waiting_on` are hints, only there when the note says them (a meeting's follow-through asks for them): the person confirms or clears each.
+  return [...tasks.filter((task) => task.action), ...tasks.filter((task) => !task.action)].slice(0, noteTasksMost)
+    .map(({ title, body, due_date: dueDate, waiting_on: waitingOn }) => ({ title, body, ...(dueDate && { due_date: dueDate }), ...(waitingOn && { waiting_on: waitingOn }) }));
 }
 
 // ------------------------------------------------------------------------------------------------- call transcripts

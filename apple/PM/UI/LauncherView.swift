@@ -17,6 +17,10 @@ struct LauncherItem: Identifiable, Hashable {
         /// The Tasks page, showing what is waiting on someone else.
         case waitingOnOthers
         case goTo(Route)
+        /// A meeting's follow-through (its action items, a recap): the note given, else the Notes page.
+        case followUp(Int?)
+        /// Hand Off or Pause a Client: on the client given, else one to choose (a paused client opens on Resume).
+        case handOff(String?)
         /// Decision mode (SDC-241): Needs Me one item at a time, in a sheet.
         case decide
         /// Push the lowest-ranked work off an overbooked day or week to the next day with room.
@@ -74,6 +78,8 @@ final class LauncherModel {
     /// What `results` is the answer to, so an answer for an earlier query is not shown against a later one.
     private var resultsQuery = ""
     private var todaysPlan: Plan?
+    /// Whether a week plan exists for the week the Start of Week line is about (read only on the days that line can show).
+    private var weekPlanned = true
     private var todaysEvents: [CalendarEvent] = []
     private(set) var message: String?
     /// Where "Snooze…" is: choosing the task, then the day. Reset with the launcher.
@@ -157,9 +163,11 @@ final class LauncherModel {
         let revision = session.revision
         async let plan = Self.plan(session)
         async let events = Self.events(session)
-        let (foundPlan, foundEvents) = await (plan, events)
+        async let weekPlan = Self.weekPlanned(session)
+        let (foundPlan, foundEvents, foundWeek) = await (plan, events, weekPlan)
         todaysPlan = foundPlan
         todaysEvents = foundEvents
+        weekPlanned = foundWeek
         loadedAt = .now
         loadedRevision = revision
         rebuild()
@@ -172,6 +180,13 @@ final class LauncherModel {
         guard let listing = try? await session.get("/plans", query: ["date": today, "kind": "day"]) as [PlanListing],
               let newest = listing.filter({ $0.status != "discarded" }).max(by: { $0.id < $1.id }) else { return nil }
         return try? await session.get("/plans/\(newest.id)") as Plan
+    }
+
+    /// Whether the week the Start of Week line is about already has a plan. True (so no line) on the days the line does not show, with no request.
+    private static func weekPlanned(_ session: AppSession) async -> Bool {
+        guard let monday = StartOfWeekLine.week() else { return true }
+        let listing = (try? await session.get("/plans", query: ["date": monday, "kind": "week"]) as [PlanListing]) ?? []
+        return listing.contains { $0.status != "discarded" }
     }
 
     /// Today's events on the calendars you plan with, the earliest first.
@@ -224,6 +239,13 @@ final class LauncherModel {
         LauncherItem(id: "cmd-\(id)", section: section, title: title, subtitle: subtitle, trailing: trailing, icon: icon, tint: tint, kind: .command(command), keywords: keywords)
     }
 
+    /// "Resume Acme" for each client that is paused or handed off (listed when you type, since the empty state has its own line for the ones that ended).
+    private var resumeCommands: [LauncherItem] {
+        (Shared.session.overview?.workflows?.paused ?? []).map { pause in
+            line("resume-\(pause.client.slug)", "Create", "Resume \(pause.client.name)", pause.endsOn.map { "Paused until \(Day.short($0))" } ?? "Paused", icon: "play", keywords: "pause paused away back handover", .handOff(pause.client.slug))
+        }
+    }
+
     private var commands: [LauncherItem] {
         let session = Shared.session
         let planned = todaysPlan.map { !$0.isDrafting } ?? false
@@ -232,6 +254,14 @@ final class LauncherModel {
         list.append(line("new-meeting", "Create", "New Meeting", "A note for the meeting, tied to the client or project", icon: "handshake", keywords: "add create note agenda call", .goTo(.meeting)))
         list.append(line("scope-project", "Create", "Scope a Project", "AI proposes tasks and milestones from a brief", icon: "ruler", keywords: "brief email transcript call estimate milestones proposal plan project tasks", .goTo(.scope)))
         list.append(line("onboard-client", "Create", "Onboard Client", "Set up a new client or project, in Linear too", icon: "rocket", keywords: "add create new project onboarding", .goTo(.onboarding)))
+        // A workflow like the two above: the follow-ups that are due, one at a time. Its line says how many, from the waiting tasks the session holds.
+        let sweepDue = WaitingSweep.summary(session.waitingTasks)
+        list.append(line("sweep", "Create", "Sweep Follow-ups", sweepDue.map { "\($0.title): chase, snooze, resolve or drop" } ?? "Chase, snooze or close what you are waiting on", icon: "hourglass",
+                            keywords: "waiting follow up chase nudge overdue client hold sweep workflow", .goTo(.waitingSweep)))
+        list.append(line("hand-off", "Create", "Hand Off or Pause a Client", "Going away: decide each open task, leave a note", icon: "circle-pause", keywords: "away holiday vacation leave pause handover hand over cover status note", .handOff(nil)))
+        let waitingFollowUps = session.overview?.workflows?.followUps
+        list.append(line("follow-up", "Create", "Follow Up on a Meeting", waitingFollowUps.flatMap { $0.count > 0 ? "\($0.count) waiting: \($0.notes.first?.title ?? "")" : nil } ?? "Action items to tasks, and a recap email",
+                         icon: "list-checks", keywords: "meeting notes action items recap email after call", .followUp(waitingFollowUps?.notes.first?.id)))
         if let next = NextTask.pick(session.todayTasks) {
             list.append(line("start-next", "Create", "Start Next Task", next.title, icon: "sparkles", tint: Theme.accent, keywords: "agent work begin go", .startNext))
         }
@@ -250,6 +280,7 @@ final class LauncherModel {
             list.append(line("plan-day", "Agenda", todaysPlan?.isDrafting == true ? "AI is planning today…" : "Plan My Day", "From your calendars and tasks, with AI",
                                 icon: "sparkles", tint: Theme.accent, keywords: "agenda schedule today", .planDay))
         }
+        list.append(line("start-of-week", "Agenda", "Start of Week", "Look ahead, settle what needs a decision, then plan", icon: "sunrise", keywords: "agenda monday kickoff week ahead overbooked retainers", .goTo(.startOfWeek)))
         list.append(line("plan-week", "Agenda", "Plan My Week", "Monday to Friday, around your meetings", icon: "calendar", keywords: "agenda schedule", .planWeek))
         list.append(line("plan-tomorrow", "Agenda", "Plan Tomorrow", icon: "sunrise", keywords: "agenda schedule", .planTomorrow))
         list.append(line("waiting", "Agenda", "Waiting on Others", "Tasks with the client or someone else, and when to follow up", icon: "hourglass", keywords: "agenda client waiting follow up review blocked", .waitingOnOthers))
@@ -277,7 +308,7 @@ final class LauncherModel {
 
     /// The pages of the app, for typing a name and going there. Not listed until you type.
     private var pages: [LauncherItem] {
-        // New Meeting and Onboard Client are Create commands above, and Retainers is one of the Commands.
+        // New Meeting, Onboard Client and Sweep Follow-ups are Create commands above, and Retainers is one of the Commands.
         (Route.sidebarOrder + [.linear] + (Shared.session.needsAttention ? [.attention] : [])).map { route in
             LauncherItem(id: "page-\(route.rawValue)", section: "Go to", title: route.title, subtitle: "Open the page", icon: route.icon, kind: .command(.goTo(route)))
         }
@@ -340,6 +371,20 @@ final class LauncherModel {
             var list: [LauncherItem] = []
             let meetings = upNext.prefix(2)
             list += meetings.map { eventItem($0, section: "Up next") }
+            // A pause whose last day has come: time to resume the client.
+            list += (session.overview?.workflows?.paused ?? []).filter(\.ended).prefix(3).map { pause in
+                LauncherItem(id: "pause-ended-\(pause.pauseId)", section: "Paused clients", title: "\(pause.client.name)'s pause ended: resume", subtitle: pause.endsOn.map { "Paused until \(Day.short($0))" }, icon: "play", tint: Theme.inProgress,
+                             kind: .command(.handOff(pause.client.slug)))
+            }
+            // Meeting notes whose action items have not been gone through.
+            if let waiting = session.overview?.workflows?.followUps, waiting.count > 0 {
+                list.append(LauncherItem(id: "follow-ups-line", section: "Meetings", title: "Meeting notes with no follow-up yet (\(waiting.count))", subtitle: waiting.notes.first?.title, icon: "list-checks", tint: Theme.inProgress,
+                                         kind: .command(.followUp(waiting.notes.first?.id))))
+            }
+            // Monday (or Sunday evening) with no week plan yet.
+            if !weekPlanned, StartOfWeekLine.week() != nil {
+                list.append(LauncherItem(id: "start-of-week-line", section: "Start of week", title: StartOfWeekLine.title(), subtitle: "Look ahead, decide, then plan", icon: "sunrise", tint: Theme.accent, kind: .command(.goTo(.startOfWeek))))
+            }
             // Days booked past what the working day holds, with the one-step fix.
             list += session.overbooked.prefix(2).map { warning in
                 LauncherItem(id: "overbooked-\(warning.id)", section: "Overbooked", title: warning.message, subtitle: warning.suggestion, icon: warning.canMove ? "calendar-arrow-down" : "triangle-alert",
@@ -377,6 +422,11 @@ final class LauncherModel {
             list += unique(overview?.assigned ?? []).map { taskItem($0, section: "Assigned to you") }
             list += unique(session.pullRequests.filter(PullRequestList.needsAttention)).prefix(5).map { taskItem($0, section: "Pull requests to fix") }
             list += unique(overview?.focus ?? []).map { taskItem($0, section: "Focus") }
+            // One line first for the whole pile ("3 follow-ups overdue"), which opens the sweep; then the first few tasks themselves.
+            if let sweep = WaitingSweep.summary(session.waitingTasks) {
+                list.append(LauncherItem(id: "sweep-due", section: "Follow up", title: sweep.title, subtitle: sweep.subtitle, icon: "hourglass",
+                                         tint: sweep.overdue ? Theme.danger : Theme.accent, kind: .command(.goTo(.waitingSweep))))
+            }
             list += unique(session.waitingTasks.filter { $0.followUpDue() }).prefix(5).map { taskItem($0, section: "Follow up") }
             list += unique(session.todayTasks.filter { ($0.scheduledDay ?? "9999") <= Day.today() && !$0.isDone && !$0.isWaiting }).prefix(8).map { taskItem($0, section: "Due or planned") }
             // Pull requests you were asked to review, and what is in review (the overdue ones are above): the rest of what Needs Me lists.
@@ -396,15 +446,20 @@ final class LauncherModel {
             items = list
             return
         }
-        let matching = (commands + pages).filter { ($0.title + " " + ($0.subtitle ?? "") + " " + $0.keywords).lowercased().contains(text) }
+        let matching = (commands + resumeCommands + pages).filter { ($0.title + " " + ($0.subtitle ?? "") + " " + $0.keywords).lowercased().contains(text) }
         // The ones that start with what you typed come first.
         var list = matching.filter { $0.title.lowercased().hasPrefix(text) } + matching.filter { !$0.title.lowercased().hasPrefix(text) }
         list += upNext.filter { $0.title.lowercased().contains(text) }.map { eventItem($0, section: "Today's events") }
         let answered = resultsQuery == text
         list += (answered ? results.tasks : localTasks(text)).map { taskItem($0, section: "Tasks") }
         list += (answered ? results.projects : localProjects(text)).map { LauncherItem(id: "project-\($0.id)", section: "Projects", title: $0.name, subtitle: [$0.clientName, $0.targetDate.map { "Target \(Day.short($0))" }].compactMap { $0 }.joined(separator: " · ").nilIfEmpty, icon: "folder-kanban", kind: .project($0)) }
-        if answered { list += results.clients.map { LauncherItem(id: "client-\($0.id)", section: "Clients", title: $0.name, subtitle: nil, icon: "users", kind: .client($0)) } }
+        if answered { list += results.clients.map { LauncherItem(id: "client-\($0.id)", section: "Clients", title: $0.name, subtitle: pausedNote($0.id), icon: "users", kind: .client($0)) } }
         items = list
+    }
+
+    /// "Paused until Dec 24" for a client that is paused or handed off.
+    private func pausedNote(_ clientId: Int) -> String? {
+        Shared.session.overview?.workflows?.paused?.first { $0.client.id == clientId }.map { $0.endsOn.map { "Paused until \(Day.short($0))" } ?? "Paused" }
     }
 
     /// The lines of "Snooze…": which task (what needs you and today's, or what you type), then which day.
@@ -497,6 +552,8 @@ final class LauncherModel {
             switch command {
             case .newTask: close(); presentNewTask(); return
             case .goTo(let route): router.show(route)
+            case .followUp(let note): if let note { router.open(.followUp(note)) } else { router.show(.notes) }
+            case .handOff(let slug): router.clientPauseSlug = slug; router.show(.clientPause)
             case .decide: router.show(.attention); Shared.session.deciding = true
             case .relieve(let warning): router.openPlan(kind: warning.kind == "week" ? "week" : "day", date: warning.day)
             case .waitingOnOthers: router.tasksState = "waiting"; router.show(.tasks)
@@ -534,6 +591,15 @@ final class LauncherModel {
             _ = await session.startNextTask()
         case .goTo(let route):
             router.show(route)
+            close()
+            MainWindow.show()
+        case .followUp(let note):
+            if let note { router.open(.followUp(note)) } else { router.show(.notes) }
+            close()
+            MainWindow.show()
+        case .handOff(let slug):
+            router.clientPauseSlug = slug
+            router.show(.clientPause)
             close()
             MainWindow.show()
         case .decide:

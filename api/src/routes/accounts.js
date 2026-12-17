@@ -6,6 +6,7 @@ import { bitbucketCredential, bitbucketRequest } from '../sources/bitbucket.js';
 import { jiraCredential, jiraRequest, normalizeSite } from '../sources/jira.js';
 import { listBitbucketRepos, listClickupLocations, listClickupWorkspaces, listGithubOwners, listGithubRepos, listJiraLocations, listLinearInitiatives, listLinearLimits, listLinearLocations, listLinearProjects } from '../directory.js';
 import { syncCalendars } from '../planning/service.js';
+import { workflowNotices } from '../workflows/notices.js';
 import { fail, text } from './inputs.js';
 
 export function accountsRoutes({ agentStatus, credentialsNow, fetch, findProject, makeRepo, oauth, prepareRepo, repoLabel, settings, store, sync, useBiz, v1, webhooks }) {
@@ -287,7 +288,7 @@ export function accountsRoutes({ agentStatus, credentialsNow, fetch, findProject
     res.json({ user: { id: user.id, email: user.email, first_name: user.first_name || '', last_name: user.last_name || '', name } });
   });
   v1.get('/overview', async (req, res) => {
-    const [counts, projects, focus, active, sync, agent, agents, assigned] = await Promise.all([
+    const [counts, projects, focus, active, sync, agent, agents, assigned, workflows] = await Promise.all([
       store.taskCounts(),
       store.listProjects({ status: 'active' }),
       store.listTasks({ focus: true, limit: 50 }),
@@ -295,8 +296,9 @@ export function accountsRoutes({ agentStatus, credentialsNow, fetch, findProject
       store.listSyncRuns(),
       agentStatus(),
       store.listTasks({ agents: true, limit: 50 }),
-      store.listTasks({ assigned: true, limit: 50 })
+      store.listTasks({ assigned: true, limit: 50 }),
+      workflowNotices(store)
     ]);
-    res.json({ counts, projects, focus, active, sync, agent, agents, assigned });
+    res.json({ counts, projects, focus, active, sync, agent, agents, assigned, workflows });
   });
 }

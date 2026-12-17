@@ -4,12 +4,13 @@ import SwiftUI
 /// most pressing first. The same answer as the web app's page (`GET /attention`); the sidebar lists it, with a count, only while there is something.
 struct AttentionScreen: View {
     @Environment(AppSession.self) private var session
+    @Environment(AppRouter.self) private var router
     private static let icons = ["agents": "sparkles", "pull_requests": "git-pull-request", "reviews": "eye", "mentions": "message-square", "replies": "message-square", "assigned": "user-round-plus", "woke": "moon", "follow_up": "hourglass", "overdue": "circle-alert", "in_review": "eye"]
     private static let urgent: Set<String> = ["agents", "pull_requests", "overdue"]
 
     var body: some View {
         VStack(spacing: 0) {
-            PageTitle(title: "Needs Me", subtitle: "Agents, pull requests, reviews, mentions, replies, assignments, follow-ups and overdue tasks.") { decideButton }.syncToolbar()
+            PageTitle(title: "Needs Me", subtitle: "Agents, pull requests, reviews, mentions, replies, assignments, follow-ups and overdue tasks.") { decideButton; sweepButton }.syncToolbar()
             Hairline()
             Loaded(load: { session in try await session.get("/attention", query: ["today": Day.today()]) as Attention }) { attention, _ in
                 ScrollView {
@@ -38,6 +39,14 @@ struct AttentionScreen: View {
                     }
                 }
             }
+        }
+    }
+
+    /// The Waiting-on sweep: the follow-ups that are due, one at a time, with a chaser the AI drafts. Only while one is due.
+    @ViewBuilder private var sweepButton: some View {
+        if session.attention.sections.contains(where: { $0.key == "follow_up" }) {
+            Button { router.show(.waitingSweep) } label: { Label("Sweep follow-ups", icon: "hourglass") }
+                .buttonStyle(.quiet).help("Go through the follow-ups that are due, one at a time")
         }
     }
 

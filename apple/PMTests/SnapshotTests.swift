@@ -70,6 +70,26 @@ struct SnapshotTests {
     }
     #endif
 
+    /// The Waiting-on sweep with made-up waiting tasks (handed to the page, so no server is asked).
+    @Test @MainActor func waitingSweep() async throws {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        func waiting(_ id: Int, _ title: String, who: String, client: String, project: String, followUp: Int, since: Int) throws -> PMTask {
+            let json = #"{"id":\#(id),"title":"\#(title)","source":"linear","focus":false,"state":"open","hold":"waiting","hold_note":"\#(who)","hold_since":"\#(ISO8601DateFormatter().string(from: Date().addingTimeInterval(Double(-since) * 86400)))","follow_up_on":"\#(Day.adding(-followUp, to: Day.today()))","client_name":"\#(client)","project_name":"\#(project)"}"#
+            return try decoder.decode(PMTask.self, from: Data(json.utf8))
+        }
+        let tasks = [
+            try waiting(1, "Signed contract for the site rebuild", who: "Dana at Acme", client: "Acme Co", project: "Site rebuild", followUp: 7, since: 14),
+            try waiting(2, "Logo files in vector format", who: "Sam from Globex", client: "Globex", project: "Brand refresh", followUp: 1, since: 6)
+        ]
+        #if os(macOS)
+        for dark in [false, true] { await renderInWindow(WaitingSweepScreen(tasks: tasks), name: "sweep", dark: dark, size: CGSize(width: 760, height: 560)) }
+        await renderInWindow(WaitingSweepScreen(tasks: tasks), name: "sweep-phone", dark: false, size: CGSize(width: 390, height: 760))
+        #else
+        for dark in [false, true] { render(WaitingSweepScreen(tasks: tasks), name: "sweep-phone", dark: dark, size: CGSize(width: 390, height: 700)) }
+        #endif
+    }
+
     @Test @MainActor func permissionsSettings() async {
         let form = Form { PermissionsSection() }.formStyle(.grouped)
         #if os(macOS)
@@ -808,6 +828,34 @@ struct SnapshotTests {
                 #endif
             }
         }
+    }
+
+    /// The launcher's Sweep Follow-ups command and its empty-state line, with made-up waiting tasks (the Create and Follow up sections only).
+    @MainActor @Test func drawsTheLauncherSweepLines() throws {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        func waiting(_ id: Int, _ title: String, who: String, followUp: Int) throws -> PMTask {
+            try decoder.decode(PMTask.self, from: Data(#"{"id":\#(id),"title":"\#(title)","source":"linear","focus":false,"state":"open","hold":"waiting","hold_note":"\#(who)","follow_up_on":"\#(Day.adding(-followUp, to: Day.today()))","client_name":"Acme Co"}"#.utf8))
+        }
+        let before = Shared.session.waitingTasks
+        defer { Shared.session.waitingTasks = before }
+        Shared.session.waitingTasks = [try waiting(1, "Signed contract for the site rebuild", who: "Dana at Acme", followUp: 7), try waiting(2, "Logo files in vector format", who: "Sam from Globex", followUp: 1), try waiting(3, "Confirm the hosting plan", who: "Priya", followUp: 0)]
+        let model = LauncherModel()
+        model.rebuild()
+        let shown = model.items.filter { ["Create", "Follow up"].contains($0.section) }
+        let list = VStack(alignment: .leading, spacing: 0) {
+            ForEach(["Create", "Follow up"], id: \.self) { title in
+                Text(title).font(Theme.tiny.weight(.medium)).foregroundStyle(Theme.tertiary).padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 4)
+                ForEach(shown.filter { $0.section == title }) { item in
+                    LauncherRow(item: item, selected: item.id == "sweep-due", outlined: false, number: nil)
+                }
+            }
+        }
+        #if os(macOS)
+        render(list, name: "launcher-sweep", dark: false, size: CGSize(width: 680, height: 400))
+        #else
+        render(list, name: "launcher-sweep-phone", dark: false, size: CGSize(width: 390, height: 460))
+        #endif
     }
 
     /// Today's sidebar (events, the plan and its buttons) and the new-plan form, which are what the Today page and the Plan page show.

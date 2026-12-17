@@ -34,7 +34,7 @@ function Reason({ children }) {
 }
 
 /** The task's own description, a few lines of it, read when the card shows (the lists do not carry it). */
-function Excerpt({ id }) {
+export function Excerpt({ id }) {
   const [body, setBody] = useState('');
   useEffect(() => {
     let alive = true;

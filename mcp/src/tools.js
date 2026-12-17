@@ -68,6 +68,12 @@ export const tools = [
     request: ({ day: wrapDay }) => ({ path: '/wrapup', query: { day: wrapDay } })
   },
   {
+    name: 'get_week_kickoff', access: 'read', annotations: read, title: 'Look ahead at the week',
+    description: 'The look ahead before planning a week (this one, or next on a weekend, unless given): what each day holds (events, tasks due, overbooked days), what is overdue, the follow-ups and replies waiting for you, tasks with a plan but no due date, and whether a plan for the week exists, with text ready to read. It only reads.',
+    input: { week: day('Any day in the week to look at').optional() },
+    request: ({ week }) => ({ path: '/workflows/start-of-week', query: { week } })
+  },
+  {
     name: 'list_projects', access: 'read', annotations: read, title: 'List projects',
     description: 'List projects with their client, status, repository and open task counts. Defaults to active ones.',
     input: { status: z.enum(['active', 'paused', 'done', 'all']).default('active') },
