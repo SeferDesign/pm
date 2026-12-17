@@ -71,6 +71,19 @@ test('Linear: a project target makes the issue in that project, assigned to you'
   assert.deepEqual([made.json().external_id, made.json().message], ['ENG-5', 'Created ENG-5 in Site']);
 });
 
+test('one trailing period is dropped from a new task\'s title, so a dictated sentence reads as a title', async () => {
+  const { calls, post } = await setup({ github_repos: ['acme/app'] }, { githubToken: 'gh' }, async (url) => {
+    if (url.endsWith('/user')) return ok({ id: 1, login: 'rob' });
+    return ok({ number: 12, title: 'x', state: 'open', html_url: 'https://github.com/acme/app/issues/12', assignees: [], labels: [] }, 201);
+  });
+  for (const [typed, sent] of [['This is a test.', 'This is a test'], ['  Fix v1.2.  ', 'Fix v1.2'], ['Wait for it...', 'Wait for it...'], ['No period', 'No period'], ['Mid. sentence', 'Mid. sentence']]) {
+    assert.equal((await post({ title: typed })).statusCode, 201);
+    assert.equal(calls.at(-1).body.title, sent);
+  }
+  // A title of nothing but a period is no title.
+  assert.equal((await post({ title: ' . ' })).statusCode, 400);
+});
+
 test('a task needs a title and a project that is connected to a source', async () => {
   const { post } = await setup({}, {}, async () => ok({}));
   assert.equal((await post({ title: '  ' })).statusCode, 400);

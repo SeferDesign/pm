@@ -200,7 +200,7 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
     <>
       {controlled ? null : <Button type="button" variant={variant} size={size} onClick={() => setOpen(true)}><Plus aria-hidden="true" /> {label}</Button>}
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-w-2xl gap-0 p-0">
+        <DialogContent draggable className="max-w-2xl gap-0 p-0">
           <DialogTitle className="sr-only">{parent ? 'New Subtask' : 'New Task'}</DialogTitle>
           <DialogDescription className="sr-only">{parent ? 'Created at the same source as the task, next to it, as its subtask.' : 'Created at GitHub, ClickUp or Linear, wherever the project follows its tasks.'}</DialogDescription>
           <form ref={formRef} className={cn('grid', !ready && 'pointer-events-none opacity-0')} onSubmit={(event) => create(event, true)}>

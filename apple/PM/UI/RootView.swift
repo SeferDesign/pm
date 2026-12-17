@@ -302,7 +302,7 @@ private struct Sidebar: View {
         let selected = router.route.sidebarItem == route
         return Button { router.show(route) } label: {
             HStack(spacing: 10) {
-                Lucide(route.icon, size: 14 * Theme.scale).frame(width: 20).foregroundStyle(selected ? Theme.primary : Theme.secondary)
+                Lucide(route.icon, size: 14 * Theme.scale).frame(width: 20).foregroundStyle(selected ? Theme.accent : Theme.secondary)
                 Text(route.title).font(.system(size: 14 * Theme.scale)).foregroundStyle(selected ? Theme.primary : Theme.secondary)
                     .lineLimit(1).minimumScaleFactor(0.8)
                 Spacer(minLength: 4)
@@ -315,7 +315,7 @@ private struct Sidebar: View {
             .padding(.horizontal, 10).frame(height: 32)
             .contentShape(Rectangle())
         }
-        // Selected is the darker fill; the others light up under the pointer.
+        // Selected is the darker fill with the accent on its icon; the others light up under the pointer.
         .buttonStyle(SidebarItemStyle(selected: selected))
     }
 }

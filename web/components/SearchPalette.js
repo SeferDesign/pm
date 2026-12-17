@@ -115,7 +115,7 @@ export default function SearchPalette() {
         <Search aria-hidden="true" /> <span className="hidden sm:inline">Search</span> <kbd className="hidden rounded border border-border px-1 font-mono text-[10px] text-muted-foreground sm:inline">⌘K</kbd>
       </Button>
       <Dialog open={open} onOpenChange={(value) => { setOpen(value); if (!value) { setQuery(''); setResults(null); } }}>
-        <DialogContent className="top-[20%] max-w-xl translate-y-0 gap-3 p-4">
+        <DialogContent draggable className="top-[20%] max-w-xl translate-y-0 gap-3 p-4">
           <DialogTitle className="sr-only">Search</DialogTitle>
           <DialogDescription className="sr-only">Find a task, project, client, or run a command. Use the up and down arrows to move and Enter to choose.</DialogDescription>
           <Input autoFocus value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search tasks, projects, clients…" aria-label="Search"

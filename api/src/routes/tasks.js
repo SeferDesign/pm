@@ -1,4 +1,4 @@
-import { assigneesFor, createSubtask, createTask, destinationsFor, dueDateInput, scopeFor } from '../create.js';
+import { assigneesFor, createSubtask, createTask, destinationsFor, dueDateInput, newTaskTitle, scopeFor } from '../create.js';
 import { bodyWriters, deleters, dueWriters, linearTargetOf, moveWriters, parentWriters, stateForStatus, taskStatuses, titleWriters, writers } from '../writes.js';
 import { providerLabels } from '../accounts.js';
 import { readPullPictures } from '../pull-pictures.js';
@@ -326,7 +326,7 @@ export function tasksRoutes({ credentialsNow, fetch, findClient, findProject, fi
   // Without a destination, the project's first is used (Linear, then ClickUp, then GitHub). due_date (YYYY-MM-DD) is for ClickUp and Linear. The new task is added to pm straight away.
   v1.post('/tasks', async (req, res) => {
     const body = req.body || {};
-    const title = String(body.title ?? '').trim();
+    const title = newTaskTitle(body.title);
     if (!title) fail(400, 'A task needs a title');
     if (title.length > 500) fail(400, 'Keep the title under 500 characters');
     const due = dueDateInput(body.due_date);
