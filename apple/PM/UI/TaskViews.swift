@@ -134,6 +134,21 @@ extension View {
     func taskDeleteConfirmation() -> some View { modifier(TaskDeleteConfirmation()) }
 }
 
+/// A list whose rows leave gently: when the page drops a task (done, snoozed, planned for another day, moved) its row fades out and the ones
+/// below slide up, instead of the list jumping. `value` is what the list shows (its rows' ids); with Reduce Motion the change is immediate.
+private struct RowsLeaving<Value: Equatable>: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    var value: Value
+
+    func body(content: Content) -> some View {
+        content.animation(reduceMotion ? nil : .easeOut(duration: 0.22), value: value)
+    }
+}
+
+extension View {
+    func rowsLeaving<Value: Equatable>(_ value: Value) -> some View { modifier(RowsLeaving(value: value)) }
+}
+
 /// Groups of tasks under headers, each row opening the task beside the list.
 struct TaskSection: Identifiable {
     var title: String
@@ -223,7 +238,8 @@ struct TaskSections: View {
     }
 
     private func list(_ visible: [TaskSection]) -> some View {
-        LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
+        let listed = visible.flatMap { section in section.allTasks.map { "\(section.id)/\($0.id)" } }
+        return LazyVStack(spacing: 0, pinnedViews: [.sectionHeaders]) {
             ForEach(visible) { section in
                 Section {
                     if !isFolded(section) {
@@ -259,6 +275,7 @@ struct TaskSections: View {
                 }
             }
         }
+        .rowsLeaving(listed)
     }
 }
 

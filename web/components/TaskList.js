@@ -15,6 +15,7 @@ import { assigneesText, commentChip, estimateText, priorityLabel, priorityLevel,
 import { EstimateField } from './EstimatePills.js';
 import PullRequestLink from './PullRequestLink.js';
 import { useTaskSelection } from './BulkBar.js';
+import { markActed, useFold, useLeaving } from './useLeaving.js';
 import { PriorityItems, PriorityMark, PriorityMenu } from './PriorityMenu.js';
 import { addDays, nextMonday } from '../lib/schedule.js';
 import { useTaskPreview } from './TaskPreview.js';
@@ -357,7 +358,7 @@ export function useTaskChange(task, { leaveOnDone = false } = {}) {
           : undefined);
       }
       if (leaving) router.push('/');
-      else router.refresh();
+      else { markActed([current.id]); router.refresh(); }
       return true;
     } catch (error) {
       setCurrent((previous) => ({ ...previous, ...undo }));
@@ -373,7 +374,7 @@ export function useTaskChange(task, { leaveOnDone = false } = {}) {
       const result = await apiFetch(`/tasks/${current.id}`, { method: 'DELETE' });
       toast.success(result.message);
       if (leave) router.push(current.client_slug ? `/clients/${current.client_slug}` : '/');
-      else router.refresh();
+      else { markActed([current.id]); router.refresh(); }
       return true;
     } catch (error) {
       toast.error('Could not delete the task', { description: error.message });
@@ -518,20 +519,19 @@ function DetailHeader({ task, links, change, moreMenu, dialogs, body, children }
 /**
  * `depth` indents a subtask under its parent; a subtask shown on its own says what it is part of instead. `detail` is the task's own page: it lays out the title, `children` (more buttons) with Done and Focus, its properties and `body` (the sections under them).
  * `compact` (a half-width column) drops the Start Agent button, which stays in the More menu. `selecting` (a list in select mode) leaves out the row's own buttons: the bar of the selection takes over.
- * `lead` is a control placed before the status circle (End of Day's carry-over checkbox, a list's select mode) and `note` a line of meta added after the chips (why the task is listed).
+ * `leaving` (a task that the list just dropped, kept for a moment) folds the row away. `lead` is a control placed before the status circle (End of Day's carry-over checkbox, a list's select mode) and `note` a line of meta added after the chips (why the task is listed).
  * `highlight` marks what needs attention (late in red, important in amber: Focus, Urgent or High priority), and Today's list also leaves out the day a task is planned for, and any time (the list is already by day, and where a task sits says it).
  */
-export function TaskRow({ task, links, showClient = true, showProject = true, depth = 0, detail = false, highlight = false, compact = false, selecting = false, lead = null, note = null, body = null, children }) {
+export function TaskRow({ task, links, showClient = true, showProject = true, depth = 0, detail = false, highlight = false, compact = false, selecting = false, leaving = false, lead = null, note = null, body = null, children }) {
   const { current, change, started, remove } = useTaskChange(task, { leaveOnDone: detail });
+  const fold = useFold(leaving);
   const urgency = highlight ? urgencyOf(current, today()) : null;
   const reason = urgency === 'important' ? importance(current) : null;
   const [editing, setEditing] = useState(false);
   const [moving, setMoving] = useState(false);
   const [renaming, setRenaming] = useState(false);
-  const [parenting, setParenting] = useState(false);
-  const [subtasking, setSubtasking] = useState(false);
-  const [waiting, setWaiting] = useState(false);
-  const [noting, setNoting] = useState(false);
+  const [parenting, setParenting] = useState(false); const [subtasking, setSubtasking] = useState(false);
+  const [waiting, setWaiting] = useState(false); const [noting, setNoting] = useState(false);
   const canLaunch = Boolean(current.project_repos?.length);
   const repos = current.project_repos;
   const hasThread = Boolean(current.thread_status);
@@ -602,7 +602,7 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
   if (detail) return <DetailHeader task={current} links={links} change={change} moreMenu={moreMenu} dialogs={dialogs} body={body}>{children}</DetailHeader>;
 
   return (
-    <li className="task-row" data-urgency={urgency || undefined} data-snoozed={asleep(current) || undefined} style={depth ? { paddingLeft: `${1 + depth * 1.75}rem` } : undefined}>
+    <li ref={fold} className="task-row" data-urgency={urgency || undefined} data-snoozed={asleep(current) || undefined} data-leaving={leaving || undefined} aria-hidden={leaving || undefined} style={depth ? { paddingLeft: `${1 + depth * 1.75}rem` } : undefined}>
       <div className="flex min-w-0 flex-1 items-start gap-3">
         {lead ? <div className="pt-1">{lead}</div> : null}
         <div className="pt-0.5"><StateButton task={current} onChange={change} /></div>
@@ -694,13 +694,15 @@ export function nestTasks(tasks) {
 
 export default function TaskList({ tasks, links, showClient, showProject, highlight = false, empty = 'Nothing here.', selectable = true }) {
   const { selecting, lead, startButton, bar } = useTaskSelection(tasks ?? []);
-  if (!tasks?.length) return <p className="rounded-lg border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">{empty}</p>;
+  const shown = useLeaving(tasks ?? []);
+  if (!shown.length) return <p className="rounded-lg border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">{empty}</p>;
+  const leavingIds = new Set(shown.filter((row) => row.leaving).map((row) => row.item.id));
   return (
     <div className="grid gap-2">
       {selectable ? startButton : null}
       <ul className="task-list">
-        {nestTasks(tasks).map(({ task, depth }) => (
-          <TaskRow key={`${task.id}-${task.updated_at}`} task={task} links={links} showClient={showClient} showProject={showProject} depth={depth} highlight={highlight} selecting={selecting} lead={lead(task)} />
+        {nestTasks(shown.map((row) => row.item)).map(({ task, depth }) => (
+          <TaskRow key={`${task.id}-${task.updated_at}`} task={task} links={links} showClient={showClient} showProject={showProject} depth={depth} highlight={highlight} selecting={selecting} lead={lead(task)} leaving={leavingIds.has(task.id)} />
         ))}
       </ul>
       {bar}

@@ -1,10 +1,13 @@
+'use client';
+
 import Link from 'next/link';
 import { Clock, Utensils } from 'lucide-react';
 import { blockLabel, blockProjectId } from '../lib/combined.js';
 import { minutesOfLocal } from '../lib/plan.js';
 import { durationText } from '../lib/format.js';
 import { EventRow } from './EventList.js';
-import { TaskRow } from './TaskList.js';
+import TaskRows from './TaskRows.js';
+import { Fold, useLeaving } from './useLeaving.js';
 import { Clocked } from './Clocked.js';
 
 /** A block of the plan: whose time it is ("Client - Project", linking to the project), for how long, and when. */
@@ -53,27 +56,35 @@ function FreeRow({ free }) {
   );
 }
 
+/** What identifies a row of the combined view while its tasks come and go. */
+function rowKey(row) {
+  if (row.kind === 'free') return `free-${row.free.start_local}`;
+  if (row.kind === 'lunch') return 'lunch';
+  if (row.kind === 'event') return `event-${row.event.key}`;
+  return row.kind === 'task' ? `task-${row.task.id}` : `block-${row.block.id}`;
+}
+
 /**
  * Today's combined view: two equal columns, the day's tasks on the left and the plan's blocks on the right, each task beside its own
  * block, with the calendar's events across both (see `combinedRows`). A task shows no client or project here: the block says whose it is.
  */
 export default function CombinedDay({ rows, day, links }) {
+  // A task on its own (no block beside it) takes its whole row with it when it goes; one in a block leaves its block where it is.
+  const shown = useLeaving(rows, { key: rowKey, tasks: (row) => (row.kind === 'task' ? [row.task.id] : []) });
   return (
     <section aria-label="Tasks and plan">
       <div className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">
-        {rows.map((row) => row.kind === 'free' ? (
-          <FreeRow key={`free-${row.free.start_local}`} free={row.free} />
+        {shown.map(({ item: row, leaving }) => row.kind === 'free' ? (
+          <FreeRow key={rowKey(row)} free={row.free} />
         ) : row.kind === 'lunch' ? (
-          <LunchRow key="lunch" lunch={row.lunch} />
+          <LunchRow key={rowKey(row)} lunch={row.lunch} />
         ) : row.kind === 'event' ? (
-          <ul key={`event-${row.event.key}`} className="task-list rounded-none border-0"><EventRow event={row.event} day={day} /></ul>
+          <ul key={rowKey(row)} className="task-list rounded-none border-0"><EventRow event={row.event} day={day} /></ul>
         ) : (
-          <div key={row.kind === 'task' ? `task-${row.task.id}` : `block-${row.block.id}`} className="grid md:grid-cols-2">
-            <ul className="task-list rounded-none border-0">
-              {(row.kind === 'task' ? [row.task] : row.tasks).map((task) => <TaskRow key={`${task.id}-${task.updated_at}`} task={task} links={links} highlight compact showClient={false} showProject={false} />)}
-            </ul>
+          <Fold key={rowKey(row)} leaving={leaving} className="grid md:grid-cols-2">
+            <TaskRows tasks={row.kind === 'task' ? [row.task] : row.tasks} links={links} className="task-list rounded-none border-0" highlight compact showClient={false} showProject={false} />
             {row.kind === 'slot' ? <BlockCell block={row.block} tasks={row.tasks} /> : <div className="hidden bg-muted/40 md:block md:border-l md:border-border" aria-hidden="true" />}
-          </div>
+          </Fold>
         ))}
       </div>
     </section>

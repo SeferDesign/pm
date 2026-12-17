@@ -270,6 +270,18 @@
     @apply flex min-w-0 flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:gap-4;
   }
 
+  /* A row the person just acted on that the list no longer holds folds away: it fades and shrinks to nothing (its height is set by `useFold`)
+     so the rows below slide up instead of jumping. Reduced motion turns the transition into a cut (see the end of this file). */
+  .task-row[data-leaving],
+  [data-leaving].grid {
+    overflow: hidden;
+    pointer-events: none;
+    opacity: 0;
+    padding-block: 0;
+    border-bottom-width: 0 !important;
+    transition: height 240ms ease, opacity 160ms ease, padding 240ms ease;
+  }
+
   /* On Today, a task that is late has a red edge and tint; an important one (focus, urgent, high priority) an amber one. */
   .task-row[data-urgency='overdue'] {
     @apply bg-danger-soft/60 shadow-[inset_3px_0_0_var(--danger)];

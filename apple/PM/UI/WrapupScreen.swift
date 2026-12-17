@@ -90,6 +90,7 @@ struct WrapupContent: View {
                         Hairline()
                     }
                 }
+                .rowsLeaving(wrapup.unfinished.map(\.id))
             }
             Text("Carrying over only changes the day pm keeps for a task. Nothing changes at its source, and events already on your calendar stay as they are.")
                 .font(Theme.small).foregroundStyle(Theme.secondary).padding(.horizontal, 20).padding(.bottom, 16)
