@@ -267,8 +267,9 @@ struct TaskRow: View {
 
     /// Below this the chips no longer fit beside the title on one line.
     static let narrow: CGFloat = 560
-    /// What a wide row spends before its status circle (the priority and source icons and their spacing), which an event's row leaves empty so the two line up.
-    static let leadingColumns: CGFloat = 14 + 10 + 12
+    /// What a wide row spends before its status circle (the priority icon's column, and the source's when the row shows it: Settings → Appearance → Preview),
+    /// which an event's row leaves empty so the two line up. It follows the setting, or the icons would part when the source is turned off.
+    static func leadingColumns(source: Bool) -> CGFloat { source ? 14 + 10 + 12 : 14 }
 
     private var isNarrow: Bool {
         if let width { return width < narrowBelow }
@@ -304,7 +305,7 @@ struct TaskRow: View {
             // A reply to what a task was waiting on: its outcomes under the row (outside the row's combined VoiceOver element, so each is its own button).
             if ReplyOutcomes.applies(to: task) {
                 ReplyOutcomes(task: task)
-                    .padding(.leading, 14 + (isNarrow ? 22 : TaskRow.leadingColumns + 10)).padding(.trailing, 14).padding(.bottom, 8)
+                    .padding(.leading, 14 + (isNarrow ? 22 : TaskRow.leadingColumns(source: preview.shows(.source)) + 10)).padding(.trailing, 14).padding(.bottom, 8)
             }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }

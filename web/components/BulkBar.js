@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { CalendarCheck, CalendarDays, CalendarPlus, Check, FolderInput, Hourglass, Minus, Moon, SignalHigh, Square, SquareCheck, Sunrise, Target, X } from 'lucide-react';
 import { toast } from 'sonner';
@@ -171,18 +171,40 @@ export function useTaskSelection(tasks) {
   return {
     selecting,
     lead: (task) => (selecting ? <input type="checkbox" className="size-4" checked={chosen.has(task.id)} onChange={() => toggle(task.id)} aria-label={`Select ${task.title}`} /> : null),
-    // A button above the rows, at their left edge: outlined and "Select"; filled in while select mode is on (pressing it ends the mode).
+    // The button that turns it on: outlined and "Select", filled in while select mode is on (pressing it ends the mode). Its checkbox icon
+    // sits in the column of the rows' own checkboxes and status circles (the row's 1px border and 1rem of padding, so `pl-4`).
     startButton: open.length > 1 ? (
-      <div>
-        <Button type="button" variant={selecting ? 'default' : 'outline'} size="sm" aria-pressed={selecting} onClick={() => (selecting ? stop() : setSelecting(true))}
-          title={selecting ? 'Stop selecting' : 'Select tasks to change several at once'}>
-          {selecting ? <SquareCheck aria-hidden="true" /> : <Square aria-hidden="true" />} Select
-        </Button>
-      </div>
+      <Button type="button" variant={selecting ? 'default' : 'outline'} size="sm" className="pl-4" aria-pressed={selecting} onClick={() => (selecting ? stop() : setSelecting(true))}
+        title={selecting ? 'Stop selecting' : 'Select tasks to change several at once'}>
+        {selecting ? <SquareCheck aria-hidden="true" /> : <Square aria-hidden="true" />} Select
+      </Button>
     ) : null,
     bar: selecting ? (
       <BulkBar tasks={tasks.filter((task) => chosen.has(task.id))} everyone={everyone} onToggleAll={() => setChosen(everyone ? new Set() : new Set(open.map((task) => task.id)))}
         onFinish={(failed) => (failed.length ? setChosen(new Set(failed)) : stop())} onCancel={stop} />
     ) : null
   };
+}
+
+const SelectionContext = createContext(null);
+
+/**
+ * Lets a page put a list's Select button somewhere other than above the list (the Tasks page puts it in its filter row): wrap the button's
+ * place and the list in it, give it the list's `tasks`, and the list (`TaskList`, which finds the selection here) leaves the button to `SelectButton`.
+ */
+export function TaskSelection({ tasks, children }) {
+  const selection = useTaskSelection(tasks ?? []);
+  return <SelectionContext.Provider value={selection}>{children}</SelectionContext.Provider>;
+}
+
+/** The Select button of the `TaskSelection` it is in (nothing when there are not several tasks to select). */
+export function SelectButton() {
+  return useContext(SelectionContext)?.startButton ?? null;
+}
+
+/** The selection a list uses: the one a page shares through `TaskSelection`, else its own. */
+export function useListSelection(tasks) {
+  const shared = useContext(SelectionContext);
+  const own = useTaskSelection(shared ? [] : tasks);
+  return { ...(shared || own), shared: Boolean(shared) };
 }

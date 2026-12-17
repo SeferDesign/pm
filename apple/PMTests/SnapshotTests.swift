@@ -28,10 +28,10 @@ struct SnapshotTests {
     /// are drawn as they are on screen. The Mac only: the image renderer leaves those blank.
     #if os(macOS)
     @MainActor
-    private func renderInWindow<V: View>(_ view: V, name: String, dark: Bool, size: CGSize) async {
+    private func renderInWindow<V: View>(_ view: V, name: String, dark: Bool, size: CGSize, session: AppSession = Shared.session) async {
         guard let directory = ProcessInfo.processInfo.environment["PM_SNAPSHOTS"] else { return }
         let hosting = NSHostingView(rootView: view.frame(width: size.width, height: size.height).background(Theme.canvas)
-            .environment(Shared.session).environment(Shared.router))
+            .environment(session).environment(Shared.router))
         let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled], backing: .buffered, defer: false)
         window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         window.contentView = hosting
@@ -849,6 +849,12 @@ struct SnapshotTests {
             #if os(macOS)
             await renderInWindow(ScrollView { TaskSections(sections: sections) }, name: "today-list", dark: dark, size: CGSize(width: 900, height: 620))
             await renderInWindow(ScrollView { TaskSections(sections: sections) }, name: "today-list-phone", dark: dark, size: CGSize(width: 390, height: 900))
+            // An event's icon stays under the tasks' status circles whether or not the rows show their source (a session of its own, which nothing refreshes).
+            for shown in [true, false] {
+                let quiet = AppSession(connection: Connection(url: "http://127.0.0.1:1", token: "none"))
+                quiet.taskPreview = TaskPreview().setting(.source, shown: shown)
+                await renderInWindow(ScrollView { TaskSections(sections: sections) }, name: "today-list-source-\(shown ? "on" : "off")", dark: dark, size: CGSize(width: 900, height: 620), session: quiet)
+            }
             #else
             render(ScrollView { TaskSections(sections: sections) }, name: "today-list-ios", dark: dark, size: CGSize(width: 390, height: 900))
             #endif
