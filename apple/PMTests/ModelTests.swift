@@ -451,6 +451,22 @@ struct ModelTests {
         #expect(plan.blocks[0].tasks?.map(\.title) == ["Ship it", "Fix nav"])
     }
 
+    @Test func aPlanByProjectListsTheProjectsItHasNoBlockFor() throws {
+        let json = #"""
+        {"id":4,"kind":"day","by":"project","start_date":"2026-12-09","end_date":"2026-12-09","status":"drafting","source":"rules",
+         "settings":{"work_start":"08:30","work_end":"16:30"},
+         "blocks":[{"id":"b1","task_id":7,"title":"Globex - App","pinned":true,"start_local":"2026-12-09T09:00","end_local":"2026-12-09T10:00","minutes":60,"on_calendar":false}],
+         "deferred":[],"days":[],"candidates":[],"problems":[],
+         "projects":[{"key":"p3","project_id":3,"client_id":1,"title":"Acme - Site","client":"Acme","project":"Site","client_color":"#ff0000","open":2},{"key":"c5","project_id":null,"client_id":5,"title":"Initech","open":1}]}
+        """#
+        let plan = try decoder.decode(Plan.self, from: Data(json.utf8))
+        #expect(plan.blocks[0].pinned == true)
+        #expect(plan.projects?.map(\.key) == ["p3", "c5"])
+        #expect(plan.projects?[0].projectId == 3)
+        #expect(plan.projects?[1].projectId == nil)
+        #expect(plan.projects?[1].clientId == 5)
+    }
+
     @Test func planDecodes() throws {
         let json = #"""
         {"id":3,"kind":"day","start_date":"2026-12-09","end_date":"2026-12-09","status":"proposed","source":"rules","summary":"1 block","note":null,

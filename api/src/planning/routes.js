@@ -5,7 +5,7 @@ import { describeRules } from './rule-list.js';
 import { carryOver, dayWrapup } from './wrapup.js';
 import { calendarsFor, loadPlanning, planningZone, savePlanning } from './settings.js';
 import { capacityReport, capacityTasks, relieve } from './capacity.js';
-import { addTaskToPlan, applyProposal, settleDrafting, createPlan, describePlan, editBlocks, ignoreEvents, rerunPlan, lockPlan, revisePlan, syncCalendars, unlockPlan, clearEventCache, upcomingMeetings, calendarEvents, completedTasks } from './service.js';
+import { addProjectToPlan, addTaskToPlan, applyProposal, settleDrafting, createPlan, describePlan, editBlocks, ignoreEvents, rerunPlan, lockPlan, revisePlan, syncCalendars, unlockPlan, clearEventCache, upcomingMeetings, calendarEvents, completedTasks } from './service.js';
 
 const fail = (status, message) => { throw Object.assign(new Error(message), { status }); };
 
@@ -173,7 +173,12 @@ export function planningRoutes({ store, credentialsNow, fetch, google, agentStat
   router.post('/plans/:id/tasks', async (req, res) => {
     const plan = await findPlan(req.params.id);
     if (plan.status === 'drafting') fail(409, 'The AI is still working on this plan');
-    res.json(await describePlan(await deps(req, plan), await addTaskToPlan(await deps(req, plan), plan, Number(req.body?.task_id), { minutes: Number(req.body?.minutes) || null })));
+    const minutes = Number(req.body?.minutes) || null;
+    // A project the plan has no block for yet (ranked or not), or one task.
+    const project = Number.isInteger(req.body?.project_id) ? { projectId: req.body.project_id } : Number.isInteger(req.body?.client_id) ? { clientId: req.body.client_id } : null;
+    res.json(await describePlan(await deps(req, plan), project
+      ? await addProjectToPlan(await deps(req, plan), plan, project, { minutes })
+      : await addTaskToPlan(await deps(req, plan), plan, Number(req.body?.task_id), { minutes })));
   });
 
   // Which calendar events the plan ignores (the full list, by `key`). Their time is free; `rerun` plans again with them.

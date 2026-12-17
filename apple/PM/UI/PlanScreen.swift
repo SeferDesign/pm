@@ -16,7 +16,12 @@ nonisolated struct PlanPatch: Encodable, Sendable {
 }
 
 nonisolated struct InstructionBody: Encodable, Sendable { var instruction: String; var engine: String? = nil }
-nonisolated struct TaskBody: Encodable, Sendable { var taskId: Int }
+/// Adds one task, or (in a plan by project) a project, or a client's work with no project, to a plan: only the one that is set is sent.
+nonisolated struct TaskBody: Encodable, Sendable {
+    var taskId: Int? = nil
+    var projectId: Int? = nil
+    var clientId: Int? = nil
+}
 
 /// Your day or week, planned from your calendars and tasks: propose, edit, approve and book (which creates the calendar events).
 struct PlanScreen: View {
@@ -263,7 +268,8 @@ struct PlanBody: View {
     @State private var edits: [String: BlockChange] = [:]
     @State private var busy: String?
     @State private var instruction = ""
-    @State private var addID: Int?
+    /// What the add menu has chosen: a task's id, or a project's key ("p12", "c3").
+    @State private var addKey: String?
     #if !os(macOS)
     @Environment(\.horizontalSizeClass) private var sizeClass
     private var phone: Bool { sizeClass == .compact }
@@ -304,7 +310,8 @@ struct PlanBody: View {
     @ViewBuilder private var content: some View {
         let current = blocks
         // The quick plan that stands in while the AI works is not shown: its blocks and what did not fit appear once the plan is made.
-        let shown = plan.isDrafting ? [] : current
+        // Locked blocks are not part of it: they stay where they are, so they stay on screen.
+        let shown = plan.isDrafting ? current.filter { $0.pinned == true } : current
         VStack(alignment: .leading, spacing: 14) {
             header(current)
             if let summary = plan.summary, !plan.isDrafting { Text(Clock.localize(summary)).font(Theme.body) }
@@ -350,7 +357,7 @@ struct PlanBody: View {
                 }
                 .padding(10).background(Theme.raised, in: RoundedRectangle(cornerRadius: 6))
             }
-            if plan.isDrafting { Text(plan.deviceRequest == nil ? "AI is planning: the blocks appear when it is done. It needs `pm agent` running." : "The AI model on this device is planning: the blocks appear when it is done.").font(Theme.small).foregroundStyle(Theme.secondary) }
+            if plan.isDrafting { Text(plan.deviceRequest == nil ? "AI is planning: \(shown.isEmpty ? "the blocks" : "the other blocks") appear when it is done. It needs `pm agent` running." : "The AI model on this device is planning: \(shown.isEmpty ? "the blocks" : "the other blocks") appear when it is done.").font(Theme.small).foregroundStyle(Theme.secondary) }
             if current.isEmpty && !plan.isDrafting { Text("Nothing fits. Add a task, or free up time and re-run.").font(Theme.body).foregroundStyle(Theme.secondary) }
 
             if phone {
@@ -493,11 +500,12 @@ struct PlanBody: View {
                     edits[block.id] = edit
                 }
             }
-            if !plan.isLocked, !plan.isDrafting, !availableCandidates(current).isEmpty {
+            let addable = addOptions(current)
+            if !plan.isLocked, !plan.isDrafting, !addable.isEmpty {
                 HStack {
-                    RichMenuPicker(selection: $addID, options: availableCandidates(current).map { .init(Int?.some($0.id), $0.title) }, placeholder: "Add a task…")
-                        .accessibilityLabel("Add a task")
-                    Button("Add") { Task { await add() } }.buttonStyle(.quiet).disabled(addID == nil || busy != nil)
+                    RichMenuPicker(selection: $addKey, options: addable, placeholder: plan.by == "project" ? "Add a project…" : "Add a task…")
+                        .accessibilityLabel(plan.by == "project" ? "Add a project" : "Add a task")
+                    Button("Add") { Task { await add() } }.buttonStyle(.quiet).disabled(addKey == nil || busy != nil)
                 }
             }
         }
@@ -538,8 +546,13 @@ struct PlanBody: View {
         }
     }
 
-    private func availableCandidates(_ current: [PlanBlock]) -> [PlanCandidate] {
-        plan.candidates.filter { candidate in !current.contains { $0.taskId == candidate.id } }
+    /// What can be added: in a plan by project, any project with work that has no block yet (ranked or not, so one the plan did not weigh can
+    /// still be put in); in a plan by task, the tasks worth planning that it has no block for.
+    private func addOptions(_ current: [PlanBlock]) -> [RichMenuPicker<String?>.Option] {
+        if plan.by == "project" {
+            return (plan.projects ?? []).map { .init(String?.some($0.key), $0.title, detail: $0.open == 1 ? "1 open task" : "\($0.open) open tasks", mark: .color(Color(hex: $0.clientColor))) }
+        }
+        return plan.candidates.filter { candidate in !current.contains { $0.taskId == candidate.id } }.map { .init(String?.some(String($0.id)), $0.title) }
     }
 
     // MARK: Actions
@@ -604,12 +617,14 @@ struct PlanBody: View {
     }
 
     private func add() async {
-        guard let id = addID else { return }
-        addID = nil
+        guard let key = addKey else { return }
+        addKey = nil
         let current = blocks
+        let number = Int(key.dropFirst(plan.by == "project" ? 1 : 0))
+        let body = plan.by != "project" ? TaskBody(taskId: number) : key.hasPrefix("p") ? TaskBody(projectId: number) : TaskBody(clientId: number)
         await run("add") {
             if dirty { _ = try await save(current) }
-            return try await session.client().send("POST", "/plans/\(plan.id)/tasks", body: TaskBody(taskId: id))
+            return try await session.client().send("POST", "/plans/\(plan.id)/tasks", body: body)
         }
     }
 
