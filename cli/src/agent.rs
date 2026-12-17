@@ -323,6 +323,27 @@ fn thread_state(api: &Api, task: i64, thread: &str, link: &str, shown: &Value, f
     report
 }
 
+/// How often a finished thread is looked at again (SDC-237: it may have been used for a follow-up since).
+const SETTLED_EVERY: Duration = Duration::from_secs(120);
+
+/// Whether a finished thread is due a look: the first time since the agent started, then every `SETTLED_EVERY`.
+fn settled_is_due(task: i64, thread: &str) -> bool {
+    static LOOKED: Mutex<Vec<((i64, String), Instant)>> = Mutex::new(Vec::new());
+    let Ok(mut looked) = LOOKED.lock() else { return true };
+    let key = (task, thread.to_string());
+    match looked.iter_mut().find(|(known, _)| *known == key) {
+        Some((_, at)) if at.elapsed() < SETTLED_EVERY => false,
+        Some((_, at)) => {
+            *at = Instant::now();
+            true
+        }
+        None => {
+            looked.push((key, Instant::now()));
+            true
+        }
+    }
+}
+
 /// Checks the T3 threads pm started for tasks and reports what it sees (working, waiting for you, a pull request), so
 /// the web app can show it. Quietly does nothing when T3 can't be asked. A thread T3 spawns off one of them (a fork, or one an agent
 /// starts from it) belongs to the same task: it is reported with the thread it came from, and watched from then on, so its state and its
@@ -337,9 +358,19 @@ pub fn watch_threads(api: &Api) -> Result<()> {
     let mut listings: Vec<(String, Option<Value>)> = Vec::new();
     for item in watch.as_array().cloned().unwrap_or_default() {
         let (Some(task), Some(thread), Some(link)) = (item["task_id"].as_i64(), item["thread_id"].as_str(), item["link"].as_str()) else { continue };
+        // A thread that is done is only looked at now and then, to see whether it was used again.
+        let done = item["settled"].as_bool() == Some(true);
+        if done && !settled_is_due(task, thread) {
+            continue;
+        }
         match launch::thread_snapshot(thread) {
             launch::Snapshot::Found(shown) => {
-                reports.push(thread_state(api, task, thread, link, &shown, &mut folders));
+                let report = thread_state(api, task, thread, link, &shown, &mut folders);
+                // Still done, and nothing new to say: no report (it would only touch the time pm last looked).
+                if done && report["status"] == "settled" {
+                    continue;
+                }
+                reports.push(report);
                 let Some(project) = shown["thread"]["projectId"].as_str() else { continue };
                 if !listings.iter().any(|(known, _)| known == project) {
                     listings.push((project.to_string(), launch::project_threads(project)));

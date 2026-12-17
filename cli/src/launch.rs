@@ -334,7 +334,7 @@ mod tests {
         assert_eq!(status(thread(json!({}))), "working");
         assert_eq!(status(thread(json!({ "pendingRequestCount": 2 }))), "needs_you");
         assert_eq!(status(thread(json!({ "status": "completed" }))), "idle");
-        assert_eq!(status(thread(json!({ "settled": true, "pendingRequestCount": 2 }))), "settled");
+        assert_eq!(status(thread(json!({ "settled": true, "status": "completed", "pendingRequestCount": 2 }))), "settled");
         let with_pr = thread_report(1, "t", "https://l", &thread(json!({ "linkedPullRequest": { "url": "https://github.com/a/b/pull/3", "state": "open" } })));
         assert_eq!((with_pr["pr_url"].as_str(), with_pr["pr_state"].as_str(), with_pr["pending_requests"].as_i64()), (Some("https://github.com/a/b/pull/3"), Some("open"), Some(0)));
         assert_eq!(thread_report(1, "t", "https://fallback", &json!({ "thread": {} }))["link"], "https://fallback");
@@ -352,6 +352,10 @@ mod tests {
         // Nothing awaited is just idle; a thread that is running is working with no reason.
         assert_eq!((report("completed", json!([]))["status"].as_str(), report("completed", json!([]))["reason"].as_str()), (Some("idle"), None));
         assert_eq!((report("running", json!([watch]))["status"].as_str(), report("running", json!([build]))["reason"].as_str()), (Some("working"), None));
+        // A thread T3 still calls settled that is running again (used for a follow-up) is working; one that only waits stays done.
+        let settled = |status: &str| thread_report(1, "t", "https://l", &json!({ "thread": { "threadId": "t", "status": status, "settled": true, "pendingRequestCount": 0 } }))["status"].as_str().unwrap().to_string();
+        assert_eq!((settled("running"), settled("completed"), settled("waiting")), ("working".to_string(), "settled".to_string(), "settled".to_string()));
+        assert_eq!(thread_report(1, "t", "https://l", &json!({ "thread": { "status": "running", "archived": true } }))["status"], "settled");
         // A task T3 does not await (a monitor left running) does not hold the thread.
         assert_eq!(report("completed", json!([{ "taskId": "m", "kind": "monitor", "awaited": false }]))["status"], "idle");
     }
