@@ -129,7 +129,7 @@ struct PlanScreen: View {
             Text("Day").tag("day")
             Text("Week").tag("week")
         }
-        .pickerStyle(.segmented).labelsHidden().frame(width: 120)
+        .pickerStyle(.segmented).labelsHidden().fixedSize()
     }
 
     private func step(_ direction: Int) { date = Day.adding(direction * (kind == "week" ? 7 : 1), to: date) }
