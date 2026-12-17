@@ -195,6 +195,7 @@ struct ProjectDetailScreen: View {
 
 struct ClientsScreen: View {
     @Environment(AppRouter.self) private var router
+    @Environment(AppSession.self) private var session
     /// False inside the iPhone's More stack, which pushes the clients itself.
     var stacked = true
     @State private var creating = false
@@ -208,32 +209,51 @@ struct ClientsScreen: View {
                 }
                 Divider().overlay(Theme.divider)
                 Loaded(load: { session in try await session.get("/clients") as [Client] }) { clients, _ in
-                    ScrollView {
-                        LazyVStack(spacing: 0) {
-                            ForEach(clients) { client in
-                                NavigationLink(value: AppRouter.Destination.client(client.slug)) {
-                                    HStack(spacing: 10) {
-                                        Circle().fill(Color(hex: client.color) ?? Theme.tertiary).frame(width: 8, height: 8)
-                                        Text(client.name).font(Theme.body)
-                                        Spacer()
-                                        Text("\(client.projectCount ?? 0) projects").font(Theme.small).foregroundStyle(Theme.secondary)
-                                        Text("\(client.openCount ?? 0) open").font(Theme.small).foregroundStyle(Theme.secondary).monospacedDigit().frame(width: 60, alignment: .trailing)
-                                    }
-                                    .padding(.horizontal, 14).frame(height: 38).contentShape(Rectangle())
-                                }
-                                .buttonStyle(.hover)
-                                Divider().overlay(Theme.divider)
-                            }
-                        }
-                    }
+                    ScrollView { ClientsList(clients: clients, retainers: session.retainers ?? []) }
                 }
             }
             .taskPane()
             .newTaskToolbar()
             .launcherToolbar()
         }
+        // Each retainer is read from Biz, so the list draws first and the lines fill in when they arrive.
+        .task { await session.refreshRetainersIfStale() }
         .sheet(isPresented: $creating) {
             ClientFormView { client in router.open(.client(client.slug)) }.environment(Shared.session)
+        }
+    }
+}
+
+/// The clients, each with its projects and open tasks, and under it a client's retainer (hours used, pace) when it has one.
+struct ClientsList: View {
+    var clients: [Client]
+    var retainers: [RetainerItem]
+
+    var body: some View {
+        LazyVStack(spacing: 0) {
+            ForEach(clients) { client in
+                NavigationLink(value: AppRouter.Destination.client(client.slug)) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack(spacing: 10) {
+                            Circle().fill(Color(hex: client.color) ?? Theme.tertiary).frame(width: 8, height: 8)
+                            Text(client.name).font(Theme.body)
+                            Spacer()
+                            Text("\(client.projectCount ?? 0) projects").font(Theme.small).foregroundStyle(Theme.secondary)
+                            Text("\(client.openCount ?? 0) open").font(Theme.small).foregroundStyle(Theme.secondary).monospacedDigit().frame(width: 60, alignment: .trailing)
+                        }
+                        if client.retainerHours != nil {
+                            if let item = retainers.first(where: { $0.client == client.slug }) {
+                                ClientRetainerLine(retainer: item.retainer).padding(.leading, 18)
+                            } else {
+                                Text("Reading Biz…").font(Theme.small).foregroundStyle(Theme.secondary).padding(.leading, 18)
+                            }
+                        }
+                    }
+                    .padding(.horizontal, 14).padding(.vertical, 9).frame(minHeight: 38).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                }
+                .buttonStyle(.hover)
+                Divider().overlay(Theme.divider)
+            }
         }
     }
 }

@@ -181,6 +181,6 @@ extension ContractTests {
         let item = try #require(overview.items.first)
         #expect(overview.items.count == 1 && item.client == "acme" && item.clientName == "Acme" && item.clientId == 1 && item.clientColor == nil && item.warning == nil)
         #expect(item.retainer.configured && !item.retainer.available && item.retainer.reason == "Tie this client to a Biz client to read its time")
-        #expect(item.retainer.hours == 20 && item.retainer.periodName == "month" && item.outlook == nil)
+        #expect(item.retainer.hours == 20 && item.retainer.periodName == "month")
     }
 }

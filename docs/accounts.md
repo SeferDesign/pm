@@ -168,15 +168,17 @@ in the client's form (web and the Apple Edit sheet: **Retainer**), (`0` clears i
   the totals Biz answers with; the read-only sign-in pm already has covers it, and nothing is ever written to Biz. The period is the calendar week
   (Monday to Sunday), month or quarter in your planning time zone.
 - **Percent of the retainer** is hours used over retainer hours (it can pass 100%).
-- The **bar** (web and Apple) is the share used, drawn tall, with a labelled **Pace** line across it at how far through the period it is: a bar short of the line is behind, past it ahead.
+- The **bar** (web and Apple) is the share used, with a **Pace** line across it at how far through the period it is: a bar short of the line is behind, past it ahead. On a client's page it is drawn tall and the line is labelled; in the Clients list it is slim.
 - **Pace** compares that with how far through the period it is, counted in working days (the Planning settings' working days, today included): within 10
   points of the retainer it is **on track**; further used than the period is gone, **ahead** (using the hours faster than the time passes);
   less, **behind**. The **projected** total is hours used scaled up to the whole period, and it says how far over or under the retainer that
   is. *Over the retainer* shows once the hours used pass the retainer.
-- **Retainers** (a page under Library on the web, and in the Mac, iPhone and iPad apps; `GET /v1/retainers`, MCP `list_retainers`) lists every client with a
-  retainer on one page, read from Biz together: hours used, pace and where the period ends at that pace. **Behind pace comes first** (furthest behind
-  first), then the clients ahead of pace or over the retainer, then on track, then any Biz could not read (with the reason). A line over the list
-  counts them. The launcher has a **Retainers** command, and its empty state a line when a client is behind pace or heading for an overrun.
+- **Clients** (the list, on the web and in the Mac, iPhone and iPad apps) shows each client's retainer beside it, read from Biz together (`GET /v1/retainers`,
+  MCP `list_retainers`): the hours used so far out of the total, a slim bar with the pace line across it, and a badge for *Behind pace*, *On track*,
+  *Ahead of pace* or *Over the retainer*. The detail (where the period ends at this pace, the dates) is on the client's own page. The list draws first and
+  the retainers fill in when Biz answers; a client Biz could not read says so, a client without a retainer shows nothing. The endpoint orders the clients
+  **behind pace first** (furthest behind first), then the ones ahead of pace or over the retainer, then on track, then any Biz could not read. The
+  launcher has a **Retainers** command (it opens Clients), and its empty state a line when a client is behind pace or heading for an overrun.
 - A client **heading for an overrun** (over the retainer already, or ahead of pace and on course to finish more than 10% over, once a quarter of the
   period is gone) or **for under-use** (behind pace and on course to finish more than 20% short, once half of it is gone) shows a warning badge, and
   is told once per period as a `retainer` [notification](notifications.md#what-is-notable) (on by default once you choose a channel).

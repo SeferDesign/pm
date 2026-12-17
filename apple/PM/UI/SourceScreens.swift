@@ -251,8 +251,12 @@ struct PaceBar: View {
     var elapsedPercent: Int
     var tint: Color
     var barHeight: CGFloat = 20
+    /// False for the Clients list's slim bar: just the pace line, no "Pace" label (a chip beside it says behind, on or ahead).
+    var labelled = true
 
-    private let labelHeight: CGFloat = 16
+    private var labelHeight: CGFloat { labelled ? 16 : 0 }
+    /// How far the pace line reaches past the bar.
+    private var overhang: CGFloat { labelled ? 8 : 4 }
 
     var body: some View {
         GeometryReader { geo in
@@ -262,14 +266,16 @@ struct PaceBar: View {
             ZStack(alignment: .topLeading) {
                 Capsule().fill(Theme.selected).frame(height: barHeight).offset(y: labelHeight)
                 Capsule().fill(tint).frame(width: filled, height: barHeight).offset(y: labelHeight)
-                Text("Pace").font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.primary).fixedSize()
-                    .position(x: min(max(x, 14), width - 14), y: labelHeight / 2 - 1)
-                Rectangle().fill(Theme.canvas).frame(width: 4, height: barHeight + 8)
-                    .position(x: x, y: labelHeight + barHeight / 2 - 2)
-                Rectangle().fill(Theme.primary).frame(width: 2, height: barHeight + 8)
-                    .position(x: x, y: labelHeight + barHeight / 2 - 2)
+                if labelled {
+                    Text("Pace").font(.system(size: 11, weight: .medium)).foregroundStyle(Theme.primary).fixedSize()
+                        .position(x: min(max(x, 14), width - 14), y: labelHeight / 2 - 1)
+                }
+                Rectangle().fill(Theme.canvas).frame(width: 4, height: barHeight + overhang)
+                    .position(x: x, y: labelHeight + barHeight / 2 - (labelled ? 2 : 0))
+                Rectangle().fill(Theme.primary).frame(width: 2, height: barHeight + overhang)
+                    .position(x: x, y: labelHeight + barHeight / 2 - (labelled ? 2 : 0))
             }
         }
-        .frame(height: labelHeight + barHeight + 2)
+        .frame(height: labelHeight + barHeight + (labelled ? 2 : overhang))
     }
 }

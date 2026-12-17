@@ -172,7 +172,7 @@ export function retainerNotification(item) {
   const stands = `${hours(item.used_minutes)} of ${hours(item.retainer_minutes)} used with ${item.elapsed_percent}% of the ${span} gone`;
   const over = item.warning === 'overrun';
   return {
-    kind: 'retainer', key: `retainer:${item.client_id}:${item.period_start}:${item.warning}`, client_id: item.client_id, url: '/retainers',
+    kind: 'retainer', key: `retainer:${item.client_id}:${item.period_start}:${item.warning}`, client_id: item.client_id, url: '/clients',
     title: over ? `${item.client_name}'s retainer is heading for an overrun` : `${item.client_name} is using less than its retainer`,
     body: `${stands}, heading for ${hours(item.projected_minutes)}${over ? `, ${hours(Math.max(item.projected_minutes - item.retainer_minutes, 0))} over` : ''}`
   };

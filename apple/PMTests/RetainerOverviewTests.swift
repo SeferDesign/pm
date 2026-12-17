@@ -24,30 +24,18 @@ enum RetainerSamples {
 }
 
 struct RetainerOverviewTests {
-    @Test func theSummaryCountsTheOnesBehindPaceHeadingForAnOverrunAndUnread() throws {
+    @Test func theLaunchersLineCountsTheOnesBehindPaceAndHeadingForAnOverrun() throws {
         let items = try RetainerSamples.items()
-        #expect(RetainerOverview.summary(items) == "5 retainers: 1 behind pace, 2 heading for an overrun, 1 Biz could not read.")
         #expect(RetainerOverview.attention(items) == "1 behind pace, 2 heading for an overrun")
-        let onTrack = items.filter { $0.client == "birch" }
-        #expect(RetainerOverview.summary(onTrack) == "1 retainer, all on track.")
-        #expect(RetainerOverview.attention(onTrack) == nil)
+        #expect(RetainerOverview.attention(items.filter { $0.client == "birch" }) == nil)
         #expect(RetainerOverview.attention([]) == nil)
     }
 
-    @Test func theOutlookSaysWhereThePeriodEndsAtThisPace() throws {
-        let items = try RetainerSamples.items()
-        func outlook(_ slug: String) -> String? { items.first { $0.client == slug }?.outlook }
-        #expect(outlook("acme") == "Heading for 17h 42m of 40h")
-        #expect(outlook("delta") == "Heading for 60h 9m, 30h 9m over")
-        #expect(outlook("evergreen") == nil)
-        #expect(items[0].warningLabel == "Using less than it pays for" && items[1].warningLabel == "Heading for an overrun" && items[3].warningLabel == nil)
-    }
-
-    @Test @MainActor func retainersIsAPageAfterClientsThatSeferpmLinksOpen() {
-        #expect(Route.library == [.tasks, .projects, .clients, .retainers, .notes])
-        #expect(Route.retainers.title == "Retainers" && Route.retainers.icon == "timer")
+    @Test @MainActor func retainersAreOnTheClientsPageNotAPageOfTheirOwn() {
+        #expect(Route.library == [.tasks, .projects, .clients, .notes])
+        // An old seferpm://retainers link lands on Clients.
         let router = AppRouter()
         router.handle(URL(string: "seferpm://retainers")!)
-        #expect(router.route == .retainers)
+        #expect(router.route == .clients)
     }
 }
