@@ -577,6 +577,10 @@ struct SnapshotTests {
         }
         let tasks = [try task(1, "Fix the broken footer links", due: "2026-12-11"), try task(2, "Update the pricing page copy", due: "2026-12-13"), try task(3, "Renew the domain", due: "2026-12-14"), try task(4, "Compress the hero images", due: "2026-12-15")]
         let bulk = Shared.session.bulk
+        // Before Select is pressed there are no checkboxes: only the quiet Select button above the list.
+        #if os(macOS)
+        await renderInWindow(TaskSections(sections: [TaskSection(title: "Overdue", tasks: tasks, tint: Theme.danger)]), name: "select-mode-off-900", dark: false, size: CGSize(width: 900, height: 300))
+        #endif
         bulk.begin(tasks)
         bulk.toggle(tasks[0])
         bulk.toggle(tasks[2])
