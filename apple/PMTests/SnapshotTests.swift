@@ -257,7 +257,8 @@ struct SnapshotTests {
         let threads = try decoder.decode([TaskThread].self, from: Data(##"""
         [{"id":1,"thread_id":"t1","link":"https://app.t3.codes/threads/e/t1","title":"Fix the checkout redirect","status":"working","pr_url":"https://github.com/globex/shop/pull/412","pr_state":"open","checked_at":"2026-12-14T08:00:00Z"},
          {"id":2,"thread_id":"t2","link":"https://app.t3.codes/threads/e/t2","title":"Fix the checkout redirect","status":"settled","pr_url":"https://github.com/globex/shop/pull/398","pr_state":"merged","checked_at":"2026-12-13T08:00:00Z"},
-         {"id":3,"thread_id":"t3","link":"https://app.t3.codes/threads/e/t3","title":"Checkout edge cases","status":"idle","manual":true,"checked_at":"2026-12-14T08:00:00Z"}]
+         {"id":3,"thread_id":"t3","link":"https://app.t3.codes/threads/e/t3","title":"Checkout edge cases","status":"idle","manual":true,"checked_at":"2026-12-14T08:00:00Z"},
+         {"id":4,"thread_id":"t4","link":"https://app.t3.codes/threads/e/t4","title":"Checkout edge cases","status":"working","parent_thread_id":"t1","pr_url":"https://github.com/globex/shop/pull/415","pr_state":"open","checked_at":"2026-12-14T08:00:00Z"}]
         """##.utf8))
         let notes = try decoder.decode([PMNote].self, from: Data(##"""
         [{"id":1,"path":"a.md","title":"Call with Globex about the redirect","version":1,"tie":"task","task":{"id":1,"title":"Fix the checkout redirect","external_id":"#412","source":"github"},"updated_at":"2026-12-12T09:00:00Z"},

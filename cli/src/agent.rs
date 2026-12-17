@@ -263,48 +263,74 @@ fn thread_pictures(api: &Api, shown: &Value) -> Vec<Value> {
     kept
 }
 
+/// What pm keeps of one thread: `launch::thread_report`, with what is only found by looking further (a pull request GitHub knows, a
+/// command it waits on, the screenshots and the question it ended on).
+fn thread_state(api: &Api, task: i64, thread: &str, link: &str, shown: &Value, folders: &mut Option<String>) -> Value {
+    let mut report = launch::thread_report(task, thread, link, shown);
+    // T3 may only count the pull request: ask GitHub for it, so a merge is seen.
+    if report["pr_state"].is_null()
+        && let Some((url, state)) = launch::github_pull_request(shown)
+    {
+        report["pr_url"] = json!(url);
+        report["pr_state"] = json!(state);
+    }
+    // T3 calls a thread idle as soon as its turn ends. A command the agent started that is still running (a build, a test
+    // run, a dev server) is what it waits on then, not you: it counts as working, with that as the reason.
+    if report["status"] == "idle"
+        && let Some(worktree) = shown["thread"]["worktreePath"].as_str()
+        && launch::waits_on_a_process(folders.get_or_insert_with(|| launch::process_folders().unwrap_or_default()), std::path::Path::new(worktree))
+    {
+        report["status"] = json!("working");
+        report["reason"] = json!("process");
+    }
+    // What an agent sent is read once it has stopped (a turn that ended, or a question for you), not while it works.
+    // The same messages say whether it ended on a question.
+    if report["status"] != "working"
+        && let Some(messages) = launch::thread_messages(thread)
+    {
+        let images = thread_pictures(api, &messages);
+        if !images.is_empty() {
+            report["images"] = json!(images);
+        }
+        if report["status"] == "idle" && launch::ends_on_question(&messages) {
+            report["reason"] = json!("question");
+        }
+    }
+    report
+}
+
 /// Checks the T3 threads pm started for tasks and reports what it sees (working, waiting for you, a pull request), so
-/// the web app can show it. Quietly does nothing when T3 can't be asked.
+/// the web app can show it. Quietly does nothing when T3 can't be asked. A thread T3 spawns off one of them (a fork, or one an agent
+/// starts from it) belongs to the same task: it is reported with the thread it came from, and watched from then on, so its state and its
+/// pull request show on the task.
 pub fn watch_threads(api: &Api) -> Result<()> {
     let watch = api.get("/threads/watch")?;
+    let watched: Vec<(i64, String)> = watch.as_array().map(|items| items.iter().filter_map(|item| Some((item["task_id"].as_i64()?, item["thread_id"].as_str()?.to_string()))).collect()).unwrap_or_default();
     let mut reports = Vec::new();
     // What every process on this Mac has as its working folder, read once, and only if a thread is idle.
     let mut folders: Option<String> = None;
+    // Each project's threads, listed once, for the ones spawned off a thread that was found.
+    let mut listings: Vec<(String, Option<Value>)> = Vec::new();
     for item in watch.as_array().cloned().unwrap_or_default() {
         let (Some(task), Some(thread), Some(link)) = (item["task_id"].as_i64(), item["thread_id"].as_str(), item["link"].as_str()) else { continue };
         match launch::thread_snapshot(thread) {
             launch::Snapshot::Found(shown) => {
-                let mut report = launch::thread_report(task, thread, link, &shown);
-                // T3 may only count the pull request: ask GitHub for it, so a merge is seen.
-                if report["pr_state"].is_null()
-                    && let Some((url, state)) = launch::github_pull_request(&shown)
-                {
-                    report["pr_url"] = json!(url);
-                    report["pr_state"] = json!(state);
+                reports.push(thread_state(api, task, thread, link, &shown, &mut folders));
+                let Some(project) = shown["thread"]["projectId"].as_str() else { continue };
+                if !listings.iter().any(|(known, _)| known == project) {
+                    listings.push((project.to_string(), launch::project_threads(project)));
                 }
-                // T3 calls a thread idle as soon as its turn ends. A command the agent started that is still running (a build, a test
-                // run, a dev server) is what it waits on then, not you: it counts as working, with that as the reason.
-                if report["status"] == "idle"
-                    && let Some(worktree) = shown["thread"]["worktreePath"].as_str()
-                    && launch::waits_on_a_process(folders.get_or_insert_with(|| launch::process_folders().unwrap_or_default()), std::path::Path::new(worktree))
-                {
-                    report["status"] = json!("working");
-                    report["reason"] = json!("process");
-                }
-                // What an agent sent is read once it has stopped (a turn that ended, or a question for you), not while it works.
-                // The same messages say whether it ended on a question.
-                if report["status"] != "working"
-                    && let Some(messages) = launch::thread_messages(thread)
-                {
-                    let images = thread_pictures(api, &messages);
-                    if !images.is_empty() {
-                        report["images"] = json!(images);
+                let Some(listing) = listings.iter().find(|(known, _)| known == project).and_then(|(_, listing)| listing.as_ref()) else { continue };
+                for (child, parent, child_link) in launch::spawned_threads(listing, thread) {
+                    if watched.contains(&(task, child.clone())) || reports.iter().any(|report| report["task_id"] == task && report["thread_id"] == child.as_str()) {
+                        continue;
                     }
-                    if report["status"] == "idle" && launch::ends_on_question(&messages) {
-                        report["reason"] = json!("question");
+                    if let launch::Snapshot::Found(shown) = launch::thread_snapshot(&child) {
+                        let mut report = thread_state(api, task, &child, &child_link, &shown, &mut folders);
+                        report["parent_thread_id"] = json!(parent);
+                        reports.push(report);
                     }
                 }
-                reports.push(report);
             }
             launch::Snapshot::Missing => reports.push(json!({ "task_id": task, "thread_id": thread, "link": link, "status": "settled" })),
             launch::Snapshot::Unavailable => {}

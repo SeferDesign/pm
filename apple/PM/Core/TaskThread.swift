@@ -15,6 +15,8 @@ nonisolated struct TaskThread: Codable, Hashable, Identifiable, Sendable {
     var reason: String?
     /// Connected to the task by hand (an existing thread), rather than started by pm: it can be disconnected again.
     var manual: Bool?
+    /// The thread T3 spawned this one off (a fork, or one an agent started from it, SDC-209): pm follows it for the same task.
+    var parentThreadId: String?
 
     /// "Running", "Waiting on you", "Idle", "Done": what the thread is doing, in a word.
     var statusText: String {
@@ -39,6 +41,13 @@ nonisolated struct TaskThread: Codable, Hashable, Identifiable, Sendable {
         let number = url.range(of: #"/pull/(\d+)"#, options: .regularExpression).map { String(url[$0].dropFirst("/pull/".count)) }
         let state = ["open", "merged", "closed"].contains(prState ?? "") ? prState : nil
         return ["Pull request" + (number.map { " #\($0)" } ?? ""), state].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    /// "Spawned from Fix the header": where a spawned thread came from, by the title of the thread it was spawned off when that is on the task too.
+    func spawnedText(among threads: [TaskThread]) -> String? {
+        guard let parent = parentThreadId else { return nil }
+        let title = threads.first { $0.threadId == parent }?.title ?? ""
+        return title.isEmpty ? "Spawned off another thread" : "Spawned from \(title)"
     }
 
     var displayTitle: String { (title ?? "").isEmpty ? "Agent thread" : title ?? "" }

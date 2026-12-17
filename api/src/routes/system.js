@@ -166,7 +166,9 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
         // Screenshots the agent sent in the thread, kept by pm (a report without any leaves what was kept).
         images: threadImages(item.images),
         // Since when the thread has been as it is (T3's last update), and why: 'process' (a command it started is still running), 'watch' (it watches its pull request for checks and reviews) or 'question' (its turn ended on one).
-        status_since: validTime(item.status_since), reason: ['process', 'watch', 'question'].includes(item.reason) ? item.reason : null
+        status_since: validTime(item.status_since), reason: ['process', 'watch', 'question'].includes(item.reason) ? item.reason : null,
+        // The thread this one was spawned off (a fork, or a thread an agent started from it): `pm agent` finds those in T3 and reports them for the same task.
+        parent_thread_id: text(item.parent_thread_id)?.slice(0, 64) || null
       };
       reports.push(report);
       const was = known.get(taskId).find((thread) => thread.thread_id === report.thread_id);
