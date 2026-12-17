@@ -349,7 +349,6 @@ struct TasksScreen: View {
             PageTitle(title: "Tasks") {
                 #if !os(macOS)
                 HStack(spacing: 8) {
-                    TextField("Filter", text: $query).textFieldStyle(.roundedBorder).frame(minWidth: 140, maxWidth: 160)
                     statePicker
                     sourcePicker
                     Toggle(isOn: $focusOnly) { Lucide("target") }.toggleStyle(.button).help("Focus tasks only").accessibilityLabel("Focus tasks only")
@@ -358,20 +357,29 @@ struct TasksScreen: View {
                 #endif
             }
             Hairline()
+            // The filter box is the app's own, in a row of its own as Projects' and Notes' are, not the system's search field in the toolbar
+            // (which sat after Search and New task and read as a second Search).
+            SearchField(prompt: "Filter tasks", text: $query).padding(.horizontal, 14).padding(.vertical, 8)
+            Hairline()
             TaskQuery(state: state, source: source, focusOnly: focusOnly, staleOnly: staleOnly, query: query)
         }
         .onAppear { takeRequestedState() }
         .onChange(of: router.tasksState) { takeRequestedState() }
         #if os(macOS)
-        .searchable(text: $query, placement: .toolbar, prompt: "Filter tasks")
+        .macTrailingToolbar()
         .toolbar {
+            // Two native groups, each one capsule with hairlines between its parts, as Upcoming's pickers and `‹ Today ›` are: the menus, then the filters.
             ToolbarItemGroup(placement: .principal) {
-                statePicker
-                sourcePicker
-                Toggle(isOn: $focusOnly) { Lucide("target", size: 16) }.toggleStyle(.button)
-                    .help("Focus tasks only").accessibilityLabel("Focus tasks only")
-                Toggle(isOn: $staleOnly) { Lucide("hourglass", size: 16) }.toggleStyle(.button)
-                    .help("Stale tasks only: no activity for a while").accessibilityLabel("Stale tasks only")
+                ControlGroup {
+                    statePicker
+                    sourcePicker
+                }
+                ControlGroup {
+                    Toggle(isOn: $focusOnly) { Lucide("target", size: 16) }
+                        .help("Focus tasks only").accessibilityLabel("Focus tasks only")
+                    Toggle(isOn: $staleOnly) { Lucide("hourglass", size: 16) }
+                        .help("Stale tasks only: no activity for a while").accessibilityLabel("Stale tasks only")
+                }
             }
         }
         #endif
