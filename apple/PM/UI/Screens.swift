@@ -33,12 +33,12 @@ struct TodayScreen: View {
     /// Whether `plan` is the shown day's (it is not until that day has loaded), so the status line says nothing rather than something wrong.
     @State private var planKnown = false
 
-    /// The Combined | Separate switch (Mac and iPad: the iPhone has one column).
+    /// The Combined | Separate switch (Mac and iPad: the iPhone has one column). Natural width, like Upcoming's pickers: a fixed width left extra space in its capsule.
     private var layoutPicker: some View {
         Picker("Layout", selection: $layout) {
             ForEach(TodayLayout.allCases, id: \.rawValue) { Text($0.title).tag($0.rawValue) }
         }
-        .pickerStyle(.segmented).labelsHidden().frame(width: 180)
+        .pickerStyle(.segmented).labelsHidden().fixedSize()
         .disabled(!combinable)
         .help(combinable ? "Tasks and the plan side by side, or the plan in a sidebar" : "Plan the day to see the tasks and the plan side by side")
     }
