@@ -302,7 +302,7 @@ struct SnapshotTests {
         decoder.keyDecodingStrategy = .convertFromSnakeCase
         let day = { (offset: Int) in Day.string(Calendar.current.date(byAdding: .day, value: offset, to: .now) ?? .now) }
         let json = """
-        {"id":987654,"title":"Fix the checkout redirect","body":"Customers who sign in during checkout land on the home page.\\n\\n* keep the cart\\n* return to the step they were on","source":"github","state":"active","status":"In Review","hold":"in_review","focus":false,"kind":"issue",
+        {"id":987654,"title":"Fix the checkout redirect","body":"Customers who sign in during checkout land on the home page.\\n\\n* keep the cart\\n* return to the step they were on","source":"github","state":"active","status":"In Review","hold":"in_review","focus":false,"kind":"issue","parent_id":654,"parent_title":"Rebuild the checkout",
          "client_name":"Globex","client_slug":"globex","client_color":"#c0392b","project_name":"Shop","project_slug":"shop","project_id":1,"project_repo_path":"/Users/example/shop",
          "due_date":"\(day(3))","start_date":"\(day(-2))","source_updated_at":"\(ISO8601DateFormatter().string(from: .now.addingTimeInterval(-10_800)))","pr_url":"https://github.com/globex/shop/pull/412",
          "pr_status":{"checks":"passing","review":"approved"},

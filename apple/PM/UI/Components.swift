@@ -244,6 +244,8 @@ struct TaskRow: View {
     var task: PMTask
     var showClient = true
     var showProject = true
+    /// Whether a subtask says what it is part of (left out under its parent's own page, which already says so).
+    var showParent = true
     var isSelected = false
     /// On Today: what needs attention is marked (late in red, important in amber: Focus, Urgent or High priority).
     var highlight = false
@@ -318,6 +320,7 @@ struct TaskRow: View {
                     if showProject, preview.shows(.project), let project = task.projectName { ProjectChip(name: project) }
                     if preview.shows(.assigned), let label = task.assignedLabel { Chip(label, icon: "user-round", tint: Theme.accent).help(task.assignedText) }
                     HoldChip(task: task)
+                    parentChip
                     if preview.shows(.dates) {
                         if let plan = shownPlan { Chip(Day.relative(plan), icon: "calendar") }
                         if let due = task.dueText { Chip(due, icon: "flag", tint: task.isOverdue ? Theme.danger : Theme.secondary) }
@@ -365,9 +368,14 @@ struct TaskRow: View {
         if showProject, preview.shows(.project), let project = task.projectName { ProjectChip(name: project) }
     }
 
+    /// A subtask names its parent.
+    @ViewBuilder private var parentChip: some View {
+        if showParent, let parent = task.parentTitle { Chip("Part of \(parent.count > 40 ? parent.prefix(39) + "…" : parent)", icon: "corner-down-right").help(parent) }
+    }
+
     /// Whether the task has marks that can drop to a second line: waiting or in review, an agent, a pull request.
     private var hasStatusMarks: Bool {
-        task.isWaiting || task.isInReview || (preview.shows(.agent) && task.agentMark != nil) || (preview.shows(.pullRequest) && task.pullRequestMark != nil)
+        (showParent && task.parentTitle != nil) || task.isWaiting || task.isInReview || (preview.shows(.agent) && task.agentMark != nil) || (preview.shows(.pullRequest) && task.pullRequestMark != nil)
     }
 
     /// One line, with the title cut short when it must be. `lowestTitle` is the least of the title the line may leave: below it the line does not fit.
@@ -407,6 +415,7 @@ struct TaskRow: View {
                 .frame(height: 22)
                 FlowLayout(spacing: 6) {
                     HoldChip(task: task)
+                    parentChip
                     TaskMarks(task: task, preview: preview)
                 }
             }
