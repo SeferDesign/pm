@@ -253,6 +253,10 @@ final class LauncherModel {
         list.append(line("new-task", "Create", "New Task", "At GitHub, ClickUp or Linear", icon: "circle-plus", tint: Theme.accent, trailing: newTaskShortcut, keywords: "add create issue", .newTask))
         list.append(line("new-meeting", "Create", "New Meeting", "A note for the meeting, tied to the client or project", icon: "handshake", keywords: "add create note agenda call", .goTo(.meeting)))
         list.append(line("onboard-client", "Create", "Onboard Client", "Set up a new client or project, in Linear too", icon: "rocket", keywords: "add create new project onboarding", .goTo(.onboarding)))
+        // A workflow like the two above: the follow-ups that are due, one at a time. Its line says how many, from the waiting tasks the session holds.
+        let sweepDue = WaitingSweep.summary(session.waitingTasks)
+        list.append(line("sweep", "Create", "Sweep Follow-ups", sweepDue.map { "\($0.title): chase, snooze, resolve or drop" } ?? "Chase, snooze or close what you are waiting on", icon: "hourglass",
+                            keywords: "waiting follow up chase nudge overdue client hold sweep workflow", .goTo(.waitingSweep)))
         list.append(line("hand-off", "Create", "Hand Off or Pause a Client", "Going away: decide each open task, leave a note", icon: "circle-pause", keywords: "away holiday vacation leave pause handover hand over cover status note", .handOff(nil)))
         let waitingFollowUps = session.overview?.workflows?.followUps
         list.append(line("follow-up", "Create", "Follow Up on a Meeting", waitingFollowUps.flatMap { $0.count > 0 ? "\($0.count) waiting: \($0.notes.first?.title ?? "")" : nil } ?? "Action items to tasks, and a recap email",
@@ -303,7 +307,7 @@ final class LauncherModel {
 
     /// The pages of the app, for typing a name and going there. Not listed until you type.
     private var pages: [LauncherItem] {
-        // New Meeting and Onboard Client are Create commands above, and Retainers is one of the Commands.
+        // New Meeting, Onboard Client and Sweep Follow-ups are Create commands above, and Retainers is one of the Commands.
         (Route.sidebarOrder + [.linear] + (Shared.session.needsAttention ? [.attention] : [])).map { route in
             LauncherItem(id: "page-\(route.rawValue)", section: "Go to", title: route.title, subtitle: "Open the page", icon: route.icon, kind: .command(.goTo(route)))
         }
@@ -417,6 +421,11 @@ final class LauncherModel {
             list += unique(overview?.assigned ?? []).map { taskItem($0, section: "Assigned to you") }
             list += unique(session.pullRequests.filter(PullRequestList.needsAttention)).prefix(5).map { taskItem($0, section: "Pull requests to fix") }
             list += unique(overview?.focus ?? []).map { taskItem($0, section: "Focus") }
+            // One line first for the whole pile ("3 follow-ups overdue"), which opens the sweep; then the first few tasks themselves.
+            if let sweep = WaitingSweep.summary(session.waitingTasks) {
+                list.append(LauncherItem(id: "sweep-due", section: "Follow up", title: sweep.title, subtitle: sweep.subtitle, icon: "hourglass",
+                                         tint: sweep.overdue ? Theme.danger : Theme.accent, kind: .command(.goTo(.waitingSweep))))
+            }
             list += unique(session.waitingTasks.filter { $0.followUpDue() }).prefix(5).map { taskItem($0, section: "Follow up") }
             list += unique(session.todayTasks.filter { ($0.scheduledDay ?? "9999") <= Day.today() && !$0.isDone && !$0.isWaiting }).prefix(8).map { taskItem($0, section: "Due or planned") }
             // Pull requests you were asked to review, and what is in review (the overdue ones are above): the rest of what Needs Me lists.

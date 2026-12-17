@@ -24,6 +24,7 @@ How they behave, for all of them:
 | **New Meeting** | Notes → New Meeting, `/workflows/meeting` | Starts a note for a meeting, tied to a client or project, with room for an agenda, notes and action items. |
 | **Meeting Follow-up** | Notes → a note's **Follow up** button, `/workflows/meeting/<note>/follow-up`; the list of waiting meetings at `/workflows/meeting/follow-up` | Turns a meeting's action items into tasks you tick, and drafts a recap email. |
 | **Hand Off or Pause a Client** | A client's page, Clients, `/workflows/client-pause` | Going away or handing a client over: a decision for each open task, a status note, an away message, and the client out of planning until you are back. |
+| **Sweep Follow-ups** | Needs Me and Tasks → Waiting, `/workflows/waiting-sweep` | Goes through every task you are waiting on whose follow-up day has come: nudge (AI drafts a chaser), snooze, resolve or drop. See [planning.md](planning.md#sweeping-follow-ups). |
 | **Start of Week** | Routine → Start of Week, `/workflows/start-of-week` | A Monday kickoff: the week ahead, what needs a decision, then the week's plan. |
 
 The launcher (⌘K on the web, ⌃⌥Space on the Mac, the search sheet on iPhone and iPad) has a command for each, and the web palette lists them

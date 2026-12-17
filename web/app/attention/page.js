@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { Hourglass } from 'lucide-react';
 import { getApiData, getLinks, query } from '../../lib/api.js';
 import { today } from '../../lib/format.js';
 import AssignedToYou from '../../components/AssignedToYou.js';
@@ -10,6 +11,7 @@ import NewTaskDialog from '../../components/NewTaskDialog.js';
 import PageHeading from '../../components/PageHeading.js';
 import ReviewRequests from '../../components/ReviewRequests.js';
 import TaskList from '../../components/TaskList.js';
+import { Button } from '../../components/ui/button.js';
 
 export const metadata = { title: 'Needs Me' };
 
@@ -35,6 +37,7 @@ export default async function AttentionPage({ searchParams }) {
     <>
       <PageHeading title="Needs Me" description="What is waiting on you: agents, pull requests, reviews, mentions, replies, new assignments, snoozes that ended, follow-ups, overdue tasks and tasks in review, most pressing first. A task you marked as waiting stays off this list until its follow-up day.">
         <DecisionMode sections={data.sections} autoStart={asked?.decide !== undefined} />
+        {data.sections.some((section) => section.key === 'follow_up') ? <Button asChild size="sm" variant="outline"><Link href="/workflows/waiting-sweep"><Hourglass aria-hidden="true" /> Sweep follow-ups</Link></Button> : null}
         <NewTaskDialog />
       </PageHeading>
       {data.sections.length ? data.sections.map((section) => (

@@ -163,6 +163,7 @@ private struct Detail: View {
         case .onboarding: OnboardingScreen()
         case .clientPause: ClientHandoffScreen()
         case .meeting: MeetingScreen()
+        case .waitingSweep: WaitingSweepScreen()
         case .connections: ConnectionsScreen()
         case .linear: LinearScreen()
         case .projects, .clients: EmptyView()
@@ -542,6 +543,7 @@ struct RoutePage: View {
         case .onboarding: OnboardingScreen()
         case .clientPause: ClientHandoffScreen()
         case .meeting: MeetingScreen()
+        case .waitingSweep: WaitingSweepScreen()
         case .linear: LinearScreen()
         default: EmptyView()
         }
