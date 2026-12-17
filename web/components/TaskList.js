@@ -7,7 +7,7 @@ import { Bot, CalendarClock, CalendarPlus, Check, ChevronDown, Circle, CircleChe
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { shortAgo } from '../lib/agent-runs.js';
-import { appLink, assignedLabel, canChangeDueDate, canChangeStatus, canDeleteTask, canHaveSubtasks, canMoveProject, asleep, dayWord, deleteWarning, formatDate, heldFor, linkTarget, shownState, sourceLabels, sourceUrl, stateLabels, taskDates, timeAgo, today } from '../lib/format.js';
+import { appLink, assignedLabel, canChangeDueDate, canChangeStatus, canDeleteTask, canEditTitle, canHaveSubtasks, canMoveProject, asleep, dayWord, deleteWarning, formatDate, heldFor, linkTarget, shownState, sourceLabels, sourceUrl, stateLabels, taskDates, timeAgo, today } from '../lib/format.js';
 import { copyBranch, copyPrompt, copyTaskUrl, launch } from '../lib/launch.js';
 import { importance, urgencyOf } from '../lib/agenda.js';
 import { standing } from '../lib/pullrequest.js';
@@ -26,6 +26,7 @@ import ParentDialog from './ParentDialog.js';
 import ReplyOutcomes from './ReplyOutcomes.js';
 import SnoozeMenu from './SnoozeMenu.js';
 import WaitingDialog from './WaitingDialog.js';
+import EditableTitle from './EditableTitle.js';
 import { Badge } from './ui/badge.js';
 import { Button } from './ui/button.js';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroups, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from './ui/dropdown-menu.js';
@@ -318,6 +319,7 @@ export function DoneButton({ task, onChange }) {
 function expected(body) {
   const fields = {};
   if (body.focus !== undefined) fields.focus = body.focus;
+  if (body.title !== undefined) fields.title = body.title;
   if (body.planned_for !== undefined) fields.planned_for = body.planned_for;
   if (body.due_date !== undefined) fields.due_date = body.due_date;
   if (body.waiting_on !== undefined) fields.hold_note = body.waiting_on;
@@ -490,7 +492,7 @@ function DetailHeader({ task, links, change, moreMenu, dialogs, body, children }
   return (
     <div className="grid gap-x-8 gap-y-5 lg:grid-cols-[minmax(0,1fr)_16rem]">
       <header className="grid min-w-0 gap-3 lg:col-start-1">
-        <h1 className="min-w-0 text-xl font-semibold leading-tight sm:text-2xl" style={{ overflowWrap: 'anywhere' }}>{task.title}</h1>
+        <EditableTitle title={task.title} editable={canEditTitle(task)} onSave={(title) => change({ title })} />
         <div className="flex flex-wrap items-center gap-2">
           <DoneButton task={task} onChange={change} />
           {task.state === 'done' ? null : (

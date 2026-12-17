@@ -164,6 +164,33 @@ test('description: written to the source as Markdown (GitHub, ClickUp, Linear), 
   assert.equal(bad.statusCode, 400);
 });
 
+test('title: written to the source (GitHub, ClickUp, Linear, Jira), refused when empty, and not written when unchanged', async () => {
+  const github = await setup('github', { external_id: 'acme/app#7', kind: 'issue', title: 'Bug' }, { githubToken: 'gh' });
+  const gserver = github.app(async () => ok({}));
+  const renamed = await patchWith(gserver, { title: '  Fix the\n  bug  ' });
+  assert.equal(renamed.statusCode, 200);
+  assert.deepEqual(github.calls.at(-1), { url: 'https://api.github.com/repos/acme/app/issues/7', method: 'PATCH', body: { title: 'Fix the bug' } });
+  assert.deepEqual([renamed.json().title, renamed.json().message], ['Fix the bug', 'Renamed acme/app#7']);
+  const before = github.calls.length;
+  await patchWith(gserver, { title: 'Fix the bug' });
+  assert.equal(github.calls.length, before);
+  for (const title of ['   ', '', 5, null]) assert.equal((await patchWith(gserver, { title })).statusCode, 400);
+  assert.equal((await patchWith(gserver, { title: 'x'.repeat(1025) })).statusCode, 400);
+
+  const clickup = await setup('clickup', { external_id: 'abc', title: 'Copy' }, { clickupToken: 'pk_1' });
+  await patchWith(clickup.app(async () => ok({})), { title: 'New copy' });
+  assert.deepEqual(clickup.calls.at(-1), { url: 'https://api.clickup.com/api/v2/task/abc', method: 'PUT', body: { name: 'New copy' } });
+
+  const linear = await setup('linear', { external_id: 'ENG-5', title: 'Fix' }, { linearToken: 'lin_api_1' });
+  await patchWith(linear.app(async (url, options) => ok({ data: JSON.parse(options.body).query.startsWith('mutation') ? { issueUpdate: { success: true } } : { issue: { id: 'uuid-5' } } })), { title: 'Fix it' });
+  assert.deepEqual(linear.calls.at(-1).body.variables, { id: 'uuid-5', input: { title: 'Fix it' } });
+
+  const jira = await setup('jira', { external_id: 'APP-9', title: 'Ship' }, { tokenKey: 'test-key' });
+  await jira.store.saveAccount({ provider: 'jira', external_id: 'abc', login: 'a@example.com', token_encrypted: encryptToken(jiraCredential({ site: 'acme.atlassian.net', email: 'a@example.com', token: 't' }), 'test-key') });
+  await patchWith(jira.app(async () => ok({})), { title: 'Ship it' });
+  assert.deepEqual(jira.calls.at(-1), { url: 'https://acme.atlassian.net/rest/api/3/issue/APP-9', method: 'PUT', body: { fields: { summary: 'Ship it' } } });
+});
+
 /** A second project that follows a Linear project, to move the task into. */
 async function withTarget(task, targets) {
   const setupResult = await setup('linear', { external_id: 'ENG-5', title: 'Fix', ...task }, { linearToken: 'lin_api_1' });

@@ -1,5 +1,5 @@
 import { assigneesFor, createSubtask, createTask, destinationsFor, dueDateInput, scopeFor } from '../create.js';
-import { bodyWriters, deleters, dueWriters, linearTargetOf, moveWriters, parentWriters, stateForStatus, taskStatuses, writers } from '../writes.js';
+import { bodyWriters, deleters, dueWriters, linearTargetOf, moveWriters, parentWriters, stateForStatus, taskStatuses, titleWriters, writers } from '../writes.js';
 import { providerLabels } from '../accounts.js';
 import { readPullPictures } from '../pull-pictures.js';
 import { commentLimit, commentReaders, commentWriters } from '../comments.js';
@@ -253,6 +253,19 @@ export function tasksRoutes({ credentialsNow, fetch, findClient, findProject, fi
       await store.updateTask(task.id, { due_date: due.day });
       message = due.day ? `Due ${task.external_id} on ${due.day}` : `Cleared the due date of ${task.external_id}`;
       sync(refreshOf(task)).catch(() => {});
+    }
+    // The title is the source's, so it is changed there: GitHub, ClickUp, Linear and Jira. The same title is no change.
+    if (body.title !== undefined) {
+      if (typeof body.title !== 'string' || !body.title.trim()) fail(400, 'The title cannot be empty');
+      const title = body.title.replace(/\s+/g, ' ').trim();
+      if (title.length > 1024) fail(400, 'Keep the title under 1,024 characters');
+      if (title !== task.title) {
+        const write = titleWriters[task.source] || fail(409, `pm can't change the title of ${providerLabels[task.source] || task.source} tasks`);
+        await atSource((token, credential) => write(task, title, { token, credential, fetch }));
+        await store.updateTask(task.id, { title });
+        message = `Renamed ${task.external_id}`;
+        sync(refreshOf(task)).catch(() => {});
+      }
     }
     // The description, as Markdown, is the source's too: GitHub, ClickUp and Linear (Jira keeps its own document format).
     if (body.body !== undefined) {
