@@ -1,4 +1,7 @@
 import SwiftUI
+#if !os(macOS)
+import UIKit
+#endif
 
 /// Making a task at GitHub, ClickUp or Linear, from a client and project: the same form as the web app's. From a client or
 /// project page those are chosen for you; from anywhere else it starts from the last pair you used. It is assigned to you
@@ -53,6 +56,9 @@ struct NewTaskView: View {
     @State private var proposed: Proposal?
     @State private var splitProblem: String?
     @FocusState private var titleFocused: Bool
+    #if !os(macOS)
+    @State private var keyboardShown = false
+    #endif
 
     struct Proposal: Identifiable {
         let id = UUID()
@@ -111,6 +117,10 @@ struct NewTaskView: View {
                 if parent == nil { await load() } else { loaded = true; ready = true }
             }
             .task { await suggestTitle() }
+            #if !os(macOS)
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardShown = true }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardShown = false }
+            #endif
             .task {
                 // A slow server must not keep the form from showing.
                 try? await Task.sleep(for: .seconds(1.2))
@@ -139,18 +149,18 @@ struct NewTaskView: View {
     /// look); on the iPhone and iPad it is a sheet, with the buttons at the bottom above the keyboard and the chips wrapping to the width.
     private var compact: some View {
         VStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 10) {
-                whereChips
-                titleField
-                descriptionField
-                if let problem = splitProblem ?? error {
-                    Label(problem, icon: "triangle-alert").font(Theme.small).foregroundStyle(Theme.danger).lineLimit(2)
-                } else if parent == nil && clients.isEmpty && !projects.isEmpty {
-                    Text("Connect a project to GitHub, ClickUp or Linear first, and it will be listed here.").font(Theme.small).foregroundStyle(Theme.secondary)
+            #if os(macOS)
+            fields
+            #else
+            // With the keyboard up there may not be room for every field: they scroll (dragging them down puts the keyboard away) and
+            // fill the sheet when there is room, with the buttons staying under them, above the keyboard.
+            GeometryReader { proxy in
+                ScrollView {
+                    fields.frame(minHeight: proxy.size.height)
                 }
-                optionChips
+                .scrollDismissesKeyboard(.interactively)
             }
-            .padding(.horizontal, 12).padding(.top, 12).padding(.bottom, 10)
+            #endif
             Divider().overlay(Theme.divider)
             actions
         }
@@ -160,6 +170,21 @@ struct NewTaskView: View {
         #else
         .background(Theme.canvas)
         #endif
+    }
+
+    private var fields: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            whereChips
+            titleField
+            descriptionField
+            if let problem = splitProblem ?? error {
+                Label(problem, icon: "triangle-alert").font(Theme.small).foregroundStyle(Theme.danger).lineLimit(2)
+            } else if parent == nil && clients.isEmpty && !projects.isEmpty {
+                Text("Connect a project to GitHub, ClickUp or Linear first, and it will be listed here.").font(Theme.small).foregroundStyle(Theme.secondary)
+            }
+            optionChips
+        }
+        .padding(.horizontal, 12).padding(.top, 12).padding(.bottom, 10)
     }
 
     @ViewBuilder private var titleField: some View {
@@ -178,6 +203,13 @@ struct NewTaskView: View {
     /// The buttons on one line under the form: asking AI to split the text on the left, cancel and create on the right (the sheet has its own Cancel).
     private var actions: some View {
         HStack(spacing: 8) {
+            #if !os(macOS)
+            // The keyboard comes up with the title and stays while you write: this puts it away to reach the rest.
+            if keyboardShown {
+                Button { Platform.hideKeyboard() } label: { Lucide("keyboard", size: 16) }
+                    .buttonStyle(.quiet).accessibilityLabel("Hide the keyboard")
+            }
+            #endif
             if parent == nil && !details.isBlank {
                 Button { Task { await makeTasks() } } label: {
                     Label(splitting ? "Asking AI…" : "Detect Tasks", icon: splitting ? "hourglass" : "sparkles")

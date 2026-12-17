@@ -30,6 +30,16 @@ extension Platform {
     }
 }
 
+#if !os(macOS)
+extension Platform {
+    /// Puts the keyboard away, whichever field has it (a SwiftUI field or the description's text view).
+    @MainActor
+    static func hideKeyboard() {
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+    }
+}
+#endif
+
 nonisolated enum Pasteboard {
     @MainActor
     static func copy(_ text: String) {
