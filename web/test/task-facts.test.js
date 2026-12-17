@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { assigneesText, commentChip, estimateText, priorityLabel, priorityLevel } from '../lib/task-facts.js';
+import { assigneesText, commentChip, estimateText, priorityLabel, priorityLevel, progressChip } from '../lib/task-facts.js';
 
 const now = Date.parse('2026-12-08T12:00:00Z');
 
@@ -36,4 +36,16 @@ test('a comment chip says who spoke last and when, and a waiting task that was a
   assert.deepEqual([reply.reply, reply.text, reply.title], [true, 'Reply from dana', 'New reply by dana, 2 hours ago (3 comments)']);
   assert.equal(commentChip({ ...task, state: 'done' }, now), null);
   assert.equal(commentChip({ state: 'open', last_comment_at: null }, now), null);
+});
+
+test('a parent says how far along it is by the count its source keeps, in its source words', () => {
+  const task = { state: 'open', source: 'github', children_done: 3, children_total: 5 };
+  assert.deepEqual(progressChip(task), { text: '3 of 5', title: '3 of 5 sub-issues done', done: 3, total: 5, complete: false });
+  assert.equal(progressChip({ ...task, source: 'clickup' }).title, '3 of 5 checklist items done');
+  assert.equal(progressChip({ ...task, source: 'jira' }).title, '3 of 5 subtasks done');
+  assert.equal(progressChip({ ...task, children_done: 5 }).complete, true);
+  assert.equal(progressChip({ ...task, children_done: 9 }).text, '5 of 5');
+  assert.equal(progressChip({ ...task, state: 'done' }), null);
+  assert.equal(progressChip({ ...task, children_total: null }), null);
+  assert.equal(progressChip({ state: 'open', source: 'github' }), null);
 });

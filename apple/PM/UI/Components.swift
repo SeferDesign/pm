@@ -228,6 +228,9 @@ struct RowFacts: View {
     var body: some View {
         if let minutes = task.shownEstimate, !task.isDone { Chip(Clock.duration(minutes), icon: "clock").help("Expected to take \(Clock.duration(minutes))") }
         if task.showsAssigneesInRow, let names = task.assigneeText { Chip(names, icon: "users").help("Assigned to \((task.assignees ?? []).joined(separator: ", "))") }
+        if let progress = task.progress {
+            Chip(progress.text, icon: "list-checks", tint: progress.complete ? Theme.success : Theme.secondary).help(progress.title).accessibilityLabel(progress.title)
+        }
         if let text = task.commentChipText {
             Chip(text, icon: "message-square", tint: task.newReply == true ? Theme.accent : Theme.secondary)
                 .help(task.lastCommentText ?? "").accessibilityLabel(task.lastCommentText ?? text)

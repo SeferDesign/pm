@@ -576,7 +576,9 @@ export const migrations = [
   // the ones it started, until it is done; it can be disconnected again.
   [85, 'ALTER TABLE task_threads ADD COLUMN manual TINYINT(1) NOT NULL DEFAULT 0 AFTER reason'],
   // A snooze is a waiting mark that is nobody's reply to wait for: pm's own, set aside until its follow-up day (SDC-196).
-  [86, 'ALTER TABLE tasks ADD COLUMN snoozed TINYINT(1) NOT NULL DEFAULT 0 AFTER follow_up_on']
+  [86, 'ALTER TABLE tasks ADD COLUMN snoozed TINYINT(1) NOT NULL DEFAULT 0 AFTER follow_up_on'],
+  // How far along a task is by its sub-issues, checklist items or subtasks, as its source counts them (SDC-196).
+  [87, 'ALTER TABLE tasks ADD COLUMN children_done INT NULL AFTER blocked_by, ADD COLUMN children_total INT NULL AFTER children_done']
 ];
 
 // A lock keeps two starting API containers (a blue/green rollout) from running the same migration at once.

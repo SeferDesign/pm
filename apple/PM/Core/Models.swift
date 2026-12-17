@@ -50,7 +50,7 @@ nonisolated struct PMTask: Codable, Hashable, Identifiable, Sendable {
     var openPr: Bool?
     /// Whether an agent merges when it finishes (the project's setting, or the one chosen when the task was made).
     var autoMerge: Bool?
-    var subtaskCount: Int?
+    var subtaskCount: Int?; var childrenDone: Int?; var childrenTotal: Int?
     var recurring: Bool?
     /// The open tasks it waits on (a Linear issue's "blocked by").
     var blockedBy: [Blocker]?

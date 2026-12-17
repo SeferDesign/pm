@@ -140,6 +140,8 @@ export function presentTask(row) {
     recurring: Boolean(row.recurring),
     recurring_label: row.recurring_label ?? null,
     blocked_by: row.blocked_by ? json(row.blocked_by) : [],
+    children_done: row.children_total ? Number(row.children_done ?? 0) : null,
+    children_total: row.children_total ? Number(row.children_total) : null,
     pr_count: Number(row.pr_count || 0),
     pr_url: row.pr_url ?? null,
     thread_status: row.thread_status ?? null,
