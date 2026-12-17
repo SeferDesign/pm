@@ -4,7 +4,7 @@
 
 - **The agent.** `pm agent` runs on your Mac and does what the server cannot: it starts agents, opens a terminal and the editor for launches queued from
   the apps, keeps `~/.pm/notes/` in step with the notes in pm, reads agent usage from the logs, watches T3 Code threads, and answers
-  AI questions through `claude -p`.
+  AI questions through `claude -p`. It also researches a task in the background (the apps' **Research with AI**: `claude -p` with web search only, whose answer pm posts as a comment on the task).
 - **Quick looks and quick changes.** See tasks, clients and projects, and make small changes to them, from a terminal or from an AI agent
   that needs to make a task or mark one done.
 

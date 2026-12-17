@@ -689,6 +689,16 @@ extension ModelTests {
         #expect(made.contains("\"parent_id\":4") && !made.contains("\"project\"") && !made.contains("\"destination\""))
     }
 
+    @Test func onlyAnOpenTaskAtASourceThatTakesCommentsCanBeResearched() throws {
+        func task(_ source: String, _ kind: String, state: String = "open") throws -> PMTask {
+            try decoder.decode(PMTask.self, from: Data(#"{"id":1,"title":"x","source":"\#(source)","kind":"\#(kind)","state":"\#(state)","focus":false}"#.utf8))
+        }
+        #expect(try task("github", "issue").canResearch && task("clickup", "task").canResearch && task("linear", "issue", state: "active").canResearch)
+        #expect(try !task("jira", "issue").canResearch && !task("linear", "pr").canResearch && !task("linear", "issue", state: "done").canResearch)
+        let json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(LaunchBody(taskId: 7, projectId: nil, action: "research", newThread: false, followup: nil, repo: nil))) as? [String: Any]
+        #expect(json?["action"] as? String == "research" && json?["taskId"] as? Int == 7)
+    }
+
     @Test func aTaskSaysWhenItLastChangedAndWhenItWasStarted() throws {
         func task(_ extra: String) throws -> PMTask {
             try decoder.decode(PMTask.self, from: Data(#"{"id":1,"title":"x","source":"linear","state":"open","focus":false\#(extra)}"#.utf8))

@@ -64,6 +64,59 @@ pub fn run_claude(request: &Value) -> Result<Value> {
     }
 }
 
+/// The most a research may take: it searches and reads pages for a while, but not forever.
+const RESEARCH_LIMIT: std::time::Duration = std::time::Duration::from_secs(20 * 60);
+
+/// What `claude -p --output-format json` wrote for a research: its answer as text, or why there is none.
+pub fn research_reply(stdout: &str) -> Result<Reply> {
+    let envelope: Value = serde_json::from_str(stdout.trim()).map_err(|_| coded("launch_failed", format!("Claude answered with something unreadable: {}", stdout.chars().take(120).collect::<String>())))?;
+    let result = envelope.get("result").and_then(Value::as_str).map(str::trim).filter(|text| !text.is_empty());
+    if envelope.get("is_error").and_then(Value::as_bool) == Some(true) {
+        bail!(coded("launch_failed", format!("Claude said: {}", result.unwrap_or("it could not answer"))));
+    }
+    let Some(text) = result else { bail!(coded("launch_failed", "Claude ended without an answer (it may have run out of turns)")) };
+    Ok(Reply { status: "completed".into(), reply: Some(text.to_string()), error: None })
+}
+
+/// Has Claude Code (your own login, no API key) look into a task that is not code: it may search the web and read pages, and nothing
+/// else (no files, no commands, no MCP servers, no settings), from a neutral folder. It runs on with a thread of its own, as a message
+/// waiting for its reply does (`Waiting`), so the agent goes on with other launches; `reply` has the answer when it ends.
+pub fn start_research(prompt: &str) -> Result<Waiting> {
+    if prompt.trim().is_empty() {
+        bail!(coded("invalid_input", "there is nothing to research"));
+    }
+    let claude = which("claude").ok_or_else(|| coded("launch_failed", "the claude command is not on PATH. Install Claude Code and sign in with `claude`"))?;
+    let mut child = Command::new(&claude)
+        .args(["-p", "--output-format", "json", "--no-session-persistence", "--strict-mcp-config", "--disable-slash-commands", "--setting-sources", "",
+            "--tools", "WebSearch,WebFetch", "--allowedTools", "WebSearch,WebFetch"])
+        .current_dir(std::env::temp_dir()).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped())
+        .spawn().map_err(|error| coded("launch_failed", format!("could not run claude: {error}")))?;
+    child.stdin.take().context("no stdin")?.write_all(prompt.as_bytes())?;
+    let pid = child.id();
+    let (sender, reply) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let (done, ended) = std::sync::mpsc::channel();
+        std::thread::spawn(move || { let _ = done.send(child.wait_with_output()); });
+        let result = match ended.recv_timeout(RESEARCH_LIMIT) {
+            Ok(Ok(output)) => {
+                let stdout = String::from_utf8_lossy(&output.stdout);
+                if !output.status.success() && stdout.trim().is_empty() {
+                    Err(coded("launch_failed", format!("claude failed: {}", first_line(&String::from_utf8_lossy(&output.stderr)).unwrap_or("no output"))))
+                } else {
+                    research_reply(&stdout)
+                }
+            }
+            Ok(Err(error)) => Err(error.into()),
+            Err(_) => {
+                let _ = Command::new("kill").args(["-9", &pid.to_string()]).status();
+                Err(coded("launch_failed", "Claude took longer than twenty minutes"))
+            }
+        };
+        let _ = sender.send(result);
+    });
+    Ok(Waiting { pid, reply })
+}
+
 /// Puts text on the clipboard (macOS `pbcopy`).
 pub fn copy_text(text: &str) -> Result<()> {
     copy_to_clipboard(text)

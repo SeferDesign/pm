@@ -97,6 +97,35 @@ async function follow(launchId, id, { success, failure }) {
   progressToast('Still waiting for pm agent', { id, description: 'See Launches for the result.' });
 }
 
+/** The sources pm can comment on, which is how research reports back (the same as the task's comments). */
+const researchSources = ['github', 'clickup', 'linear'];
+
+/** Whether the AI can research the task: it is open, and its source takes comments. */
+export const canResearch = (task) => task.state !== 'done' && task.kind !== 'pr' && researchSources.includes(task.source);
+
+/**
+ * Has the AI look into a task that is not code, on the web (`pm agent` runs it on the Mac, in no repository). It takes minutes, so this does
+ * not wait for it: when it is done the answer is a comment on the task, mentioning you, and the task is In Review. `onStarted` is called when
+ * the launch also moved the task to in progress.
+ */
+export async function research({ taskId, onStarted }) {
+  const id = toast.loading('Starting the research…');
+  try {
+    const { agent, message: started } = await apiFetch('/launches', { method: 'POST', body: { task_id: taskId, action: 'research' } });
+    if (started) onStarted?.();
+    if (!agent.online) {
+      toast.warning('Queued, but pm agent is not running', {
+        id,
+        description: 'Run `pm agent` on your Mac (or `pm agent install` to keep it running). Launches wait 10 minutes.'
+      });
+      return;
+    }
+    toast.success('The AI is researching this task', { id, description: 'It will comment on the task, mentioning you, and move it to In Review.' });
+  } catch (error) {
+    toast.error('Could not start the research', { id, description: error.message });
+  }
+}
+
 // The dialog that shows an agent's reply is mounted once, in the layout (ThreadReplyViewer), like the folder question.
 let showReply = null;
 export function registerReplyViewer(show) {

@@ -183,12 +183,14 @@ struct TaskThreadsSection: View {
                         .help(task.projectRepoPath == nil ? "Set a repository folder on the project first (on the web: project settings)." : "\(threads.isEmpty ? "Starts an agent" : "Starts another agent") for this task in the app chosen in Settings or for the project")
                     // An agent started in T3 Code, not from here, can be connected to the task by hand.
                     Menu {
+                        // For a task that is not code: the AI looks it up on the web, comments the answer on the task and moves it to In Review.
+                        if task.canResearch { Button("Research with AI", icon: "search") { Task { await session.research(task: task) } } }
                         Button("Add existing thread…", icon: "link-2") { connecting = true }
                     } label: { Lucide("ellipsis").frame(width: 26, height: 22).contentShape(Rectangle()) }
                         .menuStyle(.borderlessButton).menuIndicator(.hidden).menuIcons().fixedSize()
                         .foregroundStyle(Theme.secondary)
                         .accessibilityLabel("More about agents")
-                        .help("Connect an agent thread that already exists in T3 Code")
+                        .help("Research this task with AI, or connect an agent thread that already exists in T3 Code")
                 }
             }
             Group {

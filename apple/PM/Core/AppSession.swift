@@ -484,6 +484,23 @@ final class AppSession {
         }
     }
 
+    /// Has the AI look into a task that is not code, on the web (`pm agent` runs it on this Mac, in no repository). It takes minutes, so this does not
+    /// wait for it: the answer comes as a comment on the task, mentioning you, and the task moves to In Review.
+    func research(task: PMTask) async {
+        show(.progress, "Starting the research…")
+        do {
+            let queued: LaunchResult = try await client().send("POST", "/launches", body: LaunchBody(taskId: task.id, projectId: nil, action: "research", newThread: false, followup: nil, repo: nil))
+            if queued.message != nil { didChangeData() }
+            guard queued.agent.online else {
+                show(.failure, "Queued, but pm agent is not running. Run `pm agent install` on this Mac.")
+                return
+            }
+            show(.success, "The AI is researching this task. It will comment on it, mentioning you, and move it to In Review.")
+        } catch {
+            show(.failure, error.localizedDescription)
+        }
+    }
+
     /// Connects an agent thread that already exists in T3 Code (its id or link) to the task, so pm follows it as one it started. Whether it went through.
     func connectThread(taskId: Int, thread: String) async -> Bool {
         do {

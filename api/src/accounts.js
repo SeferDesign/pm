@@ -315,9 +315,9 @@ export async function identify(provider, credential, fetch = globalThis.fetch) {
     const { data } = await readJson(await fetch('https://api.linear.app/graphql', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: String(credential.token).startsWith('lin_api_') ? credential.token : `Bearer ${credential.token}` },
-      body: JSON.stringify({ query: '{ viewer { id displayName } }' }), signal
+      body: JSON.stringify({ query: '{ viewer { id displayName url } }' }), signal
     }), `Linear ${credential.label}`);
-    credential.user = { id: data.viewer.id, login: data.viewer.displayName };
+    credential.user = { id: data.viewer.id, login: data.viewer.displayName, url: data.viewer.url };
   } else {
     const token = String(credential.token);
     const { user } = await readJson(await fetch('https://api.clickup.com/api/v2/user', {

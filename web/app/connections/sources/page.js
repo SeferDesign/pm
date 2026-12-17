@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { Globe, Link2 } from 'lucide-react';
 import BrandIcon from '../../../components/BrandIcon.js';
 import Notice from '../../../components/Notice.js';
-import { agentAppLabels, agentAppOptions, editorAppIcons, editorAppLabels, terminalAppIcons, terminalAppLabels } from '../../../components/agentApps.js';
+import { agentAppLabels, agentAppOptions, editorAppIcons, editorAppLabels, researchAppLabels, researchAppOptions, terminalAppIcons, terminalAppLabels } from '../../../components/agentApps.js';
 import SettingSelect from '../../../components/SettingSelect.js';
 import SyncButton from '../../../components/SyncButton.js';
 import { Button } from '../../../components/ui/button.js';
@@ -89,10 +89,13 @@ export default async function SourcesPage() {
             <CardDescription>{agent?.seen_at ? `Last seen ${timeAgo(agent.seen_at)}${agent.host ? ` on ${agent.host}` : ''}` : 'Never seen'}</CardDescription>
           </CardHeader>
           <CardContent className="grid gap-3 px-4 text-sm">
-            <p className="text-muted-foreground">Starts agents (in T3 Code, Claude Code or Codex), opens a terminal and the editor on your Mac. Install it with <code>pm agent install</code>.</p>
-            <SettingSelect name="agent_app" label="Start agents in" value={session.data.agent_app || 't3'} options={agentAppLabels}
+            <p className="text-muted-foreground">Runs agents (coding, in T3 Code, Claude Code or Codex; research, in Claude), opens a terminal and the editor on your Mac. Install it with <code>pm agent install</code>.</p>
+            <SettingSelect name="agent_app" label="Coding agents in" value={session.data.agent_app || 't3'} options={agentAppLabels}
               icons={Object.fromEntries(agentAppOptions().map((option) => [option.value, option.icon]))} />
-            <p className="text-muted-foreground">A project can use another app: change it in the project&apos;s settings. Claude Code and Codex start in your terminal, and pm does not follow them afterwards the way it follows T3 Code.</p>
+            <p className="text-muted-foreground">Where Start Agent runs. Claude Code and Codex start in your terminal, and pm does not follow them afterwards the way it follows T3 Code.</p>
+            <SettingSelect name="research_app" label="Research agents in" value={session.data.research_app || 'claude'} options={researchAppLabels}
+              icons={Object.fromEntries(researchAppOptions().map((option) => [option.value, option.icon]))} />
+            <p className="text-muted-foreground">Where Research with AI runs. It looks the task up on the web and comments the answer on it. A project can use other apps: change them in the project&apos;s settings.</p>
             <SettingSelect name="terminal_app" label="Open terminal in" endpoint="/preferences" value={preferences.data?.terminal_app || 'rex'} options={terminalAppLabels} icons={terminalAppIcons} />
             <SettingSelect name="editor_app" label="Open editor in" endpoint="/preferences" value={preferences.data?.editor_app || 'zed'} options={editorAppLabels} icons={editorAppIcons} />
             <p className="text-muted-foreground">Your own choices, used by Open in terminal and Open in editor on every task and project. Ghostty, iTerm 2 and Terminal open a new window or tab each time; Rex keeps one session per project.</p>

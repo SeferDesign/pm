@@ -19,7 +19,7 @@ import { accountsMethods } from './store/accounts.js';
 import { usageMethods } from './store/usage.js';
 import { imagesMethods } from './store/images.js';
 
-export { projectStatuses, clientStatuses, agentApps, defaultAgentApp, launchActions, sqlTime, threadIdOf, externalKey, clientColors, prStatus, presentTask } from './store/shared.js';
+export { projectStatuses, clientStatuses, agentApps, defaultAgentApp, researchApps, defaultResearchApp, launchActions, sqlTime, threadIdOf, externalKey, clientColors, prStatus, presentTask } from './store/shared.js';
 
 export class MySqlStore {
   constructor(pool = getPool()) {

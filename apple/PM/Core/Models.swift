@@ -199,6 +199,8 @@ nonisolated struct PMTask: Codable, Hashable, Identifiable, Sendable {
     var canMoveProject: Bool { source == "linear" && kind != "pr" }
     /// pm can make a subtask under a GitHub issue (a sub-issue), a ClickUp task or a Linear issue, and make such a task a subtask of another. Jira keeps subtasks as an issue type of their own.
     var canHaveSubtasks: Bool { ["github", "clickup", "linear"].contains(source) && kind != "pr" && projectId != nil }
+    /// The AI can research an open task that is not a pull request, and report back as a comment, at GitHub, ClickUp and Linear (the sources pm comments on).
+    var canResearch: Bool { !isDone && ["github", "clickup", "linear"].contains(source) && kind != "pr" }
     /// pm can delete a task at Linear, ClickUp and Jira, and close a GitHub issue as not planned (GitHub cannot delete issues). Not pull requests.
     var canDelete: Bool { ["github", "clickup", "linear", "jira"].contains(source) && kind != "pr" }
     /// What deleting says before it happens: where the task goes, and that it cannot be undone.
@@ -313,6 +315,8 @@ nonisolated struct Project: Codable, Hashable, Identifiable, Sendable {
     var agentModel: String?
     /// The app this project's agents start in ("t3", "claude" or "codex"); nil follows the choice in Settings.
     var agentApp: String?
+    /// The app this project's research agents run in ("claude"); nil follows the choice in Settings.
+    var researchApp: String?
     /// Open a pull request when the work is done: true, false, or nil to follow the client.
     var autoPr: Bool?
     /// What the client's own pull request setting is, for a project that follows it (`autoPr` nil).
@@ -667,39 +671,6 @@ nonisolated struct AccountCheck: Decodable, Sendable {
     var status: String?
     var message: String?
     var working: Bool?
-}
-
-nonisolated struct LaunchResult: Decodable, Sendable {
-    nonisolated struct Queued: Decodable, Sendable { let id: Int }
-    var launch: Queued
-    var agent: AgentStatus
-    /// Set when the launch also moved the task to in progress at its source.
-    var message: String?
-}
-
-nonisolated struct LaunchState: Decodable, Sendable {
-    var status: String
-    var message: String?
-    var resultUrl: String?
-    /// What the agent replied, for a message that waited for it.
-    var output: LaunchReply?
-}
-
-/// How an agent's run ended after a message that waited for its reply, and what it said: `completed`, `waiting` (for your answer) or a
-/// failure's status. Other launches keep other things in `output`; this never fails to read them, it just finds nothing.
-nonisolated struct LaunchReply: Decodable, Sendable {
-    var status: String?
-    var reply: String?
-    var error: String?
-
-    private enum Keys: String, CodingKey { case status, reply, error }
-
-    init(from decoder: Decoder) throws {
-        let values = try? decoder.container(keyedBy: Keys.self)
-        status = (try? values?.decodeIfPresent(String.self, forKey: .status)) ?? nil
-        reply = (try? values?.decodeIfPresent(String.self, forKey: .reply)) ?? nil
-        error = (try? values?.decodeIfPresent(String.self, forKey: .error)) ?? nil
-    }
 }
 
 /// Somewhere a project's new tasks can be made: its repository, a ClickUp list, a Linear team or project.

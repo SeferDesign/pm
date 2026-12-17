@@ -5,14 +5,14 @@ import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { GitPullRequest, GitPullRequestClosed, Users } from 'lucide-react';
 import { apiFetch } from '../lib/client-api.js';
-import { agentAppOptions } from './agentApps.js';
+import { agentAppOptions, researchAppOptions } from './agentApps.js';
 import RichSelect, { ColorDot } from './RichSelect.js';
 import { Button } from './ui/button.js';
 import { Input } from './ui/input.js';
 import { Textarea } from './ui/textarea.js';
 import { TargetsField, GithubReposField, AccountSelect, ReposField, FormSection, taskSources, SourceGroup, AddSource } from './ProjectFormFields.js';
 
-const fields = ['name', 'status', 'description', 'repos', 'base_branch', 'instructions', 'agent_provider', 'agent_model', 'agent_app', 'auto_pr', 'auto_merge', 'review_on_merge', 'github_repos', 'github_account_id', 'clickup_targets', 'clickup_account_id', 'linear_targets', 'linear_account_id', 'jira_targets', 'jira_account_id', 'bitbucket_repos', 'bitbucket_account_id', 'assigned_only'];
+const fields = ['name', 'status', 'description', 'repos', 'base_branch', 'instructions', 'agent_provider', 'agent_model', 'agent_app', 'research_app', 'auto_pr', 'auto_merge', 'review_on_merge', 'github_repos', 'github_account_id', 'clickup_targets', 'clickup_account_id', 'linear_targets', 'linear_account_id', 'jira_targets', 'jira_account_id', 'bitbucket_repos', 'bitbucket_account_id', 'assigned_only'];
 
 
 
@@ -137,10 +137,16 @@ export default function ProjectForm({ project, clients, defaultClient, accounts 
       <FormSection title="Code and agents" description="Where agents work on this project, and how they start and finish.">
         <ReposField repos={values.repos} projectName={values.name} onChange={(repos) => setValues((previous) => ({ ...previous, repos }))} />
         <div className="form-field">
-          <span className="form-label">Agent app</span>
-          <RichSelect aria-label="Agent app" value={values.agent_app} onValueChange={pick('agent_app')}
+          <span className="form-label">Coding agent app</span>
+          <RichSelect aria-label="Coding agent app" value={values.agent_app} onValueChange={pick('agent_app')}
             options={agentAppOptions({ value: '', label: 'Default (chosen in Settings)', icon: <Users /> })} />
           <span className="form-help">Where Start Agent runs. Claude Code and Codex start in your terminal.</span>
+        </div>
+        <div className="form-field">
+          <span className="form-label">Research agent app</span>
+          <RichSelect aria-label="Research agent app" value={values.research_app} onValueChange={pick('research_app')}
+            options={researchAppOptions({ value: '', label: 'Default (chosen in Settings)', icon: <Users /> })} />
+          <span className="form-help">Where Research with AI runs. It looks the task up and comments the answer on it.</span>
         </div>
         <div className="form-field">
           <span className="form-label">Pull requests</span>

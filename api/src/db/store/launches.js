@@ -72,6 +72,12 @@ export const launchesMethods = {
     return [...new Set(rows.map((row) => row.result_url))];
   },
 
+  /** Whether a launch of this kind is queued or running for the task (a second research would only repeat the first). */
+  async hasOpenLaunch(taskId, action) {
+    const [row] = await this.query("SELECT 1 AS open FROM launches WHERE task_id = ? AND action = ? AND status IN ('queued', 'running') LIMIT 1", [taskId, action]);
+    return Boolean(row);
+  },
+
   /** The text of the latest messages sent to agent threads (newest first), for the skills used lately. */
   async recentMessageTexts(limit = 100) {
     const rows = await this.query("SELECT options FROM launches WHERE action = 'message' ORDER BY id DESC LIMIT ?", [Number(limit)]);

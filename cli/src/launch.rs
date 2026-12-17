@@ -300,6 +300,20 @@ mod tests {
     }
 
     #[test]
+    fn a_research_is_the_text_claude_ended_with() {
+        let done = json!({ "is_error": false, "result": "  ## Summary\nUse A.  " }).to_string();
+        let reply = research_reply(&done).unwrap();
+        assert_eq!((reply.status.as_str(), reply.reply.as_deref(), reply.error), ("completed", Some("## Summary\nUse A."), None));
+        let failed = json!({ "is_error": true, "result": "Not logged in · Please run /login" }).to_string();
+        assert!(research_reply(&failed).unwrap_err().to_string().contains("Not logged in"));
+        // Out of turns: no result at all.
+        assert!(research_reply(&json!({ "is_error": false, "subtype": "error_max_turns" }).to_string()).unwrap_err().to_string().contains("without an answer"));
+        assert!(research_reply(&json!({ "is_error": false, "result": "  " }).to_string()).is_err());
+        assert!(research_reply("not json").is_err());
+        assert_eq!(crate::out::code_of(&start_research("  ").map(|_| ()).unwrap_err()), "invalid_input");
+    }
+
+    #[test]
     fn a_launch_carries_its_prompt_and_model_over_the_projects() {
         let options = json!({ "new_thread": true, "prompt": "Do exactly this.", "provider": "claudeAgent", "model": "claude-sonnet-5-5" });
         let extras = Extras::from_options(&options);

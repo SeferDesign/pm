@@ -9,13 +9,21 @@ export const clientStatuses = projectStatuses;
 export const agentApps = ['t3', 'claude', 'codex'];
 export const defaultAgentApp = 't3';
 /**
+ * Agents come in types, and each type has its own apps and its own default (the account's Settings, and per project): coding agents
+ * work in a repository (agentApps above); research agents look a task up and report back as a comment (research.js). Claude is the one
+ * research app so far.
+ */
+export const researchApps = ['claude'];
+export const defaultResearchApp = 'claude';
+/**
  * `agent` is resolved to one of agentApps (the project's choice, else the account's) before it is queued. `terminal` opens the
  * person's terminal (Rex, Ghostty, iTerm 2 or Terminal); `rex` is what it was called before, and is queued as `terminal`.
- * `message` sends text to a T3 thread that is already open (it starts nothing).
+ * `message` sends text to a T3 thread that is already open (it starts nothing). `research` has an AI look into the task on the web,
+ * with no repository, and report back as a comment on the task (research.js).
  */
-export const launchActions = ['agent', ...agentApps, 'terminal', 'rex', 'editor', 'message'];
+export const launchActions = ['agent', ...agentApps, 'terminal', 'rex', 'editor', 'message', 'research'];
 export const clientFields = ['slug', 'name', 'color', 'biz_client_id', 'linear_initiative', 'clickup_workspace', 'instructions', 'auto_pr', 'rhythm', 'retainer_hours', 'retainer_period', 'status'];
-export const projectFields = ['client_id', 'slug', 'name', 'status', 'description', 'repos', 'base_branch', 'instructions', 'agent_provider', 'agent_model', 'agent_app', 'auto_pr', 'auto_merge', 'review_on_merge', 'github_repos', 'github_account_id', 'clickup_targets', 'clickup_account_id', 'linear_targets', 'linear_account_id', 'jira_targets', 'jira_account_id', 'bitbucket_repos', 'bitbucket_account_id', 'assigned_only'];
+export const projectFields = ['client_id', 'slug', 'name', 'status', 'description', 'repos', 'base_branch', 'instructions', 'agent_provider', 'agent_model', 'agent_app', 'research_app', 'auto_pr', 'auto_merge', 'review_on_merge', 'github_repos', 'github_account_id', 'clickup_targets', 'clickup_account_id', 'linear_targets', 'linear_account_id', 'jira_targets', 'jira_account_id', 'bitbucket_repos', 'bitbucket_account_id', 'assigned_only'];
 export const accountColumns = 'id, provider, external_id, login, name, avatar_url, scopes, token_expires_at, disabled_at, status, status_message, checked_at, created_at, updated_at';
 
 /** MySQL's UTC "YYYY-MM-DD HH:MM:SS" for a Date. */

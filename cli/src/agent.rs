@@ -117,6 +117,23 @@ pub fn step(api: &Api, host: &str, editor: Option<&str>, out: &Out, poll: &Poll,
             (Some(thread), Some(message)) => launch::send_message(thread, message, options["link"].as_str()),
             _ => Err(anyhow::anyhow!("the message has no thread or no text")),
         }
+    } else if name == "research" {
+        // The AI looks into a task that is not code, in the background: it finishes with its answer (see `finish_replies`), and pm posts it
+        // as a comment on the task.
+        let prompt = queued["options"]["prompt"].as_str().context("the research has no prompt")?;
+        // Claude is the one research app so far; a launch from an API that does not say means it.
+        let started = match queued["options"]["app"].as_str().unwrap_or("claude") {
+            "claude" => launch::start_research(prompt),
+            other => Err(crate::out::coded("invalid_input", format!("unknown research app {other}: this pm only knows Claude"))),
+        };
+        match started {
+            Ok(waiting) => {
+                out.say(format!("[research] {title}: started"));
+                AWAITED.lock().unwrap_or_else(|error| error.into_inner()).push(Awaited { id, title: title.to_string(), link: None, since: Instant::now(), waiting });
+                return Ok(true);
+            }
+            Err(error) => Err(error),
+        }
     } else if name == "notes-sync" {
         // "Sync now" from the web app or an Apple app: the same sync the agent does when the notes change, and its result goes back.
         pm_notes::sync_folder(api, &pm_notes::today(), true)

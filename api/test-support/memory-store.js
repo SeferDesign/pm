@@ -384,6 +384,9 @@ export class MemoryStore {
     if (launch) launch.status = 'running';
     return launch ?? null;
   }
+  async hasOpenLaunch(taskId, action) {
+    return this.launches.some((item) => item.task_id === taskId && item.action === action && ['queued', 'running'].includes(item.status));
+  }
   async launchResults(taskId, action) {
     return [...new Set(this.launches.filter((launch) => launch.task_id === taskId && launch.action === action && launch.status === 'done' && launch.result_url)
       .reverse().map((launch) => launch.result_url))];

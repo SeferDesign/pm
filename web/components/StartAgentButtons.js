@@ -1,8 +1,9 @@
 'use client';
 
 import { useState } from 'react';
-import { Link2, MoreHorizontal, Rocket } from 'lucide-react';
-import { launch } from '../lib/launch.js';
+import { Link2, MoreHorizontal, Rocket, Search } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { canResearch, launch, research } from '../lib/launch.js';
 import { agentAppLabels } from './agentApps.js';
 import { ConnectDialog } from './ConnectThread.js';
 import { Button } from './ui/button.js';
@@ -17,6 +18,7 @@ export const taskHasThread = (task) => Boolean(task.threads?.length) && task.age
  */
 export default function StartAgentButtons({ task }) {
   const [connecting, setConnecting] = useState(false);
+  const router = useRouter();
   // A closed task (done, or not planned) has no work to start.
   if (task.state === 'done') return null;
   const disabled = !task.project_repos?.length;
@@ -37,6 +39,8 @@ export default function StartAgentButtons({ task }) {
         <DropdownMenuContent align="end">
           <DropdownMenuGroups groups={[
             [hasThread ? <DropdownMenuItem key="new" disabled={disabled} onSelect={() => launch({ taskId: task.id, newThread: true, repos })}><Rocket /> Start a new agent</DropdownMenuItem> : null],
+            // For a task that is not code: the AI looks it up on the web, comments the answer on the task and moves it to In Review.
+            [canResearch(task) ? <DropdownMenuItem key="research" onSelect={() => research({ taskId: task.id, onStarted: () => router.refresh() })}><Search /> Research with AI</DropdownMenuItem> : null],
             [<DropdownMenuItem key="connect" onSelect={() => setConnecting(true)}><Link2 /> Add an existing thread…</DropdownMenuItem>]
           ]} />
         </DropdownMenuContent>
