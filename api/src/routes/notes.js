@@ -1,5 +1,7 @@
 import { callSummaryRequest, cleanPmNotePath, contentHash, fileNameFor, freePath, isConflictCopy, macSync, meetingNote, noteLimits, noteOutline, noteTasksLimit, noteTasksRequest, pathFor, placeNote, presentNote, readCallSummary, readNoteTasks, readSpeakerNames, readSyncReport, speakerLabels, speakerNamesRequest, taskKey, transcriptLimit } from '../pm-notes.js';
 import { loadPlanning } from '../planning/settings.js';
+import { createDraft } from '../workflows/drafts.js';
+import { followUpTasksRequest, meetingAttendees, meetingDate, recapRequest } from '../workflows/follow-up.js';
 import { HttpError, fail, text } from './inputs.js';
 
 export function notesRoutes({ agentStatus, findClient, findProject, findTask, store, v1 }) {
@@ -18,7 +20,8 @@ export function notesRoutes({ agentStatus, findClient, findProject, findTask, st
       synced: (await readNotesSync())?.synced ?? null,
       clients: await store.listClients({ status: 'all' }),
       projects: await store.listProjects({ status: 'all' }),
-      tasks: await store.tasksByIds(taskIds)
+      tasks: await store.tasksByIds(taskIds),
+      followUps: new Map((await store.listMeetingFollowUps()).map((row) => [row.note_id, row]))
     };
   };
   const showNote = async (note, options = {}) => presentNote(note, { ...await noteContext([note]), ...options });
@@ -125,6 +128,8 @@ export function notesRoutes({ agentStatus, findClient, findProject, findTask, st
     const initial = content ?? `# ${text(body.title) || 'Untitled'}\n\n`;
     const note = await store.createPmNote({ path: notePath, content: initial, hash: contentHash(initial), ...tieColumns(ties) });
     if (!note) await conflict(await store.getPmNoteByPath(notePath));
+    // A note the Mac made for a meeting it recorded (`meeting: true`) waits for its follow-through, as one from the Meeting workflow does.
+    if (body.meeting === true) await store.ensureMeetingFollowUp(note.id);
     res.status(201).json(await showNote(note));
   });
   // ------------------------------------------------------------------------------------------------------- workflows
@@ -142,7 +147,52 @@ export function notesRoutes({ agentStatus, findClient, findProject, findTask, st
     const notePath = freePath(pathFor(ties, fileNameFor(title)), await takenPaths());
     const note = await store.createPmNote({ path: notePath, content, hash: contentHash(content), ...tieColumns(ties) });
     if (!note) await conflict(await store.getPmNoteByPath(notePath));
+    await store.ensureMeetingFollowUp(note.id);
     res.status(201).json(await showNote(note));
+  });
+  // Meeting follow-through: what the Workflow reads (the note, where it stands, who was there, the day) and the three things it asks for.
+  // None of them makes a task or sends anything: AI proposes, the person ticks, and the tasks are made with POST /tasks, one by one.
+  // The meetings still waiting for it, newest first (`status=pending`, the default; `done` and `skipped` list the others).
+  v1.get('/workflows/meeting-followup', async (req, res) => {
+    const status = ['pending', 'done', 'skipped'].includes(req.query.status) ? req.query.status : 'pending';
+    const rows = await store.listMeetingFollowUps({ status });
+    const notes = (await Promise.all(rows.map((row) => store.getPmNote(row.note_id)))).filter((note) => note && !note.deleted);
+    const context = await noteContext(notes);
+    res.json(notes.map((note) => presentNote(note, { ...context, content: false })));
+  });
+  v1.get('/workflows/meeting-followup/:note', async (req, res) => {
+    const note = await showNote(await findNote(req.params.note));
+    const row = await store.getMeetingFollowUp(note.id);
+    res.json({ note, status: row?.status ?? null, tasks_created: row?.tasks_created ?? 0, attendees: meetingAttendees(note.content), date: meetingDate(note.content) });
+  });
+  v1.post('/workflows/meeting-followup/:note/tasks', async (req, res) => {
+    const note = await showNote(await findNote(req.params.note));
+    if (!String(note.content ?? '').trim()) fail(400, 'The note is empty: write something first');
+    if (String(note.content).length > noteTasksLimit) fail(400, 'The note is longer than 100,000 characters: highlight the part to turn into tasks');
+    if (!(await agentStatus()).online) fail(409, 'AI runs through pm agent on your Mac, and it is not running. Start it with `pm agent install`');
+    const project = note.project ? await store.getProject(note.project.id) : null;
+    const planning = await loadPlanning(store, req.authUserId ?? null).catch(() => ({}));
+    const request = followUpTasksRequest({ note, project, meetingDay: meetingDate(note.content) ?? new Date().toISOString().slice(0, 10), model: planning.claude_model || null });
+    // The same kind of launch as tasks from a note, so GET /notes/pm/suggestions/:launch reads it.
+    const launch = await store.createLaunch({ projectId: project?.id ?? null, action: 'ai', title: `Follow-up tasks from ${note.title}`, options: { purpose: 'note-tasks', followup: true, note_id: note.id, request } });
+    res.status(202).json({ id: launch.id, status: launch.status });
+  });
+  v1.post('/workflows/meeting-followup/:note/recap', async (req, res) => {
+    const note = await showNote(await findNote(req.params.note));
+    if (!String(note.content ?? '').trim()) fail(400, 'The note is empty: write something first');
+    const launch = await createDraft({
+      store, agentStatus, userId: req.authUserId ?? null, purpose: 'meeting-recap', title: `Recap of ${note.title}`, projectId: note.project?.id ?? null, ref: note.id,
+      build: (model) => recapRequest({ note, attendees: meetingAttendees(note.content), clientName: note.client?.name ?? null, model })
+    });
+    res.status(202).json({ id: launch.id, status: launch.status });
+  });
+  // How the follow-through ended: `done` (with how many tasks were made, and whether a recap was drafted) or `skipped`.
+  v1.post('/workflows/meeting-followup/:note/finish', async (req, res) => {
+    const note = await findNote(req.params.note);
+    const status = ['done', 'skipped'].includes(req.body?.status) ? req.body.status : fail(400, 'status is done or skipped');
+    const made = Number(req.body?.tasks_created ?? 0);
+    if (!Number.isInteger(made) || made < 0 || made > 100) fail(400, 'tasks_created is a number from 0 to 100');
+    res.json(await store.finishMeetingFollowUp(note.id, { status, tasks_created: made, recap: req.body?.recap === true }));
   });
   // Saves the text and/or reties the note (`task`, `project` or `client`; all null for standalone), which moves its file.
   v1.put('/notes/pm/:id', async (req, res) => {

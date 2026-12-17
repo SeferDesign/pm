@@ -100,6 +100,8 @@ final class AppRouter {
         case client(String)
         /// A note written in pm, by id.
         case note(Int)
+        /// A meeting note's follow-through (its action items, a recap), pushed on Notes.
+        case followUp(Int)
         /// A task opened as a page, pushed onto the page it was opened from (Settings → Open a task → As a page).
         case task(Int)
         /// A page of the iPhone's More tab, pushed so that the stack's own Back button returns to the list.
@@ -222,7 +224,7 @@ final class AppRouter {
         switch destination {
         case .project: route = .projects
         case .client: route = .clients
-        case .note: route = .notes
+        case .note, .followUp: route = .notes
         case .task(let id): openTask(id); return
         case .route(let route): show(route); return
         }

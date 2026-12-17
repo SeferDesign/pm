@@ -6,7 +6,7 @@ import { paletteCommands } from '../lib/palette-commands.js';
 test('every workflow has a name, a hint, a page and a place in the palette', () => {
   const keys = new Set();
   for (const item of workflows) {
-    assert.match(item.href, /^\/workflows\/[a-z-]+$/);
+    assert.match(item.href, /^\/workflows\/[a-z-]+(\/[a-z-]+)?$/);
     assert.ok(item.label && item.hint, `${item.key} says what it is`);
     assert.ok(['Create', 'Commands'].includes(item.group), `${item.key} is in a palette group`);
     assert.ok(!keys.has(item.key), `${item.key} is listed once`);
@@ -15,7 +15,7 @@ test('every workflow has a name, a hint, a page and a place in the palette', () 
 });
 
 test('the palette lists the workflows of each group, and finds them by what they do', () => {
-  assert.deepEqual(workflowItems('Create').map((item) => item.key), ['new-meeting', 'onboard-client']);
+  assert.deepEqual(workflowItems('Create').map((item) => item.key), ['new-meeting', 'meeting-followup', 'onboard-client']);
   assert.deepEqual(workflowItems('Commands').map((item) => item.key), ['start-of-week']);
   assert.deepEqual(paletteCommands('monday').Commands.map((item) => item.href), ['/workflows/start-of-week']);
   assert.equal(workflowByKey('onboard-client').href, '/workflows/onboarding');

@@ -469,6 +469,28 @@ export class MemoryStore {
     return this.images?.get(token) ?? null;
   }
 
+  async listMeetingFollowUps({ status } = {}) {
+    const live = new Set((this.pmNotes || []).filter((note) => !note.deleted).map((note) => note.id));
+    return (this.meetingFollowUps || []).filter((row) => live.has(row.note_id) && (!status || row.status === status))
+      .map((row) => ({ ...row })).sort((left, right) => right.created_at.localeCompare(left.created_at) || right.note_id - left.note_id);
+  }
+  async getMeetingFollowUp(noteId) {
+    const row = (this.meetingFollowUps || []).find((item) => item.note_id === Number(noteId));
+    return row ? { ...row } : null;
+  }
+  async ensureMeetingFollowUp(noteId) {
+    this.meetingFollowUps ||= [];
+    if (!this.meetingFollowUps.some((item) => item.note_id === Number(noteId))) {
+      this.meetingFollowUps.push({ note_id: Number(noteId), status: 'pending', tasks_created: 0, recap_at: null, created_at: this.clock(), done_at: null });
+    }
+    return this.getMeetingFollowUp(noteId);
+  }
+  async finishMeetingFollowUp(noteId, { status, tasks_created = 0, recap = false }) {
+    await this.ensureMeetingFollowUp(noteId);
+    const row = this.meetingFollowUps.find((item) => item.note_id === Number(noteId));
+    Object.assign(row, { status, tasks_created: row.tasks_created + (Number(tasks_created) || 0), done_at: status === 'pending' ? null : this.clock(), ...(recap && { recap_at: this.clock() }) });
+    return this.getMeetingFollowUp(noteId);
+  }
   async listPmNotes({ includeDeleted = false, clientId, projectId, taskId } = {}) {
     this.pmNotes ||= [];
     const wanted = (value, against) => value === undefined || value === null || against === Number(value);

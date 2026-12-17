@@ -6,6 +6,7 @@
 export const workflows = [
   { key: 'start-of-week', label: 'Start of Week', hint: 'Look ahead at the week, settle what needs you, then plan it', href: '/workflows/start-of-week', words: 'monday kickoff week ahead plan overbooked retainer follow up due', group: 'Commands' },
   { key: 'new-meeting', label: 'New Meeting', hint: 'Start a note for a meeting', href: '/workflows/meeting', words: 'agenda call notes', group: 'Create' },
+  { key: 'meeting-followup', label: 'Meeting Follow-up', hint: 'Go through a meeting\'s action items and draft a recap', href: '/workflows/meeting/follow-up', words: 'action items tasks recap email notes after call', group: 'Create' },
   { key: 'onboard-client', label: 'Onboard Client', hint: 'Set up a new client or project', href: '/workflows/onboarding', words: 'onboarding setup', group: 'Create' }
 ];
 

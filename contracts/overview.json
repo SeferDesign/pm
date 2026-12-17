@@ -163,5 +163,10 @@
   },
   "agents": [],
   "assigned": [],
-  "workflows": {}
+  "workflows": {
+    "follow_ups": {
+      "count": 0,
+      "notes": []
+    }
+  }
 }

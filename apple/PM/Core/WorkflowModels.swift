@@ -24,7 +24,42 @@ nonisolated struct WorkflowAsked: Decodable, Sendable {
 
 /// What the Workflows say to the app without being asked (`workflows` in `GET /overview`): lines for the launcher's empty state.
 nonisolated struct WorkflowNotices: Decodable, Sendable {
+    /// Meeting notes still waiting for their follow-through: how many, and the newest few.
+    nonisolated struct FollowUps: Decodable, Sendable {
+        nonisolated struct Item: Decodable, Hashable, Identifiable, Sendable {
+            var id: Int
+            var title: String
+        }
+        var count: Int
+        var notes: [Item]
+    }
+    var followUps: FollowUps?
 }
+
+/// `GET /workflows/meeting-followup/:note`: the note, how its follow-up stands, who was there and the day.
+nonisolated struct MeetingFollowUpInfo: Decodable, Sendable {
+    var note: PMNote
+    var status: String?
+    var attendees: [String]
+    var date: String?
+}
+
+/// What `PATCH /tasks/:id` takes to mark a task as waiting on someone.
+nonisolated struct WaitingBody: Encodable, Sendable {
+    var status = "waiting"
+    var waitingOn: String
+    var followUpOn: String?
+}
+
+/// What `POST /workflows/meeting-followup/:note/finish` takes.
+nonisolated struct FollowUpFinish: Encodable, Sendable {
+    var status: String
+    var tasksCreated: Int
+    var recap: Bool
+}
+
+/// `POST …/tasks` and `POST …/recap` answer with the launch to read back.
+nonisolated struct EmptyBody: Encodable, Sendable {}
 
 /// `GET /workflows/start-of-week`: the week ahead before it is planned. The clients' retainers are read from `/retainers` (Biz is slow).
 nonisolated struct WeekKickoff: Decodable, Sendable {

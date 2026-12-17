@@ -17,6 +17,8 @@ struct LauncherItem: Identifiable, Hashable {
         /// The Tasks page, showing what is waiting on someone else.
         case waitingOnOthers
         case goTo(Route)
+        /// A meeting's follow-through (its action items, a recap): the note given, else the Notes page.
+        case followUp(Int?)
         /// Decision mode (SDC-241): Needs Me one item at a time, in a sheet.
         case decide
         /// Push the lowest-ranked work off an overbooked day or week to the next day with room.
@@ -242,6 +244,9 @@ final class LauncherModel {
         list.append(line("new-task", "Create", "New Task", "At GitHub, ClickUp or Linear", icon: "circle-plus", tint: Theme.accent, trailing: newTaskShortcut, keywords: "add create issue", .newTask))
         list.append(line("new-meeting", "Create", "New Meeting", "A note for the meeting, tied to the client or project", icon: "handshake", keywords: "add create note agenda call", .goTo(.meeting)))
         list.append(line("onboard-client", "Create", "Onboard Client", "Set up a new client or project, in Linear too", icon: "rocket", keywords: "add create new project onboarding", .goTo(.onboarding)))
+        let waitingFollowUps = session.overview?.workflows?.followUps
+        list.append(line("follow-up", "Create", "Follow Up on a Meeting", waitingFollowUps.flatMap { $0.count > 0 ? "\($0.count) waiting: \($0.notes.first?.title ?? "")" : nil } ?? "Action items to tasks, and a recap email",
+                         icon: "list-checks", keywords: "meeting notes action items recap email after call", .followUp(waitingFollowUps?.notes.first?.id)))
         if let next = NextTask.pick(session.todayTasks) {
             list.append(line("start-next", "Create", "Start Next Task", next.title, icon: "sparkles", tint: Theme.accent, keywords: "agent work begin go", .startNext))
         }
@@ -351,6 +356,11 @@ final class LauncherModel {
             var list: [LauncherItem] = []
             let meetings = upNext.prefix(2)
             list += meetings.map { eventItem($0, section: "Up next") }
+            // Meeting notes whose action items have not been gone through.
+            if let waiting = session.overview?.workflows?.followUps, waiting.count > 0 {
+                list.append(LauncherItem(id: "follow-ups-line", section: "Meetings", title: "Meeting notes with no follow-up yet (\(waiting.count))", subtitle: waiting.notes.first?.title, icon: "list-checks", tint: Theme.inProgress,
+                                         kind: .command(.followUp(waiting.notes.first?.id))))
+            }
             // Monday (or Sunday evening) with no week plan yet.
             if !weekPlanned, StartOfWeekLine.week() != nil {
                 list.append(LauncherItem(id: "start-of-week-line", section: "Start of week", title: StartOfWeekLine.title(), subtitle: "Look ahead, decide, then plan", icon: "sunrise", tint: Theme.accent, kind: .command(.goTo(.startOfWeek))))
@@ -512,6 +522,7 @@ final class LauncherModel {
             switch command {
             case .newTask: close(); presentNewTask(); return
             case .goTo(let route): router.show(route)
+            case .followUp(let note): if let note { router.open(.followUp(note)) } else { router.show(.notes) }
             case .decide: router.show(.attention); Shared.session.deciding = true
             case .relieve(let warning): router.openPlan(kind: warning.kind == "week" ? "week" : "day", date: warning.day)
             case .waitingOnOthers: router.tasksState = "waiting"; router.show(.tasks)
@@ -549,6 +560,10 @@ final class LauncherModel {
             _ = await session.startNextTask()
         case .goTo(let route):
             router.show(route)
+            close()
+            MainWindow.show()
+        case .followUp(let note):
+            if let note { router.open(.followUp(note)) } else { router.show(.notes) }
             close()
             MainWindow.show()
         case .decide:

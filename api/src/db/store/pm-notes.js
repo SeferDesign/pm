@@ -86,4 +86,43 @@ export const pmNotesMethods = {
     if (result.affectedRows) launchWaiter.wake();
     return result.affectedRows > 0;
   },
+
+  // ---- Meeting follow-through (the Workflows): which meeting notes still wait for their action items to be gone through.
+
+  /** The follow-up row of live notes, newest first. `status` narrows it to `pending`, `done` or `skipped`. */
+  async listMeetingFollowUps({ status } = {}) {
+    const rows = await this.query(`SELECT f.* FROM meeting_followups f JOIN pm_notes n ON n.id = f.note_id AND n.deleted = FALSE
+      ${status ? 'WHERE f.status = ?' : ''} ORDER BY f.created_at DESC, f.note_id DESC`, status ? [status] : []);
+    return rows.map(presentFollowUp);
+  },
+
+  async getMeetingFollowUp(noteId) {
+    const [row] = await this.query('SELECT * FROM meeting_followups WHERE note_id = ?', [Number(noteId) || 0]);
+    return row ? presentFollowUp(row) : null;
+  },
+
+  /**
+   * Makes the note one that waits for a follow-up (`pending`) when it has no row; a row that is there is kept as it is, so a meeting
+   * already followed up on is not asked about again. `finish` sets how it ended.
+   */
+  async ensureMeetingFollowUp(noteId) {
+    await this.pool.query('INSERT IGNORE INTO meeting_followups (note_id) VALUES (?)', [Number(noteId)]);
+    return this.getMeetingFollowUp(noteId);
+  },
+
+  async finishMeetingFollowUp(noteId, { status, tasks_created = 0, recap = false }) {
+    await this.ensureMeetingFollowUp(noteId);
+    await this.pool.query(`UPDATE meeting_followups SET status = ?, tasks_created = tasks_created + ?, recap_at = IF(?, UTC_TIMESTAMP(), recap_at),
+      done_at = IF(? = 'pending', NULL, UTC_TIMESTAMP()) WHERE note_id = ?`, [status, Number(tasks_created) || 0, recap ? 1 : 0, status, Number(noteId)]);
+    return this.getMeetingFollowUp(noteId);
+  },
 };
+
+const presentFollowUp = (row) => ({
+  note_id: Number(row.note_id),
+  status: row.status,
+  tasks_created: Number(row.tasks_created),
+  recap_at: row.recap_at ?? null,
+  created_at: row.created_at,
+  done_at: row.done_at ?? null
+});
