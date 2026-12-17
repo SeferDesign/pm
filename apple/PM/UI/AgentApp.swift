@@ -8,7 +8,15 @@ enum AgentApp {
         ("codex", "Codex", "square-terminal")
     ]
 
+    /// The apps a research agent runs in (`research_apps`): it looks a task up and comments the answer on it. Claude so far.
+    static let research: [(id: String, name: String, symbol: String)] = [("claude", "Claude", "sparkles")]
+
     static func name(_ id: String) -> String { all.first { $0.id == id }?.name ?? id }
+
+    /// The research apps as menu rows, with an optional first row that follows another setting.
+    static func researchOptions(first: RichMenuPicker<String>.Option? = nil) -> [RichMenuPicker<String>.Option] {
+        (first.map { [$0] } ?? []) + research.map { .init($0.id, $0.name, mark: .symbol($0.symbol)) }
+    }
 
     /// The apps as menu rows, with an optional first row that follows another setting.
     static func options(first: RichMenuPicker<String>.Option? = nil) -> [RichMenuPicker<String>.Option] {
@@ -16,8 +24,11 @@ enum AgentApp {
     }
 }
 
+/// Each type of agent has a default app (`GET` and `PATCH /settings`): coding agents (T3 Code, Claude Code or Codex) and research agents (Claude).
+/// A change sends only the one that changed.
 nonisolated struct AgentAppSetting: Codable, Sendable {
-    var agentApp: String
+    var agentApp: String?
+    var researchApp: String?
 }
 
 /// The terminal and the editor "Open in terminal" and "Open in editor" use, saved with the person (`GET` and `PATCH /preferences`), so the
@@ -33,18 +44,24 @@ nonisolated struct OpenApps: Codable, Sendable {
     static let editors: [(id: String, name: String, asset: String)] = [("zed", "Zed", "AppZed"), ("vscode", "VS Code", "AppVSCode")]
 }
 
-/// Which app Start Agent uses unless a project says otherwise. Shared with the web app.
+/// Which app each type of agent uses unless a project says otherwise: Start Agent (coding) and Research with AI. Shared with the web app.
 struct AgentAppSection: View {
     @Environment(AppSession.self) private var session
     @State private var app = "t3"
+    @State private var researchApp = "claude"
     @State private var openApps = OpenApps()
 
     var body: some View {
         SettingsSection("Apps and Agents") {
-            LabeledContent("Start agents in") {
+            LabeledContent("Coding agents in") {
                 RichMenuPicker(selection: Binding(get: { app }, set: { value in Task { await choose(value) } }), options: AgentApp.options())
             }
             Text("Where Start Agent runs, unless a project has its own app. Claude Code and Codex start in your terminal, in a new worktree, and pm does not follow them afterwards the way it follows T3 Code.")
+                .font(Theme.small).foregroundStyle(Theme.secondary)
+            LabeledContent("Research agents in") {
+                RichMenuPicker(selection: Binding(get: { researchApp }, set: { value in Task { await choose(research: value) } }), options: AgentApp.researchOptions())
+            }
+            Text("Where Research with AI runs, unless a project has its own app. It looks the task up on the web and comments the answer on it.")
                 .font(Theme.small).foregroundStyle(Theme.secondary)
             LabeledContent("Open terminal in") {
                 RichMenuPicker(selection: Binding(get: { openApps.terminalApp }, set: { value in Task { await choose(terminal: value) } }), options: OpenApps.terminals.map { .init($0.id, $0.name, mark: .app($0.asset)) })
@@ -74,7 +91,10 @@ struct AgentAppSection: View {
     }
 
     private func load() async {
-        if let setting: AgentAppSetting = try? await session.get("/settings") { app = setting.agentApp }
+        if let setting: AgentAppSetting = try? await session.get("/settings") {
+            app = setting.agentApp ?? app
+            researchApp = setting.researchApp ?? researchApp
+        }
         if let saved: OpenApps = try? await session.get("/preferences") { openApps = saved }
     }
 
@@ -83,9 +103,21 @@ struct AgentAppSection: View {
         app = value
         do {
             let saved: AgentAppSetting = try await session.client().send("PATCH", "/settings", body: AgentAppSetting(agentApp: value))
-            app = saved.agentApp
+            app = saved.agentApp ?? value
         } catch {
             app = before
+            session.show(.failure, error.localizedDescription)
+        }
+    }
+
+    private func choose(research value: String) async {
+        let before = researchApp
+        researchApp = value
+        do {
+            let saved: AgentAppSetting = try await session.client().send("PATCH", "/settings", body: AgentAppSetting(researchApp: value))
+            researchApp = saved.researchApp ?? value
+        } catch {
+            researchApp = before
             session.show(.failure, error.localizedDescription)
         }
     }

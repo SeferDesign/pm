@@ -73,7 +73,7 @@ folders on your Mac (one row each, with **Choose…** to browse on the Mac; type
 and the T3 Code provider and model. *Task sources*: only the sources the project already reads from (any with a place followed or an account chosen), each under its logo with a **Remove** button, and an **Add a source** menu for the rest (the web form is the same); only-my-tasks shows once there is one. Each source has the
 places it follows shown as chips and **Choose…** / **Add more…** opening a searchable list of what your connected accounts can see (tap
 a row to follow it or stop following it; type anything the list lacks, such as a team key `ENG`, a Jira project key `WEB` or a link, and add it as it is; for Bitbucket the list is repositories (`workspace/repo`), and the task's menus offer no start, finish or close for a Bitbucket task, since pm only reads it; **Refresh** reloads the list) and
-an **Account** menu to pin the source to one connected account (any, by default). **Settings** also has the app Start Agent uses (T3 Code, Claude Code or Codex).
+an **Account** menu to pin the source to one connected account (any, by default). **Settings** also has the app each type of agent uses: coding agents, for Start Agent (T3 Code, Claude Code or Codex), and research agents, for Research with AI (Claude); a project's form can override either.
 
 **Notes**: the **Notes** page (under **Library** in the sidebar; under **More** on iPhone) lists the notes you write in pm, newest first, and a
 client's, project's or task's page lists its own (a task's notes show on its project and client too), each with **New note**.

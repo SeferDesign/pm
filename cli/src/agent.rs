@@ -121,7 +121,12 @@ pub fn step(api: &Api, host: &str, editor: Option<&str>, out: &Out, poll: &Poll,
         // The AI looks into a task that is not code, in the background: it finishes with its answer (see `finish_replies`), and pm posts it
         // as a comment on the task.
         let prompt = queued["options"]["prompt"].as_str().context("the research has no prompt")?;
-        match launch::start_research(prompt) {
+        // Claude is the one research app so far; a launch from an API that does not say means it.
+        let started = match queued["options"]["app"].as_str().unwrap_or("claude") {
+            "claude" => launch::start_research(prompt),
+            other => Err(crate::out::coded("invalid_input", format!("unknown research app {other}: this pm only knows Claude"))),
+        };
+        match started {
             Ok(waiting) => {
                 out.say(format!("[research] {title}: started"));
                 AWAITED.lock().unwrap_or_else(|error| error.into_inner()).push(Awaited { id, title: title.to_string(), link: None, since: Instant::now(), waiting });

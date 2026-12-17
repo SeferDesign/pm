@@ -1,4 +1,4 @@
-import { MySqlStore, agentApps, defaultAgentApp } from './db/store.js';
+import { MySqlStore, agentApps, defaultAgentApp, defaultResearchApp, researchApps } from './db/store.js';
 import { appVersion } from './version.js';
 import { apiLevel, clientLevelMiddleware, minClientLevel } from './client-level.js';
 import { bizEndpoints } from './biz.js';
@@ -267,13 +267,14 @@ export function createApp({
   }
   const repoLabel = (repo) => `${repo.private ? 'private' : 'public'} repository ${repo.full_name}`;
   // With the task's prompt and branch, and the T3 threads pm started for it before (so a launch can reopen one), and the app
-  // an agent would start in (`agent_app`: the project's choice, else the account's). Subtasks go in too: the page lists them,
+  // a coding agent would start in (`agent_app`) and the one a research agent would run in (`research_app`): the project's choice, else the account's. Subtasks go in too: the page lists them,
   // and the prompt hands them to the agent as part of the work.
   const taskForLaunch = async (task) => {
     const subtasks = await store.listSubtasks(task);
     const project = task.project_id ? await store.getProject(task.project_id) : null;
     const agentApp = project?.agent_app || (await store.getSetting('agent_app')) || defaultAgentApp;
-    return { ...task, subtasks, ...promptFor({ ...task, subtasks }), threads: [...new Set([...await store.launchResults(task.id, 't3'), ...(await store.listThreads(task.id)).filter((thread) => thread.manual && thread.link).map((thread) => thread.link)])], agent_app: agentApps.includes(agentApp) ? agentApp : defaultAgentApp };
+    const researchApp = project?.research_app || (await store.getSetting('research_app')) || defaultResearchApp;
+    return { ...task, subtasks, ...promptFor({ ...task, subtasks }), threads: [...new Set([...await store.launchResults(task.id, 't3'), ...(await store.listThreads(task.id)).filter((thread) => thread.manual && thread.link).map((thread) => thread.link)])], agent_app: agentApps.includes(agentApp) ? agentApp : defaultAgentApp, research_app: researchApps.includes(researchApp) ? researchApp : defaultResearchApp };
   };
   // `focus` and `planned_for` work for every task. `status` (open, in_progress, done, dropped), `due_date`, `body` (the description,
   // as Markdown) and `project` (the project to move it to: Linear only) change it at its source.

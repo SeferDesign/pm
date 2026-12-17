@@ -1,5 +1,5 @@
 // What the routes check and read from request bodies: validation helpers, shared constants and the error they throw.
-import { agentApps, clientStatuses, projectStatuses } from '../db/store.js';
+import { agentApps, clientStatuses, projectStatuses, researchApps } from '../db/store.js';
 import { linearColor, normalizeLinearTarget } from '../sources/linear.js';
 import { normalizeClickupTarget } from '../sources/clickup.js';
 import { normalizeJiraTarget } from '../sources/jira.js';
@@ -109,10 +109,15 @@ export function projectInput(body, { creating }) {
   for (const field of ['description', 'base_branch', 'instructions', 'agent_provider', 'agent_model']) {
     if (body[field] !== undefined) input[field] = text(body[field]);
   }
-  // The app this project's agents start in; empty follows the account's choice in Settings.
+  // The app this project's coding agents start in; empty follows the account's choice in Settings.
   if (body.agent_app !== undefined) {
     input.agent_app = text(body.agent_app);
     if (input.agent_app && !agentApps.includes(input.agent_app)) fail(400, `agent_app must be one of ${agentApps.join(', ')}, or empty`);
+  }
+  // The same for its research agents.
+  if (body.research_app !== undefined) {
+    input.research_app = text(body.research_app);
+    if (input.research_app && !researchApps.includes(input.research_app)) fail(400, `research_app must be one of ${researchApps.join(', ')}, or empty`);
   }
   // The project's folders on the Mac. `repos` replaces the whole list; `repo_path` (one folder, or "" for none) is the
   // short way to set a project that has just one.

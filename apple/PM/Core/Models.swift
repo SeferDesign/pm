@@ -315,6 +315,8 @@ nonisolated struct Project: Codable, Hashable, Identifiable, Sendable {
     var agentModel: String?
     /// The app this project's agents start in ("t3", "claude" or "codex"); nil follows the choice in Settings.
     var agentApp: String?
+    /// The app this project's research agents run in ("claude"); nil follows the choice in Settings.
+    var researchApp: String?
     /// Open a pull request when the work is done: true, false, or nil to follow the client.
     var autoPr: Bool?
     /// What the client's own pull request setting is, for a project that follows it (`autoPr` nil).

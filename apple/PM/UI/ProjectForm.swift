@@ -73,7 +73,8 @@ struct ProjectFormView: View {
 
             Section {
                 FoldersField(folders: $draft.repos)
-                LabeledContent("Agent app") { RichMenuPicker(selection: $draft.agentApp, options: AgentApp.options(first: .init("", "Default (chosen in Settings)", mark: .symbol("user-round")))) }
+                LabeledContent("Coding agent app") { RichMenuPicker(selection: $draft.agentApp, options: AgentApp.options(first: .init("", "Default (chosen in Settings)", mark: .symbol("user-round")))) }
+                LabeledContent("Research agent app") { RichMenuPicker(selection: $draft.researchApp, options: AgentApp.researchOptions(first: .init("", "Default (chosen in Settings)", mark: .symbol("user-round")))) }
                 LabeledContent("Pull requests") {
                     RichMenuPicker(selection: $draft.pullRequest, options: ProjectDraft.PullRequest.allCases.map { .init($0, $0.title, mark: .symbol($0.icon)) })
                 }
@@ -84,7 +85,7 @@ struct ProjectFormView: View {
                 LabeledContent("T3 Code provider") { textField("T3's default", $draft.agentProvider) }
                 LabeledContent("T3 Code model") { textField("T3's default", $draft.agentModel) }
             } header: { Text("Code and agents") } footer: {
-                Text("The folders are on the Mac `pm agent` runs on: where it starts agents and opens the editor. With more than one, starting work asks which. Start Agent runs in the agent app; Claude Code and Codex start in a terminal tab. The instructions are added to every prompt for this project. Leave the T3 Code provider and model blank to use T3's default. Merge when done is off unless turned on: an agent with nothing more to ask you waits for the pull request's checks to pass and merges it, or merges into the default branch when no pull request is opened; you can change it for one task when you make it. Move to In Review when merged then moves the task to its In Review status at Linear, ClickUp or Jira (when the team or list has one) once its pull request is merged; GitHub issues have no statuses, so nothing changes there.")
+                Text("The folders are on the Mac `pm agent` runs on: where it starts agents and opens the editor. With more than one, starting work asks which. Start Agent runs in the coding agent app (Claude Code and Codex start in a terminal tab); Research with AI runs in the research agent app. The instructions are added to every prompt for this project. Leave the T3 Code provider and model blank to use T3's default. Merge when done is off unless turned on: an agent with nothing more to ask you waits for the pull request's checks to pass and merges it, or merges into the default branch when no pull request is opened; you can change it for one task when you make it. Move to In Review when merged then moves the task to its In Review status at Linear, ClickUp or Jira (when the team or list has one) once its pull request is merged; GitHub issues have no statuses, so nothing changes there.")
             }
 
             Section {

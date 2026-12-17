@@ -141,9 +141,11 @@ after 10 minutes.
 
 **Which terminal and editor open.** Under **Connections → Sources → pm agent** (and the Apple apps' Settings → Apps and Agents), **Open terminal in** (Rex, Ghostty, iTerm 2 or Terminal) and **Open editor in** (Zed or VS Code) are saved per person: each person's launches use their own.
 
-**Which app an agent starts in.** Start Agent uses the app you chose under **Connections → Sources → pm agent → Start agents in** (the Apple apps'
-Settings), and a project can use another one (its settings; `default` follows the setting again). The Start Agent menu picks one for a
-single launch.
+**Which app an agent starts in.** Agents come in types, and each type has its own default app. **Coding** agents (Start Agent) use the app you
+chose under **Connections → Sources → pm agent → Coding agents in** (the Apple apps' Settings: T3 Code, Claude Code or Codex); **research** agents
+(Research with AI) use **Research agents in** (Claude, the one so far). A project can use other apps for either (its settings; `default` follows
+the account's setting again). The Start Agent menu picks a coding app for a single launch. `GET`/`PATCH /v1/settings` carry `agent_app` and
+`research_app` (with `agent_apps` and `research_apps`), and a project `agent_app` and `research_app`.
 
 | App | What starts |
 | --- | --- |

@@ -10,11 +10,20 @@ export const agentAppDescriptions = {
   codex: 'The codex command in a terminal tab, in a new worktree'
 };
 
+/** The apps a research agent can run in (`research_apps`): it looks a task up and comments the answer on it. */
+export const researchAppLabels = { claude: 'Claude' };
+
 const icons = { t3: <Bot />, claude: <Sparkles />, codex: <SquareTerminal /> };
 
 /** Options for a RichSelect: each app with its icon, and optionally a first one that follows another setting. */
 export function agentAppOptions(first) {
   const apps = Object.entries(agentAppLabels).map(([value, label]) => ({ value, label, icon: icons[value] }));
+  return first ? [first, ...apps] : apps;
+}
+
+/** Options for a RichSelect of the research apps, and optionally a first one that follows another setting. */
+export function researchAppOptions(first) {
+  const apps = Object.entries(researchAppLabels).map(([value, label]) => ({ value, label, icon: icons[value] }));
   return first ? [first, ...apps] : apps;
 }
 

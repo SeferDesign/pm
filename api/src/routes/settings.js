@@ -1,4 +1,4 @@
-import { agentApps, defaultAgentApp } from '../db/store.js';
+import { agentApps, defaultAgentApp, defaultResearchApp, researchApps } from '../db/store.js';
 import { bizEnvironments } from '../biz.js';
 import { clickupLinkTargets, defaultClickupLinks, defaultLinearLinks, fail } from './inputs.js';
 import { editorApps, readPreferences, savePreferences, sidebarSections, taskPreviewItems, taskPreviewOf, terminalApps } from '../preferences.js';
@@ -16,6 +16,8 @@ export function settingsRoutes({ oauth, store, useBiz, v1 }) {
   const readSettings = async () => ({
     agent_app: (await store.getSetting('agent_app')) || defaultAgentApp,
     agent_apps: agentApps,
+    research_app: (await store.getSetting('research_app')) || defaultResearchApp,
+    research_apps: researchApps,
     biz_environment: (await useBiz()).environment,
     biz_environments: oauth.biz.environment === 'custom' ? ['custom'] : Object.keys(bizEnvironments()),
     clickup_links: (await store.getSetting('clickup_links')) || defaultClickupLinks,
@@ -54,6 +56,10 @@ export function settingsRoutes({ oauth, store, useBiz, v1 }) {
     if (req.body?.agent_app !== undefined) {
       if (!agentApps.includes(req.body.agent_app)) fail(400, `agent_app must be one of ${agentApps.join(', ')}`);
       await store.setSetting('agent_app', req.body.agent_app);
+    }
+    if (req.body?.research_app !== undefined) {
+      if (!researchApps.includes(req.body.research_app)) fail(400, `research_app must be one of ${researchApps.join(', ')}`);
+      await store.setSetting('research_app', req.body.research_app);
     }
     // Which Biz to connect to. Accounts and ties made against the other one mean nothing here, so switching asks first
     // (`force`) and clears them.

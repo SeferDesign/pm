@@ -1,4 +1,4 @@
-import { agentApps, defaultAgentApp, launchActions } from '../db/store.js';
+import { agentApps, defaultAgentApp, defaultResearchApp, launchActions, researchApps } from '../db/store.js';
 import { createSearchIndex } from '../search-index.js';
 import { listBizClients } from '../biz.js';
 import { slugify } from '../sources/markdown.js';
@@ -258,8 +258,12 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
     if (task.state === 'done') fail(409, 'That task is closed');
     if (!commentWriters[task.source]) fail(409, `pm can't comment on ${providerLabels[task.source] || task.source} tasks, so it could not report back there`);
     if (await store.hasOpenLaunch(task.id, 'research')) fail(409, 'The AI is already researching that task');
+    // The app is the one asked for, else the project's research app, else the account's choice in Settings.
+    const project = task.project_id ? await store.getProject(task.project_id) : null;
+    const app = text(body.app) || project?.research_app || (await store.getSetting('research_app')) || defaultResearchApp;
+    if (!researchApps.includes(app)) fail(400, `app must be one of ${researchApps.join(', ')}`);
     const prompt = text(body.prompt)?.slice(0, 60_000) || researchPrompt(await taskForLaunch(task));
-    const launch = await store.createLaunch({ taskId: task.id, projectId: task.project_id ?? null, action: 'research', title: task.title, options: { prompt } });
+    const launch = await store.createLaunch({ taskId: task.id, projectId: task.project_id ?? null, action: 'research', title: task.title, options: { prompt, app } });
     const started = task.state === 'open' ? await startAtSource(task) : null;
     return { launch, agent: await agentStatus(), ...(started && { message: started }) };
   }

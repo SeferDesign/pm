@@ -12,6 +12,7 @@
     "agent_provider": null,
     "agent_model": null,
     "agent_app": null,
+    "research_app": null,
     "auto_pr": null,
     "auto_merge": false,
     "review_on_merge": false,

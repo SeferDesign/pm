@@ -21,7 +21,7 @@ async function setup(source, task, settings, fetchFor) {
     return fetchFor(call);
   } });
   const post = (url, payload) => inject(app, { method: 'POST', url: `/v1${url}`, headers: auth, payload });
-  return { store, calls, post };
+  return { store, calls, post, app };
 }
 
 const github = (call) => {
@@ -99,4 +99,21 @@ test('the prompt is the task as a document, with how to answer it', () => {
   assert.match(prompt, /# Compare vendors/);
   assert.match(prompt, /Pick two\./);
   assert.match(researchComment('  Answer  '), /found:\n\n---\n\nAnswer$/);
+});
+
+test('each agent type has its own default app: the account sets it, a project can override it, and it is carried on the launch', async () => {
+  const { store, post, app } = await setup('github', { external_id: 'acme/app#7', kind: 'issue' }, { githubToken: 'gh' }, github);
+  const call = (method, url, payload) => inject(app, { method, url: `/v1${url}`, headers: auth, payload });
+  const settings = (await call('GET', '/settings')).json();
+  assert.deepEqual([settings.agent_app, settings.research_app, settings.research_apps], ['t3', 'claude', ['claude']]);
+  assert.equal((await call('PATCH', '/settings', { research_app: 'codex' })).statusCode, 400);
+  assert.equal((await call('PATCH', '/settings', { research_app: 'claude' })).json().research_app, 'claude');
+  assert.equal((await call('PATCH', '/projects/1', { research_app: 'nope' })).statusCode, 400);
+  assert.equal((await call('PATCH', '/projects/1', { research_app: 'claude' })).statusCode, 200);
+  assert.equal((await store.getProject(1)).research_app, 'claude');
+  assert.equal((await call('GET', '/tasks/1')).json().research_app, 'claude');
+  const queued = (await post('/launches', { task_id: 1, action: 'research' })).json().launch;
+  assert.equal(queued.options.app, 'claude');
+  await post(`/launches/${queued.id}/finish`, { ok: false, message: 'x' });
+  assert.equal((await post('/launches', { task_id: 1, action: 'research', app: 'codex' })).statusCode, 400);
 });

@@ -83,6 +83,7 @@
     "https://t3.example.com/thread/abc"
   ],
   "agent_app": "t3",
+  "research_app": "claude",
   "pull_requests": [],
   "thread_states": [
     {
