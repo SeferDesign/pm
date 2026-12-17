@@ -1,4 +1,3 @@
-import { Bot, Sparkles, SquareTerminal } from 'lucide-react';
 import { cn } from '../lib/utils.js';
 
 /** The apps an agent can start in, as the API lists them (`agent_apps`). T3 is the only one pm follows afterwards. */
@@ -13,7 +12,8 @@ export const agentAppDescriptions = {
 /** The apps a research agent can run in (`research_apps`): it looks a task up and comments the answer on it. */
 export const researchAppLabels = { claude: 'Claude' };
 
-const icons = { t3: <Bot />, claude: <Sparkles />, codex: <SquareTerminal /> };
+/** The coding and research apps' own logos. Claude Code stands for Claude too, so both use Claude's mark. */
+const icons = { t3: <AppIcon app="t3" />, claude: <AppIcon app="claude" />, codex: <AppIcon app="codex" /> };
 
 /** Options for a RichSelect: each app with its icon, and optionally a first one that follows another setting. */
 export function agentAppOptions(first) {
@@ -28,12 +28,14 @@ export function researchAppOptions(first) {
 }
 
 /**
- * An app's own logo, from /images/apps: the official SVG where the app publishes one (VS Code's icon pack, Zed's repository) and
- * its app icon (PNG) where it does not (Rex, Ghostty, iTerm 2, Terminal). Zed's mark is black, so it is flipped on a dark theme.
+ * An app's own logo, from /images/apps: the official SVG where the app publishes one (VS Code's icon pack, Zed's and T3 Code's
+ * repositories, Claude's and Codex's marks) and its app icon (PNG) where it does not (Rex, Ghostty, iTerm 2, Terminal). Zed's mark
+ * is black, so it is flipped on a dark theme.
  */
-function AppIcon({ app }) {
-  return <img src={`/images/apps/${app}${app === 'zed' || app === 'vscode' ? '.svg' : '.png'}`} alt="" aria-hidden="true" className={cn('size-4 shrink-0', app === 'zed' && 'dark:invert')} />;
+export function AppIcon({ app, className }) {
+  return <img src={`/images/apps/${app}${svgApps.includes(app) ? '.svg' : '.png'}`} alt="" aria-hidden="true" className={cn('size-4 shrink-0', app === 'zed' && 'dark:invert', className)} />;
 }
+const svgApps = ['zed', 'vscode', 't3', 'claude', 'codex'];
 
 /** Where "Open in terminal" opens (and where Claude Code and Codex run), as the API lists them (`terminal_apps`). Saved per person. */
 export const terminalAppLabels = { rex: 'Rex', ghostty: 'Ghostty', iterm: 'iTerm 2', terminal: 'Terminal' };
