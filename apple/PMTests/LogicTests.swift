@@ -23,6 +23,21 @@ struct LogicTests {
         #expect(Day.relative("2026-12-20", today: "2026-12-09") == "Dec 20")
     }
 
+    @Test func thePriorityCanBeChangedOnClickUpLinearAndJiraOnly() throws {
+        func task(_ source: String, kind: String? = nil) -> PMTask {
+            PMTask(id: 1, title: "Fix", source: source, kind: kind, externalId: "ENG-5", state: "open", focus: false)
+        }
+        for source in ["clickup", "linear", "jira"] { #expect(task(source).canChangePriority) }
+        for source in ["github", "bitbucket", "markdown"] { #expect(!task(source).canChangePriority) }
+        #expect(!task("clickup", kind: "pr").canChangePriority)
+        // Jira always has a priority, so it has no "None".
+        #expect(PriorityChoice.choices(for: task("linear")).map(\.value) == ["urgent", "high", "medium", "low", "none"])
+        #expect(PriorityChoice.choices(for: task("jira")).map(\.value) == ["urgent", "high", "medium", "low"])
+        #expect(PriorityChoice.choices(for: task("clickup")).map(\.level) == [4, 3, 2, 1, 0])
+        let body = try JSONSerialization.jsonObject(with: JSONEncoder().encode(AppSession.changeBody(priority: "high"))) as? [String: Any]
+        #expect(body?.keys.sorted() == ["priority"] && body?["priority"] as? String == "high")
+    }
+
     @Test func aTaskCanBeDeletedUnlessItIsAPullRequestOrANote() {
         func task(_ source: String, kind: String? = nil) -> PMTask {
             PMTask(id: 1, title: "Fix", source: source, kind: kind, externalId: "ENG-5", state: "open", focus: false)

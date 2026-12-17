@@ -39,7 +39,10 @@ struct StatusIcon: View {
 struct PriorityIcon: View {
     var priority: String?
 
-    var level: Int {
+    var level: Int { Self.level(of: priority) }
+
+    /// 4 urgent, 3 high, 2 medium, 1 low, 0 none: the web app's levels too.
+    static func level(of priority: String?) -> Int {
         switch priority?.lowercased() {
         case "urgent": 4
         case "high": 3

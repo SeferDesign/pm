@@ -221,6 +221,66 @@ async function jiraDue(task, day, { token, fetch }) {
  */
 export const dueWriters = { clickup: clickupDue, linear: linearDue, jira: jiraDue };
 
+// -------------------------------------------------------------------------------------------------------- Priorities
+
+/** The levels pm offers, in order. Each source has its own words for them; `none` clears the priority. */
+export const priorityLevels = ['urgent', 'high', 'medium', 'low', 'none'];
+/** How pm shows a level on a task (and keeps it until the next sync brings the source's own wording). */
+export const priorityNames = { urgent: 'Urgent', high: 'High', medium: 'Medium', low: 'Low', none: null };
+/** The sources with a priority pm can change. GitHub has none, and pm only reads Bitbucket. Jira always has one, so it has no `none`. */
+export const priorityChoices = { linear: priorityLevels, clickup: priorityLevels, jira: priorityLevels.slice(0, 4) };
+
+/** A priority as typed (`Urgent`, `normal`, null for none) as one of pm's levels, or null when it is not one. */
+export function priorityInput(value) {
+  if (value === null) return 'none';
+  const word = String(value).trim().toLowerCase();
+  return priorityLevels.includes(word) ? word : word === 'normal' ? 'medium' : null;
+}
+
+async function clickupPriority(task, level, { token, fetch }) {
+  // ClickUp's own numbers: 1 urgent, 2 high, 3 normal, 4 low; null for none.
+  const body = { priority: level === 'none' ? null : priorityLevels.indexOf(level) + 1 };
+  await send(`https://api.clickup.com/api/v2/task/${task.external_id}`, { method: 'PUT', headers: { Authorization: clickupAuthorization(token) }, body, fetch, what: `ClickUp ${task.external_id}` });
+}
+
+async function linearPriority(task, level, { token, fetch }) {
+  const what = `Linear ${task.external_id}`;
+  const found = await linearQuery('query($id: String!) { issue(id: $id) { id } }', { id: task.external_id }, { token, fetch, what });
+  if (!found.issue) throw Object.assign(new Error(`${what}: not found`), { status: 404 });
+  // Linear's own numbers: 0 none, 1 urgent, 2 high, 3 medium, 4 low.
+  const input = { priority: level === 'none' ? 0 : priorityLevels.indexOf(level) + 1 };
+  const result = await linearQuery('mutation($id: String!, $input: IssueUpdateInput!) { issueUpdate(id: $id, input: $input) { success } }',
+    { id: found.issue.id, input }, { token, fetch, what }).catch(readOnlyHint(what));
+  if (!result.issueUpdate?.success) throw new Error(`${what}: Linear did not accept the change`);
+}
+
+/** The names a Jira site may call each level, best match first (the default scheme has Highest, High, Medium, Low and Lowest). */
+const jiraNames = { urgent: ['highest', 'urgent', 'critical', 'blocker'], high: ['high', 'major'], medium: ['medium', 'normal'], low: ['low', 'minor', 'lowest', 'trivial'] };
+
+/** The priority of a Jira site (one of its `allowedValues`) that stands for a pm level, or null when the site has none like it. */
+export function jiraPriorityFor(allowed, level) {
+  for (const name of jiraNames[level] || []) {
+    const found = allowed.find((item) => String(item.name).toLowerCase() === name);
+    if (found) return found;
+  }
+  return null;
+}
+
+async function jiraPriority(task, level, { token, fetch }) {
+  const what = `Jira ${task.external_id}`;
+  const path = `/issue/${encodeURIComponent(task.external_id)}`;
+  // Priorities are per site (and scheme), so the ones this issue can take are read first.
+  const meta = await jiraRequest(token, `${path}/editmeta`, { fetch, what });
+  const field = meta.fields?.priority;
+  if (!field) throw Object.assign(new Error(`${what} has no priority field that can be changed`), { status: 409, final: true });
+  const chosen = jiraPriorityFor(field.allowedValues || [], level);
+  if (!chosen) throw Object.assign(new Error(`${what} has no ${level} priority in Jira (it has ${(field.allowedValues || []).map((item) => item.name).join(', ') || 'none'})`), { status: 409, final: true });
+  await jiraRequest(token, path, { method: 'PUT', body: { fields: { priority: { id: chosen.id } } }, fetch, what });
+}
+
+/** Change a task's priority at its source: ClickUp, Linear and Jira (GitHub has none, and Bitbucket is read only). */
+export const priorityWriters = { clickup: clickupPriority, linear: linearPriority, jira: jiraPriority };
+
 // ------------------------------------------------------------------------------------------------------ Descriptions
 
 async function githubBody(task, text, { token, fetch }) {
