@@ -14,13 +14,17 @@ export function movesToReview({ task, project, previous, report }) {
     && merged(report?.pr_state) && !merged(previous?.pr_state) && writers[task.source]);
 }
 
-/** Moves the task to In Review at its source. Resolves to the sentence saying what was done, or null when the source has no such status. */
-export async function moveToReview({ task, store, writeAtSource, fetch }) {
+/**
+ * Moves the task to In Review at its source. Resolves to the sentence saying what was done, or null when the source has no such status
+ * (unless `markInPm`: then the mark is pm's alone, as the status menu makes it, since someone asked for the task to be In Review).
+ */
+export async function moveToReview({ task, store, writeAtSource, fetch, markInPm = false }) {
   const result = await writeAtSource(task, (token, credential) => writers[task.source](task, 'in_review', { token, credential, fetch }));
-  if (result.pmOnly) return null;
-  const status = String(result.status).slice(0, 64);
+  if (result.pmOnly && !markInPm) return null;
+  const status = result.pmOnly ? task.status : String(result.status).slice(0, 64);
   await store.updateTask(task.id, {
-    status, state: stateForStatus.in_progress, hold: 'in_review', hold_status: status, hold_since: new Date().toISOString(), hold_note: null, follow_up_on: null
+    ...(!result.pmOnly && { status, state: stateForStatus.in_progress }),
+    hold: 'in_review', hold_status: status, hold_since: new Date().toISOString(), hold_note: null, follow_up_on: null
   });
   return result.message;
 }

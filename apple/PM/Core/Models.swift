@@ -199,6 +199,8 @@ nonisolated struct PMTask: Codable, Hashable, Identifiable, Sendable {
     var canMoveProject: Bool { source == "linear" && kind != "pr" }
     /// pm can make a subtask under a GitHub issue (a sub-issue), a ClickUp task or a Linear issue, and make such a task a subtask of another. Jira keeps subtasks as an issue type of their own.
     var canHaveSubtasks: Bool { ["github", "clickup", "linear"].contains(source) && kind != "pr" && projectId != nil }
+    /// The AI can research an open task that is not a pull request, and report back as a comment, at GitHub, ClickUp and Linear (the sources pm comments on).
+    var canResearch: Bool { !isDone && ["github", "clickup", "linear"].contains(source) && kind != "pr" }
     /// pm can delete a task at Linear, ClickUp and Jira, and close a GitHub issue as not planned (GitHub cannot delete issues). Not pull requests.
     var canDelete: Bool { ["github", "clickup", "linear", "jira"].contains(source) && kind != "pr" }
     /// What deleting says before it happens: where the task goes, and that it cannot be undone.

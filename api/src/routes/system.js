@@ -4,13 +4,15 @@ import { listBizClients } from '../biz.js';
 import { slugify } from '../sources/markdown.js';
 import { observeAgent, observeLaunchFailed } from '../notifications/observe.js';
 import { planningRoutes } from '../planning/routes.js';
-import { readWithCredentials } from '../accounts.js';
+import { providerLabels, readWithCredentials } from '../accounts.js';
 import { refreshOf, sourceNames } from '../sync.js';
 import { clearedHold } from '../holds.js';
 import { movesToReview, moveToReview } from '../review-on-merge.js';
 import { stateForStatus, writers } from '../writes.js';
 import { apiLevel, minClientLevel } from '../client-level.js';
 import { branchFor } from '../launch.js';
+import { commentWriters } from '../comments.js';
+import { finishResearch, researchPrompt } from '../research.js';
 import { readPreferences } from '../preferences.js';
 import { threadImages } from '../images.js';
 import { databaseCheckMs, launchWaiter, maxHoldSeconds, seenWriteMs } from '../launch-wait.js';
@@ -235,10 +237,37 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
     const launch = await store.createLaunch({ taskId: task.id, projectId: task.project_id ?? null, action: 'message', title: task.title, options: { thread_id: threadId, text: message, ...(body.wait === true && { wait: true }), ...(thread.link && { link: thread.link }) } });
     return { launch, agent: await agentStatus() };
   }
+  // Starting work on a task that is not started also starts it, at its source (in progress, as the status menu does). The launch is already
+  // queued, so a source that refuses (no in-progress status, no credentials) never stops it. Resolves to what the source said, or null.
+  async function startAtSource(task) {
+    const write = writers[task.source];
+    if (!write || task.kind === 'pr' || task.state !== 'open') return null;
+    try {
+      const result = await writeAtSource(task, (token, credential) => write(task, 'in_progress', { token, credential, fetch }));
+      await store.updateTask(task.id, { status: String(result.status).slice(0, 64), state: stateForStatus.in_progress, ...clearedHold });
+      sync(refreshOf(task)).catch(() => {});
+      return result.message;
+    } catch {
+      return null;
+    }
+  }
+  // Research: the AI looks into a task that is not code on the web (pm agent runs `claude -p` on the Mac, in no repository), posts what
+  // it found as a comment on the task mentioning you, and moves the task to In Review (research.js). `prompt` is the one edited first.
+  async function queueResearch(body) {
+    const task = body.task_id ? await findTask(body.task_id) : fail(400, 'Research needs a task');
+    if (task.state === 'done') fail(409, 'That task is closed');
+    if (!commentWriters[task.source]) fail(409, `pm can't comment on ${providerLabels[task.source] || task.source} tasks, so it could not report back there`);
+    if (await store.hasOpenLaunch(task.id, 'research')) fail(409, 'The AI is already researching that task');
+    const prompt = text(body.prompt)?.slice(0, 60_000) || researchPrompt(await taskForLaunch(task));
+    const launch = await store.createLaunch({ taskId: task.id, projectId: task.project_id ?? null, action: 'research', title: task.title, options: { prompt } });
+    const started = task.state === 'open' ? await startAtSource(task) : null;
+    return { launch, agent: await agentStatus(), ...(started && { message: started }) };
+  }
   v1.post('/launches', async (req, res) => {
     const body = req.body || {};
     if (!launchActions.includes(body.action)) fail(400, `Action must be one of ${launchActions.join(', ')}`);
     if (body.action === 'message') return res.status(201).json(await queueMessage(body));
+    if (body.action === 'research') return res.status(201).json(await queueResearch(body));
     const task = body.task_id ? await findTask(body.task_id) : null;
     const project = task?.project_id ? await findProject(task.project_id) : body.project_id ? await findProject(body.project_id) : null;
     if (!task && !project) fail(400, 'A launch needs a task or a project');
@@ -279,20 +308,8 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
       }).filter(([, value]) => value !== undefined && value !== null))
       : Object.fromEntries(Object.entries({ repo, terminal, editor: action === 'editor' ? preferences.editor_app : undefined }).filter(([, value]) => value !== undefined && value !== null));
     const launch = await store.createLaunch({ taskId: task?.id, projectId: project.id, action, title: task?.title || project.name, options });
-    // An agent started for a task that is not started yet starts it too (in progress at its source, as the status menu does).
-    // The launch is already queued, so a source that refuses (no in-progress status, no credentials) never stops it.
-    let started = null;
-    if (isAgent && task && task.kind !== 'pr' && task.state === 'open' && body.followup === undefined) {
-      const write = writers[task.source];
-      if (write) {
-        try {
-          const result = await writeAtSource(task, (token, credential) => write(task, 'in_progress', { token, credential, fetch }));
-          await store.updateTask(task.id, { status: String(result.status).slice(0, 64), state: stateForStatus.in_progress, ...clearedHold });
-          started = result.message;
-          sync(refreshOf(task)).catch(() => {});
-        } catch { /* the agent starts anyway */ }
-      }
-    }
+    // An agent started for a task that is not started yet starts it too.
+    const started = isAgent && task && body.followup === undefined ? await startAtSource(task) : null;
     res.status(201).json({ launch, agent: await agentStatus(), ...(started && { message: started }) });
   });
   // A pick: asks `pm agent` to show a Finder dialog on the Mac, since a browser never tells a page the full path of a
@@ -363,10 +380,15 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
   });
   v1.post('/launches/:id/finish', async (req, res) => {
     const launch = (await store.getLaunch(req.params.id)) || fail(404, 'Launch not found');
-    const output = launch.action === 'ai' && req.body?.output !== undefined ? req.body.output : launch.action === 'message' ? messageReply(req.body?.output) : null;
-    const finished = await store.finishLaunch(launch.id, { ok: Boolean(req.body?.ok), message: req.body?.message, url: req.body?.url, output });
+    let result = { ok: Boolean(req.body?.ok), message: req.body?.message, url: req.body?.url, output: launch.action === 'ai' && req.body?.output !== undefined ? req.body.output : launch.action === 'message' ? messageReply(req.body?.output) : null };
+    // The AI's answer to a research is posted on the task now, with the account that reads it, which `pm agent` has no access to.
+    if (launch.action === 'research' && result.ok) {
+      const task = launch.task_id ? await store.getTask(launch.task_id) : null;
+      result = await finishResearch({ report: text(req.body?.output?.reply)?.slice(0, maxReply), task, writeAtSource, store, fetch });
+    }
+    const finished = await store.finishLaunch(launch.id, result);
     // An agent that could not be started is something you want to know, since nobody is watching it start.
-    if (!req.body?.ok && agentApps.includes(launch.action) && finished?.status === 'failed') {
+    if (!result.ok && (agentApps.includes(launch.action) || launch.action === 'research') && finished?.status === 'failed') {
       await observeLaunchFailed(store, { launch: finished, task: launch.task_id ? await store.getTask(launch.task_id) : null }).catch(() => {});
     }
     res.json(finished);

@@ -22,6 +22,16 @@ async function send(url, { method = 'GET', headers, body, fetch, what }) {
   return data;
 }
 
+/**
+ * Someone to @-mention at the top of a comment (`mention`, as `identify` answers: { id, login, url }), so the source notifies them. GitHub
+ * and Linear read it from the text; ClickUp needs a tag in its structured comment (see clickupAdd).
+ */
+export function mentionLine(source, mention) {
+  if (!mention?.login) return '';
+  if (source === 'linear') return mention.url ? `[@${mention.login}](${mention.url})\n\n` : `@${mention.login}\n\n`;
+  return `@${mention.login}\n\n`;
+}
+
 const iso = (value) => {
   const date = new Date(/^\d+$/.test(String(value)) ? Number(value) : value);
   return Number.isNaN(date.getTime()) ? null : date.toISOString();
@@ -56,9 +66,10 @@ async function githubComments(task, { token, fetch }) {
   return found.sort(byTime);
 }
 
-async function githubAdd(task, text, { token, fetch }) {
+async function githubAdd(task, text, { token, fetch, mention }) {
   const [repo, number] = String(task.external_id).split('#');
-  const made = await send(`https://api.github.com/repos/${repo}/issues/${number}/comments`, { method: 'POST', headers: githubHeaders(token), body: { body: text }, fetch, what: `GitHub ${task.external_id}` });
+  const body = `${mentionLine('github', mention)}${text}`;
+  const made = await send(`https://api.github.com/repos/${repo}/issues/${number}/comments`, { method: 'POST', headers: githubHeaders(token), body: { body }, fetch, what: `GitHub ${task.external_id}` });
   return githubComment(made);
 }
 
@@ -81,9 +92,13 @@ async function clickupComments(task, { token, fetch }) {
   return (answer?.comments || []).map(clickupComment).sort(byTime);
 }
 
-async function clickupAdd(task, text, { token, fetch }) {
+async function clickupAdd(task, text, { token, fetch, mention }) {
+  // A mention in ClickUp is a `tag` block in the structured comment, not an @ in the text.
+  const body = mention?.id
+    ? { comment: [{ type: 'tag', user: { id: Number(mention.id) } }, { text: `\n\n${text}` }], notify_all: false }
+    : { comment_text: text, notify_all: false };
   const answer = await send(`https://api.clickup.com/api/v2/task/${task.external_id}/comment`, {
-    method: 'POST', headers: { Authorization: clickupAuthorization(token) }, body: { comment_text: text, notify_all: false }, fetch, what: `ClickUp ${task.external_id}`
+    method: 'POST', headers: { Authorization: clickupAuthorization(token) }, body, fetch, what: `ClickUp ${task.external_id}`
   });
   // ClickUp answers with the comment's id and day only: the rest is what was written, by the account that wrote it.
   return { id: String(answer?.id ?? ''), author: null, avatar_url: null, body: text, created_at: iso(answer?.date) || new Date().toISOString(), updated_at: iso(answer?.date) || new Date().toISOString(), url: null };
@@ -113,12 +128,12 @@ async function linearComments(task, { token, fetch }) {
   return found.issue.comments.nodes.map(linearComment).sort(byTime);
 }
 
-async function linearAdd(task, text, { token, fetch }) {
+async function linearAdd(task, text, { token, fetch, mention }) {
   const what = `Linear ${task.external_id}`;
   const found = await linearQuery('query($id: String!) { issue(id: $id) { id } }', { id: task.external_id }, { token, fetch, what });
   if (!found.issue) throw Object.assign(new Error(`${what}: not found`), { status: 404 });
   const result = await linearQuery(`mutation($input: CommentCreateInput!) { commentCreate(input: $input) { success comment { ${linearFields} } } }`,
-    { input: { issueId: found.issue.id, body: text } }, { token, fetch, what }).catch(readOnlyHint(what));
+    { input: { issueId: found.issue.id, body: `${mentionLine('linear', mention)}${text}` } }, { token, fetch, what }).catch(readOnlyHint(what));
   if (!result.commentCreate?.success) throw new Error(`${what}: Linear did not accept the comment`);
   return linearComment(result.commentCreate.comment);
 }

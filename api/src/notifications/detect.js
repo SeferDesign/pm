@@ -143,7 +143,7 @@ export function agentNotification({ task, previous, report }) {
 export function launchFailedNotification({ launch, task = null }) {
   return {
     kind: 'agent', task_id: task?.id ?? launch.task_id ?? null, client_id: task?.client_id ?? null, project_id: task?.project_id ?? launch.project_id ?? null, url: taskUrl(task?.id ?? launch.task_id),
-    title: `Agent could not start: ${clip(task?.title || launch.title || 'a task', 150)}`, body: launch.message || null
+    title: `${launch.action === 'research' ? 'Research failed' : 'Agent could not start'}: ${clip(task?.title || launch.title || 'a task', 150)}`, body: launch.message || null
   };
 }
 
