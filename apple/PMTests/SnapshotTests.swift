@@ -132,6 +132,11 @@ struct SnapshotTests {
             await renderInWindow(DecisionView(attention: attention), name: "decision-mode", dark: dark, size: CGSize(width: 480, height: 440))
             await renderInWindow(DecisionView(attention: attention), name: "decision-mode-phone", dark: dark, size: CGSize(width: 390, height: 560))
         }
+        // On the Mac it is a card over the dimmed page, not a sheet, so the window stays resizable.
+        Shared.session.attention = attention
+        Shared.session.deciding = true
+        await renderInWindow(Color.clear.decisionSheet(), name: "decision-mode-window", dark: false, size: CGSize(width: 900, height: 660))
+        Shared.session.deciding = false
         #else
         for dark in [false, true] { render(DecisionView(attention: attention), name: "decision-mode-phone", dark: dark, size: CGSize(width: 390, height: 560)) }
         #endif

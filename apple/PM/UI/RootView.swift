@@ -136,7 +136,7 @@ private struct Detail: View {
             case .notes: page.taskPane()
             #endif
             // Every other page gets a stack so a task opened as a page is pushed, with the standard Back button.
-            default: PageStack { page.taskPane().newTaskToolbar(centered: [.today, .plan, .upcoming, .tasks, .attention].contains(router.route)) }
+            default: PageStack { page.taskPane().newTaskToolbar(centered: [.today, .plan, .upcoming, .tasks].contains(router.route)) }
             }
         }
         .background(Theme.canvas)

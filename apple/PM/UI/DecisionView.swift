@@ -5,7 +5,6 @@ import SwiftUI
 /// every item has been decided, and the sheet can be closed at any time. The same as the web app's Decide dialog (`DecisionMode.js`).
 struct DecisionView: View {
     @Environment(AppSession.self) private var session
-    @Environment(\.dismiss) private var dismiss
     @State private var queue: DecisionQueue
 
     init(attention: Attention) {
@@ -44,7 +43,7 @@ struct DecisionView: View {
             HStack(alignment: .firstTextBaseline) {
                 Text("Decide").font(Theme.title).foregroundStyle(Theme.primary)
                 Spacer()
-                Button { dismiss() } label: { Lucide("x", size: 14).frame(width: 28, height: 28).contentShape(Rectangle()) }
+                Button { session.deciding = false } label: { Lucide("x", size: 14).frame(width: 28, height: 28).contentShape(Rectangle()) }
                     .buttonStyle(.plain).keyboardShortcut(.cancelAction).help("Close").accessibilityLabel("Close")
             }
             Text(queue.left == 0 ? "Every item has been decided." : "\(queue.left) of \(queue.total) left. Skipped items come back at the end.")
@@ -79,7 +78,7 @@ struct DecisionView: View {
             Lucide("circle-check", size: 36).foregroundStyle(Theme.success)
             Text("All decided").font(Theme.heading)
             Text("Nothing is left in the loop.").font(Theme.small).foregroundStyle(Theme.secondary)
-            Button("Close") { dismiss() }.buttonStyle(.prominent).keyboardShortcut(.defaultAction).padding(.top, 6)
+            Button("Close") { session.deciding = false }.buttonStyle(.prominent).keyboardShortcut(.defaultAction).padding(.top, 6)
             Spacer()
         }
         .frame(maxWidth: .infinity)
@@ -173,7 +172,6 @@ private struct CardHeading<Meta: View>: View {
 private struct TaskDecisionCard: View {
     @Environment(AppSession.self) private var session
     @Environment(AppRouter.self) private var router
-    @Environment(\.dismiss) private var dismiss
     var task: PMTask
     var item: DecisionItem
     var decided: () -> Void
@@ -255,7 +253,7 @@ private struct TaskDecisionCard: View {
 
     /// The task's own page, behind the sheet.
     private func open() {
-        dismiss()
+        session.deciding = false
         router.openTask(task.id)
     }
 }
@@ -316,7 +314,7 @@ extension AppSession {
 }
 
 extension View {
-    /// Shows Decision mode as a sheet when something asks for it (`AppSession.deciding`: Needs Me's Decide button, the launcher's command).
+    /// Shows Decision mode when something asks for it (a sheet on iPhone and iPad, a card in the window on the Mac so it stays resizable) (`AppSession.deciding`: Needs Me's Decide button, the launcher's command).
     func decisionSheet() -> some View { modifier(DecisionSheetModifier()) }
 }
 
@@ -324,8 +322,26 @@ private struct DecisionSheetModifier: ViewModifier {
     @Environment(AppSession.self) private var session
 
     func body(content: Content) -> some View {
+        #if os(macOS)
+        // Not a sheet: a sheet holds the window still, and this one can be resized while it is open. The page is dimmed behind a card in the window.
+        content.overlay {
+            if session.deciding {
+                ZStack {
+                    Color.black.opacity(0.35).ignoresSafeArea().onTapGesture { session.deciding = false }
+                    DecisionView(attention: session.attention).environment(session).environment(Shared.router)
+                        .frame(maxWidth: 520, maxHeight: 580)
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Theme.divider))
+                        .shadow(color: .black.opacity(0.3), radius: 24, y: 8)
+                        .padding(24)
+                        .accessibilityAddTraits(.isModal)
+                }
+            }
+        }
+        #else
         content.sheet(isPresented: Binding(get: { session.deciding }, set: { session.deciding = $0 })) {
             DecisionView(attention: session.attention).environment(session).environment(Shared.router)
         }
+        #endif
     }
 }

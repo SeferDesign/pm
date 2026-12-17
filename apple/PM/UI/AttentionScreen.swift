@@ -9,11 +9,7 @@ struct AttentionScreen: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            #if os(macOS)
-            PageTitle(title: "Needs Me", subtitle: "Agents, pull requests, reviews, mentions, replies, assignments, follow-ups and overdue tasks.") { EmptyView() }.syncToolbar()
-            #else
             PageTitle(title: "Needs Me", subtitle: "Agents, pull requests, reviews, mentions, replies, assignments, follow-ups and overdue tasks.") { decideButton }.syncToolbar()
-            #endif
             Hairline()
             Loaded(load: { session in try await session.get("/attention", query: ["today": Day.today()]) as Attention }) { attention, _ in
                 ScrollView {
@@ -43,14 +39,9 @@ struct AttentionScreen: View {
                 }
             }
         }
-        #if os(macOS)
-        // Decide is in the window's toolbar, as the other pages' own controls are.
-        .macTrailingToolbar()
-        .toolbar { ToolbarItem(placement: .principal) { decideButton } }
-        #endif
     }
 
-    /// Decision mode: one item at a time. Only worth it with more than one thing waiting.
+    /// Decision mode: one item at a time. Only worth it with more than one thing waiting. In the page's title row on every device, not in the Mac's toolbar.
     @ViewBuilder private var decideButton: some View {
         if session.attention.count > 1 {
             Button { session.deciding = true } label: { Label("Decide", icon: "layers") }
