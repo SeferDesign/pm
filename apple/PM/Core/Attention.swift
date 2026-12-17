@@ -70,13 +70,15 @@ nonisolated struct Mention: Decodable, Hashable, Identifiable, Sendable {
 
 extension AppSession {
     /// "Got it": a mention leaves the list (a newer one on the same thread comes back as a new mention).
-    func dismissMention(_ mention: Mention) async {
+    @discardableResult func dismissMention(_ mention: Mention) async -> Bool {
         do {
             let _: APIClient.Empty = try await client().send("POST", "/attention/mentions/dismiss", body: ["key": mention.key])
             didChangeData()
             await loadOverview()
+            return true
         } catch {
             show(.failure, error.localizedDescription)
+            return false
         }
     }
 }

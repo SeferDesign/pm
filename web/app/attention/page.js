@@ -3,6 +3,7 @@ import { getApiData, getLinks, query } from '../../lib/api.js';
 import { today } from '../../lib/format.js';
 import AssignedToYou from '../../components/AssignedToYou.js';
 import CollapsibleSection from '../../components/CollapsibleSection.js';
+import DecisionMode from '../../components/DecisionMode.js';
 import Notice from '../../components/Notice.js';
 import Mentions from '../../components/Mentions.js';
 import NewTaskDialog from '../../components/NewTaskDialog.js';
@@ -26,12 +27,14 @@ const notes = {
   in_review: 'In review, by you or by someone else.'
 };
 
-export default async function AttentionPage() {
+export default async function AttentionPage({ searchParams }) {
+  const asked = await searchParams;
   const [{ data, error }, links] = await Promise.all([getApiData(`/attention${query({ today: today() })}`), getLinks()]);
   if (error) return <Notice>{error}</Notice>;
   return (
     <>
       <PageHeading title="Needs Me" description="What is waiting on you: agents, pull requests, reviews, mentions, replies, new assignments, snoozes that ended, follow-ups, overdue tasks and tasks in review, most pressing first. A task you marked as waiting stays off this list until its follow-up day.">
+        <DecisionMode sections={data.sections} autoStart={asked?.decide !== undefined} />
         <NewTaskDialog />
       </PageHeading>
       {data.sections.length ? data.sections.map((section) => (

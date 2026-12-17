@@ -55,6 +55,7 @@ struct PhoneRoot: View {
         .dueDateChooser()
         .waitingChooser()
         .snoozeChooser()
+        .decisionSheet()
         .subtaskChoosers()
         .taskDeleteConfirmation()
         .sheet(isPresented: Binding(get: { router.selectedTaskID != nil }, set: { if !$0 { router.selectedTaskID = nil } })) {
