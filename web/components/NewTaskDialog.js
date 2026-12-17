@@ -37,8 +37,9 @@ function lastChoice() {
  * project (see lib/agent-types.js); the arrow at its end has the others.
  * With a `parent` ({ id, title, source }) it makes a subtask of that task instead: it goes where the parent is (its project, and
  * its repository, list or team), so there is no client, project or place to choose.
+ * `initial` ({ title, body }) starts the title and description with a comment's text each time the dialog opens.
  */
-export default function NewTaskDialog({ client = null, project = null, parent = null, size = 'sm', variant = 'outline', label = parent ? 'Add subtask' : 'New Task', open: controlledOpen, onOpenChange }) {
+export default function NewTaskDialog({ client = null, project = null, parent = null, initial = null, size = 'sm', variant = 'outline', label = parent ? 'Add subtask' : 'New Task', open: controlledOpen, onOpenChange }) {
   const router = useRouter();
   const fixedClient = client?.slug || null;
   const fixedProject = project?.id ?? null;
@@ -70,6 +71,14 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
   // seen filling in; a slow answer shows it anyway after a moment.
   const [loaded, setLoaded] = useState(false);
   const [waited, setWaited] = useState(false);
+
+  // A task made from a comment starts with its text.
+  useEffect(() => {
+    if (!open || !initial) return;
+    setTitle(initial.title || '');
+    setBody(initial.body || '');
+    setBodyKey((key) => key + 1);
+  }, [open, initial]);
 
   useEffect(() => {
     if (!open) { setLoaded(false); setWaited(false); return undefined; }
