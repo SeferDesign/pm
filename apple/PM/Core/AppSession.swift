@@ -160,6 +160,8 @@ final class AppSession {
     /// A task a subtask is being made under (the New task form, asked for its title), and one being made a subtask of another (the parent is chosen); the app shows the sheets.
     var subtaskParent: PMTask?
     var parentChoiceTask: PMTask?
+    /// A task whose title is being edited (Edit title…, in its menu); the app shows the sheet.
+    var titleTask: PMTask?
     /// A task a note is being started for (New note…, in its menu); the app shows the sheet.
     var noteTask: PMTask?
     /// A task waiting for its delete to be confirmed; the app shows the question.

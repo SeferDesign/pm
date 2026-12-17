@@ -91,6 +91,9 @@ private struct SubtaskChoosersModifier: ViewModifier {
             .sheet(item: Binding(get: { session.parentChoiceTask }, set: { session.parentChoiceTask = $0 })) { task in
                 ParentPickerView(task: task).environment(session)
             }
+            .sheet(item: Binding(get: { session.titleTask }, set: { session.titleTask = $0 })) { task in
+                EditTitleView(task: task).environment(session)
+            }
             // A note about a task: from its menu, since the task's page has no button for it until it has one (it is rare).
             .sheet(item: Binding(get: { session.noteTask }, set: { session.noteTask = $0 })) { task in
                 NewNoteView(projectId: nil, clientSlug: nil, taskId: task.id) { note in

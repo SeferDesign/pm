@@ -5,52 +5,47 @@ extension PMTask {
     var canEditTitle: Bool { ["github", "clickup", "linear", "jira"].contains(source) }
 }
 
-/// A task's title. Where pm can change it at the source it is a field: click it and type, and leaving it (or Return) saves a changed
-/// title; the same or an empty one is not sent, and Escape puts the old one back.
-struct TaskTitle: View {
+/// Edit title…, from a task's More menu: the title in a field, and Save, which changes it at the source. Save is only on for a
+/// title that is different and not empty, and the sheet closes when the source took the change.
+struct EditTitleView: View {
     @Environment(AppSession.self) private var session
     var task: PMTask
     @State private var draft = ""
     @State private var saving = false
     @FocusState private var focused: Bool
 
+    private func close() { session.titleTask = nil }
+    private var next: String { draft.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
+    private var changed: Bool { !next.isEmpty && next != task.title }
+
     var body: some View {
-        if task.canEditTitle {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Edit title").font(Theme.heading)
+            Text("\(task.externalId ?? task.sourceName) is renamed at its source too.").font(Theme.small).foregroundStyle(Theme.secondary)
             TextField("Title", text: $draft, axis: .vertical)
-                .textFieldStyle(.plain).font(Theme.title).foregroundStyle(Theme.primary).lineLimit(1...8)
-                .focused($focused)
-                .padding(.horizontal, 6).padding(.vertical, 2)
-                .background(focused ? Theme.hover : .clear, in: RoundedRectangle(cornerRadius: 6))
-                .padding(.horizontal, -6)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .onAppear { draft = task.title }
-                .onChange(of: task.title) { draft = task.title }
-                .onChange(of: focused) { if !focused { commit() } }
-                .onSubmit { focused = false }
-                .onKeyPress(.escape) {
-                    guard focused else { return .ignored }
-                    draft = task.title
-                    focused = false
-                    return .handled
-                }
-                .help("Click to rename")
-                .accessibilityLabel("Title")
-        } else {
-            Text(task.title).font(Theme.title).foregroundStyle(Theme.primary).textSelection(.enabled)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .lineLimit(1...6).focused($focused).disabled(saving)
+                .textFieldStyle(.roundedBorder)
+                .onSubmit { save() }
+            HStack {
+                Spacer()
+                Button("Cancel") { close() }.keyboardShortcut(.cancelAction).disabled(saving)
+                Button { save() } label: { Label("Save", icon: "check") }.buttonStyle(.prominent).disabled(!changed || saving)
+            }
         }
+        .padding(18)
+        .frame(minWidth: 340, idealWidth: 420)
+        .presentationDetents([.medium])
+        .onAppear { draft = task.title; focused = true }
     }
 
-    private func commit() {
-        let next = draft.split(whereSeparator: \.isWhitespace).joined(separator: " ")
-        guard !saving else { return }
-        guard !next.isEmpty, next != task.title else { draft = task.title; return }
-        draft = next
+    private func save() {
+        guard changed, !saving else { return }
         saving = true
+        let title = next
         Task {
-            let updated = await session.update(task, title: next)
+            let updated = await session.update(task, title: title)
             saving = false
-            draft = updated?.title ?? task.title
+            if updated != nil { close() }
         }
     }
 }
