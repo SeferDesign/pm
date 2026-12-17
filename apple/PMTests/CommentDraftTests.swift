@@ -21,4 +21,9 @@ struct CommentDraftTests {
         #expect(long.count <= 101 && long.hasSuffix("…"))
         #expect(CommentDraft.make(from: "   ").title.isEmpty)
     }
+
+    @Test func theAIsCommentIsShownWithoutItsLeadInButKeepsItsReplyHint() {
+        #expect(CommentDraft.withoutLeadIn("@rob\n\n" + research) == "## Use **Postgres**\n\nIt has [better JSON](https://example.com) support.\n\n---\n\n_Start a reply with `/ai` to ask the AI more._")
+        #expect(CommentDraft.withoutLeadIn("Looks fine to me.") == "Looks fine to me.")
+    }
 }
