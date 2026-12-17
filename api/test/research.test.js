@@ -117,3 +117,18 @@ test('each agent type has its own default app: the account sets it, a project ca
   await post(`/launches/${queued.id}/finish`, { ok: false, message: 'x' });
   assert.equal((await post('/launches', { task_id: 1, action: 'research', app: 'codex' })).statusCode, 400);
 });
+
+test('a task and a project remember which type of agent was last started on them, for the button offered first', async () => {
+  const { store, post, app } = await setup('github', { external_id: 'acme/app#7', kind: 'issue' }, { githubToken: 'gh' }, github);
+  const get = async (url) => (await inject(app, { method: 'GET', url: `/v1${url}`, headers: auth })).json();
+  assert.equal((await get('/tasks/1')).last_agent_type, null);
+  assert.equal((await get('/projects')).find((project) => project.id === 1).last_agent_type, null);
+  const queued = (await post('/launches', { task_id: 1, action: 'research' })).json().launch;
+  await post(`/launches/${queued.id}/finish`, { ok: false, message: 'x' });
+  assert.equal((await get('/tasks/1')).last_agent_type, 'research');
+  assert.equal((await get('/projects')).find((project) => project.id === 1).last_agent_type, 'research');
+  // A later coding launch is what is remembered next.
+  await store.createLaunch({ taskId: 1, projectId: 1, action: 'claude', title: 'x' });
+  assert.equal((await get('/tasks/1')).last_agent_type, 'coding');
+  assert.equal((await get('/projects')).find((project) => project.id === 1).last_agent_type, 'coding');
+});

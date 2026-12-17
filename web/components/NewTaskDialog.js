@@ -2,17 +2,19 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ChevronDown, Plus, Rocket, UserRound, UserRoundX, X } from 'lucide-react';
+import { Plus, Rocket, Search, UserRound, UserRoundX, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { sourceLabels, today } from '../lib/format.js';
-import { launch } from '../lib/launch.js';
+import { launch, research } from '../lib/launch.js';
 import { cn } from '../lib/utils.js';
 import BrandIcon from './BrandIcon.js';
 import RichSelect, { ColorDot } from './RichSelect.js';
 import { destinationKey as keyOf, destinationParts, supportsDueDate } from '../lib/destinations.js';
 import { Button } from './ui/button.js';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from './ui/dropdown-menu.js';
+import { DropdownMenuItem } from './ui/dropdown-menu.js';
+import AgentSplitButton from './AgentSplitButton.js';
+import { suggestedAgentType } from '../lib/agent-types.js';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog.js';
 import { Input } from './ui/input.js';
 import MarkdownField, { PreviewToggle } from './MarkdownField.js';
@@ -30,7 +32,9 @@ function lastChoice() {
  * Makes a GitHub issue, ClickUp task or Linear issue from a client and project. Opened from a client or project page,
  * those are chosen for you (the project's, if you are on one); elsewhere it starts from the last pair you used. It is
  * assigned to you unless you say otherwise, and goes to the project's first destination unless you pick another.
- * "Create task & start agent" makes the task and starts an agent on it in one go, when the project has a repository folder to work in.
+ * "Create & Code" makes the task and starts a coding agent on it in one go (when the project has a repository folder to work in), "Create &
+ * Research" has the AI look it up and comment the answer, and "Create" makes the task alone. The main button is the type last started on this
+ * project (see lib/agent-types.js); the arrow at its end has the others.
  * With a `parent` ({ id, title, source }) it makes a subtask of that task instead: it goes where the parent is (its project, and
  * its repository, list or team), so there is no client, project or place to choose.
  */
@@ -109,7 +113,11 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
   }, [projects, projectId]);
 
   const chosenProject = projects.find((item) => String(item.id) === String(projectId));
-  const canStartAgent = Boolean(chosenProject?.repos?.length);
+  const canStartAgent = !parent && Boolean(chosenProject?.repos?.length);
+  // What the main button does besides making the task: the type of agent last started on this project, or nothing (just "Create") where
+  // there is no history and no folder for a coding agent.
+  const lastType = chosenProject?.last_agent_type;
+  const mainType = parent ? null : suggestedAgentType({ last: lastType, canCode: canStartAgent, canResearch: lastType === 'research' });
 
   const projectOptions = useMemo(() => projects.filter((item) => item.client_slug === clientSlug && connected(item)), [projects, clientSlug]);
 
@@ -137,11 +145,10 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
     setProjectId(options.length === 1 ? String(options[0].id) : '');
   }
 
-  // `start` says whether an agent starts too: the main button's, or the menu's "Create task" (false).
-  async function create(event, start) {
+  // `type` says which agent starts too ('coding' or 'research'), or none (null): the main button's, or one from the menu.
+  async function create(event, type) {
     event.preventDefault();
     const chosen = destinations?.find((item) => keyOf(item) === destination);
-    const startAgent = !parent && canStartAgent && start;
     const repos = chosenProject?.repos;
     setBusy(true);
     setProblem(null);
@@ -171,7 +178,8 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
       setDueDate('');
       router.refresh();
       // The task is made either way: the launch reports its own result (and asks which folder, if the project has several).
-      if (startAgent) launch({ taskId: made.id, repos });
+      if (type === 'coding' && canStartAgent) launch({ taskId: made.id, repos });
+      if (type === 'research' && !parent) research({ taskId: made.id });
     } catch (failure) {
       setProblem(failure.message);
     } finally {
@@ -203,7 +211,7 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
         <DialogContent draggable className="max-w-2xl gap-0 p-0">
           <DialogTitle className="sr-only">{parent ? 'New Subtask' : 'New Task'}</DialogTitle>
           <DialogDescription className="sr-only">{parent ? 'Created at the same source as the task, next to it, as its subtask.' : 'Created at GitHub, ClickUp or Linear, wherever the project follows its tasks.'}</DialogDescription>
-          <form ref={formRef} className={cn('grid', !ready && 'pointer-events-none opacity-0')} onSubmit={(event) => create(event, true)}>
+          <form ref={formRef} className={cn('grid', !ready && 'pointer-events-none opacity-0')} onSubmit={(event) => create(event, mainType)}>
             <div className="grid gap-3 px-4 pb-3 pt-4">
               <div className="flex flex-wrap items-center gap-1.5 pr-6">
                 {parent ? (
@@ -249,23 +257,18 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
             </div>
             <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border px-3 py-2">
               <Button type="button" variant="ghost" size="sm" onClick={() => setOpen(false)}><X aria-hidden="true" /> Cancel</Button>
-              {!parent && canStartAgent ? (
-                // One button, as Gmail's Send: "Create & start" (a task and an agent on it), with an arrow at its end that drops down "Create task" alone.
-                <div className="flex">
-                  <Button type="submit" size="sm" className="rounded-r-none" disabled={cannotCreate} title="Make the task and start an agent on it">
-                    <Rocket aria-hidden="true" /> {busy ? 'Creating…' : 'Create & start'}
-                  </Button>
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild disabled={cannotCreate}>
-                      <Button type="button" size="sm" className="rounded-l-none border-l border-primary-foreground/30 px-2" aria-label="More ways to create"><ChevronDown aria-hidden="true" /></Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      <DropdownMenuItem onSelect={(event) => create(event, false)}><Plus aria-hidden="true" /> Create task <span className="ml-3 text-xs text-muted-foreground">No agent</span></DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                </div>
+              {!parent ? (
+                <AgentSplitButton submit disabled={cannotCreate} className="" menuLabel="More ways to create"
+                  label={busy ? 'Creating…' : mainType === 'coding' ? 'Create & Code' : mainType === 'research' ? 'Create & Research' : 'Create'}
+                  icon={mainType === 'coding' ? <Rocket aria-hidden="true" /> : mainType === 'research' ? <Search aria-hidden="true" /> : <Plus aria-hidden="true" />}
+                  title={mainType === 'coding' ? 'Make the task and start a coding agent on it' : mainType === 'research' ? 'Make the task and have the AI research it' : 'Make the task'}
+                  groups={[[
+                    mainType !== 'coding' && canStartAgent ? <DropdownMenuItem key="code" onSelect={(event) => create(event, 'coding')}><Rocket aria-hidden="true" /> Create &amp; Code <span className="ml-3 text-xs text-muted-foreground">An agent in a worktree</span></DropdownMenuItem> : null,
+                    mainType !== 'research' ? <DropdownMenuItem key="research" onSelect={(event) => create(event, 'research')}><Search aria-hidden="true" /> Create &amp; Research <span className="ml-3 text-xs text-muted-foreground">The AI looks it up</span></DropdownMenuItem> : null,
+                    mainType ? <DropdownMenuItem key="plain" onSelect={(event) => create(event, null)}><Plus aria-hidden="true" /> Create <span className="ml-3 text-xs text-muted-foreground">No agent</span></DropdownMenuItem> : null
+                  ]]} />
               ) : (
-                <Button type="submit" size="sm" disabled={cannotCreate}><Plus aria-hidden="true" /> {busy ? 'Creating…' : parent ? 'Create subtask' : 'Create task'}</Button>
+                <Button type="submit" size="sm" disabled={cannotCreate}><Plus aria-hidden="true" /> {busy ? 'Creating…' : 'Create subtask'}</Button>
               )}
             </div>
           </form>

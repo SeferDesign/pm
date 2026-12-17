@@ -699,6 +699,18 @@ extension ModelTests {
         #expect(json?["action"] as? String == "research" && json?["taskId"] as? Int == 7)
     }
 
+    @Test func theButtonOffersTheTypeOfAgentLastUsedWhereItCanBeUsed() {
+        #expect(AgentType.suggested(last: "research", canCode: true, canResearch: true) == .research)
+        #expect(AgentType.suggested(last: "coding", canCode: true, canResearch: true) == .coding)
+        // Nothing started yet: coding where there is a folder, research where there is none.
+        #expect(AgentType.suggested(last: nil, canCode: true, canResearch: true) == .coding)
+        #expect(AgentType.suggested(last: nil, canCode: false, canResearch: true) == .research)
+        // What was last used but cannot be used here gives way.
+        #expect(AgentType.suggested(last: "coding", canCode: false, canResearch: true) == .research)
+        #expect(AgentType.suggested(last: "research", canCode: true, canResearch: false) == .coding)
+        #expect(AgentType.suggested(last: nil, canCode: false, canResearch: false) == nil)
+    }
+
     @Test func aTaskSaysWhenItLastChangedAndWhenItWasStarted() throws {
         func task(_ extra: String) throws -> PMTask {
             try decoder.decode(PMTask.self, from: Data(#"{"id":1,"title":"x","source":"linear","state":"open","focus":false\#(extra)}"#.utf8))

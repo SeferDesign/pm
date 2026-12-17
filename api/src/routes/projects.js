@@ -8,7 +8,10 @@ export function projectsRoutes({ accountInput, findClient, findProject, store, s
 
   v1.get('/projects', async (req, res) => {
     const client = req.query.client ? await findClient(req.query.client) : null;
-    res.json(await store.listProjects({ clientId: client?.id, status: req.query.status || 'active', q: text(req.query.q) }));
+    const projects = await store.listProjects({ clientId: client?.id, status: req.query.status || 'active', q: text(req.query.q) });
+    // The type of agent last started on each project's tasks ('coding' or 'research', null for none): the one a new task offers first.
+    const last = await store.lastAgentTypes();
+    res.json(projects.map((project) => ({ ...project, last_agent_type: last.get(project.id) ?? null })));
   });
   v1.post('/projects', async (req, res) => {
     const body = req.body || {};

@@ -1,0 +1,117 @@
+import SwiftUI
+
+/// The two types of agent pm starts, and which one a button offers first: the type last started on the task, else on its project (as the API
+/// says, `last_agent_type`), else coding where there is a folder to work in, and research where there is none.
+enum AgentType: String {
+    case coding, research
+
+    var title: String { self == .coding ? "Code" : "Research" }
+    var icon: String { self == .coding ? "rocket" : "search" }
+
+    /// The last one used, if it can be used here, else coding when it can, else research; nil when neither can.
+    static func suggested(last: String?, canCode: Bool, canResearch: Bool) -> AgentType? {
+        if last == "research" && canResearch { return .research }
+        if last == "coding" && canCode { return .coding }
+        if canCode { return .coding }
+        return canResearch ? .research : nil
+    }
+}
+
+/// One entry in a split button's menu.
+struct SplitMenuItem: Identifiable {
+    var id: String
+    var title: String
+    var icon: String
+    var detail: String?
+    var enabled = true
+    var action: () -> Void
+}
+
+/// One button, as Gmail's Send: the main action with an arrow at its end that drops down the other ways (`groups`, each drawn apart from the
+/// next). A group with nothing in it is left out. `prominent` fills it with the accent; otherwise it is quiet, for a page that has a main
+/// button already.
+struct AgentSplitButton: View {
+    var title: String
+    var icon: String
+    var help: String
+    var prominent = true
+    var defaultAction = false
+    var groups: [[SplitMenuItem]]
+    var menuLabel = "More ways to start"
+    var action: () -> Void
+    @State private var open = false
+
+    private var shown: [[SplitMenuItem]] { groups.filter { !$0.isEmpty } }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            if defaultAction {
+                Button(action: action) { Label(title, icon: icon) }.buttonStyle(SplitButtonStyle(leading: true, prominent: prominent)).keyboardShortcut(.defaultAction).help(help)
+            } else {
+                Button(action: action) { Label(title, icon: icon) }.buttonStyle(SplitButtonStyle(leading: true, prominent: prominent)).help(help)
+            }
+            Rectangle().fill((prominent ? Theme.onAccent : Theme.primary).opacity(0.3)).frame(width: 1, height: 26)
+            #if os(macOS)
+            Button { open = true } label: { Lucide("chevron-down", size: 12) }
+                .buttonStyle(SplitButtonStyle(leading: false, prominent: prominent))
+                .accessibilityLabel(menuLabel)
+                .dropdown(isPresented: $open) {
+                    VStack(spacing: 0) {
+                        ForEach(Array(shown.enumerated()), id: \.offset) { index, group in
+                            if index > 0 { Divider().padding(.vertical, 4) }
+                            ForEach(group) { item in
+                                Button { open = false; item.action() } label: {
+                                    HStack(spacing: 8) {
+                                        Lucide(item.icon, size: 14).foregroundStyle(Theme.secondary)
+                                        Text(item.title)
+                                        Spacer(minLength: 12)
+                                        if let detail = item.detail { Text(detail).font(Theme.small).foregroundStyle(Theme.secondary) }
+                                    }
+                                    .font(Theme.body).foregroundStyle(Theme.primary)
+                                    .padding(.horizontal, 8).frame(minHeight: 28).contentShape(Rectangle())
+                                }
+                                .buttonStyle(.hover).disabled(!item.enabled)
+                            }
+                        }
+                    }
+                    .padding(DropdownShape.gap).frame(minWidth: 220)
+                }
+            #else
+            Menu {
+                ForEach(Array(shown.enumerated()), id: \.offset) { _, group in
+                    Section {
+                        ForEach(group) { item in Button(item.title, icon: item.icon) { item.action() }.disabled(!item.enabled) }
+                    }
+                }
+            } label: { Lucide("chevron-down", size: 12) }
+                .menuStyle(.button).buttonStyle(SplitButtonStyle(leading: false, prominent: prominent))
+                .accessibilityLabel(menuLabel)
+            #endif
+        }
+    }
+}
+
+/// One half of a split button: the accent fill (or the quiet one), rounded only on its outer end.
+struct SplitButtonStyle: ButtonStyle {
+    var leading: Bool
+    var prominent = true
+    @Environment(\.isEnabled) private var enabled
+    @State private var hovering = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        let fill: Color = prominent ? Theme.accent : (configuration.isPressed || hovering ? Theme.selected : Theme.hover)
+        configuration.label
+            .labelStyle(.titleAndIcon)
+            .font(Theme.small.weight(.medium)).lineLimit(1).fixedSize()
+            .foregroundStyle(prominent ? Theme.onAccent : Theme.primary)
+            .padding(.horizontal, leading ? 10 : 7).frame(height: 26)
+            .background(fill, in: shape)
+            .overlay(shape.strokeBorder(prominent ? .clear : Theme.divider, lineWidth: 1))
+            .opacity(!enabled ? 0.4 : configuration.isPressed ? 0.8 : prominent && hovering ? 0.9 : 1)
+            .onHover { hovering = $0 }
+    }
+
+    private var shape: UnevenRoundedRectangle {
+        UnevenRoundedRectangle(topLeadingRadius: leading ? 6 : 0, bottomLeadingRadius: leading ? 6 : 0, bottomTrailingRadius: leading ? 0 : 6, topTrailingRadius: leading ? 0 : 6)
+    }
+}
