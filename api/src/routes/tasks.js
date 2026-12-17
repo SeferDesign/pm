@@ -3,6 +3,7 @@ import { bodyWriters, deleters, dueWriters, linearTargetOf, moveWriters, parentW
 import { providerLabels } from '../accounts.js';
 import { readPullPictures } from '../pull-pictures.js';
 import { commentLimit, commentReaders, commentWriters } from '../comments.js';
+import { postedByAi } from '../research.js';
 import { pullRequestDetails, rerunFailedChecks } from '../pulls.js';
 import { sqlTime, threadIdOf } from '../db/store.js';
 import { keptStatus } from '../outcome.js';
@@ -75,11 +76,13 @@ export function tasksRoutes({ afterComment, credentialsNow, fetch, findClient, f
     res.json((await store.listAgentRuns({ taskId: task.id })).map(presentRun));
   });
 
-  // A task's comments, read live from its source (GitHub, ClickUp and Linear), oldest first. Markdown; not kept in pm.
+  // A task's comments, read live from its source (GitHub, ClickUp and Linear), oldest first. Markdown; not kept in pm. `by_ai` says the AI
+  // wrote it (posted with the account that reads the project, so the source names that account as the author): the apps style it apart.
+  const withAi = (comment) => ({ ...comment, by_ai: postedByAi(comment.body) });
   v1.get('/tasks/:id/comments', async (req, res) => {
     const task = await findTask(req.params.id);
     const read = commentReaders[task.source] || fail(409, `pm can't read the comments of ${providerLabels[task.source] || task.source} tasks`);
-    res.json(await writeAtSource(task, (token) => read(task, { token, fetch })));
+    res.json((await writeAtSource(task, (token) => read(task, { token, fetch }))).map(withAi));
   });
   // Adds a comment ({ body }, Markdown, pictures as ![image](address)) at the task's source, as the account that reads its project.
   v1.post('/tasks/:id/comments', async (req, res) => {
@@ -91,7 +94,7 @@ export function tasksRoutes({ afterComment, credentialsNow, fetch, findClient, f
     const comment = await writeAtSource(task, (token) => add(task, text, { token, fetch }));
     // A comment that starts with /ai (or @ai) is a reply to the AI: it is answered in a comment of its own.
     const asked = await afterComment?.(task, comment, text);
-    res.status(201).json({ ...comment, message: asked ? `Commented on ${task.external_id}. The AI is looking into it` : `Commented on ${task.external_id}` });
+    res.status(201).json({ ...withAi(comment), message: asked ? `Commented on ${task.external_id}. The AI is looking into it` : `Commented on ${task.external_id}` });
   });
 
   // How agents did over the last `days` (90 by default, 365 at most): runs by app, by model and by kind (a fresh start, a new thread,

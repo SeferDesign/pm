@@ -114,10 +114,11 @@ struct ModelTests {
     }
 
     @Test func commentsDecodeAndSayWhoWroteThemAndWhen() throws {
-        let found = try decoder.decode([TaskComment].self, from: Data(##"[{"id":"1","author":"rob","avatar_url":"https://a.example.com/rob.png","body":"First ![image](https://cdn.example.com/a.png)","created_at":"2026-01-01T00:00:00.000Z","updated_at":"2026-01-01T00:00:00.000Z","url":"https://github.com/acme/app/issues/7#issuecomment-1"},{"id":"2","author":null,"avatar_url":null,"body":"","created_at":null,"updated_at":null,"url":null,"message":"Commented on acme/app#7"}]"##.utf8))
-        #expect(found.map(\.id) == ["1", "2"] && found[0].authorName == "rob" && found[1].authorName == "Someone")
+        let found = try decoder.decode([TaskComment].self, from: Data(##"[{"id":"1","author":"rob","avatar_url":"https://a.example.com/rob.png","body":"First ![image](https://cdn.example.com/a.png)","created_at":"2026-01-01T00:00:00.000Z","updated_at":"2026-01-01T00:00:00.000Z","url":"https://github.com/acme/app/issues/7#issuecomment-1"},{"id":"2","author":null,"avatar_url":null,"body":"","created_at":null,"updated_at":null,"url":null,"message":"Commented on acme/app#7"},{"id":"3","author":"rob","body":"The AI replied","by_ai":true}]"##.utf8))
+        #expect(found.map(\.id) == ["1", "2", "3"] && found[0].authorName == "rob" && found[1].authorName == "Someone")
         #expect(found[0].createdDate != nil && found[1].createdDate == nil && found[1].link == nil)
         #expect(found[0].link?.host() == "github.com" && found[1].message == "Commented on acme/app#7")
+        #expect(!found[0].isAi && !found[1].isAi && found[2].isAi)
         // What is sent is the Markdown as written.
         let encoder = JSONEncoder()
         encoder.keyEncodingStrategy = .convertToSnakeCase

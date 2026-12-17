@@ -10,11 +10,14 @@ nonisolated struct TaskComment: Decodable, Hashable, Identifiable, Sendable {
     var createdAt: String?
     var updatedAt: String?
     var url: String?
+    /// The AI wrote it. It is posted with your account, so the source names you as the author: the apps set it apart.
+    var byAi: Bool?
     /// Only on the answer to a new comment: "Commented on ENG-5".
     var message: String?
 
     var createdDate: Date? { createdAt.flatMap(ISO8601DateFormatter.moment) }
     var authorName: String { author ?? "Someone" }
+    var isAi: Bool { byAi == true }
     var link: URL? { url.flatMap(URL.init(string:)) }
 }
 
