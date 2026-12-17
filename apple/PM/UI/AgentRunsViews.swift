@@ -220,6 +220,10 @@ struct TaskThreadsSection: View {
     }
 
     @ViewBuilder private func threadFacts(_ thread: TaskThread) -> some View {
+        if let spawned = thread.spawnedText(among: threads) {
+            HStack(spacing: 4) { Lucide("git-fork", size: 12).accessibilityHidden(true); Text(spawned).lineLimit(1) }
+                .foregroundStyle(Theme.tertiary).help("T3 Code spawned this thread off another one on this task")
+        }
         HStack(spacing: 5) {
             Circle().fill(tone(thread.status)).frame(width: 7, height: 7).accessibilityHidden(true)
             Text(thread.statusText).lineLimit(1)

@@ -105,6 +105,11 @@ struct TaskPreviewTests {
         let thread = try decoder.decode(TaskThread.self, from: Data(#"{"id":1,"status":"idle","reason":"question","status_since":"2026-12-15T09:00:00Z"}"#.utf8))
         #expect(thread.statusText == "Asked you")
         #expect(thread.statusDuration(now: now) == "for 3h")
+        // A thread T3 spawned off another on the task says where it came from (SDC-209), by the parent's title when the task has it.
+        let spawned = try decoder.decode([TaskThread].self, from: Data(#"[{"id":1,"thread_id":"p","title":"Fix the header"},{"id":2,"thread_id":"c","parent_thread_id":"p"},{"id":3,"thread_id":"d","parent_thread_id":"gone"}]"#.utf8))
+        #expect(spawned[0].spawnedText(among: spawned) == nil)
+        #expect(spawned[1].spawnedText(among: spawned) == "Spawned from Fix the header")
+        #expect(spawned[2].spawnedText(among: spawned) == "Spawned off another thread")
         let failing = try #require(try task(#","pr_count":1,"pr_status":{"checks":"failing","review":"changes_requested"}"#).pullRequestMark)
         #expect(failing.tint == Theme.danger)
         #expect(failing.text == "Pull request open · CI failing · Changes requested")

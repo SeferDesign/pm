@@ -257,6 +257,32 @@ pub fn thread_snapshot(thread_id: &str) -> Snapshot {
     }
 }
 
+/// A project's threads (`t3 thread list --json --project <id>`), for the ones T3 spawned off a thread pm follows. None when T3 cannot be asked.
+pub fn project_threads(project_id: &str) -> Option<Value> {
+    let t3 = which("t3")?;
+    let ran = run_command(&t3, &["thread", "list", "--json", "--project", project_id], None, None).ok().filter(|ran| ran.ok)?;
+    serde_json::from_str(ran.stdout.trim()).ok()
+}
+
+/// The threads T3 spawned off `root` (a fork of it, or one an agent started from it) and off those in turn, as (thread id, the thread it came
+/// from, link), from a project's listing. Archived ones are left out, and a thread that lists its own ancestor is not followed round.
+pub fn spawned_threads(listing: &Value, root: &str) -> Vec<(String, String, String)> {
+    let threads = listing.as_array().map(Vec::as_slice).unwrap_or_default();
+    let mut found: Vec<(String, String, String)> = Vec::new();
+    let mut parents = vec![root.to_string()];
+    while let Some(parent) = parents.pop() {
+        for thread in threads {
+            let (Some(id), Some(link)) = (thread["threadId"].as_str(), thread["link"].as_str()) else { continue };
+            if thread["parentThreadId"].as_str() != Some(parent.as_str()) || thread["archived"].as_bool() == Some(true) || id == root || found.iter().any(|(known, _, _)| known == id) {
+                continue;
+            }
+            found.push((id.to_string(), parent.clone(), link.to_string()));
+            parents.push(id.to_string());
+        }
+    }
+    found
+}
+
 /// The latest messages of a thread (`t3 thread show --json --messages 12`), for the pictures in them. None when T3 cannot be asked.
 pub fn thread_messages(thread_id: &str) -> Option<Value> {
     let t3 = which("t3")?;

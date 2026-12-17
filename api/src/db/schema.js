@@ -583,8 +583,11 @@ export const migrations = [
   [88, "ALTER TABLE clients ADD COLUMN status VARCHAR(16) NOT NULL DEFAULT 'active' AFTER name, ADD INDEX clients_status_idx (status)"],
   [89, "UPDATE clients SET status = 'done' WHERE archived = TRUE"],
   [90, 'ALTER TABLE clients DROP COLUMN archived'],
+  // A thread T3 spawned off one pm follows (a fork, or a thread an agent started from it, SDC-209): the thread it came from. pm follows it for
+  // the same task, so its state and pull requests show there.
+  [91, 'ALTER TABLE task_threads ADD COLUMN parent_thread_id VARCHAR(64) NULL AFTER manual'],
   // The app a project's research agents run in (Claude so far); empty follows the account's choice in Settings. Coding agents have agent_app.
-  [91, 'ALTER TABLE projects ADD COLUMN research_app VARCHAR(16) NULL AFTER agent_app']
+  [92, 'ALTER TABLE projects ADD COLUMN research_app VARCHAR(16) NULL AFTER agent_app']
 ];
 
 // A lock keeps two starting API containers (a blue/green rollout) from running the same migration at once.

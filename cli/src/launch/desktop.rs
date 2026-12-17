@@ -82,10 +82,10 @@ pub fn research_reply(stdout: &str) -> Result<Reply> {
 /// else (no files, no commands, no MCP servers, no settings), from a neutral folder. It runs on with a thread of its own, as a message
 /// waiting for its reply does (`Waiting`), so the agent goes on with other launches; `reply` has the answer when it ends.
 pub fn start_research(prompt: &str) -> Result<Waiting> {
-    let claude = which("claude").ok_or_else(|| coded("launch_failed", "the claude command is not on PATH. Install Claude Code and sign in with `claude`"))?;
     if prompt.trim().is_empty() {
         bail!(coded("invalid_input", "there is nothing to research"));
     }
+    let claude = which("claude").ok_or_else(|| coded("launch_failed", "the claude command is not on PATH. Install Claude Code and sign in with `claude`"))?;
     let mut child = Command::new(&claude)
         .args(["-p", "--output-format", "json", "--no-session-persistence", "--strict-mcp-config", "--disable-slash-commands", "--setting-sources", "",
             "--tools", "WebSearch,WebFetch", "--allowedTools", "WebSearch,WebFetch"])
