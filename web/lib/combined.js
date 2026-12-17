@@ -21,6 +21,16 @@ export function blockLabel(block, tasks) {
 }
 
 /**
+ * The project a block is time for: the one its tasks share. Nothing when they have none or span several projects (the cell then keeps
+ * its link to the block's own task).
+ */
+export function blockProjectId(tasks) {
+  const [first] = tasks;
+  if (!first?.project_id) return null;
+  return tasks.every((task) => task.project_id === first.project_id) ? first.project_id : null;
+}
+
+/**
  * The day as rows: `{ kind: 'event', event }` across both columns, `{ kind: 'task', task }` for a task with no block (left column only),
  * `{ kind: 'free', free }` for a stretch of the working day with nothing in it (across both columns, as long as it is, not drawn to scale),
  * `{ kind: 'lunch', lunch }` for the lunch the plan assumed (across both columns), and `{ kind: 'slot', block, tasks }` for a block (right) beside the tasks it is for (left). All-day events come first, then the tasks

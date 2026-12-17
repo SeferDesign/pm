@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { pageTitle, pageTitleDate } from '../lib/plan.js';
-import { blockLabel, blockTaskIds, combinedRows, freeSpans, isPlanned } from '../lib/combined.js';
+import { blockLabel, blockProjectId, blockTaskIds, combinedRows, freeSpans, isPlanned } from '../lib/combined.js';
 
 const day = '2026-12-14';
 const task = (id, fields = {}) => ({ id, state: 'open', title: `Task ${id}`, ...fields });
@@ -54,6 +54,13 @@ test('a block says Client - Project, or its own title when the tasks differ or t
   assert.equal(blockLabel(plain, [of(1, 'Rachel Paul', 'Meal Plans'), of(2, 'Hooli', 'Promo')]), 'Code Audit');
   assert.equal(blockLabel(plain, [of(1, null, null)]), 'Code Audit');
   assert.equal(blockLabel(plain, []), 'Code Audit');
+});
+
+test('a block opens the project its tasks share, and none when they have no project or span several', () => {
+  assert.equal(blockProjectId([task(1, { project_id: 7 }), task(2, { project_id: 7 })]), 7);
+  assert.equal(blockProjectId([task(1, { project_id: 7 }), task(2, { project_id: 8 })]), null);
+  assert.equal(blockProjectId([task(1, { project_id: null })]), null);
+  assert.equal(blockProjectId([]), null);
 });
 
 test('a plan is combinable once made and with blocks on the day; a block\'s tasks are its own and the project\'s, once each', () => {

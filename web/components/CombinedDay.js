@@ -1,19 +1,21 @@
 import Link from 'next/link';
 import { Clock, Utensils } from 'lucide-react';
-import { blockLabel } from '../lib/combined.js';
+import { blockLabel, blockProjectId } from '../lib/combined.js';
 import { minutesOfLocal } from '../lib/plan.js';
 import { durationText } from '../lib/format.js';
 import { EventRow } from './EventList.js';
 import { TaskRow } from './TaskList.js';
 import { Clocked } from './Clocked.js';
 
-/** A block of the plan: whose time it is ("Client - Project"), for how long, and when. */
+/** A block of the plan: whose time it is ("Client - Project", linking to the project), for how long, and when. */
 function BlockCell({ block, tasks }) {
   const label = blockLabel(block, tasks);
+  const projectId = blockProjectId(tasks);
+  const href = projectId ? `/projects/${projectId}` : block.task_id ? `/tasks/${block.task_id}` : null;
   return (
     <div className="flex min-h-14 items-start justify-between gap-3 bg-muted/40 px-4 py-4 md:border-l md:border-border">
       <div className="min-w-0 text-sm font-medium leading-snug [overflow-wrap:anywhere]">
-        {block.task_id ? <Link href={`/tasks/${block.task_id}`} className="hover:underline">{label}</Link> : label}
+        {href ? <Link href={href} className="hover:underline">{label}</Link> : label}
       </div>
       <div className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
         <span>{durationText(block.minutes)}</span>
