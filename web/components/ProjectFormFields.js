@@ -167,11 +167,11 @@ export function AccountSelect({ provider, label, accounts, value, onChange }) {
 }
 
 /** A path field with a Choose… button that opens a Finder dialog on the Mac (through pm agent). */
-export function PathField({ id, value, onChange, placeholder, onChoose, chooseLabel = 'Choose…' }) {
+export function PathField({ id, value, onChange, placeholder, onChoose, chooseLabel = 'Choose…', label }) {
   const [busy, setBusy] = useState(false);
   return (
     <div className="flex flex-wrap gap-2">
-      <Input id={id} value={value} onChange={onChange} placeholder={placeholder} className="min-w-40 flex-1 font-mono text-xs" />
+      <Input id={id} value={value} onChange={onChange} placeholder={placeholder} aria-label={label} className="min-w-40 flex-1 font-mono text-xs" />
       <Button type="button" variant="outline" disabled={busy} onClick={async () => { setBusy(true); try { await onChoose(); } finally { setBusy(false); } }}>
         <FolderOpen aria-hidden="true" /> {busy ? 'Waiting…' : chooseLabel}
       </Button>

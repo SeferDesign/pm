@@ -51,6 +51,7 @@ struct PhoneRoot: View {
         // without animation, so the bar never has two items settle into one place.
         .transaction(value: showsAttentionTab) { $0.animation = nil }
         .repoChooser()
+        .updateSwitchAlert()
         .threadReplyViewer()
         .dueDateChooser()
         .waitingChooser()

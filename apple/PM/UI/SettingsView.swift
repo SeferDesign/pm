@@ -401,7 +401,10 @@ private struct AboutSection: View {
                 LabeledContent("Latest release") {
                     if let link = release.link { Link(release.version, destination: link) } else { Text(release.version) }
                 }
-                Label("This build is out of date. Install \(release.version) from the release page.", icon: "triangle-alert").font(Theme.small).foregroundStyle(Theme.inProgress)
+                Label(session.updatesFromRepo ? "This build is out of date. Update to \(release.version) from your pm repository." : "This build is out of date. Install \(release.version) from the release page.", icon: "triangle-alert").font(Theme.small).foregroundStyle(Theme.inProgress)
+                if session.updatesFromRepo {
+                    Button(session.updating ? "Updating…" : "Update now", icon: "download") { Task { await session.installUpdate() } }.disabled(session.updating)
+                }
             }
             if let message = session.updateStatus.message {
                 Label(message, icon: "triangle-alert").font(Theme.small).foregroundStyle(session.updateStatus == .required ? Theme.danger : Theme.inProgress)

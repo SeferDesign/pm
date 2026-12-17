@@ -50,6 +50,9 @@ export const launchesMethods = {
     // agent gives up on a reply after two): it ends here, so whoever sent it is told, and it can be pruned.
     await this.pool.query(`UPDATE launches SET status = 'failed', message = 'pm agent stopped before the agent replied', finished_at = UTC_TIMESTAMP()
       WHERE status = 'running' AND action = 'message' AND claimed_at < UTC_TIMESTAMP() - INTERVAL 3 HOUR`);
+    // An update runs for minutes in the agent and finishes when it is done; one still running after three hours was lost with its agent.
+    await this.pool.query(`UPDATE launches SET status = 'failed', message = 'pm agent stopped before the update finished', finished_at = UTC_TIMESTAMP()
+      WHERE status = 'running' AND action = 'update' AND claimed_at < UTC_TIMESTAMP() - INTERVAL 3 HOUR`);
     for (let attempt = 0; attempt < 3; attempt += 1) {
       const [next] = await this.query("SELECT id FROM launches WHERE status = 'queued' ORDER BY id LIMIT 1");
       if (!next) return null;
@@ -62,6 +65,12 @@ export const launchesMethods = {
   /** Whether a launch is waiting for an agent (a held claim looks, in case another API process queued it). */
   async hasQueuedLaunch() {
     const [row] = await this.query("SELECT 1 AS queued FROM launches WHERE status = 'queued' LIMIT 1");
+    return Boolean(row);
+  },
+
+  /** Whether an update of pm's own apps is queued or running (a second would only repeat it). */
+  async hasOpenUpdate() {
+    const [row] = await this.query("SELECT 1 AS open FROM launches WHERE action = 'update' AND status IN ('queued', 'running') LIMIT 1");
     return Boolean(row);
   },
 

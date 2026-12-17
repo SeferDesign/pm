@@ -5,6 +5,7 @@ import { Globe, Link2 } from 'lucide-react';
 import BrandIcon from '../../../components/BrandIcon.js';
 import Notice from '../../../components/Notice.js';
 import { agentAppLabels, agentAppOptions, editorAppIcons, editorAppLabels, researchAppLabels, researchAppOptions, terminalAppIcons, terminalAppLabels } from '../../../components/agentApps.js';
+import RepoPathSetting from '../../../components/RepoPathSetting.js';
 import SettingSelect from '../../../components/SettingSelect.js';
 import SyncButton from '../../../components/SyncButton.js';
 import { Button } from '../../../components/ui/button.js';
@@ -24,7 +25,7 @@ const setup = {
 };
 
 export default async function SourcesPage() {
-  const [session, sync, agentStatus, webhookData, preferences] = await Promise.all([getApiData('/session'), getApiData('/sync'), getApiData('/agent'), getApiData('/webhooks'), getApiData('/preferences')]);
+  const [session, sync, agentStatus, webhookData, preferences, settings] = await Promise.all([getApiData('/session'), getApiData('/sync'), getApiData('/agent'), getApiData('/webhooks'), getApiData('/preferences'), getApiData('/settings')]);
   if (session.error) return <Notice>{session.error}</Notice>;
   const runs = Object.fromEntries((sync.data || []).map((run) => [run.source, run]));
   const agent = agentStatus.data;
@@ -99,6 +100,8 @@ export default async function SourcesPage() {
             <SettingSelect name="terminal_app" label="Open terminal in" endpoint="/preferences" value={preferences.data?.terminal_app || 'rex'} options={terminalAppLabels} icons={terminalAppIcons} />
             <SettingSelect name="editor_app" label="Open editor in" endpoint="/preferences" value={preferences.data?.editor_app || 'zed'} options={editorAppLabels} icons={editorAppIcons} />
             <p className="text-muted-foreground">Your own choices, used by Open in terminal and Open in editor on every task and project. Ghostty, iTerm 2 and Terminal open a new window or tab each time; Rex keeps one session per project.</p>
+            <RepoPathSetting value={settings.data?.pm_repo} />
+            <p className="text-muted-foreground">Where pm itself is checked out on your Mac. With it set, <em>Update available</em> in the Mac and iPhone apps checks out main, pulls and installs from there (<code>make install-mac</code>, or <code>make install-iphone</code> from the iPhone) through pm agent, asking first if the folder is on another branch. Without it, they open the release.</p>
           </CardContent>
         </Card>
       </div>

@@ -97,6 +97,13 @@ struct BannerAction {
     var perform: @MainActor () -> Void
 }
 
+/// An update that found pm's repository on a branch other than main, asking whether it may switch to main.
+struct UpdateSwitchAsk: Identifiable {
+    let id = UUID()
+    var branch: String
+    var answer: CheckedContinuation<Bool, Never>
+}
+
 /// A launch asking which of a project's folders to start in.
 struct RepoChoice: Identifiable {
     let id = UUID()
@@ -149,6 +156,14 @@ final class AppSession {
     /// Who is signed in, when the server said.
     private(set) var email: String? = UserDefaults.standard.string(forKey: "signedInEmail")
     var banner: Banner?
+    /// Where pm's own repository is on the Mac (`pm_repo` in `GET /settings`), which "Update available" installs from through pm agent. Nil
+    /// until one is set in Settings, and then the release is opened instead. Read when this build is found to be behind.
+    var updateRepo: String?
+    var updateRepoLoaded = false
+    /// An update is running: its button waits.
+    var updating = false
+    /// An update waiting to hear whether it may switch the repository to main.
+    var updateSwitch: UpdateSwitchAsk?
     /// Select mode on a task list: which tasks are ticked, for the rows and the bar that changes them together.
     let bulk = BulkSelection()
     /// A launch waiting to be told which of a project's folders to use; the app shows the question.
@@ -286,6 +301,7 @@ final class AppSession {
         }
         updateStatus = pulse.updateStatus
         buildStatus = BuildStatus.of(running: BuildStatus.running, latest: pulse.latestRelease)
+        if buildStatus.latest != nil && !updateRepoLoaded { Task { await loadUpdateRepo() } }
         if moved { didChangeData() }
         return pulse.longPoll == true && query["since"] != nil ? .held : .immediate
     }

@@ -143,7 +143,7 @@ after 10 minutes.
 | Open in editor | Opens the repository folder in the editor you chose (Zed by default, or VS Code). |
 | Copy as prompt | Copies the task, written as a prompt, to the clipboard. |
 
-**Which terminal and editor open.** Under **Connections → Sources → pm agent** (and the Apple apps' Settings → Apps and Agents), **Open terminal in** (Rex, Ghostty, iTerm 2 or Terminal) and **Open editor in** (Zed or VS Code) are saved per person: each person's launches use their own.
+**Which terminal and editor open.** Under **Connections → Sources → pm agent** (and the Apple apps' Settings → Apps and Agents), **Open terminal in** (Rex, Ghostty, iTerm 2 or Terminal) and **Open editor in** (Zed or VS Code) are saved per person: each person's launches use their own. **pm repository** (the same place, and the Apple apps' Settings → Apps and Agents) is where pm itself is checked out on your Mac: with it set, *Update available* in the Mac and iPhone apps updates from it through pm agent instead of opening the release (see docs/operations.md).
 
 **Which app an agent starts in.** Agents come in types, and each type has its own default app. **Coding** agents (Start Agent) use the app you
 chose under **Connections → Sources → pm agent → Coding agents in** (the Apple apps' Settings: T3 Code, Claude Code or Codex); **research** agents

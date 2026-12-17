@@ -29,6 +29,14 @@ const maxReply = 50_000;
 /** What a skill is called: `name`, or `plugin:name`. */
 const skillName = /^[A-Za-z0-9][\w.:-]*$/;
 
+/** Where an update installs: the Mac app, or the iPhone (and iPad) app. */
+export const updateTargets = ['mac', 'iphone'];
+/** What an update ended as: `installed`, or `needs_switch` (the repository is on `branch`, not main, and the person has to say it may be switched). */
+const updateOutput = (output) => {
+  const state = ['installed', 'needs_switch'].includes(output?.state) ? output.state : null;
+  return state ? { state, branch: text(output.branch)?.slice(0, 255) ?? null } : null;
+};
+
 /** What the agent said to a message that waited for it: how the run ended, its reply and its error. Null when there is none. */
 const messageReply = (output) => {
   const status = text(output?.status);
@@ -355,6 +363,17 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
     if (!pick || pick.action !== 'pick') fail(404, 'Pick not found');
     res.json(presentPick(pick));
   });
+  // Updates the app on this Mac or on the iPhone from pm's own repository (the `pm_repo` setting): `pm agent` checks out main, pulls and
+  // runs `make install-mac` or `make install-iphone` there. If the repository is on another branch the launch finishes with
+  // `output.state: 'needs_switch'` and the branch, and is sent again with `switch: true` once the person agrees. Poll GET /launches/:id.
+  v1.post('/updates', async (req, res) => {
+    const target = updateTargets.includes(req.body?.target) ? req.body.target : fail(400, `target must be one of ${updateTargets.join(', ')}`);
+    const repo = (await store.getSetting('pm_repo')) || fail(409, 'Set where pm\'s repository is on your Mac first (Settings, under Apps and Agents)');
+    if (!(await agentStatus()).online) fail(409, 'The update runs through pm agent on your Mac, and it is not running. Start it with `pm agent install`');
+    if (await store.hasOpenUpdate()) fail(409, 'An update is already running');
+    const launch = await store.createLaunch({ action: 'update', title: `Update pm on your ${target === 'mac' ? 'Mac' : 'iPhone'}`, options: { repo, target, ...(req.body?.switch === true && { switch: true }) } });
+    res.status(202).json({ id: launch.id, status: launch.status });
+  });
   v1.get('/launches/:id', async (req, res) => res.json((await store.getLaunch(req.params.id)) || fail(404, 'Launch not found')));
   // The agent's poll: records that it is alive and hands it the next launch with everything needed to run it. It is a long poll:
   // `wait` (seconds, up to 25) is how long the agent can spare before its own chores are due, and while nothing is queued the
@@ -407,7 +426,7 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
   });
   v1.post('/launches/:id/finish', async (req, res) => {
     const launch = (await store.getLaunch(req.params.id)) || fail(404, 'Launch not found');
-    let result = { ok: Boolean(req.body?.ok), message: req.body?.message, url: req.body?.url, output: launch.action === 'ai' && req.body?.output !== undefined ? req.body.output : launch.action === 'message' ? messageReply(req.body?.output) : null };
+    let result = { ok: Boolean(req.body?.ok), message: req.body?.message, url: req.body?.url, output: launch.action === 'ai' && req.body?.output !== undefined ? req.body.output : launch.action === 'message' ? messageReply(req.body?.output) : launch.action === 'update' ? updateOutput(req.body?.output) : null };
     // The AI's answer to a research is posted on the task now, with the account that reads it, which `pm agent` has no access to.
     if (launch.action === 'research' && result.ok) {
       const task = launch.task_id ? await store.getTask(launch.task_id) : null;
