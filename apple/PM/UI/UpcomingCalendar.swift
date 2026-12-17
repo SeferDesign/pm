@@ -30,11 +30,11 @@ struct UpcomingCalendar: View {
                     }
                     .background(Theme.raised)
                     ForEach(Day.monthWeeks(month), id: \.first) { week in
-                        Divider().overlay(Theme.divider)
+                        Hairline()
                         HStack(spacing: 0) {
                             ForEach(week, id: \.self) { day in
                                 cell(day, tasks: byDay[day] ?? [], events: eventsByDay[day] ?? [], done: day < today ? completed[day]?.count ?? 0 : 0, today: today)
-                                if day != week.last { Divider().overlay(Theme.divider) }
+                                if day != week.last { Hairline() }
                             }
                         }
                     }

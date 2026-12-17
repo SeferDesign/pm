@@ -25,7 +25,7 @@ struct ClientFormView: View {
         #if os(macOS)
         VStack(spacing: 0) {
             form
-            Divider().overlay(Theme.divider)
+            Hairline()
             HStack {
                 if let error { Text(error).font(Theme.small).foregroundStyle(Theme.danger).lineLimit(2) }
                 Spacer()

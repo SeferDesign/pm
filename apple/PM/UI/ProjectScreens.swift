@@ -51,7 +51,7 @@ struct ProjectsScreen: View {
                 PageTitle(title: "Projects") {
                     Button { creating = true } label: { Label("Add project", icon: "plus") }.buttonStyle(.quiet)
                 }
-                Divider().overlay(Theme.divider)
+                Hairline()
                 Loaded(load: { session in try await session.get("/projects", query: ["status": "all"]) as [Project] }) { all, _ in
                     HStack(spacing: 10) {
                         SearchField(prompt: "Search projects", text: $search)
@@ -64,7 +64,7 @@ struct ProjectsScreen: View {
                         ]).fixedSize()
                     }
                     .padding(.horizontal, 14).padding(.vertical, 8)
-                    Divider().overlay(Theme.divider)
+                    Hairline()
                     let needle = search.trimmingCharacters(in: .whitespaces)
                     let projects = all.filter { project in
                         (status == "all" || (project.status ?? "active") == status)
@@ -80,7 +80,7 @@ struct ProjectsScreen: View {
                                 Section {
                                     ForEach(list) { project in
                                         NavigationLink(value: AppRouter.Destination.project("\(project.clientSlug ?? "")/\(project.slug)")) { ProjectRow(project: project) }.buttonStyle(.plain)
-                                        Divider().overlay(Theme.divider)
+                                        Hairline()
                                     }
                                 } header: { GroupHeader(title: client, count: list.count) }
                             }
@@ -135,7 +135,7 @@ struct ProjectDetailScreen: View {
                 QuickLinksRow(links: QuickLinks.build(for: [detail.project])) {
                     ClientLinkChip(project: detail.project) { slug in router.open(.client(slug)) }
                 }
-                Divider().overlay(Theme.divider)
+                Hairline()
                 ScrollView {
                     VStack(spacing: 0) {
                         TaskSections(sections: state == "open" ? [
@@ -209,7 +209,7 @@ struct ClientsScreen: View {
                     Button { router.push(.onboarding) } label: { Label("Onboard Client", icon: "rocket") }.buttonStyle(.quiet)
                     Button { creating = true } label: { Label("Add client", icon: "plus") }.buttonStyle(.quiet)
                 }
-                Divider().overlay(Theme.divider)
+                Hairline()
                 Loaded(load: { session in try await session.get("/clients", query: ["status": "all"]) as [Client] }) { all, _ in
                     HStack(spacing: 10) {
                         RichMenuPicker(selection: $status, options: [
@@ -221,7 +221,7 @@ struct ClientsScreen: View {
                         Spacer(minLength: 0)
                     }
                     .padding(.horizontal, 14).padding(.vertical, 8)
-                    Divider().overlay(Theme.divider)
+                    Hairline()
                     let clients = all.filter { status == "all" || ($0.status ?? "active") == status }
                     if clients.isEmpty {
                         Text("No \(status == "all" ? "" : status + " ")clients.").font(Theme.body).foregroundStyle(Theme.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(14)
@@ -270,7 +270,7 @@ struct ClientsList: View {
                     .padding(.horizontal, 14).padding(.vertical, 9).frame(minHeight: 38).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                 }
                 .buttonStyle(.hover)
-                Divider().overlay(Theme.divider)
+                Hairline()
             }
         }
     }
@@ -296,7 +296,7 @@ struct ClientDetailScreen: View {
                 }
                 // Where its active projects live at each source; with several projects each link says which.
                 QuickLinksRow(links: QuickLinks.build(for: detail.projects.filter { ($0.status ?? "active") == "active" }, prefix: detail.projects.count > 1))
-                Divider().overlay(Theme.divider)
+                Hairline()
                 ScrollView {
                     VStack(spacing: 0) {
                         if detail.client.retainerHours != nil { RetainerSection(client: detail.client) }
@@ -304,7 +304,7 @@ struct ClientDetailScreen: View {
                         GroupHeader(title: "Projects", count: detail.projects.count, icon: "folder-kanban")
                         ForEach(detail.projects) { project in
                             NavigationLink(value: AppRouter.Destination.project("\(detail.client.slug)/\(project.slug)")) { ProjectRow(project: project) }.buttonStyle(.plain)
-                            Divider().overlay(Theme.divider)
+                            Hairline()
                         }
                         TaskSections(sections: [TaskSection(title: "For the client as a whole", tasks: detail.tasks.filter { !$0.isDone })], showClient: false, showProject: false, empty: "")
                         NotesSection(clientSlug: detail.client.slug)

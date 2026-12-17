@@ -90,7 +90,7 @@ struct ThreadMessageView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.hover)
-                if skill.id != suggestions.last?.id { Divider().overlay(Theme.divider) }
+                if skill.id != suggestions.last?.id { Hairline() }
             }
         }
         .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.divider))

@@ -21,7 +21,7 @@ struct ConnectionsScreen: View {
             }
             .pickerStyle(.segmented).labelsHidden()
             .padding(.horizontal, 20).padding(.bottom, 12)
-            Divider().overlay(Theme.divider)
+            Hairline()
             switch router.connectionsTab {
             case .sources: SourcesScreen()
             case .accounts: AccountsScreen()
@@ -68,7 +68,7 @@ struct SourcesScreen: View {
                             }
                         }
                         .padding(14)
-                        Divider().overlay(Theme.divider)
+                        Hairline()
                     }
                 }
             }
@@ -89,7 +89,7 @@ struct AccountsScreen: View {
                 LazyVStack(spacing: 0) {
                     ForEach(accounts.accounts) { account in
                         row(account, reload: reload)
-                        Divider().overlay(Theme.divider)
+                        Hairline()
                     }
                 }
             }
@@ -213,7 +213,7 @@ struct RetainerSection: View {
         VStack(spacing: 0) {
             GroupHeader(title: "Retainer", icon: "gauge")
             content.padding(.horizontal, 14).padding(.vertical, 10).frame(maxWidth: .infinity, alignment: .leading)
-            Divider().overlay(Theme.divider)
+            Hairline()
         }
         .task(id: "\(session.revision)-\(client.retainerHours ?? 0)-\(client.retainerPeriod ?? "")") {
             retainer = try? await session.get("/clients/\(APIClient.segment(client.slug))/retainer") as Retainer

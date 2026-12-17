@@ -20,7 +20,7 @@ struct ReviewScreen: View {
                         .buttonStyle(.quiet)
                 }
             }
-            Divider().overlay(Theme.divider)
+            Hairline()
             Loaded(load: { [days] session in
                 try await session.get("/review", query: ["days": String(days), "today": Day.today()]) as WeeklyReview
             }) { review, _ in

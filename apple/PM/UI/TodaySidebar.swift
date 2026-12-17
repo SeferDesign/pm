@@ -101,7 +101,7 @@ struct TodayAgendaView: View {
     var body: some View {
         let content = VStack(alignment: .leading, spacing: 0) {
             planBar(agenda.plan)
-            Divider().overlay(Theme.divider)
+            Hairline()
             if showEvents { events }
             schedule
         }
@@ -152,7 +152,7 @@ struct TodayAgendaView: View {
         }
         ForEach(agenda.events) { event in
             EventRow(entry: EventEntry(event: event, day: day))
-            Divider().overlay(Theme.divider)
+            Hairline()
         }
     }
 
@@ -186,7 +186,7 @@ struct TodayAgendaView: View {
                     .accessibilityElement(children: .combine)
                     .accessibilityLabel("Calendar event: \(event.title), \(time)")
                 }
-                Divider().overlay(Theme.divider)
+                Hairline()
             }
         }
     }

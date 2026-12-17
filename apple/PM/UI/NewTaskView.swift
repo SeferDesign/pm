@@ -161,7 +161,7 @@ struct NewTaskView: View {
                 .scrollDismissesKeyboard(.interactively)
             }
             #endif
-            Divider().overlay(Theme.divider)
+            Hairline()
             actions
         }
         #if os(macOS)

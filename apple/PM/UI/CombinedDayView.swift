@@ -21,7 +21,7 @@ struct CombinedDayView: View {
                 case .slot(let block, let tasks):
                     columns(left: { self.tasks(tasks) }, right: { BlockCell(block: block, label: CombinedDay.label(block, tasks: tasks), project: CombinedDay.projectRoute(tasks)) })
                 }
-                Divider().overlay(Theme.divider)
+                Hairline()
             }
         }
     }
@@ -30,7 +30,7 @@ struct CombinedDayView: View {
     private func columns(left: () -> some View, right: () -> some View) -> some View {
         HStack(spacing: 0) {
             left().frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            Divider().overlay(Theme.divider)
+            Hairline()
             right().frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading).background(Theme.sidebar)
         }
         .fixedSize(horizontal: false, vertical: true)
@@ -39,7 +39,7 @@ struct CombinedDayView: View {
     private func tasks(_ tasks: [PMTask]) -> some View {
         VStack(spacing: 0) {
             ForEach(Array(tasks.enumerated()), id: \.element.id) { index, task in
-                if index > 0 { Divider().overlay(Theme.divider) }
+                if index > 0 { Hairline() }
                 TaskRow(task: task, showClient: false, showProject: false, isSelected: router.selectedTaskID == task.id, highlight: true, narrowBelow: 420)
                     .onTapGesture { router.select(task) }
                     .contextMenu { TaskMenu(task: task) }

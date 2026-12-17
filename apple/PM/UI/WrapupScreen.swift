@@ -12,7 +12,7 @@ struct WrapupScreen: View {
                 Button { Task { await copy() } } label: { Label("Copy", icon: "clipboard").labelStyle(.titleAndIcon) }
                     .buttonStyle(.quiet)
             }
-            Divider().overlay(Theme.divider)
+            Hairline()
             Loaded(load: { session in try await session.get("/wrapup") as DayWrapup }) { wrapup, _ in
                 ScrollView { WrapupContent(wrapup: wrapup) }
                     .id(wrapup.unfinished.map(\.id))
@@ -87,7 +87,7 @@ struct WrapupContent: View {
                                 .onTapGesture { router.select(item.task) }
                                 .contextMenu { TaskMenu(task: item.task) }
                         }
-                        Divider().overlay(Theme.divider)
+                        Hairline()
                     }
                 }
             }

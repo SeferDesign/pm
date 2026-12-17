@@ -590,7 +590,7 @@ struct LauncherView: View {
                 if session.overviewError != nil { Chip("API not reachable", tint: Theme.danger) }
             }
             .padding(.horizontal, 16).frame(height: 54)
-            Divider().overlay(Theme.divider)
+            Hairline()
 
             ScrollViewReader { proxy in
                 ScrollView {
@@ -612,7 +612,7 @@ struct LauncherView: View {
             }
 
             #if os(macOS)
-            Divider().overlay(Theme.divider)
+            Hairline()
             HStack(spacing: 14) {
                 if let message = model.message {
                     Text(message).font(Theme.small).foregroundStyle(Theme.secondary)
@@ -627,7 +627,7 @@ struct LauncherView: View {
             .padding(.horizontal, 16).frame(height: 34)
             #else
             if let message = model.message {
-                Divider().overlay(Theme.divider)
+                Hairline()
                 Text(message).font(Theme.small).foregroundStyle(Theme.secondary).padding(.horizontal, 16).frame(height: 34)
             }
             #endif

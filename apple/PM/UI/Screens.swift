@@ -70,7 +70,7 @@ struct TodayScreen: View {
             // Named for the day (Today, Tomorrow, Yesterday, with its date beside it; else "Mon, Dec 15"). Under it, the plan's status (always a line, so the bar is as
             // tall on every day); in the combined view the plan's buttons are beside the arrows.
             PageTitle(title: Day.pageTitle(day), subtitle: planKnown ? (plan?.statusText ?? "Not planned") : " ", detail: Day.pageTitleDate(day)) { titleActions }.syncToolbar()
-            Divider().overlay(Theme.divider)
+            Hairline()
             Loaded(load: { [day] session in try await Self.load(session, day: day) }) { content, _ in
                 page(content)
             }
@@ -155,17 +155,17 @@ struct TodayScreen: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
                         CombinedDayView(rows: Self.combinedRows(content, showFreeTime: content.showFreeTime))
-                        if later.contains(where: { $0.count > 0 }) { Divider().overlay(Theme.divider); TaskSections(sections: later) }
+                        if later.contains(where: { $0.count > 0 }) { Hairline(); TaskSections(sections: later) }
                     }
                 }
             } else if phone {
                 // One column: the day's plan, then the tasks and events.
-                ScrollView { VStack(alignment: .leading, spacing: 0) { if planned { sidebar; Divider().overlay(Theme.divider) }; list } }
+                ScrollView { VStack(alignment: .leading, spacing: 0) { if planned { sidebar; Hairline() }; list } }
             } else {
                 HStack(spacing: 0) {
                     ScrollView { list }
                     if planned {
-                        Divider().overlay(Theme.divider)
+                        Hairline()
                         sidebar.frame(width: 320)
                     }
                 }
@@ -239,7 +239,7 @@ struct InProgressScreen: View {
         Loaded(load: { session in try await session.get("/overview") as Overview }) { overview, _ in
             VStack(spacing: 0) {
                 PageTitle("In Progress").syncToolbar()
-                Divider().overlay(Theme.divider)
+                Hairline()
                 ScrollView {
                     VStack(alignment: .leading, spacing: 0) {
                         if !overview.agent.online {
@@ -256,7 +256,7 @@ struct InProgressScreen: View {
                             if !projectsFolded {
                                 ForEach(overview.projects) { project in
                                     ProjectRow(project: project).onTapGesture { router.open(.project("\(project.clientSlug ?? "")/\(project.slug)")) }
-                                    Divider().overlay(Theme.divider)
+                                    Hairline()
                                 }
                             }
                         }
@@ -357,7 +357,7 @@ struct TasksScreen: View {
                 }
                 #endif
             }
-            Divider().overlay(Theme.divider)
+            Hairline()
             TaskQuery(state: state, source: source, focusOnly: focusOnly, staleOnly: staleOnly, query: query)
         }
         .onAppear { takeRequestedState() }

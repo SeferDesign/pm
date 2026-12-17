@@ -17,7 +17,7 @@ struct LinearScreen: View {
                 PageTitle(title: "Linear") {
                     Button { Task { await refresh(reload) } } label: { Label("Refresh", icon: "rotate-cw") }.buttonStyle(.quiet)
                 }
-                Divider().overlay(Theme.divider)
+                Hairline()
                 if overview.connected {
                     Picker("Show", selection: $waitingOnly) {
                         Text("All").tag(false)
@@ -25,7 +25,7 @@ struct LinearScreen: View {
                     }
                     .pickerStyle(.segmented).labelsHidden()
                     .padding(.horizontal, 14).padding(.vertical, 8)
-                    Divider().overlay(Theme.divider)
+                    Hairline()
                     list(overview)
                 } else {
                     EmptyNote(text: "No Linear account is connected. Connect one in the web app, under Connections, Accounts.")
@@ -53,14 +53,14 @@ struct LinearScreen: View {
                     if projects.isEmpty { EmptyNote(text: waitingOnly ? "Every Linear project is followed by a pm project." : "No projects.") }
                     ForEach(projects) { project in
                         projectRow(project, accounts: accountCount(overview))
-                        Divider().overlay(Theme.divider)
+                        Hairline()
                     }
                 } header: { GroupHeader(title: "Projects", count: overview.projects.filter { !$0.pmProjects.isEmpty }.count) }
                 Section {
                     if initiatives.isEmpty { EmptyNote(text: waitingOnly ? "Every Linear initiative is tied to a pm client." : "No initiatives. Some Linear plans do not have them.") }
                     ForEach(initiatives) { initiative in
                         initiativeRow(initiative, accounts: accountCount(overview))
-                        Divider().overlay(Theme.divider)
+                        Hairline()
                     }
                 } header: { GroupHeader(title: "Initiatives", count: overview.initiatives.filter { $0.client != nil }.count) }
             }

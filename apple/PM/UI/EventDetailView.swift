@@ -47,7 +47,7 @@ struct EventDetailView: View {
                         Link(destination: url) { Label("Join", icon: "video").labelStyle(.titleAndIcon) }.buttonStyle(.prominent)
                     }
                     if let text = event.description, !text.isEmpty {
-                        Divider().overlay(Theme.divider)
+                        Hairline()
                         MarkdownView(source: text.replacingOccurrences(of: "\n", with: "  \n"), taskChips: false)
                     }
                 }
@@ -98,7 +98,7 @@ struct EventDetailView: View {
                 .buttonStyle(.quiet).accessibilityLabel("Close").keyboardShortcut(.cancelAction).help("Close the event (Esc)")
         }
         .padding(.horizontal, 14).padding(.vertical, 8)
-        .overlay(alignment: .bottom) { Divider().overlay(Theme.divider) }
+        .overlay(alignment: .bottom) { Hairline() }
     }
     #endif
 }

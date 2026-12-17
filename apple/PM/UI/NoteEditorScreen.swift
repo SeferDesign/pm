@@ -259,26 +259,26 @@ struct NoteEditorScreen: View {
                 }
                 .padding(.horizontal, 20).padding(.vertical, 8).background(Theme.raised)
             }
-            Divider().overlay(Theme.divider)
+            Hairline()
             // A note with a client has its client's (or its project's) open tasks beside it, or folded above it on a narrow screen.
             // (On the Mac they are in the right-hand sidebar instead.)
             #if !os(macOS)
             if note.client != nil && !sideBySide {
                 NoteOutlineView(noteId: id, tie: note.tieValue, currentTask: note.task?.id, compact: true)
-                Divider().overlay(Theme.divider)
+                Hairline()
             }
             #endif
             HStack(spacing: 0) {
                 noteBody(note)
                 #if os(macOS)
                 if let companion, companion.path.hasSuffix("/\(CTMeeting.transcriptFile)") {
-                    Divider().overlay(Theme.divider)
+                    Hairline()
                     MeetingTranscriptPane(noteID: companion.id, selection: $paneSelection, makeTasks: { Task { await askAI(fromTranscript: true) } })
                         .frame(minWidth: 260, idealWidth: 380, maxWidth: 520)
                 }
                 #else
                 if note.client != nil && sideBySide {
-                    Divider().overlay(Theme.divider)
+                    Hairline()
                     NoteOutlineView(noteId: id, tie: note.tieValue, currentTask: note.task?.id).frame(width: 280)
                 }
                 #endif

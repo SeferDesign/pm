@@ -21,7 +21,7 @@ struct MeetingScreen: View {
     var body: some View {
         VStack(spacing: 0) {
             PageTitle("New Meeting")
-            Divider().overlay(Theme.divider)
+            Hairline()
             Form {
                 Section {
                     LabeledContent("Client") {

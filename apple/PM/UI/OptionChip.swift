@@ -76,7 +76,7 @@ struct DueDateChip: View {
         })
         return VStack(alignment: .leading, spacing: 8) {
             MiniCalendar(selected: day)
-            Divider().overlay(Theme.divider)
+            Hairline()
             HStack {
                 Button("Today") { hasDue = true; due = Day.date(Day.today()) ?? Date(); open = false }.buttonStyle(.quiet)
                 Spacer()

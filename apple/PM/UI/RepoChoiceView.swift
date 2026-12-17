@@ -28,7 +28,7 @@ struct RepoChoiceView: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.hover)
-                    if repo != choice.repos.last { Divider().overlay(Theme.divider) }
+                    if repo != choice.repos.last { Hairline() }
                 }
             }
             .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Theme.divider))
