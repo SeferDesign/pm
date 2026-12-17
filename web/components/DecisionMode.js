@@ -76,6 +76,7 @@ function TaskCard({ item, onDecided }) {
         <div className="flex items-start gap-2">
           {priorityLevel(current.priority) && !closed ? <span className="pt-2"><PriorityMark priority={current.priority} /></span> : null}
           <Link href={`/tasks/${current.id}`} className="text-xl font-semibold leading-snug hover:underline">{current.title}</Link>
+          <Button asChild variant="ghost" size="icon" className="ml-auto size-7 shrink-0 text-muted-foreground"><Link href={`/tasks/${current.id}`} aria-label="Open the task" title="Open the task"><ExternalLink aria-hidden="true" /></Link></Button>
         </div>
         <div className="task-meta">
           {current.client_slug ? <ClientPill slug={current.client_slug} name={current.client_name} task={current} /> : null}
@@ -114,7 +115,6 @@ function TaskCard({ item, onDecided }) {
             onClick={() => { launch({ taskId: current.id, repos: current.project_repos }); onDecided(); }}><Rocket aria-hidden="true" /> Start an agent</Button>
         )}
         {statusChangeable && current.hold !== 'waiting' ? <Button type="button" variant="outline" onClick={() => setWaiting(true)}><Hourglass aria-hidden="true" /> Waiting…</Button> : null}
-        <Button asChild variant="outline"><Link href={`/tasks/${current.id}`}><ExternalLink aria-hidden="true" /> Open</Link></Button>
       </div>
       {waiting ? <WaitingDialog task={current} open={waiting} onOpenChange={setWaiting} onSave={async (fields) => { const worked = await change({ status: 'waiting', ...fields }); if (worked) onDecided(); return worked; }} /> : null}
     </div>
@@ -160,7 +160,12 @@ function MentionCard({ item, onDecided }) {
     <div className="grid gap-4">
       <div className="grid gap-2">
         <Reason><BrandIcon source={mention.source} className="size-3" />{item.reason}</Reason>
-        <a href={mention.url} target="_blank" rel="noopener noreferrer" className="text-xl font-semibold leading-snug hover:underline">{mention.title}</a>
+        <div className="flex items-start gap-2">
+          <a href={mention.url} target="_blank" rel="noopener noreferrer" className="text-xl font-semibold leading-snug hover:underline">{mention.title}</a>
+          <Button asChild variant="ghost" size="icon" className="ml-auto size-7 shrink-0 text-muted-foreground">
+            <a href={mention.url} target="_blank" rel="noopener noreferrer" aria-label={`Open at ${sourceLabels[mention.source] || mention.source}`} title={`Open at ${sourceLabels[mention.source] || mention.source}`}><ExternalLink aria-hidden="true" /></a>
+          </Button>
+        </div>
         {mention.excerpt ? <p className="line-clamp-4 text-sm text-muted-foreground">{mention.excerpt}</p> : null}
         <div className="task-meta">
           {mention.by ? <span>by {mention.by}</span> : null}
@@ -171,7 +176,6 @@ function MentionCard({ item, onDecided }) {
       </div>
       <div className={actions} role="group" aria-label="Decide">
         <Button type="button" variant="outline" disabled={busy} onClick={dismiss}><Check aria-hidden="true" /> Got it</Button>
-        <Button asChild variant="outline"><a href={mention.url} target="_blank" rel="noopener noreferrer"><ExternalLink aria-hidden="true" /> Open at {sourceLabels[mention.source] || mention.source}</a></Button>
       </div>
     </div>
   );

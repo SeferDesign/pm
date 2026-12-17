@@ -108,6 +108,9 @@ private struct CardHeading<Meta: View>: View {
     var reason: String
     var title: String
     var priority: String?
+    /// Opens the item (its page, or its source): a small icon at the end of the title's line.
+    var openHelp: String?
+    var open: (() -> Void)?
     @ViewBuilder var meta: Meta
 
     var body: some View {
@@ -116,6 +119,11 @@ private struct CardHeading<Meta: View>: View {
             HStack(alignment: .top, spacing: 8) {
                 if PriorityIcon.level(of: priority) > 0 { PriorityIcon(priority: priority).padding(.top, 5) }
                 Text(title).font(.system(size: 20 * Theme.scale, weight: .semibold)).foregroundStyle(Theme.primary).multilineTextAlignment(.leading)
+                if let open {
+                    Spacer(minLength: 0)
+                    Button(action: open) { Lucide("external-link", size: 13).frame(width: 26, height: 26).contentShape(Rectangle()) }
+                        .buttonStyle(.plain).foregroundStyle(Theme.secondary).help(openHelp ?? "Open").accessibilityLabel(openHelp ?? "Open")
+                }
             }
             FlowLayout(spacing: 6) { meta }
         }
@@ -140,7 +148,7 @@ private struct TaskDecisionCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            CardHeading(reason: item.reason, title: task.title, priority: task.isDone ? nil : task.priority) {
+            CardHeading(reason: item.reason, title: task.title, priority: task.isDone ? nil : task.priority, openHelp: "Open the task", open: { open() }) {
                 if let client = task.clientName { ClientChip(name: client, color: task.clientColorValue) }
                 if let project = task.projectName { ProjectChip(name: project) }
                 SourceMark(task: task, plain: false, size: 12)
@@ -169,7 +177,6 @@ private struct TaskDecisionCard: View {
                 if !task.isDone { snoozeMenu }
                 agentButton
                 if statusChangeable && task.hold != "waiting" { waitingMenu }
-                Button { open() } label: { Label("Open", icon: "external-link") }.buttonStyle(.quietFill)
             }
         }
     }
@@ -247,7 +254,7 @@ private struct MentionDecisionCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            CardHeading(reason: item.reason, title: mention.title, priority: nil) {
+            CardHeading(reason: item.reason, title: mention.title, priority: nil, openHelp: "Open at \(mention.source.capitalized)", open: { if let url = URL(string: mention.url) { Platform.open(url) } }) {
                 if let by = mention.by { Chip("by \(by)", icon: "message-square", tint: Theme.accent) }
                 if let ref = mention.ref { Chip(ref) }
                 if let when = mention.whenText { Chip(when) }
@@ -257,7 +264,6 @@ private struct MentionDecisionCard: View {
             }
             ActionGrid {
                 Button { Task { if await session.dismissMention(mention) { decided() } } } label: { Label("Got it", icon: "check") }.buttonStyle(.quietFill)
-                Button { if let url = URL(string: mention.url) { Platform.open(url) } } label: { Label("Open at \(mention.source.capitalized)", icon: "external-link") }.buttonStyle(.quietFill)
             }
         }
     }
