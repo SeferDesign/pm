@@ -50,7 +50,7 @@ export const tasksMethods = {
    * wider than the truth (a waiting task is not overdue): attention.js narrows it with `attentionOf`.
    */
   async listTasks({ clientId, projectId, source, state = 'open', focus, q, scheduled, finishedSince, kind, linkedPullRequests = false, agents = false, agentsWaiting = false, assigned = false, attention = null, stale = null, limit = 500 } = {}) {
-    const where = ['c.archived = FALSE', "(p.id IS NULL OR p.status <> 'done')"];
+    const where = ["c.status <> 'done'", "(p.id IS NULL OR p.status <> 'done')"];
     const values = [];
     if (attention) {
       where.push("t.state IN ('open', 'active') AND (t.hold = 'in_review' OR t.status LIKE '%review%' OR t.status LIKE '%qa%' OR t.status LIKE '%approval%' OR t.planned_for < ? OR t.due_date < ? OR t.follow_up_on <= ? OR (t.hold = 'waiting' AND t.hold_since IS NOT NULL AND t.last_comment_at > t.hold_since AND NOT COALESCE(t.last_comment_mine, FALSE)))");
@@ -96,7 +96,7 @@ export const tasksMethods = {
   /** What search matches tasks on (id, title, external id, section), every task listTasks would show, in its order. Cheap to read. */
   async searchableTasks() {
     return this.query(`SELECT t.id, t.title, t.external_id, t.section FROM tasks t JOIN clients c ON c.id = t.client_id LEFT JOIN projects p ON p.id = t.project_id
-      WHERE c.archived = FALSE AND (p.id IS NULL OR p.status <> 'done') AND ${hideLinkedPullRequests} ${taskOrder}`);
+      WHERE c.status <> 'done' AND (p.id IS NULL OR p.status <> 'done') AND ${hideLinkedPullRequests} ${taskOrder}`);
   },
 
   /** These tasks, as listTasks shows them, in the order of `ids`. */

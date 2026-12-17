@@ -634,6 +634,40 @@ struct SnapshotTests {
         }
     }
 
+    /// The Clients list with its status menu, and a paused and a done client listing their status after the name.
+    @MainActor @Test func drawsClientsByStatus() async throws {
+        let clients = [
+            Client(id: 1, slug: "acme", name: "Acme Co", color: "#3b82f6", status: "active", projectCount: 3, openCount: 12),
+            Client(id: 2, slug: "hooli", name: "Hooli", color: "#8b5cf6", status: "active", projectCount: 2, openCount: 7),
+            Client(id: 3, slug: "globex", name: "Globex", color: "#f59e0b", status: "paused", projectCount: 1, openCount: 2),
+            Client(id: 4, slug: "initech", name: "Initech", color: "#94a3b8", status: "done", projectCount: 2, openCount: 0)
+        ]
+        for width in [900, 390] {
+            let page = VStack(spacing: 0) {
+                PageTitle("Clients")
+                Divider().overlay(Theme.divider)
+                HStack(spacing: 10) {
+                    RichMenuPicker(selection: .constant("all"), options: [
+                        .init("active", "Active", mark: .symbol("circle-dot", Theme.inProgress)),
+                        .init("paused", "Paused", mark: .symbol("circle-pause", Theme.secondary)),
+                        .init("done", "Done", mark: .symbol("circle-check", Theme.success)),
+                        .init("all", "All", mark: .symbol("layers"))
+                    ]).fixedSize()
+                    Spacer(minLength: 0)
+                }
+                .padding(.horizontal, 14).padding(.vertical, 8)
+                Divider().overlay(Theme.divider)
+                ClientsList(clients: clients, retainers: [])
+            }
+            let size = CGSize(width: CGFloat(width), height: 330)
+            #if os(macOS)
+            await renderInWindow(page, name: "clients-status-\(width)", dark: false, size: size)
+            #else
+            render(page, name: "clients-status-\(width)", dark: false, size: size)
+            #endif
+        }
+    }
+
     /// The launcher's lines, drawn without its scroll view and text field (which a snapshot cannot draw).
     @MainActor @Test func drawsTheLauncher() {
         for dark in [true, false] {

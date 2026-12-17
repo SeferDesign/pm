@@ -3,6 +3,8 @@ import { createHash } from 'node:crypto';
 import { holdOf } from '../../holds.js';
 import { outcomeOf } from '../../outcome.js';
 export const projectStatuses = ['active', 'paused', 'done'];
+/** A client has the same statuses: paused ones leave the Clients page's default list, done ones are hidden everywhere. */
+export const clientStatuses = projectStatuses;
 /** The apps an agent can be started in. `t3` is the default, and the only one pm follows afterwards (threads, status). */
 export const agentApps = ['t3', 'claude', 'codex'];
 export const defaultAgentApp = 't3';
@@ -12,7 +14,7 @@ export const defaultAgentApp = 't3';
  * `message` sends text to a T3 thread that is already open (it starts nothing).
  */
 export const launchActions = ['agent', ...agentApps, 'terminal', 'rex', 'editor', 'message'];
-export const clientFields = ['slug', 'name', 'color', 'biz_client_id', 'linear_initiative', 'clickup_workspace', 'instructions', 'auto_pr', 'rhythm', 'retainer_hours', 'retainer_period', 'archived'];
+export const clientFields = ['slug', 'name', 'color', 'biz_client_id', 'linear_initiative', 'clickup_workspace', 'instructions', 'auto_pr', 'rhythm', 'retainer_hours', 'retainer_period', 'status'];
 export const projectFields = ['client_id', 'slug', 'name', 'status', 'description', 'repos', 'base_branch', 'instructions', 'agent_provider', 'agent_model', 'agent_app', 'auto_pr', 'auto_merge', 'review_on_merge', 'github_repos', 'github_account_id', 'clickup_targets', 'clickup_account_id', 'linear_targets', 'linear_account_id', 'jira_targets', 'jira_account_id', 'bitbucket_repos', 'bitbucket_account_id', 'assigned_only'];
 export const accountColumns = 'id, provider, external_id, login, name, avatar_url, scopes, token_expires_at, disabled_at, status, status_message, checked_at, created_at, updated_at';
 
@@ -52,7 +54,6 @@ export function presentClient(row) {
   return {
     ...row,
     ...('linear_initiative' in row && clientColors(row)),
-    archived: Boolean(row.archived),
     ...('auto_pr' in row && { auto_pr: Boolean(row.auto_pr) }),
     ...('linear_initiative' in row && { linear_initiative: row.linear_initiative ? json(row.linear_initiative) : null }),
     ...('clickup_workspace' in row && { clickup_workspace: row.clickup_workspace ? json(row.clickup_workspace) : null }),

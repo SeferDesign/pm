@@ -49,9 +49,9 @@ A project can be named by id, slug, or `client/slug`.
 
 | Command | |
 | --- | --- |
-| `pm clients` | Clients with project and task counts. |
+| `pm clients [--status active\|paused\|done\|all]` | Clients with project and task counts. Active ones unless you say. |
 | `pm client add <name> [--color #hex]` | Add a client. |
-| `pm client edit <client> [--name] [--color] [--instructions "..."] [--archive true\|false]` | A client tied to a Linear initiative follows that initiative's color until you set `--color`; `--color ""` goes back to Linear's. `--instructions` are standing instructions for every agent prompt for this client. |
+| `pm client edit <client> [--name] [--color] [--instructions "..."] [--status active\|paused\|done]` | A client tied to a Linear initiative follows that initiative's color until you set `--color`; `--color ""` goes back to Linear's. `--instructions` are standing instructions for every agent prompt for this client. A done client is hidden everywhere (what archived was). |
 | `pm projects [--client <slug>] [--status active\|paused\|done\|all] [-q <text>]` | Active ones unless you say; `-q` keeps projects whose name, client or description has the text. |
 | `pm project show <project>` | A project with its folders and open tasks. |
 | `pm project add <client> <name> [--repo <folder>]... [--description "..."] [--instructions "..."]` | `--repo` is a repository folder on this Mac and can repeat. |

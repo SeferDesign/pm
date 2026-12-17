@@ -105,11 +105,12 @@ pub(crate) fn run(command: Cmd, out: &Out) -> Result<()> {
             out.done(if lines.is_empty() { "Nothing found.".to_string() } else { lines.join("\n") }, json!({ "results": found }));
             Ok(())
         }
-        Cmd::Clients => {
-            let clients = api.get("/clients")?;
+        Cmd::Clients { status } => {
+            let clients = api.get(&format!("/clients{}", query(&[("status", Some(status.unwrap_or_else(|| "active".into())))])))?;
             let text = clients.as_array().map(|list| list.iter().map(|client| format!(
-                "{:<24} {:>3} projects {:>4} open {:>3} in progress",
+                "{:<24} {:>3} projects {:>4} open {:>3} in progress{}",
                 str_of(client, "slug"), num(client, "project_count"), num(client, "open_count"), num(client, "active_count"),
+                match str_of(client, "status") { "paused" => "  (paused)", "done" => "  (done)", _ => "" },
             )).collect::<Vec<_>>().join("\n")).filter(|text| !text.is_empty()).unwrap_or_else(|| "No clients.".into());
             out.done(text, json!({ "clients": clients }));
             Ok(())
@@ -120,11 +121,11 @@ pub(crate) fn run(command: Cmd, out: &Out) -> Result<()> {
             out.done(format!("Added client {} ({})", str_of(&client, "name"), str_of(&client, "slug")), json!({ "client": client }));
             Ok(())
         }
-        Cmd::Client(ClientCmd { command: ClientSub::Edit { client, name, color, instructions, archive } }) => {
+        Cmd::Client(ClientCmd { command: ClientSub::Edit { client, name, color, instructions, status } }) => {
             let mut body = json!({});
             if let Some(name) = name { body["name"] = json!(name); }
             if let Some(color) = color { body["color"] = json!(color); }
-            if let Some(archive) = archive { body["archived"] = json!(archive); }
+            if let Some(status) = status { body["status"] = json!(status); }
             if let Some(instructions) = instructions { body["instructions"] = json!(instructions); }
             let client = api.patch(&format!("/clients/{}", encode(&client)), &body)?;
             out.done(format!("Saved client {} ({})", str_of(&client, "name"), str_of(&client, "slug")), json!({ "client": client }));

@@ -578,7 +578,11 @@ export const migrations = [
   // A snooze is a waiting mark that is nobody's reply to wait for: pm's own, set aside until its follow-up day (SDC-196).
   [86, 'ALTER TABLE tasks ADD COLUMN snoozed TINYINT(1) NOT NULL DEFAULT 0 AFTER follow_up_on'],
   // How far along a task is by its sub-issues, checklist items or subtasks, as its source counts them (SDC-196).
-  [87, 'ALTER TABLE tasks ADD COLUMN children_done INT NULL AFTER blocked_by, ADD COLUMN children_total INT NULL AFTER children_done']
+  [87, 'ALTER TABLE tasks ADD COLUMN children_done INT NULL AFTER blocked_by, ADD COLUMN children_total INT NULL AFTER children_done'],
+  // A client has a status like a project: active, paused or done (SDC-205). Done is what archived was (hidden everywhere), so those clients become done.
+  [88, "ALTER TABLE clients ADD COLUMN status VARCHAR(16) NOT NULL DEFAULT 'active' AFTER name, ADD INDEX clients_status_idx (status)"],
+  [89, "UPDATE clients SET status = 'done' WHERE archived = TRUE"],
+  [90, 'ALTER TABLE clients DROP COLUMN archived']
 ];
 
 // A lock keeps two starting API containers (a blue/green rollout) from running the same migration at once.

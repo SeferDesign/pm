@@ -27,9 +27,9 @@ pub(crate) enum ClientSub {
         /// Standing instructions for agents working for this client, added to every prompt ("" clears them).
         #[arg(long)]
         instructions: Option<String>,
-        /// `--archive true` hides it everywhere; `--archive false` shows it again.
+        /// active, paused or done. A done client is hidden everywhere.
         #[arg(long)]
-        archive: Option<bool>,
+        status: Option<String>,
     },
 }
 

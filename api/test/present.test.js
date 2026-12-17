@@ -14,8 +14,8 @@ test('a project says auto_pr and client_auto_pr as booleans (or null to follow t
   assert.equal(presentProject({ id: 1, review_on_merge: 1 }).review_on_merge, true);
 });
 
-test('a client says auto_pr and archived as booleans', () => {
-  const client = presentClient({ id: 1, auto_pr: 1, archived: 0 });
+test('a client says auto_pr as a boolean and keeps its status', () => {
+  const client = presentClient({ id: 1, auto_pr: 1, status: 'paused' });
   assert.equal(client.auto_pr, true);
-  assert.equal(client.archived, false);
+  assert.equal(client.status, 'paused');
 });

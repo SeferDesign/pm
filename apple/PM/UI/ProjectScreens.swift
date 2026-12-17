@@ -199,6 +199,8 @@ struct ClientsScreen: View {
     /// False inside the iPhone's More stack, which pushes the clients itself.
     var stacked = true
     @State private var creating = false
+    /// Which clients to list: the active ones unless told otherwise.
+    @State private var status = "active"
 
     var body: some View {
         PageStack(stacked: stacked) {
@@ -208,7 +210,22 @@ struct ClientsScreen: View {
                     Button { creating = true } label: { Label("Add client", icon: "plus") }.buttonStyle(.quiet)
                 }
                 Divider().overlay(Theme.divider)
-                Loaded(load: { session in try await session.get("/clients") as [Client] }) { clients, _ in
+                Loaded(load: { session in try await session.get("/clients", query: ["status": "all"]) as [Client] }) { all, _ in
+                    HStack(spacing: 10) {
+                        RichMenuPicker(selection: $status, options: [
+                            .init("active", "Active", mark: .symbol("circle-dot", Theme.inProgress)),
+                            .init("paused", "Paused", mark: .symbol("circle-pause", Theme.secondary)),
+                            .init("done", "Done", mark: .symbol("circle-check", Theme.success)),
+                            .init("all", "All", mark: .symbol("layers"))
+                        ]).fixedSize()
+                        Spacer(minLength: 0)
+                    }
+                    .padding(.horizontal, 14).padding(.vertical, 8)
+                    Divider().overlay(Theme.divider)
+                    let clients = all.filter { status == "all" || ($0.status ?? "active") == status }
+                    if clients.isEmpty {
+                        Text("No \(status == "all" ? "" : status + " ")clients.").font(Theme.body).foregroundStyle(Theme.secondary).frame(maxWidth: .infinity, alignment: .leading).padding(14)
+                    }
                     ScrollView { ClientsList(clients: clients, retainers: session.retainers ?? []) }
                 }
             }
@@ -237,6 +254,7 @@ struct ClientsList: View {
                         HStack(spacing: 10) {
                             Circle().fill(Color(hex: client.color) ?? Theme.tertiary).frame(width: 8, height: 8)
                             Text(client.name).font(Theme.body)
+                            if let status = client.status, status != "active" { Text(status.capitalized).font(Theme.small).foregroundStyle(Theme.secondary) }
                             Spacer()
                             Text("\(client.projectCount ?? 0) projects").font(Theme.small).foregroundStyle(Theme.secondary)
                             Text("\(client.openCount ?? 0) open").font(Theme.small).foregroundStyle(Theme.secondary).monospacedDigit().frame(width: 60, alignment: .trailing)
@@ -267,7 +285,7 @@ struct ClientDetailScreen: View {
     var body: some View {
         Loaded(load: { [slug] session in try await session.get("/clients/\(slug)") as ClientDetail }, syncScope: { _ in ["client": slug] }) { detail, _ in
             VStack(spacing: 0) {
-                PageTitle(title: detail.client.name, subtitle: ["\(detail.projects.count) projects", detail.client.linearInitiative?.name.map { "Linear: \($0)" }, detail.client.clickupWorkspace?.name.map { "ClickUp: \($0)" }, ClientDraft.describe(detail.client.rhythm).nilIfEmpty.map { "Planned on \($0)" }].compactMap { $0 }.joined(separator: " · ")) {
+                PageTitle(title: detail.client.name, subtitle: [(detail.client.status ?? "active") == "active" ? nil : detail.client.status?.capitalized, "\(detail.projects.count) projects", detail.client.linearInitiative?.name.map { "Linear: \($0)" }, detail.client.clickupWorkspace?.name.map { "ClickUp: \($0)" }, ClientDraft.describe(detail.client.rhythm).nilIfEmpty.map { "Planned on \($0)" }].compactMap { $0 }.joined(separator: " · ")) {
                     // On the Mac these are in the window's toolbar.
                     #if !os(macOS)
                     HStack(spacing: 8) {

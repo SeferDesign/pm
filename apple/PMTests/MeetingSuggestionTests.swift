@@ -14,8 +14,8 @@ struct MeetingSuggestionTests {
 
     private let now = Date(timeIntervalSince1970: 1_800_000_000)
 
-    private func client(_ id: Int, _ slug: String, _ name: String, archived: Bool = false) -> Client {
-        Client(id: id, slug: slug, name: name, archived: archived)
+    private func client(_ id: Int, _ slug: String, _ name: String, done: Bool = false) -> Client {
+        Client(id: id, slug: slug, name: name, status: done ? "done" : "active")
     }
 
     private func project(_ id: Int, _ name: String, of client: Client) -> Project {
@@ -84,8 +84,8 @@ struct MeetingSuggestionTests {
         #expect(MeetingMatcher.place(for: meeting("Acme Co and Birch"), clients: [acme, birch], projects: []) == nil)
     }
 
-    @Test func anArchivedClientIsNeverSuggested() {
-        #expect(MeetingMatcher.place(for: meeting("Acme Co sync"), clients: [client(1, "acme-co", "Acme Co", archived: true)], projects: []) == nil)
+    @Test func aDoneClientIsNeverSuggested() {
+        #expect(MeetingMatcher.place(for: meeting("Acme Co sync"), clients: [client(1, "acme-co", "Acme Co", done: true)], projects: []) == nil)
     }
 
     @Test func aNameIsMatchedAsWholeWordsNotInsideOthers() {

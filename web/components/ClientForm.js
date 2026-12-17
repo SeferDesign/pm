@@ -8,7 +8,7 @@ import { apiFetch } from '../lib/client-api.js';
 import { Button } from './ui/button.js';
 import ColorPicker from './ColorPicker.js';
 import RhythmField from './RhythmField.js';
-import RichSelect from './RichSelect.js';
+import RichSelect, { ColorDot } from './RichSelect.js';
 import TieField from './TieField.js';
 import { Input } from './ui/input.js';
 import { Textarea } from './ui/textarea.js';
@@ -16,7 +16,7 @@ import { Textarea } from './ui/textarea.js';
 /** Creates a client, or edits one when `client` is given. */
 export default function ClientForm({ client, initial = {} }) {
   const router = useRouter();
-  const [values, setValues] = useState({ name: client?.name || initial.name || '', color: client?.own_color || '', linear_initiative: client?.linear_initiative || initial.linear_initiative || null, clickup_workspace: client?.clickup_workspace || null, auto_pr: Boolean(client?.auto_pr), instructions: client?.instructions || '', rhythm: client?.rhythm || [], retainer_hours: client?.retainer_hours ?? '', retainer_period: client?.retainer_period || 'monthly', ...(client?.biz_client_id ? { biz_client_id: client.biz_client_id } : {}), archived: Boolean(client?.archived) });
+  const [values, setValues] = useState({ name: client?.name || initial.name || '', color: client?.own_color || '', linear_initiative: client?.linear_initiative || initial.linear_initiative || null, clickup_workspace: client?.clickup_workspace || null, auto_pr: Boolean(client?.auto_pr), instructions: client?.instructions || '', rhythm: client?.rhythm || [], retainer_hours: client?.retainer_hours ?? '', retainer_period: client?.retainer_period || 'monthly', ...(client?.biz_client_id ? { biz_client_id: client.biz_client_id } : {}), status: client?.status || 'active' });
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const linearColor = values.linear_initiative?.color || null;
@@ -46,6 +46,16 @@ export default function ClientForm({ client, initial = {} }) {
         <span className="form-label">Name</span>
         <Input value={values.name} onChange={set('name')} required />
       </label>
+      <div className="form-field">
+        <span className="form-label">Status</span>
+        <RichSelect aria-label="Status" value={values.status} onValueChange={(status) => setValues((previous) => ({ ...previous, status }))}
+          options={[
+            { value: 'active', label: 'Active', icon: <ColorDot color="#22c55e" /> },
+            { value: 'paused', label: 'Paused', icon: <ColorDot color="#f59e0b" /> },
+            { value: 'done', label: 'Done', icon: <ColorDot color="#94a3b8" /> }
+          ]} />
+        <span className="form-help">The Clients page lists active clients unless you pick another status. A done client, with its projects and tasks, is hidden everywhere else.</span>
+      </div>
       <div className="form-field form-field-wide">
         <span className="form-label" id="client-color-label">Color</span>
         <ColorPicker aria-label="Client color" value={values.color} fallback={linearColor} onChange={(color) => setValues((previous) => ({ ...previous, color }))} />
@@ -94,12 +104,6 @@ export default function ClientForm({ client, initial = {} }) {
         <span className="form-label">Open a pull request when an agent finishes a task</span>
       </label>
       <span className="form-help form-field-wide -mt-4">Off: agents are told not to push or open a pull request unless you ask. Each project can follow this or set its own.</span>
-      {client ? (
-        <label className="form-field form-field-wide flex-row items-center gap-2">
-          <input type="checkbox" checked={values.archived} onChange={set('archived')} />
-          <span className="form-label">Archived (hidden everywhere)</span>
-        </label>
-      ) : null}
       {error ? <p className="form-error text-sm text-danger">{error}</p> : null}
       <div className="form-actions">
         <Button type="submit" disabled={busy}>{busy ? 'Saving…' : client ? 'Save' : 'Add Client'}</Button>

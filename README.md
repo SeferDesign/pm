@@ -88,7 +88,7 @@ on another Mac needs that key (`TOKEN_ENCRYPTION_KEY` in `.env`) or the accounts
 
 ## How work is organised
 
-- A **client** is who the work is for: add one in the web app (or with `pm client add`), or from a Linear initiative.
+- A **client** is who the work is for: add one in the web app (or with `pm client add`), or from a Linear initiative. Like a project it is **active**, **paused** or **done**: the Clients page lists the active ones unless you pick another status, and a done client (what archiving used to be) is hidden everywhere else.
 - A **project** belongs to a client. Add the GitHub
   repositories (one is usual; a project that combines repos can follow several), ClickUp lists, folders or spaces, and the **repository folders** on your Mac (needed for launching; one is usual, and a project that combines several repos can have more) in the project's settings.
   In the web app, the GitHub and ClickUp fields search what your connected accounts can see,

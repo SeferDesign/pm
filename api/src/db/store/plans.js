@@ -164,7 +164,7 @@ export const plansMethods = {
   async taskCounts() {
     const rows = await this.query(`SELECT t.source, t.state, COUNT(*) AS count FROM tasks t JOIN clients c ON c.id = t.client_id
       LEFT JOIN projects p ON p.id = t.project_id
-      WHERE c.archived = FALSE AND (p.id IS NULL OR p.status <> 'done') GROUP BY t.source, t.state`);
+      WHERE c.status <> 'done' AND (p.id IS NULL OR p.status <> 'done') GROUP BY t.source, t.state`);
     const counts = { open: 0, active: 0, focus: 0, by_source: {} };
     for (const row of rows) {
       if (row.state === 'done') continue;

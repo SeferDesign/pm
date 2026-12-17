@@ -1,5 +1,5 @@
 // What the routes check and read from request bodies: validation helpers, shared constants and the error they throw.
-import { agentApps, projectStatuses } from '../db/store.js';
+import { agentApps, clientStatuses, projectStatuses } from '../db/store.js';
 import { linearColor, normalizeLinearTarget } from '../sources/linear.js';
 import { normalizeClickupTarget } from '../sources/clickup.js';
 import { normalizeJiraTarget } from '../sources/jira.js';
@@ -37,7 +37,7 @@ export function clientInput(body, { creating }) {
   if (body.slug !== undefined || creating) input.slug = slugify(body.slug || body.name) || fail(400, 'A client needs a name');
   if (body.color !== undefined) input.color = body.color ? (colorPattern.test(body.color) ? body.color : fail(400, 'Color must look like #3a7bd5')) : null;
   if (body.instructions !== undefined) input.instructions = text(body.instructions);
-  if (body.archived !== undefined) input.archived = Boolean(body.archived);
+  if (body.status !== undefined) input.status = clientStatuses.includes(body.status) ? body.status : fail(400, `Status must be one of ${clientStatuses.join(', ')}`);
   if (body.linear_initiative !== undefined) input.linear_initiative = tieInput(body.linear_initiative, 'linear_initiative');
   if (body.clickup_workspace !== undefined) input.clickup_workspace = tieInput(body.clickup_workspace, 'clickup_workspace');
   if (body.biz_client_id !== undefined) input.biz_client_id = text(String(body.biz_client_id ?? ''));

@@ -217,7 +217,7 @@ export function accountsRoutes({ agentStatus, credentialsNow, fetch, findProject
       listLinearProjects(credentials.linear, { fetch, refresh }),
       listLinearInitiatives(credentials.linear, { fetch, refresh }),
       store.listProjects({ status: 'all' }),
-      store.listClients({ includeArchived: true })
+      store.listClients({ status: 'all' })
     ]);
     const mention = (project) => ({ id: project.id, slug: project.slug, name: project.name, status: project.status, client_slug: project.client_slug, client_name: project.client_name });
     const targets = (project, kind) => (project.linear_targets || []).filter((target) => typeof target === 'object' && target.kind === kind);

@@ -26,8 +26,8 @@ export const tools = [
   },
   {
     name: 'list_clients', access: 'read', annotations: read, title: 'List clients',
-    description: 'List clients (the people or companies the work is for) with their project and open task counts.',
-    input: { archived: z.boolean().optional().describe('Include archived clients') },
+    description: 'List clients (the people or companies the work is for) with their status, project and open task counts. Defaults to active ones.',
+    input: { status: z.enum(['active', 'paused', 'done', 'all']).default('active') },
     request: (args) => ({ path: '/clients', query: args })
   },
   {

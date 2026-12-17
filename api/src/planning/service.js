@@ -230,7 +230,7 @@ export async function buildContext(deps, { kind, date, by = null, now = Date.now
   });
   const tasks = await store.listTasks({ state: 'open', limit: 2000 });
   // A client's rhythm (the weekdays its work is planned on) goes with each of its tasks.
-  const rhythms = new Map((await store.listClients({ includeArchived: true })).filter((client) => client.rhythm?.length).map((client) => [client.id, client.rhythm]));
+  const rhythms = new Map((await store.listClients({ status: 'all' })).filter((client) => client.rhythm?.length).map((client) => [client.id, client.rhythm]));
   const ranked = rankCandidates(tasks, { days: dayList, today }).map((task) => ({ ...task, rhythm: rhythms.get(task.client_id) ?? null }));
   const grouped = unit === 'project' ? groupByProject(ranked, { defaultMinutes: settings.default_task_minutes, maxMinutes: settings.max_block_minutes * 2 }) : ranked;
   const candidates = pinned.length ? afterPinned(grouped, pinned, settings.min_block_minutes) : grouped;

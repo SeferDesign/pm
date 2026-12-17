@@ -36,7 +36,11 @@ nonisolated struct ClientDraft: Equatable, Sendable {
     /// Monday first, as the planner lays out a week; the numbers are the API's weekdays (0 is Sunday).
     static let weekdays: [(day: Int, short: String, name: String)] = [(1, "Mon", "Monday"), (2, "Tue", "Tuesday"), (3, "Wed", "Wednesday"), (4, "Thu", "Thursday"), (5, "Fri", "Friday"), (6, "Sat", "Saturday"), (0, "Sun", "Sunday")]
 
+    static let statuses = ["active", "paused", "done"]
+
     var name = ""
+    /// active, paused or done. Only the Clients page's default list and what is hidden everywhere (done) depend on it.
+    var status = "active"
     /// "#rrggbb", or "" for none.
     var color = ""
     /// The weekdays its work is planned on, each for the whole day ("") or only the "morning" or "afternoon". Empty: any day.
@@ -53,6 +57,7 @@ nonisolated struct ClientDraft: Equatable, Sendable {
         retainerPeriod = client.retainerPeriod ?? "monthly"
 
         name = client.name
+        status = client.status ?? "active"
         color = HexColor.normalize(client.color) ?? ""
         rhythm = Dictionary(uniqueKeysWithValues: (client.rhythm ?? []).map { ($0.day, $0.part ?? "") })
     }
@@ -85,7 +90,7 @@ nonisolated struct ClientDraft: Equatable, Sendable {
         let days: [JSONValue] = rhythm.keys.sorted().map { day in
             rhythm[day, default: ""].isEmpty ? .object(["day": .int(day)]) : .object(["day": .int(day), "part": .string(rhythm[day, default: ""])])
         }
-        return ["name": .string(name.trimmingCharacters(in: .whitespacesAndNewlines)), "color": .string(HexColor.normalize(color) ?? ""), "rhythm": days.isEmpty ? .null : .array(days),
+        return ["name": .string(name.trimmingCharacters(in: .whitespacesAndNewlines)), "status": .string(status), "color": .string(HexColor.normalize(color) ?? ""), "rhythm": days.isEmpty ? .null : .array(days),
                 "retainer_hours": retainerHoursValue.map { .double($0) } ?? .null, "retainer_period": .string(retainerPeriod)]
     }
 }

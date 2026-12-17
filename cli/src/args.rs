@@ -91,7 +91,11 @@ pub(crate) enum Cmd {
         text: Vec<String>,
     },
     /// List clients.
-    Clients,
+    Clients {
+        /// active (default), paused, done or all.
+        #[arg(long)]
+        status: Option<String>,
+    },
     /// Add or change a client.
     Client(ClientCmd),
     /// List projects.

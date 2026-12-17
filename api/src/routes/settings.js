@@ -63,7 +63,7 @@ export function settingsRoutes({ oauth, store, useBiz, v1 }) {
       const current = oauth.biz.environment;
       if (req.body.biz_environment !== current) {
         const connected = await store.listAccounts({ provider: 'biz' });
-        const tied = (await store.listClients({ includeArchived: true })).filter((client) => client.biz_client_id).length;
+        const tied = (await store.listClients({ status: 'all' })).filter((client) => client.biz_client_id).length;
         if ((connected.length || tied) && req.body.force !== true) {
           fail(409, `Switching to ${req.body.biz_environment} Biz disconnects your Biz account${tied ? ` and unties ${tied} ${tied === 1 ? 'client' : 'clients'}` : ''}, since ids differ between them. Confirm to go ahead`);
         }

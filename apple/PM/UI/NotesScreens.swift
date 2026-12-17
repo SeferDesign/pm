@@ -305,7 +305,7 @@ struct NotePlacePicker: View {
 
     private var clientOptions: [RichMenuPicker<String>.Option] {
         [.init("", "Standalone", mark: .symbol("inbox"))]
-            + clients.filter { $0.archived != true }.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+            + clients.filter { ($0.status ?? "active") != "done" }.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
                 .map { .init($0.slug, $0.name, mark: .color(Color(hex: $0.color))) }
     }
 
