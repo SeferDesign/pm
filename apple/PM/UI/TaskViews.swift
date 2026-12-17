@@ -361,20 +361,12 @@ struct TaskDetailBody: View {
             if task.kind != "pr" && task.canChangeStatus { Button("Reopen") { Task { await session.update(task, status: "open") } }.buttonStyle(.quiet) }
         } else if task.canChangeStatus {
             if !task.isActive { Button("Start") { Task { await session.update(task, status: "in_progress") } }.buttonStyle(.quiet) }
-            Button { Task { await markDone() } } label: { Label("Mark done", icon: "check") }.buttonStyle(.tinted(Theme.success))
+            Button { Task { await session.markDone(task, leaving: router) } } label: { Label("Mark done", icon: "check") }.buttonStyle(.tinted(Theme.success))
         }
         // A closed task (done, or not planned) has nothing left to focus on.
         if !task.isDone {
             Button { Task { await session.update(task, focus: !task.focus) } } label: { Label(task.focus ? "Focused" : "Focus", icon: "target") }.buttonStyle(.quiet)
         }
-    }
-
-    /// Marks the task done, then leaves its page for Today with a message saying so (and Undo).
-    private func markDone() async {
-        guard let updated = await session.update(task, status: "done") else { return }
-        router.selectedTaskID = nil
-        router.show(.today)
-        session.show(.success, updated.message ?? "Marked \(task.title) done", action: BannerAction(label: "Undo") { Task { _ = await session.update(task, status: "open") } })
     }
 
     /// Open the task in the terminal or the editor, or copy it as a prompt: icons only, so they fit beside the main buttons.

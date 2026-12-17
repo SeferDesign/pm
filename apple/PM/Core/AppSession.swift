@@ -356,6 +356,14 @@ final class AppSession {
         }
     }
 
+    /// Marks a task done from its own page, then leaves it for Today with a message saying so (and Undo).
+    func markDone(_ task: PMTask, leaving router: AppRouter) async {
+        guard let updated = await update(task, status: "done") else { return }
+        router.selectedTaskID = nil
+        router.show(.today)
+        show(.success, updated.message ?? "Marked \(task.title) done", action: BannerAction(label: "Undo") { Task { _ = await self.update(task, status: "open") } })
+    }
+
     /// The reply to a waiting task was dealt with: back to work (the same as Back to work).
     func handled(_ task: PMTask) async {
         _ = await update(task, status: "in_progress")
