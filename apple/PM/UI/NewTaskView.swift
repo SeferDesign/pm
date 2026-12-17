@@ -336,7 +336,11 @@ struct NewTaskView: View {
             FlowLayout(spacing: 6) {
                 RichMenuPicker(selection: $assignToMe, options: [.init(true, meLabel, mark: .symbol("user-round")), .init(false, "Nobody", mark: .symbol("user-round-x"))])
                 DueDateChip(hasDue: $hasDue, due: $due, allowed: dueDateAllowed)
-                EstimatePills(minutes: estimate) { estimate = $0 }
+                // One small chip, "Estimate" until a size is chosen: the sizes stay in its menu.
+                RichMenuPicker(selection: Binding(get: { estimate ?? 0 }, set: { estimate = $0 > 0 ? $0 : nil }),
+                               options: EstimateSize.allCases.map { .init($0.minutes, $0.title, detail: Clock.duration($0.minutes), mark: .symbol("clock")) }
+                                   + (estimate == nil ? [] : [.init(-1, "No estimate", mark: .symbol("x"))]), placeholder: "Estimate")
+                    .help("How long it is expected to take. Only in pm.")
                 if parent == nil {
                     #if os(macOS)
                     // The system's own switches, small, as they were in the grouped form.

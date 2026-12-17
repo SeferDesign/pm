@@ -2,10 +2,11 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Plus, Rocket, Search, UserRound, UserRoundX, X } from 'lucide-react';
+import { Clock, Plus, Rocket, Search, UserRound, UserRoundX, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
-import { sourceLabels, today } from '../lib/format.js';
+import { durationText, sourceLabels, today } from '../lib/format.js';
+import { estimateSizes } from '../lib/task-facts.js';
 import { launch, research } from '../lib/launch.js';
 import { cn } from '../lib/utils.js';
 import BrandIcon from './BrandIcon.js';
@@ -17,7 +18,6 @@ import AgentSplitButton from './AgentSplitButton.js';
 import { suggestedAgentType } from '../lib/agent-types.js';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog.js';
 import { Input } from './ui/input.js';
-import EstimatePills from './EstimatePills.js';
 import MarkdownField, { PreviewToggle } from './MarkdownField.js';
 
 const remembered = 'pm.newTask';
@@ -261,7 +261,9 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
                     title={dueDateAllowed ? undefined : 'GitHub issues have no due date.'} className={cn(chip, 'rounded-md border border-input bg-background disabled:cursor-not-allowed disabled:opacity-50')} />
                   <Button type="button" variant="ghost" size="sm" className="h-7 px-2" onClick={() => setDueDate(today())} disabled={!dueDateAllowed || dueDate === today()}>Today</Button>
                 </span>
-                <EstimatePills value={estimate} onChange={setEstimate} />
+                {/* One small chip, "Estimate" until a size is chosen: the sizes stay in its menu. */}
+                <RichSelect aria-label="Estimate" placeholder="Estimate" value={estimateSizes.find((item) => item.minutes === estimate)?.size ?? ''} onValueChange={(size) => setEstimate(estimateSizes.find((item) => item.size === size)?.minutes ?? null)} className={chip}
+                  options={[...estimateSizes.map((item) => ({ value: item.size, label: item.size, description: durationText(item.minutes), icon: <Clock /> })), ...(estimate ? [{ value: 'none', label: 'No estimate', icon: <X /> }] : [])]} />
                 {parent ? null : <>
                   <label className="flex items-center gap-1.5 px-1 text-xs" title="Open a pull request when an agent finishes this task. It starts as the project's setting."><input type="checkbox" checked={openPr} onChange={(event) => setOpenPr(event.target.checked)} /> Open a PR</label>
                   <label className="flex items-center gap-1.5 px-1 text-xs" title="Merge when an agent finishes this task. It starts as the project's setting."><input type="checkbox" checked={autoMerge} onChange={(event) => setAutoMerge(event.target.checked)} /> Merge</label>
