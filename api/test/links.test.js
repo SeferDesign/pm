@@ -63,7 +63,7 @@ test('the agent reports what it sees of a task\'s threads, and tasks show it', a
   store.launches[0].status = 'done';
   store.launches[0].result_url = 'https://app.t3.codes/threads/env/mcp%3Athread-1';
   const watch = (await inject(app, { url: '/v1/threads/watch', headers: auth })).json();
-  assert.deepEqual(watch, [{ task_id: 1, link: 'https://app.t3.codes/threads/env/mcp%3Athread-1', thread_id: 'mcp:thread-1' }]);
+  assert.deepEqual(watch, [{ task_id: 1, link: 'https://app.t3.codes/threads/env/mcp%3Athread-1', thread_id: 'mcp:thread-1', settled: false }]);
   const saved = await inject(app, { method: 'POST', url: '/v1/threads/report', headers: auth, payload: { threads: [
     { task_id: 1, thread_id: 'mcp:thread-1', link: watch[0].link, status: 'needs_you', pending_requests: 1, pr_url: 'https://github.com/a/b/pull/3' },
     { task_id: 99, thread_id: 'ghost', status: 'working' }

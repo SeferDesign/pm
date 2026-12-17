@@ -21,7 +21,7 @@ test('an existing thread is connected by its id, and the agent is asked to watch
   assert.equal(added.statusCode, 201);
   assert.deepEqual([added.json().thread_id, added.json().link, added.json().status, added.json().manual], ['thread-abc', '', 'idle', true]);
   const watch = (await inject(app, { method: 'GET', url: '/v1/threads/watch', headers: auth })).json();
-  assert.deepEqual(watch, [{ task_id: 1, link: '', thread_id: 'thread-abc' }]);
+  assert.deepEqual(watch, [{ task_id: 1, link: '', thread_id: 'thread-abc', settled: false }]);
   // The task's page lists it, flagged as added by hand.
   const task = (await inject(app, { method: 'GET', url: '/v1/tasks/1', headers: auth })).json();
   assert.deepEqual(task.thread_states.map((thread) => [thread.thread_id, thread.manual]), [['thread-abc', true]]);
@@ -37,7 +37,7 @@ test('a link names its thread by the end of it, colon and all, and is kept for o
   assert.deepEqual(task.threads, [link]);
 });
 
-test('what the agent reports about a connected thread fills it in, and a done one is no longer watched', async () => {
+test('what the agent reports about a connected thread fills it in, and a done one is only looked at again now and then', async () => {
   const { app } = await setup();
   await connect(app, 'thread-abc');
   const report = (thread) => inject(app, { method: 'POST', url: '/v1/threads/report', headers: auth, payload: { threads: [{ task_id: 1, thread_id: 'thread-abc', ...thread }] } });
@@ -45,8 +45,15 @@ test('what the agent reports about a connected thread fills it in, and a done on
   const states = (await inject(app, { method: 'GET', url: '/v1/tasks/1', headers: auth })).json().thread_states;
   assert.deepEqual(states.map((thread) => [thread.link, thread.title, thread.status, thread.manual]), [['https://app.t3.codes/threads/env/thread-abc', 'Fix', 'working', true]]);
   assert.equal((await inject(app, { method: 'GET', url: '/v1/threads/watch', headers: auth })).json().length, 1);
-  await report({ status: 'settled' });
-  assert.deepEqual((await inject(app, { method: 'GET', url: '/v1/threads/watch', headers: auth })).json(), []);
+  // Done, but still listed (flagged), so the agent notices when the thread is used again; not flagged while a pull request of it is open.
+  const watched = async () => (await inject(app, { method: 'GET', url: '/v1/threads/watch', headers: auth })).json().map((item) => [item.thread_id, item.settled]);
+  await report({ status: 'settled', pr_url: 'https://github.com/a/b/pull/7', pr_state: 'merged', pulls: [{ url: 'https://github.com/a/b/pull/8', state: 'open' }, { url: 'https://github.com/a/b/pull/7', state: 'merged' }] });
+  assert.deepEqual(await watched(), [['thread-abc', false]]);
+  await report({ status: 'settled', pr_url: 'https://github.com/a/b/pull/7', pr_state: 'merged', pulls: [{ url: 'https://github.com/a/b/pull/8', state: 'merged' }, { url: 'https://github.com/a/b/pull/7', state: 'merged' }] });
+  assert.deepEqual(await watched(), [['thread-abc', true]]);
+  // Used again: working, no longer flagged.
+  await report({ status: 'working' });
+  assert.deepEqual(await watched(), [['thread-abc', false]]);
 });
 
 test('a thread needs an id or a link, and is connected once', async () => {
