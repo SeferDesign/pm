@@ -113,3 +113,24 @@ test('a task waiting until a later day is set aside from every section, and come
   assert.equal(snoozed({ state: 'open', hold: 'waiting' }, today), false);
   assert.equal(snoozed({ state: 'open', hold: null, follow_up_on: '2026-12-20' }, today), false);
 });
+
+test('wait again keeps a replied-to task waiting: the reply stops being new and the follow-up moves out', async () => {
+  const store = new MemoryStore();
+  const client = await store.createClient({ slug: 'acme', name: 'Acme Co' });
+  const { id } = await store.upsertTask({
+    client_id: client.id, source: 'linear', scope: 's', seen_at: 'z', status: 'Todo', kind: 'issue', state: 'open', external_id: 'W-1', title: 'Quote',
+    hold: 'waiting', hold_status: 'Todo', hold_since: '2026-12-10T09:00:00Z', follow_up_on: '2026-12-13', last_comment_at: '2026-12-12T09:00:00Z', last_comment_by: 'Dana', last_comment_mine: false
+  });
+  const app = createApp({ store, apiAccessToken: 't', settings: {}, sync: async () => ({}) });
+  const send = (payload) => inject(app, { method: 'PATCH', url: `/v1/tasks/${id}`, headers: auth, payload });
+  assert.equal((await inject(app, { method: 'GET', url: `/v1/tasks/${id}`, headers: auth })).json().new_reply, true);
+  // Both halves are needed: it says it is waiting again, and until when.
+  assert.equal((await send({ wait_again: true })).statusCode, 400);
+  assert.equal((await send({ wait_again: false, follow_up_on: '2026-12-17' })).statusCode, 400);
+  const again = (await send({ wait_again: true, follow_up_on: '2026-12-17' })).json();
+  assert.deepEqual([again.hold, again.follow_up_on, again.new_reply], ['waiting', '2026-12-17', false]);
+  assert.ok(again.hold_since > '2026-12-12T09:00:00Z');
+  // A newer comment afterwards is a new reply again.
+  await store.recordComment('linear', 'W-1', { at: new Date(Date.now() + 60_000).toISOString(), by: 'Dana', mine: false });
+  assert.equal((await inject(app, { method: 'GET', url: `/v1/tasks/${id}`, headers: auth })).json().new_reply, true);
+});

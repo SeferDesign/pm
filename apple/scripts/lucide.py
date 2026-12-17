@@ -19,7 +19,7 @@ import tempfile
 VERSION = "1.89.0"
 
 ICONS = """
-app-window badge-check bell calendar calendar-arrow-down calendar-check calendar-clock gauge calendar-days calendar-plus check chevron-left
+app-window badge-check bell calendar calendar-arrow-down calendar-check calendar-clock check-check gauge calendar-days calendar-plus check chevron-left
 chevron-down chevron-right circle circle-alert circle-check circle-dashed circle-dot circle-pause circle-plus circle-x clipboard clipboard-check clock copy ellipsis eye flag folder
 folder-kanban git-branch git-merge handshake hourglass house inbox key-round layers link-2 list-todo message-square message-square-warning
 notebook-pen pencil plus redo-2 refresh-cw repeat rocket rotate-cw search settings sparkles square-kanban target sun moon sunrise sunset

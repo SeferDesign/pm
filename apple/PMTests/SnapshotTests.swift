@@ -544,6 +544,29 @@ struct SnapshotTests {
         }
     }
 
+    /// A waiting task someone has answered offers Handled and Wait 3 days under its title, wide and narrow.
+    @MainActor @Test func drawsReplyOutcomes() async throws {
+        let json = ##"{"id":1,"title":"Confirm the homepage copy","source":"linear","state":"open","focus":false,"client_name":"Acme Co","client_color":"#3b82f6","project_name":"Site Rebuild","hold":"waiting","hold_note":"Dana at Acme","hold_since":"2026-12-13T09:00:00Z","follow_up_on":"2026-12-19","last_comment_at":"2026-12-15T09:00:00Z","last_comment_by":"Dana","last_comment_mine":false,"new_reply":true}"##
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let task = try decoder.decode(PMTask.self, from: Data(json.utf8))
+        for dark in [false, true] {
+            for width in [900, 390] {
+                let list = VStack(spacing: 0) {
+                    GroupHeader(title: "New replies", count: 1, icon: "message-square")
+                    TaskRow(task: task)
+                }
+                let size = CGSize(width: CGFloat(width), height: width == 900 ? 130 : 190)
+                // The wait menu is a system control, which only a real window draws.
+                #if os(macOS)
+                await renderInWindow(list, name: "reply-outcomes-\(width)", dark: dark, size: size)
+                #else
+                render(list, name: "reply-outcomes-\(width)", dark: dark, size: size)
+                #endif
+            }
+        }
+    }
+
     /// The launcher's lines, drawn without its scroll view and text field (which a snapshot cannot draw).
     @MainActor @Test func drawsTheLauncher() {
         for dark in [true, false] {

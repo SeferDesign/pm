@@ -94,7 +94,7 @@ on another Mac needs that key (`TOKEN_ENCRYPTION_KEY` in `.env`) or the accounts
   In the web app, the GitHub and ClickUp fields search what your connected accounts can see,
   and **Choose…** next to a repository folder opens a Finder dialog on your Mac (through `pm agent`,
   since browsers never hand a page a file's full path).
-- A **task** is open, in progress, or finished (completed, or closed as not planned: the Tasks page and `pm ls --state` list each). Focus tasks (the target icon, which a finished task does not have) to keep them under **Focus** on the In Progress page. A task can also be **Waiting** (with the client; it leaves your schedule until its follow-up day) or **In review**, mapped to the source's own status where there is one (see [docs/sources.md](docs/sources.md#in-review-and-waiting)).
+- A **task** is open, in progress, or finished (completed, or closed as not planned: the Tasks page and `pm ls --state` list each). Focus tasks (the target icon, which a finished task does not have) to keep them under **Focus** on the In Progress page. A task can also be **Waiting** (with the client; it leaves your schedule until its follow-up day) or **In review**, mapped to the source's own status where there is one (see [docs/sources.md](docs/sources.md#in-review-and-waiting)). When someone answers a waiting task, its row (on Needs Me, under **New replies**, and wherever it is listed) and its page offer one-tap outcomes: **Handled** (back to work) and **Wait 3 days** (still waiting; the reply stops being new and the follow-up moves out; a menu has 1 day and a week).
 
 See [docs/sources.md](docs/sources.md) for how each source maps to tasks.
 
