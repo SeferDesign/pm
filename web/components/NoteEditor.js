@@ -2,7 +2,8 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Sparkles, Trash2 } from 'lucide-react';
+import Link from 'next/link';
+import { Ruler, Sparkles, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { toggleCheckbox } from '../lib/checklist.js';
@@ -166,6 +167,9 @@ export default function NoteEditor({ note: initial }) {
         <Button type="button" size="sm" variant="outline" disabled={!(selection.trim() || text.trim()) || mode !== 'write'} onClick={() => setAsking(selection)}
           title={selection.trim() ? 'Ask AI to turn the highlighted text into tasks' : 'Ask AI to turn the whole note into tasks (highlight text to use just that)'}>
           <Sparkles aria-hidden="true" /> Make tasks with AI
+        </Button>
+        <Button asChild size="sm" variant="outline" title="Have AI propose a project with tasks and milestones from this note">
+          <Link href={`/workflows/scope?note=${note.id}`}><Ruler aria-hidden="true" /> Scope a project</Link>
         </Button>
         <span className="ml-auto"><NoteSyncBadge note={note} /></span>
         <span className={cn('text-xs', status === 'failed' || status === 'conflict' ? 'text-danger' : 'text-muted-foreground')} aria-live="polite">{statusText}</span>
