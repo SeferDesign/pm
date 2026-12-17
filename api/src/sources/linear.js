@@ -124,6 +124,20 @@ export function issueFilter(targets, { assignee = null } = {}) {
 }
 
 /**
+ * What Linear says about a project's dates (SDC-231), as marks on its timeline: a Linear project's target date (`target`) and the end of
+ * each followed team's current cycle (a `milestone`). Nothing for a team with no cycle running or a project with no target date.
+ */
+export function linearTimeline({ teams, projects }) {
+  const day = (value) => (value ? String(value).slice(0, 10) : null);
+  return [
+    ...projects.nodes.filter((project) => day(project.targetDate)).map((project) => ({ kind: 'target', name: project.name, due_date: day(project.targetDate), url: project.url || null })),
+    ...teams.nodes.filter((team) => day(team.activeCycle?.endsAt)).map((team) => ({
+      kind: 'milestone', name: `${team.activeCycle.name || `Cycle ${team.activeCycle.number}`} ends`, due_date: day(team.activeCycle.endsAt), url: null
+    }))
+  ];
+}
+
+/**
  * The open issues behind a project's Linear teams and projects, each once, with the targets' current names. With
  * `assignedToMe`, only those assigned to whoever the token belongs to. A team or
  * project this token can't see is an error (status 404), so another connected account gets a turn.
@@ -133,8 +147,8 @@ export async function fetchLinearIssues(targets, { token, fetch = globalThis.fet
   const projectIds = targets.filter((target) => target.kind === 'project').map((target) => target.id);
   const found = await linearQuery(`query($teams: [String!], $projects: [String!]) {
       viewer { id organization { urlKey } }
-      teams(filter: { key: { in: $teams } }) { nodes { key name } }
-      projects(filter: { slugId: { in: $projects } }) { nodes { slugId name url } }
+      teams(filter: { key: { in: $teams } }) { nodes { key name activeCycle { number name endsAt } } }
+      projects(filter: { slugId: { in: $projects } }) { nodes { slugId name url targetDate } }
     }`, { teams: teamKeys, projects: projectIds }, { token, fetch, what: 'Linear' });
   const workspace = found.viewer.organization?.urlKey;
   const names = new Map([
@@ -163,6 +177,7 @@ export async function fetchLinearIssues(targets, { token, fetch = globalThis.fet
   if (!complete) throw tooMany('Linear', maxPages * 100);
   return {
     targets: targets.map((target) => ({ kind: target.kind, id: target.id, name: names.get(`${target.kind}:${target.id}`) || null, url: urls.get(`${target.kind}:${target.id}`) || null })),
-    tasks: [...issues.values()]
+    tasks: [...issues.values()],
+    timeline: linearTimeline(found)
   };
 }

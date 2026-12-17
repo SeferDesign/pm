@@ -5,14 +5,16 @@ import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { GitPullRequest, GitPullRequestClosed, Users } from 'lucide-react';
 import { apiFetch } from '../lib/client-api.js';
+import { formatDate, sourceLabels } from '../lib/format.js';
 import { agentAppOptions, researchAppOptions } from './agentApps.js';
+import ProjectMilestones from './ProjectMilestones.js';
 import RichSelect, { ColorDot } from './RichSelect.js';
 import { Button } from './ui/button.js';
 import { Input } from './ui/input.js';
 import { Textarea } from './ui/textarea.js';
 import { TargetsField, GithubReposField, AccountSelect, ReposField, FormSection, taskSources, SourceGroup, AddSource } from './ProjectFormFields.js';
 
-const fields = ['name', 'status', 'description', 'repos', 'base_branch', 'instructions', 'agent_provider', 'agent_model', 'agent_app', 'research_app', 'auto_pr', 'auto_merge', 'review_on_merge', 'github_repos', 'github_account_id', 'clickup_targets', 'clickup_account_id', 'linear_targets', 'linear_account_id', 'jira_targets', 'jira_account_id', 'bitbucket_repos', 'bitbucket_account_id', 'assigned_only'];
+const fields = ['name', 'status', 'description', 'target_date', 'repos', 'base_branch', 'instructions', 'agent_provider', 'agent_model', 'agent_app', 'research_app', 'auto_pr', 'auto_merge', 'review_on_merge', 'github_repos', 'github_account_id', 'clickup_targets', 'clickup_account_id', 'linear_targets', 'linear_account_id', 'jira_targets', 'jira_account_id', 'bitbucket_repos', 'bitbucket_account_id', 'assigned_only'];
 
 
 
@@ -23,6 +25,8 @@ export default function ProjectForm({ project, clients, defaultClient, accounts 
     client: project?.client_id ? String(project.client_id) : defaultClient || '',
     status: 'active',
     ...Object.fromEntries(fields.map((field) => [field, project?.[field] ?? (field === 'status' ? 'active' : '')])),
+    // The day pm itself holds; a date a source reports is only shown beneath the field.
+    target_date: project?.own_target_date ?? '',
     repos: project?.repos || [],
     github_repos: project?.github_repos || [],
     clickup_targets: project?.clickup_targets || [],
@@ -132,6 +136,23 @@ export default function ProjectForm({ project, clients, defaultClient, accounts 
           <span className="form-label">Description</span>
           <Textarea value={values.description} onChange={set('description')} rows={3} />
         </label>
+      </FormSection>
+
+      <FormSection title="Timeline" description="When the project is due and the dates along the way, drawn on its page and its client's. Only dates: pm does not judge whether it is on track.">
+        <label className="form-field">
+          <span className="form-label">Target date</span>
+          <div className="flex items-center gap-2">
+            <Input type="date" value={values.target_date} onChange={set('target_date')} className="w-44" />
+            {values.target_date ? <Button type="button" variant="ghost" size="sm" onClick={() => setValues((previous) => ({ ...previous, target_date: '' }))}>Clear</Button> : null}
+          </div>
+          {project && !values.target_date && project.target_date && project.target_date_source !== 'pm' ? (
+            <span className="form-help">{sourceLabels[project.target_date_source] || project.target_date_source} says {formatDate(project.target_date)}, which is used until you set a date here.</span>
+          ) : <span className="form-help">Optional. A date set here wins over the one Linear gives a project.</span>}
+        </label>
+        <span aria-hidden="true" className="hidden sm:block" />
+        {project ? <ProjectMilestones project={project} /> : (
+          <p className="form-field-wide col-span-full text-sm text-muted-foreground">Milestones can be added once the project is saved.</p>
+        )}
       </FormSection>
 
       <FormSection title="Code and agents" description="Where agents work on this project, and how they start and finish.">

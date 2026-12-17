@@ -6,6 +6,7 @@
     "name": "Site",
     "status": "active",
     "description": null,
+    "target_date": null,
     "repos": [],
     "base_branch": null,
     "instructions": null,
@@ -38,6 +39,16 @@
     "last_activity_at": "2026-01-01T00:00:00.000Z",
     "repo_path": null,
     "github_repo": null,
+    "own_target_date": null,
+    "target_date_source": null,
+    "start_date": "2026-01-01",
+    "milestones": [],
+    "progress": {
+      "done": 0,
+      "open": 1,
+      "total": 1,
+      "percent": 0
+    },
     "last_agent_type": "coding"
   }
 ]

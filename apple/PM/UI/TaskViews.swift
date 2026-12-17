@@ -139,6 +139,8 @@ struct TaskSection: Identifiable {
     var icon: String?
     /// Calendar events under the same header (Upcoming), listed before the tasks.
     var events: [EventEntry] = []
+    /// Projects whose target date falls under the same header (Upcoming), listed before the events.
+    var targets: [Project] = []
     /// A day's events and tasks as one list (Today), in this order; with it, `tasks` and `events` are not listed again. Late and
     /// important tasks are marked, and a task planned for a time shows it.
     var entries: [AgendaEntry]?
@@ -147,7 +149,7 @@ struct TaskSection: Identifiable {
     /// Starts folded, until it is opened (Today's Tomorrow).
     var foldedAtStart = false
     var id: String { title }
-    var count: Int { entries?.count ?? tasks.count + events.count }
+    var count: Int { entries?.count ?? tasks.count + events.count + targets.count }
 }
 
 /// A row's identity within its section. A task can be listed under two headers at once (an agent's task is also In progress or in Focus),
@@ -198,6 +200,10 @@ struct TaskSections: View {
                                     }
                                     Hairline()
                                 }
+                            }
+                            ForEach(section.targets.map { Scoped(section: section.id, item: $0) }) { scoped in
+                                ProjectTargetRow(project: scoped.item)
+                                Hairline()
                             }
                             ForEach(section.events.map { Scoped(section: section.id, item: $0) }) { scoped in
                                 EventRow(entry: scoped.item)

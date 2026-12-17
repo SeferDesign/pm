@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { ArrowRight, BellRing, CalendarClock, CircleDot, FolderKanban, ListTodo, Plus, Search, Target, Terminal, Users } from 'lucide-react';
 import { apiFetch } from '../lib/client-api.js';
 import { syncSources } from '../lib/client-sync.js';
-import { today } from '../lib/format.js';
+import { formatDate, today } from '../lib/format.js';
 import { attentionLists, paletteCommands } from '../lib/palette-commands.js';
 import NewTaskDialog from './NewTaskDialog.js';
 import { Button } from './ui/button.js';
@@ -61,7 +61,7 @@ export default function SearchPalette() {
   const typed = query.trim().length >= 2;
   const found = results && typed ? [
     ['Tasks', ListTodo, results.tasks.map((task) => ({ key: `t${task.id}`, label: task.title, hint: [task.client_name, task.project_name].filter(Boolean).join(' · '), href: `/tasks/${task.id}` }))],
-    ['Projects', FolderKanban, results.projects.map((project) => ({ key: `p${project.id}`, label: project.name, hint: project.client_name, href: `/projects/${project.id}` }))],
+    ['Projects', FolderKanban, results.projects.map((project) => ({ key: `p${project.id}`, label: project.name, hint: [project.client_name, project.target_date && `Target ${formatDate(project.target_date)}`].filter(Boolean).join(' · '), href: `/projects/${project.id}` }))],
     ['Clients', Users, results.clients.map((client) => ({ key: `c${client.id}`, label: client.name, hint: '', href: `/clients/${client.slug}` }))]
   ] : [];
   const groups = [

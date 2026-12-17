@@ -345,9 +345,42 @@ nonisolated struct Project: Codable, Hashable, Identifiable, Sendable {
     var linearAccountId: Int?
     var jiraAccountId: Int?
     var bitbucketAccountId: Int?
+    /// The day the project is due: the one set in pm, else the one a source reports (`targetDateSource`: "pm", "linear", or nil with none).
+    var targetDate: String?
+    /// The day set in pm itself, which wins over a source's: what the edit form changes.
+    var ownTargetDate: String?
+    var targetDateSource: String?
+    /// The day the project was made in pm: where its timeline starts.
+    var startDate: String?
+    /// Dated marks on the timeline: pm's own and the ones the sources report (a GitHub milestone, the end of a Linear cycle).
+    var milestones: [ProjectMilestone]?
+    /// How far along it is: tasks done of tasks done and open.
+    var progress: ProjectProgress?
 
     /// Whether a task can be moved here: the project follows a Linear project or team.
     var followsLinear: Bool { !(linearTargets ?? []).isEmpty }
+}
+
+/// A dated mark on a project's timeline. `id` is set for the ones made in pm (the only ones that can be changed); `source` is "pm", "github" or "linear".
+nonisolated struct ProjectMilestone: Codable, Hashable, Sendable {
+    var id: Int?
+    var name: String
+    var date: String
+    var source: String?
+    var url: String?
+
+    var isOwn: Bool { id != nil }
+    /// Unique among a project's marks, for lists.
+    var identity: String { "\(source ?? "pm")-\(id ?? 0)-\(date)-\(name)" }
+}
+
+/// The tasks a project has done and open. Finished tasks are dropped from pm a month after they were last seen, so the server counts them from its history.
+nonisolated struct ProjectProgress: Codable, Hashable, Sendable {
+    var done: Int
+    var open: Int
+    var total: Int
+    /// nil when the project has no tasks.
+    var percent: Int?
 }
 
 /// A ClickUp list, folder or space, a Linear team or project, or a Jira project, a project reads tasks from.

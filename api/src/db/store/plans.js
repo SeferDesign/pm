@@ -113,13 +113,15 @@ export const plansMethods = {
     return rows.map((row) => ({ ...row, created_at: isoTime(row.created_at) }));
   },
 
-  /** Events older than 60 days are dropped. */
+  /** Events older than 60 days are dropped, except what finished: a project's progress counts finished work after its tasks are purged (timeline.js). */
   async pruneEvents() {
-    const [result] = await this.pool.query('DELETE FROM task_events WHERE created_at < UTC_TIMESTAMP() - INTERVAL 60 DAY');
+    const [result] = await this.pool.query("DELETE FROM task_events WHERE created_at < UTC_TIMESTAMP() - INTERVAL 60 DAY AND kind NOT IN ('finished', 'cleared')");
     return result.affectedRows;
   },
 
   async deleteStaleScopes(source, liveScopes) {
+    // What a scope that is no longer read reported (milestones, target dates) goes with it.
+    await this.pool.query(liveScopes.length ? 'DELETE FROM project_milestones WHERE source = ? AND scope IS NOT NULL AND scope NOT IN (?)' : 'DELETE FROM project_milestones WHERE source = ? AND scope IS NOT NULL', [source, liveScopes]);
     if (!liveScopes.length) return (await this.pool.query('DELETE FROM tasks WHERE source = ?', [source]))[0].affectedRows;
     const [result] = await this.pool.query('DELETE FROM tasks WHERE source = ? AND scope NOT IN (?)', [source, liveScopes]);
     return result.affectedRows;
