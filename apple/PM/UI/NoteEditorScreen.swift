@@ -218,6 +218,8 @@ struct NoteEditorScreen: View {
                     .buttonStyle(.quiet)
                     .disabled(asking || preview || (selection.isBlank && paneSelection.isBlank && text.isBlank))
                     .help("Ask AI to turn the highlighted text into tasks, or the whole note when nothing is highlighted")
+                    Button { router.openScope(note: id) } label: { Label("Scope a project", icon: "ruler") }.buttonStyle(.quiet)
+                        .help("Have AI propose a project, with tasks and milestones, from this note")
                     #if os(macOS)
                     if !CTTranscript.speakers(in: text, samples: 0, you: CallTranscription.shared.accountName).isEmpty {
                         Button { renaming = true } label: { Label("Rename speakers", icon: "users") }.buttonStyle(.quiet)

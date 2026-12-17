@@ -15,7 +15,7 @@ enum ConnectionsTab: String, CaseIterable, Identifiable {
 }
 
 enum Route: String, CaseIterable, Hashable, Identifiable {
-    case today, attention, inProgress, plan, upcoming, review, wrapup, agentRuns, usage, tasks, notes, projects, clients, onboarding, meeting, connections, linear
+    case today, attention, inProgress, plan, upcoming, review, wrapup, agentRuns, usage, tasks, notes, projects, clients, onboarding, meeting, scope, connections, linear
 
     var id: String { rawValue }
 
@@ -48,6 +48,7 @@ enum Route: String, CaseIterable, Hashable, Identifiable {
         case .clients: "Clients"
         case .onboarding: "Onboard Client"
         case .meeting: "New Meeting"
+        case .scope: "Scope a Project"
         case .connections: "Connections"
         case .linear: "Linear"
         }
@@ -70,6 +71,7 @@ enum Route: String, CaseIterable, Hashable, Identifiable {
         case .clients: "users"
         case .onboarding: "rocket"
         case .meeting: "handshake"
+        case .scope: "ruler"
         case .connections: "plug"
         case .linear: "link-2"
         }
@@ -81,6 +83,7 @@ enum Route: String, CaseIterable, Hashable, Identifiable {
         switch self {
         case .onboarding: .clients
         case .meeting: .notes
+        case .scope: .projects
         case .linear: .connections
         default: self
         }
@@ -167,6 +170,8 @@ final class AppRouter {
     }
     /// A plan to show when the Plan page opens (from the launcher).
     var planRequest: PlanRequest?
+    /// What Scope a Project starts on (a project's or a note's "Scope work", Onboard Client's last step); the page takes it and clears it.
+    var scopeRequest: ScopeRequest?
     /// A state for the Tasks page to open on ("waiting", from the launcher); the page takes it and clears it.
     var tasksState: String?
     /// Filters for the Tasks page to open with (a saved view, from the launcher); the page takes them and clears them.
@@ -188,6 +193,20 @@ final class AppRouter {
     var newTaskProjectRef: String?
     /// The project by id, when the form is asked for from a note (which knows its project by id, not address).
     var newTaskProjectId: Int?
+
+    struct ScopeRequest: Equatable {
+        var client: String?
+        var project: Int?
+        var note: Int?
+    }
+
+    /// Opens Scope a Project, on a project, a note or a client when given one.
+    func openScope(client: String? = nil, project: Int? = nil, note: Int? = nil) {
+        scopeRequest = ScopeRequest(client: client, project: project, note: note)
+        // Onboard Client hands over to it rather than sitting underneath.
+        if path.last == .route(.onboarding) { path.removeLast() }
+        if route == .projects || route == .clients || route == .notes { push(.scope) } else { show(.scope) }
+    }
 
     struct PlanRequest: Equatable {
         var kind: String

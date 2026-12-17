@@ -161,6 +161,7 @@ private struct Detail: View {
         case .notes: NotesScreen()
         case .onboarding: OnboardingScreen()
         case .meeting: MeetingScreen()
+        case .scope: ScopeProjectScreen()
         case .connections: ConnectionsScreen()
         case .linear: LinearScreen()
         case .projects, .clients: EmptyView()
@@ -538,6 +539,7 @@ struct RoutePage: View {
         switch route {
         case .onboarding: OnboardingScreen()
         case .meeting: MeetingScreen()
+        case .scope: ScopeProjectScreen()
         case .linear: LinearScreen()
         default: EmptyView()
         }

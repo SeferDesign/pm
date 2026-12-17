@@ -230,6 +230,7 @@ final class LauncherModel {
         var list: [LauncherItem] = []
         list.append(line("new-task", "Create", "New Task", "At GitHub, ClickUp or Linear", icon: "circle-plus", tint: Theme.accent, trailing: newTaskShortcut, keywords: "add create issue", .newTask))
         list.append(line("new-meeting", "Create", "New Meeting", "A note for the meeting, tied to the client or project", icon: "handshake", keywords: "add create note agenda call", .goTo(.meeting)))
+        list.append(line("scope-project", "Create", "Scope a Project", "AI proposes tasks and milestones from a brief", icon: "ruler", keywords: "brief email transcript call estimate milestones proposal plan project tasks", .goTo(.scope)))
         list.append(line("onboard-client", "Create", "Onboard Client", "Set up a new client or project, in Linear too", icon: "rocket", keywords: "add create new project onboarding", .goTo(.onboarding)))
         if let next = NextTask.pick(session.todayTasks) {
             list.append(line("start-next", "Create", "Start Next Task", next.title, icon: "sparkles", tint: Theme.accent, keywords: "agent work begin go", .startNext))

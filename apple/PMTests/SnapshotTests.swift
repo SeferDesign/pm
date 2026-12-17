@@ -245,6 +245,24 @@ struct SnapshotTests {
 
     #if os(macOS)
     /// A proposed plan as it is on the Mac: the header's buttons (each with its icon), the hints, and the calendar with its blocks' edge grips.
+    /// Scope a Project, at the review: the new project's card, the milestones, and the tasks under them with their estimates and dates.
+    @MainActor @Test func drawsTheScopeReview() async throws {
+        let json = #"""
+        {"project":{"name":"Marketing site","description":"A new site for Initech, with the pricing pages and a blog.","target_date":"2030-03-29"},
+         "milestones":[{"name":"Design signed off","date":"2030-02-14"},{"name":"Launch","date":"2030-03-29"}],
+         "tasks":[{"title":"Wireframe the home and pricing pages","body":"Three layouts for **home**, and one for pricing.","estimate_minutes":120,"due_date":"2030-02-07","milestone":"Design signed off"},
+                  {"title":"Collect brand assets from Initech","body":"Logo files, fonts and photos.","estimate_minutes":45,"due_date":"2030-02-01","milestone":"Design signed off"},
+                  {"title":"Build the blog templates","body":"","estimate_minutes":240,"due_date":"2030-03-15","milestone":"Launch"},
+                  {"title":"Point the domain at the new site","body":"","estimate_minutes":15,"due_date":null,"milestone":null}]}
+        """#
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let drafts = ScopeDrafts(try decoder.decode(ScopeAnswer.Proposal.self, from: Data(json.utf8)))
+        for dark in [true, false] {
+            await renderInWindow(ScopeProjectScreen(preview: drafts), name: "scope-review", dark: dark, size: CGSize(width: 900, height: 1500))
+        }
+    }
+
     @MainActor @Test func drawsAProposedPlan() async throws {
         let json = #"""
         {"id":3,"kind":"day","by":"task","start_date":"2026-12-14","end_date":"2026-12-14","status":"proposed","source":"rules","summary":"3 blocks, 3h of work.","note":null,"revision":1,

@@ -161,6 +161,7 @@ Code's non-interactive mode) with the request and takes back structured JSON. Th
 - **The AI sees event titles and times** from your calendars, plus task titles, due dates, projects, clients and your
   preferences. Nothing else leaves the machine, and nothing goes to the AI when "Let AI propose plans" is off.
 - If the agent is not running, you still get the rule-based plan right away.
+- Other AI features (Tasks from a note, **Scope a Project**, see [workflows.md](workflows.md)) run the same way: through `pm agent` on your Mac, with the text you give them and, for a project you add to, its open task titles and milestones. Nothing is made until you confirm.
 
 ### On an Apple device
 

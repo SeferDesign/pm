@@ -50,6 +50,7 @@ struct ProjectsScreen: View {
         PageStack(stacked: stacked) {
             VStack(spacing: 0) {
                 PageTitle(title: "Projects") {
+                    Button { router.push(.scope) } label: { Label("Scope a Project", icon: "ruler") }.buttonStyle(.quiet)
                     Button { creating = true } label: { Label("Add project", icon: "plus") }.buttonStyle(.quiet)
                 }
                 Hairline()
@@ -127,6 +128,7 @@ struct ProjectDetailScreen: View {
                     #if !os(macOS)
                     HStack(spacing: 8) {
                         projectStatePicker
+                        Button { router.openScope(project: detail.project.id) } label: { Label("Scope Work", icon: "ruler") }.buttonStyle(.quiet)
                         Button { editing = detail.project } label: { Label("Edit", icon: "pencil") }.buttonStyle(.quiet)
                         Button(role: .destructive) { deleting = detail.project } label: { Label("Delete", icon: "trash-2") }.buttonStyle(.quiet)
                     }
@@ -157,7 +159,8 @@ struct ProjectDetailScreen: View {
                     projectStatePicker
                     Button { editing = detail.project } label: { Label("Edit", icon: "pencil").labelStyle(.titleAndIcon) }.help("Edit the project")
                     Menu {
-                        Button("Delete", icon: "trash-2", role: .destructive) { deleting = detail.project }
+                        Section { Button("Scope Work", icon: "ruler") { router.openScope(project: detail.project.id) } }
+                        Section { Button("Delete", icon: "trash-2", role: .destructive) { deleting = detail.project } }
                     } label: { Lucide("ellipsis", size: 16) }
                     .menuIcons().help("More").accessibilityLabel("More")
                 }

@@ -28,6 +28,7 @@ export function paletteCommands(query) {
   const create = [
     { key: 'new-task', label: 'New Task', hint: 'At GitHub, ClickUp or Linear', action: 'new-task' },
     { key: 'new-meeting', label: 'New Meeting', hint: 'Start a note for a meeting', href: '/workflows/meeting', words: 'agenda call notes' },
+    { key: 'scope-project', label: 'Scope a Project', hint: 'AI proposes a new project from a brief', href: '/workflows/scope', words: 'brief email transcript call estimate milestones proposal plan project tasks' },
     { key: 'onboard-client', label: 'Onboard Client', hint: 'Set up a new client or project', href: '/workflows/onboarding', words: 'onboarding setup' }
   ];
   const goTo = pages.map(([label, href]) => ({ key: `page${href}`, label, hint: '', href }));

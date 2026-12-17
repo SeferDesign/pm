@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { Ruler } from 'lucide-react';
 import { getApiData, getLinks } from '../../../lib/api.js';
 import NewNoteButton from '../../../components/NewNoteButton.js';
 import { NotesSection } from '../../../components/PmNotesList.js';
@@ -16,6 +17,7 @@ import ProjectForm from '../../../components/ProjectForm.js';
 import ProjectNotifications from '../../../components/ProjectNotifications.js';
 import ProjectLaunchButtons from '../../../components/ProjectLaunchButtons.js';
 import TaskList from '../../../components/TaskList.js';
+import { Button } from '../../../components/ui/button.js';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '../../../components/ui/tabs.js';
 
 export const metadata = { title: 'Project' };
@@ -54,6 +56,7 @@ export default async function ProjectPage({ params, searchParams }) {
         </>
       )}>
         <NewTaskDialog client={{ slug: project.client_slug }} project={{ id: project.id }} />
+        <Button asChild size="sm" variant="outline"><Link href={`/workflows/scope?project=${project.id}`}><Ruler aria-hidden="true" /> Scope Work</Link></Button>
         <ProjectLaunchButtons project={project} />
       </PageHeading>
       <QuickLinks items={quickLinks([project], links)} />
