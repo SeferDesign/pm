@@ -104,7 +104,7 @@ export const tools = [
   },
   {
     name: 'list_task_comments', access: 'read', annotations: { readOnlyHint: true, openWorldHint: true }, title: 'A task\'s comments',
-    description: 'The comments on a GitHub, ClickUp or Linear task (or GitHub pull request), oldest first, read live from the source: who wrote each, when, and the text as Markdown. Jira tasks are not covered.',
+    description: 'The comments on a GitHub, ClickUp or Linear task (or GitHub pull request), oldest first, read live from the source: who wrote each, when, and the text as Markdown (by_ai is true for a comment the AI posted with the author account). Jira tasks are not covered.',
     input: { id: id('task') },
     request: ({ id: taskId }) => ({ path: `/tasks/${taskId}/comments` })
   },

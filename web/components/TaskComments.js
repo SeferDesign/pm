@@ -1,13 +1,14 @@
 'use client';
 
 import { useCallback, useEffect, useId, useState } from 'react';
-import { ChevronDown, MessageSquare } from 'lucide-react';
+import { Bot, ChevronDown, MessageSquare } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { linkTarget, plural, timeAgo } from '../lib/format.js';
 import Markdown from './Markdown.js';
 import MarkdownField from './MarkdownField.js';
 import { cn } from '../lib/utils.js';
+import { Badge } from './ui/badge.js';
 import { Button } from './ui/button.js';
 
 /** A round picture of who wrote it, or their first letter where the source gave none. */
@@ -17,15 +18,33 @@ function Avatar({ comment }) {
   return <span aria-hidden="true" className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-medium uppercase text-muted-foreground">{name.slice(0, 1)}</span>;
 }
 
+/**
+ * One comment. One the AI wrote (`by_ai`: it is posted with your account, so the source names you) is set apart so it is not taken for
+ * you: a colored border, a robot in place of your picture, "AI" with an Agent badge in place of your name, and a note that it was sent
+ * from your account.
+ */
 function Comment({ comment }) {
+  const ai = comment.by_ai;
+  const when = comment.url
+    ? <a href={comment.url} {...linkTarget(comment.url)} className="text-xs text-muted-foreground hover:text-foreground hover:underline" title="Open at its source">{timeAgo(comment.created_at)}</a>
+    : <span className="text-xs text-muted-foreground">{timeAgo(comment.created_at)}</span>;
   return (
-    <li className="grid gap-2 rounded-md border border-border bg-muted/20 p-3" data-testid="task-comment">
+    <li className={cn('grid gap-2 rounded-md border p-3', ai ? 'border-info/40 bg-info-soft/40' : 'border-border bg-muted/20')} data-testid="task-comment" data-by-ai={ai ? 'true' : undefined}>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm">
-        <Avatar comment={comment} />
-        <span className="font-medium">{comment.author || 'Someone'}</span>
-        {comment.url
-          ? <a href={comment.url} {...linkTarget(comment.url)} className="text-xs text-muted-foreground hover:text-foreground hover:underline" title="Open at its source">{timeAgo(comment.created_at)}</a>
-          : <span className="text-xs text-muted-foreground">{timeAgo(comment.created_at)}</span>}
+        {ai ? (
+          <>
+            <span aria-hidden="true" className="inline-flex size-6 shrink-0 items-center justify-center rounded-full bg-info-soft text-info"><Bot className="size-3.5" /></span>
+            <span className="font-medium">AI</span>
+            <Badge variant="info"><Bot aria-hidden="true" />Agent</Badge>
+            {comment.author ? <span className="text-xs text-muted-foreground" title={`Posted from ${comment.author}'s account`}>via {comment.author}</span> : null}
+          </>
+        ) : (
+          <>
+            <Avatar comment={comment} />
+            <span className="font-medium">{comment.author || 'Someone'}</span>
+          </>
+        )}
+        {when}
       </div>
       {comment.body.trim() ? <Markdown>{comment.body}</Markdown> : <p className="text-sm text-muted-foreground">No text.</p>}
     </li>

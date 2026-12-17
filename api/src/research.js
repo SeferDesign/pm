@@ -25,6 +25,9 @@ const signature = `_Start a reply with \`/ai\` ${aiSignature}._`;
 /** Whether a comment is one the AI posted. */
 export const isAiComment = (body) => String(body || '').includes(aiSignature);
 
+/** Whether a comment is certainly one the AI posted: it ends with the AI's own line, which a comment that merely quotes one does not. */
+export const postedByAi = (body) => String(body || '').trimEnd().endsWith(signature);
+
 const conversationKept = 12;
 const commentKept = 4000;
 

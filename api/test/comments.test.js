@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import inject from 'light-my-request';
 import { createApp } from '../src/app.js';
 import { MemoryStore } from '../test-support/memory-store.js';
+import { researchComment } from '../src/research.js';
 
 const auth = { authorization: 'Bearer t' };
 
@@ -96,4 +97,15 @@ test('a comment needs text, and sources pm cannot comment on are told so', async
   const refused = await add(jserver, 'Hi');
   assert.deepEqual([refused.statusCode, refused.json().error], [409, 'pm can\'t add comments to Jira tasks']);
   assert.equal(jira.calls.length, 0);
+});
+
+test('a comment the AI posted (it ends with the AI\'s own line) says by_ai; one that only quotes it does not', async () => {
+  const { app } = await setup('github', { external_id: 'acme/app#7', kind: 'issue', title: 'Bug' }, { githubToken: 'gh' });
+  const aiText = researchComment('Try Twenty');
+  const server = app(async () => ok([
+    { id: 1, body: aiText, user: { login: 'rob' }, created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z' },
+    { id: 2, body: `> ${aiText.split('\n').join('\n> ')}\n\nThanks, that helps`, user: { login: 'rob' }, created_at: '2026-01-02T00:00:00Z', updated_at: '2026-01-02T00:00:00Z' },
+    { id: 3, body: 'Plain', user: { login: 'ann' }, created_at: '2026-01-03T00:00:00Z', updated_at: '2026-01-03T00:00:00Z' }
+  ]));
+  assert.deepEqual((await list(server)).json().map((comment) => comment.by_ai), [true, false, false]);
 });
