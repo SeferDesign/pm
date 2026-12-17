@@ -603,11 +603,33 @@ struct ModelTests {
         #expect(mobile.pmProjects.isEmpty && mobile.finished && mobile.viaTeam.map(\.name) == ["Web team"])
         #expect(mobile.suggestedClient?.id == 3)
         #expect(found.initiatives.map { $0.client?.slug } == ["acme", nil])
+        #expect(found.limits == nil)
         let encoder = JSONEncoder()
         encoder.keyEncodingStrategy = .convertToSnakeCase
         let body = LinearClientBody(name: "Globex", linearInitiative: .init(id: "i2", name: "Globex", url: nil))
         let text = String(decoding: try encoder.encode(body), as: UTF8.self)
         #expect(text.contains("\"linear_initiative\":{") && text.contains("\"id\":\"i2\""))
+    }
+
+    @Test func aFreeLinearWorkspaceSaysHowFullItsIssueLimitIs() throws {
+        let json = #"""
+        {"connected":true,"projects":[],"initiatives":[],"problems":[],
+         "limits":[
+          {"id":"o1","workspace":"Sefer","account_id":4,"account":"rob","url_key":"sefer","plan":"free","seats":null,"trial_ends_at":null,"users":1,
+           "issue_count":202,"issue_limit":250,"issues_created":251,
+           "quotas":[{"key":"max-teams","name":"Teams","description":"Maximum number of active teams in the workspace.","limit":1000,"scope":"workspace"}],"note":null},
+          {"id":"o2","workspace":"Globex","plan":"business","issue_count":600,"issue_limit":null,"issues_created":900,"quotas":[],"note":"quotas: not allowed"}]}
+        """#
+        let found = try decoder.decode(LinearOverview.self, from: Data(json.utf8))
+        let (free, paid) = (try #require(found.limits?[0]), try #require(found.limits?[1]))
+        #expect(free.planName == "Free" && free.left == 48 && free.level == .ok)
+        #expect(free.quotas.first?.scopeLabel == "whole workspace")
+        #expect(paid.issueLimit == nil && paid.fraction == nil && paid.level == .ok && paid.planName == "Business")
+        var full = free
+        full.issueCount = 225
+        #expect(full.level == .near)
+        full.issueCount = 251
+        #expect(full.level == .full && full.left == 0 && full.fraction == 1)
     }
 
     /// Reads the running stack's real answers, so a change to the API shows up here. `PM_LIVE_API=1 make test`.

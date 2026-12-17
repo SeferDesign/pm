@@ -1,8 +1,8 @@
 import Link from 'next/link';
-import { Link2, Plus, RefreshCw } from 'lucide-react';
+import { Gauge, Link2, Plus, RefreshCw } from 'lucide-react';
 import { getApiData, getLinks } from '../../../lib/api.js';
 import { clientColor, linkTarget, plural, sourceUrl } from '../../../lib/format.js';
-import { newClientHref, newProjectHref } from '../../../lib/linear.js';
+import { issueUsage, newClientHref, newProjectHref, planName } from '../../../lib/linear.js';
 import BrandIcon from '../../../components/BrandIcon.js';
 import Notice from '../../../components/Notice.js';
 import { Badge } from '../../../components/ui/badge.js';
@@ -43,6 +43,54 @@ function ProjectState({ project }) {
   );
 }
 
+const quotaScope = { workspace: 'whole workspace', team: 'each team', project: 'each project', initiative: 'each initiative' };
+
+/** One workspace's plan and how full its issue limit is, with Linear's other limits under it. */
+function WorkspaceLimits({ workspace, several }) {
+  const usage = issueUsage(workspace);
+  return (
+    <li className="grid gap-2 px-3 py-3">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <BrandIcon source="linear" />
+        <span className="font-medium">{workspace.workspace}</span>
+        <Badge variant={workspace.plan === 'free' ? 'outline' : 'secondary'}>{planName(workspace.plan)} plan</Badge>
+        {workspace.trial_ends_at ? <span className="text-xs text-muted-foreground">Trial ends {new Date(workspace.trial_ends_at).toLocaleDateString()}</span> : null}
+        {several && workspace.account ? <span className="text-xs text-muted-foreground">{workspace.account}</span> : null}
+      </div>
+      {usage ? (
+        <div className="grid gap-1.5">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm">
+            <span>{workspace.issue_count} of {workspace.issue_limit} open issues</span>
+            <span className={usage.level === 'full' ? 'font-medium text-danger' : usage.level === 'near' ? 'font-medium text-warning' : 'text-muted-foreground'}>
+              {usage.level === 'full' ? 'At the limit: Linear will not let you add more' : `${usage.left} left`}
+            </span>
+          </div>
+          <div role="meter" aria-label={`${workspace.workspace} open issues`} aria-valuemin={0} aria-valuemax={workspace.issue_limit} aria-valuenow={Math.min(workspace.issue_count, workspace.issue_limit)} className="h-1.5 overflow-hidden rounded-full bg-muted">
+            <div className={`h-full rounded-full ${usage.level === 'full' ? 'bg-danger' : usage.level === 'near' ? 'bg-warning' : 'bg-info'}`} style={{ width: `${usage.percent}%` }} />
+          </div>
+          <p className="text-xs text-muted-foreground">Archived issues do not count. {workspace.issues_created ? `${workspace.issues_created} made in all.` : ''}</p>
+        </div>
+      ) : (
+        <p className="text-sm text-muted-foreground">{plural(workspace.issue_count, 'open issue')}. This plan has no issue limit.</p>
+      )}
+      {workspace.quotas.length ? (
+        <details className="text-sm">
+          <summary className="cursor-pointer text-muted-foreground hover:text-foreground">Other limits ({workspace.quotas.length})</summary>
+          <ul className="mt-2 grid gap-1">
+            {workspace.quotas.map((quota) => (
+              <li key={quota.key} className="flex flex-wrap items-baseline justify-between gap-x-3">
+                <span>{quota.name} <span className="text-xs text-muted-foreground">{quotaScope[quota.scope] ?? quota.scope}</span></span>
+                <span className="tabular-nums text-muted-foreground">{quota.limit.toLocaleString('en-US')}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      ) : null}
+      {workspace.note ? <p className="text-xs text-muted-foreground">Other limits could not be read: {workspace.note}</p> : null}
+    </li>
+  );
+}
+
 export default async function LinearPage({ searchParams }) {
   const { show, refresh } = await searchParams;
   const [{ data, error }, links] = await Promise.all([getApiData(`/linear/overview${refresh ? '?refresh=true' : ''}`), getLinks()]);
@@ -70,6 +118,17 @@ export default async function LinearPage({ searchParams }) {
             <Link href="/connections/linear?show=waiting" className={waiting ? 'font-semibold' : 'text-muted-foreground hover:text-foreground'}>Not in pm yet</Link>
           </nav>
           {data.problems.length ? <ul className="grid gap-1 text-sm text-danger">{data.problems.map((problem) => <li key={problem}>{problem}</li>)}</ul> : null}
+          {data.limits?.length ? (
+            <section className="grid gap-3">
+              <div className="section-heading">
+                <h2 className="inline-flex items-center gap-2"><Gauge className="size-4" aria-hidden="true" /> Limits</h2>
+                <span className="section-note">What each workspace&apos;s plan allows</span>
+              </div>
+              <ul className="grid divide-y rounded-lg border">
+                {data.limits.map((workspace) => <WorkspaceLimits key={workspace.id} workspace={workspace} several={data.limits.length > 1} />)}
+              </ul>
+            </section>
+          ) : null}
           <section className="grid gap-3">
             <div className="section-heading">
               <h2>Projects</h2>

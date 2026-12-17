@@ -280,6 +280,47 @@ export async function listLinearProjects(credentials, { fetch = globalThis.fetch
   return { projects: items, problems };
 }
 
+/** Linear's Free plan holds 250 issues (archived ones do not count). Linear's API does not report it, so it is written here. */
+export const linearFreeIssueLimit = 250;
+
+/**
+ * What each connected Linear workspace allows: its plan, how many issues are open in it against the plan's limit, and
+ * Linear's own resource quotas (labels, views, ...). Only the Free plan limits issues, and Linear's API does not say so:
+ * a workspace with no subscription and no trial gets `linearFreeIssueLimit`. The quotas are read separately, so a token
+ * that cannot read them still shows the plan.
+ */
+export async function listLinearLimits(credentials, { fetch = globalThis.fetch, refresh = false } = {}) {
+  const load = async (token) => {
+    const data = await linearQuery(`{
+        viewer { organization { id name urlKey createdIssueCount userCount trialEndsAt subscription { type seats } } }
+        teams(first: 100) { nodes { issueCount } }
+      }`, {}, { token, fetch, what: 'Linear workspace' });
+    const organization = data.viewer.organization;
+    const trial = Boolean(organization.trialEndsAt) && new Date(organization.trialEndsAt) > new Date();
+    const plan = organization.subscription?.type || (trial ? 'trial' : 'free');
+    let quotas = [];
+    let note = null;
+    try {
+      const found = await linearQuery('{ quotas(first: 100) { nodes { key name description limit scope } } }', {}, { token, fetch, what: 'Linear limits' });
+      quotas = found.quotas.nodes.map((quota) => ({ key: quota.key, name: quota.name, description: quota.description || null, limit: quota.limit, scope: quota.scope }));
+    } catch (error) {
+      note = error.message;
+    }
+    return [{
+      id: organization.id, workspace: organization.name, url_key: organization.urlKey || null,
+      plan, seats: organization.subscription?.seats ?? null, trial_ends_at: trial ? organization.trialEndsAt : null,
+      users: organization.userCount ?? null,
+      issue_count: data.teams.nodes.reduce((sum, team) => sum + (team.issueCount || 0), 0),
+      issue_limit: plan === 'free' ? linearFreeIssueLimit : null,
+      issues_created: organization.createdIssueCount ?? null,
+      quotas, note
+    }];
+  };
+  const { items, problems } = await gather(credentials, 'linear-limits', refresh, load, (workspace) => workspace.id);
+  items.sort((left, right) => left.workspace.localeCompare(right.workspace));
+  return { limits: items, problems };
+}
+
 /** Test hook: forget everything cached. */
 export function clearDirectoryCache() {
   cache.clear();
