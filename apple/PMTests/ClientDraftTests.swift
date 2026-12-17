@@ -91,4 +91,16 @@ struct ClientDraftTests {
         draft.retainerHours = "7,5"
         #expect(draft.retainerHoursValue == 7.5)
     }
+
+    @Test func aClientsStatusIsKeptAndSent() throws {
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        #expect(ClientDraft().status == "active")
+        let found = try decoder.decode(Client.self, from: Data(#"{"id":1,"slug":"acme","name":"Acme","status":"paused"}"#.utf8))
+        var draft = ClientDraft(found)
+        #expect(draft.status == "paused")
+        draft.status = "done"
+        let body = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(draft.body())) as? [String: Any])
+        #expect(body["status"] as? String == "done")
+    }
 }

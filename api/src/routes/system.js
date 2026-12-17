@@ -50,7 +50,7 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
     const credentials = await credentialsNow();
     if (!credentials.biz.length) return { connected: false, clients: [] };
     const found = await readWithCredentials(credentials.biz, (token) => listBizClients(token, { oauth, fetch }), { what: 'Biz' }).catch((error) => fail(502, error.message));
-    const ours = await store.listClients({ includeArchived: true });
+    const ours = await store.listClients({ status: 'all' });
     const linked = new Map(ours.filter((client) => client.biz_client_id).map((client) => [client.biz_client_id, client]));
     const unlinked = ours.filter((client) => !client.biz_client_id);
     return {
@@ -69,7 +69,7 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
     const { connected, clients } = await bizClients();
     if (!connected) fail(409, 'Connect Biz under Accounts first');
     const wanted = Array.isArray(req.body?.ids) ? new Set(req.body.ids.map(String)) : null;
-    const unlinked = (await store.listClients({ includeArchived: true })).filter((client) => !client.biz_client_id);
+    const unlinked = (await store.listClients({ status: 'all' })).filter((client) => !client.biz_client_id);
     const created = [];
     const linked = [];
     for (const bizClient of clients.filter((item) => !item.client && (!wanted || wanted.has(item.id)))) {

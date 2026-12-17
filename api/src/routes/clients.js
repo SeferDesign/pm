@@ -4,12 +4,17 @@ import { readWithCredentials } from '../accounts.js';
 import { dayOf } from '../planning/time.js';
 import { loadPlanning, planningZone } from '../planning/settings.js';
 import { readRetainer, readRetainers } from '../retainers.js';
+import { clientStatuses } from '../db/store.js';
 import { clientInput, fail, projectInput, text } from './inputs.js';
 
 export function clientsRoutes({ credentialsNow, fetch, findClient, makeRepo, oauth, prepareRepo, repoLabel, store, sync, useBiz, v1 }) {
   // --------------------------------------------------------------------------------------------------------- clients
 
-  v1.get('/clients', async (req, res) => res.json(await store.listClients({ includeArchived: req.query.archived === 'true' })));
+  // `?status=active|paused|done|all` narrows the list; left out, it is every client that is not done (what pickers offer).
+  v1.get('/clients', async (req, res) => {
+    const status = req.query.status === undefined || req.query.status === '' ? undefined : req.query.status === 'all' || clientStatuses.includes(req.query.status) ? req.query.status : fail(400, `Status must be one of ${clientStatuses.join(', ')}, or all`);
+    res.json(await store.listClients({ status }));
+  });
   /** A Linear initiative picked without its color (the CLI, the Mac and iPhone apps) gets Linear's, so the client can follow it. Best effort. */
   async function withInitiativeColor(input) {
     const tie = input.linear_initiative;

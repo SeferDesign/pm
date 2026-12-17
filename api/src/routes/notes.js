@@ -16,7 +16,7 @@ export function notesRoutes({ agentStatus, findClient, findProject, findTask, st
     const taskIds = [...new Set(notes.map((note) => note.task_id).filter(Boolean))];
     return {
       synced: (await readNotesSync())?.synced ?? null,
-      clients: await store.listClients({ includeArchived: true }),
+      clients: await store.listClients({ status: 'all' }),
       projects: await store.listProjects({ status: 'all' }),
       tasks: await store.tasksByIds(taskIds)
     };

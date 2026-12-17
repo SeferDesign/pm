@@ -107,7 +107,7 @@ async function syncRemote(store, source, { projects, read, scopeOf, now, partial
  * in the tie changes; a color picked in pm (the client's own) is left alone and still wins.
  */
 export async function refreshInitiativeColors(store, linearCredentials, { fetch }) {
-  const tied = (await store.listClients({ includeArchived: true })).filter((client) => client.linear_initiative?.id);
+  const tied = (await store.listClients({ status: 'all' })).filter((client) => client.linear_initiative?.id);
   if (!tied.length || !linearCredentials.length) return 0;
   const { initiatives } = await listLinearInitiatives(linearCredentials, { fetch, refresh: true });
   let changed = 0;

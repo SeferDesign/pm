@@ -42,7 +42,7 @@ export class MemoryStore {
     return this.clients.find((client) => client.biz_client_id === String(bizClientId)) ?? null;
   }
   async createClient(input) {
-    const client = { id: this.clients.length + 1, color: null, archived: false, rhythm: null, retainer_hours: null, retainer_period: 'monthly', ...input };
+    const client = { id: this.clients.length + 1, color: null, status: 'active', rhythm: null, retainer_hours: null, retainer_period: 'monthly', ...input };
     this.clients.push(client);
     return client;
   }
@@ -50,8 +50,8 @@ export class MemoryStore {
     Object.assign(await this.getClient(id), input);
     return this.getClient(id);
   }
-  async listClients() {
-    return this.clients;
+  async listClients({ status } = {}) {
+    return this.clients.filter((client) => (status === 'all' ? true : status ? client.status === status : client.status !== 'done'));
   }
 
   async getProject(ref) {

@@ -251,6 +251,27 @@ test('opening a pull request is off by default, can be turned on for a client, a
   assert.match(await prompt(), /open a pull request/);
 });
 
+test('a client has a status like a project, and the list can be narrowed to one', async () => {
+  const { app, store } = await setup();
+  await store.createClient({ slug: 'globex', name: 'Globex' });
+  await store.createClient({ slug: 'initech', name: 'Initech' });
+  const names = async (query = '') => (await inject(app, { url: `/v1/clients${query}`, headers: auth })).json().map((client) => client.slug);
+  assert.equal((await inject(app, { url: '/v1/clients/acme', headers: auth })).json().status, 'active');
+  const paused = await inject(app, { method: 'PATCH', url: '/v1/clients/globex', headers: auth, payload: { status: 'paused' } });
+  assert.equal(paused.json().status, 'paused');
+  assert.equal((await inject(app, { method: 'PATCH', url: '/v1/clients/initech', headers: auth, payload: { status: 'done' } })).json().status, 'done');
+  // Left out, the list is every client that is not done (what pickers offer); a status narrows it, and all adds the done ones.
+  assert.deepEqual(await names(), ['acme', 'globex']);
+  assert.deepEqual(await names('?status=active'), ['acme']);
+  assert.deepEqual(await names('?status=paused'), ['globex']);
+  assert.deepEqual(await names('?status=done'), ['initech']);
+  assert.deepEqual(await names('?status=all'), ['acme', 'globex', 'initech']);
+  assert.equal((await inject(app, { url: '/v1/clients?status=gone', headers: auth })).statusCode, 400);
+  const bad = await inject(app, { method: 'PATCH', url: '/v1/clients/acme', headers: auth, payload: { status: 'archived' } });
+  assert.equal(bad.statusCode, 400);
+  assert.match(bad.json().error, /Status must be one of active, paused, done/);
+});
+
 test('merging when done is off by default and is a per-project choice that changes the prompt', async () => {
   const { app } = await setup();
   const prompt = async () => (await inject(app, { url: '/v1/tasks/1', headers: auth })).json().prompt;

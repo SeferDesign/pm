@@ -2,13 +2,14 @@ import { presentClient, clientRow, countColumns } from './shared.js';
 
 // Clients: part of the flat MySqlStore API (see ../store.js).
 export const clientsMethods = {
-  async listClients({ includeArchived = false } = {}) {
+  /** Clients by name. `status` is active, paused or done for just those, 'all' for every one; left out, it is every client not done. */
+  async listClients({ status } = {}) {
     const rows = await this.query(`SELECT c.*,
         (SELECT COUNT(*) FROM projects p WHERE p.client_id = c.id AND p.status = 'active') AS project_count,
         ${countColumns}
       FROM clients c LEFT JOIN tasks t ON t.client_id = c.id
-      ${includeArchived ? '' : 'WHERE c.archived = FALSE'}
-      GROUP BY c.id ORDER BY c.name`);
+      ${status === 'all' ? '' : status ? 'WHERE c.status = ?' : "WHERE c.status <> 'done'"}
+      GROUP BY c.id ORDER BY FIELD(c.status, 'active', 'paused', 'done'), c.name`, status && status !== 'all' ? [status] : []);
     return rows.map(presentClient);
   },
 

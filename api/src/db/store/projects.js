@@ -3,7 +3,7 @@ import { isoTime, clientColorSql, presentProject, projectRow, countColumns } fro
 // Projects: part of the flat MySqlStore API (see ../store.js).
 export const projectsMethods = {
   async listProjects({ clientId, status, q } = {}) {
-    const where = ['c.archived = FALSE'];
+    const where = ["c.status <> 'done'"];
     const values = [];
     if (clientId) { where.push('p.client_id = ?'); values.push(clientId); }
     if (status && status !== 'all') { where.push('p.status = ?'); values.push(status); }
@@ -65,6 +65,6 @@ export const projectsMethods = {
   /** Projects with a GitHub repository, ClickUp lists or Linear teams to read. */
   async projectsWithRemoteSources() {
     return (await this.query(`SELECT p.* FROM projects p JOIN clients c ON c.id = p.client_id
-      WHERE c.archived = FALSE AND p.status <> 'done' AND (JSON_LENGTH(p.github_repos) > 0 OR JSON_LENGTH(p.clickup_targets) > 0 OR JSON_LENGTH(p.linear_targets) > 0 OR JSON_LENGTH(p.jira_targets) > 0 OR JSON_LENGTH(p.bitbucket_repos) > 0)`)).map(presentProject);
+      WHERE c.status <> 'done' AND p.status <> 'done' AND (JSON_LENGTH(p.github_repos) > 0 OR JSON_LENGTH(p.clickup_targets) > 0 OR JSON_LENGTH(p.linear_targets) > 0 OR JSON_LENGTH(p.jira_targets) > 0 OR JSON_LENGTH(p.bitbucket_repos) > 0)`)).map(presentProject);
   },
 };

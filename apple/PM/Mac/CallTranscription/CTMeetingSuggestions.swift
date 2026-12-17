@@ -126,7 +126,7 @@ nonisolated enum MeetingMatcher {
     static func place(for meeting: CalendarMeeting, clients: [Client], projects: [Project]) -> MeetingPlace? {
         let title = words(meeting.title)
         let text = words(meeting.description ?? "")
-        let live = clients.filter { $0.archived != true }
+        let live = clients.filter { ($0.status ?? "active") != "done" }
         var best: [(client: Client, total: Int, project: Project?, reason: String)] = []
         for client in live {
             var own = score([client.name, client.slug.replacingOccurrences(of: "-", with: " ")], title: title, text: text, minimum: 3)
@@ -178,7 +178,7 @@ nonisolated enum MeetingPlaceModel {
         if let text = meeting.description, !text.isEmpty { lines.append("Invitation: \(text.prefix(500))") }
         lines.append("")
         lines.append("Clients (slug: name):")
-        for client in clients.filter({ $0.archived != true }).prefix(60) {
+        for client in clients.filter({ ($0.status ?? "active") != "done" }).prefix(60) {
             lines.append("- \(client.slug): \(client.name)")
             for project in projects.filter({ $0.clientSlug == client.slug }).prefix(8) {
                 let about = project.description.map { " (\($0.prefix(80)))" } ?? ""
@@ -216,10 +216,10 @@ nonisolated enum MeetingPlaceModel {
     static func checked(_ answer: MeetingPlaceAnswer, clients: [Client], projects: [Project]) -> MeetingPlace? {
         let reason = answer.reason.trimmingCharacters(in: .whitespacesAndNewlines)
         if let project = projects.first(where: { $0.id == answer.project }), let slug = project.clientSlug,
-           clients.contains(where: { $0.slug == slug && $0.archived != true }), answer.client.isEmpty || answer.client == slug {
+           clients.contains(where: { $0.slug == slug && ($0.status ?? "active") != "done" }), answer.client.isEmpty || answer.client == slug {
             return MeetingPlace(client: slug, project: project.id, reason: reason)
         }
-        if clients.contains(where: { $0.slug == answer.client && $0.archived != true }) {
+        if clients.contains(where: { $0.slug == answer.client && ($0.status ?? "active") != "done" }) {
             return MeetingPlace(client: answer.client, project: nil, reason: reason)
         }
         return nil

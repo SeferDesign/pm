@@ -35,7 +35,7 @@ struct ClientFormView: View {
             }
             .padding(12)
         }
-        .frame(width: 460, height: 600)
+        .frame(width: 460, height: 640)
         #else
         NavigationStack {
             form
@@ -52,9 +52,12 @@ struct ClientFormView: View {
         Form {
             Section {
                 TextField("Name", text: $draft.name)
+                LabeledContent("Status") {
+                    RichMenuPicker(selection: $draft.status, options: ClientDraft.statuses.map { .init($0, $0.capitalized, mark: .color($0 == "active" ? Theme.success : $0 == "paused" ? .orange : Theme.tertiary)) })
+                }
                 LabeledContent("Color") { ColorField(hex: $draft.color) }
             } footer: {
-                Text("The color marks the client's tasks and projects across pm.")
+                Text("The Clients page lists active clients unless you pick another status. A done client, with its projects and tasks, is hidden everywhere else. The color marks the client's tasks and projects across pm.")
             }
             Section {
                 FlowLayout(spacing: 6) {
