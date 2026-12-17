@@ -1,0 +1,110 @@
+'use client';
+
+import { useState } from 'react';
+import Link from 'next/link';
+import { CalendarClock, TriangleAlert } from 'lucide-react';
+import { dayLabel } from '../lib/plan.js';
+import { plural } from '../lib/format.js';
+import { cn } from '../lib/utils.js';
+import CapacityWarning from './CapacityWarning.js';
+import NoDueDateList from './NoDueDateList.js';
+import TaskList from './TaskList.js';
+import { Button } from './ui/button.js';
+import WorkflowSteps from './workflow/WorkflowSteps.js';
+
+const steps = [{ key: 'ahead', title: 'The week ahead' }, { key: 'decide', title: 'Decisions' }, { key: 'plan', title: 'Plan the week' }];
+const weekday = (day) => dayLabel(day).split(',')[0];
+const hoursText = (minutes) => `${Math.round(minutes / 6) / 10}h`.replace(/\.0h$/, 'h');
+
+function Heading({ children, count }) {
+  return <h2 className="text-sm font-medium text-muted-foreground">{children}{count === undefined ? null : <span className="ml-1 font-normal">{count}</span>}</h2>;
+}
+
+/** One day of the week: its events, what is due, and how full it is. */
+function DayCard({ day }) {
+  const share = day.capacity_minutes ? Math.min(100, Math.round((day.planned_minutes / day.capacity_minutes) * 100)) : 0;
+  return (
+    <li className={cn('grid gap-1 rounded-md border bg-card px-3 py-2 text-sm', day.overbooked ? 'border-amber-500/60' : 'border-border', !day.working && 'opacity-60')} data-testid="week-day" data-overbooked={day.overbooked || undefined}>
+      <div className="flex items-center justify-between gap-2"><span className="font-medium">{weekday(day.day)}</span><span className="text-xs text-muted-foreground">{dayLabel(day.day).split(', ')[1]}</span></div>
+      {day.working ? (
+        <>
+          <div className="h-1.5 overflow-hidden rounded-full bg-muted" aria-hidden="true"><div className={cn('h-full rounded-full', day.overbooked ? 'bg-amber-500' : 'bg-primary/70')} style={{ width: `${share}%` }} /></div>
+          <div className="text-xs text-muted-foreground tabular-nums">{hoursText(day.planned_minutes)} of {hoursText(day.capacity_minutes)}{day.overbooked ? ' · over' : ''}</div>
+        </>
+      ) : <div className="text-xs text-muted-foreground">Day off</div>}
+      <div className="text-xs text-muted-foreground">{plural(day.events, 'event')} · {day.due} due</div>
+    </li>
+  );
+}
+
+/**
+ * Start of Week: three steps. The week ahead (each day, its events and what it holds, and the days booked past what they hold), the decisions
+ * (what is behind, the follow-ups waiting for you, tasks that need a due date and the retainers that need a look) and the planner, which
+ * the last step opens for the week. Everything on the way is done where it is (a task's own menu, the due date button, the overbooking one).
+ */
+export default function StartOfWeek({ kickoff, links, retainers }) {
+  const [step, setStep] = useState('ahead');
+  const [reached, setReached] = useState('ahead');
+  const go = (key) => { setStep(key); setReached((was) => (steps.findIndex((item) => item.key === key) > steps.findIndex((item) => item.key === was) ? key : was)); };
+  const events = kickoff.events.filter((event) => !event.all_day);
+  const settled = kickoff.overdue.length + kickoff.follow_ups.length + kickoff.no_due_date.length;
+  const planLink = `/plan?kind=week&date=${kickoff.week.start}`;
+
+  return (
+    <WorkflowSteps steps={steps} current={step} reached={reached} onGo={go}
+      finish={<Button asChild><Link href={planLink}><CalendarClock aria-hidden="true" /> {kickoff.plan ? 'Open the week\'s plan' : 'Plan the week'}</Link></Button>}>
+      {step === 'ahead' ? (
+        <>
+          <ul className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">{kickoff.days.map((day) => <DayCard key={day.day} day={day} />)}</ul>
+          <CapacityWarning warnings={kickoff.capacity.warnings} />
+          <section className="grid gap-2">
+            <Heading count={events.length}>Meetings and events</Heading>
+            {events.length ? (
+              <ul className="grid gap-1 text-sm" data-testid="week-events">
+                {events.slice(0, 30).map((event) => (
+                  <li key={`${event.key}-${event.days[0]}`} className="flex gap-3"><span className="w-28 shrink-0 text-muted-foreground tabular-nums">{weekday(event.days[0])} {event.start_local.slice(11)}</span><span className="min-w-0 truncate">{event.title}</span></li>
+                ))}
+              </ul>
+            ) : <p className="rounded-lg border border-dashed border-border px-4 py-4 text-sm text-muted-foreground">Nothing on your calendars this week{kickoff.problems.length ? `: ${kickoff.problems[0]}` : '.'}</p>}
+          </section>
+          <section className="grid gap-2">
+            <Heading count={kickoff.due.length}>Due this week</Heading>
+            <TaskList tasks={kickoff.due} links={links} empty="Nothing is due this week." />
+          </section>
+        </>
+      ) : null}
+      {step === 'decide' ? (
+        <>
+          <p className="text-sm text-muted-foreground">{settled ? `${plural(settled, 'thing')} to settle before the week is planned.` : 'Nothing is behind, and nothing is waiting for you.'} Each row has its own menu: finish it, snooze it, plan it for a day.</p>
+          <section className="grid gap-2">
+            <Heading count={kickoff.overdue.length}>Overdue</Heading>
+            <TaskList tasks={kickoff.overdue} links={links} highlight empty="Nothing is overdue." />
+          </section>
+          <section className="grid gap-2">
+            <Heading count={kickoff.follow_ups.length}>Follow up and replies</Heading>
+            <TaskList tasks={kickoff.follow_ups} links={links} empty="No follow-up is due this week." />
+            {kickoff.waiting.length ? <p className="text-xs text-muted-foreground">{plural(kickoff.waiting.length, 'more task')} waiting on someone, with no follow-up this week.</p> : null}
+          </section>
+          <section className="grid gap-2">
+            <Heading count={kickoff.no_due_date.length}>Planned with no due date</Heading>
+            <NoDueDateList tasks={kickoff.no_due_date} week={kickoff.week} />
+          </section>
+          <section className="grid gap-2">
+            <Heading>Retainers that need a look</Heading>
+            {retainers}
+          </section>
+        </>
+      ) : null}
+      {step === 'plan' ? (
+        <section className="grid max-w-2xl gap-3 text-sm">
+          <p>
+            {kickoff.plan
+              ? `A plan for this week exists (${kickoff.plan.status === 'locked' ? 'booked on your calendar' : 'a draft, not booked yet'}). Open it to look it over, change it or book it.`
+              : 'The planner makes the week\'s plan from your calendars and tasks, around the meetings above. You approve it, or edit it first; nothing reaches your calendar until you book it.'}
+          </p>
+          {kickoff.capacity.warnings.length ? <p className="flex items-center gap-2 text-amber-700 dark:text-amber-400"><TriangleAlert className="size-4" aria-hidden="true" /> {plural(kickoff.capacity.warnings.length, 'day')} still booked past what it holds. The planner will work around that, or go back and push the work out.</p> : null}
+        </section>
+      ) : null}
+    </WorkflowSteps>
+  );
+}

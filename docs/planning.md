@@ -66,6 +66,13 @@ with the MCP server's `update_client`. With none, a client's work can go on any 
   so say in the plan's instruction if it should be strict. The quick plan is always the baseline.
 - A task you add to a plan by hand goes where there is room: the rhythm is for what the planner chooses.
 
+## Paused clients
+
+A client whose status is **Paused** (set by hand, or by the Hand off / pause a client workflow, see [workflows.md](workflows.md)) is not planned: its tasks are
+left out of the planner's candidates, of the overbooking warnings (so they hold no time in a day or week) and of the retainer notifications (a retainer
+behind pace is not news while the client is paused). Nothing is hidden: its tasks are still listed on Tasks, Upcoming and the client's page, and a task you
+add to a plan by hand is planned as usual. Set the client back to Active and it is planned again.
+
 ## Overbooking
 
 pm warns when a day (or a week) has more planned in it than the working day holds, for example *Thursday has 9h planned in a 6h day, and
@@ -144,6 +151,13 @@ A task its source starts again (a monthly ClickUp task, or a Linear one made by 
 the next week: what got **done**, what **slipped** (planned or due before today and still open), what is **in progress** and what is
 **coming up**, grouped by client, for the last 7, 14 or 30 days, with the same thing as Markdown to copy into an update. A client's own
 page has the same for one client under *Summary*. In the Mac launcher it is *Weekly Review*, under Agenda.
+
+## Starting the week
+
+**Start of Week** (Routine; web, Mac, iPhone and iPad; the `get_week_kickoff` MCP tool) is the look-ahead before the week planner: the week's
+days with their meetings and due tasks, the days that are overbooked, what is overdue or waiting for a follow-up, tasks that have no due date
+and the retainers behind pace, then a button to the week planner. See [workflows.md](workflows.md#start-of-week). On a Monday the Mac launcher's
+empty state says *It's Monday: plan the week* until the week has a plan.
 
 ## Sweeping follow-ups
 

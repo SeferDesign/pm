@@ -15,7 +15,7 @@ enum ConnectionsTab: String, CaseIterable, Identifiable {
 }
 
 enum Route: String, CaseIterable, Hashable, Identifiable {
-    case today, attention, inProgress, plan, upcoming, review, wrapup, agentRuns, usage, tasks, notes, projects, clients, onboarding, meeting, waitingSweep, connections, linear
+    case today, attention, inProgress, startOfWeek, clientPause, plan, upcoming, review, wrapup, agentRuns, usage, tasks, notes, projects, clients, onboarding, meeting, waitingSweep, connections, linear
 
     var id: String { rawValue }
 
@@ -26,7 +26,7 @@ enum Route: String, CaseIterable, Hashable, Identifiable {
     static func work(needsAttention: Bool, selected: Route) -> [Route] {
         needsAttention || selected == .attention ? [.today, .attention, .inProgress, .upcoming] : work
     }
-    static let routine: [Route] = [.plan, .wrapup, .review]
+    static let routine: [Route] = [.startOfWeek, .plan, .wrapup, .review]
     static let library: [Route] = [.tasks, .projects, .clients, .notes]
     static let system: [Route] = [.agentRuns, .usage, .connections]
     static let sidebarOrder: [Route] = work + routine + library + system
@@ -36,6 +36,7 @@ enum Route: String, CaseIterable, Hashable, Identifiable {
         case .today: "Today"
         case .attention: "Needs Me"
         case .inProgress: "In Progress"
+        case .startOfWeek: "Start of Week"
         case .plan: "Plan"
         case .upcoming: "Upcoming"
         case .review: "Weekly Review"
@@ -47,6 +48,7 @@ enum Route: String, CaseIterable, Hashable, Identifiable {
         case .projects: "Projects"
         case .clients: "Clients"
         case .onboarding: "Onboard Client"
+        case .clientPause: "Hand Off or Pause a Client"
         case .meeting: "New Meeting"
         case .waitingSweep: "Sweep Follow-ups"
         case .connections: "Connections"
@@ -59,6 +61,7 @@ enum Route: String, CaseIterable, Hashable, Identifiable {
         case .today: "calendar-check"
         case .attention: "bell"
         case .inProgress: "circle-dot"
+        case .startOfWeek: "sunrise"
         case .plan: "calendar-clock"
         case .upcoming: "calendar-days"
         case .review: "clipboard-check"
@@ -70,6 +73,7 @@ enum Route: String, CaseIterable, Hashable, Identifiable {
         case .projects: "folder-kanban"
         case .clients: "users"
         case .onboarding: "rocket"
+        case .clientPause: "circle-pause"
         case .meeting: "handshake"
         case .waitingSweep: "hourglass"
         case .connections: "plug"
@@ -81,7 +85,7 @@ enum Route: String, CaseIterable, Hashable, Identifiable {
     /// Sweep Follow-ups to Needs Me and Linear to Connections.
     var sidebarItem: Route {
         switch self {
-        case .onboarding: .clients
+        case .onboarding, .clientPause: .clients
         case .meeting: .notes
         case .waitingSweep: .attention
         case .linear: .connections
@@ -101,6 +105,8 @@ final class AppRouter {
         case client(String)
         /// A note written in pm, by id.
         case note(Int)
+        /// A meeting note's follow-through (its action items, a recap), pushed on Notes.
+        case followUp(Int)
         /// A task opened as a page, pushed onto the page it was opened from (Settings → Open a task → As a page).
         case task(Int)
         /// A page of the iPhone's More tab, pushed so that the stack's own Back button returns to the list.
@@ -156,6 +162,8 @@ final class AppRouter {
     var path: [Destination] = [] {
         didSet { if path != oldValue { selectedPullRequest = nil } }
     }
+    /// The client the Hand Off or Pause a Client page starts on (a client's page, the launcher). Whatever opens the page sets it, or clears it; the page only reads it, so it survives the page being drawn again.
+    var clientPauseSlug: String?
     /// The tab the Connections page shows (`seferpm://sources` and `seferpm://accounts` choose one).
     var connectionsTab = ConnectionsTab.sources
     var selectedTaskID: Int? {
@@ -223,7 +231,7 @@ final class AppRouter {
         switch destination {
         case .project: route = .projects
         case .client: route = .clients
-        case .note: route = .notes
+        case .note, .followUp: route = .notes
         case .task(let id): openTask(id); return
         case .route(let route): show(route); return
         }

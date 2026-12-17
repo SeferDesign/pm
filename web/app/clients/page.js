@@ -27,6 +27,7 @@ export default async function ClientsPage({ searchParams }) {
   return (
     <>
       <PageHeading title="Clients" description="Each client has its projects, retainer and notes.">
+        <Button asChild size="sm" variant="outline"><Link href="/workflows/client-pause"><CirclePause aria-hidden="true" /> Hand Off or Pause</Link></Button>
         <Button asChild size="sm" variant="outline"><Link href="/workflows/onboarding"><Rocket aria-hidden="true" /> Onboard Client</Link></Button>
         <Button asChild size="sm"><Link href="/clients/new"><Plus aria-hidden="true" /> Add Client</Link></Button>
       </PageHeading>

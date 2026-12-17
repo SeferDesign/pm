@@ -51,10 +51,13 @@ export const tasksMethods = {
    * wider than the truth (a waiting task is not overdue): attention.js narrows it with `attentionOf`.
    * The Tasks page's own filters (task-filters.js): `due` (overdue, today, week or none, as of `today`, a day), `priority`, `assignee` (a name,
    * or `none`), `unplanned` (no day planned for it) and `sort` (due, updated, priority or title, which replaces the usual order).
+   * `activeClients` keeps only the tasks of clients that are active (not paused): what planning and the capacity warnings read.
    */
-  async listTasks({ clientId, projectId, source, state = 'open', focus, q, scheduled, finishedSince, kind, linkedPullRequests = false, agents = false, agentsWaiting = false, assigned = false, attention = null, stale = null, due, today = localToday(), priority, assignee, unplanned = false, sort, limit = 500 } = {}) {
+  async listTasks({ clientId, projectId, source, state = 'open', focus, q, scheduled, finishedSince, kind, linkedPullRequests = false, agents = false, agentsWaiting = false, assigned = false, attention = null, stale = null, due, today = localToday(), priority, assignee, unplanned = false, sort, limit = 500, activeClients = false } = {}) {
     const where = ["c.status <> 'done'", "(p.id IS NULL OR p.status <> 'done')"];
     const values = [];
+    // Planning leaves out the tasks of a client that is paused (a holiday, a handed-over or wound-down retainer).
+    if (activeClients) where.push("c.status = 'active'");
     if (attention) {
       where.push("t.state IN ('open', 'active') AND (t.hold = 'in_review' OR t.status LIKE '%review%' OR t.status LIKE '%qa%' OR t.status LIKE '%approval%' OR t.planned_for < ? OR t.due_date < ? OR t.follow_up_on <= ? OR (t.hold = 'waiting' AND t.hold_since IS NOT NULL AND t.last_comment_at > t.hold_since AND NOT COALESCE(t.last_comment_mine, FALSE)))");
       values.push(attention, attention, attention);

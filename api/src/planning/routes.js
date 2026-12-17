@@ -3,6 +3,7 @@ import { Router } from 'express';
 import { addDays, dayOf, formatLocal, isDay, localeOf, mondayOf, parseLocal } from './time.js';
 import { describeRules } from './rule-list.js';
 import { carryOver, dayWrapup } from './wrapup.js';
+import { weekKickoff } from './kickoff.js';
 import { calendarsFor, loadPlanning, planningZone, savePlanning } from './settings.js';
 import { capacityReport, capacityTasks, relieve } from './capacity.js';
 import { fail } from '../http-error.js';
@@ -116,6 +117,13 @@ export function planningRoutes({ store, credentialsNow, fetch, google, agentStat
     if (!Array.isArray(ids) || !ids.length || !ids.every((id) => Number.isInteger(id))) fail(400, 'task_ids is required: a list of task ids');
     if (req.body.to !== undefined && req.body.to !== null && !isDay(req.body.to)) fail(400, 'to must look like 2026-12-09');
     res.json(await carryOver(await deps(req), { taskIds: ids, to: req.body.to || null }));
+  });
+
+  // Start of Week: what the week holds, what is behind and what needs a decision, before it is planned (`week`: any day in it; this week, or
+  // next on a weekend, when not given). It only reads; the week is planned with POST /plans (kind week).
+  router.get('/workflows/start-of-week', async (req, res) => {
+    if (req.query.week !== undefined && !isDay(req.query.week)) fail(400, 'week must be a day like 2026-12-14');
+    res.json(await weekKickoff(await deps(req), { week: req.query.week || null }));
   });
 
   router.get('/plans', async (req, res) => {
