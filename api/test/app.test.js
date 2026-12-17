@@ -148,6 +148,22 @@ test('an agent starts in the project\'s app, else the account\'s, else T3', asyn
   assert.notEqual((await start({ followup: 'nope' }))[0], 201);
 });
 
+test('an agent can start from a comment on the task, in a new thread with the comment in its prompt', async () => {
+  const { app, store } = await setup();
+  await store.updateProject(1, { repos: ['/Users/me/sites/acme'] });
+  const start = (payload) => inject(app, { method: 'POST', url: '/v1/launches', headers: auth, payload: { task_id: 1, action: 'agent', ...payload } });
+  assert.equal((await start({ comment: { body: '  ' } })).statusCode, 400);
+  assert.equal((await inject(app, { method: 'POST', url: '/v1/launches', headers: auth, payload: { task_id: 1, action: 'editor', repo: '/Users/me/sites/acme', comment: { body: 'Use Postgres' } } })).statusCode, 400);
+  const queued = await start({ comment: { body: 'Use Postgres, not MySQL.', author: 'Dana' } });
+  assert.equal(queued.statusCode, 201);
+  const { options } = queued.json().launch;
+  assert.equal(options.new_thread, true);
+  assert.match(options.prompt, /## A comment on this task to work from \(by Dana\)\n\nUse Postgres, not MySQL\./);
+  assert.match(options.prompt, /^> Work on this task/);
+  // An edited prompt is kept as it is.
+  assert.equal((await start({ prompt: 'Just this', comment: { body: 'Use Postgres' } })).json().launch.options.prompt, 'Just this');
+});
+
 test('a project with several folders needs a launch to choose one', async () => {
   const { app } = await setup();
   const set = await inject(app, { method: 'PATCH', url: '/v1/projects/1', headers: auth, payload: { repos: ['/Users/me/sites/web', ' /Users/me/sites/api ', '/Users/me/sites/web', ''] } });
