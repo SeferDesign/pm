@@ -99,6 +99,7 @@
       "status_since": null,
       "reason": null,
       "manual": false,
+      "parent_thread_id": null,
       "checked_at": "2026-01-01T00:00:00.000Z",
       "created_at": "2026-01-01T00:00:00.000Z"
     }

@@ -87,6 +87,33 @@ test('the agent reports what it sees of a task\'s threads, and tasks show it', a
   assert.equal((await inject(app, { url: '/v1/tasks/1', headers: auth })).json().thread_status, null);
 });
 
+test('a thread T3 spawned off one pm follows is followed for the same task, with the thread it came from', async () => {
+  const { default: inject } = await import('light-my-request');
+  const { createApp } = await import('../src/app.js');
+  const store = new MemoryStore();
+  const client = await store.createClient({ slug: 'acme', name: 'Acme' });
+  await store.upsertTask({ client_id: client.id, project_id: null, source: 'linear', scope: 's', seen_at: 'z', state: 'open', status: 'x', external_id: 'ENG-1', title: 'Fix', kind: 'issue' });
+  const app = createApp({ store, apiAccessToken: 't', settings: {} });
+  const auth = { authorization: 'Bearer t' };
+  await store.createLaunch({ taskId: 1, action: 't3', title: 'Fix' });
+  store.launches[0].status = 'done';
+  store.launches[0].result_url = 'https://app.t3.codes/threads/env/mcp%3Athread-1';
+  const report = (threads) => inject(app, { method: 'POST', url: '/v1/threads/report', headers: auth, payload: { threads } });
+  await report([
+    { task_id: 1, thread_id: 'mcp:thread-1', link: 'https://app.t3.codes/threads/env/mcp%3Athread-1', status: 'idle' },
+    { task_id: 1, thread_id: 'fork-1', link: 'https://app.t3.codes/threads/env/fork-1', title: 'Fork', status: 'working', pr_url: 'https://github.com/a/b/pull/7', pr_state: 'open', parent_thread_id: 'mcp:thread-1' }
+  ]);
+  // The spawned thread is watched from then on, and its pull request is the task's.
+  const watch = (await inject(app, { url: '/v1/threads/watch', headers: auth })).json();
+  assert.deepEqual(watch.map((item) => item.thread_id).sort(), ['fork-1', 'mcp:thread-1']);
+  const task = (await inject(app, { url: '/v1/tasks/1', headers: auth })).json();
+  assert.deepEqual(task.thread_states.map((thread) => [thread.thread_id, thread.parent_thread_id]).sort(), [['fork-1', 'mcp:thread-1'], ['mcp:thread-1', null]]);
+  // A later report that does not say where it came from keeps it.
+  await report([{ task_id: 1, thread_id: 'fork-1', link: 'https://app.t3.codes/threads/env/fork-1', status: 'idle', pr_url: 'https://github.com/a/b/pull/7', pr_state: 'open' }]);
+  const again = (await inject(app, { url: '/v1/tasks/1', headers: auth })).json();
+  assert.equal(again.thread_states.find((thread) => thread.thread_id === 'fork-1').parent_thread_id, 'mcp:thread-1');
+});
+
 test('standing instructions go into the prompt, and a launch can carry an edited prompt and a model', async () => {
   const { default: inject } = await import('light-my-request');
   const { createApp } = await import('../src/app.js');

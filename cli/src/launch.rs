@@ -343,6 +343,24 @@ mod tests {
     }
 
     #[test]
+    fn the_threads_t3_spawned_off_a_thread_are_found_through_every_generation() {
+        let listing = json!([
+            { "threadId": "root", "link": "l/root", "parentThreadId": null },
+            { "threadId": "fork", "link": "l/fork", "parentThreadId": "root", "relationshipToParent": "fork" },
+            { "threadId": "grandchild", "link": "l/grandchild", "parentThreadId": "fork" },
+            { "threadId": "archived", "link": "l/archived", "parentThreadId": "root", "archived": true },
+            { "threadId": "other", "link": "l/other", "parentThreadId": "elsewhere" },
+            { "threadId": "loop", "link": "l/loop", "parentThreadId": "loop" }
+        ]);
+        let found = spawned_threads(&listing, "root");
+        let ids: Vec<&str> = found.iter().map(|(id, _, _)| id.as_str()).collect();
+        assert_eq!(ids, vec!["fork", "grandchild"]);
+        assert_eq!(found[1], ("grandchild".to_string(), "fork".to_string(), "l/grandchild".to_string()));
+        assert!(spawned_threads(&listing, "other").is_empty());
+        assert!(spawned_threads(&json!({}), "root").is_empty());
+    }
+
+    #[test]
     fn a_thread_report_says_since_when_the_thread_has_been_as_it_is() {
         let shown = json!({ "thread": { "threadId": "t", "status": "completed", "updatedAt": "2026-12-15T14:56:56.276Z" } });
         assert_eq!(thread_report(1, "t", "https://l", &shown)["status_since"], "2026-12-15T14:56:56.276Z");
