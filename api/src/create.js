@@ -152,6 +152,14 @@ export async function assigneesFor(project, destinations, credentials, { fetch =
   return names;
 }
 
+/**
+ * A new task's title as it goes to its source: trimmed, and without one trailing period (dictation ends every sentence with one:
+ * "This is a test." becomes "This is a test"). An ellipsis ("Wait for it...") is left alone.
+ */
+export function newTaskTitle(value) {
+  return String(value ?? '').trim().replace(/(?<!\.)\.$/, '').trim();
+}
+
 /** A due date as a day (2026-12-31), or null; an error message when it is not a real day. */
 export function dueDateInput(value) {
   if (value === undefined || value === null || value === '') return { day: null };

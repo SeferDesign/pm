@@ -637,6 +637,7 @@ struct LauncherView: View {
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14))
         .background(Theme.canvas.opacity(0.82), in: RoundedRectangle(cornerRadius: 14))
         .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(Theme.divider))
+        .movableByTopEdge()
         #else
         .background(Theme.canvas)
         #endif
