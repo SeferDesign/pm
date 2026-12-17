@@ -393,7 +393,7 @@ struct TaskDetailBody: View {
             }
             VStack(spacing: 0) {
                 ForEach(subtasks) { subtask in
-                    TaskRow(task: subtask, showClient: false, showProject: false).onTapGesture { router.select(subtask) }
+                    TaskRow(task: subtask, showClient: false, showProject: false, showParent: false).onTapGesture { router.select(subtask) }
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: 6))
@@ -406,6 +406,7 @@ struct TaskDetailBody: View {
         VStack(alignment: .leading, spacing: 22) {
             assignedBanner
             VStack(alignment: .leading, spacing: 12) {
+                ParentLink(task: task)
                 Text(task.title).font(.system(size: 20, weight: .semibold)).foregroundStyle(Theme.primary).textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 if !sidebar { summary }
@@ -457,6 +458,40 @@ struct TaskDetailBody: View {
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         .task(id: task.id) { if !picturesGiven { await pictures.load(task.id, session: session) } }
+    }
+}
+
+/// Opens the task a subtask is part of, in the pane or page the app is set to open tasks in. Plain text when pm does not hold the parent.
+private struct ParentButton: View {
+    @Environment(AppRouter.self) private var router
+    var task: PMTask
+    var title: String
+
+    var body: some View {
+        if let id = task.parentId {
+            Button { router.openTask(id) } label: { Text(title).lineLimit(2).multilineTextAlignment(.leading) }
+                .buttonStyle(.hover).help("Open \(title)").accessibilityHint("Opens the parent task")
+        } else {
+            Text(title).lineLimit(2)
+        }
+    }
+}
+
+/// "Subtask of …" above a subtask's title, linking to the task it is part of.
+private struct ParentLink: View {
+    var task: PMTask
+
+    var body: some View {
+        if let title = task.parentTitle {
+            HStack(spacing: 6) {
+                Lucide("corner-down-right", size: 12)
+                Text("Subtask of")
+                ParentButton(task: task, title: title).foregroundStyle(Theme.primary)
+            }
+            .font(Theme.small).foregroundStyle(Theme.secondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .contain)
+        }
     }
 }
 
@@ -526,6 +561,7 @@ private struct TaskProperties: View {
                 if let progress = task.progress { PropertyRow("Progress", quiet: true) { Text(progress.title) } }; if let minutes = task.shownEstimate { PropertyRow("Estimate", quiet: true) { Text(Clock.duration(minutes)) } }
                 if let blockers = task.blockedBy, !blockers.isEmpty { PropertyRow("Blocked by", quiet: true) { Text(blockers.map(\.id).joined(separator: ", ")).foregroundStyle(Theme.danger) } }
                 if task.recurring == true { PropertyRow("Repeats", quiet: true) { Text("On a schedule") } }
+                if let parent = task.parentTitle { PropertyRow("Part of", quiet: true) { ParentButton(task: task, title: parent) } }
                 if let start = task.startDate, start <= Day.today() { PropertyRow("Started", quiet: true) { Text(Day.short(start)) } }
                 if let author = task.author { PropertyRow("Opened by", quiet: true) { Text(author) } }
                 PropertyRow("Source", quiet: true) { SourceLine(task: task) }

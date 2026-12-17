@@ -492,6 +492,16 @@ function DetailHeader({ task, links, change, moreMenu, dialogs, body, children }
   return (
     <div className="grid gap-x-8 gap-y-5 lg:grid-cols-[minmax(0,1fr)_16rem]">
       <header className="grid min-w-0 gap-3 lg:col-start-1">
+        {/* A subtask says what it is part of above its title, and links to it when pm has it. */}
+        {task.parent_title ? (
+          <p className="flex min-w-0 items-center gap-1.5 text-sm text-muted-foreground">
+            <CornerDownRight className="size-3.5 shrink-0" aria-hidden="true" />
+            <span className="shrink-0">Subtask of</span>
+            {task.parent_id
+              ? <Link href={`/tasks/${task.parent_id}`} className="min-w-0 truncate text-foreground hover:underline">{task.parent_title}</Link>
+              : <span className="min-w-0 truncate">{task.parent_title}</span>}
+          </p>
+        ) : null}
         <h1 className="min-w-0 text-xl font-semibold leading-tight sm:text-2xl" style={{ overflowWrap: 'anywhere' }}>{task.title}</h1>
         <div className="flex flex-wrap items-center gap-2">
           <DoneButton task={task} onChange={change} />

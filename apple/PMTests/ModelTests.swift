@@ -9,6 +9,14 @@ struct ModelTests {
         return decoder
     }()
 
+    @Test func aSubtaskNamesItsParentAndLinksToItWhenPmHoldsIt() throws {
+        let json = #"{"id":2,"title":"Child","source":"linear","state":"open","focus":false,"parent_id":1,"parent_title":"Epic"}"#
+        let task = try decoder.decode(PMTask.self, from: Data(json.utf8))
+        #expect(task.parentId == 1 && task.parentTitle == "Epic")
+        let loose = try decoder.decode(PMTask.self, from: Data(#"{"id":3,"title":"Top","source":"linear","state":"open","focus":false}"#.utf8))
+        #expect(loose.parentId == nil && loose.parentTitle == nil)
+    }
+
     @Test func aMessagesReplyComesBackWithTheLaunchAndOtherOutputIsLeftAlone() throws {
         let replied = try decoder.decode(LaunchState.self, from: Data(##"{"status":"done","message":"The agent replied","result_url":"https://app.t3.codes/threads/e/t","output":{"status":"completed","reply":"All **done**","error":null}}"##.utf8))
         #expect(replied.output?.status == "completed" && replied.output?.reply == "All **done**" && replied.output?.error == nil)
