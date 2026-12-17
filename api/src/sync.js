@@ -43,6 +43,14 @@ const whoIs = (provider, credential, fetch) => identify(provider, credential, fe
 // How many projects of one source are read at once. The reads are what takes the time; the answers are saved one project at a time, in order.
 const readsAtOnce = { github: 4, clickup: 2, linear: 3, jira: 3, bitbucket: 3 };
 
+/** A source may rename or re-link what a project follows (a list, a team); the names and links pm shows are brought up to date, and nothing is written when they already match. */
+async function keepTargetsFresh(store, project, field, targets) {
+  const held = project[field] || [];
+  if (targets.some((target, index) => target.name !== held[index]?.name || target.url !== held[index]?.url)) {
+    await store.updateProject(project.id, { [field]: targets });
+  }
+}
+
 async function syncRemote(store, source, { projects, read, scopeOf, now, partial = false, observe = null }) {
   const seenAt = sqlTime(now);
   const errors = [];
@@ -174,9 +182,7 @@ async function runSyncNow(store, { sources = sourceNames, projectIds = null, set
           async (token, credential) => fetchTargetTasks(project.clickup_targets, {
             token, fetch, assignee: project.assigned_only ? (await identify('clickup', credential, fetch)).id : null
           }), { what: `ClickUp for ${project.name}` });
-        if (targets.some((target, index) => target.name !== project.clickup_targets[index]?.name || target.url !== project.clickup_targets[index]?.url)) {
-          await store.updateProject(project.id, { clickup_targets: targets });
-        }
+        await keepTargetsFresh(store, project, 'clickup_targets', targets);
         return tasks;
       },
       now, partial, observe
@@ -191,9 +197,7 @@ async function runSyncNow(store, { sources = sourceNames, projectIds = null, set
             await markMine(found.tasks, () => whoIs('jira', credential, fetch));
             return found;
           }, { what: `Jira for ${project.name}` });
-        if (targets.some((target, index) => target.name !== project.jira_targets[index]?.name || target.url !== project.jira_targets[index]?.url)) {
-          await store.updateProject(project.id, { jira_targets: targets });
-        }
+        await keepTargetsFresh(store, project, 'jira_targets', targets);
         return tasks;
       },
       now, partial, observe
@@ -227,9 +231,7 @@ async function runSyncNow(store, { sources = sourceNames, projectIds = null, set
                 await markMine(found.tasks, () => whoIs('linear', credential, fetch));
                 return found;
               }, { what: `Linear for ${project.name}` });
-            if (targets.some((target, index) => target.name !== project.linear_targets[index]?.name || target.url !== project.linear_targets[index]?.url)) {
-              await store.updateProject(project.id, { linear_targets: targets });
-            }
+            await keepTargetsFresh(store, project, 'linear_targets', targets);
             return tasks;
           },
           now, partial, observe

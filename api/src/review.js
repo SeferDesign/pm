@@ -8,9 +8,12 @@ const day = (value) => String(value).slice(0, 10);
 const label = (value) => new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(new Date(`${day(value)}T12:00:00Z`));
 const addDays = (value, count) => new Date(Date.parse(`${day(value)}T12:00:00Z`) + count * 86_400_000).toISOString().slice(0, 10);
 const scheduledOn = (task) => day(scheduledDay(task));
+// How many tasks a review reads of each kind. A list never gives more than 2000.
+const doneLimit = 1000;
+const openLimit = 2000;
 const where = (task) => (task.project_name ? ` (${task.project_name})` : '');
 
-export function reviewMarkdown({ since, today, until, clients, totals }) {
+export function reviewMarkdown({ since, today, until, clients, totals, truncated = false }) {
   const lines = [`# Weekly review: ${label(since)} to ${label(today)}`, ''];
   lines.push(`${totals.finished} done, ${totals.slipped} slipped, ${totals.active} in progress, ${totals.waiting ? `${totals.waiting} waiting, ` : ''}${totals.upcoming} coming up by ${label(until)}.`, '');
   for (const client of clients) {
@@ -26,6 +29,7 @@ export function reviewMarkdown({ since, today, until, clients, totals }) {
     section('Coming up', client.upcoming, (task) => ` (${task.planned_for ? 'planned' : 'due'} ${label(scheduledOn(task))})`);
   }
   if (!clients.length) lines.push('Nothing to report.', '');
+  if (truncated) lines.push(`Only the first ${openLimit} open and ${doneLimit} finished tasks were read, so this review may be missing some.`, '');
   return lines.join('\n').trimEnd() + '\n';
 }
 
@@ -38,12 +42,14 @@ export async function weeklyReview(store, { days = 7, today = null, now = new Da
   const todayDay = today || now.toISOString().slice(0, 10);
   const since = addDays(todayDay, -days);
   const until = addDays(todayDay, days);
-  const [finishedAll, active, scheduled, held] = await Promise.all([
-    store.listTasks({ state: 'done', finishedSince: `${since}T00:00:00Z`, limit: 1000 }),
-    store.listTasks({ state: 'active', limit: 1000 }),
-    store.listTasks({ scheduled: true, limit: 1000 }),
-    store.listTasks({ state: 'open', limit: 1000 })
+  // One read of everything open (the most a list gives); what is under way, scheduled or waiting is told from it.
+  const [finishedAll, held] = await Promise.all([
+    store.listTasks({ state: 'done', finishedSince: `${since}T00:00:00Z`, limit: doneLimit }),
+    store.listTasks({ state: 'open', limit: openLimit })
   ]);
+  const active = held.filter((task) => task.state === 'active');
+  const scheduled = held.filter((task) => task.planned_for || task.due_date || task.follow_up_on);
+  const truncated = finishedAll.length >= doneLimit || held.length >= openLimit;
   const waiting = held.filter((task) => task.hold === 'waiting' && task.kind !== 'pr');
   const finished = finishedAll.filter((task) => !task.vanished);
   const slipped = scheduled.filter((task) => task.state !== 'active' && task.hold !== 'waiting' && scheduledOn(task) < todayDay);
@@ -64,5 +70,5 @@ export async function weeklyReview(store, { days = 7, today = null, now = new Da
   const list = [...clients.values()].sort((left, right) => left.name.localeCompare(right.name));
   const totals = { finished: finished.length, slipped: slipped.length, active: active.filter((task) => task.hold !== 'waiting').length, waiting: waiting.length, upcoming: upcoming.length };
   const review = { since, today: todayDay, until, days, totals, clients: list };
-  return { ...review, markdown: reviewMarkdown(review) };
+  return { ...review, markdown: reviewMarkdown({ ...review, truncated }) };
 }

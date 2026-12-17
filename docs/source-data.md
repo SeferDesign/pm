@@ -102,13 +102,3 @@ client. Cost is the extra API work, with rate limits in mind (ClickUp 100 a minu
 
 Each one that ships also needs: the web and Apple clients in step (`AGENTS.md`), the launcher considered (a mention is a good *Needs
 you* line), and a decision on the CLI (default: skipped, per the thin-CLI rule).
-
-## Sketch: GitHub Actions and deployments, tied to pull requests
-
-Not built. [delivery-sketch.html](delivery-sketch.html) shows three places it would appear: a chip on the task row that says how far a
-change has got (preview ready, merged, deploying, live, deploy failed), a delivery panel on the pull request's page (a stepper from
-checks to production, each deployment with its environment, URL and a re-run), and a project strip of environments with attention
-lines for "deploy failed" and "merged, not deployed". The pull request is the join: a deployment belongs to the commit a pull request
-merged, so it follows the task the pull request closes. Reads: workflow runs by head SHA (REST) and `deployments` with `latestStatus`
-(GraphQL, in the batch pm already sends) for open and recently merged pull requests only. Hosts that deploy without GitHub's
-deployment API (Vercel, Netlify on their own) show only if they report back as GitHub deployments or statuses.
