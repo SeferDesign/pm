@@ -55,6 +55,29 @@ struct ModelTests {
         #expect(bare.commentChipText == nil && bare.assigneeText == nil && bare.sourceFactsText == nil && bare.shownEstimate == nil)
     }
 
+    @Test func aParentSaysHowFarAlongItIsByItsSourcesOwnCount() throws {
+        let json = ##"{"id":1,"title":"Epic","source":"github","state":"open","focus":false,"children_done":3,"children_total":5}"##
+        let task = try decoder.decode(PMTask.self, from: Data(json.utf8))
+        #expect(task.childrenDone == 3 && task.childrenTotal == 5)
+        #expect(task.progress == TaskProgress(done: 3, total: 5, title: "3 of 5 sub-issues done") && task.progress?.text == "3 of 5" && task.progress?.complete == false)
+        var other = task
+        other.source = "clickup"
+        #expect(other.progress?.title == "3 of 5 checklist items done")
+        other.source = "jira"
+        #expect(other.progress?.title == "3 of 5 subtasks done")
+        other.source = "bitbucket"
+        #expect(other.progress?.title == "3 of 5 parts done")
+        // Never more done than there are; complete when all are; nothing for a finished task or no count.
+        other.childrenDone = 9
+        #expect(other.progress?.text == "5 of 5" && other.progress?.complete == true)
+        other.state = "done"
+        #expect(other.progress == nil)
+        other.state = "open"; other.childrenTotal = nil
+        #expect(other.progress == nil)
+        let bare = try decoder.decode(PMTask.self, from: Data(##"{"id":2,"title":"Old","source":"linear","state":"open","focus":false}"##.utf8))
+        #expect(bare.progress == nil)
+    }
+
     @Test func needsMyAttentionListsMentionsAndRepliesAndSkipsWhatItDoesNotKnow() throws {
         let json = ##"{"count":3,"sections":[{"key":"mentions","title":"Mentioned you","items":[{"kind":"mention","key":"mention:github:1:x","mention":{"key":"github:1:x","source":"github","ref":"acme/site#7","title":"Footer","url":"https://github.com/acme/site/issues/7","by":"dana","excerpt":"Can you look?","at":"2026-12-08T09:00:00.000Z"}}]},{"key":"replies","title":"New replies","items":[{"kind":"task","key":"task:2","task":{"id":2,"title":"Waiting","source":"linear","state":"open","focus":false,"new_reply":true}}]},{"key":"later","title":"Something new","items":[{"kind":"unheard-of","key":"x"}]}]}"##
         let found = try decoder.decode(Attention.self, from: Data(json.utf8))

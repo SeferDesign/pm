@@ -36,6 +36,20 @@ export function assigneesText(task, { always = false } = {}) {
   return names.length > 2 ? `${shown} +${names.length - 2}` : shown;
 }
 
+/** What the children of a task are called at its source, for "3 of 5 sub-issues done". */
+const childWords = { github: 'sub-issues', linear: 'sub-issues', clickup: 'checklist items', jira: 'subtasks' };
+
+/**
+ * How far along a task is by its own parts, as its source counts them (sub-issues, checklist items, subtasks): `{ text: '3 of 5', title, done, total, complete }`,
+ * or null when the source says nothing. A finished task shows none.
+ */
+export function progressChip(task) {
+  const total = Number(task?.children_total);
+  if (!task || task.state === 'done' || !(total > 0)) return null;
+  const done = Math.min(Number(task.children_done) || 0, total);
+  return { text: `${done} of ${total}`, title: `${done} of ${total} ${childWords[task.source] || 'parts'} done`, done, total, complete: done === total };
+}
+
 /**
  * The comment mark on a row: `{ count, text, title, reply }`, or null for a task with no comment or a finished one. `text` is what to say
  * beside the icon ("3", or "Reply from Dana" for a waiting task that was answered); `title` is the longer line for hovering and screen readers.

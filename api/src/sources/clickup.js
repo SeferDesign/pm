@@ -1,4 +1,5 @@
 import { mapLimit, tooMany } from './limits.js';
+import { clickupProgress } from './progress.js';
 
 // ClickUp: the open tasks in a project's lists, read with an OAuth or personal token. Changes live in writes.js.
 const api = 'https://api.clickup.com/api/v2';
@@ -53,6 +54,7 @@ export function mapTask(task) {
     author: task.creator?.username || task.creator?.email || null,
     custom_id: task.custom_id || null,
     parent_external_id: task.parent || null,
+    ...clickupProgress(task),
     section: task.list?.name || null
   };
 }

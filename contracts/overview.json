@@ -65,6 +65,8 @@
       "recurring": false,
       "recurring_label": null,
       "blocked_by": [],
+      "children_done": null,
+      "children_total": null,
       "assigned_by": null,
       "assigned_at": null,
       "assigned_ack_at": null,

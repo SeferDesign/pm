@@ -1,4 +1,5 @@
 import { mapLimit, tooMany } from './limits.js';
+import { jiraProgress } from './progress.js';
 
 // Jira Cloud as a task source. A Jira account is a site (acme.atlassian.net), an email and an API token (made at
 // id.atlassian.com/manage-profile/security/api-tokens); pm keeps the three together, encrypted, as the account's token. A
@@ -122,11 +123,12 @@ export function mapIssue(issue, site) {
     parent_external_id: fields.parent?.key || null,
     parent_title: fields.parent?.fields?.summary || null,
     author: fields.reporter?.displayName || fields.creator?.displayName || null,
-    ...jiraComments(fields.comment)
+    ...jiraComments(fields.comment),
+    ...jiraProgress(fields)
   };
 }
 
-const issueFields = ['summary', 'description', 'status', 'priority', 'duedate', 'labels', 'assignee', 'parent', 'created', 'updated', 'timeoriginalestimate', 'project', 'reporter', 'creator', 'comment'];
+const issueFields = ['summary', 'description', 'status', 'priority', 'duedate', 'labels', 'assignee', 'parent', 'created', 'updated', 'timeoriginalestimate', 'project', 'reporter', 'creator', 'comment', 'subtasks'];
 
 /**
  * The open issues of these Jira projects ({ targets, tasks }; the targets come back with their names filled in). With

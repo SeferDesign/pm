@@ -188,6 +188,8 @@ export const tasksMethods = {
       recurring: task.recurring ? 1 : 0,
       recurring_label: task.recurring_label ? String(task.recurring_label).slice(0, 255) : null,
       blocked_by: Array.isArray(task.blocked_by) && task.blocked_by.length ? JSON.stringify(task.blocked_by.slice(0, 10)) : null,
+      children_done: task.children_total ? task.children_done ?? 0 : null,
+      children_total: task.children_total || null,
       due_date: task.due_date ?? null,
       source_estimate_minutes: task.source_estimate_minutes ?? null,
       start_date: task.start_date ?? null,

@@ -2,7 +2,7 @@
 
 What each source offers that pm does not pull in, or pulls in and never shows, ranked by how useful it would be. **Built so far:** the
 parity items under *Already in hand* (priority, estimate and assignees on the web row, assignees on the Apple row, the author),
-comment activity (Tier 1, item 1) and @-mentions (Tier 1, item 2). The rest are candidates for their own tickets.
+comment activity (Tier 1, item 1), @-mentions (Tier 1, item 2) and sub-issue and checklist progress (Tier 2, items 7 and 9: see below). The rest are candidates for their own tickets.
 
 What the first two added: a task keeps `author`, `comment_count` (when the source counts), `last_comment_at`, `last_comment_by`,
 `last_comment_mine` and `new_reply`. GitHub, Linear and Jira are read at sync time (GitHub with the GraphQL request that already reads
@@ -36,6 +36,14 @@ what it costs, before building on it.
 | Who assigned it to you | GitHub, Linear, Jira, ClickUp (webhook) | yes | yes | yes |
 | Calendar events: time, attendees, video link, description, declined, free/busy | Google | yes | yes | yes |
 | Time logged, retainer | Biz | yes | yes | yes |
+
+**Sub-issue and checklist progress** (SDC-196): a parent task says "3 of 5" on its row, and its page says "3 of 5 sub-issues done", from
+the source's own count, kept as `children_done` and `children_total` (null when the source says nothing; a finished task shows none).
+GitHub: the issue's REST `sub_issues_summary` (`total`, `completed`), free in the list pm already reads. Linear: `children(first: 10)`
+with their state types, counted only when they all fit in that read (`hasNextPage` false), so a count is never wrong, only missing for a
+parent with more than ten. ClickUp: the items of the task's `checklists` where the list answer carries them (a checklist that arrives
+as a bare count is left out: it is not read item by item). Jira: the issue's `subtasks`, done ones included (the status category says
+which). Bitbucket has none. pm's own `subtask_count` (open subtasks it has synced) stays as it is; this is the count the source holds.
 
 ## Already in hand, not shown (no new API work)
 

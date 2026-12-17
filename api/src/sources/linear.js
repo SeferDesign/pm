@@ -1,4 +1,5 @@
 import { tooMany } from './limits.js';
+import { linearProgress } from './progress.js';
 
 // Linear: the open issues of the teams and projects a pm project follows, read through Linear's GraphQL API. Changes
 // (start, done) live in writes.js.
@@ -88,6 +89,8 @@ export function mapIssue(issue) {
     parent_external_id: issue.parent?.identifier || null,
     parent_title: issue.parent?.title || null,
     author: issue.creator ? issue.creator.displayName || issue.creator.name || null : null,
+    // Sub-issues done of all, when they all fit in one read.
+    ...linearProgress(issue),
     // The newest comment (Linear does not count them in this query).
     ...linearComment(issue),
     // Made by a recurring template: Linear opens the next one when this one is done or due.
@@ -102,7 +105,7 @@ export function mapIssue(issue) {
 
 export const issueFields = `id identifier title description url priority priorityLabel dueDate createdAt updatedAt startedAt
   state { name type } labels { nodes { name } } assignee { name displayName } team { key name } project { name }
-  parent { identifier title } recurringIssueTemplate { name } creator { name displayName }
+  parent { identifier title } children(first: 10) { nodes { state { type } } pageInfo { hasNextPage } } recurringIssueTemplate { name } creator { name displayName }
   comments(last: 1) { nodes { createdAt user { id name displayName } botActor { name } } }
   inverseRelations(first: 10) { nodes { type issue { identifier title state { type } } } }`;
 

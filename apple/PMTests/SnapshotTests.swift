@@ -591,6 +591,28 @@ struct SnapshotTests {
         }
     }
 
+    /// A parent says how far along it is ("3 of 5") by its source's own count; a finished count turns green.
+    @MainActor @Test func drawsProgressRows() async throws {
+        func task(_ id: Int, _ title: String, _ source: String, _ done: Int, _ total: Int) throws -> PMTask {
+            let decoder = JSONDecoder()
+            decoder.keyDecodingStrategy = .convertFromSnakeCase
+            return try decoder.decode(PMTask.self, from: Data(##"{"id":\##(id),"title":"\##(title)","source":"\##(source)","state":"active","focus":false,"client_name":"Acme Co","client_color":"#3b82f6","project_name":"Site Rebuild","children_done":\##(done),"children_total":\##(total)}"##.utf8))
+        }
+        let rows = [try task(1, "Launch the new site", "github", 3, 5), try task(2, "Collect the client's content", "clickup", 1, 4), try task(3, "Migrate the mailboxes", "jira", 2, 2)]
+        for width in [900, 390] {
+            let list = VStack(spacing: 0) {
+                GroupHeader(title: "In progress", count: 3, icon: "circle-dot")
+                ForEach(rows) { TaskRow(task: $0) }
+            }
+            let size = CGSize(width: CGFloat(width), height: width == 900 ? 190 : 330)
+            #if os(macOS)
+            await renderInWindow(list, name: "progress-rows-\(width)", dark: false, size: size)
+            #else
+            render(list, name: "progress-rows-\(width)", dark: false, size: size)
+            #endif
+        }
+    }
+
     /// The launcher's lines, drawn without its scroll view and text field (which a snapshot cannot draw).
     @MainActor @Test func drawsTheLauncher() {
         for dark in [true, false] {

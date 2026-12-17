@@ -101,6 +101,7 @@ export class MemoryStore {
       pr_status: prStatus({ ...task, pr_count: prs.length, lpr_pr_checks: prs.at(-1)?.pr_checks, lpr_pr_review: prs.at(-1)?.pr_review, lpr_pr_mergeable: prs.at(-1)?.pr_mergeable, lpr_pr_threads: prs.at(-1)?.pr_threads, lpr_pr_head_ref: prs.at(-1)?.pr_head_ref }),
       planned_for: task.planned_for ?? null, completed_at: task.completed_at ?? null, vanished: Boolean(task.vanished),
       hold: holdOf(task), hold_note: task.hold_note ?? null, hold_since: task.hold_since ?? null, follow_up_on: task.follow_up_on ?? null, snoozed: Boolean(task.snoozed),
+      children_done: task.children_total ? task.children_done ?? 0 : null, children_total: task.children_total || null,
       author: task.author ?? null, comment_count: task.comment_count ?? null, last_comment_at: task.last_comment_at ?? null, last_comment_by: task.last_comment_by ?? null,
       last_comment_mine: task.last_comment_at ? Boolean(task.last_comment_mine) : false, new_reply: newReply(task)
     };
@@ -120,7 +121,9 @@ export class MemoryStore {
     this.reads.touchTasks += 1;
     for (const task of this.tasks.filter((item) => ids.includes(item.id))) task.seen_at = seenAt;
   }
-  async upsertTask(task, { quiet = false, known = null } = {}) {
+  async upsertTask(input, { quiet = false, known = null } = {}) {
+    // A sync writes a source's count every time, null when it says none (as the database store does).
+    const task = { children_done: null, children_total: null, ...input };
     const existing = this.tasks.find((item) => item.source === task.source && item.external_id === task.external_id);
     if (existing) {
       const was = { state: existing.state, status: existing.status };

@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { addPullRequestStatus } from '../pulls.js';
 import { mapLimit, tooMany } from './limits.js';
 import { commentFields } from './comments.js';
+import { githubProgress } from './progress.js';
 
 // GitHub: a project's open issues and pull requests, read with a token. Changes (start, done) live in writes.js.
 const repoPattern = /^[\w.-]+\/[\w.-]+$/;
@@ -36,7 +37,9 @@ export function mapIssue(repo, issue) {
     due_date: issue.milestone?.due_on ? issue.milestone.due_on.slice(0, 10) : null,
     source_created_at: issue.created_at || null,
     source_updated_at: issue.updated_at || null,
-    number: issue.number
+    number: issue.number,
+    // Sub-issues done of all (GitHub counts them for the parent, so no read of their own).
+    ...(pull ? {} : githubProgress(issue))
   };
 }
 
