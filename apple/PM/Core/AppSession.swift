@@ -337,18 +337,18 @@ final class AppSession {
         }
     }
 
-    func update(_ task: PMTask, status: String? = nil, focus: Bool? = nil, plannedFor: String?? = nil, dueDate: String?? = nil, body: String?? = nil, project: Int? = nil, parent: Int? = nil, waitingOn: String?? = nil, followUpOn: String?? = nil, waitAgain: Bool = false, snooze: String?? = nil) async -> PMTask? {
-        let payload = Self.changeBody(status: status, focus: focus, plannedFor: plannedFor, dueDate: dueDate, body: body, project: project, parent: parent, waitingOn: waitingOn, followUpOn: followUpOn, waitAgain: waitAgain, snooze: snooze)
+    func update(_ task: PMTask, status: String? = nil, focus: Bool? = nil, plannedFor: String?? = nil, dueDate: String?? = nil, title: String? = nil, body: String?? = nil, project: Int? = nil, parent: Int? = nil, waitingOn: String?? = nil, followUpOn: String?? = nil, waitAgain: Bool = false, snooze: String?? = nil) async -> PMTask? {
+        let payload = Self.changeBody(status: status, focus: focus, plannedFor: plannedFor, dueDate: dueDate, title: title, body: body, project: project, parent: parent, waitingOn: waitingOn, followUpOn: followUpOn, waitAgain: waitAgain, snooze: snooze)
         do {
             let updated: PMTask = try await client().send("PATCH", "/tasks/\(task.id)", body: payload)
             didChangeData()
-            if let problem = Self.notKept(body: body, project: project, answer: updated) {
+            if let problem = Self.notKept(title: title, body: body, project: project, answer: updated) {
                 show(.failure, problem)
                 return nil
             }
             // A move or a new description says what it did; the quick changes (done, focus, a day) speak for themselves.
             // Marking a task waiting or in review says where it went (the source's own status, or pm only).
-            if let message = updated.message, project != nil || parent != nil || body != .none || Self.holdStatuses.contains(status ?? "") { show(.success, message) }
+            if let message = updated.message, project != nil || parent != nil || title != nil || body != .none || Self.holdStatuses.contains(status ?? "") { show(.success, message) }
             return updated
         } catch {
             show(.failure, error.localizedDescription)
@@ -394,7 +394,8 @@ final class AppSession {
 
     /// What went wrong when the server answered a change without making it: a server that does not know a field leaves it alone
     /// and answers as if nothing was asked, so a description or a move that did not take is noticed here.
-    nonisolated static func notKept(body: String??, project: Int?, answer: PMTask) -> String? {
+    nonisolated static func notKept(title: String? = nil, body: String??, project: Int?, answer: PMTask) -> String? {
+        if let title, answer.title != title { return "The server did not keep the title. It may be running an older version of pm." }
         if let body {
             let clean = { (text: String?) in (text ?? "").replacingOccurrences(of: "\r\n", with: "\n") }
             let sent = clean(body)
@@ -409,7 +410,7 @@ final class AppSession {
     nonisolated static let holdStatuses = ["waiting", "in_review"]
 
     /// The JSON a task change sends: only what is being changed, with `.some(nil)` sent as null.
-    nonisolated static func changeBody(status: String? = nil, focus: Bool? = nil, plannedFor: String?? = nil, dueDate: String?? = nil, body: String?? = nil, project: Int? = nil, parent: Int? = nil, waitingOn: String?? = nil, followUpOn: String?? = nil, waitAgain: Bool = false, snooze: String?? = nil) -> [String: JSONValue] {
+    nonisolated static func changeBody(status: String? = nil, focus: Bool? = nil, plannedFor: String?? = nil, dueDate: String?? = nil, title: String? = nil, body: String?? = nil, project: Int? = nil, parent: Int? = nil, waitingOn: String?? = nil, followUpOn: String?? = nil, waitAgain: Bool = false, snooze: String?? = nil) -> [String: JSONValue] {
         var payload: [String: JSONValue] = [:]
         if let snooze { payload["snooze"] = snooze.map(JSONValue.string) ?? .null }
         if waitAgain { payload["wait_again"] = .bool(true) }
@@ -419,6 +420,7 @@ final class AppSession {
         if let focus { payload["focus"] = .bool(focus) }
         if let plannedFor { payload["planned_for"] = plannedFor.map(JSONValue.string) ?? .null }
         if let dueDate { payload["due_date"] = dueDate.map(JSONValue.string) ?? .null }
+        if let title { payload["title"] = .string(title) }
         if let body { payload["body"] = body.map(JSONValue.string) ?? .null }
         if let project { payload["project"] = .int(project) }
         if let parent { payload["parent_id"] = .int(parent) }

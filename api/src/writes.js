@@ -257,6 +257,36 @@ export function readOnlyHint(what) {
  */
 export const bodyWriters = { github: githubBody, clickup: clickupBody, linear: linearBody };
 
+// ---------------------------------------------------------------------------------------------------------------- Titles
+
+async function githubTitle(task, title, { token, fetch }) {
+  const [repo, number] = String(task.external_id).split('#');
+  const headers = { Accept: 'application/vnd.github+json', Authorization: `Bearer ${token}`, 'User-Agent': 'seferpm', 'X-GitHub-Api-Version': '2022-11-28' };
+  await send(`https://api.github.com/repos/${repo}/issues/${number}`, { method: 'PATCH', headers, body: { title }, fetch, what: `GitHub ${task.external_id}` });
+}
+
+async function clickupTitle(task, title, { token, fetch }) {
+  await send(`https://api.clickup.com/api/v2/task/${task.external_id}`, {
+    method: 'PUT', headers: { Authorization: clickupAuthorization(token) }, body: { name: title }, fetch, what: `ClickUp ${task.external_id}`
+  });
+}
+
+async function linearTitle(task, title, { token, fetch }) {
+  const what = `Linear ${task.external_id}`;
+  const found = await linearQuery('query($id: String!) { issue(id: $id) { id } }', { id: task.external_id }, { token, fetch, what });
+  if (!found.issue) throw Object.assign(new Error(`${what}: not found`), { status: 404 });
+  const result = await linearQuery('mutation($id: String!, $input: IssueUpdateInput!) { issueUpdate(id: $id, input: $input) { success } }',
+    { id: found.issue.id, input: { title } }, { token, fetch, what }).catch(readOnlyHint(what));
+  if (!result.issueUpdate?.success) throw new Error(`${what}: Linear did not accept the change`);
+}
+
+async function jiraTitle(task, title, { token, fetch }) {
+  await jiraRequest(token, `/issue/${encodeURIComponent(task.external_id)}`, { method: 'PUT', body: { fields: { summary: title } }, fetch, what: `Jira ${task.external_id}` });
+}
+
+/** Change a task's title at its source: GitHub (issues and pull requests), ClickUp, Linear and Jira. */
+export const titleWriters = { github: githubTitle, clickup: clickupTitle, linear: linearTitle, jira: jiraTitle };
+
 // ------------------------------------------------------------------------------------------------------------ Moving
 
 /**

@@ -467,8 +467,7 @@ struct TaskDetailBody: View {
         VStack(alignment: .leading, spacing: 22) {
             assignedBanner
             VStack(alignment: .leading, spacing: 12) {
-                Text(task.title).font(.system(size: 20, weight: .semibold)).foregroundStyle(Theme.primary).textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                TaskTitle(task: task)
                 if !sidebar { summary }
                 actionBar
                 ReplyOutcomes(task: task)
@@ -808,6 +807,56 @@ struct DueField: View {
         .foregroundStyle(value == nil ? Theme.secondary : tint)
         .padding(.horizontal, bordered ? 8 : 0).padding(.vertical, bordered ? 4 : 0)
         .overlay { if bordered { RoundedRectangle(cornerRadius: 6).strokeBorder(task.isOverdue ? Theme.danger.opacity(0.6) : Theme.divider.opacity(2.5), style: StrokeStyle(lineWidth: 1, dash: value == nil ? [3, 2] : [])) } }
+    }
+}
+
+/// A task's title. Where pm can change it at the source it is a field: click it and type, and leaving it (or Return) saves a changed
+/// title; the same or an empty one is not sent, and Escape puts the old one back.
+private struct TaskTitle: View {
+    @Environment(AppSession.self) private var session
+    var task: PMTask
+    @State private var draft = ""
+    @State private var saving = false
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        if task.canEditTitle {
+            TextField("Title", text: $draft, axis: .vertical)
+                .textFieldStyle(.plain).font(Theme.title).foregroundStyle(Theme.primary).lineLimit(1...8)
+                .focused($focused)
+                .padding(.horizontal, 6).padding(.vertical, 2)
+                .background(focused ? Theme.hover : .clear, in: RoundedRectangle(cornerRadius: 6))
+                .padding(.horizontal, -6)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .onAppear { draft = task.title }
+                .onChange(of: task.title) { draft = task.title }
+                .onChange(of: focused) { if !focused { commit() } }
+                .onSubmit { focused = false }
+                .onKeyPress(.escape) {
+                    guard focused else { return .ignored }
+                    draft = task.title
+                    focused = false
+                    return .handled
+                }
+                .help("Click to rename")
+                .accessibilityLabel("Title")
+        } else {
+            Text(task.title).font(Theme.title).foregroundStyle(Theme.primary).textSelection(.enabled)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func commit() {
+        let next = draft.split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        guard !saving else { return }
+        guard !next.isEmpty, next != task.title else { draft = task.title; return }
+        draft = next
+        saving = true
+        Task {
+            let updated = await session.update(task, title: next)
+            saving = false
+            draft = updated?.title ?? task.title
+        }
     }
 }
 

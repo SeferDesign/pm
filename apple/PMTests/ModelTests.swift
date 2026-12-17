@@ -717,6 +717,11 @@ extension ModelTests {
         #expect(try AppSession.notKept(body: nil, project: 4, answer: answer(#""project_id":2"#)) != nil)
         #expect(try AppSession.notKept(body: nil, project: 4, answer: answer(#""project_id":4"#)) == nil)
         #expect(try AppSession.notKept(body: nil, project: nil, answer: answer("\"body\":\"old\"")) == nil)
+        // A title the server did not keep is noticed too.
+        #expect(try AppSession.notKept(title: "x", body: nil, project: nil, answer: answer(#""body":null"#)) == nil)
+        #expect(try AppSession.notKept(title: "New", body: nil, project: nil, answer: answer(#""body":null"#)) != nil)
+        #expect(AppSession.changeBody(title: "New").keys.contains("title"))
+        #expect(!AppSession.changeBody().keys.contains("title"))
     }
 }
 

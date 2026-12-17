@@ -191,6 +191,8 @@ nonisolated struct PMTask: Codable, Hashable, Identifiable, Sendable {
     var canChangeStatus: Bool { source != "bitbucket" }
     /// pm can change the due date at its source for ClickUp, Linear and Jira; GitHub issues have none of their own.
     var canChangeDueDate: Bool { ["clickup", "linear", "jira"].contains(source) }
+    /// pm can change the title at its source for every source it reads from but Bitbucket.
+    var canEditTitle: Bool { ["github", "clickup", "linear", "jira"].contains(source) }
     /// pm can change the description at GitHub, ClickUp and Linear (Jira keeps its own document format).
     var canEditBody: Bool { ["github", "clickup", "linear"].contains(source) }
     /// pm can read a task's comments and add one at its source: GitHub, ClickUp and Linear (Jira keeps its own document format).

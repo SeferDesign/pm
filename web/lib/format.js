@@ -65,6 +65,11 @@ export const asleep = (task, now = today()) => Boolean(task.snoozed) && task.sta
 /** Whether pm can change the task's due date at its source: ClickUp, Linear and Jira tasks (GitHub issues have none of their own). */
 export const canChangeDueDate = (task) => ['clickup', 'linear', 'jira'].includes(task.source) && task.kind !== 'pr';
 
+/** Whether pm can change the task's title at its source: every source it reads from. */
+export const canEditTitle = (task) => ['github', 'clickup', 'linear', 'jira'].includes(task.source);
+/** A typed title with its line breaks and runs of spaces made single spaces (a title is one line). */
+export const cleanTitle = (text) => String(text ?? '').replace(/\s+/g, ' ').trim();
+
 /** Whether pm can change the task's description at its source: GitHub, ClickUp and Linear (Jira keeps its own document format). */
 export const canEditDescription = (task) => ['github', 'clickup', 'linear'].includes(task.source);
 /** Whether pm can read a task's comments and add one at its source: GitHub, ClickUp and Linear (Jira keeps its own document format). */
