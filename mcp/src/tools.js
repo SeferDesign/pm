@@ -43,6 +43,12 @@ export const tools = [
     request: ({ client }) => ({ path: `/clients/${encodeURIComponent(client)}/retainer` })
   },
   {
+    name: 'list_retainers', access: 'read', annotations: read, title: 'Every client\'s retainer',
+    description: 'Every client with a retainer, read from Biz together: hours used this period, percent of the retainer, pace (ahead, on track or behind how far through the period it is), where the period ends at that pace, and a warning (overrun, or under for far less than it pays for). Behind pace first; a client Biz cannot say anything about comes last with its reason. Biz is only read.',
+    input: {},
+    request: () => ({ path: '/retainers' })
+  },
+  {
     name: 'get_client_summary', access: 'read', annotations: read, title: 'Summarize a client\'s week',
     description: 'What was finished, what is in progress and what is coming up for one client, as text ready to send as an update.',
     input: { client: ref('client'), days: z.number().int().min(1).max(90).default(7).describe('How many days back (and ahead) to look') },

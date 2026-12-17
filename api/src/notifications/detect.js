@@ -1,6 +1,8 @@
 // What is worth telling someone. These are plain functions from what pm knows to the notifications to record, so every client
 // shows the same ones and a test can say exactly what is notable. Recording (and not recording twice) is the store's job.
 
+import { hours } from '../retainer.js';
+
 const clip = (text, length) => (String(text).length > length ? `${String(text).slice(0, length - 1)}…` : String(text));
 const taskUrl = (id) => (id ? `/tasks/${id}` : null);
 const dayLabel = (day) => new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }).format(new Date(`${day}T12:00:00Z`));
@@ -158,5 +160,20 @@ export function accountBrokenNotification({ account, label, since }) {
   return {
     kind: 'source', key: `account:${account.id}:${since}`, url: '/connections/accounts',
     title: `${label} ${account.login} needs connecting again`, body: clip(account.status_message || 'Its token was refused', 400)
+  };
+}
+
+/**
+ * A retainer heading for an overrun, or for using far less than it pays for (`warning` is `overrun` or `under`, see `retainers.js`). `item` is
+ * one of the overview's: the pace with `client_id` and `client_name`. Once per client, period and kind.
+ */
+export function retainerNotification(item) {
+  const span = { weekly: 'week', quarterly: 'quarter' }[item.period] || 'month';
+  const stands = `${hours(item.used_minutes)} of ${hours(item.retainer_minutes)} used with ${item.elapsed_percent}% of the ${span} gone`;
+  const over = item.warning === 'overrun';
+  return {
+    kind: 'retainer', key: `retainer:${item.client_id}:${item.period_start}:${item.warning}`, client_id: item.client_id, url: '/retainers',
+    title: over ? `${item.client_name}'s retainer is heading for an overrun` : `${item.client_name} is using less than its retainer`,
+    body: `${stands}, heading for ${hours(item.projected_minutes)}${over ? `, ${hours(Math.max(item.projected_minutes - item.retainer_minutes, 0))} over` : ''}`
   };
 }

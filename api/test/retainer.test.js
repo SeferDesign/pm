@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import inject from 'light-my-request';
 import { createApp } from '../src/app.js';
 import { periodOf, retainerPace } from '../src/retainer.js';
+import { retainerWarning, sortRetainers } from '../src/retainers.js';
+import { createNotifier } from '../src/notifications/service.js';
 import { addDays, dayOf } from '../src/planning/time.js';
 import { encryptToken } from '../src/accounts.js';
 import { MemoryStore } from '../test-support/memory-store.js';
@@ -101,4 +103,64 @@ test('without a retainer, a tie to Biz or a connection, it says what is missing 
   const unconnected = (await (await setup({ connect: false })).call('GET', '/clients/acme/retainer')).json();
   assert.match(unconnected.reason, /Connect Biz under Accounts/);
   assert.equal(unconnected.used_minutes, undefined);
+});
+
+test('a warning is for an overrun, or for far less than the retainer, once enough of the period is gone', () => {
+  const pace = (used, today) => retainerPace({ retainerHours: 20, period: 'weekly', usedMinutes: used * 60, today, workdays: [1, 2, 3, 4, 5] });
+  // Wednesday: 60% of the week gone. 18h used heads for 30h (over by half); 12h is on pace; 4h heads for under 7h.
+  assert.equal(retainerWarning(pace(18, '2026-12-09')), 'overrun');
+  assert.equal(retainerWarning(pace(12, '2026-12-09')), null);
+  assert.equal(retainerWarning(pace(4, '2026-12-09')), 'under');
+  // Monday: 20% gone, too soon to forecast either way, but over is over.
+  assert.equal(retainerWarning(pace(10, '2026-12-07')), null);
+  assert.equal(retainerWarning(pace(0, '2026-12-07')), null);
+  assert.equal(retainerWarning(pace(21, '2026-12-07')), 'overrun');
+  // Tuesday: 40% gone, still too early for under-use.
+  assert.equal(retainerWarning(pace(1, '2026-12-08')), null);
+  assert.equal(retainerWarning(null), null);
+});
+
+test('the overview lists every retainer, behind pace first, with the clients Biz cannot read last', () => {
+  const item = (client_name, extra) => ({ client_name, available: true, retainer_minutes: 600, projected_minutes: 600, used_minutes: 0, expected_minutes: 0, pace: 'on_track', over: false, ...extra });
+  const order = sortRetainers([
+    item('On track'), item('Unread', { available: false }), item('Over', { pace: 'ahead', over: true, projected_minutes: 900 }),
+    item('Behind a little', { pace: 'behind', expected_minutes: 300, used_minutes: 200 }), item('Behind a lot', { pace: 'behind', expected_minutes: 300, used_minutes: 10 }),
+    item('Ahead', { pace: 'ahead', projected_minutes: 700 })
+  ]).map((entry) => entry.client_name);
+  assert.deepEqual(order, ['Behind a lot', 'Behind a little', 'Over', 'Ahead', 'On track', 'Unread']);
+});
+
+test('GET /retainers reads each client with a retainer from Biz together and puts the ones behind pace first', async () => {
+  const today = dayOf(Date.now(), 'UTC');
+  const monday = periodOf('weekly', today).start;
+  const onPace = retainerPace({ retainerHours: 10, period: 'weekly', usedMinutes: 0, today, workdays: [0, 1, 2, 3, 4, 5, 6] }).expected_minutes;
+  const { store, call } = await setup({ entries: [{ client_id: 8, date: monday, minutes: onPace, billable: true }, { client_id: 9, date: monday, minutes: 3000, billable: true }] });
+  await store.createClient({ slug: 'beta', name: 'Beta', retainer_hours: 10, retainer_period: 'weekly', biz_client_id: '8' });
+  await store.createClient({ slug: 'gamma', name: 'Gamma', retainer_hours: 10, retainer_period: 'weekly', biz_client_id: '9' });
+  await store.createClient({ slug: 'delta', name: 'Delta', retainer_hours: 10, retainer_period: 'weekly' });
+  await store.createClient({ slug: 'epsilon', name: 'Epsilon' });
+  const { items } = (await call('GET', '/retainers')).json();
+  // Acme has no time logged (behind, and under-use late in the week), Beta is on pace, Gamma is far over, Delta is not tied to Biz, Epsilon has no retainer.
+  assert.deepEqual(items.map((entry) => [entry.client, entry.pace ?? 'unread']), [['acme', 'behind'], ['gamma', 'ahead'], ['beta', 'on_track'], ['delta', 'unread']]);
+  assert.deepEqual(items.map((entry) => entry.warning), [items[0].warning, 'overrun', null, null]);
+  assert.deepEqual([items[0].client_name, items[0].used_minutes, items[3].available, items[3].reason], ['Acme Co', 0, false, 'Tie this client to a Biz client to read its time']);
+});
+
+test('a retainer heading for an overrun is told once for the period, and what was already so the first time is not', async () => {
+  const today = dayOf(Date.now(), 'UTC');
+  const monday = periodOf('weekly', today).start;
+  const entries = [];
+  const { store, biz } = await setup({ entries });
+  const clock = { now: new Date() };
+  const notifier = createNotifier({ store, fetch: biz.fetch, settings: { tokenKey: key }, oauth, now: () => clock.now, log: { log() {}, error() {}, warn() {}, info() {} } });
+  assert.equal((await notifier.tick()).recorded, 0);
+  entries.push({ client_id: 7, date: monday, minutes: 25 * 60, billable: true });
+  clock.now = new Date(clock.now.getTime() + 31 * 60_000);
+  assert.equal((await notifier.tick()).recorded, 1);
+  const [told] = await store.listNotifications();
+  assert.deepEqual([told.kind, told.title, told.url], ['retainer', "Acme Co's retainer is heading for an overrun", '/retainers']);
+  assert.match(told.body, /^25h of 20h used with \d+% of the week gone, heading for \d+h?(?:\.\d)?h?, \S+ over$/);
+  clock.now = new Date(clock.now.getTime() + 31 * 60_000);
+  assert.equal((await notifier.tick()).recorded, 0);
+  assert.equal((await store.listNotifications()).length, 1);
 });

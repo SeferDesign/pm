@@ -8,6 +8,7 @@
     "assigned": false,
     "agent": true,
     "source": true,
+    "retainer": true,
     "plan": true
   },
   "project_skips": {},
@@ -57,6 +58,11 @@
       "key": "source",
       "label": "Sources failing",
       "description": "A source keeps failing to sync, such as an expired token"
+    },
+    {
+      "key": "retainer",
+      "label": "Retainers",
+      "description": "A client's retainer is heading for an overrun, or for using far less than it pays for, this period"
     },
     {
       "key": "plan",

@@ -13,6 +13,7 @@ export const eventTypes = [
   { key: 'assigned', label: 'Assigned to you', description: 'A task newly assigned to you at its source' },
   { key: 'agent', label: 'Agents', description: 'An agent pm started finished, or is waiting on you' },
   { key: 'source', label: 'Sources failing', description: 'A source keeps failing to sync, such as an expired token' },
+  { key: 'retainer', label: 'Retainers', description: 'A client\'s retainer is heading for an overrun, or for using far less than it pays for, this period' },
   { key: 'plan', label: 'Plans made ahead', description: 'A plan pm made for you on a schedule is ready, or one you had was adjusted' }
 ];
 export const eventKeys = eventTypes.map((type) => type.key);
@@ -21,7 +22,7 @@ export const projectEventKeys = ['review_requested', 'mention', 'pr_update', 'ov
 
 export const defaultNotificationSettings = {
   channel: 'neither',
-  events: { review_requested: true, mention: true, pr_update: true, overdue: true, assigned: false, agent: true, source: true, plan: true },
+  events: { review_requested: true, mention: true, pr_update: true, overdue: true, assigned: false, agent: true, source: true, retainer: true, plan: true },
   // Event types to skip for one project, by project id: { "12": ["mention"] }. Everything else about the project is still told.
   project_skips: {},
   digest: false,

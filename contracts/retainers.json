@@ -1,0 +1,16 @@
+{
+  "items": [
+    {
+      "client": "acme",
+      "hours": 20,
+      "period": "monthly",
+      "configured": true,
+      "available": false,
+      "reason": "Tie this client to a Biz client to read its time",
+      "client_name": "Acme",
+      "client_color": null,
+      "client_id": 1,
+      "warning": null
+    }
+  ]
+}

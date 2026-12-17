@@ -135,6 +135,9 @@ final class AppSession {
     var overbooked: [CapacityWarning] = []
     /// Claude's usage limits as the last reading says, kept so the launcher can say when one is nearly used up.
     var usageLimits: UsageLimits?
+    /// Every client's retainer as the last read of Biz says (when the Retainers page or the launcher asked), for the launcher's line about the ones behind pace.
+    var retainers: [RetainerItem]?
+    var retainersLoadedAt: Date?
     /// The server turned the app away: sign in (Settings, or the sign-in page that replaces the window).
     private(set) var needsSignIn = false
     /// Whether this build is in step with the server, from the pulse (see `UpdateStatus`).

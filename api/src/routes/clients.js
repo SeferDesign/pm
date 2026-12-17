@@ -1,10 +1,9 @@
 import { createInLinear, createProjectInLinear, managements, onboardingKinds } from '../onboarding.js';
 import { listLinearInitiatives } from '../directory.js';
 import { readWithCredentials } from '../accounts.js';
-import { listBizOpenTime } from '../biz.js';
 import { dayOf } from '../planning/time.js';
 import { loadPlanning, planningZone } from '../planning/settings.js';
-import { defaultRetainerPeriod, periodOf, retainerPace } from '../retainer.js';
+import { readRetainer, readRetainers } from '../retainers.js';
 import { clientInput, fail, projectInput, text } from './inputs.js';
 
 export function clientsRoutes({ credentialsNow, fetch, findClient, makeRepo, oauth, prepareRepo, repoLabel, store, sync, useBiz, v1 }) {
@@ -39,29 +38,21 @@ export function clientsRoutes({ credentialsNow, fetch, findClient, makeRepo, oau
   // used, the share of the retainer, and whether that is ahead of, on or behind how far through the period it is, with where it ends at that
   // pace. `configured` is false until the client has retainer hours; `available` is false, with a `reason`, when Biz cannot say (not tied to a
   // Biz client, Biz not connected, or Biz not answering).
+  /** What a retainer is read with: the connected Biz accounts, the day it is in the person's time zone and the weekdays that count. */
+  async function retainerContext(req) {
+    await useBiz();
+    const [credentials, settings] = await Promise.all([credentialsNow(), loadPlanning(store, req.authUserId ?? null)]);
+    return { credentials, oauth, fetch, today: dayOf(Date.now(), planningZone(settings)), workdays: settings.workdays.length ? settings.workdays : [1, 2, 3, 4, 5] };
+  }
   v1.get('/clients/:ref/retainer', async (req, res) => {
     const client = await findClient(req.params.ref);
-    const period = client.retainer_period || defaultRetainerPeriod;
-    const base = { client: client.slug, hours: client.retainer_hours ?? null, period };
-    if (!client.retainer_hours) return res.json({ ...base, configured: false, available: false, reason: 'No retainer is set for this client' });
-    const unavailable = (reason) => res.json({ ...base, configured: true, available: false, reason });
-    if (!client.biz_client_id) return unavailable('Tie this client to a Biz client to read its time');
-    await useBiz();
-    const credentials = await credentialsNow();
-    if (!credentials.biz.length) return unavailable('Connect Biz under Accounts to read the time logged for this client');
-    const settings = await loadPlanning(store, req.authUserId ?? null);
-    const today = dayOf(Date.now(), planningZone(settings));
-    const { start, end } = periodOf(period, today);
-    let time;
-    try {
-      time = await readWithCredentials(credentials.biz, (token) => listBizOpenTime(token, { clientId: client.biz_client_id, from: start, to: end }, { oauth, fetch }), { what: 'Biz' });
-    } catch (error) {
-      return unavailable(error.message);
-    }
-    return res.json({
-      ...base, configured: true, available: true, biz_client_id: client.biz_client_id, entries: time.entries, billable_minutes: time.billable_minutes,
-      ...retainerPace({ retainerHours: client.retainer_hours, period, usedMinutes: time.minutes, today, workdays: settings.workdays.length ? settings.workdays : [1, 2, 3, 4, 5] })
-    });
+    res.json(await readRetainer(client, await retainerContext(req)));
+  });
+  // Every client's retainer at once, behind pace first, each with the `warning` worth a notification (`overrun` or `under`). Clients without
+  // a retainer are not listed; one Biz cannot say anything about is, last, with its `reason`.
+  v1.get('/retainers', async (req, res) => {
+    const clients = await store.listClients();
+    res.json({ items: await readRetainers(clients, await retainerContext(req)) });
   });
   v1.patch('/clients/:ref', async (req, res) => {
     const client = await findClient(req.params.ref);
