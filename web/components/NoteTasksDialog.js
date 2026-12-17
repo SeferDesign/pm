@@ -7,6 +7,8 @@ import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { sourceLabels, today } from '../lib/format.js';
 import { destinationKey as keyOf, destinationParts, supportsDueDate } from '../lib/destinations.js';
+import { newTaskBody, proposalFrom } from '../lib/note-proposals.js';
+import { useTaskPlaces } from './workflow/useTaskPlaces.js';
 import BrandIcon from './BrandIcon.js';
 import RichSelect, { ColorDot } from './RichSelect.js';
 import { Button } from './ui/button.js';
@@ -35,11 +37,6 @@ export default function NoteTasksDialog({ note, selection, onClose }) {
   const [tasks, setTasks] = useState([]);
   const [projects, setProjects] = useState([]);
   const [clients, setClients] = useState([]);
-  const [projectId, setProjectId] = useState('');
-  const [destinations, setDestinations] = useState(null);
-  const [destination, setDestination] = useState('');
-  // The places of the projects some tasks were sent to instead, by project id.
-  const [otherPlaces, setOtherPlaces] = useState({});
 
   // Ask, then wait for the answer.
   useEffect(() => {
@@ -55,7 +52,7 @@ export default function NoteTasksDialog({ note, selection, onClose }) {
         const answer = await apiFetch(`/notes/pm/suggestions/${id}`);
         if (!live) return;
         if (answer.status === 'done') {
-          setTasks(answer.tasks.map((task, id) => ({ ...task, id, body: task.body || '', keep: true, preview: false, due: '', custom: false, projectId: '', destination: '' })));
+          setTasks(answer.tasks.map((task, id) => proposalFrom(task, id)));
           setPhase(answer.tasks.length ? 'review' : 'none');
         } else if (answer.status === 'failed' || answer.status === 'expired') {
           setProblem(answer.message || 'AI could not answer');
@@ -75,58 +72,23 @@ export default function NoteTasksDialog({ note, selection, onClose }) {
       .catch((failure) => { if (live) { setProblem(failure.message); setPhase('failed'); } });
     Promise.all([apiFetch('/projects'), apiFetch('/clients')]).then(([projectList, clientList]) => {
       if (!live) return;
-      const usable = projectList.filter(connected);
-      setProjects(usable);
+      setProjects(projectList.filter(connected));
       setClients(clientList);
-      setProjectId(String(usable.find((item) => item.id === note.project?.id)?.id ?? ''));
     }).catch(() => {});
     return () => { live = false; clearTimeout(timer); };
-  }, [open, selection, note.id, note.project?.id]);
+  }, [open, selection, note.id]);
 
-  useEffect(() => {
-    setDestinations(null);
-    setDestination('');
-    if (!open || !projectId) return undefined;
-    let live = true;
-    apiFetch(`/projects/${projectId}/destinations`).then((found) => {
-      if (!live) return;
-      setDestinations(found.destinations);
-      setDestination(found.destinations[0] ? keyOf(found.destinations[0]) : '');
-      if (found.problems?.length && !found.destinations.length) setProblem(found.problems[0]);
-    }).catch((failure) => live && setProblem(failure.message));
-    return () => { live = false; };
-  }, [open, projectId]);
+  const { projectId, setProjectId, destinations, destination, setDestination, placeOf } = useTaskPlaces({ enabled: open, projects, preferredProjectId: note.project?.id, tasks, onProblem: setProblem });
 
   const colorOf = useMemo(() => Object.fromEntries(clients.map((item) => [item.slug, item.color])), [clients]);
-  const chosenDestination = destinations?.find((item) => keyOf(item) === destination) || null;
   const projectOptions = projects.map((item) => ({ value: String(item.id), label: item.name, description: item.client_name, icon: <ColorDot color={colorOf[item.client_slug]} /> }));
   const placeOption = (item) => {
     const { text, kind } = destinationParts(item);
     return { value: keyOf(item), label: text, description: kind, icon: <BrandIcon source={item.source} title={sourceLabels[item.source]} /> };
   };
   const kept = tasks.filter((task) => task.keep && task.title.trim());
-  // Where a task goes: its own project and place when it has them, else the ones chosen at the top. `list` is null until loaded.
-  const placeOf = (task) => {
-    if (!task.custom) return { projectId, list: destinations, chosen: chosenDestination, ready: Boolean(projectId) && (destinations === null || Boolean(destination)) };
-    const list = otherPlaces[task.projectId] ?? null;
-    const chosen = list?.find((item) => keyOf(item) === task.destination) || list?.[0] || null;
-    return { projectId: task.projectId, list, chosen, ready: Boolean(task.projectId) && Boolean(chosen) };
-  };
   // GitHub issues have no due date.
   const dueAllowed = (task) => { const there = placeOf(task); return there.list === null ? true : supportsDueDate(there.chosen); };
-  const otherProjects = [...new Set(tasks.filter((task) => task.keep && task.custom && task.projectId).map((task) => task.projectId))].filter((id) => !(id in otherPlaces)).join(',');
-  useEffect(() => {
-    if (!open || !otherProjects) return undefined;
-    let live = true;
-    for (const id of otherProjects.split(',')) {
-      apiFetch(`/projects/${id}/destinations`).then((found) => {
-        if (!live) return;
-        setOtherPlaces((places) => ({ ...places, [id]: found.destinations }));
-        if (found.problems?.length && !found.destinations.length) setProblem(found.problems[0]);
-      }).catch((failure) => { if (live) { setOtherPlaces((places) => ({ ...places, [id]: [] })); setProblem(failure.message); } });
-    }
-    return () => { live = false; };
-  }, [open, otherProjects]);
   const edit = (index, change) => setTasks((list) => list.map((task, at) => (at === index ? { ...task, ...change } : task)));
 
   async function create() {
@@ -138,11 +100,7 @@ export default function NoteTasksDialog({ note, selection, onClose }) {
       const there = placeOf(task);
       const chosen = there.chosen;
       try {
-        const created = await apiFetch('/tasks', { method: 'POST', body: {
-          project: Number(there.projectId), title: task.title.trim(), ...(task.body?.trim() && { body: task.body }),
-          ...(task.due && supportsDueDate(chosen) && { due_date: task.due }),
-          ...(chosen && { destination: { source: chosen.source, kind: chosen.kind, id: chosen.id } })
-        } });
+        const created = await apiFetch('/tasks', { method: 'POST', body: newTaskBody(task, there.projectId, chosen) });
         first ??= created;
         made += 1;
       } catch (failure) {

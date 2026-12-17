@@ -170,6 +170,8 @@ nonisolated struct CTNewNoteAtPath: Encodable, Sendable {
     var task: Int?
     var project: Int?
     var client: String?
+    /// The notes of a recorded meeting wait for their follow-through (action items, a recap).
+    var meeting = true
 }
 
 nonisolated struct CTNewNoteBody: Encodable, Sendable {

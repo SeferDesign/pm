@@ -522,6 +522,7 @@ struct DestinationView: View {
         case .project(let ref): ProjectDetailScreen(ref: ref).taskPane()
         case .client(let slug): ClientDetailScreen(slug: slug).taskPane()
         // On the Mac New task stays in the toolbar on these too (the iPad and iPhone have their own).
+        case .followUp(let id): MeetingFollowUpView(noteID: id).id(id).macNewTaskToolbar()
         case .note(let id): NoteEditorScreen(id: id).id(id).macNewTaskToolbar(relatedTasksToggle: true)
         // A task page holds only the pull request's pane: the task is the page.
         case .task(let id): TaskDetailView(id: id, pushed: true).taskPane().macNewTaskToolbar()

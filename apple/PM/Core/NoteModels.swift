@@ -33,6 +33,8 @@ nonisolated struct PMNote: Decodable, Hashable, Identifiable, Sendable {
     var macSync: String?
     /// A copy `pm agent` kept when the note changed on both the Mac and in pm: "Name (conflict 2026-12-09).md".
     var conflictCopy: Bool?
+    /// A meeting note's follow-through: "pending" until its action items have been gone through ("done") or skipped. Nil for other notes.
+    var followUp: String?
 
     /// What to show about the note's sync with the Mac copy, if anything is known.
     var syncMark: NoteSyncMark? {
@@ -183,6 +185,9 @@ nonisolated struct NoteSuggestion: Decodable, Sendable {
     nonisolated struct Suggested: Decodable, Hashable, Sendable {
         var title: String
         var body: String?
+        /// Hints a meeting's follow-through asks for (a day the notes name, and who owes it); only there when the notes say so.
+        var dueDate: String?
+        var waitingOn: String?
     }
     nonisolated struct Place: Decodable, Hashable, Sendable {
         var id: Int
