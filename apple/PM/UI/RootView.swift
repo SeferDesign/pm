@@ -244,13 +244,18 @@ private struct Sidebar: View {
             SyncStatusButton().padding(.horizontal, 8)
             UpdateAvailableButton().padding(.horizontal, 8)
 
-            HStack(spacing: 6) {
-                Circle().fill(session.overviewError != nil ? Theme.danger : session.agentOnline ? Theme.success : Theme.inProgress).frame(width: 7, height: 7)
-                Text(session.overviewError != nil ? "API not reachable" : session.agentOnline ? "pm agent online" : "pm agent offline").font(Theme.tiny).foregroundStyle(Theme.secondary)
-                Spacer()
+            // Only said when something is wrong: nothing shows while the API is reachable and pm agent is online (or before the first read).
+            if session.overviewError != nil || (session.overview != nil && !session.agentOnline) {
+                HStack(spacing: 6) {
+                    Circle().fill(session.overviewError != nil ? Theme.danger : Theme.inProgress).frame(width: 7, height: 7)
+                    Text(session.overviewError != nil ? "API not reachable" : "pm agent offline").font(Theme.tiny).foregroundStyle(Theme.secondary)
+                    Spacer()
+                }
+                .padding(.horizontal, 14).padding(.vertical, 10)
+                .help(session.overviewError ?? "")
+            } else {
+                Color.clear.frame(height: 8)
             }
-            .padding(.horizontal, 14).padding(.vertical, 10)
-            .help(session.overviewError ?? "")
         }
         .background(Theme.sidebar)
         .task(id: session.revision) {
