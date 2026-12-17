@@ -368,15 +368,78 @@ private struct SidebarSearchField: View {
     }
 }
 
-/// "Update available: 2026.12.092", when this build is older than the newest release. With pm's repository set in Settings, a tap has pm agent
-/// update from it (check out main, pull, install: `make install-mac`, or `make install-iphone` from an iPhone or iPad); without one it opens the
-/// release on GitHub. Nothing for a build that is current, a development build, or a server that does not know where the releases are.
+/// What build this is, at the bottom of the sidebar (More on the iPhone): "Update available: 2026.12.092" when it is a release older than
+/// the newest one, "Dev build dev-1a2b3c4" for a build made from a checkout, else "Release 2026.12.092". With pm's repository set in
+/// Settings, installing has pm agent update from it (check out main, pull, install: `make install-mac`, or `make install-iphone` from an
+/// iPhone or iPad); without one it opens the release on GitHub. A development build asks first, since it is never the release.
 struct UpdateAvailableButton: View {
     @Environment(AppSession.self) private var session
 
     var body: some View {
-        if let release = session.buildStatus.latest {
+        switch session.buildStatus {
+        case .behind(let release):
             UpdateAvailableLine(release: release, fromRepo: session.updatesFromRepo, updating: session.updating) { Task { await session.installUpdate() } }
+        case .development(let release):
+            DevelopmentBuildLine(release: release, fromRepo: session.updatesFromRepo, updating: session.updating) { Task { await session.installUpdate() } }
+        case .current, .unknown:
+            BuildLabelLine()
+        }
+    }
+}
+
+/// "Release 2026.12.092" or "Dev build dev-1a2b3c4": which kind of build this is, when there is nothing to install.
+struct BuildLabelLine: View {
+    var body: some View {
+        HStack(spacing: 6) {
+            Lucide(BuildStatus.isDevelopment(BuildStatus.running) ? "code-xml" : "package", size: 10 * Theme.scale).frame(width: 7 * Theme.scale)
+            Text(BuildStatus.label(BuildStatus.running)).font(Theme.tiny)
+            Spacer()
+        }
+        .foregroundStyle(Theme.tertiary)
+        .padding(.horizontal, 6).padding(.vertical, 4)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// "Dev build dev-1a2b3c4". It is never the newest release, so with one known a tap offers to install it (the same update as "Update
+/// available"); with none known it is only a label.
+struct DevelopmentBuildLine: View {
+    var release: LatestRelease?
+    var fromRepo = false
+    var updating = false
+    var install: () -> Void
+    @State private var asking = false
+
+    var body: some View {
+        if let release {
+            Button { asking = true } label: {
+                HStack(spacing: 6) {
+                    Group {
+                        if updating { ProgressView().controlSize(.mini).scaleEffect(0.8) } else { Lucide("code-xml", size: 10 * Theme.scale) }
+                    }
+                    .frame(width: 7 * Theme.scale)
+                    Text(updating ? "Updating…" : BuildStatus.label(BuildStatus.running)).font(Theme.tiny)
+                    Spacer()
+                    if !updating { Lucide("download", size: 10 * Theme.scale).foregroundStyle(Theme.tertiary) }
+                }
+                .foregroundStyle(Theme.secondary)
+                .padding(.horizontal, 6).padding(.vertical, 4)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.hover)
+            .disabled(updating)
+            .help("This is a development build. Install the newest release, \(release.version)")
+            .accessibilityLabel(updating ? "Updating" : "\(BuildStatus.label(BuildStatus.running)). Offers to install the newest release, \(release.version)")
+            .confirmationDialog("Install release \(release.version)?", isPresented: $asking, titleVisibility: .visible) {
+                Button(fromRepo ? "Install \(release.version)" : "Open \(release.version) on GitHub") { install() }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text(fromRepo
+                     ? "You have a development build (\(BuildStatus.running)). pm agent will check out main in your pm repository, pull, and install the release over it."
+                     : "You have a development build (\(BuildStatus.running)). The release page opens in your browser. Set your pm repository in Settings to install it from here.")
+            }
+        } else {
+            BuildLabelLine()
         }
     }
 }

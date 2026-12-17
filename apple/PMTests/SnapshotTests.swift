@@ -212,10 +212,10 @@ struct SnapshotTests {
     /// The bottom of the sidebar (and of More on the iPhone) when this build is behind the newest release.
     @MainActor @Test func drawsTheUpdateAvailableLine() {
         let release = LatestRelease(version: "2026.12.092", url: "https://github.com/example/pm/releases/tag/2026.12.092", publishedAt: nil)
-        func footer(width: CGFloat) -> some View {
+        func footer<Line: View>(width: CGFloat, @ViewBuilder line: () -> Line) -> some View {
             VStack(alignment: .leading, spacing: 0) {
                 SyncStatusButton().padding(.horizontal, 8)
-                UpdateAvailableLine(release: release, fromRepo: true) {}.padding(.horizontal, 8)
+                line().padding(.horizontal, 8)
                 HStack(spacing: 6) {
                     Circle().fill(Theme.success).frame(width: 7, height: 7)
                     Text("pm agent online").font(Theme.tiny).foregroundStyle(Theme.secondary)
@@ -226,8 +226,12 @@ struct SnapshotTests {
             .frame(width: width).background(Theme.sidebar)
         }
         for dark in [false, true] {
-            render(footer(width: 240), name: "update-available-sidebar", dark: dark, size: CGSize(width: 240, height: 90))
-            render(footer(width: 390), name: "update-available-phone", dark: dark, size: CGSize(width: 390, height: 90))
+            render(footer(width: 240) { UpdateAvailableLine(release: release, fromRepo: true) {} }, name: "update-available-sidebar", dark: dark, size: CGSize(width: 240, height: 90))
+            render(footer(width: 390) { UpdateAvailableLine(release: release, fromRepo: true) {} }, name: "update-available-phone", dark: dark, size: CGSize(width: 390, height: 90))
+            // A development build, which offers the newest release, and the label a build with nothing to install gets.
+            render(footer(width: 240) { DevelopmentBuildLine(release: release, fromRepo: true) {} }, name: "dev-build-sidebar", dark: dark, size: CGSize(width: 240, height: 90))
+            render(footer(width: 390) { DevelopmentBuildLine(release: release, fromRepo: true) {} }, name: "dev-build-phone", dark: dark, size: CGSize(width: 390, height: 90))
+            render(footer(width: 240) { BuildLabelLine() }, name: "build-label-sidebar", dark: dark, size: CGSize(width: 240, height: 90))
         }
     }
 

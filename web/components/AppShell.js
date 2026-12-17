@@ -143,7 +143,7 @@ function AccountMenu({ user, version }) {
         <DropdownMenuItem asChild><Link href="/settings/account"><UserRound aria-hidden="true" /> Account Settings</Link></DropdownMenuItem>
         <DropdownMenuItem onSelect={signOut}><LogOut aria-hidden="true" /> Sign Out</DropdownMenuItem>
         <DropdownMenuSeparator />
-        <div className="px-2 py-1.5 text-xs text-muted-foreground">Version {version}</div>
+        <div className="px-2 py-1.5 text-xs text-muted-foreground">{/^dev(-|$)/.test(version) ? `Dev build ${version.replace(/^dev-?/, '')}`.trim() : `Release ${version}`}</div>
       </DropdownMenuContent>
     </DropdownMenu>
   );

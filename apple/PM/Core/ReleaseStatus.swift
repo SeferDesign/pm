@@ -11,19 +11,31 @@ nonisolated struct LatestRelease: Decodable, Hashable, Sendable {
 }
 
 /// Where this build stands against the newest release. Releases are numbered `YYYY.MM.NNN`; a development build (`dev`,
-/// `dev-<commit>`) is not one, so there is nothing to compare it with.
+/// `dev-<commit>`) is not one, so it is never "behind": it is its own kind, and the newest release (when the server says) is what it can
+/// be replaced with.
 nonisolated enum BuildStatus: Sendable, Equatable {
     case current
     case behind(LatestRelease)
+    /// A build made from a checkout, with the newest release when the server knows it.
+    case development(LatestRelease?)
     case unknown
 
     /// The build's own number, as `PMVersion` in Info.plist says it.
     static var running: String { Bundle.main.object(forInfoDictionaryKey: "PMVersion") as? String ?? "dev" }
 
     static func of(running: String, latest: LatestRelease?) -> BuildStatus {
+        if isDevelopment(running) { return .development(latest.flatMap { numbers($0.version) == nil ? nil : $0 }) }
         guard let latest, let ours = numbers(running), let newest = numbers(latest.version) else { return .unknown }
         return ours.lexicographicallyPrecedes(newest) ? .behind(latest) : .current
     }
+
+    /// "Release 2026.12.092" or "Dev build dev-1a2b3c4", for the sidebar.
+    static func label(_ version: String) -> String {
+        isDevelopment(version) ? (version == "dev" ? "Dev build" : "Dev build \(version.dropFirst(4))") : "Release \(version)"
+    }
+
+    /// `dev` or `dev-<commit>`: a build made from a checkout, not a numbered release (apple/scripts/version.sh).
+    static func isDevelopment(_ version: String) -> Bool { version == "dev" || version.hasPrefix("dev-") }
 
     /// `2026.12.092` as numbers to compare; anything else is not a release.
     static func numbers(_ version: String) -> [Int]? {
@@ -32,7 +44,21 @@ nonisolated enum BuildStatus: Sendable, Equatable {
         return parts.compactMap { Int($0) }
     }
 
+    /// The newest release, when this build is a release that is older than it ("Update available").
     var latest: LatestRelease? {
         if case .behind(let release) = self { release } else { nil }
+    }
+
+    /// The release a tap can install: the newest one, for a build that is behind it or a development build (which is never the release).
+    var installable: LatestRelease? {
+        switch self {
+        case .behind(let release): release
+        case .development(let release): release
+        case .current, .unknown: nil
+        }
+    }
+
+    var isDevelopment: Bool {
+        if case .development = self { true } else { false }
     }
 }
