@@ -57,6 +57,7 @@ struct TaskMenu: View {
                 Menu { DueDateMenuItems(task: task) } label: { Label("Due date", menuIcon: "calendar-clock") }
             }
             SnoozeMenu(task: task)
+            if task.canEditTitle { Button("Edit title…", icon: "pencil") { session.titleTask = task } }
             if task.canMoveProject { MoveToProjectMenu(task: task) }
             if task.canHaveSubtasks {
                 Button("Add subtask…", icon: "list-plus") { session.subtaskParent = task }
@@ -404,7 +405,8 @@ struct TaskDetailBody: View {
         VStack(alignment: .leading, spacing: 22) {
             assignedBanner
             VStack(alignment: .leading, spacing: 12) {
-                TaskTitle(task: task)
+                Text(task.title).font(.system(size: 20, weight: .semibold)).foregroundStyle(Theme.primary).textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 if !sidebar { summary }
                 actionBar
                 ReplyOutcomes(task: task)
