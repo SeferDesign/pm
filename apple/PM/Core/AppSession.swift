@@ -34,6 +34,8 @@ nonisolated struct LaunchBody: Encodable, Sendable {
     var followup: String?
     /// Which of the project's folders, when it has more than one.
     var repo: String?
+    /// A comment of the task the agent starts from (always in a new thread): it goes in the agent's prompt.
+    var comment: LaunchComment?
 }
 
 /// An existing agent thread to connect to a task, by its id or its link.
@@ -438,10 +440,12 @@ final class AppSession {
     /// switch to a T3 Code thread that is already open, which pm finds in whichever folder it is. The `agent` action starts in the
     /// project's app, else the one chosen in Settings (T3 Code, Claude Code or Codex). A task just made is not a `PMTask` here yet:
     /// give its `taskId` and the project's folders as `projectRepos`.
-    func launch(task: PMTask? = nil, taskId: Int? = nil, projectId: Int? = nil, projectRepos: [String]? = nil, action: String = "agent", newThread: Bool = false, followup: String? = nil) async {
+    /// With a `comment` of the task (the AI's answer to a research, say) the agent starts from it, in a new thread of the task.
+    func launch(task: PMTask? = nil, taskId: Int? = nil, projectId: Int? = nil, projectRepos: [String]? = nil, action: String = "agent", newThread: Bool = false, followup: String? = nil, comment: LaunchComment? = nil) async {
         let name = Self.launchNames[action] ?? action
         var repo: String?
         let repos = projectRepos ?? task?.projectRepos ?? []
+        let newThread = newThread || comment != nil
         let reopens = action == "agent" && !newThread && followup == nil && task?.threadStatus != nil
         if repos.count > 1 && !reopens {
             guard let chosen = await chooseRepo(repos, action: name) else { return }
@@ -449,7 +453,7 @@ final class AppSession {
         }
         show(.progress, "Starting \(name)…")
         do {
-            var body = LaunchBody(taskId: task?.id ?? taskId, projectId: projectId ?? task?.projectId, action: action, newThread: newThread, followup: followup, repo: repo)
+            var body = LaunchBody(taskId: task?.id ?? taskId, projectId: projectId ?? task?.projectId, action: action, newThread: newThread, followup: followup, repo: repo, comment: comment)
             let queued: LaunchResult
             do {
                 queued = try await client().send("POST", "/launches", body: body)

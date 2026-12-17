@@ -10,7 +10,7 @@ import { clearedHold } from '../holds.js';
 import { movesToReview, moveToReview } from '../review-on-merge.js';
 import { stateForStatus, writers } from '../writes.js';
 import { apiLevel, minClientLevel } from '../client-level.js';
-import { branchFor } from '../launch.js';
+import { branchFor, promptWithComment } from '../launch.js';
 import { commentWriters } from '../comments.js';
 import { finishResearch, researchPrompt } from '../research.js';
 import { createResearchReplies } from '../research-replies.js';
@@ -21,6 +21,7 @@ import { fail, presentPick, text } from './inputs.js';
 
 const maxSkills = 500;
 const maxMessage = 20_000;
+const maxComment = 20_000;
 const maxRecentSkills = 5;
 /** The most of an agent's reply to a message that pm keeps. */
 const maxReply = 50_000;
@@ -274,12 +275,23 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
     return { launch, agent: await agentStatus(), ...(started && { message: started }) };
   }
   const researchReplies = createResearchReplies({ store, taskForLaunch, writeAtSource, credentialsNow, fetch, queue: (task, options) => startResearch(task, options) });
+  // `comment` ({ body, author }): an agent started from one of the task's comments (the AI's answer to a research, say), always in a new thread
+  // of the task, with the comment in its prompt. The page that shows the comment sends it, so nothing is read again from the source.
+  function commentOf(value) {
+    if (value === undefined || value === null) return null;
+    const body = text(value?.body);
+    if (!body) fail(400, 'A comment to start from needs its text');
+    return { body: body.slice(0, maxComment), author: text(value.author)?.slice(0, 100) || null };
+  }
   v1.post('/launches', async (req, res) => {
     const body = req.body || {};
     if (!launchActions.includes(body.action)) fail(400, `Action must be one of ${launchActions.join(', ')}`);
     if (body.action === 'message') return res.status(201).json(await queueMessage(body));
     if (body.action === 'research') return res.status(201).json(await queueResearch(body));
+    const comment = commentOf(body.comment);
     const task = body.task_id ? await findTask(body.task_id) : null;
+    if (comment && (!task || body.action !== 'agent')) fail(400, 'Only an agent on a task can start from a comment');
+    const newThread = Boolean(body.new_thread || comment);
     const project = task?.project_id ? await findProject(task.project_id) : body.project_id ? await findProject(body.project_id) : null;
     if (!task && !project) fail(400, 'A launch needs a task or a project');
     const repos = project?.repos || [];
@@ -296,7 +308,7 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
     // open for the task, which pm finds in any of them.
     const repo = text(body.repo);
     if (repo && !repos.includes(repo)) fail(400, `${repo} is not one of ${project.name}'s folders`);
-    const reopens = action === 't3' && !body.new_thread && body.followup === undefined && task && (await store.launchResults(task.id, 't3')).length > 0;
+    const reopens = action === 't3' && !newThread && body.followup === undefined && task && (await store.launchResults(task.id, 't3')).length > 0;
     if (repos.length > 1 && !repo && !reopens) fail(409, `${project.name} has ${repos.length} folders: choose which one (repo)`);
     // `new_thread`: start a fresh T3 thread even if one for this task is still open. `prompt`: the prompt as edited before
     // launching, instead of the task's own. `provider` and `model` override the project's choice for this thread (T3 only).
@@ -312,7 +324,8 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
     const terminal = ['terminal', 'claude', 'codex'].includes(action) ? preferences.terminal_app : undefined;
     const options = isAgent
       ? Object.fromEntries(Object.entries({
-        new_thread: body.new_thread ? true : undefined, prompt: followupPrompt || text(body.prompt)?.slice(0, 60_000),
+        new_thread: newThread ? true : undefined,
+        prompt: followupPrompt || text(body.prompt)?.slice(0, 60_000) || (comment ? promptWithComment((await taskForLaunch(task)).prompt, comment).slice(0, 60_000) : undefined),
         provider: text(body.provider), model: text(body.model), followup: followupPrompt ? body.followup : undefined, repo, terminal,
         // The branch the agent works on, kept with the run: a task renamed later still has its usage found under this name.
         branch: task && !followupPrompt ? branchFor(task) : undefined

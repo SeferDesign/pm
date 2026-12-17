@@ -49,9 +49,9 @@ async function queue(body, repos) {
  * first), `provider` and `model` apply to this agent only (T3 uses them). A project with several folders asks which to use
  * (`repos`), unless `repo` was already chosen, or this may only switch to a thread that is open (`hasThread`: found in whichever
  * folder it is; if the app turns out not to be T3, the answer is to choose a folder, and this asks then). `onStarted` is called
- * when the launch also moved the task to in progress.
+ * when the launch also moved the task to in progress. `comment` ({ body, author }) starts a new agent from one of the task's comments.
  */
-export async function launch({ taskId, projectId, action = 'agent', app, newThread = false, prompt, provider, model, followup, repos, repo: chosenRepo, hasThread = false, onStarted }) {
+export async function launch({ taskId, projectId, action = 'agent', app, newThread = false, prompt, provider, model, followup, comment, repos, repo: chosenRepo, hasThread = false, onStarted }) {
   let repo = chosenRepo;
   const reopens = action === 'agent' && !newThread && !followup && hasThread;
   if (!repo && !reopens) {
@@ -61,7 +61,7 @@ export async function launch({ taskId, projectId, action = 'agent', app, newThre
   }
   const id = toast.loading(reopens ? 'Opening an agent…' : `Starting ${launchLabels[action]}…`);
   try {
-    const { launch: queued, agent, message: started } = await queue({ task_id: taskId, project_id: projectId, action, app, new_thread: newThread, prompt, provider, model, followup, repo }, reopens && !repo ? repos : null);
+    const { launch: queued, agent, message: started } = await queue({ task_id: taskId, project_id: projectId, action, app, new_thread: newThread, prompt, provider, model, followup, comment, repo }, reopens && !repo ? repos : null);
     // An agent started for a task that was not started also started the task, at its source: `onStarted` shows it.
     if (started) onStarted?.();
     if (!agent.online) {
