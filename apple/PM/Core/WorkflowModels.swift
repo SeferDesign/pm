@@ -25,3 +25,89 @@ nonisolated struct WorkflowAsked: Decodable, Sendable {
 /// What the Workflows say to the app without being asked (`workflows` in `GET /overview`): lines for the launcher's empty state.
 nonisolated struct WorkflowNotices: Decodable, Sendable {
 }
+
+/// `GET /workflows/start-of-week`: the week ahead before it is planned. The clients' retainers are read from `/retainers` (Biz is slow).
+nonisolated struct WeekKickoff: Decodable, Sendable {
+    nonisolated struct Span: Decodable, Sendable {
+        var start: String
+        var end: String
+    }
+
+    nonisolated struct DayLoad: Decodable, Identifiable, Hashable, Sendable {
+        var day: String
+        var working: Bool
+        var past: Bool
+        var events: Int
+        var due: Int
+        var plannedMinutes: Int
+        var capacityMinutes: Int
+        var overbooked: Bool
+        var message: String?
+        var id: String { day }
+    }
+
+    nonisolated struct Capacity: Decodable, Sendable {
+        var warnings: [CapacityWarning]
+    }
+
+    nonisolated struct PlanMark: Decodable, Sendable {
+        var id: Int
+        var status: String
+        var isBooked: Bool { status == "locked" }
+    }
+
+    var week: Span
+    var today: String
+    var days: [DayLoad]
+    var events: [CalendarEvent]
+    var problems: [String]?
+    var due: [PMTask]
+    var overdue: [PMTask]
+    var followUps: [PMTask]
+    var waiting: [PMTask]
+    var noDueDate: [PMTask]
+    var capacity: Capacity
+    var plan: PlanMark?
+    var markdown: String
+
+    /// How many things are behind or waiting for a decision (the Decisions step's line).
+    var toSettle: Int { overdue.count + followUps.count + noDueDate.count }
+}
+
+/// What POST /tasks/batch takes to set one due date (or clear it).
+nonisolated struct BatchDue: Encodable, Sendable {
+    var ids: [Int]
+    var action = "due"
+    var dueDate: String?
+}
+
+/// The answer of POST /tasks/batch, as far as a Workflow reads it: how many worked, and why the others did not.
+nonisolated struct BatchAnswer: Decodable, Sendable {
+    nonisolated struct Result: Decodable, Sendable {
+        var id: Int
+        var ok: Bool
+        var error: String?
+    }
+
+    var succeeded: Int
+    var failed: Int
+    var results: [Result]
+}
+
+/// The launcher's "It's Monday: plan the week" line: Monday (and Sunday from the hour the planner opens on tomorrow) until a week plan exists.
+nonisolated enum StartOfWeekLine {
+    /// The Monday of the week the line is about, or nil when it is not the time for it.
+    static func week(now: Date = .now) -> String? {
+        let today = Day.today(now: now)
+        guard let date = Day.date(today) else { return nil }
+        let weekday = Calendar(identifier: .gregorian).component(.weekday, from: date) // 1 = Sunday, 2 = Monday
+        let hour = Calendar.current.component(.hour, from: now)
+        if weekday == 2 { return today }
+        if weekday == 1, hour >= Day.planTomorrowFromHour { return Day.adding(1, to: today) }
+        return nil
+    }
+
+    static func title(now: Date = .now) -> String {
+        Day.today(now: now) == week(now: now) ? "It's Monday: plan the week" : "Tomorrow is Monday: plan the week"
+    }
+}

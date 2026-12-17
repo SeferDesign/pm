@@ -152,6 +152,13 @@ the next week: what got **done**, what **slipped** (planned or due before today 
 **coming up**, grouped by client, for the last 7, 14 or 30 days, with the same thing as Markdown to copy into an update. A client's own
 page has the same for one client under *Summary*. In the Mac launcher it is *Weekly Review*, under Agenda.
 
+## Starting the week
+
+**Start of Week** (Routine; web, Mac, iPhone and iPad; the `get_week_kickoff` MCP tool) is the look-ahead before the week planner: the week's
+days with their meetings and due tasks, the days that are overbooked, what is overdue or waiting for a follow-up, tasks that have no due date
+and the retainers behind pace, then a button to the week planner. See [workflows.md](workflows.md#start-of-week). On a Monday the Mac launcher's
+empty state says *It's Monday: plan the week* until the week has a plan.
+
 ## The rules in force
 
 The rules a plan follows are listed in the app, worked out from your settings so the list is always the one in use:

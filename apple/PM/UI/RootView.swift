@@ -151,6 +151,7 @@ private struct Detail: View {
         case .today: TodayScreen()
         case .attention: AttentionScreen()
         case .inProgress: InProgressScreen()
+        case .startOfWeek: StartOfWeekScreen()
         case .plan: PlanScreen()
         case .upcoming: UpcomingScreen()
         case .review: ReviewScreen()
