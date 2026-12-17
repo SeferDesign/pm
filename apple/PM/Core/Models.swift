@@ -335,9 +335,8 @@ nonisolated struct Project: Codable, Hashable, Identifiable, Sendable {
     var clientAutoPr: Bool?
     /// Merge when the work is done (after the pull request's checks, or straight into the default branch with none): off unless turned on.
     var autoMerge: Bool?
-    /// Move the task to In Review at its source once its pull request is merged (needs `autoMerge`): off unless turned on.
+    /// Once its pull request is merged (needs `autoMerge`), move the task to In Review (`reviewOnMerge`) or mark it done (`finishOnMerge`) at its source: both off unless turned on.
     var reviewOnMerge: Bool?
-    /// Mark the task done at its source once its pull request is merged (needs `autoMerge`): off unless turned on.
     var finishOnMerge: Bool?
     var assignedOnly: Bool?
     var clickupTargets: [SourceTarget]?
