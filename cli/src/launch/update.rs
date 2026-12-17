@@ -1,5 +1,6 @@
 //! Updating pm's own apps from its repository on this Mac: check out main, pull, and `make install-mac` (the Mac app) or
-//! `make install-iphone` (the iPhone and iPad apps, over the cable or Tailscale). It is queued by the Mac and iPhone apps' "Update
+//! `make install-iphone` (the iPhone and iPad apps, over the cable or Tailscale), then the `pm` command itself (`cargo install`, the
+//! same as `npm run cli:install`), which the agent restarts into once it has reported. It is queued by the Mac and iPhone apps' "Update
 //! available" (the repository is a setting, `pm_repo`) and runs here because only this Mac has the repository and the tools.
 
 use std::path::{Path, PathBuf};
@@ -27,9 +28,10 @@ pub fn make_target(target: &str) -> Result<&'static str> {
     }
 }
 
-/// The steps, run from the repository. A step that fails stops the rest.
+/// The steps, run from the repository. A step that fails stops the rest. The last installs the `pm` command (and so `pm agent`, which
+/// the agent then restarts into), so it is never left behind the apps; a repository without `cli/` has nothing to install.
 fn script(target: &str) -> Result<String> {
-    Ok(format!("git checkout main && git pull --ff-only && make -C apple {}", make_target(target)?))
+    Ok(format!("git checkout main && git pull --ff-only && make -C apple {} && {{ [ ! -f cli/Cargo.toml ] || cargo install --path cli --locked --force --quiet; }}", make_target(target)?))
 }
 
 /// The repository as a folder, checked to be pm's (it has the Apple app's Makefile).
@@ -131,7 +133,7 @@ mod tests {
         assert_eq!(make_target("mac").unwrap(), "install-mac");
         assert_eq!(make_target("iphone").unwrap(), "install-iphone");
         assert!(make_target("mac; rm -rf /").is_err());
-        assert_eq!(script("iphone").unwrap(), "git checkout main && git pull --ff-only && make -C apple install-iphone");
+        assert_eq!(script("iphone").unwrap(), "git checkout main && git pull --ff-only && make -C apple install-iphone && { [ ! -f cli/Cargo.toml ] || cargo install --path cli --locked --force --quiet; }");
     }
 
     #[test]

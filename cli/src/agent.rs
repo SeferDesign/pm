@@ -256,6 +256,10 @@ fn finish_replies(api: &Api, out: &Out) -> usize {
         if let Err(error) = api.post(&format!("/launches/{}/finish", item.id), &report) {
             eprintln!("pm agent: could not report a reply: {error:#}");
         }
+        // An update has also installed a new `pm`: restart into it (launchd starts the agent again), now that the result is told.
+        if item.update.is_some() && report["ok"] == true {
+            restart_if_installed();
+        }
     }
     left
 }
@@ -364,6 +368,11 @@ fn thread_state(api: &Api, task: i64, thread: &str, link: &str, shown: &Value, f
 /// How often a finished thread is looked at again (SDC-237: it may have been used for a follow-up since).
 const SETTLED_EVERY: Duration = Duration::from_secs(120);
 
+/// How many finished threads one pass looks at (each is a `t3` call of about a quarter of a second). The agent's one loop also holds the
+/// claim that tells pm it is online, so a pass over hundreds of them at once kept it silent for over a minute (pm agent offline). Those
+/// not reached stay due, and the next pass takes them.
+const SETTLED_PER_PASS: usize = 20;
+
 /// Whether a finished thread is due a look: the first time since the agent started, then every `SETTLED_EVERY`.
 fn settled_is_due(task: i64, thread: &str) -> bool {
     static LOOKED: Mutex<Vec<((i64, String), Instant)>> = Mutex::new(Vec::new());
@@ -394,12 +403,16 @@ pub fn watch_threads(api: &Api) -> Result<()> {
     let mut folders: Option<String> = None;
     // Each project's threads, listed once, for the ones spawned off a thread that was found.
     let mut listings: Vec<(String, Option<Value>)> = Vec::new();
+    let mut settled_looked = 0;
     for item in watch.as_array().cloned().unwrap_or_default() {
         let (Some(task), Some(thread), Some(link)) = (item["task_id"].as_i64(), item["thread_id"].as_str(), item["link"].as_str()) else { continue };
         // A thread that is done is only looked at now and then, to see whether it was used again.
         let done = item["settled"].as_bool() == Some(true);
-        if done && !settled_is_due(task, thread) {
-            continue;
+        if done {
+            if settled_looked >= SETTLED_PER_PASS || !settled_is_due(task, thread) {
+                continue;
+            }
+            settled_looked += 1;
         }
         match launch::thread_snapshot(thread) {
             launch::Snapshot::Found(shown) => {
