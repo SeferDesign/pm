@@ -4,7 +4,7 @@ import inject from 'light-my-request';
 import { createApp } from '../src/app.js';
 import { encryptToken } from '../src/accounts.js';
 import { jiraCredential } from '../src/sources/jira.js';
-import { clickupStatusFor, linearStateFor } from '../src/writes.js';
+import { clickupStatusFor, jiraPriorityFor, linearStateFor, priorityInput } from '../src/writes.js';
 import { MemoryStore } from '../test-support/memory-store.js';
 
 const auth = { authorization: 'Bearer t' };
@@ -133,6 +133,67 @@ test('due date: a bad day is refused, and GitHub issues and pull requests have n
   const github = await patchDue(server, '2026-12-24');
   assert.equal(github.statusCode, 409);
   assert.match(github.json().error, /GitHub issues have no due date/);
+  assert.equal(calls.length, 0);
+});
+
+const patchPriority = (app, priority) => inject(app, { method: 'PATCH', url: '/v1/tasks/1', headers: auth, payload: { priority } });
+
+test('priority: words are read as pm\'s levels, and a Jira site\'s own names are matched', () => {
+  assert.deepEqual(['Urgent', ' high ', 'normal', 'LOW', 'none', null, 'soon'].map(priorityInput), ['urgent', 'high', 'medium', 'low', 'none', 'none', null]);
+  const allowed = [{ id: '1', name: 'Highest' }, { id: '2', name: 'High' }, { id: '3', name: 'Medium' }, { id: '4', name: 'Low' }, { id: '5', name: 'Lowest' }];
+  assert.deepEqual(['urgent', 'high', 'medium', 'low'].map((level) => jiraPriorityFor(allowed, level).id), ['1', '2', '3', '4']);
+  assert.equal(jiraPriorityFor([{ id: '9', name: 'Blocker' }, { id: '8', name: 'Minor' }], 'urgent').id, '9');
+  assert.equal(jiraPriorityFor([{ id: '9', name: 'Blocker' }], 'medium'), null);
+});
+
+test('priority: ClickUp takes its number (1 urgent to 4 low) and null for none', async () => {
+  const { store, calls, app } = await setup('clickup', { external_id: 'abc', title: 'Copy', priority: 'low' }, { clickupToken: 'pk_1' });
+  const server = app(async () => ok({}));
+  const set = await patchPriority(server, 'urgent');
+  assert.equal(set.statusCode, 200);
+  assert.deepEqual([set.json().priority, set.json().message], ['Urgent', 'Set the priority of abc to Urgent']);
+  assert.deepEqual(calls.at(-1), { url: 'https://api.clickup.com/api/v2/task/abc', method: 'PUT', body: { priority: 1 } });
+  await patchPriority(server, 'medium');
+  assert.equal(calls.at(-1).body.priority, 3);
+  const cleared = await patchPriority(server, 'none');
+  assert.deepEqual(calls.at(-1).body, { priority: null });
+  assert.deepEqual([cleared.json().priority, cleared.json().message], [null, 'Cleared the priority of abc']);
+  assert.equal(store.tasks[0].priority, null);
+});
+
+test('priority: Linear takes its number (1 urgent to 4 low, 0 none)', async () => {
+  const { calls, app } = await setup('linear', { external_id: 'ENG-5', title: 'Fix' }, { linearToken: 'lin_api_1' });
+  const server = app(async (url, options) => ok({ data: JSON.parse(options.body).query.startsWith('mutation') ? { issueUpdate: { success: true } } : { issue: { id: 'uuid-5' } } }));
+  const set = await patchPriority(server, 'High');
+  assert.equal(set.json().priority, 'High');
+  assert.deepEqual(calls.at(-1).body.variables, { id: 'uuid-5', input: { priority: 2 } });
+  await patchPriority(server, 'low');
+  assert.equal(calls.at(-1).body.variables.input.priority, 4);
+  await patchPriority(server, null);
+  assert.equal(calls.at(-1).body.variables.input.priority, 0);
+});
+
+test('priority: Jira is set to the site\'s own priority, and cannot be cleared', async () => {
+  const { calls, app, store } = await setup('jira', { external_id: 'APP-9', title: 'Ship' }, { tokenKey: 'test-key' });
+  await store.saveAccount({ provider: 'jira', external_id: 'abc', login: 'a@example.com', token_encrypted: encryptToken(jiraCredential({ site: 'acme.atlassian.net', email: 'a@example.com', token: 't' }), 'test-key') });
+  const server = app(async (url) => ok(url.endsWith('/editmeta') ? { fields: { priority: { allowedValues: [{ id: '1', name: 'Highest' }, { id: '2', name: 'High' }, { id: '3', name: 'Medium' }, { id: '4', name: 'Low' }] } } } : {}));
+  const set = await patchPriority(server, 'urgent');
+  assert.equal(set.statusCode, 200);
+  assert.deepEqual(calls.at(-1), { url: 'https://acme.atlassian.net/rest/api/3/issue/APP-9', method: 'PUT', body: { fields: { priority: { id: '1' } } } });
+  const calling = calls.length;
+  const none = await patchPriority(server, 'none');
+  assert.deepEqual([none.statusCode, calls.length], [409, calling]);
+  assert.match(none.json().error, /always have a priority/);
+});
+
+test('priority: an unknown level is refused, and GitHub issues have none to change', async () => {
+  const { calls, app } = await setup('github', { external_id: 'acme/app#7', kind: 'issue', title: 'Bug' }, { githubToken: 'gh' });
+  const server = app(async () => ok({}));
+  const bad = await patchPriority(server, 'soon');
+  assert.deepEqual([bad.statusCode, bad.json().error], [400, 'priority must be one of urgent, high, medium, low, none']);
+  const github = await patchPriority(server, 'high');
+  assert.equal(github.statusCode, 409);
+  assert.match(github.json().error, /GitHub issues have no priority/);
   assert.equal(calls.length, 0);
 });
 

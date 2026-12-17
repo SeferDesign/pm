@@ -325,7 +325,7 @@ final class AppSession {
 
     // MARK: Changing tasks
 
-    /// `status`, `dueDate` (a day, or `.some(nil)` to remove it), `body` (the description as Markdown, or `.some(nil)` to clear it) and
+    /// `status`, `dueDate` (a day, or `.some(nil)` to remove it), `priority` (urgent, high, medium, low or none), `body` (the description as Markdown, or `.some(nil)` to clear it) and
     /// `project` (an id: moves a Linear task there) and `parent` (an id: makes it a subtask of that task) change a task at its source. `focus` and `plannedFor` are pm's own.
     @discardableResult
     /// Deletes the task at its source (a GitHub issue is closed as not planned instead) and says what happened. Whether it went through.
@@ -341,8 +341,8 @@ final class AppSession {
         }
     }
 
-    func update(_ task: PMTask, status: String? = nil, focus: Bool? = nil, plannedFor: String?? = nil, dueDate: String?? = nil, title: String? = nil, body: String?? = nil, project: Int? = nil, parent: Int? = nil, waitingOn: String?? = nil, followUpOn: String?? = nil, waitAgain: Bool = false, snooze: String?? = nil) async -> PMTask? {
-        let payload = Self.changeBody(status: status, focus: focus, plannedFor: plannedFor, dueDate: dueDate, title: title, body: body, project: project, parent: parent, waitingOn: waitingOn, followUpOn: followUpOn, waitAgain: waitAgain, snooze: snooze)
+    func update(_ task: PMTask, status: String? = nil, focus: Bool? = nil, plannedFor: String?? = nil, dueDate: String?? = nil, priority: String? = nil, title: String? = nil, body: String?? = nil, project: Int? = nil, parent: Int? = nil, waitingOn: String?? = nil, followUpOn: String?? = nil, waitAgain: Bool = false, snooze: String?? = nil) async -> PMTask? {
+        let payload = Self.changeBody(status: status, focus: focus, plannedFor: plannedFor, dueDate: dueDate, priority: priority, title: title, body: body, project: project, parent: parent, waitingOn: waitingOn, followUpOn: followUpOn, waitAgain: waitAgain, snooze: snooze)
         do {
             let updated: PMTask = try await client().send("PATCH", "/tasks/\(task.id)", body: payload)
             didChangeData()
@@ -414,7 +414,7 @@ final class AppSession {
     nonisolated static let holdStatuses = ["waiting", "in_review"]
 
     /// The JSON a task change sends: only what is being changed, with `.some(nil)` sent as null.
-    nonisolated static func changeBody(status: String? = nil, focus: Bool? = nil, plannedFor: String?? = nil, dueDate: String?? = nil, title: String? = nil, body: String?? = nil, project: Int? = nil, parent: Int? = nil, waitingOn: String?? = nil, followUpOn: String?? = nil, waitAgain: Bool = false, snooze: String?? = nil) -> [String: JSONValue] {
+    nonisolated static func changeBody(status: String? = nil, focus: Bool? = nil, plannedFor: String?? = nil, dueDate: String?? = nil, priority: String? = nil, title: String? = nil, body: String?? = nil, project: Int? = nil, parent: Int? = nil, waitingOn: String?? = nil, followUpOn: String?? = nil, waitAgain: Bool = false, snooze: String?? = nil) -> [String: JSONValue] {
         var payload: [String: JSONValue] = [:]
         if let snooze { payload["snooze"] = snooze.map(JSONValue.string) ?? .null }
         if waitAgain { payload["wait_again"] = .bool(true) }
@@ -424,6 +424,7 @@ final class AppSession {
         if let focus { payload["focus"] = .bool(focus) }
         if let plannedFor { payload["planned_for"] = plannedFor.map(JSONValue.string) ?? .null }
         if let dueDate { payload["due_date"] = dueDate.map(JSONValue.string) ?? .null }
+        if let priority { payload["priority"] = .string(priority) }
         if let title { payload["title"] = .string(title) }
         if let body { payload["body"] = body.map(JSONValue.string) ?? .null }
         if let project { payload["project"] = .int(project) }
