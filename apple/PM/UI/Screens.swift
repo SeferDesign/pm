@@ -150,6 +150,7 @@ struct TodayScreen: View {
         // What follows the combined columns: tomorrow (folded), and the tasks waiting on someone else.
         let later = Self.agendaSections(content, combined: true) + Self.waitingSections(content.waiting)
         VStack(spacing: 0) {
+            if content.day == Day.today() { NeedsYouStrip() }
             CapacityBannerLoader(from: content.day, to: content.day == Day.today() ? Day.adding(1, to: content.day) : content.day)
             if combined {
                 ScrollView {

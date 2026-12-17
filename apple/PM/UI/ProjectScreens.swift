@@ -244,38 +244,92 @@ struct ClientsScreen: View {
     }
 }
 
-/// The clients, each with its projects and open tasks, and under it a client's retainer (hours used, pace) when it has one.
+/// The clients as cards, two to a row where there is room (one on a phone): a ring of the retainer's hours used (when it has one and Biz could be read),
+/// the client's name and colour, how it is doing against its pace, and what is open.
 struct ClientsList: View {
     var clients: [Client]
     var retainers: [RetainerItem]
 
     var body: some View {
-        LazyVStack(spacing: 0) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 340), spacing: 16, alignment: .top)], spacing: 16) {
             ForEach(clients) { client in
                 NavigationLink(value: AppRouter.Destination.client(client.slug)) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack(spacing: 10) {
-                            Circle().fill(Color(hex: client.color) ?? Theme.tertiary).frame(width: 8, height: 8)
-                            Text(client.name).font(Theme.body)
-                            if let status = client.status, status != "active" { Text(status.capitalized).font(Theme.small).foregroundStyle(Theme.secondary) }
-                            Spacer()
-                            Text("\(client.projectCount ?? 0) projects").font(Theme.small).foregroundStyle(Theme.secondary)
-                            Text("\(client.openCount ?? 0) open").font(Theme.small).foregroundStyle(Theme.secondary).monospacedDigit().frame(width: 60, alignment: .trailing)
-                        }
-                        if client.retainerHours != nil {
-                            if let item = retainers.first(where: { $0.client == client.slug }) {
-                                ClientRetainerLine(retainer: item.retainer).padding(.leading, 18)
-                            } else {
-                                Text("Reading Biz…").font(Theme.small).foregroundStyle(Theme.secondary).padding(.leading, 18)
-                            }
-                        }
-                    }
-                    .padding(.horizontal, 14).padding(.vertical, 9).frame(minHeight: 38).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                    ClientCard(client: client, retainer: retainers.first(where: { $0.client == client.slug })?.retainer)
                 }
-                .buttonStyle(.hover)
-                Hairline()
+                .buttonStyle(.plain)
             }
         }
+        .padding(.horizontal, 24).padding(.vertical, 20)
+    }
+}
+
+/// One client: the retainer ring on the left (nothing to ring without a retainer: just the open count), then the name, pace and what is open.
+private struct ClientCard: View {
+    var client: Client
+    var retainer: Retainer?
+    @State private var hovering = false
+
+    private var ringTint: Color { retainer?.over == true ? Theme.danger : retainer?.pace == "ahead" ? Theme.inProgress : Theme.accent }
+    private var fill: Double {
+        guard let retainer, retainer.available, let used = retainer.usedMinutes, let total = retainer.retainerMinutes else { return 0 }
+        return min(Double(used) / Double(max(total, 1)), 1)
+    }
+
+    private var ring: some View {
+        ZStack {
+            Circle().stroke(Theme.raised, lineWidth: 8)
+            Circle().trim(from: 0, to: fill).stroke(ringTint, style: StrokeStyle(lineWidth: 8, lineCap: .butt)).rotationEffect(.degrees(-90))
+            VStack(spacing: 1) {
+                if let retainer, retainer.available, let used = retainer.usedMinutes, let total = retainer.retainerMinutes {
+                    Text(Retainer.duration(used)).font(.system(size: 19, weight: .semibold)).monospacedDigit().foregroundStyle(Theme.primary)
+                    Text("of \(Retainer.duration(total))").font(Theme.tiny).foregroundStyle(Theme.tertiary)
+                } else {
+                    Text("\(client.openCount ?? 0)").font(.system(size: 19, weight: .semibold)).monospacedDigit().foregroundStyle(Theme.primary)
+                    Text("open").font(Theme.tiny).foregroundStyle(Theme.tertiary)
+                }
+            }
+        }
+        .frame(width: 84, height: 84)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(retainer?.available == true ? "\(retainer?.percent ?? 0) percent of the retainer used" : "\(client.openCount ?? 0) open tasks")
+    }
+
+    private var pace: some View {
+        Group {
+            if client.retainerHours != nil {
+                if let retainer {
+                    if retainer.available { RetainerPaceChip(retainer: retainer).fixedSize() }
+                    else { Text("Retainer not read").font(Theme.small).foregroundStyle(Theme.secondary) }
+                } else {
+                    Text("Reading Biz…").font(Theme.small).foregroundStyle(Theme.secondary)
+                }
+            } else {
+                Text("No retainer").font(Theme.small).foregroundStyle(Theme.tertiary)
+            }
+        }
+    }
+
+    var body: some View {
+        HStack(spacing: 20) {
+            ring
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 8) {
+                    Circle().fill(Color(hex: client.color) ?? Theme.tertiary).frame(width: 8, height: 8)
+                    Text(client.name).font(.system(size: 17, weight: .semibold)).foregroundStyle(Theme.primary).lineLimit(1)
+                    if let status = client.status, status != "active" { Text(status.capitalized).font(Theme.small).foregroundStyle(Theme.secondary) }
+                }
+                pace
+                Text("\(client.projectCount ?? 0) projects · \(client.openCount ?? 0) open").font(Theme.body).foregroundStyle(Theme.secondary)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(hovering ? Theme.hover : Theme.canvas, in: RoundedRectangle(cornerRadius: 10))
+        .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(Theme.divider, lineWidth: 1))
+        .contentShape(RoundedRectangle(cornerRadius: 10))
+        .onHover { hovering = $0 }
+        .accessibilityElement(children: .combine)
     }
 }
 

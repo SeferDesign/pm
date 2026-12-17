@@ -44,11 +44,11 @@ struct EventRow: View {
     }
 
     private func icon(ended: Bool) -> some View {
-        Lucide("calendar-days", size: 14).foregroundStyle(entry.event.colorValue.opacity(ended ? 0.5 : 1)).frame(width: 14, height: 14).accessibilityLabel("Event")
+        Lucide("calendar-days", size: 16).foregroundStyle(entry.event.colorValue.opacity(ended ? 0.5 : 1)).frame(width: 16, height: 16).accessibilityLabel("Event")
     }
 
     private func title(ended: Bool) -> some View {
-        Text(entry.event.title).font(Theme.body).foregroundStyle(ended ? Theme.secondary : Theme.primary)
+        Text(entry.event.title).font(Theme.rowTitle).foregroundStyle(ended ? Theme.secondary : Theme.primary)
     }
 
     private func timeChip(ended: Bool) -> some View {
@@ -82,7 +82,7 @@ struct EventRow: View {
             }
             join
         }
-        .padding(.horizontal, 14).padding(.vertical, 10)
+        .padding(.horizontal, 20).padding(.vertical, 10)
         .frame(minHeight: Self.height, alignment: .leading)
     }
 
@@ -100,7 +100,7 @@ struct EventRow: View {
             timeChip(ended: ended)
             join
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, 20)
         .frame(height: Self.height)
     }
 

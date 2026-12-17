@@ -3,7 +3,7 @@ import SwiftUI
 /// Linear's status icons: an open circle, a half-filled one for in progress, a check for done, a cross for dropped.
 struct StatusIcon: View {
     var state: String
-    var size: CGFloat = 14
+    var size: CGFloat = 16
 
     var body: some View {
         ZStack {
@@ -100,16 +100,16 @@ struct Chip: View {
 
     var body: some View {
         HStack(spacing: 4) {
-            if let color { Circle().fill(color).frame(width: 7, height: 7) }
-            if let icon { Lucide(icon, size: 11).foregroundStyle(iconTint ?? tint) }
+            if let color { Circle().fill(color).frame(width: 8, height: 8) }
+            if let icon { Lucide(icon, size: 12).foregroundStyle(iconTint ?? tint) }
             // Never cut off: a chip longer than the line wraps its text instead.
             Text(text).fixedSize(horizontal: false, vertical: true)
         }
-        .font(Theme.small)
+        .font(Theme.small.weight(.medium))
         .foregroundStyle(tint)
-        .padding(.horizontal, 6)
-        .padding(.vertical, 2)
-        .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Theme.divider, lineWidth: 1))
+        .padding(.horizontal, 8)
+        .padding(.vertical, 2.5)
+        .overlay(Capsule().strokeBorder(Theme.divider, lineWidth: 1))
     }
 }
 
@@ -316,7 +316,7 @@ struct TaskRow: View {
         HStack(alignment: .top, spacing: 10) {
             RowStatusIcon(task: task).padding(.top, 2)
             VStack(alignment: .leading, spacing: 5) {
-                Text(task.title).font(Theme.body).foregroundStyle(task.isDone ? Theme.secondary : Theme.primary).strikethrough(task.isDone)
+                Text(task.title).font(Theme.rowTitle).foregroundStyle(task.isDone ? Theme.tertiary : Theme.primary).strikethrough(task.isDone)
                     .lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
                 FlowLayout(spacing: 6) {
                     markers
@@ -346,7 +346,7 @@ struct TaskRow: View {
 
     /// On a wide row: the task's title, then the chips, all on one line.
     private var title: some View {
-        Text(task.title).font(Theme.body).foregroundStyle(task.isDone ? Theme.secondary : Theme.primary).strikethrough(task.isDone).lineLimit(1)
+        Text(task.title).font(Theme.rowTitle).foregroundStyle(task.isDone ? Theme.tertiary : Theme.primary).strikethrough(task.isDone).lineLimit(1)
     }
 
     /// The priority, the source and the status circle that open a wide row.
@@ -398,8 +398,8 @@ struct TaskRow: View {
             TaskMarks(task: task, preview: preview)
             whoAndWhere
         }
-        .padding(.horizontal, 14)
-        .frame(height: 38)
+        .padding(.horizontal, 20)
+        .frame(height: Theme.rowHeight)
     }
 
     /// When one line would squeeze the title and wrap the chips, the waiting or review mark, the agent and the pull request go under it.
@@ -479,13 +479,14 @@ struct GroupHeader: View {
     private func row(folded: Bool?) -> some View {
         HStack(spacing: 8) {
             if let folded { Lucide("chevron-down", size: 12).foregroundStyle(Theme.tertiary).rotationEffect(.degrees(folded ? -90 : 0)) }
-            if let icon { Lucide(icon, size: 12).foregroundStyle(tint) }
+            if let icon { Lucide(icon, size: 14).foregroundStyle(tint) }
+            else if folded == nil { Circle().strokeBorder(tint == Theme.secondary ? Theme.tertiary : tint, lineWidth: 1.5).frame(width: 14, height: 14) }
             Text(title).font(Theme.heading).foregroundStyle(tint == Theme.secondary ? Theme.primary : tint)
-            if let count { Text("\(count)").font(Theme.small).foregroundStyle(Theme.secondary) }
+            if let count { Text("\(count)").font(Theme.small).foregroundStyle(Theme.tertiary) }
             Spacer()
         }
-        .padding(.horizontal, 14)
-        .frame(height: 34)
+        .padding(.horizontal, 20)
+        .frame(height: 36)
         .background(Theme.raised)
         .contentShape(Rectangle())
     }
@@ -518,12 +519,12 @@ struct PageTitle<Actions: View>: View {
     @ViewBuilder var actions: Actions
 
     private var heading: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(title).font(Theme.title).foregroundStyle(Theme.primary)
-                if let detail { Text(detail).font(.system(size: 15 * Theme.scale, weight: .medium)).foregroundStyle(Theme.secondary) }
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Text(title).font(Theme.title).tracking(-0.5).foregroundStyle(Theme.primary)
+                if let detail { Text(detail).font(.system(size: 15 * Theme.scale)).foregroundStyle(Theme.tertiary) }
             }
-            if let subtitle { Text(subtitle).font(Theme.small).foregroundStyle(Theme.secondary) }
+            if let subtitle { Text(subtitle).font(Theme.body).foregroundStyle(Theme.secondary) }
         }
     }
 
@@ -547,9 +548,9 @@ struct PageTitle<Actions: View>: View {
                 }
             }
         }
-        .padding(.horizontal, 20)
-        .padding(.top, 18)
-        .padding(.bottom, 12)
+        .padding(.horizontal, 24)
+        .padding(.top, 22)
+        .padding(.bottom, 16)
     }
 }
 
@@ -893,3 +894,25 @@ struct StepControl: View {
     }
 }
 #endif
+
+/// Today's reminder that something is waiting on you: one quiet coral strip above the day, with a way in to Needs Me. Nothing shows while nothing is waiting.
+struct NeedsYouStrip: View {
+    @Environment(AppSession.self) private var session
+    @Environment(AppRouter.self) private var router
+
+    var body: some View {
+        let count = session.attention.count
+        if count > 0 {
+            HStack(spacing: 12) {
+                Lucide("bell", size: 14).foregroundStyle(Theme.danger)
+                Text("\(count) \(count == 1 ? "thing needs" : "things need") you.").font(Theme.body.weight(.semibold)).foregroundStyle(Theme.primary)
+                Spacer(minLength: 8)
+                Button { router.show(.attention) } label: { Label("Decide", icon: "arrow-right") }.buttonStyle(.quiet)
+            }
+            .padding(.leading, 14).padding(.trailing, 8).padding(.vertical, 7)
+            .background(Theme.danger.opacity(0.10), in: RoundedRectangle(cornerRadius: 8))
+            .padding(.horizontal, 20).padding(.bottom, 12)
+            .accessibilityElement(children: .contain)
+        }
+    }
+}
