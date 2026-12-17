@@ -390,7 +390,7 @@ final class LauncherModel {
         list += upNext.filter { $0.title.lowercased().contains(text) }.map { eventItem($0, section: "Today's events") }
         let answered = resultsQuery == text
         list += (answered ? results.tasks : localTasks(text)).map { taskItem($0, section: "Tasks") }
-        list += (answered ? results.projects : localProjects(text)).map { LauncherItem(id: "project-\($0.id)", section: "Projects", title: $0.name, subtitle: $0.clientName, icon: "folder-kanban", kind: .project($0)) }
+        list += (answered ? results.projects : localProjects(text)).map { LauncherItem(id: "project-\($0.id)", section: "Projects", title: $0.name, subtitle: [$0.clientName, $0.targetDate.map { "Target \(Day.short($0))" }].compactMap { $0 }.joined(separator: " · ").nilIfEmpty, icon: "folder-kanban", kind: .project($0)) }
         if answered { list += results.clients.map { LauncherItem(id: "client-\($0.id)", section: "Clients", title: $0.name, subtitle: nil, icon: "users", kind: .client($0)) } }
         items = list
     }

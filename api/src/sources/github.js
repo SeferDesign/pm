@@ -125,11 +125,14 @@ async function getList(url, { token, fetch, etags, repo }) {
  */
 export async function fetchRepoIssues(repo, { token, fetch = globalThis.fetch, maxPages = 10, assignee = null, etags = sharedEtags, memory = sharedMemory } = {}) {
   if (!token) throw new Error('No GitHub token is set (GITHUB_TOKEN)');
+  // The milestones the issues belong to (SDC-231): the ones with a due date are marks on the project's timeline.
+  const milestones = new Map();
   const readIssues = async () => {
     const tasks = [];
     for (let page = 1; page <= maxPages; page += 1) {
       const query = new URLSearchParams({ state: 'open', per_page: '100', page: String(page), ...(assignee && { assignee }) });
       const issues = await getList(`https://api.github.com/repos/${repo}/issues?${query}`, { token, fetch, etags, repo });
+      for (const issue of issues) if (issue.milestone?.due_on && issue.milestone.title) milestones.set(issue.milestone.number ?? issue.milestone.title, issue.milestone);
       tasks.push(...issues.map((issue) => mapIssue(repo, issue)));
       if (issues.length < 100) return tasks;
     }
@@ -145,6 +148,7 @@ export async function fetchRepoIssues(repo, { token, fetch = globalThis.fetch, m
     addPullRequestStatus(repo, tasks, { token, fetch, memory: memory?.statuses && { cache: memory.statuses, key: (task) => `${tokenKey(token)} ${repo}#${task.number}` } })
   ]);
   tasks.note = note;
+  tasks.timeline = [...milestones.values()].map((milestone) => ({ kind: 'milestone', name: milestone.title, due_date: milestone.due_on.slice(0, 10), url: milestone.html_url || null }));
   return tasks;
 }
 

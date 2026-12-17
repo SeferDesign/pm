@@ -6,6 +6,8 @@ import SwiftUI
 struct UpcomingCalendar: View {
     var tasks: [PMTask]
     var events: [CalendarEvent] = []
+    /// Projects with a target date, shown on the day they are due.
+    var targets: [Project] = []
     /// Tasks finished on each past day, by day.
     var completed: [String: [PMTask]] = [:]
     var month: String
@@ -19,6 +21,7 @@ struct UpcomingCalendar: View {
     var body: some View {
         let byDay = Dictionary(grouping: tasks.filter { $0.scheduledDay != nil }) { String($0.scheduledDay!.prefix(10)) }
         let eventsByDay = Self.eventsByDay(events)
+        let targetsByDay = Dictionary(grouping: targets.filter { $0.targetDate != nil }) { $0.targetDate! }
         let today = Day.today()
         ScrollView {
             VStack(spacing: 0) {
@@ -33,7 +36,7 @@ struct UpcomingCalendar: View {
                         Hairline()
                         HStack(spacing: 0) {
                             ForEach(week, id: \.self) { day in
-                                cell(day, tasks: byDay[day] ?? [], events: eventsByDay[day] ?? [], done: day < today ? completed[day]?.count ?? 0 : 0, today: today)
+                                cell(day, tasks: byDay[day] ?? [], events: eventsByDay[day] ?? [], targets: targetsByDay[day] ?? [], done: day < today ? completed[day]?.count ?? 0 : 0, today: today)
                                 if day != week.last { Hairline() }
                             }
                         }
@@ -44,7 +47,7 @@ struct UpcomingCalendar: View {
                 .padding(14)
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
                 TaskSections(sections: [TaskSection(title: Day.label(selected) + (selected == today ? " (today)" : ""), tasks: byDay[selected] ?? [], tint: selected < today ? Theme.danger : Theme.secondary,
-                                                    events: eventsByDay[selected] ?? [])],
+                                                    events: eventsByDay[selected] ?? [], targets: targetsByDay[selected] ?? [])],
                              empty: "Nothing is scheduled for \(Day.short(selected)).")
                 // What was finished on a past day, under a heading of its own.
                 if selected < today, let done = completed[selected], !done.isEmpty {
@@ -61,11 +64,11 @@ struct UpcomingCalendar: View {
         return days
     }
 
-    private func cell(_ day: String, tasks list: [PMTask], events eventList: [EventEntry], done: Int, today: String) -> some View {
+    private func cell(_ day: String, tasks list: [PMTask], events eventList: [EventEntry], targets targetList: [Project], done: Int, today: String) -> some View {
         let inMonth = day.hasPrefix(month)
         // A past day is a little greyed (less than a day of another month).
         let past = day < today
-        let count = list.count + eventList.count
+        let count = list.count + eventList.count + targetList.count
         return Button { selected = day } label: {
             VStack(alignment: .leading, spacing: 3) {
                 Text("\(Int(day.suffix(2)) ?? 0)")
@@ -74,14 +77,21 @@ struct UpcomingCalendar: View {
                     .frame(minWidth: 20, minHeight: 20)
                     .background(Circle().fill(day == today ? Theme.accent : .clear))
                 if wide {
-                    // Events first, as an agenda reads: a ring in the calendar's color, and quieter text than a task's.
-                    ForEach(eventList.prefix(2)) { entry in
+                    // Projects due come first: a flag in the client's color.
+                    ForEach(targetList.prefix(2)) { project in
+                        HStack(spacing: 4) {
+                            Lucide("flag", size: 8).foregroundStyle(Color(hex: project.clientColor) ?? Theme.accent)
+                            Text(project.name).font(Theme.tiny).lineLimit(1).foregroundStyle(Theme.primary)
+                        }
+                    }
+                    // Then events, as an agenda reads: a ring in the calendar's color, and quieter text than a task's.
+                    ForEach(eventList.prefix(max(0, 2 - targetList.count))) { entry in
                         HStack(spacing: 4) {
                             Circle().stroke(entry.event.colorValue, lineWidth: 1.5).frame(width: 6, height: 6)
                             Text(entry.event.title).font(Theme.tiny).lineLimit(1).foregroundStyle(Theme.secondary)
                         }
                     }
-                    ForEach(list.prefix(max(0, 2 - eventList.count))) { task in
+                    ForEach(list.prefix(max(0, 2 - eventList.count - targetList.count))) { task in
                         HStack(spacing: 4) {
                             Circle().fill(task.clientColorValue).frame(width: 6, height: 6)
                             Text(task.title).font(Theme.tiny).lineLimit(1).foregroundStyle(day < today ? Theme.danger : Theme.primary)
@@ -97,8 +107,9 @@ struct UpcomingCalendar: View {
                     }
                 } else if count > 0 || done > 0 {
                     HStack(spacing: 2) {
-                        ForEach(eventList.prefix(4)) { Circle().stroke($0.event.colorValue, lineWidth: 1.2).frame(width: 5, height: 5) }
-                        ForEach(list.prefix(max(0, 4 - eventList.count))) { Circle().fill($0.clientColorValue).frame(width: 5, height: 5) }
+                        ForEach(targetList.prefix(4)) { Rectangle().stroke(Color(hex: $0.clientColor) ?? Theme.accent, lineWidth: 1.2).frame(width: 5, height: 5) }
+                        ForEach(eventList.prefix(max(0, 4 - targetList.count))) { Circle().stroke($0.event.colorValue, lineWidth: 1.2).frame(width: 5, height: 5) }
+                        ForEach(list.prefix(max(0, 4 - eventList.count - targetList.count))) { Circle().fill($0.clientColorValue).frame(width: 5, height: 5) }
                         if done > 0 { HStack(spacing: 1) { Lucide("check", size: 8); Text("\(done)").font(Theme.tiny) }.foregroundStyle(Theme.success) }
                     }
                 }

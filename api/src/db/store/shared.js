@@ -25,7 +25,7 @@ export const launchActions = ['agent', ...agentApps, 'terminal', 'rex', 'editor'
 /** The type of agent a launch action is: what "last used" remembers, for the button a task or a new task offers first. */
 export const agentTypeOfAction = { t3: 'coding', claude: 'coding', codex: 'coding', research: 'research' };
 export const clientFields = ['slug', 'name', 'color', 'biz_client_id', 'linear_initiative', 'clickup_workspace', 'instructions', 'auto_pr', 'rhythm', 'retainer_hours', 'retainer_period', 'status'];
-export const projectFields = ['client_id', 'slug', 'name', 'status', 'description', 'repos', 'base_branch', 'instructions', 'agent_provider', 'agent_model', 'agent_app', 'research_app', 'auto_pr', 'auto_merge', 'review_on_merge', 'github_repos', 'github_account_id', 'clickup_targets', 'clickup_account_id', 'linear_targets', 'linear_account_id', 'jira_targets', 'jira_account_id', 'bitbucket_repos', 'bitbucket_account_id', 'assigned_only'];
+export const projectFields = ['client_id', 'slug', 'name', 'status', 'description', 'target_date', 'repos', 'base_branch', 'instructions', 'agent_provider', 'agent_model', 'agent_app', 'research_app', 'auto_pr', 'auto_merge', 'review_on_merge', 'github_repos', 'github_account_id', 'clickup_targets', 'clickup_account_id', 'linear_targets', 'linear_account_id', 'jira_targets', 'jira_account_id', 'bitbucket_repos', 'bitbucket_account_id', 'assigned_only'];
 export const accountColumns = 'id, provider, external_id, login, name, avatar_url, scopes, token_expires_at, disabled_at, status, status_message, checked_at, created_at, updated_at';
 
 /** MySQL's UTC "YYYY-MM-DD HH:MM:SS" for a Date. */
@@ -89,6 +89,7 @@ export function presentProject(row) {
     ...('jira_targets' in row && { jira_targets: json(row.jira_targets) }),
     ...('bitbucket_repos' in row && { bitbucket_repos: reposOf(row.bitbucket_repos) }),
     ...('assigned_only' in row && { assigned_only: Boolean(row.assigned_only) }),
+    ...('target_date' in row && { target_date: row.target_date ? String(row.target_date).slice(0, 10) : null }),
     ...('auto_pr' in row && { auto_pr: row.auto_pr === null ? null : Boolean(row.auto_pr) }),
     ...('auto_merge' in row && { auto_merge: Boolean(row.auto_merge) }),
     ...('review_on_merge' in row && { review_on_merge: Boolean(row.review_on_merge) }),

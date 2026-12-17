@@ -212,6 +212,7 @@ a change to the API's answers that the app cannot read fails there. The iOS simu
 - [docs/cli.md](docs/cli.md): the `pm` command and the agent.
 - [docs/sources.md](docs/sources.md): GitHub, ClickUp and Linear and how they become tasks, plus planning and history.
 - [docs/source-data.md](docs/source-data.md): what each source offers that pm does not use yet, ranked by usefulness.
+- [docs/timeline.md](docs/timeline.md): a project's target date, milestones (pm's, GitHub's, Linear's) and progress, and the timeline drawn from them.
 - [docs/usage.md](docs/usage.md): what agents used and cost, on a task, a client and for the account, and Claude's limits.
 - [docs/accounts.md](docs/accounts.md): connecting GitHub, ClickUp, Linear, Google and Biz accounts.
 - [docs/planning.md](docs/planning.md): planning a day or week from your calendars and tasks, with AI, and the Google setup.

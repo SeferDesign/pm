@@ -378,6 +378,15 @@ web each opens the agent in T3 Code or the pull request. A task's own page alway
 Above the switches an **example task** is drawn by the same row a list uses, so each switch changes it at once (on the web and in the Apple apps alike). It is made up and cannot be pressed.
 
 
+## Project timelines
+
+A project's page has a **Timeline** block under its title (SDC-231): a line from the day the project was made to its target date, with its milestones
+marked (a diamond; pm's own, a GitHub milestone, the end of a Linear cycle), today (a vertical line), and under it each mark listed with its day, then a
+progress bar (*5 of 8 done · 63%*). A client's page has one shared Timeline of all its projects that have dates. In **Edit** a project, **Timeline** sets the
+target date (a date picker you can clear; a date a source gives is used until you set one) and the milestones (each saved as you change it, on a project that
+exists; the ones a source reports are listed read only). Upcoming lists an active project's target date on its day under *All* (a flag row among the tasks
+and events; a flag in the calendar's cells), and a project's search result in the launcher says *Target Dec 20*. See [timeline.md](timeline.md).
+
 ## Links out to Linear and ClickUp
 
 A task's **Open in Linear** / **Open in ClickUp** menu item opens the Linear or ClickUp app when it is installed (the Mac or iOS app answers

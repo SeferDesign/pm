@@ -10,6 +10,7 @@ import { validOwner, validRepoName } from '../github-repos.js';
 import { normalizeRhythm } from '../planning/rhythm.js';
 import { retainerPeriods } from '../retainer.js';
 import { HttpError, fail } from '../http-error.js';
+import { dayOf } from '../timeline.js';
 
 // Where ClickUp and Linear task links open: the desktop app (clickup:// or linear://) or the browser.
 export const clickupLinkTargets = ['app', 'web'];
@@ -102,6 +103,10 @@ export function projectInput(body, { creating }) {
   if (body.status !== undefined) input.status = projectStatuses.includes(body.status) ? body.status : fail(400, `Status must be one of ${projectStatuses.join(', ')}`);
   for (const field of ['description', 'base_branch', 'instructions', 'agent_provider', 'agent_model']) {
     if (body[field] !== undefined) input[field] = text(body[field]);
+  }
+  // The day the project is due (YYYY-MM-DD), or empty for none. A date a source reports is shown only while this is empty (timeline.js).
+  if (body.target_date !== undefined) {
+    input.target_date = body.target_date === null || text(body.target_date) === null ? null : dayOf(body.target_date) || fail(400, 'target_date must be a day, as YYYY-MM-DD');
   }
   // The app this project's coding agents start in; empty follows the account's choice in Settings.
   if (body.agent_app !== undefined) {

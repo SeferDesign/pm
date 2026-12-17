@@ -72,6 +72,14 @@ struct ProjectFormView: View {
             } header: { Text("General") }
 
             Section {
+                TargetDateField(day: $draft.targetDate, project: editing)
+                if let editing { MilestonesField(project: editing) }
+                else { Text("Milestones can be added once the project is saved.").font(Theme.small).foregroundStyle(Theme.secondary) }
+            } header: { Text("Timeline") } footer: {
+                Text("When the project is due and the dates along the way, drawn on its page and its client's. Only dates: pm does not judge whether it is on track. A date set here wins over the one Linear gives a project. Milestones are kept in pm only; nothing is written to GitHub or Linear.")
+            }
+
+            Section {
                 FoldersField(folders: $draft.repos)
                 LabeledContent("Coding agent app") { RichMenuPicker(selection: $draft.agentApp, options: AgentApp.options(first: .init("", "Default (chosen in Settings)", mark: .symbol("user-round")))) }
                 LabeledContent("Research agent app") { RichMenuPicker(selection: $draft.researchApp, options: AgentApp.researchOptions(first: .init("", "Default (chosen in Settings)", mark: .symbol("user-round")))) }

@@ -14,6 +14,7 @@ struct ProjectRow: View {
             Text(project.name).font(Theme.body).lineLimit(2)
             if let client = project.clientName { Text(client).font(Theme.small).foregroundStyle(Theme.secondary).lineLimit(1) }
             Spacer(minLength: 4)
+            if let target = project.targetDate { Chip(Theme.scale > 1 ? Day.short(target) : "Due \(Day.short(target))", icon: "flag", tint: target < Day.today() ? Theme.danger : Theme.secondary) }
             if let active = project.activeCount, active > 0 { Chip(Theme.scale > 1 ? "\(active)" : "\(active) in progress", icon: "circle-dot", tint: Theme.inProgress) }
             Text("\(project.openCount ?? 0) open").font(Theme.small).foregroundStyle(Theme.secondary).monospacedDigit()
         }
@@ -138,6 +139,7 @@ struct ProjectDetailScreen: View {
                 Hairline()
                 ScrollView {
                     VStack(spacing: 0) {
+                        ProjectTimelineSection(project: detail.project)
                         TaskSections(sections: state == "open" ? [
                             TaskSection(title: "In progress", tasks: detail.tasks.filter(\.isActive), icon: "circle-dot"),
                             TaskSection(title: "Open", tasks: detail.tasks.filter { !$0.isActive && !$0.isDone }, icon: "circle-dashed")
@@ -303,6 +305,7 @@ struct ClientDetailScreen: View {
                     VStack(spacing: 0) {
                         if detail.client.retainerHours != nil { RetainerSection(client: detail.client) }
                         ClientUsageSection(slug: detail.client.slug)
+                        ClientTimelineSection(projects: detail.projects)
                         GroupHeader(title: "Projects", count: detail.projects.count, icon: "folder-kanban")
                         ForEach(detail.projects) { project in
                             NavigationLink(value: AppRouter.Destination.project("\(detail.client.slug)/\(project.slug)")) { ProjectRow(project: project) }.buttonStyle(.plain)

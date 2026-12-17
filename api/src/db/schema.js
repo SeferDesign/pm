@@ -587,7 +587,25 @@ export const migrations = [
   // the same task, so its state and pull requests show there.
   [91, 'ALTER TABLE task_threads ADD COLUMN parent_thread_id VARCHAR(64) NULL AFTER manual'],
   // The app a project's research agents run in (Claude so far); empty follows the account's choice in Settings. Coding agents have agent_app.
-  [92, 'ALTER TABLE projects ADD COLUMN research_app VARCHAR(16) NULL AFTER agent_app']
+  [92, 'ALTER TABLE projects ADD COLUMN research_app VARCHAR(16) NULL AFTER agent_app'],
+  // A project's timeline (SDC-231): an optional target date, and dated marks on it. A mark is pm's own milestone (source 'pm', set in the
+  // project's settings) or one a source reports (a GitHub milestone, a Linear cycle's end or project target date), written again on each
+  // read of its scope; kind is 'milestone' or, from a source, 'target'.
+  [93, 'ALTER TABLE projects ADD COLUMN target_date DATE NULL AFTER description'],
+  [94, `CREATE TABLE IF NOT EXISTS project_milestones (
+    id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+    project_id BIGINT UNSIGNED NOT NULL,
+    source VARCHAR(16) NOT NULL DEFAULT 'pm',
+    scope VARCHAR(255) NULL,
+    kind VARCHAR(16) NOT NULL DEFAULT 'milestone',
+    name VARCHAR(255) NOT NULL,
+    due_date DATE NOT NULL,
+    url VARCHAR(1024) NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    INDEX project_milestones_project_idx (project_id, due_date),
+    INDEX project_milestones_scope_idx (source, scope),
+    CONSTRAINT project_milestones_project_fk FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`]
 ];
 
 // A lock keeps two starting API containers (a blue/green rollout) from running the same migration at once.

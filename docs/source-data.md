@@ -1,6 +1,6 @@
 # Source data: what pm doesn't use yet (SDC-160)
 
-What each source offers that pm does not pull in, or pulls in and never shows, ranked by how useful it would be. **Built so far:** the
+What each source offers that pm does not pull in, or pulls in and never shows, ranked by how useful it would be. **Built so far:** project dates from Linear (item 13's target date) and GitHub (the milestone, item 4's name and due date) and Linear's cycle end (item 3's cycle), as a project's timeline (see [timeline.md](timeline.md)), and the
 parity items under *Already in hand* (priority, estimate and assignees on the web row, assignees on the Apple row, the author),
 comment activity (Tier 1, item 1), @-mentions (Tier 1, item 2) and sub-issue and checklist progress (Tier 2, items 7 and 9: see below). The rest are candidates for their own tickets.
 

@@ -32,7 +32,7 @@ function steady(value, key = '') {
   if (typeof value === 'string' && isoTime.test(value)) return '2026-01-01T00:00:00.000Z';
   if (typeof value === 'string' && sqlTime.test(value)) return '2026-01-01 00:00:00';
   // The day it is now, in answers that say so.
-  if (key === 'today' && /^\d{4}-\d{2}-\d{2}$/.test(value)) return '2026-01-01';
+  if ((key === 'today' || key === 'start_date') && /^\d{4}-\d{2}-\d{2}$/.test(value)) return '2026-01-01';
   if (key === 'version' && typeof value === 'string' && /^[0-9a-f]+\.\d+$/.test(value)) return 'run.0';
   return value;
 }

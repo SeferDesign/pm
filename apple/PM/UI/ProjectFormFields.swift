@@ -344,3 +344,127 @@ extension View {
         #endif
     }
 }
+
+// MARK: Timeline
+
+/// A calendar day ("YYYY-MM-DD") as a `Date` in the person's own calendar, at noon, and back: a date picker works in local time, and the API's days have none.
+private func localDate(_ day: String) -> Date? {
+    let parts = day.split(separator: "-").compactMap { Int($0) }
+    guard parts.count == 3 else { return nil }
+    return Calendar.current.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2], hour: 12))
+}
+
+private func dayText(_ date: Date) -> String {
+    let parts = Calendar.current.dateComponents([.year, .month, .day], from: date)
+    return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
+}
+
+/// A day picker that can be empty: "Set a date" until one is chosen, then the date with a way to clear it.
+struct OptionalDayPicker: View {
+    var title: String
+    @Binding var day: String
+
+    var body: some View {
+        if let date = localDate(day) {
+            HStack(spacing: 8) {
+                DatePicker(title, selection: Binding(get: { localDate(day) ?? date }, set: { day = dayText($0) }), displayedComponents: .date).labelsHidden()
+                Button { day = "" } label: { Lucide("x", size: 12) }.buttonStyle(.plain).foregroundStyle(Theme.secondary).accessibilityLabel("Clear \(title.lowercased())")
+            }
+        } else {
+            Button("Set a date") { day = Day.today() }.buttonStyle(.plain).foregroundStyle(Theme.accent)
+        }
+    }
+}
+
+/// The project's target date, and when it is empty what a source says in its place.
+struct TargetDateField: View {
+    @Binding var day: String
+    var project: Project?
+
+    var body: some View {
+        LabeledContent("Target date") { OptionalDayPicker(title: "Target date", day: $day) }
+        if day.isEmpty, let project, let target = project.targetDate, let source = project.targetDateSource, source != "pm" {
+            Text("\(TaskSource.name(source)) says \(Day.label(target)), which is used until you set a date here.").font(Theme.small).foregroundStyle(Theme.secondary)
+        }
+    }
+}
+
+/// A project's milestones: pm's own (a name and a day, added, changed and removed here, each saved as it is changed) and, read only beneath them,
+/// the ones its sources report.
+struct MilestonesField: View {
+    @Environment(AppSession.self) private var session
+    var project: Project
+    @State private var own: [ProjectMilestone]
+    @State private var name = ""
+    @State private var day = ""
+    @State private var busy = false
+
+    init(project: Project) {
+        self.project = project
+        _own = State(initialValue: (project.milestones ?? []).filter(\.isOwn))
+    }
+
+    private var fromSources: [ProjectMilestone] { (project.milestones ?? []).filter { !$0.isOwn } }
+
+    var body: some View {
+        ForEach(own, id: \.identity) { mark in
+            HStack(spacing: 8) {
+                Text(mark.name)
+                Spacer(minLength: 4)
+                OptionalDayPicker(title: "Day of \(mark.name)", day: Binding(get: { mark.date }, set: { new in if !new.isEmpty { Task { await change(mark, ["date": .string(new)]) } } }))
+                Button { Task { await remove(mark) } } label: { Lucide("x", size: 12) }.buttonStyle(.plain).foregroundStyle(Theme.secondary).accessibilityLabel("Remove \(mark.name)")
+            }
+            .disabled(busy)
+        }
+        HStack(spacing: 8) {
+            TextField("New milestone", text: $name, prompt: Text("Client review"))
+            OptionalDayPicker(title: "New milestone day", day: $day)
+            Button("Add") { Task { await add() } }.disabled(busy || name.trimmingCharacters(in: .whitespaces).isEmpty || day.isEmpty)
+        }
+        ForEach(fromSources, id: \.identity) { mark in
+            HStack(spacing: 8) {
+                if let source = mark.source { SourceLogo(source: source, size: 13) }
+                Text(mark.name)
+                Spacer(minLength: 4)
+                Text(Day.label(mark.date)).foregroundStyle(Theme.secondary)
+                Lucide("lock", size: 11).foregroundStyle(Theme.secondary).accessibilityLabel("Read only: change it at \(TaskSource.name(mark.source ?? "")) ")
+            }
+            .font(Theme.small)
+        }
+    }
+
+    private func add() async {
+        await run {
+            let made: ProjectMilestone = try await session.client().send("POST", "/projects/\(project.id)/milestones", body: ["name": JSONValue.string(name), "date": .string(day)])
+            own = (own + [made]).sorted { $0.date < $1.date }
+            name = ""; day = ""
+        }
+    }
+
+    private func change(_ mark: ProjectMilestone, _ body: [String: JSONValue]) async {
+        guard let id = mark.id else { return }
+        await run {
+            let saved: ProjectMilestone = try await session.client().send("PATCH", "/projects/\(project.id)/milestones/\(id)", body: body)
+            own = own.map { $0.id == id ? saved : $0 }.sorted { $0.date < $1.date }
+        }
+    }
+
+    private func remove(_ mark: ProjectMilestone) async {
+        guard let id = mark.id else { return }
+        await run {
+            let _: APIClient.Empty = try await session.client().send("DELETE", "/projects/\(project.id)/milestones/\(id)")
+            own.removeAll { $0.id == id }
+        }
+    }
+
+    private func run(_ action: () async throws -> Void) async {
+        busy = true
+        defer { busy = false }
+        do {
+            try await action()
+            session.didChangeData()
+        } catch {
+            session.show(.failure, error.localizedDescription)
+        }
+    }
+}
