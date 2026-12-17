@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { apiFetch } from '../lib/client-api.js';
 import CopyButton from './CopyButton.js';
 
-/** A client's week as an update you can paste: done, in progress, coming up. */
+/** A client's week as an update you can paste: done, in progress, waiting, coming up, and the retainer's hours. */
 export default function SummaryPanel({ client }) {
   const [days, setDays] = useState(7);
   const [summary, setSummary] = useState(null);
@@ -27,7 +27,7 @@ export default function SummaryPanel({ client }) {
       </div>
       {error ? <p className="text-sm text-danger">{error}</p> : null}
       {summary ? <pre className="prose-pre">{summary.markdown}</pre> : <p className="text-sm text-muted-foreground">Loading…</p>}
-      <p className="text-xs text-muted-foreground">Done counts tasks you finished through pm or that were completed since pm started watching; tasks that just left your list are not counted.</p>
+      <p className="text-xs text-muted-foreground">Done counts tasks you finished through pm or that were completed since pm started watching; tasks that just left your list are not counted. The hours line is there when the client has a retainer and Biz could be read.</p>
     </div>
   );
 }

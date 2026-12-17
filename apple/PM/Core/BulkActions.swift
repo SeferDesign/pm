@@ -6,7 +6,7 @@ import Foundation
 
 /// What a batch does to each task. `status` puts tasks back to a status they had (Undo of done).
 nonisolated enum BulkAction: String, Sendable {
-    case plan, snooze, focus, waiting, move, done, status
+    case plan, snooze, focus, priority, waiting, move, done, status
 }
 
 /// What became of one task of a batch.
@@ -34,13 +34,14 @@ nonisolated enum BulkRules {
         case .plan, .snooze, .focus: return !task.isDone
         case .waiting, .done: return !task.isDone && task.kind != "pr" && task.canChangeStatus
         case .move: return !task.isDone && task.canMoveProject
+        case .priority: return !task.isDone && task.canChangePriority
         case .status: return true
         }
     }
 
     static func eligible(_ action: BulkAction, _ tasks: [PMTask]) -> [PMTask] { tasks.filter { applies(action, to: $0) } }
 
-    private static let verbs: [BulkAction: String] = [.plan: "Planned", .snooze: "Snoozed", .focus: "Focused", .waiting: "Marked waiting", .move: "Moved", .done: "Marked done", .status: "Changed"]
+    private static let verbs: [BulkAction: String] = [.plan: "Planned", .snooze: "Snoozed", .focus: "Focused", .priority: "Set the priority of", .waiting: "Marked waiting", .move: "Moved", .done: "Marked done", .status: "Changed"]
 
     private static func count(_ number: Int, _ word: String) -> String { "\(number) \(number == 1 ? word : word + "s")" }
 
@@ -56,7 +57,7 @@ nonisolated enum BulkRules {
     }
 
     /// The request bodies that put the tasks back as they were (`tasks` as they stood before the action), or nil for an action that cannot be
-    /// taken back (waiting and a move are written at the source). A snooze goes back to awake, or to the day it was already snoozed until;
+    /// taken back (waiting, a move and a priority are written at the source). A snooze goes back to awake, or to the day it was already snoozed until;
     /// a task that was waiting before it was snoozed stays as it is (the snooze had replaced what it waited on).
     static func undo(_ action: BulkAction, _ tasks: [PMTask]) -> [[String: JSONValue]]? {
         func grouped<Key: Hashable>(_ items: [PMTask], by key: (PMTask) -> Key) -> [(Key, [Int])] {
@@ -82,7 +83,7 @@ nonisolated enum BulkRules {
             return grouped(tasks) { $0.focus }.map { body($0.1, .focus, "focus", .bool($0.0)) }
         case .done:
             return grouped(tasks) { $0.shownState == "active" ? "in_progress" : $0.shownState }.map { body($0.1, .status, "status", .string($0.0)) }
-        case .waiting, .move, .status:
+        case .priority, .waiting, .move, .status:
             return nil
         }
     }

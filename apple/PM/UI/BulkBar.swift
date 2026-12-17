@@ -18,8 +18,8 @@ private enum BulkDayChoice: String, Identifiable {
 }
 
 /// The bar of a task list in select mode (SDC-232): how many tasks are ticked and what to do to them all: plan, snooze, focus, mark waiting,
-/// move, mark done. One request changes them each as the task's own menu would; the banner says what became of them and offers Undo for
-/// what only pm keeps. Done and a move write at each task's source, so they ask first. It floats over the page, above the banner.
+/// move, set a priority, mark done. One request changes them each as the task's own menu would; the banner says what became of them and offers Undo for
+/// what only pm keeps. Done, a priority and a move write at each task's source, so they ask first. It floats over the page, above the banner.
 struct BulkBar: View {
     @Environment(AppSession.self) private var session
     @Environment(AppRouter.self) private var router
@@ -27,6 +27,7 @@ struct BulkBar: View {
     @State private var waiting = false
     @State private var confirmDone = false
     @State private var moveTo: Project?
+    @State private var priorityTo: PriorityChoice?
 
     private var bulk: BulkSelection { session.bulk }
     private var picked: [PMTask] { bulk.picked }
@@ -59,6 +60,7 @@ struct BulkBar: View {
                 snoozeMenu
                 Button { run(.focus, ["focus": .bool(focusing)], focus: focusing) } label: { Label(focusing ? "Focus" : "Remove focus", icon: "target") }
                     .buttonStyle(.quiet).disabled(off(.focus))
+                priorityMenu
                 Button { waiting = true } label: { Label("Waiting…", icon: "hourglass") }.buttonStyle(.quiet).disabled(off(.waiting))
                 moveMenu
                 Button { confirmDone = true } label: { Label("Mark done", icon: "check") }.buttonStyle(.tinted(Theme.success)).disabled(off(.done))
@@ -82,6 +84,13 @@ struct BulkBar: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("Each one is closed at its source (GitHub, ClickUp, Linear or Jira), where others will see it.")
+        }
+        .confirmationDialog(priorityTo.map { $0.value == "none" ? "Clear the priority of \(BulkRules.eligible(.priority, picked).count) tasks?" : "Set the priority of \(BulkRules.eligible(.priority, picked).count) tasks to \($0.title)?" } ?? "Set the priority?",
+                            isPresented: Binding(get: { priorityTo != nil }, set: { if !$0 { priorityTo = nil } }), titleVisibility: .visible) {
+            Button("Set priority") { if let choice = priorityTo { run(.priority, ["priority": .string(choice.value)]) } }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("It is changed at each task's source, where others will see it.")
         }
         .confirmationDialog("Move \(BulkRules.eligible(.move, picked).count) tasks to \(moveTo?.name ?? "the project")?", isPresented: Binding(get: { moveTo != nil }, set: { if !$0 { moveTo = nil } }), titleVisibility: .visible) {
             Button("Move") { if let project = moveTo { run(.move, ["project": .int(project.id)]) } }
@@ -110,6 +119,18 @@ struct BulkBar: View {
             Button("Pick a day…", icon: "calendar-clock") { picking = .snooze }
         } label: { Label("Snooze", icon: "moon") }
         .menuIcons().menuStyle(.button).buttonStyle(.quiet).fixedSize().disabled(off(.snooze))
+    }
+
+    /// The levels the ticked tasks' sources let pm choose (Jira has no None, so a selection of only Jira tasks leaves it out).
+    private var priorityMenu: some View {
+        let targets = BulkRules.eligible(.priority, picked)
+        return Menu {
+            Text("Set at each task's source")
+            ForEach(PriorityChoice.choices(includingNone: !(targets.allSatisfy { $0.source == "jira" } && !targets.isEmpty))) { choice in
+                Button(choice.title, icon: choice.icon) { priorityTo = choice }
+            }
+        } label: { Label("Priority", icon: "signal-high") }
+        .menuIcons().menuStyle(.button).buttonStyle(.quiet).fixedSize().disabled(off(.priority))
     }
 
     /// The projects that follow a Linear project or team, by client (the only places a task can be moved to).

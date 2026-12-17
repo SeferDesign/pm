@@ -28,15 +28,15 @@ do, so it lists every tool and the API refuses what the key is not allowed.
 Each tool has typed inputs, a description written for a model, and annotations saying whether it only reads or changes things, so a
 client can let the read tools run without asking and ask before the others.
 
-**Read** (`GET` only): `get_overview`, `list_clients`, `get_client`, `get_client_summary`, `get_client_retainer`, `list_retainers`, `get_weekly_review`, `get_day_wrapup`, `list_projects`, `get_project`, `list_tasks`,
+**Read** (`GET` only): `get_overview`, `list_clients`, `get_client`, `get_client_summary` (done, in progress, waiting and coming up, plus one line on the retainer's hours when the client has a retainer and Biz could be read; the text is ready to send as an update), `get_client_retainer`, `list_retainers`, `get_weekly_review`, `get_day_wrapup`, `list_projects`, `get_project`, `list_tasks`,
 `get_task`, `list_task_comments`, `search`, `get_pull_request`, `get_pull_request_followup_prompt`, `get_sync_status`, `get_linear_ties`, `list_plans`, `get_plan`, `get_capacity`, `get_usage`.
 
 **Write** (need the `write` scope):
 
 | To | Tools |
 | --- | --- |
-| Change a task | `update_task` (focus it, plan it for a day, change its due date or description, move a Linear task to another project, make it a subtask of another task, start, finish, reopen or drop it at its source, or mark it in review or waiting with who and a follow-up day) |
-| Change many tasks | `update_tasks` (up to 200 at once: plan, snooze, focus, mark waiting, move, finish, or set a status; each is changed as `update_task` would, and the answer says what happened to each, so one the source refuses does not stop the rest) |
+| Change a task | `update_task` (focus it, plan it for a day, change its due date, priority or description, move a Linear task to another project, make it a subtask of another task, start, finish, reopen or drop it at its source, or mark it in review or waiting with who and a follow-up day) |
+| Change many tasks | `update_tasks` (up to 200 at once: plan, snooze, focus, set a priority, mark waiting, move, finish, or set a status; each is changed as `update_task` would, and the answer says what happened to each, so one the source refuses does not stop the rest) |
 | Plan a client's work | `update_client` (the weekdays, and halves of the day, a client's work is planned on, and its retainer hours and period) |
 | Make a task | `create_task` (at Linear, ClickUp or GitHub; pm cannot make Jira or Bitbucket issues; with `parent_id` it is made as a subtask of another task) |
 | Put an agent on it | `start_task_thread` (an agent on your Mac, in the app you chose: T3 Code, Claude Code or Codex, or with `followup` back onto the task's pull request to fix CI or answer its review) |

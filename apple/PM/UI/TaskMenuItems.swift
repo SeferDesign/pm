@@ -21,6 +21,48 @@ struct DueDateMenuItems: View {
     }
 }
 
+/// A priority level a task's source lets pm choose: its word, the icon in a menu and the value the API takes.
+struct PriorityChoice: Identifiable {
+    var value: String
+    var title: String
+    var icon: String
+    var id: String { value }
+    /// The level as the row's icon counts it (4 urgent to 0 none).
+    var level: Int { PriorityIcon.level(of: value) }
+
+    /// Urgent to none. Jira always has a priority, so there it stops at low (the API says the same).
+    static func choices(for task: PMTask) -> [PriorityChoice] { choices(includingNone: task.source != "jira") }
+
+    /// The same, with or without None.
+    static func choices(includingNone: Bool) -> [PriorityChoice] {
+        let levels = [
+            PriorityChoice(value: "urgent", title: "Urgent", icon: "circle-alert"),
+            PriorityChoice(value: "high", title: "High", icon: "signal-high"),
+            PriorityChoice(value: "medium", title: "Medium", icon: "signal-medium"),
+            PriorityChoice(value: "low", title: "Low", icon: "signal-low")
+        ]
+        return includingNone ? levels + [PriorityChoice(value: "none", title: "None", icon: "minus")] : levels
+    }
+}
+
+/// The priority's levels, in the More menu and under the Priority property. The task's own level is dimmed: it is already set.
+struct PriorityMenuItems: View {
+    @Environment(AppSession.self) private var session
+    var task: PMTask
+
+    var body: some View {
+        items.menuIcons()
+    }
+
+    @ViewBuilder private var items: some View {
+        let current = PriorityIcon.level(of: task.priority)
+        ForEach(PriorityChoice.choices(for: task)) { choice in
+            Button(choice.title, icon: choice.icon) { Task { await session.update(task, priority: choice.value) } }
+                .disabled(choice.level == current)
+        }
+    }
+}
+
 /// Moves a Linear task to another project (at Linear, so it stays there): the projects that follow a Linear project or team,
 /// by client.
 struct MoveToProjectMenu: View {

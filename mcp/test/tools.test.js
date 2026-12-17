@@ -75,8 +75,15 @@ test('tools call the API the way a person would: paths, filters and bodies', asy
   await client.callTool({ name: 'get_client', arguments: { client: 'a b/c' } });
   assert.equal(requests[5].url.pathname, '/v1/clients/a%20b%2Fc');
 
+  await client.callTool({ name: 'update_task', arguments: { id: 12, priority: 'high' } });
+  assert.deepEqual(requests[6].body, { priority: 'high' });
+  await client.callTool({ name: 'update_task', arguments: { id: 12, priority: null } });
+  assert.deepEqual(requests[7].body, { priority: null });
+
   await client.callTool({ name: 'update_tasks', arguments: { ids: [1, 2], action: 'plan', planned_for: '2026-12-21' } });
-  assert.deepEqual([requests[6].method, requests[6].url.pathname, requests[6].body], ['POST', '/v1/tasks/batch', { ids: [1, 2], action: 'plan', planned_for: '2026-12-21' }]);
+  assert.deepEqual([requests[8].method, requests[8].url.pathname, requests[8].body], ['POST', '/v1/tasks/batch', { ids: [1, 2], action: 'plan', planned_for: '2026-12-21' }]);
+  await client.callTool({ name: 'update_tasks', arguments: { ids: [3], action: 'priority', priority: 'high' } });
+  assert.deepEqual(requests[9].body, { ids: [3], action: 'priority', priority: 'high' });
   await close();
 });
 

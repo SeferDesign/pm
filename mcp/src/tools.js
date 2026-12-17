@@ -50,7 +50,7 @@ export const tools = [
   },
   {
     name: 'get_client_summary', access: 'read', annotations: read, title: 'Summarize a client\'s week',
-    description: 'What was finished, what is in progress and what is coming up for one client, as text ready to send as an update.',
+    description: 'What was finished, what is in progress, what is waiting (on whom, since when, follow-up day) and what is coming up for one client, with one line on the retainer\'s hours used this period when the client has a retainer and Biz could be read, as text ready to send as an update.',
     input: { client: ref('client'), days: z.number().int().min(1).max(90).default(7).describe('How many days back (and ahead) to look') },
     request: ({ client, days }) => ({ path: `/clients/${encodeURIComponent(client)}/summary`, query: { days } })
   },
@@ -169,13 +169,14 @@ export const tools = [
   // ---- Write ----
   {
     name: 'update_task', access: 'write', annotations: external, title: 'Change a task',
-    description: 'Star a task, plan it for a day, change its due date, its description or its status, move it to another project, or make it a subtask of another task. A due date, description, status, move or parent is made at the task\'s source with the account that reads its project: in_progress also assigns it to the person, done closes or completes it, dropped closes it as not planned, open reopens it. A due date can be set on ClickUp, Linear and Jira tasks (GitHub issues have none). A description (Markdown) can be set on GitHub, ClickUp and Linear tasks. Only a Linear task can be moved, into a project that follows a Linear project or team (its identifier can change with the team). parent_id makes it a subtask of another open task of the same source and project, on GitHub (sub-issues), ClickUp and Linear (not Jira). Pull requests cannot be changed this way, and neither can Bitbucket tasks (pm only reads Bitbucket pull requests and issues).',
+    description: 'Star a task, plan it for a day, change its due date, its priority, its description or its status, move it to another project, or make it a subtask of another task. A due date, priority, description, status, move or parent is made at the task\'s source with the account that reads its project: in_progress also assigns it to the person, done closes or completes it, dropped closes it as not planned, open reopens it. A due date can be set on ClickUp, Linear and Jira tasks (GitHub issues have none). A priority (urgent, high, medium, low or none) can be set on ClickUp, Linear and Jira tasks (GitHub issues have none; Jira always has one, so not none). A description (Markdown) can be set on GitHub, ClickUp and Linear tasks. Only a Linear task can be moved, into a project that follows a Linear project or team (its identifier can change with the team). parent_id makes it a subtask of another open task of the same source and project, on GitHub (sub-issues), ClickUp and Linear (not Jira). Pull requests cannot be changed this way, and neither can Bitbucket tasks (pm only reads Bitbucket pull requests and issues).',
     input: {
       id: id('task'),
       focus: z.boolean().optional().describe('Star or unstar the task'),
       assignment_seen: z.literal(true).optional().describe('Say the person has seen that someone assigned this task to them (it stops being listed as newly assigned)'),
       planned_for: day('The day to plan the task for').nullable().optional().describe('A day to plan the task for (YYYY-MM-DD), or null to clear it'),
       due_date: day('The due date').nullable().optional().describe('Change the due date at its source (ClickUp, Linear or Jira) to a day (YYYY-MM-DD), or null to remove it'),
+      priority: z.enum(['urgent', 'high', 'medium', 'low', 'none']).nullable().optional().describe('Change the priority at its source (ClickUp, Linear or Jira). none (or null) clears it, except on Jira'),
       status: z.enum(['open', 'in_progress', 'done', 'dropped', 'in_review', 'waiting']).optional().describe('Change it at its source (GitHub, ClickUp, Linear or Jira). in_review and waiting (with the client, or on someone else) move it to the source\'s matching status where there is one, and otherwise only mark it in pm; any other status ends the mark'),
       waiting_on: z.string().max(255).nullable().optional().describe('With status waiting (or on a task that is waiting): who it is waiting on, or null for nobody'),
       follow_up_on: day('The day to follow up').nullable().optional().describe('With status waiting (or on a task that is waiting): the day to follow up (YYYY-MM-DD), or null for none. The task leaves the schedule until then'),
@@ -188,13 +189,14 @@ export const tools = [
   },
   {
     name: 'update_tasks', access: 'write', annotations: external, title: 'Change many tasks at once',
-    description: 'Do one thing to many tasks (up to 200) in a single call, each changed exactly as update_task would change it, one after the other. The answer lists what happened to each task, so one the source refuses (a pull request, a read-only account) is reported without stopping the rest. action: plan (planned_for: a day, or null to clear), snooze (snooze: a day to set them aside until, or null to wake them; only pm\'s own), focus (focus: true or false, default true), waiting (mark them waiting, with waiting_on and follow_up_on if given), move (project: Linear tasks only, moved at Linear too), done (finish them at their source), or status (status: open, in_progress, done, dropped, in_review or waiting, for putting them back). plan, snooze and focus change only pm; waiting, move, done and status write at each task\'s source, so confirm with the person before using them on a long list.',
+    description: 'Do one thing to many tasks (up to 200) in a single call, each changed exactly as update_task would change it, one after the other. The answer lists what happened to each task, so one the source refuses (a pull request, a read-only account) is reported without stopping the rest. action: plan (planned_for: a day, or null to clear), snooze (snooze: a day to set them aside until, or null to wake them; only pm\'s own), focus (focus: true or false, default true), priority (urgent, high, medium, low or none, set at ClickUp, Linear and Jira; GitHub tasks and pull requests are reported as refused), waiting (mark them waiting, with waiting_on and follow_up_on if given), move (project: Linear tasks only, moved at Linear too), done (finish them at their source), or status (status: open, in_progress, done, dropped, in_review or waiting, for putting them back). plan, snooze and focus change only pm; priority, waiting, move, done and status write at each task\'s source, so confirm with the person before using them on a long list.',
     input: {
       ids: z.array(id('task')).min(1).max(200).describe('The tasks to change (pm\'s ids)'),
-      action: z.enum(['plan', 'snooze', 'focus', 'waiting', 'move', 'done', 'status']),
+      action: z.enum(['plan', 'snooze', 'focus', 'priority', 'waiting', 'move', 'done', 'status']),
       planned_for: day('The day to plan them for').nullable().optional().describe('With plan: a day (YYYY-MM-DD), or null to clear the plan'),
       snooze: day('The day to snooze them until').nullable().optional().describe('With snooze: a day (YYYY-MM-DD), or null to wake them'),
       focus: z.boolean().optional().describe('With focus: star (true, the default) or unstar (false)'),
+      priority: z.enum(['urgent', 'high', 'medium', 'low', 'none']).optional().describe('With priority: the level to give each (none clears it, except on Jira)'),
       waiting_on: z.string().max(255).nullable().optional().describe('With waiting: who they are waiting on'),
       follow_up_on: day('The day to follow up').nullable().optional().describe('With waiting: the day to follow up'),
       project: z.union([z.string().min(1), z.number().int()]).optional().describe('With move: the project (slug or id, as listed by the list tools) to move them to'),

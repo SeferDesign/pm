@@ -22,6 +22,7 @@ struct BulkActionsTests {
         #expect(BulkRules.eligible(.done, tasks).map(\.id) == [1, 5])
         #expect(BulkRules.eligible(.waiting, tasks).map(\.id) == [1, 5])
         #expect(BulkRules.eligible(.move, tasks).map(\.id) == [1])
+        #expect(BulkRules.eligible(.priority, tasks).map(\.id) == [1])
     }
 
     @Test func aBatchSaysHowMuchWentThroughAndWhichTaskDidNot() throws {
@@ -54,6 +55,7 @@ struct BulkActionsTests {
         #expect(done?[0]["status"] == .string("open") && done?[1]["status"] == .string("in_progress"))
         #expect(BulkRules.undo(.move, planned) == nil)
         #expect(BulkRules.undo(.waiting, planned) == nil)
+        #expect(BulkRules.undo(.priority, planned) == nil)
     }
 
     @Test func selectModeTicksTasksAndKeepsTheOnesRefused() throws {

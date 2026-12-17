@@ -2,12 +2,14 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { CalendarCheck, CalendarDays, CalendarPlus, Check, FolderInput, Hourglass, ListChecks, Moon, Sunrise, Target, X } from 'lucide-react';
+import { CalendarCheck, CalendarDays, CalendarPlus, Check, FolderInput, Hourglass, ListChecks, Minus, Moon, SignalHigh, Sunrise, Target, X } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { batchSummary, changedIds, eligible, undoBatches } from '../lib/bulk.js';
 import { plural, today } from '../lib/format.js';
 import { addDays, nextMonday } from '../lib/schedule.js';
+import { priorityChoices } from '../lib/task-facts.js';
+import { PriorityMark } from './PriorityMenu.js';
 import MoveDialog from './MoveDialog.js';
 import WaitingDialog from './WaitingDialog.js';
 import { Button } from './ui/button.js';
@@ -40,10 +42,31 @@ function DayMenu({ label, icon: Icon, options, disabled, onPick, min, hint, extr
   );
 }
 
+/** The priority levels as a menu: what the selected tasks' sources let pm choose (Jira has no "None", so a list of only Jira tasks leaves it out). */
+function PriorityPicker({ disabled, onPick, tasks }) {
+  const choices = priorityChoices({ source: tasks.length && tasks.every((task) => task.source === 'jira') ? 'jira' : '' });
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button type="button" variant="outline" size="sm" disabled={disabled}><SignalHigh aria-hidden="true" /> Priority</Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuLabel className="font-normal">Set at each task's source</DropdownMenuLabel>
+        <DropdownMenuGroups groups={[choices.map(([value, label]) => (
+          <DropdownMenuItem key={value} onSelect={() => onPick(value, label)}>
+            {value === 'none' ? <Minus className="size-3.5" aria-hidden="true" /> : <PriorityMark priority={value} decorative />}
+            {label}
+          </DropdownMenuItem>
+        ))]} />
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
 /**
  * The bar of a task list in select mode: how many are selected and what to do to them all (plan, snooze, focus, mark waiting, move, mark
  * done). One request, `POST /v1/tasks/batch`, changes them each as the task's own menu would; the answer says what became of each, so a task
- * its source refuses is named and stays selected for another try. Done and move write at the source, so they ask first; the ones that only
+ * its source refuses is named and stays selected for another try. Done, move and a priority write at the source, so they ask first; the ones that only
  * change pm offer Undo in the toast. `tasks` is the selection, `onFinish(failedIds)` takes what is left to select (nothing: select mode ends).
  */
 export default function BulkBar({ tasks, everyone, onToggleAll, onFinish, onCancel }) {
@@ -68,7 +91,7 @@ export default function BulkBar({ tasks, everyone, onToggleAll, onFinish, onCanc
   }
 
   /** Runs the action on the tasks it applies to and says how it went. Returns whether anything changed. */
-  async function run(action, fields = {}) {
+  async function run(action, fields = {}, { ask = null } = {}) {
     const targets = ready(action);
     if (!targets.length) {
       toast.info('None of the selected tasks can be changed that way');
@@ -76,8 +99,9 @@ export default function BulkBar({ tasks, everyone, onToggleAll, onFinish, onCanc
     }
     const skipped = count - targets.length;
     // Done writes at each task's source, so it asks first (a move asks in its dialog); the rest only change what pm keeps.
-    if (action === 'done'
-      && !window.confirm(`Mark ${plural(targets.length, 'task')} done? Each one is closed at its source (GitHub, ClickUp, Linear or Jira), where others will see it.${skipped ? `\n\n${plural(skipped, 'selected task')} cannot be marked done and will be left alone.` : ''}`)) return false;
+    const leftAlone = skipped ? `\n\n${plural(skipped, 'selected task')} cannot be changed that way and will be left alone.` : '';
+    if (action === 'done' && !window.confirm(`Mark ${plural(targets.length, 'task')} done? Each one is closed at its source (GitHub, ClickUp, Linear or Jira), where others will see it.${leftAlone}`)) return false;
+    if (ask && !window.confirm(`${ask(plural(targets.length, 'task'))} It is changed at each task's source, where others will see it.${leftAlone}`)) return false;
     setBusy(true);
     try {
       const answer = await apiFetch('/tasks/batch', { method: 'POST', body: { ids: targets.map((task) => task.id), action, ...fields } });
@@ -111,6 +135,8 @@ export default function BulkBar({ tasks, everyone, onToggleAll, onFinish, onCanc
         <Button type="button" variant="outline" size="sm" disabled={off('focus')} onClick={() => run('focus', { focus: focusing })}>
           <Target aria-hidden="true" /> {focusing ? 'Focus' : 'Remove focus'}
         </Button>
+        <PriorityPicker tasks={ready('priority')} disabled={off('priority')}
+          onPick={(value, label) => run('priority', { priority: value }, { ask: (tasks) => (value === 'none' ? `Clear the priority of ${tasks}?` : `Set the priority of ${tasks} to ${label}?`) })} />
         <Button type="button" variant="outline" size="sm" disabled={off('waiting')} onClick={() => setWaiting(true)}><Hourglass aria-hidden="true" /> Waiting…</Button>
         <Button type="button" variant="outline" size="sm" disabled={off('move')} onClick={() => setMoving(true)}><FolderInput aria-hidden="true" /> Move…</Button>
         <Button type="button" size="sm" disabled={off('done')} onClick={() => run('done')} className="bg-success text-background hover:bg-success/90"><Check aria-hidden="true" /> Mark done</Button>

@@ -10,6 +10,7 @@ test('an action is only offered the tasks it can work on', () => {
   assert.deepEqual(eligible('done', tasks).map((item) => item.id), [1, 5]);
   assert.deepEqual(eligible('waiting', tasks).map((item) => item.id), [1, 5]);
   assert.deepEqual(eligible('move', tasks).map((item) => item.id), [1]);
+  assert.deepEqual(eligible('priority', tasks).map((item) => item.id), [1]);
 });
 
 test('a batch says how much went through, and which tasks did not and why', () => {
@@ -33,4 +34,5 @@ test('what a batch changed can be taken back, group by group', () => {
   assert.deepEqual(undoBatches('done', [task(1), task(2, { state: 'active' })]), [{ ids: [1], action: 'status', status: 'open' }, { ids: [2], action: 'status', status: 'in_progress' }]);
   assert.equal(undoBatches('move', tasks), null);
   assert.equal(undoBatches('waiting', tasks), null);
+  assert.equal(undoBatches('priority', tasks), null);
 });

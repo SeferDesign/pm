@@ -1,5 +1,5 @@
 import { assigneesFor, createSubtask, createTask, destinationsFor, dueDateInput, newTaskTitle, scopeFor } from '../create.js';
-import { bodyWriters, deleters, dueWriters, linearTargetOf, moveWriters, parentWriters, stateForStatus, taskStatuses, titleWriters, writers } from '../writes.js';
+import { bodyWriters, deleters, dueWriters, linearTargetOf, moveWriters, parentWriters, priorityChoices, priorityInput, priorityLevels, priorityNames, priorityWriters, stateForStatus, taskStatuses, titleWriters, writers } from '../writes.js';
 import { providerLabels } from '../accounts.js';
 import { readPullPictures } from '../pull-pictures.js';
 import { commentLimit, commentReaders, commentWriters } from '../comments.js';
@@ -35,11 +35,12 @@ const followUp = (value, keep) => {
 
 /** The most tasks one batch changes. */
 export const batchLimit = 200;
-export const batchActions = ['plan', 'snooze', 'focus', 'waiting', 'move', 'done', 'status'];
+export const batchActions = ['plan', 'snooze', 'focus', 'priority', 'waiting', 'move', 'done', 'status'];
 
 /**
  * What a batch action does to each task, as the body PATCH /tasks/:id takes. plan: `planned_for` (a day, or null to clear it); snooze:
- * `snooze` (a day, or null to wake); focus: `focus` (true unless said); waiting: `waiting_on` and `follow_up_on`; move: `project`;
+ * `snooze` (a day, or null to wake); focus: `focus` (true unless said); priority: `priority` (urgent, high, medium, low or none);
+ * waiting: `waiting_on` and `follow_up_on`; move: `project`;
  * done; status: `status`, to put tasks back as they were. The day's shape and the rest are checked again for each task by the PATCH.
  */
 export function batchPatch(body) {
@@ -52,6 +53,7 @@ export function batchPatch(body) {
     case 'plan': return { planned_for: day(body.planned_for, 'planned_for') };
     case 'snooze': return { snooze: day(body.snooze, 'snooze') };
     case 'focus': return { focus: body.focus === undefined ? true : Boolean(body.focus) };
+    case 'priority': return { priority: body.priority === undefined ? fail(400, `priority is required: ${priorityLevels.join(', ')}`) : body.priority };
     case 'waiting': return { status: 'waiting', ...(body.waiting_on !== undefined && { waiting_on: body.waiting_on }), ...(body.follow_up_on !== undefined && { follow_up_on: body.follow_up_on }) };
     case 'move': return { project: body.project ?? body.project_id ?? fail(400, 'project is required: the project to move the tasks to') };
     case 'done': return { status: 'done' };
@@ -283,6 +285,19 @@ export function tasksRoutes({ afterComment, credentialsNow, fetch, findClient, f
       await atSource((token, credential) => write(task, due.day, { token, credential, fetch }));
       await store.updateTask(task.id, { due_date: due.day });
       message = due.day ? `Due ${task.external_id} on ${due.day}` : `Cleared the due date of ${task.external_id}`;
+      sync(refreshOf(task)).catch(() => {});
+    }
+    // The priority (urgent, high, medium, low or none/null) is the source's, so it is changed there: ClickUp, Linear and Jira.
+    if (body.priority !== undefined) {
+      const level = priorityInput(body.priority) || fail(400, `priority must be one of ${priorityLevels.join(', ')}`);
+      const sourceName = providerLabels[task.source] || task.source;
+      if (task.source === 'github') fail(409, 'GitHub issues have no priority. Use a label there');
+      const write = priorityWriters[task.source] || fail(409, `pm can't change the priority of ${sourceName} tasks`);
+      if (task.kind === 'pr') fail(409, 'Pull requests have no priority');
+      if (!priorityChoices[task.source].includes(level)) fail(409, `${sourceName} tasks always have a priority: choose ${priorityChoices[task.source].join(', ')}`);
+      await atSource((token, credential) => write(task, level, { token, credential, fetch }));
+      await store.updateTask(task.id, { priority: priorityNames[level] });
+      message = level === 'none' ? `Cleared the priority of ${task.external_id}` : `Set the priority of ${task.external_id} to ${priorityNames[level]}`;
       sync(refreshOf(task)).catch(() => {});
     }
     // The title is the source's, so it is changed there: GitHub, ClickUp, Linear and Jira. The same title is no change.

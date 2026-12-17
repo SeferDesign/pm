@@ -3,23 +3,23 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Bot, CalendarClock, CalendarPlus, Check, ChevronDown, Circle, CircleCheck, CircleDot, CircleX, Clipboard, Code, FolderInput, Link2, MessageSquare, MessageSquareWarning, MoreHorizontal, Ban, Repeat, Rocket, RotateCcw, Sparkles, GitPullRequest, Target, SquareTerminal, Trash2, UserRound, Eye, Flag, GitBranch, Hourglass, Play, ListPlus, CornerDownRight, Folder, NotebookPen, Moon, Pencil, Search } from 'lucide-react';
+import { Bot, CalendarClock, CalendarPlus, Check, ChevronDown, Circle, CircleCheck, CircleDot, CircleX, Clipboard, Code, FolderInput, Link2, MessageSquare, MessageSquareWarning, MoreHorizontal, Ban, Repeat, Rocket, RotateCcw, Sparkles, GitPullRequest, Target, SquareTerminal, Trash2, UserRound, Eye, Flag, GitBranch, Hourglass, Play, ListPlus, CornerDownRight, Clock, MessageSquareReply, Users, Folder, NotebookPen, Moon, ListChecks, Pencil, Search, SignalHigh } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { shortAgo } from '../lib/agent-runs.js';
-import { appLink, assignedLabel, canChangeDueDate, canChangeStatus, canDeleteTask, canEditTitle, canHaveSubtasks, canMoveProject, asleep, dayWord, deleteWarning, formatDate, heldFor, linkTarget, shownState, sourceLabels, sourceUrl, stateLabels, taskDates, timeAgo, today } from '../lib/format.js';
+import { appLink, assignedLabel, canChangeDueDate, canChangePriority, canChangeStatus, canDeleteTask, canEditTitle, canHaveSubtasks, canMoveProject, asleep, dayWord, deleteWarning, formatDate, heldFor, linkTarget, shownState, sourceLabels, sourceUrl, stateLabels, taskDates, timeAgo, today } from '../lib/format.js';
 import { canResearch, copyBranch, copyPrompt, copyTaskUrl, launch, research } from '../lib/launch.js';
 import { importance, urgencyOf } from '../lib/agenda.js';
 import { standing } from '../lib/pullrequest.js';
-import { assigneesText, estimateText, priorityLabel, priorityLevel, progressChip } from '../lib/task-facts.js';
+import { assigneesText, commentChip, estimateText, priorityLabel, priorityLevel, priorityName, progressChip } from '../lib/task-facts.js';
 import PullRequestLink from './PullRequestLink.js';
-import { PriorityMark, TaskFacts } from './TaskFacts.js';
+import { useTaskSelection } from './BulkBar.js';
+import { PriorityItems, PriorityMark, PriorityMenu } from './PriorityMenu.js';
 import { addDays, nextMonday } from '../lib/schedule.js';
 import { useTaskPreview } from './TaskPreview.js';
 import BrandIcon from './BrandIcon.js';
 import CopyButton from './CopyButton.js';
 import { ClientPill, ProjectPill } from './EntityPills.js';
-import { useTaskSelection } from './BulkBar.js';
 import LaunchDialog from './LaunchDialog.js';
 import MoveDialog from './MoveDialog.js';
 import { NewNoteDialog } from './NewNoteButton.js';
@@ -31,7 +31,7 @@ import WaitingDialog from './WaitingDialog.js';
 import EditTitleDialog from './EditTitleDialog.js';
 import { Badge } from './ui/badge.js';
 import { Button } from './ui/button.js';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuGroups, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from './ui/dropdown-menu.js';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroups, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, DropdownMenuTrigger } from './ui/dropdown-menu.js';
 
 export function SourceBadge({ task, plain }) {
   return (
@@ -39,6 +39,31 @@ export function SourceBadge({ task, plain }) {
       <BrandIcon source={task.source} plain={plain} className="size-3" />
       {sourceLabels[task.source] || task.source}{task.kind === 'pr' ? ' pull request' : ''}
     </span>
+  );
+}
+
+/**
+ * What a row says about the work around a task, each only when it is true: its estimate, who it is assigned to and its latest comment (a waiting
+ * task that was answered says "Reply from X" in the info tone, with its own icon, so it does not rest on colour).
+ */
+function TaskFacts({ task, detail = false }) {
+  const estimate = estimateText(task);
+  const assignees = assigneesText(task, { always: detail });
+  const comment = commentChip(task);
+  const progress = progressChip(task);
+  return (
+    <>
+      {progress ? <span title={progress.title} className={`inline-flex items-center gap-1 ${progress.complete ? 'text-success' : ''}`}><ListChecks className="size-3" aria-hidden="true" />{progress.text}<span className="sr-only"> {progress.title}</span></span> : null}
+      {estimate ? <span title="Estimate" className="inline-flex items-center gap-1"><Clock className="size-3" aria-hidden="true" /><span className="sr-only">Estimate </span>{estimate}</span> : null}
+      {assignees ? <span title={`Assigned to ${(task.assignees || []).join(', ')}`} className="inline-flex items-center gap-1"><Users className="size-3" aria-hidden="true" /><span className="sr-only">Assigned to </span>{assignees}</span> : null}
+      {comment ? (
+        <span title={comment.title} className={`inline-flex items-center gap-1 ${comment.reply ? 'font-medium text-info' : ''}`}>
+          {comment.reply ? <MessageSquareReply className="size-3" aria-hidden="true" /> : <MessageSquare className="size-3" aria-hidden="true" />}
+          {comment.text ? <span>{comment.text}</span> : null}
+          <span className="sr-only">{comment.title}</span>
+        </span>
+      ) : null}
+    </>
   );
 }
 
@@ -283,6 +308,7 @@ function expected(body) {
   if (body.title !== undefined) fields.title = body.title;
   if (body.planned_for !== undefined) fields.planned_for = body.planned_for;
   if (body.due_date !== undefined) fields.due_date = body.due_date;
+  if (body.priority !== undefined) fields.priority = priorityName(body.priority);
   if (body.waiting_on !== undefined) fields.hold_note = body.waiting_on;
   if (body.follow_up_on !== undefined) fields.follow_up_on = body.follow_up_on;
   // Snoozing sets it aside until the day (pm only); waking clears it.
@@ -405,7 +431,9 @@ function TaskProperties({ task, links, change, className = '' }) {
       </dl>
       {/* The rest, quieter: grey values after a hairline. */}
       <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 border-t border-border pt-4 sm:grid-cols-3 lg:grid-cols-1 lg:gap-y-2.5 [&_dd]:text-muted-foreground">
-        {priorityLevel(task.priority) ? <Property label="Priority"><PriorityMark priority={task.priority} />{priorityLabel(task.priority)}</Property> : null}
+        {canChangePriority(task) && task.state !== 'done'
+          ? <Property label="Priority"><PriorityMenu task={task} onChange={(priority) => change({ priority })} /></Property>
+          : priorityLevel(task.priority) ? <Property label="Priority"><PriorityMark priority={task.priority} />{priorityLabel(task.priority)}</Property> : null}
         {task.state === 'done' ? null : <Property label="Planned"><PlanMenu task={task} withDate bare onPlan={(day) => change({ planned_for: day })} /></Property>}
         {assignedLabel(task) ? (
           <Property label="Assigned">
@@ -487,9 +515,8 @@ function DetailHeader({ task, links, change, moreMenu, dialogs, body, children }
 
 /**
  * `depth` indents a subtask under its parent; a subtask shown on its own says what it is part of instead. `detail` is the task's own page: it lays out the title, `children` (more buttons) with Done and Focus, its properties and `body` (the sections under them).
- * `compact` (a half-width column) drops the Start Agent button, which stays in the More menu.
+ * `compact` (a half-width column) drops the Start Agent button, which stays in the More menu. `selecting` (a list in select mode) leaves out the row's own buttons: the bar of the selection takes over.
  * `lead` is a control placed before the status circle (End of Day's carry-over checkbox, a list's select mode) and `note` a line of meta added after the chips (why the task is listed).
- * `selecting` (a list in select mode) leaves out the row's own buttons, which the bar of the selection takes over.
  * `highlight` marks what needs attention (late in red, important in amber: Focus, Urgent or High priority), and Today's list also leaves out the day a task is planned for, and any time (the list is already by day, and where a task sits says it).
  */
 export function TaskRow({ task, links, showClient = true, showProject = true, depth = 0, detail = false, highlight = false, compact = false, selecting = false, lead = null, note = null, body = null, children }) {
@@ -540,6 +567,12 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
           ] : [],
           [
             canEditTitle(current) ? <DropdownMenuItem key="rename" onSelect={() => setRenaming(true)}><Pencil /> Edit title…</DropdownMenuItem> : null,
+            canChangePriority(current) && !closed ? (
+              <DropdownMenuSub key="priority">
+                <DropdownMenuSubTrigger><SignalHigh /> Priority</DropdownMenuSubTrigger>
+                <DropdownMenuSubContent><PriorityItems task={current} onChange={(priority) => change({ priority })} /></DropdownMenuSubContent>
+              </DropdownMenuSub>
+            ) : null,
             canMoveProject(current) ? <DropdownMenuItem key="move" onSelect={() => setMoving(true)}><FolderInput /> Move to another project…</DropdownMenuItem> : null,
             canHaveSubtasks(current) ? <DropdownMenuItem key="subtask" onSelect={() => setSubtasking(true)}><ListPlus /> Add subtask…</DropdownMenuItem> : null,
             canHaveSubtasks(current) ? <DropdownMenuItem key="parent" onSelect={() => setParenting(true)}><CornerDownRight /> Make a subtask of…</DropdownMenuItem> : null,
