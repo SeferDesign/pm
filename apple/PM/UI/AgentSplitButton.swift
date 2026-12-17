@@ -50,7 +50,8 @@ struct AgentSplitButton: View {
             } else {
                 Button(action: action) { Label(title, icon: icon) }.buttonStyle(SplitButtonStyle(leading: true, prominent: prominent)).help(help)
             }
-            Rectangle().fill((prominent ? Theme.onAccent : Theme.primary).opacity(0.3)).frame(width: 1, height: 26)
+            // One rule between the halves: the quiet button's outline is drawn once around both (below), so the seam is this line alone.
+            Rectangle().fill(prominent ? Theme.onAccent.opacity(0.3) : Theme.divider).frame(width: 1, height: prominent ? 26 : 24)
             #if os(macOS)
             Button { open = true } label: { Lucide("chevron-down", size: 12) }
                 .buttonStyle(SplitButtonStyle(leading: false, prominent: prominent))
@@ -88,6 +89,7 @@ struct AgentSplitButton: View {
                 .accessibilityLabel(menuLabel)
             #endif
         }
+        .overlay { if !prominent { RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.divider, lineWidth: 1) } }
     }
 }
 
@@ -106,7 +108,6 @@ struct SplitButtonStyle: ButtonStyle {
             .foregroundStyle(prominent ? Theme.onAccent : Theme.primary)
             .padding(.horizontal, leading ? 10 : 7).frame(height: 26)
             .background(fill, in: shape)
-            .overlay(shape.strokeBorder(prominent ? .clear : Theme.divider, lineWidth: 1))
             .opacity(!enabled ? 0.4 : configuration.isPressed ? 0.8 : prominent && hovering ? 0.9 : 1)
             .onHover { hovering = $0 }
     }
