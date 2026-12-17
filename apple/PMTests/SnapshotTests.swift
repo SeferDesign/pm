@@ -567,6 +567,30 @@ struct SnapshotTests {
         }
     }
 
+    /// A snoozed task stays in the list, dimmed with a moon; once its day comes it is a normal row that says the snooze ended.
+    @MainActor @Test func drawsSnoozedRows() async throws {
+        func task(_ id: Int, _ title: String, _ day: String) throws -> PMTask {
+            let decoder = JSONDecoder()
+            decoder.keyDecodingStrategy = .convertFromSnakeCase
+            return try decoder.decode(PMTask.self, from: Data(##"{"id":\##(id),"title":"\##(title)","source":"linear","state":"open","focus":false,"client_name":"Acme Co","client_color":"#3b82f6","project_name":"Site Rebuild","hold":"waiting","snoozed":true,"hold_since":"2026-12-10T09:00:00Z","follow_up_on":"\##(day)"}"##.utf8))
+        }
+        let sleeping = try task(1, "Renew the domain", Day.adding(5, to: Day.today()))
+        let woke = try task(2, "Send the quarterly report", Day.adding(-1, to: Day.today()))
+        for width in [900, 390] {
+            let list = VStack(spacing: 0) {
+                GroupHeader(title: "Open", count: 2, icon: "circle-dashed")
+                TaskRow(task: sleeping)
+                TaskRow(task: woke)
+            }
+            let size = CGSize(width: CGFloat(width), height: width == 900 ? 160 : 230)
+            #if os(macOS)
+            await renderInWindow(list, name: "snooze-rows-\(width)", dark: false, size: size)
+            #else
+            render(list, name: "snooze-rows-\(width)", dark: false, size: size)
+            #endif
+        }
+    }
+
     /// The launcher's lines, drawn without its scroll view and text field (which a snapshot cannot draw).
     @MainActor @Test func drawsTheLauncher() {
         for dark in [true, false] {

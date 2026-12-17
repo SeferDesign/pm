@@ -301,6 +301,11 @@
     @apply mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground;
   }
 
+  /* A snoozed task stays in the list, dimmed: what it says, not its buttons. */
+  .task-row[data-snoozed] > :first-child {
+    @apply opacity-55;
+  }
+
   .task-actions {
     @apply flex shrink-0 items-center gap-1 sm:ml-auto;
   }

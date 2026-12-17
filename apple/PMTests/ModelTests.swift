@@ -193,6 +193,25 @@ struct ModelTests {
         #expect(again.keys.sorted() == ["follow_up_on", "wait_again"] && again["wait_again"] as? Bool == true && again["follow_up_on"] as? String == "2026-12-21")
     }
 
+    @Test func aSnoozeSendsItsDayOrNullAndSaysUntilWhen() throws {
+        func json(_ body: [String: JSONValue]) throws -> [String: Any] { try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(body)) as? [String: Any]) }
+        #expect(try json(AppSession.changeBody(snooze: .some("2026-12-20"))) as NSDictionary == ["snooze": "2026-12-20"] as NSDictionary)
+        #expect(try json(AppSession.changeBody(snooze: .some(nil)))["snooze"] is NSNull)
+        #expect(try json(AppSession.changeBody()).isEmpty)
+        func task(_ extra: String) throws -> PMTask {
+            try decoder.decode(PMTask.self, from: Data(##"{"id":8,"title":"Renew the domain","source":"linear","state":"open","focus":false,"hold":"waiting","follow_up_on":"2026-12-20"\##(extra)}"##.utf8))
+        }
+        let asleep = try task(#","snoozed":true"#)
+        #expect(asleep.isSnoozed && asleep.isWaiting && asleep.asleep(on: "2026-12-19") && !asleep.asleep(on: "2026-12-20"))
+        #expect(asleep.waitingText(today: "2026-12-19") == "Snoozed until Dec 20" && asleep.waitingText(today: "2026-12-20") == "Snooze ended")
+        // Waiting on someone is not a snooze, and a finished task is neither.
+        let waiting = try task("")
+        #expect(!waiting.isSnoozed && !waiting.asleep(on: "2026-12-19") && waiting.waitingText(today: "2026-12-19").hasPrefix("Waiting"))
+        var finished = try task(#","snoozed":true"#)
+        finished.state = "done"
+        #expect(!finished.isSnoozed)
+    }
+
     @Test func theWrapupDecodesWhatIsLeftOverAndWhy() throws {
         let task = ##"{"id":3,"title":"Late one","source":"linear","state":"open","focus":false,"planned_for":"2026-12-12","client_name":"Acme Co","reason":"planned"}"##
         let found = try decoder.decode(DayWrapup.self, from: Data(##"{"day":"2026-12-12","next_day":"2026-12-14","done":[],"unfinished":[\##(task)],"next_plan":{"id":5,"status":"proposed"},"markdown":"# Wrap-up"}"##.utf8))

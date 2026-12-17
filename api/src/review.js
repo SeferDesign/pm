@@ -50,7 +50,7 @@ export async function weeklyReview(store, { days = 7, today = null, now = new Da
   const active = held.filter((task) => task.state === 'active');
   const scheduled = held.filter((task) => task.planned_for || task.due_date || task.follow_up_on);
   const truncated = finishedAll.length >= doneLimit || held.length >= openLimit;
-  const waiting = held.filter((task) => task.hold === 'waiting' && task.kind !== 'pr');
+  const waiting = held.filter((task) => task.hold === 'waiting' && !task.snoozed && task.kind !== 'pr');
   const finished = finishedAll.filter((task) => !task.vanished);
   const slipped = scheduled.filter((task) => task.state !== 'active' && task.hold !== 'waiting' && scheduledOn(task) < todayDay);
   const upcoming = scheduled.filter((task) => task.state !== 'active' && task.hold !== 'waiting' && scheduledOn(task) >= todayDay && scheduledOn(task) <= until);

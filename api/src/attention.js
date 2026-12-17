@@ -1,9 +1,9 @@
 // What needs the person now (the Needs Me page, and its count in the sidebar): agents waiting on them (a question or approval
 // pending, or a thread gone idle until they reply), pull requests that need
-// something done, pull requests they were asked to review, mentions, answers to what they are waiting on, tasks assigned to them, follow-ups that have come due, overdue tasks and tasks
+// something done, pull requests they were asked to review, mentions, answers to what they are waiting on, tasks assigned to them, snoozes that have ended, follow-ups that have come due, overdue tasks and tasks
 // in review. Each shows once, in the first section it fits, and a section with nothing in it is left out. A task marked waiting with a
 // follow-up day still ahead is set aside from all of them until that day.
-import { attentionOf, scheduledDay, snoozed } from './holds.js';
+import { attentionOf, scheduledDay, setAside } from './holds.js';
 
 export const sections = [
   { key: 'agents', title: 'Agents waiting on you' },
@@ -12,6 +12,7 @@ export const sections = [
   { key: 'mentions', title: 'Mentioned you' },
   { key: 'replies', title: 'New replies' },
   { key: 'assigned', title: 'Assigned to you' },
+  { key: 'woke', title: 'Snooze ended' },
   { key: 'follow_up', title: 'Follow up' },
   { key: 'overdue', title: 'Overdue' },
   { key: 'in_review', title: 'In review' }
@@ -44,7 +45,7 @@ export async function readAttention({ store, reviews = [], mentions = [], today 
   ]);
   const seen = new Set();
   // A task waiting on someone until a later day is not yours to deal with yet: it shows nowhere here until that day (or a reply).
-  const fresh = (task) => !snoozed(task, today) && !seen.has(task.id) && seen.add(task.id);
+  const fresh = (task) => !setAside(task, today) && !seen.has(task.id) && seen.add(task.id);
   const lists = {
     // A question or approval waiting comes first, then a thread whose turn ended on a question, then one that is merely idle.
     agents: agents.filter((task) => task.state !== 'done' && ['needs_you', 'idle'].includes(task.thread_status))
@@ -53,13 +54,14 @@ export async function readAttention({ store, reviews = [], mentions = [], today 
     reviews: reviews.filter((request) => !request.draft).map(requestItem),
     mentions: mentions.map(mentionItem),
     assigned: assigned.filter((task) => task.state !== 'done' && fresh(task)).map(taskItem),
-    replies: [], follow_up: [], overdue: [], in_review: []
+    replies: [], woke: [], follow_up: [], overdue: [], in_review: []
   };
   for (const task of others) {
     const why = attentionOf(task, today);
     if (why && fresh(task)) lists[why].push(taskItem(task));
   }
   // The earliest day first: what has waited longest.
+  lists.woke.sort((left, right) => left.task.follow_up_on.localeCompare(right.task.follow_up_on));
   lists.follow_up.sort((left, right) => left.task.follow_up_on.localeCompare(right.task.follow_up_on));
   lists.overdue.sort((left, right) => scheduledDay(left.task).localeCompare(scheduledDay(right.task)));
   const found = sections.map(({ key, title }) => ({ key, title, items: lists[key] })).filter((section) => section.items.length);

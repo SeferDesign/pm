@@ -76,6 +76,13 @@ export function followUpTasks(tasks, today) {
 
 /** The notification for a follow-up that is due: once per task per follow-up day (counted under Overdue in the settings). */
 export function followUpNotification(task) {
+  // A snooze that has ended says so, in its own words (and counts under Overdue in the settings, as a follow-up does).
+  if (task.snoozed) {
+    return {
+      kind: 'overdue', key: `follow_up:${task.id}:${task.follow_up_on}`, task_id: task.id, client_id: task.client_id ?? null, project_id: task.project_id ?? null, url: taskUrl(task.id),
+      title: `Snooze ended: ${clip(task.title, 170)}`, body: [whereOf(task), `snoozed until ${dayLabel(task.follow_up_on)}`].filter(Boolean).join(' · ')
+    };
+  }
   return {
     kind: 'overdue', key: `follow_up:${task.id}:${task.follow_up_on}`, task_id: task.id, client_id: task.client_id ?? null, project_id: task.project_id ?? null, url: taskUrl(task.id),
     title: `Follow up: ${clip(task.title, 170)}`, body: [whereOf(task), task.hold_note ? `waiting on ${task.hold_note}` : 'waiting', `follow up ${dayLabel(task.follow_up_on)}`].filter(Boolean).join(' · ')

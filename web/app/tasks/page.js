@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { getApiData, getLinks, query } from '../../lib/api.js';
-import { CircleCheck, CircleDot, CircleX, Circle, Eye, Hourglass, Layers, Users } from 'lucide-react';
+import { CircleCheck, CircleDot, CircleX, Circle, Eye, Hourglass, Layers, Moon, Users } from 'lucide-react';
 import { plural, sourceLabels } from '../../lib/format.js';
 import BrandIcon from '../../components/BrandIcon.js';
 import FilterSelect from '../../components/FilterSelect.js';
@@ -16,8 +16,8 @@ import { Input } from '../../components/ui/input.js';
 export const metadata = { title: 'Tasks' };
 
 // `done` is every finished task; completed and not planned (closed without doing it) split it.
-const states = { open: 'Open', active: 'In progress', waiting: 'Waiting', in_review: 'In review', done: 'Closed', completed: 'Completed', not_planned: 'Not planned', all: 'All' };
-const stateIcons = { open: <Circle />, waiting: <Hourglass className="text-amber-500" />, in_review: <Eye className="text-sky-500" />, active: <CircleDot className="text-amber-500" />, done: <CircleCheck className="text-emerald-500" />, completed: <CircleCheck className="text-emerald-500" />, not_planned: <CircleX className="text-muted-foreground" />, all: <Layers /> };
+const states = { open: 'Open', active: 'In progress', waiting: 'Waiting', snoozed: 'Snoozed', in_review: 'In review', done: 'Closed', completed: 'Completed', not_planned: 'Not planned', all: 'All' };
+const stateIcons = { open: <Circle />, waiting: <Hourglass className="text-amber-500" />, snoozed: <Moon className="text-sky-500" />, in_review: <Eye className="text-sky-500" />, active: <CircleDot className="text-amber-500" />, done: <CircleCheck className="text-emerald-500" />, completed: <CircleCheck className="text-emerald-500" />, not_planned: <CircleX className="text-muted-foreground" />, all: <Layers /> };
 
 /** The choices for how long makes a task stale, with the current one in the list whatever it is. */
 const staleOptions = (current) => Object.fromEntries([...new Set([7, 14, 30, 60, 90, 180, 365, current])].sort((a, b) => a - b).map((days) => [String(days), days === 1 ? '1 day' : `${days} days`]));
@@ -26,7 +26,7 @@ export default async function TasksPage({ searchParams }) {
   const params = await searchParams;
   const picked = params.state || 'open';
   // Waiting and In review are marks on open tasks, so they ask for the open ones that carry the mark.
-  const held = ['waiting', 'in_review'].includes(picked) ? picked : undefined;
+  const held = ['waiting', 'snoozed', 'in_review'].includes(picked) ? picked : undefined;
   const filters = { client: params.client, source: params.source, state: held ? 'open' : picked, hold: held, focus: params.focus, stale: params.stale, q: params.q, limit: 500 };
   const [tasks, clients, links, settings] = await Promise.all([getApiData(`/tasks${query(filters)}`), getApiData('/clients'), getLinks(), getApiData('/settings')]);
   const staleDays = settings.data?.stale_days ?? 30;

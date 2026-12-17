@@ -20,6 +20,7 @@ const notes = {
   mentions: 'Someone @-mentioned you on GitHub, Linear or ClickUp.',
   replies: 'You were waiting on someone, and they have answered.',
   assigned: 'Someone put these on your list.',
+  woke: 'You snoozed it, and its day has come.',
   follow_up: 'Waiting on someone, and the day to follow up has come.',
   overdue: 'The day it was planned for or due has passed.',
   in_review: 'In review, by you or by someone else.'
@@ -30,7 +31,7 @@ export default async function AttentionPage() {
   if (error) return <Notice>{error}</Notice>;
   return (
     <>
-      <PageHeading title="Needs Me" description="What is waiting on you: agents, pull requests, reviews, mentions, replies, new assignments, follow-ups, overdue tasks and tasks in review, most pressing first. A task you marked as waiting stays off this list until its follow-up day.">
+      <PageHeading title="Needs Me" description="What is waiting on you: agents, pull requests, reviews, mentions, replies, new assignments, snoozes that ended, follow-ups, overdue tasks and tasks in review, most pressing first. A task you marked as waiting stays off this list until its follow-up day.">
         <NewTaskDialog />
       </PageHeading>
       {data.sections.length ? data.sections.map((section) => (

@@ -20,6 +20,7 @@
   "hold_note": null,
   "hold_since": null,
   "follow_up_on": null,
+  "snoozed": false,
   "closes_key": null,
   "title": "Move DNS",
   "body": "Point the records at the new host.",

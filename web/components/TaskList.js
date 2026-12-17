@@ -3,11 +3,11 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Bot, CalendarClock, CalendarPlus, Check, ChevronDown, Circle, CircleCheck, CircleDot, CircleX, Clipboard, Code, FolderInput, Link2, MessageSquare, MessageSquareWarning, MoreHorizontal, Ban, Repeat, Rocket, RotateCcw, Sparkles, GitPullRequest, Target, SquareTerminal, Trash2, UserRound, Eye, Flag, GitBranch, Hourglass, Play, ListPlus, CornerDownRight, CircleAlert, Clock, MessageSquareReply, Users, Folder, NotebookPen } from 'lucide-react';
+import { Bot, CalendarClock, CalendarPlus, Check, ChevronDown, Circle, CircleCheck, CircleDot, CircleX, Clipboard, Code, FolderInput, Link2, MessageSquare, MessageSquareWarning, MoreHorizontal, Ban, Repeat, Rocket, RotateCcw, Sparkles, GitPullRequest, Target, SquareTerminal, Trash2, UserRound, Eye, Flag, GitBranch, Hourglass, Play, ListPlus, CornerDownRight, CircleAlert, Clock, MessageSquareReply, Users, Folder, NotebookPen, Moon } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { shortAgo } from '../lib/agent-runs.js';
-import { appLink, assignedLabel, canChangeDueDate, canChangeStatus, canDeleteTask, canHaveSubtasks, canMoveProject, dayWord, deleteWarning, formatDate, heldFor, linkTarget, shownState, sourceLabels, sourceUrl, stateLabels, taskDates, timeAgo, today } from '../lib/format.js';
+import { appLink, assignedLabel, canChangeDueDate, canChangeStatus, canDeleteTask, canHaveSubtasks, canMoveProject, asleep, dayWord, deleteWarning, formatDate, heldFor, linkTarget, shownState, sourceLabels, sourceUrl, stateLabels, taskDates, timeAgo, today } from '../lib/format.js';
 import { copyBranch, copyPrompt, copyTaskUrl, launch } from '../lib/launch.js';
 import { importance, urgencyOf } from '../lib/agenda.js';
 import { standing } from '../lib/pullrequest.js';
@@ -24,6 +24,7 @@ import { NewNoteDialog } from './NewNoteButton.js';
 import NewTaskDialog from './NewTaskDialog.js';
 import ParentDialog from './ParentDialog.js';
 import ReplyOutcomes from './ReplyOutcomes.js';
+import SnoozeMenu from './SnoozeMenu.js';
 import WaitingDialog from './WaitingDialog.js';
 import { Badge } from './ui/badge.js';
 import { Button } from './ui/button.js';
@@ -83,10 +84,19 @@ function TaskFacts({ task, detail = false }) {
 function StateButton({ task, onChange }) {
   const shown = shownState(task);
   const held = task.state !== 'done' ? task.hold : null;
-  const Icon = (held === 'waiting' ? Hourglass : held === 'in_review' ? Eye : { done: CircleCheck, dropped: CircleX, active: CircleDot }[shown]) || Circle;
-  const color = held === 'waiting' ? 'text-warning' : shown === 'done' ? 'text-success' : shown === 'active' || held ? 'text-info' : 'text-muted-foreground';
+  const snoozed = held === 'waiting' && Boolean(task.snoozed);
+  const Icon = (snoozed ? Moon : held === 'waiting' ? Hourglass : held === 'in_review' ? Eye : { done: CircleCheck, dropped: CircleX, active: CircleDot }[shown]) || Circle;
+  const color = snoozed ? 'text-info' : held === 'waiting' ? 'text-warning' : shown === 'done' ? 'text-success' : shown === 'active' || held ? 'text-info' : 'text-muted-foreground';
   // Waiting goes back to work, in review goes to done; otherwise the circle cycles open, in progress, done.
   const next = held === 'waiting' ? 'in_progress' : held === 'in_review' ? 'done' : task.state === 'open' ? 'in_progress' : task.state === 'active' ? 'done' : 'open';
+  if (snoozed) {
+    // A snooze is pm's own: the circle wakes it, and nothing changes at the source.
+    return (
+      <button type="button" className="shrink-0 rounded-full" onClick={() => onChange({ snooze: null })} aria-label="Wake now" title="Wake now">
+        <Icon className={`size-4 ${color}`} aria-hidden="true" />
+      </button>
+    );
+  }
   if (task.kind === 'pr' || !canChangeStatus(task)) {
     return <Icon className={`size-4 shrink-0 ${color}`} aria-label={stateLabels[shown] || shown} />;
   }
@@ -130,6 +140,14 @@ export function HoldBadge({ task }) {
     return <Badge variant="outline" className="gap-1 px-1.5 py-0 text-[11px] font-normal text-info"><Eye className="size-3" aria-hidden="true" />In review{heldFor(task) ? ` · ${heldFor(task)}` : ''}</Badge>;
   }
   const due = task.follow_up_on && task.follow_up_on <= today();
+  if (task.snoozed) {
+    // Set aside in pm until a day: its own mark and words, and nobody to wait on.
+    return (
+      <Badge variant="outline" className="gap-1 px-1.5 py-0 text-[11px] font-normal text-info" title="Snoozed in pm only: nothing changed at its source">
+        <Moon className="size-3" aria-hidden="true" />{due ? 'Snooze ended' : `Snoozed until ${formatDate(task.follow_up_on)}`}
+      </Badge>
+    );
+  }
   const text = ['Waiting', task.hold_note ? `on ${task.hold_note}` : null].filter(Boolean).join(' ');
   return (
     <>
@@ -302,6 +320,8 @@ function expected(body) {
   if (body.due_date !== undefined) fields.due_date = body.due_date;
   if (body.waiting_on !== undefined) fields.hold_note = body.waiting_on;
   if (body.follow_up_on !== undefined) fields.follow_up_on = body.follow_up_on;
+  // Snoozing sets it aside until the day (pm only); waking clears it.
+  if (body.snooze !== undefined) Object.assign(fields, { hold: body.snooze ? 'waiting' : null, snoozed: body.snooze !== null, follow_up_on: body.snooze });
   // Waiting again after a reply: still waiting, and the reply is no longer new.
   if (body.wait_again) { fields.hold = 'waiting'; fields.new_reply = false; }
   const status = {
@@ -424,7 +444,7 @@ function TaskProperties({ task, links, change, className = '' }) {
         ) : null}
         {assignees ? <Property label="Assignees"><span title={`Assigned to ${(task.assignees || []).join(', ')}`}>{assignees}</span></Property> : null}
         {estimate ? <Property label="Estimate">{estimate}</Property> : null}
-        {held ? <Property label={task.hold === 'in_review' ? 'In review' : 'Waiting'}><HoldBadge task={task} /></Property> : null}
+        {held ? <Property label={task.hold === 'in_review' ? 'In review' : task.snoozed ? 'Snoozed' : 'Waiting'}><HoldBadge task={task} /></Property> : null}
         {task.blocked_by?.length ? <Property label="Blocked by"><span className="text-warning" title={`Waiting on ${task.blocked_by.map((blocker) => `${blocker.id} ${blocker.title}`).join('; ')}`}>{task.blocked_by.map((blocker) => blocker.id).join(', ')}</span></Property> : null}
         {task.recurring ? <Property label="Repeats">{task.recurring_label || 'On a schedule'}</Property> : null}
         {task.parent_title ? <Property label="Part of">{task.parent_id ? <Link href={`/tasks/${task.parent_id}`} className="hover:underline">{task.parent_title}</Link> : task.parent_title}</Property> : null}
@@ -471,6 +491,7 @@ function DetailHeader({ task, links, change, moreMenu, dialogs, body, children }
           )}
           {children}
           <ReplyOutcomes task={task} change={change} />
+          <SnoozeMenu task={task} onSnooze={(day) => change({ snooze: day })} />
           <div className="ml-auto flex items-center gap-1">{moreMenu}</div>
         </div>
       </header>
@@ -558,7 +579,7 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
   if (detail) return <DetailHeader task={current} links={links} change={change} moreMenu={moreMenu} dialogs={dialogs} body={body}>{children}</DetailHeader>;
 
   return (
-    <li className="task-row" data-urgency={urgency || undefined} style={depth ? { paddingLeft: `${1 + depth * 1.75}rem` } : undefined}>
+    <li className="task-row" data-urgency={urgency || undefined} data-snoozed={asleep(current) || undefined} style={depth ? { paddingLeft: `${1 + depth * 1.75}rem` } : undefined}>
       <div className="flex min-w-0 flex-1 items-start gap-3">
         {lead ? <div className="pt-1">{lead}</div> : null}
         <div className="pt-0.5"><StateButton task={current} onChange={change} /></div>
@@ -608,6 +629,7 @@ export function TaskRow({ task, links, showClient = true, showProject = true, de
           </Button>
         )}
         <PlanMenu task={current} onPlan={(day) => change({ planned_for: day })} />
+        <SnoozeMenu task={current} onSnooze={(day) => change({ snooze: day })} />
         {canChangeDueDate(current) ? <DueMenu task={current} withDate={detail} onChange={(day) => change({ due_date: day })} /> : null}
         {compact || closed ? null : (
           // With an agent already on the task this starts another (the one working on it is opened from the More menu).

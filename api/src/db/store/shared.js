@@ -105,7 +105,8 @@ export function prStatus(row) {
  */
 export function newReply(row) {
   if (!row.last_comment_at || row.last_comment_mine || row.state === 'done') return false;
-  if (holdOf(row) !== 'waiting' || !row.hold_since) return false;
+  // A snoozed task is not waiting for anyone's answer: a comment does not wake it.
+  if (row.snoozed || holdOf(row) !== 'waiting' || !row.hold_since) return false;
   const stamp = (value) => (value instanceof Date ? value.getTime() : Date.parse(String(value).includes('T') ? String(value) : `${String(value).replace(' ', 'T')}Z`));
   return stamp(row.last_comment_at) > stamp(row.hold_since);
 }
@@ -152,6 +153,7 @@ export function presentTask(row) {
     hold_note: row.hold_note ?? null,
     hold_since: isoTime(row.hold_since),
     follow_up_on: row.follow_up_on ? String(row.follow_up_on).slice(0, 10) : null,
+    snoozed: Boolean(row.snoozed),
     estimate_minutes: row.estimate_minutes ?? null,
     source_estimate_minutes: row.source_estimate_minutes ?? null,
     planned_for: row.planned_for ? String(row.planned_for).slice(0, 10) : null,

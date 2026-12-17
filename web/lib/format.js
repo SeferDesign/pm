@@ -59,6 +59,9 @@ export const nowLocal = (now = new Date()) => nowFormat().format(now).replace(' 
 /** Whether pm can start, finish, reopen or close the task at its source. Bitbucket tasks (pull requests and issues) are read only. */
 export const canChangeStatus = (task) => task.source !== 'bitbucket';
 
+/** Snoozed and still asleep: set aside in pm until a day that has not come (SDC-196). */
+export const asleep = (task, now = today()) => Boolean(task.snoozed) && task.state !== 'done' && Boolean(task.follow_up_on) && task.follow_up_on > now;
+
 /** Whether pm can change the task's due date at its source: ClickUp, Linear and Jira tasks (GitHub issues have none of their own). */
 export const canChangeDueDate = (task) => ['clickup', 'linear', 'jira'].includes(task.source) && task.kind !== 'pr';
 

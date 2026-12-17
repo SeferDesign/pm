@@ -152,6 +152,8 @@ final class AppSession {
     var dueDateTask: PMTask?
     /// A task being marked waiting (who, and the day to follow up); the app shows the sheet.
     var waitingTask: PMTask?
+    /// The task whose "Snooze until…" day is being picked.
+    var snoozeTask: PMTask?
     /// A task a subtask is being made under (the New task form, asked for its title), and one being made a subtask of another (the parent is chosen); the app shows the sheets.
     var subtaskParent: PMTask?
     var parentChoiceTask: PMTask?
@@ -332,8 +334,8 @@ final class AppSession {
         }
     }
 
-    func update(_ task: PMTask, status: String? = nil, focus: Bool? = nil, plannedFor: String?? = nil, dueDate: String?? = nil, body: String?? = nil, project: Int? = nil, parent: Int? = nil, waitingOn: String?? = nil, followUpOn: String?? = nil, waitAgain: Bool = false) async -> PMTask? {
-        let payload = Self.changeBody(status: status, focus: focus, plannedFor: plannedFor, dueDate: dueDate, body: body, project: project, parent: parent, waitingOn: waitingOn, followUpOn: followUpOn, waitAgain: waitAgain)
+    func update(_ task: PMTask, status: String? = nil, focus: Bool? = nil, plannedFor: String?? = nil, dueDate: String?? = nil, body: String?? = nil, project: Int? = nil, parent: Int? = nil, waitingOn: String?? = nil, followUpOn: String?? = nil, waitAgain: Bool = false, snooze: String?? = nil) async -> PMTask? {
+        let payload = Self.changeBody(status: status, focus: focus, plannedFor: plannedFor, dueDate: dueDate, body: body, project: project, parent: parent, waitingOn: waitingOn, followUpOn: followUpOn, waitAgain: waitAgain, snooze: snooze)
         do {
             let updated: PMTask = try await client().send("PATCH", "/tasks/\(task.id)", body: payload)
             didChangeData()
@@ -360,6 +362,12 @@ final class AppSession {
     func waitAgain(_ task: PMTask, days: Int) async {
         let day = Day.adding(days, to: Day.today())
         if await update(task, followUpOn: .some(day), waitAgain: true) != nil { show(.success, "Still waiting. Follow up \(Day.short(day))") }
+    }
+
+    /// Sets the task aside until `day` (nil wakes it now). pm only: nothing changes at the source, and the banner says so.
+    func snooze(_ task: PMTask, until day: String?) async {
+        guard await update(task, snooze: .some(day)) != nil else { return }
+        if let day { show(.success, "Snoozed until \(Day.short(day)). Only in pm: nothing changed in \(task.sourceName).") } else { show(.success, "Woke \(task.title)") }
     }
 
     /// Says you have seen that someone assigned this task to you: it stops being listed as new.
@@ -390,8 +398,9 @@ final class AppSession {
     nonisolated static let holdStatuses = ["waiting", "in_review"]
 
     /// The JSON a task change sends: only what is being changed, with `.some(nil)` sent as null.
-    nonisolated static func changeBody(status: String? = nil, focus: Bool? = nil, plannedFor: String?? = nil, dueDate: String?? = nil, body: String?? = nil, project: Int? = nil, parent: Int? = nil, waitingOn: String?? = nil, followUpOn: String?? = nil, waitAgain: Bool = false) -> [String: JSONValue] {
+    nonisolated static func changeBody(status: String? = nil, focus: Bool? = nil, plannedFor: String?? = nil, dueDate: String?? = nil, body: String?? = nil, project: Int? = nil, parent: Int? = nil, waitingOn: String?? = nil, followUpOn: String?? = nil, waitAgain: Bool = false, snooze: String?? = nil) -> [String: JSONValue] {
         var payload: [String: JSONValue] = [:]
+        if let snooze { payload["snooze"] = snooze.map(JSONValue.string) ?? .null }
         if waitAgain { payload["wait_again"] = .bool(true) }
         if let waitingOn { payload["waiting_on"] = waitingOn.map(JSONValue.string) ?? .null }
         if let followUpOn { payload["follow_up_on"] = followUpOn.map(JSONValue.string) ?? .null }

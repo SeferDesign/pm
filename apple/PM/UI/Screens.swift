@@ -120,7 +120,7 @@ struct TodayScreen: View {
         async let plan: Plan? = try? await TodaySidebar.plan(session, day: day)
         async let viewSettings: TodayViewSettings? = try? await session.get("/planning/settings")
         async let completed: CompletedTasks? = day < today ? (try? await session.get("/calendar/completed", query: ["from": day, "to": day])) : nil
-        var content = Content(day: day, scheduled: try await scheduled, waiting: await waiting.filter(\.isWaiting))
+        var content = Content(day: day, scheduled: try await scheduled, waiting: await waiting.filter { $0.isWaiting && !$0.isSnoozed })
         switch await events {
         case .success(let found):
             content.events = found.events
@@ -220,7 +220,7 @@ struct TodayScreen: View {
 
     /// The tasks waiting on someone else: those to follow up with now first, then the rest, the longest waiting first.
     static func waitingSections(_ tasks: [PMTask], today: String = Day.today()) -> [TaskSection] {
-        let waiting = tasks.filter(\.isWaiting)
+        let waiting = tasks.filter { $0.isWaiting && !$0.isSnoozed }
         let due = waiting.filter { $0.followUpDue(today: today) }.sorted { ($0.followUpOn ?? "") < ($1.followUpOn ?? "") }
         let rest = waiting.filter { !$0.followUpDue(today: today) }.sorted { ($0.holdSince ?? "") < ($1.holdSince ?? "") }
         return [TaskSection(title: "Follow up", tasks: due, tint: Theme.danger, icon: "hourglass"), TaskSection(title: "Waiting", tasks: rest, icon: "hourglass")]
@@ -348,7 +348,7 @@ struct TasksScreen: View {
     private var statePicker: some View {
         RichMenuPicker(selection: $state, options: [
             .init("open", "Open", mark: .symbol("circle")), .init("active", "In progress", mark: .symbol("circle-dot", Theme.accent)),
-            .init("waiting", "Waiting", mark: .symbol("hourglass", Theme.secondary)), .init("in_review", "In review", mark: .symbol("eye", Theme.accent)),
+            .init("waiting", "Waiting", mark: .symbol("hourglass", Theme.secondary)), .init("snoozed", "Snoozed", mark: .symbol("moon", Theme.accent)), .init("in_review", "In review", mark: .symbol("eye", Theme.accent)),
             .init("done", "Closed", mark: .symbol("circle-check", Theme.success)),
             .init("completed", "Completed", mark: .symbol("circle-check", Theme.success)),
             .init("not_planned", "Not planned", mark: .symbol("circle-x", Theme.secondary)), .init("all", "All", mark: .symbol("layers"))
@@ -415,7 +415,7 @@ private struct TaskQuery: View {
     var body: some View {
         Loaded(load: { [state, source, focusOnly, staleOnly, query] session in
             // Waiting and In review are marks on open tasks, not states of their own.
-            let held = ["waiting", "in_review"].contains(state)
+            let held = ["waiting", "snoozed", "in_review"].contains(state)
             var parameters = ["state": held ? "open" : state, "limit": "500"]
             if held { parameters["hold"] = state }
             if source != "all" { parameters["source"] = source }
@@ -424,7 +424,7 @@ private struct TaskQuery: View {
             if !query.trimmingCharacters(in: .whitespaces).isEmpty { parameters["q"] = query }
             let found: [PMTask] = try await session.get("/tasks", query: parameters)
             // A server that does not know the filter answers with every open task, and none of them carries the mark.
-            return held ? found.filter { state == "waiting" ? $0.isWaiting : $0.isInReview } : found
+            return held ? found.filter { state == "waiting" ? ($0.isWaiting && !$0.isSnoozed) : state == "snoozed" ? $0.isSnoozed : $0.isInReview } : found
         }) { tasks, _ in
             ScrollView {
                 // Stale ones are listed stalest first, as the server sends them, not by client.

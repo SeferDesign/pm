@@ -574,7 +574,9 @@ export const migrations = [
   [84, 'ALTER TABLE task_threads ADD COLUMN status_since DATETIME NULL AFTER images, ADD COLUMN reason VARCHAR(16) NULL AFTER status_since'],
   // A thread connected to a task by hand (an existing agent thread, by its T3 id or link) rather than started by pm. pm watches it like
   // the ones it started, until it is done; it can be disconnected again.
-  [85, 'ALTER TABLE task_threads ADD COLUMN manual TINYINT(1) NOT NULL DEFAULT 0 AFTER reason']
+  [85, 'ALTER TABLE task_threads ADD COLUMN manual TINYINT(1) NOT NULL DEFAULT 0 AFTER reason'],
+  // A snooze is a waiting mark that is nobody's reply to wait for: pm's own, set aside until its follow-up day (SDC-196).
+  [86, 'ALTER TABLE tasks ADD COLUMN snoozed TINYINT(1) NOT NULL DEFAULT 0 AFTER follow_up_on']
 ];
 
 // A lock keeps two starting API containers (a blue/green rollout) from running the same migration at once.
