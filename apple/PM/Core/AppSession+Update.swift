@@ -59,7 +59,7 @@ extension AppSession {
 
     /// What tapping "Update available" does: updates from the repository when there is one, else opens the release.
     func installUpdate() async {
-        guard let release = buildStatus.latest, !updating else { return }
+        guard let release = buildStatus.installable, !updating else { return }
         guard updateRepo != nil else {
             if let link = release.link { Platform.open(link) }
             return

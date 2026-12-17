@@ -303,7 +303,7 @@ final class AppSession {
         }
         updateStatus = pulse.updateStatus
         buildStatus = BuildStatus.of(running: BuildStatus.running, latest: pulse.latestRelease)
-        if buildStatus.latest != nil && !updateRepoLoaded { Task { await loadUpdateRepo() } }
+        if buildStatus.installable != nil && !updateRepoLoaded { Task { await loadUpdateRepo() } }
         if moved { didChangeData() }
         return pulse.longPoll == true && query["since"] != nil ? .held : .immediate
     }

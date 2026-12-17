@@ -397,13 +397,17 @@ private struct AboutSection: View {
     var body: some View {
         SettingsSection("About") {
             LabeledContent("Version", value: BuildStatus.running)
-            if let release = session.buildStatus.latest {
+            if let release = session.buildStatus.installable {
                 LabeledContent("Latest release") {
                     if let link = release.link { Link(release.version, destination: link) } else { Text(release.version) }
                 }
-                Label(session.updatesFromRepo ? "This build is out of date. Update to \(release.version) from your pm repository." : "This build is out of date. Install \(release.version) from the release page.", icon: "triangle-alert").font(Theme.small).foregroundStyle(Theme.inProgress)
+                if session.buildStatus.isDevelopment {
+                    Label(session.updatesFromRepo ? "This is a development build. Install \(release.version) from your pm repository." : "This is a development build. Install \(release.version) from the release page.", icon: "code-xml").font(Theme.small).foregroundStyle(Theme.secondary)
+                } else {
+                    Label(session.updatesFromRepo ? "This build is out of date. Update to \(release.version) from your pm repository." : "This build is out of date. Install \(release.version) from the release page.", icon: "triangle-alert").font(Theme.small).foregroundStyle(Theme.inProgress)
+                }
                 if session.updatesFromRepo {
-                    Button(session.updating ? "Updating…" : "Update now", icon: "download") { Task { await session.installUpdate() } }.disabled(session.updating)
+                    Button(session.updating ? "Updating…" : session.buildStatus.isDevelopment ? "Install \(release.version)" : "Update now", icon: "download") { Task { await session.installUpdate() } }.disabled(session.updating)
                 }
             }
             if let message = session.updateStatus.message {
