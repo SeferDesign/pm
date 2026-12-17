@@ -13,6 +13,7 @@ import { apiLevel, minClientLevel } from '../client-level.js';
 import { branchFor } from '../launch.js';
 import { commentWriters } from '../comments.js';
 import { finishResearch, researchPrompt } from '../research.js';
+import { createResearchReplies } from '../research-replies.js';
 import { readPreferences } from '../preferences.js';
 import { threadImages } from '../images.js';
 import { databaseCheckMs, launchWaiter, maxHoldSeconds, seenWriteMs } from '../launch-wait.js';
@@ -260,15 +261,19 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
     if (task.state === 'done') fail(409, 'That task is closed');
     if (!commentWriters[task.source]) fail(409, `pm can't comment on ${providerLabels[task.source] || task.source} tasks, so it could not report back there`);
     if (await store.hasOpenLaunch(task.id, 'research')) fail(409, 'The AI is already researching that task');
+    return startResearch(task, { prompt: text(body.prompt)?.slice(0, 60_000) || researchPrompt(await taskForLaunch(task)), app: text(body.app) });
+  }
+  // `replyTo`: the comment this answers, when you replied to the AI in the task's comments (research-replies.js).
+  async function startResearch(task, { prompt, app = null, replyTo = null }) {
     // The app is the one asked for, else the project's research app, else the account's choice in Settings.
     const project = task.project_id ? await store.getProject(task.project_id) : null;
-    const app = text(body.app) || project?.research_app || (await store.getSetting('research_app')) || defaultResearchApp;
-    if (!researchApps.includes(app)) fail(400, `app must be one of ${researchApps.join(', ')}`);
-    const prompt = text(body.prompt)?.slice(0, 60_000) || researchPrompt(await taskForLaunch(task));
-    const launch = await store.createLaunch({ taskId: task.id, projectId: task.project_id ?? null, action: 'research', title: task.title, options: { prompt, app } });
+    const chosen = app || project?.research_app || (await store.getSetting('research_app')) || defaultResearchApp;
+    if (!researchApps.includes(chosen)) fail(400, `app must be one of ${researchApps.join(', ')}`);
+    const launch = await store.createLaunch({ taskId: task.id, projectId: task.project_id ?? null, action: 'research', title: task.title, options: { prompt, app: chosen, ...(replyTo && { reply_to: replyTo }) } });
     const started = task.state === 'open' ? await startAtSource(task) : null;
     return { launch, agent: await agentStatus(), ...(started && { message: started }) };
   }
+  const researchReplies = createResearchReplies({ store, taskForLaunch, writeAtSource, credentialsNow, fetch, queue: (task, options) => startResearch(task, options) });
   v1.post('/launches', async (req, res) => {
     const body = req.body || {};
     if (!launchActions.includes(body.action)) fail(400, `Action must be one of ${launchActions.join(', ')}`);
@@ -390,7 +395,7 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
     // The AI's answer to a research is posted on the task now, with the account that reads it, which `pm agent` has no access to.
     if (launch.action === 'research' && result.ok) {
       const task = launch.task_id ? await store.getTask(launch.task_id) : null;
-      result = await finishResearch({ report: text(req.body?.output?.reply)?.slice(0, maxReply), task, writeAtSource, store, fetch });
+      result = await finishResearch({ report: text(req.body?.output?.reply)?.slice(0, maxReply), task, writeAtSource, store, fetch, reply: Boolean(launch.options?.reply_to) });
     }
     const finished = await store.finishLaunch(launch.id, result);
     // An agent that could not be started is something you want to know, since nobody is watching it start.
@@ -399,4 +404,5 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
     }
     res.json(finished);
   });
+  return { researchReplies };
 }

@@ -78,6 +78,12 @@ export const launchesMethods = {
     return Boolean(row);
   },
 
+  /** Whether the AI was already started on this comment of the task (a reply to it, from pm or from a webhook, whichever came first). */
+  async hasReplyLaunch(taskId, commentId) {
+    const [row] = await this.query("SELECT 1 AS found FROM launches WHERE task_id = ? AND action = 'research' AND JSON_UNQUOTE(JSON_EXTRACT(options, '$.reply_to')) = ? LIMIT 1", [taskId, String(commentId)]);
+    return Boolean(row);
+  },
+
   /** The type of agent ('coding' or 'research') the task's latest launch was, or null when it has had none. */
   async lastAgentType(taskId) {
     const [row] = await this.query("SELECT action FROM launches WHERE task_id = ? AND action IN ('t3', 'claude', 'codex', 'research') ORDER BY id DESC LIMIT 1", [taskId]);

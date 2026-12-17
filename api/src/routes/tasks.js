@@ -32,7 +32,7 @@ const followUp = (value, keep) => {
   return value;
 };
 
-export function tasksRoutes({ credentialsNow, fetch, findClient, findProject, findTask, followUpFor, pullRequestOf, readPullRequest, store, sync, taskForLaunch, v1, writeAtSource }) {
+export function tasksRoutes({ afterComment, credentialsNow, fetch, findClient, findProject, findTask, followUpFor, pullRequestOf, readPullRequest, store, sync, taskForLaunch, v1, writeAtSource }) {
   // ----------------------------------------------------------------------------------------------------------- tasks
 
   // `stale=true` is the stale setting's number of days; a number of days says its own.
@@ -89,7 +89,9 @@ export function tasksRoutes({ credentialsNow, fetch, findClient, findProject, fi
     if (text.length > commentLimit) fail(400, `Keep the comment under ${commentLimit.toLocaleString('en-US')} characters`);
     const add = commentWriters[task.source] || fail(409, `pm can't add comments to ${providerLabels[task.source] || task.source} tasks`);
     const comment = await writeAtSource(task, (token) => add(task, text, { token, fetch }));
-    res.status(201).json({ ...comment, message: `Commented on ${task.external_id}` });
+    // A comment that starts with /ai (or @ai) is a reply to the AI: it is answered in a comment of its own.
+    const asked = await afterComment?.(task, comment, text);
+    res.status(201).json({ ...comment, message: asked ? `Commented on ${task.external_id}. The AI is looking into it` : `Commented on ${task.external_id}` });
   });
 
   // How agents did over the last `days` (90 by default, 365 at most): runs by app, by model and by kind (a fresh start, a new thread,

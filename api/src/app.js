@@ -172,7 +172,9 @@ export function createApp({
   const v1 = express.Router();
   app.use('/v1', v1);
 
-  const webhooks = createWebhooks({ store, settings, sync: (options) => sync(options), onEvent: (source, body) => notifier.webhook?.(source, body), fetch, publicApiUrl, debounceMs: webhookDebounceMs });
+  // Set once the routes are made (a webhook only comes after): the AI answering a reply to it in a task's comments.
+  let researchReplies = null;
+  const webhooks = createWebhooks({ store, settings, sync: (options) => sync(options), onEvent: (source, body) => Promise.all([notifier.webhook?.(source, body), researchReplies?.onWebhook(source, body)]), fetch, publicApiUrl, debounceMs: webhookDebounceMs });
   const requestOrigin = (req) => `${req.protocol}://${req.get('host')}`;
 
   v1.post('/webhooks/:source', async (req, res) => {
@@ -318,8 +320,8 @@ export function createApp({
   imagesRoutes({ credentialsNow, fetch, images, publicApiUrl, v1 });
   notesRoutes({ agentStatus, findClient, findProject, findTask, store, v1 });
   usageRoutes({ findClient, findTask, store, v1 });
-  tasksRoutes({ credentialsNow, fetch, findClient, findProject, findTask, followUpFor, pullRequestOf, readPullRequest, store, sync, taskForLaunch, v1, writeAtSource });
-  systemRoutes({ agentStatus, credentialsNow, fetch, findClient, findProject, findTask, followUpFor, google, latestRelease, oauth, pulse, store, sync, taskForLaunch, v1, writeAtSource });
+  tasksRoutes({ afterComment: (...args) => researchReplies?.afterComment(...args), credentialsNow, fetch, findClient, findProject, findTask, followUpFor, pullRequestOf, readPullRequest, store, sync, taskForLaunch, v1, writeAtSource });
+  ({ researchReplies } = systemRoutes({ agentStatus, credentialsNow, fetch, findClient, findProject, findTask, followUpFor, google, latestRelease, oauth, pulse, store, sync, taskForLaunch, v1, writeAtSource }));
 
   // Plans the next day or week on the schedules people set (planning/auto.js); the server runs its `tick` on a timer.
   app.autoPlanner = createAutoPlanner({
