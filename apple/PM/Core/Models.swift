@@ -390,8 +390,7 @@ nonisolated struct Client: Codable, Hashable, Identifiable, Sendable {
     var slug: String
     var name: String
     var color: String?
-    /// active, paused or done; nil reads as active.
-    var status: String?
+    var status: String? // active, paused or done; nil reads as active
     var projectCount: Int?
     var openCount: Int?
     var activeCount: Int?
