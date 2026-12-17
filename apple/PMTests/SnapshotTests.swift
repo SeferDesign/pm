@@ -102,6 +102,19 @@ struct SnapshotTests {
         #endif
     }
 
+    /// The split button of the Agents section, quiet (an agent is already on the task) and filled: one rule between the halves, not two.
+    @Test @MainActor func agentSplitButton() async {
+        func button(_ prominent: Bool) -> some View {
+            AgentSplitButton(title: "Code", icon: "rocket", help: "", prominent: prominent, groups: [[.init(id: "a", title: "Research", icon: "search") {}]]) {}
+        }
+        let both = HStack(spacing: 24) { button(false); button(true) }.padding(20)
+        #if os(macOS)
+        for dark in [false, true] { await renderInWindow(both, name: "agent-split-button", dark: dark, size: CGSize(width: 260, height: 70)) }
+        #else
+        for dark in [false, true] { render(both, name: "agent-split-button", dark: dark, size: CGSize(width: 260, height: 70)) }
+        #endif
+    }
+
     @Test @MainActor func appearanceSettings() async {
         let form = Form { AppearanceSection(); TaskPreviewSection() }.formStyle(.grouped)
         #if os(macOS)
