@@ -162,5 +162,12 @@
     "host": null
   },
   "agents": [],
-  "assigned": []
+  "assigned": [],
+  "workflows": {
+    "follow_ups": {
+      "count": 0,
+      "notes": []
+    },
+    "paused": []
+  }
 }

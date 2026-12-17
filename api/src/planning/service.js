@@ -228,7 +228,8 @@ export async function buildContext(deps, { kind, date, by = null, now = Date.now
     const locked = pinned.filter((block) => dayOf(block.start, zone) === day);
     return { day, slots: free, lunch, events: eventsOn(day), locked, used: Math.round(locked.reduce((sum, block) => sum + (block.end - block.start), 0) / MINUTE) };
   });
-  const tasks = await store.listTasks({ state: 'open', limit: 2000 });
+  // A paused client's work is not planned (Hand off / pause a client).
+  const tasks = await store.listTasks({ state: 'open', limit: 2000, activeClients: true });
   // A client's rhythm (the weekdays its work is planned on) goes with each of its tasks.
   const rhythms = new Map((await store.listClients({ status: 'all' })).filter((client) => client.rhythm?.length).map((client) => [client.id, client.rhythm]));
   const ranked = rankCandidates(tasks, { days: dayList, today }).map((task) => ({ ...task, rhythm: rhythms.get(task.client_id) ?? null }));

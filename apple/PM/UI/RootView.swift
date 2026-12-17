@@ -151,6 +151,7 @@ private struct Detail: View {
         case .today: TodayScreen()
         case .attention: AttentionScreen()
         case .inProgress: InProgressScreen()
+        case .startOfWeek: StartOfWeekScreen()
         case .plan: PlanScreen()
         case .upcoming: UpcomingScreen()
         case .review: ReviewScreen()
@@ -160,7 +161,9 @@ private struct Detail: View {
         case .tasks: TasksScreen()
         case .notes: NotesScreen()
         case .onboarding: OnboardingScreen()
+        case .clientPause: ClientHandoffScreen()
         case .meeting: MeetingScreen()
+        case .waitingSweep: WaitingSweepScreen()
         case .connections: ConnectionsScreen()
         case .linear: LinearScreen()
         case .projects, .clients: EmptyView()
@@ -584,6 +587,7 @@ struct DestinationView: View {
         case .project(let ref): ProjectDetailScreen(ref: ref).taskPane()
         case .client(let slug): ClientDetailScreen(slug: slug).taskPane()
         // On the Mac New task stays in the toolbar on these too (the iPad and iPhone have their own).
+        case .followUp(let id): MeetingFollowUpView(noteID: id).id(id).macNewTaskToolbar()
         case .note(let id): NoteEditorScreen(id: id).id(id).macNewTaskToolbar(relatedTasksToggle: true)
         // A task page holds only the pull request's pane: the task is the page.
         case .task(let id): TaskDetailView(id: id, pushed: true).taskPane().macNewTaskToolbar()
@@ -600,7 +604,9 @@ struct RoutePage: View {
     @ViewBuilder var body: some View {
         switch route {
         case .onboarding: OnboardingScreen()
+        case .clientPause: ClientHandoffScreen()
         case .meeting: MeetingScreen()
+        case .waitingSweep: WaitingSweepScreen()
         case .linear: LinearScreen()
         default: EmptyView()
         }

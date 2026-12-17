@@ -494,10 +494,18 @@ struct TasksScreen: View {
         .padding(.horizontal, 14).padding(.vertical, 8)
     }
 
+    /// On the waiting view: the Waiting-on sweep.
+    @ViewBuilder private var sweepButton: some View {
+        if filters.state == "waiting" {
+            Button { router.show(.waitingSweep) } label: { Label("Sweep follow-ups", icon: "hourglass") }
+                .buttonStyle(.quiet).help("Go through the follow-ups that are due, one at a time")
+        }
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             // The title, then one row of filters: the search, state, source and the rest are all in it, on the Mac, the iPad and the iPhone.
-            PageTitle(title: "Tasks") {}
+            PageTitle(title: "Tasks") { sweepButton }
             Hairline()
             filterRow
             Hairline()
