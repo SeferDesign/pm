@@ -109,6 +109,7 @@ Around that:
 - The **Agents** section of the dashboard shows the T3 threads pm started that are working or waiting for you, and a
   task shows its pull request. Edit a prompt before starting (and give a client or project standing instructions and a
   model).
+- A task can be sized (SDC-228): **XS** (15 minutes), **S** (45), **M** (60), **L** (120) or **XL** (240), as a row of small pills in the New Task form (none chosen: no estimate, as before) and in a task's properties, where choosing the chosen pill clears it. It is pm's own (nothing is written at the source), shows as the usual estimate chip, and the planner books a block of that length (see [planning](docs/planning.md)). In the API it is `estimate_minutes` on `POST /v1/tasks` and `PATCH /v1/tasks/:id` (null clears it), and in the MCP's `create_task` and `update_task`; the CLI leaves it out.
 - Every project and client page has quick links to its repository, ClickUp and Linear places; ⌘K searches
   everything (from an index the server keeps in memory and makes again after each sync or change, so it answers as you type) and offers *New task*, commands (*Sync all sources*, *Plan my day*) and the pages. Before you type it lists what needs you (agents waiting, focus, due or planned, in progress), as the Mac launcher does, and the arrow keys and Enter drive it (it and the New task dialog can be moved by dragging their top edge); a new task's title loses one trailing period, so a dictated sentence reads as a title; Biz (optional) can bring its clients in.
 
@@ -212,6 +213,7 @@ a change to the API's answers that the app cannot read fails there. The iOS simu
 - [docs/cli.md](docs/cli.md): the `pm` command and the agent.
 - [docs/sources.md](docs/sources.md): GitHub, ClickUp and Linear and how they become tasks, plus planning and history.
 - [docs/source-data.md](docs/source-data.md): what each source offers that pm does not use yet, ranked by usefulness.
+- [docs/timeline.md](docs/timeline.md): a project's target date, milestones (pm's, GitHub's, Linear's) and progress, and the timeline drawn from them.
 - [docs/usage.md](docs/usage.md): what agents used and cost, on a task, a client and for the account, and Claude's limits.
 - [docs/accounts.md](docs/accounts.md): connecting GitHub, ClickUp, Linear, Google and Biz accounts.
 - [docs/planning.md](docs/planning.md): planning a day or week from your calendars and tasks, with AI, and the Google setup.

@@ -142,6 +142,8 @@ struct TaskSection: Identifiable {
     var icon: String?
     /// Calendar events under the same header (Upcoming), listed before the tasks.
     var events: [EventEntry] = []
+    /// Projects whose target date falls under the same header (Upcoming), listed before the events.
+    var targets: [Project] = []
     /// A day's events and tasks as one list (Today), in this order; with it, `tasks` and `events` are not listed again. Late and
     /// important tasks are marked, and a task planned for a time shows it.
     var entries: [AgendaEntry]?
@@ -150,7 +152,7 @@ struct TaskSection: Identifiable {
     /// Starts folded, until it is opened (Today's Tomorrow).
     var foldedAtStart = false
     var id: String { title }
-    var count: Int { entries?.count ?? tasks.count + events.count }
+    var count: Int { entries?.count ?? tasks.count + events.count + targets.count }
     /// Every task of the section, however it is listed (select mode ticks them).
     var allTasks: [PMTask] {
         let listed = entries?.compactMap { entry -> PMTask? in if case .task(let task, _) = entry { return task } else { return nil } } ?? []
@@ -235,6 +237,10 @@ struct TaskSections: View {
                                 }
                                 Hairline()
                             }
+                        }
+                        ForEach(section.targets.map { Scoped(section: section.id, item: $0) }) { scoped in
+                            ProjectTargetRow(project: scoped.item)
+                            Hairline()
                         }
                         ForEach(section.events.map { Scoped(section: section.id, item: $0) }) { scoped in
                             EventRow(entry: scoped.item)
@@ -593,7 +599,8 @@ private struct TaskProperties: View {
                 if let plan = task.plannedFor, !task.isWaiting { PropertyRow("Planned", quiet: true) { Text(Day.relative(plan)) } }
                 if task.assignedLabel != nil { PropertyRow("Assigned", quiet: true) { Text(task.assignedBy.map { "By \($0)" } ?? "To you").help(task.assignedText) } }
                 if let names = task.assigneeText { PropertyRow("Assignees", quiet: true) { Text(names).help((task.assignees ?? []).joined(separator: ", ")) } }
-                if let progress = task.progress { PropertyRow("Progress", quiet: true) { Text(progress.title) } }; if let minutes = task.shownEstimate { PropertyRow("Estimate", quiet: true) { Text(Clock.duration(minutes)) } }
+                if !task.isDone { PropertyRow("Estimate", quiet: true) { EstimateField(task: task) } } else if let minutes = task.shownEstimate { PropertyRow("Estimate", quiet: true) { Text(Clock.duration(minutes)) } }
+                if let progress = task.progress { PropertyRow("Progress", quiet: true) { Text(progress.title) } }
                 if let blockers = task.blockedBy, !blockers.isEmpty { PropertyRow("Blocked by", quiet: true) { Text(blockers.map(\.id).joined(separator: ", ")).foregroundStyle(Theme.danger) } }
                 if task.recurring == true { PropertyRow("Repeats", quiet: true) { Text("On a schedule") } }
                 if let parent = task.parentTitle { PropertyRow("Part of", quiet: true) { ParentButton(task: task, title: parent) } }

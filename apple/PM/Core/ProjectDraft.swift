@@ -57,6 +57,8 @@ nonisolated struct ProjectDraft: Equatable, Sendable {
     var slug = ""
     var description = ""
     var status = "active"
+    /// The day the project is due ("YYYY-MM-DD"), or "" for none. A date a source reports is used only while this is empty.
+    var targetDate = ""
     /// The folders on the Mac agents work in, the first being the main one.
     var repos: [String] = []
     var baseBranch = ""
@@ -96,6 +98,7 @@ nonisolated struct ProjectDraft: Equatable, Sendable {
         slug = project.slug
         description = project.description ?? ""
         status = project.status ?? "active"
+        targetDate = project.ownTargetDate ?? ""
         repos = project.repos ?? project.repoPath.map { [$0] } ?? []
         baseBranch = project.baseBranch ?? ""
         githubRepos = project.githubRepos ?? project.githubRepo.map { [$0] } ?? []
@@ -175,6 +178,7 @@ nonisolated struct ProjectDraft: Equatable, Sendable {
             "slug": slug.trimmingCharacters(in: .whitespaces).isEmpty ? .null : .string(slug.trimmingCharacters(in: .whitespaces)),
             "description": text(description),
             "status": .string(status),
+            "target_date": targetDate.isEmpty ? .null : .string(targetDate),
             "repos": strings(repos),
             "base_branch": text(baseBranch),
             "github_repos": strings(githubRepos),

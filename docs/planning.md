@@ -23,7 +23,7 @@ once it is 2pm or later (in your planning time zone on the web, on this Mac or p
    "Client - project", and a block is time on that project; by **task**, each task is its own item and block.
    A task with no estimate and no subtasks is one block of 60 minutes by default. In a gap between 30 and 90 minutes long it takes the whole
    gap, so short gaps are used and a 90-minute window is not wasted; in a longer gap it takes 60. (The AI is told the same limits.) A task
-   with subtasks keeps the 60 as it is, and a task with an estimate (yours, or ClickUp's time estimate) uses that.
+   with subtasks keeps the 60 as it is, and a task with an estimate (yours, or ClickUp's time estimate) uses that. Your own estimate is a **size** (SDC-228), set on the task or when it is made: **XS** 15 minutes, **S** 45, **M** 60, **L** 120, **XL** 240 (`estimate_minutes` in the API, pm only: nothing is written at the source). It wins over the source's estimate, so a sized task gets a block of that length instead of the default 60.
 3. **A rule-based plan** is made at once, so there is always something to review: tasks go into free time in rank
    order, split at your longest block, never past a due date, never beyond the day's cap.
 4. **The AI's plan** (if enabled) replaces it when ready, usually within a minute. While it works, the calendar is dimmed under a "Planning… 12s" pill; the quick plan is not drawn, and neither are its blocks (except the ones you locked, which stay on the calendar and in the list where they are), its summary or its "did not fit" list, which appear once the plan is made that says who is planning (Claude through `pm agent`, or Apple FM on a device). The model on a device can take 10 to 30 seconds. If the AI does not answer in three

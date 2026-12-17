@@ -12,6 +12,7 @@ import { canResearch, copyBranch, copyPrompt, copyTaskUrl, launch, research } fr
 import { importance, urgencyOf } from '../lib/agenda.js';
 import { standing } from '../lib/pullrequest.js';
 import { assigneesText, commentChip, estimateText, priorityLabel, priorityLevel, priorityName, progressChip } from '../lib/task-facts.js';
+import { EstimateField } from './EstimatePills.js';
 import PullRequestLink from './PullRequestLink.js';
 import { useTaskSelection } from './BulkBar.js';
 import { PriorityItems, PriorityMark, PriorityMenu } from './PriorityMenu.js';
@@ -309,6 +310,7 @@ function expected(body) {
   if (body.planned_for !== undefined) fields.planned_for = body.planned_for;
   if (body.due_date !== undefined) fields.due_date = body.due_date;
   if (body.priority !== undefined) fields.priority = priorityName(body.priority);
+  if (body.estimate_minutes !== undefined) fields.estimate_minutes = body.estimate_minutes;
   if (body.waiting_on !== undefined) fields.hold_note = body.waiting_on;
   if (body.follow_up_on !== undefined) fields.follow_up_on = body.follow_up_on;
   // Snoozing sets it aside until the day (pm only); waking clears it.
@@ -443,7 +445,7 @@ function TaskProperties({ task, links, change, className = '' }) {
           </Property>
         ) : null}
         {assignees ? <Property label="Assignees"><span title={`Assigned to ${(task.assignees || []).join(', ')}`}>{assignees}</span></Property> : null}
-        {estimate ? <Property label="Estimate">{estimate}</Property> : null}
+        {task.state !== 'done' ? <Property label="Estimate"><EstimateField task={task} onChange={(minutes) => change({ estimate_minutes: minutes })} /></Property> : estimate ? <Property label="Estimate">{estimate}</Property> : null}
         {progressChip(task) ? <Property label="Progress">{progressChip(task).title}</Property> : null}
         {held ? <Property label={task.hold === 'in_review' ? 'In review' : task.snoozed ? 'Snoozed' : 'Waiting'}><HoldBadge task={task} /></Property> : null}
         {task.blocked_by?.length ? <Property label="Blocked by"><span className="text-warning" title={`Waiting on ${task.blocked_by.map((blocker) => `${blocker.id} ${blocker.title}`).join('; ')}`}>{task.blocked_by.map((blocker) => blocker.id).join(', ')}</span></Property> : null}

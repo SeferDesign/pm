@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { assigneesText, commentChip, estimateText, priorityLabel, priorityLevel, progressChip } from '../lib/task-facts.js';
+import { assigneesText, commentChip, estimateSizeOf, estimateSizes, estimateText, priorityLabel, priorityLevel, progressChip } from '../lib/task-facts.js';
 
 const now = Date.parse('2026-12-08T12:00:00Z');
 
@@ -14,6 +14,11 @@ test('an estimate is yours before the source\'s, in hours and minutes', () => {
   assert.equal(estimateText({ estimate_minutes: null, source_estimate_minutes: 45 }), '45m');
   assert.equal(estimateText({ source_estimate_minutes: 120 }), '2h');
   assert.equal(estimateText({}), null);
+});
+
+test('the sizes are XS 15, S 45, M 60, L 120 and XL 240 minutes, and any other length is no size', () => {
+  assert.deepEqual(estimateSizes.map((item) => [item.size, item.minutes]), [['XS', 15], ['S', 45], ['M', 60], ['L', 120], ['XL', 240]]);
+  assert.deepEqual([15, 45, 60, 120, 240, 90, null, undefined].map(estimateSizeOf), ['XS', 'S', 'M', 'L', 'XL', null, null, null]);
 });
 
 test('assignees are listed where they tell something: on projects that read everyone, or when there are several', () => {

@@ -87,6 +87,20 @@ test('tools call the API the way a person would: paths, filters and bodies', asy
   await close();
 });
 
+test('a size estimate goes to the API in minutes, null clears it, and a made-up size is refused', async () => {
+  const { client, requests, close } = await connect();
+  await client.callTool({ name: 'create_task', arguments: { project: 'site', title: 'Copy', estimate_minutes: 120 } });
+  assert.deepEqual([requests[0].method, requests[0].url.pathname, requests[0].body.estimate_minutes], ['POST', '/v1/tasks', 120]);
+  await client.callTool({ name: 'update_task', arguments: { id: 12, estimate_minutes: 45 } });
+  assert.deepEqual(requests[1].body, { estimate_minutes: 45 });
+  await client.callTool({ name: 'update_task', arguments: { id: 12, estimate_minutes: null } });
+  assert.deepEqual(requests[2].body, { estimate_minutes: null });
+  const refused = await client.callTool({ name: 'update_task', arguments: { id: 12, estimate_minutes: 0 } });
+  assert.equal(refused.isError, true);
+  assert.equal(requests.length, 3);
+  await close();
+});
+
 test('bad input is refused before it reaches the API, and an API error comes back as a tool error', async () => {
   const { client, requests, close } = await connect({ reply: () => ({ status: 403, body: { error: 'This credential only has read access', code: 'insufficient_scope' } }) });
   const refused = await client.callTool({ name: 'update_task', arguments: { id: 1, status: 'finished' } });

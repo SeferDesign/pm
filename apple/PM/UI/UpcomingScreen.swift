@@ -13,6 +13,8 @@ struct UpcomingScreen: View {
     nonisolated struct Content: Sendable {
         var tasks: [PMTask] = []
         var events: [CalendarEvent] = []
+        /// Active projects with a target date (under All): the day a project is due is part of what is coming up.
+        var targets: [Project] = []
         /// Tasks finished on each past day of the calendar, by day.
         var completed: [String: [PMTask]] = [:]
         var problems: [String] = []
@@ -89,9 +91,9 @@ struct UpcomingScreen: View {
                 VStack(spacing: 0) {
                     ForEach(content.problems, id: \.self) { Text($0).font(Theme.small).foregroundStyle(Theme.danger).padding(.horizontal, 20).padding(.top, 8).frame(maxWidth: .infinity, alignment: .leading) }
                     if style == .calendar {
-                        UpcomingCalendar(tasks: content.tasks, events: content.events, completed: content.completed, month: month, selected: $selected, show: show)
+                        UpcomingCalendar(tasks: content.tasks, events: content.events, targets: content.targets, completed: content.completed, month: month, selected: $selected, show: show)
                     } else {
-                        ScrollView { TaskSections(sections: Self.buckets(content.tasks, events: content.events), empty: show.nothing) }
+                        ScrollView { TaskSections(sections: Self.buckets(content.tasks, events: content.events, targets: content.targets), empty: show.nothing) }
                     }
                 }
             }
@@ -134,6 +136,11 @@ struct UpcomingScreen: View {
                 content.problems = ["Events could not be read: \(error.localizedDescription)"]
             }
         }
+        // A server that does not know target dates sends projects without them, and one that cannot be read leaves them out.
+        if show == .all {
+            let projects: [Project]? = try? await session.get("/projects", query: ["status": "active"])
+            content.targets = (projects ?? []).filter { $0.targetDate != nil }
+        }
         // The calendar's past days say how many tasks were finished on them (and list them when chosen).
         let yesterday = Day.adding(-1, to: Day.today())
         if style == .calendar, show != .events, from <= yesterday {
@@ -155,7 +162,7 @@ struct UpcomingScreen: View {
 
     /// Overdue, today, tomorrow, the rest of this week, next week, later (weeks start on Monday), Each event is under the first of
     /// its days that is not past (one still going on today is today's); one that is over is not overdue, and is not listed.
-    static func buckets(_ tasks: [PMTask], events: [CalendarEvent] = [], today: String = Day.today()) -> [TaskSection] {
+    static func buckets(_ tasks: [PMTask], events: [CalendarEvent] = [], targets: [Project] = [], today: String = Day.today()) -> [TaskSection] {
         let tomorrow = Day.adding(1, to: today)
         let endOfWeek = Day.adding(6, to: Day.monday(of: today))
         let endOfNextWeek = Day.adding(7, to: endOfWeek)
@@ -172,9 +179,15 @@ struct UpcomingScreen: View {
             guard let day = event.days.first(where: { $0 >= today }) else { continue }
             eventLists[name(day), default: []].append(EventEntry(event: event, day: day))
         }
+        var targetLists: [String: [Project]] = [:]
+        for project in targets {
+            guard let day = project.targetDate else { continue }
+            targetLists[name(day), default: []].append(project)
+        }
         return ["Overdue", "Today", "Tomorrow", "Later this week", "Next week", "Later"].map { name in
             TaskSection(title: name, tasks: (lists[name] ?? []).sorted { ($0.scheduledDay ?? "") < ($1.scheduledDay ?? "") }, tint: name == "Overdue" ? Theme.danger : Theme.secondary,
-                        events: (eventLists[name] ?? []).sorted { $0.day < $1.day })
+                        events: (eventLists[name] ?? []).sorted { $0.day < $1.day },
+                        targets: (targetLists[name] ?? []).sorted { ($0.targetDate ?? "") < ($1.targetDate ?? "") })
         }
     }
 }

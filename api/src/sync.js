@@ -65,6 +65,8 @@ async function syncRemote(store, source, { projects, read, scopeOf, now, partial
     try {
       const { tasks, error: readError } = await reads[index];
       if (readError) throw readError;
+      // What the source says about the project's timeline (a milestone, a target date) is kept with the scope it was read from.
+      if (tasks.timeline) await store.replaceSourceMarks(project.id, source, scope, tasks.timeline);
       // A project's first read is not news: its tasks are not "new", they are just new to pm.
       // What the scope holds is read once, so a task that has not changed is neither looked up nor written on its own.
       const known = await store.scopeTasks(scope);
@@ -225,13 +227,14 @@ async function runSyncNow(store, { sources = sourceNames, projectIds = null, set
           projects: remote.filter((project) => project.linear_targets?.length),
           scopeOf: (project) => `linear:project:${project.id}`,
           read: async (project) => {
-            const { targets, tasks } = await readWithCredentials(credentialsFor(project, 'linear', credentials),
+            const { targets, tasks, timeline } = await readWithCredentials(credentialsFor(project, 'linear', credentials),
               async (token, credential) => {
                 const found = await fetchLinearIssues(project.linear_targets, { token, fetch, assignedToMe: project.assigned_only });
                 await markMine(found.tasks, () => whoIs('linear', credential, fetch));
                 return found;
               }, { what: `Linear for ${project.name}` });
             await keepTargetsFresh(store, project, 'linear_targets', targets);
+            tasks.timeline = timeline;
             return tasks;
           },
           now, partial, observe

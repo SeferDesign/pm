@@ -225,6 +225,22 @@ struct ModelTests {
         #expect(again.keys.sorted() == ["follow_up_on", "wait_again"] && again["wait_again"] as? Bool == true && again["follow_up_on"] as? String == "2026-12-21")
     }
 
+    @Test func theSizesAreXSToXLInMinutesAndAnEstimateGoesToTheServerOrIsCleared() throws {
+        #expect(EstimateSize.allCases.map(\.title) == ["XS", "S", "M", "L", "XL"])
+        #expect(EstimateSize.allCases.map(\.minutes) == [15, 45, 60, 120, 240])
+        #expect([15, 45, 60, 120, 240, 90, nil].map { EstimateSize.of($0)?.title } == ["XS", "S", "M", "L", "XL", nil, nil])
+        func json(_ body: [String: JSONValue]) throws -> [String: Any] { try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(body)) as? [String: Any]) }
+        #expect(try json(AppSession.changeBody(estimateMinutes: .some(120))) as NSDictionary == ["estimate_minutes": 120] as NSDictionary)
+        #expect(try json(AppSession.changeBody(estimateMinutes: .some(nil)))["estimate_minutes"] is NSNull)
+        #expect(try json(AppSession.changeBody()).isEmpty)
+        let snake = JSONEncoder()
+        snake.keyEncodingStrategy = .convertToSnakeCase
+        let sent = try #require(JSONSerialization.jsonObject(with: snake.encode(NewTaskBody(project: 1, title: "Copy", assignToMe: true, estimateMinutes: 45))) as? [String: Any])
+        #expect(sent["estimate_minutes"] as? Int == 45)
+        let bare = try #require(JSONSerialization.jsonObject(with: snake.encode(NewTaskBody(project: 1, title: "Copy", assignToMe: true))) as? [String: Any])
+        #expect(bare["estimate_minutes"] == nil)
+    }
+
     @Test func aSnoozeSendsItsDayOrNullAndSaysUntilWhen() throws {
         func json(_ body: [String: JSONValue]) throws -> [String: Any] { try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(body)) as? [String: Any]) }
         #expect(try json(AppSession.changeBody(snooze: .some("2026-12-20"))) as NSDictionary == ["snooze": "2026-12-20"] as NSDictionary)

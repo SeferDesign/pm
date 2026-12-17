@@ -2,12 +2,13 @@
 
 import { useState } from 'react';
 import Link from 'next/link';
-import { Check } from 'lucide-react';
+import { Check, Flag } from 'lucide-react';
 import { clientColor, formatDate, plural } from '../lib/format.js';
 import { eventsByDay, monthWeeks, tasksByDay } from '../lib/schedule.js';
 import { cn } from '../lib/utils.js';
 import EventDetails from './EventDetails.js';
 import EventList from './EventList.js';
+import ProjectTargets from './ProjectTargets.js';
 import TaskList from './TaskList.js';
 
 const weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -22,13 +23,16 @@ const longDay = (day) => new Intl.DateTimeFormat('en-US', { weekday: 'long', mon
  * lets you do to them. A day that is past is a little greyed, and says how many tasks were finished on it (`completed`, by day) in a
  * treatment of its own; choosing it lists those tasks too.
  */
-export default function UpcomingCalendar({ month, today, tasks, events = [], completed = {}, links, show = 'all' }) {
+export default function UpcomingCalendar({ month, today, tasks, events = [], targets = [], completed = {}, links, show = 'all' }) {
   const taskDays = tasksByDay(tasks);
   const eventDays = eventsByDay(events);
-  // A day's entries: its events (first, as an agenda reads), then its tasks.
+  // The projects due on a day (their target date): after the events, before the tasks.
+  const targetDays = {};
+  for (const project of targets) (targetDays[project.target_date] ||= []).push(project);
+  // A day's entries: its events (first, as an agenda reads), then the projects due, then its tasks.
   const byDay = {};
-  for (const day of new Set([...Object.keys(taskDays), ...Object.keys(eventDays)])) {
-    byDay[day] = [...(eventDays[day] || []).map((event) => ({ event })), ...(taskDays[day] || []).map((task) => ({ task }))];
+  for (const day of new Set([...Object.keys(taskDays), ...Object.keys(eventDays), ...Object.keys(targetDays)])) {
+    byDay[day] = [...(eventDays[day] || []).map((event) => ({ event })), ...(targetDays[day] || []).map((project) => ({ project })), ...(taskDays[day] || []).map((task) => ({ task }))];
   }
   const weeks = monthWeeks(month);
   const firstBusy = weeks.flat().find((day) => day.startsWith(month) && byDay[day]);
@@ -37,6 +41,7 @@ export default function UpcomingCalendar({ month, today, tasks, events = [], com
   const [opened, setOpened] = useState(null);
   const chosenTasks = taskDays[selected] || [];
   const chosenEvents = eventDays[selected] || [];
+  const chosenTargets = targetDays[selected] || [];
   const chosenDone = selected < today ? completed[selected] || [] : [];
   const empty = !weeks.flat().some((day) => day.startsWith(month) && byDay[day]);
   const noun = { all: ['item', 'items'], tasks: ['task', 'tasks'], events: ['event', 'events'] }[show];
@@ -62,7 +67,13 @@ export default function UpcomingCalendar({ month, today, tasks, events = [], com
                     {Number(day.slice(8))}
                   </button>
                   <div className={cn('mt-1 hidden gap-0.5 md:grid', overdue && 'opacity-75')}>
-                    {list.slice(0, CHIPS).map((entry) => entry.event ? (
+                    {list.slice(0, CHIPS).map((entry) => entry.project ? (
+                      <Link key={`project-${entry.project.id}`} href={`/projects/${entry.project.id}`} onClick={(event) => event.stopPropagation()} title={`Target date: ${entry.project.name}`}
+                        className="flex w-full items-center gap-1 truncate rounded-sm border-l-2 bg-muted px-1.5 py-0.5 text-left text-xs leading-tight hover:bg-accent"
+                        style={{ borderLeftColor: clientColor(entry.project) }}>
+                        <Flag className="size-3 shrink-0" aria-label="Target date" />{entry.project.name}
+                      </Link>
+                    ) : entry.event ? (
                       <button key={`event-${entry.event.key}`} type="button" title={entry.event.title} data-event={entry.event.key} aria-haspopup="dialog"
                         onClick={(click) => { click.stopPropagation(); setSelected(day); setOpened({ event: entry.event, day }); }}
                         className="block w-full truncate rounded-sm border-l-2 border-dashed bg-muted/50 px-1.5 py-0.5 text-left text-xs leading-tight text-muted-foreground hover:bg-accent"
@@ -87,7 +98,9 @@ export default function UpcomingCalendar({ month, today, tasks, events = [], com
                   ) : null}
                   {list.length ? (
                     <div className="mt-1 flex flex-wrap gap-0.5 px-0.5 md:hidden" aria-hidden="true">
-                      {list.slice(0, 4).map((entry) => entry.event
+                      {list.slice(0, 4).map((entry) => entry.project
+                        ? <span key={`project-${entry.project.id}`} className="size-1.5 rounded-sm border" style={{ borderColor: clientColor(entry.project) }} />
+                        : entry.event
                         ? <span key={`event-${entry.event.key}`} className="size-1.5 rounded-full border" style={{ borderColor: entry.event.color || 'currentColor' }} />
                         : <span key={entry.task.id} className="size-1.5 rounded-full" style={{ background: clientColor(entry.task) }} />)}
                     </div>
@@ -102,10 +115,11 @@ export default function UpcomingCalendar({ month, today, tasks, events = [], com
       <section className="grid gap-3" aria-live="polite">
         <div className="section-heading">
           <h2 className={selected < today ? 'text-danger' : undefined}>{longDay(selected)}{selected === today ? ' (today)' : ''}</h2>
-          <span className="section-note">{chosenEvents.length + chosenTasks.length}</span>
+          <span className="section-note">{chosenTargets.length + chosenEvents.length + chosenTasks.length}</span>
         </div>
+        <ProjectTargets projects={chosenTargets} today={today} />
         <EventList events={chosenEvents} day={selected} />
-        {chosenEvents.length && !chosenTasks.length ? null : <TaskList tasks={chosenTasks} links={links} empty={`Nothing is scheduled for ${formatDate(selected)}.`} />}
+        {(chosenEvents.length || chosenTargets.length) && !chosenTasks.length ? null : <TaskList tasks={chosenTasks} links={links} empty={`Nothing is scheduled for ${formatDate(selected)}.`} />}
       </section>
       {chosenDone.length ? (
         <section className="grid gap-3">

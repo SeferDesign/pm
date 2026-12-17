@@ -17,6 +17,7 @@ import AgentSplitButton from './AgentSplitButton.js';
 import { suggestedAgentType } from '../lib/agent-types.js';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from './ui/dialog.js';
 import { Input } from './ui/input.js';
+import EstimatePills from './EstimatePills.js';
 import MarkdownField, { PreviewToggle } from './MarkdownField.js';
 
 const remembered = 'pm.newTask';
@@ -62,6 +63,8 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
   const [previewing, setPreviewing] = useState(false);
   const [assignToMe, setAssignToMe] = useState(true);
   const [dueDate, setDueDate] = useState('');
+  // The size (XS to XL) as minutes: none unless chosen, and then the task has no estimate.
+  const [estimate, setEstimate] = useState(null);
   // What happens when an agent finishes this task: they start as the project's settings and can be changed for this one.
   const [openPr, setOpenPr] = useState(false);
   const [autoMerge, setAutoMerge] = useState(false);
@@ -163,10 +166,10 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
     setProblem(null);
     try {
       const made = await apiFetch('/tasks', { method: 'POST', body: parent
-        ? { parent_id: parent.id, title, ...(body.trim() && { body }), assign_to_me: assignToMe, ...(dueDate && dueDateAllowed && { due_date: dueDate }) }
+        ? { parent_id: parent.id, title, ...(body.trim() && { body }), assign_to_me: assignToMe, ...(dueDate && dueDateAllowed && { due_date: dueDate }), ...(estimate && { estimate_minutes: estimate }) }
         : {
           project: Number(projectId), title, ...(body.trim() && { body }), assign_to_me: assignToMe, open_pr: openPr, auto_merge: autoMerge,
-          ...(dueDate && supportsDueDate(chosen) && { due_date: dueDate }),
+          ...(dueDate && supportsDueDate(chosen) && { due_date: dueDate }), ...(estimate && { estimate_minutes: estimate }),
           ...(chosen && { destination: { source: chosen.source, kind: chosen.kind, id: chosen.id } })
         } });
       if (!parent) {
@@ -185,6 +188,7 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
       setBodyKey((key) => key + 1);
       setPreviewing(false);
       setDueDate('');
+      setEstimate(null);
       router.refresh();
       // The task is made either way: the launch reports its own result (and asks which folder, if the project has several).
       if (type === 'coding' && canStartAgent) launch({ taskId: made.id, repos });
@@ -257,6 +261,7 @@ export default function NewTaskDialog({ client = null, project = null, parent = 
                     title={dueDateAllowed ? undefined : 'GitHub issues have no due date.'} className={cn(chip, 'rounded-md border border-input bg-background disabled:cursor-not-allowed disabled:opacity-50')} />
                   <Button type="button" variant="ghost" size="sm" className="h-7 px-2" onClick={() => setDueDate(today())} disabled={!dueDateAllowed || dueDate === today()}>Today</Button>
                 </span>
+                <EstimatePills value={estimate} onChange={setEstimate} />
                 {parent ? null : <>
                   <label className="flex items-center gap-1.5 px-1 text-xs" title="Open a pull request when an agent finishes this task. It starts as the project's setting."><input type="checkbox" checked={openPr} onChange={(event) => setOpenPr(event.target.checked)} /> Open a PR</label>
                   <label className="flex items-center gap-1.5 px-1 text-xs" title="Merge when an agent finishes this task. It starts as the project's setting."><input type="checkbox" checked={autoMerge} onChange={(event) => setAutoMerge(event.target.checked)} /> Merge</label>

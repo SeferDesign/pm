@@ -1,6 +1,6 @@
 # Source data: what pm doesn't use yet (SDC-160)
 
-What each source offers that pm does not pull in, or pulls in and never shows, ranked by how useful it would be. **Built so far:** the
+What each source offers that pm does not pull in, or pulls in and never shows, ranked by how useful it would be. **Built so far:** project dates from Linear (item 13's target date) and GitHub (the milestone, item 4's name and due date) and Linear's cycle end (item 3's cycle), as a project's timeline (see [timeline.md](timeline.md)), and the
 parity items under *Already in hand* (priority, estimate and assignees on the web row, assignees on the Apple row, the author),
 comment activity (Tier 1, item 1), @-mentions (Tier 1, item 2) and sub-issue and checklist progress (Tier 2, items 7 and 9: see below). The rest are candidates for their own tickets.
 
@@ -28,7 +28,7 @@ what it costs, before building on it.
 | Repeats | Linear only | yes | yes | yes |
 | Section | ClickUp list, Linear project/team, Jira project | yes | task page only | yes |
 | Priority | ClickUp, Linear, Jira, Bitbucket | yes | **only as an amber tint for Urgent/High** | icon on every row |
-| Estimate | ClickUp, Jira | yes | **no** (planner only) | chip |
+| Estimate | ClickUp, Jira; your own size (XS to XL, pm only) | yes | chip, and the size pills on the task's page | chip, and the size pills on the task's page |
 | Assignees | all | yes | **no** | assigned-to-you marks only |
 | Author | GitHub | **no** (read, used once at sync, dropped) | no | no |
 | Pull request checks, review, mergeable, open threads, branch | GitHub (Bitbucket: checks, review, branch) | yes | yes (branch: no) | yes |

@@ -5,6 +5,7 @@ import { clearedHold, holdOf } from '../src/holds.js';
 import { isDeepStrictEqual } from 'node:util';
 import { launchWaiter } from '../src/launch-wait.js';
 import { createAccountsMemory } from './memory-accounts.js';
+import { presentTimeline } from '../src/timeline.js';
 
 export class MemoryStore {
   constructor() {
@@ -16,6 +17,7 @@ export class MemoryStore {
     this.launches = [];
     this.accounts = [];
     this.events = [];
+    this.marks = [];
     this.calendars = [];
     this.plans = [];
     this.threads = [];
@@ -58,7 +60,38 @@ export class MemoryStore {
     const project = this.projects.find((item) => item.id === Number(ref) || item.slug === String(ref));
     if (!project) return null;
     const client = await this.getClient(project.client_id);
-    return { ...project, repo_path: project.repos?.[0] ?? null, github_repo: project.github_repos?.[0] ?? null, client_slug: client.slug, client_name: client.name };
+    return { ...project, repo_path: project.repos?.[0] ?? null, github_repo: project.github_repos?.[0] ?? null, client_slug: client.slug, client_name: client.name, ...this.timelineOf(project) };
+  }
+  // The timeline a project shows (timeline.js), from its marks and the tasks it has, as MySqlStore's `withTimelines` gives it.
+  timelineOf(project) {
+    const own = this.tasks.filter((task) => task.project_id === project.id && task.kind !== 'pr');
+    const purged = this.events.filter((event) => event.project_id === project.id && ['finished', 'cleared'].includes(event.kind) && event.task_id === null).length;
+    return presentTimeline({ created_at: this.clock(), ...project, target_date: project.target_date ?? null }, {
+      marks: this.marks.filter((mark) => mark.project_id === project.id),
+      progress: { done: own.filter((task) => task.state === 'done').length + purged, open: own.filter((task) => ['open', 'active'].includes(task.state)).length }
+    });
+  }
+  async addProjectMilestone(projectId, { name, due_date }) {
+    const mark = { id: this.marks.length + 1, project_id: projectId, source: 'pm', scope: null, kind: 'milestone', name, due_date, url: null };
+    this.marks.push(mark);
+    return this.getProjectMilestone(projectId, mark.id);
+  }
+  async getProjectMilestone(projectId, id) {
+    const mark = this.marks.find((item) => item.id === id && item.project_id === projectId && item.source === 'pm');
+    return mark ? { id: mark.id, name: mark.name, date: mark.due_date, source: 'pm', url: null } : null;
+  }
+  async updateProjectMilestone(projectId, id, input) {
+    Object.assign(this.marks.find((item) => item.id === id && item.project_id === projectId && item.source === 'pm'), input);
+    return this.getProjectMilestone(projectId, id);
+  }
+  async deleteProjectMilestone(projectId, id) {
+    const before = this.marks.length;
+    this.marks = this.marks.filter((item) => !(item.id === id && item.project_id === projectId && item.source === 'pm'));
+    return this.marks.length < before;
+  }
+  async replaceSourceMarks(projectId, source, scope, marks) {
+    this.marks = [...this.marks.filter((item) => !(item.project_id === projectId && item.source === source && item.scope === scope)),
+      ...marks.map((mark, index) => ({ id: 1000 + this.marks.length + index, project_id: projectId, source, scope, url: null, ...mark }))];
   }
   async findProject(clientId, slug) {
     return this.projects.find((project) => project.client_id === clientId && project.slug === slug) ?? null;
@@ -75,7 +108,7 @@ export class MemoryStore {
   async listProjects({ clientId } = {}) {
     const clients = new Map(this.clients.map((client) => [client.id, client]));
     return this.projects.filter((project) => !clientId || project.client_id === clientId)
-      .map((project) => ({ ...project, client_slug: clients.get(project.client_id)?.slug ?? null, client_name: clients.get(project.client_id)?.name ?? null }));
+      .map((project) => ({ ...project, client_slug: clients.get(project.client_id)?.slug ?? null, client_name: clients.get(project.client_id)?.name ?? null, ...this.timelineOf(project) }));
   }
   async projectsWithRemoteSources() {
     return this.projects.filter((project) => project.status !== 'done' && (project.github_repos?.length || project.clickup_targets?.length || project.linear_targets?.length || project.jira_targets?.length || project.bitbucket_repos?.length));
