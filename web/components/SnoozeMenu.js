@@ -9,9 +9,9 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuGroups, DropdownMenuItem
 /**
  * Set a task aside until tomorrow, next week or a day you pick, in one click. It leaves Today, plans and Needs Me until then, stays in
  * the lists (dimmed, with a moon), and comes back with a notification. Only pm knows: nothing changes at the task's source.
- * `onSnooze(day)` sets it (`null` wakes it now); `change` is `useTaskChange`'s.
+ * `onSnooze(day)` sets it (`null` wakes it now); `change` is `useTaskChange`'s. `labeled` is a button that says "Snooze" instead of the moon.
  */
-export default function SnoozeMenu({ task, onSnooze }) {
+export default function SnoozeMenu({ task, onSnooze, labeled = false }) {
   if (task.state === 'done') return null;
   const now = today();
   const sleeping = Boolean(task.snoozed);
@@ -19,10 +19,14 @@ export default function SnoozeMenu({ task, onSnooze }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button type="button" variant="ghost" size="icon" className="size-8" aria-label={sleeping ? `Snoozed until ${formatDate(task.follow_up_on)}. Change the snooze` : 'Snooze'}
-          title={sleeping ? `Snoozed until ${formatDate(task.follow_up_on)}` : 'Snooze: set aside until a day'}>
-          <Moon className={sleeping ? 'text-info' : 'text-muted-foreground'} aria-hidden="true" />
-        </Button>
+        {labeled ? (
+          <Button type="button" variant="outline" title="Snooze: set aside until a day"><Moon aria-hidden="true" /> Snooze</Button>
+        ) : (
+          <Button type="button" variant="ghost" size="icon" className="size-8" aria-label={sleeping ? `Snoozed until ${formatDate(task.follow_up_on)}. Change the snooze` : 'Snooze'}
+            title={sleeping ? `Snoozed until ${formatDate(task.follow_up_on)}` : 'Snooze: set aside until a day'}>
+            <Moon className={sleeping ? 'text-info' : 'text-muted-foreground'} aria-hidden="true" />
+          </Button>
+        )}
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         <DropdownMenuLabel className="text-xs font-normal text-muted-foreground">Snooze until… Only in pm: nothing changes in {where}.</DropdownMenuLabel>

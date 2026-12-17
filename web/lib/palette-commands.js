@@ -14,6 +14,7 @@ export const pages = [
 const commands = [
   { key: 'sync', label: 'Sync All Sources', hint: 'GitHub, ClickUp, Linear, Jira, Bitbucket', action: 'sync', words: 'refresh update pull fetch' },
   { key: 'plan-day', label: 'Plan My Day', hint: 'From your calendar and tasks', href: '/plan', words: 'agenda calendar schedule today' },
+  { key: 'decide', label: 'Decide What Needs Me', hint: 'Go through Needs Me one item at a time', href: '/attention?decide', words: 'decision mode needs me attention triage inbox snooze done' },
   { key: 'waiting', label: 'Waiting on Others', hint: 'Tasks with the client or someone else', href: '/tasks?state=waiting', words: 'client follow up with hold blocked' },
   { key: 'wrapup', label: 'End of Day', hint: 'What got done, and carry the rest to tomorrow', href: '/wrapup', words: 'end evening close carry over tomorrow shutdown done' },
   { key: 'review', label: 'Weekly Review', hint: 'What got done and what slipped', href: '/review', words: 'week summary slipped done last' },

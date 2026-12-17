@@ -113,6 +113,7 @@ struct RootView: View {
         .dueDateChooser()
         .waitingChooser()
         .snoozeChooser()
+        .decisionSheet()
         .subtaskChoosers()
         .taskDeleteConfirmation()
     }

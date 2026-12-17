@@ -1,0 +1,347 @@
+import SwiftUI
+
+/// Needs Me's Decision mode (SDC-241): what is waiting on you, one item at a time, with the few things you can do about it (mark done, snooze,
+/// chat with the agent, got it…). Skip (or →) sends an item to the back of the loop and Back (←) brings it forward again; the loop goes on until
+/// every item has been decided, and the sheet can be closed at any time. The same as the web app's Decide dialog (`DecisionMode.js`).
+struct DecisionView: View {
+    @Environment(AppSession.self) private var session
+    @State private var queue: DecisionQueue
+
+    init(attention: Attention) {
+        _queue = State(initialValue: DecisionQueue(attention: attention))
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            header
+            Hairline()
+            if let front = queue.front {
+                ScrollView {
+                    card(front)
+                        .padding(.horizontal, 18).padding(.vertical, 16)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .id(front.key)
+                }
+                Hairline()
+                footer
+            } else {
+                finished
+            }
+        }
+        .frame(minWidth: 380, idealWidth: 480, minHeight: 360, idealHeight: 460)
+        .background(Theme.canvas)
+        .overlay(alignment: .bottom) { BannerView().padding(.bottom, 56) }
+        #if os(iOS)
+        .presentationDetents([.large])
+        #endif
+    }
+
+    private func decided() { queue.decide() }
+
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("Decide").font(Theme.title).foregroundStyle(Theme.primary)
+                Spacer()
+                Button { session.deciding = false } label: { Lucide("x", size: 14).frame(width: 28, height: 28).contentShape(Rectangle()) }
+                    .buttonStyle(.plain).keyboardShortcut(.cancelAction).help("Close").accessibilityLabel("Close")
+            }
+            Text(queue.left == 0 ? "Every item has been decided." : "\(queue.left) of \(queue.total) left. Skipped items come back at the end.")
+                .font(Theme.small).foregroundStyle(Theme.secondary)
+            GeometryReader { box in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Theme.hover)
+                    Capsule().fill(Theme.success).frame(width: queue.total == 0 ? 0 : box.size.width * CGFloat(queue.decidedCount) / CGFloat(queue.total))
+                }
+            }
+            .frame(height: 4)
+            .accessibilityElement().accessibilityLabel("Decided").accessibilityValue("\(queue.decidedCount) of \(queue.total)")
+        }
+        .padding(.horizontal, 18).padding(.vertical, 14)
+    }
+
+    private var footer: some View {
+        HStack {
+            Button { queue.goBack() } label: { HStack(spacing: 6) { Lucide("chevron-left", size: 12); Text("Back"); ShortcutHint(text: "⌘←") } }
+                .buttonStyle(.quiet).disabled(!queue.canMove).keyboardShortcut(.leftArrow, modifiers: .command).help("Previous item (⌘←)")
+            Spacer()
+            Button { queue.skip() } label: { HStack(spacing: 6) { ShortcutHint(text: "⌘→"); Text("Skip"); Lucide("chevron-right", size: 12) } }
+                .buttonStyle(.quiet).disabled(!queue.canMove).keyboardShortcut(.rightArrow, modifiers: .command).help("Skip: it comes back at the end (⌘→)")
+                .accessibilityLabel("Skip to the next item")
+        }
+        .padding(.horizontal, 18).padding(.vertical, 10)
+    }
+
+    private var finished: some View {
+        VStack(spacing: 10) {
+            Spacer()
+            Lucide("circle-check", size: 36).foregroundStyle(Theme.success)
+            Text("All decided").font(Theme.heading)
+            Text("Nothing is left in the loop.").font(Theme.small).foregroundStyle(Theme.secondary)
+            Button("Close") { session.deciding = false }.buttonStyle(.prominent).keyboardShortcut(.defaultAction).padding(.top, 6)
+            Spacer()
+        }
+        .frame(maxWidth: .infinity)
+    }
+
+    @ViewBuilder private func card(_ item: DecisionItem) -> some View {
+        switch item.kind {
+        case .task(let task): TaskDecisionCard(task: task, item: item, decided: decided)
+        case .review(let request): ReviewDecisionCard(request: request, item: item, decided: decided)
+        case .mention(let mention): MentionDecisionCard(mention: mention, item: item, decided: decided)
+        }
+    }
+}
+
+/// One thing to do about an item. They are numbered in the order they are listed, and ⌘1, ⌘2… do them.
+private struct DecisionAction: Identifiable {
+    var title: String
+    var icon: String
+    var enabled = true
+    var help: String?
+    var run: () -> Void
+    var id: String { title }
+}
+
+/// A shortcut as a small quiet label ("⌘1"), on the Mac and wherever a keyboard is likely (not the iPhone).
+private struct ShortcutHint: View {
+    var text: String
+
+    var body: some View {
+        #if os(iOS)
+        if UIDevice.current.userInterfaceIdiom != .phone { label }
+        #else
+        label
+        #endif
+    }
+
+    private var label: some View {
+        Text(text).font(Theme.small).foregroundStyle(Theme.tertiary).accessibilityHidden(true)
+    }
+}
+
+/// The actions of a card as a grid of equal buttons, two to a row: the label on the left, its ⌘ number (⌘1 to ⌘9) on the right.
+private struct ActionGrid: View {
+    var actions: [DecisionAction]
+
+    var body: some View {
+        LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+            ForEach(Array(actions.enumerated()), id: \.element.id) { index, action in
+                let button = Button(action: action.run) {
+                    HStack(spacing: 6) {
+                        Label(action.title, icon: action.icon)
+                        Spacer(minLength: 8)
+                        if index < 9 { ShortcutHint(text: "⌘\(index + 1)") }
+                    }
+                }
+                .buttonStyle(.quietFill).disabled(!action.enabled).help(action.help ?? action.title)
+                if index < 9, let key = "\(index + 1)".first { button.keyboardShortcut(KeyEquivalent(key), modifiers: .command) } else { button }
+            }
+        }
+    }
+}
+
+/// The big title and the reason a card is on the list.
+private struct CardHeading<Meta: View>: View {
+    var reason: String
+    var title: String
+    var priority: String?
+    /// Opens the item (its page, or its source): a small icon at the end of the title's line.
+    var openHelp: String?
+    var open: (() -> Void)?
+    @ViewBuilder var meta: Meta
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Chip(reason)
+            HStack(alignment: .top, spacing: 8) {
+                if PriorityIcon.level(of: priority) > 0 { PriorityIcon(priority: priority).padding(.top, 5) }
+                Text(title).font(.system(size: 20 * Theme.scale, weight: .semibold)).foregroundStyle(Theme.primary).multilineTextAlignment(.leading)
+                if let open {
+                    Spacer(minLength: 0)
+                    Button(action: open) { Lucide("external-link", size: 13).frame(width: 26, height: 26).contentShape(Rectangle()) }
+                        .buttonStyle(.plain).foregroundStyle(Theme.secondary).help(openHelp ?? "Open").accessibilityLabel(openHelp ?? "Open")
+                }
+            }
+            FlowLayout(spacing: 6) { meta }
+        }
+    }
+}
+
+/// A task that needs you: its facts, and what you can decide about it. `decided` takes it out of the loop.
+private struct TaskDecisionCard: View {
+    @Environment(AppSession.self) private var session
+    @Environment(AppRouter.self) private var router
+    var task: PMTask
+    var item: DecisionItem
+    var decided: () -> Void
+
+    private var statusChangeable: Bool { task.kind != "pr" && task.canChangeStatus && !task.isDone }
+
+    /// Runs a change and takes the item out of the loop only if it worked.
+    private func decide(_ change: @escaping () async -> Bool) {
+        Task { if await change() { decided() } }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            CardHeading(reason: item.reason, title: task.title, priority: task.isDone ? nil : task.priority, openHelp: "Open the task", open: { open() }) {
+                if let client = task.clientName { ClientChip(name: client, color: task.clientColorValue) }
+                if let project = task.projectName { ProjectChip(name: project) }
+                SourceMark(task: task, plain: false, size: 12)
+                // The reason is the badge above the title, so what a pill would say again is left out: the agent's mark in the agents section,
+                // the hold chip where it is the reason (a snooze that ended, in review), and "Overdue" (the day stays).
+                if !["woke", "in_review"].contains(item.section) { HoldChip(task: task) }
+                if item.section != "agents", let mark = task.agentMark { Chip(mark.text, icon: mark.icon, tint: mark.tint) }
+                ForEach(task.prStatus?.problemTexts ?? [], id: \.self) { Chip($0, tint: Theme.danger) }
+                if item.section == "overdue", let due = task.dueDate { Chip("Due \(Day.short(due))", icon: "flag", tint: Theme.danger) }
+                else if let due = task.dueText { Chip(due, icon: "flag", tint: task.isOverdue ? Theme.danger : Theme.secondary) }
+            }
+            if task.isNewlyAssigned {
+                HStack(spacing: 6) { Lucide("user-round-plus", size: 13).foregroundStyle(Theme.accent); Text(task.assignedText).font(Theme.small).foregroundStyle(Theme.secondary) }
+            }
+            ActionGrid(actions: actions)
+        }
+    }
+
+    /// The two ways of choosing a day (a snooze, a follow-up) replace the actions until one is picked or it is cancelled, so each has its number too.
+    private enum Choosing { case snooze, waiting }
+    @State private var choosing: Choosing?
+
+    private var actions: [DecisionAction] {
+        switch choosing {
+        case .snooze:
+            return [
+                DecisionAction(title: "Tomorrow", icon: "sunrise") { decide { await session.snooze(task, until: SnoozeDays.tomorrow) } },
+                DecisionAction(title: "Next week", icon: "calendar-days") { decide { await session.snooze(task, until: SnoozeDays.nextWeek) } },
+                DecisionAction(title: "Cancel", icon: "x") { choosing = nil }
+            ]
+        case .waiting:
+            return [
+                DecisionAction(title: "Follow up tomorrow", icon: "sunrise") { waiting(days: 1) },
+                DecisionAction(title: "In 3 days", icon: "calendar-days") { waiting(days: 3) },
+                DecisionAction(title: "Next week", icon: "calendar-days") { waiting(days: 7) },
+                DecisionAction(title: "Cancel", icon: "x") { choosing = nil }
+            ]
+        case nil:
+            var list: [DecisionAction] = []
+            if statusChangeable { list.append(DecisionAction(title: "Mark done", icon: "check") { decide { await session.complete(task) } }) }
+            if task.isNewlyAssigned { list.append(DecisionAction(title: "Got it", icon: "check") { decide { await session.markAssignmentSeen(task) } }) }
+            if ReplyOutcomes.applies(to: task), task.canChangeStatus {
+                list.append(DecisionAction(title: "Handled", icon: "check-check") { decide { await session.handled(task) } })
+                list.append(DecisionAction(title: "Wait 3 days", icon: "hourglass") { decide { await session.waitAgain(task, days: 3) } })
+            }
+            if !task.isDone { list.append(DecisionAction(title: "Snooze", icon: "moon", help: "Snooze: set aside until a day. Only in pm") { choosing = .snooze }) }
+            if task.threadStatus != nil, let link = task.threadLink {
+                list.append(DecisionAction(title: "Chat with the agent", icon: "message-square") { AgentLinks.open(link); decided() })
+            } else if !task.isDone {
+                list.append(DecisionAction(title: "Start an agent", icon: "rocket", enabled: task.projectRepoPath != nil,
+                                           help: task.projectRepoPath == nil ? "Set the project's repository folder to launch work" : "Start an agent for this task in a new worktree") {
+                    Task { await session.launch(task: task) }
+                    decided()
+                })
+            }
+            if statusChangeable && task.hold != "waiting" { list.append(DecisionAction(title: "Waiting…", icon: "hourglass", help: "Mark it as waiting on someone else") { choosing = .waiting }) }
+            return list
+        }
+    }
+
+    private func waiting(days: Int) {
+        let day = Day.adding(days, to: Day.today())
+        decide { await session.update(task, status: "waiting", followUpOn: .some(day)) != nil }
+    }
+
+    /// The task's own page, behind the sheet.
+    private func open() {
+        session.deciding = false
+        router.openTask(task.id)
+    }
+}
+
+/// A pull request someone asked you to review: it is read at GitHub, so deciding is going there.
+private struct ReviewDecisionCard: View {
+    var request: ReviewRequest
+    var item: DecisionItem
+    var decided: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            CardHeading(reason: item.reason, title: request.title, priority: nil) {
+                Chip(request.id, icon: "git-pull-request", tint: Theme.accent)
+                if let author = request.author { Chip("by \(author)") }
+            }
+            ActionGrid(actions: [
+                DecisionAction(title: "Review at GitHub", icon: "git-pull-request") {
+                    if let url = URL(string: request.url) { Platform.open(url) }
+                    decided()
+                }
+            ])
+        }
+    }
+}
+
+/// An @-mention at GitHub, Linear or ClickUp: read at its source, and Got it takes it off the list.
+private struct MentionDecisionCard: View {
+    @Environment(AppSession.self) private var session
+    var mention: Mention
+    var item: DecisionItem
+    var decided: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            CardHeading(reason: item.reason, title: mention.title, priority: nil, openHelp: "Open at \(mention.source.capitalized)", open: { if let url = URL(string: mention.url) { Platform.open(url) } }) {
+                if let by = mention.by { Chip("by \(by)", icon: "message-square", tint: Theme.accent) }
+                if let ref = mention.ref { Chip(ref) }
+                if let when = mention.whenText { Chip(when) }
+            }
+            if let excerpt = mention.excerpt, !excerpt.isEmpty {
+                Text(excerpt).font(Theme.body).foregroundStyle(Theme.secondary).lineLimit(5)
+            }
+            ActionGrid(actions: [
+                DecisionAction(title: "Got it", icon: "check") { Task { if await session.dismissMention(mention) { decided() } } }
+            ])
+        }
+    }
+}
+
+extension AppSession {
+    /// Marks a task done in place (Decision mode stays where it is), with a message saying so and Undo.
+    @discardableResult func complete(_ task: PMTask) async -> Bool {
+        guard let updated = await update(task, status: "done") else { return false }
+        show(.success, updated.message ?? "Marked \(task.title) done", action: BannerAction(label: "Undo") { Task { _ = await self.update(task, status: "open") } })
+        return true
+    }
+}
+
+extension View {
+    /// Shows Decision mode when something asks for it (a sheet on iPhone and iPad, a card in the window on the Mac so it stays resizable) (`AppSession.deciding`: Needs Me's Decide button, the launcher's command).
+    func decisionSheet() -> some View { modifier(DecisionSheetModifier()) }
+}
+
+private struct DecisionSheetModifier: ViewModifier {
+    @Environment(AppSession.self) private var session
+
+    func body(content: Content) -> some View {
+        #if os(macOS)
+        // Not a sheet: a sheet holds the window still, and this one can be resized while it is open. The page is dimmed behind a card in the window.
+        content.overlay {
+            if session.deciding {
+                ZStack {
+                    Color.black.opacity(0.35).ignoresSafeArea().onTapGesture { session.deciding = false }
+                    DecisionView(attention: session.attention).environment(session).environment(Shared.router)
+                        .frame(maxWidth: 520, maxHeight: 580)
+                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Theme.divider))
+                        .shadow(color: .black.opacity(0.3), radius: 24, y: 8)
+                        .padding(24)
+                        .accessibilityAddTraits(.isModal)
+                }
+            }
+        }
+        #else
+        content.sheet(isPresented: Binding(get: { session.deciding }, set: { session.deciding = $0 })) {
+            DecisionView(attention: session.attention).environment(session).environment(Shared.router)
+        }
+        #endif
+    }
+}
