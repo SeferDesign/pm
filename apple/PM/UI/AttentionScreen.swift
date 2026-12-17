@@ -9,7 +9,7 @@ struct AttentionScreen: View {
     var body: some View {
         VStack(spacing: 0) {
             PageTitle(title: "Needs Me", subtitle: "Agents, pull requests, reviews, mentions, replies, assignments, follow-ups and overdue tasks.") { EmptyView() }.syncToolbar()
-            Divider().overlay(Theme.divider)
+            Hairline()
             Loaded(load: { session in try await session.get("/attention", query: ["today": Day.today()]) as Attention }) { attention, _ in
                 ScrollView {
                     if attention.sections.isEmpty {
@@ -21,13 +21,13 @@ struct AttentionScreen: View {
                                     GroupHeader(title: section.title, count: section.items.count, icon: Self.icons[section.key])
                                     ForEach(section.requests) { request in
                                         ReviewRequestRow(request: request)
-                                        Divider().overlay(Theme.divider)
+                                        Hairline()
                                     }
                                 } else if section.key == "mentions" {
                                     GroupHeader(title: section.title, count: section.items.count, icon: Self.icons[section.key])
                                     ForEach(section.mentions) { mention in
                                         MentionRow(mention: mention)
-                                        Divider().overlay(Theme.divider)
+                                        Hairline()
                                     }
                                 } else {
                                     TaskSections(sections: [TaskSection(title: section.title, tasks: section.tasks, tint: Self.urgent.contains(section.key) ? Theme.danger : Theme.secondary, icon: Self.icons[section.key])])

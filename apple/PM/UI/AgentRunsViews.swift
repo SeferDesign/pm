@@ -93,7 +93,7 @@ struct TaskPullRequestsSection: View {
                         TaskPictureStrip(loader: pictures, from: "pull_request", link: pull.url)
                     }
                     .padding(.vertical, 6)
-                    if pull.id != pulls.last?.id { Divider().overlay(Theme.divider) }
+                    if pull.id != pulls.last?.id { Hairline() }
                 }
             }
         }
@@ -213,7 +213,7 @@ struct TaskThreadsSection: View {
                         if let pictures { TaskPictureStrip(loader: pictures, from: "thread", link: thread.link) }
                     }
                     .padding(.vertical, 6)
-                    if thread.id != threads.last?.id { Divider().overlay(Theme.divider) }
+                    if thread.id != threads.last?.id { Hairline() }
                 }
             }
         }
@@ -312,7 +312,7 @@ struct AgentRunsScreen: View {
                 }
                 .pickerStyle(.segmented).labelsHidden().fixedSize()
             }
-            Divider().overlay(Theme.divider)
+            Hairline()
             Loaded(load: { [days] session in try await session.get("/agent-runs", query: ["days": String(days)]) as AgentRunStats }) { stats, _ in
                 AgentRunStatsView(stats: stats)
             }
@@ -347,7 +347,7 @@ struct AgentRunStatsContent: View {
                 VStack(alignment: .leading, spacing: 0) {
                     ForEach(stats.recent) { run in
                         AgentRunRow(run: run, showTask: true)
-                        Divider().overlay(Theme.divider)
+                        Hairline()
                     }
                 }
             }
@@ -369,7 +369,7 @@ struct AgentRunStatsContent: View {
                             Text(row.mergedText + (row.failed > 0 ? ", \(row.failed) did not start" : "")).font(Theme.small).foregroundStyle(Theme.secondary)
                         }
                     }
-                    Divider().overlay(Theme.divider)
+                    Hairline()
                 }
             }
         }

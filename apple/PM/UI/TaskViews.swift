@@ -196,19 +196,19 @@ struct TaskSections: View {
                                             .onTapGesture { router.select(task) }
                                             .contextMenu { TaskMenu(task: task) }
                                     }
-                                    Divider().overlay(Theme.divider)
+                                    Hairline()
                                 }
                             }
                             ForEach(section.events.map { Scoped(section: section.id, item: $0) }) { scoped in
                                 EventRow(entry: scoped.item)
-                                Divider().overlay(Theme.divider)
+                                Hairline()
                             }
                             ForEach(section.tasks.map { Scoped(section: section.id, item: $0) }) { scoped in
                                 let task = scoped.item
                                 TaskRow(task: task, showClient: showClient, showProject: showProject, isSelected: router.selectedTaskID == task.id)
                                     .onTapGesture { router.select(task) }
                                     .contextMenu { TaskMenu(task: task) }
-                                Divider().overlay(Theme.divider)
+                                Hairline()
                             }
                         }
                     } header: {
@@ -271,7 +271,7 @@ extension TaskDetailView {
             .help("Close the task (Esc)")
         }
         .padding(.horizontal, 14).padding(.vertical, 8)
-        .overlay(alignment: .bottom) { Divider().overlay(Theme.divider) }
+        .overlay(alignment: .bottom) { Hairline() }
     }
 }
 
@@ -429,7 +429,7 @@ struct TaskDetailBody: View {
             NotesSection(taskId: task.id)
 
             if task.canComment {
-                Divider().overlay(Theme.divider)
+                Hairline()
                 TaskCommentsSection(task: task)
             }
 
@@ -444,7 +444,7 @@ struct TaskDetailBody: View {
                 if sidebar {
                     HStack(alignment: .top, spacing: 22) {
                         column(sidebar: true).frame(maxWidth: .infinity, alignment: .leading)
-                        Divider().overlay(Theme.divider)
+                        Hairline()
                         TaskProperties(task: task, summaryShown: false).frame(width: 236, alignment: .leading)
                     }
                 } else {
@@ -486,7 +486,7 @@ private struct TaskProperties: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             if summaryShown {
-                Divider().overlay(Theme.divider)
+                Hairline()
                 Text("Details").font(Theme.heading)
             }
             VStack(alignment: .leading, spacing: 9) {
@@ -514,7 +514,7 @@ private struct TaskProperties: View {
                 }
                 if let moment = task.lastUpdated { PropertyRow("Updated") { Text(moment.formatted(.relative(presentation: .named, unitsStyle: .wide))) } }
             }
-            if !summaryShown { Divider().overlay(Theme.divider) }
+            if !summaryShown { Hairline() }
             VStack(alignment: .leading, spacing: 8) {
                 if PriorityIcon(priority: task.priority).level > 0 {
                     PropertyRow("Priority", quiet: true) { HStack(spacing: 6) { PriorityIcon(priority: task.priority); Text((task.priority ?? "").capitalized) } }
@@ -746,7 +746,7 @@ struct DueField: View {
         .font(Theme.small)
         .foregroundStyle(value == nil ? Theme.secondary : tint)
         .padding(.horizontal, bordered ? 8 : 0).padding(.vertical, bordered ? 4 : 0)
-        .overlay { if bordered { RoundedRectangle(cornerRadius: 6).strokeBorder(task.isOverdue ? Theme.danger.opacity(0.6) : Theme.divider.opacity(2.5), style: StrokeStyle(lineWidth: 1, dash: value == nil ? [3, 2] : [])) } }
+        .overlay { if bordered { RoundedRectangle(cornerRadius: 6).strokeBorder(task.isOverdue ? Theme.danger.opacity(0.6) : Theme.divider, style: StrokeStyle(lineWidth: 1, dash: value == nil ? [3, 2] : [])) } }
     }
 }
 

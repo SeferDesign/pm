@@ -15,7 +15,7 @@ struct UsageScreen: View {
                 }
                 .pickerStyle(.segmented).labelsHidden().fixedSize()
             }
-            Divider().overlay(Theme.divider)
+            Hairline()
             Loaded(load: { [by] session in try await session.get("/usage", query: ["by": by]) as UsageSummary }) { summary, _ in
                 ScrollView { UsageContent(summary: summary) }
             }
@@ -64,7 +64,7 @@ struct UsageContent: View {
                 Text(title).font(Theme.heading).padding(.bottom, 6)
                 ForEach(items) { item in
                     row(item)
-                    Divider().overlay(Theme.divider)
+                    Hairline()
                 }
             }
         }
@@ -173,7 +173,7 @@ struct ClientUsageSection: View {
                         }
                     }
                     .padding(.horizontal, 14).padding(.vertical, 10).frame(maxWidth: .infinity, alignment: .leading)
-                    Divider().overlay(Theme.divider)
+                    Hairline()
                 }
             }
         }

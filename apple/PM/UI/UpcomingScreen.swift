@@ -83,7 +83,7 @@ struct UpcomingScreen: View {
             PageTitle("Upcoming", subtitle: style == .calendar ? Day.monthLabel(month) : nil)
             controls
             #endif
-            Divider().overlay(Theme.divider)
+            Hairline()
             if show != .events { CapacityBannerLoader(from: Day.today(), to: Day.adding(27, to: Day.today())) }
             Loaded(load: { session in try await Self.load(session, show: show, style: style, from: from, to: to) }) { content, _ in
                 VStack(spacing: 0) {

@@ -93,7 +93,7 @@ struct PlanScreen: View {
                 #endif
                 if let actions { actions }
             }
-            Divider().overlay(Theme.divider)
+            Hairline()
             if !past {
                 // What is planned for the day (or week) against what it holds; the planner's own blocks are the plan, this is the tasks' days.
                 let week = Day.monday(of: start)

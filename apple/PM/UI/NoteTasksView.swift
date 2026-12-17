@@ -73,7 +73,7 @@ struct NoteTasksView: View {
         #if os(macOS)
         VStack(spacing: 0) {
             content
-            Divider().overlay(Theme.divider)
+            Hairline()
             HStack(spacing: 8) {
                 if let error { Label(error, icon: "triangle-alert").font(Theme.small).foregroundStyle(Theme.danger).lineLimit(2) }
                 Spacer()
@@ -114,7 +114,7 @@ struct NoteTasksView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 12).padding(.vertical, 10)
-            Divider().overlay(Theme.divider)
+            Hairline()
             ScrollView {
                 LazyVStack(spacing: 8) {
                     ForEach($drafts) { $draft in card($draft) }

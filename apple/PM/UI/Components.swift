@@ -489,6 +489,13 @@ extension View {
     }
 }
 
+/// A hairline between two parts of a page. It takes the axis of its stack (a line across a `VStack`, a line down an `HStack`) like
+/// `Divider`, but draws only `Theme.divider`: a `Divider` paints the system's separator colour as well, which on the Mac makes it
+/// about twice as dark as the borders drawn around cards and chips.
+struct Hairline: View {
+    var body: some View { Divider().opacity(0).overlay(Theme.divider) }
+}
+
 /// The page title row.
 struct PageTitle<Actions: View>: View {
     var title: String
@@ -792,7 +799,7 @@ struct CapacityBanner: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(Theme.inProgress.opacity(0.10))
                     .accessibilityElement(children: .contain)
-                    Divider().overlay(Theme.divider)
+                    Hairline()
                 }
             }
         }

@@ -17,7 +17,7 @@ struct OnboardingScreen: View {
     var body: some View {
         VStack(spacing: 0) {
             PageTitle("Onboard Client")
-            Divider().overlay(Theme.divider)
+            Hairline()
             Picker("Onboard", selection: $kind) { ForEach(Kind.allCases) { Text($0.label).tag($0) } }
                 .pickerStyle(.segmented)
                 .labelsHidden()

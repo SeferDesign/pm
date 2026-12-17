@@ -179,7 +179,7 @@ struct PhoneRoot: View {
     private var moreList: some View {
         VStack(alignment: .leading, spacing: 0) {
             PageTitle("More")
-            Divider().overlay(Theme.divider)
+            Hairline()
             ScrollView {
                 VStack(spacing: 0) {
                     ForEach(moreSections, id: \.title) { section in
@@ -222,7 +222,7 @@ struct PhoneRoot: View {
                 .padding(.horizontal, 16).frame(height: 48).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            Divider().overlay(Theme.divider).padding(.leading, 50)
+            Hairline().padding(.leading, 50)
         }
     }
 

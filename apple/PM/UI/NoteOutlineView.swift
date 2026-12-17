@@ -65,7 +65,7 @@ struct NoteOutlineView: View {
                             newTask(outline, client)
                         }
                         .padding(.horizontal, 14).padding(.vertical, 10)
-                        Divider().overlay(Theme.divider)
+                        Hairline()
                         ScrollView { groups(outline, client).padding(.horizontal, 8).padding(.vertical, 8) }
                     }
                     .background(embedded ? Color.clear : Theme.sidebar)

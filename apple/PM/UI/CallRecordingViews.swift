@@ -64,7 +64,7 @@ struct RecordMeetingView: View {
                 }
             }
             .formStyle(.grouped)
-            Divider().overlay(Theme.divider)
+            Hairline()
             HStack {
                 if let error { Text(error).font(Theme.small).foregroundStyle(Theme.danger).lineLimit(2) }
                 Spacer()
@@ -240,7 +240,7 @@ struct RenameSpeakersView: View {
                 }
             }
             .formStyle(.grouped)
-            Divider().overlay(Theme.divider)
+            Hairline()
             HStack(spacing: 8) {
                 if unnamed {
                     Button { Task { await suggest() } } label: {
@@ -375,7 +375,7 @@ struct MeetingTranscriptPane: View {
                 .buttonStyle(.plain).foregroundStyle(Theme.accent).padding(.horizontal, 14).padding(.bottom, 6)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            Divider().overlay(Theme.divider)
+            Hairline()
             if let failed { Text(failed).font(Theme.small).foregroundStyle(Theme.danger).padding(14) }
             // One text view, so a highlight can run across paragraphs. New lines arrive at the bottom while recording: it follows them
             // (unless you have scrolled up to read).

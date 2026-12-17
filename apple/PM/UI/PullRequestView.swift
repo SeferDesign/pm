@@ -39,7 +39,7 @@ struct PullRequestView: View {
                 .buttonStyle(.quiet).accessibilityLabel("Close").keyboardShortcut(.cancelAction).help("Close the pull request (Esc)")
         }
         .padding(.horizontal, 14).padding(.vertical, 8)
-        .overlay(alignment: .bottom) { Divider().overlay(Theme.divider) }
+        .overlay(alignment: .bottom) { Hairline() }
     }
     #endif
 }

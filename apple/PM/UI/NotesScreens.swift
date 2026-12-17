@@ -97,7 +97,7 @@ struct NotesSyncLine: View {
         .padding(.horizontal, 20).padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Theme.raised)
-        .overlay(alignment: .bottom) { Divider().overlay(Theme.divider) }
+        .overlay(alignment: .bottom) { Hairline() }
     }
 }
 
@@ -173,18 +173,18 @@ struct NotesScreen: View {
                     Button { router.push(.meeting) } label: { Label("New Meeting", icon: "handshake") }.buttonStyle(.quiet)
                     Button { creating = true } label: { Label("New note", icon: "plus") }.buttonStyle(.quiet)
                 }
-                Divider().overlay(Theme.divider)
+                Hairline()
                 NotesSyncBar()
                 SearchField(prompt: "Search titles, text, clients and projects", text: $search)
                     .padding(.horizontal, 14).padding(.vertical, 8)
-                Divider().overlay(Theme.divider)
+                Hairline()
                 Loaded(load: { [searched] session in try await session.get("/notes/pm", query: searched.isEmpty ? [:] : ["q": searched]) as [PMNote] }) { notes, reload in
                     ScrollView {
                         LazyVStack(spacing: 0) {
                             if notes.isEmpty { EmptyNote(text: searched.isEmpty ? "No notes yet. Make one here, or add a markdown file to ~/.pm/notes on your Mac." : "No notes match.") }
                             ForEach(notes) { note in
                                 NavigationLink(value: AppRouter.Destination.note(note.id)) { NoteRow(note: note) }.buttonStyle(.plain)
-                                Divider().overlay(Theme.divider)
+                                Hairline()
                             }
                         }
                     }
@@ -230,7 +230,7 @@ struct TaskNotesBlock: View {
             VStack(spacing: 0) {
                 ForEach(notes) { note in
                     Button { open(note.id) } label: { NoteRow(note: note, showOwner: false, showTask: false) }.buttonStyle(.plain)
-                    if note.id != notes.last?.id { Divider().overlay(Theme.divider) }
+                    if note.id != notes.last?.id { Hairline() }
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: 6))
@@ -281,7 +281,7 @@ struct NotesSection: View {
                     }
                     ForEach(notes) { note in
                         NavigationLink(value: AppRouter.Destination.note(note.id)) { NoteRow(note: note, showOwner: projectId == nil && note.project != nil) }.buttonStyle(.plain)
-                        Divider().overlay(Theme.divider)
+                        Hairline()
                     }
                 }
             }
@@ -353,7 +353,7 @@ struct NewNoteView: View {
         #if os(macOS)
         VStack(spacing: 0) {
             form
-            Divider().overlay(Theme.divider)
+            Hairline()
             HStack {
                 if let error { Text(error).font(Theme.small).foregroundStyle(Theme.danger).lineLimit(2) }
                 Spacer()

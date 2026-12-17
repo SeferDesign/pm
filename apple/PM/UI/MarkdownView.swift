@@ -547,7 +547,7 @@ struct MarkdownView: View {
         case .image(let alt, let url):
             MarkdownImageThumb(alt: alt, address: url)
         case .rule:
-            Divider().overlay(Theme.divider)
+            Hairline()
         }
     }
 

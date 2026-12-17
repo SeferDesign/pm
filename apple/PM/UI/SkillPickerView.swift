@@ -36,7 +36,7 @@ struct SkillPickerView: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.hover)
-                        Divider().overlay(Theme.divider)
+                        Hairline()
                     }
                     if shown.isEmpty { Text("No skill matches.").font(Theme.small).foregroundStyle(Theme.secondary).padding(10) }
                 }

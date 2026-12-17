@@ -175,7 +175,7 @@ struct RichMenuPicker<Value: Hashable>: View {
                             }
                         }
                         .padding(.horizontal, 12).padding(.bottom, 9).padding(.top, compact ? 26 : 9)
-                        Divider().overlay(Theme.divider)
+                        Hairline()
                     }
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 0) {
