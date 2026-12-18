@@ -6,8 +6,6 @@ import Foundation
 nonisolated struct Attention: Decodable, Sendable {
     var count: Int
     var sections: [Section]
-    /// Why some email is not shown (an account to connect again, Gmail refusing), when email is included.
-    var emailNotice: String? = nil
 
     nonisolated struct Section: Decodable, Identifiable, Sendable {
         var key: String
@@ -17,7 +15,6 @@ nonisolated struct Attention: Decodable, Sendable {
         var tasks: [PMTask] { items.compactMap(\.task) }
         var requests: [ReviewRequest] { items.compactMap(\.request) }
         var mentions: [Mention] { items.compactMap(\.mention) }
-        var emails: [Email] { items.compactMap(\.email) }
     }
 
     /// A task, or (in the review section) a pull request someone asked you to review, or (in the mentions section) a mention: not tasks of pm's.
@@ -27,7 +24,6 @@ nonisolated struct Attention: Decodable, Sendable {
         var task: PMTask?
         var request: ReviewRequest?
         var mention: Mention?
-        var email: Email?
         /// In the wrap-up section: when its pull request merged (ISO 8601).
         var mergedAt: String?
         /// In the wrap-up section: whether pm can mark the task done at its source.

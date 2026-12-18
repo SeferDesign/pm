@@ -192,15 +192,9 @@ const SelectionContext = createContext(null);
  * Lets a page put a list's Select button somewhere other than above the list (the Tasks page puts it in its filter row): wrap the button's
  * place and the list in it, give it the list's `tasks`, and the list (`TaskList`, which finds the selection here) leaves the button to `SelectButton`.
  */
-export function TaskSelection({ tasks, barAtPage = false, children }) {
+export function TaskSelection({ tasks, children }) {
   const selection = useTaskSelection(tasks ?? []);
-  // With `barAtPage`, the page has several lists under one Select button and puts the bar once, where it has a `SelectionBar`, not under each list.
-  return <SelectionContext.Provider value={{ ...selection, barAtPage }}>{children}</SelectionContext.Provider>;
-}
-
-/** The bar of the `TaskSelection` it is in, for a page that asked for it (`barAtPage`). */
-export function SelectionBar() {
-  return useContext(SelectionContext)?.bar ?? null;
+  return <SelectionContext.Provider value={selection}>{children}</SelectionContext.Provider>;
 }
 
 /** The Select button of the `TaskSelection` it is in (nothing when there are not several tasks to select). */

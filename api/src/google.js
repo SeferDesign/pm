@@ -3,8 +3,7 @@
 const calendarApi = 'https://www.googleapis.com/calendar/v3';
 const loopbackHosts = new Set(['localhost', '127.0.0.1']);
 
-// gmail.modify is for email on Needs Me (gmail.js): read, archive and reply, never delete.
-export const googleScopes = ['openid', 'email', 'profile', 'https://www.googleapis.com/auth/calendar', 'https://www.googleapis.com/auth/gmail.modify'];
+export const googleScopes = ['openid', 'email', 'profile', 'https://www.googleapis.com/auth/calendar'];
 export const defaultGoogleRedirect = 'http://localhost:9102/connect/google/callback';
 
 export const googleSettings = (env = process.env) => ({ redirectUri: env.GOOGLE_REDIRECT_URI || defaultGoogleRedirect });

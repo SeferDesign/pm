@@ -29,7 +29,6 @@ import { clientPauseRoutes } from './routes/client-pause.js';
 import { workflowsRoutes } from './routes/workflows.js';
 import { scopeRoutes } from './routes/scope.js';
 import { attentionRoutes } from './routes/attention.js';
-import { emailRoutes } from './routes/email.js';
 import { notificationsRoutes } from './routes/notifications.js';
 import { createNotifier } from './notifications/service.js';
 import { createAutoPlanner } from './planning/auto.js';
@@ -69,8 +68,6 @@ export function createApp({
   // Finds what is worth telling and sends it (notifications/); the server also runs it on a timer.
   notifier = createNotifier({ store, fetch, settings, oauth, pulse, appUrl: publicAppUrl }),
   google = undefined,
-  // Gmail, for email on Needs Me (gmail.js); tests give their own.
-  gmail = undefined,
   // Where pasted pictures are kept (images.js): S3 and CloudFront in the cloud, the database otherwise.
   images = imageStorageFromEnv(store),
   // The newest release on GitHub, for clients that say when they are behind it (release.js). Only the running server reads it.
@@ -323,8 +320,7 @@ export function createApp({
   clientsRoutes({ credentialsNow, fetch, findClient, makeRepo, oauth, prepareRepo, repoLabel, store, sync, useBiz, v1 });
   projectsRoutes({ accountInput, findClient, findProject, store, sync, v1 });
   notificationsRoutes({ agentStatus, notifier, store, v1 });
-  attentionRoutes({ credentialsNow, fetch, gmail, notifier, store, v1 });
-  emailRoutes({ credentialsNow, fetch, gmail, v1 });
+  attentionRoutes({ notifier, store, v1 });
   imagesRoutes({ credentialsNow, fetch, images, publicApiUrl, v1 });
   notesRoutes({ agentStatus, findClient, findProject, findTask, store, v1 });
   workflowsRoutes({ store, v1 });

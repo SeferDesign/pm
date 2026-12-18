@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Archive, Check, CheckCheck, ChevronLeft, ChevronRight, CircleCheck, ExternalLink, GitPullRequest, Hourglass, Layers, Mail, MessageSquare, Reply, Rocket, UserRoundPlus } from 'lucide-react';
+import { Check, CheckCheck, ChevronLeft, ChevronRight, CircleCheck, ExternalLink, GitPullRequest, Hourglass, Layers, MessageSquare, Rocket, UserRoundPlus } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiFetch } from '../lib/client-api.js';
 import { decided, decisionQueue, skipped, wentBack } from '../lib/decision.js';
@@ -15,8 +15,6 @@ import { PriorityMark } from './PriorityMenu.js';
 import { priorityLevel } from '../lib/task-facts.js';
 import BrandIcon from './BrandIcon.js';
 import { ClientPill, ProjectPill } from './EntityPills.js';
-import { emailMeta } from './EmailList.js';
-import EmailThread, { archiveEmail } from './EmailThread.js';
 import LazyMarkdown from './LazyMarkdown.js';
 import SnoozeMenu from './SnoozeMenu.js';
 import { agentMarkOf } from './agentMark.js';
@@ -189,29 +187,7 @@ function MentionCard({ item, onDecided }) {
   );
 }
 
-/** An email in your Gmail inbox: Reply opens the conversation and a box to answer it (and archives it once sent), Archive takes it out of the inbox. */
-function EmailCard({ item, onDecided }) {
-  const { email } = item;
-  const [replying, setReplying] = useState(false);
-  const [busy, setBusy] = useState(false);
-  return (
-    <div className="grid gap-4">
-      <div className="grid gap-2">
-        <Reason><Mail className="size-3" aria-hidden="true" />{item.reason}</Reason>
-        <p className="text-xl font-semibold leading-snug">{email.subject}</p>
-        {email.snippet && !replying ? <p className="line-clamp-4 text-sm text-muted-foreground">{email.snippet}</p> : null}
-        <div className="task-meta">{emailMeta(email).map((part) => <span key={part}>{part}</span>)}</div>
-      </div>
-      {replying ? <EmailThread email={email} autoFocus onSent={onDecided} /> : null}
-      <div className={actions} role="group" aria-label="Decide">
-        <Button type="button" variant="outline" aria-pressed={replying} onClick={() => setReplying((now) => !now)}><Reply aria-hidden="true" /> Reply</Button>
-        <Button type="button" variant="outline" disabled={busy} onClick={async () => { setBusy(true); if (await archiveEmail(email)) onDecided(); else setBusy(false); }}><Archive aria-hidden="true" /> Archive</Button>
-      </div>
-    </div>
-  );
-}
-
-const cards = { task: TaskCard, review_request: ReviewCard, mention: MentionCard, email: EmailCard };
+const cards = { task: TaskCard, review_request: ReviewCard, mention: MentionCard };
 
 /**
  * Needs Me's "Decide" button (SDC-241): a modal that goes through what is waiting on you one item at a time, with the few things you can do about
@@ -264,7 +240,7 @@ export default function DecisionMode({ sections, autoStart = false }) {
   if (items.length < 2 && !open) return null;
   return (
     <>
-      <Button type="button" size="sm" onClick={start}><Layers aria-hidden="true" /> Decide</Button>
+      <Button type="button" variant="outline" size="sm" onClick={start}><Layers aria-hidden="true" /> Decide</Button>
       <Dialog open={open} onOpenChange={(next) => { if (!next) close(); }}>
         <DialogContent className="max-w-xl" onKeyDown={keys}>
           <div className="grid gap-1 pr-6">

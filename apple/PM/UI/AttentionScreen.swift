@@ -5,54 +5,40 @@ import SwiftUI
 struct AttentionScreen: View {
     @Environment(AppSession.self) private var session
     @Environment(AppRouter.self) private var router
-    private static let icons = ["agents": "sparkles", "work_left": "triangle-alert", "pull_requests": "git-pull-request", "reviews": "eye", "mentions": "message-square", "email": "mail", "replies": "message-square", "assigned": "user-round-plus", "wrap_up": "git-merge", "woke": "moon", "follow_up": "hourglass", "overdue": "circle-alert", "in_review": "eye"]
+    private static let icons = ["agents": "sparkles", "work_left": "triangle-alert", "pull_requests": "git-pull-request", "reviews": "eye", "mentions": "message-square", "replies": "message-square", "assigned": "user-round-plus", "wrap_up": "git-merge", "woke": "moon", "follow_up": "hourglass", "overdue": "circle-alert", "in_review": "eye"]
     private static let urgent: Set<String> = ["agents", "pull_requests", "overdue"]
 
     var body: some View {
         VStack(spacing: 0) {
-            PageTitle(title: "Needs Me", subtitle: "Agents, work they left unsaved, pull requests, reviews, mentions, email (when you include it), replies, assignments, merged work to wrap up, follow-ups and overdue tasks.") { HStack(spacing: 8) { sweepButton; decideButton } }.syncToolbar()
+            PageTitle(title: "Needs Me", subtitle: "Agents, work they left unsaved, pull requests, reviews, mentions, replies, assignments, merged work to wrap up, follow-ups and overdue tasks.") { decideButton; sweepButton }.syncToolbar()
             Hairline()
             Loaded(load: { session in try await session.get("/attention", query: ["today": Day.today()]) as Attention }) { attention, _ in
-                VStack(spacing: 0) {
-                    filterRow(attention)
-                    Hairline()
-                    ScrollView {
-                        if let notice = attention.emailNotice {
-                            Text("Email: \(notice). Connect or reconnect Google under Accounts in the web app.").font(Theme.small).foregroundStyle(Theme.secondary)
-                                .padding(.horizontal, 14).padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                        if attention.sections.isEmpty {
-                            EmptyNote(text: "Nothing is waiting on you.")
-                        } else {
-                            LazyVStack(spacing: 0) {
-                                ForEach(attention.sections) { section in
-                                    if section.key == "reviews" {
-                                        GroupHeader(title: section.title, count: section.items.count, icon: Self.icons[section.key])
-                                        ForEach(section.requests) { request in
-                                            ReviewRequestRow(request: request)
-                                            Hairline()
-                                        }
-                                    } else if section.key == "mentions" {
-                                        GroupHeader(title: section.title, count: section.items.count, icon: Self.icons[section.key])
-                                        ForEach(section.mentions) { mention in
-                                            MentionRow(mention: mention)
-                                            Hairline()
-                                        }
-                                    } else if section.key == "email" {
-                                        GroupHeader(title: section.title, count: section.items.count, icon: Self.icons[section.key])
-                                        ForEach(section.emails) { email in
-                                            EmailRow(email: email)
-                                            Hairline()
-                                        }
-                                    } else if section.key == "wrap_up" {
-                                        GroupHeader(title: section.title, count: section.items.count, icon: Self.icons[section.key])
-                                        ForEach(section.wrapUps) { item in
-                                            WrapUpRow(item: item, open: { router.wrapUp(item.id) }, wrap: { await session.wrapUp(item) }, skip: { await session.wrapUp(item, skip: true) })
-                                            Hairline()
-                                        }
-                                    } else {
-                                        TaskSections(sections: [TaskSection(title: section.title, tasks: section.tasks, tint: Self.urgent.contains(section.key) ? Theme.danger : Theme.secondary, icon: Self.icons[section.key])], selectButton: false)
+                ScrollView {
+                    if attention.sections.isEmpty {
+                        EmptyNote(text: "Nothing is waiting on you.")
+                    } else {
+                        LazyVStack(spacing: 0) {
+                            ForEach(attention.sections) { section in
+                                if section.key == "reviews" {
+                                    GroupHeader(title: section.title, count: section.items.count, icon: Self.icons[section.key])
+                                    ForEach(section.requests) { request in
+                                        ReviewRequestRow(request: request)
+                                        Hairline()
                                     }
+                                } else if section.key == "mentions" {
+                                    GroupHeader(title: section.title, count: section.items.count, icon: Self.icons[section.key])
+                                    ForEach(section.mentions) { mention in
+                                        MentionRow(mention: mention)
+                                        Hairline()
+                                    }
+                                } else if section.key == "wrap_up" {
+                                    GroupHeader(title: section.title, count: section.items.count, icon: Self.icons[section.key])
+                                    ForEach(section.wrapUps) { item in
+                                        WrapUpRow(item: item, open: { router.wrapUp(item.id) }, wrap: { await session.wrapUp(item) }, skip: { await session.wrapUp(item, skip: true) })
+                                        Hairline()
+                                    }
+                                } else {
+                                    TaskSections(sections: [TaskSection(title: section.title, tasks: section.tasks, tint: Self.urgent.contains(section.key) ? Theme.danger : Theme.secondary, icon: Self.icons[section.key])])
                                 }
                             }
                         }
@@ -70,27 +56,11 @@ struct AttentionScreen: View {
         }
     }
 
-    /// One row, as the Tasks page's: Select (every task on the page, not one button above each section) at the left and the filter at the right.
-    /// Email on Needs Me (SDC-246) is that filter: "Email Included" or "Email Excluded". Your Gmail inbox joins the list; yours alone, and off until you turn it on.
-    private func filterRow(_ attention: Attention) -> some View {
-        let tasks = attention.sections.filter { $0.key != "wrap_up" }.flatMap(\.tasks)
-        return HStack(spacing: 8) {
-            if tasks.filter({ !$0.isDone }).count > 1 {
-                SelectModeButton(on: session.bulk.selecting) { if session.bulk.selecting { session.bulk.stop() } else { session.bulk.begin(tasks) } }
-                    .inLine()
-            }
-            Spacer(minLength: 0)
-            OptionChip(title: session.includeEmail ? "Email Included" : "Email Excluded", icon: "mail", on: session.includeEmail, label: "Include email") { Task { await session.setIncludeEmail(!session.includeEmail) } }
-                .help(session.includeEmail ? "Take your Gmail inbox off this list" : "Add your Gmail inbox to this list")
-        }
-        .padding(.horizontal, 14).padding(.vertical, 8)
-    }
-
     /// Decision mode: one item at a time. Only worth it with more than one thing waiting. In the page's title row on every device, not in the Mac's toolbar.
     @ViewBuilder private var decideButton: some View {
         if session.attention.count > 1 {
             Button { session.deciding = true } label: { Label("Decide", icon: "layers") }
-                .buttonStyle(.prominent).help("Go through what needs you, one item at a time")
+                .buttonStyle(.quiet).help("Go through what needs you, one item at a time")
         }
     }
 }

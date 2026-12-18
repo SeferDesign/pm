@@ -1,20 +1,15 @@
 import { readAttention } from '../attention.js';
-import { readEmail } from '../email.js';
-import { readPreferences } from '../preferences.js';
 import { fail } from './inputs.js';
 
-export function attentionRoutes({ credentialsNow, fetch, gmail, notifier, store, v1 }) {
+export function attentionRoutes({ notifier, store, v1 }) {
   // What needs the person now, by reason (see attention.js). `today` is the day it is for them (YYYY-MM-DD); `summary=true` answers only
   // the count, which is what the sidebar asks for.
   v1.get('/attention', async (req, res) => {
     const today = /^\d{4}-\d{2}-\d{2}$/.test(String(req.query.today || '')) ? String(req.query.today) : fail(400, 'today must be a day like 2026-12-14');
-    // Email is read at Gmail (kept a minute, never saved) and only for people who turned it on; Gmail trouble is a notice, not an error.
-    const preferences = await readPreferences(store, req.authUserId);
-    const mail = preferences.include_email ? await readEmail({ credentials: await credentialsNow(), query: preferences.email_query, fetch, gmail }).catch((error) => ({ threads: [], notice: error.message })) : { threads: [], notice: null };
     const found = await readAttention({
-      store, today, email: mail.threads, reviews: (await notifier.reviewRequests?.().catch(() => [])) || [], mentions: (await notifier.mentions?.().catch(() => [])) || []
+      store, today, reviews: (await notifier.reviewRequests?.().catch(() => [])) || [], mentions: (await notifier.mentions?.().catch(() => [])) || []
     });
-    res.json(req.query.summary === 'true' ? { count: found.count } : { ...found, email_notice: mail.notice });
+    res.json(req.query.summary === 'true' ? { count: found.count } : found);
   });
 
   // "Got it": a mention leaves the list. A newer one on the same thread is a new mention and comes back.

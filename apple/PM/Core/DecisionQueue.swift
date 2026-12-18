@@ -6,7 +6,6 @@ nonisolated struct DecisionItem: Identifiable, Sendable {
         case task(PMTask)
         case review(ReviewRequest)
         case mention(Mention)
-        case email(Email)
     }
 
     var key: String
@@ -37,7 +36,7 @@ nonisolated struct DecisionQueue: Sendable {
         for section in attention.sections {
             for item in section.items where seen.insert(item.key).inserted {
                 let kind: DecisionItem.Kind
-                if let task = item.task { kind = .task(task) } else if let request = item.request { kind = .review(request) } else if let mention = item.mention { kind = .mention(mention) } else if let email = item.email { kind = .email(email) } else { continue }
+                if let task = item.task { kind = .task(task) } else if let request = item.request { kind = .review(request) } else if let mention = item.mention { kind = .mention(mention) } else { continue }
                 items.append(DecisionItem(key: item.key, kind: kind, section: section.key, reason: section.title))
             }
         }
