@@ -16,7 +16,9 @@ import { priorityLevel } from '../lib/task-facts.js';
 import BrandIcon from './BrandIcon.js';
 import { ClientPill, ProjectPill } from './EntityPills.js';
 import { emailMeta } from './EmailList.js';
-import EmailThread, { archiveEmail, trashEmail } from './EmailThread.js';
+import EmailHeaders from './EmailHeaders.js';
+import EmailSnoozeMenu from './EmailSnoozeMenu.js';
+import EmailThread, { archiveEmail, snoozeEmail, trashEmail } from './EmailThread.js';
 import LazyMarkdown from './LazyMarkdown.js';
 import SnoozeMenu from './SnoozeMenu.js';
 import { agentMarkOf } from './agentMark.js';
@@ -199,6 +201,7 @@ function EmailCard({ item, onDecided }) {
       <div className="grid gap-2">
         <Reason><Mail className="size-3" aria-hidden="true" />{item.reason}</Reason>
         <p className="text-xl font-semibold leading-snug">{email.subject}</p>
+        <EmailHeaders message={email} />
         {email.snippet && !replying ? <p className="line-clamp-4 text-sm text-muted-foreground">{email.snippet}</p> : null}
         <div className="task-meta">{emailMeta(email).map((part) => <span key={part}>{part}</span>)}</div>
       </div>
@@ -207,6 +210,7 @@ function EmailCard({ item, onDecided }) {
         <Button type="button" variant="outline" aria-pressed={replying} onClick={() => setReplying((now) => !now)}><Reply aria-hidden="true" /> Reply</Button>
         <Button type="button" variant="outline" disabled={busy} onClick={async () => { setBusy(true); if (await archiveEmail(email)) onDecided(); else setBusy(false); }}><Archive aria-hidden="true" /> Archive</Button>
         <Button type="button" variant="outline" disabled={busy} title="Move to Trash: Gmail empties it after 30 days" onClick={async () => { setBusy(true); if (await trashEmail(email)) onDecided(); else setBusy(false); }}><Trash2 aria-hidden="true" /> Delete</Button>
+        <EmailSnoozeMenu email={email} labeled size="default" disabled={busy} onSnooze={async (day) => { setBusy(true); if (await snoozeEmail(email, day)) onDecided(); else setBusy(false); }} />
       </div>
     </div>
   );

@@ -8,6 +8,8 @@ nonisolated struct Attention: Decodable, Sendable {
     var sections: [Section]
     /// Why some email is not shown (an account to connect again, Gmail refusing), when email is included.
     var emailNotice: String? = nil
+    /// The email you snoozed in pm (SDC-255): left out of the sections until the day it comes back.
+    var emailSnoozed: [Email]? = nil
 
     nonisolated struct Section: Decodable, Identifiable, Sendable {
         var key: String

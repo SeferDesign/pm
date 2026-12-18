@@ -21,6 +21,7 @@ struct AttentionScreen: View {
                             Text("Email: \(notice)").font(Theme.small).foregroundStyle(Theme.secondary)
                                 .padding(.horizontal, 14).padding(.vertical, 8).frame(maxWidth: .infinity, alignment: .leading)
                         }
+                        SnoozedEmailsView(emails: attention.emailSnoozed ?? [])
                         if attention.sections.isEmpty {
                             EmptyNote(text: "Nothing is waiting on you.")
                         } else {

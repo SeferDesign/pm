@@ -36,6 +36,9 @@ const zone = () => process.env.NEXT_PUBLIC_TIMEZONE || undefined;
 const longDate = (timeZone) => new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone });
 const dayFormat = once(() => longDate('UTC'));
 const momentFormat = once(() => longDate(zone()));
+const timeFormat = once(() => new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: zone() }));
+const timeYearFormat = once(() => new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: zone() }));
+const yearFormat = once(() => new Intl.DateTimeFormat('en-US', { year: 'numeric', timeZone: zone() }));
 const todayFormat = once(() => new Intl.DateTimeFormat('en-CA', { timeZone: zone() }));
 
 /** "Dec 8, 2026". A plain day ("2026-12-08") is shown as is; a moment is shown as its day in your timezone. */
@@ -46,6 +49,13 @@ export function formatDate(value) {
   const date = new Date(moment ? text : `${text}T12:00:00Z`);
   if (Number.isNaN(date.getTime())) return emptyValue;
   return (moment ? momentFormat() : dayFormat()).format(date);
+}
+
+/** "Thu, Dec 17, 3:42 PM" (with the year when it is not this one): a moment as the clock showed it in your timezone. */
+export function formatMoment(value, now = new Date()) {
+  const date = new Date(value);
+  if (!value || Number.isNaN(date.getTime())) return emptyValue;
+  return (yearFormat().format(date) === yearFormat().format(now) ? timeFormat() : timeYearFormat()).format(date);
 }
 
 /** Today as "YYYY-MM-DD" in your timezone. */

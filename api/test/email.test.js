@@ -5,7 +5,8 @@ import inject from 'light-my-request';
 import { createApp } from '../src/app.js';
 import { encryptToken } from '../src/accounts.js';
 import { clearEmailCache } from '../src/email.js';
-import { bodyText, defaultEmailQuery, gmailScope, hasGmailScope, htmlToText, listInbox, parseAddress, parseAddresses, replyMime, replyRecipients } from '../src/gmail.js';
+import { bodyText, defaultEmailQuery, gmailScope, hasGmailScope, htmlToText, listInbox, normalizeThread, parseAddress, parseAddresses, replyMime, replyRecipients } from '../src/gmail.js';
+import { applySnoozes, isDay } from '../src/email-snoozes.js';
 import { MemoryStore } from '../test-support/memory-store.js';
 
 const key = 'k';
@@ -52,7 +53,7 @@ test('the inbox lists conversations newest first, leaving out ones you spoke las
   assert.deepEqual(rows.map((row) => [row.id, row.subject, row.from_name, row.unread, row.account_id]), [['c', 'Site', 'Kai', false, 7], ['a', 'Invoice', 'Dana', true, 7]]);
   assert.equal(rows[1].snippet, "Can you check it's right?");
   assert.match(seen[0], /q=in%3Ainbox\+-category%3Apromotions\+-category%3Asocial\+-category%3Aupdates\+-category%3Aforums\+-category%3Apurchases/);
-  assert.match(seen[1], /format=metadata&metadataHeaders=From&metadataHeaders=Subject/);
+  assert.match(seen[1], /format=metadata&metadataHeaders=From&metadataHeaders=To&metadataHeaders=Cc&metadataHeaders=Subject&metadataHeaders=Date/);
 });
 
 test('a reply goes to the sender, or to everyone but you, in the same conversation', () => {
@@ -180,4 +181,76 @@ test('an empty inbox search says what was searched, and threads that cannot be r
   const broken = await setup({ gmailApi: async (url, options, reply) => (url.includes('/threads?') ? reply({ threads: [{ id: 'a' }] }) : reply({ error: { message: 'Request had insufficient authentication scopes' } }, 403)) });
   await broken.send('PATCH', '/preferences', { include_email: true });
   assert.match((await broken.send('GET', '/attention?today=2026-12-14')).json().email_notice, /insufficient authentication scopes/);
+});
+
+test('a row and a message say who it is from, who it went to and who was copied, and when it was written', async () => {
+  const headers = [{ name: 'To', value: 'Me <me@example.com>, "Lee, Sam" <sam@example.com>' }, { name: 'Cc', value: 'kai@example.com' }, { name: 'Date', value: 'Thu, 17 Dec 2026 15:42:00 +1100' }];
+  const fetch = async (url) => ({ ok: true, status: 200, json: async () => (url.includes('/threads?') ? { threads: [{ id: 'a' }] } : threadOf('a', message('1', { from: 'Dana <dana@example.com>', extra: headers }))) });
+  const [row] = await listInbox('tok', { fetch, account: { accountId: 7, label: 'me@example.com' } });
+  assert.deepEqual(row.to.map((address) => address.email), ['me@example.com', 'sam@example.com']);
+  assert.deepEqual(row.cc.map((address) => address.email), ['kai@example.com']);
+  assert.equal(row.sent_at, '2026-12-17T04:42:00.000Z');
+  assert.equal(row.at, new Date(1_700_000_000_000).toISOString());
+  const none = normalizeThread(threadOf('b', message('2', { from: 'x@example.com', extra: [{ name: 'Date', value: 'not a date' }] })));
+  assert.deepEqual([none.to, none.cc, none.sent_at], [[], [], null]);
+});
+
+test('the day a snooze ends is a real day', () => {
+  assert.equal(isDay('2026-12-20'), true);
+  assert.equal(isDay('2026-02-30'), false);
+  assert.equal(isDay('tomorrow'), false);
+  assert.equal(isDay(null), false);
+});
+
+test('a snoozed conversation is asleep until its day, wakes when someone writes, and says when its snooze has ended', () => {
+  const thread = (id, at) => ({ id, account_id: 1, at: new Date(at).toISOString() });
+  const snoozes = { '1:a': { until: '2026-12-20', since: 5000 }, '1:b': { until: '2026-12-20', since: 5000 }, '1:c': { until: '2026-12-14', since: 5000 } };
+  const { awake, asleep } = applySnoozes([thread('a', 1000), thread('b', 9000), thread('c', 1000), thread('d', 1000)], snoozes, '2026-12-15');
+  assert.deepEqual(asleep.map((item) => [item.id, item.snoozed_until]), [['a', '2026-12-20']]);
+  // b has a newer message; c's day has passed (and says so); d was never snoozed.
+  assert.deepEqual(awake.map((item) => [item.id, item.woke ?? false]), [['b', false], ['c', true], ['d', false]]);
+  assert.equal(applySnoozes([thread('a', 1000)], snoozes, '2026-12-20').awake[0].woke, true);
+});
+
+test('snoozing takes a conversation off Needs Me until its day, in pm only, and waking brings it back', async () => {
+  const { send, calls } = await setup();
+  await send('PATCH', '/preferences', { include_email: true });
+  assert.equal((await send('POST', '/email/1/t1/snooze', { until: 'tomorrow' })).statusCode, 400);
+  assert.equal((await send('POST', '/email/1/t1/snooze', { until: '2099-01-01' })).statusCode, 400);
+  assert.equal((await send('POST', '/email/9/t1/snooze', { until: '2026-12-20' })).statusCode, 404);
+  const mail = calls.length;
+  assert.equal((await send('POST', '/email/1/t1/snooze', { until: '2026-12-20' })).statusCode, 200);
+  assert.equal(calls.length, mail, 'nothing is changed at Gmail');
+  let page = (await send('GET', '/attention?today=2026-12-14')).json();
+  assert.equal(page.sections.some((section) => section.key === 'email'), false);
+  assert.equal(page.count, 0);
+  assert.deepEqual(page.email_snoozed.map((email) => [email.id, email.subject, email.snoozed_until]), [['t1', 'Invoice', '2026-12-20']]);
+  assert.equal((await send('GET', '/attention?today=2026-12-14&summary=true')).json().count, 0);
+  // Its day comes: back on the list, saying so.
+  page = (await send('GET', '/attention?today=2026-12-20')).json();
+  const email = page.sections.find((section) => section.key === 'email').items[0].email;
+  assert.deepEqual([email.woke, email.snoozed_until, page.email_snoozed], [true, '2026-12-20', []]);
+  // Waking now, whatever the day.
+  await send('POST', '/email/1/t1/snooze', { until: '2026-12-20' });
+  assert.equal((await send('POST', '/email/1/t1/snooze', { until: null })).statusCode, 200);
+  page = (await send('GET', '/attention?today=2026-12-14')).json();
+  assert.deepEqual([page.count, page.email_snoozed], [1, []]);
+});
+
+test('archiving, deleting or answering a snoozed conversation forgets the snooze', async () => {
+  const { send, store } = await setup();
+  await send('PATCH', '/preferences', { include_email: true });
+  for (const action of [['POST', '/email/1/t1/archive'], ['POST', '/email/1/t1/trash'], ['POST', '/email/1/t1/reply', { body: 'Yes' }]]) {
+    await send('POST', '/email/1/t1/snooze', { until: '2026-12-20' });
+    await send(...action);
+    assert.deepEqual(Object.keys(JSON.parse((await store.getSetting('email_snoozes')) || '{}')), []);
+  }
+});
+
+test('an opened conversation says who a reply goes to, and who a reply to all adds', async () => {
+  const { send } = await setup();
+  const thread = (await send('GET', '/email/1/t1')).json();
+  assert.deepEqual(thread.reply.to.map((address) => address.email), ['dana@example.com']);
+  assert.deepEqual([thread.reply.cc, thread.reply_all.cc], [[], []]);
+  assert.deepEqual([thread.thread[0].to.map((address) => address.email), thread.thread[0].cc, thread.thread[0].sent_at], [['me@example.com'], [], null]);
 });
