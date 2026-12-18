@@ -6,6 +6,8 @@ import { Clock, Utensils } from 'lucide-react';
 import { blockLabel, blockProjectId } from '../lib/combined.js';
 import { minutesOfLocal } from '../lib/plan.js';
 import { clientColor, durationText, nowLocal } from '../lib/format.js';
+import { isBirthday } from '../lib/birthday.js';
+import BirthdayStrip from './BirthdayStrip.js';
 import { EventRow } from './EventList.js';
 import TaskRows from './TaskRows.js';
 import { Fold, useLeaving } from './useLeaving.js';
@@ -79,11 +81,15 @@ function rowKey(row) {
  * Today's combined view: two equal columns, the day's tasks on the left and the plan's blocks on the right, each task beside its own
  * block, with the calendar's events across both (see `combinedRows`). A task shows no client or project here: the block says whose it is.
  */
-export default function CombinedDay({ rows, day, links }) {
+export default function CombinedDay({ rows: all, day, links }) {
+  // Birthdays are a small strip above the card, not rows in it.
+  const birthdays = all.filter((row) => row.kind === 'event' && isBirthday(row.event)).map((row) => row.event);
+  const rows = all.filter((row) => !(row.kind === 'event' && isBirthday(row.event)));
   // A task on its own (no block beside it) takes its whole row with it when it goes; one in a block leaves its block where it is.
   const shown = useLeaving(rows, { key: rowKey, tasks: (row) => (row.kind === 'task' ? [row.task.id] : []) });
   return (
-    <section aria-label="Tasks and plan">
+    <section aria-label="Tasks and plan" className={birthdays.length ? 'grid gap-2' : undefined}>
+      <BirthdayStrip events={birthdays} />
       <div className="divide-y divide-border overflow-hidden rounded-lg border border-border bg-card">
         {/* Which column is which: quiet, as a group's header is. */}
         <div className="hidden bg-muted/70 text-xs font-medium text-muted-foreground md:grid md:grid-cols-2" aria-hidden="true">

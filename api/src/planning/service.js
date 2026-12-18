@@ -172,7 +172,9 @@ export async function calendarEvents(deps, { from, to }) {
       start_local: event.all_day ? first : formatLocal(event.start, zone), end_local: event.all_day ? last : formatLocal(event.end, zone),
       calendar: event.calendar_name, account: event.account_login || null, color: event.color || null, video_url: event.video?.url || linkOf(event.location),
       // What the event's details pane shows: the invitation's text, and the guests (not you).
-      description: event.description || null, attendees: event.attendees || []
+      description: event.description || null, attendees: event.attendees || [],
+      // A birthday on Google's Birthdays calendar names its contact, which is how `birthdayContact` finds the number to message.
+      ...(event.birthday_contact && { birthday_contact: event.birthday_contact })
     };
   }).filter((event) => event.days.length);
   return { events: list, problems, zone };
@@ -771,4 +773,21 @@ export async function describePlan(deps, plan, { now = Date.now() } = {}) {
     projects: plan.plan_by === 'project' ? projectsOf(context, plan).filter(({ absent }) => absent).map(({ unit }) => ({ key: unit.project_id ? `p${unit.project_id}` : `c${unit.client_id ?? 0}`, project_id: unit.project_id ?? null, client_id: unit.client_id ?? null, title: unit.title, client: unit.client, project: unit.project, client_color: unit.client_color ?? null, open: unit.task_ids.length })) : [],
     problems: context.problems
   };
+}
+
+/**
+ * The phone number to message for a birthday (the Message button): `account` is the Google account the event is on (the event's `account`),
+ * `contact` its `birthday_contact`, `name` whose birthday it is. `{ phone }` is null when there is none to find; `reconnect` says the account
+ * was connected before contacts were asked for, and `problem` that Google refused. Nothing of the contact is kept.
+ */
+export async function birthdayContact(deps, { account, contact, name }) {
+  const google = deps.google || realGoogle;
+  const credential = googleCredentials(deps.credentials).find((item) => item.label === account);
+  if (!credential) return { phone: null, problem: `${account || 'That Google account'} is not connected right now` };
+  if (!realGoogle.hasContactsScope(credential.scopes)) return { phone: null, reconnect: true };
+  try {
+    return { phone: await google.findContactPhone(credential.token, { contact, name, fetch: deps.fetch }) };
+  } catch (error) {
+    return { phone: null, problem: error.message };
+  }
 }

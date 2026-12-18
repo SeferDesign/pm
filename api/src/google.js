@@ -1,10 +1,16 @@
 // Google: sign-in (one account per Google account, so several calendars of yours can be combined) and the Calendar API
 // calls planning needs. Like the other connections, tokens are kept encrypted and renewed here.
 const calendarApi = 'https://www.googleapis.com/calendar/v3';
+const peopleApi = 'https://people.googleapis.com/v1';
 const loopbackHosts = new Set(['localhost', '127.0.0.1']);
 
-// gmail.modify is for email on Needs Me (gmail.js): read, archive and reply, never delete.
-export const googleScopes = ['openid', 'email', 'profile', 'https://www.googleapis.com/auth/calendar', 'https://www.googleapis.com/auth/gmail.modify'];
+// gmail.modify is for email on Needs Me (gmail.js): read, archive and reply, never delete. contacts.readonly is for a birthday's Message button
+// (`findContactPhone`): it reads the person's phone number, and nothing else of your contacts is kept or changed.
+export const contactsScope = 'https://www.googleapis.com/auth/contacts.readonly';
+export const googleScopes = ['openid', 'email', 'profile', 'https://www.googleapis.com/auth/calendar', 'https://www.googleapis.com/auth/gmail.modify', contactsScope];
+
+/** Whether an account's granted scopes (as Google reported them when it was connected) include reading contacts. */
+export const hasContactsScope = (scopes) => String(scopes || '').split(/\s+/).includes(contactsScope);
 export const defaultGoogleRedirect = 'http://localhost:9102/connect/google/callback';
 
 export const googleSettings = (env = process.env) => ({ redirectUri: env.GOOGLE_REDIRECT_URI || defaultGoogleRedirect });
@@ -184,6 +190,8 @@ export function normalizeEvent(event, calendar) {
     id: event.id, ical_uid: event.iCalUID || event.id, title: event.summary || '(no title)', start, end, all_day: allDay, busy, free,
     calendar_id: calendar.google_id, calendar_name: calendar.name, color: calendar.color || null, pm: mine, pm_plan: priv.pm_plan ? Number(priv.pm_plan) : null, pm_block: priv.pm_block || null,
     declined, location: event.location || null,
+    // On Google's own Birthdays calendar: whose birthday it is, as a contact ("people/c123"), which is how the Message button finds their number.
+    birthday_contact: event.eventType === 'birthday' && /^people\/[\w-]+$/.test(event.birthdayProperties?.contact || '') ? event.birthdayProperties.contact : null,
     // For finding the meetings to record (GET /calendar/meetings): the video call, who is on it, and what the invitation says.
     video: videoCallOf(event),
     attendees: (event.attendees || []).filter((attendee) => !attendee.self && !attendee.resource && attendee.email).slice(0, 20).map((attendee) => ({ email: attendee.email, name: attendee.displayName || null })),
@@ -192,7 +200,7 @@ export function normalizeEvent(event, calendar) {
 }
 
 // Only what pm reads of an event (see `normalizeEvent` and `videoCallOf`): Google sends a good deal more, and the answer is smaller and quicker without it.
-const eventFields = 'nextPageToken,items(id,iCalUID,status,summary,start,end,transparency,eventType,location,description,hangoutLink,attendees(self,resource,responseStatus,email,displayName),extendedProperties/private,conferenceData(entryPoints(entryPointType,uri),conferenceSolution/name))';
+const eventFields = 'nextPageToken,items(id,iCalUID,status,summary,start,end,transparency,eventType,birthdayProperties/contact,location,description,hangoutLink,attendees(self,resource,responseStatus,email,displayName),extendedProperties/private,conferenceData(entryPoints(entryPointType,uri),conferenceSolution/name))';
 
 export async function listEvents(token, calendar, { from, to, fetch }) {
   const events = [];
@@ -233,3 +241,44 @@ export const insertEvent = (token, calendarId, body, { fetch } = {}) => call(`/c
 export const patchEvent = (token, calendarId, eventId, body, { fetch } = {}) => call(`/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(eventId)}`, { token, fetch, method: 'PATCH', body, what: 'Google event' });
 export const removeEvent = (token, calendarId, eventId, { fetch } = {}) => call(`/calendars/${encodeURIComponent(calendarId)}/events/${encodeURIComponent(eventId)}`, { token, fetch, method: 'DELETE', what: 'Google event' })
   .catch((error) => { if (![404, 410].includes(error.status)) throw error; });
+
+// ------------------------------------------------------------------------------------------------ the People API
+
+/** The number to message from a contact's `phoneNumbers`: a mobile one first, else the first; in international form when Google has it. */
+export function messageNumber(phoneNumbers) {
+  const numbers = (phoneNumbers || []).filter((item) => item.value || item.canonicalForm);
+  const best = numbers.find((item) => /mobile|cell/i.test(`${item.type || ''} ${item.formattedType || ''}`)) || numbers[0];
+  return best ? String(best.canonicalForm || best.value).replace(/[^\d+]/g, '') || null : null;
+}
+
+async function people(path, { token, query, fetch = globalThis.fetch }) {
+  const response = await fetch(`${peopleApi}${path}?${new URLSearchParams(query)}`, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(20_000) });
+  const answer = await response.json().catch(() => null);
+  if (!response.ok) {
+    // A token without the contacts scope, or a project that has not turned the People API on.
+    const hint = response.status === 403 ? ' (reconnect Google to include contacts, and turn the People API on in the Google Cloud project)' : '';
+    throw Object.assign(new Error(`Google contacts: ${answer?.error?.message || `HTTP ${response.status}`}${hint}`), { status: response.status });
+  }
+  return answer;
+}
+
+/**
+ * The phone number of the person a birthday is for, or null. A birthday on Google's Birthdays calendar names its contact
+ * (`contact`, "people/c123"), which is read directly; without one, or when that contact has no number, the contacts are searched
+ * for `name` and the one whose name is the same (or the only match) is used.
+ */
+export async function findContactPhone(token, { contact, name, fetch } = {}) {
+  if (contact && /^people\/[\w-]+$/.test(contact)) {
+    const found = await people(`/${contact}`, { token, fetch, query: { personFields: 'names,phoneNumbers' } }).catch((error) => { if (error.status === 404) return null; throw error; });
+    const phone = messageNumber(found?.phoneNumbers);
+    if (phone) return phone;
+  }
+  if (!name) return null;
+  // The first search after a while only warms Google's cache of your contacts, so it is asked once without a query.
+  await people('/people:searchContacts', { token, fetch, query: { query: '', readMask: 'names' } }).catch(() => {});
+  const found = await people('/people:searchContacts', { token, fetch, query: { query: name, readMask: 'names,phoneNumbers', pageSize: '5' } });
+  const people_ = (found.results || []).map((result) => result.person).filter(Boolean);
+  const same = people_.filter((person) => (person.names || []).some((item) => String(item.displayName || '').toLowerCase() === name.toLowerCase()));
+  const chosen = same[0] || (people_.length === 1 ? people_[0] : null);
+  return messageNumber(chosen?.phoneNumbers);
+}

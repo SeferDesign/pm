@@ -19,6 +19,8 @@ nonisolated struct CalendarEvent: Codable, Hashable, Identifiable, Sendable {
     var account: String?
     var color: String?
     var videoUrl: String?
+    /// On Google's Birthdays calendar: whose birthday it is, as a contact ("people/c123"), which is how the number to message is found.
+    var birthdayContact: String?
     /// The invitation's text (plain) and the guests, for the details pane.
     var description: String?
     var attendees: [EventGuest]?
@@ -73,4 +75,54 @@ nonisolated struct EventEntry: Identifiable, Hashable, Sendable {
     var event: CalendarEvent
     var day: String
     var id: String { "\(event.key)-\(day)" }
+}
+
+// MARK: Birthdays
+
+nonisolated extension CalendarEvent {
+    /// An all-day event with "birthday" in its title ("Jane Doe's birthday", "Birthday: Sam"): shown as a small strip above a list, not
+    /// as a row in it. The same rule as the web app's `isBirthday`.
+    var isBirthday: Bool {
+        allDay && title.range(of: #"\bbirthday\b"#, options: [.regularExpression, .caseInsensitive]) != nil
+    }
+
+    /// Whose birthday it is, from the title: "Jane Doe's birthday" and "Birthday: Jane Doe" are both "Jane Doe". Empty when it names no one.
+    var birthdayName: String {
+        var name = title
+            .replacingOccurrences(of: #"\b(?:happy\s+)?birthday\b"#, with: " ", options: [.regularExpression, .caseInsensitive])
+            .replacingOccurrences(of: #"['’]s\b"#, with: " ", options: .regularExpression)
+        name.unicodeScalars.removeAll { $0.value > 0x238C && $0.properties.isEmoji || $0.value == 0x200D || $0.value == 0xFE0F }
+        let edges = CharacterSet(charactersIn: ":–—-,!.()").union(.whitespacesAndNewlines)
+        return name.trimmingCharacters(in: edges).split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    }
+
+    /// The text a Message to them starts with: "Happy birthday, Jane!" (their first name), or "Happy birthday!" when the title names no one.
+    var birthdayMessage: String {
+        guard let first = birthdayName.split(separator: " ").first else { return "Happy birthday!" }
+        return "Happy birthday, \(first)!"
+    }
+
+    /// Opens Messages with the text filled in, to `phone` when it is known and else to no one yet (pick them there). The `?&body=` form
+    /// is the one iOS and macOS both read.
+    func birthdayMessageURL(phone: String? = nil) -> URL? {
+        var allowed = CharacterSet.urlQueryAllowed
+        allowed.remove(charactersIn: "&=+,")
+        return birthdayMessage.addingPercentEncoding(withAllowedCharacters: allowed).flatMap { URL(string: "sms:\(phone ?? "")?&body=\($0)") }
+    }
+}
+
+/// `GET /calendar/birthday-contact`: the number to message for a birthday, found in your Google contacts.
+nonisolated struct BirthdayContact: Decodable, Sendable {
+    var phone: String?
+    /// The Google account was connected before pm could read contacts.
+    var reconnect: Bool?
+    var problem: String?
+}
+
+nonisolated extension AgendaEntry {
+    /// The event, when this line is a birthday.
+    var birthday: EventEntry? {
+        if case .event(let entry) = self, entry.event.isBirthday { return entry }
+        return nil
+    }
 }

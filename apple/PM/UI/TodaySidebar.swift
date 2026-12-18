@@ -143,14 +143,16 @@ struct TodayAgendaView: View {
     // MARK: Events and blocks
 
     @ViewBuilder private var events: some View {
-        GroupHeader(title: "Events", count: agenda.events.count, icon: "calendar-days")
+        let birthdays = agenda.events.filter(\.isBirthday)
+        GroupHeader(title: "Events", count: agenda.events.count - birthdays.count, icon: "calendar-days")
+        BirthdayStrip(entries: birthdays.map { EventEntry(event: $0, day: day) })
         if let problem = agenda.problem {
             Text(problem).font(Theme.small).foregroundStyle(Theme.danger).padding(.horizontal, 14).padding(.vertical, 8)
         }
         if agenda.events.isEmpty, agenda.problem == nil {
             Text("Nothing on your calendars today.").font(Theme.small).foregroundStyle(Theme.secondary).padding(.horizontal, 14).padding(.vertical, 10)
         }
-        ForEach(agenda.events) { event in
+        ForEach(agenda.events.filter { !$0.isBirthday }) { event in
             EventRow(entry: EventEntry(event: event, day: day))
             Hairline()
         }
