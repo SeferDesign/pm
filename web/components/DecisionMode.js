@@ -268,7 +268,7 @@ export default function DecisionMode({ sections, autoStart = false }) {
     } else action.click();
   }
 
-  if (items.length < 2 && !open) return null;
+  if (!items.length && !open) return null;
   return (
     <>
       <Button type="button" size="sm" onClick={start}><Layers aria-hidden="true" /> Decide</Button>

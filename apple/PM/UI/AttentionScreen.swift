@@ -87,9 +87,9 @@ struct AttentionScreen: View {
         .padding(.horizontal, 14).padding(.vertical, 8)
     }
 
-    /// Decision mode: one item at a time. Only worth it with more than one thing waiting. In the page's title row on every device, not in the Mac's toolbar.
+    /// Decision mode: one item at a time, offered with even a single thing waiting. In the page's title row on every device, not in the Mac's toolbar.
     @ViewBuilder private var decideButton: some View {
-        if session.attention.count > 1 {
+        if session.attention.count > 0 {
             Button { session.deciding = true } label: { Label("Decide", icon: "layers") }
                 .buttonStyle(.prominent).help("Go through what needs you, one item at a time")
         }
