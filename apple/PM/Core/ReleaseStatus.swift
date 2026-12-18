@@ -29,10 +29,21 @@ nonisolated enum BuildStatus: Sendable, Equatable {
         return ours.lexicographicallyPrecedes(newest) ? .behind(latest) : .current
     }
 
-    /// "Release 2026.12.092" or "Dev build dev-1a2b3c4", for the sidebar.
-    static func label(_ version: String) -> String {
-        isDevelopment(version) ? (version == "dev" ? "Dev build" : "Dev build \(version.dropFirst(4))") : "Release \(version)"
+    /// The git branch a development build was made from (`PMBranch` in Info.plist, set by apple/scripts/version.sh), so a build from a
+    /// worktree says which one it is. Nil for a release, or when the checkout had no branch.
+    static var branch: String? {
+        (Bundle.main.object(forInfoDictionaryKey: "PMBranch") as? String).flatMap { $0.isEmpty ? nil : $0 }
     }
+
+    /// "Release 2026.12.092" or "Dev build dev-1a2b3c4 · sdc-254-test-environment" (the branch, for a development build that has one), for the sidebar.
+    static func label(_ version: String, branch: String? = nil) -> String {
+        guard isDevelopment(version) else { return "Release \(version)" }
+        let name = version == "dev" ? "Dev build" : "Dev build \(version.dropFirst(4))"
+        return branch.map { "\(name) · \($0)" } ?? name
+    }
+
+    /// This build's own label, with its branch.
+    static var runningLabel: String { label(running, branch: branch) }
 
     /// `dev` or `dev-<commit>`: a build made from a checkout, not a numbered release (apple/scripts/version.sh).
     static func isDevelopment(_ version: String) -> Bool { version == "dev" || version.hasPrefix("dev-") }

@@ -46,8 +46,13 @@ nonisolated struct Connection: Equatable, Sendable {
         (Bundle.main.object(forInfoDictionaryKey: "PMDefaultServer") as? String).flatMap { $0.isEmpty ? nil : $0 } ?? defaultURL
     }
 
-    static func load(defaults: UserDefaults = .standard, home: URL = Connection.homeDirectory) -> Connection {
+    /// The test build never reads `~/.pm/config.json`: that is where `pm login` keeps the live server, and the whole point of the test
+    /// build is to stay off it. It starts on the local stack and keeps what you change in its own settings.
+    static func load(defaults: UserDefaults = .standard, home: URL = Connection.homeDirectory, test: Bool = AppEnvironment.isTest) -> Connection {
         let saved = Connection(url: defaults.string(forKey: "apiURL") ?? "", token: defaults.string(forKey: "apiToken") ?? "")
+        if test {
+            return Connection(url: saved.url.isEmpty ? defaultURL : saved.url, token: saved.token.isEmpty ? defaultToken : saved.token)
+        }
         let file = Self.readCLIConfig(home: home)
         // The CLI's default address (https://api.pm.loc:9543) needs the local certificate; the direct port does not.
         let fileURL = file.url.flatMap { $0.contains("pm.loc") ? nil : $0 }

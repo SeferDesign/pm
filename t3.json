@@ -9,11 +9,11 @@
       "async": false
     },
     {
-      "name": "Install everywhere",
+      "name": "Install everywhere (live)",
       "command": "make install"
     },
     {
-      "name": "Install on iPhone",
+      "name": "Install on iPhone (live)",
       "command": "make -C apple install-iphone"
     },
     {
@@ -21,8 +21,16 @@
       "command": "make -C apple send-iphone"
     },
     {
-      "name": "Install on Mac",
+      "name": "Install on Mac (live)",
       "command": "make -C apple install-mac"
+    },
+    {
+      "name": "Install on Mac (test)",
+      "command": "make -C apple install-mac TEST_ENV=1"
+    },
+    {
+      "name": "Run Mac Debug build (test)",
+      "command": "make -C apple run TEST_ENV=1"
     }
   ]
 }

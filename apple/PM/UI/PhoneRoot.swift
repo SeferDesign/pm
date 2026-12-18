@@ -177,6 +177,7 @@ struct PhoneRoot: View {
                     row("Settings", "settings") { router.showSettings = true }.padding(.top, 8)
                     SyncStatusButton().padding(.horizontal, 10).padding(.top, 8)
                     UpdateAvailableButton().padding(.horizontal, 10)
+                    ReadOnlyLine().padding(.horizontal, 10)
                     HStack(spacing: 6) {
                         Circle().fill(session.overviewError != nil ? Theme.danger : session.agentOnline ? Theme.success : Theme.inProgress).frame(width: 7, height: 7)
                         Text(session.overviewError != nil ? "API not reachable" : session.agentOnline ? "pm agent online" : "pm agent offline").font(Theme.small).foregroundStyle(Theme.secondary)

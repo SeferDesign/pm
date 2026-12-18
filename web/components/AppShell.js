@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { Bell, Bot, CalendarCheck, CalendarClock, CalendarDays, ChevronDown, ChevronsUpDown, CircleDot, ClipboardCheck, FolderKanban, Gauge, ListTodo, LogOut, NotebookPen, Plug, Sunrise, Sunset, UserRound, Users } from 'lucide-react';
+import { Bell, Bot, CalendarCheck, CalendarClock, CalendarDays, ChevronDown, ChevronsUpDown, CircleDot, ClipboardCheck, FolderKanban, Gauge, ListTodo, LogOut, NotebookPen, Plug, Sunrise, Sunset, UserRound, Users, Lock } from 'lucide-react';
 import {
   Sidebar,
   SidebarContent,
@@ -119,7 +119,7 @@ function SidebarBrand({ brand }) {
 // Pages shown without the app around them: signing in, recovering a password, and approving an app.
 const barePaths = ['/login', '/forgot-password', '/reset-password', '/oauth', '/open'];
 
-function AccountMenu({ user, version }) {
+function AccountMenu({ user, version, readOnly }) {
   const router = useRouter();
   async function signOut() {
     try { await apiFetch('/auth/logout', { method: 'POST' }); } catch { /* the cookie is cleared by the redirect below anyway */ }
@@ -144,12 +144,18 @@ function AccountMenu({ user, version }) {
         <DropdownMenuItem onSelect={signOut}><LogOut aria-hidden="true" /> Sign Out</DropdownMenuItem>
         <DropdownMenuSeparator />
         <div className="px-2 py-1.5 text-xs text-muted-foreground">{/^dev(-|$)/.test(version) ? `Dev build ${version.replace(/^dev-?/, '')}`.trim() : `Release ${version}`}</div>
+        {readOnly ? (
+          <div className="flex items-start gap-1.5 px-2 pb-1.5 text-xs text-muted-foreground">
+            <Lock className="mt-0.5 size-3 shrink-0" aria-hidden="true" />
+            <span>Read-only: pm reads from GitHub, ClickUp, Linear and Google but changes nothing there.</span>
+          </div>
+        ) : null}
       </DropdownMenuContent>
     </DropdownMenu>
   );
 }
 
-export default function AppShell({ children, version, user, brand, foldedSections = [], attentionCount = 0 }) {
+export default function AppShell({ children, version, readOnly = false, user, brand, foldedSections = [], attentionCount = 0 }) {
   const pathname = usePathname();
   // Which sections are folded away: saved with the person, so every browser and app of theirs shows the same.
   const [folded, setFolded] = useState(foldedSections);
@@ -193,7 +199,7 @@ export default function AppShell({ children, version, user, brand, foldedSection
         <SidebarFooter>
           <SidebarMenu>
             <SidebarMenuItem><SyncButton variant="sidebar" /></SidebarMenuItem>
-            <SidebarMenuItem><AccountMenu user={user} version={version} /></SidebarMenuItem>
+            <SidebarMenuItem><AccountMenu user={user} version={version} readOnly={readOnly} /></SidebarMenuItem>
           </SidebarMenu>
         </SidebarFooter>
         <SidebarRail />

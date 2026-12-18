@@ -638,6 +638,8 @@ nonisolated struct Pulse: Decodable, Sendable {
     var minClientLevel: Int?
     /// The newest release on GitHub, when the server knows its repository and has read it.
     var latestRelease: LatestRelease?
+    /// Whether the server only reads from the sources (GitHub, ClickUp, Linear, Google), as the local stack does: nothing is changed there.
+    var sourcesReadOnly: Bool?
 
     var updateStatus: UpdateStatus { UpdateStatus.of(apiLevel: apiLevel, minClientLevel: minClientLevel) }
 

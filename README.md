@@ -62,6 +62,12 @@ Account tokens are stored encrypted in the database, with a key `npm start` keep
 fallback, `npm start` also passes on `GITHUB_TOKEN` / `CLICKUP_API_TOKEN` from `.env`, or `gh auth token` and
 `~/.config/clickup/env` (read through 1Password's `op`). Neither is written to a file.
 
+**The local stack only reads from your sources.** You can connect real GitHub, ClickUp, Linear and Google accounts and try things out: pm
+reads and syncs them, but nothing is ever sent back (no new task, status, comment, assignee, calendar event, webhook or archived email;
+the API refuses it with a 403 that says so, see `api/src/read-only.js`). What you change in pm itself is kept. The web app's account
+menu and the Mac app's sidebar (*Read-only sources*) say so. To let the local stack write, set `SOURCES_READ_ONLY=0` in `.env` and
+`npm run restart`. The cloud pm is never read-only.
+
 Day to day:
 
 ```bash

@@ -249,6 +249,7 @@ private struct Sidebar: View {
             #endif
             SyncStatusButton().padding(.horizontal, 8)
             UpdateAvailableButton().padding(.horizontal, 8)
+            ReadOnlyLine().padding(.horizontal, 8)
 
             // Only said when something is wrong: nothing shows while the API is reachable and pm agent is online (or before the first read).
             if session.overviewError != nil || (session.overview != nil && !session.agentOnline) {
@@ -394,13 +395,36 @@ struct UpdateAvailableButton: View {
 struct BuildLabelLine: View {
     var body: some View {
         HStack(spacing: 6) {
-            Lucide(BuildStatus.isDevelopment(BuildStatus.running) ? "code-xml" : "package", size: 10 * Theme.scale).frame(width: 7 * Theme.scale)
-            Text(BuildStatus.label(BuildStatus.running)).font(Theme.tiny)
+            // The test build says so, in the warning color, so it is never taken for the live app.
+            Lucide(AppEnvironment.isTest ? "flask-conical" : BuildStatus.isDevelopment(BuildStatus.running) ? "code-xml" : "package", size: 10 * Theme.scale).frame(width: 7 * Theme.scale)
+            Text(AppEnvironment.isTest ? "Test" + (BuildStatus.branch.map { " · \($0)" } ?? " environment") : BuildStatus.runningLabel)
+                .font(Theme.tiny).lineLimit(1).truncationMode(.middle)
             Spacer()
         }
-        .foregroundStyle(Theme.tertiary)
+        .foregroundStyle(AppEnvironment.isTest ? Theme.inProgress : Theme.tertiary)
+        .help(AppEnvironment.isTest ? "This is the test build, on the local stack, not your live pm. \(BuildStatus.runningLabel)" : BuildStatus.runningLabel)
         .padding(.horizontal, 6).padding(.vertical, 4)
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// Said when the server only reads from the sources (the local stack does by default): a change here stays in pm and is never sent to
+/// GitHub, ClickUp, Linear or Google, so someone trying things out with real accounts knows nothing there is touched.
+struct ReadOnlyLine: View {
+    @Environment(AppSession.self) private var session
+
+    var body: some View {
+        if session.sourcesReadOnly {
+            HStack(spacing: 6) {
+                Lucide("lock", size: 10 * Theme.scale).frame(width: 7 * Theme.scale)
+                Text("Read-only sources").font(Theme.tiny)
+                Spacer()
+            }
+            .foregroundStyle(Theme.tertiary)
+            .padding(.horizontal, 6).padding(.vertical, 4)
+            .help("This server reads from GitHub, ClickUp, Linear and Google but changes nothing there.")
+            .accessibilityElement(children: .combine)
+        }
     }
 }
 
@@ -421,7 +445,7 @@ struct DevelopmentBuildLine: View {
                         if updating { ProgressView().controlSize(.mini).scaleEffect(0.8) } else { Lucide("code-xml", size: 10 * Theme.scale) }
                     }
                     .frame(width: 7 * Theme.scale)
-                    Text(updating ? "Updating…" : BuildStatus.label(BuildStatus.running)).font(Theme.tiny)
+                    Text(updating ? "Updating…" : BuildStatus.runningLabel).font(Theme.tiny).lineLimit(1).truncationMode(.middle)
                     Spacer()
                     if !updating { Lucide("download", size: 10 * Theme.scale).foregroundStyle(Theme.tertiary) }
                 }
@@ -432,7 +456,7 @@ struct DevelopmentBuildLine: View {
             .buttonStyle(.hover)
             .disabled(updating)
             .help("This is a development build. Install the newest release, \(release.version)")
-            .accessibilityLabel(updating ? "Updating" : "\(BuildStatus.label(BuildStatus.running)). Offers to install the newest release, \(release.version)")
+            .accessibilityLabel(updating ? "Updating" : "\(BuildStatus.runningLabel). Offers to install the newest release, \(release.version)")
             .confirmationDialog("Install release \(release.version)?", isPresented: $asking, titleVisibility: .visible) {
                 Button(fromRepo ? "Install \(release.version)" : "Open \(release.version) on GitHub") { install() }
                 Button("Cancel", role: .cancel) {}

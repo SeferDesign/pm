@@ -4,8 +4,12 @@
 <dict>
 	<key>PMVersion</key>
 	<string>$(PM_VERSION)</string>
+	<key>PMBranch</key>
+	<string>$(PM_BRANCH)</string>
 	<key>PMDefaultServer</key>
 	<string>$(PM_DEFAULT_SERVER)</string>
+	<key>PMEnvironment</key>
+	<string>$(PM_ENVIRONMENT)</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
