@@ -30,9 +30,12 @@ function write(id, collapsed, fallback) {
 export default function CollapsibleSection({ id, title, note, titleClassName, level = 'h2', className, defaultCollapsed = false, children }) {
   const body = useId();
   const [collapsed, setCollapsed] = useState(defaultCollapsed);
+  // Only a lane the person opens fades in: on arrival the page's own entrance (`#content`) already does it.
+  const [opened, setOpened] = useState(false);
   useEffect(() => { setCollapsed(read(id, defaultCollapsed)); }, [id, defaultCollapsed]);
   const toggle = () => {
     setCollapsed(!collapsed);
+    setOpened(collapsed);
     write(id, !collapsed, defaultCollapsed);
   };
   const Heading = level;
@@ -49,7 +52,7 @@ export default function CollapsibleSection({ id, title, note, titleClassName, le
         </Heading>
         {note ? <span className={small ? 'text-sm font-normal text-muted-foreground' : 'section-note tabular-nums'}>{note}</span> : null}
       </div>
-      <div id={body} className={cn(collapsed ? 'hidden' : 'grid', small ? 'gap-2' : 'gap-3')}>{children}</div>
+      <div id={body} className={cn(collapsed ? 'hidden' : 'grid', small ? 'gap-2' : 'gap-3', opened && !collapsed && 'motion-fade')}>{children}</div>
     </section>
   );
 }
