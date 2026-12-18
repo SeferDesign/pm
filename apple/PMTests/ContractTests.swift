@@ -32,7 +32,7 @@ struct ContractTests {
     @Test func theWrapUpQueueAndOneTasksWrapUpDecode() throws {
         let queue: WrapUpQueue = try contract("wrap-ups")
         #expect(queue.count == 1 && queue.items.map(\.task.title) == ["Move DNS"])
-        #expect(queue.items[0].mergedAt != nil)
+        #expect(queue.items[0].mergedAt != nil && queue.items[0].canFinish == true)
         let details: WrapUpDetails = try contract("wrap-up")
         #expect(details.task.title == "Move DNS")
         #expect(details.client?.slug == "acme")

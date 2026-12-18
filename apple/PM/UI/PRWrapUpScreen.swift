@@ -28,13 +28,17 @@ struct PRWrapUpScreen: View {
     }
 }
 
-/// A task whose pull request merged: its title, where it belongs, when it merged, and the button that starts the workflow. Needs Me's section
-/// and the page's list both draw it.
+/// A task whose pull request merged: its title, where it belongs, when it merged, and what to do with it: wrap it up or skip it where it stands, or
+/// open the Wrap Up screen for it (a tap on the task does too) to write what shipped and a line for the client. Needs Me's section and the page's
+/// list both draw it.
 struct WrapUpRow: View {
     var item: WrapUpItem
     var open: () -> Void
+    var wrap: () async -> Void = {}
+    var skip: () async -> Void = {}
+    @State private var working = false
 
-    var body: some View {
+    private var summary: some View {
         Button(action: open) {
             HStack(alignment: .top, spacing: 10) {
                 Lucide("git-merge", size: 14).foregroundStyle(Theme.accent).padding(.top, 2)
@@ -48,21 +52,50 @@ struct WrapUpRow: View {
                     if !place.isEmpty { Text(place).font(Theme.small).foregroundStyle(Theme.secondary).lineLimit(1) }
                 }
                 Spacer(minLength: 8)
-                Label("Wrap up", icon: "package-check").labelStyle(.titleAndIcon).font(Theme.small.weight(.medium)).foregroundStyle(Theme.primary)
-                    .padding(.horizontal, 10).frame(height: 26)
-                    .background(Theme.hover, in: RoundedRectangle(cornerRadius: 6))
-                    .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Theme.divider, lineWidth: 1))
             }
-            .padding(.horizontal, 14).padding(.vertical, 10)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel("Wrap up \(item.task.title), \(item.mergedText.lowercased())")
+        .accessibilityLabel("Details of wrapping up \(item.task.title), \(item.mergedText.lowercased())")
+    }
+
+    private var actions: some View {
+        HStack(spacing: 6) {
+            Button { run(wrap) } label: { Label("Wrap up", icon: "package-check") }
+                .buttonStyle(.prominent).help((item.canFinish ?? false) && !item.task.isDone ? "Mark it done and wrap it up, with nothing said" : "Wrap it up, with nothing said")
+                .accessibilityLabel("Wrap up \(item.task.title)")
+            Button { run(skip) } label: { Label("Skip", icon: "skip-forward") }
+                .buttonStyle(.quiet).help("Take it off this list, with nothing said")
+                .accessibilityLabel("Skip \(item.task.title)")
+            Button(action: open) { Label("Details", icon: "chevron-right") }
+                .buttonStyle(.quiet).help("Add what shipped and a line for the client")
+                .accessibilityLabel("Details of wrapping up \(item.task.title)")
+        }
+        .disabled(working)
+    }
+
+    /// The row's buttons are off while the request is out, so it is not sent twice.
+    private func run(_ action: @escaping () async -> Void) {
+        Task {
+            working = true
+            await action()
+            working = false
+        }
+    }
+
+    var body: some View {
+        // Beside the task when there is room, under it (on the iPhone) when there is not.
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .center, spacing: 10) { summary; actions }
+            VStack(alignment: .leading, spacing: 8) { summary; actions.padding(.leading, 24) }
+        }
+        .padding(.horizontal, 14).padding(.vertical, 10)
     }
 }
 
 /// The merged work waiting to be wrapped up, newest first.
 private struct WrapUpQueueView: View {
+    @Environment(AppSession.self) private var session
     var open: (Int) -> Void
 
     var body: some View {
@@ -76,7 +109,7 @@ private struct WrapUpQueueView: View {
                     } else {
                         LazyVStack(spacing: 0) {
                             ForEach(queue.items) { item in
-                                WrapUpRow(item: item) { open(item.id) }
+                                WrapUpRow(item: item, open: { open(item.id) }, wrap: { await session.wrapUp(item) }, skip: { await session.wrapUp(item, skip: true) })
                                 Hairline()
                             }
                         }
@@ -117,7 +150,7 @@ private struct WrapUpFlow: View {
             }
             Hairline()
             if let result, let details {
-                ResultView(task: details.task, result: result, back: back)
+                ResultView(task: details.task, result: result, back: back, leave: leave)
             } else if let details {
                 form(details)
             } else if let loadFailure {
@@ -193,7 +226,7 @@ private struct WrapUpFlow: View {
                     Button(saving ? "Saving…" : details.saved != nil ? "Save the wrap-up" : "Wrap up") { Task { await send(details) } }
                         .buttonStyle(.prominent).disabled(saving).keyboardShortcut(.defaultAction)
                     if details.saved == nil {
-                        Button("Skip it") { Task { await skip() } }.buttonStyle(.quiet).disabled(saving)
+                        Button("Skip it") { Task { await skip(details) } }.buttonStyle(.quiet).disabled(saving)
                     }
                 }
             }
@@ -258,11 +291,28 @@ private struct WrapUpFlow: View {
     private func send(_ details: WrapUpDetails) async {
         let canFinish = details.canFinish && !details.task.isDone
         await post(WrapUpBody(markDone: markDone && canFinish, outcomeNote: outcome, clientUpdate: update,
-                              addToClientNotes: addNote && hasUpdate && details.client != nil, today: Day.today())) { result = $0 }
+                              addToClientNotes: addNote && hasUpdate && details.client != nil, today: Day.today())) { answer in
+            // Wrapped up cleanly: back to where the work is. A step that failed, or a wrap-up being edited, stays to say so.
+            if details.saved == nil && !answer.hasFailure {
+                session.show(.success, "Wrapped up “\(details.task.title)”")
+                leave()
+            } else {
+                result = answer
+            }
+        }
     }
 
-    private func skip() async {
-        await post(WrapUpBody(today: Day.today(), skip: true)) { _ in back() }
+    private func skip(_ details: WrapUpDetails) async {
+        await post(WrapUpBody(today: Day.today(), skip: true)) { _ in
+            session.show(.success, "Skipped “\(details.task.title)”")
+            leave()
+        }
+    }
+
+    /// Needs Me while anything is waiting there (the list was read again after saving), otherwise Today.
+    private func leave() {
+        router.show(session.attention.count > 0 ? .attention : .today)
+        back()
     }
 
     private func post(_ body: WrapUpBody, then: (WrapUpResult) -> Void) async {
@@ -318,6 +368,7 @@ private struct ResultView: View {
     var task: PMTask
     var result: WrapUpResult
     var back: () -> Void
+    var leave: () -> Void
 
     private struct Row: Identifiable {
         var id: String
@@ -365,7 +416,8 @@ private struct ResultView: View {
                 }
                 HStack(spacing: 8) {
                     Button { router.openTask(task.id) } label: { Label("Open the task", icon: "panel-right") }.buttonStyle(.quiet)
-                    Button("Wrap up another", action: back).buttonStyle(.prominent)
+                    Button("Wrap up another", action: back).buttonStyle(.quiet)
+                    Button("Continue", action: leave).buttonStyle(.prominent)
                 }
             }
             .padding(20)

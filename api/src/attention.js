@@ -58,7 +58,7 @@ export async function readAttention({ store, reviews = [], mentions = [], today 
     reviews: reviews.filter((request) => !request.draft).map(requestItem),
     mentions: mentions.map(mentionItem),
     assigned: assigned.filter((task) => task.state !== 'done' && fresh(task)).map(taskItem),
-    wrap_up: wrapUps.filter((item) => fresh(item.task)).map((item) => ({ ...taskItem(item.task), merged_at: item.merged_at })),
+    wrap_up: wrapUps.filter((item) => fresh(item.task)).map((item) => ({ ...taskItem(item.task), merged_at: item.merged_at, can_finish: item.can_finish })),
     replies: [], woke: [], follow_up: [], overdue: [], in_review: []
   };
   for (const task of others) {

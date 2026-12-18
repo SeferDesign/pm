@@ -2,6 +2,7 @@
 // the parts that need no request: which tasks are waiting to be wrapped up, the question put to the AI, what the answer is cleaned to,
 // the client's updates note, and what is now unblocked. The routes are in routes/wrap-up.js.
 import { contentHash, fileNameFor, freePath, pathFor } from './pm-notes.js';
+import { writers } from './writes.js';
 
 /** Merged work is listed for this long. */
 export const windowDays = 30;
@@ -25,11 +26,29 @@ export function mergedPulls(threads) {
   return [...found.values()];
 }
 
-/** The tasks to wrap up, newest merge first: [{ task, merged_at }] (the task as the lists show it). */
+/** Whether pm can mark the task done at its source (a pull request is merged or closed at GitHub). */
+export const canFinish = (task) => task.kind !== 'pr' && Boolean(writers[task.source]);
+
+/**
+ * The tasks to wrap up, newest merge first: [{ task, merged_at, can_finish }] (the task as the lists show it; `can_finish` says whether
+ * wrapping it up straight from the list may mark it done).
+ */
 export async function wrapUpQueue(store, { limit = 100 } = {}) {
   const candidates = await store.listWrapUpCandidates({ days: windowDays, limit });
   const tasks = await store.tasksByIds(candidates.map((candidate) => candidate.task_id));
-  return candidates.map((candidate) => ({ task: tasks.find((task) => task.id === candidate.task_id), merged_at: candidate.merged_at })).filter((item) => item.task);
+  return candidates.map((candidate) => ({ task: tasks.find((task) => task.id === candidate.task_id), merged_at: candidate.merged_at }))
+    .filter((item) => item.task).map((item) => ({ ...item, can_finish: canFinish(item.task) }));
+}
+
+/**
+ * Closing a task by hand counts as wrapping it up: a task whose pull request merged and that has no wrap-up yet is recorded as skipped (off
+ * the lists, nothing said). A task without a merged pull request, or one that was wrapped up or skipped already, is left alone.
+ */
+export async function wrapUpOnClose(store, task) {
+  if (task.kind === 'pr' || await store.getWrapUp(task.id)) return;
+  const threads = await store.listThreads(task.id);
+  if (!threads.some((thread) => thread.merged_at || hasMerged(thread))) return;
+  await store.saveWrapUp(task.id, { status: 'skipped', pr_urls: mergedPulls(threads).map((pull) => pull.url) });
 }
 
 // ------------------------------------------------------------------------------------------------------------- the AI

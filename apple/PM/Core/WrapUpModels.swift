@@ -18,6 +18,8 @@ nonisolated struct WrapUpQueue: Decodable, Sendable {
 nonisolated struct WrapUpItem: Decodable, Hashable, Identifiable, Sendable {
     var task: PMTask
     var mergedAt: String?
+    /// Whether pm can mark the task done at its source, so wrapping it up from the list may finish it. Absent from an older server: then it does not try.
+    var canFinish: Bool?
     var id: Int { task.id }
     /// "Merged 2 hours ago".
     var mergedText: String { agoText(mergedAt).map { "Merged \($0)" } ?? "Merged" }
@@ -135,7 +137,31 @@ nonisolated struct WrapUpResult: Decodable, Sendable {
 
 extension Attention.Section {
     /// The Needs Me section "Merged, to wrap up" as the queue's items.
-    var wrapUps: [WrapUpItem] { items.compactMap { item in item.task.map { WrapUpItem(task: $0, mergedAt: item.mergedAt) } } }
+    var wrapUps: [WrapUpItem] { items.compactMap { item in item.task.map { WrapUpItem(task: $0, mergedAt: item.mergedAt, canFinish: item.canFinish) } } }
+}
+
+extension WrapUpResult {
+    /// Whether a step that was asked for failed (the task could not be marked done, the client's note could not be added).
+    var hasFailure: Bool { [steps.done, steps.clientNote].contains { $0?.ok == false } }
+}
+
+extension AppSession {
+    /// Wraps a merged task up straight from a list: marks it done where pm can and records it with nothing said (`skip`: takes it off the list instead).
+    /// The lists reload; a banner says how it went.
+    func wrapUp(_ item: WrapUpItem, skip: Bool = false) async {
+        let body = skip ? WrapUpBody(today: Day.today(), skip: true)
+                        : WrapUpBody(markDone: (item.canFinish ?? false) && !item.task.isDone, today: Day.today())
+        do {
+            let answer: WrapUpResult = try await client().send("POST", "/tasks/\(item.id)/wrap-up", body: body)
+            didChangeData()
+            await loadOverview()
+            if skip { show(.success, "Skipped “\(item.task.title)”") }
+            else if answer.hasFailure { show(.failure, "Wrapped up “\(item.task.title)”, but it is not done: \(answer.steps.done?.error ?? "the source refused")") }
+            else { show(.success, "Wrapped up “\(item.task.title)”") }
+        } catch {
+            show(.failure, error.localizedDescription)
+        }
+    }
 }
 
 extension Attention {

@@ -119,7 +119,18 @@ requests that merged for it (title, size, description, screenshots), then lets y
    says what blocks a task, so only Linear tasks are found.
 
 Each step answers for itself: if the source refuses *done*, the note and the client's line are still saved, and the answer says which
-step failed. *Skip it* takes a task off the list without a note.
+step failed. *Skip it* takes a task off the list without a note. Wrapping up or skipping a task here takes you back to **Needs Me** if
+anything is still waiting there, otherwise to **Today** (a step that failed, or editing a wrap-up you made before, stays on the page to
+say so, with a *Continue* button).
+
+**Straight from the list.** Each row under *Merged, to wrap up* (Needs Me, and the Wrap up page's own list) has three buttons, so most
+tasks never need the page above: **Wrap up** marks the task done where pm can (not for one that is already done, a note or a source pm
+only reads) and records it with nothing said; **Skip** takes it off the list; **Details** opens the page above for it, to write what
+shipped and a line for the client. The row goes at once and a message says how it went.
+
+**Closing a task yourself counts as wrapping it up.** Marking a task done in pm (its status menu, the row's circle, the CLI's `pm done`)
+when its pull request has merged and it has no wrap-up records it as skipped, so it leaves the list. A task closed at its source, or
+finished by *Mark the task done when the pull request is merged*, is not touched by this: that one stays listed so you can say what shipped.
 
 **Finding them.** A task whose agent's pull request merged in the last 30 days, and that you have not wrapped up or skipped, is listed
 on Needs Me under **Merged, to wrap up** (it counts toward the Needs Me number, and comes before *In review*, so a merged task that is in
@@ -136,7 +147,7 @@ written in Wrap up, where the task stays listed.
 
 | | |
 | --- | --- |
-| `GET /v1/wrap-ups` | `{ count, items: [{ task, merged_at }] }`: the list above, newest merge first. |
+| `GET /v1/wrap-ups` | `{ count, items: [{ task, merged_at, can_finish }] }`: the list above, newest merge first (`can_finish`: pm can mark the task done at its source; Needs Me's items in `GET /v1/attention` carry it too). |
 | `GET /v1/tasks/:id/wrap-up` | The task, its merged pull requests (read live from GitHub; `details` is null with a `problem` when one cannot be read), what was saved (`wrap_up`), `unblocked`, `still_blocked`, the client, `can_finish`, `finish_on_merge` and `agent_online`. |
 | `POST /v1/tasks/:id/wrap-up/draft` | Asks the AI (202 with the launch id; 409 when `pm agent` is not running). `GET /v1/tasks/:id/wrap-up/draft/:launch` answers `{ status, outcome, client_update, message }`. |
 | `POST /v1/tasks/:id/wrap-up` | `{ mark_done, outcome_note, client_update, add_to_client_notes, skip, today }`. Answers the task, the saved `wrap_up`, a `steps` object (`done`, `client_note`, each `{ ok, … }`) and what is now unblocked. |

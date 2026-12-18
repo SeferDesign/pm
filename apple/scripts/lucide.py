@@ -25,7 +25,7 @@ folder-kanban git-branch git-fork git-merge handshake hourglass house inbox key-
 notebook-pen pencil plus redo-2 refresh-cw repeat rocket rotate-cw search settings sparkles square-kanban target sun moon sunrise sunset
 keyboard info plus-bold search-medium refresh-cw-medium trash-2 triangle-alert user-round user-round-plus user-round-x users x file-text panel-left panel-right ban bot square-terminal terminal code-xml
 list plug audio-lines external-link map-pin video folder-input rotate-ccw mic download lock lock-open undo-2 save calendar-x folder-open git-pull-request git-pull-request-closed power power-off shield-check utensils signal-high signal-medium signal-low minus sun-moon list-plus corner-down-right images send slash unlink timer square square-check
-calendar-range calendar-off signal-zero siren arrow-up-down arrow-down-a-z bookmark bookmark-plus ruler package-check
+calendar-range calendar-off signal-zero siren arrow-up-down arrow-down-a-z bookmark bookmark-plus ruler package-check skip-forward
 """.split()
 
 CATALOG = pathlib.Path(__file__).resolve().parent.parent / "PM" / "Assets.xcassets" / "Lucide"

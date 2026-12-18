@@ -631,8 +631,8 @@ struct SnapshotTests {
             for width in [760, 390] {
                 render(VStack(spacing: 0) {
                     GroupHeader(title: "Merged, to wrap up", count: items.count, icon: "git-merge")
-                    ForEach(items) { WrapUpRow(item: $0) {}; Hairline() }
-                }, name: "wrap-up-rows-\(width)", dark: dark, size: CGSize(width: CGFloat(width), height: 220))
+                    ForEach(items) { WrapUpRow(item: $0, open: {}); Hairline() }
+                }, name: "wrap-up-rows-\(width)", dark: dark, size: CGSize(width: CGFloat(width), height: width < 500 ? 300 : 220))
             }
         }
     }
