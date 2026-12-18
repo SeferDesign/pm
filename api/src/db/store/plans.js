@@ -1,4 +1,4 @@
-import { json, sqlTime, isoTime, threadIdOf, externalKey, clientColorSql, presentListedTask, presentPlan, pick, taskSelect } from './shared.js';
+import { json, reposOf, sqlTime, isoTime, threadIdOf, externalKey, clientColorSql, presentListedTask, presentPlan, pick, taskSelect } from './shared.js';
 
 // Plans: part of the flat MySqlStore API (see ../store.js).
 export const plansMethods = {
@@ -71,35 +71,69 @@ export const plansMethods = {
     return [...started, ...added.filter((row) => !started.some((item) => item.task_id === row.task_id && item.thread_id === row.thread_id)).map((row) => ({ ...row, settled: Boolean(row.settled) }))];
   },
 
-  /** Connects an existing agent thread to a task (`link` may be empty: `pm agent` finds it when it first looks). Null if it already is. */
-  async addThread(taskId, { thread_id: threadId, link = '' }) {
-    const [result] = await this.pool.query("INSERT IGNORE INTO task_threads (task_id, thread_id, link, status, manual) VALUES (?, ?, ?, 'idle', 1)", [taskId, threadId, link]);
+  /** Connects an existing agent thread to a task (`link` may be empty: `pm agent` finds it when it first looks). Null if it already is.
+   *  `adopted`: `pm agent` found it by its branch, not the person. */
+  async addThread(taskId, { thread_id: threadId, link = '', title = null, adopted = false }) {
+    const [result] = await this.pool.query("INSERT IGNORE INTO task_threads (task_id, thread_id, link, title, status, manual, adopted) VALUES (?, ?, ?, ?, 'idle', 1, ?)", [taskId, threadId, link, title, adopted ? 1 : 0]);
     if (!result.affectedRows) return null;
     return (await this.listThreads(taskId)).find((thread) => thread.id === result.insertId);
   },
 
-  /** Disconnects a thread that was connected by hand. The ones pm started stay (pm would find them again). */
+  /** Disconnects a thread that was connected by hand or found by `pm agent`. The ones pm started stay (pm would find them again). One that was
+   *  found is remembered, so it is not found again. */
   async removeThread(taskId, id) {
-    const [result] = await this.pool.query('DELETE FROM task_threads WHERE id = ? AND task_id = ? AND manual = 1', [id, taskId]);
-    return result.affectedRows > 0;
+    const [[row]] = await this.pool.query('SELECT thread_id, adopted FROM task_threads WHERE id = ? AND task_id = ? AND manual = 1', [id, taskId]);
+    if (!row) return false;
+    await this.pool.query('DELETE FROM task_threads WHERE id = ? AND task_id = ?', [id, taskId]);
+    if (row.adopted) await this.pool.query('INSERT IGNORE INTO thread_dismissed (thread_id) VALUES (?)', [row.thread_id]);
+    return true;
+  },
+
+  /** Every thread pm already has a place for: the ones tasks follow (at any age), the ones it started, and the ones that were disconnected. */
+  async knownThreadIds() {
+    const ids = new Set();
+    for (const row of await this.query('SELECT thread_id FROM task_threads UNION SELECT thread_id FROM thread_dismissed')) ids.add(row.thread_id);
+    for (const row of await this.query("SELECT result_url FROM launches WHERE action = 't3' AND status = 'done' AND result_url IS NOT NULL")) ids.add(threadIdOf(row.result_url));
+    return ids;
+  },
+
+  /** The folders of the projects still being worked on: where `pm agent` looks for threads started outside pm. */
+  async projectFolders() {
+    const rows = await this.query("SELECT p.repos FROM projects p JOIN clients c ON c.id = p.client_id WHERE c.status <> 'done' AND p.status <> 'done' AND JSON_LENGTH(p.repos) > 0");
+    return [...new Set(rows.flatMap((row) => reposOf(row.repos)))];
+  },
+
+  /** The projects (ids) that have `folder` among their folders. */
+  async projectIdsWithFolder(folder) {
+    return (await this.query('SELECT id FROM projects WHERE JSON_CONTAINS(repos, JSON_QUOTE(?))', [folder])).map((row) => row.id);
+  },
+
+  /** The open tasks a branch can belong to. */
+  async tasksForBranches() {
+    return this.query("SELECT id, project_id, source, kind, state, external_id, title FROM tasks WHERE state <> 'done' AND kind <> 'pr'");
   },
 
   /** What `pm agent` saw of a task's threads. */
   async saveThreads(reports) {
     for (const report of reports) {
       // `images` and `pulls` are kept as they were when a report has none (a report that did not look must not wipe them).
-      await this.pool.query(`INSERT INTO task_threads (task_id, thread_id, link, title, status, pending_requests, pr_url, pr_state, pulls, images, status_since, reason, parent_thread_id, merged_at, checked_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP())
+      // What the worktree holds: a report that looked says (and a working thread, mid-change, holds nothing yet); one that did not leaves what was kept.
+      const looked = report.status === 'working' || Boolean(report.work);
+      const work = report.status === 'working' ? null : report.work;
+      await this.pool.query(`INSERT INTO task_threads (task_id, thread_id, link, title, status, pending_requests, pr_url, pr_state, pulls, images, status_since, reason, parent_thread_id, merged_at, work_dirty, work_unpushed, checked_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP())
         ON DUPLICATE KEY UPDATE link = VALUES(link), title = VALUES(title), status = VALUES(status), pending_requests = VALUES(pending_requests),
           pr_url = VALUES(pr_url), pr_state = VALUES(pr_state), pulls = COALESCE(VALUES(pulls), pulls), images = COALESCE(VALUES(images), images),
-          status_since = VALUES(status_since), reason = VALUES(reason), parent_thread_id = COALESCE(VALUES(parent_thread_id), parent_thread_id), merged_at = COALESCE(merged_at, VALUES(merged_at)), checked_at = UTC_TIMESTAMP()`,
+          status_since = VALUES(status_since), reason = VALUES(reason), parent_thread_id = COALESCE(VALUES(parent_thread_id), parent_thread_id), merged_at = COALESCE(merged_at, VALUES(merged_at)),
+          work_dirty = IF(?, VALUES(work_dirty), work_dirty), work_unpushed = IF(?, VALUES(work_unpushed), work_unpushed), checked_at = UTC_TIMESTAMP()`,
       [report.task_id, report.thread_id, report.link, report.title ?? null, report.status, report.pending_requests ?? 0, report.pr_url ?? null, report.pr_state ?? null,
-        report.pulls?.length ? JSON.stringify(report.pulls) : null, report.images?.length ? JSON.stringify(report.images) : null, report.status_since ?? null, report.reason ?? null, report.parent_thread_id ?? null, report.merged_at ?? null]);
+        report.pulls?.length ? JSON.stringify(report.pulls) : null, report.images?.length ? JSON.stringify(report.images) : null, report.status_since ?? null, report.reason ?? null, report.parent_thread_id ?? null, report.merged_at ?? null,
+        work?.dirty ?? null, work?.unpushed ?? null, looked, looked]);
     }
   },
 
   async listThreads(taskId) {
-    return (await this.query('SELECT * FROM task_threads WHERE task_id = ? ORDER BY id DESC', [taskId])).map((row) => ({ ...row, manual: Boolean(row.manual), pulls: json(row.pulls) || [], images: json(row.images), status_since: isoTime(row.status_since), checked_at: isoTime(row.checked_at), merged_at: isoTime(row.merged_at), created_at: isoTime(row.created_at) }));
+    return (await this.query('SELECT * FROM task_threads WHERE task_id = ? ORDER BY id DESC', [taskId])).map((row) => ({ ...row, manual: Boolean(row.manual), adopted: Boolean(row.adopted), pulls: json(row.pulls) || [], images: json(row.images), status_since: isoTime(row.status_since), checked_at: isoTime(row.checked_at), merged_at: isoTime(row.merged_at), created_at: isoTime(row.created_at) }));
   },
 
   /** Open pull requests that name this task. */

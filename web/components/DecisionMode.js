@@ -17,7 +17,10 @@ import BrandIcon from './BrandIcon.js';
 import { ClientPill, ProjectPill } from './EntityPills.js';
 import LazyMarkdown from './LazyMarkdown.js';
 import SnoozeMenu from './SnoozeMenu.js';
-import { agentMarkOf, HoldBadge, SourceBadge, useTaskChange } from './TaskList.js';
+import { agentMarkOf } from './agentMark.js';
+import { HoldBadge, SourceBadge, useTaskChange } from './TaskList.js';
+import WorkLeftBadge from './WorkLeftBadge.js';
+import { taskWorkLeft } from '../lib/agent-runs.js';
 import WaitingDialog from './WaitingDialog.js';
 import { Badge } from './ui/badge.js';
 import { Button } from './ui/button.js';
@@ -56,6 +59,7 @@ function TaskCard({ item, onDecided }) {
   // The reason is the badge above the title, so what the pills would say again is left out: the agent's mark in the agents section, the
   // hold badge where it is the reason (a snooze that ended, in review), and "Overdue" (the day stays).
   const agent = item.section === 'agents' ? null : agentMarkOf(current);
+  const workLeft = taskWorkLeft(current);
   const dates = taskDates(current).map((date) => (item.section === 'overdue' && date.kind === 'overdue' ? { ...date, text: date.text.replace(/^Overdue/, 'Due') } : date));
   const showsHold = !['woke', 'in_review'].includes(item.section);
   const { all: standings } = standing(current.pr_status);
@@ -85,6 +89,7 @@ function TaskCard({ item, onDecided }) {
           <SourceBadge task={current} />
           {showsHold ? <HoldBadge task={current} /> : null}
           {agent ? <Badge variant="outline" className={`gap-1 px-1.5 py-0 text-[11px] font-normal ${agent.color}`}><agent.Icon className="size-3" aria-hidden="true" />{agent.text}</Badge> : null}
+          {workLeft ? <WorkLeftBadge left={workLeft} /> : null}
           {standings.map((entry) => <span key={entry.key} className={entry.tone === 'bad' ? 'font-medium text-danger' : entry.tone === 'good' ? 'text-success' : undefined}>{entry.text}</span>)}
           {dates.filter((date) => date.kind === 'overdue' || date.kind === 'due' || date.kind === 'planned' || date.kind === 'missed').map((date) => (
             <span key={date.kind} className={date.kind === 'overdue' || date.kind === 'missed' ? 'font-medium text-danger' : undefined}>{date.text}</span>

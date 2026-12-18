@@ -362,7 +362,44 @@ fn thread_state(api: &Api, task: i64, thread: &str, link: &str, shown: &Value, f
             report["reason"] = json!("question");
         }
     }
+    // What the thread left in its own worktree: files not committed, commits not pushed. A working thread is mid-change, so it is not
+    // looked at (pm clears its warning). A thread in the project's own folder has no worktree: that folder is yours, so it says nothing.
+    if report["status"] != "working"
+        && let Some(worktree) = shown["thread"]["worktreePath"].as_str()
+    {
+        let state = |value: &Value| value.as_str().map(str::to_lowercase);
+        let ended = |state: Option<String>| matches!(state.as_deref(), Some("merged" | "closed"));
+        let open = state(&report["pr_state"]).as_deref() == Some("open") || report["pulls"].as_array().is_some_and(|pulls| pulls.iter().any(|pull| state(&pull["state"]).as_deref() == Some("open")));
+        if let Some(left) = launch::work_left(Path::new(worktree), ended(state(&report["pr_state"])) && !open) {
+            report["work"] = json!({ "dirty": left.dirty, "unpushed": left.unpushed });
+        }
+    }
     report
+}
+
+/// What each thread's worktree held when it was last reported, so a finished thread is reported again only when that changed (and once after
+/// the agent starts, which settles what pm kept from before).
+static LAST_WORK: Mutex<Vec<((i64, String), Value)>> = Mutex::new(Vec::new());
+
+/// Whether a report's `work` differs from the last one sent for the thread (a report without any does not). Remembers it.
+fn work_changed(task: i64, thread: &str, report: &Value) -> bool {
+    let work = &report["work"];
+    if work.is_null() {
+        return false;
+    }
+    let Ok(mut last) = LAST_WORK.lock() else { return true };
+    let key = (task, thread.to_string());
+    match last.iter_mut().find(|(known, _)| *known == key) {
+        Some((_, was)) if was == work => false,
+        Some((_, was)) => {
+            *was = work.clone();
+            true
+        }
+        None => {
+            last.push((key, work.clone()));
+            true
+        }
+    }
 }
 
 /// How often a finished thread is looked at again (SDC-237: it may have been used for a follow-up since).
@@ -418,7 +455,8 @@ pub fn watch_threads(api: &Api) -> Result<()> {
             launch::Snapshot::Found(shown) => {
                 let report = thread_state(api, task, thread, link, &shown, &mut folders);
                 // Still done, and nothing new to say: no report (it would only touch the time pm last looked).
-                if done && report["status"] == "settled" {
+                let changed = work_changed(task, thread, &report);
+                if done && report["status"] == "settled" && !changed {
                     continue;
                 }
                 reports.push(report);
@@ -448,6 +486,60 @@ pub fn watch_threads(api: &Api) -> Result<()> {
     Ok(())
 }
 
+/// How long a thread can have been left alone and still be looked at for a task: a month, as for the threads pm started.
+const ADOPT_WITHIN: i64 = 30 * 86_400;
+
+/// How many threads one pass reads the branch of (each is a `t3` call of about a quarter of a second). The rest wait for the next pass.
+const ADOPT_PER_PASS: usize = 12;
+
+/// The branch each thread had when it was last read, by thread and the time T3 last touched it: a thread that has not changed is not read again.
+static BRANCHES: Mutex<Vec<(String, String, Option<String>)>> = Mutex::new(Vec::new());
+
+/// Finds work that was started outside pm: the open T3 threads in the folders of pm's projects that no task follows, with the branch each is
+/// on. pm matches the branch to a task by the name pm gives branches (`CU-<id>_`, `eng-123-`, `pm-<id>-`), connects the thread to it, and
+/// `watch_threads` follows it from then on. A thread on the default branch, or on a branch that names no task, is left alone.
+pub fn adopt_threads(api: &Api) -> Result<()> {
+    let scan = api.get("/threads/adopt")?;
+    let strings = |key: &str| -> Vec<String> { scan[key].as_array().map(|items| items.iter().filter_map(|item| item.as_str().map(String::from)).collect()).unwrap_or_default() };
+    let (folders, followed) = (strings("folders"), strings("followed"));
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |since| since.as_secs() as i64);
+    let mut found: Vec<Value> = Vec::new();
+    let mut read = 0;
+    for folder in folders.iter().filter(|folder| Path::new(folder).is_dir()) {
+        let Some(listing) = launch::project_threads(folder) else { continue };
+        for stray in launch::stray_threads(&listing, &followed, now - ADOPT_WITHIN) {
+            // Folders of the same T3 project list the same threads.
+            if found.iter().any(|item| item["thread_id"] == stray.id.as_str()) {
+                continue;
+            }
+            let known = BRANCHES.lock().ok().and_then(|known| known.iter().find(|(id, updated, _)| *id == stray.id && *updated == stray.updated).map(|(_, _, branch)| branch.clone()));
+            let branch = match known {
+                Some(branch) => branch,
+                None => {
+                    if read >= ADOPT_PER_PASS {
+                        continue;
+                    }
+                    read += 1;
+                    let launch::Snapshot::Found(shown) = launch::thread_snapshot(&stray.id) else { continue };
+                    let branch = launch::own_branch(&shown);
+                    if let Ok(mut known) = BRANCHES.lock() {
+                        known.retain(|(id, _, _)| *id != stray.id);
+                        known.push((stray.id.clone(), stray.updated.clone(), branch.clone()));
+                    }
+                    branch
+                }
+            };
+            if let Some(branch) = branch {
+                found.push(json!({ "thread_id": stray.id, "link": stray.link, "title": stray.title, "branch": branch, "folder": folder }));
+            }
+        }
+    }
+    if !found.is_empty() {
+        api.post("/threads/adopt", &json!({ "threads": found }))?;
+    }
+    Ok(())
+}
+
 /// Asks the API for launches, forever (or once with `once`): the request is held until one is queued, up to 25 seconds or until the
 /// agent's next chore is due (an API that does not hold it is asked every two seconds). A dropped connection is retried, not fatal.
 /// While an app is open the notes are kept in step every 5 seconds (not 30) and threads are checked every 10 (not 30). The cloud keeps the sources themselves fresh (and more often while an app is open).
@@ -465,6 +557,9 @@ pub fn run(api: &Api, editor: Option<&str>, once: bool, out: &Out) -> Result<()>
     out.say(format!("pm agent on {host}, watching {} for launches. Ctrl-C stops it.", api.site()));
     let mut last_error = String::new();
     let mut last_threads = Instant::now() - Duration::from_secs(60);
+    // Threads started outside pm are looked for every two minutes (every half minute while an app is open).
+    let mut last_adopt = Instant::now() - Duration::from_secs(3600);
+    let mut adopt_error = String::new();
     let mut last_own_notes = Instant::now() - Duration::from_secs(3600);
     let mut own_notes_error = String::new();
     // What pm's notes were at when they were last read, and whether the last try failed (so it waits for its turn rather than retrying at once).
@@ -544,7 +639,21 @@ pub fn run(api: &Api, editor: Option<&str>, once: bool, out: &Out) -> Result<()>
                 eprintln!("pm agent: could not check threads: {error:#}");
             }
         }
-        let wait = hold_for(viewing.get(), &[(600, 120, last_usage.elapsed()), (600, 60, last_skills.elapsed()), (30, 5, last_own_notes.elapsed()), (30, 10, last_threads.elapsed())]);
+        if last_adopt.elapsed() >= every(viewing.get(), 120, 30) {
+            last_adopt = Instant::now();
+            match adopt_threads(api) {
+                Ok(()) => adopt_error.clear(),
+                Err(error) => {
+                    // An older pm that does not know /threads/adopt says so once, not every two minutes.
+                    let message = format!("{error:#}");
+                    if message != adopt_error {
+                        eprintln!("pm agent: could not look for work started outside pm: {message}");
+                        adopt_error = message;
+                    }
+                }
+            }
+        }
+        let wait = hold_for(viewing.get(), &[(600, 120, last_usage.elapsed()), (600, 60, last_skills.elapsed()), (30, 5, last_own_notes.elapsed()), (30, 10, last_threads.elapsed()), (120, 30, last_adopt.elapsed())]);
         // Replies being waited for are looked at every couple of seconds, so a claim is not held longer than that meanwhile.
         let wait = if replies > 0 { wait.min(2) } else { wait };
         match step(api, &host, editor, out, &poll, wait) {

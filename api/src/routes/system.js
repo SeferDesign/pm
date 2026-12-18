@@ -18,6 +18,7 @@ import { createResearchReplies } from '../research-replies.js';
 import { readPreferences } from '../preferences.js';
 import { threadImages } from '../images.js';
 import { threadPulls } from '../thread-pulls.js';
+import { taskForBranch } from '../thread-adopt.js';
 import { databaseCheckMs, launchWaiter, maxHoldSeconds, seenWriteMs } from '../launch-wait.js';
 import { fail, presentPick, text } from './inputs.js';
 
@@ -44,6 +45,9 @@ const messageReply = (output) => {
   if (!status) return null;
   return { status: status.slice(0, 40), reply: text(output.reply)?.slice(0, maxReply) ?? null, error: text(output.error)?.slice(0, 4000) ?? null };
 };
+
+/** A count of files or commits as a whole number, at most what the column holds. */
+const workCount = (value) => Math.min(Math.max(Math.trunc(Number(value)) || 0, 0), 65_535);
 
 /** An ISO time from `pm agent` as a UTC DATETIME ("2026-12-15 14:56:56"), or null when it is not one. */
 const validTime = (value) => {
@@ -159,6 +163,30 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
   // `pm agent` checks on the T3 threads pm started (they live on the Mac) and reports what it sees: which are working,
   // which are waiting for you, which have a pull request.
   v1.get('/threads/watch', async (req, res) => res.json(await store.threadsToWatch()));
+  // Work started outside pm: `pm agent` asks where to look (the folders of the projects, and the threads pm already has a place for), then says
+  // which open T3 threads are on which branch; a branch that names a task (the names pm gives branches) connects its thread to the task, and the
+  // agent follows it from then on. A thread disconnected from a task is not found again.
+  v1.get('/threads/adopt', async (req, res) => res.json({ folders: await store.projectFolders(), followed: [...await store.knownThreadIds()] }));
+  v1.post('/threads/adopt', async (req, res) => {
+    const known = await store.knownThreadIds();
+    const tasks = await store.tasksForBranches();
+    const folderProjects = new Map();
+    const adopted = [];
+    for (const item of Array.isArray(req.body?.threads) ? req.body.threads.slice(0, 100) : []) {
+      const threadId = text(item?.thread_id)?.slice(0, 64);
+      const branch = text(item?.branch);
+      if (!threadId || !branch || known.has(threadId) || !/^[\w.:@-]{1,64}$/.test(threadId)) continue;
+      const folder = text(item.folder);
+      if (folder && !folderProjects.has(folder)) folderProjects.set(folder, await store.projectIdsWithFolder(folder));
+      const task = taskForBranch(branch, tasks, { projectIds: folderProjects.get(folder) ?? [] });
+      if (!task) continue;
+      const thread = await store.addThread(task.id, { thread_id: threadId, link: text(item.link)?.slice(0, 1000) || '', title: text(item.title)?.slice(0, 1000) || null, adopted: true });
+      if (!thread) continue;
+      known.add(threadId);
+      adopted.push({ task_id: task.id, thread_id: threadId, title: task.title, branch });
+    }
+    res.json({ adopted });
+  });
   v1.post('/threads/report', async (req, res) => {
     const reports = [];
     const before = new Map();
@@ -185,7 +213,9 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
         // Since when the thread has been as it is (T3's last update), and why: 'process' (a command it started is still running), 'watch' (it watches its pull request for checks and reviews) or 'question' (its turn ended on one).
         status_since: validTime(item.status_since), reason: ['process', 'watch', 'question'].includes(item.reason) ? item.reason : null,
         // The thread this one was spawned off (a fork, or a thread an agent started from it): `pm agent` finds those in T3 and reports them for the same task.
-        parent_thread_id: text(item.parent_thread_id)?.slice(0, 64) || null
+        parent_thread_id: text(item.parent_thread_id)?.slice(0, 64) || null,
+        // What the thread left in its own worktree (files not committed, commits not pushed); a report that did not look has none, and leaves what was kept.
+        work: item.work && typeof item.work === 'object' ? { dirty: workCount(item.work.dirty), unpushed: workCount(item.work.unpushed) } : undefined
       };
       // When pm first saw a pull request of the thread merged (kept as it was first seen): the Wrap up list is of merged work.
       report.merged_at = hasMerged(report) ? sqlTime() : null;

@@ -393,7 +393,7 @@ struct TaskRow: View {
 
     /// Whether the task has marks that can drop to a second line: waiting or in review, an agent, a pull request.
     private var hasStatusMarks: Bool {
-        (showParent && task.parentTitle != nil) || task.isWaiting || task.isInReview || (preview.shows(.agent) && task.agentMark != nil) || (preview.shows(.pullRequest) && task.pullRequestMark != nil)
+        (showParent && task.parentTitle != nil) || task.isWaiting || task.isInReview || (preview.shows(.agent) && (task.agentMark != nil || task.workLeftMark != nil)) || (preview.shows(.pullRequest) && task.pullRequestMark != nil)
     }
 
     /// One line, with the title cut short when it must be. `lowestTitle` is the least of the title the line may leave: below it the line does not fit.

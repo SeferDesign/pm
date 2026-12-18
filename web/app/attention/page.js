@@ -19,6 +19,7 @@ export const metadata = { title: 'Needs Me' };
 // What each section says to do, under its heading.
 const notes = {
   agents: 'An agent is waiting on a question or approval, or idle until you reply.',
+  work_left: 'An agent stopped with files not committed or commits not pushed: that work is only in its worktree on your Mac.',
   pull_requests: 'Failing checks, changes requested, open comments or a merge conflict.',
   reviews: 'Pull requests someone asked you to review.',
   mentions: 'Someone @-mentioned you on GitHub, Linear or ClickUp.',
@@ -37,7 +38,7 @@ export default async function AttentionPage({ searchParams }) {
   if (error) return <Notice>{error}</Notice>;
   return (
     <>
-      <PageHeading title="Needs Me" description="What is waiting on you: agents, pull requests, reviews, mentions, replies, new assignments, merged pull requests to wrap up, snoozes that ended, follow-ups, overdue tasks and tasks in review, most pressing first. A task you marked as waiting stays off this list until its follow-up day.">
+      <PageHeading title="Needs Me" description="What is waiting on you: agents, work they left unsaved, pull requests, reviews, mentions, replies, new assignments, merged pull requests to wrap up, snoozes that ended, follow-ups, overdue tasks and tasks in review, most pressing first. A task you marked as waiting stays off this list until its follow-up day.">
         <DecisionMode sections={data.sections} autoStart={asked?.decide !== undefined} />
         {data.sections.some((section) => section.key === 'follow_up') ? <Button asChild size="sm" variant="outline"><Link href="/workflows/waiting-sweep"><Hourglass aria-hidden="true" /> Sweep follow-ups</Link></Button> : null}
         <NewTaskDialog />

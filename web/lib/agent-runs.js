@@ -64,3 +64,23 @@ export function shortAgo(value, now = Date.now()) {
   const [letter, size] = units.find(([, length]) => seconds >= length);
   return `${Math.floor(seconds / size)}${letter}`;
 }
+
+const plural = (count, word) => `${count} ${word}${count === 1 ? '' : 's'}`;
+
+/**
+ * What a thread left in its own worktree that is not saved anywhere else (`thread_dirty`, `thread_unpushed` on a task; `work_dirty`,
+ * `work_unpushed` on a thread's row): files not committed and commits that are on no remote branch. `short` is the chip, `text` its tooltip.
+ * Null when there is nothing.
+ */
+export function workLeftOf({ dirty, unpushed } = {}) {
+  const files = Number(dirty) || 0;
+  const commits = Number(unpushed) || 0;
+  if (!files && !commits) return null;
+  return {
+    short: [files ? `${files} uncommitted` : null, commits ? `${commits} unpushed` : null].filter(Boolean).join(' · '),
+    text: [files ? `${plural(files, 'file')} not committed` : null, commits ? `${plural(commits, 'commit')} not pushed` : null].filter(Boolean).join(', ')
+  };
+}
+
+/** The same for a task as a list sends it. */
+export const taskWorkLeft = (task) => workLeftOf({ dirty: task.thread_dirty, unpushed: task.thread_unpushed });

@@ -660,7 +660,16 @@ export const migrations = [
   [101, 'ALTER TABLE projects ADD COLUMN finish_on_merge BOOLEAN NOT NULL DEFAULT FALSE AFTER review_on_merge'],
   // 99 dated the threads that had merged before by their last check, which every report refreshes, so all of them looked newly merged and
   // flooded Needs Me. Date them long ago instead: only a pull request seen merging from now on is listed.
-  [102, "UPDATE task_threads SET merged_at = '2000-01-01 00:00:00' WHERE merged_at IS NOT NULL"]
+  [102, "UPDATE task_threads SET merged_at = '2000-01-01 00:00:00' WHERE merged_at IS NOT NULL"],
+  // A thread `pm agent` found on its own, by a branch that names the task (it started outside pm), is `adopted`: it is connected like one added by hand
+  // and can be disconnected the same way, and a thread that was disconnected is remembered in `thread_dismissed` so it is not found again.
+  // `work_dirty` and `work_unpushed` are what the agent saw in the thread's own worktree when it last looked: files not committed and commits on no
+  // remote branch (NULL while it has not looked, or the thread is working).
+  [103, 'ALTER TABLE task_threads ADD COLUMN adopted TINYINT(1) NOT NULL DEFAULT 0 AFTER manual, ADD COLUMN work_dirty SMALLINT UNSIGNED NULL AFTER adopted, ADD COLUMN work_unpushed SMALLINT UNSIGNED NULL AFTER work_dirty'],
+  [104, `CREATE TABLE IF NOT EXISTS thread_dismissed (
+    thread_id VARCHAR(64) NOT NULL PRIMARY KEY,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+  ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4`]
 ];
 
 // A lock keeps two starting API containers (a blue/green rollout) from running the same migration at once.

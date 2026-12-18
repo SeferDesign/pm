@@ -37,6 +37,13 @@ extension PMTask {
         }
     }
 
+    /// What an agent left that is saved nowhere but its worktree on the Mac (files not committed, commits not pushed), as a chip that asks something of
+    /// you. Nil when nothing was left.
+    var workLeftMark: TaskMark? {
+        guard let left = WorkLeft(dirty: threadDirty, unpushed: threadUnpushed) else { return nil }
+        return TaskMark(icon: "triangle-alert", tint: Theme.inProgress, text: left.short, badge: true, help: "the agent left work only in its worktree: \(left.text)")
+    }
+
     /// The task's pull request (or the pull request itself): red when its checks or review need attention, green when it is
     /// approved or passing, grey otherwise; what it stands at is its name. Nil when there is none.
     var pullRequestMark: TaskMark? {
@@ -58,6 +65,7 @@ struct TaskMarks: View {
 
     var body: some View {
         if preview.shows(.agent), let mark = task.agentMark { icon(mark) }
+        if preview.shows(.agent), let mark = task.workLeftMark { icon(mark) }
         if preview.shows(.pullRequest), let mark = task.pullRequestMark {
             // The pull request itself is its task's address; a task's own is the one that names it. It opens beside the page.
             PullRequestButton(taskId: task.id, url: task.kind == "pr" ? task.url : task.prUrl) { icon(mark).contentShape(Rectangle().inset(by: -5)) }
