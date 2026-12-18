@@ -150,32 +150,6 @@ extension View {
     func rowsLeaving<Value: Equatable>(_ value: Value) -> some View { modifier(RowsLeaving(value: value)) }
 }
 
-/// Groups of tasks under headers, each row opening the task beside the list.
-struct TaskSection: Identifiable {
-    var title: String
-    var tasks: [PMTask]
-    var tint: Color = Theme.secondary
-    var icon: String?
-    /// Calendar events under the same header (Upcoming), listed before the tasks.
-    var events: [EventEntry] = []
-    /// Projects whose target date falls under the same header (Upcoming), listed before the events.
-    var targets: [Project] = []
-    /// A day's events and tasks as one list (Today), in this order; with it, `tasks` and `events` are not listed again. Late and
-    /// important tasks are marked, and a task planned for a time shows it.
-    var entries: [AgendaEntry]?
-    /// No header over the list (Today's own day: the day is already named above the page).
-    var headerless = false
-    /// Starts folded, until it is opened (Today's Tomorrow).
-    var foldedAtStart = false
-    var id: String { title }
-    var count: Int { entries?.count ?? tasks.count + events.count + targets.count }
-    /// Every task of the section, however it is listed (select mode ticks them).
-    var allTasks: [PMTask] {
-        let listed = entries?.compactMap { entry -> PMTask? in if case .task(let task, _) = entry { return task } else { return nil } } ?? []
-        return listed + tasks
-    }
-}
-
 /// A row's identity within its section. A task can be listed under two headers at once (an agent's task is also In progress or in Focus),
 /// and a lazy stack that sees one id twice draws one of the rows as blank space, so each row's id carries its section's.
 private struct Scoped<Item: Identifiable>: Identifiable {
@@ -254,10 +228,8 @@ struct TaskSections: View {
                 let arriving = !settled && lane < Motion.staggered / 2
                 Section {
                     if !isFolded(section) {
-                        // Birthdays are a small strip above the section's rows, not rows among them.
-                        let birthdays = (section.entries?.compactMap(\.birthday) ?? []) + section.events.filter(\.event.isBirthday)
-                        if !birthdays.isEmpty {
-                            BirthdayStrip(entries: birthdays, showDay: section.entries == nil).reveal(order: lane * 2 + 1, enabled: arriving)
+                        if !section.birthdays.isEmpty {
+                            BirthdayStrip(entries: section.birthdays, showDay: section.entries == nil).reveal(order: lane * 2 + 1, enabled: arriving)
                             Hairline()
                         }
                         if let entries = section.entries {
