@@ -170,6 +170,8 @@ final class AppSession {
     var updateRepoLoaded = false
     /// An update is running: its button waits.
     var updating = false
+    /// The build's own number was clicked and the server is looking for a newer release.
+    var checkingForUpdate = false
     /// An update waiting to hear whether it may switch the repository to main.
     var updateSwitch: UpdateSwitchAsk?
     /// Select mode on a task list: which tasks are ticked, for the rows and the bar that changes them together.
@@ -314,10 +316,15 @@ final class AppSession {
         sourcesReadOnly = pulse.sourcesReadOnly ?? false
         demoData = pulse.demoData ?? false
         // The test build is never offered an update: installing one would replace the live app, not this one.
-        buildStatus = AppEnvironment.isTest ? .unknown : BuildStatus.of(running: BuildStatus.running, latest: pulse.latestRelease)
-        if buildStatus.installable != nil && !updateRepoLoaded { Task { await loadUpdateRepo() } }
+        apply(latestRelease: pulse.latestRelease)
         if moved { didChangeData() }
         return pulse.longPoll == true && query["since"] != nil ? .held : .immediate
+    }
+
+    /// Compares this build with the newest release the server reported (a pulse, or a check someone asked for).
+    func apply(latestRelease: LatestRelease?) {
+        buildStatus = AppEnvironment.isTest ? .unknown : BuildStatus.of(running: BuildStatus.running, latest: latestRelease)
+        if buildStatus.installable != nil && !updateRepoLoaded { Task { await loadUpdateRepo() } }
     }
 
     // MARK: Signing in

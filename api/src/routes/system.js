@@ -144,6 +144,11 @@ export function systemRoutes({ agentStatus, credentialsNow, fetch, findClient, f
       // Whether this server only reads from the sources (read-only.js), so a client can say so.
       ...(readOnlySources() && { sources_read_only: true }), ...(demoData() && { demo_data: true }) });
   });
+  // Someone clicked the release number to ask for a newer one: reads GitHub now rather than waiting for the five-minute read (release.js).
+  v1.post('/release/check', async (req, res) => {
+    const { release, ok } = latestRelease.check ? await latestRelease.check() : { release: latestRelease.current({ refresh: true }), ok: true };
+    res.json({ latest_release: release, ok });
+  });
   v1.post('/sync', async (req, res) => {
     const requested = [req.body?.source, req.query.source].find(Boolean);
     if (requested && !sourceNames.includes(requested)) fail(400, `Source must be one of ${sourceNames.join(', ')}`);

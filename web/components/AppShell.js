@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { Bell, Bot, CalendarCheck, CalendarClock, CalendarDays, ChevronDown, ChevronsUpDown, CircleDot, ClipboardCheck, FolderKanban, Gauge, ListTodo, LogOut, NotebookPen, Plug, Sunrise, Sunset, UserRound, Users, Lock } from 'lucide-react';
+import { Bell, Bot, CalendarCheck, CalendarClock, CalendarDays, ChevronDown, ChevronsUpDown, CircleDot, ClipboardCheck, FolderKanban, Gauge, ListTodo, LogOut, NotebookPen, Plug, RefreshCw, Sunrise, Sunset, UserRound, Users, Lock } from 'lucide-react';
 import {
   Sidebar,
   SidebarContent,
@@ -23,6 +23,7 @@ import {
   useSidebar
 } from './ui/sidebar.js';
 import { apiFetch } from '../lib/client-api.js';
+import { isDevelopmentBuild, releaseCheckResult } from '../lib/release.js';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from './ui/dropdown-menu.js';
 import { BrandLockup, BrandProvider } from './Brand.js';
 import SearchPalette from './SearchPalette.js';
@@ -126,6 +127,30 @@ function AccountMenu({ user, version, readOnly, demo }) {
     router.replace('/login');
     router.refresh();
   }
+  const [checking, setChecking] = useState(false);
+  // Clicking the release number looks for a newer release now (the server reads GitHub, not waiting for its own timed read). A newer one
+  // means a deploy has replaced what this tab loaded, so the page reloads to get it.
+  async function checkForUpdate(event) {
+    event.preventDefault();
+    if (checking) return;
+    setChecking(true);
+    try {
+      const found = await apiFetch('/release/check', { method: 'POST' });
+      const result = releaseCheckResult(version, found?.latest_release);
+      if (result === 'behind') {
+        toast.success(`Release ${found.latest_release.version} is out. Reloading…`);
+        setTimeout(() => window.location.reload(), 800);
+      } else if (result === 'current') {
+        toast.success(`You have the newest release, ${version}.`);
+      } else {
+        toast.error(found?.ok === false ? 'Could not read the newest release from GitHub. Try again in a moment.' : 'The server does not say which release is newest.');
+      }
+    } catch (error) {
+      toast.error(error.message);
+    } finally {
+      setChecking(false);
+    }
+  }
   const name = [user.first_name, user.last_name].filter(Boolean).join(' ') || user.email;
   return (
     <DropdownMenu>
@@ -143,7 +168,9 @@ function AccountMenu({ user, version, readOnly, demo }) {
         <DropdownMenuItem asChild><Link href="/settings/account"><UserRound aria-hidden="true" /> Account Settings</Link></DropdownMenuItem>
         <DropdownMenuItem onSelect={signOut}><LogOut aria-hidden="true" /> Sign Out</DropdownMenuItem>
         <DropdownMenuSeparator />
-        <div className="px-2 py-1.5 text-xs text-muted-foreground">{/^dev(-|$)/.test(version) ? `Dev build ${version.replace(/^dev-?/, '')}`.trim() : `Release ${version}`}</div>
+        {isDevelopmentBuild(version)
+          ? <div className="px-2 py-1.5 text-xs text-muted-foreground">{`Dev build ${version.replace(/^dev-?/, '')}`.trim()}</div>
+          : <DropdownMenuItem onSelect={checkForUpdate} className="text-xs text-muted-foreground" title="Check for a newer release"><RefreshCw aria-hidden="true" className={checking ? 'animate-spin' : undefined} /> {checking ? 'Checking for updates…' : `Release ${version}`}</DropdownMenuItem>}
         {readOnly ? (
           <div className="flex items-start gap-1.5 px-2 pb-1.5 text-xs text-muted-foreground">
             <Lock className="mt-0.5 size-3 shrink-0" aria-hidden="true" />

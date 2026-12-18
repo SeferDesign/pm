@@ -27,8 +27,8 @@ struct LauncherItem: Identifiable, Hashable {
         case relieve(CapacityWarning)
         /// Mac only: records the call you are on.
         case recordMeeting
-        /// Updates from pm's repository through pm agent when one is set in Settings, else opens the newest release on GitHub; when this build is behind it.
-        case updateApp
+        /// Updates from pm's repository through pm agent when one is set in Settings, else opens the newest release on GitHub; when this build is behind it. `checkForUpdate` asks the server for a newer release now.
+        case updateApp, checkForUpdate
         /// A pull request you were asked to review, at GitHub.
         case openLink(String)
         /// iPhone and iPad: installs the newer build your Mac is serving over Tailscale (`make send-iphone`).
@@ -303,6 +303,7 @@ final class LauncherModel {
         #if os(macOS)
         list.append(line("record", "Commands", "Record a Meeting", "Transcribe the call on this Mac", icon: "mic", keywords: "call transcript notes", .recordMeeting))
         #endif
+        if !AppEnvironment.isTest { list.append(line("check-update", "Commands", "Check for Updates", "Look for a newer release of PM now", icon: "refresh-cw", keywords: "newer release version upgrade latest", .checkForUpdate)) }
         list.append(line("settings", "Commands", "Settings", icon: "settings", keywords: "preferences options shortcuts account permissions accessibility microphone", .openSettings))
         #if os(macOS)
         list.append(line("open", "Commands", "Open pm", "The full app", icon: "app-window", .openApp))
@@ -705,10 +706,10 @@ final class LauncherModel {
         case .openLink(let link):
             close()
             if let url = URL(string: link) { Platform.open(url) }
-        case .updateApp:
+        case .updateApp, .checkForUpdate:
             close()
-            // Its own task: the update goes on after the launcher is gone.
-            Task { await session.installUpdate() }
+            // Its own task: the update (or the check) goes on after the launcher is gone.
+            Task { if command == .checkForUpdate { await session.checkForUpdate() } else { await session.installUpdate() } }
         case .installBuild:
             close()
             BuildUpdates.shared.install()

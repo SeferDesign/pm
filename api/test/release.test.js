@@ -84,3 +84,33 @@ test('the pulse carries the newest release, and null where it is not known', asy
   await inject(watching, { method: 'GET', url: '/v1/pulse?viewing=1', headers: { authorization: 'Bearer t' } });
   assert.deepEqual(asked, [false, true], 'only a pulse from an open screen lets the server read the release again');
 });
+
+test('a check someone asks for reads now, waits for the answer, and reuses a read under ten seconds old', async () => {
+  let time = 0;
+  let calls = 0;
+  let fails = false;
+  const reader = createLatestRelease({ repository: 'example/pm', now: () => time, fetch: async () => { calls += 1; return fails ? answer({}, 500) : answer(release); } });
+  assert.deepEqual(await reader.check(), { release: { version: '2026.12.092', url: release.html_url, published_at: release.published_at }, ok: true }, 'the first answer has the release in it');
+  time += 5000;
+  await reader.check();
+  assert.equal(calls, 1, 'a read ten seconds old or less is reused');
+  time += 6000;
+  fails = true;
+  const failed = await reader.check();
+  assert.equal(calls, 2, 'older than that, it reads again, even inside the five-minute window');
+  assert.deepEqual([failed.release?.version, failed.ok], ['2026.12.092', false], 'a failed read says so and keeps what was known');
+  time += 11000;
+  fails = false;
+  assert.equal((await reader.check()).ok, true, 'and a failure does not hold a check back the way it holds the timed read');
+  assert.deepEqual(await createLatestRelease({ repository: '', fetch: async () => { throw new Error('should not be asked'); } }).check(), { release: null, ok: false });
+});
+
+test('POST /v1/release/check answers with the release the check read', async () => {
+  const known = { version: '2026.12.092', url: release.html_url, published_at: null };
+  const app = createApp({ store: new MemoryStore(), apiAccessToken: 't', settings: {}, sync: async () => ({}), latestRelease: { current: () => null, check: async () => ({ release: known, ok: true }) } });
+  const response = await inject(app, { method: 'POST', url: '/v1/release/check', headers: { authorization: 'Bearer t' } });
+  assert.equal(response.statusCode, 200);
+  assert.deepEqual(response.json(), { latest_release: known, ok: true });
+  const unauthenticated = await inject(app, { method: 'POST', url: '/v1/release/check' });
+  assert.equal(unauthenticated.statusCode, 401);
+});

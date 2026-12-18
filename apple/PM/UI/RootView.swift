@@ -391,20 +391,39 @@ struct UpdateAvailableButton: View {
     }
 }
 
-/// "Release 2026.12.092" or "Dev build dev-1a2b3c4": which kind of build this is, when there is nothing to install.
+/// "Release 2026.12.092" or "Dev build dev-1a2b3c4": which kind of build this is, when there is nothing to install. A click asks the
+/// server to look for a newer release now (SDC-260), instead of waiting for its next read; the test build has nothing to update.
 struct BuildLabelLine: View {
-    var body: some View {
+    @Environment(AppSession.self) private var session
+
+    private var label: some View {
         HStack(spacing: 6) {
             // The test build says so, in the warning color, so it is never taken for the live app.
-            Lucide(AppEnvironment.isTest ? "flask-conical" : BuildStatus.isDevelopment(BuildStatus.running) ? "code-xml" : "package", size: 10 * Theme.scale).frame(width: 7 * Theme.scale)
-            Text(AppEnvironment.isTest ? "Test" + (BuildStatus.branch.map { " · \($0)" } ?? " environment") : BuildStatus.runningLabel)
+            Group {
+                if session.checkingForUpdate { ProgressView().controlSize(.mini).scaleEffect(0.8) }
+                else { Lucide(AppEnvironment.isTest ? "flask-conical" : BuildStatus.isDevelopment(BuildStatus.running) ? "code-xml" : "package", size: 10 * Theme.scale) }
+            }
+            .frame(width: 7 * Theme.scale)
+            Text(AppEnvironment.isTest ? "Test" + (BuildStatus.branch.map { " · \($0)" } ?? " environment") : session.checkingForUpdate ? "Checking for updates…" : BuildStatus.runningLabel)
                 .font(Theme.tiny).lineLimit(1).truncationMode(.middle)
             Spacer()
         }
         .foregroundStyle(AppEnvironment.isTest ? Theme.inProgress : Theme.tertiary)
-        .help(AppEnvironment.isTest ? "This is the test build, on the local stack, not your live pm. \(BuildStatus.runningLabel)" : BuildStatus.runningLabel)
         .padding(.horizontal, 6).padding(.vertical, 4)
-        .accessibilityElement(children: .combine)
+    }
+
+    var body: some View {
+        if AppEnvironment.isTest {
+            label
+                .help("This is the test build, on the local stack, not your live pm. \(BuildStatus.runningLabel)")
+                .accessibilityElement(children: .combine)
+        } else {
+            Button { Task { await session.checkForUpdate() } } label: { label.contentShape(Rectangle()) }
+                .buttonStyle(.hover)
+                .disabled(session.checkingForUpdate)
+                .help("\(BuildStatus.runningLabel). Click to check for a newer release")
+                .accessibilityLabel("\(BuildStatus.runningLabel). Checks for a newer release")
+        }
     }
 }
 

@@ -36,6 +36,27 @@ struct ReleaseStatusTests {
         #expect(BuildStatus.unknown.installable == nil && BuildStatus.current.installable == nil)
     }
 
+    @Test func aClickOnTheBuildNumberSaysWhatTheCheckFound() {
+        let behind = BuildStatus.checkResult(running: "2026.12.090", latest: release("2026.12.092"), ok: true)
+        #expect(behind.kind == .success && behind.text == "Update available: 2026.12.092. You have 2026.12.090.")
+        let current = BuildStatus.checkResult(running: "2026.12.092", latest: release("2026.12.092"), ok: true)
+        #expect(current.kind == .success && current.text == "You have the newest release, 2026.12.092.")
+        let dev = BuildStatus.checkResult(running: "dev-1a2b3c4", latest: release("2026.12.092"), ok: true)
+        #expect(dev.kind == .success && dev.text.hasPrefix("The newest release is 2026.12.092."))
+        // GitHub could not be read: said as a failure, with nothing claimed about the build.
+        let unread = BuildStatus.checkResult(running: "2026.12.092", latest: nil, ok: false)
+        #expect(unread.kind == .failure && unread.text.contains("Could not read"))
+        #expect(BuildStatus.checkResult(running: "2026.12.092", latest: nil, ok: true).text == "The server does not say which release is newest.")
+    }
+
+    @Test func theCheckDecodesWhatTheServerSays() throws {
+        let json = #"{"latest_release":{"version":"2026.12.092","url":"https://github.com/example/pm/releases/tag/2026.12.092","published_at":null},"ok":true}"#
+        let decoder = JSONDecoder()
+        decoder.keyDecodingStrategy = .convertFromSnakeCase
+        let check = try decoder.decode(ReleaseCheck.self, from: Data(json.utf8))
+        #expect(check.latestRelease?.version == "2026.12.092" && check.ok == true)
+    }
+
     @Test func theSidebarNamesTheKindOfBuild() {
         #expect(BuildStatus.label("2026.12.092") == "Release 2026.12.092")
         #expect(BuildStatus.label("dev-1a2b3c4") == "Dev build 1a2b3c4")
